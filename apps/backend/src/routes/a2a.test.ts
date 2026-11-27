@@ -5230,6 +5230,34 @@ describe("POST /a2a/:endpointId — streaming", () => {
     expect(last.status).not.toHaveProperty("message");
   });
 
+  it("names each tool the run calls in a working status message, before its reply", async () => {
+    registerMemoryToolSet();
+    seedConversation();
+    Object.assign(rows("a2a_endpoint")[0], { includeMemories: true });
+    rows("agent")[0].toolSetIds = ["memory"];
+    model.toolCall = "memorySearch";
+    try {
+      const events = await eventsOf(await streamSend({ messageId: "msg-a" }));
+
+      const steps = events.flatMap((e) =>
+        e.statusUpdate?.status.message &&
+        e.statusUpdate.status.state === "TASK_STATE_WORKING"
+          ? [e.statusUpdate.status.message.parts[0].text]
+          : [],
+      );
+      expect(steps).toEqual(["Using Memory search…"]);
+      const stepAt = events.findIndex((e) => e.statusUpdate?.status.message);
+      const replyAt = events.findIndex((e) => e.artifactUpdate);
+      expect(stepAt).toBeLessThan(replyAt);
+      expect(events.at(-1)!.statusUpdate!.status.state).toBe(
+        "TASK_STATE_COMPLETED",
+      );
+      expect(events.at(-1)!.statusUpdate!.status).not.toHaveProperty("message");
+    } finally {
+      model.toolCall = null;
+    }
+  });
+
   it("sends working before any of a one-step reply, then completed", async () => {
     seedConversation();
     model.deltas = ["Hello ", "from ", "Helper"];

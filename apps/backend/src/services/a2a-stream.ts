@@ -69,6 +69,7 @@ async function* followTask(
   events: A2aTaskSubscription,
 ): AsyncGenerator<StreamResponse> {
   let state = requireStatus(seen).state;
+  let stepId: string | undefined;
   let sent = events.replyFrom;
   if (events.catchUp && sent !== null) {
     const { artifactId, text } = events.catchUp;
@@ -109,9 +110,15 @@ async function* followTask(
       yield statusEvent(read);
       return;
     }
-    const { state: readState } = requireStatus(read);
-    if (readState !== state) yield statusEvent(read);
+    const { state: readState, message } = requireStatus(read);
+    if (
+      readState !== state ||
+      (event?.kind === "status" && message && message.messageId !== stepId)
+    ) {
+      yield statusEvent(read);
+    }
     state = readState;
+    if (event?.kind === "status" && message) stepId = message.messageId;
   }
 }
 
