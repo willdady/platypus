@@ -221,11 +221,25 @@ describe("ChatMessage part that fails to render", () => {
   });
 });
 
-describe("ChatMessage image parts", () => {
+describe("ChatMessage file parts", () => {
   const userMessageWithFilePart = (part: MessagePart): PlatypusUIMessage => ({
     id: "m1",
     role: "user",
     parts: [part, { type: "text", text: "Check this out" }],
+  });
+
+  it("shows a non-image attachment filename as visible text", () => {
+    renderMessage(
+      userMessageWithFilePart({
+        type: "file",
+        mediaType: "application/pdf",
+        url: "https://example.com/handbook.pdf",
+        filename: "handbook.pdf",
+      }),
+    );
+
+    expect(screen.getByText("handbook.pdf")).toBeVisible();
+    expect(screen.getByText("application/pdf")).toBeVisible();
   });
 
   it("renders an image media type with a URL inline, not as a file attachment", () => {
@@ -244,7 +258,7 @@ describe("ChatMessage image parts", () => {
     );
   });
 
-  it("falls back to a file attachment for an image media type with no URL", () => {
+  it("renders an image media type with no URL as a file chip with its filename", () => {
     renderMessage(
       userMessageWithFilePart({
         type: "file",
@@ -255,6 +269,8 @@ describe("ChatMessage image parts", () => {
     );
 
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.getByText("a.png")).toBeVisible();
+    expect(screen.getByText("image/png")).toBeVisible();
   });
 });
 

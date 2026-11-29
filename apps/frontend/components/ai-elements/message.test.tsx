@@ -1,12 +1,64 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { installClipboardFallback } from "@/lib/clipboard";
-import { MessageResponse } from "./message";
+import { MessageAttachment, MessageResponse } from "./message";
 
 afterEach(() => {
   Reflect.deleteProperty(window, "isSecureContext");
   Reflect.deleteProperty(navigator, "clipboard");
   Reflect.deleteProperty(document, "execCommand");
+});
+
+describe("MessageAttachment", () => {
+  it("shows the filename and media type as visible text without a tooltip", () => {
+    render(
+      <MessageAttachment
+        data={{
+          type: "file",
+          filename: "quarterly-report.pdf",
+          mediaType: "application/pdf",
+          url: "https://example.com/quarterly-report.pdf",
+        }}
+      />,
+    );
+
+    const filename = screen.getByText("quarterly-report.pdf");
+    expect(filename).toBeVisible();
+    expect(filename).not.toHaveAttribute("title");
+    expect(screen.getByText("application/pdf")).toBeVisible();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+  });
+
+  it("omits secondary text when the media type is empty", () => {
+    render(
+      <MessageAttachment
+        data-testid="attachment"
+        data={{
+          type: "file",
+          filename: "notes.txt",
+          mediaType: "",
+          url: "",
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("attachment")).toHaveTextContent(/^notes.txt$/);
+  });
+
+  it("uses the generic fallback for an inherited extension key", () => {
+    render(
+      <MessageAttachment
+        data={{
+          type: "file",
+          filename: "upload.constructor",
+          mediaType: "application/octet-stream",
+          url: "https://example.com/upload.constructor",
+        }}
+      />,
+    );
+
+    expect(screen.getByText("upload.constructor")).toBeVisible();
+  });
 });
 
 describe("MessageResponse code-block copy over plain HTTP", () => {

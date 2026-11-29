@@ -7,14 +7,14 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { linkSafety } from "@/components/link-safety";
-import { isImageAttachment } from "@/lib/message-parts";
+import { attachmentKind } from "@/lib/message-parts";
 import { useStreamdownControls } from "@/hooks/use-streamdown-controls";
 import { cn } from "@/lib/utils";
 import type { FileUIPart, UIMessage } from "ai";
-import { PaperclipIcon, XIcon } from "lucide-react";
 import type { ComponentProps, HTMLAttributes, ReactNode } from "react";
 import { memo } from "react";
 import { Streamdown } from "streamdown";
+import { AttachmentIcon } from "./attachment-icon";
 import { lazyCode, lazyMermaid } from "./lazy-streamdown-plugins";
 
 // why: one object per module, so the memoised response keeps its plugin identity
@@ -146,86 +146,32 @@ MessageResponse.displayName = "MessageResponse";
 export type MessageAttachmentProps = HTMLAttributes<HTMLDivElement> & {
   data: FileUIPart;
   className?: string;
-  onRemove?: () => void;
 };
 
 export function MessageAttachment({
   data,
   className,
-  onRemove,
   ...props
 }: MessageAttachmentProps) {
-  const filename = data.filename || "";
-  const isImage = isImageAttachment(data);
-  const attachmentLabel = filename || (isImage ? "Image" : "Attachment");
+  const filename = data.filename || "Attachment";
 
   return (
     <div
       className={cn(
-        "group relative size-24 overflow-hidden rounded-lg",
+        "flex max-w-[min(20rem,75vw)] min-w-0 items-center gap-2 rounded-lg border px-3 py-2 text-sm",
         className,
       )}
       {...props}
     >
-      {isImage ? (
-        <>
-          {
-            // why: a blob:/data:/backend URL cannot go through the Next image optimizer
-          }
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            alt={filename || "attachment"}
-            className="size-full object-cover"
-            decoding="async"
-            height={100}
-            loading="lazy"
-            src={data.url}
-            width={100}
-          />
-          {onRemove && (
-            <Button
-              aria-label="Remove attachment"
-              className="absolute top-2 right-2 size-6 rounded-full bg-background/80 p-0 opacity-0 backdrop-blur-sm transition-opacity hover:bg-background group-hover:opacity-100 [&>svg]:size-3"
-              onClick={(e) => {
-                e.stopPropagation();
-                onRemove();
-              }}
-              type="button"
-              variant="ghost"
-            >
-              <XIcon />
-              <span className="sr-only">Remove</span>
-            </Button>
-          )}
-        </>
-      ) : (
-        <>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <div className="flex size-full shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                <PaperclipIcon className="size-4" />
-              </div>
-            </TooltipTrigger>
-            <TooltipContent>
-              <p>{attachmentLabel}</p>
-            </TooltipContent>
-          </Tooltip>
-          {onRemove && (
-            <Button
-              aria-label="Remove attachment"
-              className="size-6 shrink-0 rounded-full p-0 opacity-0 transition-opacity hover:bg-accent group-hover:opacity-100 [&>svg]:size-3"
-              onClick={(e) => {
-                e.stopPropagation();
-                onRemove();
-              }}
-              type="button"
-              variant="ghost"
-            >
-              <XIcon />
-              <span className="sr-only">Remove</span>
-            </Button>
-          )}
-        </>
+      <AttachmentIcon
+        className="size-4 shrink-0 text-muted-foreground"
+        kind={attachmentKind(data)}
+      />
+      <span className="min-w-0 truncate font-medium">{filename}</span>
+      {data.mediaType && (
+        <span className="max-w-24 shrink-0 truncate text-muted-foreground text-xs">
+          {data.mediaType}
+        </span>
       )}
     </div>
   );
