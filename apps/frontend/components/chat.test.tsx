@@ -71,6 +71,7 @@ const { harness } = vi.hoisted(() => ({
     sandboxFiles: [] as File[],
     chatMutate: vi.fn(),
     agentsMutate: vi.fn(),
+    cacheMutate: vi.fn(),
     chatOptions: undefined as
       | undefined
       | {
@@ -129,7 +130,7 @@ vi.mock("swr", () => ({
     }
     return response;
   },
-  useSWRConfig: () => ({ mutate: vi.fn() }),
+  useSWRConfig: () => ({ mutate: harness.cacheMutate }),
 }));
 
 vi.mock("@ai-sdk/react", () => ({
@@ -1152,6 +1153,8 @@ beforeEach(() => {
   harness.chatMutate.mockResolvedValue(undefined);
   harness.agentsMutate.mockReset();
   harness.agentsMutate.mockResolvedValue(undefined);
+  harness.cacheMutate.mockReset();
+  harness.cacheMutate.mockResolvedValue(undefined);
   chatMessageRendered.mockClear();
   lastChatMessageProps = null;
 });
@@ -2175,5 +2178,162 @@ describe("Escape", () => {
     view.rerender(<Chat orgId="org1" workspaceId="ws1" chatId={CHAT_ID} />);
 
     expect(screen.getByTestId("submit")).toHaveAccessibleName("Stop (Esc)");
+  });
+});
+
+describe("Chat files panel", () => {
+  function setChatArtifacts(value: unknown) {
+    harness.data.set("artifacts?sourceChatId=chat-1", value);
+    harness.data.set("artifacts?sourceChatId=chat-1&limit=100&offset=0", value);
+  }
+
+  function userFileMessage(): PlatypusUIMessage {
+    return {
+      id: "u1",
+      role: "user",
+      parts: [
+        {
+          type: "file",
+          filename: "spec.pdf",
+          url: "https://files/spec.pdf",
+          mediaType: "application/pdf",
+        },
+      ],
+    } as unknown as PlatypusUIMessage;
+  }
+
+  function offeredMessage(): PlatypusUIMessage {
+    return {
+      id: "a1",
+      role: "assistant",
+      parts: [
+        {
+          type: "tool-fsDownload",
+          toolCallId: "call-1",
+          state: "output-available",
+          input: { path: "/tmp/report.md" },
+          output: { path: "/tmp/report.md", size: 200 },
+        },
+      ],
+    } as unknown as PlatypusUIMessage;
+  }
+
+  it("counts the Artifacts totalCount plus the uploads and offered files", () => {
+    harness.turn.messages = [userFileMessage(), offeredMessage()];
+    setChatArtifacts({
+      results: [],
+      totalCount: 7,
+    });
+    renderChat();
+
+    const control = screen.getByRole("button", {
+      name: /Files in this chat, \d+ items/,
+    });
+    expect(control).toHaveTextContent("9");
+    expect(control).toHaveAccessibleName("Files in this chat, 9 items");
+  });
+
+  it("revalidates the count and every loaded Artifact page when a turn finishes", async () => {
+    harness.turn.status = "streaming";
+    const view = renderChat();
+    harness.cacheMutate.mockClear();
+
+    harness.turn.status = "ready";
+    view.rerender(<Chat orgId="org1" workspaceId="ws1" chatId={CHAT_ID} />);
+
+    await waitFor(() =>
+      expect(harness.cacheMutate).toHaveBeenCalledExactlyOnceWith(
+        expect.any(Function),
+      ),
+    );
+    const matches = harness.cacheMutate.mock.calls[0]?.[0] as (
+      key: unknown,
+    ) => boolean;
+    expect(matches("http://test/ws1/artifacts?sourceChatId=chat-1")).toBe(true);
+    expect(
+      matches(
+        "http://test/ws1/artifacts?sourceChatId=chat-1&limit=100&offset=100",
+      ),
+    ).toBe(true);
+    expect(matches("http://test/ws1/artifacts?sourceChatId=chat-2")).toBe(
+      false,
+    );
+    expect(matches("http://test/ws1/chat/chat-1")).toBe(false);
+  });
+
+  it("opens the panel for a Workspace member who is not the Owner", () => {
+    harness.auth.ownsWorkspace = false;
+    setChatArtifacts({
+      results: [],
+      totalCount: 0,
+    });
+    renderChat();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Files in this chat, \d+ items/ }),
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Files in this chat" }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens the panel from the control and shows the empty state", () => {
+    setChatArtifacts({
+      results: [],
+      totalCount: 0,
+    });
+    renderChat();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Files in this chat, \d+ items/ }),
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Files in this chat" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/files or Artifacts the Agent creates in this chat/i),
+    ).toBeInTheDocument();
+  });
+
+  it("opens an Artifact in the panel and returns to the list", () => {
+    setChatArtifacts({
+      results: [
+        {
+          id: "a1",
+          workspaceId: "ws1",
+          sourceChatId: "chat-1",
+          title: "Release notes",
+          type: "markdown",
+          latestVersion: 3,
+          language: null,
+          createdAt: "2026-01-01T00:00:00.000Z",
+          updatedAt: "2026-01-02T00:00:00.000Z",
+        },
+      ],
+      totalCount: 1,
+    });
+    harness.data.set("artifacts/a1", {
+      artifact: { id: "a1", title: "Release notes", type: "markdown" },
+      version: { version: 3, content: "# Notes" },
+      scriptOrigins: [],
+      storageBaseUrl: null,
+    });
+    renderChat();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Files in this chat, \d+ items/ }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+    expect(screen.getByText("Artifact panel a1 v3")).toBeInTheDocument();
+    expect(window.location.search).toBe("?artifact=a1%3A3");
+
+    fireEvent.click(screen.getByRole("button", { name: "Back to files" }));
+
+    expect(
+      screen.getByRole("list", { name: "Made in this chat" }),
+    ).toBeInTheDocument();
   });
 });

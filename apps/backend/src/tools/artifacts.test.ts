@@ -665,6 +665,30 @@ describe("createArtifactTools", () => {
             author: "agent",
             createdAt: day(1),
           },
+          {
+            id: "v-beta",
+            artifactId: "a-beta",
+            version: 2,
+            content: "Beta content",
+            author: "agent",
+            createdAt: day(2),
+          },
+          {
+            id: "v-gamma",
+            artifactId: "a-gamma",
+            version: 1,
+            content: "Gamma content",
+            author: "agent",
+            createdAt: day(1),
+          },
+          {
+            id: "v-secret",
+            artifactId: "a-secret",
+            version: 1,
+            content: "Secret content",
+            author: "agent",
+            createdAt: day(1),
+          },
         ],
       });
     };

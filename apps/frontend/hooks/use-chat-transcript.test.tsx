@@ -25,9 +25,18 @@ const { read, writeAtMock } = vi.hoisted(() => {
   const read: {
     calls: ReadCall[];
     data: unknown;
+    error: unknown;
     isLoading: boolean;
+    isValidating: boolean;
     mutate: ReturnType<typeof vi.fn>;
-  } = { calls: [], data: undefined, isLoading: false, mutate: vi.fn() };
+  } = {
+    calls: [],
+    data: undefined,
+    error: undefined,
+    isLoading: false,
+    isValidating: false,
+    mutate: vi.fn(),
+  };
   return { read, writeAtMock: vi.fn() };
 });
 
@@ -38,7 +47,13 @@ vi.mock("@/hooks/use-scoped-swr", () => ({
     config?: Record<string, unknown>,
   ) => {
     read.calls.push({ entity, scope, config });
-    return { data: read.data, isLoading: read.isLoading, mutate: read.mutate };
+    return {
+      data: read.data,
+      error: read.error,
+      isLoading: read.isLoading,
+      isValidating: read.isValidating,
+      mutate: read.mutate,
+    };
   },
 }));
 
@@ -75,6 +90,7 @@ function setup(
     status: state.status,
     error: state.error,
   });
+  const onTurnFinish = vi.fn();
 
   const rendered = renderHook(
     (current: ReturnType<typeof props>) =>
@@ -86,6 +102,7 @@ function setup(
         setMessages,
         status: current.status,
         error: current.error,
+        onTurnFinish,
       }),
     { initialProps: props() },
   );
@@ -95,10 +112,31 @@ function setup(
   return {
     state,
     setMessages,
+    onTurnFinish,
     result: rendered.result,
     rerender,
     readLands(data: unknown) {
       read.data = data;
+      const onSuccess = chatRead().config?.onSuccess as
+        ((data: unknown) => void) | undefined;
+      act(() => {
+        onSuccess?.(data);
+      });
+      rerender();
+    },
+    revalidationStarts() {
+      read.isValidating = true;
+      rerender();
+    },
+    revalidationSucceeds(data: unknown) {
+      read.data = data;
+      read.error = undefined;
+      read.isValidating = false;
+      rerender();
+    },
+    revalidationFails(error: unknown) {
+      read.error = error;
+      read.isValidating = false;
       rerender();
     },
     setStatus(next: ChatStatus, nextError?: Error) {
@@ -144,9 +182,11 @@ beforeEach(() => {
   resetSharedSpies();
   read.calls = [];
   read.data = undefined;
+  read.error = undefined;
   read.isLoading = false;
+  read.isValidating = false;
   read.mutate.mockReset();
-  read.mutate.mockResolvedValue(undefined);
+  read.mutate.mockReturnValue(new Promise(() => {}));
   writeAtMock.mockReset();
   writeAtMock.mockResolvedValue({
     outcome: "success",
@@ -223,6 +263,187 @@ describe("polling a live run", () => {
     setup();
 
     expect(pollFor({ status: "succeeded" })).toBe(0);
+  });
+});
+
+describe("turn completion", () => {
+  it("waits for a fresh read after a drop before accepting a terminal row", async () => {
+    let resolveRead!: () => void;
+    read.mutate.mockReturnValue(
+      new Promise<void>((resolve) => {
+        resolveRead = () => resolve();
+      }),
+    );
+    read.data = { status: "succeeded", messages: [] };
+    const h = setup();
+
+    h.through("submitted", "streaming", "error");
+    expect(h.onTurnFinish).not.toHaveBeenCalled();
+
+    h.readLands({ status: "running", messages: [] });
+    await act(async () => {
+      resolveRead();
+      await Promise.resolve();
+    });
+    expect(h.onTurnFinish).not.toHaveBeenCalled();
+
+    h.readLands({ status: "succeeded", messages: [] });
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+
+    h.rerender();
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores an earlier refresh that settles after the drop read starts", async () => {
+    const terminal = { status: "succeeded", messages: [] };
+    let resolveEarlier!: (data: unknown) => void;
+    let resolveDropRead!: (data: unknown) => void;
+    read.mutate
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveEarlier = resolve;
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveDropRead = resolve;
+        }),
+      );
+    read.data = terminal;
+    const h = setup();
+
+    h.result.current.refreshChat();
+    h.through("submitted", "streaming", "error");
+    expect(read.mutate).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      resolveEarlier(terminal);
+      await Promise.resolve();
+    });
+    expect(h.onTurnFinish).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveDropRead(terminal);
+      await Promise.resolve();
+    });
+    h.readLands(terminal);
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores an automatic read that started before the drop", async () => {
+    const terminal = { status: "succeeded", messages: [] };
+    let resolveDropRead!: (data: unknown) => void;
+    read.mutate.mockReturnValue(
+      new Promise((resolve) => {
+        resolveDropRead = resolve;
+      }),
+    );
+    read.data = terminal;
+    const h = setup();
+    h.revalidationStarts();
+
+    h.through("submitted", "streaming", "error");
+    h.revalidationSucceeds(terminal);
+    expect(h.onTurnFinish).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveDropRead(terminal);
+      await Promise.resolve();
+    });
+    h.readLands(terminal);
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not notify when the refresh rejects", async () => {
+    const terminal = { status: "succeeded", messages: [] };
+    read.data = terminal;
+    read.mutate.mockRejectedValue(new Error("read failed"));
+    const h = setup();
+
+    h.through("submitted", "streaming", "error");
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(h.onTurnFinish).not.toHaveBeenCalled();
+  });
+
+  it("accepts an automatic read after the drop refresh rejects", async () => {
+    const terminal = { status: "succeeded", messages: [] };
+    read.data = terminal;
+    read.mutate.mockRejectedValue(new Error("read failed"));
+    const h = setup();
+
+    h.through("submitted", "streaming", "error");
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(h.onTurnFinish).not.toHaveBeenCalled();
+
+    h.revalidationStarts();
+    h.revalidationFails(new Error("retry failed"));
+    expect(h.onTurnFinish).not.toHaveBeenCalled();
+
+    h.revalidationStarts();
+    h.revalidationSucceeds(terminal);
+    h.readLands(terminal);
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores an automatic read discarded during the drop refresh", async () => {
+    const terminal = { status: "succeeded", messages: [] };
+    let resolveDropRead!: (data: unknown) => void;
+    read.mutate.mockReturnValue(
+      new Promise((resolve) => {
+        resolveDropRead = resolve;
+      }),
+    );
+    read.data = terminal;
+    const h = setup();
+
+    h.through("submitted", "streaming", "error");
+    h.revalidationStarts();
+    h.revalidationSucceeds(terminal);
+    expect(h.onTurnFinish).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveDropRead(terminal);
+      await Promise.resolve();
+    });
+    h.readLands(terminal);
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it("accepts a fresh terminal read when SWR keeps the same object", async () => {
+    const terminal = { status: "succeeded", messages: [] };
+    read.data = terminal;
+    read.mutate.mockResolvedValue(terminal);
+    const h = setup();
+
+    h.through("submitted", "streaming", "error");
+    expect(h.onTurnFinish).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    h.readLands(terminal);
+    expect(read.data).toBe(terminal);
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+
+    h.rerender();
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it("finishes once when a tab arrives mid-run and later observes the terminal row", () => {
+    read.data = { status: "running", messages: [] };
+    const h = setup();
+    expect(h.onTurnFinish).not.toHaveBeenCalled();
+
+    h.readLands({ status: "succeeded", messages: [] });
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+
+    h.rerender();
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -499,6 +720,30 @@ describe("switching between Alternatives", () => {
       expect(onScreen(h)).toEqual(edited.map((m) => m.id));
     },
   );
+
+  it("revalidates when a switch mutation overlaps a dropped turn's read", async () => {
+    writeAtMock.mockResolvedValue({
+      outcome: "success",
+      data: { messages: edited, tree: alternativesTree },
+      revalidateKeys: [],
+    });
+    const h = showing(original);
+    h.through(...DROPPED);
+
+    act(() => {
+      void h.result.current.switchAlternative("u2", "u2b");
+    });
+
+    await waitFor(() => expect(read.mutate).toHaveBeenCalledTimes(2));
+    const [, options] = read.mutate.mock.calls.at(-1)! as [
+      unknown,
+      { revalidate: boolean },
+    ];
+    expect(options).toEqual({ revalidate: true });
+
+    h.readLands(row(edited));
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+  });
 
   it("leaves a turn started while the switch was pending alone", async () => {
     const writes = deferredWrite();

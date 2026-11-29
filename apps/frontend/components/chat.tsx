@@ -14,11 +14,12 @@ import {
   type PromptInputMessage,
 } from "@/components/ai-elements/prompt-input";
 import { useChat } from "@ai-sdk/react";
+import { useSWRConfig } from "swr";
 import {
   DefaultChatTransport,
   lastAssistantMessageIsCompleteWithApprovalResponses,
 } from "ai";
-import { GlobeIcon, Info, Settings2 } from "lucide-react";
+import { GlobeIcon, Info, PaperclipIcon, Settings2 } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import {
   useEffect,
@@ -27,7 +28,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { Provider, Agent, ToolSet, Skill } from "@platypus/schemas";
+import type {
+  Provider,
+  Agent,
+  ToolSet,
+  Skill,
+  ArtifactList,
+} from "@platypus/schemas";
 import {
   BUILT_IN_CHAT_COMMANDS,
   isBuiltInChatCommandName,
@@ -42,6 +49,7 @@ import { chatColumnClass } from "@/lib/artifact-panel-split";
 import { isTurnInFlight, runMayBeLive } from "@/lib/chat-recovery";
 import { scopedPath, scopedUrl } from "@/lib/api-write";
 import { useSandboxUploads } from "@/hooks/use-sandbox-uploads";
+import { Button } from "@/components/ui/button";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useResetOnChange } from "@/hooks/use-reset-on-change";
@@ -93,6 +101,12 @@ import {
   type ArtifactOpenTarget,
 } from "./artifact-tool-card";
 import { ChatArtifactSplit } from "./chat-artifact-split";
+import {
+  ChatFilesPanel,
+  chatArtifactsEntity,
+  chatFilesData,
+  isChatArtifactsKey,
+} from "./chat-files-panel";
 import { MessageEditor } from "./message-editor";
 import { ChatReconnectingNotice } from "./chat-reconnecting-notice";
 import { toast } from "sonner";
@@ -167,6 +181,10 @@ export function Chat({
   const canSendMessages = canSendChatMessages(ownsWorkspace);
   const backendUrl = useBackendUrl();
   const scope = useMemo(() => ({ orgId, workspaceId }), [orgId, workspaceId]);
+  const { mutate: mutateCache } = useSWRConfig();
+  const refreshArtifacts = useCallback(() => {
+    void mutateCache((key) => isChatArtifactsKey(key, chatId)).catch(() => {});
+  }, [mutateCache, chatId]);
   const searchParams = useSearchParams();
   const artifactParam = searchParams.get(ARTIFACT_PARAM);
   const openArtifact = useMemo(
@@ -281,6 +299,17 @@ export function Chat({
     openArtifact && (openStoredArtifact || openLiveArtifact),
   );
 
+  const filesData = useMemo(() => chatFilesData(messages), [messages]);
+  const { data: chatArtifactsData } = useScopedSWR<ArtifactList>(
+    chatArtifactsEntity(chatId),
+    scope,
+  );
+  const filesCount =
+    (chatArtifactsData?.totalCount ?? 0) +
+    filesData.attachments.length +
+    filesData.uploads.length +
+    filesData.offered.length;
+
   const {
     chatData,
     isChatLoading,
@@ -304,6 +333,7 @@ export function Chat({
     setMessages,
     status,
     error,
+    onTurnFinish: refreshArtifacts,
   });
   useStreamingFavicon(runMayBeLive(runBelief));
 
@@ -322,6 +352,7 @@ export function Chat({
   );
 
   const [isSettingsDialogOpen, setIsSettingsDialogOpen] = useState(false);
+  const [filesPanelOpen, setFilesPanelOpen] = useState(false);
   const [isAgentInfoDialogOpen, setIsAgentInfoDialogOpen] = useState(false);
   const [showErrorDialog, setShowErrorDialog] = useState(false);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
@@ -572,19 +603,36 @@ export function Chat({
     <ChatArtifactSplit
       panel={
         artifactPanelOpen ? (
-          <ArtifactViewer
-            key={openArtifactCount}
-            orgId={orgId}
-            workspaceId={workspaceId}
-            artifactId={openStoredArtifact?.id}
-            version={openStoredArtifact?.version}
-            live={openLiveArtifact}
-            onClose={closeArtifact}
-            fullScreen={{
-              active: artifactFullScreen,
-              onToggle: () => setArtifactFullScreen(!artifactFullScreen),
-            }}
-            className="size-full"
+          <div className="flex size-full flex-col">
+            {filesPanelOpen && (
+              <div className="flex shrink-0 items-center border-b px-4 py-2">
+                <Button variant="ghost" size="sm" onClick={closeArtifact}>
+                  Back to files
+                </Button>
+              </div>
+            )}
+            <ArtifactViewer
+              key={openArtifactCount}
+              orgId={orgId}
+              workspaceId={workspaceId}
+              artifactId={openStoredArtifact?.id}
+              version={openStoredArtifact?.version}
+              live={openLiveArtifact}
+              onClose={closeArtifact}
+              fullScreen={{
+                active: artifactFullScreen,
+                onToggle: () => setArtifactFullScreen(!artifactFullScreen),
+              }}
+              className="size-full"
+            />
+          </div>
+        ) : filesPanelOpen ? (
+          <ChatFilesPanel
+            scope={scope}
+            chatId={chatId}
+            data={filesData}
+            onOpenArtifact={openArtifactFromCard}
+            onClose={() => setFilesPanelOpen(false)}
           />
         ) : null
       }
@@ -596,6 +644,23 @@ export function Chat({
           messages.length === 0 && "justify-center",
         )}
       >
+        <div className="flex shrink-0 justify-end px-4 pt-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={`Files in this chat, ${filesCount} items`}
+            onClick={() => {
+              if (filesPanelOpen) {
+                setFilesPanelOpen(false);
+                return;
+              }
+              closeArtifact();
+              setFilesPanelOpen(true);
+            }}
+          >
+            <PaperclipIcon /> {filesCount}
+          </Button>
+        </div>
         <h1 className="sr-only">
           {chatData?.title && chatData.title !== UNTITLED_CHAT_TITLE
             ? chatData.title
