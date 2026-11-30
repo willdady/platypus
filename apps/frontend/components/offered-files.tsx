@@ -4,14 +4,6 @@ import type { ReactNode } from "react";
 import {
   ArrowUpRightIcon,
   DownloadIcon,
-  FileArchiveIcon,
-  FileAudioIcon,
-  FileCodeIcon,
-  FileIcon,
-  FileImageIcon,
-  FileSpreadsheetIcon,
-  FileTextIcon,
-  FileVideoIcon,
   GlobeIcon,
   WorkflowIcon,
   type LucideIcon,
@@ -27,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { scopedUrl, type Scope } from "@/lib/api-write";
 import { artifactTypeLabel } from "@/lib/artifact-file";
 import { downloadArtifactContent } from "@/lib/artifact-download";
+import { fileKind, fileKindIcon } from "@/lib/file-kind";
 import { useStoredArtifact } from "@/hooks/use-artifact";
 import {
   ARTIFACT_DELETED_DETAIL,
@@ -48,45 +41,12 @@ export function offeredFiles(parts: readonly MessagePart[]): OfferedFile[] {
   return [...byPath.values()];
 }
 
-// why: the download route says octet-stream for everything, so icons go by extension
-const ICONS: Array<[LucideIcon, string[]]> = [
-  [FileImageIcon, ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico"]],
-  [FileSpreadsheetIcon, ["csv", "tsv", "xls", "xlsx", "ods"]],
-  [FileTextIcon, ["txt", "md", "pdf", "doc", "docx", "rtf", "odt", "log"]],
-  [FileArchiveIcon, ["zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar"]],
-  [FileAudioIcon, ["mp3", "wav", "ogg", "flac", "m4a"]],
-  [FileVideoIcon, ["mp4", "mov", "webm", "mkv", "avi"]],
-  [
-    FileCodeIcon,
-    [
-      "json",
-      "js",
-      "ts",
-      "tsx",
-      "jsx",
-      "py",
-      "html",
-      "css",
-      "xml",
-      "yaml",
-      "yml",
-      "sh",
-      "sql",
-    ],
-  ],
-];
-
-function fileIcon(name: string): LucideIcon {
-  const ext = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "";
-  return ICONS.find(([, exts]) => exts.includes(ext))?.[0] ?? FileIcon;
-}
-
 const ARTIFACT_ICONS: Record<ArtifactType, LucideIcon> = {
-  markdown: FileTextIcon,
-  code: FileCodeIcon,
+  markdown: fileKindIcon("document"),
+  code: fileKindIcon("code"),
   mermaid: WorkflowIcon,
   html: GlobeIcon,
-  svg: FileImageIcon,
+  svg: fileKindIcon("image"),
 };
 
 function TrayRow({
@@ -131,7 +91,7 @@ function ArtifactRow({
 
   return (
     <TrayRow
-      icon={type ? ARTIFACT_ICONS[type] : FileIcon}
+      icon={type ? ARTIFACT_ICONS[type] : fileKindIcon("other")}
       name={title}
       detail={
         <span className="min-w-0 truncate">
@@ -191,7 +151,7 @@ export function OfferedFiles({
         return (
           <TrayRow
             key={path}
-            icon={fileIcon(name)}
+            icon={fileKindIcon(fileKind(name))}
             name={name}
             fullName={path}
             detail={

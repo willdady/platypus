@@ -1,33 +1,11 @@
-import type { AttachmentKind } from "@/lib/message-parts";
-import {
-  FileArchiveIcon,
-  FileAudioIcon,
-  FileCodeIcon,
-  FileIcon,
-  FileImageIcon,
-  FileSpreadsheetIcon,
-  FileTextIcon,
-  FileVideoIcon,
-  type LucideIcon,
-} from "lucide-react";
-
-const ICONS: Record<AttachmentKind, LucideIcon> = {
-  document: FileTextIcon,
-  spreadsheet: FileSpreadsheetIcon,
-  code: FileCodeIcon,
-  archive: FileArchiveIcon,
-  audio: FileAudioIcon,
-  video: FileVideoIcon,
-  image: FileImageIcon,
-  other: FileIcon,
-};
+import { FILE_KIND_ICONS, type FileKind } from "@/lib/file-kind";
 
 export type AttachmentIconProps = {
-  kind: AttachmentKind;
+  kind: FileKind;
   className?: string;
 };
 
 export function AttachmentIcon({ kind, className }: AttachmentIconProps) {
-  const Icon = ICONS[kind];
+  const Icon = FILE_KIND_ICONS[kind];
   return <Icon aria-hidden="true" className={className} />;
 }

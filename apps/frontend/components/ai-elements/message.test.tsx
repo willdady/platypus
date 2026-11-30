@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 describe("MessageAttachment", () => {
-  it("shows the filename and media type as visible text without a tooltip", () => {
+  it("shows the filename and a short type label without a tooltip", () => {
     render(
       <MessageAttachment
         data={{
@@ -25,8 +25,40 @@ describe("MessageAttachment", () => {
     const filename = screen.getByText("quarterly-report.pdf");
     expect(filename).toBeVisible();
     expect(filename).not.toHaveAttribute("title");
-    expect(screen.getByText("application/pdf")).toBeVisible();
+    expect(screen.getByText("PDF")).toBeVisible();
+    expect(screen.queryByText("application/pdf")).not.toBeInTheDocument();
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
+  });
+
+  it("labels a long media type by its family instead of its raw value", () => {
+    render(
+      <MessageAttachment
+        data={{
+          type: "file",
+          filename: "contract.docx",
+          mediaType:
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          url: "https://example.com/contract.docx",
+        }}
+      />,
+    );
+
+    expect(screen.getByText("DOCX")).toBeVisible();
+  });
+
+  it("falls back to the family label when the extension is unknown", () => {
+    render(
+      <MessageAttachment
+        data={{
+          type: "file",
+          filename: "upload.bin",
+          mediaType: "application/octet-stream",
+          url: "https://example.com/upload.bin",
+        }}
+      />,
+    );
+
+    expect(screen.getByText("File")).toBeVisible();
   });
 
   it("omits secondary text when the media type is empty", () => {

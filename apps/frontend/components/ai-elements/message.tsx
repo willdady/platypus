@@ -7,6 +7,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { linkSafety } from "@/components/link-safety";
+import { fileKindLabel } from "@/lib/file-kind";
 import { attachmentKind } from "@/lib/message-parts";
 import { useStreamdownControls } from "@/hooks/use-streamdown-controls";
 import { cn } from "@/lib/utils";
@@ -154,23 +155,24 @@ export function MessageAttachment({
   ...props
 }: MessageAttachmentProps) {
   const filename = data.filename || "Attachment";
+  const kind = attachmentKind(data);
 
   return (
     <div
       className={cn(
-        "flex max-w-[min(20rem,75vw)] min-w-0 items-center gap-2 rounded-lg border px-3 py-2 text-sm",
+        "flex max-w-full min-w-0 items-center gap-2 rounded-lg border px-3 py-2 text-sm",
         className,
       )}
       {...props}
     >
       <AttachmentIcon
         className="size-4 shrink-0 text-muted-foreground"
-        kind={attachmentKind(data)}
+        kind={kind}
       />
       <span className="min-w-0 truncate font-medium">{filename}</span>
       {data.mediaType && (
-        <span className="max-w-24 shrink-0 truncate text-muted-foreground text-xs">
-          {data.mediaType}
+        <span className="shrink-0 text-muted-foreground text-xs">
+          {fileKindLabel(kind, data.filename)}
         </span>
       )}
     </div>

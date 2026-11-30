@@ -239,7 +239,7 @@ describe("ChatMessage file parts", () => {
     );
 
     expect(screen.getByText("handbook.pdf")).toBeVisible();
-    expect(screen.getByText("application/pdf")).toBeVisible();
+    expect(screen.getByText("PDF")).toBeVisible();
   });
 
   it("renders an image media type with a URL inline, not as a file attachment", () => {
@@ -270,7 +270,7 @@ describe("ChatMessage file parts", () => {
 
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(screen.getByText("a.png")).toBeVisible();
-    expect(screen.getByText("image/png")).toBeVisible();
+    expect(screen.getByText("PNG")).toBeVisible();
   });
 });
 
