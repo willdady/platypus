@@ -484,6 +484,7 @@ export const prepareChatTurn = async (
     const searchUnavailable =
       !signal?.aborted &&
       request.search === true &&
+      // why: the UI hides search for a Provider with no source; an A2A endpoint asks for it regardless
       (searchResolution.kind !== "none" || a2aClientName !== undefined) &&
       Object.keys(searchTools).length === 0;
 

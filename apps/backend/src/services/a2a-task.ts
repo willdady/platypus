@@ -386,9 +386,9 @@ const startTurn = async (
         agentId: endpoint.agentId,
         message: { id: message.messageId, role: "user", parts },
         parentId,
+        search: endpoint.search,
       },
       includeMemories: endpoint.includeMemories,
-      search: endpoint.search,
       origin: caller.origin,
       newChat: {
         agentId: endpoint.agentId,
