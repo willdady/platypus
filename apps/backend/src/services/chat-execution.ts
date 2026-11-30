@@ -483,7 +483,8 @@ export const prepareChatTurn = async (
     // why: a cancelled turn serves none because it is torn down, not because search was unavailable
     const searchUnavailable =
       !signal?.aborted &&
-      searchResolution.kind !== "none" &&
+      request.search === true &&
+      (searchResolution.kind !== "none" || a2aClientName !== undefined) &&
       Object.keys(searchTools).length === 0;
 
     // why: order is precedence: search beats session tools, sub-agent tools beat search

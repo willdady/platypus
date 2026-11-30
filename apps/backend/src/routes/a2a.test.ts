@@ -22,11 +22,23 @@ const { model } = vi.hoisted(() => ({
     toolNames: [] as string[][],
     toolCall: null as string | null,
     finishReason: null as "length" | null,
+    withSearchTools: true,
   },
 }));
 vi.mock("../services/provider.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/provider.ts")>()),
   openProvider: () => ({
+    // why: the real one is built per provider, this mock serves a single tool
+    ...(model.withSearchTools
+      ? {
+          searchTools: () => ({
+            web_search: tool({
+              inputSchema: z.object({}),
+              execute: () => ({}),
+            }),
+          }),
+        }
+      : {}),
     languageModel: () =>
       new MockLanguageModelV3({
         doStream: async (options) => {
@@ -843,6 +855,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
     model.holdMidReply = null;
     model.prompts = [];
     model.toolNames = [];
+    model.withSearchTools = true;
   });
 
   afterEach(() => {
@@ -1255,6 +1268,68 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       expect(model.prompts).toHaveLength(0);
     },
   );
+
+  describe("search setting", () => {
+    const seedSearch = (search: boolean) => {
+      seedConversation();
+      rows("a2a_endpoint")[0].search = search;
+    };
+
+    it("serves the provider's own search once the endpoint turns it on", async () => {
+      seedSearch(true);
+
+      await send({ messageId: "msg-a" });
+
+      expect(model.toolNames[0]).toContain("web_search");
+    });
+
+    it("leaves the provider's own search off by default", async () => {
+      seedSearch(false);
+
+      await send({ messageId: "msg-a" });
+
+      expect(model.toolNames[0]).not.toContain("web_search");
+    });
+
+    it("tells the caller when it turned search on and got none", async () => {
+      model.withSearchTools = false;
+      seedSearch(true);
+
+      const { task } = (await send({ messageId: "msg-a" })).body.result;
+      const read = (await rpc("GetTask", { id: task.id })).body.result;
+      expect(model.toolNames[0]).not.toContain("web_search");
+      expect(read.metadata).toEqual({ searchUnavailable: true });
+    });
+
+    it("tells the caller when the Provider has no search source", async () => {
+      seedSearch(true);
+      rows("provider")[0].searchSource = null;
+
+      const { task } = (await send({ messageId: "msg-a" })).body.result;
+      const read = (await rpc("GetTask", { id: task.id })).body.result;
+      expect(model.toolNames[0]).not.toContain("web_search");
+      expect(read.metadata).toEqual({ searchUnavailable: true });
+    });
+
+    it("does not let caller metadata turn search on when the endpoint has it off", async () => {
+      seedSearch(false);
+
+      await send({ messageId: "msg-a", metadata: { search: true } });
+
+      expect(model.toolNames[0]).not.toContain("web_search");
+    });
+
+    it("leaves a run with search off unmarked", async () => {
+      model.withSearchTools = false;
+      seedSearch(false);
+
+      const { task } = (await send({ messageId: "msg-a" })).body.result;
+
+      const read = (await rpc("GetTask", { id: task.id })).body.result;
+      expect(read.metadata).toBeUndefined();
+      expect(read.status.message).toBeUndefined();
+    });
+  });
 
   describe("memory settings", () => {
     const seedMemories = (settings: {
@@ -2287,8 +2362,13 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
         (artifact) => artifact.parts[0].text,
       );
 
-    const complete = async () => {
+    const complete = async ({
+      withSearchTools = true,
+      search = false,
+    } = {}) => {
+      model.withSearchTools = withSearchTools;
       seedConversation();
+      rows("a2a_endpoint")[0].search = search;
       const task = (await send({ messageId: "msg-a" })).body.result.task;
       const reply = rows("chat_message").find((m) => m.role === "assistant")!;
       return { task, reply };
@@ -2343,6 +2423,43 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       expect(read.metadata).toEqual({ stopReason: "output_limit" });
       expect(read.status.message).toMatchObject({ role: "ROLE_AGENT" });
       expect(read.status.message!.parts[0].text).toMatch(/output limit/);
+    });
+
+    it("says a reply was written without search, still completed", async () => {
+      const { task } = await complete({ withSearchTools: false, search: true });
+
+      const read = (await rpc("GetTask", { id: task.id })).body.result;
+
+      expect(read.status.state).toBe("TASK_STATE_COMPLETED");
+      expect(read.metadata).toEqual({ searchUnavailable: true });
+      expect(read.artifacts![0].parts[0].text).toBe("Hello from Helper");
+    });
+
+    it("keeps the search marker when listing a completed Task", async () => {
+      const { task } = await complete({ withSearchTools: false, search: true });
+
+      const page = (await rpc("ListTasks", {})).body.result as unknown as {
+        tasks: RpcTask[];
+      };
+
+      expect(page.tasks).toHaveLength(1);
+      expect(page.tasks[0].id).toBe(task.id);
+      expect(page.tasks[0].metadata).toEqual({ searchUnavailable: true });
+    });
+
+    it("keeps a cut-short reason alongside the search marker", async () => {
+      model.finishReason = "length";
+      const { task } = await complete({ withSearchTools: false, search: true });
+
+      const read = (await rpc("GetTask", { id: task.id })).body.result;
+
+      expect(read.metadata).toEqual({
+        stopReason: "output_limit",
+        searchUnavailable: true,
+      });
+      expect(read.status.message!.parts[0].text).toMatch(
+        /^Reply cut short at the model's output limit/,
+      );
     });
 
     it("reads a finished reply's Task exactly as before, with no stop reason or status message", async () => {

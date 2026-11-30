@@ -388,6 +388,7 @@ const startTurn = async (
         parentId,
       },
       includeMemories: endpoint.includeMemories,
+      search: endpoint.search,
       origin: caller.origin,
       newChat: {
         agentId: endpoint.agentId,
