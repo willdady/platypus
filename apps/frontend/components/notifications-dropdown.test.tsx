@@ -175,6 +175,19 @@ describe("NotificationsDropdown feed", () => {
     expect(screen.getByText("Acme")).toBeInTheDocument();
   });
 
+  it("keeps the dark-mode badge opaque with a dark foreground", () => {
+    renderWithFeed();
+
+    const button = screen.getByRole("button", { name: "Notifications (2)" });
+    const badge = within(button).getByText("2");
+    expect(badge).not.toHaveClass("dark:bg-destructive/60");
+    expect(badge).toHaveClass(
+      "bg-destructive",
+      "text-destructive-foreground",
+      "dark:text-background",
+    );
+  });
+
   it("marks an unread notification read when it is opened", async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, {}));
     vi.stubGlobal("fetch", fetchMock);
