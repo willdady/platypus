@@ -1,12 +1,146 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { installClipboardFallback } from "@/lib/clipboard";
-import { MessageResponse } from "./message";
+import { MessageAttachment, MessageResponse } from "./message";
 
 afterEach(() => {
   Reflect.deleteProperty(window, "isSecureContext");
   Reflect.deleteProperty(navigator, "clipboard");
   Reflect.deleteProperty(document, "execCommand");
+});
+
+describe("MessageAttachment", () => {
+  it("shows the filename and a short type label without a tooltip", () => {
+    render(
+      <MessageAttachment
+        data={{
+          type: "file",
+          filename: "quarterly-report.pdf",
+          mediaType: "application/pdf",
+          url: "https://example.com/quarterly-report.pdf",
+        }}
+      />,
+    );
+
+    const filename = screen.getByText("quarterly-report.pdf");
+    expect(filename).toBeVisible();
+    expect(filename).not.toHaveAttribute("title");
+    expect(screen.getByText("PDF")).toBeVisible();
+    expect(screen.queryByText("application/pdf")).not.toBeInTheDocument();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+  });
+
+  it("labels a long media type by its family instead of its raw value", () => {
+    render(
+      <MessageAttachment
+        data={{
+          type: "file",
+          filename: "contract.docx",
+          mediaType:
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          url: "https://example.com/contract.docx",
+        }}
+      />,
+    );
+
+    expect(screen.getByText("DOCX")).toBeVisible();
+  });
+
+  it("labels a PDF that arrived without an extension as PDF", () => {
+    render(
+      <MessageAttachment
+        data={{
+          type: "file",
+          filename: "scan",
+          mediaType: "application/pdf",
+          url: "https://example.com/scan",
+        }}
+      />,
+    );
+
+    expect(screen.getByText("PDF")).toBeVisible();
+  });
+
+  it("falls back to the family label when the extension is unknown", () => {
+    render(
+      <MessageAttachment
+        data={{
+          type: "file",
+          filename: "upload.bin",
+          mediaType: "application/octet-stream",
+          url: "https://example.com/upload.bin",
+        }}
+      />,
+    );
+
+    expect(screen.getByText("File")).toBeVisible();
+  });
+
+  it("omits secondary text when the media type is empty", () => {
+    render(
+      <MessageAttachment
+        data-testid="attachment"
+        data={{
+          type: "file",
+          filename: "notes.txt",
+          mediaType: "",
+          url: "",
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("attachment")).toHaveTextContent(/^notes.txt$/);
+  });
+
+  it("uses the generic fallback for an inherited extension key", () => {
+    render(
+      <MessageAttachment
+        data={{
+          type: "file",
+          filename: "upload.constructor",
+          mediaType: "application/octet-stream",
+          url: "https://example.com/upload.constructor",
+        }}
+      />,
+    );
+
+    expect(screen.getByText("upload.constructor")).toBeVisible();
+    expect(screen.getByText("File")).toBeVisible();
+  });
+
+  it("keeps the label in step with the media type when the extension disagrees", () => {
+    render(
+      <MessageAttachment
+        data={{
+          type: "file",
+          filename: "data.csv",
+          mediaType: "application/pdf",
+          url: "https://example.com/data.csv",
+        }}
+      />,
+    );
+
+    expect(screen.getByText("Document")).toBeVisible();
+    expect(screen.queryByText("CSV")).not.toBeInTheDocument();
+  });
+
+  it.each(["__proto__", "toString"])(
+    "keeps the label a string for the inherited key %s",
+    (key) => {
+      render(
+        <MessageAttachment
+          data={{
+            type: "file",
+            filename: `upload.${key}`,
+            mediaType: "application/octet-stream",
+            url: `https://example.com/upload.${key}`,
+          }}
+        />,
+      );
+
+      expect(screen.getByText("File")).toBeVisible();
+    },
+  );
 });
 
 describe("MessageResponse code-block copy over plain HTTP", () => {
