@@ -7,7 +7,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { linkSafety } from "@/components/link-safety";
-import { fileKindLabel } from "@/lib/file-kind";
+import { FILE_KIND_ICONS, fileKindLabel } from "@/lib/file-kind";
 import { attachmentKind } from "@/lib/message-parts";
 import { useStreamdownControls } from "@/hooks/use-streamdown-controls";
 import { cn } from "@/lib/utils";
@@ -15,7 +15,6 @@ import type { FileUIPart, UIMessage } from "ai";
 import type { ComponentProps, HTMLAttributes, ReactNode } from "react";
 import { memo } from "react";
 import { Streamdown } from "streamdown";
-import { AttachmentIcon } from "./attachment-icon";
 import { lazyCode, lazyMermaid } from "./lazy-streamdown-plugins";
 
 // why: one object per module, so the memoised response keeps its plugin identity
@@ -156,6 +155,7 @@ export function MessageAttachment({
 }: MessageAttachmentProps) {
   const filename = data.filename || "Attachment";
   const kind = attachmentKind(data);
+  const Icon = FILE_KIND_ICONS[kind];
 
   return (
     <div
@@ -165,14 +165,14 @@ export function MessageAttachment({
       )}
       {...props}
     >
-      <AttachmentIcon
+      <Icon
+        aria-hidden="true"
         className="size-4 shrink-0 text-muted-foreground"
-        kind={kind}
       />
       <span className="min-w-0 truncate font-medium">{filename}</span>
       {data.mediaType && (
         <span className="shrink-0 text-muted-foreground text-xs">
-          {fileKindLabel(kind, data.filename)}
+          {fileKindLabel(kind, data.filename, data.mediaType)}
         </span>
       )}
     </div>

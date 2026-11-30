@@ -46,6 +46,21 @@ describe("MessageAttachment", () => {
     expect(screen.getByText("DOCX")).toBeVisible();
   });
 
+  it("labels a PDF that arrived without an extension as PDF", () => {
+    render(
+      <MessageAttachment
+        data={{
+          type: "file",
+          filename: "scan",
+          mediaType: "application/pdf",
+          url: "https://example.com/scan",
+        }}
+      />,
+    );
+
+    expect(screen.getByText("PDF")).toBeVisible();
+  });
+
   it("falls back to the family label when the extension is unknown", () => {
     render(
       <MessageAttachment
@@ -90,7 +105,42 @@ describe("MessageAttachment", () => {
     );
 
     expect(screen.getByText("upload.constructor")).toBeVisible();
+    expect(screen.getByText("File")).toBeVisible();
   });
+
+  it("keeps the label in step with the media type when the extension disagrees", () => {
+    render(
+      <MessageAttachment
+        data={{
+          type: "file",
+          filename: "data.csv",
+          mediaType: "application/pdf",
+          url: "https://example.com/data.csv",
+        }}
+      />,
+    );
+
+    expect(screen.getByText("Document")).toBeVisible();
+    expect(screen.queryByText("CSV")).not.toBeInTheDocument();
+  });
+
+  it.each(["__proto__", "toString"])(
+    "keeps the label a string for the inherited key %s",
+    (key) => {
+      render(
+        <MessageAttachment
+          data={{
+            type: "file",
+            filename: `upload.${key}`,
+            mediaType: "application/octet-stream",
+            url: `https://example.com/upload.${key}`,
+          }}
+        />,
+      );
+
+      expect(screen.getByText("File")).toBeVisible();
+    },
+  );
 });
 
 describe("MessageResponse code-block copy over plain HTTP", () => {

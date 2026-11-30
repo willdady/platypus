@@ -17,9 +17,7 @@ export function isImageAttachment(
   return Boolean(part.mediaType?.startsWith("image/") && part.url);
 }
 
-export type AttachmentKind = FileKind;
-
-const MEDIA_TYPE_KINDS: Record<string, AttachmentKind> = {
+const MEDIA_TYPE_KINDS: Record<string, FileKind> = {
   "application/pdf": "document",
   "text/plain": "document",
   "text/markdown": "document",
@@ -66,7 +64,7 @@ const MEDIA_TYPE_KINDS: Record<string, AttachmentKind> = {
 
 export function attachmentKind(
   part: Pick<FileUIPart, "mediaType" | "filename">,
-): AttachmentKind {
+): FileKind {
   const mediaType =
     part.mediaType?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
 

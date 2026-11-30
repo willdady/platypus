@@ -96,63 +96,37 @@ const LABELS: Record<FileKind, string> = {
   other: "File",
 };
 
-const EXTENSION_LABELS: Record<string, string> = {
-  pdf: "PDF",
-  txt: "TXT",
-  md: "MD",
-  rtf: "RTF",
-  doc: "DOC",
-  docx: "DOCX",
-  odt: "ODT",
-  csv: "CSV",
-  tsv: "TSV",
-  xls: "XLS",
-  xlsx: "XLSX",
-  ods: "ODS",
-  json: "JSON",
-  xml: "XML",
-  yaml: "YAML",
-  yml: "YML",
-  js: "JS",
-  ts: "TS",
-  tsx: "TSX",
-  jsx: "JSX",
-  py: "PY",
-  html: "HTML",
-  css: "CSS",
-  sh: "SH",
-  sql: "SQL",
-  zip: "ZIP",
-  tar: "TAR",
-  gz: "GZ",
-  tgz: "TGZ",
-  bz2: "BZ2",
-  xz: "XZ",
-  "7z": "7Z",
-  rar: "RAR",
-  log: "LOG",
-  mp3: "MP3",
-  wav: "WAV",
-  ogg: "OGG",
-  flac: "FLAC",
-  m4a: "M4A",
-  mp4: "MP4",
-  mov: "MOV",
-  webm: "WEBM",
-  mkv: "MKV",
-  avi: "AVI",
-  png: "PNG",
-  jpg: "JPG",
-  jpeg: "JPEG",
-  gif: "GIF",
-  webp: "WEBP",
-  svg: "SVG",
-  bmp: "BMP",
-  ico: "ICO",
+// why: a raw media type is too long for a chip, and the extension only wins when it names the classified kind
+const MEDIA_TYPE_LABELS: Record<string, string> = {
+  "application/pdf": "PDF",
+  "text/csv": "CSV",
+  "text/tab-separated-values": "TSV",
+  "application/json": "JSON",
+  "text/json": "JSON",
+  "application/zip": "ZIP",
+  "application/gzip": "GZIP",
+  "application/x-tar": "TAR",
+  "application/rtf": "RTF",
+  "text/rtf": "RTF",
+  "application/msword": "DOC",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+    "DOCX",
+  "application/vnd.ms-excel": "XLS",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "XLSX",
 };
 
-// why: a media type like application/vnd.openxmlformats-... is too long for a chip
-export function fileKindLabel(kind: FileKind, filename?: string): string {
+export function fileKindLabel(
+  kind: FileKind,
+  filename?: string,
+  mediaType?: string,
+): string {
   const extension = filename ? extensionOf(filename) : "";
-  return EXTENSION_LABELS[extension] ?? LABELS[kind];
+  if (extension && KIND_BY_EXTENSION.get(extension) === kind) {
+    return extension.toUpperCase();
+  }
+  const base = mediaType?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+  if (!extension && Object.hasOwn(MEDIA_TYPE_LABELS, base)) {
+    return MEDIA_TYPE_LABELS[base];
+  }
+  return LABELS[kind];
 }
