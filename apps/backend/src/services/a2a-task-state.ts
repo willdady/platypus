@@ -254,7 +254,11 @@ type ReplyParts = { type: string; text?: string }[];
 
 export type StopReason = "max_steps" | "output_limit";
 
-export type RecordedReply = { text: string; stopReason?: StopReason };
+export type RecordedReply = {
+  text: string;
+  stopReason?: StopReason;
+  searchUnavailable: boolean;
+};
 
 const stopReasonOf = (metadata: unknown): StopReason | undefined => {
   const marked = (metadata ?? {}) as Pick<
@@ -265,6 +269,11 @@ const stopReasonOf = (metadata: unknown): StopReason | undefined => {
   if (marked.truncatedByTokenLimit) return "output_limit";
   return undefined;
 };
+
+// why: written beside the reply as it is claimed; older replies predate it and read as searched
+const searchUnavailableOf = (metadata: unknown): boolean =>
+  (metadata as Pick<ChatMessageMetadata, "searchUnavailable"> | null)
+    ?.searchUnavailable === true;
 
 const STOP_REASON_TEXT: Record<StopReason, string> = {
   max_steps: "Reply cut short at the step limit, so it may be incomplete.",
@@ -320,6 +329,7 @@ export const recordedReplies = async (
         .map((part) => part.text)
         .join("\n\n"),
       stopReason: stopReasonOf(reply.metadata),
+      searchUnavailable: searchUnavailableOf(reply.metadata),
     });
   }
   return read;
@@ -348,10 +358,16 @@ export const toTask = (
   const id = task.id;
   const contextId = taskContextId(task);
   const stopReason = replyId ? reply?.stopReason : undefined;
+  // why: the reply's own record, not the endpoint's current setting, so a Task stays as it was run
+  const searchUnavailable = !!replyId && reply?.searchUnavailable === true;
   const message =
     replyId && stopReason
       ? stopMessage({ id, contextId }, replyId, stopReason)
       : undefined;
+  const metadata = {
+    ...(stopReason ? { stopReason } : {}),
+    ...(searchUnavailable ? { searchUnavailable: true } : {}),
+  };
   const result: Task = {
     id,
     contextId,
@@ -363,7 +379,7 @@ export const toTask = (
     artifacts:
       reply?.text && replyId ? [replyArtifact(replyId, reply.text)] : [],
     history: [],
-    metadata: stopReason ? { stopReason } : undefined,
+    metadata: Object.keys(metadata).length ? metadata : undefined,
   };
   chatIds.set(result, task.chatId);
   return result;
