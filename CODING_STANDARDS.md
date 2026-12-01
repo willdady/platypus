@@ -4,15 +4,15 @@ Read by the reviewer, not the implementer. Each rule is a judgement call: toolin
 
 ## Convention skills
 
-The diff follows the convention skill for each area it touches. Read the matching `SKILL.md` under `.agents/skills/` and apply it as a standard:
+The diff follows the convention skill for each area it touches. Read the matching `SKILL.md` (or the named file beside it) under `.agents/skills/` and apply it as a standard:
 
-| The diff touches                                    | Skill              |
-| --------------------------------------------------- | ------------------ |
-| a backend route or its tests                        | `api-conventions`  |
-| a list, card or ⋮ menu in `apps/frontend`           | `card-conventions` |
-| a form, submit button, delete confirm or dialog     | `form-conventions` |
-| an empty or failed-to-load state in `apps/frontend` | `ui-conventions`   |
-| a tool or tool set                                  | `platypus-tools`   |
+| The diff touches                                | Skill             |
+| ----------------------------------------------- | ----------------- |
+| a backend route or its tests                    | `api-conventions` |
+| anything in `apps/frontend`                     | `ui-conventions`  |
+| a list, card or ⋮ menu in `apps/frontend`       | its `CARDS.md`    |
+| a form, submit button, delete confirm or dialog | its `FORMS.md`    |
+| a tool or tool set                              | `platypus-tools`  |
 
 Reuse beats re-creation: flag a hand-rolled version of something a shared component already does (`row-actions-menu.tsx`, `disabled-badge.tsx`), and logic that repeats a sibling's (one tool renderer restating another's error handling).
 

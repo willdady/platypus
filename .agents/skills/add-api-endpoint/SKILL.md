@@ -13,8 +13,9 @@ mandatory decision, taken per route.
 
 ## Steps
 
-1. **Create the route module** in the backend's routes area — a `Hono` instance
-   exported for mounting.
+1. **Create the route module** in the backend's routes area — a
+   `new Hono<{ Variables: Variables }>()` exported for mounting. The scope
+   accessors in step 4 only accept a context typed with `Variables`.
 
 2. **Mount it on the app** in the backend's server module. The mount path
    carries the tenancy, so the hierarchy lives in the URL and the middleware
@@ -25,7 +26,9 @@ mandatory decision, taken per route.
    ```
 
 3. **Define the request schemas** in the shared schemas package, following the
-   full / create / update variants each domain model already has.
+   full / create / update variants each domain model already has. Wrap each
+   schema a route validates with in `strictRequest(...)`, so an unknown key is
+   a 400 rather than silently dropped.
 
 4. **Compose each route**: authenticate, scope, validate, handle — in that
    order, as arguments to the route, not as a blanket `.use("*")`. Scope is per
@@ -76,9 +79,8 @@ the middleware is missing from the route.
 
 ## Database access
 
-Import the shared `db` instance from the backend entry module, the way the
-route modules already do, and query it with Drizzle. The request context also
-carries a `db`, but that is a narrow exception rather than the house pattern.
+Import the shared `db` instance from the backend's `src/index.ts`, the way the
+route modules already do, and query it with Drizzle.
 
 Never scope a query by a raw path param. Take the tenant ids from the resolved
 scope, so an unscoped read cannot be written by accident.

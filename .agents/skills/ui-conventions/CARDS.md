@@ -1,12 +1,7 @@
----
-name: card-conventions
-description: Card conventions for Platypus frontend lists. Use when adding or changing a list, card or ⋮ menu in apps/frontend.
----
-
 # Frontend Card Conventions
 
-The Workspace home's Agents, Boards, Triggers and Skills cards are
-the reference implementation; a new card list reads the same way.
+The Workspace home's Agents, Triggers and Skills cards and the Boards page's
+cards are the reference implementation; a new card list reads the same way.
 
 Build every card list on `EntityCardList` (`components/entity-card-list.tsx`).
 It owns the grid, the loading/error/empty ladder, and the one-height card, so a
@@ -31,8 +26,9 @@ itself stays a plain, non-clickable surface.
 | Trigger   | its runs, filtered to it          | the runs are what a Trigger produces            |
 | Skill     | Edit                              | it has no view beyond its settings              |
 
-An item with no view beyond its settings opens Edit. Edit always lives in the
-⋮ menu too, so it is reachable from every card.
+An item with no view beyond its settings opens Edit. Edit lives in the ⋮ menu
+too, so it is reachable from the card of every item that has an edit page (an
+Artifact has none; its menu offers Rename).
 
 ## The ⋮ menu order
 
@@ -63,7 +59,7 @@ Build every list card's, run row's and admin table row's ⋮ menu with
   ]}
   clone={{ onSelect }}
   toggle={{ enabled, onSelect, disabled }}
-  remove={{ onSelect }}            // Delete, or Detach when `shared`
+  remove={{ onSelect, label }}     // Delete unless `label`; Detach when `shared`
 />
 ```
 
@@ -73,9 +69,9 @@ when nothing is left, so a list needs no "has menu" check of its own.
 ## Tables
 
 An admin table row puts its actions in `RowActionsMenu`, right-aligned in the
-table's Actions column — even when the row has only one action. Rename `remove`
-for what the row does when that is not Delete (**Revoke endpoint**, **Revoke
-token**).
+table's Actions column — even when the row has only one action. Give `remove`
+a `label` for what the row does when that is not Delete (**Revoke endpoint**,
+**Revoke token**).
 
 ## Shared items
 
@@ -92,15 +88,16 @@ there. Its card gets a ⋮ menu with:
 Pass `shared` to `RowActionsMenu` for both labels.
 
 Detach is always a named menu item that opens the shared Detach dialog
-(`DetachSharedDialog`). A Shared card's own click opens its main view if it has
-one, and otherwise does nothing. When the User has no items to offer, the card
-has no ⋮ button at all.
+(`DetachSharedDialog`). A Shared card's own click does nothing: `isShared`
+drops its `href`. When the User has no items to offer, the card has no ⋮ button
+at all.
 
 ## Icons and badges
 
-Every action lives in the ⋮ menu, so the card itself carries only content and
-badges. A disabled item shows a Disabled badge in its title row — the secondary
-`Badge` with the `Pause` icon and the word Disabled, as Trigger cards draw it.
+Actions live in the ⋮ menu, or in the one primary button a card may carry, so
+the rest of the card is content and badges. A disabled item shows
+`DisabledBadge` (`components/disabled-badge.tsx`) in its title row, as Trigger
+cards do; lint rejects a hand-built `Badge` reading Disabled.
 
 ## Card height
 
@@ -109,9 +106,9 @@ its height. Reserve line boxes rather than tuning a `min-h` on the card:
 
 - the title row is `min-h-badge`, with or without badges, and the name is
   one line: `truncate`d inside a `min-w-0` `ItemTitle`, with a `title`;
-- the description always renders, clamped and reserving the same lines
-  (`line-clamp-2 min-h-[2lh]`; `line-clamp-1 min-h-[1lh]` on a card with
-  nothing after it, such as a Board's), with `title` holding the full text;
+- the description always renders, clamped and reserving the same lines: two
+  by default, one with `descriptionLines={1}` on `EntityCardList` and its
+  skeleton (a Board's card), with `title` holding the full text;
 - each line after it is one line tall even when empty (`h-4`), its text
   `truncate`d with a `title`; a list of names becomes a count with a tooltip
   (`CountTooltip`).

@@ -1,8 +1,3 @@
----
-name: form-conventions
-description: Post-save conventions for Platypus frontend forms — where a save lands the user, what toasts on success, how a failed save is shown, what the submit button is called, how a failed delete is shown, the unsaved-changes guard, and the browser tab title an edit page uses. Use when adding or changing a form in apps/frontend, its submit button, what happens after it saves, the feedback a save or delete gives, a dialog's Cancel button, or an edit page's tab title.
----
-
 # Frontend Form Conventions
 
 ## The browser tab title
@@ -35,38 +30,45 @@ the two applies falls out of the entity's shape in the route tree:
 | Singleton         | one per Workspace/Org/account, so there is no list | stay       | Sandbox, Organization, Workspace                                                  |
 | Dialog or inline  | not a page at all                                  | stay       | Members, Invitations, Global Context, everything in Chat                          |
 
-Read the shape off `apps/frontend/app`. `settings/agents/[agentId]` renders
-the agent edit form — an agent has no detail page, so leaving the form means
-returning to `settings/agents`. A board does have a page, and its form lives
-at `boards/[boardId]/settings`, so saving keeps you there.
+Read the shape off `apps/frontend/app`. `settings/webhooks/[webhookId]`
+renders the webhook edit form — a webhook has no detail page, so leaving the
+form means returning to `settings/webhooks`. A board does have a page, and its
+form lives at `boards/[boardId]/settings`, so saving keeps you there.
 
 Staying means `mutate()` (or `router.refresh()`) plus a `successMessage`
 toast. Never `router.push` to the page you are already on.
 
-**Every save and delete toasts success, even when it navigates away.**
+**Every form's save and delete toasts success, even when it navigates away.**
 Arriving on the list is not feedback enough. Pass `successMessage` to
 `useEntityForm` and `useEntityDelete`, naming the outcome: `"<Entity>
 created"` / `"<Entity> updated"` on a save, `"<Entity> deleted"` on a
 delete. Use a function when create and edit differ, as the Webhook form
 does. `onSuccess` keeps only the navigation, refresh and side effects; do
-not hand-call `toast.success` there. The one exception is a Provider draft
-staged inside the setup wizard: the wizard advancing is the feedback, so
-its `successMessage` is unset while it runs as a draft.
+not hand-call `toast.success` there. The one exception is a draft staged
+inside the setup wizard (Provider, Sandbox): the wizard advancing is the
+feedback, so its `successMessage` is unset while it runs as a draft.
+
+A list delete runs on `useDeleteFlow`, which takes no `successMessage`: the
+row leaving the list is its feedback.
 
 **Creating always navigates** — to the new entity where it has a page of its
-own, otherwise to the list it now belongs to.
+own, otherwise to the list it now belongs to. An A2A endpoint is the one
+create that lands on its own edit form, at the Access section.
 
-**Deleting always navigates away** from whatever it destroyed, whatever the
-shape: to the list for a collection member, to the parent otherwise.
+**Deleting navigates away** from whatever it destroyed: to the list for a
+collection member, to the parent otherwise. A singleton has nowhere else to
+go, so deleting the Sandbox stays and reseeds the page.
 
 A list is wherever the list actually renders, not a route that looks like one.
-Triggers navigate to the Workspace home because that is where the trigger list
-lives; there is no `triggers/` page.
+A Workspace's Agents, Skills and Triggers navigate to the Workspace home
+because that is where those lists live; there is no `agents/`, `skills/` or
+`triggers/` page. Shared Agents and Skills do have list pages, under the
+Organization's `settings/`.
 
 ## When a save fails
 
 A rejected save that maps to fields sets those field errors inline **and**
-toasts "please fix the errors" (`FIX_FORM_ERRORS_MESSAGE`). That is
+toasts `FIX_FORM_ERRORS_MESSAGE` ("Please fix the errors in the form"). That is
 `useEntityForm`'s default, so a page-level form needs nothing; a field can
 be scrolled out of view, and the toast is what tells the reader why nothing
 happened.
@@ -75,7 +77,7 @@ Every dialog or inline action built on `useEntityForm` passes
 `invalidMessage: null` instead: its field errors are already in view, so a
 toast would only repeat them. That covers member edit, transfer workspace,
 the change-password dialog, issuing an A2A token, the Global Context
-editor, chat rename and `OrgGateAccess`. A confirmation whose write isn't a
+editor, chat rename, artifact rename and `OrgGateAccess`. A confirmation whose write isn't a
 form at all — regenerating a token or a signing secret — runs on
 `useDeleteFlow` (`useConfirmFlow`), whose `dialogProps` already keeps every
 refusal inline and closes the dialog on success. A short settings page
@@ -86,10 +88,15 @@ Any other failure — a fieldless 400, `forbidden`, `notFound`, or `error` —
 toasts the backend's message. `useEntityForm` does that by default; leave
 `onError` alone unless the form has its own guidance rule.
 
-The one inline exception is a `conflict` whose message names the records
-blocking the save: render it in a destructive `Alert` at the top of the
-form. Today that is only the Provider form, through `onConflict`. Every
-other failure of that form still toasts.
+A `conflict` is the inline one: by default it lands on the `name` field as a
+field error, with no toast. Set `conflictField` when another field owns the
+clash (Invitations use `email`), or `conflictField: null` to toast it when no
+field does (Sandbox).
+
+A `conflict` whose message names the records blocking the save takes
+`onConflict` instead: render it in a destructive `Alert` at the top of the
+form. Today that is only the Provider form. Every other failure of that form
+still toasts.
 
 ## When a delete fails
 
@@ -172,9 +179,3 @@ Let the form heading name the entity and keep the button to the bare verb
 (`Save`, not `Create board`). Prefer the bare verb over `Save changes` too. A
 loading state keeps the same verb as the button it replaces, with the repo's
 ASCII ellipsis: `Saving...` under `Save`, `Updating...` under `Update`.
-
-Unlike the destination rule, this one is ahead of the code. Most forms today
-label on `{id ? "Update" : "Save"}` alone, so a stay-in-place edit can still
-read `Update` (Sandbox, Organization, Workspace); #793
-brings the existing buttons into line. Write new buttons to the rule above,
-and leave the stragglers to that issue.

@@ -31,8 +31,11 @@ Note the shape: enums over a tool per unit pair. Widen a tool's parameters
 before you multiply tools — every extra name is another choice the model can
 get wrong.
 
-Return `{ error: "..." }` from a caught failure rather than throwing; the model
-reads the result and can recover.
+Return `{ error: "..." }` for a failure the model can recover from rather than
+throwing; the model reads the result. A tool that calls a service throwing the
+backend's typed errors wraps the call in `asToolResult` (`tools/tool-result.ts`):
+it turns `NotFoundError`, `ValidationError`, `ConflictError` and `LockedError`
+into `{ error }` and rethrows anything else.
 
 Tool implementations live in the backend's `tools` directory, one file per
 subject area, tests co-located beside them.
@@ -61,11 +64,11 @@ export const plugin: PlatypusPlugin = {
   contributes: {
     toolSets: [
       {
-        id: "time",
-        name: "Time",
-        category: "Utilities",
-        description: "Tools for getting current time and converting timezones",
-        tools: { getCurrentTime, convertTimezone },
+        id: "math-conversions",
+        name: "Math Conversions",
+        category: "Math",
+        description: "Temperature and unit conversions",
+        tools: { convertTemperature, convertDistance },
       },
     ],
   },
@@ -77,6 +80,11 @@ export const plugin: PlatypusPlugin = {
   Core ids stay unprefixed.
 - **category** — groups the set in the Agent form. Take an existing category
   unless the set genuinely sits outside all of them.
+- **tool names** — a core set's names enter the turn bare. A third-party
+  plugin's enter as `<plugin name>__<tool>`, each tool name capped at 32
+  characters: over the cap fails boot in a static map, and drops the tool with
+  a warning from a factory. Anything keyed on a tool's name sees the
+  namespaced one.
 
 Done when the set appears in the Agent form under its category and its tools
 run in a chat.
@@ -103,7 +111,8 @@ order, so pick the rung that fits:
 2. **Tool name → set id** — every tool needs an entry here unless it has an
    override. A tool in several sets maps to whichever fits best; the icon is
    correct regardless of which set supplied it at runtime.
-3. **Set id → Lucide icon** — one per set, matching the workspace home page.
+3. **Set id → Lucide icon** — one per set, matching the workspace home page's
+   icon for the same subject where it has one.
 
 Done when every tool name your contribution exports resolves to something
 other than the wrench.
@@ -111,7 +120,8 @@ other than the wrench.
 ## Scoping tools to a workspace
 
 Set `tools` to a factory instead of an object and it resolves per chat turn
-against a `ToolSetContext` — workspace, agent, org, user, and frontend URL:
+against a `ToolSetContext` — the workspace, agent, org and user ids, the
+frontend URL, the User's `timezone` and the `sessionId`:
 
 ```typescript
 tools: ({ workspaceId, agentId, orgId, frontendUrl }) =>
@@ -137,8 +147,9 @@ Differing keys give the Agent the same tool twice under two names.
 
 When two _different_ tools claim one name the later claim wins and the shadowed
 one is logged with both owners, so check the logs before assuming a tool is
-missing. Turn precedence runs session tools, then search, then sub-agent tools
-— each layer beating the one before it.
+missing. Turn precedence runs session tools, then search, then sub-agent
+tools, then the skill tools (`loadSkill`, `readSkillFile`) — each layer beating
+the one before it.
 
 ## Custom chat UI
 
@@ -149,8 +160,10 @@ the double-render trap.
 
 ## When a tool doesn't appear
 
-Tool resolution is **strict at boot, forgiving at runtime**: a duplicate set id
-throws on startup, but at turn time an unresolvable id, a factory that throws
+Tool resolution is **strict at boot, forgiving at runtime**: a duplicate set
+id, or a core set declaring a name core assigns itself (`web_search`,
+`read_url`, `delegate`, `loadSkill`, `readSkillFile`), throws on startup, but
+at turn time an unresolvable id, a factory that throws
 or outruns the resolve deadline, or an unreachable or unanswering MCP server
 each costs only its own tools, logging a warning.
 A chat turn is not where you discover a plugin is broken — so a silently
