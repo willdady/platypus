@@ -221,6 +221,17 @@ describe("WorkspaceContextForm writes", () => {
   });
 });
 
+describe("WorkspaceContextForm submit", () => {
+  beforeEach(() => resetFormHarness());
+
+  it("opts out of browser validation so the shared schema owns it", () => {
+    render(<WorkspaceContextForm />);
+
+    const save = screen.getByRole("button", { name: /Save|Update/ });
+    expect((save as HTMLButtonElement).form).toHaveAttribute("novalidate");
+  });
+});
+
 describe("WorkspaceContextForm workspace read", () => {
   beforeEach(() => {
     resetFormHarness();

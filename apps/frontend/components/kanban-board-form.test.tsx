@@ -18,6 +18,15 @@ import { KanbanBoardForm } from "./kanban-board-form";
 
 beforeEach(() => resetFormHarness());
 
+describe("KanbanBoardForm submit", () => {
+  it("opts out of browser validation so the shared schema owns it", () => {
+    render(<KanbanBoardForm orgId="org1" workspaceId="ws1" />);
+
+    const save = screen.getByRole("button", { name: "Save" });
+    expect((save as HTMLButtonElement).form).toHaveAttribute("novalidate");
+  });
+});
+
 describe("KanbanBoardForm success feedback", () => {
   it("toasts that the board was created", async () => {
     stubAcceptedSave({ id: "b1", name: "Roadmap", labels: [] });
