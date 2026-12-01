@@ -42,8 +42,8 @@ const rejectionSentence = (
     case "unextractable":
       return `No readable text could be extracted from ${list} — ${
         one
-          ? "it may be a scanned or image-only document"
-          : "they may be scanned or image-only documents"
+          ? "it may be empty, encrypted, or a scanned or image-only document"
+          : "they may be empty, encrypted, or scanned or image-only documents"
       }. Remove ${one ? "it" : "them"} or attach a text-based version.`;
     case "too-large":
       return `${list} ${one ? "is" : "are"} too large to extract text from. Remove ${
@@ -152,7 +152,7 @@ const omittedFilePlaceholder = (
   const label = filename || "attachment";
   const text = {
     unavailable: `[file unavailable: ${label}]`,
-    unextractable: `[no readable text could be extracted from ${label} — it may be a scanned or image-only document]`,
+    unextractable: `[no readable text could be extracted from ${label} — it may be empty, encrypted, or a scanned or image-only document]`,
     "too-large": `[document too large to extract text from: ${label}]`,
     unsupported: `[unsupported file omitted: ${label}]`,
   }[reason];

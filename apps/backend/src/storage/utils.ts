@@ -38,6 +38,7 @@ const STORABLE_MEDIA_TYPE_EXTENSIONS: Record<string, string> = {
   "text/csv": "csv",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
     "docx",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
   "application/octet-stream": "bin",
 };
 

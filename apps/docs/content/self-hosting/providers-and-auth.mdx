@@ -437,8 +437,8 @@ itself when a model already declares a type the switches don't cover.
 
 Nothing is assumed from the Provider type, because two models behind the same
 Provider can read different things. A model with nothing turned on receives
-files only as text: textual files are inlined, PDF and DOCX are extracted, and
-anything else, images included, is refused.
+files only as text: textual files are inlined, PDF, DOCX and XLSX are
+extracted, and anything else, images included, is refused.
 
 ### File handling: what each model accepts
 
@@ -452,7 +452,7 @@ On every chat turn, each attached file takes exactly one of these routes:
 | ---------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | **Native passthrough** | The file's type matches `passthroughFileTypes`            | The real file, byte-for-byte unchanged                                            |
 | **Inlined as text**    | The file is genuinely textual (code, Markdown, CSV, JSON) | Its contents in a fenced block, labelled with the filename                        |
-| **Extracted**          | A PDF or DOCX the model can't take natively               | Annotated text pulled out of the document, capped and truncated with a notice     |
+| **Extracted**          | A PDF, DOCX or XLSX the model can't take natively         | Annotated text pulled out of the document, capped and truncated with a notice     |
 | **Refused**            | Anything else — or a document with no readable text       | Nothing: the turn is rejected up front, naming the file, and nothing is persisted |
 
 Text-vs-binary is decided from the file's real nature (extension plus a content
@@ -469,9 +469,13 @@ as `application/octet-stream`.
   raw file and the vendor rejects the turn.
 </Callout>
 
-Extraction covers text-based PDF and DOCX only. There is no OCR, so a scanned or
-image-only PDF has no text to pull out and is refused like any other unreadable
-binary — attach a text-based version instead.
+Extraction covers text-based PDF, DOCX and XLSX. A spreadsheet arrives as CSV,
+one block per sheet, with each formula's last calculated value. Each row starts
+with its sheet row number, so the model can refer to rows and cells as Excel
+does. Older `.xls`
+files are not extracted; save them as `.xlsx` first. There is no OCR, so a
+scanned or image-only PDF has no text to pull out and is refused like any other
+unreadable binary — attach a text-based version instead.
 
 ### Scope: Organization vs Workspace
 

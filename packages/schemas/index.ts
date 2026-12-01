@@ -1594,7 +1594,7 @@ export const providerApiModeSchema = z.enum(["chat", "responses"]);
 // `passthroughFileTypes` lists the media types (wildcards like `image/*`
 // allowed) the model ingests NATIVELY. It is a capability ROUTER, not a
 // security allow-list: an attached file whose type is absent is converted to
-// text where possible (extracted for PDF/DOCX, see issue #342) — it is never
+// text where possible (extracted for PDF/DOCX/XLSX, see issue #342) — it is never
 // blocked for safety. Empty or absent means none (ADR-0039). This object is the home for per-model
 // metadata generally, which is why `contextWindow` lands here too.
 //
@@ -2385,11 +2385,11 @@ export const mediaTypeMatches = (
 
 /**
  * Binary document formats the backend can convert to text (issue #342). Kept
- * deliberately narrow — one extractor per format, no OCR. PPTX/XLSX may follow.
+ * deliberately narrow — one extractor per format, no OCR. PPTX may follow.
  * The backend picks its extractor from this same table, so the classification
  * and the extraction can never disagree about what is extractable.
  */
-export type ExtractableDocumentFormat = "pdf" | "docx";
+export type ExtractableDocumentFormat = "pdf" | "docx" | "xlsx";
 
 const EXTRACTABLE_DOCUMENTS: ReadonlyArray<{
   format: ExtractableDocumentFormat;
@@ -2402,6 +2402,13 @@ const EXTRACTABLE_DOCUMENTS: ReadonlyArray<{
     extensions: ["docx"],
     mediaTypes: [
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ],
+  },
+  {
+    format: "xlsx",
+    extensions: ["xlsx"],
+    mediaTypes: [
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ],
   },
 ];

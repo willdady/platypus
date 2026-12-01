@@ -6,6 +6,7 @@ import {
 } from "@platypus/schemas";
 import { logger } from "../logger.ts";
 import { sliceWhole } from "../utils/storable.ts";
+import { extractXlsxText, XlsxTooLargeError } from "./xlsx-extraction.ts";
 
 export type ExtractedText = {
   status: "ok";
@@ -40,6 +41,7 @@ const EXTRACTORS: Record<
 > = {
   pdf: extractPdf,
   docx: extractDocx,
+  xlsx: (bytes) => Promise.resolve(extractXlsxText(bytes)),
 };
 
 const normalizeExtractedWhitespace = (text: string): string =>
@@ -92,6 +94,13 @@ export const extractDocumentText = async (
       text =
         normalizeExtractedWhitespace(await EXTRACTORS[format](bytes)) || null;
     } catch (error) {
+      if (error instanceof XlsxTooLargeError) {
+        logger.warn(
+          { format, filename: file.filename },
+          "Spreadsheet unpacks past the extraction limit; announcing instead of parsing",
+        );
+        return { status: "too-large" };
+      }
       logger.warn(
         { error, format, filename: file.filename },
         "Document text extraction failed",

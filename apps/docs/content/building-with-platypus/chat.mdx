@@ -109,9 +109,10 @@ file-type icon, its filename, and a short type label such as **PDF** or
 
 What the model receives depends on what it can read. A type it ingests natively
 goes through byte-for-byte. A text or code file is inlined and labelled with its
-filename. A PDF or DOCX the model can't take natively has its text extracted and
-sent in the file's place. Anything else gets an amber notice naming the file as
-soon as you attach it — remove it or switch to a model that accepts it, or the
+filename. A PDF, DOCX or XLSX the model can't take natively has its text
+extracted and sent in the file's place. Anything else gets an amber notice
+naming the file as soon as you attach it — remove it or switch to a model that
+accepts it, or the
 turn is refused.
 
 A file over **20 MiB** reaches the model only on the turn you first send it.

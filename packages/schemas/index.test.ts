@@ -1685,8 +1685,18 @@ describe("extractableDocumentFormat", () => {
     ).toBe("docx");
   });
 
-  it("does not claim formats Phase 2 cannot extract", () => {
-    for (const filename of ["sheet.xlsx", "slides.pptx", "legacy.doc"]) {
+  it("recognises an XLSX by extension or media type", () => {
+    expect(extractableDocumentFormat({ filename: "Book.XLSX" })).toBe("xlsx");
+    expect(
+      extractableDocumentFormat({
+        mediaType:
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      }),
+    ).toBe("xlsx");
+  });
+
+  it("does not claim formats it cannot extract", () => {
+    for (const filename of ["legacy.xls", "slides.pptx", "legacy.doc"]) {
       expect(extractableDocumentFormat({ filename })).toBeNull();
     }
     expect(extractableDocumentFormat({})).toBeNull();

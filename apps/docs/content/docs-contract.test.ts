@@ -2040,6 +2040,13 @@ const BACKEND_CONSTANTS = [
     cost: "A reader attaching a large PDF is refused at a size the page never warned of.",
   },
   {
+    source: "apps/backend/src/services/xlsx-extraction.ts",
+    name: "XLSX_MAX_UNPACKED_BYTES",
+    phrase: (bytes: number) => `**${bytes / 1024 / 1024} MiB**`,
+    files: ["concepts/providers.mdx"],
+    cost: "A reader attaching a small but highly compressed workbook is refused as too large with no limit on the page.",
+  },
+  {
     source: "apps/backend/src/services/provider-connection.ts",
     name: "PROVIDER_TEST_TIMEOUT_MS",
     phrase: (ms: number) => `**${ms / 1_000} seconds**`,

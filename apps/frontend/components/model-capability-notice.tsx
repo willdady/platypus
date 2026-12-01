@@ -16,8 +16,8 @@ export function ModelCapabilityNotice({
       <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
       <span>
         This model doesn&apos;t natively accept file attachments. Non-text files
-        sent to this Agent in Chat will be rejected — PDFs and DOCX are still
-        readable, sent as extracted text.
+        sent to this Agent in Chat will be rejected — PDF, DOCX and XLSX files
+        are still readable, sent as extracted text.
       </span>
     </FieldDescription>
   );

@@ -84,6 +84,75 @@ const buildZip = (entries: Array<[name: string, content: string]>): Buffer => {
   return Buffer.concat([...locals, centralDirectory, eocd]);
 };
 
+export const buildTestXlsx = ({
+  sheets,
+  sharedStrings = [],
+  cellNumFmts = [0],
+  customFormats = {},
+  date1904 = false,
+}: {
+  sheets: Array<{ name: string; rows: string }>;
+  sharedStrings?: string[];
+  cellNumFmts?: number[];
+  customFormats?: Record<number, string>;
+  date1904?: boolean;
+}): Buffer => {
+  const ns =
+    'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
+  const rel =
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  return buildZip([
+    [
+      "xl/workbook.xml",
+      `<?xml version="1.0" encoding="UTF-8"?><workbook ${ns} xmlns:r="${rel}">` +
+        `<workbookPr${date1904 ? ' date1904="1"' : ""}/><sheets>` +
+        sheets
+          .map(
+            (s, i) =>
+              `<sheet name="${s.name}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`,
+          )
+          .join("") +
+        "</sheets></workbook>",
+    ],
+    [
+      "xl/_rels/workbook.xml.rels",
+      '<?xml version="1.0" encoding="UTF-8"?>' +
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        sheets
+          .map(
+            (_, i) =>
+              `<Relationship Id="rId${i + 1}" Type="${rel}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`,
+          )
+          .join("") +
+        `<Relationship Id="rS" Type="${rel}/sharedStrings" Target="sharedStrings.xml"/>` +
+        `<Relationship Id="rY" Type="${rel}/styles" Target="styles.xml"/>` +
+        "</Relationships>",
+    ],
+    [
+      "xl/sharedStrings.xml",
+      `<?xml version="1.0" encoding="UTF-8"?><sst ${ns}>` +
+        sharedStrings.map((s) => `<si><t>${s}</t></si>`).join("") +
+        "</sst>",
+    ],
+    [
+      "xl/styles.xml",
+      `<?xml version="1.0" encoding="UTF-8"?><styleSheet ${ns}><numFmts>` +
+        Object.entries(customFormats)
+          .map(
+            ([id, code]) => `<numFmt numFmtId="${id}" formatCode="${code}"/>`,
+          )
+          .join("") +
+        "</numFmts><cellXfs>" +
+        cellNumFmts.map((id) => `<xf numFmtId="${id}"/>`).join("") +
+        "</cellXfs></styleSheet>",
+    ],
+    ...sheets.map((s, i): [string, string] => [
+      `xl/worksheets/sheet${i + 1}.xml`,
+      `<?xml version="1.0" encoding="UTF-8"?><worksheet ${ns}><sheetData>${s.rows}</sheetData></worksheet>`,
+    ]),
+  ]);
+};
+
 export const buildTestDocx = (paragraphs: string[]): Buffer =>
   buildZip([
     [

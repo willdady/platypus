@@ -520,7 +520,7 @@ describe("fsView", () => {
         },
         {
           type: "text",
-          text: "[no readable text could be extracted from scan.pdf — it may be a scanned or image-only document]",
+          text: "[no readable text could be extracted from scan.pdf — it may be empty, encrypted, or a scanned or image-only document]",
         },
       ],
     });

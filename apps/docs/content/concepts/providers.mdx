@@ -242,19 +242,22 @@ File part follows from that:
 - **It's a text or code file** — `.md`, `.csv`, `.json`, `.py` and the like — its
   contents are inlined into the message, labelled with the filename. This works
   regardless of what the model natively accepts.
-- **It's a PDF or DOCX the model can't take natively** — the text is extracted
-  and sent in the file's place, marked as extracted text. This is what makes
-  File parts usable with local and proxied models.
+- **It's a PDF, DOCX or XLSX the model can't take natively** — the text is
+  extracted and sent in the file's place, marked as extracted text. This is what
+  makes File parts usable with local and proxied models.
 - **It's anything else** — the turn is refused before it runs, naming the file,
   and nothing is saved to the Chat. You can remove the file or switch to a model
   that accepts it.
 
 <Callout type="info">
-  Extracted text is **lossy**: tables, layout, and embedded images don't
-  survive, and a long document is truncated, with a note telling the model so. A
-  PDF or DOCX over **25 MiB** is refused rather than extracted. If fidelity
-  matters, use a model that reads the format natively. There's no OCR, so a
-  scanned (image-only) PDF has no text to extract and is refused.
+  Extracted text is **lossy**: layout and embedded images don't survive, tables
+  in a PDF or DOCX come through as plain text, and a long document is truncated,
+  with a note telling the model so. A spreadsheet arrives as CSV, one block per
+  sheet, with empty rows left out and each row labelled with its sheet row
+  number. A PDF, DOCX or XLSX over **25 MiB** is refused rather than extracted,
+  and so is an XLSX that unpacks past **100 MiB**. If fidelity matters, use a
+  model that reads the format natively. There's no OCR, so a scanned
+  (image-only) PDF has no text to extract and is refused.
 </Callout>
 
 **Why this matters to you:** attaching a PDF to a small self-hosted model still
