@@ -115,21 +115,19 @@ describe("UserInvitationsPage", () => {
     expect(mutate).not.toHaveBeenCalled();
   });
 
-  it("declines after confirming, says so and rereads the list", async () => {
+  it("declines after confirming and rereads the list without a success toast", async () => {
     const fetchMock = stubAcceptedSave({});
     await confirmDecline();
 
-    await waitFor(() =>
-      expect(toastSuccess).toHaveBeenCalledWith("Invitation declined"),
-    );
+    await waitFor(() => expect(mutate).toHaveBeenCalled());
     expect(fetchMock).toHaveBeenCalledWith(
       "http://test/users/me/invitations/inv1/decline",
       expect.objectContaining({ method: "POST" }),
     );
-    expect(mutate).toHaveBeenCalled();
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
+    expect(toastSuccess).not.toHaveBeenCalled();
   });
 
   it("keeps a refused decline in the dialog, with the backend's message", async () => {

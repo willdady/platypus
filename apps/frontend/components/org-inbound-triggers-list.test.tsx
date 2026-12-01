@@ -10,6 +10,7 @@ import {
   stubRejectedSave,
   mutate,
   toastError,
+  toastSuccess,
   menuItemLabels,
   openRowMenu,
   chooseRowMenuAction,
@@ -97,6 +98,7 @@ describe("OrgInboundTriggersList", () => {
       "http://test/organizations/org1/inbound-triggers/trig-1/token?tokenCreatedAt=2026-07-01T10%3A00%3A00.000Z",
       expect.objectContaining({ method: "DELETE" }),
     );
+    expect(toastSuccess).not.toHaveBeenCalled();
   });
 
   it("guards with the row's creation time as one serialised instant", async () => {

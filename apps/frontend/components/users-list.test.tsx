@@ -76,7 +76,7 @@ describe("UsersList row actions", () => {
 });
 
 describe("UsersList delete", () => {
-  it("deletes through the request module, revalidates, and confirms on success", async () => {
+  it("deletes through the request module, and revalidates without a success toast", async () => {
     const fetchMock = stubAcceptedSave();
 
     await renderUsers([target]);
@@ -90,7 +90,7 @@ describe("UsersList delete", () => {
         body: JSON.stringify({ userId: "u2" }),
       }),
     );
-    expect(toastSuccess).toHaveBeenCalledWith("User Sam has been deleted");
+    expect(toastSuccess).not.toHaveBeenCalled();
   });
 
   it("surfaces the backend's reason inline and does not revalidate when delete is refused", async () => {

@@ -10,6 +10,7 @@ import {
   stubRejectedSave,
   mutate,
   toastError,
+  toastSuccess,
   menuItemLabels,
   openRowMenu,
   chooseRowMenuAction,
@@ -143,6 +144,7 @@ describe("OrgA2aEndpointsList", () => {
       "http://test/organizations/org1/a2a/endpoints/ep-1",
       expect.objectContaining({ method: "DELETE" }),
     );
+    expect(toastSuccess).not.toHaveBeenCalled();
   });
 
   it("revokes the token value the row showed through the Org route and revalidates", async () => {
@@ -157,6 +159,7 @@ describe("OrgA2aEndpointsList", () => {
       "http://test/organizations/org1/a2a/endpoints/ep-1/tokens/tok-1?tokenCreatedAt=2026-07-01T10%3A00%3A00.000Z",
       expect.objectContaining({ method: "DELETE" }),
     );
+    expect(toastSuccess).not.toHaveBeenCalled();
   });
 
   it("keeps a refused revoke in the dialog and still revalidates", async () => {

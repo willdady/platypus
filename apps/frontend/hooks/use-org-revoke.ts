@@ -1,6 +1,5 @@
 "use client";
 
-import { toast } from "sonner";
 import { useDeleteFlow, type DeleteFlow } from "@/hooks/use-delete-flow";
 import { scopedUrl, writeAt, type Scope } from "@/lib/api-write";
 import { joinUrl } from "@/lib/utils";
@@ -8,7 +7,6 @@ import { joinUrl } from "@/lib/utils";
 export type OrgRevokeTarget = {
   path: string;
   tokenCreatedAt?: string | null;
-  message: string;
 };
 
 export function useOrgRevoke<T>({
@@ -39,8 +37,5 @@ export function useOrgRevoke<T>({
       return outcome;
     },
     mutate,
-    onSuccess: (row) => {
-      toast.success(revokeFor(row).message);
-    },
   });
 }

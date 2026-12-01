@@ -133,9 +133,6 @@ export function ArtifactsList({
     mutate,
     delete: (card, backendUrl) =>
       writeEntity(backendUrl, "artifacts", scope, { id: card.id }),
-    onSuccess: () => {
-      toast.success("Artifact deleted");
-    },
   });
 
   const download = useMutation(async (row: Serialized<Artifact>) => {
