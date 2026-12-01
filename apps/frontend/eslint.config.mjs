@@ -6,8 +6,6 @@ import testingLibrary from "eslint-plugin-testing-library";
 import jestDom from "eslint-plugin-jest-dom";
 import betterTailwindcss from "eslint-plugin-better-tailwindcss";
 import tseslint from "typescript-eslint";
-import path from "node:path";
-import commentBaseline from "./comment-baseline.json" with { type: "json" };
 
 const DIRECTIVE = /^\s*(eslint-|@ts-|prettier-ignore|global\s)|^\/\s*</;
 
@@ -15,25 +13,16 @@ const noComments = {
   meta: { type: "suggestion", schema: [] },
   create(context) {
     return {
-      Program(node) {
-        const file = path.relative(import.meta.dirname, context.filename);
-        const count = context.sourceCode
-          .getAllComments()
-          .filter(
-            (c) =>
-              !DIRECTIVE.test(c.value) &&
-              !(c.type === "Line" && /^ why: \S/.test(c.value)),
-          ).length;
-        const allowed = commentBaseline[file] ?? 0;
-        if (count === allowed) return;
-        context.report({
-          node,
-          loc: { line: 1, column: 0 },
-          message:
-            count > allowed
-              ? `${count} comments, baseline allows ${allowed}. Comments are banned in apps/frontend except directives and a one-line "// why: …".`
-              : `${count} comments, below the baseline of ${allowed}. Set "${file}" to ${count} in comment-baseline.json (delete the entry at 0).`,
-        });
+      Program() {
+        for (const c of context.sourceCode.getAllComments()) {
+          if (DIRECTIVE.test(c.value)) continue;
+          if (c.type === "Line" && /^ why: \S/.test(c.value)) continue;
+          context.report({
+            loc: c.loc,
+            message:
+              'Comments are banned in apps/frontend except directives and a one-line "// why: …".',
+          });
+        }
       },
     };
   },
