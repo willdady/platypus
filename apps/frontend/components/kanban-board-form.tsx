@@ -148,6 +148,7 @@ export function KanbanBoardForm({
       backLabel="Back to boards"
     >
       <form
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
           void submit();

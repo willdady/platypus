@@ -221,7 +221,7 @@ export function WorkspaceContextForm({ contextId }: { contextId?: string }) {
       backHref={userRoutes.contexts}
       backLabel="Back to contexts"
     >
-      <form onSubmit={handleSubmit}>
+      <form noValidate onSubmit={handleSubmit}>
         <FieldSet className="mb-6">
           <FieldGroup className="gap-4">
             {contextId ? (
