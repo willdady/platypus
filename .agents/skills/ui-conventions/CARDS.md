@@ -1,8 +1,3 @@
----
-name: card-conventions
-description: Card conventions for Platypus frontend lists. Use when adding or changing a list, card or ⋮ menu in apps/frontend.
----
-
 # Frontend Card Conventions
 
 The Workspace home's Agents, Triggers and Skills cards and the Boards page's

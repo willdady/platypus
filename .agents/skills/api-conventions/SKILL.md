@@ -68,16 +68,16 @@ Eight cross-cutting failures are **thrown**, not returned. A single `onError`
 seam maps each to its status and emits the same `{ error }` body, so a domain
 rule states its message once instead of once per caller:
 
-| Throw              | Becomes |
-| ------------------ | ------- |
-| `NotFoundError`    | 404     |
-| `ValidationError`  | 400     |
-| `LockedError`      | 403     |
-| `ConflictError`    | 409     |
-| `UnsupportedError` | 501     |
-| `UpstreamError`    | 502     |
-| `RateLimitError`   | 429     |
-| `ServiceUnavailableError` | 503 |
+| Throw                     | Becomes |
+| ------------------------- | ------- |
+| `NotFoundError`           | 404     |
+| `ValidationError`         | 400     |
+| `LockedError`             | 403     |
+| `ConflictError`           | 409     |
+| `UnsupportedError`        | 501     |
+| `UpstreamError`           | 502     |
+| `RateLimitError`          | 429     |
+| `ServiceUnavailableError` | 503     |
 
 An `HTTPException` under 500 passes through the same seam as
 `{ error: message }`.

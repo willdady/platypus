@@ -1,8 +1,3 @@
----
-name: form-conventions
-description: Post-save conventions for Platypus frontend forms — where a save lands the user, what toasts on success, how a failed save is shown, what the submit button is called, how a failed delete is shown, the unsaved-changes guard, and the browser tab title an edit page uses. Use when adding or changing a form in apps/frontend, its submit button, what happens after it saves, the feedback a save or delete gives, a dialog's Cancel button, or an edit page's tab title.
----
-
 # Frontend Form Conventions
 
 ## The browser tab title

@@ -1,9 +1,17 @@
 ---
 name: ui-conventions
-description: Which Platypus frontend primitive a screen uses, and how it reads — the need → primitive table, and empty states (EmptyCard vs ListState). Use when building or changing any screen, list or section in apps/frontend.
+description: Platypus frontend conventions — shared primitives, empty states, button verbs, cards and ⋮ menus, forms and deletes. Load for any work in apps/frontend.
 ---
 
 # Frontend UI Conventions
+
+This file covers what every screen needs. Read the matching file as well
+before you write the code:
+
+| The work touches                                                                        | Read                   |
+| --------------------------------------------------------------------------------------- | ---------------------- |
+| a list, card, table row, ⋮ menu, Shared item or Clone                                   | [`CARDS.md`](CARDS.md) |
+| a form, its submit button, a save or delete, a confirm dialog, an edit page's tab title | [`FORMS.md`](FORMS.md) |
 
 ## Shared primitives
 
@@ -11,37 +19,37 @@ Reach for the shared primitive before building the need by hand. The last
 column points at the rules that govern it; empty states have their own picker
 under [§ Empty states](#empty-states).
 
-| Need                                                    | Primitive                                                                     | Governed by                                                               |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| A page's frame: back button, header, column width       | `ResourcePage`                                                                | —                                                                         |
-| A list of entity cards                                  | `EntityCardList`                                                              | [`card-conventions`](../card-conventions/SKILL.md)                        |
-| A table's loading / failed / empty ladder               | `TableList`                                                                   | [`card-conventions`](../card-conventions/SKILL.md) § Tables               |
-| A row's ⋮ menu                                          | `RowActionsMenu`                                                              | [`card-conventions`](../card-conventions/SKILL.md) § The ⋮ menu order     |
-| A disabled item's title-row badge                       | `DisabledBadge`                                                               | [`card-conventions`](../card-conventions/SKILL.md) § Icons and badges     |
-| A count that lists its names on hover                   | `CountTooltip`                                                                | [`card-conventions`](../card-conventions/SKILL.md) § Card height          |
-| A list's create controls and pagination                 | `ListFooter`                                                                  | [§ Empty states](#empty-states)                                           |
-| A loading skeleton that announces what loads            | `LoadingRegion`                                                               | —                                                                         |
-| A labelled text field, textarea, select or switch       | `FormTextField` / `FormTextareaField` / `FormSelectField` / `FormSwitchField` | —                                                                         |
-| A long-text field, optionally with a full-screen editor | `ExpandableTextarea`                                                          | —                                                                         |
-| A collapsed "Advanced settings" block                   | `FormAdvancedSection`                                                         | [`form-conventions`](../form-conventions/SKILL.md) § How the form submits |
-| A write-backed entity form                              | `useEntityForm`                                                               | [`form-conventions`](../form-conventions/SKILL.md)                        |
-| An edit form's loading / failed-to-load gate        | `DetailFormState`                                                             | —                                                                         |
-| A form's submit and Delete footer                  | `FormFooterButtons`                                                           | [`form-conventions`](../form-conventions/SKILL.md) § How the form submits |
-| A one-shot write with a pending state                   | `useMutation`                                                                 | —                                                                         |
-| A read-only value with a copy button                    | `CopyRow`                                                                     | —                                                                         |
-| A delete behind a confirm dialog                        | `DeleteConfirmDialog` + `useDeleteFlow` (lists) or `useEntityDelete` (forms)  | [`form-conventions`](../form-conventions/SKILL.md) § When a delete fails  |
-| Any other confirm before a write                        | `ConfirmDialog`                                                               | —                                                                         |
+| Need                                                    | Primitive                                                                     | Governed by                                   |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------- | --------------------------------------------- |
+| A page's frame: back button, header, column width       | `ResourcePage`                                                                | —                                             |
+| A list of entity cards                                  | `EntityCardList`                                                              | [`CARDS.md`](CARDS.md)                        |
+| A table's loading / failed / empty ladder               | `TableList`                                                                   | [`CARDS.md`](CARDS.md) § Tables               |
+| A row's ⋮ menu                                          | `RowActionsMenu`                                                              | [`CARDS.md`](CARDS.md) § The ⋮ menu order     |
+| A disabled item's title-row badge                       | `DisabledBadge`                                                               | [`CARDS.md`](CARDS.md) § Icons and badges     |
+| A count that lists its names on hover                   | `CountTooltip`                                                                | [`CARDS.md`](CARDS.md) § Card height          |
+| A list's create controls and pagination                 | `ListFooter`                                                                  | [§ Empty states](#empty-states)               |
+| A loading skeleton that announces what loads            | `LoadingRegion`                                                               | —                                             |
+| A labelled text field, textarea, select or switch       | `FormTextField` / `FormTextareaField` / `FormSelectField` / `FormSwitchField` | —                                             |
+| A long-text field, optionally with a full-screen editor | `ExpandableTextarea`                                                          | —                                             |
+| A collapsed "Advanced settings" block                   | `FormAdvancedSection`                                                         | [`FORMS.md`](FORMS.md) § How the form submits |
+| A write-backed entity form                              | `useEntityForm`                                                               | [`FORMS.md`](FORMS.md)                        |
+| An edit form's loading / failed-to-load gate            | `DetailFormState`                                                             | —                                             |
+| A form's submit and Delete footer                       | `FormFooterButtons`                                                           | [`FORMS.md`](FORMS.md) § How the form submits |
+| A one-shot write with a pending state                   | `useMutation`                                                                 | —                                             |
+| A read-only value with a copy button                    | `CopyRow`                                                                     | —                                             |
+| A delete behind a confirm dialog                        | `DeleteConfirmDialog` + `useDeleteFlow` (lists) or `useEntityDelete` (forms)  | [`FORMS.md`](FORMS.md) § When a delete fails  |
+| Any other confirm before a write                        | `ConfirmDialog`                                                               | —                                             |
 
 ## Empty states
 
 Every empty state renders through one of three components, picked by what the
 empty thing _is_ on the page:
 
-| The empty thing is…                                            | Component                   | Examples                                                                                           |
-| -------------------------------------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------- |
-| A **screen's** main content: a settings page, a top-level list | `EmptyCard`                 | Providers, MCP, Sandbox, Webhooks, A2A endpoints, Organization Skills, Blueprints, Agents, Boards, Members |
+| The empty thing is…                                            | Component                   | Examples                                                                                                     |
+| -------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| A **screen's** main content: a settings page, a top-level list | `EmptyCard`                 | Providers, MCP, Sandbox, Webhooks, A2A endpoints, Organization Skills, Blueprints, Agents, Boards, Members   |
 | A **section** within a page, or a list **filtered** to nothing | `ListState variant="empty"` | Workspace home Skills / Triggers, "No skills match your filters", "No boards match your filters", A2A tokens |
-| A picker or command list inside a popover                      | `CommandEmpty`              | Command menu, timezone and model pickers                                                           |
+| A picker or command list inside a popover                      | `CommandEmpty`              | Command menu, timezone and model pickers                                                                     |
 
 The same list can take both: `SkillsList` shows `EmptyCard` on the
 Organization Skills screen and `ListState` inside the workspace home section.
@@ -102,4 +110,4 @@ you connect to and `Create` for things you author:
 | `Create` | agent, skill, blueprint, board, trigger, organization                 |
 
 Name the noun in full (`Add MCP server`). The form's own submit button
-follows `form-conventions`.
+follows [`FORMS.md`](FORMS.md) § What the button says.
