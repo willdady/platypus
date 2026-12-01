@@ -23,9 +23,13 @@ renderer list happens to sit in.
    family by prefix, the way sub-agent delegation claims every delegate call.
 3. Add the predicate to the specialised matchers list.
 4. Add a renderer entry pairing the predicate with your component.
-5. Handle all four states — `input-streaming`, `input-available`,
-   `output-available`, `output-error`. A card that only draws the success state
-   is how a failed tool call renders as blank space.
+5. Handle every state that reaches a card — `input-streaming`,
+   `input-available`, `output-available`, `output-error`, and `output-denied`
+   (a refused approval). A card that only draws the success state is how a
+   failed or denied tool call renders as blank space.
+6. Decide whether the card stands alone. Tool parts fold into a collapsed
+   tool-call group by default; a card that must stay visible, as the sub-agent
+   and artifact cards do, is also excluded from the groupable-part predicate.
 
 Done when the tool draws your card and no JSON block follows it.
 

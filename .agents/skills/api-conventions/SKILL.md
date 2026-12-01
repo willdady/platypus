@@ -37,8 +37,14 @@ Validate with `validate(target, schema)` from `src/validate.ts`, never with
 submitted body back as `data`.
 
 ```typescript
-app.post("/", requireAuth, validate("json", boardCreateSchema), async (c) => {
-  const data = c.req.valid("json");
+kanban.post(
+  "/",
+  requireAuth,
+  requireOrgAccess(),
+  requireWorkspaceAccess,
+  validate("json", kanbanBoardCreateSchema),
+  async (c) => {
+    const data = c.req.valid("json");
 ```
 
 ## Choosing the verb
@@ -53,10 +59,12 @@ A route whose response has an exported response schema sends it through
 `respond(c, schema, value)` from `src/respond.ts` instead of `c.json`. Under
 test it parses the value against the schema, so a dropped field fails the
 route's test rather than the frontend; production sends the value untouched.
+Adoption is partial: the Provider, MCP and Artifact routes are the reference,
+and many older routes still `c.json` a value that has a schema.
 
 ## The error seam
 
-Seven cross-cutting failures are **thrown**, not returned. A single `onError`
+Eight cross-cutting failures are **thrown**, not returned. A single `onError`
 seam maps each to its status and emits the same `{ error }` body, so a domain
 rule states its message once instead of once per caller:
 
@@ -69,6 +77,10 @@ rule states its message once instead of once per caller:
 | `UnsupportedError` | 501     |
 | `UpstreamError`    | 502     |
 | `RateLimitError`   | 429     |
+| `ServiceUnavailableError` | 503 |
+
+An `HTTPException` under 500 passes through the same seam as
+`{ error: message }`.
 
 A Postgres unique violation also maps to 409 — detect it through the shared
 helper rather than re-reading the driver's error shape. So does a foreign-key
@@ -86,10 +98,9 @@ isn't Shared, is a `NotFoundError` (404) naming what couldn't be used — not a
 
 Throwing is what lets one rule serve more than one surface: the Kanban rules
 answer both the HTTP routes and the Agent tool set from a single place. Reach
-for the seam whenever the failure is one of those six; a 4xx that only one
+for the seam whenever the failure is one of those eight; a 4xx that only one
 route can produce still answers inline with `c.json({ error }, status)`. Both
-are current and roughly equally common — the seam is not a migration you
-should finish.
+are current — the seam is not a migration you should finish.
 
 ## Test assertions
 
