@@ -2,7 +2,53 @@ import { describe, it, expect, vi } from "vitest";
 
 vi.mock("../index.ts", () => ({ db: {} }));
 
-const { A2aTaskEventBus } = await import("./a2a-events.ts");
+const { A2aTaskEventBus, progressOf } = await import("./a2a-events.ts");
+
+describe("progressOf", () => {
+  it("names a tool call once, as the Chat shows it, and never its input", () => {
+    const announced = new Set<string>();
+    const start = {
+      type: "tool-input-start",
+      toolCallId: "call-1",
+      toolName: "acme__createIssue",
+      input: { secret: "x" },
+    };
+
+    expect(progressOf(start, announced)).toBe("Using Acme create issue…");
+    expect(
+      progressOf({ ...start, type: "tool-input-available" }, announced),
+    ).toBeUndefined();
+    expect(
+      progressOf(
+        {
+          type: "tool-input-available",
+          toolCallId: "call-2",
+          toolName: "web_search",
+        },
+        announced,
+      ),
+    ).toBe("Using Web search…");
+  });
+
+  it("prefers a tool's title, says thinking for reasoning, and nothing for text", () => {
+    const announced = new Set<string>();
+    expect(
+      progressOf(
+        {
+          type: "tool-input-start",
+          toolCallId: "c",
+          toolName: "x",
+          title: "Look up order",
+        },
+        announced,
+      ),
+    ).toBe("Using Look up order…");
+    expect(progressOf({ type: "reasoning-start" }, announced)).toBe(
+      "Thinking…",
+    );
+    expect(progressOf({ type: "text-delta" }, announced)).toBeUndefined();
+  });
+});
 
 const twoInstances = (drop: (payload: string) => boolean = () => false) => {
   const sent: string[] = [];
