@@ -7,7 +7,6 @@ import { EmptyCard } from "@/components/empty-card";
 import { writeEntity } from "@/lib/api-write";
 import { type InvitationListItem, type Blueprint } from "@platypus/schemas";
 import { Mail, Copy } from "lucide-react";
-import { toast } from "sonner";
 import { copyWithToast } from "@/lib/clipboard";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { formatDate } from "@/lib/format-date";
@@ -52,9 +51,6 @@ function OrgInvitationsPage() {
     delete: (id, backendUrl) =>
       writeEntity(backendUrl, "invitations", { orgId }, { id }),
     mutate,
-    onSuccess: () => {
-      toast.success("Invitation deleted");
-    },
   });
 
   // why: an accepted, declined or expired token no longer resolves to anything

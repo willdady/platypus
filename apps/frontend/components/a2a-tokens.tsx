@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import {
   A2A_TOKEN_NAME_MAX_LENGTH,
@@ -99,9 +98,6 @@ export function A2aTokens({
     delete: (token) =>
       writeAt(`${tokensUrl}/${token.id}`, { method: "DELETE" }),
     mutate,
-    onSuccess: () => {
-      toast.success("Token deleted");
-    },
   });
 
   const regenerateToken = useConfirmFlow<Serialized<A2aToken>, IssuedToken>({

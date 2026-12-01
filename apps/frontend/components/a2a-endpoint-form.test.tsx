@@ -443,17 +443,15 @@ describe("A2aTokens delete", () => {
     return { mutate, dialog };
   };
 
-  it("deletes a token, says so and rereads the endpoint", async () => {
+  it("deletes a token and rereads the endpoint without a success toast", async () => {
     stubAcceptedSave({});
     const { mutate } = renderTokens();
 
-    await waitFor(() =>
-      expect(toastSuccess).toHaveBeenCalledWith("Token deleted"),
-    );
-    expect(mutate).toHaveBeenCalled();
+    await waitFor(() => expect(mutate).toHaveBeenCalled());
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
+    expect(toastSuccess).not.toHaveBeenCalled();
   });
 
   it("keeps a refused delete in the dialog, with the backend's message", async () => {

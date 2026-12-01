@@ -17,7 +17,6 @@ import { joinUrl } from "@/lib/utils";
 import { writeAt, type Serialized } from "@/lib/api-write";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { useDeleteFlow } from "@/hooks/use-delete-flow";
-import { toast } from "sonner";
 import { ChangePasswordDialog } from "@/components/change-password-dialog";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { ListState } from "@/components/list-state";
@@ -58,9 +57,6 @@ export function UsersList() {
         // why: better-auth's admin actions echo the browser's Origin
         headers: { Origin: window.location.origin },
       }),
-    onSuccess: (target) => {
-      toast.success(`User ${target.name} has been deleted`);
-    },
   });
 
   const users = data?.users || [];

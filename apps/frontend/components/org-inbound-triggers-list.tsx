@@ -59,7 +59,6 @@ export function OrgInboundTriggersList({ orgId }: { orgId: string }) {
     revokeFor: (trigger) => ({
       path: `/${trigger.id}/token`,
       tokenCreatedAt: trigger.tokenCreatedAt,
-      message: "Token revoked",
     }),
   });
 

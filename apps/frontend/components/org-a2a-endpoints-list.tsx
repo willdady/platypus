@@ -50,7 +50,6 @@ export function OrgA2aEndpointsList({ orgId }: { orgId: string }) {
     revokeFor: ({ endpoint, token }) => ({
       path: token ? `/${endpoint.id}/tokens/${token.id}` : `/${endpoint.id}`,
       tokenCreatedAt: token?.tokenCreatedAt,
-      message: token ? "Token revoked" : "Endpoint revoked",
     }),
   });
 

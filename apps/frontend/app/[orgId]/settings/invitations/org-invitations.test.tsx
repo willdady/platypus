@@ -132,21 +132,19 @@ describe("OrgInvitationsPage row actions", () => {
 });
 
 describe("OrgInvitationsPage delete", () => {
-  it("deletes an invitation, says so and rereads the list", async () => {
+  it("deletes an invitation and rereads the list without a success toast", async () => {
     const fetchMock = stubAcceptedSave({});
     await confirmDelete();
 
-    await waitFor(() =>
-      expect(toastSuccess).toHaveBeenCalledWith("Invitation deleted"),
-    );
+    await waitFor(() => expect(mutate).toHaveBeenCalled());
     expect(fetchMock).toHaveBeenCalledWith(
       "http://test/organizations/org1/invitations/inv1",
       expect.objectContaining({ method: "DELETE" }),
     );
-    expect(mutate).toHaveBeenCalled();
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
+    expect(toastSuccess).not.toHaveBeenCalled();
   });
 
   it("keeps a refused delete in the dialog, with the backend's message", async () => {

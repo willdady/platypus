@@ -323,7 +323,7 @@ describe("ArtifactsList", () => {
     expect(click).toHaveBeenCalledOnce();
   });
 
-  it("deletes after confirming and says so", async () => {
+  it("deletes after confirming without a success toast", async () => {
     const fetchMock = stubAcceptedSave({});
     mockScopedSWR({ "/artifacts": list([artifact()]) }, { strict: true });
     renderArtifacts();
@@ -341,7 +341,7 @@ describe("ArtifactsList", () => {
       "http://test/organizations/org1/workspaces/ws1/artifacts/a1",
       expect.objectContaining({ method: "DELETE" }),
     );
-    expect(toastSuccess).toHaveBeenCalledWith("Artifact deleted");
     expect(mutate).toHaveBeenCalled();
+    expect(toastSuccess).not.toHaveBeenCalled();
   });
 });
