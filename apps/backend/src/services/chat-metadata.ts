@@ -139,7 +139,7 @@ const titleChat = async (args: {
     .slice(0, MAX_CONVERSATION_CHARS);
 
   const promptParts = [
-    `Generate a short, descriptive title for this chat conversation. You MAY use at most one emoji. The complete title MUST NOT exceed 30 characters.`,
+    `Generate a short, descriptive title for this chat conversation. You MAY use at most one emoji. The complete title MUST NOT exceed 30 characters. Write the title in the language the conversation is mostly written in.`,
   ];
 
   promptParts.push(`Conversation:\n${conversationText}`);
