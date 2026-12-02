@@ -52,6 +52,7 @@ export function BlueprintsList({ orgId }: { orgId: string }) {
   return (
     <>
       <EntityCardList
+        singleColumn
         items={blueprints}
         isLoading={isLoading}
         error={error}
@@ -61,6 +62,7 @@ export function BlueprintsList({ orgId }: { orgId: string }) {
         skeleton={
           <>
             <CardGridSkeleton
+              singleColumn
               extra={
                 <SkeletonLine lineClassName="mt-1 h-4" className="h-3 w-28" />
               }
