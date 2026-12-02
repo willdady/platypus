@@ -8,10 +8,6 @@ import { useResetOnChange } from "@/hooks/use-reset-on-change";
 import { optionalFetcher } from "@/lib/utils";
 import { writeAt, type Scope, type WriteOutcome } from "@/lib/api-write";
 import {
-  notifyChatReadSuccess,
-  subscribeToChatReadSuccess,
-} from "@/lib/chat-read";
-import {
   alternativePositions,
   type AlternativePosition,
 } from "@/lib/chat-alternatives";
@@ -55,7 +51,6 @@ export function useChatTranscript({
   onTurnFinish,
 }: UseChatTranscriptInput) {
   const [turnEstablished, setTurnEstablished] = useState(false);
-  const [chatReadRevision, setChatReadRevision] = useState(0);
   useResetOnChange(status, () => {
     if (status === "submitted") setTurnEstablished(false);
     else if (status === "streaming") setTurnEstablished(true);
@@ -67,9 +62,6 @@ export function useChatTranscript({
     mutate: mutateChat,
   } = useScopedSWR<ChatType | null>(`chat/${chatId}`, scope, {
     fetcher: optionalFetcher,
-    onSuccess: () => {
-      notifyChatReadSuccess(chatId);
-    },
     refreshInterval: (data) =>
       chatPollIntervalMs({
         runStatus: data?.status,
@@ -83,29 +75,16 @@ export function useChatTranscript({
   }, [mutateChat]);
 
   const turnWasInFlight = useRef(false);
-  const completionPending = useRef(false);
-  const droppedReadRevision = useRef<number | undefined>(undefined);
+  const runWasLive = useRef(false);
   useEffect(() => {
     if (isTurnInFlight(status)) {
       turnWasInFlight.current = true;
     } else if (turnWasInFlight.current) {
       turnWasInFlight.current = false;
-      droppedReadRevision.current =
-        status === "error" && turnEstablished ? chatReadRevision : undefined;
       refreshChat();
+      onTurnFinish?.();
     }
-  }, [status, turnEstablished, chatReadRevision, refreshChat]);
-
-  // why: either subscriber may run the accepted read, including one with equal data
-  useEffect(
-    () =>
-      subscribeToChatReadSuccess(chatId, () => {
-        if (droppedReadRevision.current !== undefined) {
-          setChatReadRevision((revision) => revision + 1);
-        }
-      }),
-    [chatId],
-  );
+  }, [status, refreshChat, onTurnFinish]);
 
   useRevalidateOnRestore(refreshChat);
 
@@ -117,22 +96,13 @@ export function useChatTranscript({
   const runIsLive = runMayBeLive(runBelief);
   useEffect(() => {
     if (runIsLive) {
-      completionPending.current = true;
+      runWasLive.current = true;
       return;
     }
-    if (!completionPending.current) return;
-    // why: a terminal row cached before this stream dropped does not prove this run is over
-    if (
-      status === "error" &&
-      turnEstablished &&
-      droppedReadRevision.current === chatReadRevision
-    ) {
-      return;
-    }
-    completionPending.current = false;
-    droppedReadRevision.current = undefined;
+    if (!runWasLive.current) return;
+    runWasLive.current = false;
     onTurnFinish?.();
-  }, [runIsLive, status, turnEstablished, chatReadRevision, onTurnFinish]);
+  }, [runIsLive, onTurnFinish]);
 
   const errorTreatment = classifyChatError({ error, ...runBelief });
   const runHeldElsewhere = isRunHeldElsewhere(runBelief);
@@ -217,8 +187,7 @@ export function useChatTranscript({
         setMessages(landed);
         void mutateChat(
           (current) => current && { ...current, messages: landed, tree },
-          // why: replace a drop read if this local mutation discards it
-          { revalidate: droppedReadRevision.current !== undefined },
+          { revalidate: false },
         );
       } else {
         setMessages(run.before);

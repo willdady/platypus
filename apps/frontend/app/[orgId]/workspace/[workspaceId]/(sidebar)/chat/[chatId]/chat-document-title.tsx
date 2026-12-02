@@ -6,7 +6,6 @@ import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { useWorkspace } from "@/hooks/use-workspace";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { optionalFetcher } from "@/lib/utils";
-import { notifyChatReadSuccess } from "@/lib/chat-read";
 
 // why: a server await would suspend every navigation into a Chat, flashing a skeleton
 export function ChatDocumentTitle({
@@ -21,9 +20,6 @@ export function ChatDocumentTitle({
   const scope = useMemo(() => ({ orgId, workspaceId }), [orgId, workspaceId]);
   const { data: chat } = useScopedSWR<Chat | null>(`chat/${chatId}`, scope, {
     fetcher: optionalFetcher,
-    onSuccess: () => {
-      notifyChatReadSuccess(chatId);
-    },
   });
   const { data: workspace } = useWorkspace(orgId, workspaceId);
   useDocumentTitle(chat?.title, workspace?.name);

@@ -116,10 +116,9 @@ vi.mock("@/hooks/use-artifact", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/hooks/use-artifact")>();
   return {
     ...actual,
-    useArtifact: artifactUse.mockImplementation(
-      (_scope: unknown, id?: string) => (id && artifactReads.get(id)) || {},
-    ),
-    readArtifact,
+    useArtifact: artifactUse,
+    readArtifact: (...args: Parameters<typeof actual.readArtifact>) =>
+      readArtifact(...args) as ReturnType<typeof actual.readArtifact>,
   };
 });
 vi.mock("@/lib/artifact-download", () => ({
@@ -128,8 +127,10 @@ vi.mock("@/lib/artifact-download", () => ({
 
 import {
   ChatFilesPanel,
+  chatArtifactCountEntity,
   chatArtifactsEntity,
   chatFilesData,
+  isChatArtifactsKey,
   readChatArtifacts,
 } from "./chat-files-panel";
 
@@ -154,7 +155,7 @@ const emptyData = { attachments: [], uploads: [], offered: [] };
 
 beforeEach(() => {
   artifactReads.clear();
-  artifactUse.mockClear();
+  artifactUse.mockImplementation(() => {});
   download.mockReset();
   listRetry.mockReset();
   readArtifact.mockReset();
@@ -207,7 +208,7 @@ describe("chatFilesData", () => {
 });
 
 describe("ChatFilesPanel", () => {
-  it("explains how files and Artifacts get here when the chat is empty", () => {
+  it("states the empty fact without implementation detail", () => {
     render(
       <ChatFilesPanel
         scope={scope}
@@ -218,9 +219,7 @@ describe("ChatFilesPanel", () => {
       />,
     );
 
-    expect(screen.getByRole("status")).toHaveTextContent(
-      /files or Artifacts the Agent creates in this chat/i,
-    );
+    expect(screen.getByRole("status")).toHaveTextContent("No files yet.");
   });
 
   it("shows a loading region instead of calling an unresolved read empty", () => {
@@ -237,9 +236,7 @@ describe("ChatFilesPanel", () => {
     expect(
       screen.getByRole("status", { name: "Loading Artifacts" }),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByText(/files or Artifacts the Agent creates in this chat/i),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/no files yet/i)).not.toBeInTheDocument();
   });
 
   it("shows a failed read with a retry instead of calling it empty", () => {
@@ -256,9 +253,7 @@ describe("ChatFilesPanel", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Failed to load Artifacts. network down",
     );
-    expect(
-      screen.queryByText(/files or Artifacts the Agent creates in this chat/i),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/no files yet/i)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(listRetry).toHaveBeenCalledTimes(1);
@@ -285,6 +280,54 @@ describe("ChatFilesPanel", () => {
       screen.queryByRole("link", { name: /download/i }),
     ).not.toBeInTheDocument();
   });
+
+  it("opens an attachment in a new tab and keeps its download link", () => {
+    render(
+      <ChatFilesPanel
+        scope={scope}
+        chatId="chat-1"
+        data={{
+          ...emptyData,
+          attachments: [
+            {
+              name: "spec.pdf",
+              url: "https://files/spec.pdf",
+              mediaType: "application/pdf",
+            },
+          ],
+        }}
+        onOpenArtifact={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const uploaded = screen.getByRole("list", { name: "Uploaded" });
+    const open = within(uploaded).getByRole("link", { name: "Open" });
+    expect(open).toHaveAttribute("href", "https://files/spec.pdf");
+    expect(open).toHaveAttribute("target", "_blank");
+    expect(open).toHaveAttribute("rel", "noreferrer");
+    expect(
+      within(uploaded).getByRole("link", { name: "Download" }),
+    ).toBeInTheDocument();
+  });
+
+  it.each(["a Sub-Agent", "an inactive Alternative"])(
+    "lists an Artifact made by %s without an active-path message",
+    () => {
+      render(
+        <ChatFilesPanel
+          scope={scope}
+          chatId="chat-1"
+          data={emptyData}
+          onOpenArtifact={vi.fn()}
+          onClose={vi.fn()}
+        />,
+      );
+
+      const made = screen.getByRole("list", { name: "Made in this chat" });
+      expect(made).toHaveTextContent("Release notes");
+    },
+  );
 
   it("uses the listed Artifact type and opens the latest version without per-row reads", () => {
     const onOpenArtifact = vi.fn();
@@ -325,7 +368,6 @@ describe("ChatFilesPanel", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Download" }));
-
     await waitFor(() =>
       expect(readArtifact).toHaveBeenCalledExactlyOnceWith(
         "http://test",
@@ -396,6 +438,17 @@ describe("chatArtifactsEntity", () => {
   });
 });
 
+describe("chatArtifactCountEntity", () => {
+  it("asks the list for a single row so the badge reads only its count", () => {
+    expect(chatArtifactCountEntity("chat-1")).toBe(
+      "artifacts?sourceChatId=chat-1&limit=1",
+    );
+    expect(
+      isChatArtifactsKey(chatArtifactCountEntity("chat-1"), "chat-1"),
+    ).toBe(true);
+  });
+});
+
 describe("readChatArtifacts", () => {
   it("reads every page and returns one complete list", async () => {
     const offsets: number[] = [];
@@ -424,6 +477,74 @@ describe("readChatArtifacts", () => {
       expect(result.results).toHaveLength(120);
       expect(result.results[119]?.id).toBe("a120");
       expect(offsets).toEqual([0, 100]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("dedupes overlapping pages by id while advancing by fetched rows", async () => {
+    const offsets: number[] = [];
+    const pages: Record<number, Array<{ id: string }>> = {
+      0: [{ id: "a1" }, { id: "a2" }],
+      2: [{ id: "a2" }, { id: "a3" }],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL) => {
+        const url = new URL(input);
+        const offset = Number(url.searchParams.get("offset"));
+        offsets.push(offset);
+        return new Response(
+          JSON.stringify({ results: pages[offset] ?? [], totalCount: 3 }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          },
+        );
+      }),
+    );
+
+    try {
+      const result = await readChatArtifacts(
+        "http://test/ws1/artifacts?sourceChatId=chat-1&limit=2&offset=0",
+      );
+
+      expect(result.results.map((artifact) => artifact.id)).toEqual([
+        "a1",
+        "a2",
+        "a3",
+      ]);
+      expect(offsets).toEqual([0, 2]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("reports an exhausted short read instead of claiming a complete list", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL) => {
+        const url = new URL(input);
+        const offset = Number(url.searchParams.get("offset"));
+        return new Response(
+          JSON.stringify({
+            results: offset === 0 ? [{ id: "a1" }] : [],
+            totalCount: 2,
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          },
+        );
+      }),
+    );
+
+    try {
+      await expect(
+        readChatArtifacts(
+          "http://test/ws1/artifacts?sourceChatId=chat-1&limit=1&offset=0",
+        ),
+      ).rejects.toThrow("The Artifact list changed while it was being read");
     } finally {
       vi.unstubAllGlobals();
     }

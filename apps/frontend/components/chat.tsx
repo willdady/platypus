@@ -103,7 +103,7 @@ import {
 import { ChatArtifactSplit } from "./chat-artifact-split";
 import {
   ChatFilesPanel,
-  chatArtifactsEntity,
+  chatArtifactCountEntity,
   chatFilesData,
   isChatArtifactsKey,
 } from "./chat-files-panel";
@@ -301,7 +301,7 @@ export function Chat({
 
   const filesData = useMemo(() => chatFilesData(messages), [messages]);
   const { data: chatArtifactsData } = useScopedSWR<ArtifactList>(
-    chatArtifactsEntity(chatId),
+    chatArtifactCountEntity(chatId),
     scope,
   );
   const filesCount =

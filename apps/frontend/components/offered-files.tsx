@@ -55,6 +55,10 @@ export function iconFor(path: string): LucideIcon {
   return fileKindIcon(fileKind(path));
 }
 
+export function basename(path: string): string {
+  return path.split("/").pop() || path;
+}
+
 export function TrayRow({
   icon: Icon,
   name,
@@ -82,6 +86,12 @@ export function TrayRow({
   );
 }
 
+function isListedArtifact(
+  artifact: StoredArtifact | Serialized<ArtifactListItem>,
+): artifact is Serialized<ArtifactListItem> {
+  return "latestVersion" in artifact;
+}
+
 export function ArtifactRow({
   artifact,
   scope,
@@ -92,12 +102,13 @@ export function ArtifactRow({
   onOpen?: (target: ArtifactOpenTarget) => void;
 }) {
   const backendUrl = useBackendUrl();
-  const stored = "version" in artifact ? artifact : undefined;
+  // why: a list row carries the latest version but no stored reference, so its content is read only for Download
+  const listed = isListedArtifact(artifact);
+  const stored = listed ? undefined : artifact;
   const { data, deleted } = useStoredArtifact(stored, scope);
-  const type = "type" in artifact ? artifact.type : data?.artifact?.type;
+  const type = listed ? artifact.type : data?.artifact?.type;
   const title = data?.artifact?.title ?? artifact.title;
-  const version =
-    "version" in artifact ? artifact.version : artifact.latestVersion;
+  const version = listed ? artifact.latestVersion : artifact.version;
 
   const download = async () => {
     try {
@@ -147,7 +158,7 @@ export function ArtifactRow({
 export function OfferedFileRow({ path, size }: OfferedFile) {
   const backendUrl = useBackendUrl();
   const params = useParams<{ orgId: string; workspaceId: string }>();
-  const name = path.split("/").pop() || path;
+  const name = basename(path);
 
   return (
     <TrayRow

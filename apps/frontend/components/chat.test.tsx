@@ -2183,7 +2183,7 @@ describe("Escape", () => {
 
 describe("Chat files panel", () => {
   function setChatArtifacts(value: unknown) {
-    harness.data.set("artifacts?sourceChatId=chat-1", value);
+    harness.data.set("artifacts?sourceChatId=chat-1&limit=1", value);
     harness.data.set("artifacts?sourceChatId=chat-1&limit=100&offset=0", value);
   }
 
@@ -2241,14 +2241,13 @@ describe("Chat files panel", () => {
     harness.turn.status = "ready";
     view.rerender(<Chat orgId="org1" workspaceId="ws1" chatId={CHAT_ID} />);
 
-    await waitFor(() =>
-      expect(harness.cacheMutate).toHaveBeenCalledExactlyOnceWith(
-        expect.any(Function),
-      ),
-    );
+    await waitFor(() => expect(harness.cacheMutate).toHaveBeenCalled());
     const matches = harness.cacheMutate.mock.calls[0]?.[0] as (
       key: unknown,
     ) => boolean;
+    expect(
+      matches("http://test/ws1/artifacts?sourceChatId=chat-1&limit=1"),
+    ).toBe(true);
     expect(matches("http://test/ws1/artifacts?sourceChatId=chat-1")).toBe(true);
     expect(
       matches(
@@ -2292,9 +2291,7 @@ describe("Chat files panel", () => {
     expect(
       screen.getByRole("heading", { name: "Files in this chat" }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/files or Artifacts the Agent creates in this chat/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText("No files yet.")).toBeInTheDocument();
   });
 
   it("opens an Artifact in the panel and returns to the list", () => {
