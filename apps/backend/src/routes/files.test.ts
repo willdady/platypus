@@ -272,6 +272,65 @@ describe("Files Routes", () => {
       expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
     });
 
+    describe("Agent avatars", () => {
+      const avatar = (agentId: string) =>
+        app.request(`/files/agents/${agentId}/avatar-abc.webp`);
+
+      const seedAgents = (role: "admin" | "member" | null = "member") =>
+        seedDb({
+          organization_member:
+            role === null
+              ? []
+              : [
+                  {
+                    id: "m1",
+                    userId: "user-1",
+                    organizationId: "org-1",
+                    role,
+                  },
+                ],
+          workspace: [
+            { id: "ws-other", organizationId: "org-1", ownerId: "other-user" },
+          ],
+          agent: [
+            { id: "org-agent", organizationId: "org-1", workspaceId: null },
+            {
+              id: "ws-agent",
+              organizationId: "org-1",
+              workspaceId: "ws-other",
+            },
+          ],
+        });
+
+      beforeEach(() => {
+        mockSession({ id: "user-1", email: "test@example.com", role: "user" });
+        mockStorageGetStream.mockResolvedValue(
+          streamed(Buffer.from("webp"), "image/webp"),
+        );
+      });
+
+      it("should serve an org Agent's avatar to any member of its org", async () => {
+        seedAgents();
+        expect((await avatar("org-agent")).status).toBe(200);
+      });
+
+      it("should refuse an org Agent's avatar outside its org", async () => {
+        seedAgents(null);
+        expect((await avatar("org-agent")).status).toBe(403);
+      });
+
+      it("should refuse a workspace Agent's avatar to a member who does not own the workspace", async () => {
+        seedAgents();
+        expect((await avatar("ws-agent")).status).toBe(403);
+      });
+
+      it("should return 404 for an unknown Agent", async () => {
+        seedAgents();
+        expect((await avatar("nope")).status).toBe(404);
+        expect(mockStorageGetStream).not.toHaveBeenCalled();
+      });
+    });
+
     describe("protective headers", () => {
       const serve = async (key: string, contentType: string, body: string) => {
         mockSession({ id: "user-1", email: "test@example.com", role: "user" });

@@ -6,6 +6,7 @@ import { isSuperAdmin, userOf } from "../middleware/authorization.ts";
 import { assertValidStorageKey, isSkillStorageKey } from "../storage/keys.ts";
 import { FILES_ROUTE_PREFIX } from "../storage/file-reference.ts";
 import {
+  agent as agentTable,
   organizationMember,
   workspace as workspaceTable,
 } from "../db/schema.ts";
@@ -24,6 +25,21 @@ function parseStorageKey(
     return null;
   }
   return { orgId, workspaceId };
+}
+
+// why: avatar keys are `agents/{agentId}/…`, so their scope comes from the Agent row
+async function agentAvatarScope(
+  agentId: string,
+): Promise<{ orgId: string; workspaceId: string | null } | null> {
+  const [row] = await db
+    .select({
+      orgId: agentTable.organizationId,
+      workspaceId: agentTable.workspaceId,
+    })
+    .from(agentTable)
+    .where(eq(agentTable.id, agentId))
+    .limit(1);
+  return row?.orgId ? { orgId: row.orgId, workspaceId: row.workspaceId } : null;
 }
 
 files.get("/*", requireAuth, async (c) => {
@@ -46,7 +62,15 @@ files.get("/*", requireAuth, async (c) => {
     return c.json({ error: "Invalid file key format" }, 400);
   }
 
-  const { orgId, workspaceId } = keyParts;
+  let orgId: string = keyParts.orgId;
+  let workspaceId: string | null = keyParts.workspaceId;
+  if (orgId === "agents") {
+    const scope = await agentAvatarScope(keyParts.workspaceId);
+    if (!scope) {
+      return c.json({ error: "File not found" }, 404);
+    }
+    ({ orgId, workspaceId } = scope);
+  }
 
   if (!(user.role && isSuperAdmin(user))) {
     const [membership] = await db
@@ -64,7 +88,8 @@ files.get("/*", requireAuth, async (c) => {
       return c.json({ error: "Access denied" }, 403);
     }
 
-    if (membership.role !== "admin") {
+    // why: an org Agent's avatar has no workspace; every org member sees it shared in theirs
+    if (membership.role !== "admin" && workspaceId !== null) {
       const [ws] = await db
         .select()
         .from(workspaceTable)
