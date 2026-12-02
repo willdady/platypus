@@ -1,33 +1,153 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { TaskState, type Task } from "@a2a-js/sdk";
+import type { UIMessageChunk } from "ai";
+import type { TaskRow } from "./a2a-task-state.ts";
 
 vi.mock("../index.ts", () => ({ db: {} }));
+vi.mock("../runs/notify-listener.ts", () => ({
+  notify: vi.fn().mockResolvedValue(undefined),
+  onNotification: vi.fn(),
+}));
+vi.mock("./a2a-task-lifecycle.ts", () => ({ readTaskAfresh: vi.fn() }));
 
-const { A2aTaskEventBus, progressOf } = await import("./a2a-events.ts");
+const { A2aTaskEventBus, produceA2aTaskEvents, progressOf } =
+  await import("./a2a-events.ts");
+const { readTaskAfresh } = await import("./a2a-task-lifecycle.ts");
+
+const workingAt = "2026-12-02T00:00:00.000Z";
+const firstStepAt = "2026-12-02T00:00:01.000Z";
+const secondStepAt = "2026-12-02T00:00:02.000Z";
+
+function startProducer(id: string) {
+  const task = (state: TaskState): Task => ({
+    id,
+    contextId: "context",
+    status: { state, timestamp: workingAt, message: undefined },
+    artifacts: [],
+    history: [],
+    metadata: undefined,
+  });
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const readable = new ReadableStream<Uint8Array>({
+    start(value) {
+      controller = value;
+    },
+  });
+  const encoder = new TextEncoder();
+  const subscription = produceA2aTaskEvents({ id } as TaskRow, readable);
+  return {
+    task,
+    send: (chunk: UIMessageChunk) => {
+      controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`));
+    },
+    finish: () => controller.close(),
+    next: () => subscription.next(1_000),
+  };
+}
+
+describe("produceA2aTaskEvents progress", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.mocked(readTaskAfresh).mockReset();
+  });
+
+  it("announces a tool when its later chunk arrives after the Task starts working", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(firstStepAt);
+    const { task, send, finish, next } = startProducer("late-tool");
+    vi.mocked(readTaskAfresh)
+      .mockImplementationOnce(() => {
+        vi.setSystemTime(secondStepAt);
+        return Promise.resolve(task(TaskState.TASK_STATE_SUBMITTED));
+      })
+      .mockResolvedValueOnce(task(TaskState.TASK_STATE_WORKING))
+      .mockResolvedValueOnce(task(TaskState.TASK_STATE_COMPLETED));
+
+    const tool = { toolCallId: "search", toolName: "web_search" };
+    send({ type: "start-step" });
+    send({ type: "tool-input-start", ...tool });
+    send({ type: "tool-input-available", ...tool, input: {} });
+    send({
+      type: "tool-input-available",
+      ...tool,
+      input: {},
+      title: "Duplicate search",
+    });
+    finish();
+
+    expect(await next()).toMatchObject({
+      kind: "status",
+      status: { state: TaskState.TASK_STATE_WORKING },
+    });
+    expect(await next()).toMatchObject({
+      kind: "status",
+      status: {
+        message: {
+          messageId: "late-tool:progress:1",
+          parts: [{ content: { value: "Using Web search…" } }],
+        },
+      },
+    });
+    expect(await next()).toMatchObject({ kind: "end" });
+  });
+
+  it("timestamps each step when it is published", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(firstStepAt);
+    const { task, send, finish, next } = startProducer("step-timestamps");
+    vi.mocked(readTaskAfresh)
+      .mockResolvedValueOnce(task(TaskState.TASK_STATE_WORKING))
+      .mockResolvedValueOnce(task(TaskState.TASK_STATE_COMPLETED));
+
+    send({ type: "start-step" });
+    send({ type: "reasoning-start", id: "reasoning" });
+    const transition = await next();
+    const first = await next();
+    vi.setSystemTime(secondStepAt);
+    send({
+      type: "tool-input-start",
+      toolCallId: "search",
+      toolName: "web_search",
+    });
+    finish();
+    const second = await next();
+    const end = await next();
+
+    expect(transition).toMatchObject({ status: { timestamp: workingAt } });
+    expect(first).toMatchObject({ status: { timestamp: firstStepAt } });
+    expect(second).toMatchObject({ status: { timestamp: secondStepAt } });
+    expect(end).toMatchObject({ kind: "end" });
+  });
+});
 
 describe("progressOf", () => {
-  it("names a tool call once, as the Chat shows it, and never its input", () => {
+  it("names an unannounced tool call and omits its input", () => {
     const announced = new Set<string>();
-    const start = {
-      type: "tool-input-start",
+    const available = {
+      type: "tool-input-available",
       toolCallId: "call-1",
       toolName: "acme__createIssue",
       input: { secret: "x" },
-    };
+    } as const;
 
-    expect(progressOf(start, announced)).toBe("Using Acme create issue…");
-    expect(
-      progressOf({ ...start, type: "tool-input-available" }, announced),
-    ).toBeUndefined();
+    expect(progressOf(available, announced)).toEqual({
+      text: "Using Acme create issue…",
+      toolCallId: "call-1",
+    });
+    expect(announced.size).toBe(0);
+    announced.add("call-1");
+    expect(progressOf(available, announced)).toBeUndefined();
     expect(
       progressOf(
         {
           type: "tool-input-available",
           toolCallId: "call-2",
           toolName: "web_search",
+          input: {},
         },
         announced,
       ),
-    ).toBe("Using Web search…");
+    ).toEqual({ text: "Using Web search…", toolCallId: "call-2" });
   });
 
   it("prefers a tool's title, says thinking for reasoning, and nothing for text", () => {
@@ -42,11 +162,13 @@ describe("progressOf", () => {
         },
         announced,
       ),
-    ).toBe("Using Look up order…");
-    expect(progressOf({ type: "reasoning-start" }, announced)).toBe(
-      "Thinking…",
-    );
-    expect(progressOf({ type: "text-delta" }, announced)).toBeUndefined();
+    ).toEqual({ text: "Using Look up order…", toolCallId: "c" });
+    expect(
+      progressOf({ type: "reasoning-start", id: "reasoning" }, announced),
+    ).toEqual({ text: "Thinking…" });
+    expect(
+      progressOf({ type: "text-delta", id: "text", delta: "Hi" }, announced),
+    ).toBeUndefined();
   });
 });
 

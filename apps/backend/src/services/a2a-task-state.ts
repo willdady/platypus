@@ -11,7 +11,7 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
-import { Role, TaskState, type Message, type Task } from "@a2a-js/sdk";
+import { TaskState, type Task } from "@a2a-js/sdk";
 import { RequestMalformedError, TaskNotFoundError } from "@a2a-js/sdk/errors";
 import { db, type Tx } from "../index.ts";
 import {
@@ -23,7 +23,7 @@ import {
 import type { RunStatus } from "../runs/types.ts";
 import type { ChatMessageMetadata } from "../types.ts";
 import type { ChatStatus } from "@platypus/schemas";
-import { a2aTextPart, replyArtifact } from "./a2a-parts.ts";
+import { replyArtifact, taskAgentTextMessage } from "./a2a-parts.ts";
 import type { A2aCaller } from "./a2a-task.ts";
 
 export type TaskRow = typeof a2aTaskTable.$inferSelect;
@@ -335,21 +335,6 @@ export const recordedReplies = async (
   return read;
 };
 
-const stopMessage = (
-  task: Pick<Task, "id" | "contextId">,
-  replyId: string,
-  stopReason: StopReason,
-): Message => ({
-  messageId: `${replyId}:${stopReason}`,
-  contextId: task.contextId,
-  taskId: task.id,
-  role: Role.ROLE_AGENT,
-  parts: [a2aTextPart(STOP_REASON_TEXT[stopReason])],
-  metadata: undefined,
-  extensions: [],
-  referenceTaskIds: [],
-});
-
 export const toTask = (
   task: TaskRow,
   { state, statusAt, replyId }: TaskStatus,
@@ -362,7 +347,11 @@ export const toTask = (
   const searchUnavailable = !!replyId && reply?.searchUnavailable === true;
   const message =
     replyId && stopReason
-      ? stopMessage({ id, contextId }, replyId, stopReason)
+      ? taskAgentTextMessage(
+          { id, contextId },
+          `${replyId}:${stopReason}`,
+          STOP_REASON_TEXT[stopReason],
+        )
       : undefined;
   const metadata = {
     ...(stopReason ? { stopReason } : {}),

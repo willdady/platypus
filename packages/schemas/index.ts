@@ -1264,6 +1264,20 @@ export const MAX_PLUGIN_TOOL_NAME_LENGTH = 32;
 
 // MCP
 
+export function humanizeToolName(name: string): string {
+  return name
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/_+/g, " ")
+    .split(" ")
+    .filter(Boolean)
+    .map((word, index) =>
+      index === 0
+        ? word.charAt(0).toUpperCase() + word.slice(1)
+        : word.toLowerCase(),
+    )
+    .join(" ");
+}
+
 /**
  * Derive an MCP's tool-namespace slug from its display `name` (issue #467):
  * lowercase, apostrophes dropped outright (so a possessive collapses onto its
