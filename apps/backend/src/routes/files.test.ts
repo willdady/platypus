@@ -291,14 +291,13 @@ describe("Files Routes", () => {
                 ],
           workspace: [
             { id: "ws-other", organizationId: "org-1", ownerId: "other-user" },
+            { id: "ws-mine", organizationId: "org-1", ownerId: "user-1" },
           ],
+          // why: agent_scope_exclusive, so a workspace Agent has no organizationId
           agent: [
             { id: "org-agent", organizationId: "org-1", workspaceId: null },
-            {
-              id: "ws-agent",
-              organizationId: "org-1",
-              workspaceId: "ws-other",
-            },
+            { id: "ws-agent", organizationId: null, workspaceId: "ws-other" },
+            { id: "my-agent", organizationId: null, workspaceId: "ws-mine" },
           ],
         });
 
@@ -314,19 +313,39 @@ describe("Files Routes", () => {
         expect((await avatar("org-agent")).status).toBe(200);
       });
 
-      it("should refuse an org Agent's avatar outside its org", async () => {
+      it("should serve a workspace Agent's avatar to the workspace owner", async () => {
+        seedAgents();
+        expect((await avatar("my-agent")).status).toBe(200);
+      });
+
+      it("should serve a workspace Agent's avatar to an org admin", async () => {
+        seedAgents("admin");
+        expect((await avatar("ws-agent")).status).toBe(200);
+      });
+
+      it("should serve a workspace Agent's avatar to a super admin", async () => {
+        mockSession({
+          id: "user-1",
+          email: "admin@example.com",
+          role: "admin",
+        });
         seedAgents(null);
-        expect((await avatar("org-agent")).status).toBe(403);
+        expect((await avatar("ws-agent")).status).toBe(200);
       });
 
-      it("should refuse a workspace Agent's avatar to a member who does not own the workspace", async () => {
-        seedAgents();
-        expect((await avatar("ws-agent")).status).toBe(403);
-      });
-
-      it("should return 404 for an unknown Agent", async () => {
-        seedAgents();
-        expect((await avatar("nope")).status).toBe(404);
+      // why: refused answers like missing, or a stranger learns the Agent exists
+      it.each([
+        ["an org Agent outside its org", null, "org-agent"],
+        ["a workspace Agent outside its org", null, "ws-agent"],
+        [
+          "a workspace Agent to a member who does not own it",
+          "member",
+          "ws-agent",
+        ],
+        ["an unknown Agent", "member", "nope"],
+      ] as const)("should return 404 for %s", async (_label, role, agentId) => {
+        seedAgents(role);
+        expect((await avatar(agentId)).status).toBe(404);
         expect(mockStorageGetStream).not.toHaveBeenCalled();
       });
     });

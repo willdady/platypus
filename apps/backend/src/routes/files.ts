@@ -2,7 +2,12 @@ import { Readable } from "node:stream";
 import { Hono } from "hono";
 import { eq, and } from "drizzle-orm";
 import { requireAuth } from "../middleware/authentication.ts";
-import { isSuperAdmin, userOf } from "../middleware/authorization.ts";
+import {
+  isSuperAdmin,
+  resolveOrgMembership,
+  userMayUseWorkspace,
+  userOf,
+} from "../middleware/authorization.ts";
 import { assertValidStorageKey, isSkillStorageKey } from "../storage/keys.ts";
 import { FILES_ROUTE_PREFIX } from "../storage/file-reference.ts";
 import {
@@ -27,10 +32,11 @@ function parseStorageKey(
   return { orgId, workspaceId };
 }
 
-// why: avatar keys are `agents/{agentId}/…`, so their scope comes from the Agent row
-async function agentAvatarScope(
+// why: avatar keys are `agents/{agentId}/…`; an Agent has an org XOR a workspace (agent_scope_exclusive)
+async function userMaySeeAgentAvatar(
+  user: Parameters<typeof userMayUseWorkspace>[1],
   agentId: string,
-): Promise<{ orgId: string; workspaceId: string | null } | null> {
+): Promise<boolean> {
   const [row] = await db
     .select({
       orgId: agentTable.organizationId,
@@ -39,7 +45,10 @@ async function agentAvatarScope(
     .from(agentTable)
     .where(eq(agentTable.id, agentId))
     .limit(1);
-  return row?.orgId ? { orgId: row.orgId, workspaceId: row.workspaceId } : null;
+  if (!row) return false;
+  if (row.workspaceId) return userMayUseWorkspace(db, user, row.workspaceId);
+  // why: an org Agent's avatar has no workspace; every org member sees it shared in theirs
+  return (await resolveOrgMembership(db, user, row.orgId ?? undefined)).allowed;
 }
 
 files.get("/*", requireAuth, async (c) => {
@@ -62,17 +71,13 @@ files.get("/*", requireAuth, async (c) => {
     return c.json({ error: "Invalid file key format" }, 400);
   }
 
-  let orgId: string = keyParts.orgId;
-  let workspaceId: string | null = keyParts.workspaceId;
+  const { orgId, workspaceId } = keyParts;
   if (orgId === "agents") {
-    const scope = await agentAvatarScope(keyParts.workspaceId);
-    if (!scope) {
+    // why: missing and refused both answer 404, or a stranger learns the Agent exists
+    if (!(await userMaySeeAgentAvatar(user, workspaceId))) {
       return c.json({ error: "File not found" }, 404);
     }
-    ({ orgId, workspaceId } = scope);
-  }
-
-  if (!(user.role && isSuperAdmin(user))) {
+  } else if (!(user.role && isSuperAdmin(user))) {
     const [membership] = await db
       .select()
       .from(organizationMember)
@@ -88,8 +93,7 @@ files.get("/*", requireAuth, async (c) => {
       return c.json({ error: "Access denied" }, 403);
     }
 
-    // why: an org Agent's avatar has no workspace; every org member sees it shared in theirs
-    if (membership.role !== "admin" && workspaceId !== null) {
+    if (membership.role !== "admin") {
       const [ws] = await db
         .select()
         .from(workspaceTable)
