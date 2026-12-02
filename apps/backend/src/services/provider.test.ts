@@ -136,6 +136,7 @@ describe("openProvider", () => {
       apiKey: "sk-test",
       headers: undefined,
       includeUsage: true,
+      supportsStructuredOutputs: true,
     });
     expect(mockCreateOpenAICompatible.chatModel).toHaveBeenCalledWith("qwen3");
     expect(mockCreateOpenAI.creator).toHaveBeenCalled();
