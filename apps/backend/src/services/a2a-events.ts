@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { parseJsonEventStream, uiMessageChunkSchema } from "ai";
-import { TaskState, type Task } from "@a2a-js/sdk";
+import { Role, TaskState, type Message, type Task } from "@a2a-js/sdk";
 import { logger } from "../logger.ts";
 import { notify, onNotification } from "../runs/notify-listener.ts";
 import { firstOutputLatch } from "../runs/first-output.ts";
@@ -11,6 +11,7 @@ import {
   type TaskRow,
 } from "./a2a-task-state.ts";
 import { readTaskAfresh } from "./a2a-task-lifecycle.ts";
+import { a2aTextPart } from "./a2a-parts.ts";
 
 export type A2aTaskEvent =
   | { kind: "status"; status: NonNullable<Task["status"]> }
@@ -265,6 +266,51 @@ const pieces = (text: string): string[] => {
   return out;
 };
 
+// why: same words as the frontend's humanizeToolType, so a client reads the step as the Chat shows it
+const humanizeToolName = (name: string): string =>
+  name
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/_+/g, " ")
+    .split(" ")
+    .filter(Boolean)
+    .map((w, i) =>
+      i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w.toLowerCase(),
+    )
+    .join(" ");
+
+export const progressOf = (
+  chunk: {
+    type: string;
+    toolCallId?: string;
+    toolName?: string;
+    title?: string;
+  },
+  announced: Set<string>,
+): string | undefined => {
+  if (chunk.type === "reasoning-start") return "Thinking…";
+  if (
+    (chunk.type !== "tool-input-start" &&
+      chunk.type !== "tool-input-available") ||
+    !chunk.toolCallId ||
+    announced.has(chunk.toolCallId)
+  ) {
+    return undefined;
+  }
+  announced.add(chunk.toolCallId);
+  return `Using ${chunk.title ?? humanizeToolName(chunk.toolName ?? "a tool")}…`;
+};
+
+const progressMessage = (task: Task, text: string, n: number): Message => ({
+  messageId: `${task.id}:progress:${n}`,
+  contextId: task.contextId,
+  taskId: task.id,
+  role: Role.ROLE_AGENT,
+  parts: [a2aTextPart(text)],
+  metadata: undefined,
+  extensions: [],
+  referenceTaskIds: [],
+});
+
 export const produceA2aTaskEvents = (
   task: TaskRow,
   run: ReadableStream<Uint8Array>,
@@ -293,6 +339,10 @@ const produce = async (
     // why: set apart with "\n\n" as recordedReplies joins parts, so offsets match a read
     let separate = false;
     const isFirstOutput = firstOutputLatch();
+    let working: Task | undefined;
+    let progress = "";
+    let progressCount = 0;
+    const announced = new Set<string>();
     for (;;) {
       // why: a cancel or timeout breaks the stream off; how it ended is the Task's to say
       const next = await chunks.read().catch(() => null);
@@ -316,6 +366,18 @@ const produce = async (
             publisher.publish({ kind: "status", status });
           }
         }
+        if (state === TaskState.TASK_STATE_WORKING) working = read;
+      }
+      const step = progressOf(chunk, announced);
+      if (step && working && step !== progress) {
+        progress = step;
+        publisher.publish({
+          kind: "status",
+          status: {
+            ...requireStatus(working),
+            message: progressMessage(working, step, ++progressCount),
+          },
+        });
       }
       if (chunk.type === "text-start" && offset > 0) separate = true;
       if (chunk.type === "text-delta" && chunk.delta) {
