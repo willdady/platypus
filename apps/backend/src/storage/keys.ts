@@ -68,3 +68,29 @@ export function isSkillStorageKey(key: string): boolean {
 export function skillStorageKeyPrefix(scope: SkillKeyScope): string {
   return `${organizationStorageKeyPrefix(scope)}${SKILL_KEY_SEGMENT}/${scope.skillId}/`;
 }
+
+export const AGENT_KEY_SEGMENT = "agents";
+
+const AGENT_AVATAR_FILE_PREFIX = "avatar-";
+
+export function agentAvatarStorageKey(agentId: string, suffix: string): string {
+  return `${AGENT_KEY_SEGMENT}/${agentId}/${AGENT_AVATAR_FILE_PREFIX}${suffix}.webp`;
+}
+
+export function isAgentStorageKey(key: string): boolean {
+  return key.split("/")[0] === AGENT_KEY_SEGMENT;
+}
+
+// why: only avatars live under `agents/`; anything else there is not served
+export function agentIdOfAvatarKey(key: string): string | null {
+  const [segment, agentId, file, ...rest] = key.split("/");
+  if (
+    segment !== AGENT_KEY_SEGMENT ||
+    !agentId ||
+    !file?.startsWith(AGENT_AVATAR_FILE_PREFIX) ||
+    rest.length > 0
+  ) {
+    return null;
+  }
+  return agentId;
+}

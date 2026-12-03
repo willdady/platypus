@@ -2,10 +2,22 @@ import { Readable } from "node:stream";
 import { Hono } from "hono";
 import { eq, and } from "drizzle-orm";
 import { requireAuth } from "../middleware/authentication.ts";
-import { isSuperAdmin, userOf } from "../middleware/authorization.ts";
-import { assertValidStorageKey, isSkillStorageKey } from "../storage/keys.ts";
+import {
+  type AuthUser,
+  isSuperAdmin,
+  resolveOrgMembership,
+  userMayUseWorkspace,
+  userOf,
+} from "../middleware/authorization.ts";
+import {
+  agentIdOfAvatarKey,
+  assertValidStorageKey,
+  isAgentStorageKey,
+  isSkillStorageKey,
+} from "../storage/keys.ts";
 import { FILES_ROUTE_PREFIX } from "../storage/file-reference.ts";
 import {
+  agent as agentTable,
   organizationMember,
   workspace as workspaceTable,
 } from "../db/schema.ts";
@@ -24,6 +36,25 @@ function parseStorageKey(
     return null;
   }
   return { orgId, workspaceId };
+}
+
+// why: an Agent has an org XOR a workspace (agent_scope_exclusive)
+async function userMaySeeAgentAvatar(
+  user: AuthUser,
+  agentId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({
+      orgId: agentTable.organizationId,
+      workspaceId: agentTable.workspaceId,
+    })
+    .from(agentTable)
+    .where(eq(agentTable.id, agentId))
+    .limit(1);
+  if (!row) return false;
+  if (row.workspaceId) return userMayUseWorkspace(db, user, row.workspaceId);
+  // why: an org Agent's avatar has no workspace; any org member may already read the Agent itself
+  return (await resolveOrgMembership(db, user, row.orgId ?? undefined)).allowed;
 }
 
 files.get("/*", requireAuth, async (c) => {
@@ -47,8 +78,13 @@ files.get("/*", requireAuth, async (c) => {
   }
 
   const { orgId, workspaceId } = keyParts;
-
-  if (!(user.role && isSuperAdmin(user))) {
+  if (isAgentStorageKey(key)) {
+    const agentId = agentIdOfAvatarKey(key);
+    // why: missing and refused both answer 404, or a stranger learns the Agent exists
+    if (!agentId || !(await userMaySeeAgentAvatar(user, agentId))) {
+      return c.json({ error: "File not found" }, 404);
+    }
+  } else if (!(user.role && isSuperAdmin(user))) {
     const [membership] = await db
       .select()
       .from(organizationMember)

@@ -272,6 +272,106 @@ describe("Files Routes", () => {
       expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
     });
 
+    describe("Agent avatars", () => {
+      const avatar = (agentId: string) =>
+        app.request(`/files/agents/${agentId}/avatar-abc.webp`);
+
+      const seedAgents = (role: "admin" | "member" | null = "member") =>
+        seedDb({
+          organization_member:
+            role === null
+              ? []
+              : [
+                  {
+                    id: "m1",
+                    userId: "user-1",
+                    organizationId: "org-1",
+                    role,
+                  },
+                ],
+          workspace: [
+            { id: "ws-other", organizationId: "org-1", ownerId: "other-user" },
+            { id: "ws-mine", organizationId: "org-1", ownerId: "user-1" },
+          ],
+          // why: agent_scope_exclusive, so a workspace Agent has no organizationId
+          agent: [
+            { id: "org-agent", organizationId: "org-1", workspaceId: null },
+            { id: "ws-agent", organizationId: null, workspaceId: "ws-other" },
+            { id: "my-agent", organizationId: null, workspaceId: "ws-mine" },
+          ],
+        });
+
+      beforeEach(() => {
+        mockSession({ id: "user-1", email: "test@example.com", role: "user" });
+        mockStorageGetStream.mockResolvedValue(
+          streamed(Buffer.from("webp"), "image/webp"),
+        );
+      });
+
+      it("should serve an org Agent's avatar to any member of its org", async () => {
+        seedAgents();
+        expect((await avatar("org-agent")).status).toBe(200);
+      });
+
+      it("should serve a workspace Agent's avatar to the workspace owner", async () => {
+        seedAgents();
+        expect((await avatar("my-agent")).status).toBe(200);
+      });
+
+      it("should serve a workspace Agent's avatar to an org admin", async () => {
+        seedAgents("admin");
+        expect((await avatar("ws-agent")).status).toBe(200);
+      });
+
+      it("should serve a workspace Agent's avatar to a super admin", async () => {
+        mockSession({
+          id: "user-1",
+          email: "admin@example.com",
+          role: "admin",
+        });
+        seedAgents(null);
+        expect((await avatar("ws-agent")).status).toBe(200);
+      });
+
+      it("should serve an org Agent's avatar to a super admin", async () => {
+        mockSession({
+          id: "user-1",
+          email: "admin@example.com",
+          role: "admin",
+        });
+        seedAgents(null);
+        expect((await avatar("org-agent")).status).toBe(200);
+      });
+
+      it("should return 404 for a non-avatar file under an Agent", async () => {
+        seedAgents();
+        const res = await app.request("/files/agents/org-agent/notes.txt");
+        expect(res.status).toBe(404);
+        const body = (await res.json()) as Record<string, unknown>;
+        expect(body.error).toBe("File not found");
+        expect(mockStorageGetStream).not.toHaveBeenCalled();
+      });
+
+      // why: refused answers like missing, or a stranger learns the Agent exists
+      it.each([
+        ["an org Agent outside its org", null, "org-agent"],
+        ["a workspace Agent outside its org", null, "ws-agent"],
+        [
+          "a workspace Agent to a member who does not own it",
+          "member",
+          "ws-agent",
+        ],
+        ["an unknown Agent", "member", "nope"],
+      ] as const)("should return 404 for %s", async (_label, role, agentId) => {
+        seedAgents(role);
+        const res = await avatar(agentId);
+        expect(res.status).toBe(404);
+        const body = (await res.json()) as Record<string, unknown>;
+        expect(body.error).toBe("File not found");
+        expect(mockStorageGetStream).not.toHaveBeenCalled();
+      });
+    });
+
     describe("protective headers", () => {
       const serve = async (key: string, contentType: string, body: string) => {
         mockSession({ id: "user-1", email: "test@example.com", role: "user" });
