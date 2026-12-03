@@ -175,6 +175,9 @@ describe("generateChatMetadata", () => {
 
     const { prompt } = mockGenerateText.mock.calls[0][0] as { prompt: string };
     expect(prompt).toContain("Generate a short, descriptive title");
+    expect(prompt).toContain(
+      "in the language the conversation is mostly written in",
+    );
     expect(prompt.toLowerCase()).not.toContain("tag");
     expect(prompt).not.toContain("Existing tags");
     expect(prompt).toContain("Conversation:\nuser:\nWhat is this?");
