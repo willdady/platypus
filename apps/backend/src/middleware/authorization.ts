@@ -24,7 +24,7 @@ type Env = { Variables: Variables };
 
 export type Database = typeof db;
 
-type AuthUser = { id: string; role?: string | null };
+export type AuthUser = { id: string; role?: string | null };
 
 export const orgScopeOf = (c: Context<Env>): OrgScope => {
   const scope = c.get("orgScope");

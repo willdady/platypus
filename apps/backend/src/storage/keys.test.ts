@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
+  agentAvatarStorageKey,
+  agentIdOfAvatarKey,
   isValidStorageKey,
   assertValidStorageKey,
   assertValidStoragePrefix,
@@ -99,6 +101,23 @@ describe("storage keys", () => {
       ["empty segment", "o//"],
     ])("throws for %s", (_label, prefix) => {
       expect(() => assertValidStoragePrefix(prefix)).toThrow(ValidationError);
+    });
+  });
+
+  describe("Agent avatar keys", () => {
+    it("round-trips the Agent id", () => {
+      const key = agentAvatarStorageKey("agent-1", "abc");
+      expect(key).toBe("agents/agent-1/avatar-abc.webp");
+      expect(agentIdOfAvatarKey(key)).toBe("agent-1");
+    });
+
+    it.each([
+      ["another file", "agents/agent-1/notes.txt"],
+      ["a nested file", "agents/agent-1/avatar-x/y.webp"],
+      ["no file", "agents/agent-1"],
+      ["another prefix", "org-1/agent-1/avatar-abc.webp"],
+    ])("rejects %s", (_label, key) => {
+      expect(agentIdOfAvatarKey(key)).toBeNull();
     });
   });
 });

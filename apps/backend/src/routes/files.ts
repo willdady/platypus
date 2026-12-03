@@ -3,12 +3,18 @@ import { Hono } from "hono";
 import { eq, and } from "drizzle-orm";
 import { requireAuth } from "../middleware/authentication.ts";
 import {
+  type AuthUser,
   isSuperAdmin,
   resolveOrgMembership,
   userMayUseWorkspace,
   userOf,
 } from "../middleware/authorization.ts";
-import { assertValidStorageKey, isSkillStorageKey } from "../storage/keys.ts";
+import {
+  agentIdOfAvatarKey,
+  assertValidStorageKey,
+  isAgentStorageKey,
+  isSkillStorageKey,
+} from "../storage/keys.ts";
 import { FILES_ROUTE_PREFIX } from "../storage/file-reference.ts";
 import {
   agent as agentTable,
@@ -32,9 +38,9 @@ function parseStorageKey(
   return { orgId, workspaceId };
 }
 
-// why: avatar keys are `agents/{agentId}/…`; an Agent has an org XOR a workspace (agent_scope_exclusive)
+// why: an Agent has an org XOR a workspace (agent_scope_exclusive)
 async function userMaySeeAgentAvatar(
-  user: Parameters<typeof userMayUseWorkspace>[1],
+  user: AuthUser,
   agentId: string,
 ): Promise<boolean> {
   const [row] = await db
@@ -47,7 +53,7 @@ async function userMaySeeAgentAvatar(
     .limit(1);
   if (!row) return false;
   if (row.workspaceId) return userMayUseWorkspace(db, user, row.workspaceId);
-  // why: an org Agent's avatar has no workspace; every org member sees it shared in theirs
+  // why: an org Agent's avatar has no workspace; any org member may already read the Agent itself
   return (await resolveOrgMembership(db, user, row.orgId ?? undefined)).allowed;
 }
 
@@ -72,9 +78,10 @@ files.get("/*", requireAuth, async (c) => {
   }
 
   const { orgId, workspaceId } = keyParts;
-  if (orgId === "agents") {
+  if (isAgentStorageKey(key)) {
+    const agentId = agentIdOfAvatarKey(key);
     // why: missing and refused both answer 404, or a stranger learns the Agent exists
-    if (!(await userMaySeeAgentAvatar(user, workspaceId))) {
+    if (!agentId || !(await userMaySeeAgentAvatar(user, agentId))) {
       return c.json({ error: "File not found" }, 404);
     }
   } else if (!(user.role && isSuperAdmin(user))) {

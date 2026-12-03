@@ -333,6 +333,24 @@ describe("Files Routes", () => {
         expect((await avatar("ws-agent")).status).toBe(200);
       });
 
+      it("should serve an org Agent's avatar to a super admin", async () => {
+        mockSession({
+          id: "user-1",
+          email: "admin@example.com",
+          role: "admin",
+        });
+        seedAgents(null);
+        expect((await avatar("org-agent")).status).toBe(200);
+      });
+
+      it("should return 404 for a non-avatar file under an Agent", async () => {
+        seedAgents();
+        const res = await app.request("/files/agents/org-agent/notes.txt");
+        expect(res.status).toBe(404);
+        expect((await res.json()).error).toBe("File not found");
+        expect(mockStorageGetStream).not.toHaveBeenCalled();
+      });
+
       // why: refused answers like missing, or a stranger learns the Agent exists
       it.each([
         ["an org Agent outside its org", null, "org-agent"],
@@ -345,7 +363,9 @@ describe("Files Routes", () => {
         ["an unknown Agent", "member", "nope"],
       ] as const)("should return 404 for %s", async (_label, role, agentId) => {
         seedAgents(role);
-        expect((await avatar(agentId)).status).toBe(404);
+        const res = await avatar(agentId);
+        expect(res.status).toBe(404);
+        expect((await res.json()).error).toBe("File not found");
         expect(mockStorageGetStream).not.toHaveBeenCalled();
       });
     });

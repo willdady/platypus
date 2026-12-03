@@ -1,6 +1,7 @@
 import { nanoid } from "nanoid";
 import sharp, { type Metadata } from "sharp";
 import { getStorage } from "../storage/index.ts";
+import { agentAvatarStorageKey } from "../storage/keys.ts";
 
 const ALLOWED_AVATAR_TYPES = [
   "image/jpeg",
@@ -57,7 +58,7 @@ export async function storeAvatar(
     .webp()
     .toBuffer();
 
-  const key = `agents/${agentId}/avatar-${nanoid()}.webp`;
+  const key = agentAvatarStorageKey(agentId, nanoid());
 
   await deleteAvatar(previousKey);
   await getStorage().put(key, processedBuffer, "image/webp");
