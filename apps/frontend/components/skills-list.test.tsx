@@ -671,3 +671,31 @@ describe("SkillsList paging", () => {
     expect(pages()).not.toBeInTheDocument();
   });
 });
+
+describe("SkillsList columns", () => {
+  const grid = (container: HTMLElement) =>
+    container.querySelector("ul.grid") as HTMLElement;
+
+  it.each([
+    ["one column on the Organization Skills screen", undefined, false],
+    ["two columns on the Workspace home", "ws1", true],
+  ])("renders %s, loaded and loading", async (_, workspaceId, twoColumns) => {
+    mockScopedSWR({ "/skills": [orgSkill] });
+    const loaded = await renderList(
+      <SkillsList orgId="org1" workspaceId={workspaceId} />,
+    );
+    expect(grid(loaded.container).classList.contains("lg:grid-cols-2")).toBe(
+      twoColumns,
+    );
+    loaded.unmount();
+
+    mockScopedSWR({ "/skills": { isLoading: true } });
+    const loading = await renderList(
+      <SkillsList orgId="org1" workspaceId={workspaceId} />,
+    );
+    expect(screen.queryByText(orgSkill.name)).not.toBeInTheDocument();
+    expect(grid(loading.container).classList.contains("lg:grid-cols-2")).toBe(
+      twoColumns,
+    );
+  });
+});
