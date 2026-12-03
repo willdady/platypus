@@ -19,10 +19,10 @@ import { useBackendUrl } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
 import { scopedUrl, type Scope, type Serialized } from "@/lib/api-write";
 import { artifactTypeLabel } from "@/lib/artifact-file";
-import { downloadArtifactContent } from "@/lib/artifact-download";
+import { downloadArtifact } from "@/lib/artifact-download";
 import { fileKind, fileKindIcon } from "@/lib/file-kind";
 import { readArtifact, useStoredArtifact } from "@/hooks/use-artifact";
-import { toast } from "sonner";
+import { useMutation } from "@/hooks/use-mutation";
 import {
   ARTIFACT_DELETED_DETAIL,
   type ArtifactOpenTarget,
@@ -110,18 +110,14 @@ export function ArtifactRow({
   const title = data?.artifact?.title ?? artifact.title;
   const version = listed ? artifact.latestVersion : artifact.version;
 
-  const download = async () => {
-    try {
-      const read =
-        data ??
-        (backendUrl && scope
-          ? await readArtifact(backendUrl, scope, artifact.id, version)
-          : undefined);
-      if (read) downloadArtifactContent(read.artifact, read.version.content);
-    } catch {
-      toast.error("Failed to download the Artifact. Please try again.");
-    }
-  };
+  const download = useMutation(async () => {
+    const read =
+      data ??
+      (backendUrl && scope
+        ? readArtifact(backendUrl, scope, artifact.id, version)
+        : undefined);
+    if (read) await downloadArtifact(read);
+  });
 
   return (
     <TrayRow
@@ -147,7 +143,12 @@ export function ArtifactRow({
         </Button>
       )}
       {!deleted && (data || (!stored && backendUrl && scope)) && (
-        <Button size="sm" variant="outline" onClick={() => void download()}>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={download.pending}
+          onClick={() => void download.run()}
+        >
           <DownloadIcon /> Download
         </Button>
       )}

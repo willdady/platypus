@@ -2333,4 +2333,50 @@ describe("Chat files panel", () => {
       screen.getByRole("list", { name: "Made in this chat" }),
     ).toBeInTheDocument();
   });
+
+  it("closes an open Artifact viewer from the paperclip", () => {
+    setChatArtifacts({
+      results: [
+        {
+          id: "a1",
+          workspaceId: "ws1",
+          sourceChatId: "chat-1",
+          title: "Release notes",
+          type: "markdown",
+          latestVersion: 3,
+          language: null,
+          createdAt: "2026-01-01T00:00:00.000Z",
+          updatedAt: "2026-01-02T00:00:00.000Z",
+        },
+      ],
+      totalCount: 1,
+    });
+    harness.data.set("artifacts/a1", {
+      artifact: { id: "a1", title: "Release notes", type: "markdown" },
+      version: { version: 3, content: "# Notes" },
+      scriptOrigins: [],
+      storageBaseUrl: null,
+    });
+    renderChat();
+    const paperclip = () =>
+      screen.getByRole("button", { name: /Files in this chat, \d+ items/ });
+
+    fireEvent.click(paperclip());
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    expect(screen.getByText("Artifact panel a1 v3")).toBeInTheDocument();
+
+    fireEvent.click(paperclip());
+
+    expect(screen.queryByText("Artifact panel a1 v3")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Back to files" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("list", { name: "Made in this chat" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(paperclip());
+    expect(
+      screen.getByRole("list", { name: "Made in this chat" }),
+    ).toBeInTheDocument();
+  });
 });

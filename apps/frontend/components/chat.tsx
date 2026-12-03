@@ -652,6 +652,7 @@ export function Chat({
             onClick={() => {
               if (filesPanelOpen) {
                 setFilesPanelOpen(false);
+                closeArtifact();
                 return;
               }
               closeArtifact();

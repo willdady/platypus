@@ -122,7 +122,14 @@ vi.mock("@/hooks/use-artifact", async (importOriginal) => {
   };
 });
 vi.mock("@/lib/artifact-download", () => ({
-  downloadArtifactContent: download,
+  downloadArtifact: async (
+    read:
+      | Promise<{ artifact: unknown; version: { content: string } }>
+      | { artifact: unknown; version: { content: string } },
+  ) => {
+    const result = await read;
+    download(result.artifact, result.version.content);
+  },
 }));
 
 import {
@@ -171,7 +178,7 @@ beforeEach(() => {
 });
 
 describe("chatFilesData", () => {
-  it("collects user attachments, dedupes sandbox uploads by path, and keeps the latest offer per path", () => {
+  it("collects every sandbox upload and keeps only the latest offer per path", () => {
     const data = chatFilesData([
       message("user", [
         {
@@ -202,7 +209,10 @@ describe("chatFilesData", () => {
         mediaType: "application/pdf",
       },
     ]);
-    expect(data.uploads).toEqual([{ path: "/tmp/a.csv", size: 20 }]);
+    expect(data.uploads).toEqual([
+      { path: "/tmp/a.csv", size: 10 },
+      { path: "/tmp/a.csv", size: 20 },
+    ]);
     expect(data.offered).toEqual([{ path: "/tmp/report.md", size: 200 }]);
   });
 });
@@ -311,23 +321,20 @@ describe("ChatFilesPanel", () => {
     ).toBeInTheDocument();
   });
 
-  it.each(["a Sub-Agent", "an inactive Alternative"])(
-    "lists an Artifact made by %s without an active-path message",
-    () => {
-      render(
-        <ChatFilesPanel
-          scope={scope}
-          chatId="chat-1"
-          data={emptyData}
-          onOpenArtifact={vi.fn()}
-          onClose={vi.fn()}
-        />,
-      );
+  it("lists an Artifact returned for the Chat without an active-path message", () => {
+    render(
+      <ChatFilesPanel
+        scope={scope}
+        chatId="chat-1"
+        data={emptyData}
+        onOpenArtifact={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
 
-      const made = screen.getByRole("list", { name: "Made in this chat" });
-      expect(made).toHaveTextContent("Release notes");
-    },
-  );
+    const made = screen.getByRole("list", { name: "Made in this chat" });
+    expect(made).toHaveTextContent("Release notes");
+  });
 
   it("uses the listed Artifact type and opens the latest version without per-row reads", () => {
     const onOpenArtifact = vi.fn();
@@ -380,6 +387,31 @@ describe("ChatFilesPanel", () => {
       expect.objectContaining({ id: "a1" }),
       "# Notes",
     );
+  });
+
+  it("disables an Artifact download while its content is being read", async () => {
+    let release!: () => void;
+    readArtifact.mockReturnValue(
+      new Promise((resolve) => {
+        release = () => resolve(artifactReads.get("a1")?.data);
+      }),
+    );
+    render(
+      <ChatFilesPanel
+        scope={scope}
+        chatId="chat-1"
+        data={emptyData}
+        onOpenArtifact={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const button = screen.getByRole("button", { name: "Download" });
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toBeDisabled());
+    release();
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(download).toHaveBeenCalledOnce();
   });
 
   it("lists every Artifact when the Chat has more than one page", () => {
@@ -520,31 +552,37 @@ describe("readChatArtifacts", () => {
     }
   });
 
-  it("reports an exhausted short read instead of claiming a complete list", async () => {
+  it("returns the rows merged before a bumped row shifts later pages", async () => {
+    const offsets: number[] = [];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: string | URL) => {
         const url = new URL(input);
         const offset = Number(url.searchParams.get("offset"));
-        return new Response(
-          JSON.stringify({
-            results: offset === 0 ? [{ id: "a1" }] : [],
-            totalCount: 2,
-          }),
-          {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          },
-        );
+        offsets.push(offset);
+        const results =
+          offset === 0
+            ? [{ id: "a1" }, { id: "a2" }]
+            : offset === 2
+              ? [{ id: "a2" }]
+              : [];
+        return new Response(JSON.stringify({ results, totalCount: 3 }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
       }),
     );
 
     try {
-      await expect(
-        readChatArtifacts(
-          "http://test/ws1/artifacts?sourceChatId=chat-1&limit=1&offset=0",
-        ),
-      ).rejects.toThrow("The Artifact list changed while it was being read");
+      const result = await readChatArtifacts(
+        "http://test/ws1/artifacts?sourceChatId=chat-1&limit=2&offset=0",
+      );
+
+      expect(result.results.map((artifact) => artifact.id)).toEqual([
+        "a1",
+        "a2",
+      ]);
+      expect(offsets).toEqual([0, 2, 3]);
     } finally {
       vi.unstubAllGlobals();
     }

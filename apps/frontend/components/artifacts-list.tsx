@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { Download, FileText, MessageSquare, Pencil } from "lucide-react";
-import { toast } from "sonner";
 import type { Artifact, ArtifactList, ArtifactType } from "@platypus/schemas";
 import { artifactTypeSchema } from "@platypus/schemas";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
@@ -33,9 +32,9 @@ import { useListParams, useSearchParamInput } from "@/hooks/use-list-params";
 import { useMutation } from "@/hooks/use-mutation";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { readArtifact } from "@/hooks/use-artifact";
-import { errorMessage, writeEntity, type Serialized } from "@/lib/api-write";
+import { writeEntity, type Serialized } from "@/lib/api-write";
 import { artifactTypeLabel } from "@/lib/artifact-file";
-import { downloadArtifactContent } from "@/lib/artifact-download";
+import { downloadArtifact } from "@/lib/artifact-download";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { workspaceRoutes } from "@/lib/routes";
 import { ALL } from "@/lib/search-params";
@@ -55,12 +54,6 @@ type ArtifactCard = Serialized<Artifact> & {
 function typeFromParam(value: string | null): ArtifactType | undefined {
   const candidate = artifactTypeSchema.options.find((type) => type === value);
   return candidate;
-}
-
-function errorInfo(error: unknown): unknown {
-  return error && typeof error === "object" && "info" in error
-    ? error.info
-    : undefined;
 }
 
 export function ArtifactsList({
@@ -137,14 +130,7 @@ export function ArtifactsList({
 
   const download = useMutation(async (row: Serialized<Artifact>) => {
     if (!backendUrl) return;
-    try {
-      const read = await readArtifact(backendUrl, scope, row.id);
-      downloadArtifactContent(read.artifact, read.version.content);
-    } catch (error) {
-      toast.error(
-        errorMessage(errorInfo(error)) ?? "Could not download this Artifact",
-      );
-    }
+    await downloadArtifact(readArtifact(backendUrl, scope, row.id));
   });
 
   const cards: ArtifactCard[] = rows.map((row) => ({

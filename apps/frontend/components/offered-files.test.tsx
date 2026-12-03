@@ -21,7 +21,12 @@ vi.mock("@/hooks/use-artifact", async (importOriginal) => {
   };
 });
 vi.mock("@/lib/artifact-download", () => ({
-  downloadArtifactContent: download,
+  downloadArtifact: (read: {
+    artifact: unknown;
+    version: { content: string };
+  }) => {
+    download(read.artifact, read.version.content);
+  },
 }));
 
 import { ARTIFACT_DELETED_DETAIL, replyArtifacts } from "./artifact-tool-card";

@@ -5,9 +5,13 @@ import {
   callTool,
   resetMockDb,
   seedDb,
+  makePluginContext,
   type FakeDb,
 } from "../test-utils.ts";
 import { createArtifactTools } from "./artifacts.ts";
+import { composeToolSet, registerToolSet } from "./index.ts";
+import { openToolSession } from "./tool-session.ts";
+import { listArtifacts } from "../services/artifact.ts";
 
 const workspaceId = "ws-1";
 const chatId = "chat-1";
@@ -194,6 +198,74 @@ describe("createArtifactTools", () => {
       expect(artifacts()[0].sourceChatId).toBe(sourceChatId);
     },
   );
+
+  it("records and lists the parent Chat for an Artifact created in a Sub-Agent session", async () => {
+    const toolSetId = "test.sub-agent-artifacts";
+    registerToolSet(
+      toolSetId,
+      composeToolSet({
+        id: toolSetId,
+        pluginName: "test",
+        isCore: true,
+        contribution: {
+          name: toolSetId,
+          category: "Test",
+          description: "Artifacts in a nested session",
+          tools: ({ workspaceId: id, sessionId }) =>
+            createArtifactTools(id, sessionId),
+        },
+        plugin: makePluginContext(),
+      }),
+    );
+    const parent = await openToolSession(
+      {
+        orgId: "org-1",
+        workspaceId,
+        userId: "user-1",
+        frontendUrl: "http://localhost:3000",
+        timezone: "UTC",
+        sessionId: chatId,
+      },
+      undefined,
+      {
+        getMcp: vi.fn(),
+        saveMcpToolListing: vi.fn(),
+        setMcpFetchFailedAt: vi.fn(),
+      },
+      { withheldToolSetIds: [], interactive: true },
+    );
+
+    try {
+      const child = await parent.nest({
+        id: "sub-agent-1",
+        toolSetIds: [toolSetId],
+      });
+      const created = (await callOkTool(child.tools.createArtifact, {
+        title: "Delegated notes",
+        type: "markdown",
+        content: "From the child",
+      })) as CreatedArtifact;
+
+      expect(artifacts()).toContainEqual(
+        expect.objectContaining({ id: created.id, sourceChatId: chatId }),
+      );
+      const database = fake.handle as Parameters<typeof listArtifacts>[0];
+      const listed = await listArtifacts(
+        database,
+        { workspaceId },
+        { limit: 20, offset: 0, sourceChatId: chatId },
+      );
+      expect(listed.results.map(({ id }) => id)).toEqual([created.id]);
+      const otherChat = await listArtifacts(
+        database,
+        { workspaceId },
+        { limit: 20, offset: 0, sourceChatId: "chat-other" },
+      );
+      expect(otherChat.results).toEqual([]);
+    } finally {
+      await parent.dispose();
+    }
+  });
 
   it("stores the language for a code Artifact, and none otherwise", async () => {
     await callOkTool(tools.createArtifact, {

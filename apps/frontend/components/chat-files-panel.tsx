@@ -29,7 +29,7 @@ export type ChatFilesData = {
 
 export function chatFilesData(messages: PlatypusUIMessage[]): ChatFilesData {
   const attachments: ChatFilesData["attachments"] = [];
-  const uploads = new Map<string, { path: string; size: number }>();
+  const uploads: ChatFilesData["uploads"] = [];
   const parts: NonNullable<PlatypusUIMessage["parts"]> = [];
   for (const message of messages) {
     if (message.role === "user") {
@@ -41,14 +41,14 @@ export function chatFilesData(messages: PlatypusUIMessage[]): ChatFilesData {
         });
       }
       for (const upload of messageSandboxUploads(message.parts)) {
-        uploads.set(upload.path, upload);
+        uploads.push(upload);
       }
     }
     parts.push(...(message.parts ?? []));
   }
   return {
     attachments,
-    uploads: [...uploads.values()],
+    uploads,
     offered: offeredFiles(parts),
   };
 }
@@ -93,9 +93,7 @@ export async function readChatArtifacts(
     const url = new URL(key);
     url.searchParams.set("offset", String(offset));
     const page = await fetcher<Serialized<ArtifactList>>(url);
-    if (page.results.length === 0) {
-      throw new Error("The Artifact list changed while it was being read");
-    }
+    if (page.results.length === 0) break;
     offset += page.results.length;
     for (const artifact of page.results) byId.set(artifact.id, artifact);
   }
@@ -184,9 +182,9 @@ export function ChatFilesPanel({
                       </Button>
                     </TrayRow>
                   ))}
-                  {data.uploads.map((upload) => (
+                  {data.uploads.map((upload, index) => (
                     <TrayRow
-                      key={upload.path}
+                      key={`${upload.path}-${index}`}
                       icon={iconFor(upload.path)}
                       name={basename(upload.path)}
                       fullName={upload.path}
