@@ -673,29 +673,35 @@ describe("SkillsList paging", () => {
 });
 
 describe("SkillsList columns", () => {
-  const grid = (container: HTMLElement) =>
-    container.querySelector("ul.grid") as HTMLElement;
-
-  it.each([
-    ["one column on the Organization Skills screen", undefined, false],
-    ["two columns on the Workspace home", "ws1", true],
-  ])("renders %s, loaded and loading", async (_, workspaceId, twoColumns) => {
+  const renderLoaded = (workspaceId?: string) => {
     mockScopedSWR({ "/skills": [orgSkill] });
-    const loaded = await renderList(
-      <SkillsList orgId="org1" workspaceId={workspaceId} />,
-    );
-    expect(grid(loaded.container).classList.contains("lg:grid-cols-2")).toBe(
-      twoColumns,
-    );
+    return renderList(<SkillsList orgId="org1" workspaceId={workspaceId} />);
+  };
+
+  const renderLoading = (workspaceId?: string) => {
+    mockScopedSWR({ "/skills": { isLoading: true } });
+    return renderList(<SkillsList orgId="org1" workspaceId={workspaceId} />);
+  };
+
+  it("renders one column on the Organization Skills screen, loaded and loading", async () => {
+    const loaded = await renderLoaded();
+    expect(screen.getByText(orgSkill.name)).toBeInTheDocument();
+    expect(screen.getByRole("list")).not.toHaveClass("lg:grid-cols-2");
     loaded.unmount();
 
-    mockScopedSWR({ "/skills": { isLoading: true } });
-    const loading = await renderList(
-      <SkillsList orgId="org1" workspaceId={workspaceId} />,
-    );
+    await renderLoading();
     expect(screen.queryByText(orgSkill.name)).not.toBeInTheDocument();
-    expect(grid(loading.container).classList.contains("lg:grid-cols-2")).toBe(
-      twoColumns,
-    );
+    expect(screen.getByRole("list")).not.toHaveClass("lg:grid-cols-2");
+  });
+
+  it("renders two columns on the Workspace home, loaded and loading", async () => {
+    const loaded = await renderLoaded("ws1");
+    expect(screen.getByText(orgSkill.name)).toBeInTheDocument();
+    expect(screen.getByRole("list")).toHaveClass("lg:grid-cols-2");
+    loaded.unmount();
+
+    await renderLoading("ws1");
+    expect(screen.queryByText(orgSkill.name)).not.toBeInTheDocument();
+    expect(screen.getByRole("list")).toHaveClass("lg:grid-cols-2");
   });
 });
