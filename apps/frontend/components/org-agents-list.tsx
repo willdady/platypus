@@ -62,6 +62,7 @@ export function OrgAgentsList({ orgId }: { orgId: string }) {
   return (
     <>
       <EntityCardList
+        singleColumn
         items={agents}
         isLoading={isLoading}
         error={error}
@@ -70,6 +71,7 @@ export function OrgAgentsList({ orgId }: { orgId: string }) {
         onRetry={() => void mutate()}
         skeleton={
           <CardGridSkeleton
+            singleColumn
             media
             extra={
               canManage && (

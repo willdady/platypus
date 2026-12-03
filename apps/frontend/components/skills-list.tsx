@@ -142,16 +142,19 @@ function SkillAgentsIndicator({
 
 export function SkillCardsSkeleton({
   cards,
+  singleColumn,
   agentLine = false,
   sharingLines = false,
 }: {
   cards?: number;
+  singleColumn?: boolean;
   agentLine?: boolean;
   sharingLines?: boolean;
 }) {
   return (
     <CardGridSkeleton
       cards={cards}
+      singleColumn={singleColumn}
       extra={
         <>
           {(agentLine || sharingLines) && (
@@ -392,6 +395,7 @@ export function SkillsList({
         </div>
       )}
       <EntityCardList
+        singleColumn={!workspaceId}
         items={page.items}
         ghosts={page}
         isLoading={isLoading}
@@ -402,6 +406,7 @@ export function SkillsList({
         skeleton={
           <>
             <SkillCardsSkeleton
+              singleColumn={!workspaceId}
               agentLine={Boolean(workspaceId)}
               sharingLines={!workspaceId && canManageOrg}
             />
