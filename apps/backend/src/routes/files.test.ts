@@ -347,7 +347,8 @@ describe("Files Routes", () => {
         seedAgents();
         const res = await app.request("/files/agents/org-agent/notes.txt");
         expect(res.status).toBe(404);
-        expect((await res.json()).error).toBe("File not found");
+        const body = (await res.json()) as Record<string, unknown>;
+        expect(body.error).toBe("File not found");
         expect(mockStorageGetStream).not.toHaveBeenCalled();
       });
 
@@ -365,7 +366,8 @@ describe("Files Routes", () => {
         seedAgents(role);
         const res = await avatar(agentId);
         expect(res.status).toBe(404);
-        expect((await res.json()).error).toBe("File not found");
+        const body = (await res.json()) as Record<string, unknown>;
+        expect(body.error).toBe("File not found");
         expect(mockStorageGetStream).not.toHaveBeenCalled();
       });
     });
