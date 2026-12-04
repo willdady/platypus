@@ -660,6 +660,7 @@ export function PromptInput({
         type="file"
       />
       <form
+        noValidate
         className={cn("w-full", className)}
         onSubmit={handleSubmit}
         ref={formRef}

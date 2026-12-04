@@ -60,7 +60,7 @@ export function ChangePasswordForm() {
   };
 
   return (
-    <form onSubmit={handleSubmit}>
+    <form noValidate onSubmit={handleSubmit}>
       <FieldSet className="mb-8">
         <FieldGroup>
           <FormTextField

@@ -95,6 +95,134 @@ export async function RawWriteProbe() {
 `,
     message: RAW_WRITE_MESSAGE,
   },
+  {
+    name: "a raw window.location.href navigation",
+    source: `
+export function HardNavigateProbe() {
+  window.location.href = "/sign-in";
+}
+`,
+    message:
+      "Load a full document with hardNavigate() from components/unsaved-changes-guard, not window.location.href, so the unsaved-changes prompt doesn't fire over it.",
+  },
+  {
+    name: "a hand-called success toast in onSuccess",
+    source: `
+import { toast } from "sonner";
+import { useEntityForm } from "@/hooks/use-entity-form";
+
+export function SuccessToastProbe() {
+  return useEntityForm({
+    onSuccess: () => {
+      toast.success("Agent updated");
+    },
+  });
+}
+`,
+    message:
+      "Pass successMessage to useEntityForm/useEntityDelete instead of calling toast.success in onSuccess.",
+  },
+  {
+    name: "a ghost Cancel button in a dialog",
+    source: `
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogFooter } from "@/components/ui/dialog";
+
+export function GhostCancelProbe() {
+  return (
+    <Dialog>
+      <DialogFooter>
+        <Button type="button" variant="ghost">
+          Cancel
+        </Button>
+      </DialogFooter>
+    </Dialog>
+  );
+}
+`,
+    message: 'A dialog\'s Cancel Button is variant="outline", never ghost.',
+  },
+  {
+    name: "a form without noValidate",
+    source: `
+import { Button } from "@/components/ui/button";
+
+export function NoValidateProbe() {
+  return (
+    <form onSubmit={(event) => event.preventDefault()}>
+      <Button type="submit">Save</Button>
+    </form>
+  );
+}
+`,
+    message:
+      "Set noValidate on a <form>: the shared schemas own validation, so browser bubbles must not block a save.",
+  },
+  {
+    name: "an untyped Button inside a form",
+    source: `
+import { Button } from "@/components/ui/button";
+
+export function UntypedButtonProbe() {
+  return (
+    <form noValidate onSubmit={(event) => event.preventDefault()}>
+      <Button variant="outline">Advanced settings</Button>
+    </form>
+  );
+}
+`,
+    message:
+      'Give a Button inside a <form> an explicit type ("submit" for the save, "button" otherwise); an untyped Button submits the form.',
+  },
+  {
+    name: "a Unicode ellipsis in a pending label",
+    source: `
+import { Button } from "@/components/ui/button";
+
+export function PendingEllipsisProbe() {
+  return <Button type="button">Saving…</Button>;
+}
+`,
+    message:
+      'A pending button label uses the ASCII ellipsis: "Saving...", not "Saving…".',
+  },
+  {
+    name: "a readForLabel call",
+    source: `
+import { backendPath, readForLabel } from "@/lib/server-read";
+
+export async function ReadForLabelProbe() {
+  return readForLabel(backendPath\`/organizations/org1/agents/a1\`);
+}
+`,
+    message:
+      'readForLabel is not for edit pages: give an edit page a fixed metadata title ("Edit Agent") instead.',
+  },
+  {
+    name: "a sized EmptyCard icon",
+    source: `
+import { Blocks } from "lucide-react";
+import { EmptyCard } from "@/components/empty-card";
+
+export function EmptyCardIconProbe() {
+  return <EmptyCard icon={<Blocks className="size-6" />} title="No plugins yet" />;
+}
+`,
+    message:
+      "Pass EmptyCard the bare Lucide icon with no size class; the frame sizes it.",
+  },
+  {
+    name: "an EmptyCard title with a trailing period",
+    source: `
+import { Blocks } from "lucide-react";
+import { EmptyCard } from "@/components/empty-card";
+
+export function EmptyCardTitleProbe() {
+  return <EmptyCard icon={<Blocks />} title="No plugins yet." />;
+}
+`,
+    message: "An EmptyCard title takes no trailing period.",
+  },
 ] as const;
 
 const EXEMPT_PRIMITIVES = [
@@ -113,6 +241,10 @@ const EXEMPT_PRIMITIVES = [
   {
     file: "lib/utils.ts",
     message: PROBES[3].message,
+  },
+  {
+    file: "components/unsaved-changes-guard.tsx",
+    message: PROBES[5].message,
   },
 ] as const;
 
@@ -181,6 +313,31 @@ const EXEMPT_LEGITIMATE_USES = [
     reason: "a summary stat's value placeholder",
     file: "app/[orgId]/workspace/[workspaceId]/(sidebar)/page.tsx",
     message: PROBES[1].message,
+  },
+  {
+    reason: "the settings layout's Organization name",
+    file: "app/[orgId]/settings/layout.tsx",
+    message: PROBES[11].message,
+  },
+  {
+    reason: "the Organization home's name",
+    file: "app/[orgId]/(home)/page.tsx",
+    message: PROBES[11].message,
+  },
+  {
+    reason: "sign-in, validated by the browser, not a shared schema",
+    file: "app/sign-in/sign-in-form.tsx",
+    message: PROBES[8].message,
+  },
+  {
+    reason: "sign-up, validated by the browser, not a shared schema",
+    file: "app/sign-up/sign-up-form.tsx",
+    message: PROBES[8].message,
+  },
+  {
+    reason: "invitation sign-in/register, validated by the browser",
+    file: "app/invite/[token]/invitation.tsx",
+    message: PROBES[8].message,
   },
 ] as const;
 
@@ -280,6 +437,7 @@ describe("frontend convention lint rules", () => {
 });
 
 const RATCHETED_TEST_RULES = [
+  "vitest/no-disabled-tests",
   "testing-library/no-node-access",
   "testing-library/no-container",
   "testing-library/no-unnecessary-act",

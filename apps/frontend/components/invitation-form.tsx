@@ -97,6 +97,7 @@ export function InvitationForm({ orgId, onSuccess }: InvitationFormProps) {
 
   return (
     <form
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
