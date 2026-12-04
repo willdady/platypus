@@ -31,3 +31,9 @@ Check the table below against the paths in your own diff. If they intersect, the
 ## Git
 
 Commits and PR titles are [Conventional Commits](https://www.conventionalcommits.org/) with only `feat`, `fix` or `chore`, optional scope in parens. The PR title becomes the squash commit on `main`.
+
+## Agent Skills
+
+- **Issue tracker** — GitHub issues on `willdady/platypus` via `gh`. See `docs/agents/issue-tracker.md`.
+- **Triage labels** — `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+- **Domain docs** — `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
