@@ -17,6 +17,7 @@ import {
   composerTurnStatus,
   isRunHeldElsewhere,
   isTurnInFlight,
+  runMayBeLive,
   snapshotMayLand,
   snapshotMessages,
   type RunBelief,
@@ -34,6 +35,7 @@ export type UseChatTranscriptInput = {
   ) => void;
   status: TurnStatus;
   error: Error | undefined;
+  onTurnFinish?: () => void;
 };
 
 type SwitchRun = { before: PlatypusUIMessage[]; next?: string };
@@ -46,6 +48,7 @@ export function useChatTranscript({
   setMessages,
   status,
   error,
+  onTurnFinish,
 }: UseChatTranscriptInput) {
   const [turnEstablished, setTurnEstablished] = useState(false);
   useResetOnChange(status, () => {
@@ -72,14 +75,16 @@ export function useChatTranscript({
   }, [mutateChat]);
 
   const turnWasInFlight = useRef(false);
+  const runWasLive = useRef(false);
   useEffect(() => {
     if (isTurnInFlight(status)) {
       turnWasInFlight.current = true;
     } else if (turnWasInFlight.current) {
       turnWasInFlight.current = false;
       refreshChat();
+      onTurnFinish?.();
     }
-  }, [status, refreshChat]);
+  }, [status, refreshChat, onTurnFinish]);
 
   useRevalidateOnRestore(refreshChat);
 
@@ -88,6 +93,17 @@ export function useChatTranscript({
     turnStatus: status,
     turnEstablished,
   };
+  const runIsLive = runMayBeLive(runBelief);
+  useEffect(() => {
+    if (runIsLive) {
+      runWasLive.current = true;
+      return;
+    }
+    if (!runWasLive.current) return;
+    runWasLive.current = false;
+    onTurnFinish?.();
+  }, [runIsLive, onTurnFinish]);
+
   const errorTreatment = classifyChatError({ error, ...runBelief });
   const runHeldElsewhere = isRunHeldElsewhere(runBelief);
   const effectiveStatus = composerTurnStatus(runBelief, errorTreatment);

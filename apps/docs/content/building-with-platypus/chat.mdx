@@ -163,6 +163,30 @@ Editing or regenerating a message never uploads again. The chip records what
 was uploaded when the message was sent; if the file has changed since, the
 Agent finds that out when it reads it.
 
+## Finding every file in a Chat
+
+The paperclip button at the top right of a Chat shows how many files and
+Artifacts the Chat holds. Click it to open a panel listing them, so you don't
+have to scroll back through the transcript to find an attachment or an
+Artifact made early on.
+
+The panel has two groups:
+
+- **Uploaded** — files you attached to your messages, and files you uploaded
+  to the Sandbox. Sandbox uploads show their path and size, with no download
+  link: the path may hold something else by now. To get one back out, ask the
+  Agent for it as a download.
+- **Made in this chat** — Artifacts the Agent created, and files it offered
+  for download. Artifacts come from the Workspace's Artifacts list, so the
+  panel also includes ones a Sub-Agent created and ones made in another
+  Alternative of the Chat, not just the replies you're looking at.
+
+**Open** on an Artifact shows it in the panel, and **Back to files** returns
+to the list. **Download** saves an Artifact's latest version or an offered
+file. When the Agent offers the same Sandbox path more than once, only the
+latest offer is listed, because a download serves whatever the path holds
+now. On a narrow screen the panel opens full-screen.
+
 ## Code in replies
 
 Code blocks in a reply are syntax-highlighted. The language label on the block

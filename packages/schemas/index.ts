@@ -4814,9 +4814,15 @@ export const artifactReadSchema = z.object({
 
 export type ArtifactRead = z.infer<typeof artifactReadSchema>;
 
+/** A list row carries its latest version number, but not that version's content. */
+export const artifactListItemSchema = artifactSchema.extend({
+  latestVersion: z.number().int().positive(),
+});
+export type ArtifactListItem = z.infer<typeof artifactListItemSchema>;
+
 /** A server-side page of Artifacts, plus the count the page was cut from. */
 export const artifactListSchema = z.object({
-  results: z.array(artifactSchema),
+  results: z.array(artifactListItemSchema),
   totalCount: z.number().int().nonnegative(),
 });
 
@@ -4841,6 +4847,8 @@ export const paginationQuerySchema = (defaultLimit: number) =>
 export const artifactListQuerySchema = paginationQuerySchema(50).extend({
   search: z.string().optional(),
   type: artifactTypeSchema.optional(),
+  /** Narrow the list to Artifacts first produced by one Chat. */
+  sourceChatId: z.string().optional(),
 });
 
 /** The body that renames an Artifact; the title obeys the same bound as create. */

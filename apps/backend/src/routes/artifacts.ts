@@ -56,12 +56,16 @@ artifacts.get(
   validate("query", artifactListQuerySchema),
   async (c) => {
     const { workspaceId } = workspaceScopeOf(c);
-    const { limit, offset, search, type } = c.req.valid("query");
+    const { limit, offset, search, type, sourceChatId } = c.req.valid("query");
 
     return respond(
       c,
       artifactListSchema,
-      await listArtifacts(db, { workspaceId }, { limit, offset, search, type }),
+      await listArtifacts(
+        db,
+        { workspaceId },
+        { limit, offset, search, type, sourceChatId },
+      ),
     );
   },
 );

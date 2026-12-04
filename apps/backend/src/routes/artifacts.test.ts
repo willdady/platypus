@@ -249,7 +249,7 @@ describe("Artifact Routes", () => {
           {
             id: "older-plan",
             workspaceId,
-            sourceChatId: null,
+            sourceChatId: "chat-1",
             title: "Old plan",
             type: "markdown",
             language: null,
@@ -259,7 +259,7 @@ describe("Artifact Routes", () => {
           {
             id: "script",
             workspaceId,
-            sourceChatId: null,
+            sourceChatId: "chat-1",
             title: "Deploy script",
             type: "code",
             language: "bash",
@@ -269,7 +269,7 @@ describe("Artifact Routes", () => {
           {
             id: "new-plan",
             workspaceId,
-            sourceChatId: null,
+            sourceChatId: "chat-2",
             title: "New plan",
             type: "markdown",
             language: null,
@@ -279,12 +279,54 @@ describe("Artifact Routes", () => {
           {
             id: "theirs",
             workspaceId: "ws-2",
-            sourceChatId: null,
+            sourceChatId: "chat-other",
             title: "Theirs",
             type: "markdown",
             language: null,
             createdAt: new Date("2026-01-01T00:00:00.000Z"),
             updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+          },
+        ],
+        artifact_version: [
+          {
+            id: "old-v1",
+            artifactId: "older-plan",
+            version: 1,
+            content: "Old",
+            author: "agent",
+            createdAt: new Date("2026-01-01T00:00:00.000Z"),
+          },
+          {
+            id: "old-v2",
+            artifactId: "older-plan",
+            version: 2,
+            content: "Current",
+            author: "user",
+            createdAt: new Date("2026-01-02T00:00:00.000Z"),
+          },
+          {
+            id: "script-v3",
+            artifactId: "script",
+            version: 3,
+            content: "echo deploy",
+            author: "agent",
+            createdAt: new Date("2026-01-03T00:00:00.000Z"),
+          },
+          {
+            id: "new-v4",
+            artifactId: "new-plan",
+            version: 4,
+            content: "New",
+            author: "agent",
+            createdAt: new Date("2026-01-04T00:00:00.000Z"),
+          },
+          {
+            id: "theirs-v1",
+            artifactId: "theirs",
+            version: 1,
+            content: "Theirs",
+            author: "agent",
+            createdAt: new Date("2026-01-01T00:00:00.000Z"),
           },
         ],
       });
@@ -306,6 +348,28 @@ describe("Artifact Routes", () => {
         "older-plan",
       ]);
       expect(body.totalCount).toBe(3);
+    });
+
+    it("includes each Artifact's latest version without its content", async () => {
+      listWorld();
+      mockSession();
+
+      const res = await app.request(`${baseUrl}?sourceChatId=chat-1`);
+
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        results: Array<{ id: string; latestVersion: number }>;
+      };
+      expect(
+        body.results.map((row) => ({
+          id: row.id,
+          latestVersion: row.latestVersion,
+        })),
+      ).toEqual([
+        { id: "script", latestVersion: 3 },
+        { id: "older-plan", latestVersion: 2 },
+      ]);
+      expect(body.results[0]).not.toHaveProperty("content");
     });
 
     it("pages server-side", async () => {
@@ -353,6 +417,64 @@ describe("Artifact Routes", () => {
       expect(body.totalCount).toBe(1);
     });
 
+    it("filters by source Chat, with a matching totalCount", async () => {
+      listWorld();
+      mockSession();
+
+      const res = await app.request(`${baseUrl}?sourceChatId=chat-1`);
+
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        results: Array<{ id: string }>;
+        totalCount: number;
+      };
+      expect(body.results.map((row) => row.id)).toEqual([
+        "script",
+        "older-plan",
+      ]);
+      expect(body.totalCount).toBe(2);
+    });
+
+    it("combines the source Chat filter with type and search", async () => {
+      listWorld();
+      mockSession();
+
+      const byType = await app.request(
+        `${baseUrl}?sourceChatId=chat-1&type=code`,
+      );
+      const byTypeBody = (await byType.json()) as {
+        results: Array<{ id: string }>;
+        totalCount: number;
+      };
+      expect(byTypeBody.results.map((row) => row.id)).toEqual(["script"]);
+      expect(byTypeBody.totalCount).toBe(1);
+
+      const bySearch = await app.request(
+        `${baseUrl}?sourceChatId=chat-1&search=plan`,
+      );
+      const bySearchBody = (await bySearch.json()) as {
+        results: Array<{ id: string }>;
+        totalCount: number;
+      };
+      expect(bySearchBody.results.map((row) => row.id)).toEqual(["older-plan"]);
+      expect(bySearchBody.totalCount).toBe(1);
+    });
+
+    it("returns no rows for a source Chat of another Workspace", async () => {
+      listWorld();
+      mockSession();
+
+      const res = await app.request(`${baseUrl}?sourceChatId=chat-other`);
+
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        results: Array<{ id: string }>;
+        totalCount: number;
+      };
+      expect(body.results).toEqual([]);
+      expect(body.totalCount).toBe(0);
+    });
+
     it("breaks a last-updated tie by id, so paging stays stable", async () => {
       const sameTime = new Date("2026-02-01T00:00:00.000Z");
       seedDb({
@@ -377,6 +499,14 @@ describe("Artifact Routes", () => {
           language: null,
           createdAt: sameTime,
           updatedAt: sameTime,
+        })),
+        artifact_version: ["tie-a", "tie-b"].map((id) => ({
+          id: `${id}-v1`,
+          artifactId: id,
+          version: 1,
+          content: id,
+          author: "agent",
+          createdAt: sameTime,
         })),
       });
       mockSession();

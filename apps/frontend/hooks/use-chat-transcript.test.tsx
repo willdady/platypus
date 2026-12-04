@@ -75,6 +75,7 @@ function setup(
     status: state.status,
     error: state.error,
   });
+  const onTurnFinish = vi.fn();
 
   const rendered = renderHook(
     (current: ReturnType<typeof props>) =>
@@ -86,6 +87,7 @@ function setup(
         setMessages,
         status: current.status,
         error: current.error,
+        onTurnFinish,
       }),
     { initialProps: props() },
   );
@@ -95,6 +97,7 @@ function setup(
   return {
     state,
     setMessages,
+    onTurnFinish,
     result: rendered.result,
     rerender,
     readLands(data: unknown) {
@@ -223,6 +226,45 @@ describe("polling a live run", () => {
     setup();
 
     expect(pollFor({ status: "succeeded" })).toBe(0);
+  });
+});
+
+describe("turn completion", () => {
+  it("notifies when this tab's stream stops", () => {
+    read.data = { status: "running", messages: [] };
+    const h = setup();
+
+    h.through("submitted", "streaming", "ready");
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+
+    h.rerender();
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it("notifies on a drop and again when the server run ends", () => {
+    read.data = { status: "running", messages: [] };
+    const h = setup();
+
+    h.through("submitted", "streaming", "error");
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+
+    h.readLands({ status: "succeeded", messages: [] });
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(2);
+
+    h.rerender();
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(2);
+  });
+
+  it("finishes once when a tab arrives mid-run and later observes the terminal row", () => {
+    read.data = { status: "running", messages: [] };
+    const h = setup();
+    expect(h.onTurnFinish).not.toHaveBeenCalled();
+
+    h.readLands({ status: "succeeded", messages: [] });
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+
+    h.rerender();
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -1,4 +1,4 @@
-import { and, count, desc, eq, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, max, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import {
   ARTIFACT_CONTENT_TOO_LARGE_MESSAGE,
@@ -348,6 +348,7 @@ export type ListArtifactsQuery = {
   offset: number;
   search?: string;
   type?: ArtifactType;
+  sourceChatId?: string;
 };
 
 export async function listArtifacts(
@@ -360,15 +361,44 @@ export async function listArtifacts(
     eq(artifactTable.workspaceId, scope.workspaceId),
     term ? sql`${artifactTable.title} ILIKE ${`%${term}%`}` : undefined,
     query.type ? eq(artifactTable.type, query.type) : undefined,
+    query.sourceChatId
+      ? eq(artifactTable.sourceChatId, query.sourceChatId)
+      : undefined,
   );
 
-  const results = await database
+  const artifacts = await database
     .select()
     .from(artifactTable)
     .where(where)
     .orderBy(desc(artifactTable.updatedAt), desc(artifactTable.id))
     .limit(query.limit)
     .offset(query.offset);
+
+  const versions = artifacts.length
+    ? await database
+        .select({
+          artifactId: artifactVersionTable.artifactId,
+          latestVersion: max(artifactVersionTable.version),
+        })
+        .from(artifactVersionTable)
+        .where(
+          inArray(
+            artifactVersionTable.artifactId,
+            artifacts.map((artifact) => artifact.id),
+          ),
+        )
+        .groupBy(artifactVersionTable.artifactId)
+    : [];
+  const latestByArtifact = new Map(
+    versions.map((version) => [version.artifactId, version.latestVersion]),
+  );
+  const results = artifacts.map((artifact) => {
+    const latestVersion = latestByArtifact.get(artifact.id);
+    if (latestVersion === undefined) {
+      throw new Error(`Artifact ${artifact.id} has no versions`);
+    }
+    return { ...artifact, latestVersion };
+  });
 
   const { totalCount } = oneRow(
     await database

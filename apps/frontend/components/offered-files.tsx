@@ -11,16 +11,18 @@ import {
 import { useParams } from "next/navigation";
 import {
   formatFileSize,
+  type ArtifactListItem,
   type ArtifactType,
   type PlatypusUIMessage,
 } from "@platypus/schemas";
 import { useBackendUrl } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
-import { scopedUrl, type Scope } from "@/lib/api-write";
+import { scopedUrl, type Scope, type Serialized } from "@/lib/api-write";
 import { artifactTypeLabel } from "@/lib/artifact-file";
-import { downloadArtifactContent } from "@/lib/artifact-download";
+import { downloadArtifact } from "@/lib/artifact-download";
 import { fileKind, fileKindIcon } from "@/lib/file-kind";
-import { useStoredArtifact } from "@/hooks/use-artifact";
+import { readArtifact, useStoredArtifact } from "@/hooks/use-artifact";
+import { useMutation } from "@/hooks/use-mutation";
 import {
   ARTIFACT_DELETED_DETAIL,
   type ArtifactOpenTarget,
@@ -49,7 +51,15 @@ const ARTIFACT_ICONS: Record<ArtifactType, LucideIcon> = {
   svg: fileKindIcon("image"),
 };
 
-function TrayRow({
+export function iconFor(path: string): LucideIcon {
+  return fileKindIcon(fileKind(path));
+}
+
+export function basename(path: string): string {
+  return path.split("/").pop() || path;
+}
+
+export function TrayRow({
   icon: Icon,
   name,
   detail,
@@ -76,18 +86,38 @@ function TrayRow({
   );
 }
 
-function ArtifactRow({
+function isListedArtifact(
+  artifact: StoredArtifact | Serialized<ArtifactListItem>,
+): artifact is Serialized<ArtifactListItem> {
+  return "latestVersion" in artifact;
+}
+
+export function ArtifactRow({
   artifact,
   scope,
   onOpen,
 }: {
-  artifact: StoredArtifact;
+  artifact: StoredArtifact | Serialized<ArtifactListItem>;
   scope?: Scope | null;
   onOpen?: (target: ArtifactOpenTarget) => void;
 }) {
-  const { data, deleted } = useStoredArtifact(artifact, scope);
-  const type = data?.artifact.type;
-  const title = data?.artifact.title ?? artifact.title;
+  const backendUrl = useBackendUrl();
+  // why: a list row carries the latest version but no stored reference, so its content is read only for Download
+  const listed = isListedArtifact(artifact);
+  const stored = listed ? undefined : artifact;
+  const { data, deleted } = useStoredArtifact(stored, scope);
+  const type = listed ? artifact.type : data?.artifact?.type;
+  const title = data?.artifact?.title ?? artifact.title;
+  const version = listed ? artifact.latestVersion : artifact.version;
+
+  const download = useMutation(async () => {
+    const read =
+      data ??
+      (backendUrl && scope
+        ? readArtifact(backendUrl, scope, artifact.id, version)
+        : undefined);
+    if (read) await downloadArtifact(read);
+  });
 
   return (
     <TrayRow
@@ -99,7 +129,7 @@ function ArtifactRow({
             ? ARTIFACT_DELETED_DETAIL
             : [
                 type ? artifactTypeLabel(type) : undefined,
-                `Version ${artifact.version}`,
+                version !== undefined ? `Version ${version}` : undefined,
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -108,22 +138,50 @@ function ArtifactRow({
       fullName={title}
     >
       {!deleted && onOpen && (
-        <Button
-          size="sm"
-          onClick={() => onOpen({ id: artifact.id, version: artifact.version })}
-        >
+        <Button size="sm" onClick={() => onOpen({ id: artifact.id, version })}>
           <ArrowUpRightIcon /> Open
         </Button>
       )}
-      {data && !deleted && (
+      {!deleted && (data || (!stored && backendUrl && scope)) && (
         <Button
           size="sm"
           variant="outline"
-          onClick={() =>
-            downloadArtifactContent(data.artifact, data.version.content)
-          }
+          disabled={download.pending}
+          onClick={() => void download.run()}
         >
           <DownloadIcon /> Download
+        </Button>
+      )}
+    </TrayRow>
+  );
+}
+
+export function OfferedFileRow({ path, size }: OfferedFile) {
+  const backendUrl = useBackendUrl();
+  const params = useParams<{ orgId: string; workspaceId: string }>();
+  const name = basename(path);
+
+  return (
+    <TrayRow
+      icon={iconFor(name)}
+      name={name}
+      fullName={path}
+      detail={
+        <>
+          <span className="min-w-0 truncate font-mono">{path}</span>
+          {size !== undefined && (
+            <span className="shrink-0">{formatFileSize(size)}</span>
+          )}
+        </>
+      }
+    >
+      {backendUrl && (
+        <Button size="sm" asChild>
+          <a
+            href={`${scopedUrl(backendUrl, "sandbox/file", params)}?${new URLSearchParams({ path })}`}
+          >
+            <DownloadIcon /> Download
+          </a>
         </Button>
       )}
     </TrayRow>
@@ -141,40 +199,11 @@ export function OfferedFiles({
   scope?: Scope | null;
   onOpen?: (target: ArtifactOpenTarget) => void;
 }) {
-  const backendUrl = useBackendUrl();
-  const params = useParams<{ orgId: string; workspaceId: string }>();
-
   return (
     <ul aria-label="Files and artifacts" className="flex flex-col gap-2 pl-8">
-      {files.map(({ path, size }) => {
-        const name = path.split("/").pop() || path;
-        return (
-          <TrayRow
-            key={path}
-            icon={fileKindIcon(fileKind(name))}
-            name={name}
-            fullName={path}
-            detail={
-              <>
-                <span className="min-w-0 truncate font-mono">{path}</span>
-                {size !== undefined && (
-                  <span className="shrink-0">{formatFileSize(size)}</span>
-                )}
-              </>
-            }
-          >
-            {backendUrl && (
-              <Button size="sm" asChild>
-                <a
-                  href={`${scopedUrl(backendUrl, "sandbox/file", params)}?${new URLSearchParams({ path })}`}
-                >
-                  <DownloadIcon /> Download
-                </a>
-              </Button>
-            )}
-          </TrayRow>
-        );
-      })}
+      {files.map((file) => (
+        <OfferedFileRow key={file.path} {...file} />
+      ))}
       {artifacts.map((artifact) => (
         <ArtifactRow
           key={artifact.id}
