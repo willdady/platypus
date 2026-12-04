@@ -173,7 +173,7 @@ export function ActivityRow({
         </span>
       )}
       {entry.text && (
-        <div className="ml-5.5 text-xs text-muted-foreground">
+        <div className="ml-5.5 text-sm text-foreground">
           <MessageResponse>{entry.text}</MessageResponse>
         </div>
       )}
