@@ -8,7 +8,7 @@
  * source of truth — an unattributable failure in a docs suite gets skipped.
  *
  * Only claims that can be checked without judgement live here. Anything that
- * needs a reader's eye belongs in the `/docs-audit` skill instead. One noisy
+ * needs a reader's eye belongs in review instead. One noisy
  * assertion trains everyone to ignore a red suite, which costs more than the
  * assertion is worth.
  *
@@ -3325,9 +3325,9 @@ describe("internal links", () => {
 // --- house style -------------------------------------------------------------
 
 /**
- * The mechanical half of `.agents/skills/docs-audit/VOICE.md`. Each rule here
+ * The mechanical half of `apps/docs/VOICE.md`. Each rule here
  * is one a reader could check with a regex and nobody needs judgement to apply;
- * the rest of VOICE.md stays with `/docs-audit`.
+ * the rest of VOICE.md is judgement left to review.
  */
 describe("house style", () => {
   /**
@@ -3348,7 +3348,7 @@ describe("house style", () => {
         if (match) {
           violations.push(
             `apps/docs/content/${doc}:${index + 1} names \`${match[0]}\`. The reader cannot see the repository: ` +
-              `describe the behaviour, not the file.\nSource of truth: .agents/skills/docs-audit/VOICE.md "Write the task, not the implementation".`,
+              `describe the behaviour, not the file.\nSource of truth: apps/docs/VOICE.md "Write the task, not the implementation".`,
           );
         }
       });
@@ -3366,7 +3366,7 @@ describe("house style", () => {
           if (match) {
             violations.push(
               `apps/docs/content/${doc}:${index + 1} mentions \`${match[0]}\`. ADRs are maintainer records; ` +
-                `state the behaviour they decided instead.\nSource of truth: .agents/skills/docs-audit/VOICE.md "Write the task, not the implementation".`,
+                `state the behaviour they decided instead.\nSource of truth: apps/docs/VOICE.md "Write the task, not the implementation".`,
             );
           }
         });
@@ -3389,7 +3389,7 @@ describe("house style", () => {
           violations.push(
             `apps/docs/content/${doc}:${index + 1} links to \`${target}\`. Internal links are root-relative ` +
               `(\`/self-hosting/configuration#plugins\`), so they survive a page moving and the link check can resolve them.\n` +
-              `Source of truth: .agents/skills/docs-audit/VOICE.md "Conventions".`,
+              `Source of truth: apps/docs/VOICE.md "Conventions".`,
           );
         }
       });
@@ -3404,7 +3404,7 @@ describe("house style", () => {
   it("does not sell", () => {
     // Only the words with no plain reading. VOICE.md also bans "simply",
     // "just" and "easily", but those mostly appear here in their ordinary,
-    // non-selling sense, so they stay with /docs-audit.
+    // non-selling sense, so they stay with review.
     const violations: string[] = [];
     for (const doc of DOCS) {
       proseLines(doc).forEach((line, index) => {
@@ -3412,7 +3412,7 @@ describe("house style", () => {
         if (match) {
           violations.push(
             `apps/docs/content/${doc}:${index + 1} says "${match[0]}". Give the number or the behaviour instead.\n` +
-              `Source of truth: .agents/skills/docs-audit/VOICE.md "Do not sell".`,
+              `Source of truth: apps/docs/VOICE.md "Do not sell".`,
           );
         }
       });
@@ -3436,7 +3436,7 @@ describe("house style", () => {
             violations.push(
               `apps/docs/content/${doc}:${table.line + 2 + offset} leaves the Default cell ${cell === "" ? "blank" : `as "${cell}"`}. ` +
                 `Write \`_(none)_\` or \`_(unset)_\` so a reader can tell "no default" from "not documented".\n` +
-                `Source of truth: .agents/skills/docs-audit/VOICE.md "Conventions".`,
+                `Source of truth: apps/docs/VOICE.md "Conventions".`,
             );
           }
         });

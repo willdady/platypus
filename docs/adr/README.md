@@ -1,6 +1,14 @@
 # Architecture Decision Records
 
-Each records one decision, why it was made, and what was rejected. Format and the "is this worth an ADR" test live in `.agents/skills/domain-modeling/ADR-FORMAT.md`; this file records only the conventions specific to this repo.
+Each records one decision, why it was made, and what was rejected.
+
+## When a decision is worth an ADR
+
+All three must hold: it is **hard to reverse**, it would be **surprising without context** (a reader would otherwise "fix" it), and it was **a real trade-off** between genuine alternatives. Architectural shape, integration patterns, lock-in technology, scope boundaries and deliberate deviations from the obvious path usually qualify.
+
+## Format
+
+`NNNN-kebab-slug.md`, numbered one past the highest existing file. Frontmatter `status` from the vocabulary below, then a `# Title` and as little as records the decision and why: a single paragraph is fine. Add considered options or consequences only when they are not obvious.
 
 ## Status vocabulary
 

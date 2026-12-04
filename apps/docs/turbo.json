@@ -31,7 +31,6 @@
         "$TURBO_ROOT$/packages/plugin-sdk/README.md",
         "$TURBO_ROOT$/docs/adr/**",
         "$TURBO_ROOT$/.out-of-scope/**",
-        "$TURBO_ROOT$/.agents/skills/triage/OUT-OF-SCOPE.md",
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/.github/workflows/build-and-push.yml",
         "$TURBO_ROOT$/apps/website/public/install.sh"

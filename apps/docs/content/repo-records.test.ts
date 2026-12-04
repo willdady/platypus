@@ -1,6 +1,6 @@
 /**
  * Format checks for the repository's decision records: `docs/adr/` and
- * `.out-of-scope/`. Neither is published, but agents and triage read both as
+ * `.out-of-scope/`. Neither is published, but maintainers read both as
  * the record of what was decided, so a malformed one misleads quietly.
  *
  * It lives in the docs package because that package's tests already run in
@@ -187,13 +187,15 @@ describe("ADRs", () => {
 // --- .out-of-scope -----------------------------------------------------------
 
 const OUT_OF_SCOPE_DIR = ".out-of-scope";
-const OUT_OF_SCOPE_FORMAT = ".agents/skills/triage/OUT-OF-SCOPE.md";
+const OUT_OF_SCOPE_FORMAT = `${OUT_OF_SCOPE_DIR}/README.md`;
 
 describe(".out-of-scope records", () => {
-  const records = markdownIn(OUT_OF_SCOPE_DIR).map((file) => ({
-    file: `${OUT_OF_SCOPE_DIR}/${file}`,
-    content: read(`${OUT_OF_SCOPE_DIR}/${file}`),
-  }));
+  const records = markdownIn(OUT_OF_SCOPE_DIR)
+    .filter((name) => name !== "README.md")
+    .map((file) => ({
+      file: `${OUT_OF_SCOPE_DIR}/${file}`,
+      content: read(`${OUT_OF_SCOPE_DIR}/${file}`),
+    }));
 
   it("finds the records", () => {
     expect(records.length).toBeGreaterThan(0);
@@ -211,7 +213,7 @@ describe(".out-of-scope records", () => {
   });
 
   it("lists the requests each rejection answers", () => {
-    // Triage appends each new matching issue here, so the section must exist
+    // Each new matching request is appended here, so the section must exist
     // and say something, even if only that no request was recorded.
     expectNoViolations(
       records
