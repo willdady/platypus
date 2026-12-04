@@ -82,7 +82,8 @@ export function useChatTranscript({
     } else if (turnWasInFlight.current) {
       turnWasInFlight.current = false;
       refreshChat();
-      onTurnFinish?.();
+      // why: a dropped stream finishes when polling sees the server run end.
+      if (status === "ready") onTurnFinish?.();
     }
   }, [status, refreshChat, onTurnFinish]);
 
@@ -96,7 +97,8 @@ export function useChatTranscript({
   const runIsLive = runMayBeLive(runBelief);
   useEffect(() => {
     if (runIsLive) {
-      runWasLive.current = true;
+      // why: a locally reported turn must not arm a second completion edge.
+      runWasLive.current = !turnWasInFlight.current;
       return;
     }
     if (!runWasLive.current) return;

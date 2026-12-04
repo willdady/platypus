@@ -230,8 +230,8 @@ describe("polling a live run", () => {
 });
 
 describe("turn completion", () => {
-  it("notifies when this tab's stream stops", () => {
-    read.data = { status: "running", messages: [] };
+  it("notifies once when this tab's stream stops and the Chat reaches a terminal status", () => {
+    read.data = { status: "succeeded", messages: [] };
     const h = setup();
 
     h.through("submitted", "streaming", "ready");
@@ -241,18 +241,18 @@ describe("turn completion", () => {
     expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
   });
 
-  it("notifies on a drop and again when the server run ends", () => {
+  it("notifies once when a dropped stream's server run ends", () => {
     read.data = { status: "running", messages: [] };
     const h = setup();
 
     h.through("submitted", "streaming", "error");
-    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+    expect(h.onTurnFinish).not.toHaveBeenCalled();
 
     h.readLands({ status: "succeeded", messages: [] });
-    expect(h.onTurnFinish).toHaveBeenCalledTimes(2);
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
 
     h.rerender();
-    expect(h.onTurnFinish).toHaveBeenCalledTimes(2);
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
   });
 
   it("finishes once when a tab arrives mid-run and later observes the terminal row", () => {
