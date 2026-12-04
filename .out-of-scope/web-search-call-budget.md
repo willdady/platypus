@@ -36,14 +36,14 @@ that loops.
 A Web-search backend's factory receives the request context once per Chat turn:
 
 ```ts
-// packages/plugin-sdk/index.ts:304
+// packages/plugin-sdk — WebBackendContext
 export interface WebBackendContext {
   orgId: string;
   workspaceId: string;
   userId: string;
 }
 
-// invoked at apps/backend/src/web-backends/index.ts:554
+// invoked inside composeWebBackend (apps/backend/src/web-backends)
 createExecutors(ctx, plugin);
 ```
 
@@ -87,19 +87,19 @@ the field has been reported.
 
 ### The cheap counter is misleading and the honest one is a new store
 
-`composeWebBackend` (`apps/backend/src/web-backends/index.ts:235`) is the
+`composeWebBackend` (`apps/backend/src/web-backends/index.ts`) is the
 obvious choke point, and an in-memory counter keyed on `ctx.workspaceId` really
 would be a few lines there. It would also inherit the run registry's constraint:
-that module is explicitly single-process
-(`apps/backend/src/runs/run-registry.ts:3-9`), so a multi-process deployment
+`RunRegistry` keeps its entries in an in-process `Map`
+(`apps/backend/src/runs/run-registry.ts`), so a multi-process deployment
 would silently multiply the budget by its process count. A limit that reads as
 "100 per hour" and enforces 400 is worse than no limit, because an Operator
 plans against the number they were shown.
 
 A durable budget needs somewhere to persist counts across turns, and that place
 does not exist. `accumulateStepStats` counts calls per tool name per run
-(`apps/backend/src/runs/run-stats.ts:46-54`), and trigger runs persist that to
-`trigger_run.stats` (`apps/backend/src/db/schema.ts:701`), but chat turns do not
+(`apps/backend/src/runs/run-stats.ts`), and trigger runs persist that to
+`trigger_run.stats` (`apps/backend/src/db/schema.ts`), but chat turns do not
 persist it at all. So the correct version of this feature starts with a new
 usage-accounting surface, built to serve a control nobody has yet needed.
 
@@ -120,17 +120,19 @@ Worth stating plainly so nobody reaches for a budget to buy something they
 already have, or counts on a bound that is weaker than it looks:
 
 - **Step ceiling.** `stopWhen: [stepCountIs(plan.maxSteps)]`
-  (`apps/backend/src/runs/run-plan.ts:73-75`). An Agent without an explicit
+  (`buildModelInvocation` in `apps/backend/src/runs/run-plan.ts`). An Agent without an explicit
   `maxSteps` gets `DEFAULT_AGENT_MAX_STEPS = 15`
-  (`packages/schemas/index.ts:203`, resolved at
-  `apps/backend/src/runs/agent-plan.ts:108-109`).
+  (`packages/schemas/index.ts`, resolved in `resolveGenerationPlan` at
+  `apps/backend/src/runs/agent-plan.ts`).
 - **No-progress termination**, enabled for unattended runs only
-  (`apps/backend/src/runs/drive.ts:92-94`). Interactive chats deliberately
+  (`detectorFor` in `apps/backend/src/runs/drive.ts`). Interactive chats deliberately
   leave it off.
 - **Wall-clock timers**: a per-step idle timeout and a per-run timeout
-  (`apps/backend/src/runs/run-registry.ts:110-111`).
+  (`DEFAULT_PER_STEP_TIMEOUT_MS` and `DEFAULT_PER_RUN_TIMEOUT_MS` in
+  `apps/backend/src/runs/run-registry.ts`).
 - **Per-call executor timeout**, 30s by default and 120s at the ceiling
-  (`apps/backend/src/web-backends/index.ts:49-55`).
+  (`DEFAULT_WEB_TIMEOUT_MS` and `MAX_WEB_TIMEOUT_MS` in
+  `apps/backend/src/web-backends/index.ts`).
 
 Three gaps in that set are real. A step ceiling caps _steps_, and one step can
 carry several parallel tool calls. A delegated run gets its own ceiling, so a
@@ -138,11 +140,10 @@ parent's 15 does not bound the total across its delegates. And none of them
 reset, so an Agent that searches 15 times per turn can be re-triggered
 indefinitely.
 
-One accidental bound is worth naming so nobody defends it: #463 reports that
-Direct (no-Agent) chats resolve `maxSteps` to `1`
-(`apps/backend/src/runs/agent-plan.ts:109`), which caps blast radius on the one
-surface where search is the only tool. That is a bug to fix, not a control to
-keep.
+One accidental bound existed and is gone: #463 reported that Direct (no-Agent)
+chats resolved `maxSteps` to `1`, which capped blast radius on the one surface
+where search is the only tool. That was a bug, not a control; Direct chats now
+get `DEFAULT_DIRECT_MAX_STEPS` (`packages/schemas/index.ts`).
 
 ## What would change our mind
 

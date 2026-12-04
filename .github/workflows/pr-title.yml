@@ -27,3 +27,20 @@ jobs:
             feat
             fix
             chore
+
+  branch-name:
+    # why: a fork's branch name is the contributor's choice, not this repo's
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      # release-please opens its release PR from `release-please--branches--main…`;
+      # no other bot opens PRs here.
+      - name: Check the branch is prefixed feature/, fix/ or chore/
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [[ "$HEAD_REF" =~ ^(feature|fix|chore)/ || "$HEAD_REF" == release-please--* ]]; then
+            exit 0
+          fi
+          echo "::error::Branch '$HEAD_REF' must start with feature/, fix/ or chore/. GitHub cannot rename a PR's head branch: push the work under a conforming name and open a new PR."
+          exit 1

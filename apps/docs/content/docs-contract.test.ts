@@ -3321,3 +3321,131 @@ describe("internal links", () => {
     expectNoViolations(violations);
   });
 });
+
+// --- house style -------------------------------------------------------------
+
+/**
+ * The mechanical half of `.agents/skills/docs-audit/VOICE.md`. Each rule here
+ * is one a reader could check with a regex and nobody needs judgement to apply;
+ * the rest of VOICE.md stays with `/docs-audit`.
+ */
+describe("house style", () => {
+  /**
+   * Reference pages are the exception VOICE.md names: their subject is the
+   * source, so they cite `.example.env` and the Dockerfile by path.
+   */
+  const SOURCE_CITING_DIR = "reference/";
+
+  const proseLines = (doc: string): string[] =>
+    withoutCodeFences(readDoc(doc)).split("\n");
+
+  it("names no repository path outside the reference pages", () => {
+    const violations: string[] = [];
+    for (const doc of DOCS) {
+      if (doc.startsWith(SOURCE_CITING_DIR)) continue;
+      proseLines(doc).forEach((line, index) => {
+        const match = line.match(/\bapps\/(?:backend|frontend)\/\S*/);
+        if (match) {
+          violations.push(
+            `apps/docs/content/${doc}:${index + 1} names \`${match[0]}\`. The reader cannot see the repository: ` +
+              `describe the behaviour, not the file.\nSource of truth: .agents/skills/docs-audit/VOICE.md "Write the task, not the implementation".`,
+          );
+        }
+      });
+    }
+    expectNoViolations(violations);
+  });
+
+  it("mentions no ADR, by number or by link", () => {
+    const violations: string[] = [];
+    for (const doc of DOCS) {
+      readDoc(doc)
+        .split("\n")
+        .forEach((line, index) => {
+          const match = line.match(/\bADR[- ]?\d+|docs\/adr\b/i);
+          if (match) {
+            violations.push(
+              `apps/docs/content/${doc}:${index + 1} mentions \`${match[0]}\`. ADRs are maintainer records; ` +
+                `state the behaviour they decided instead.\nSource of truth: .agents/skills/docs-audit/VOICE.md "No ADR links and no ADR numbers".`,
+            );
+          }
+        });
+    }
+    expectNoViolations(violations);
+  });
+
+  it("links internally only by root-relative path or same-page anchor", () => {
+    const violations: string[] = [];
+    let checked = 0;
+    for (const doc of DOCS) {
+      proseLines(doc).forEach((line, index) => {
+        const targets = [
+          ...[...line.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1]),
+          ...[...line.matchAll(/href="([^"]*)"/g)].map((m) => m[1]),
+        ];
+        for (const target of targets) {
+          checked += 1;
+          if (/^(?:\/|#|https?:\/\/|mailto:)/.test(target)) continue;
+          violations.push(
+            `apps/docs/content/${doc}:${index + 1} links to \`${target}\`. Internal links are root-relative ` +
+              `(\`/self-hosting/configuration#plugins\`), so they survive a page moving and the link check can resolve them.\n` +
+              `Source of truth: .agents/skills/docs-audit/VOICE.md "Conventions".`,
+          );
+        }
+      });
+    }
+    expect(
+      checked,
+      "matched no links at all — the extractor stopped working",
+    ).toBeGreaterThan(0);
+    expectNoViolations(violations);
+  });
+
+  it("does not sell", () => {
+    // Only the words with no plain reading. VOICE.md also bans "simply",
+    // "just" and "easily", but those mostly appear here in their ordinary,
+    // non-selling sense, so they stay with /docs-audit.
+    const violations: string[] = [];
+    for (const doc of DOCS) {
+      proseLines(doc).forEach((line, index) => {
+        const match = line.match(/\b(?:powerful|seamless(?:ly)?)\b/i);
+        if (match) {
+          violations.push(
+            `apps/docs/content/${doc}:${index + 1} says "${match[0]}". Give the number or the behaviour instead.\n` +
+              `Source of truth: .agents/skills/docs-audit/VOICE.md "Do not sell".`,
+          );
+        }
+      });
+    }
+    expectNoViolations(violations);
+  });
+
+  it("fills every cell under a Default column", () => {
+    const violations: string[] = [];
+    let columns = 0;
+    for (const doc of DOCS) {
+      for (const table of markdownTables(readDoc(doc))) {
+        const column = table.header.findIndex(
+          (cell) => cell.replace(/\*/g, "").trim().toLowerCase() === "default",
+        );
+        if (column === -1) continue;
+        columns += 1;
+        table.rows.forEach((row, offset) => {
+          const cell = row[column] ?? "";
+          if (cell === "" || /^[-–—]$/.test(cell)) {
+            violations.push(
+              `apps/docs/content/${doc}:${table.line + 2 + offset} leaves the Default cell ${cell === "" ? "blank" : `as "${cell}"`}. ` +
+                `Write \`_(none)_\` or \`_(unset)_\` so a reader can tell "no default" from "not documented".\n` +
+                `Source of truth: .agents/skills/docs-audit/VOICE.md "Conventions".`,
+            );
+          }
+        });
+      }
+    }
+    expect(
+      columns,
+      "found no Default column — the table parser stopped working",
+    ).toBeGreaterThan(0);
+    expectNoViolations(violations);
+  });
+});

@@ -15,11 +15,11 @@ curation layer baked into the app.
 
 ## Why static curation is out of scope
 
-The unfiltered load is real and lives here: `loadTools` calls
-`mcpClient.tools()` and `Object.assign(tools, mcpTools)` with no filter
-(`apps/backend/src/services/chat-execution.ts:890`), and sub-agents re-enter
-the _same_ `loadTools` path (`:995`), so each sub-agent re-injects the whole
-catalog per its own turn. So the cost being weighed against Profiles is **not**
+The unfiltered load is real and lives here: `openToolSession`
+(`apps/backend/src/tools/tool-session.ts`) lists an MCP's tools and serves every
+one with no filter, and each sub-agent opens its own tool session through the
+`loadTools` it is handed in `apps/backend/src/tools/sub-agent.ts`, so each
+sub-agent re-injects the whole catalog per its own turn. So the cost being weighed against Profiles is **not**
 the table or the resolution logic — those are small. It's a **permanent new
 concept in the data model and the agent/MCP config surface** that every future
 feature has to reason about, added to solve something three existing levers

@@ -94,7 +94,7 @@ concept.
 the #464 record did not know and which changes the case materially:
 
 - `activeTools` narrows at the **wire level**, not merely in the TypeScript
-  result type. `filterActiveTools` (`ai@7.0.48`, `dist/index.js:3062`) rebuilds
+  result type. `filterActiveTools` (`ai@7.0.48`) rebuilds
   the tools object with `Object.fromEntries(...filter(...))`, and that filtered
   result is what `prepareTools` sends to the Provider. So the saving is real —
   and so is the invalidation.
