@@ -179,6 +179,54 @@ describe("SubAgentTool step-limit marker", () => {
   });
 });
 
+describe("SubAgentTool notes", () => {
+  const renderExpanded = (entries: Array<Record<string, unknown>>) => {
+    render(
+      <SubAgentTool
+        toolPart={
+          {
+            type: "tool-delegate",
+            toolCallId: "call-1",
+            state: "output-available",
+            input: { subAgent: "Research Bot", task: "Find the release date" },
+            output: { entries, text: "It shipped in March." },
+          } as unknown as ToolUIPart
+        }
+      />,
+    );
+    fireEvent.click(screen.getByRole("button"));
+  };
+
+  it("shows each note under its row and keeps those rows apart", () => {
+    renderExpanded([
+      { type: "generating", status: "completed", text: "Looking it up." },
+      {
+        type: "generating",
+        status: "completed",
+        text: "Checking a second source.",
+      },
+      { type: "tool-call", toolName: "webFetch", status: "completed" },
+      { type: "generating", status: "completed" },
+    ]);
+
+    expect(screen.getByText("Looking it up.")).toBeInTheDocument();
+    expect(screen.getByText("Checking a second source.")).toBeInTheDocument();
+    expect(screen.getAllByText("Generating response…")).toHaveLength(3);
+    expect(screen.queryByText(/×/)).not.toBeInTheDocument();
+  });
+
+  it("renders a stored activity without notes as before", () => {
+    renderExpanded([
+      { type: "generating", status: "completed" },
+      { type: "generating", status: "completed" },
+    ]);
+
+    expect(screen.getAllByText("Generating response…")).toHaveLength(1);
+    expect(screen.getByText("×2")).toBeInTheDocument();
+    expect(screen.getByText("It shipped in March.")).toBeInTheDocument();
+  });
+});
+
 describe("SubAgentTool disclosure", () => {
   it("is collapsed until clicked and reports its status in the header", () => {
     render(<SubAgentTool toolPart={delegateCall()} />);

@@ -62,6 +62,7 @@ function toRowEntry(entry: SubAgentActivityEntry): ActivityRowEntry {
     toolName: entry.toolName,
     status: entry.status,
     error: entry.error,
+    text: entry.text,
   };
 }
 
@@ -76,7 +77,9 @@ function compactEntries(entries: SubAgentActivityEntry[]): ActivityRowEntry[] {
       prev.status === "completed" &&
       entry.status === "completed" &&
       prev.type === entry.type &&
-      prev.toolName === entry.toolName
+      prev.toolName === entry.toolName &&
+      !prev.text &&
+      !entry.text
     ) {
       prev.count = (prev.count ?? 1) + 1;
     } else {

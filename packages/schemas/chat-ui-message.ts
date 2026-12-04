@@ -208,6 +208,12 @@ export type SubAgentActivityEntry = {
   toolName?: string;
   status: "running" | "completed" | "error";
   error?: string;
+  /**
+   * The note a `generating` entry wrote, once its text is finished. Absent while
+   * it streams, on the step that became `text`, and on Chats saved before notes
+   * were kept.
+   */
+  text?: string;
 };
 
 /**
@@ -215,6 +221,7 @@ export type SubAgentActivityEntry = {
  */
 export type SubAgentActivity = {
   entries: SubAgentActivityEntry[];
+  /** The final answer: the last step that wrote text, else the last tool result. */
   text?: string;
   /**
    * Set when the sub-agent's terminal finish hit its model's output ceiling, so
