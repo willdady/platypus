@@ -12,6 +12,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { humanizeToolName } from "@platypus/schemas";
 import type { ToolUIPart } from "ai";
 import {
   ArrowRightLeftIcon,
@@ -53,17 +54,7 @@ import {
 import { ToolDuration } from "../tool-duration";
 
 export function humanizeToolType(type: string): string {
-  const name = type.startsWith("tool-") ? type.slice(5) : type;
-  const words = name
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .replace(/_+/g, " ")
-    .split(" ")
-    .filter(Boolean);
-  return words
-    .map((w, i) =>
-      i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w.toLowerCase(),
-    )
-    .join(" ");
+  return humanizeToolName(type.startsWith("tool-") ? type.slice(5) : type);
 }
 
 const toolToToolSet: Record<string, string> = {

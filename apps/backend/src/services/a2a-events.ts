@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { parseJsonEventStream, uiMessageChunkSchema } from "ai";
-import { Role, TaskState, type Message, type Task } from "@a2a-js/sdk";
+import {
+  parseJsonEventStream,
+  uiMessageChunkSchema,
+  type UIMessageChunk,
+} from "ai";
+import { TaskState, type Task } from "@a2a-js/sdk";
+import { humanizeToolName } from "@platypus/schemas";
 import { logger } from "../logger.ts";
 import { notify, onNotification } from "../runs/notify-listener.ts";
 import { firstOutputLatch } from "../runs/first-output.ts";
@@ -11,7 +16,7 @@ import {
   type TaskRow,
 } from "./a2a-task-state.ts";
 import { readTaskAfresh } from "./a2a-task-lifecycle.ts";
-import { a2aTextPart } from "./a2a-parts.ts";
+import { taskAgentTextMessage } from "./a2a-parts.ts";
 
 export type A2aTaskEvent =
   | { kind: "status"; status: NonNullable<Task["status"]> }
@@ -266,28 +271,11 @@ const pieces = (text: string): string[] => {
   return out;
 };
 
-// why: same words as the frontend's humanizeToolType, so a client reads the step as the Chat shows it
-const humanizeToolName = (name: string): string =>
-  name
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .replace(/_+/g, " ")
-    .split(" ")
-    .filter(Boolean)
-    .map((w, i) =>
-      i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w.toLowerCase(),
-    )
-    .join(" ");
-
 export const progressOf = (
-  chunk: {
-    type: string;
-    toolCallId?: string;
-    toolName?: string;
-    title?: string;
-  },
-  announced: Set<string>,
-): string | undefined => {
-  if (chunk.type === "reasoning-start") return "Thinking…";
+  chunk: UIMessageChunk,
+  announced: ReadonlySet<string>,
+): { text: string; toolCallId?: string } | undefined => {
+  if (chunk.type === "reasoning-start") return { text: "Thinking…" };
   if (
     (chunk.type !== "tool-input-start" &&
       chunk.type !== "tool-input-available") ||
@@ -296,20 +284,12 @@ export const progressOf = (
   ) {
     return undefined;
   }
-  announced.add(chunk.toolCallId);
-  return `Using ${chunk.title ?? humanizeToolName(chunk.toolName ?? "a tool")}…`;
+  // why: built-in Tool names use the same humanizing rule as Chat
+  return {
+    text: `Using ${chunk.title ?? humanizeToolName(chunk.toolName)}…`,
+    toolCallId: chunk.toolCallId,
+  };
 };
-
-const progressMessage = (task: Task, text: string, n: number): Message => ({
-  messageId: `${task.id}:progress:${n}`,
-  contextId: task.contextId,
-  taskId: task.id,
-  role: Role.ROLE_AGENT,
-  parts: [a2aTextPart(text)],
-  metadata: undefined,
-  extensions: [],
-  referenceTaskIds: [],
-});
 
 export const produceA2aTaskEvents = (
   task: TaskRow,
@@ -369,15 +349,21 @@ const produce = async (
         if (state === TaskState.TASK_STATE_WORKING) working = read;
       }
       const step = progressOf(chunk, announced);
-      if (step && working && step !== progress) {
-        progress = step;
+      if (step && working && step.text !== progress) {
         publisher.publish({
           kind: "status",
           status: {
             ...requireStatus(working),
-            message: progressMessage(working, step, ++progressCount),
+            timestamp: new Date().toISOString(),
+            message: taskAgentTextMessage(
+              working,
+              `${working.id}:progress:${++progressCount}`,
+              step.text,
+            ),
           },
         });
+        progress = step.text;
+        if (step.toolCallId) announced.add(step.toolCallId);
       }
       if (chunk.type === "text-start" && offset > 0) separate = true;
       if (chunk.type === "text-delta" && chunk.delta) {

@@ -291,11 +291,12 @@ server-sent events instead of polling.
   each add to the last, then the finished reply as one artifact and the Task's
   final status, which ends the stream. A Task that fails or is canceled sends
   no finished reply.
-- **While it works, each step is a status update** that stays `working` and
-  carries a short message: "Thinking…" when the model reasons, and "Using
-  Web search…" for each tool it calls (the tool's title if it has one, never
-  its input). Clients that show an agent's progress, like Jira's remote
-  agents, display it. `GetTask` and push notifications are unchanged.
+- **While it works, a step appears when the progress text changes.** The
+  status stays `working`. The message says "Thinking…" when the model
+  reasons or "Using Web search…" when it calls a Tool. It uses the Tool's
+  title when available and omits the input. Clients that show an agent's
+  progress, like Jira's remote agents, display it. `GetTask` and push
+  notifications are unchanged.
 - **`SubscribeToTask`** rejoins a Task that is still running, for example
   after the client's connection dropped. It sends the Task as it stands, the
   reply so far, then the rest of the reply as it is written, any change of

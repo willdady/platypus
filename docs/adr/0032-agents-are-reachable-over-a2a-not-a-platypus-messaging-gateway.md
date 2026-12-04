@@ -181,6 +181,14 @@ stream on a Task now gets the same events, including the reply's pieces.**
   long before that. Past the cap the client gets the Task still running and
   follows it as the decision above describes.
 
+## Amendment — progress updates within the working state (#2276)
+
+The Task producer also publishes status events with a progress message while
+the Task remains `working`. Each update carries the time it was produced.
+These messages are transient and are never stored on the Task. Streaming
+followers forward the status event when its message changes, even when the
+state stays the same.
+
 ## Amendment — a call with no `A2A-Version` is served as 1.0
 
 A2A 1.0 §3.6.2 reads a request with no `A2A-Version` header as version 0.3.
