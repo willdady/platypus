@@ -623,7 +623,8 @@ describe("driveDelegate", () => {
 
   it("keeps a step that streams for longer than the idle bound alive", async () => {
     const { run, outcome } = startRecordedRun({
-      perStepTimeoutMs: 40,
+      // why: 30ms gaps stay under the bound on a loaded machine; the 600ms stream outlasts it
+      perStepTimeoutMs: 250,
       perRunTimeoutMs: 60_000,
     });
     const drive = driveDelegate({
@@ -632,8 +633,8 @@ describe("driveDelegate", () => {
           doStream: () =>
             Promise.resolve({
               stream: simulateReadableStream({
-                chunks: text("t1", ...Array<string>(10).fill("word ")),
-                chunkDelayInMs: 15,
+                chunks: text("t1", ...Array<string>(20).fill("word ")),
+                chunkDelayInMs: 30,
               }),
             }),
         }),
