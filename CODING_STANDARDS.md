@@ -4,17 +4,15 @@ Read by the reviewer, not the implementer. Each rule is a judgement call: toolin
 
 ## Convention skills
 
-The diff follows the convention skill for each area it touches. Read the matching `SKILL.md` (or the named file beside it) under `.agents/skills/` and apply it as a standard:
+The diff follows the convention skill for each area it touches. Read the matching `SKILL.md` under `.agents/skills/` (and any file it routes you to) and apply it as a standard:
 
-| The diff touches                                | Skill             |
-| ----------------------------------------------- | ----------------- |
-| a backend route or its tests                    | `api-conventions` |
-| anything in `apps/frontend`                     | `ui-conventions`  |
-| a list, card or ⋮ menu in `apps/frontend`       | its `CARDS.md`    |
-| a form, submit button, delete confirm or dialog | its `FORMS.md`    |
-| a tool or tool set                              | `platypus-tools`  |
+| The diff touches             | Skill             |
+| ---------------------------- | ----------------- |
+| a backend route or its tests | `api-conventions` |
+| anything in `apps/frontend`  | `ui-conventions`  |
+| a tool or tool set           | `platypus-tools`  |
 
-Reuse beats re-creation: flag a hand-rolled version of something a shared component already does (`row-actions-menu.tsx`, `disabled-badge.tsx`), and logic that repeats a sibling's (one tool renderer restating another's error handling).
+Reuse beats re-creation: flag a hand-rolled version of something a shared component already does (`CopyRow`, `ConfirmDialog`), and logic that repeats a sibling's (one tool renderer restating another's error handling).
 
 ## Docs ride with the change
 
@@ -31,7 +29,7 @@ A changed design token, colour, focus ring or spacing value needs a reason in th
 
 ## Lint ceilings only go down
 
-Each package's `lint` script caps warnings with `--max-warnings`. Flag a diff that raises a cap or demotes a rule from `error` to `warn`. The fix is to fix the warnings. Lowering a cap after fixing warnings is welcome.
+Flag a diff that gives a `lint` script a warnings allowance or demotes a rule from `error` to `warn`. The fix is to fix the warnings.
 
 ## Tests mock at the edge they mean
 

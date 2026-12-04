@@ -5,8 +5,7 @@ description: Platypus frontend conventions — shared primitives, empty states, 
 
 # Frontend UI Conventions
 
-This file covers what every screen needs. Read the matching file as well
-before you write the code:
+This file covers what every screen needs. Read the matching file as well before you write the code:
 
 | The work touches                                                                        | Read                   |
 | --------------------------------------------------------------------------------------- | ---------------------- |
@@ -15,30 +14,25 @@ before you write the code:
 
 ## Shared primitives
 
-Reach for the shared primitive before building the need by hand. The last
-column points at the rules that govern it; empty states have their own picker
-under [§ Empty states](#empty-states).
+Reach for the shared primitive before building the need by hand (empty states have their own picker below):
 
-| Need                                                    | Primitive                                                                     | Governed by                                   |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------- | --------------------------------------------- |
-| A page's frame: back button, header, column width       | `ResourcePage`                                                                | —                                             |
-| A list of entity cards                                  | `EntityCardList`                                                              | [`CARDS.md`](CARDS.md)                        |
-| A table's loading / failed / empty ladder               | `TableList`                                                                   | [`CARDS.md`](CARDS.md) § Tables               |
-| A row's ⋮ menu                                          | `RowActionsMenu`                                                              | [`CARDS.md`](CARDS.md) § The ⋮ menu order     |
-| A disabled item's title-row badge                       | `DisabledBadge`                                                               | [`CARDS.md`](CARDS.md) § Icons and badges     |
-| A count that lists its names on hover                   | `CountTooltip`                                                                | [`CARDS.md`](CARDS.md) § Card height          |
-| A list's create controls and pagination                 | `ListFooter`                                                                  | [§ Empty states](#empty-states)               |
-| A loading skeleton that announces what loads            | `LoadingRegion`                                                               | —                                             |
-| A labelled text field, textarea, select or switch       | `FormTextField` / `FormTextareaField` / `FormSelectField` / `FormSwitchField` | —                                             |
-| A long-text field, optionally with a full-screen editor | `ExpandableTextarea`                                                          | —                                             |
-| A collapsed "Advanced settings" block                   | `FormAdvancedSection`                                                         | [`FORMS.md`](FORMS.md) § How the form submits |
-| A write-backed entity form                              | `useEntityForm`                                                               | [`FORMS.md`](FORMS.md)                        |
-| An edit form's loading / failed-to-load gate            | `DetailFormState`                                                             | —                                             |
-| A form's submit and Delete footer                       | `FormFooterButtons`                                                           | [`FORMS.md`](FORMS.md) § How the form submits |
-| A one-shot write with a pending state                   | `useMutation`                                                                 | —                                             |
-| A read-only value with a copy button                    | `CopyRow`                                                                     | —                                             |
-| A delete behind a confirm dialog                        | `DeleteConfirmDialog` + `useDeleteFlow` (lists) or `useEntityDelete` (forms)  | [`FORMS.md`](FORMS.md) § When a delete fails  |
-| Any other confirm before a write                        | `ConfirmDialog`                                                               | —                                             |
+| Need                                                    | Primitive                                                                     |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| A page's frame: back button, header, column width       | `ResourcePage`                                                                |
+| A list of entity cards                                  | `EntityCardList`                                                              |
+| A table's loading / failed / empty ladder               | `TableList`                                                                   |
+| A count that lists its names on hover                   | `CountTooltip`                                                                |
+| A list's create controls and pagination                 | `ListFooter`                                                                  |
+| A labelled text field, textarea, select or switch       | `FormTextField` / `FormTextareaField` / `FormSelectField` / `FormSwitchField` |
+| A long-text field, optionally with a full-screen editor | `ExpandableTextarea`                                                          |
+| A collapsed "Advanced settings" block                   | `FormAdvancedSection`                                                         |
+| A write-backed entity form                              | `useEntityForm`                                                               |
+| An edit form's loading / failed-to-load gate            | `DetailFormState`                                                             |
+| A form's submit and Delete footer                       | `FormFooterButtons`                                                           |
+| A one-shot write with a pending state                   | `useMutation`                                                                 |
+| A read-only value with a copy button                    | `CopyRow`                                                                     |
+| A delete behind a confirm dialog                        | `DeleteConfirmDialog` + `useDeleteFlow` (lists) or `useEntityDelete` (forms)  |
+| Any other confirm before a write                        | `ConfirmDialog`                                                               |
 
 ## Empty states
 
@@ -67,12 +61,11 @@ dialogs and chat.
 
 - **Icon**: the bare Lucide icon the sidebar uses for that screen (the link
   lists in `lib/settings-links.ts`, or `components/workspace-nav.ts` for
-  Boards and Artifacts), no size class (the frame sizes it). A concept keeps one icon everywhere it appears;
+  Boards and Artifacts). A concept keeps one icon everywhere it appears;
   MCP is `Wrench`, even on the Organization surface.
 - **Title**: `No X configured` for things you set up or connect (providers,
   MCP servers, sandbox, webhooks, endpoints); `No X yet` for things users
   author or that accumulate (skills, blueprints, agents, invitations, runs).
-  No trailing period.
 - **Description**: what the thing is for, or why you'd want one. It adds to
   the title rather than restating it. At Organization scope, say where it
   goes next: "Add a provider here, then attach it to the workspaces that

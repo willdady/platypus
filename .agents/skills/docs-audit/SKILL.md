@@ -7,11 +7,9 @@ disable-model-invocation: true
 Audit one section of `apps/docs/content` against the source, and report every
 claim that no longer holds.
 
-`apps/docs/content/docs-contract.test.ts` already pins the claims with exactly
-one authoritative source — env tables, webhook events, core Plugin names, field
-limits, internal links, heading anchors. Assume those are green and do not
-re-check them. Your job is everything that needs judgement, above all the ~150
-bolded UI labels across `building-with-platypus/`, which nothing can see.
+Skip what `apps/docs/content/docs-contract.test.ts` pins; assume it is green.
+Your job is everything that needs judgement, above all the ~150 bolded UI labels
+across `building-with-platypus/`, which nothing can see.
 
 **Never answer from memory.** Every verdict cites a file and a line in the code.
 A claim you did not open the source for is a claim you did not check.
@@ -60,7 +58,7 @@ For each claim, open the code that decides it and record the verdict as
 Where to look:
 
 - UI labels, fields, menu paths → `apps/frontend/app/**`, `apps/frontend/components/**`
-- limits, enums, required fields → `packages/schemas/index.ts`
+- limits, enums, required fields → `packages/schemas/*.ts`
 - endpoints, status codes, errors → `apps/backend/src/routes/**`
 - run behaviour, steps, timeouts → `apps/backend/src/runs/**`
 - plugins, Sandboxes, tool sets → `apps/backend/src/plugins/**`
@@ -99,9 +97,3 @@ next year's backlog.
 Close with the claim count, how many you verified, and what you could not
 check — a claim you could not resolve is a finding, not a silence.
 
-## The honest limit
-
-This skill is user-invoked only, so its value is bounded entirely by someone
-remembering to type it. Nothing schedules it and nothing reminds you. Pair it
-with a release checklist or `/loop`, or accept that the contract test is the
-only thing actually running.

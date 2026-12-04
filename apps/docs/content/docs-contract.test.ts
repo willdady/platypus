@@ -3366,7 +3366,7 @@ describe("house style", () => {
           if (match) {
             violations.push(
               `apps/docs/content/${doc}:${index + 1} mentions \`${match[0]}\`. ADRs are maintainer records; ` +
-                `state the behaviour they decided instead.\nSource of truth: .agents/skills/docs-audit/VOICE.md "No ADR links and no ADR numbers".`,
+                `state the behaviour they decided instead.\nSource of truth: .agents/skills/docs-audit/VOICE.md "Write the task, not the implementation".`,
             );
           }
         });

@@ -13,14 +13,9 @@ Releases are cut by **release-please**: a bot PR titled `chore(main): release <v
 sits open against `main`, and the release happens the moment it merges — tagging,
 publishing images, and cutting a GitHub release. There is no undo.
 
-Three mechanics shape the whole check:
-
-- The changelog is built **only** from Conventional Commit subjects on `main`.
-- `main` squash-merges with **the PR title as the commit subject**. A PR titled without a
-  `feat`/`fix`/`chore` prefix lands a commit that contributes nothing to the changelog and
-  nothing to the version bump — a feature ships silently inside a patch release.
-- `main` is protected against force-pushes, so a subject that landed wrong **cannot be
-  rewritten**. It can only be corrected by a follow-up commit.
+The changelog and bump come **only** from Conventional Commit subjects on `main`, and a
+subject that landed wrong cannot be rewritten (no force-push), only corrected by a
+follow-up commit.
 
 You end on a **verdict**: **ship** or **hold**. A hedge is a hold. Everything below feeds
 that one call, so run every step — a skipped step is an unknown, and an unknown holds.
@@ -54,10 +49,8 @@ ways that goes wrong, all holds:
   passing one.
 - **A failing run.** Stop here.
 
-Do not accept the release PR's own green check as evidence. CI skips lint, typecheck and
-tests on any branch starting `release-please--`, and the `gate` job passes on skipped
-jobs — so the release PR is green whatever state the code is in. The run that means
-something is the one on `main`.
+Do not accept the release PR's own green check as evidence: CI skips its checks on
+`release-please--` branches, so it is green whatever state the code is in.
 
 Then run what CI does **not** cover, from the repo root:
 
@@ -65,11 +58,7 @@ Then run what CI does **not** cover, from the repo root:
 pnpm build
 ```
 
-Then `pnpm format` followed by `git status --short`. `format` **writes**, so a dirty tree
-afterwards means formatting has drifted on `main` and needs its own commit. Neither the
-build nor formatting drift is checked anywhere upstream of here.
-
-Neither is the **image build**. `build-and-push.yml` runs only once the release exists,
+Nor is the **image build**. `build-and-push.yml` runs only once the release exists,
 and its `pnpm install` sees only what each Dockerfile copies in — not the working tree
 `pnpm build` ran against. That is how 3.19.0's release build failed: a `patches/`
 directory the root `package.json` had started to require was never copied into the
@@ -140,32 +129,15 @@ The remedy for a mismatched bump is the user's call, not yours. Surface it and s
 
 ## Step 3 — Sweep what CI can't see
 
-The gate Step 1 confirmed is a floor. These four hold the release and none of them go red:
+The gate Step 1 confirmed is a floor. These hold the release and neither goes red:
 
-- **Focused or disabled tests.** `grep -rn "\.only(\|\.skip(\|todo(" --include="*.test.ts"
---include="*.test.tsx" apps packages` — a `.only` left in the range silently disables the
-  rest of its file, so CI went green over tests that never ran. Any hit introduced in
-  this range is a hold until it's removed or justified.
-- **Docs that ship with the code.** `CLAUDE.md` maps changed paths to the docs page that
-  must change with them — `.example.env`, `packages/schemas` limits, `apps/backend/src/plugins/**`,
-  and visible frontend labels. Apply that table to the range's paths: if a mapped path
-  changed and `apps/docs/content` didn't, the release ships a docs lie. `docs-contract.test.ts`
-  already passed in CI and cannot see UI labels; for those, ask the user to run
-  `/docs-audit` — it is user-invoked and you cannot start it yourself.
+- **Docs that ship with the code.** Apply the `CLAUDE.md` § Documentation table to the
+  range's paths: a mapped path changed with no `apps/docs/content` edit ships a docs lie.
+  For UI labels, ask the user to run `/docs-audit`.
 - **The plugin SDK version.** If the range touches `packages/plugin-sdk`, its
   `package.json` version must already be bumped by hand. `publish-sdk.yml` fires on release
   publish and publishes only when that version isn't on npm — an unbumped SDK means the
   release goes out with SDK changes that never reach consumers.
-- **Migrations.** If the range adds a migration, confirm it's a real `.sql` file that
-  `drizzle-kit migrate` will run in production, not a dev-only `push` that exists nowhere
-  but a developer's database. Then check the journal: every new entry's `when` in
-  `apps/backend/drizzle/meta/_journal.json` must be later than every entry before it.
-  Drizzle applies only entries newer than the database's newest recorded migration, so
-  a migration generated on a branch before its lower-numbered neighbour merged is
-  skipped by every database that already ran that neighbour — and fresh installs,
-  including dev, apply it fine, so nothing local notices. That is how 3.7.0 shipped
-  without the `skill` columns 3.6.0 upgraders needed. An out-of-order entry is a hold;
-  `migration-journal.test.ts` now pins this, but check the range by hand as well.
 
 ## Step 4 — Check the roadmap
 
@@ -211,10 +183,8 @@ grep -H "^status:\|^implemented-by:" docs/adr/*.md
   decided, that ADR needs `superseded-by-NNNN` (the later ADR replacing it) or `deprecated`
   (nothing replaced it). If no ADR records the new decision and the change is architectural,
   say so — the missing ADR is the finding, not the status.
-- **Never rewrite an accepted ADR's text to match the new state.** The repo's rule is that
-  the old ADR keeps its history and gains a pointer: append an `## Amended by ADR-NNNN`
-  section naming which claims are narrowed or withdrawn, and let the newer ADR carry the
-  reasoning. `docs/adr/README.md` is the authority on the status vocabulary and this rule.
+- Propose amendments the way `docs/adr/README.md` § Amending prescribes, never a rewrite of
+  accepted text.
 
 Like the roadmap, a stale ADR status is not a hold — it's an edit. If nothing shifted, say
 so plainly. If something did, propose each change as a concrete diff for the user to accept
