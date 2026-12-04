@@ -26,14 +26,8 @@ Check the table below against the paths in your own diff. If they intersect, the
 | `apps/backend/src/plugins/**`                            | `extending/index.mdx`, `self-hosting/configuration.mdx`              |
 | a visible label, field, or nav item in `apps/frontend`   | the `building-with-platypus/*.mdx` page for that feature             |
 
-House style is `.agents/skills/docs-audit/VOICE.md`. `docs-contract.test.ts` cannot see UI labels; for what needs judgement, ask the user to run `/docs-audit` (user-invoked only, so you cannot start it).
+`docs-contract.test.ts` cannot see UI labels.
 
 ## Git
 
 Commits and PR titles are [Conventional Commits](https://www.conventionalcommits.org/) with only `feat`, `fix` or `chore`, optional scope in parens. The PR title becomes the squash commit on `main`.
-
-## Agent Skills
-
-- **Issue tracker**: GitHub issues on `willdady/platypus` via `gh`. See `docs/agents/issue-tracker.md`.
-- **Triage labels**: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`.
-- **Domain docs**: `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
