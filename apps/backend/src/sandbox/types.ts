@@ -40,39 +40,67 @@ export const relativePathSchema = z
   });
 
 export const shellExecInputSchema = z.object({
-  command: z.string().min(1),
-  cwd: relativePathSchema.optional(),
-  timeoutMs: z.number().int().positive().max(600_000).optional(),
-  env: z.record(z.string(), z.string()).optional(),
+  command: z.string().min(1).describe("The shell command to run"),
+  cwd: relativePathSchema
+    .optional()
+    .describe("Working directory, relative to the workspace root"),
+  timeoutMs: z
+    .number()
+    .int()
+    .positive()
+    .max(600_000)
+    .optional()
+    .describe("How long the command may run, in milliseconds"),
+  env: z
+    .record(z.string(), z.string())
+    .optional()
+    .describe("Extra environment variables for the command"),
 });
 export type ShellExecInput = z.infer<typeof shellExecInputSchema>;
 
 export const fsReadInputSchema = z.object({
-  path: relativePathSchema,
+  path: relativePathSchema.describe(
+    "File to read, relative to the workspace root",
+  ),
   lineRange: z
     .tuple([z.number().int().min(1), z.number().int().min(1)])
-    .optional(),
+    .optional()
+    .describe("[start, end] lines to read, 1-indexed and inclusive"),
 });
 export type FsReadInput = z.infer<typeof fsReadInputSchema>;
 
 export const fsWriteInputSchema = z.object({
-  path: relativePathSchema,
-  content: z.string(),
-  mode: z.enum(["create", "overwrite"]),
+  path: relativePathSchema.describe(
+    "File to write, relative to the workspace root",
+  ),
+  content: z.string().describe("The file's full UTF-8 text"),
+  mode: z
+    .enum(["create", "overwrite"])
+    .describe('"create" fails if the file exists; "overwrite" replaces it'),
 });
 export type FsWriteInput = z.infer<typeof fsWriteInputSchema>;
 
 export const fsEditInputSchema = z.object({
-  path: relativePathSchema,
-  oldString: z.string().min(1),
-  newString: z.string(),
+  path: relativePathSchema.describe(
+    "File to edit, relative to the workspace root",
+  ),
+  oldString: z
+    .string()
+    .min(1)
+    .describe("Text to replace; must occur exactly once in the file"),
+  newString: z.string().describe("Text to put in its place"),
 });
 export type FsEditInput = z.infer<typeof fsEditInputSchema>;
 
 export const fsListInputSchema = z.object({
-  path: relativePathSchema.optional(),
-  recursive: z.boolean().optional(),
-  glob: z.string().optional(),
+  path: relativePathSchema
+    .optional()
+    .describe("Directory to list, relative to the workspace root"),
+  recursive: z.boolean().optional().describe("Descend into subdirectories"),
+  glob: z
+    .string()
+    .optional()
+    .describe('Only list paths matching this glob, e.g. "**/*.ts"'),
 });
 export type FsListInput = z.infer<typeof fsListInputSchema>;
 

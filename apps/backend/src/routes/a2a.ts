@@ -325,6 +325,8 @@ const answerRpc = async (c: Context, log: A2aCallLogEntry) => {
   }
   if (envelope.kind === "notification") {
     log.reason = "notification";
+    // why: JSON-RPC 2.0 answers a notification with no response body
+    // eslint-disable-next-line no-restricted-syntax
     return c.body(null, 204);
   }
   const hangUp = new AbortController();
