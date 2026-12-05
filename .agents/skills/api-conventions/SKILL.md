@@ -9,17 +9,7 @@ Lint already rejects `message` on a 4xx/5xx, a `success` key, and `c.body(null, 
 
 ## Who may call it
 
-Authorize through `src/middleware/authorization.ts`; never re-query `organizationMember` or Workspace ownership in a route.
-
-| Need                                         | Use                                                                            |
-| -------------------------------------------- | ------------------------------------------------------------------------------ |
-| An Organization route                        | `requireOrgAccess(roles?)`, then `orgScopeOf(c)` / `orgMembershipOf(c)`        |
-| A Workspace route                            | `requireOrgAccess()` then `requireWorkspaceAccess`, then `workspaceScopeOf(c)` |
-| Workspace config gated by delegation         | `requireWorkspaceConfigAccess(...)`                                            |
-| An ID not in the path (e.g. in a stored key) | `resolveOrgMembership` / `userMayUseWorkspace` in the handler                  |
-| Super-admin or Workspace Owner only          | `requireSuperAdmin` / `requireWorkspaceOwner`                                  |
-
-A handler-level check answers absent and refused with the same 404, as `userMayUseWorkspace` does: a 403 would tell a stranger the thing exists.
+Authorize through `src/middleware/authorization.ts`; never re-query `organizationMember` or Workspace ownership in a route. Which middleware a route takes is in the `add-api-endpoint` skill. An ID that is not in the path (e.g. inside a stored key) is checked in the handler with `resolveOrgMembership` / `userMayUseWorkspace`, answering absent and refused with the same 404: a 403 would tell a stranger the thing exists.
 
 ## Response bodies
 
