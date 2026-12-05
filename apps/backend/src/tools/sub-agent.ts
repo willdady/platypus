@@ -45,15 +45,26 @@ const summarizeToolResult = (
   return `${label}: ${rendered}`;
 };
 
+export const SUB_AGENT_HANDOVER_INSTRUCTION =
+  "Your final message is your whole handover. The agent that gave you this task sees only that message, not your earlier messages, your tool calls or their results, so put every finding it needs into it.";
+
+// why: the answer step's text is the Response, so it is left off its rows rather than shown twice
 const activityEntries = (
   message: PlatypusUIMessage,
+  answerStep?: number,
 ): SubAgentActivityEntry[] => {
   const entries: SubAgentActivityEntry[] = [];
+  let step = 0;
   for (const part of message.parts) {
-    if (part.type === "text") {
+    if (part.type === "step-start") {
+      step += 1;
+    } else if (part.type === "text") {
+      const done = part.state === "done";
+      const note = done && step !== answerStep ? part.text.trim() : "";
       entries.push({
         type: "generating",
-        status: part.state === "done" ? "completed" : "running",
+        status: done ? "completed" : "running",
+        ...(note ? { text: note } : {}),
       });
     } else if (part.type === "reasoning") {
       entries.push({
@@ -81,14 +92,22 @@ const activityEntries = (
   return entries;
 };
 
-const assistantText = (message: PlatypusUIMessage | undefined): string => {
-  const blocks: string[] = [];
+type StepText = { step: number; text: string };
+
+// why: numbered as activityEntries numbers them, so an answer's step finds its rows
+const stepTexts = (message: PlatypusUIMessage | undefined): StepText[] => {
+  const steps: StepText[] = [];
+  let step = 0;
   for (const part of message?.parts ?? []) {
+    if (part.type === "step-start") step += 1;
     if (part.type !== "text") continue;
     const text = part.text.trim();
-    if (text) blocks.push(text);
+    if (!text) continue;
+    const last = steps.at(-1);
+    if (last?.step === step) last.text += `\n\n${text}`;
+    else steps.push({ step, text });
   }
-  return blocks.join("\n\n");
+  return steps;
 };
 
 const finalToolResult = (
@@ -150,17 +169,15 @@ export const createSubAgentDelegate = (
     // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty string falls back too
     instructions ||
     `You are a specialized sub-agent named "${name}". Complete the task you are given thoroughly and accurately.`;
-  const securityBlock = renderSecurityGuardrails(guardrails);
-  const composedInstructions = securityBlock
-    ? `${baseInstructions}\n\n${securityBlock}`
-    : baseInstructions;
-
-  const fallbackSecurityBlock = fallback
-    ? renderSecurityGuardrails(fallback.guardrails)
-    : "";
-  const fallbackSystem = fallbackSecurityBlock
-    ? `${baseInstructions}\n\n${fallbackSecurityBlock}`
-    : baseInstructions;
+  const compose = (providerGuardrails: string | null | undefined): string =>
+    [
+      baseInstructions,
+      SUB_AGENT_HANDOVER_INSTRUCTION,
+      renderSecurityGuardrails(providerGuardrails),
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+  const composedInstructions = compose(guardrails);
 
   return {
     id,
@@ -232,7 +249,12 @@ export const createSubAgentDelegate = (
             prompt: task,
             run,
             ...(fallback
-              ? { fallback: { plan: fallback.plan, system: fallbackSystem } }
+              ? {
+                  fallback: {
+                    plan: fallback.plan,
+                    system: compose(fallback.guardrails),
+                  },
+                }
               : {}),
             onStepFinish: (step) => {
               rawFinishReason = step.rawFinishReason;
@@ -261,7 +283,8 @@ export const createSubAgentDelegate = (
             ? await started.drive.done
             : await failBeforeDrive(run, started.setupError);
 
-        const aggregatedText = assistantText(latest);
+        const written = stepTexts(latest);
+        const allText = written.map((s) => s.text).join("\n\n");
         const truncatedByTokenLimit = outcome.truncated;
         const stoppedAtStepLimit = outcome.stoppedAtStepLimit;
 
@@ -283,8 +306,8 @@ export const createSubAgentDelegate = (
           } satisfies SubAgentActivity;
           throw new Error(
             `Sub-agent "${name}" did not complete: ${outcome.failure}` +
-              (aggregatedText
-                ? `\n\nPartial output before the failure:\n${aggregatedText}`
+              (allText
+                ? `\n\nPartial output before the failure:\n${allText}`
                 : ""),
           );
         }
@@ -303,11 +326,18 @@ export const createSubAgentDelegate = (
           );
         }
 
+        // why: a run cut short never wrote its final message, so every note it got to goes back, as on failure
+        const answer =
+          truncatedByTokenLimit || stoppedAtStepLimit
+            ? undefined
+            : written.at(-1);
         const text =
-          aggregatedText || summarizeToolResult(finalToolResult(latest));
+          (answer?.text ?? allText) ||
+          summarizeToolResult(finalToolResult(latest));
 
         yield {
-          entries,
+          entries:
+            answer && latest ? activityEntries(latest, answer.step) : entries,
           text,
           ...(truncatedByTokenLimit ? { truncatedByTokenLimit: true } : {}),
           ...(stoppedAtStepLimit ? { stoppedAtStepLimit: true } : {}),

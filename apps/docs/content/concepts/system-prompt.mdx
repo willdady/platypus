@@ -47,9 +47,10 @@ Workspace produces a short prompt — only fragments 1, 4 and 5 are always prese
 
 <Callout type="warning">
   This is the composition for a **Chat turn**. A Sub-Agent the parent delegated
-  to is not a Chat turn: it receives its own Instructions plus its Provider's
-  security guardrails, and none of the fragments in between. Write a Sub-Agent's
-  Instructions so they stand on their own.
+  to is not a Chat turn: it receives its own Instructions, one line saying its
+  final message is all the parent sees, and its Provider's security guardrails,
+  and none of the fragments in between. Write a Sub-Agent's Instructions so they
+  stand on their own.
 </Callout>
 
 ## Why the order matters

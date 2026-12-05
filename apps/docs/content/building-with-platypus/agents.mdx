@@ -246,14 +246,34 @@ a coordinator Agent stay focused while specialists do the detailed work.
   Sub-Agents switched on for the same parent must not share a name — see below.
 </Callout>
 
+### What comes back
+
+The result is the Sub-Agent's **final message**: the text of the last step in
+which it wrote any. That is all the parent Agent receives, and it is what the
+**Response** shows when you expand the Sub-Agent's row in the Chat. The short
+notes it writes on the way ("File found. Now the inventory script.") appear in
+its **Activity** list as each one finishes, under its **Generating response…**
+row, and never reach the parent. A Sub-Agent that wrote no text at all hands
+back its last tool result instead. A Sub-Agent that is
+[cut short](#when-a-sub-agent-answer-stops-early) never wrote its final message,
+so the parent gets every note it wrote instead.
+
+<Callout type="warning">
+  A Sub-Agent that states a finding in a note and then ends on "Done." hands the
+  parent "Done." Platypus tells every Sub-Agent that its final message is its
+  whole handover. If its Instructions ask for an answer format, make that format
+  restate the findings, not point back to earlier messages.
+</Callout>
+
 ### What a Sub-Agent run does and doesn't get
 
 A Sub-Agent run is not a Chat turn, and it gets far less than the same Agent
 would get if you selected it on a Chat. What it does get is everything that
 belongs to the Agent itself: its own **model**, its own **Instructions**
 verbatim, its granted **Tool sets**, its **Max steps** and **sampling
-parameters**, and its Provider's **security guardrails**. Plus the `task` string
-the parent wrote.
+parameters**, and its Provider's **security guardrails**. Between the
+Instructions and the guardrails, Platypus adds one line of its own: its final
+message is all the parent sees. Plus the `task` string the parent wrote.
 
 An Agent generates the same way wherever it runs. Set Temperature on an Agent
 and a delegated run uses it, exactly as a Chat turn would.
@@ -314,9 +334,10 @@ fix its Provider or model, and it is delegable again on the next turn.
 </Callout>
 
 If the Sub-Agent builds but its run then fails part-way, the delegate tool
-reports an **error** rather than a short answer. Anything the Sub-Agent had
-written before the failure comes back with it, so the parent can say what was
-done and what wasn't instead of passing a half-finished reply off as the result.
+reports an **error** rather than a short answer. Everything the Sub-Agent had
+written before the failure, its notes included, comes back with it, so the
+parent can say what was done and what wasn't instead of passing a half-finished
+reply off as the result.
 
 ### When a Sub-Agent answer stops early
 

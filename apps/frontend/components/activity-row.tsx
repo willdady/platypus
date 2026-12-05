@@ -19,6 +19,7 @@ import type {
   RunEventType,
 } from "@platypus/schemas";
 import { Badge } from "@/components/ui/badge";
+import { MessageResponse } from "@/components/ai-elements/message";
 import { cn } from "@/lib/utils";
 
 export type ActivityRowEntry = {
@@ -27,6 +28,8 @@ export type ActivityRowEntry = {
   toolName?: string | null;
   status: RunEventStatus;
   error?: string;
+  // why: a Sub-Agent's note; Run events never carry text (ADR-0023)
+  text?: string;
   modelSwitch?: ModelSwitch | null;
   count?: number;
 };
@@ -168,6 +171,11 @@ export function ActivityRow({
         <span className="ml-5.5 text-xs text-destructive truncate">
           {entry.error}
         </span>
+      )}
+      {entry.text && (
+        <div className="ml-5.5 text-sm text-foreground">
+          <MessageResponse>{entry.text}</MessageResponse>
+        </div>
       )}
     </div>
   );

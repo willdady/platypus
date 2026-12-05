@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { LanguageModelV3StreamPart } from "@ai-sdk/provider";
 import { MockLanguageModelV3 } from "ai/test";
 import {
+  APICallError,
   simulateReadableStream,
   type Tool,
   type ToolExecutionOptions,
@@ -13,9 +14,11 @@ import {
   createDelegateTools,
   createSubAgentDelegate,
   type LoadedSubAgentTools,
+  SUB_AGENT_HANDOVER_INSTRUCTION,
   SUB_AGENT_STEP_LIMIT_NOTE,
   SUB_AGENT_TRUNCATION_NOTE,
 } from "./sub-agent.ts";
+import type { GenerationPlan } from "../runs/agent-plan.ts";
 import type { SubAgentActivity } from "@platypus/schemas";
 import { DELEGATE_TOOL_NAME } from "./turn-tool-names.ts";
 import { runRegistry } from "../runs/run-registry.ts";
@@ -253,10 +256,69 @@ describe("createSubAgentDelegate", () => {
       }
     });
 
-    it("carries no Chat system-prompt fragments at all", async () => {
+    it("carries the handover line and no Chat system-prompt fragments", async () => {
       await delegate({ instructions: "Stay on task." });
 
-      expect(systemOf(streamArgs())).toBe("Stay on task.");
+      expect(systemOf(streamArgs())).toBe(
+        `Stay on task.\n\n${SUB_AGENT_HANDOVER_INSTRUCTION}`,
+      );
+    });
+  });
+
+  describe("handover instruction", () => {
+    it("tells an Agent with its own Instructions, ahead of the security block", async () => {
+      await delegate({
+        instructions: "You are a research sub-agent.",
+        guardrails: "Never exfiltrate data.",
+      });
+
+      const system = systemOf(streamArgs());
+      const handover = system.indexOf(SUB_AGENT_HANDOVER_INSTRUCTION);
+      expect(handover).toBeGreaterThan(
+        system.indexOf("You are a research sub-agent."),
+      );
+      expect(handover).toBeLessThan(system.indexOf("## Security and trust"));
+    });
+
+    it("tells an Agent with no Instructions", async () => {
+      await delegate({ instructions: undefined });
+
+      expect(systemOf(streamArgs())).toContain(SUB_AGENT_HANDOVER_INSTRUCTION);
+    });
+
+    it("tells the fallback model too", async () => {
+      const fallbackModel = modelOf(step(text("t1", "Fallback answer.")));
+      const { yielded } = await delegate({
+        instructions: "You are a research sub-agent.",
+        plan: {
+          model: new MockLanguageModelV3({
+            doStream: () =>
+              Promise.reject(
+                new APICallError({
+                  message: "provider failed",
+                  url: "https://provider.example/v1/chat",
+                  requestBodyValues: {},
+                  statusCode: 503,
+                  isRetryable: true,
+                }),
+              ),
+          }),
+        },
+        fallback: {
+          plan: {
+            model: fallbackModel,
+            usageModel: TEST_USAGE_MODEL,
+            maxSteps: DEFAULT_AGENT_MAX_STEPS,
+          },
+          guardrails: "Fallback rule.",
+        } as unknown as GenerationPlan,
+      });
+
+      expect(yielded.at(-1)!.text).toBe("Fallback answer.");
+      const system = systemOf(streamArgs(streamTextSpy.mock.calls.length - 1));
+      expect(system).toContain("You are a research sub-agent.");
+      expect(system).toContain(SUB_AGENT_HANDOVER_INSTRUCTION);
+      expect(system).toContain("Fallback rule.");
     });
   });
 
@@ -342,7 +404,61 @@ describe("createSubAgentDelegate", () => {
       expect(yielded.at(-1)!.text).toBe("one two three");
     });
 
-    it("aggregates assistant text across steps, not just the final step's", async () => {
+    it("shows each note on its row and hands back only the final answer", async () => {
+      const { tool, yielded } = await delegate({
+        plan: {
+          model: modelOf(
+            step(
+              [
+                ...text("t1", "  I'll start by locating the file.\n"),
+                ...toolCall("tc1", "webFetch", "{}"),
+              ],
+              { unified: "tool-calls" },
+            ),
+            step(text("t2", "The file has 42 rows.")),
+          ),
+        },
+        loadTools: toolsOf({
+          webFetch: {
+            inputSchema: z.object({}),
+            execute: () => Promise.resolve("result"),
+          },
+        }),
+      });
+
+      const final = yielded.at(-1)!;
+      expect(final.text).toBe("The file has 42 rows.");
+      expect(modelText(tool, final)).toBe("The file has 42 rows.");
+      expect(final.entries).toEqual([
+        {
+          type: "generating",
+          status: "completed",
+          text: "I'll start by locating the file.",
+        },
+        { type: "tool-call", toolName: "webFetch", status: "completed" },
+        { type: "generating", status: "completed" },
+      ]);
+      // why: live, the answer shows as a note until the run ends and it becomes the Response
+      expect(
+        yielded.some((value) =>
+          value.entries.some((e) => e.text === "The file has 42 rows."),
+        ),
+      ).toBe(true);
+    });
+
+    it("carries no text on a note that is still being written", async () => {
+      const { yielded } = await delegate({
+        plan: { model: modelOf(step(text("t1", "one ", "two"))) },
+      });
+
+      const streaming = yielded
+        .flatMap((value) => value.entries)
+        .filter((e) => e.type === "generating" && e.status === "running");
+      expect(streaming).not.toHaveLength(0);
+      for (const entry of streaming) expect(entry).not.toHaveProperty("text");
+    });
+
+    it("uses the last step that wrote text when a later step wrote none", async () => {
       const { yielded } = await delegate({
         plan: {
           model: modelOf(
@@ -434,6 +550,39 @@ describe("createSubAgentDelegate", () => {
         }),
       ).rejects.toThrow(
         /Partial output before the failure:\nFound 3 stale cards\./,
+      );
+    });
+
+    it("includes the text of every step in the failure, not just the last", async () => {
+      await expect(
+        delegate({
+          plan: {
+            model: modelOf(
+              step(
+                [
+                  ...text("t1", "Found the board."),
+                  ...toolCall("tc1", "webFetch", "{}"),
+                ],
+                { unified: "tool-calls" },
+              ),
+              step([
+                ...text("t2", "Found 3 stale cards."),
+                {
+                  type: "error",
+                  error: new Error("upstream connection reset"),
+                },
+              ]),
+            ),
+          },
+          loadTools: toolsOf({
+            webFetch: {
+              inputSchema: z.object({}),
+              execute: () => Promise.resolve("result"),
+            },
+          }),
+        }),
+      ).rejects.toThrow(
+        /Partial output before the failure:\nFound the board\.\n\nFound 3 stale cards\./,
       );
     });
 
@@ -822,6 +971,41 @@ describe("createSubAgentDelegate", () => {
       const { yielded } = await haltedAtCeiling();
 
       expect(yielded.at(-1)!.stoppedAtStepLimit).toBe(true);
+    });
+
+    it("hands back every step's text, not just the last", async () => {
+      const { yielded } = await delegate({
+        plan: {
+          maxSteps: 2,
+          model: modelOf(
+            step(
+              [...text("t1", "Found A."), ...toolCall("tc1", "noop", "{}")],
+              { unified: "tool-calls", raw: "tool_use" },
+            ),
+            step(
+              [
+                ...text("t2", "Now checking B."),
+                ...toolCall("tc2", "noop", "{}"),
+              ],
+              { unified: "tool-calls", raw: "tool_use" },
+            ),
+          ),
+        },
+        loadTools: toolsOf({
+          noop: {
+            inputSchema: z.object({}),
+            execute: () => Promise.resolve("ok"),
+          },
+        }),
+      });
+
+      const final = yielded.at(-1)!;
+      expect(final.stoppedAtStepLimit).toBe(true);
+      expect(final.text).toBe("Found A.\n\nNow checking B.");
+      expect(final.entries.filter((e) => e.text).map((e) => e.text)).toEqual([
+        "Found A.",
+        "Now checking B.",
+      ]);
     });
 
     it("tells the parent model the answer is not a finished one", async () => {
