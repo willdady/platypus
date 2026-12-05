@@ -1,14 +1,8 @@
 # Architecture Decision Records
 
-Each records one decision, why it was made, and what was rejected.
+Sequentially numbered, `NNNN-slug.md`. Each records one decision, why it was made, and what was rejected. Take the highest existing number and increment.
 
-## When a decision is worth an ADR
-
-All three must hold: it is **hard to reverse**, it would be **surprising without context** (a reader would otherwise "fix" it), and it was **a real trade-off** between genuine alternatives. Architectural shape, integration patterns, lock-in technology, scope boundaries and deliberate deviations from the obvious path usually qualify.
-
-## Format
-
-`NNNN-kebab-slug.md`, numbered one past the highest existing file. Frontmatter `status` from the vocabulary below, then a `# Title` and as little as records the decision and why: a single paragraph is fine. Add considered options or consequences only when they are not obvious.
+Format and the "is this worth an ADR" test live in `.agents/skills/domain-modeling/ADR-FORMAT.md`. This file records only the conventions specific to this repo, and its status vocabulary replaces that file's.
 
 ## Status vocabulary
 
@@ -19,7 +13,7 @@ All three must hold: it is **hard to reverse**, it would be **surprising without
 | `superseded-by-NNNN`              | A later ADR replaced this decision.                                               |
 | `deprecated`                      | No longer applies, and nothing replaced it.                                       |
 
-`accepted-pending-implementation` exists because an ADR and its change often land in separate PRs. Without it, a reader goes looking for code that does not exist and assumes the ADR is stale. An ADR in that state also carries a short admonition immediately under the title saying what the code does **today**, so nobody has to diff the ADR against the repo.
+`accepted-pending-implementation` exists because an ADR and its change often land in separate PRs. Without it, a reader goes looking for code that does not exist and assumes the ADR is stale. An ADR in that state also carries an `implemented-by` frontmatter key naming the issue or PR that will build it, and a short admonition immediately under the title saying what the code does **today**, so nobody has to diff the ADR against the repo.
 
 **Flipping it to `accepted` is part of the implementing PR**, alongside the code, so the implementing ticket carries it as an acceptance criterion. An ADR left pending after its change has shipped is worse than one that never had the status.
 

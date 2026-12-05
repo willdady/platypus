@@ -187,15 +187,13 @@ describe("ADRs", () => {
 // --- .out-of-scope -----------------------------------------------------------
 
 const OUT_OF_SCOPE_DIR = ".out-of-scope";
-const OUT_OF_SCOPE_FORMAT = `${OUT_OF_SCOPE_DIR}/README.md`;
+const OUT_OF_SCOPE_FORMAT = ".agents/skills/triage/OUT-OF-SCOPE.md";
 
 describe(".out-of-scope records", () => {
-  const records = markdownIn(OUT_OF_SCOPE_DIR)
-    .filter((name) => name !== "README.md")
-    .map((file) => ({
-      file: `${OUT_OF_SCOPE_DIR}/${file}`,
-      content: read(`${OUT_OF_SCOPE_DIR}/${file}`),
-    }));
+  const records = markdownIn(OUT_OF_SCOPE_DIR).map((file) => ({
+    file: `${OUT_OF_SCOPE_DIR}/${file}`,
+    content: read(`${OUT_OF_SCOPE_DIR}/${file}`),
+  }));
 
   it("finds the records", () => {
     expect(records.length).toBeGreaterThan(0);
