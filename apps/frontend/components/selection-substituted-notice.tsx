@@ -23,7 +23,7 @@ export function SelectionSubstitutedNotice({
   return (
     <div
       role="status"
-      className="mb-2 flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 p-3 text-sm text-warning-foreground"
+      className="mx-3 mb-2 flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 p-3 text-sm text-warning-foreground"
     >
       <TriangleAlert className="mt-0.5 size-4 shrink-0" />
       <span>{sentence(substitution)}</span>
