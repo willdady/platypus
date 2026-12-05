@@ -26,7 +26,9 @@ Check the table below against the paths in your own diff. If they intersect, the
 | `apps/backend/src/plugins/**`                            | `extending/index.mdx`, `self-hosting/configuration.mdx`              |
 | a visible label, field, or nav item in `apps/frontend`   | the `building-with-platypus/*.mdx` page for that feature             |
 
-`docs-contract.test.ts` cannot see UI labels.
+Write for self-hosters and Workspace Owners: the task, not the implementation. House style is `apps/docs/VOICE.md`.
+
+`docs-contract.test.ts` cannot see UI labels; for those, ask the user to run `/docs-audit` (user-invoked, so you cannot start it).
 
 ## Git
 
