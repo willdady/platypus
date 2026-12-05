@@ -236,11 +236,15 @@ describe("polling a live run", () => {
 });
 
 describe("turn completion", () => {
-  it("finishes once when this tab's stream stops at ready while the Chat read is terminal", () => {
-    read.data = { status: "succeeded", messages: [] };
+  it("finishes once when this tab's stream stops at ready and the Chat read then reaches a terminal status", () => {
+    // why: a new Chat has no row until the post-stream refresh lands it terminal
+    read.data = null;
     const h = setup();
 
     h.through("submitted", "streaming", "ready");
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+
+    h.readLands({ status: "succeeded", messages: [] });
     expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
 
     h.rerender();
@@ -369,7 +373,7 @@ describe("turn completion", () => {
     expect(h.onTurnFinish).toHaveBeenCalledTimes(2);
   });
 
-  it("arms a later server turn after the local Stop wind-down reaches terminal", () => {
+  it("finishes a later server turn after the local Stop wind-down reaches terminal", () => {
     read.data = { status: "succeeded", messages: [] };
     const h = setup();
     h.through("submitted", "streaming", "ready");
