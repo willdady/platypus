@@ -254,7 +254,9 @@ which it wrote any. That is all the parent Agent receives, and it is what the
 notes it writes on the way ("File found. Now the inventory script.") appear in
 its **Activity** list as each one finishes, under its **Generating response…**
 row, and never reach the parent. A Sub-Agent that wrote no text at all hands
-back its last tool result instead.
+back its last tool result instead. A Sub-Agent that is
+[cut short](#when-a-sub-agent-answer-stops-early) never wrote its final message,
+so the parent gets every note it wrote instead.
 
 <Callout type="warning">
   A Sub-Agent that states a finding in a note and then ends on "Done." hands the

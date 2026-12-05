@@ -973,6 +973,41 @@ describe("createSubAgentDelegate", () => {
       expect(yielded.at(-1)!.stoppedAtStepLimit).toBe(true);
     });
 
+    it("hands back every step's text, not just the last", async () => {
+      const { yielded } = await delegate({
+        plan: {
+          maxSteps: 2,
+          model: modelOf(
+            step(
+              [...text("t1", "Found A."), ...toolCall("tc1", "noop", "{}")],
+              { unified: "tool-calls", raw: "tool_use" },
+            ),
+            step(
+              [
+                ...text("t2", "Now checking B."),
+                ...toolCall("tc2", "noop", "{}"),
+              ],
+              { unified: "tool-calls", raw: "tool_use" },
+            ),
+          ),
+        },
+        loadTools: toolsOf({
+          noop: {
+            inputSchema: z.object({}),
+            execute: () => Promise.resolve("ok"),
+          },
+        }),
+      });
+
+      const final = yielded.at(-1)!;
+      expect(final.stoppedAtStepLimit).toBe(true);
+      expect(final.text).toBe("Found A.\n\nNow checking B.");
+      expect(final.entries.filter((e) => e.text).map((e) => e.text)).toEqual([
+        "Found A.",
+        "Now checking B.",
+      ]);
+    });
+
     it("tells the parent model the answer is not a finished one", async () => {
       const { tool, yielded } = await haltedAtCeiling();
 

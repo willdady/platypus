@@ -284,6 +284,7 @@ export const createSubAgentDelegate = (
             : await failBeforeDrive(run, started.setupError);
 
         const written = stepTexts(latest);
+        const allText = written.map((s) => s.text).join("\n\n");
         const truncatedByTokenLimit = outcome.truncated;
         const stoppedAtStepLimit = outcome.stoppedAtStepLimit;
 
@@ -303,11 +304,10 @@ export const createSubAgentDelegate = (
               },
             ],
           } satisfies SubAgentActivity;
-          const partial = written.map((s) => s.text).join("\n\n");
           throw new Error(
             `Sub-agent "${name}" did not complete: ${outcome.failure}` +
-              (partial
-                ? `\n\nPartial output before the failure:\n${partial}`
+              (allText
+                ? `\n\nPartial output before the failure:\n${allText}`
                 : ""),
           );
         }
@@ -326,9 +326,14 @@ export const createSubAgentDelegate = (
           );
         }
 
-        const answer = written.at(-1);
+        // why: a run cut short never wrote its final message, so every note it got to goes back, as on failure
+        const answer =
+          truncatedByTokenLimit || stoppedAtStepLimit
+            ? undefined
+            : written.at(-1);
         const text =
-          answer?.text ?? summarizeToolResult(finalToolResult(latest));
+          (answer?.text ?? allText) ||
+          summarizeToolResult(finalToolResult(latest));
 
         yield {
           entries:
