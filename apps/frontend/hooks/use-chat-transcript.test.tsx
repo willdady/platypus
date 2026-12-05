@@ -52,12 +52,14 @@ function setup(
     messages?: PlatypusUIMessage[];
     status?: ChatStatus;
     error?: Error | undefined;
+    chatId?: string;
   } = {},
 ) {
   const state = {
     messages: initial.messages ?? [],
     status: initial.status ?? "ready",
     error: initial.error,
+    chatId: initial.chatId ?? CHAT_ID,
   };
   const setMessages = vi.fn(
     (
@@ -81,7 +83,7 @@ function setup(
     (current: ReturnType<typeof props>) =>
       useChatTranscript({
         scope: { orgId: "org1", workspaceId: "ws1" },
-        chatId: CHAT_ID,
+        chatId: state.chatId,
         chatUrl: CHAT_URL,
         messages: current.messages,
         setMessages,
@@ -100,6 +102,10 @@ function setup(
     onTurnFinish,
     result: rendered.result,
     rerender,
+    switchChat(nextChatId: string) {
+      state.chatId = nextChatId;
+      rerender();
+    },
     readLands(data: unknown) {
       read.data = data;
       rerender();
@@ -230,22 +236,101 @@ describe("polling a live run", () => {
 });
 
 describe("turn completion", () => {
-  it("notifies when this tab's stream stops", () => {
-    read.data = { status: "running", messages: [] };
+  it("finishes once when this tab's stream stops at ready and the Chat read then reaches a terminal status", () => {
+    // why: a new Chat has no row until the post-stream refresh lands it terminal
+    read.data = null;
     const h = setup();
 
     h.through("submitted", "streaming", "ready");
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+
+    h.readLands({ status: "succeeded", messages: [] });
     expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
 
     h.rerender();
     expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
   });
 
-  it("notifies on a drop and again when the server run ends", () => {
-    read.data = { status: "running", messages: [] };
+  it("finishes once when a new Chat's first turn drops and polling sees the end", () => {
+    // why: a real first turn has no Chat row; starting at running would model a mid-run mount
+    read.data = null;
     const h = setup();
 
     h.through("submitted", "streaming", "error");
+    expect(h.onTurnFinish).not.toHaveBeenCalled();
+
+    h.readLands({ status: "running", messages: [] });
+    h.readLands({ status: "succeeded", messages: [] });
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+
+    h.rerender();
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it("finishes once when a poll saw the run live before the stream dropped", () => {
+    read.data = { status: "succeeded", messages: [] };
+    const h = setup();
+
+    h.through("submitted", "streaming");
+    h.readLands({ status: "running", messages: [] });
+    h.through("error");
+    expect(h.onTurnFinish).not.toHaveBeenCalled();
+
+    h.readLands({ status: "succeeded", messages: [] });
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+
+    h.rerender();
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it("finishes once when a tab arrives mid-run and later observes the terminal row", () => {
+    read.data = { status: "running", messages: [] };
+    const h = setup();
+    expect(h.onTurnFinish).not.toHaveBeenCalled();
+
+    h.readLands({ status: "succeeded", messages: [] });
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+
+    h.rerender();
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it("finishes once when Stop leaves the run running through the abort grace", () => {
+    read.data = { status: "succeeded", messages: [] };
+    const h = setup();
+    h.through("submitted", "streaming", "ready");
+    h.readLands({ status: "running", messages: [] });
+    h.readLands({ status: "cancelled", messages: [] });
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it("finishes once when a focus revalidation lands mid-stream", () => {
+    read.data = { status: "succeeded", messages: [] };
+    const h = setup();
+    h.through("submitted", "streaming");
+    h.readLands({ status: "running", messages: [] });
+    h.through("ready");
+    h.readLands({ status: "succeeded", messages: [] });
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it("finishes once when a follow-up turn drops after the run ended", () => {
+    read.data = { status: "succeeded", messages: [] };
+    const h = setup();
+    h.through("submitted", "streaming", "error");
+    h.readLands({ status: "succeeded", messages: [] });
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it("finishes once for a live run in a chat reached by client-side navigation", () => {
+    read.data = { status: "succeeded", messages: [] };
+    const h = setup();
+    h.through("submitted", "streaming", "ready");
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+
+    // why: the sidebar links navigate between chat routes without keying Chat, so the hook instance survives
+    read.data = { status: "running", messages: [] };
+    h.switchChat("chat-2");
     expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
 
     h.readLands({ status: "succeeded", messages: [] });
@@ -255,9 +340,62 @@ describe("turn completion", () => {
     expect(h.onTurnFinish).toHaveBeenCalledTimes(2);
   });
 
-  it("finishes once when a tab arrives mid-run and later observes the terminal row", () => {
+  it("finishes once when the error edge and a terminal read land in one commit", () => {
+    read.data = { status: "succeeded", messages: [] };
+    const h = setup();
+    h.through("submitted", "streaming");
+
+    // why: a batched render can carry the error transition and a freshly fetched terminal row together
+    read.data = { status: "succeeded", messages: [] };
+    h.state.status = "error";
+    h.state.error = DROPPED_ERROR;
+    h.rerender();
+
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+    h.rerender();
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it("finishes a later server-owned turn after polling reported the first", () => {
     read.data = { status: "running", messages: [] };
     const h = setup();
+    h.readLands({ status: "succeeded", messages: [] });
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+
+    // why: another tab starts a follow-up server turn in the same Chat; this tab observes it via revalidation
+    h.readLands({ status: "running", messages: [] });
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+
+    h.readLands({ status: "succeeded", messages: [] });
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(2);
+
+    h.rerender();
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(2);
+  });
+
+  it("finishes a later server turn after the local Stop wind-down reaches terminal", () => {
+    read.data = { status: "succeeded", messages: [] };
+    const h = setup();
+    h.through("submitted", "streaming", "ready");
+    h.readLands({ status: "running", messages: [] });
+    h.readLands({ status: "cancelled", messages: [] });
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+
+    // why: the cancelled row closes the reported local run; a new running row is a new server turn
+    h.readLands({ status: "running", messages: [] });
+    h.readLands({ status: "succeeded", messages: [] });
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(2);
+  });
+
+  it("owns the destination chat's live run when navigating mid-stream from another chat", () => {
+    read.data = { status: "succeeded", messages: [] };
+    const h = setup();
+    h.through("submitted", "streaming");
+    expect(h.onTurnFinish).not.toHaveBeenCalled();
+
+    // why: navigation swaps chatId while the inherited turn status is still streaming; the destination row is live
+    read.data = { status: "running", messages: [] };
+    h.switchChat("chat-2");
     expect(h.onTurnFinish).not.toHaveBeenCalled();
 
     h.readLands({ status: "succeeded", messages: [] });
