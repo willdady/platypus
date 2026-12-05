@@ -10,6 +10,6 @@ Call the Skill tool with "tdd" where possible, at pre-agreed seams.
 
 Run typechecking regularly, single test files regularly, and the full test suite once at the end.
 
-Once done, call the Skill tool with "code-review" to review the work.
+Once done, commit your work to the current branch, staging each path by name. Scratch files go in `$TMPDIR`, never the repo.
 
-Commit your work to the current branch.
+Then call the Skill tool with "code-review", fixed point `$(git merge-base origin/main HEAD)`. Commit its fixes as follow-up commits.
