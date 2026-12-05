@@ -34,7 +34,7 @@ Write for self-hosters and Workspace Owners: the task, not the implementation. H
 
 Commits and PR titles are [Conventional Commits](https://www.conventionalcommits.org/) with only `feat`, `fix` or `chore`, optional scope in parens. The PR title becomes the squash commit on `main`.
 
-Branches are prefixed `feature/`, `fix/` or `chore/`. CI rejects any other, and a PR's branch cannot be renamed, so name it right before opening the PR.
+Branches are prefixed `feature/`, `fix/` or `chore/`. CI rejects any other (fork branches are exempt), and a PR's branch cannot be renamed, so name it right before opening the PR.
 
 ## Agent Skills
 
