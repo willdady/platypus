@@ -66,6 +66,13 @@ dialogs and chat.
 - **Title**: `No X configured` for things you set up or connect (providers,
   MCP servers, sandbox, webhooks, endpoints); `No X yet` for things users
   author or that accumulate (skills, blueprints, agents, invitations, runs).
+  Two cases sit outside the rule:
+  - A thing switched on at deploy time, with no in-app setup, keeps
+    `installed`: "configured" would point at work that isn't there
+    (`PluginsList`: "No plugins installed").
+  - A wizard card that confirms a choice to leave something out keeps the
+    bare noun: it reports the choice, not a missing thing ("No sandbox" in
+    the Workspace wizard).
 - **Description**: what the thing is for, or why you'd want one. It adds to
   the title rather than restating it. At Organization scope, say where it
   goes next: "Add a provider here, then attach it to the workspaces that

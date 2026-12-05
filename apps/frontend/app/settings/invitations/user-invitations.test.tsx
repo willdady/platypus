@@ -53,9 +53,7 @@ describe("UserInvitationsPage", () => {
     expect(
       screen.getByRole("status", { name: "Loading invitations" }),
     ).toHaveAttribute("aria-busy", "true");
-    expect(
-      screen.queryByText("No pending invitations"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("No invitations yet")).not.toBeInTheDocument();
   });
 
   it("shows a failed read as an error with a retry, not an empty grid", async () => {
@@ -70,9 +68,7 @@ describe("UserInvitationsPage", () => {
     expect(
       screen.getByText("Failed to load invitations. Server error"),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByText("No pending invitations"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("No invitations yet")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(mutate).toHaveBeenCalled();
@@ -100,7 +96,7 @@ describe("UserInvitationsPage", () => {
     mockScopedSWR({ "/invitations": [] }, { strict: true });
     await renderList(<UserInvitationsPage />);
 
-    expect(screen.getByText("No pending invitations")).toBeInTheDocument();
+    expect(screen.getByText("No invitations yet")).toBeInTheDocument();
   });
 
   it("toasts the backend's message when an accept is refused", async () => {

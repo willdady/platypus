@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import {
   authMock,
   swrMock,
@@ -100,6 +106,23 @@ describe("WorkspaceWizard", () => {
     expect(screen.getByRole("tab", { selected: true })).toHaveTextContent(
       "New provider",
     );
+  });
+
+  it("says there are no shared providers configured when the org has none", () => {
+    setDataFor("/organizations/org1/providers", { results: [] });
+    render(<WorkspaceWizard orgId="org1" />);
+    fillWorkspaceStep();
+
+    const panel = () =>
+      screen.getByRole("tabpanel", { name: "Shared provider" });
+    expect(panel()).toHaveAttribute("data-state", "inactive");
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Shared provider" }));
+
+    expect(panel()).toHaveAttribute("data-state", "active");
+    expect(
+      within(panel()).getByText("No shared providers configured"),
+    ).toBeInTheDocument();
   });
 
   it("creates the workspace with the shared provider and owner picked, and opens it", async () => {
@@ -258,7 +281,9 @@ describe("WorkspaceWizard secondary reads", () => {
     render(<WorkspaceWizard orgId="org1" />);
     fillWorkspaceStep();
 
-    expect(screen.queryByText("No shared providers")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("No shared providers configured"),
+    ).not.toBeInTheDocument();
     expect(
       screen.getByLabelText("Loading shared providers"),
     ).toBeInTheDocument();
@@ -272,7 +297,9 @@ describe("WorkspaceWizard secondary reads", () => {
 
     expect(screen.getByText(/Failed to load providers/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
-    expect(screen.queryByText("No shared providers")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("No shared providers configured"),
+    ).not.toBeInTheDocument();
   });
 
   it("doesn't claim no sandbox backends are installed while the read is loading", () => {
