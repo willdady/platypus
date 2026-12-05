@@ -303,6 +303,7 @@ const eslintConfig = defineConfig([
       "app/sign-in/sign-in-form.tsx",
       "app/sign-up/sign-up-form.tsx",
       "app/invite/\\[token\\]/invitation.tsx",
+      "components/change-password-form.tsx",
     ],
     rules: { "no-restricted-syntax": syntaxRules("formNoValidate") },
   },

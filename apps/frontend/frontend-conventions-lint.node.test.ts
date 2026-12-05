@@ -339,6 +339,11 @@ const EXEMPT_LEGITIMATE_USES = [
     file: "app/invite/[token]/invitation.tsx",
     message: PROBES[8].message,
   },
+  {
+    reason: "change password, validated by the browser, not a shared schema",
+    file: "components/change-password-form.tsx",
+    message: PROBES[8].message,
+  },
 ] as const;
 
 const FORMERLY_RAW_WRITE_EXEMPT = [

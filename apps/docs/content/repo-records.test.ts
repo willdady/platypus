@@ -235,7 +235,7 @@ describe(".out-of-scope records", () => {
         const match = line.match(/[\w-]+\.(?:[cm]?[jt]sx?|sql|ya?ml|json):\d+/);
         if (match) {
           violations.push(
-            `${file}:${index + 1} cites \`${match[0]}\`. Line numbers rot within weeks; name the function, constant or test instead.`,
+            `${file}:${index + 1} cites \`${match[0]}\`. Line numbers rot within weeks; name the function, constant or test instead.\nSource of truth: this test.`,
           );
         }
       });

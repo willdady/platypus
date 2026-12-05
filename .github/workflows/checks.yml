@@ -74,11 +74,14 @@ jobs:
 
       # why: a schema edit applied with `drizzle-kit push` but never generated
       # ships no migration, so production never gets the change. generate reads
-      # only schema.ts and the snapshots; the URL just satisfies drizzle.config.ts
+      # only schema.ts and the snapshots; the URL just satisfies drizzle.config.ts.
+      # A rename makes generate prompt, which with no TTY prints an error, writes
+      # nothing and still exits 0, so pass only on its "No schema changes" line.
       - name: Check the schema has a committed migration
         run: |
-          pnpm --filter @platypus/backend exec drizzle-kit generate
-          if [ -n "$(git status --porcelain -- apps/backend/drizzle)" ]; then
+          output=$(pnpm --filter @platypus/backend exec drizzle-kit generate 2>&1) || { echo "$output"; exit 1; }
+          echo "$output"
+          if ! grep -q "No schema changes" <<<"$output"; then
             git status --porcelain -- apps/backend/drizzle
             echo "::error::schema.ts has changes with no migration. Run 'pnpm --filter @platypus/backend drizzle-kit-generate' and commit apps/backend/drizzle."
             exit 1
