@@ -241,11 +241,29 @@ describe("turn completion", () => {
     expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
   });
 
-  it("notifies once when a dropped stream's server run ends", () => {
-    read.data = { status: "running", messages: [] };
+  it("finishes once when a new Chat's first turn drops and polling sees the end", () => {
+    // why: a real first turn has no Chat row; starting at "running" would arm the edge at mount.
+    read.data = null;
     const h = setup();
 
     h.through("submitted", "streaming", "error");
+    expect(h.onTurnFinish).not.toHaveBeenCalled();
+
+    h.readLands({ status: "running", messages: [] });
+    h.readLands({ status: "succeeded", messages: [] });
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+
+    h.rerender();
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it("finishes once when a poll saw the run live before the stream dropped", () => {
+    read.data = { status: "succeeded", messages: [] };
+    const h = setup();
+
+    h.through("submitted", "streaming");
+    h.readLands({ status: "running", messages: [] });
+    h.through("error");
     expect(h.onTurnFinish).not.toHaveBeenCalled();
 
     h.readLands({ status: "succeeded", messages: [] });

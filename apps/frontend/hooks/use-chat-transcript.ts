@@ -104,7 +104,7 @@ export function useChatTranscript({
     if (!runWasLive.current) return;
     runWasLive.current = false;
     onTurnFinish?.();
-  }, [runIsLive, onTurnFinish]);
+  }, [runIsLive, status, onTurnFinish]);
 
   const errorTreatment = classifyChatError({ error, ...runBelief });
   const runHeldElsewhere = isRunHeldElsewhere(runBelief);
