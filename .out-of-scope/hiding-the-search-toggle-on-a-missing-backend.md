@@ -106,3 +106,9 @@ the prompt prefix automatically, with no opt-in from Platypus — including the
 OpenAI-compatible self-hosted servers that are the main users of Web-search
 backends. A prefix that flaps with a search backend's uptime is hostile to that
 caching, so neither shape is acceptable. The model is not told; only the User is.
+
+## Prior requests
+
+- #522 — the triage of a Chat turn that served no search tools without saying
+  so. The gate was proposed there as the fix and rejected in favour of the
+  per-turn notice.

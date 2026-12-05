@@ -278,6 +278,7 @@ export function SkillGithubInstall({
   return (
     <div className="flex flex-col gap-6">
       <form
+        noValidate
         className="flex flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault();

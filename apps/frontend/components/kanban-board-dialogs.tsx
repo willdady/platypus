@@ -47,7 +47,7 @@ export function AddColumnDialog({
         <DialogHeader>
           <DialogTitle>Add column</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit}>
+        <form noValidate onSubmit={handleSubmit}>
           <div className="py-4">
             <FormTextField
               label="Column Name"
@@ -91,7 +91,7 @@ export function AddCardDialog({
         <DialogHeader>
           <DialogTitle>Add card</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit}>
+        <form noValidate onSubmit={handleSubmit}>
           <div className="py-4 flex flex-col gap-4">
             <FormTextField
               label="Card Title"
@@ -149,7 +149,7 @@ export function EditColumnDialog({
         <DialogHeader>
           <DialogTitle>Edit column</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit}>
+        <form noValidate onSubmit={handleSubmit}>
           <div className="py-4">
             <FormTextField
               label="Column Name"

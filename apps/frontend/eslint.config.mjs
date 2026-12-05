@@ -79,6 +79,66 @@ const INLINE_NAME_SORT = {
     "Sort by name with sortByName() from lib/utils, not an inline comparator.",
 };
 
+const RAW_HARD_NAVIGATE = {
+  selector:
+    "AssignmentExpression[left.object.object.name='window'][left.object.property.name='location'][left.property.name='href']",
+  message:
+    "Load a full document with hardNavigate() from components/unsaved-changes-guard, not window.location.href, so the unsaved-changes prompt doesn't fire over it.",
+};
+
+const HAND_CALLED_SUCCESS_TOAST = {
+  selector:
+    "CallExpression[callee.name=/^use(EntityForm|EntityDelete)$/] Property[key.name='onSuccess'] CallExpression[callee.object.name='toast'][callee.property.name='success']",
+  message:
+    "Pass successMessage to useEntityForm/useEntityDelete instead of calling toast.success in onSuccess.",
+};
+
+const GHOST_CANCEL = {
+  selector:
+    "JSXElement[openingElement.name.name=/Dialog/] JSXElement[openingElement.name.name='Button']:has(JSXAttribute[name.name='variant'][value.value='ghost']):has(JSXText[value=/^\\s*Cancel\\s*$/])",
+  message: 'A dialog\'s Cancel Button is variant="outline", never ghost.',
+};
+
+const VALIDATING_FORM = {
+  selector:
+    "JSXOpeningElement[name.name='form']:not(:has(JSXAttribute[name.name='noValidate']))",
+  message:
+    "Set noValidate on a <form>: the shared schemas own validation, so browser bubbles must not block a save.",
+};
+
+const UNTYPED_BUTTON_IN_FORM = {
+  selector:
+    "JSXElement[openingElement.name.name='form'] JSXOpeningElement[name.name='Button']:not(:has(JSXAttribute[name.name=/^(type|asChild)$/]))",
+  message:
+    'Give a Button inside a <form> an explicit type ("submit" for the save, "button" otherwise); an untyped Button submits the form.',
+};
+
+const UNICODE_PENDING_ELLIPSIS = {
+  selector:
+    ":matches(Literal[value=/^(Saving|Updating|Deleting|Creating|Adding)…$/], JSXText[value=/^\\s*(Saving|Updating|Deleting|Creating|Adding)…\\s*$/])",
+  message:
+    'A pending button label uses the ASCII ellipsis: "Saving...", not "Saving…".',
+};
+
+const READ_FOR_LABEL = {
+  selector: "CallExpression[callee.name='readForLabel']",
+  message:
+    'readForLabel is not for edit pages: give an edit page a fixed metadata title ("Edit Agent") instead.',
+};
+
+const EMPTY_CARD_ICON_SIZE = {
+  selector:
+    "JSXOpeningElement[name.name='EmptyCard'] > JSXAttribute[name.name='icon'] JSXAttribute[name.name='className'][value.value=/(^|\\s)(size|h|w)-/]",
+  message:
+    "Pass EmptyCard the bare Lucide icon with no size class; the frame sizes it.",
+};
+
+const EMPTY_CARD_TITLE_PERIOD = {
+  selector:
+    "JSXOpeningElement[name.name='EmptyCard'] > JSXAttribute[name.name='title'][value.value=/\\.$/]",
+  message: "An EmptyCard title takes no trailing period.",
+};
+
 const SYNTAX_RULES = {
   topLevelFunctions: TOP_LEVEL_FUNCTION_DECLARATIONS,
   rawWriteFetch: RAW_WRITE_FETCH,
@@ -87,6 +147,15 @@ const SYNTAX_RULES = {
   loadingRegion: HAND_BUILT_LOADING_REGION,
   rowActionsMenu: HAND_BUILT_ROW_ACTIONS_MENU,
   sortByName: INLINE_NAME_SORT,
+  hardNavigate: RAW_HARD_NAVIGATE,
+  successToast: HAND_CALLED_SUCCESS_TOAST,
+  ghostCancel: GHOST_CANCEL,
+  formNoValidate: VALIDATING_FORM,
+  untypedFormButton: UNTYPED_BUTTON_IN_FORM,
+  pendingEllipsis: UNICODE_PENDING_ELLIPSIS,
+  readForLabel: READ_FOR_LABEL,
+  emptyCardIconSize: EMPTY_CARD_ICON_SIZE,
+  emptyCardTitlePeriod: EMPTY_CARD_TITLE_PERIOD,
 };
 
 function syntaxRules(...exempt) {
@@ -214,7 +283,29 @@ const eslintConfig = defineConfig([
   },
   {
     files: TEST_FILES,
-    rules: { "no-restricted-syntax": syntaxRules("rowActionsMenu") },
+    rules: {
+      "no-restricted-syntax": syntaxRules("rowActionsMenu", "formNoValidate"),
+    },
+  },
+  {
+    files: ["components/unsaved-changes-guard.tsx"],
+    rules: { "no-restricted-syntax": syntaxRules("hardNavigate") },
+  },
+  {
+    files: [
+      "app/\\[orgId\\]/settings/layout.tsx",
+      "app/\\[orgId\\]/(home)/page.tsx",
+    ],
+    rules: { "no-restricted-syntax": syntaxRules("readForLabel") },
+  },
+  {
+    files: [
+      "app/sign-in/sign-in-form.tsx",
+      "app/sign-up/sign-up-form.tsx",
+      "app/invite/\\[token\\]/invitation.tsx",
+      "components/change-password-form.tsx",
+    ],
+    rules: { "no-restricted-syntax": syntaxRules("formNoValidate") },
   },
   {
     files: ["lib/utils.ts"],
@@ -319,6 +410,7 @@ const eslintConfig = defineConfig([
         { assertFunctionNames: ["expect", "expect*"] },
       ],
       "vitest/no-focused-tests": "error",
+      "vitest/no-disabled-tests": "error",
     },
   },
   {

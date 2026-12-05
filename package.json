@@ -30,6 +30,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@vitest/eslint-plugin": "^1.6.28",
     "eslint": "^10.14.0",
     "globals": "^17.14.0",
     "playwright": "^1.65.0",

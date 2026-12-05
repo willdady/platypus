@@ -1,7 +1,7 @@
 # Docs voice
 
-House style for `apps/docs/content`. Used by `/docs-audit` to classify TONE
-findings, and by anyone editing a page.
+House style for `apps/docs/content`, for anyone editing a page. Its mechanical
+rules are enforced by `content/docs-contract.test.ts`.
 
 ## Who is reading
 

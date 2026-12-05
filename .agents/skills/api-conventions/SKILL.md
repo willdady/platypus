@@ -1,118 +1,46 @@
 ---
 name: api-conventions
-description: Response-body conventions for the Platypus backend API — the `error` key for failures, the `message` key for 2xx status messages, and when to throw a typed error instead of returning a response. Use when adding or changing a backend route or its tests.
+description: Platypus backend route conventions — who may call it (reuse the authorization helpers), response bodies (`error` for failures, `message` for bodiless 2xx), throwing typed errors, PATCH vs PUT. Load before adding or changing any route in apps/backend/src/routes or its tests.
 ---
 
-# API Response Conventions
+# API Conventions
 
-## The two keys
+Lint already rejects `message` on a 4xx/5xx, a `success` key, and `c.body(null, 204)`. This covers what it cannot.
 
-`error` carries a failure. `message` carries a 2xx status line for an
-operation that has no resource to return.
+## Who may call it
+
+Authorize through `src/middleware/authorization.ts`; never re-query `organizationMember` or Workspace ownership in a route. Which middleware a route takes is in the `add-api-endpoint` skill. An ID that is not in the path (e.g. inside a stored key) is checked in the handler with `resolveOrgMembership` / `userMayUseWorkspace`, answering absent and refused with the same 404: a 403 would tell a stranger the thing exists.
+
+## Response bodies
+
+`error` carries a failure; `message` carries a 2xx status line for an operation with no resource to return.
 
 ```typescript
 return c.json({ error: "Workspace not found" }, 404);
 return c.json({ message: "Board deleted" });
 ```
 
-Never `message` on a 4xx/5xx — that is the one crossing the codebase does not
-make.
+A failure body is `{ error }` and nothing else, except where a frontend client reads the extra shape:
 
-A delete or action with nothing to return answers `200 { message }` — never a
-bodiless 204, and never `{ success: true }`.
+| Failure                | Body                      | Read by                                     |
+| ---------------------- | ------------------------- | ------------------------------------------- |
+| Request validation     | 400 `{ error: Issue[] }`  | the form, mapping each `path` onto a field  |
+| Agent promote, blocked | 422 `{ error, blockers }` | the promote dialog, listing what to share   |
+| `FileValidationError`  | 400 `{ error, files }`    | the write client, naming the offending file |
 
-A failure body is `{ error }` and nothing else: no `success`, no detail fields
-beside it. Three exceptions, each because a frontend client reads the extra shape:
+A route whose response has an exported schema sends it through `respond(c, schema, value)` (`src/respond.ts`), so a dropped field fails its test. Provider, MCP and Artifact routes are the reference.
 
-| Failure                | Body                      | Why                                                |
-| ---------------------- | ------------------------- | -------------------------------------------------- |
-| Request validation     | 400 `{ error: Issue[] }`  | the form maps each issue's `path` onto its field   |
-| Agent promote, blocked | 422 `{ error, blockers }` | the promote dialog lists what to make Shared first |
-| `FileValidationError`  | 400 `{ error, files }`    | the write client parses the offending files        |
+## Throw or return
 
-## Validating a request
+Failures shared across surfaces are **thrown** as the typed errors in `src/errors.ts`; `mapError` gives each its status and `{ error }` body, so a domain rule states its message once (the Kanban rules serve both the routes and the Agent tool set). A 4xx only one route can produce answers inline with `c.json({ error }, status)`. Both are current; neither is a migration to finish.
 
-Validate with `validate(target, schema)` from `src/validate.ts`, never with
-`sValidator` directly — its default failure body adds `success` and echoes the
-submitted body back as `data`.
+- A delete blocked by a `restrict` reference throws `ConflictError` naming what still uses the row.
+- A body-referenced resource outside this Organization, or not Shared, is a `NotFoundError` (404) naming what couldn't be used, not a 422.
 
-```typescript
-kanban.post(
-  "/",
-  requireAuth,
-  requireOrgAccess(),
-  requireWorkspaceAccess,
-  validate("json", kanbanBoardCreateSchema),
-  async (c) => {
-    const data = c.req.valid("json");
-```
+## Verbs
 
-## Choosing the verb
+`PATCH` is a partial update; `PUT` replaces the whole resource. One write verb per operation.
 
-`PATCH` applies a partial update: only the fields sent change. `PUT` replaces
-the resource whole. A resource has one address and one write verb per
-operation — never both `PUT` and `PATCH` for the same update.
+## Tests
 
-## Checking a response
-
-A route whose response has an exported response schema sends it through
-`respond(c, schema, value)` from `src/respond.ts` instead of `c.json`. Under
-test it parses the value against the schema, so a dropped field fails the
-route's test rather than the frontend; production sends the value untouched.
-Adoption is partial: the Provider, MCP and Artifact routes are the reference,
-and many older routes still `c.json` a value that has a schema.
-
-## The error seam
-
-Eight cross-cutting failures are **thrown**, not returned. A single `onError`
-seam maps each to its status and emits the same `{ error }` body, so a domain
-rule states its message once instead of once per caller:
-
-| Throw                     | Becomes |
-| ------------------------- | ------- |
-| `NotFoundError`           | 404     |
-| `ValidationError`         | 400     |
-| `LockedError`             | 403     |
-| `ConflictError`           | 409     |
-| `UnsupportedError`        | 501     |
-| `UpstreamError`           | 502     |
-| `RateLimitError`          | 429     |
-| `ServiceUnavailableError` | 503     |
-
-An `HTTPException` under 500 passes through the same seam as
-`{ error: message }`.
-
-A Postgres unique violation also maps to 409 — detect it through the shared
-helper rather than re-reading the driver's error shape. So does a foreign-key
-violation, as a backstop only: a delete guarded by a `restrict` reference
-should throw a `ConflictError` naming what still uses the row first.
-
-```typescript
-if (!row) throw new NotFoundError("Card not found");
-throw new ValidationError("Invalid user assignee");
-```
-
-A resource referenced in the request body that isn't in this Organization, or
-isn't Shared, is a `NotFoundError` (404) naming what couldn't be used — not a
-422, and no extra detail fields beside `error`.
-
-Throwing is what lets one rule serve more than one surface: the Kanban rules
-answer both the HTTP routes and the Agent tool set from a single place. Reach
-for the seam whenever the failure is one of those eight; a 4xx that only one
-route can produce still answers inline with `c.json({ error }, status)`. Both
-are current — the seam is not a migration you should finish.
-
-## Test assertions
-
-Assert against the key the response actually uses:
-
-```typescript
-expect(body.error).toBe("Invalid user assignee");
-expect(await res.json()).toEqual({ message: "Board deleted" });
-```
-
-A service test covering a thrown failure asserts the error, not a body:
-
-```typescript
-await expect(fn()).rejects.toThrow(NotFoundError);
-```
+Assert `body.error` / `body.message` exactly as sent. A service test of a thrown failure asserts `rejects.toThrow(ErrorClass)`.

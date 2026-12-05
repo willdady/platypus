@@ -2,6 +2,7 @@ import { defineConfig } from "eslint/config";
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 import globals from "globals";
+import vitest from "@vitest/eslint-plugin";
 
 /**
  * The type-checked ESLint config shared by every Node TypeScript package
@@ -131,6 +132,18 @@ export function baseConfig(tsconfigRootDir) {
         "@typescript-eslint/only-throw-error": "off",
         "@typescript-eslint/prefer-promise-reject-errors": "off",
         "@typescript-eslint/no-non-null-assertion": "off",
+      },
+    },
+
+    {
+      // A committed `.only` runs one test and silently skips the rest; a
+      // `.skip` or `x`-prefixed test is coverage that no longer runs. Gate on
+      // a condition with `skipIf`/`runIf` instead, which names why.
+      files: ["**/*.test.ts"],
+      plugins: { vitest },
+      rules: {
+        "vitest/no-focused-tests": "error",
+        "vitest/no-disabled-tests": "error",
       },
     },
   ]);

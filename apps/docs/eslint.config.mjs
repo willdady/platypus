@@ -1,6 +1,7 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import vitest from "@vitest/eslint-plugin";
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -14,6 +15,15 @@ const eslintConfig = defineConfig([
       react: {
         version: "19.2",
       },
+    },
+  },
+  {
+    // A committed `.only` or `.skip` silently drops the contract tests.
+    files: ["**/*.test.ts"],
+    plugins: { vitest },
+    rules: {
+      "vitest/no-focused-tests": "error",
+      "vitest/no-disabled-tests": "error",
     },
   },
   globalIgnores([

@@ -29,6 +29,7 @@
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@vitest/eslint-plugin": "^1.6.28",
     "eslint": "^10.14.0",
     "eslint-config-next": "16.4.5",
     "github-slugger": "^2.0.0",

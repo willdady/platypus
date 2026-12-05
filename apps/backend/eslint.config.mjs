@@ -35,6 +35,51 @@ const eslintConfig = defineConfig([
   },
 
   {
+    files: ["src/**/*.ts"],
+    ignores: ["**/*.test.ts", "**/*.test-fixtures.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "CallExpression[callee.property.name='json'][arguments.1.value>=400] > ObjectExpression > Property[key.name='message']",
+          message:
+            "A 4xx/5xx body carries `error`, never `message`: c.json({ error }, status).",
+        },
+        {
+          selector:
+            "CallExpression[callee.property.name='json'] > ObjectExpression > Property[key.name='success']",
+          message:
+            "No `success` key in a response: a 2xx with nothing to return is { message }, a failure is { error }.",
+        },
+        {
+          selector:
+            "CallExpression[callee.property.name='body'][arguments.0.value=null][arguments.1.value=204]",
+          message:
+            "A delete or action with nothing to return answers 200 { message }, not a bodiless 204.",
+        },
+      ],
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@hono/standard-validator",
+              message:
+                "Use validate(target, schema) from src/validate.ts: sValidator's failure body adds `success` and echoes the request.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+
+  {
+    files: ["src/validate.ts"],
+    rules: { "no-restricted-imports": "off" },
+  },
+
+  {
     files: ["src/routes/**/*.test.ts"],
     rules: {
       "no-restricted-syntax": [

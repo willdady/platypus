@@ -10,6 +10,17 @@ const journal = JSON.parse(
   ),
 ) as { entries: JournalEntry[] };
 
+const snapshot = (idx: number) =>
+  JSON.parse(
+    readFileSync(
+      new URL(
+        `../../drizzle/meta/${String(idx).padStart(4, "0")}_snapshot.json`,
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  ) as { id: string; prevId: string };
+
 // why: shipped out of order; never add here, regenerate the migration on a rebased branch
 const shippedOutOfOrder: Record<string, string> = {
   "0065_sparkling_frightful_four": "0068_reapply_skill_invocation_columns",
@@ -36,6 +47,18 @@ describe("migration journal", () => {
         `${entry.tag} is timestamped before an earlier migration; databases that already ran the newer one will never apply it`,
       ).toBeGreaterThan(newest);
       newest = Math.max(newest, entry.when);
+    }
+  });
+
+  it("chains each snapshot's prevId to the previous snapshot's id", () => {
+    let previous = snapshot(0);
+    for (const entry of journal.entries.slice(1)) {
+      const current = snapshot(entry.idx);
+      expect(
+        current.prevId,
+        `${entry.tag} was generated from a different snapshot than its predecessor; regenerate it on the rebased branch`,
+      ).toBe(previous.id);
+      previous = current;
     }
   });
 });

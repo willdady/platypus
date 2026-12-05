@@ -12,6 +12,9 @@ export default defineConfig({
       FRONTEND_URL: "http://localhost:3000",
     },
     include: ["**/*.test.ts"],
+    // why: PGlite suites replay every migration, CPU-bound, so 5s flakes under load
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
     // why: the .pg tests need a real Postgres; vitest.pg.config.ts runs them
     exclude: ["node_modules", "drizzle", "**/*.pg.test.ts"],
     coverage: {

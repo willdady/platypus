@@ -2,20 +2,7 @@
 
 ## The browser tab title
 
-An edit page's tab title is a fixed string for the page type — "Edit Agent",
-"Edit Trigger", "Edit Provider" — and never names the entity it edits:
-
-```tsx
-export const metadata: Metadata = { title: "Edit Agent" };
-```
-
-Naming the entity would mean reading it on the server on top of the read the
-client form already makes, so the title stays off the server read path. The
-Board page follows the same fixed rule: it stays "Board", whichever board is
-open.
-
-`readForLabel` is not for edit pages. It remains for server-rendered labels
-that are not an edit page — the Organization home and settings layout use it.
+An edit page's tab title is a fixed `metadata` string for the page type ("Edit Agent"), never the entity's name, so it adds no server read on top of the form's own. The Board page stays "Board".
 
 ## Where a save lands
 
@@ -38,15 +25,12 @@ form lives at `boards/[boardId]/settings`, so saving keeps you there.
 Staying means `mutate()` (or `router.refresh()`) plus a `successMessage`
 toast. Never `router.push` to the page you are already on.
 
-**Every form's save and delete toasts success, even when it navigates away.**
-Arriving on the list is not feedback enough. Pass `successMessage` to
-`useEntityForm` and `useEntityDelete`, naming the outcome: `"<Entity>
-created"` / `"<Entity> updated"` on a save, `"<Entity> deleted"` on a
-delete. Use a function when create and edit differ, as the Webhook form
-does. `onSuccess` keeps only the navigation, refresh and side effects; do
-not hand-call `toast.success` there. The one exception is a draft staged
-inside the setup wizard (Provider, Sandbox): the wizard advancing is the
-feedback, so its `successMessage` is unset while it runs as a draft.
+**Every form's save and delete toasts success, even when it navigates away**:
+arriving on the list is not feedback enough. The `successMessage` names the
+outcome: `"<Entity> created"` / `"<Entity> updated"` / `"<Entity> deleted"`,
+a function when create and edit differ (Webhook form). The one exception is a
+draft inside the setup wizard (Provider, Sandbox), where the wizard advancing
+is the feedback.
 
 A list delete runs on `useDeleteFlow`, which takes no `successMessage`: the
 row leaving the list is its feedback.
@@ -67,31 +51,11 @@ Organization's `settings/`.
 
 ## When a save fails
 
-A rejected save that maps to fields sets those field errors inline **and**
-toasts `FIX_FORM_ERRORS_MESSAGE` ("Please fix the errors in the form"). That is
-`useEntityForm`'s default, so a page-level form needs nothing; a field can
-be scrolled out of view, and the toast is what tells the reader why nothing
-happened.
+`useEntityForm`'s defaults (field errors inline plus a "fix the errors" toast; other failures toast the backend's message; `conflict` inline on `name`) suit a page-level form; leave `onError` alone unless the form has its own guidance rule.
 
-Every dialog or inline action built on `useEntityForm` passes
-`invalidMessage: null` instead: its field errors are already in view, so a
-toast would only repeat them. That covers member edit, transfer workspace,
-the change-password dialog, issuing an A2A token, the Global Context
-editor, chat rename, artifact rename and `OrgGateAccess`. A confirmation whose write isn't a
-form at all — regenerating a token or a signing secret — runs on
-`useDeleteFlow` (`useConfirmFlow`), whose `dialogProps` already keeps every
-refusal inline and closes the dialog on success. A short settings page
-(change password, profile, sandbox) is still page-level and keeps the
-default.
+A dialog or inline action built on `useEntityForm` passes `invalidMessage: null`: its field errors are already in view, so the toast would only repeat them. A short settings page (change password, profile, sandbox) is page-level and keeps the default. A confirmation whose write isn't a form (regenerating a token or signing secret) runs on `useConfirmFlow`.
 
-Any other failure — a fieldless 400, `forbidden`, `notFound`, or `error` —
-toasts the backend's message. `useEntityForm` does that by default; leave
-`onError` alone unless the form has its own guidance rule.
-
-A `conflict` is the inline one: by default it lands on the `name` field as a
-field error, with no toast. Set `conflictField` when another field owns the
-clash (Invitations use `email`), or `conflictField: null` to toast it when no
-field does (Sandbox).
+Set `conflictField` when a field other than `name` owns a `conflict` (Invitations use `email`), or `conflictField: null` to toast it when no field does (Sandbox).
 
 A `conflict` whose message names the records blocking the save takes
 `onConflict` instead: render it in a destructive `Alert` at the top of the
@@ -114,24 +78,15 @@ managed: guidance, not an error the user can act on in this dialog. With the
 option set, a `forbidden` refusal closes the dialog and shows the message as
 an info toast. Every other refusal still stays inline.
 
-A dialog's Cancel button is `variant="outline"`, never `ghost`.
-
 ## Leaving with unsaved changes
 
-Every form built on `useEntityForm` is guarded for free: while its values
-differ from the ones it was seeded or last saved with (`isDirty`), a
-same-tab link click opens "Discard unsaved changes?" and refresh or tab
-close shows the browser's prompt. Typing then reverting is clean. A
-successful save is clean before `onSuccess` runs, so the post-save redirect
-goes straight through; a failed save stays dirty.
+`useEntityForm` guards itself while its values differ from the ones it was seeded or last saved with (`isDirty`).
 
 - A value the form sets itself — a default once options load, a reset after
   save — goes through `seedFormData`, not `setFormData`, or the untouched
   form reads as dirty.
 - An edit the form keeps outside `formData` (a selection, raw JSON text, an
   avatar file) goes in `sideState`, or changing it alone never prompts.
-- A deliberate full document load after a write uses `hardNavigate`, not
-  `window.location.href`, so the browser's prompt doesn't fire over it.
 - A surface with its own state and no `useEntityForm` (the Card dialog) calls
   `useUnsavedChangesGuard(isDirty)` and routes its own close through the
   `confirmDiscard` it returns.
@@ -148,17 +103,13 @@ footer button does: `preventDefault()`, then the form's submit. The footer
 passes `type="submit"` to `FormFooterButtons`, so Enter in any single-line
 field saves once.
 
-- Give every other button inside the form an explicit `type="button"` —
-  Advanced settings, reveal/copy, Add model, Test connection, Regenerate,
-  and a draft step's Back/Next. An untyped `Button` defaults to submit.
+- A `Button` rendered from another file inside the `<form>` still needs `type="button"`; lint sees only the file with the `<form>`.
 - A draft step in the Workspace wizard keeps its own Back/Next buttons and
   steps through `draft.write`; the wizard must not save twice.
 - A dialog that renders its own `<form>` (the Add/Edit model dialog) stops
   the submit event, because React bubbles it through the portal to the
   surrounding form.
 - A search field must not submit the form around it.
-- Set `noValidate` on the form. The shared schemas own validation and their
-  messages, so the browser's step/type bubbles must not block a save.
 
 ## What the button says
 
@@ -177,5 +128,4 @@ you are about to be carried away from. `Add` covers the in-place additions:
 
 Let the form heading name the entity and keep the button to the bare verb
 (`Save`, not `Create board`). Prefer the bare verb over `Save changes` too. A
-loading state keeps the same verb as the button it replaces, with the repo's
-ASCII ellipsis: `Saving...` under `Save`, `Updating...` under `Update`.
+pending label keeps the button's verb (`Updating...` under `Update`).
