@@ -1,11 +1,12 @@
-import { APICallError, generateText, RetryError } from "ai";
+import { APICallError, embed, generateText, RetryError } from "ai";
 import {
   SESSION_ID_HEADER_PLACEHOLDER,
+  type ConcreteModelId,
   type ProviderTest,
   type ProviderTestFailureClass,
   type ProviderTestResponse,
 } from "@platypus/schemas";
-import { openProvider } from "./provider.ts";
+import { openProvider, type ProviderConnection } from "./provider.ts";
 import { resolveModelId } from "./model-capability.ts";
 import { DeadlineExceededError, withDeadline } from "../utils/abort-race.ts";
 import { ValidationError } from "../errors.ts";
@@ -13,6 +14,11 @@ import { ValidationError } from "../errors.ts";
 const PROVIDER_TEST_SESSION_ID = "provider-connection-test";
 
 const PROVIDER_TEST_TIMEOUT_MS = 20_000;
+
+// why: matches the deadline a memory extraction's embedding call runs under
+const EMBEDDING_TEST_TIMEOUT_MS = 30_000;
+
+const EMBEDDING_TEST_INPUT = "Platypus embedding connection test";
 
 const PROVIDER_TEST_MAX_OUTPUT_TOKENS = 16;
 
@@ -107,14 +113,7 @@ export const probeProviderConnection = async (
   const { modelId } = data;
   const sessionIdSubstituted = substitutesSessionId(data.headers);
 
-  const concreteModelId = resolveModelId({ modelIds: data.modelIds }, modelId);
-  if (!concreteModelId) {
-    throw new ValidationError(
-      `Model "${modelId}" is not one of this Provider's models.`,
-    );
-  }
-
-  const connection = {
+  const connection: ProviderConnection = {
     name: data.name ?? "Provider test",
     providerType: data.providerType,
     apiKey: data.apiKey,
@@ -126,6 +125,20 @@ export const probeProviderConnection = async (
     organization: data.organization ?? null,
     project: data.project ?? null,
   };
+
+  if (data.kind === "embedding") {
+    return probeEmbeddingConnection(data, connection, sessionIdSubstituted);
+  }
+
+  const concreteModelId = resolveModelId(
+    { modelIds: data.modelIds ?? [] },
+    modelId,
+  );
+  if (!concreteModelId) {
+    throw new ValidationError(
+      `Model "${modelId}" is not one of this Provider's models.`,
+    );
+  }
 
   try {
     await withDeadline(
@@ -144,6 +157,56 @@ export const probeProviderConnection = async (
       PROVIDER_TEST_TIMEOUT_MS,
     );
     return { success: true, modelId, sessionIdSubstituted };
+  } catch (error) {
+    return {
+      success: false,
+      modelId,
+      failureClass: classifyProviderTestFailure(error),
+      message: providerMessage(error),
+      sessionIdSubstituted,
+    };
+  }
+};
+
+// why: the typed embedding id is free text, so it never goes through the model list
+const probeEmbeddingConnection = async (
+  data: ProviderTest,
+  connection: ProviderConnection,
+  sessionIdSubstituted: boolean,
+): Promise<ProviderTestResponse> => {
+  const { modelId } = data;
+  try {
+    const opened = openProvider(connection, {
+      sessionId: PROVIDER_TEST_SESSION_ID,
+    });
+    const embeddingModel = opened.embeddingModel?.bind(opened);
+    if (!embeddingModel) {
+      return {
+        success: false,
+        modelId,
+        failureClass: "embeddings-unsupported",
+        message: `Provider type '${data.providerType}' does not support text embeddings.`,
+        sessionIdSubstituted,
+      };
+    }
+
+    const { embedding } = await withDeadline(
+      (abortSignal) =>
+        embed({
+          model: embeddingModel(modelId as ConcreteModelId),
+          value: EMBEDDING_TEST_INPUT,
+          // why: one attempt; a retry only slows reporting a bad key or URL
+          maxRetries: 0,
+          abortSignal,
+        }),
+      EMBEDDING_TEST_TIMEOUT_MS,
+    );
+    return {
+      success: true,
+      modelId,
+      dimensions: embedding.length,
+      sessionIdSubstituted,
+    };
   } catch (error) {
     return {
       success: false,

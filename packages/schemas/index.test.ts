@@ -963,15 +963,13 @@ describe("Provider Test Schema", () => {
   });
 
   it("keeps the create rules for every field the probe opens with", () => {
-    for (const field of [
-      "providerType",
-      "apiKey",
-      "apiMode",
-      "modelIds",
-    ] as const) {
+    for (const field of ["providerType", "apiKey", "apiMode"] as const) {
       const { [field]: _, ...without } = baseTest;
       expect(providerTestSchema.safeParse(without).success).toBe(false);
     }
+    // A chat test still needs the model list the tested id resolves against.
+    const { modelIds: _, ...withoutModelIds } = baseTest;
+    expect(providerTestSchema.safeParse(withoutModelIds).success).toBe(false);
     // Name is optional, but a supplied one is held to the same length rule.
     expect(
       providerTestSchema.safeParse({ ...baseTest, name: "AB" }).success,
@@ -997,6 +995,33 @@ describe("Provider Test Schema", () => {
     ).toBe(false);
   });
 
+  it("defaults a test to the chat kind", () => {
+    const parsed = providerTestSchema.parse(baseTest);
+    expect(parsed.kind).toBe("chat");
+  });
+
+  it("tests an embedding model without the Provider's model list", () => {
+    const embedding = {
+      providerType: "OpenAI" as const,
+      apiKey: "sk-test",
+      apiMode: "responses" as const,
+      kind: "embedding" as const,
+      modelId: "text-embedding-3-small",
+    };
+    expect(providerTestSchema.safeParse(embedding).success).toBe(true);
+    // The dimension count is optional: a half-filled form may not have set it.
+    expect(
+      providerTestSchema.safeParse({
+        ...embedding,
+        embeddingDimensions: 1536,
+      }).success,
+    ).toBe(true);
+    // The id under test is still required.
+    expect(
+      providerTestSchema.safeParse({ ...embedding, modelId: "" }).success,
+    ).toBe(false);
+  });
+
   it("accepts each failure class on a failed result", () => {
     for (const failureClass of [
       "api-key-rejected",
@@ -1004,6 +1029,7 @@ describe("Provider Test Schema", () => {
       "api-mode-wrong",
       "base-url-unreachable",
       "rate-limited",
+      "embeddings-unsupported",
       "unknown",
     ]) {
       expect(
@@ -1024,6 +1050,17 @@ describe("Provider Test Schema", () => {
         success: true,
         modelId: "gpt-4",
         sessionIdSubstituted: true,
+      }).success,
+    ).toBe(true);
+  });
+
+  it("reports the dimensions an embedding test returned", () => {
+    expect(
+      providerTestResponseSchema.safeParse({
+        success: true,
+        modelId: "text-embedding-3-small",
+        sessionIdSubstituted: false,
+        dimensions: 1536,
       }).success,
     ).toBe(true);
   });

@@ -125,11 +125,13 @@ function modelDetails(model: ModelConfigView): string[] {
   return details;
 }
 
-function testResultCopy(verdict: ModelTestVerdict): {
+type TestResultCopy = {
   variant: "success" | "destructive" | "warning";
   title: string;
   explanation: string;
-} {
+};
+
+function testResultCopy(verdict: ModelTestVerdict): TestResultCopy {
   if (verdict.kind === "not-run") {
     return {
       variant: "destructive",
@@ -180,6 +182,13 @@ function testResultCopy(verdict: ModelTestVerdict): {
         explanation:
           "The connection itself is fine; the Provider is rate limiting requests right now. Try again later.",
       };
+    case "embeddings-unsupported":
+      return {
+        variant: "destructive",
+        title: "Embeddings not supported",
+        explanation:
+          "This Provider type does not offer text embeddings. Choose a Provider type that does, or leave Embedding Model ID empty.",
+      };
     case "unknown":
       return {
         variant: "destructive",
@@ -188,6 +197,83 @@ function testResultCopy(verdict: ModelTestVerdict): {
           "The Provider returned an error Platypus does not recognise.",
       };
   }
+}
+
+function embeddingTestResultCopy(
+  verdict: ModelTestVerdict,
+  configuredDimensions: string,
+): TestResultCopy {
+  if (verdict.kind === "probe" && verdict.result.success) {
+    const { dimensions, modelId } = verdict.result;
+    if (dimensions === undefined) return testResultCopy(verdict);
+    const configured = parseInt(configuredDimensions, 10);
+    if (Number.isFinite(configured) && configured !== dimensions) {
+      return {
+        variant: "warning",
+        title: "Embedding dimensions differ",
+        explanation: `The Provider returned ${dimensions} dimensions, but this form is set to ${configured}. Update Embedding Dimensions before saving.`,
+      };
+    }
+    return {
+      variant: "success",
+      title: "Embedding connection successful",
+      explanation: `The Provider answered on ${modelId} and returned ${dimensions} dimensions.`,
+    };
+  }
+  return testResultCopy(verdict);
+}
+
+function TestVerdictAlert({
+  verdict,
+  copy,
+  dismissLabel,
+  onDismiss,
+}: {
+  verdict: ModelTestVerdict;
+  copy: TestResultCopy;
+  dismissLabel: string;
+  onDismiss: () => void;
+}) {
+  return (
+    <Alert variant={copy.variant} className="pr-10">
+      {copy.variant === "success" ? (
+        <Check />
+      ) : copy.variant === "warning" ? (
+        <TriangleAlert />
+      ) : (
+        <X />
+      )}
+      <AlertTitle>{copy.title}</AlertTitle>
+      <AlertDescription>
+        <p>{copy.explanation}</p>
+        {verdict.kind === "not-run" ? (
+          <p className="font-mono text-xs break-words">{verdict.message}</p>
+        ) : (
+          !verdict.result.success && (
+            <p className="font-mono text-xs break-words">
+              {verdict.result.message}
+            </p>
+          )
+        )}
+        {verdict.kind === "probe" && verdict.result.sessionIdSubstituted && (
+          <p>
+            {"${SESSION_ID}"} in the headers was replaced with a fixed test id
+            for this request.
+          </p>
+        )}
+      </AlertDescription>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="absolute top-1.5 right-1.5 size-7"
+        aria-label={dismissLabel}
+        onClick={onDismiss}
+      >
+        <X />
+      </Button>
+    </Alert>
+  );
 }
 
 type ModelTestAction = {
@@ -284,47 +370,12 @@ function ModelCard({
         )}
       </div>
       {test.result && copy && (
-        <Alert variant={copy.variant} className="pr-10">
-          {copy.variant === "success" ? (
-            <Check />
-          ) : copy.variant === "warning" ? (
-            <TriangleAlert />
-          ) : (
-            <X />
-          )}
-          <AlertTitle>{copy.title}</AlertTitle>
-          <AlertDescription>
-            <p>{copy.explanation}</p>
-            {test.result.kind === "not-run" ? (
-              <p className="font-mono text-xs break-words">
-                {test.result.message}
-              </p>
-            ) : (
-              !test.result.result.success && (
-                <p className="font-mono text-xs break-words">
-                  {test.result.result.message}
-                </p>
-              )
-            )}
-            {test.result.kind === "probe" &&
-              test.result.result.sessionIdSubstituted && (
-                <p>
-                  {"${SESSION_ID}"} in the headers was replaced with a fixed
-                  test id for this request.
-                </p>
-              )}
-          </AlertDescription>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="absolute top-1.5 right-1.5 size-7"
-            aria-label={`Dismiss test result for ${model.id}`}
-            onClick={test.onDismiss}
-          >
-            <X />
-          </Button>
-        </Alert>
+        <TestVerdictAlert
+          verdict={test.result}
+          copy={copy}
+          dismissLabel={`Dismiss test result for ${model.id}`}
+          onDismiss={test.onDismiss}
+        />
       )}
     </li>
   );
@@ -441,10 +492,10 @@ function ProviderForm({
     : canManageOrgSharedResource(actor);
   const {
     results: testResults,
-    pendingIndex: testingModel,
+    pendingKey: testingKey,
     run: runModelTest,
     clearAll: clearTestResults,
-    clearCard: clearTestResult,
+    clearResult: clearTestResult,
   } = useModelTestResults(joinUrl(backendUrl, `${collectionUrl}/test`));
 
   type SavedProvider = { id: string; aliasRepoints?: unknown } | undefined;
@@ -579,6 +630,20 @@ function ProviderForm({
       project: data.project || undefined,
       apiMode: data.apiMode,
       modelIds: data.modelIds,
+    };
+  }
+
+  function buildEmbeddingTestPayload(
+    data: ProviderFormData,
+  ): ProviderTestPayload {
+    return {
+      ...buildTestPayload(data),
+      // why: the typed embedding id is not in the Models list, which may be empty
+      modelIds: undefined,
+      kind: "embedding",
+      embeddingDimensions: data.embeddingDimensions
+        ? parseInt(data.embeddingDimensions, 10)
+        : undefined,
     };
   }
 
@@ -732,6 +797,16 @@ function ProviderForm({
     return runModelTest(index, modelId, buildTestPayload(formData));
   };
 
+  const testEmbeddingModel = () => {
+    const modelId = formData.embeddingModelId;
+    if (!modelId || rejectDuplicateHeader()) return;
+    return runModelTest(
+      "embedding",
+      modelId,
+      buildEmbeddingTestPayload(formData),
+    );
+  };
+
   // why: repointed records belong to Workspace Owners not looking at this form
   const reportAliasRepoints = (repoints: unknown) => {
     if (!Array.isArray(repoints)) return;
@@ -780,6 +855,12 @@ function ProviderForm({
 
   const isReadOnly =
     formScope === "workspace" && provider?.scope === "organization";
+
+  const showEmbeddingTest = canTest && !isReadOnly;
+  const embeddingVerdict = testResults.embedding;
+  const embeddingCopy = embeddingVerdict
+    ? embeddingTestResultCopy(embeddingVerdict, formData.embeddingDimensions)
+    : null;
 
   const form = (
     <form
@@ -895,10 +976,8 @@ function ProviderForm({
                     test={{
                       canRun: canTest,
                       disabled:
-                        isSubmitting ||
-                        testingModel !== null ||
-                        !!extraBodyError,
-                      pending: testingModel === index,
+                        isSubmitting || testingKey !== null || !!extraBodyError,
+                      pending: testingKey === index,
                       result: testResults[index],
                       onRun: () => void testModel(index, model.id),
                       onDismiss: () => clearTestResult(index),
@@ -992,7 +1071,40 @@ function ProviderForm({
             disabled={isSubmitting || isReadOnly}
             error={validationErrors.embeddingModelId}
             description="Model to use for generating memory embeddings. Required for semantic memory search."
+            action={
+              showEmbeddingTest && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  aria-label={`Test embedding model ${formData.embeddingModelId}`}
+                  aria-busy={testingKey === "embedding"}
+                  onClick={() => void testEmbeddingModel()}
+                  disabled={
+                    isSubmitting ||
+                    testingKey !== null ||
+                    !!extraBodyError ||
+                    !formData.embeddingModelId
+                  }
+                >
+                  {testingKey === "embedding" ? (
+                    <Loader2 className="animate-spin" />
+                  ) : (
+                    <Plug />
+                  )}
+                </Button>
+              )
+            }
           />
+
+          {embeddingVerdict && embeddingCopy && (
+            <TestVerdictAlert
+              verdict={embeddingVerdict}
+              copy={embeddingCopy}
+              dismissLabel="Dismiss embedding model test result"
+              onDismiss={() => clearTestResult("embedding")}
+            />
+          )}
 
           {formData.embeddingModelId && (
             <FormTextField

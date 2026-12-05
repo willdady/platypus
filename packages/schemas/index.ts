@@ -2891,6 +2891,7 @@ export const providerTestFailureClassSchema = z.enum([
   "api-mode-wrong",
   "base-url-unreachable",
   "rate-limited",
+  "embeddings-unsupported",
   "unknown",
 ]);
 export type ProviderTestFailureClass = z.infer<
@@ -2899,11 +2900,15 @@ export type ProviderTestFailureClass = z.infer<
 
 /**
  * Testing one model from the Provider form. It carries only the fields opening
- * the connection reads: the save-only settings — Web search, the task, memory
- * and embedding models, guardrails — are not needed to answer, and requiring
- * them would make a half-filled form untestable. Name is optional for the same
- * reason; when present it keeps the create rule. Built by `.pick()`ing
- * `providerCreateSchema` so the field definitions cannot drift.
+ * the connection reads: the save-only settings — Web search, the task and memory
+ * models, guardrails — are not needed to answer, and requiring them would make a
+ * half-filled form untestable. Name is optional for the same reason; when
+ * present it keeps the create rule. Built by `.pick()`ing `providerCreateSchema`
+ * so the field definitions cannot drift.
+ *
+ * A chat test names a model the Provider's own `modelIds` list contains; an
+ * embedding test does not, because the Embedding Model ID is typed rather than
+ * picked from that list. The `kind` discriminator decides which rule applies.
  */
 export const providerTestSchema = strictRequest(
   providerCreateSchema
@@ -2918,12 +2923,23 @@ export const providerTestSchema = strictRequest(
       project: true,
       apiMode: true,
       modelIds: true,
+      embeddingDimensions: true,
     })
     .extend({
       name: providerCreateSchema.shape.name.optional(),
+      kind: z.enum(["chat", "embedding"]).default("chat"),
+      modelIds: modelIdsSchema.optional(),
       modelId: z.string().min(1),
     }),
-);
+).superRefine((data, ctx) => {
+  if (data.kind === "chat" && !data.modelIds) {
+    ctx.addIssue({
+      code: "custom",
+      message: "At least one model is required to test a chat model",
+      path: ["modelIds"],
+    });
+  }
+});
 export type ProviderTest = z.infer<typeof providerTestSchema>;
 
 /**
@@ -2936,6 +2952,8 @@ export const providerTestResponseSchema = z.discriminatedUnion("success", [
   z.object({
     success: z.literal(true),
     modelId: z.string(),
+    /** How many dimensions an embedding test got back; absent for a chat test. */
+    dimensions: z.number().int().positive().optional(),
     sessionIdSubstituted: z.boolean(),
   }),
   z.object({

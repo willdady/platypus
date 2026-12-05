@@ -11,16 +11,20 @@ import {
 import app from "../server.ts";
 
 // why: file-local, as the `ai` mock must be in place before `ai` is first imported
-const { mockGenerateText, mockCreateOpenAI } = vi.hoisted(() => ({
+const { mockGenerateText, mockEmbed, mockCreateOpenAI } = vi.hoisted(() => ({
   mockGenerateText: vi.fn(),
-  mockCreateOpenAI: vi.fn(
-    (_config: Record<string, unknown>) => (modelId: string) => ({ modelId }),
-  ),
+  mockEmbed: vi.fn(),
+  mockCreateOpenAI: vi.fn((_config: Record<string, unknown>) => {
+    const languageModel = (modelId: string) => ({ modelId });
+    return Object.assign(languageModel, {
+      embeddingModel: (modelId: string) => ({ modelId }),
+    });
+  }),
 }));
 
 vi.mock("ai", async (importOriginal) => {
   const actual = await importOriginal<typeof import("ai")>();
-  return { ...actual, generateText: mockGenerateText };
+  return { ...actual, generateText: mockGenerateText, embed: mockEmbed };
 });
 vi.mock("@ai-sdk/openai", () => ({ createOpenAI: mockCreateOpenAI }));
 
@@ -29,6 +33,7 @@ describe("Organization Provider Routes", () => {
     resetMockDb();
     vi.clearAllMocks();
     mockGenerateText.mockReset();
+    mockEmbed.mockReset();
   });
 
   const orgId = "org-1";
@@ -402,6 +407,33 @@ describe("Organization Provider Routes", () => {
       expect(mockCreateOpenAI.mock.calls.at(-1)?.[0]).toEqual(
         expect.objectContaining({ apiKey: "sk-unsaved" }),
       );
+    });
+
+    it("tests an embedding model from the Organization Provider form", async () => {
+      mockSession();
+      world("admin");
+      mockEmbed.mockResolvedValue({ embedding: [0.1, 0.2] });
+
+      const res = await app.request(
+        `${baseUrl}/test`,
+        json("POST", {
+          providerType: "OpenAI",
+          apiKey: "sk-unsaved",
+          apiMode: "responses",
+          kind: "embedding",
+          modelId: "text-embedding-3-small",
+          embeddingDimensions: 1536,
+        }),
+      );
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        success: true,
+        modelId: "text-embedding-3-small",
+        dimensions: 2,
+        sessionIdSubstituted: false,
+      });
+      expect(mockGenerateText).not.toHaveBeenCalled();
     });
 
     it("returns 403 for a non-admin", async () => {

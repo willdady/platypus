@@ -1732,6 +1732,163 @@ describe("ProviderForm Test action", () => {
   });
 });
 
+describe("ProviderForm embedding test action", () => {
+  const EMBEDDING = "text-embedding-3-small";
+  const success = (dimensions = 1536) => ({
+    success: true,
+    modelId: EMBEDDING,
+    dimensions,
+    sessionIdSubstituted: false,
+  });
+
+  const embeddingTestButton = () =>
+    screen.getByRole("button", { name: /^Test embedding model/ });
+
+  const renderWithEmbedding = (overrides: Partial<Provider> = {}) =>
+    renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }], {
+      embeddingModelId: EMBEDDING,
+      embeddingDimensions: 1536,
+      ...overrides,
+    });
+
+  it("sends the typed id, kind and dimensions unsaved", async () => {
+    const fetchMock = stubAcceptedSave(success());
+    renderWithEmbedding();
+
+    fireEvent.click(embeddingTestButton());
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const body = expectSentBodyToMatchSchema(fetchMock, providerTestSchema);
+    expect(body).toEqual(
+      expect.objectContaining({
+        kind: "embedding",
+        modelId: EMBEDDING,
+        embeddingDimensions: 1536,
+      }),
+    );
+    expect(body).not.toHaveProperty("taskModelId");
+  });
+
+  it("tests the embedding model with an empty Models list", async () => {
+    const fetchMock = stubAcceptedSave(success());
+    renderEditForm([], {
+      embeddingModelId: EMBEDDING,
+      embeddingDimensions: 1536,
+    });
+
+    fireEvent.click(embeddingTestButton());
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const body = expectSentBodyToMatchSchema(fetchMock, providerTestSchema);
+    expect(body).toEqual(
+      expect.objectContaining({ kind: "embedding", modelId: EMBEDDING }),
+    );
+    expect(body).not.toHaveProperty("modelIds");
+  });
+
+  it("names the model and the dimensions the Provider returned", async () => {
+    stubAcceptedSave(success(1536));
+    renderWithEmbedding();
+
+    fireEvent.click(embeddingTestButton());
+
+    expect(
+      await screen.findByText("Embedding connection successful"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        `The Provider answered on ${EMBEDDING} and returned 1536 dimensions.`,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("warns when the returned dimensions differ from the form's", async () => {
+    stubAcceptedSave(success(3072));
+    renderWithEmbedding();
+
+    fireEvent.click(embeddingTestButton());
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Embedding dimensions differ");
+    expect(alert).toHaveTextContent(
+      "The Provider returned 3072 dimensions, but this form is set to 1536.",
+    );
+    expect(alert).toHaveAttribute("data-variant", "warning");
+  });
+
+  it("says plainly when the Provider type has no embedding model", async () => {
+    stubAcceptedSave({
+      success: false,
+      modelId: EMBEDDING,
+      failureClass: "embeddings-unsupported",
+      message: "Provider type 'Anthropic' does not support text embeddings.",
+      sessionIdSubstituted: false,
+    });
+    renderWithEmbedding();
+
+    fireEvent.click(embeddingTestButton());
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Embeddings not supported");
+    expect(alert).toHaveTextContent(
+      "Provider type 'Anthropic' does not support text embeddings.",
+    );
+    expect(alert).toHaveAttribute("data-variant", "destructive");
+  });
+
+  it("disables the test while the Embedding Model ID is empty", () => {
+    renderWithEmbedding({ embeddingModelId: null });
+
+    expect(embeddingTestButton()).toBeDisabled();
+  });
+
+  it("clears the embedding verdict when any field changes", async () => {
+    stubAcceptedSave(success());
+    renderWithEmbedding();
+
+    fireEvent.click(embeddingTestButton());
+    await screen.findByText("Embedding connection successful");
+
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Renamed" },
+    });
+
+    expect(
+      screen.queryByText("Embedding connection successful"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides the test from a caller who cannot configure providers", () => {
+    authState.actor = "org-member";
+    renderWithEmbedding();
+
+    expect(
+      screen.queryByRole("button", { name: /^Test embedding model/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides the test on a read-only Organization-shared Provider", () => {
+    setData({
+      id: "p1",
+      name: "Shared",
+      providerType: "OpenAI",
+      apiKey: "sk-test",
+      apiMode: "responses",
+      scope: "organization",
+      modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
+      taskModelId: "gpt-4o",
+      memoryExtractionModelId: "gpt-4o",
+      embeddingModelId: EMBEDDING,
+      embeddingDimensions: 1536,
+    });
+    render(<ProviderForm orgId="org1" workspaceId="ws1" providerId="p1" />);
+
+    expect(
+      screen.queryByRole("button", { name: /^Test embedding model/ }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("ProviderForm model dialog Reasoning map", () => {
   const MAP = { thinking: { on: { think: true }, off: { think: false } } };
 
