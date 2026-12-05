@@ -75,7 +75,7 @@ The free-text behaviour brief a User writes on an Agent — or on a Chat with no
 _Avoid_: system prompt (that names the composed artefact), prompt, persona.
 
 **System prompt**:
-The single string Platypus composes per Chat turn and sends to the model, assembled from an ordered set of fragments that Platypus owns. Instructions render first and the Provider's security guardrails last; the fragments in between carry Organization, Workspace, User and Agent state. A User authors only the Instructions fragment and cannot suppress the others (ADR-0016). `FRAGMENTS` in `apps/backend/src/system-prompt.ts` is the authority on the order; `apps/docs/content/concepts/system-prompt.mdx` documents it for Users. A Sub-Agent invocation is the exception — it receives only Instructions plus guardrails.
+The single string Platypus composes per Chat turn and sends to the model, assembled from an ordered set of fragments that Platypus owns. Instructions render first and the Provider's security guardrails last; the fragments in between carry Organization, Workspace, User and Agent state. A User authors only the Instructions fragment and cannot suppress the others (ADR-0016). `FRAGMENTS` in `apps/backend/src/system-prompt.ts` is the authority on the order; `apps/docs/content/concepts/system-prompt.mdx` documents it for Users. A Sub-Agent invocation is the exception — it receives only Instructions, a line telling it that its final message is its whole handover, and guardrails.
 _Avoid_: prompt, preamble, prompt template.
 
 **Provider**:
