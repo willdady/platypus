@@ -2003,6 +2003,22 @@ describe("chat-execution", () => {
           },
         ] as unknown as PlatypusUIMessage[];
 
+      const textFileMessages = (content: string) =>
+        [
+          {
+            id: "m1",
+            role: "user",
+            parts: [
+              {
+                type: "file",
+                mediaType: "text/plain",
+                filename: "notes.txt",
+                url: `data:text/plain;base64,${Buffer.from(content, "utf8").toString("base64")}`,
+              },
+            ],
+          },
+        ] as unknown as PlatypusUIMessage[];
+
       const turnWithProvider = async (
         provider: ProviderRow,
         messages: PlatypusUIMessage[],
@@ -2066,6 +2082,29 @@ describe("chat-execution", () => {
         const part = parts[0] as { type: string; text: string };
         expect(part.text).toMatch(
           /\[extracted text truncated: first 20 of \d+ characters\]/,
+        );
+      });
+
+      it("honours the model's maxExtractedTextChars cap for an inlined text file", async () => {
+        const cappedProvider = {
+          ...baseProvider,
+          modelIds: [
+            {
+              id: "gpt-4",
+              passthroughFileTypes: [],
+              maxExtractedTextChars: 20,
+            },
+          ],
+        };
+        const turn = await turnWithProvider(
+          cappedProvider,
+          textFileMessages("abcdefghij".repeat(4)),
+        );
+        const parts = (turn.stream.messages[0] as { parts: unknown[] }).parts;
+        const part = parts[0] as { type: string; text: string };
+        expect(part.text).toContain("[file: notes.txt]");
+        expect(part.text).toContain(
+          "[file truncated: first 20 of 40 characters]",
         );
       });
     });

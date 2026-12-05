@@ -85,7 +85,11 @@ describe("attachment pipeline (gate → store → inline → normalize)", () => 
       delete process.env.STORAGE_PUBLIC_URL;
     });
 
-    const replay = async (message: PlatypusUIMessage, turns: number) => {
+    const replay = async (
+      message: PlatypusUIMessage,
+      turns: number,
+      maxExtractedTextChars = DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
+    ) => {
       await assertFilePartsSupported([message], ["image/*"]);
       const stored = await extractFiles([message], chat);
       const served = rewriteStorageUrls(stored, origin);
@@ -96,11 +100,9 @@ describe("attachment pipeline (gate → store → inline → normalize)", () => 
       const results: PlatypusUIMessage[] = [];
       for (let turn = 0; turn < turns; turn++) {
         const inlined = await inlineFileUrls(served, origin, chat);
-        const [normalized] = await normalizeFileParts(
-          inlined,
-          ["image/*"],
-          cap,
-        );
+        const [normalized] = await normalizeFileParts(inlined, ["image/*"], {
+          maxExtractedTextChars,
+        });
         results.push(normalized);
       }
       return results;
@@ -118,6 +120,24 @@ describe("attachment pipeline (gate → store → inline → normalize)", () => 
       for (const normalized of turns) {
         expect(textOf(normalized, 1)).toContain("[file: notes.txt]");
         expect(textOf(normalized, 1)).toContain("Quarterly numbers are in");
+      }
+    });
+
+    it("caps a replayed over-cap .txt on every turn", async () => {
+      const turns = await replay(
+        attachment(
+          "notes.txt",
+          "text/plain",
+          Buffer.from("abcdefghij", "utf8"),
+        ),
+        2,
+        4,
+      );
+      for (const normalized of turns) {
+        expect(textOf(normalized, 1)).toContain("```\nabcd\n```");
+        expect(textOf(normalized, 1)).toContain(
+          "[file truncated: first 4 of 10 characters]",
+        );
       }
     });
 

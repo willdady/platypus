@@ -240,8 +240,8 @@ File part follows from that:
 
 - **It's a type the model reads natively** — the file goes through untouched.
 - **It's a text or code file** — `.md`, `.csv`, `.json`, `.py` and the like — its
-  contents are inlined into the message, labelled with the filename. This works
-  regardless of what the model natively accepts.
+  contents are inlined into the message, labelled with the filename and capped
+  like extracted text. This works regardless of what the model natively accepts.
 - **It's a PDF or DOCX the model can't take natively** — the text is extracted
   and sent in the file's place, marked as extracted text. This is what makes
   File parts usable with local and proxied models.
@@ -252,6 +252,7 @@ File part follows from that:
 <Callout type="info">
   Extracted text is **lossy**: tables, layout, and embedded images don't
   survive, and a long document is truncated, with a note telling the model so. A
+  long inlined text file is capped the same way, with the same kind of note. A
   PDF or DOCX over **25 MiB** is refused rather than extracted. If fidelity
   matters, use a model that reads the format natively. There's no OCR, so a
   scanned (image-only) PDF has no text to extract and is refused.

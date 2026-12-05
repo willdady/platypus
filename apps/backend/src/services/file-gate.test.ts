@@ -114,6 +114,21 @@ describe("assertFilePartsSupported", () => {
     ).toBeNull();
   });
 
+  it("does not reject an over-cap text file — the cap cuts it later", async () => {
+    expect(
+      await gateError([
+        msg([
+          {
+            type: "file",
+            mediaType: "text/plain",
+            filename: "big.txt",
+            url: textDataUrl("x".repeat(DEFAULT_MAX_EXTRACTED_TEXT_CHARS + 1)),
+          },
+        ]),
+      ]),
+    ).toBeNull();
+  });
+
   it("rejects a freshly uploaded scanned PDF before it can be persisted", async () => {
     const error = await gateError([
       msg([
@@ -251,6 +266,109 @@ describe("normalizeFileParts", () => {
     const part = out[0].parts[0] as { type: string; text: string };
     expect(part.text).toContain("````\nintro");
     expect(part.text.trimEnd().endsWith("````")).toBe(true);
+  });
+
+  it("inlines a text file at the cap unchanged, with no notice", async () => {
+    const out = await normalizeFileParts(
+      [
+        msg([
+          {
+            type: "file",
+            mediaType: "application/octet-stream",
+            filename: "notes.txt",
+            url: textDataUrl("abcde"),
+          },
+        ]),
+      ],
+      chatPassthrough,
+      { maxExtractedTextChars: 5 },
+    );
+    const part = out[0].parts[0] as { type: string; text: string };
+    expect(part.text).toBe("[file: notes.txt]\n\n```\nabcde\n```");
+  });
+
+  it("truncates an over-cap inlined text file and says so", async () => {
+    const out = await normalizeFileParts(
+      [
+        msg([
+          {
+            type: "file",
+            mediaType: "application/octet-stream",
+            filename: "notes.txt",
+            url: textDataUrl("abcdefghij"),
+          },
+        ]),
+      ],
+      chatPassthrough,
+      { maxExtractedTextChars: 4 },
+    );
+    const part = out[0].parts[0] as { type: string; text: string };
+    expect(part.text).toBe(
+      "[file: notes.txt]\n\n```\nabcd\n```\n\n[file truncated: first 4 of 10 characters]",
+    );
+  });
+
+  it("never splits a surrogate pair when cutting inlined text", async () => {
+    const out = await normalizeFileParts(
+      [
+        msg([
+          {
+            type: "file",
+            mediaType: "application/octet-stream",
+            filename: "notes.txt",
+            url: textDataUrl("ab😀cd"),
+          },
+        ]),
+      ],
+      chatPassthrough,
+      { maxExtractedTextChars: 3 },
+    );
+    const part = out[0].parts[0] as { type: string; text: string };
+    expect(part.text).toBe(
+      "[file: notes.txt]\n\n```\nab\n```\n\n[file truncated: first 2 of 6 characters]",
+    );
+  });
+
+  it("fences based on the text actually included after the cut", async () => {
+    const out = await normalizeFileParts(
+      [
+        msg([
+          {
+            type: "file",
+            mediaType: "application/octet-stream",
+            filename: "notes.txt",
+            url: textDataUrl("abc```def"),
+          },
+        ]),
+      ],
+      chatPassthrough,
+      { maxExtractedTextChars: 3 },
+    );
+    const part = out[0].parts[0] as { type: string; text: string };
+    expect(part.text).toBe(
+      "[file: notes.txt]\n\n```\nabc\n```\n\n[file truncated: first 3 of 9 characters]",
+    );
+  });
+
+  it("lengthens the fence for a backtick run inside the included text", async () => {
+    const out = await normalizeFileParts(
+      [
+        msg([
+          {
+            type: "file",
+            mediaType: "application/octet-stream",
+            filename: "notes.txt",
+            url: textDataUrl("a```b"),
+          },
+        ]),
+      ],
+      chatPassthrough,
+      { maxExtractedTextChars: 4 },
+    );
+    const part = out[0].parts[0] as { type: string; text: string };
+    expect(part.text).toBe(
+      "[file: notes.txt]\n\n````\na```\n````\n\n[file truncated: first 4 of 5 characters]",
+    );
   });
 
   it("extracts a non-native PDF into an annotated text part", async () => {

@@ -10,6 +10,7 @@ import {
   decodeDataUrl,
   isUnresolvedReference,
 } from "../storage/file-reference.ts";
+import { sliceWhole } from "../utils/storable.ts";
 
 type FilePart = {
   type: "file";
@@ -122,13 +123,26 @@ const fence = (content: string): string => {
   return `${ticks}\n${content}\n${ticks}`;
 };
 
+const truncationNotice = (
+  kind: "file" | "extracted text",
+  included: number,
+  total: number,
+): string =>
+  `\n\n[${kind} truncated: first ${included} of ${total} characters]`;
+
 const annotateInlinedText = (
   filename: string | undefined,
   content: string,
+  maxChars: number,
 ): string => {
+  const truncated = content.length > maxChars;
+  const text = truncated ? sliceWhole(content, maxChars) : content;
   // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty filename is labelled too
   const label = filename || "attachment";
-  return `[file: ${label}]\n\n${fence(content)}`;
+  const notice = truncated
+    ? truncationNotice("file", text.length, content.length)
+    : "";
+  return `[file: ${label}]\n\n${fence(text)}${notice}`;
 };
 
 const annotateExtractedText = (
@@ -136,7 +150,11 @@ const annotateExtractedText = (
   extracted: ExtractedText,
 ): string => {
   const notice = extracted.truncated
-    ? `\n\n[extracted text truncated: first ${extracted.text.length} of ${extracted.totalChars} characters]`
+    ? truncationNotice(
+        "extracted text",
+        extracted.text.length,
+        extracted.totalChars,
+      )
     : "";
   // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty filename is labelled too
   return `[extracted text from ${filename || "attachment"}]\n\n${fence(
@@ -166,7 +184,11 @@ export const fileTextForModel = async (
   options: { maxExtractedTextChars: number },
 ): Promise<string> => {
   if (outcome === "text") {
-    return annotateInlinedText(file.filename, new TextDecoder().decode(bytes));
+    return annotateInlinedText(
+      file.filename,
+      new TextDecoder().decode(bytes),
+      options.maxExtractedTextChars,
+    );
   }
   const extracted = await extractDocumentText(bytes, file, {
     maxChars: options.maxExtractedTextChars,

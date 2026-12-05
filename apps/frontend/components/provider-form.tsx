@@ -114,7 +114,7 @@ function modelDetails(model: ModelConfigView): string[] {
   }
   if (model.maxExtractedTextChars !== undefined) {
     details.push(
-      `Max extracted text characters: ${model.maxExtractedTextChars.toLocaleString()}`,
+      `Max text characters per file: ${model.maxExtractedTextChars.toLocaleString()}`,
     );
   }
   if (model.maxOutputTokens !== undefined) {

@@ -480,8 +480,8 @@ export function ModelEntryDialog({
               <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
                 <ModelField
                   htmlFor="model-extracted-chars"
-                  label="Max extracted text characters"
-                  hint="How much extracted document text a single file may add to a turn. Protects a small context window. Leave empty for the default."
+                  label="Max text characters per file"
+                  hint="How much text a single file may add to a turn — inlined text files and extracted document text alike. Protects a small context window. Leave empty for the default."
                   error={fieldErrors.maxExtractedTextChars}
                 >
                   <Input
