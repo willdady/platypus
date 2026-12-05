@@ -9,6 +9,7 @@ import { formFieldIds } from "@/components/form-field-ids";
 import { useInitialFocus } from "@/hooks/use-initial-focus";
 import { Input } from "@/components/ui/input";
 import { RevealableInput } from "@/components/ui/revealable-input";
+import { cn } from "@/lib/utils";
 
 export type FormTextFieldProps = {
   label: string;
@@ -23,6 +24,7 @@ export type FormTextFieldProps = {
   initialFocus?: boolean;
   autoComplete?: string;
   type?: string;
+  action?: ReactNode;
   trailing?: ReactNode;
   className?: string;
   inputClassName?: string;
@@ -48,6 +50,7 @@ export function FormTextField({
   initialFocus,
   autoComplete,
   type = "text",
+  action,
   trailing,
   className,
   inputClassName,
@@ -73,20 +76,28 @@ export function FormTextField({
     autoComplete,
     "aria-invalid": !!error,
     "aria-describedby": ids.describedBy,
-    className: inputClassName,
+    className: cn(action && "min-w-0 flex-1", inputClassName),
     min,
     max,
     step,
     maxLength,
     onKeyDown,
   };
+  const inputControl = revealable ? (
+    <RevealableInput {...control} ref={input} revealLabel={revealLabel} />
+  ) : (
+    <Input {...control} ref={input} />
+  );
   return (
     <Field className={className} data-invalid={!!error}>
       <FieldLabel htmlFor={name}>{label}</FieldLabel>
-      {revealable ? (
-        <RevealableInput {...control} ref={input} revealLabel={revealLabel} />
+      {action ? (
+        <div className="flex items-start gap-2">
+          {inputControl}
+          <div className="shrink-0">{action}</div>
+        </div>
       ) : (
-        <Input {...control} ref={input} />
+        inputControl
       )}
       {description && (
         <FieldDescription id={ids.descriptionId}>

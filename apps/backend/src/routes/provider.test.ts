@@ -11,16 +11,20 @@ import {
 import app from "../server.ts";
 
 // why: file-local, as the `ai` mock must be in place before `ai` is first imported
-const { mockGenerateText, mockCreateOpenAI } = vi.hoisted(() => ({
+const { mockGenerateText, mockEmbed, mockCreateOpenAI } = vi.hoisted(() => ({
   mockGenerateText: vi.fn(),
-  mockCreateOpenAI: vi.fn(
-    (_config: Record<string, unknown>) => (modelId: string) => ({ modelId }),
-  ),
+  mockEmbed: vi.fn(),
+  mockCreateOpenAI: vi.fn((_config: Record<string, unknown>) => {
+    const languageModel = (modelId: string) => ({ modelId });
+    return Object.assign(languageModel, {
+      embeddingModel: (modelId: string) => ({ modelId }),
+    });
+  }),
 }));
 
 vi.mock("ai", async (importOriginal) => {
   const actual = await importOriginal<typeof import("ai")>();
-  return { ...actual, generateText: mockGenerateText };
+  return { ...actual, generateText: mockGenerateText, embed: mockEmbed };
 });
 vi.mock("@ai-sdk/openai", () => ({ createOpenAI: mockCreateOpenAI }));
 
@@ -32,6 +36,7 @@ describe("Provider Routes", () => {
     vi.clearAllMocks();
     // why: clearAllMocks keeps implementations, so one case's rejection would leak into the next
     mockGenerateText.mockReset();
+    mockEmbed.mockReset();
   });
 
   const orgId = "org-1";
@@ -894,6 +899,127 @@ describe("Provider Routes", () => {
       expect(mockGenerateText.mock.calls.at(-1)?.[0]).toEqual(
         expect.objectContaining({ model: { modelId: "gpt-4" } }),
       );
+    });
+
+    it("also tests an embedding model from the form's typed id", async () => {
+      mockSession();
+      world();
+      mockEmbed.mockResolvedValue({ embedding: [0.1, 0.2, 0.3] });
+
+      const res = await probe({
+        providerType: "OpenAI",
+        apiKey: "sk-test",
+        apiMode: "responses",
+        kind: "embedding",
+        modelId: "text-embedding-3-small",
+        embeddingDimensions: 1536,
+      });
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        success: true,
+        modelId: "text-embedding-3-small",
+        dimensions: 3,
+        sessionIdSubstituted: false,
+      });
+      expect(mockGenerateText).not.toHaveBeenCalled();
+      expect(mockEmbed).toHaveBeenCalledWith(
+        expect.objectContaining({
+          model: { modelId: "text-embedding-3-small" },
+          // why: one attempt; a retry only slows reporting a bad key or URL
+          maxRetries: 0,
+        }),
+      );
+    });
+
+    it("reports a rejected API key for an embedding test too", async () => {
+      mockSession();
+      world();
+      mockEmbed.mockRejectedValue(
+        new APICallError({
+          message: "Incorrect API key provided: sk-test.",
+          url: "https://api.openai.com/v1/embeddings",
+          requestBodyValues: {},
+          statusCode: 401,
+        }),
+      );
+
+      const res = await probe({
+        providerType: "OpenAI",
+        apiKey: "sk-test",
+        apiMode: "responses",
+        kind: "embedding",
+        modelId: "text-embedding-3-small",
+      });
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        success: false,
+        modelId: "text-embedding-3-small",
+        failureClass: "api-key-rejected",
+        message: "Incorrect API key provided: sk-test.",
+        sessionIdSubstituted: false,
+      });
+    });
+
+    it("says a Provider has no embedding model without sending a request", async () => {
+      mockSession();
+      world();
+
+      const res = await probe({
+        providerType: "Anthropic",
+        apiKey: "sk-ant-test",
+        apiMode: "responses",
+        kind: "embedding",
+        modelId: "text-embedding-3-small",
+      });
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        success: false,
+        modelId: "text-embedding-3-small",
+        failureClass: "embeddings-unsupported",
+        message: "Provider type 'Anthropic' does not support text embeddings.",
+        sessionIdSubstituted: false,
+      });
+      expect(mockEmbed).not.toHaveBeenCalled();
+      expect(mockGenerateText).not.toHaveBeenCalled();
+    });
+
+    it("gives an embedding test the embedding path's 30 seconds", async () => {
+      mockSession();
+      world();
+      vi.useFakeTimers();
+      try {
+        mockEmbed.mockReturnValue(new Promise(() => {}));
+        let settled = false;
+        const pending = (async () => {
+          const response = await probe({
+            providerType: "OpenAI",
+            apiKey: "sk-test",
+            apiMode: "responses",
+            kind: "embedding",
+            modelId: "text-embedding-3-small",
+          });
+          settled = true;
+          return response;
+        })();
+        // why: the chat test gives up at 20 seconds; the embedding path waits 30
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(settled).toBe(false);
+        await vi.advanceTimersByTimeAsync(10_000);
+        const res = await pending;
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual(
+          expect.objectContaining({
+            success: false,
+            failureClass: "base-url-unreachable",
+          }),
+        );
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("returns 403 for a member who does not own this Workspace", async () => {

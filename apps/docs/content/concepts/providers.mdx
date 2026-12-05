@@ -110,7 +110,8 @@ conversation to the model it started on.
   model id and don't resolve aliases. The first two offer the model ids from the
   **Models** list, never an alias. **Embedding Model ID** is typed: typing
   `flagship` there saves, is sent to the vendor as if it were a model id, and
-  the job fails.
+  the job fails. Use the plug icon beside the field to test the id before you
+  save.
 </Callout>
 
 <Callout type="warning">
@@ -214,6 +215,7 @@ reason; it says nothing about the connection.
 | **API mode wrong for this server**       | The server does not implement the selected **API Mode**. OpenAI-compatible servers such as vLLM or Ollama usually need **Chat Completions**.              |
 | **Base URL unreachable**                 | Platypus could not reach the server: a wrong URL, a DNS failure, a TLS certificate problem, a refused connection, or no answer before the test's timeout. |
 | **Reachable but rate limited**           | The connection works; the Provider is refusing requests for now. This is a warning, not a configuration error — try again later.                          |
+| **Embeddings not supported**             | The Provider type has no embedding model, so no request was sent. Choose a Provider type that supports text embeddings.                                   |
 | **Unknown error**                        | The Provider rejected the request for a reason Platypus does not recognise. The Provider's own message is shown with it.                                  |
 
 Every Provider failure shows the Provider's own message verbatim, so a proxy's
@@ -230,6 +232,27 @@ The plug icon follows the same rule as saving the Provider: an Org Admin, or a
 Workspace Owner where an Org Admin has turned on **Owner-managed providers**. It
 is absent from a read-only Provider, such as a Shared Provider opened from a
 Workspace.
+
+### Testing the Embedding Model
+
+**Embedding Model ID** has the same plug icon beside it. It asks the Provider for
+one embedding of a short fixed string, using the form as it currently stands and
+saving nothing. The id is free text, so it is tested exactly as typed; it does
+not have to appear in the **Models** list. The test needs the API key, not a
+Name or a task model.
+
+The embedding test waits **30 seconds** before giving up. A Provider type with
+no embedding model, such as Anthropic, reports **Embeddings not supported**
+without sending a request.
+
+Use the result before you save. A success names the model and the number of
+dimensions the Provider returned. That number is the vendor's, not the form's:
+if it differs from **Embedding Dimensions**, the test warns with both numbers,
+because saving a mismatched count breaks semantic memory search.
+
+The verdict appears beneath the field and follows the same rules as a model
+card's: changing any Provider field clears it, and the **×** in its corner closes
+it. The plug icon is hidden wherever the model cards' is.
 
 ## Attaching files
 
