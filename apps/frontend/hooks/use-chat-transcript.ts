@@ -16,6 +16,7 @@ import {
   classifyChatError,
   composerTurnStatus,
   isRunHeldElsewhere,
+  isRunOver,
   isTurnInFlight,
   runMayBeLive,
   snapshotMayLand,
@@ -74,19 +75,6 @@ export function useChatTranscript({
     void mutateChat().catch(() => {});
   }, [mutateChat]);
 
-  const turnWasInFlight = useRef(false);
-  const runWasLive = useRef(false);
-  useEffect(() => {
-    if (isTurnInFlight(status)) {
-      turnWasInFlight.current = true;
-    } else if (turnWasInFlight.current) {
-      turnWasInFlight.current = false;
-      refreshChat();
-      // why: a dropped stream finishes when polling sees the server run end.
-      if (status === "ready") onTurnFinish?.();
-    }
-  }, [status, refreshChat, onTurnFinish]);
-
   useRevalidateOnRestore(refreshChat);
 
   const runBelief: RunBelief = {
@@ -95,16 +83,110 @@ export function useChatTranscript({
     turnEstablished,
   };
   const runIsLive = runMayBeLive(runBelief);
+
+  const finishMachine = useRef<{
+    chatId: string;
+    localOwnerChatId: string | null;
+    phase: "idle" | "local" | "poll" | "local-done";
+    prevStatus: TurnStatus;
+    lastChat: typeof chatData;
+    mounted: boolean;
+  }>({
+    chatId,
+    localOwnerChatId: null,
+    phase: "idle",
+    prevStatus: status,
+    lastChat: chatData,
+    mounted: false,
+  });
+
   useEffect(() => {
-    if (runIsLive) {
-      // why: a locally reported turn must not arm a second completion edge.
-      runWasLive.current = !turnWasInFlight.current;
+    const machine = finishMachine.current;
+
+    // why: sidebar navigation between chats keeps this hook mounted; a new chatId is a fresh ownership boundary
+    if (machine.chatId !== chatId) {
+      machine.chatId = chatId;
+      machine.mounted = true;
+      machine.localOwnerChatId = null;
+      machine.prevStatus = status;
+      machine.lastChat = chatData;
+      // why: the inherited turn status belongs to the previous chat's stream; the destination row owns arming
+      machine.phase = runIsLive ? "poll" : "idle";
       return;
     }
-    if (!runWasLive.current) return;
-    runWasLive.current = false;
-    onTurnFinish?.();
-  }, [runIsLive, status, onTurnFinish]);
+
+    const prevStatus = machine.prevStatus;
+    const prevChat = machine.lastChat;
+    machine.prevStatus = status;
+    machine.lastChat = chatData;
+
+    if (!machine.mounted) {
+      machine.mounted = true;
+      if (isTurnInFlight(status)) {
+        machine.phase = "local";
+        machine.localOwnerChatId = chatId;
+      } else {
+        machine.phase = runIsLive ? "poll" : "idle";
+        machine.localOwnerChatId = null;
+      }
+      return;
+    }
+
+    const statusChanged = prevStatus !== status;
+    const chatArrived = prevChat !== chatData;
+
+    // why: a new submitted/streaming turn takes ownership, including a follow-up after a reported turn
+    if (statusChanged && isTurnInFlight(status)) {
+      machine.phase = "local";
+      machine.localOwnerChatId = chatId;
+    }
+
+    // why: leaving submitted/streaming ends the local stream only for the chat that started it
+    if (
+      statusChanged &&
+      isTurnInFlight(prevStatus) &&
+      !isTurnInFlight(status) &&
+      machine.localOwnerChatId === chatId
+    ) {
+      refreshChat();
+      if (status === "ready") {
+        onTurnFinish?.();
+        // why: a fresh terminal row in this commit already closes the run; otherwise wait for the wind-down reads
+        machine.phase =
+          chatArrived && isRunOver(chatData?.status) ? "idle" : "local-done";
+        return;
+      }
+      if (status === "error") {
+        // why: arm polling and fall through so a terminal read batched into this same commit reports now
+        machine.phase = "poll";
+      }
+    }
+
+    // why: a live row appearing with no local turn is a server-owned run this tab watches
+    if (machine.phase === "idle" && chatArrived && runIsLive) {
+      machine.phase = "poll";
+      return;
+    }
+
+    // why: the terminal row after a local-ready report closes that run's generation without a second notification
+    if (
+      machine.phase === "local-done" &&
+      chatArrived &&
+      isRunOver(chatData?.status)
+    ) {
+      machine.phase = "idle";
+    }
+
+    // why: polling reports once when the row reaches a terminal status after arming
+    if (
+      machine.phase === "poll" &&
+      chatArrived &&
+      isRunOver(chatData?.status)
+    ) {
+      machine.phase = "idle";
+      onTurnFinish?.();
+    }
+  }, [chatId, status, chatData, runIsLive, refreshChat, onTurnFinish]);
 
   const errorTreatment = classifyChatError({ error, ...runBelief });
   const runHeldElsewhere = isRunHeldElsewhere(runBelief);

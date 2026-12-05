@@ -8,7 +8,7 @@ import type { Serialized } from "./api-write";
 
 export const CHAT_POLL_INTERVAL_MS = 3_000;
 
-function isRunOver(status: RunStatus | undefined): boolean {
+export function isRunOver(status: RunStatus | undefined): boolean {
   return (
     status === "succeeded" || status === "failed" || status === "cancelled"
   );
