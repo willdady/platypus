@@ -37,6 +37,8 @@ export function offeredFiles(parts: readonly MessagePart[]): OfferedFile[] {
   const byPath = new Map<string, OfferedFile>();
   for (const part of parts) {
     if (part.type === "tool-fsDownload" && part.state === "output-available") {
+      // why: a re-offered path moves to its latest offer's position
+      byPath.delete(part.output.path);
       byPath.set(part.output.path, part.output);
     }
   }
