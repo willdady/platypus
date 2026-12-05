@@ -1,5 +1,34 @@
 # Changelog
 
+## [4.9.0](https://github.com/willdady/platypus/compare/v4.8.0...v4.9.0) (2026-12-05)
+
+
+### Features
+
+* **a2a:** give an endpoint a Web search setting ([#2269](https://github.com/willdady/platypus/issues/2269)) ([bf5d314](https://github.com/willdady/platypus/commit/bf5d314f37624d558caa9b243d4df6ab1fca4a2f))
+* **backend:** name each tool call in an A2A Task's working status ([#2276](https://github.com/willdady/platypus/issues/2276)) ([e2abcaa](https://github.com/willdady/platypus/commit/e2abcaa84bc9362a7ccd9b7f47d57ff1e1c1a055))
+* **frontend:** add a files panel to chats ([#2271](https://github.com/willdady/platypus/issues/2271)) ([43c62fe](https://github.com/willdady/platypus/commit/43c62fe21bc7e391c72b4c3587d38d6b99c02c2b))
+* **frontend:** show file details in transcript attachments ([#2272](https://github.com/willdady/platypus/issues/2272)) ([7ccde04](https://github.com/willdady/platypus/commit/7ccde0489be7978fb1aace3559c41837830901b3))
+* **provider:** test the embedding model from the Provider form ([ba144d9](https://github.com/willdady/platypus/commit/ba144d9b217e084807c144976e7806a7d3a0381f))
+
+
+### Bug Fixes
+
+* **backend:** cap inlined text files at the per-model text limit ([b9f27c6](https://github.com/willdady/platypus/commit/b9f27c65fb85692722bd11eb156f602fc9c5af68))
+* **backend:** correct A2A Task progress updates ([#2297](https://github.com/willdady/platypus/issues/2297)) ([51fafb1](https://github.com/willdady/platypus/commit/51fafb1d07c16dfc96a1d16c0f15ccd7791d1785))
+* **backend:** send JSON schemas to OpenAI-compatible chat providers ([#2292](https://github.com/willdady/platypus/issues/2292)) ([f16e89e](https://github.com/willdady/platypus/commit/f16e89e634087ac770b827350e91215f95a34334))
+* **backend:** serve Agent avatars to members of the Agent's org ([#2293](https://github.com/willdady/platypus/issues/2293)) ([054f1e3](https://github.com/willdady/platypus/commit/054f1e33e40f9b032748e61ab415bb92a03be128))
+* **backend:** tell the model what the Artifact frame blocks ([#2267](https://github.com/willdady/platypus/issues/2267)) ([6d155b9](https://github.com/willdady/platypus/commit/6d155b9b89c75d0a9d2f478779c2c592016a500f))
+* **backend:** title chats in the language of the conversation ([#2294](https://github.com/willdady/platypus/issues/2294)) ([acc8171](https://github.com/willdady/platypus/commit/acc817154ceb871cde3c6a03bdfd5dac420bd34d))
+* **frontend:** align empty-state titles with the title rule ([60767b4](https://github.com/willdady/platypus/commit/60767b4d4f9f5286f79196fed5e118d96dccd819))
+* **frontend:** finish each chat turn once ([d5f6cd7](https://github.com/willdady/platypus/commit/d5f6cd7b0f2083088e04f4cf63dfc8364ff4aeca))
+* **frontend:** inset composer file compatibility cards ([6c52268](https://github.com/willdady/platypus/commit/6c52268401aa24a575647e384792514859af872e))
+* **frontend:** keep notification badge solid in dark mode ([#2274](https://github.com/willdady/platypus/issues/2274)) ([91ba0d5](https://github.com/willdady/platypus/commit/91ba0d508f0f4bcf6907014a3b71a89209054fa6))
+* **frontend:** remove success toasts from list deletes ([#2286](https://github.com/willdady/platypus/issues/2286)) ([27fabd8](https://github.com/willdady/platypus/commit/27fabd82f1e3fbad91f485663a664e10c1615973))
+* **frontend:** set noValidate on board and workspace context forms ([#2285](https://github.com/willdady/platypus/issues/2285)) ([0cfabd2](https://github.com/willdady/platypus/commit/0cfabd2ab9d56f858fe8f553d6da7ab396eea3eb))
+* **frontend:** use one column for Organization settings cards ([#2291](https://github.com/willdady/platypus/issues/2291)) ([a9ab4f0](https://github.com/willdady/platypus/commit/a9ab4f06f3666d2d3677ed351e99c10d4794f38d))
+* show a Sub-Agent's notes as it works and hand back only its final answer ([#2307](https://github.com/willdady/platypus/issues/2307)) ([9608018](https://github.com/willdady/platypus/commit/9608018cec206e6501c493a404892f0ed210b884))
+
 ## [4.8.0](https://github.com/willdady/platypus/compare/v4.7.0...v4.8.0) (2026-11-28)
 
 
