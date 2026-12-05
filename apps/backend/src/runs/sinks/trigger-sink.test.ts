@@ -323,6 +323,81 @@ describe("TriggerSink run events", () => {
     );
   });
 
+  it("ends a succeeded run and marks it truncated when the final event insert throws (#2302)", async () => {
+    const failure = new Error("connection reset");
+    mockDb.values.mockImplementation((rows: unknown) => {
+      if (Array.isArray(rows)) throw failure;
+      return mockDb;
+    });
+    const { sink, events } = await startWithEvents();
+    events.open(null, { type: "text" });
+
+    await expect(
+      sink.onFinish({
+        runId: "run-1",
+        status: "succeeded",
+        messages: [],
+        stats: { steps: 2, inputTokens: 10, outputTokens: 5 },
+        finalText: "All done.",
+      }),
+    ).resolves.toBeUndefined();
+
+    const row = updates()
+      .filter((u) => u.table === triggerRunTable)
+      .at(-1);
+    expect(row?.set).toMatchObject({
+      status: "success",
+      finalText: "All done.",
+      eventsTruncated: true,
+      failedToolCalls: 0,
+    });
+    expect(row?.set.completedAt).toBeInstanceOf(Date);
+    expect(row?.set.stats).toEqual({
+      steps: 2,
+      toolCalls: [],
+      inputTokens: 10,
+      outputTokens: 5,
+    });
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ runId: "run-1", error: failure }),
+      expect.stringContaining("final events"),
+    );
+  });
+
+  it.each(["failed", "cancelled"] as const)(
+    "ends a %s run with its own status and error when the final event insert throws (#2302)",
+    async (status) => {
+      mockDb.values.mockImplementation((rows: unknown) => {
+        if (Array.isArray(rows)) throw new Error("pool timeout");
+        return mockDb;
+      });
+      const { sink, events } = await startWithEvents();
+      events.open(null, { type: "text" });
+      const runError = new Error(`${status} for real`);
+
+      await sink.onFinish({
+        runId: "run-1",
+        status,
+        messages: [],
+        stats: {},
+        error: runError,
+      });
+
+      const row = updates()
+        .filter((u) => u.table === triggerRunTable)
+        .at(-1);
+      expect(row?.set).toMatchObject({
+        status: status === "cancelled" ? "cancelled" : "failed",
+        errorMessage: runError.message,
+        eventsTruncated: true,
+      });
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ runId: "run-1" }),
+        expect.stringContaining("final events"),
+      );
+    },
+  );
+
   it("writes the failed tool call count on the next flush and on finish (#1184)", async () => {
     const { sink, events } = await startWithEvents();
     const a = events.open(null, { type: "tool-call", toolName: "search" });

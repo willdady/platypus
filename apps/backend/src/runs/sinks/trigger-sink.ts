@@ -9,6 +9,7 @@ import type {
   EventTriggerEvent,
   EventTriggerEventPayload,
 } from "@platypus/schemas";
+import { logger } from "../../logger.ts";
 import { FlushScheduler } from "../flush-scheduler.ts";
 import {
   adoptPendingTriggerRun,
@@ -125,7 +126,17 @@ export class TriggerSink implements RunSink {
     this.flusher = undefined;
 
     this.events?.closeOpen(eventStatusForRun(ctx.status));
-    await this.flushEvents();
+    let flushFailed = false;
+    try {
+      await this.flushEvents();
+    } catch (error) {
+      // why: the run row must still reach its terminal status; the lost events are marked truncated
+      flushFailed = true;
+      logger.error(
+        { error, runId: ctx.runId },
+        "Error writing a trigger run's final events",
+      );
+    }
 
     await endTriggerRun({
       runId: ctx.runId,
@@ -133,7 +144,7 @@ export class TriggerSink implements RunSink {
       stats: ctx.stats,
       error: ctx.error,
       finalText: ctx.finalText,
-      eventsTruncated: this.events?.eventsTruncated ?? false,
+      eventsTruncated: flushFailed || (this.events?.eventsTruncated ?? false),
       failedToolCalls: this.events?.failedToolCalls ?? 0,
     });
   }
