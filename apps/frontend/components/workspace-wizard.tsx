@@ -344,7 +344,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
               <EmptyCard
                 className="mb-6"
                 icon={<Unplug />}
-                title="No shared providers"
+                title="No shared providers configured"
                 description="This organization has no shared providers yet. Create a new provider for this workspace instead."
               />
             ) : (

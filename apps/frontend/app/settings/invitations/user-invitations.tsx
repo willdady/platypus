@@ -96,7 +96,7 @@ function UserInvitationsPage() {
         empty={
           <EmptyCard
             icon={<Mail />}
-            title="No pending invitations"
+            title="No invitations yet"
             description="Invitations to join an organization appear here."
           />
         }
