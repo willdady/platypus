@@ -15,7 +15,8 @@ time. They are not reading the section in order.
 
 The reader cannot see the repository and will never open it.
 
-- No file names, no function or class names.
+- No `apps/**` paths, no file names, no function or class names.
+- No ADR links and no ADR numbers.
 - No inlined TypeScript interfaces where a table of fields would do.
 - No "Status: implemented", no roadmap, no changelog.
 - No maintainer rationale unless it changes what the reader should do.
@@ -36,7 +37,7 @@ Plain over formal, specific over hedged. Give the number, the default, the exact
 label. "Each attempt times out after **10 seconds**" beats "attempts time out
 promptly".
 
-Do not sell. No "simply", "just", "easily". If it were
+Do not sell. No "powerful", "seamless", "simply", "just", "easily". If it were
 easy the page would be shorter.
 
 ## Name the trap
@@ -65,7 +66,9 @@ usual home for it. Do not soften it into "note that".
 - `<Callout type="info">` for context a reader can skip;
   `<Callout type="warning">` for something that costs them if missed.
 - `<Steps>` for an ordered procedure the reader performs once.
-- Tables for enumerations. A Required column earns its place.
+- Tables for enumerations. A Required column earns its place; a Default column
+  states `_(none)_` or `_(unset)_` rather than leaving a blank.
+- Internal links are root-relative: `/self-hosting/configuration#plugins`.
 - End a task page with **Where to next** linking two or three real destinations.
 
 ## Length

@@ -2,7 +2,7 @@
 
 The Workspace home's Agents, Triggers and Skills cards and the Boards page's cards are the reference implementation; a new card list reads the same way.
 
-Build every card list on `EntityCardList`: it owns the grid, the loading/error/empty ladder and the one-height card, so a list fills its slots rather than re-building them. A list on a settings screen (beside the settings menu) sets `singleColumn`; the two-column grid is for full-width screens.
+Build every card list on `EntityCardList`: it owns the grid, the loading/error/empty ladder and the one-height card, so a list fills its slots rather than re-building them. The `meta` slot is yours to keep to that height: each line is one line tall even when empty (`h-4`), its text `truncate`d with a `title`, and a list of names becomes a count with a tooltip (`CountTooltip`). A list on a settings screen (beside the settings menu) sets `singleColumn`; the two-column grid is for full-width screens.
 
 ## What clicking a card opens
 

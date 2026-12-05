@@ -16,4 +16,4 @@ Done when the tool draws your card and no JSON block follows it.
 
 ## Typed input and output
 
-`input`/`output` are `unknown` until the tool is listed, by hand, in the custom-UI tools type in `@platypus/schemas` (the frontend must not compile backend source). Only core tools with bespoke UI belong there. Plugin and MCP tools aren't known at compile time, so their renderers take the generic tool part type and cast: the trade the extension points force, not an oversight.
+`input`/`output` are `unknown` until the tool is listed, by hand, in the custom-UI tools type in `@platypus/schemas` (the frontend must not compile backend source). Add a matching equality assertion in the backend's types module: nothing else fails when the hand-written entry and the tool's inferred shape drift apart. Only core tools with bespoke UI belong there. Plugin and MCP tools aren't known at compile time, so their renderers take the generic tool part type and cast: the trade the extension points force, not an oversight.

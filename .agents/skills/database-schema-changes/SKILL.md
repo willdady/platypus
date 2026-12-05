@@ -11,6 +11,8 @@ description: Platypus database schema changes with Drizzle — editing src/db/sc
 2. `pnpm drizzle-kit-push` applies it to your dev database. Needs `pnpm dev` up: the push talks to a live Postgres.
 3. `pnpm drizzle-kit-generate` writes the migration that ships.
 
+Done when a second `pnpm drizzle-kit-generate` reports no schema changes and the new `.sql`, snapshot and journal entry are committed.
+
 ## Data changes
 
 Generate writes DDL only. A backfill or any re-shaping of existing rows is yours to write into the generated migration by hand.
@@ -38,10 +40,10 @@ When both migrations are unreleased and you are integrating the branches yoursel
 
 ## Auth tables
 
-better-auth owns its generated auth schema. When you change the auth configuration, regenerate it with the CLI version matching the installed `better-auth`, then continue from step 2:
+better-auth owns its generated auth schema. When you change the auth configuration, regenerate it, then continue from step 2. The CLI is versioned apart from `better-auth`; pin its latest release:
 
 ```bash
-pnpm --dir apps/backend dlx @better-auth/cli@<better-auth version> generate \
+pnpm --dir apps/backend dlx @better-auth/cli@1.4.21 generate \
   --config ./src/auth.ts --output ./src/db/auth-schema.ts --yes
 ```
 

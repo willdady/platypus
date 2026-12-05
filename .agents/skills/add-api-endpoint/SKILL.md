@@ -46,7 +46,7 @@ Pick the narrowest that admits the callers you intend:
 | `requireWorkspaceConfigAccess(flag)` | the same, plus the Owner when that Workspace flag is set  |
 | `requireSuperAdmin`                  | platform operators only                                   |
 
-An ID the path does not carry is checked in the handler with `resolveOrgMembership` / `userMayUseWorkspace`, never a fresh `organizationMember` query.
+An ID the path does not carry is checked in the handler with `resolveOrgMembership` / `userMayUseWorkspace`, never a fresh `organizationMember` query. `userMayUseWorkspace` also passes an Org Admin and a super admin; it does not stand in for `requireWorkspaceOwner`.
 
 Org and Workspace scoping compose: the Workspace check assumes the Org check ran ahead of it. Super admins bypass the Org membership check by design, so a route may legitimately resolve with no Organization to scope to.
 
