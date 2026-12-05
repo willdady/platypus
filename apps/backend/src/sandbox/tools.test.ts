@@ -394,6 +394,7 @@ describe("fsView", () => {
   const viewing = (
     file: { path: string; bytes: Uint8Array },
     fileTypes: string[] = ["image/*", "application/pdf"],
+    maxExtractedTextChars = DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
   ) => {
     const { mocks } = makeBackend();
     mocks.fsList.mockResolvedValue({
@@ -411,7 +412,7 @@ describe("fsView", () => {
     const tools = createSandboxTools(backend, ctx, {}, () =>
       Promise.resolve({
         passthroughFileTypes: fileTypes,
-        maxExtractedTextChars: DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
+        maxExtractedTextChars,
       }),
     );
     return { tools, mocks, fsReadBytes };
@@ -501,6 +502,28 @@ describe("fsView", () => {
           text: "`notes.md` (text/markdown, 4 B) attached below.",
         },
         { type: "text", text: "[file: notes.md]\n\n```\n# hi\n```" },
+      ],
+    });
+  });
+
+  it("caps a large inlined text file the same way as extracted text", async () => {
+    const { tools } = viewing(
+      { path: "notes.md", bytes: new TextEncoder().encode("abcdefghij") },
+      [],
+      4,
+    );
+    const { modelOutput } = await view(tools, "notes.md");
+    expect(modelOutput).toEqual({
+      type: "content",
+      value: [
+        {
+          type: "text",
+          text: "`notes.md` (text/markdown, 10 B) attached below.",
+        },
+        {
+          type: "text",
+          text: "[file: notes.md]\n\n```\nabcd\n```\n\n[file truncated: first 4 of 10 characters]",
+        },
       ],
     });
   });

@@ -1612,10 +1612,10 @@ export const providerApiModeSchema = z.enum(["chat", "responses"]);
 // blocked for safety. Empty or absent means none (ADR-0039). This object is the home for per-model
 // metadata generally, which is why `contextWindow` lands here too.
 //
-// `maxExtractedTextChars` caps how much text a converted document may inject,
-// protecting small local contexts; omitted means the shared
-// `DEFAULT_MAX_EXTRACTED_TEXT_CHARS` default. It stays a character budget and
-// is deliberately NOT derived from `contextWindow`: the derivation needs a
+// `maxExtractedTextChars` caps how much text a single file may inject, whether
+// inlined or extracted, protecting small local contexts; omitted means the
+// shared `DEFAULT_MAX_EXTRACTED_TEXT_CHARS` default. It stays a character budget
+// and is deliberately NOT derived from `contextWindow`: the derivation needs a
 // chars-per-token ratio, which is exactly the estimate ADR-0018 rejects, and it
 // would silently change file handling for every Provider that declares a
 // window.
@@ -2443,10 +2443,10 @@ export const extractableDocumentFormat = (
 };
 
 /**
- * Default cap on the characters a single extracted document may inject. Sized
- * to stay well inside a modest local context (~12k tokens) while still carrying
- * a normal report; operators raise or lower it per model with
- * `maxExtractedTextChars`.
+ * Default cap on the characters a single file may inject, whether inlined as
+ * text or extracted from a document. Sized to stay well inside a modest local
+ * context (~12k tokens) while still carrying a normal report; operators raise or
+ * lower it per model with `maxExtractedTextChars`.
  */
 export const DEFAULT_MAX_EXTRACTED_TEXT_CHARS = 50_000;
 

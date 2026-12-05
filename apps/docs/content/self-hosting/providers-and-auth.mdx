@@ -207,7 +207,7 @@ everything on it beyond the id is **declared, not guessed**:
 | `alias`                 | Optional stable name an Agent or Chat selects this model by, so repointing it upgrades them all at once. See [Model aliases](/concepts/providers#model-aliases).             |
 | `contextWindow`         | The vendor's published **total** token capacity for this model — the whole window, not a cap on the reply. 1,000–10,000,000 tokens. Empty means undeclared, which is normal. |
 | `passthroughFileTypes`  | The media types this model ingests **natively**. Empty means none: the model receives files only as text. See [Declaring native file types](#declaring-native-file-types).   |
-| `maxExtractedTextChars` | Cap on the text a single extracted document may add to a turn. Empty uses the default (50,000 characters).                                                                   |
+| `maxExtractedTextChars` | Cap on the text a single file may add to a turn, whether inlined as text or extracted from a document. Empty uses the default (50,000 characters).                           |
 | `maxOutputTokens`       | The most this model may produce in a single reply. Empty sends nothing and leaves the vendor's own default in place. See [Capping a single reply](#capping-a-single-reply).  |
 | `reasoning`             | The model's Reasoning map: which reasoning controls Agents and Chats get, and the request fields each sends. See [Declaring a Reasoning map](#declaring-a-reasoning-map).    |
 
@@ -448,12 +448,12 @@ above are how you declare it.
 
 On every chat turn, each attached file takes exactly one of these routes:
 
-| Route                  | When                                                      | What the model receives                                                           |
-| ---------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| **Native passthrough** | The file's type matches `passthroughFileTypes`            | The real file, byte-for-byte unchanged                                            |
-| **Inlined as text**    | The file is genuinely textual (code, Markdown, CSV, JSON) | Its contents in a fenced block, labelled with the filename                        |
-| **Extracted**          | A PDF or DOCX the model can't take natively               | Annotated text pulled out of the document, capped and truncated with a notice     |
-| **Refused**            | Anything else — or a document with no readable text       | Nothing: the turn is rejected up front, naming the file, and nothing is persisted |
+| Route                  | When                                                      | What the model receives                                                                        |
+| ---------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| **Native passthrough** | The file's type matches `passthroughFileTypes`            | The real file, byte-for-byte unchanged                                                         |
+| **Inlined as text**    | The file is genuinely textual (code, Markdown, CSV, JSON) | Its contents in a fenced block, labelled with the filename, capped and truncated with a notice |
+| **Extracted**          | A PDF or DOCX the model can't take natively               | Annotated text pulled out of the document, capped and truncated with a notice                  |
+| **Refused**            | Anything else — or a document with no readable text       | Nothing: the turn is rejected up front, naming the file, and nothing is persisted              |
 
 Text-vs-binary is decided from the file's real nature (extension plus a content
 sniff), never from the browser-supplied media type — that value is an

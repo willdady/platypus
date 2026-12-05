@@ -450,7 +450,7 @@ describe("ProviderForm model cards", () => {
       "Native file types: Images, PDF, application/vnd.foo",
     );
     expect(full).toHaveTextContent("Max output tokens: 64,000");
-    expect(full).not.toHaveTextContent("Max extracted text characters");
+    expect(full).not.toHaveTextContent("Max text characters per file");
 
     const bare = modelCard("o3");
     expect(bare).not.toHaveTextContent("Context window");
@@ -547,7 +547,7 @@ describe("ProviderForm model dialog", () => {
       "Alias",
       "Context window",
       "Native file types",
-      "Max extracted text characters",
+      "Max text characters per file",
       "Max output tokens",
     ]) {
       expect(within(dialog).getByLabelText(label)).toBeInTheDocument();
@@ -603,7 +603,7 @@ describe("ProviderForm model dialog", () => {
       within(dialog).getByRole("switch", { name: "PDF" }),
     ).not.toBeChecked();
     expect(
-      within(dialog).getByLabelText("Max extracted text characters"),
+      within(dialog).getByLabelText("Max text characters per file"),
     ).toHaveValue(1000);
     expect(within(dialog).getByLabelText("Max output tokens")).toHaveValue(
       64000,
@@ -876,7 +876,7 @@ describe("ProviderForm model dialog", () => {
     },
     {
       field: "maxExtractedTextChars",
-      label: "Max extracted text characters",
+      label: "Max text characters per file",
       typed: "2e4",
       sent: 20_000,
     },
