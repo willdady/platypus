@@ -2560,7 +2560,11 @@ const providerBaseSchema = z.object({
   apiKey: z.string().min(1),
   region: z
     .string()
-    .regex(/^[a-z]{2}-[a-z]+-\d+$/, "Invalid AWS region format")
+    // Widened past the common `xx-name-N` shape: a partition prefix
+    // (`us-gov-`, `us-iso-`, `eusc-de-`) adds a segment. Longer than
+    // three segments and the region is not one this accepts, which is what
+    // the vendor rejects anyway.
+    .regex(/^[a-z]{2,}(-[a-z]+)+-\d+$/, "Invalid AWS region format")
     .optional(),
   baseUrl: z.string().optional(),
   headers: providerHeadersSchema.optional(),
@@ -2608,31 +2612,48 @@ const providerBaseSchema = z.object({
   updatedAt: z.date(),
 });
 
-export const providerSchema = providerBaseSchema
-  .refine(
-    (data) => {
-      if (data.providerType === "Bedrock") {
-        return data.region && data.region.length > 0;
-      }
-      return true;
-    },
+/**
+ * A Bedrock Provider must carry a region: with none, the SDK falls back to
+ * whatever region the backend's environment supplies, so a Provider saved
+ * without one silently talks to the wrong place.
+ *
+ * Shared by {@link providerSchema} and the three request schemas because the
+ * latter are `.pick()`ed off {@link providerBaseSchema} and so never see the
+ * former's refinements. Defined once so the copies cannot drift.
+ */
+const BEDROCK_REGION_REQUIRED_MESSAGE =
+  "Region is required for Bedrock providers";
+
+type BedrockRegionFields = {
+  providerType: string;
+  region?: string | null;
+};
+
+const requireRegionForBedrock = <Schema extends z.ZodType<BedrockRegionFields>>(
+  schema: Schema,
+): Schema =>
+  schema.refine(
+    (data) => data.providerType !== "Bedrock" || Boolean(data.region),
     {
-      message: "Region is required for Bedrock providers",
+      message: BEDROCK_REGION_REQUIRED_MESSAGE,
       path: ["region"],
     },
-  )
-  .refine(
-    (data) => {
-      const hasOrg = Boolean(data.organizationId);
-      const hasWorkspace = Boolean(data.workspaceId);
-      return (hasOrg || hasWorkspace) && !(hasOrg && hasWorkspace);
-    },
-    {
-      message:
-        "Provider must have either organizationId or workspaceId, but not both",
-      path: ["organizationId"],
-    },
   );
+
+export const providerSchema = requireRegionForBedrock(
+  providerBaseSchema,
+).refine(
+  (data) => {
+    const hasOrg = Boolean(data.organizationId);
+    const hasWorkspace = Boolean(data.workspaceId);
+    return (hasOrg || hasWorkspace) && !(hasOrg && hasWorkspace);
+  },
+  {
+    message:
+      "Provider must have either organizationId or workspaceId, but not both",
+    path: ["organizationId"],
+  },
+);
 
 export type Provider = z.infer<typeof providerSchema>;
 
@@ -2856,28 +2877,30 @@ export const WEB_TOOL_KNOWN_NATIVE_SEARCH_NAMES: ReadonlySet<string> = new Set([
   "google_search",
 ]);
 
-export const providerCreateSchema = strictRequest(
-  providerBaseSchema.pick({
-    name: true,
-    providerType: true,
-    apiKey: true,
-    region: true,
-    baseUrl: true,
-    headers: true,
-    extraBody: true,
-    organization: true,
-    project: true,
-    apiMode: true,
-    searchSource: true,
-    securityGuardrails: true,
-    modelIds: true,
-    taskModelId: true,
-    memoryExtractionModelId: true,
-    taskModelSettings: true,
-    memoryExtractionModelSettings: true,
-    embeddingModelId: true,
-    embeddingDimensions: true,
-  }),
+export const providerCreateSchema = requireRegionForBedrock(
+  strictRequest(
+    providerBaseSchema.pick({
+      name: true,
+      providerType: true,
+      apiKey: true,
+      region: true,
+      baseUrl: true,
+      headers: true,
+      extraBody: true,
+      organization: true,
+      project: true,
+      apiMode: true,
+      searchSource: true,
+      securityGuardrails: true,
+      modelIds: true,
+      taskModelId: true,
+      memoryExtractionModelId: true,
+      taskModelSettings: true,
+      memoryExtractionModelSettings: true,
+      embeddingModelId: true,
+      embeddingDimensions: true,
+    }),
+  ),
 );
 
 /**
@@ -2903,34 +2926,36 @@ export type ProviderTestFailureClass = z.infer<
  * the connection reads: the save-only settings — Web search, the task and memory
  * models, guardrails — are not needed to answer, and requiring them would make a
  * half-filled form untestable. Name is optional for the same reason; when
- * present it keeps the create rule. Built by `.pick()`ing `providerCreateSchema`
+ * present it keeps the create rule. Built by `.pick()`ing `providerBaseSchema`
  * so the field definitions cannot drift.
  *
  * A chat test names a model the Provider's own `modelIds` list contains; an
  * embedding test does not, because the Embedding Model ID is typed rather than
  * picked from that list. The `kind` discriminator decides which rule applies.
  */
-export const providerTestSchema = strictRequest(
-  providerCreateSchema
-    .pick({
-      providerType: true,
-      apiKey: true,
-      region: true,
-      baseUrl: true,
-      headers: true,
-      extraBody: true,
-      organization: true,
-      project: true,
-      apiMode: true,
-      modelIds: true,
-      embeddingDimensions: true,
-    })
-    .extend({
-      name: providerCreateSchema.shape.name.optional(),
-      kind: z.enum(["chat", "embedding"]).default("chat"),
-      modelIds: modelIdsSchema.optional(),
-      modelId: z.string().min(1),
-    }),
+export const providerTestSchema = requireRegionForBedrock(
+  strictRequest(
+    providerBaseSchema
+      .pick({
+        providerType: true,
+        apiKey: true,
+        region: true,
+        baseUrl: true,
+        headers: true,
+        extraBody: true,
+        organization: true,
+        project: true,
+        apiMode: true,
+        modelIds: true,
+        embeddingDimensions: true,
+      })
+      .extend({
+        name: providerBaseSchema.shape.name.optional(),
+        kind: z.enum(["chat", "embedding"]).default("chat"),
+        modelIds: modelIdsSchema.optional(),
+        modelId: z.string().min(1),
+      }),
+  ),
 ).superRefine((data, ctx) => {
   if (data.kind === "chat" && !data.modelIds) {
     ctx.addIssue({
@@ -3167,28 +3192,30 @@ export const signUpAvailabilitySchema = z.object({
 
 export type SignUpAvailability = z.infer<typeof signUpAvailabilitySchema>;
 
-export const providerUpdateSchema = strictRequest(
-  providerBaseSchema.pick({
-    name: true,
-    providerType: true,
-    apiKey: true,
-    region: true,
-    baseUrl: true,
-    headers: true,
-    extraBody: true,
-    organization: true,
-    project: true,
-    apiMode: true,
-    searchSource: true,
-    securityGuardrails: true,
-    modelIds: true,
-    taskModelId: true,
-    memoryExtractionModelId: true,
-    taskModelSettings: true,
-    memoryExtractionModelSettings: true,
-    embeddingModelId: true,
-    embeddingDimensions: true,
-  }),
+export const providerUpdateSchema = requireRegionForBedrock(
+  strictRequest(
+    providerBaseSchema.pick({
+      name: true,
+      providerType: true,
+      apiKey: true,
+      region: true,
+      baseUrl: true,
+      headers: true,
+      extraBody: true,
+      organization: true,
+      project: true,
+      apiMode: true,
+      searchSource: true,
+      securityGuardrails: true,
+      modelIds: true,
+      taskModelId: true,
+      memoryExtractionModelId: true,
+      taskModelSettings: true,
+      memoryExtractionModelSettings: true,
+      embeddingModelId: true,
+      embeddingDimensions: true,
+    }),
+  ),
 );
 
 export type ProviderUpdateData = z.infer<typeof providerUpdateSchema>;
