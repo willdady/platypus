@@ -197,7 +197,7 @@ describe("recoverStuckChats", () => {
 
     const captured = updates[0];
     expect(captured.table).toBe(chatTable);
-    expect(captured.set).toMatchObject({ status: "failed" });
+    expect(captured.set).toMatchObject({ status: "failed", runClaim: null });
 
     const { sql: text, params } = render(captured.where);
     expect(text).toBe(

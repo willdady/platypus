@@ -278,7 +278,7 @@ export async function recoverStuckChats(): Promise<void> {
 
   const orphaned = await db
     .update(chatTable)
-    .set({ status: "failed", updatedAt: new Date() })
+    .set({ status: "failed", runClaim: null, updatedAt: new Date() })
     .where(and(eq(chatTable.status, "running"), chatRunStale(cutoff)))
     .returning({ id: chatTable.id });
 

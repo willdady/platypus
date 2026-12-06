@@ -34,3 +34,10 @@ to stop, and the sweep over canceled Tasks matches turns rather than clock
 stamps, so instances never compare clocks to choose a run. The rest of this ADR
 stands: one process holds the run, the cancel reaches it by `NOTIFY` at most
 once, and the payload is read strictly.
+
+## Amended by ADR-0056
+
+A Chat's one-run lock is no longer its `running` status alone. Each claim also
+stamps a claim token, and a run writes the Chat only while the token is still
+its own, so a run whose stale claim was taken over, or failed by recovery,
+stops instead of writing. The rest of this ADR stands.

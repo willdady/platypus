@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { and, eq, ne, or } from "drizzle-orm";
 import { db, type Tx } from "../../index.ts";
 import {
@@ -17,6 +18,7 @@ import { extractFiles } from "../../storage/utils.ts";
 import { storable } from "../../utils/storable.ts";
 import type { PlatypusUIMessage } from "../../types.ts";
 import { FlushScheduler } from "../flush-scheduler.ts";
+import { runRegistry } from "../run-registry.ts";
 import {
   chatRunStale,
   RUN_HEARTBEAT_INTERVAL_MS,
@@ -29,6 +31,12 @@ import type {
   RunStats,
   RunStatus,
 } from "../types.ts";
+
+// why: rolls back the write it is thrown in, the reply message with it
+class LostClaimError extends Error {}
+
+// why: "failed" is a database error, handled as before; "lost" means another run holds the Chat
+type WriteOutcome = "written" | "failed" | "lost";
 
 export const CHAT_BUSY_MESSAGE = "A reply is still being written in this Chat";
 
@@ -67,6 +75,9 @@ export class ChatSink implements RunSink {
   private leafBefore?: string | null;
   private replyWritten = false;
   private claimed = false;
+  // why: a turn id can't fence, a regenerate reuses it
+  private readonly claim = randomUUID();
+  private lost = false;
   private earlyTitle?: Promise<void>;
   private heartbeat?: ReturnType<typeof setInterval>;
 
@@ -107,6 +118,7 @@ export class ChatSink implements RunSink {
         memorySnapshot: ctx.memorySnapshot ?? null,
         lastTurnAt: now,
         runHeartbeatAt: now,
+        runClaim: this.claim,
         updatedAt: now,
       };
       const updated = await tx
@@ -204,22 +216,38 @@ export class ChatSink implements RunSink {
 
   private async beat(): Promise<void> {
     try {
-      await db
+      const beaten = await db
         .update(chatTable)
         .set({ runHeartbeatAt: new Date() })
-        .where(
-          and(
-            eq(chatTable.id, this.runId),
-            eq(chatTable.workspaceId, this.params.workspaceId),
-            eq(chatTable.status, "running"),
-          ),
-        );
+        .where(this.holdsClaim())
+        .returning({ id: chatTable.id });
+      if (beaten.length === 0) this.loseClaim();
     } catch (error) {
       logger.error(
         { error, chatId: this.runId },
         "Error writing the run heartbeat",
       );
     }
+  }
+
+  private holdsClaim() {
+    return and(
+      eq(chatTable.id, this.runId),
+      eq(chatTable.workspaceId, this.params.workspaceId),
+      eq(chatTable.runClaim, this.claim),
+    );
+  }
+
+  // why: another run, or recovery, holds the Chat now; anything this run writes would overwrite it
+  private loseClaim(): void {
+    if (this.lost) return;
+    this.lost = true;
+    clearInterval(this.heartbeat);
+    logger.warn(
+      { chatId: this.runId },
+      "Run lost its Chat's claim; stopping it without writing",
+    );
+    runRegistry.cancel(this.runId);
   }
 
   onResolved(ctx: { runId: RunId; plan: ResolvedRunPlan }): Promise<void> {
@@ -266,24 +294,30 @@ export class ChatSink implements RunSink {
     await this.flusher?.dispose();
     this.flusher = undefined;
 
+    if (this.lost) return;
+
     let status = ctx.status;
-    let written = false;
+    let outcome: WriteOutcome = "failed";
     if (this.plan) {
       this.latestMessages = ctx.messages;
-      written = await this.writeRow({
+      outcome = await this.writeRow({
         status: ctx.status,
         messages: ctx.messages,
         ending: true,
       });
-      if (!written) status = "failed";
-
-      if (!this.keepsTriggerRun) {
-        this.generateMetadata();
-
-        if (written) this.scheduleTranscriptSummary();
-      }
+      if (outcome === "failed") status = "failed";
     }
-    if (!written) await this.writeStatus(status);
+    if (outcome === "lost") return;
+    if (outcome === "failed" && (await this.writeStatus(status)) === "lost") {
+      return;
+    }
+    const written = outcome === "written";
+
+    if (this.plan && !this.keepsTriggerRun) {
+      this.generateMetadata();
+
+      if (written) this.scheduleTranscriptSummary();
+    }
 
     this.params.onEnded?.(status);
   }
@@ -292,37 +326,40 @@ export class ChatSink implements RunSink {
     return !!this.params.newChat && "triggerRunId" in this.params.newChat;
   }
 
-  private async writeStatus(status: RunStatus): Promise<void> {
+  private async writeStatus(status: RunStatus): Promise<"ended" | "lost"> {
     const write = async (tx: Tx, recordEnd: boolean) => {
-      await tx
+      const ended = await tx
         .update(chatTable)
         .set({ status, ...this.restoredLeaf(), updatedAt: new Date() })
-        .where(
-          and(
-            eq(chatTable.id, this.runId),
-            eq(chatTable.workspaceId, this.params.workspaceId),
-          ),
-        );
+        .where(this.holdsClaim())
+        .returning({ id: chatTable.id });
+      if (ended.length === 0) {
+        this.loseClaim();
+        throw new LostClaimError();
+      }
       if (recordEnd) await this.params.onEnding?.(tx, status);
     };
     try {
       await db.transaction((tx) => write(tx, true));
-      return;
+      return "ended";
     } catch (error) {
+      if (error instanceof LostClaimError) return "lost";
       logger.error(
         { error, chatId: this.runId },
         "Error writing terminal status",
       );
     }
-    if (!this.params.onEnding) return;
+    if (!this.params.onEnding) return "ended";
     try {
       await db.transaction((tx) => write(tx, false));
     } catch (error) {
+      if (error instanceof LostClaimError) return "lost";
       logger.error(
         { error, chatId: this.runId },
         "Error writing terminal status",
       );
     }
+    return "ended";
   }
 
   private restoredLeaf(): { activeLeafId?: string } {
@@ -407,8 +444,9 @@ export class ChatSink implements RunSink {
     status: RunStatus;
     messages: PlatypusUIMessage[];
     ending?: boolean;
-  }): Promise<boolean> {
-    if (!this.plan) return false;
+  }): Promise<WriteOutcome> {
+    if (!this.plan) return "failed";
+    if (this.lost) return "lost";
 
     const { resolved } = this.plan;
     const { workspaceId } = this.params;
@@ -420,7 +458,7 @@ export class ChatSink implements RunSink {
         last?.role === "assistant" ? await this.storeFiles(last) : undefined;
     } catch (error) {
       logger.error({ error, chatId: this.runId }, "Error extracting files");
-      return false;
+      return "failed";
     }
 
     const dbValues = {
@@ -475,26 +513,27 @@ export class ChatSink implements RunSink {
           }
         }
 
-        await tx
+        const updated = await tx
           .update(chatTable)
           .set(dbValues)
-          .where(
-            and(
-              eq(chatTable.id, this.runId),
-              eq(chatTable.workspaceId, workspaceId),
-            ),
-          );
+          .where(this.holdsClaim())
+          .returning({ id: chatTable.id });
+        if (updated.length === 0) {
+          this.loseClaim();
+          throw new LostClaimError();
+        }
 
         if (args.ending) await this.params.onEnding?.(tx, args.status);
       });
       if (reply) this.replyWritten = true;
-      return true;
+      return "written";
     } catch (error) {
+      if (error instanceof LostClaimError) return "lost";
       logger.error(
         { error, chatId: this.runId, workspaceId },
         "Error upserting chat record",
       );
-      return false;
+      return "failed";
     }
   }
 }

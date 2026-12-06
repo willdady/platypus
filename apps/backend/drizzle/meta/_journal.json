@@ -771,6 +771,13 @@
       "when": 1796022562726,
       "tag": "0109_ancient_zombie",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1796521266113,
+      "tag": "0110_redundant_wilson_fisk",
+      "breakpoints": true
     }
   ]
 }

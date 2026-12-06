@@ -38,7 +38,8 @@ vi.mock("../../services/chat-summary.ts", async (importOriginal) => {
 import { TaskState } from "@a2a-js/sdk";
 import { ChatSink, type ChatSinkParams } from "./chat-sink.ts";
 import { ABORT_GRACE_MS } from "../run-lifecycle.ts";
-import { RunRegistry } from "../run-registry.ts";
+import { RunRegistry, runRegistry } from "../run-registry.ts";
+import { recoverStuckChats } from "../../jobs/scheduler.ts";
 import {
   beginRun,
   gateTransactions,
@@ -1423,6 +1424,161 @@ describe("ChatSink — a run stopped while onStart is still committing", () => {
       status: "cancelled",
       messages: [u0, a0, u1, u2],
       stats: {},
+    });
+  });
+});
+
+describe("ChatSink — a run that lost its claim", () => {
+  const t0 = new Date("2026-08-30T12:00:00.000Z");
+  const at = (seconds: number) => new Date(t0.getTime() + seconds * 1000);
+  const u2: PlatypusUIMessage = {
+    id: "u2",
+    role: "user",
+    parts: [{ type: "text", text: "u2" }],
+  };
+
+  beforeEach(() => {
+    resetMockDb();
+    mockGenerateChatMetadata.mockReset();
+    mockStartEarlyChatTitle.mockReset();
+    mockStartEarlyChatTitle.mockResolvedValue(undefined);
+    mockAfterTurn.mockReset();
+    vi.useFakeTimers();
+    vi.setSystemTime(t0);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const startA = async (overrides: Partial<ChatSinkParams> = {}) => {
+    const onEnding = vi.fn(() => Promise.resolve());
+    const onEnded = vi.fn();
+    const a = submitSink({ onEnding, onEnded, ...overrides });
+    await a.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
+    await a.onResolved({ runId: "chat-1", plan: planWithAgent });
+    return { a, onEnding, onEnded };
+  };
+
+  const pauseA = (fake: ReturnType<typeof seedDb>) => {
+    // why: a paused process misses its beats; only the stale stamp is needed here
+    rowOf(fake, "chat", "chat-1")!.runHeartbeatAt = t0;
+    vi.setSystemTime(at(61));
+  };
+
+  it("writes nothing and reports no end after another run claims the Chat", async () => {
+    const fake = seedChat();
+    const { a, onEnding, onEnded } = await startA();
+    pauseA(fake);
+    const b = submitSink({ message: u2, parentId: "a0" });
+    await b.onStart({ runId: "chat-1", messages: [u0, a0, u2] });
+
+    await a.onFinish({
+      runId: "chat-1",
+      status: "succeeded",
+      messages: [u0, a0, u1, reply("from A")],
+      stats: {},
+    });
+
+    expect(rowOf(fake, "chat", "chat-1")).toMatchObject({
+      status: "running",
+      activeLeafId: "u2",
+    });
+    expect(rowOf(fake, "chat_message", "r1")).toBeUndefined();
+    expect(onEnding).not.toHaveBeenCalled();
+    expect(onEnded).not.toHaveBeenCalled();
+    expect(mockGenerateChatMetadata).not.toHaveBeenCalled();
+    expect(mockAfterTurn).not.toHaveBeenCalled();
+    await b.onFinish({
+      runId: "chat-1",
+      status: "cancelled",
+      messages: [u0, a0, u2],
+      stats: {},
+    });
+  });
+
+  it("leaves the new run's heartbeat alone", async () => {
+    const fake = seedChat();
+    const { a } = await startA();
+    pauseA(fake);
+    // why: B's claim written by hand, so no beat of B's lands beside A's
+    Object.assign(rowOf(fake, "chat", "chat-1")!, {
+      runClaim: "claim-b",
+      runHeartbeatAt: at(61),
+    });
+
+    await vi.advanceTimersByTimeAsync(15_000);
+
+    expect(rowOf(fake, "chat", "chat-1")!.runHeartbeatAt).toEqual(at(61));
+    await a.onFinish({
+      runId: "chat-1",
+      status: "cancelled",
+      messages: [u0, a0, u1],
+      stats: {},
+    });
+  });
+
+  it("keeps a Chat recovery failed, and reports no end", async () => {
+    const fake = seedChat();
+    const { a, onEnding, onEnded } = await startA();
+    pauseA(fake);
+    await recoverStuckChats();
+    expect(rowOf(fake, "chat", "chat-1")?.status).toBe("failed");
+
+    await a.onProgress({
+      runId: "chat-1",
+      messages: [u0, a0, u1, reply("from A")],
+      stats: {},
+    });
+    await a.onOutput({
+      runId: "chat-1",
+      messages: [u0, a0, u1, reply("from A")],
+    });
+    expect(rowOf(fake, "chat", "chat-1")?.status).toBe("failed");
+
+    await a.onFinish({
+      runId: "chat-1",
+      status: "succeeded",
+      messages: [u0, a0, u1, reply("from A")],
+      stats: {},
+    });
+
+    expect(rowOf(fake, "chat", "chat-1")?.status).toBe("failed");
+    expect(onEnding).not.toHaveBeenCalled();
+    expect(onEnded).not.toHaveBeenCalled();
+  });
+
+  it("aborts its own run when a write finds the claim gone", async () => {
+    const fake = seedChat();
+    const handle = runRegistry.register("chat-1");
+    try {
+      const { a } = await startA();
+      pauseA(fake);
+      await recoverStuckChats();
+
+      await a.onOutput({
+        runId: "chat-1",
+        messages: [u0, a0, u1, reply("from A")],
+      });
+
+      expect(handle.signal.aborted).toBe(true);
+    } finally {
+      runRegistry.unregister("chat-1");
+    }
+  });
+
+  it("lets a new turn take a Chat recovery failed, and its writes land", async () => {
+    const fake = seedChat();
+    await startA();
+    pauseA(fake);
+    await recoverStuckChats();
+
+    const b = submitSink({ message: u2, parentId: "a0" });
+    await runTurn(b, [u0, a0, u2], [u0, a0, u2, reply("from B", "r2")]);
+
+    expect(rowOf(fake, "chat", "chat-1")).toMatchObject({
+      status: "succeeded",
+      activeLeafId: "r2",
     });
   });
 });
