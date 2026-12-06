@@ -35,9 +35,10 @@ export type OfferedFile = { path: string; size?: number };
 
 export function offeredFiles(parts: readonly MessagePart[]): OfferedFile[] {
   const byPath = new Map<string, OfferedFile>();
+  // why: the tray reads in offer order, so a re-offered path belongs at its
+  // latest offer's position rather than the first
   for (const part of parts) {
     if (part.type === "tool-fsDownload" && part.state === "output-available") {
-      // why: a re-offered path moves to its latest offer's position
       byPath.delete(part.output.path);
       byPath.set(part.output.path, part.output);
     }
