@@ -28,6 +28,11 @@ const eventRows = () =>
     .filter((i) => i.table === triggerRunEventTable)
     .map((i) => i.values as Array<Record<string, unknown>>);
 
+const lastRunUpdate = () =>
+  updates()
+    .filter((u) => u.table === triggerRunTable)
+    .at(-1);
+
 const plan: ResolvedRunPlan = {
   resolved: {
     agentId: "a1",
@@ -252,7 +257,10 @@ describe("TriggerSink run events", () => {
     expect(eventInsertAt).toBeLessThan(rowUpdateAt);
 
     const row = updates().find((u) => u.table === triggerRunTable);
-    expect(row?.set).toMatchObject({ status: "cancelled" });
+    expect(row?.set).toMatchObject({
+      status: "cancelled",
+      eventsTruncated: false,
+    });
   });
 
   it("closes a failed run's open events as errors", async () => {
@@ -342,11 +350,10 @@ describe("TriggerSink run events", () => {
       }),
     ).resolves.toBeUndefined();
 
-    const row = updates()
-      .filter((u) => u.table === triggerRunTable)
-      .at(-1);
+    const row = lastRunUpdate();
     expect(row?.set).toMatchObject({
       status: "success",
+      errorMessage: null,
       finalText: "All done.",
       eventsTruncated: true,
       failedToolCalls: 0,
@@ -360,15 +367,16 @@ describe("TriggerSink run events", () => {
     });
     expect(mockLogger.error).toHaveBeenCalledWith(
       expect.objectContaining({ runId: "run-1", error: failure }),
-      expect.stringContaining("final events"),
+      expect.any(String),
     );
   });
 
   it.each(["failed", "cancelled"] as const)(
     "ends a %s run with its own status and error when the final event insert throws (#2302)",
     async (status) => {
+      const failure = new Error("pool timeout");
       mockDb.values.mockImplementation((rows: unknown) => {
-        if (Array.isArray(rows)) throw new Error("pool timeout");
+        if (Array.isArray(rows)) throw failure;
         return mockDb;
       });
       const { sink, events } = await startWithEvents();
@@ -383,17 +391,15 @@ describe("TriggerSink run events", () => {
         error: runError,
       });
 
-      const row = updates()
-        .filter((u) => u.table === triggerRunTable)
-        .at(-1);
+      const row = lastRunUpdate();
       expect(row?.set).toMatchObject({
         status: status === "cancelled" ? "cancelled" : "failed",
         errorMessage: runError.message,
         eventsTruncated: true,
       });
       expect(mockLogger.error).toHaveBeenCalledWith(
-        expect.objectContaining({ runId: "run-1" }),
-        expect.stringContaining("final events"),
+        expect.objectContaining({ runId: "run-1", error: failure }),
+        expect.any(String),
       );
     },
   );
