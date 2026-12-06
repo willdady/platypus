@@ -2560,10 +2560,8 @@ const providerBaseSchema = z.object({
   apiKey: z.string().min(1),
   region: z
     .string()
-    // Widened past the common `xx-name-N` shape: a partition prefix
-    // (`us-gov-`, `us-iso-`, `eusc-de-`) adds a segment. Longer than
-    // three segments and the region is not one this accepts, which is what
-    // the vendor rejects anyway.
+    // Widened past the common `xx-name-N` shape because partition prefixes
+    // (`us-gov-`, `us-iso-`, `eusc-de-`) add segments to the name.
     .regex(/^[a-z]{2,}(-[a-z]+)+-\d+$/, "Invalid AWS region format")
     .optional(),
   baseUrl: z.string().optional(),
@@ -2612,6 +2610,14 @@ const providerBaseSchema = z.object({
   updatedAt: z.date(),
 });
 
+const BEDROCK_REGION_REQUIRED_MESSAGE =
+  "Region is required for Bedrock providers";
+
+type BedrockRegionFields = {
+  providerType: string;
+  region?: string;
+};
+
 /**
  * A Bedrock Provider must carry a region: with none, the SDK falls back to
  * whatever region the backend's environment supplies, so a Provider saved
@@ -2621,14 +2627,6 @@ const providerBaseSchema = z.object({
  * latter are `.pick()`ed off {@link providerBaseSchema} and so never see the
  * former's refinements. Defined once so the copies cannot drift.
  */
-const BEDROCK_REGION_REQUIRED_MESSAGE =
-  "Region is required for Bedrock providers";
-
-type BedrockRegionFields = {
-  providerType: string;
-  region?: string | null;
-};
-
 const requireRegionForBedrock = <Schema extends z.ZodType<BedrockRegionFields>>(
   schema: Schema,
 ): Schema =>
@@ -2927,7 +2925,9 @@ export type ProviderTestFailureClass = z.infer<
  * models, guardrails — are not needed to answer, and requiring them would make a
  * half-filled form untestable. Name is optional for the same reason; when
  * present it keeps the create rule. Built by `.pick()`ing `providerBaseSchema`
- * so the field definitions cannot drift.
+ * so the field definitions cannot drift — the base, not the finished
+ * `providerCreateSchema`, because `.pick()` throws on an object that carries
+ * refinements.
  *
  * A chat test names a model the Provider's own `modelIds` list contains; an
  * embedding test does not, because the Embedding Model ID is typed rather than

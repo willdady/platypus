@@ -1072,7 +1072,7 @@ describe("Bedrock region rule on Provider requests", () => {
   const modelIds = [
     { id: "amazon.nova-lite-v1:0", passthroughFileTypes: [] as string[] },
   ];
-  const regionlessBedrock: Record<string, unknown> = {
+  const regionlessBedrock = {
     name: "Bedrock",
     providerType: "Bedrock",
     apiKey,
@@ -1083,8 +1083,17 @@ describe("Bedrock region rule on Provider requests", () => {
     memoryExtractionModelId: modelIds[0].id,
   };
 
-  // The request schemas differ in which save-only fields they take, so each
-  // gets a payload that would otherwise parse.
+  // The test request takes only the fields that open the connection.
+  const {
+    name: _name,
+    searchSource: _searchSource,
+    taskModelId: _taskModelId,
+    memoryExtractionModelId: _memoryExtractionModelId,
+    ...regionlessBedrockTest
+  } = regionlessBedrock;
+
+  // Each schema differs in which save-only fields it takes, so each case pairs
+  // a payload that would otherwise parse with its parser.
   const cases: Array<
     [
       string,
@@ -1105,13 +1114,7 @@ describe("Bedrock region rule on Provider requests", () => {
     [
       "test",
       (input) => providerTestSchema.safeParse(input),
-      {
-        providerType: "Bedrock",
-        apiKey,
-        apiMode,
-        modelIds,
-        modelId: modelIds[0].id,
-      },
+      { ...regionlessBedrockTest, modelId: modelIds[0].id },
     ],
   ];
 
