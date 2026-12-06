@@ -48,6 +48,7 @@ import {
   stubPendingSave,
 } from "@/test/test-utils";
 import type { Serialized, WriteOutcome } from "@/lib/api-write";
+import { formatDate } from "@/lib/format-date";
 
 type SaveHandler = Parameters<typeof KanbanCardDialog>[0]["onSave"];
 
@@ -292,7 +293,12 @@ describe("KanbanCardDialog due date", () => {
   });
 
   const openDueDatePicker = () =>
-    fireEvent.click(screen.getByRole("button", { name: /15 Jan 2026/ }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        // why: the label is in the viewer's locale, so CI and dev machines differ
+        name: (name) => name.includes(formatDate("2026-01-15T00:00:00.000Z")),
+      }),
+    );
 
   it("sends a chosen day as an ISO datetime", () => {
     const onSave = vi.fn<SaveHandler>();
