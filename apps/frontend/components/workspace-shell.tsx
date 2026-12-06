@@ -93,13 +93,11 @@ export function WorkspaceShell({
                 )}
               </div>
             }
-            rightContent={
-              <>
-                <HeaderActionsSlot />
-                <Kbd className="hidden text-sm font-sans md:flex">
-                  <Search className="size-4" /> ⌘K
-                </Kbd>
-              </>
+            rightContent={<HeaderActionsSlot />}
+            endContent={
+              <Kbd className="hidden text-sm font-sans md:flex">
+                <Search className="size-4" /> ⌘K
+              </Kbd>
             }
             scope={workspaceId ? { orgId, workspaceId } : { orgId }}
           />

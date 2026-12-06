@@ -6,10 +6,16 @@ import { type Scope } from "@/lib/api-write";
 type HeaderProps = {
   leftContent?: React.ReactNode;
   rightContent?: React.ReactNode;
+  endContent?: React.ReactNode;
   scope?: Scope;
 };
 
-export function Header({ leftContent, rightContent, scope }: HeaderProps) {
+export function Header({
+  leftContent,
+  rightContent,
+  endContent,
+  scope,
+}: HeaderProps) {
   return (
     <header className="flex shrink-0 justify-between p-2">
       <div className="flex min-w-0 items-center gap-2">{leftContent}</div>
@@ -21,6 +27,7 @@ export function Header({ leftContent, rightContent, scope }: HeaderProps) {
         />
         <ModeToggle />
         <UserMenu />
+        {endContent}
       </div>
     </header>
   );
