@@ -602,6 +602,13 @@ function AgentForm({
             disabled={isSubmitting || readOnly}
             maxLength={AGENT_DESCRIPTION_MAX_LENGTH}
             error={validationErrors.description}
+            description={
+              <>
+                What this Agent does, what to give it, and what it returns.
+                Every Agent that uses this one as a Sub-Agent gets it in its
+                system prompt, so a longer description costs tokens.
+              </>
+            }
           />
           <FormTextField
             label="Input Placeholder"
@@ -828,6 +835,7 @@ function AgentForm({
                       name={`subagent-${agent.id}`}
                       label={agent.name}
                       description={agent.description || "No description"}
+                      descriptionClassName="line-clamp-6"
                       leading={<AgentAvatar agent={agent} className="size-6" />}
                       checked={formData.subAgentIds.includes(agent.id)}
                       onCheckedChange={(checked) =>

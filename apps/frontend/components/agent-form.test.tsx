@@ -158,6 +158,38 @@ describe("AgentForm validation error surfacing", () => {
   });
 });
 
+describe("AgentForm description guidance", () => {
+  beforeEach(() => {
+    resetFormHarness();
+    registerSwrData();
+  });
+
+  it("allows a 1024-character description and explains what to write", () => {
+    renderCreateForm();
+
+    expect(screen.getByLabelText("Description")).toHaveAttribute(
+      "maxLength",
+      "1024",
+    );
+    expect(screen.getByText("0/1024")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Every Agent that uses this one as a Sub-Agent/),
+    ).toBeInTheDocument();
+  });
+
+  it("clamps a Sub-Agent's description to six lines", () => {
+    setDataFor("/agents", {
+      results: [
+        { id: "a2", name: "Helper", description: "A long description" },
+      ],
+    });
+
+    render(<AgentForm orgId="org1" workspaceId="ws1" toolSets={[]} />);
+
+    expect(screen.getByText("A long description")).toHaveClass("line-clamp-6");
+  });
+});
+
 describe("AgentForm form submission", () => {
   beforeEach(() => {
     resetFormHarness();

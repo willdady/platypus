@@ -69,6 +69,24 @@ describe("SkillForm form submission", () => {
   });
 });
 
+describe("SkillForm Agent descriptions", () => {
+  beforeEach(() => {
+    resetFormHarness();
+  });
+
+  it("clamps an Agent's description to six lines", () => {
+    setDataFor("/agents", {
+      results: [
+        { id: "a1", name: "Helper", description: "A long description" },
+      ],
+    });
+
+    render(<SkillForm orgId="o1" workspaceId="ws1" />);
+
+    expect(screen.getByText("A long description")).toHaveClass("line-clamp-6");
+  });
+});
+
 describe("SkillForm save feedback", () => {
   beforeEach(() => {
     resetFormHarness();
