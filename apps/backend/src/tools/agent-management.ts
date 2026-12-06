@@ -18,6 +18,9 @@ const INSTRUCTIONS_DESCRIPTION =
 const MODEL_ID_DESCRIPTION =
   "Model ID to use, exactly as listModelProviders returned it — including an 'alias:<name>' value, which must not be replaced with the vendor model id it points at.";
 
+const DESCRIPTION_DESCRIPTION =
+  "What the agent does, what input it expects, and what it returns.";
+
 export function createAgentManagementTools(
   workspaceId: string,
   orgId: string,
@@ -31,7 +34,7 @@ export function createAgentManagementTools(
       "Create a new agent in the current workspace. Returns the created agent.",
     inputSchema: z.object({
       name: agentFields.name.describe("Agent display name"),
-      description: agentFields.description.describe("Short description"),
+      description: agentFields.description.describe(DESCRIPTION_DESCRIPTION),
       providerId: agentFields.providerId.describe("Provider ID to use"),
       modelId: agentFields.modelId.describe(MODEL_ID_DESCRIPTION),
       instructions: agentFields.instructions.describe(INSTRUCTIONS_DESCRIPTION),
@@ -82,7 +85,7 @@ export function createAgentManagementTools(
       name: agentFields.name.optional().describe("Agent display name"),
       description: agentFields.description
         .optional()
-        .describe("Short description"),
+        .describe(DESCRIPTION_DESCRIPTION),
       providerId: agentFields.providerId
         .optional()
         .describe("Provider ID to use"),

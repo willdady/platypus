@@ -180,7 +180,7 @@ describe("CloneDialog", () => {
       outcome: "invalid",
       message: "This Agent cannot be cloned.",
       fieldErrors: {
-        description: "Too big: expected string to have <=128 characters",
+        description: "Too big: expected string to have <=1024 characters",
       },
     });
 
@@ -203,7 +203,7 @@ describe("CloneDialog", () => {
       message: "This Agent cannot be cloned.",
       fieldErrors: {
         name: "Too big: expected string to have <=30 characters",
-        description: "Too big: expected string to have <=128 characters",
+        description: "Too big: expected string to have <=1024 characters",
       },
     });
 

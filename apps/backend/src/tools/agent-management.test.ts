@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { z } from "zod";
 import { callTool } from "../test-utils.ts";
 
 vi.mock("../services/agent.ts", () => ({
@@ -47,6 +48,21 @@ describe("createAgentManagementTools", () => {
       "deleteAgent",
     ]);
   });
+
+  it.each(["createAgent", "updateAgent"] as const)(
+    "tells the model what the %s description should say",
+    (toolName) => {
+      const fields = (
+        tools[toolName].inputSchema as z.ZodObject<{
+          description: z.ZodString;
+        }>
+      ).shape;
+
+      expect(fields.description.description).toBe(
+        "What the agent does, what input it expects, and what it returns.",
+      );
+    },
+  );
 
   describe("createAgent", () => {
     it("creates in this workspace and returns the row without its avatar key, with a link", async () => {
