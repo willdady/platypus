@@ -24,8 +24,10 @@ On **Home**, click **Create agent** under **Agents**.
 ### Name and describe it
 
 - **Name** — what to call the Agent (3–30 characters).
-- **Description** — a short summary (1–128 characters). This is also what a
-  parent Agent sees when it considers delegating to this one as a Sub-Agent.
+- **Description** — what the Agent does, what to give it, and what it returns
+  (1–1024 characters). This is what a parent Agent sees when it decides whether
+  to delegate to this one as a Sub-Agent, and it goes into that parent's system
+  prompt, so a longer description costs tokens.
 - **Input Placeholder** _(optional)_ — custom placeholder text shown in the chat
   input when this Agent is selected.
 - **Avatar** _(optional)_ — click to upload or paste an image.

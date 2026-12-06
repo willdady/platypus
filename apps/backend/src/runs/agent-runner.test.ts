@@ -113,6 +113,7 @@ import { AgentRunner } from "./agent-runner.ts";
 import { ConflictError } from "../errors.ts";
 import { logger } from "../logger.ts";
 import { runRegistry, TimeoutError } from "./run-registry.ts";
+import { ABORT_GRACE_MS } from "./run-lifecycle.ts";
 import { openToolSession } from "../tools/tool-session.ts";
 import type { ResolvedRunPlan, RunInput, RunSink, RunStats } from "./types.ts";
 import type { WorkspaceScope } from "../scope.ts";
@@ -1473,6 +1474,95 @@ const primeStreamText = () => {
     },
   );
 };
+
+describe("a run stopped while its sink is starting", () => {
+  let runner: AgentRunner;
+  beforeEach(() => {
+    runner = new AgentRunner();
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    runRegistry.unregister("start-abort");
+    runRegistry.unregister("start-abort-rejects");
+    mockPrepareChatTurn.mockReset();
+    mockStreamText.mockReset();
+    vi.useRealTimers();
+  });
+
+  const gatedSink = () => {
+    const started = Promise.withResolvers<void>();
+    const order: string[] = [];
+    const sink = new RecordingSink();
+    sink.onStart = () => {
+      order.push("onStart");
+      return started.promise;
+    };
+    const finish = sink.onFinish.bind(sink);
+    sink.onFinish = (ctx) => {
+      order.push("onFinish");
+      return finish(ctx);
+    };
+    return { sink, started, order };
+  };
+
+  const startRunToSink = (sink: RunSink, runId: string) => {
+    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockStreamText.mockReturnValueOnce(streamResultOf(fakeGenerateResult));
+    const inFlight = runner.generate({
+      scope,
+      input: { ...baseInput, runId },
+      sink,
+      options: { frontendUrl: "http://localhost:3000" },
+    });
+    // why: keeps the rejection from surfacing as unhandled while the clock advances
+    inFlight.catch(() => {});
+    return inFlight;
+  };
+
+  const finishOf = (sink: RecordingSink) =>
+    sink.events.at(-1) as Extract<LifecycleEvent, { name: "onFinish" }>;
+
+  it("waits for onStart to settle, then finishes exactly once as cancelled", async () => {
+    const { sink, started, order } = gatedSink();
+    const inFlight = startRunToSink(sink, "start-abort");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(order).toEqual(["onStart"]);
+
+    expect(runRegistry.cancel("start-abort")).toBe(true);
+    await vi.advanceTimersByTimeAsync(ABORT_GRACE_MS);
+
+    expect(order).toEqual(["onStart"]);
+
+    started.resolve();
+    await expect(inFlight).rejects.toThrow("ended before it could start");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(order).toEqual(["onStart", "onFinish"]);
+    expect(finishOf(sink).status).toBe("cancelled");
+    expect(mockStreamText).not.toHaveBeenCalled();
+    expect(runRegistry.has("start-abort")).toBe(false);
+  });
+
+  it("does not hang when onStart rejects after the abort", async () => {
+    const { sink, started, order } = gatedSink();
+    const inFlight = startRunToSink(sink, "start-abort-rejects");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(runRegistry.cancel("start-abort-rejects")).toBe(true);
+    await vi.advanceTimersByTimeAsync(ABORT_GRACE_MS);
+    expect(order).toEqual(["onStart"]);
+
+    started.reject(new Error("row write failed"));
+    await expect(inFlight).rejects.toThrow("row write failed");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(order).toEqual(["onStart", "onFinish"]);
+    expect(finishOf(sink).status).toBe("cancelled");
+    expect(runRegistry.has("start-abort-rejects")).toBe(false);
+  });
+});
 
 describe("a turn that resolves after its run has already terminated", () => {
   let runner: AgentRunner;

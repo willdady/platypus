@@ -83,7 +83,7 @@ beforeEach(() => {
 });
 
 describe("offeredFiles", () => {
-  it("keeps one entry per path, with the latest offer's size", () => {
+  it("moves a re-offered path to its latest offer's position", () => {
     expect(
       offeredFiles([
         offer("out/a.csv", 1),
@@ -93,8 +93,8 @@ describe("offeredFiles", () => {
         offer("out/a.csv", 3),
       ]),
     ).toEqual([
-      { path: "out/a.csv", size: 3 },
       { path: "b.pdf", size: 5 },
+      { path: "out/a.csv", size: 3 },
     ]);
   });
 

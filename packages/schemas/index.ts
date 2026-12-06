@@ -648,7 +648,7 @@ export const DEFAULT_DIRECT_MAX_STEPS = 10;
 export const AGENT_NAME_MIN_LENGTH = 3;
 export const AGENT_NAME_MAX_LENGTH = 30;
 export const AGENT_DESCRIPTION_MIN_LENGTH = 1;
-export const AGENT_DESCRIPTION_MAX_LENGTH = 128;
+export const AGENT_DESCRIPTION_MAX_LENGTH = 1024;
 export const AGENT_INPUT_PLACEHOLDER_MAX_LENGTH = 100;
 export const AGENT_MAX_STEPS_MIN = 1;
 
@@ -4874,7 +4874,7 @@ export const paginationQuerySchema = (defaultLimit: number) =>
 
 /**
  * Which page of a Workspace's Artifacts to list, optionally narrowed to the
- * titles containing some text or to one type.
+ * titles containing some text, to one type, or to one source Chat.
  */
 export const artifactListQuerySchema = paginationQuerySchema(50).extend({
   search: z.string().optional(),

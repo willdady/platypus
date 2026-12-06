@@ -1,7 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mockDb, resetMockDb } from "../../test-utils.ts";
+import { mockDb, resetMockDb, seedDb } from "../../test-utils.ts";
 
 import { TriggerSink } from "./trigger-sink.ts";
+import { ABORT_GRACE_MS } from "../run-lifecycle.ts";
+import { RunRegistry } from "../run-registry.ts";
+import {
+  beginRun,
+  gateTransactions,
+  observeSink,
+} from "./run-start-abort.test-fixtures.ts";
 import { RunEventRecorder } from "../run-events.ts";
 import { mockLogger } from "../../test-setup.ts";
 import {
@@ -27,6 +34,11 @@ const eventRows = () =>
   inserts()
     .filter((i) => i.table === triggerRunEventTable)
     .map((i) => i.values as Array<Record<string, unknown>>);
+
+const lastRunUpdate = () =>
+  updates()
+    .filter((u) => u.table === triggerRunTable)
+    .at(-1);
 
 const plan: ResolvedRunPlan = {
   resolved: {
@@ -252,7 +264,10 @@ describe("TriggerSink run events", () => {
     expect(eventInsertAt).toBeLessThan(rowUpdateAt);
 
     const row = updates().find((u) => u.table === triggerRunTable);
-    expect(row?.set).toMatchObject({ status: "cancelled" });
+    expect(row?.set).toMatchObject({
+      status: "cancelled",
+      eventsTruncated: false,
+    });
   });
 
   it("closes a failed run's open events as errors", async () => {
@@ -323,6 +338,79 @@ describe("TriggerSink run events", () => {
     );
   });
 
+  it("ends a succeeded run and marks it truncated when the final event insert throws (#2302)", async () => {
+    const failure = new Error("connection reset");
+    mockDb.values.mockImplementation((rows: unknown) => {
+      if (Array.isArray(rows)) throw failure;
+      return mockDb;
+    });
+    const { sink, events } = await startWithEvents();
+    events.open(null, { type: "text" });
+
+    await expect(
+      sink.onFinish({
+        runId: "run-1",
+        status: "succeeded",
+        messages: [],
+        stats: { steps: 2, inputTokens: 10, outputTokens: 5 },
+        finalText: "All done.",
+      }),
+    ).resolves.toBeUndefined();
+
+    const row = lastRunUpdate();
+    expect(row?.set).toMatchObject({
+      status: "success",
+      errorMessage: null,
+      finalText: "All done.",
+      eventsTruncated: true,
+      failedToolCalls: 0,
+    });
+    expect(row?.set.completedAt).toBeInstanceOf(Date);
+    expect(row?.set.stats).toEqual({
+      steps: 2,
+      toolCalls: [],
+      inputTokens: 10,
+      outputTokens: 5,
+    });
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ runId: "run-1", error: failure }),
+      expect.any(String),
+    );
+  });
+
+  it.each(["failed", "cancelled"] as const)(
+    "ends a %s run with its own status and error when the final event insert throws (#2302)",
+    async (status) => {
+      const failure = new Error("pool timeout");
+      mockDb.values.mockImplementation((rows: unknown) => {
+        if (Array.isArray(rows)) throw failure;
+        return mockDb;
+      });
+      const { sink, events } = await startWithEvents();
+      events.open(null, { type: "text" });
+      const runError = new Error(`${status} for real`);
+
+      await sink.onFinish({
+        runId: "run-1",
+        status,
+        messages: [],
+        stats: {},
+        error: runError,
+      });
+
+      const row = lastRunUpdate();
+      expect(row?.set).toMatchObject({
+        status: status === "cancelled" ? "cancelled" : "failed",
+        errorMessage: runError.message,
+        eventsTruncated: true,
+      });
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ runId: "run-1", error: failure }),
+        expect.any(String),
+      );
+    },
+  );
+
   it("writes the failed tool call count on the next flush and on finish (#1184)", async () => {
     const { sink, events } = await startWithEvents();
     const a = events.open(null, { type: "tool-call", toolName: "search" });
@@ -384,5 +472,43 @@ describe("TriggerSink run events", () => {
 
     const row = updates().find((u) => u.table === triggerRunTable);
     expect(row?.set).toMatchObject({ eventsTruncated: true });
+  });
+});
+
+describe("TriggerSink — a run stopped while onStart is still committing", () => {
+  beforeEach(() => {
+    resetMockDb();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("ends the trigger_run once its row lands, not before", async () => {
+    const fake = seedDb({ workspace: [{ id: "ws-1", ownerId: "user-1" }] });
+    const gate = gateTransactions(fake);
+    const registry = new RunRegistry();
+    const sink = new TriggerSink({ ...owner, triggerId: "trigger-1" });
+    const { order, finished } = observeSink(sink);
+    const { started } = beginRun(sink, registry, "run-1", []);
+
+    expect(registry.cancel("run-1")).toBe(true);
+    await vi.advanceTimersByTimeAsync(ABORT_GRACE_MS);
+
+    expect(order).toEqual(["onStart:begin"]);
+
+    gate.resolve();
+    await started;
+    await finished;
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(ABORT_GRACE_MS);
+
+    expect(order).toEqual(["onStart:begin", "onStart:committed", "onFinish"]);
+    expect(order.filter((entry) => entry === "onFinish")).toHaveLength(1);
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a table no test seeded or wrote is absent
+    const run = fake.tables.trigger_run?.find((row) => row.id === "run-1");
+    expect(run?.status).toBe("cancelled");
+    expect(registry.has("run-1")).toBe(false);
   });
 });

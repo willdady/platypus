@@ -290,13 +290,25 @@ describe("Agent Routes", () => {
       expect(messages.join(" ")).toMatch(error);
     });
 
+    it("accepts a description at the 1024-character limit", async () => {
+      mockSession();
+      world();
+
+      const res = await send("POST", baseUrl, {
+        ...createBody,
+        description: "a".repeat(1024),
+      });
+
+      expect(res.status).toBe(201);
+    });
+
     it("should return 400 if description is too long", async () => {
       mockSession();
       world();
 
       const res = await send("POST", baseUrl, {
         ...createBody,
-        description: "a".repeat(129),
+        description: "a".repeat(1025),
       });
 
       expect(res.status).toBe(400);
@@ -459,6 +471,24 @@ describe("Agent Routes", () => {
 
       expect(res.status).toBe(status);
     });
+
+    it.each([
+      [1024, 200],
+      [1025, 400],
+    ])(
+      "updating with a %s-character description returns %s",
+      async (length, status) => {
+        mockSession();
+        world({ rows: rows() });
+
+        const res = await put("agent-1", {
+          ...updateBody,
+          description: "a".repeat(length),
+        });
+
+        expect(res.status).toBe(status);
+      },
+    );
 
     it("persists a cleared temperature as null instead of keeping the old value (#263)", async () => {
       mockSession();

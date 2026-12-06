@@ -186,7 +186,7 @@ export class AgentRunner {
       },
     });
 
-    await finishFailedOnThrow(run, "Run sink onStart failed", () =>
+    const started = run.trackStart(
       sink.onStart({
         runId: input.runId,
         messages: input.messages,
@@ -194,6 +194,8 @@ export class AgentRunner {
         events: params.events,
       }),
     );
+
+    await finishFailedOnThrow(run, "Run sink onStart failed", () => started);
 
     const turn = await finishFailedOnThrow(
       run,

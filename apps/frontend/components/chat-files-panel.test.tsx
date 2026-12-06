@@ -465,8 +465,10 @@ describe("ChatFilesPanel", () => {
 });
 
 describe("chatArtifactsEntity", () => {
-  it("queries the Artifacts list by source Chat", () => {
-    expect(chatArtifactsEntity("chat-1")).toBe("artifacts?sourceChatId=chat-1");
+  it("queries the first page of the Artifacts list by source Chat", () => {
+    expect(chatArtifactsEntity("chat-1")).toBe(
+      "artifacts?sourceChatId=chat-1&limit=100&offset=0",
+    );
   });
 });
 

@@ -33,6 +33,8 @@ export type RunLifecycle = {
   onStreamChunk: () => void;
   onActivity: (event: ToolActivityEvent) => void;
   finish: (status: RunStatus, error?: Error) => Promise<void>;
+  // why: a finish during a sink's onStart must wait for it, so onFinish releases what onStart claimed
+  trackStart: (start: Promise<void>) => Promise<void>;
   adoptOrDispose: (dispose: () => Promise<void>) => Promise<boolean>;
   statusFromSignal: () => { status: RunStatus; error?: Error };
   abortReason: () => string | undefined;
@@ -65,6 +67,16 @@ export const startRun = (params: {
   let terminated = false;
   let graceTimer: ReturnType<typeof setTimeout> | undefined;
   let disposer: (() => Promise<void>) | undefined;
+  // why: settled either way, so a finish waiting on it cannot deadlock on its own error path
+  let startSettled: Promise<void> | undefined;
+
+  const trackStart = (start: Promise<void>): Promise<void> => {
+    startSettled = start.then(
+      () => undefined,
+      () => undefined,
+    );
+    return start;
+  };
 
   const runDisposer = async (dispose: () => Promise<void>): Promise<void> => {
     try {
@@ -78,6 +90,8 @@ export const startRun = (params: {
     if (terminated) return;
     terminated = true;
     clearTimeout(graceTimer);
+    // why: a sink that claims at the end of onStart must get its onFinish after it claims
+    if (startSettled) await startSettled;
     if (disposer) await runDisposer(disposer);
     try {
       await onTerminate({ status, error, stats: reported() });
@@ -231,6 +245,7 @@ export const startRun = (params: {
     onStreamChunk: () => handle.noteActivity(),
     onActivity,
     finish,
+    trackStart,
     adoptOrDispose,
     statusFromSignal,
     abortReason,

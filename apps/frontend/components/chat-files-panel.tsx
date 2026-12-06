@@ -2,7 +2,7 @@
 
 import { ArrowUpRightIcon, DownloadIcon, XIcon } from "lucide-react";
 import { formatFileSize, type ArtifactList } from "@platypus/schemas";
-import type { PlatypusUIMessage } from "@platypus/schemas";
+import type { PlatypusUIMessage, SandboxUpload } from "@platypus/schemas";
 import { Button } from "@/components/ui/button";
 import { ListError, ListState } from "@/components/list-state";
 import { LoadingRegion, SkeletonLine } from "@/components/list-skeletons";
@@ -23,7 +23,7 @@ import type { OfferedFile } from "./offered-files";
 
 export type ChatFilesData = {
   attachments: Array<{ name: string; url: string; mediaType?: string }>;
-  uploads: Array<{ path: string; size: number }>;
+  uploads: SandboxUpload[];
   offered: OfferedFile[];
 };
 
@@ -59,13 +59,12 @@ export function chatArtifactCountEntity(chatId: string): string {
   return `artifacts?${new URLSearchParams({ sourceChatId: chatId, limit: "1" })}`;
 }
 
-export function chatArtifactsEntity(chatId: string, offset?: number): string {
-  const query = new URLSearchParams({ sourceChatId: chatId });
-  if (offset !== undefined) {
-    query.set("limit", String(CHAT_ARTIFACT_PAGE_SIZE));
-    query.set("offset", String(offset));
-  }
-  return `artifacts?${query}`;
+export function chatArtifactsEntity(chatId: string): string {
+  return `artifacts?${new URLSearchParams({
+    sourceChatId: chatId,
+    limit: String(CHAT_ARTIFACT_PAGE_SIZE),
+    offset: "0",
+  })}`;
 }
 
 export function isChatArtifactsKey(key: unknown, chatId: string): boolean {
@@ -118,7 +117,7 @@ export function ChatFilesPanel({
     error: artifactsError,
     isLoading: artifactsLoading,
     mutate: retryArtifacts,
-  } = useScopedSWR<ArtifactList>(chatArtifactsEntity(chatId, 0), scope, {
+  } = useScopedSWR<ArtifactList>(chatArtifactsEntity(chatId), scope, {
     fetcher: readChatArtifacts,
   });
   const rows = artifacts?.results ?? [];
