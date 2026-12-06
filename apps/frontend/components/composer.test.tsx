@@ -326,19 +326,19 @@ describe("Composer model picker — substituted selection", () => {
     );
   };
 
-  it("says the chat's own Agent is gone and a different model is in use", () => {
+  it("says the chat's own Agent was deleted", () => {
     renderWith({ missing: "agent", source: "chat" });
 
     expect(screen.getByRole("status")).toHaveTextContent(
-      "This chat's Agent is no longer available, so it's using a different model.",
+      "This chat's Agent was deleted. Pick a model or Agent below to continue.",
     );
   });
 
-  it("says the last-used model is gone for a new chat", () => {
+  it("says the last-used model was removed for a new chat", () => {
     renderWith({ missing: "model", source: "lastUsed" });
 
     expect(screen.getByRole("status")).toHaveTextContent(
-      "The model you last used is no longer available, so this chat is using a different one.",
+      "The model you last used was removed from its Provider. Pick a model or Agent below to continue.",
     );
   });
 

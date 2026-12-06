@@ -8,9 +8,12 @@ const MISSING_LABEL: Record<SelectionSubstitution["missing"], string> = {
 };
 
 function sentence({ missing, source }: SelectionSubstitution) {
-  return source === "chat"
-    ? `This chat's ${MISSING_LABEL[missing]} is no longer available, so it's using a different model.`
-    : `The ${MISSING_LABEL[missing]} you last used is no longer available, so this chat is using a different one.`;
+  const label = MISSING_LABEL[missing];
+  const gone =
+    missing === "model" ? "was removed from its Provider" : "was deleted";
+  const subject =
+    source === "chat" ? `This chat's ${label}` : `The ${label} you last used`;
+  return `${subject} ${gone}. Pick a model or Agent below to continue.`;
 }
 
 export function SelectionSubstitutedNotice({
@@ -23,7 +26,7 @@ export function SelectionSubstitutedNotice({
   return (
     <div
       role="status"
-      className="mx-3 mb-2 flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 p-3 text-sm text-warning-foreground"
+      className="mx-3 mb-2 flex items-start self-stretch first:mt-3 gap-2 rounded-md border border-warning/30 bg-warning/10 p-3 text-sm text-warning-foreground"
     >
       <TriangleAlert className="mt-0.5 size-4 shrink-0" />
       <span>{sentence(substitution)}</span>
