@@ -76,7 +76,7 @@ export class ChatSink implements RunSink {
   private replyWritten = false;
   private claimed = false;
   // why: a turn id can't fence, a regenerate reuses it
-  private readonly claim = randomUUID();
+  private readonly claimToken = randomUUID();
   private lost = false;
   private earlyTitle?: Promise<void>;
   private heartbeat?: ReturnType<typeof setInterval>;
@@ -118,7 +118,7 @@ export class ChatSink implements RunSink {
         memorySnapshot: ctx.memorySnapshot ?? null,
         lastTurnAt: now,
         runHeartbeatAt: now,
-        runClaim: this.claim,
+        runClaim: this.claimToken,
         updatedAt: now,
       };
       const updated = await tx
@@ -234,8 +234,23 @@ export class ChatSink implements RunSink {
     return and(
       eq(chatTable.id, this.runId),
       eq(chatTable.workspaceId, this.params.workspaceId),
-      eq(chatTable.runClaim, this.claim),
+      eq(chatTable.runClaim, this.claimToken),
     );
+  }
+
+  private async updateHeldChat(
+    tx: Tx,
+    values: Partial<typeof chatTable.$inferInsert>,
+  ): Promise<void> {
+    const updated = await tx
+      .update(chatTable)
+      .set(values)
+      .where(this.holdsClaim())
+      .returning({ id: chatTable.id });
+    if (updated.length === 0) {
+      this.loseClaim();
+      throw new LostClaimError();
+    }
   }
 
   // why: another run, or recovery, holds the Chat now; anything this run writes would overwrite it
@@ -328,15 +343,11 @@ export class ChatSink implements RunSink {
 
   private async writeStatus(status: RunStatus): Promise<"ended" | "lost"> {
     const write = async (tx: Tx, recordEnd: boolean) => {
-      const ended = await tx
-        .update(chatTable)
-        .set({ status, ...this.restoredLeaf(), updatedAt: new Date() })
-        .where(this.holdsClaim())
-        .returning({ id: chatTable.id });
-      if (ended.length === 0) {
-        this.loseClaim();
-        throw new LostClaimError();
-      }
+      await this.updateHeldChat(tx, {
+        status,
+        ...this.restoredLeaf(),
+        updatedAt: new Date(),
+      });
       if (recordEnd) await this.params.onEnding?.(tx, status);
     };
     try {
@@ -513,15 +524,7 @@ export class ChatSink implements RunSink {
           }
         }
 
-        const updated = await tx
-          .update(chatTable)
-          .set(dbValues)
-          .where(this.holdsClaim())
-          .returning({ id: chatTable.id });
-        if (updated.length === 0) {
-          this.loseClaim();
-          throw new LostClaimError();
-        }
+        await this.updateHeldChat(tx, dbValues);
 
         if (args.ending) await this.params.onEnding?.(tx, args.status);
       });
