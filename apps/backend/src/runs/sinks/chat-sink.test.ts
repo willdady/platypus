@@ -37,6 +37,13 @@ vi.mock("../../services/chat-summary.ts", async (importOriginal) => {
 
 import { TaskState } from "@a2a-js/sdk";
 import { ChatSink, type ChatSinkParams } from "./chat-sink.ts";
+import { ABORT_GRACE_MS } from "../run-lifecycle.ts";
+import { RunRegistry } from "../run-registry.ts";
+import {
+  beginRun,
+  gateTransactions,
+  observeSink,
+} from "./run-start-abort.test-fixtures.ts";
 import type { Tx } from "../../index.ts";
 import { a2aTask } from "../../db/schema.ts";
 import type { TaskRow } from "../../services/a2a-task-state.ts";
@@ -1360,5 +1367,62 @@ describe("ChatSink — a Trigger run's Chat", () => {
     expect(mockGenerateChatMetadata).not.toHaveBeenCalled();
     expect(mockStartEarlyChatTitle).not.toHaveBeenCalled();
     expect(mockAfterTurn).not.toHaveBeenCalled();
+  });
+});
+
+describe("ChatSink — a run stopped while onStart is still committing", () => {
+  beforeEach(() => {
+    resetMockDb();
+    mockGenerateChatMetadata.mockReset();
+    mockStartEarlyChatTitle.mockReset();
+    mockStartEarlyChatTitle.mockResolvedValue(undefined);
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-30T12:00:00.000Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("finishes the Chat once the claim lands, and the next turn is accepted", async () => {
+    const fake = seedChat();
+    const gate = gateTransactions(fake);
+    const registry = new RunRegistry();
+    const sink = submitSink();
+    const { order, finished } = observeSink(sink);
+    const { started } = beginRun(sink, registry, "chat-1", [u0, a0, u1]);
+
+    expect(registry.cancel("chat-1")).toBe(true);
+    await vi.advanceTimersByTimeAsync(ABORT_GRACE_MS);
+
+    expect(order).toEqual(["onStart:begin"]);
+
+    gate.resolve();
+    await started;
+    await finished;
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(ABORT_GRACE_MS);
+
+    expect(order).toEqual(["onStart:begin", "onStart:committed", "onFinish"]);
+    expect(order.filter((entry) => entry === "onFinish")).toHaveLength(1);
+    expect(rowOf(fake, "chat", "chat-1")?.status).toBe("cancelled");
+    expect(vi.getTimerCount()).toBe(0);
+    expect(registry.has("chat-1")).toBe(false);
+
+    const u2: PlatypusUIMessage = {
+      id: "u2",
+      role: "user",
+      parts: [{ type: "text", text: "u2" }],
+    };
+    const next = submitSink({ message: u2, parentId: "u1" });
+    await expect(
+      next.onStart({ runId: "chat-1", messages: [u0, a0, u1, u2] }),
+    ).resolves.toBeUndefined();
+    await next.onFinish({
+      runId: "chat-1",
+      status: "cancelled",
+      messages: [u0, a0, u1, u2],
+      stats: {},
+    });
   });
 });

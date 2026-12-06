@@ -105,6 +105,87 @@ describe("a run stopped before its turn is adopted", () => {
   });
 });
 
+describe("a run stopped while its sink's start is in flight", () => {
+  it("waits for the start to settle before terminating, then frees the runId", async () => {
+    const started = Promise.withResolvers<void>();
+    const terminated = Promise.withResolvers<void>();
+    const order: string[] = [];
+    const run = startRun({
+      runId: "lifecycle-in-flight-start",
+      registry,
+      onTerminate: () => {
+        order.push("terminate");
+        terminated.resolve();
+      },
+    });
+    void run.trackStart(
+      started.promise.then(() => {
+        order.push("start");
+      }),
+    );
+
+    registry.cancel("lifecycle-in-flight-start");
+    await vi.advanceTimersByTimeAsync(ABORT_GRACE_MS);
+
+    expect(order).toEqual([]);
+    expect(registry.has("lifecycle-in-flight-start")).toBe(true);
+
+    started.resolve();
+    await terminated.promise;
+    await Promise.resolve();
+
+    expect(order).toEqual(["start", "terminate"]);
+    expect(registry.has("lifecycle-in-flight-start")).toBe(false);
+  });
+
+  it("terminates after a start that rejects once the grace has passed", async () => {
+    const started = Promise.withResolvers<void>();
+    const terminated = Promise.withResolvers<void>();
+    const outcomes: RunStatus[] = [];
+    const run = startRun({
+      runId: "lifecycle-start-rejects",
+      registry,
+      onTerminate: ({ status }) => {
+        outcomes.push(status);
+        terminated.resolve();
+      },
+    });
+    void run.trackStart(started.promise).catch(() => {});
+
+    registry.cancel("lifecycle-start-rejects");
+    await vi.advanceTimersByTimeAsync(ABORT_GRACE_MS);
+    expect(outcomes).toEqual([]);
+
+    started.reject(new Error("start failed"));
+    await terminated.promise;
+    await Promise.resolve();
+
+    expect(outcomes).toEqual(["cancelled"]);
+    expect(registry.has("lifecycle-start-rejects")).toBe(false);
+  });
+
+  it("terminates at once when its start had already rejected", async () => {
+    const started = Promise.withResolvers<void>();
+    const outcomes: RunStatus[] = [];
+    const run = startRun({
+      runId: "lifecycle-start-rejected-first",
+      registry,
+      onTerminate: ({ status }) => {
+        outcomes.push(status);
+      },
+    });
+    const handed = run.trackStart(started.promise);
+    handed.catch(() => {});
+
+    started.reject(new Error("start failed"));
+    await expect(handed).rejects.toThrow("start failed");
+    await run.finish("failed", new Error("start failed"));
+
+    expect(outcomes).toEqual(["failed"]);
+    expect(registry.has("lifecycle-start-rejected-first")).toBe(false);
+  });
+});
+
 describe("a run stopped while the process is stopping", () => {
   it("is finished at once, without waiting out the grace", async () => {
     const { outcomes } = recordedRun(registry, "lifecycle-stopping");

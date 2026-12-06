@@ -1,7 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mockDb, resetMockDb } from "../../test-utils.ts";
+import { mockDb, resetMockDb, seedDb } from "../../test-utils.ts";
 
 import { TriggerSink } from "./trigger-sink.ts";
+import { ABORT_GRACE_MS } from "../run-lifecycle.ts";
+import { RunRegistry } from "../run-registry.ts";
+import {
+  beginRun,
+  gateTransactions,
+  observeSink,
+} from "./run-start-abort.test-fixtures.ts";
 import { RunEventRecorder } from "../run-events.ts";
 import { mockLogger } from "../../test-setup.ts";
 import {
@@ -384,5 +391,43 @@ describe("TriggerSink run events", () => {
 
     const row = updates().find((u) => u.table === triggerRunTable);
     expect(row?.set).toMatchObject({ eventsTruncated: true });
+  });
+});
+
+describe("TriggerSink — a run stopped while onStart is still committing", () => {
+  beforeEach(() => {
+    resetMockDb();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("ends the trigger_run once its row lands, not before", async () => {
+    const fake = seedDb({ workspace: [{ id: "ws-1", ownerId: "user-1" }] });
+    const gate = gateTransactions(fake);
+    const registry = new RunRegistry();
+    const sink = new TriggerSink({ ...owner, triggerId: "trigger-1" });
+    const { order, finished } = observeSink(sink);
+    const { started } = beginRun(sink, registry, "run-1", []);
+
+    expect(registry.cancel("run-1")).toBe(true);
+    await vi.advanceTimersByTimeAsync(ABORT_GRACE_MS);
+
+    expect(order).toEqual(["onStart:begin"]);
+
+    gate.resolve();
+    await started;
+    await finished;
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(ABORT_GRACE_MS);
+
+    expect(order).toEqual(["onStart:begin", "onStart:committed", "onFinish"]);
+    expect(order.filter((entry) => entry === "onFinish")).toHaveLength(1);
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a table no test seeded or wrote is absent
+    const run = fake.tables.trigger_run?.find((row) => row.id === "run-1");
+    expect(run?.status).toBe("cancelled");
+    expect(registry.has("run-1")).toBe(false);
   });
 });
