@@ -86,6 +86,7 @@ import {
   TRIGGER_RUN_STATUS_LABELS,
   triggerUpdateSchema,
   triggerCreateSchema,
+  kanbanCardCreateSchema,
   kanbanCardUpdateSchema,
   kanbanCardCommentUpdateSchema,
   partialWithoutDefaults,
@@ -1571,6 +1572,38 @@ describe("kanbanBoardUpdateSchema", () => {
       expect(kanbanBoardUpdateSchema.safeParse(partial).success).toBe(false);
     },
   );
+});
+
+describe("kanbanCard due date", () => {
+  it.each([
+    ["an ISO 8601 calendar date", "2026-12-10"],
+    ["an ISO 8601 datetime", "2026-12-10T09:00:00.000Z"],
+    ["an ISO 8601 datetime with an offset", "2026-12-10T09:00:00+01:00"],
+    ["null, which clears it", null],
+  ])("accepts %s on create and update", (_, dueDate) => {
+    expect(
+      kanbanCardCreateSchema.safeParse({ title: "Card", dueDate }).success,
+    ).toBe(true);
+    expect(kanbanCardUpdateSchema.safeParse({ dueDate }).success).toBe(true);
+  });
+
+  it.each([
+    ["free text", "next tuesday"],
+    ["an empty string", ""],
+    ["an impossible date", "2026-02-31"],
+    ["a datetime without an offset", "2026-12-10T09:00:00"],
+  ])("rejects %s on create and update", (_, dueDate) => {
+    expect(
+      kanbanCardCreateSchema.safeParse({ title: "Card", dueDate }).success,
+    ).toBe(false);
+    expect(kanbanCardUpdateSchema.safeParse({ dueDate }).success).toBe(false);
+  });
+
+  it("leaves the due date alone when an update omits it", () => {
+    expect(kanbanCardUpdateSchema.parse({ title: "Renamed" })).toEqual({
+      title: "Renamed",
+    });
+  });
 });
 
 describe("sandboxEnvSchema", () => {

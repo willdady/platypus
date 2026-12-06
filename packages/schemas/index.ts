@@ -4119,6 +4119,17 @@ export type KanbanResolvedAssignee = z.infer<
 
 // Kanban Card
 
+/**
+ * A Card's due date: an ISO 8601 calendar date (`2026-12-10`, stored as
+ * midnight UTC) or an ISO 8601 datetime (`2026-12-10T09:00:00.000Z`, what the
+ * frontend sends). `null` clears it. Anything else is rejected here so the
+ * service never builds an Invalid Date from a caller's text.
+ */
+export const kanbanCardDueDateSchema = z
+  .union([z.iso.date(), z.iso.datetime({ offset: true })])
+  .nullable()
+  .optional();
+
 export const kanbanCardSchema = z.object({
   id: z.string(),
   columnId: z.string(),
@@ -4126,7 +4137,7 @@ export const kanbanCardSchema = z.object({
   body: z.string().nullable().optional(),
   labelIds: z.array(z.string()).default([]),
   assignees: z.array(kanbanCardAssigneeSchema).max(1).default([]),
-  dueDate: z.string().nullable().optional(),
+  dueDate: kanbanCardDueDateSchema,
   priority: kanbanCardPrioritySchema.default("none"),
   position: z.number(),
   createdByUserId: z.string().nullable().optional(),

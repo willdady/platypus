@@ -319,6 +319,116 @@ describe("createKanbanTools", () => {
     });
   });
 
+  describe("card fields shared with the API", () => {
+    const schemaOf = (name: keyof typeof tools) =>
+      tools[name].inputSchema as z.ZodType;
+
+    const createInput = (fields: Record<string, unknown>) => ({
+      columnId: "col-1",
+      title: "Card",
+      label: "test",
+      ...fields,
+    });
+
+    const updateInput = (fields: Record<string, unknown>) => ({
+      cardId: "card-1",
+      label: "test",
+      ...fields,
+    });
+
+    const bulkInput = (fields: Record<string, unknown>) => ({
+      cardIds: ["card-1"],
+      label: "test",
+      ...fields,
+    });
+
+    it.each(["2026-12-10", "2026-12-10T09:00:00.000Z", null])(
+      "accepts dueDate %o on create, update and bulk edit",
+      (dueDate) => {
+        expect(
+          schemaOf("createCard").safeParse(createInput({ dueDate })).success,
+        ).toBe(true);
+        expect(
+          schemaOf("updateCard").safeParse(updateInput({ dueDate })).success,
+        ).toBe(true);
+        expect(
+          schemaOf("bulkEditCards").safeParse(bulkInput({ dueDate })).success,
+        ).toBe(true);
+      },
+    );
+
+    it.each(["next tuesday", "", "2026-02-31"])(
+      "rejects dueDate %j on create, update and bulk edit",
+      (dueDate) => {
+        expect(
+          schemaOf("createCard").safeParse(createInput({ dueDate })).success,
+        ).toBe(false);
+        expect(
+          schemaOf("updateCard").safeParse(updateInput({ dueDate })).success,
+        ).toBe(false);
+        expect(
+          schemaOf("bulkEditCards").safeParse(bulkInput({ dueDate })).success,
+        ).toBe(false);
+      },
+    );
+
+    it.each(["", "x".repeat(201)])(
+      "rejects title %j on create and update",
+      (title) => {
+        expect(
+          schemaOf("createCard").safeParse(createInput({ title })).success,
+        ).toBe(false);
+        expect(
+          schemaOf("updateCard").safeParse(updateInput({ title })).success,
+        ).toBe(false);
+      },
+    );
+
+    it("stores a date-only due date as midnight UTC", async () => {
+      const db = seedBoards();
+
+      await callOkTool(tools.updateCard, {
+        cardId: "card-1",
+        label: "test",
+        dueDate: "2026-12-10",
+      });
+
+      expect(
+        db.tables.kanban_card.find((card) => card.id === "card-1")?.dueDate,
+      ).toEqual(new Date("2026-12-10T00:00:00.000Z"));
+    });
+
+    it("clears a due date when updateCard gets null", async () => {
+      const db = seedBoards();
+
+      await callOkTool(tools.updateCard, {
+        cardId: "card-1",
+        label: "test",
+        dueDate: null,
+      });
+
+      expect(
+        db.tables.kanban_card.find((card) => card.id === "card-1")?.dueDate,
+      ).toBeNull();
+    });
+
+    it("creates a card with no due date when createCard gets null", async () => {
+      const db = seedBoards();
+
+      await callOkTool(tools.createCard, {
+        columnId: "col-1",
+        title: "Card",
+        label: "test",
+        dueDate: null,
+      });
+
+      expect(db.tables.kanban_card.at(-1)).toMatchObject({
+        title: "Card",
+        dueDate: null,
+      });
+    });
+  });
+
   describe("updateCard", () => {
     it("does not reach another Workspace's card", async () => {
       const db = seedBoards();
