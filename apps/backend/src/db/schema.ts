@@ -272,6 +272,8 @@ export const chat = pgTable(
     lastTurnAt: t.timestamp("last_turn_at"),
 
     runHeartbeatAt: t.timestamp("run_heartbeat_at").notNull().defaultNow(),
+    // why: a run writes the Chat only while it still holds the claim this token names
+    runClaim: t.text("run_claim"),
 
     a2aTokenId: t
       .text("a2a_token_id")

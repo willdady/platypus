@@ -59,6 +59,7 @@ const chatResponse = ({
   memorySnapshot: _memorySnapshot,
   lastTurnAt: _lastTurnAt,
   runHeartbeatAt: _runHeartbeatAt,
+  runClaim: _runClaim,
   memoryCursorId: _memoryCursorId,
   activeLeafId: _activeLeafId,
   a2aTokenId: _a2aTokenId,
