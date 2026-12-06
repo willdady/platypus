@@ -4874,7 +4874,7 @@ export const paginationQuerySchema = (defaultLimit: number) =>
 
 /**
  * Which page of a Workspace's Artifacts to list, optionally narrowed to the
- * titles containing some text or to one type.
+ * titles containing some text, to one type, or to one source Chat.
  */
 export const artifactListQuerySchema = paginationQuerySchema(50).extend({
   search: z.string().optional(),
