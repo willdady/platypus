@@ -2327,6 +2327,9 @@ describe("Chat files panel", () => {
       screen.getByRole("heading", { name: "Files in this chat" }),
     ).toBeInTheDocument();
     expect(screen.getByText("No files yet.")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Files in this chat, \d+ items/ }),
+    ).toHaveAttribute("aria-pressed", "true");
   });
 
   it("opens an Artifact in the panel and returns to the list", () => {
@@ -2361,17 +2364,23 @@ describe("Chat files panel", () => {
 
     expect(screen.getByText("Artifact panel a1 v3")).toBeInTheDocument();
     expect(window.location.search).toBe("?artifact=a1%3A3");
+    expect(
+      screen.getByRole("button", { name: /Files in this chat, \d+ items/ }),
+    ).toHaveAttribute("aria-pressed", "false");
 
-    const back = screen.getByRole("button", { name: "Back to files" });
-    expect(back).toContainHTML("lucide-arrow-left");
-    fireEvent.click(back);
+    expect(
+      screen.queryByRole("button", { name: "Back to files" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Close artifact panel" }),
+    );
 
     expect(
       screen.getByRole("list", { name: "Made in this chat" }),
     ).toBeInTheDocument();
   });
 
-  it("closes an open Artifact viewer from the paperclip", () => {
+  it("returns to the files list from an open Artifact viewer, then closes the panel", () => {
     setChatArtifacts({
       results: [
         {
@@ -2406,14 +2415,12 @@ describe("Chat files panel", () => {
 
     expect(screen.queryByText("Artifact panel a1 v3")).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Back to files" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("list", { name: "Made in this chat" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(paperclip());
     expect(
       screen.queryByRole("list", { name: "Made in this chat" }),
     ).not.toBeInTheDocument();
-    fireEvent.click(paperclip());
-    expect(
-      screen.getByRole("list", { name: "Made in this chat" }),
-    ).toBeInTheDocument();
   });
 });

@@ -19,13 +19,7 @@ import {
   DefaultChatTransport,
   lastAssistantMessageIsCompleteWithApprovalResponses,
 } from "ai";
-import {
-  ArrowLeft,
-  GlobeIcon,
-  Info,
-  PaperclipIcon,
-  Settings2,
-} from "lucide-react";
+import { GlobeIcon, Info, PaperclipIcon, Settings2 } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import {
   useEffect,
@@ -172,6 +166,9 @@ function artifactTargetFromParam(
     ? { id: value.slice(0, split), version }
     : null;
 }
+
+// why: outlives the Chat remount between chats; see shownFilesCount
+let lastFilesCount = 0;
 
 export function Chat({
   orgId,
@@ -528,6 +525,43 @@ export function Chat({
       : new Set([...resultClearedIds, ...inputClearedIds]),
   );
 
+  // why: Chat remounts per chatId; hold the last count while the next chat loads so the header doesn't flash
+  const filesLoading =
+    isLoading ||
+    !providersData ||
+    isAuthLoading ||
+    isTranscriptPending ||
+    !chatArtifactsData;
+  const shownFilesCount = filesLoading ? lastFilesCount : filesCount;
+  useEffect(() => {
+    if (!filesLoading) lastFilesCount = filesCount;
+  }, [filesLoading, filesCount]);
+
+  // why: an Artifact opened from the list replaces it, so the button reads off
+  const filesListShown = filesPanelOpen && !artifactPanelOpen;
+  const filesButton = (
+    <HeaderActionsPortal>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-7 aria-pressed:bg-accent aria-pressed:text-accent-foreground dark:aria-pressed:hover:bg-accent"
+        aria-pressed={filesListShown}
+        aria-label={`Files in this chat, ${shownFilesCount} items`}
+        onClick={() => {
+          if (filesListShown) {
+            setFilesPanelOpen(false);
+            closeArtifact();
+            return;
+          }
+          closeArtifact();
+          setFilesPanelOpen(true);
+        }}
+      >
+        <PaperclipIcon /> {shownFilesCount}
+      </Button>
+    </HeaderActionsPortal>
+  );
+
   if (providersError && !providersData) {
     return (
       <ChatNotice>
@@ -542,10 +576,13 @@ export function Chat({
 
   if (isLoading || !providersData || isAuthLoading) {
     return (
-      <ChatSkeleton
-        transcript={isTranscriptPending || messages.length > 0}
-        readOnly={!isAuthLoading && !canSendMessages}
-      />
+      <>
+        {filesButton}
+        <ChatSkeleton
+          transcript={isTranscriptPending || messages.length > 0}
+          readOnly={!isAuthLoading && !canSendMessages}
+        />
+      </>
     );
   }
 
@@ -558,7 +595,12 @@ export function Chat({
   }
 
   if (isTranscriptPending) {
-    return <ChatSkeleton transcript readOnly={!canSendMessages} />;
+    return (
+      <>
+        {filesButton}
+        <ChatSkeleton transcript readOnly={!canSendMessages} />
+      </>
+    );
   }
 
   if (agentsError && !agentsData && !isResolved) {
@@ -610,29 +652,20 @@ export function Chat({
     <ChatArtifactSplit
       panel={
         artifactPanelOpen ? (
-          <div className="flex size-full flex-col">
-            {filesPanelOpen && (
-              <div className="flex shrink-0 items-center border-b px-4 py-2">
-                <Button variant="outline" size="sm" onClick={closeArtifact}>
-                  <ArrowLeft /> Back to files
-                </Button>
-              </div>
-            )}
-            <ArtifactViewer
-              key={openArtifactCount}
-              orgId={orgId}
-              workspaceId={workspaceId}
-              artifactId={openStoredArtifact?.id}
-              version={openStoredArtifact?.version}
-              live={openLiveArtifact}
-              onClose={closeArtifact}
-              fullScreen={{
-                active: artifactFullScreen,
-                onToggle: () => setArtifactFullScreen(!artifactFullScreen),
-              }}
-              className="size-full"
-            />
-          </div>
+          <ArtifactViewer
+            key={openArtifactCount}
+            orgId={orgId}
+            workspaceId={workspaceId}
+            artifactId={openStoredArtifact?.id}
+            version={openStoredArtifact?.version}
+            live={openLiveArtifact}
+            onClose={closeArtifact}
+            fullScreen={{
+              active: artifactFullScreen,
+              onToggle: () => setArtifactFullScreen(!artifactFullScreen),
+            }}
+            className="size-full"
+          />
         ) : filesPanelOpen ? (
           <ChatFilesPanel
             scope={scope}
@@ -651,24 +684,7 @@ export function Chat({
           messages.length === 0 && "justify-center",
         )}
       >
-        <HeaderActionsPortal>
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label={`Files in this chat, ${filesCount} items`}
-            onClick={() => {
-              if (filesPanelOpen) {
-                setFilesPanelOpen(false);
-                closeArtifact();
-                return;
-              }
-              closeArtifact();
-              setFilesPanelOpen(true);
-            }}
-          >
-            <PaperclipIcon /> {filesCount}
-          </Button>
-        </HeaderActionsPortal>
+        {filesButton}
         <h1 className="sr-only">
           {chatData?.title && chatData.title !== UNTITLED_CHAT_TITLE
             ? chatData.title
