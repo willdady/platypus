@@ -39,7 +39,7 @@ export function FileCompatibilityWarning({
   if (blocked.length === 0 && extracted.length === 0) return null;
 
   return (
-    <div className="mb-2 flex flex-col gap-2 px-3">
+    <div className="mb-2 flex flex-col gap-2 self-stretch px-3 first:mt-3">
       {blocked.length > 0 && (
         <div
           role="status"
