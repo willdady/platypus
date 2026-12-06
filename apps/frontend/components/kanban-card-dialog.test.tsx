@@ -299,9 +299,7 @@ describe("KanbanCardDialog due date", () => {
     render(dialogElement({ onSave, card: cardWithDueDate }));
 
     openDueDatePicker();
-    fireEvent.click(
-      screen.getByRole("button", { name: /January 16th, 2026/ }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /January 16th, 2026/ }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(onSave).toHaveBeenCalledWith("c1", {
@@ -319,9 +317,7 @@ describe("KanbanCardDialog due date", () => {
     render(dialogElement({ onSave, card: cardWithDueDate }));
 
     openDueDatePicker();
-    fireEvent.click(
-      screen.getByRole("button", { name: /January 15th, 2026/ }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /January 15th, 2026/ }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(onSave).toHaveBeenCalledWith(

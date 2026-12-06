@@ -131,8 +131,9 @@ export function createKanbanTools(
     inputSchema: z.object({
       label: z.string().describe("The card title (for display purposes)"),
       columnId: z.string().describe("The column to create the card in"),
-      title: kanbanCardSchema.shape.title
-        .describe("The card title (1-200 characters)"),
+      title: kanbanCardSchema.shape.title.describe(
+        "The card title (1-200 characters)",
+      ),
       ...createCardFields,
     }),
     execute: async ({ columnId, title, label: _label, ...fields }) =>
