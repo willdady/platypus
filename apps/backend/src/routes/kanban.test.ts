@@ -687,6 +687,20 @@ describe("Kanban Routes", () => {
       expect(await res.json()).toMatchObject({ dueDate: stored });
       expect(fake.tables.kanban_card.at(-1)?.dueDate).toEqual(new Date(stored));
     });
+
+    it("creates a card with no due date from null", async () => {
+      mockSession();
+      const fake = boardWorld();
+
+      const res = await app.request(
+        `${baseUrl}/${boardId}/columns/col-1/cards`,
+        json("POST", { title: "Card", dueDate: null }),
+      );
+
+      expect(res.status).toBe(201);
+      expect(await res.json()).toMatchObject({ dueDate: null });
+      expect(fake.tables.kanban_card.at(-1)?.dueDate).toBeNull();
+    });
   });
 
   describe("PATCH /:boardId/cards/:cardId - board membership", () => {

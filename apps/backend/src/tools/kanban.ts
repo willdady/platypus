@@ -41,30 +41,35 @@ const sharedCardFields = kanbanCardSchema.pick({
 
 // why: an update must not fill a default for an omitted field, or it would overwrite the stored value.
 const optionalSharedCardFields = partialWithoutDefaults(sharedCardFields).shape;
-const optionalCardTitle = partialWithoutDefaults(
-  kanbanCardSchema.pick({ title: true }),
-).shape.title;
+
+const CARD_FIELD_DESCRIPTIONS = {
+  body: "The card body/description",
+  labelIds: "Label IDs to apply",
+  assignees:
+    "Card assignee - array with at most one {type, id} object, or empty to unassign",
+  dueDate:
+    "Due date as an ISO 8601 date (2026-12-10) or datetime " +
+    "(2026-12-10T09:00:00.000Z), or null to clear",
+  priority: "Priority level",
+} as const;
 
 // why: the rules come from the shared schema; only the wording differs per tool.
-const createCardFields = {
-  ...sharedCardFields.shape,
-  body: sharedCardFields.shape.body.describe("The card body/description"),
-  labelIds: sharedCardFields.shape.labelIds.describe("Label IDs to apply"),
-  assignees: sharedCardFields.shape.assignees.describe(
-    "Card assignee - array with at most one {type, id} object, or empty to unassign",
-  ),
-  priority: sharedCardFields.shape.priority.describe("Priority level"),
-};
+const describeCardFields = <Shape extends z.ZodRawShape>(shape: Shape): Shape =>
+  Object.fromEntries(
+    Object.entries(shape).map(([key, field]) => [
+      key,
+      key in CARD_FIELD_DESCRIPTIONS
+        ? (field as z.ZodType).describe(
+            CARD_FIELD_DESCRIPTIONS[
+              key as keyof typeof CARD_FIELD_DESCRIPTIONS
+            ],
+          )
+        : field,
+    ]),
+  ) as Shape;
 
-const updateCardFields = {
-  ...optionalSharedCardFields,
-  body: optionalSharedCardFields.body.describe("The card body/description"),
-  labelIds: optionalSharedCardFields.labelIds.describe("Label IDs to apply"),
-  assignees: optionalSharedCardFields.assignees.describe(
-    "Card assignee - array with at most one {type, id} object, or empty to unassign",
-  ),
-  priority: optionalSharedCardFields.priority.describe("Priority level"),
-};
+const createCardFields = describeCardFields(sharedCardFields.shape);
+const updateCardFields = describeCardFields(optionalSharedCardFields);
 
 export function createKanbanTools(
   workspaceId: string,
@@ -126,7 +131,8 @@ export function createKanbanTools(
     inputSchema: z.object({
       label: z.string().describe("The card title (for display purposes)"),
       columnId: z.string().describe("The column to create the card in"),
-      title: kanbanCardSchema.shape.title.describe("The card title"),
+      title: kanbanCardSchema.shape.title
+        .describe("The card title (1-200 characters)"),
       ...createCardFields,
     }),
     execute: async ({ columnId, title, label: _label, ...fields }) =>
@@ -142,7 +148,9 @@ export function createKanbanTools(
       .object({
         cardId: z.string().describe("The card ID to update"),
         label: z.string().describe("The card title (for display purposes)"),
-        title: optionalCardTitle.describe("The new card title"),
+        title: kanbanCardSchema.shape.title
+          .optional()
+          .describe("The new card title (1-200 characters)"),
         bodyDiff: z
           .union([
             z.array(z.object({ search: z.string(), replace: z.string() })),

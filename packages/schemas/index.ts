@@ -4128,11 +4128,7 @@ export type KanbanResolvedAssignee = z.infer<
 export const kanbanCardDueDateSchema = z
   .union([z.iso.date(), z.iso.datetime({ offset: true })])
   .nullable()
-  .optional()
-  .describe(
-    "Due date as an ISO 8601 date (2026-12-10) or datetime " +
-      "(2026-12-10T09:00:00.000Z), or null to clear",
-  );
+  .optional();
 
 export const kanbanCardSchema = z.object({
   id: z.string(),
