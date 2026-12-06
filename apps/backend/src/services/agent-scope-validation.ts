@@ -4,8 +4,9 @@ import {
   mcp as mcpTable,
   provider as providerTable,
   skill as skillTable,
+  workspace as workspaceTable,
 } from "../db/schema.ts";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { hasToolSet } from "../tools/index.ts";
 import { isSharedRow } from "./scoped-resource.ts";
 
@@ -27,7 +28,12 @@ export const findNonSharedReferences = async (
   orgId: string,
   refs: AgentReferences,
 ): Promise<ReferenceBlocker[]> => {
-  const blockers: ReferenceBlocker[] = [];
+  const pending: { blocker: ReferenceBlocker; workspaceId?: string | null }[] =
+    [];
+  const block = (
+    blocker: ReferenceBlocker,
+    row?: { workspaceId: string | null },
+  ) => pending.push({ blocker, workspaceId: row?.workspaceId });
 
   const providerRows = await db
     .select({
@@ -40,11 +46,14 @@ export const findNonSharedReferences = async (
     .where(eq(providerTable.id, refs.providerId));
   const prov = providerRows[0];
   if (!isSharedRow(prov, orgId)) {
-    blockers.push({
-      type: "provider",
-      id: refs.providerId,
-      name: prov?.name ?? refs.providerId,
-    });
+    block(
+      {
+        type: "provider",
+        id: refs.providerId,
+        name: prov?.name ?? refs.providerId,
+      },
+      prov,
+    );
   }
 
   if (refs.fallbackProviderId) {
@@ -58,11 +67,14 @@ export const findNonSharedReferences = async (
       .from(providerTable)
       .where(eq(providerTable.id, refs.fallbackProviderId));
     if (!isSharedRow(fallback, orgId)) {
-      blockers.push({
-        type: "provider",
-        id: refs.fallbackProviderId,
-        name: fallback?.name ?? refs.fallbackProviderId,
-      });
+      block(
+        {
+          type: "provider",
+          id: refs.fallbackProviderId,
+          name: fallback?.name ?? refs.fallbackProviderId,
+        },
+        fallback,
+      );
     }
   }
 
@@ -81,7 +93,7 @@ export const findNonSharedReferences = async (
     for (const id of skillIds) {
       const row = byId.get(id);
       if (!isSharedRow(row, orgId)) {
-        blockers.push({ type: "skill", id, name: row?.name ?? id });
+        block({ type: "skill", id, name: row?.name ?? id }, row);
       }
     }
   }
@@ -101,7 +113,7 @@ export const findNonSharedReferences = async (
     for (const id of subAgentIds) {
       const row = byId.get(id);
       if (!isSharedRow(row, orgId)) {
-        blockers.push({ type: "subAgent", id, name: row?.name ?? id });
+        block({ type: "subAgent", id, name: row?.name ?? id }, row);
       }
     }
   }
@@ -122,10 +134,33 @@ export const findNonSharedReferences = async (
     for (const id of mcpIds) {
       const row = byId.get(id);
       if (!isSharedRow(row, orgId)) {
-        blockers.push({ type: "mcp", id, name: row?.name ?? id });
+        block({ type: "mcp", id, name: row?.name ?? id }, row);
       }
     }
   }
 
-  return blockers;
+  // why: an id from another org must not reveal that row's name
+  const workspaceIds = [
+    ...new Set(pending.flatMap((p) => (p.workspaceId ? [p.workspaceId] : []))),
+  ];
+  const inOrg = new Set(
+    workspaceIds.length === 0
+      ? []
+      : (
+          await db
+            .select({ id: workspaceTable.id })
+            .from(workspaceTable)
+            .where(
+              and(
+                inArray(workspaceTable.id, workspaceIds),
+                eq(workspaceTable.organizationId, orgId),
+              ),
+            )
+        ).map((r) => r.id),
+  );
+  return pending.map(({ blocker, workspaceId }) =>
+    workspaceId && inOrg.has(workspaceId)
+      ? blocker
+      : { ...blocker, name: blocker.id },
+  );
 };

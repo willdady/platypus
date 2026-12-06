@@ -240,6 +240,7 @@ export const deleteBlueprint = async (
   blueprintId: string,
   orgId: string,
 ): Promise<void> => {
+  await requireBlueprint(blueprintId, orgId);
   if (await isBlueprintReferencedByLiveInvitation(blueprintId)) {
     throw new ConflictError(
       "Cannot delete: this blueprint is referenced by one or more pending invitations. Delete those invitations first.",

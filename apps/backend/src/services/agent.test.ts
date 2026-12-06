@@ -75,6 +75,9 @@ const world = () =>
       }),
       agentRow("foreign", null, "org-2"),
     ],
+    provider: [{ id: "p1", workspaceId: "ws-1", organizationId: null }],
+    skill: [{ id: "s1", workspaceId: "ws-1", organizationId: null }],
+    mcp: [{ id: "t1", workspaceId: "ws-1", organizationId: null }],
     attachment: [
       {
         id: "att-1",

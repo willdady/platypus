@@ -79,6 +79,15 @@ describe("Agent Routes", () => {
           { id: workspaceId, organizationId: orgId, ownerId: owner },
           { id: "ws-2", organizationId: orgId, ownerId: owner },
         ],
+        provider: [
+          {
+            id: "p1",
+            workspaceId,
+            organizationId: null,
+            name: "Primary",
+            modelIds: [{ id: "m1" }],
+          },
+        ],
         ...rows,
       },
       options,
@@ -93,6 +102,32 @@ describe("Agent Routes", () => {
       body: JSON.stringify(payload),
       headers: { "Content-Type": "application/json" },
     });
+
+  const foreignRows = {
+    workspace: [
+      { id: workspaceId, organizationId: orgId, ownerId: "user-1" },
+      { id: "ws-2", organizationId: orgId, ownerId: "user-1" },
+      { id: "ws-x", organizationId: "org-2", ownerId: "user-x" },
+    ],
+    provider: [
+      {
+        id: "p1",
+        workspaceId,
+        organizationId: null,
+        name: "Primary",
+        modelIds: [{ id: "m1" }],
+      },
+      {
+        id: "foreign-p",
+        workspaceId: "ws-x",
+        organizationId: null,
+        name: "Theirs",
+        modelIds: [{ id: "m1" }],
+      },
+    ],
+    skill: [{ id: "foreign-s", workspaceId: "ws-x", organizationId: null }],
+    mcp: [{ id: "foreign-m", workspaceId: "ws-x", organizationId: null }],
+  };
 
   describe("POST /", () => {
     const createBody = {
@@ -127,6 +162,21 @@ describe("Agent Routes", () => {
         workspaceId: "ws-2",
         organizationId: orgId,
       });
+
+      expect(res.status).toBe(400);
+      expect(fake.tables.agent).toHaveLength(0);
+    });
+
+    it.each([
+      ["another org's Provider", { providerId: "foreign-p" }],
+      ["a Provider that does not exist", { providerId: "no-such-p" }],
+      ["another org's Skill", { skillIds: ["foreign-s"] }],
+      ["another org's MCP", { toolSetIds: ["foreign-m"] }],
+    ])("rejects %s and writes nothing", async (_, refs) => {
+      mockSession();
+      const fake = world({ rows: { ...foreignRows, agent: [] } });
+
+      const res = await send("POST", baseUrl, { ...createBody, ...refs });
 
       expect(res.status).toBe(400);
       expect(fake.tables.agent).toHaveLength(0);
@@ -444,6 +494,41 @@ describe("Agent Routes", () => {
         ...agents,
       ],
       attachment: [attachedHere("shared-1")],
+    });
+
+    it.each([
+      ["another org's Provider", { providerId: "foreign-p" }],
+      ["another org's Skill", { skillIds: ["foreign-s"] }],
+      ["another org's MCP", { toolSetIds: ["foreign-m"] }],
+    ])(
+      "rejects switching to %s and leaves the agent unchanged",
+      async (_, refs) => {
+        mockSession();
+        const fake = world({ rows: { ...rows(), ...foreignRows } });
+
+        const res = await put("agent-1", { ...updateBody, ...refs });
+
+        expect(res.status).toBe(400);
+        expect(agentOf(fake, "agent-1")).toMatchObject({
+          name: "Agent 1",
+          providerId: "p1",
+        });
+      },
+    );
+
+    it("still saves an agent whose existing Provider is no longer reachable", async () => {
+      mockSession();
+      const fake = world({
+        rows: rows([workspaceAgent({ id: "agent-3", providerId: "detached" })]),
+      });
+
+      const res = await put("agent-3", {
+        ...updateBody,
+        providerId: "detached",
+      });
+
+      expect(res.status).toBe(200);
+      expect(agentOf(fake, "agent-3")).toMatchObject({ name: "Updated Agent" });
     });
 
     it("should update a workspace agent if user is editor", async () => {

@@ -47,6 +47,10 @@ describe("Organization Agent Routes", () => {
       organization_member: [
         { id: "m1", userId: "user-1", organizationId: orgId, role },
       ],
+      workspace: [
+        { id: "ws-1", organizationId: orgId },
+        { id: "ws-9", organizationId: "org-2" },
+      ],
       agent: [
         agentRow("agent-1", { name: "Shared Agent", avatarKey: "old" }),
         agentRow("ws-agent", { workspaceId: "ws-1" }),
@@ -64,6 +68,12 @@ describe("Organization Agent Routes", () => {
           name: "WS Provider",
           organizationId: null,
           workspaceId: "ws-1",
+        },
+        {
+          id: "foreign-p",
+          name: "Foreign Provider",
+          organizationId: null,
+          workspaceId: "ws-9",
         },
       ],
       ...rows,
@@ -163,6 +173,20 @@ describe("Organization Agent Routes", () => {
       });
       expect(find("agent-1")).toMatchObject({ name: "Shared Agent" });
     });
+
+    it.each(["foreign-p", "no-such-provider"])(
+      "names %s only by id, so another org's Provider name does not leak",
+      async (providerId) => {
+        mockSession();
+        fake = world();
+
+        const res = await put("agent-1", { providerId });
+
+        expect(await res.json()).toEqual({
+          error: `A shared agent may only reference other shared (organization-scoped) resources: ${providerId} (provider)`,
+        });
+      },
+    );
 
     it.each(["missing", "foreign", "ws-agent"])(
       "returns 404 and writes nothing for %s, which is not visible here",

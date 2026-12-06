@@ -483,6 +483,22 @@ describe("Workspace Routes", () => {
       },
     );
 
+    it.each(["provider-other-org", "no-such-provider"])(
+      "rejects task model provider %s with the same answer",
+      async (id) => {
+        mockSession({ id: "user-1", role: "user" });
+        const fake = world({ rows: { provider: [otherOrgProvider] } });
+
+        const res = await put({ taskModelProviderId: id });
+
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({
+          error: `Invalid task model provider: ${id} not found`,
+        });
+        expect(fake.tables.workspace[0]).toEqual(ws1());
+      },
+    );
+
     it.each([
       [
         "extraction",

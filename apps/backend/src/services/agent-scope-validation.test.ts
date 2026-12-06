@@ -34,6 +34,7 @@ describe("findNonSharedReferences (no-cascade rule)", () => {
       skill: rowsFor("s"),
       agent: rowsFor("a"),
       mcp: rowsFor("m"),
+      workspace: [{ id: "ws-1", organizationId: orgId }],
     });
   });
 
@@ -48,25 +49,37 @@ describe("findNonSharedReferences (no-cascade rule)", () => {
     expect(blockers).toEqual([]);
   });
 
-  it.each(["ws", "foreign"])(
-    "flags every %s reference as a blocker, named by its row",
-    async (kind) => {
-      const blockers = await findNonSharedReferences(orgId, {
-        providerId: `${kind}-p`,
-        skillIds: ["shared-s", `${kind}-s`],
-        subAgentIds: [`${kind}-a`, "shared-a"],
-        toolSetIds: [`${kind}-m`],
-      });
+  it("flags every ws reference as a blocker, named by its row", async () => {
+    const blockers = await findNonSharedReferences(orgId, {
+      providerId: "ws-p",
+      skillIds: ["shared-s", "ws-s"],
+      subAgentIds: ["ws-a", "shared-a"],
+      toolSetIds: ["ws-m"],
+    });
 
-      const name = { ws: "WS", foreign: "Foreign" }[kind];
-      expect(blockers).toEqual([
-        { type: "provider", id: `${kind}-p`, name: `${name} p` },
-        { type: "skill", id: `${kind}-s`, name: `${name} s` },
-        { type: "subAgent", id: `${kind}-a`, name: `${name} a` },
-        { type: "mcp", id: `${kind}-m`, name: `${name} m` },
-      ]);
-    },
-  );
+    expect(blockers).toEqual([
+      { type: "provider", id: "ws-p", name: "WS p" },
+      { type: "skill", id: "ws-s", name: "WS s" },
+      { type: "subAgent", id: "ws-a", name: "WS a" },
+      { type: "mcp", id: "ws-m", name: "WS m" },
+    ]);
+  });
+
+  it("flags every foreign reference by id only, so its name does not leak", async () => {
+    const blockers = await findNonSharedReferences(orgId, {
+      providerId: "foreign-p",
+      skillIds: ["foreign-s"],
+      subAgentIds: ["foreign-a"],
+      toolSetIds: ["foreign-m"],
+    });
+
+    expect(blockers).toEqual([
+      { type: "provider", id: "foreign-p", name: "foreign-p" },
+      { type: "skill", id: "foreign-s", name: "foreign-s" },
+      { type: "subAgent", id: "foreign-a", name: "foreign-a" },
+      { type: "mcp", id: "foreign-m", name: "foreign-m" },
+    ]);
+  });
 
   it("flags missing references using their id as the name fallback", async () => {
     const blockers = await findNonSharedReferences(orgId, {

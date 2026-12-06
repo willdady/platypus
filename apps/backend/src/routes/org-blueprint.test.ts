@@ -547,6 +547,20 @@ describe("Organization Blueprint Routes", () => {
       expect(fake.queries.some((query) => query.kind === "delete")).toBe(false);
     });
 
+    it("404s for another org's blueprint even when a live invitation references it", async () => {
+      mockSession();
+      const future = new Date();
+      future.setDate(future.getDate() + 7);
+      const fake = world("admin", {
+        blueprint: [blueprintRow({ organizationId: "org-2" })],
+        ...liveInvitation(future, { organizationId: "org-2" }),
+      });
+
+      const res = await app.request(`${baseUrl}/bp-1`, { method: "DELETE" });
+      expect(res.status).toBe(404);
+      expect(fake.tables.blueprint).toHaveLength(1);
+    });
+
     it("allows deletion when the only referencing invitation is lazily-expired", async () => {
       mockSession();
       const past = new Date();

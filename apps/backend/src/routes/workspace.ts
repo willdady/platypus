@@ -22,7 +22,10 @@ import {
   orgMembershipOf,
   userOf,
 } from "../middleware/authorization.ts";
-import { listOrgScopedIds } from "../services/scoped-resource.ts";
+import {
+  listOrgScopedIds,
+  resolveScoped,
+} from "../services/scoped-resource.ts";
 import { createProvider } from "../services/provider-write.ts";
 import { createSandbox } from "../services/sandbox-write.ts";
 import { sandboxCreateError } from "../sandbox/validate.ts";
@@ -187,6 +190,14 @@ workspace.put(
     }
 
     await requireMemoryProviderCapable(data, scope);
+    if (
+      data.taskModelProviderId &&
+      !(await resolveScoped(db, "provider", data.taskModelProviderId, scope))
+    ) {
+      throw new ValidationError(
+        `Invalid task model provider: ${data.taskModelProviderId} not found`,
+      );
+    }
 
     const record = await db
       .update(workspaceTable)

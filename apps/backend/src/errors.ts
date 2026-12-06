@@ -87,7 +87,8 @@ export const isForeignKeyViolation = (error: unknown): boolean => {
   const e = error as
     { code?: string; cause?: { code?: string } } | null | undefined;
   if (!e) return false;
-  return e.code === "23503" || e.cause?.code === "23503";
+  // why: 23001 is restrict_violation, from onDelete: "restrict" foreign keys
+  return ["23503", "23001"].some((c) => e.code === c || e.cause?.code === c);
 };
 
 export const mapError = (

@@ -21,6 +21,7 @@ import { scrubDeletedAgentReference } from "./agent-references.ts";
 import { NotFoundError, ValidationError } from "../errors.ts";
 import {
   inUseConflict,
+  listScopedByIds,
   orgScopedWhere,
   requireOrgScoped,
   requireSharedDeletable,
@@ -30,6 +31,7 @@ import {
   workspaceScopedWhere,
 } from "./scoped-resource.ts";
 import { resolveModelId } from "./model-capability.ts";
+import { hasToolSet } from "../tools/index.ts";
 import type { ProviderRow } from "./provider-write.ts";
 import { deleteAvatar, storeAvatar } from "./avatar.ts";
 import { oneRow } from "../db/one-row.ts";
@@ -137,6 +139,48 @@ const validateFallbackPair = async (
   return null;
 };
 
+const addedIds = (next?: string[] | null, prev?: string[] | null): string[] =>
+  next?.filter((id) => !prev?.includes(id)) ?? [];
+
+// why: unchanged ids skip the check so a detached Shared resource doesn't block edits
+const validateWorkspaceReferences = async (
+  ctx: ScopeContext,
+  fields: AgentUpdateFields,
+  existing?: AgentRow,
+): Promise<AgentWriteError | null> => {
+  if (
+    fields.providerId !== undefined &&
+    fields.providerId !== existing?.providerId &&
+    !(await resolveScoped(db, "provider", fields.providerId, ctx))
+  ) {
+    return {
+      error: "The Agent's Provider is not available in this Workspace.",
+    };
+  }
+
+  const checks = [
+    ["skill", addedIds(fields.skillIds, existing?.skillIds)],
+    [
+      "mcp",
+      addedIds(fields.toolSetIds, existing?.toolSetIds).filter(
+        (id) => !hasToolSet(id),
+      ),
+    ],
+  ] as const;
+  for (const [type, ids] of checks) {
+    const found = new Set(
+      (await listScopedByIds(db, type, ids, ctx)).map((r) => r.row.id),
+    );
+    const missing = ids.filter((id) => !found.has(id));
+    if (missing.length > 0) {
+      return {
+        error: `Not available in this Workspace: ${type === "skill" ? "skill" : "tool set"} ${missing.join(", ")}`,
+      };
+    }
+  }
+  return null;
+};
+
 const mergedFallbackPair = (
   existing: AgentRow,
   fields: AgentUpdateFields,
@@ -160,6 +204,9 @@ export async function createAgent(
     ...normaliseFallbackFields(fields),
   };
   const id = nanoid();
+
+  const referenceError = await validateWorkspaceReferences(ctx, data);
+  if (referenceError) return referenceError;
 
   const fallbackError = await validateFallbackPair(
     { kind: "workspace", ctx },
@@ -213,6 +260,13 @@ export async function updateAgent(
       agentId,
       scope.ctx,
     );
+
+    const referenceError = await validateWorkspaceReferences(
+      scope.ctx,
+      data,
+      existing,
+    );
+    if (referenceError) return referenceError;
 
     const fallbackError = await validateFallbackPair(
       { kind: "workspace", ctx: scope.ctx },
