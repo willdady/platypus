@@ -2,11 +2,11 @@ import { Hono } from "hono";
 import { validate } from "../validate.ts";
 import { auth as mcpAuth } from "@ai-sdk/mcp";
 import { db } from "../index.ts";
-import { mcp as mcpTable, mcpOauthState, workspace } from "../db/schema.ts";
+import { mcp as mcpTable, mcpOauthState } from "../db/schema.ts";
 import { mcpOauthCallbackSchema } from "@platypus/schemas";
 import { eq } from "drizzle-orm";
 import { requireAuth } from "../middleware/authentication.ts";
-import { userOf } from "../middleware/authorization.ts";
+import { mcpConfigOrgId, userOf } from "../middleware/authorization.ts";
 import type { Variables } from "../server.ts";
 import { logger } from "../logger.ts";
 import {
@@ -57,18 +57,10 @@ mcpOauthCallback.post(
       return c.json({ error: "MCP URL is not configured" }, 400);
     }
 
-    let redirectOrgId = mcpRecord.organizationId;
-    if (!redirectOrgId && mcpRecord.workspaceId) {
-      const [wsRecord] = await db
-        .select()
-        .from(workspace)
-        .where(eq(workspace.id, mcpRecord.workspaceId))
-        .limit(1);
-
-      if (!wsRecord) {
-        return c.json({ error: "Workspace not found" }, 404);
-      }
-      redirectOrgId = wsRecord.organizationId;
+    const redirectOrgId = await mcpConfigOrgId(db, userOf(c), mcpRecord);
+    if (!redirectOrgId) {
+      await db.delete(mcpOauthState).where(eq(mcpOauthState.id, state));
+      return c.json({ error: "You can no longer configure this MCP" }, 403);
     }
 
     try {

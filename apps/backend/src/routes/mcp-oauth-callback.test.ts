@@ -77,6 +77,7 @@ describe("MCP OAuth Callback Route", () => {
     organizationId: "org-1",
     ownerId: "user-1",
     name: "Workspace",
+    mcpSelfManagement: true,
     ...over,
   });
 
@@ -98,6 +99,9 @@ describe("MCP OAuth Callback Route", () => {
       mcp_oauth_state: [oauthState({ id: "state-other" }), oauthState()],
       mcp: [otherMcp, mcpRow()],
       workspace: [otherWorkspace, workspaceRow()],
+      organization_member: [
+        { id: "m1", userId: "user-1", organizationId: "org-1", role: "member" },
+      ],
       ...rows,
     });
 
@@ -163,14 +167,58 @@ describe("MCP OAuth Callback Route", () => {
     });
   });
 
-  it("should return 404 when workspace not found", async () => {
+  const sharedMcp = mcpRow({ organizationId: "org-1", workspaceId: null });
+  const member = (role: string) => [
+    { id: "m1", userId: "user-1", organizationId: "org-1", role },
+  ];
+
+  it.each<[string, Store]>([
+    ["the workspace is gone", { workspace: [otherWorkspace] }],
+    ["the user was removed from the org", { organization_member: [] }],
+    [
+      "MCP self-management was turned off",
+      { workspace: [workspaceRow({ mcpSelfManagement: false })] },
+    ],
+    [
+      "the user no longer owns the workspace",
+      { workspace: [workspaceRow({ ownerId: "user-9" })] },
+    ],
+    [
+      "a Shared MCP's admin was demoted",
+      { mcp: [sharedMcp], organization_member: member("member") },
+    ],
+    [
+      "a Shared MCP's admin was removed",
+      { mcp: [sharedMcp], organization_member: [] },
+    ],
+  ])("refuses and discards the state when %s", async (_, rows) => {
     mockSession();
-    world({ workspace: [otherWorkspace] });
+    const fake = world(rows);
 
     const res = await post("state-123");
 
-    expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ error: "Workspace not found" });
+    expect(res.status).toBe(403);
+    expect(mcpAuth).not.toHaveBeenCalled();
+    expect(fake.tables.mcp_oauth_state.map((row) => row.id)).toEqual([
+      "state-other",
+    ]);
+  });
+
+  it("completes for a Shared MCP while the user is still an org admin", async () => {
+    mockSession();
+    world({ mcp: [sharedMcp], organization_member: member("admin") });
+    vi.mocked(mcpAuth).mockImplementationOnce(() =>
+      Promise.resolve("AUTHORIZED"),
+    );
+
+    const res = await post("state-123");
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      orgId: "org-1",
+      workspaceId: null,
+      mcpId: "mcp-1",
+    });
   });
 
   it("should return success when OAuth completes successfully", async () => {

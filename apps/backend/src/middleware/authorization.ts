@@ -263,6 +263,35 @@ export const userMayUseWorkspace = async (
   return access.allowed;
 };
 
+// why: mirrors the authorize routes' guards, so a check made later (the OAuth callback) still holds
+export const mcpConfigOrgId = async (
+  db: Database,
+  user: AuthUser,
+  mcp: { organizationId: string | null; workspaceId: string | null },
+): Promise<string | null> => {
+  if (mcp.organizationId) {
+    const org = await resolveOrgMembership(db, user, mcp.organizationId, [
+      "admin",
+    ]);
+    return org.allowed ? mcp.organizationId : null;
+  }
+  if (!mcp.workspaceId) return null;
+
+  const [ws] = await db
+    .select()
+    .from(workspaceTable)
+    .where(eq(workspaceTable.id, mcp.workspaceId))
+    .limit(1);
+  if (!ws) return null;
+
+  const org = await resolveOrgMembership(db, user, ws.organizationId);
+  if (!org.allowed) return null;
+  const allowed =
+    org.membership.role === "admin" ||
+    (ws.ownerId === user.id && ws.mcpSelfManagement);
+  return allowed ? ws.organizationId : null;
+};
+
 export const requireWorkspaceConfigAccess = (
   delegationFlag: DelegationFlag | null,
 ) =>
