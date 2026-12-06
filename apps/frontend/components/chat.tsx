@@ -19,7 +19,13 @@ import {
   DefaultChatTransport,
   lastAssistantMessageIsCompleteWithApprovalResponses,
 } from "ai";
-import { GlobeIcon, Info, PaperclipIcon, Settings2 } from "lucide-react";
+import {
+  ArrowLeft,
+  GlobeIcon,
+  Info,
+  PaperclipIcon,
+  Settings2,
+} from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import {
   useEffect,
@@ -107,6 +113,7 @@ import {
   chatFilesData,
   isChatArtifactsKey,
 } from "./chat-files-panel";
+import { HeaderActionsPortal } from "./header-actions";
 import { MessageEditor } from "./message-editor";
 import { ChatReconnectingNotice } from "./chat-reconnecting-notice";
 import { toast } from "sonner";
@@ -606,8 +613,8 @@ export function Chat({
           <div className="flex size-full flex-col">
             {filesPanelOpen && (
               <div className="flex shrink-0 items-center border-b px-4 py-2">
-                <Button variant="ghost" size="sm" onClick={closeArtifact}>
-                  Back to files
+                <Button variant="outline" size="sm" onClick={closeArtifact}>
+                  <ArrowLeft /> Back to files
                 </Button>
               </div>
             )}
@@ -644,7 +651,7 @@ export function Chat({
           messages.length === 0 && "justify-center",
         )}
       >
-        <div className="flex shrink-0 justify-end px-4 pt-2">
+        <HeaderActionsPortal>
           <Button
             variant="ghost"
             size="sm"
@@ -661,7 +668,7 @@ export function Chat({
           >
             <PaperclipIcon /> {filesCount}
           </Button>
-        </div>
+        </HeaderActionsPortal>
         <h1 className="sr-only">
           {chatData?.title && chatData.title !== UNTITLED_CHAT_TITLE
             ? chatData.title
