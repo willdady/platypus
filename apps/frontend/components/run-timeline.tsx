@@ -23,7 +23,7 @@ export const RUN_TIMELINE_EMPTY_NOTICE =
   "No timeline was recorded for this run. Runs that finished before timelines were introduced, and runs that failed before their first step, have none.";
 
 export const RUN_TIMELINE_TRUNCATED_NOTICE =
-  "This run recorded more events than a timeline keeps, so later events are missing.";
+  "This run's timeline is incomplete: it recorded more events than are kept, or its final events could not be saved.";
 
 export const UNKNOWN_DURATION_LABEL = "Unknown duration";
 
