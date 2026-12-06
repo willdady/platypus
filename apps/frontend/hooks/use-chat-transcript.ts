@@ -88,6 +88,9 @@ export function useChatTranscript({
     chatId: string;
     localOwnerChatId: string | null;
     phase: "idle" | "local" | "poll" | "local-done";
+    // why: tells a terminal read this run already landed mid-stream apart from a stale row that still owes wind-down reads
+    localSawLive: boolean;
+    localRunClosed: boolean;
     prevStatus: TurnStatus;
     lastChat: typeof chatData;
     mounted: boolean;
@@ -95,6 +98,8 @@ export function useChatTranscript({
     chatId,
     localOwnerChatId: null,
     phase: "idle",
+    localSawLive: false,
+    localRunClosed: false,
     prevStatus: status,
     lastChat: chatData,
     mounted: false,
@@ -139,6 +144,17 @@ export function useChatTranscript({
     if (statusChanged && isTurnInFlight(status)) {
       machine.phase = "local";
       machine.localOwnerChatId = chatId;
+      machine.localSawLive = false;
+      machine.localRunClosed = false;
+    }
+
+    // why: a live read then a terminal read during this run means its generation is already closed at the ready edge
+    if (machine.phase === "local" && chatArrived) {
+      if (chatData?.status === "running") {
+        machine.localSawLive = true;
+      } else if (machine.localSawLive && isRunOver(chatData?.status)) {
+        machine.localRunClosed = true;
+      }
     }
 
     // why: leaving submitted/streaming ends the local stream only for the chat that started it
@@ -151,9 +167,11 @@ export function useChatTranscript({
       refreshChat();
       if (status === "ready") {
         onTurnFinish?.();
-        // why: a fresh terminal row in this commit already closes the run; otherwise wait for the wind-down reads
+        // why: a terminal row already seen mid-stream, or a fresh one in this commit, closes the run; otherwise wait for wind-down reads
         machine.phase =
-          chatArrived && isRunOver(chatData?.status) ? "idle" : "local-done";
+          machine.localRunClosed || (chatArrived && isRunOver(chatData?.status))
+            ? "idle"
+            : "local-done";
         return;
       }
       if (status === "error") {

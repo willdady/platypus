@@ -314,6 +314,26 @@ describe("turn completion", () => {
     expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
   });
 
+  it("finishes a later run after this run's terminal read already landed mid-stream", () => {
+    read.data = { status: "succeeded", messages: [] };
+    const h = setup();
+
+    h.through("submitted", "streaming");
+    h.readLands({ status: "running", messages: [] });
+    h.readLands({ status: "succeeded", messages: [] });
+    h.through("ready");
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+
+    // why: the post-stream refresh returns the same terminal row, so no new read closes the generation
+    h.rerender();
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+
+    // why: another tab starts a follow-up run in the same Chat; this tab only sees it through reads
+    h.readLands({ status: "running", messages: [] });
+    h.readLands({ status: "succeeded", messages: [] });
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(2);
+  });
+
   it("finishes once when a follow-up turn drops after the run ended", () => {
     read.data = { status: "succeeded", messages: [] };
     const h = setup();
