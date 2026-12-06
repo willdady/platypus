@@ -88,8 +88,7 @@ export function useChatTranscript({
     chatId: string;
     localOwnerChatId: string | null;
     phase: "idle" | "local" | "poll" | "local-done";
-    // why: tells a terminal read this run already landed mid-stream apart from a stale row that still owes wind-down reads
-    localSawLive: boolean;
+    // why: a terminal read that landed mid-stream already closed this run's generation; a stale row that pre-dates the turn still owes wind-down reads
     localRunClosed: boolean;
     prevStatus: TurnStatus;
     lastChat: typeof chatData;
@@ -98,7 +97,6 @@ export function useChatTranscript({
     chatId,
     localOwnerChatId: null,
     phase: "idle",
-    localSawLive: false,
     localRunClosed: false,
     prevStatus: status,
     lastChat: chatData,
@@ -113,6 +111,7 @@ export function useChatTranscript({
       machine.chatId = chatId;
       machine.mounted = true;
       machine.localOwnerChatId = null;
+      machine.localRunClosed = false;
       machine.prevStatus = status;
       machine.lastChat = chatData;
       // why: the inherited turn status belongs to the previous chat's stream; the destination row owns arming
@@ -144,17 +143,16 @@ export function useChatTranscript({
     if (statusChanged && isTurnInFlight(status)) {
       machine.phase = "local";
       machine.localOwnerChatId = chatId;
-      machine.localSawLive = false;
       machine.localRunClosed = false;
     }
 
-    // why: a live read then a terminal read during this run means its generation is already closed at the ready edge
-    if (machine.phase === "local" && chatArrived) {
-      if (chatData?.status === "running") {
-        machine.localSawLive = true;
-      } else if (machine.localSawLive && isRunOver(chatData?.status)) {
-        machine.localRunClosed = true;
-      }
+    // why: a terminal read landing mid-stream closes this run's generation; the turn reports at ready, not here
+    if (
+      machine.phase === "local" &&
+      chatArrived &&
+      isRunOver(chatData?.status)
+    ) {
+      machine.localRunClosed = true;
     }
 
     // why: leaving submitted/streaming ends the local stream only for the chat that started it

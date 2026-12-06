@@ -334,6 +334,20 @@ describe("turn completion", () => {
     expect(h.onTurnFinish).toHaveBeenCalledTimes(2);
   });
 
+  it("finishes a later run when a terminal read is the first read the local turn sees", () => {
+    read.data = { status: "succeeded", messages: [] };
+    const h = setup();
+
+    h.through("submitted", "streaming");
+    h.readLands({ status: "succeeded", messages: [] });
+    h.through("ready");
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+
+    h.readLands({ status: "running", messages: [] });
+    h.readLands({ status: "succeeded", messages: [] });
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(2);
+  });
+
   it("finishes once when a follow-up turn drops after the run ended", () => {
     read.data = { status: "succeeded", messages: [] };
     const h = setup();
