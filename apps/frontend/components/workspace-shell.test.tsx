@@ -47,7 +47,7 @@ vi.mock("@/hooks/use-scoped-swr", () => ({
 }));
 
 import { WorkspaceShell } from "./workspace-shell";
-import { HeaderActions } from "./header-actions";
+import { HeaderActionsPortal } from "./header-actions";
 
 function setRead(workspaceId: string, entity: string, data: unknown) {
   reads.set(`${workspaceId}|${entity}`, { data, isLoading: false });
@@ -233,9 +233,9 @@ describe("WorkspaceShell header", () => {
   it("puts page header actions before the ⌘K hint", () => {
     render(
       <WorkspaceShell orgId="org1" workspaceId="ws1">
-        <HeaderActions>
+        <HeaderActionsPortal>
           <button type="button">Files</button>
-        </HeaderActions>
+        </HeaderActionsPortal>
       </WorkspaceShell>,
     );
 
@@ -245,6 +245,16 @@ describe("WorkspaceShell header", () => {
     expect(
       files.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    expect(files).not.toHaveClass("hidden");
+    expect(hint).toHaveClass("hidden");
+  });
+
+  it("draws no Chat files button of its own", () => {
+    renderWorkspace();
+
+    expect(
+      screen.queryByRole("button", { name: /Files in this chat/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("draws Home and the switcher on a Workspace screen", () => {

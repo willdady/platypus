@@ -2246,7 +2246,11 @@ describe("Chat files panel", () => {
     expect(control).toHaveAccessibleName("Files in this chat, 9 items");
   });
 
-  it("puts the files button in the top bar, not the chat column", () => {
+  it.each([
+    ["an empty Chat", [] as PlatypusUIMessage[]],
+    ["a Chat with messages", [message("u1", "Hello")]],
+  ])("puts the files button in the top bar for %s", (_, messages) => {
+    harness.turn.messages = messages;
     setChatArtifacts({ results: [], totalCount: 0 });
     renderChat();
 
@@ -2359,9 +2363,7 @@ describe("Chat files panel", () => {
     expect(window.location.search).toBe("?artifact=a1%3A3");
 
     const back = screen.getByRole("button", { name: "Back to files" });
-    // why: the arrow is decorative, so no accessible query sees it
-    // eslint-disable-next-line testing-library/no-node-access
-    expect(back.querySelector("svg")).toHaveClass("lucide-arrow-left");
+    expect(back).toContainHTML("lucide-arrow-left");
     fireEvent.click(back);
 
     expect(

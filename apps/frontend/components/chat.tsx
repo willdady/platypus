@@ -113,7 +113,7 @@ import {
   chatFilesData,
   isChatArtifactsKey,
 } from "./chat-files-panel";
-import { HeaderActions } from "./header-actions";
+import { HeaderActionsPortal } from "./header-actions";
 import { MessageEditor } from "./message-editor";
 import { ChatReconnectingNotice } from "./chat-reconnecting-notice";
 import { toast } from "sonner";
@@ -651,7 +651,7 @@ export function Chat({
           messages.length === 0 && "justify-center",
         )}
       >
-        <HeaderActions>
+        <HeaderActionsPortal>
           <Button
             variant="ghost"
             size="sm"
@@ -668,7 +668,7 @@ export function Chat({
           >
             <PaperclipIcon /> {filesCount}
           </Button>
-        </HeaderActions>
+        </HeaderActionsPortal>
         <h1 className="sr-only">
           {chatData?.title && chatData.title !== UNTITLED_CHAT_TITLE
             ? chatData.title

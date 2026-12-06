@@ -1,6 +1,12 @@
 "use client";
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 
 type HeaderActionsContextValue = {
@@ -14,9 +20,10 @@ const HeaderActionsContext = createContext<HeaderActionsContextValue | null>(
 
 export function HeaderActionsProvider({ children }: { children: ReactNode }) {
   const [target, setTarget] = useState<HTMLElement | null>(null);
+  const value = useMemo(() => ({ target, setTarget }), [target]);
 
   return (
-    <HeaderActionsContext.Provider value={{ target, setTarget }}>
+    <HeaderActionsContext.Provider value={value}>
       {children}
     </HeaderActionsContext.Provider>
   );
@@ -36,7 +43,7 @@ export function HeaderActionsSlot() {
 }
 
 // why: outside the shell there is no top bar to hold the actions
-export function HeaderActions({ children }: { children: ReactNode }) {
+export function HeaderActionsPortal({ children }: { children: ReactNode }) {
   const context = useContext(HeaderActionsContext);
 
   return context?.target ? createPortal(children, context.target) : null;
