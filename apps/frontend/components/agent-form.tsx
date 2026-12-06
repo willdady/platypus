@@ -604,9 +604,9 @@ function AgentForm({
             error={validationErrors.description}
             description={
               <>
-                What this Agent does, what to give it, and what it returns.
-                Every Agent that uses this one as a Sub-Agent gets it in its
-                system prompt, so a longer description costs tokens.
+                What this Agent does, what to give it, and what it returns. It
+                goes into the system prompt of every Agent that uses this one as
+                a Sub-Agent, so a longer description costs tokens.
               </>
             }
           />

@@ -173,7 +173,7 @@ describe("AgentForm description guidance", () => {
     );
     expect(screen.getByText("0/1024")).toBeInTheDocument();
     expect(
-      screen.getByText(/Every Agent that uses this one as a Sub-Agent/),
+      screen.getByText(/goes into the system prompt of every Agent/),
     ).toBeInTheDocument();
   });
 
