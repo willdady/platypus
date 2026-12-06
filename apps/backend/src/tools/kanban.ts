@@ -1,5 +1,6 @@
 import { tool, type Tool } from "ai";
 import { z } from "zod";
+import { kanbanCardSchema, partialWithoutDefaults } from "@platypus/schemas";
 import { db } from "../index.ts";
 import {
   bulkUpdateCards,
@@ -28,6 +29,42 @@ import { buildResourceUrl } from "../utils/resource-url.ts";
 import { createListAgentsTool } from "./agent-discovery.ts";
 import { shareTool } from "./index.ts";
 import { asToolResult } from "./tool-result.ts";
+
+// why: tool inputs reuse the Card schema so a tool and the API cannot drift apart.
+const sharedCardFields = kanbanCardSchema.pick({
+  body: true,
+  labelIds: true,
+  assignees: true,
+  dueDate: true,
+  priority: true,
+});
+
+// why: an update must not fill a default for an omitted field, or it would overwrite the stored value.
+const optionalSharedCardFields = partialWithoutDefaults(sharedCardFields).shape;
+const optionalCardTitle = partialWithoutDefaults(
+  kanbanCardSchema.pick({ title: true }),
+).shape.title;
+
+// why: the rules come from the shared schema; only the wording differs per tool.
+const createCardFields = {
+  ...sharedCardFields.shape,
+  body: sharedCardFields.shape.body.describe("The card body/description"),
+  labelIds: sharedCardFields.shape.labelIds.describe("Label IDs to apply"),
+  assignees: sharedCardFields.shape.assignees.describe(
+    "Card assignee - array with at most one {type, id} object, or empty to unassign",
+  ),
+  priority: sharedCardFields.shape.priority.describe("Priority level"),
+};
+
+const updateCardFields = {
+  ...optionalSharedCardFields,
+  body: optionalSharedCardFields.body.describe("The card body/description"),
+  labelIds: optionalSharedCardFields.labelIds.describe("Label IDs to apply"),
+  assignees: optionalSharedCardFields.assignees.describe(
+    "Card assignee - array with at most one {type, id} object, or empty to unassign",
+  ),
+  priority: optionalSharedCardFields.priority.describe("Priority level"),
+};
 
 export function createKanbanTools(
   workspaceId: string,
@@ -83,39 +120,14 @@ export function createKanbanTools(
       }),
   });
 
-  const cardFields = {
-    body: z.string().optional().describe("The card body/description"),
-    labelIds: z.array(z.string()).optional().describe("Label IDs to apply"),
-    assignees: z
-      .array(
-        z.object({
-          type: z.enum(["user", "agent"]),
-          id: z.string(),
-        }),
-      )
-      .max(1)
-      .optional()
-      .describe(
-        "Card assignee - array with at most one {type, id} object, or empty to unassign",
-      ),
-    dueDate: z
-      .string()
-      .optional()
-      .describe("Due date as ISO 8601 string, or null to clear"),
-    priority: z
-      .enum(["none", "low", "medium", "high", "urgent"])
-      .optional()
-      .describe("Priority level"),
-  };
-
   const createCardTool = tool({
     description:
       "Create a new card at the end of a column. Requires columnId and title; every other field is optional.",
     inputSchema: z.object({
       label: z.string().describe("The card title (for display purposes)"),
       columnId: z.string().describe("The column to create the card in"),
-      title: z.string().describe("The card title"),
-      ...cardFields,
+      title: kanbanCardSchema.shape.title.describe("The card title"),
+      ...createCardFields,
     }),
     execute: async ({ columnId, title, label: _label, ...fields }) =>
       asToolResult(async () =>
@@ -130,7 +142,7 @@ export function createKanbanTools(
       .object({
         cardId: z.string().describe("The card ID to update"),
         label: z.string().describe("The card title (for display purposes)"),
-        title: z.string().optional().describe("The new card title"),
+        title: optionalCardTitle.describe("The new card title"),
         bodyDiff: z
           .union([
             z.array(z.object({ search: z.string(), replace: z.string() })),
@@ -146,7 +158,7 @@ export function createKanbanTools(
               "OR a single {mode: 'append'|'prepend', content} object for boundary additions. " +
               "Mutually exclusive with `body`.",
           ),
-        ...cardFields,
+        ...updateCardFields,
       })
       .refine((v) => !(v.body !== undefined && v.bodyDiff !== undefined), {
         message: "body and bodyDiff are mutually exclusive",
@@ -321,10 +333,9 @@ export function createKanbanTools(
           .string()
           .optional()
           .describe("Move all cards to this column"),
-        labelIds: z
-          .array(z.string())
-          .optional()
-          .describe("Set label IDs on all cards, replacing existing labels"),
+        labelIds: optionalSharedCardFields.labelIds.describe(
+          "Set label IDs on all cards, replacing existing labels",
+        ),
         addLabelIds: z
           .array(z.string())
           .optional()
@@ -333,29 +344,15 @@ export function createKanbanTools(
           .array(z.string())
           .optional()
           .describe("Remove label IDs from all cards"),
-        assignees: z
-          .array(
-            z.object({
-              type: z.enum(["user", "agent"]),
-              id: z.string(),
-            }),
-          )
-          .max(1)
-          .optional()
-          .describe(
-            "Set assignee on all cards — array with at most one {type, id} object, or empty to unassign",
-          ),
-        priority: z
-          .enum(["none", "low", "medium", "high", "urgent"])
-          .optional()
-          .describe("Set priority on all cards"),
-        dueDate: z
-          .string()
-          .nullable()
-          .optional()
-          .describe(
-            "Set or clear due date on all cards (ISO 8601 string or null)",
-          ),
+        assignees: optionalSharedCardFields.assignees.describe(
+          "Set assignee on all cards — array with at most one {type, id} object, or empty to unassign",
+        ),
+        priority: optionalSharedCardFields.priority.describe(
+          "Set priority on all cards",
+        ),
+        dueDate: optionalSharedCardFields.dueDate.describe(
+          "Set or clear due date on all cards (ISO 8601 date or datetime, or null)",
+        ),
       })
       .refine(
         (data) =>
