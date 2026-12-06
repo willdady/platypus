@@ -1067,6 +1067,120 @@ describe("Provider Test Schema", () => {
   });
 });
 
+describe("Bedrock region rule on Provider requests", () => {
+  const apiKey = "sk-test";
+  const apiMode = "responses" as const;
+  const modelIds = [
+    { id: "amazon.nova-lite-v1:0", passthroughFileTypes: [] as string[] },
+  ];
+  const regionlessBedrock = {
+    name: "Bedrock",
+    providerType: "Bedrock",
+    apiKey,
+    apiMode,
+    searchSource: SEARCH_SOURCE_NATIVE,
+    modelIds,
+    taskModelId: modelIds[0].id,
+    memoryExtractionModelId: modelIds[0].id,
+  };
+
+  // The test request takes only the fields that open the connection.
+  const {
+    name: _name,
+    searchSource: _searchSource,
+    taskModelId: _taskModelId,
+    memoryExtractionModelId: _memoryExtractionModelId,
+    ...regionlessBedrockTest
+  } = regionlessBedrock;
+
+  // Each schema differs in which save-only fields it takes, so each case pairs
+  // a payload that would otherwise parse with its parser.
+  const cases: Array<
+    [
+      string,
+      (input: unknown) => { success: boolean; error?: z.ZodError },
+      Record<string, unknown>,
+    ]
+  > = [
+    [
+      "create",
+      (input) => providerCreateSchema.safeParse(input),
+      { ...regionlessBedrock },
+    ],
+    [
+      "update",
+      (input) => providerUpdateSchema.safeParse(input),
+      { ...regionlessBedrock },
+    ],
+    [
+      "test",
+      (input) => providerTestSchema.safeParse(input),
+      { ...regionlessBedrockTest, modelId: modelIds[0].id },
+    ],
+  ];
+
+  it.each(cases)(
+    "rejects a %s request for a Bedrock Provider with no region",
+    (_, parse, payload) => {
+      const result = parse(payload);
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(
+          result.error?.issues.map((issue) => issue.path.join(".")),
+        ).toContain("region");
+      }
+    },
+  );
+
+  it.each(cases)(
+    "accepts the same %s request once it carries a region",
+    (_, parse, payload) => {
+      expect(parse({ ...payload, region: "us-east-1" }).success).toBe(true);
+    },
+  );
+
+  it.each(cases)(
+    "accepts a non-Bedrock %s request with no region",
+    (_, parse, payload) => {
+      expect(parse({ ...payload, providerType: "OpenAI" }).success).toBe(true);
+    },
+  );
+
+  it.each(cases)(
+    "still rejects an unknown key on a %s request",
+    (_, parse, payload) => {
+      expect(
+        parse({ ...payload, region: "us-east-1", nope: true }).success,
+      ).toBe(false);
+    },
+  );
+
+  it.each([
+    "us-east-1",
+    "us-gov-west-1",
+    "us-gov-east-1",
+    "us-iso-east-1",
+    "us-isob-east-1",
+    "eusc-de-east-1",
+    "ap-southeast-2",
+    "cn-north-1",
+  ])("accepts the AWS region %s", (region) => {
+    expect(
+      providerCreateSchema.safeParse({ ...regionlessBedrock, region }).success,
+    ).toBe(true);
+  });
+
+  it.each(["", "us-east", "US-EAST-1", "us_east_1"])(
+    "rejects the malformed region %j",
+    (region) => {
+      expect(
+        providerCreateSchema.safeParse({ ...regionlessBedrock, region })
+          .success,
+      ).toBe(false);
+    },
+  );
+});
+
 describe("Provider Schema", () => {
   const { organizationId: _, ...unscoped } = {
     id: "prov-1",
