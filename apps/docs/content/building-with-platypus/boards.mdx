@@ -142,13 +142,14 @@ set lets an Agent:
 <Callout type="info">
   An Agent is held to the same rules as a person editing the card. It can only
   assign someone who can work in this Workspace: a member of the Organization,
-  or an Agent available here. Labels are stricter than they look. A new card
-  with a label the Board doesn't have is refused, but an edit or bulk edit drops
-  the unknown label and reports success, so the Agent believes it applied it.
-  Tell it to read the Board's labels first and use their ids, rather than
-  inventing one. Comments are the exception the other way: you can edit or
-  delete only your own comments, but an Agent can edit or delete any comment on
-  a card, yours included.
+  or an Agent available here. A due date must be an ISO 8601 date (`2026-12-10`)
+  or datetime (`2026-12-10T09:00:00.000Z`); `null` clears it. Labels are
+  stricter than they look. A new card with a label the Board doesn't have is
+  refused, but an edit or bulk edit drops the unknown label and reports success,
+  so the Agent believes it applied it. Tell it to read the Board's labels first
+  and use their ids, rather than inventing one. Comments are the exception the
+  other way: you can edit or delete only your own comments, but an Agent can
+  edit or delete any comment on a card, yours included.
 </Callout>
 
 The Board's own structure is a separate grant. **Kanban Boards**, in the same

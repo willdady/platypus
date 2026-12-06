@@ -4,6 +4,10 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { BackButton } from "@/components/back-button";
 import { CommandMenu } from "@/components/command-menu";
 import { Header } from "@/components/header";
+import {
+  HeaderActionsProvider,
+  HeaderActionsSlot,
+} from "@/components/header-actions";
 import { HeaderHomeButton } from "@/components/header-home-button";
 import { MAIN_CONTENT_ID } from "@/components/skip-link";
 import { WorkspaceBackButton } from "@/components/workspace-back-button";
@@ -41,61 +45,68 @@ export function WorkspaceShell({
     : { href: orgRoutes(orgId).root, label: "Organization home" };
 
   return (
-    <SidebarProvider className="min-h-0 h-dvh">
-      {workspaceId && <WorkspaceRail orgId={orgId} workspaceId={workspaceId} />}
-      {sidebar && <AppSidebar />}
-      <SidebarInset
-        id={MAIN_CONTENT_ID}
-        // why: the inset clears the fixed rail's column, so content starts right of it
-        className={cn(
-          "min-w-0",
-          workspaceId && "md:pl-(--workspace-rail-width)",
+    <HeaderActionsProvider>
+      <SidebarProvider className="min-h-0 h-dvh">
+        {workspaceId && (
+          <WorkspaceRail orgId={orgId} workspaceId={workspaceId} />
         )}
-      >
-        <Header
-          leftContent={
-            <div className="flex min-w-0 items-center gap-2">
-              {sidebar ? (
-                <SidebarTrigger />
-              ) : workspaceId ? (
-                <>
-                  <WorkspaceMenu orgId={orgId} workspaceId={workspaceId} />
-                  <WorkspaceBackButton
-                    orgId={orgId}
-                    workspaceId={workspaceId}
-                  />
-                </>
-              ) : (
-                <BackButton variant="header" fallbackHref={home.href} />
-              )}
-              {workspaceId ? (
-                <>
-                  <div className="md:hidden">
-                    <HeaderHomeButton href={home.href} label={home.label} />
-                  </div>
-                  <div className="hidden md:block">
-                    <WorkspaceSwitcher
+        {sidebar && <AppSidebar />}
+        <SidebarInset
+          id={MAIN_CONTENT_ID}
+          // why: the inset clears the fixed rail's column, so content starts right of it
+          className={cn(
+            "min-w-0",
+            workspaceId && "md:pl-(--workspace-rail-width)",
+          )}
+        >
+          <Header
+            leftContent={
+              <div className="flex min-w-0 items-center gap-2">
+                {sidebar ? (
+                  <SidebarTrigger />
+                ) : workspaceId ? (
+                  <>
+                    <WorkspaceMenu orgId={orgId} workspaceId={workspaceId} />
+                    <WorkspaceBackButton
                       orgId={orgId}
                       workspaceId={workspaceId}
-                      presentation="bar"
                     />
-                  </div>
-                </>
-              ) : (
-                <HeaderHomeButton href={home.href} label={home.label} />
-              )}
-            </div>
-          }
-          rightContent={
-            <Kbd className="hidden text-sm font-sans md:flex">
-              <Search className="size-4" /> ⌘K
-            </Kbd>
-          }
-          scope={workspaceId ? { orgId, workspaceId } : { orgId }}
-        />
-        {children}
-      </SidebarInset>
-    </SidebarProvider>
+                  </>
+                ) : (
+                  <BackButton variant="header" fallbackHref={home.href} />
+                )}
+                {workspaceId ? (
+                  <>
+                    <div className="md:hidden">
+                      <HeaderHomeButton href={home.href} label={home.label} />
+                    </div>
+                    <div className="hidden md:block">
+                      <WorkspaceSwitcher
+                        orgId={orgId}
+                        workspaceId={workspaceId}
+                        presentation="bar"
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <HeaderHomeButton href={home.href} label={home.label} />
+                )}
+              </div>
+            }
+            rightContent={
+              <>
+                <HeaderActionsSlot />
+                <Kbd className="hidden text-sm font-sans md:flex">
+                  <Search className="size-4" /> ⌘K
+                </Kbd>
+              </>
+            }
+            scope={workspaceId ? { orgId, workspaceId } : { orgId }}
+          />
+          {children}
+        </SidebarInset>
+      </SidebarProvider>
+    </HeaderActionsProvider>
   );
 }
 

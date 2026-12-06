@@ -88,6 +88,8 @@ export function useChatTranscript({
     chatId: string;
     localOwnerChatId: string | null;
     phase: "idle" | "local" | "poll" | "local-done";
+    // why: a terminal read that landed mid-stream already closed this run's generation; a stale row that pre-dates the turn still owes wind-down reads
+    localRunClosed: boolean;
     prevStatus: TurnStatus;
     lastChat: typeof chatData;
     mounted: boolean;
@@ -95,6 +97,7 @@ export function useChatTranscript({
     chatId,
     localOwnerChatId: null,
     phase: "idle",
+    localRunClosed: false,
     prevStatus: status,
     lastChat: chatData,
     mounted: false,
@@ -108,6 +111,7 @@ export function useChatTranscript({
       machine.chatId = chatId;
       machine.mounted = true;
       machine.localOwnerChatId = null;
+      machine.localRunClosed = false;
       machine.prevStatus = status;
       machine.lastChat = chatData;
       // why: the inherited turn status belongs to the previous chat's stream; the destination row owns arming
@@ -139,6 +143,16 @@ export function useChatTranscript({
     if (statusChanged && isTurnInFlight(status)) {
       machine.phase = "local";
       machine.localOwnerChatId = chatId;
+      machine.localRunClosed = false;
+    }
+
+    // why: a terminal read landing mid-stream closes this run's generation; the turn reports at ready, not here
+    if (
+      machine.phase === "local" &&
+      chatArrived &&
+      isRunOver(chatData?.status)
+    ) {
+      machine.localRunClosed = true;
     }
 
     // why: leaving submitted/streaming ends the local stream only for the chat that started it
@@ -151,9 +165,11 @@ export function useChatTranscript({
       refreshChat();
       if (status === "ready") {
         onTurnFinish?.();
-        // why: a fresh terminal row in this commit already closes the run; otherwise wait for the wind-down reads
+        // why: a terminal row already seen mid-stream, or a fresh one in this commit, closes the run; otherwise wait for wind-down reads
         machine.phase =
-          chatArrived && isRunOver(chatData?.status) ? "idle" : "local-done";
+          machine.localRunClosed || (chatArrived && isRunOver(chatData?.status))
+            ? "idle"
+            : "local-done";
         return;
       }
       if (status === "error") {

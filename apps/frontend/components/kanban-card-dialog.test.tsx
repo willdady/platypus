@@ -48,6 +48,7 @@ import {
   stubPendingSave,
 } from "@/test/test-utils";
 import type { Serialized, WriteOutcome } from "@/lib/api-write";
+import { formatDate } from "@/lib/format-date";
 
 type SaveHandler = Parameters<typeof KanbanCardDialog>[0]["onSave"];
 
@@ -271,6 +272,64 @@ describe("KanbanCardDialog edit comment", () => {
       expect(toastErrorSpy).toHaveBeenCalledWith("Comment not found"),
     );
     expect(mutateCommentsSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("KanbanCardDialog due date", () => {
+  const cardWithDueDate: Serialized<KanbanCard> = {
+    ...card,
+    dueDate: "2026-01-15T00:00:00.000Z",
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({
+      now: new Date("2026-01-10T00:00:00.000Z"),
+      toFake: ["Date"],
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const openDueDatePicker = () =>
+    fireEvent.click(
+      screen.getByRole("button", {
+        // why: the label is in the viewer's locale, so CI and dev machines differ
+        name: (name) => name.includes(formatDate("2026-01-15T00:00:00.000Z")),
+      }),
+    );
+
+  it("sends a chosen day as an ISO datetime", () => {
+    const onSave = vi.fn<SaveHandler>();
+    render(dialogElement({ onSave, card: cardWithDueDate }));
+
+    openDueDatePicker();
+    fireEvent.click(screen.getByRole("button", { name: /January 16th, 2026/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(onSave).toHaveBeenCalledWith("c1", {
+      title: "Ship the release",
+      body: "Details",
+      labelIds: [],
+      assignees: [],
+      dueDate: "2026-01-16T00:00:00.000Z",
+      priority: "none",
+    });
+  });
+
+  it("clears the due date when the selected day is clicked again", () => {
+    const onSave = vi.fn<SaveHandler>();
+    render(dialogElement({ onSave, card: cardWithDueDate }));
+
+    openDueDatePicker();
+    fireEvent.click(screen.getByRole("button", { name: /January 15th, 2026/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(onSave).toHaveBeenCalledWith(
+      "c1",
+      expect.objectContaining({ dueDate: null }),
+    );
   });
 });
 

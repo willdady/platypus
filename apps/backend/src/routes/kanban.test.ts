@@ -658,6 +658,49 @@ describe("Kanban Routes", () => {
         expect.objectContaining(mockCard),
       );
     });
+
+    it("returns 400 for an unparseable due date", async () => {
+      mockSession();
+      boardWorld();
+
+      const res = await app.request(
+        `${baseUrl}/${boardId}/columns/col-1/cards`,
+        json("POST", { title: "Card", dueDate: "next tuesday" }),
+      );
+
+      expect(res.status).toBe(400);
+    });
+
+    it.each([
+      ["2026-12-10", "2026-12-10T00:00:00.000Z"],
+      ["2026-12-10T09:00:00.000Z", "2026-12-10T09:00:00.000Z"],
+    ])("accepts the due date %s", async (dueDate, stored) => {
+      mockSession();
+      const fake = boardWorld();
+
+      const res = await app.request(
+        `${baseUrl}/${boardId}/columns/col-1/cards`,
+        json("POST", { title: "Card", dueDate }),
+      );
+
+      expect(res.status).toBe(201);
+      expect(await res.json()).toMatchObject({ dueDate: stored });
+      expect(fake.tables.kanban_card.at(-1)?.dueDate).toEqual(new Date(stored));
+    });
+
+    it("creates a card with no due date from null", async () => {
+      mockSession();
+      const fake = boardWorld();
+
+      const res = await app.request(
+        `${baseUrl}/${boardId}/columns/col-1/cards`,
+        json("POST", { title: "Card", dueDate: null }),
+      );
+
+      expect(res.status).toBe(201);
+      expect(await res.json()).toMatchObject({ dueDate: null });
+      expect(fake.tables.kanban_card.at(-1)?.dueDate).toBeNull();
+    });
   });
 
   describe("PATCH /:boardId/cards/:cardId - board membership", () => {
@@ -794,6 +837,38 @@ describe("Kanban Routes", () => {
       });
 
       expect(res.status).toBe(404);
+    });
+
+    it.each(["next tuesday", ""])(
+      "returns 400 for the due date %j",
+      async (dueDate) => {
+        mockSession();
+        boardWorld({ cards: [cardRow()] });
+
+        const res = await app.request(`${baseUrl}/${boardId}/cards/card-1`, {
+          method: "PATCH",
+          body: JSON.stringify({ dueDate }),
+          headers: { "Content-Type": "application/json" },
+        });
+
+        expect(res.status).toBe(400);
+      },
+    );
+
+    it("clears the due date on null", async () => {
+      mockSession();
+      const fake = boardWorld({
+        cards: [cardRow({ dueDate: new Date("2026-02-01T00:00:00.000Z") })],
+      });
+
+      const res = await app.request(`${baseUrl}/${boardId}/cards/card-1`, {
+        method: "PATCH",
+        body: JSON.stringify({ dueDate: null }),
+        headers: { "Content-Type": "application/json" },
+      });
+
+      expect(res.status).toBe(200);
+      expect(fake.tables.kanban_card[0].dueDate).toBeNull();
     });
 
     describe("Label validation", () => {

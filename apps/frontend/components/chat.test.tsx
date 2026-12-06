@@ -493,6 +493,7 @@ vi.mock("./chat-error-dialog", () => ({
 }));
 
 import { Chat } from "./chat";
+import { HeaderActionsProvider, HeaderActionsSlot } from "./header-actions";
 import { prepareChatTurnRequest } from "@/lib/chat-transport";
 import { optionalFetcher } from "@/lib/utils";
 import { CHAT_MAX_STEPS_ERROR } from "@/lib/chat-turn";
@@ -515,8 +516,20 @@ function message(id: string, text: string): PlatypusUIMessage {
   };
 }
 
+function chatView() {
+  return (
+    <HeaderActionsProvider>
+      <header data-testid="chat-top-bar">
+        <HeaderActionsSlot />
+        <kbd>⌘K</kbd>
+      </header>
+      <Chat orgId="org1" workspaceId="ws1" chatId={CHAT_ID} />
+    </HeaderActionsProvider>
+  );
+}
+
 function renderChat() {
-  return render(<Chat orgId="org1" workspaceId="ws1" chatId={CHAT_ID} />);
+  return render(chatView());
 }
 
 describe("Chat Artifact panel", () => {
@@ -745,7 +758,7 @@ describe("Chat Artifact panel", () => {
         output: { id: "artifact-1", title: "Release notes", version: 1 },
       }),
     ];
-    view.rerender(<Chat orgId="org1" workspaceId="ws1" chatId={CHAT_ID} />);
+    view.rerender(chatView());
 
     expect(
       screen.getByText("Artifact panel artifact-1 v1"),
@@ -955,7 +968,7 @@ describe("composer tool row", () => {
   it("names the chat settings button in a Chat with no Agent", () => {
     harness.data.set("/providers", { results: [searchProvider] });
     harness.data.set("/agents", { results: [] });
-    render(<Chat orgId="org1" workspaceId="ws1" chatId={CHAT_ID} />);
+    render(chatView());
 
     expect(
       screen.getByRole("button", { name: "Settings" }),
@@ -989,7 +1002,7 @@ describe("an A2A Chat", () => {
       messages: [],
       a2aClientName: "Telegram via Hermes",
     });
-    render(<Chat orgId="org1" workspaceId="ws1" chatId={CHAT_ID} />);
+    render(chatView());
 
     expect(
       screen.getByText("Over A2A from Telegram via Hermes"),
@@ -1118,7 +1131,7 @@ function renderThrough(...statuses: ChatStatus[]) {
   for (const status of statuses) {
     harness.turn.status = status;
     if (status === "error") harness.turn.error = new Error("Failed to fetch");
-    view.rerender(<Chat orgId="org1" workspaceId="ws1" chatId={CHAT_ID} />);
+    view.rerender(chatView());
   }
   return view;
 }
@@ -1184,7 +1197,7 @@ describe("streaming renders", () => {
     const view = renderChat();
     const first = harness.chatOptions!.transport;
 
-    view.rerender(<Chat orgId="org1" workspaceId="ws1" chatId={CHAT_ID} />);
+    view.rerender(chatView());
 
     expect(harness.chatOptions!.transport).toBe(first);
   });
@@ -1252,7 +1265,7 @@ describe("routing a chat error", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     harness.turn.error = new Error("a second failure");
-    view.rerender(<Chat orgId="org1" workspaceId="ws1" chatId={CHAT_ID} />);
+    view.rerender(chatView());
 
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
@@ -1563,7 +1576,7 @@ describe("starting a turn", () => {
       expect(harness.chatMutate).not.toHaveBeenCalled();
 
       harness.turn.status = end;
-      view.rerender(<Chat orgId="org1" workspaceId="ws1" chatId={CHAT_ID} />);
+      view.rerender(chatView());
 
       expect(harness.chatMutate).toHaveBeenCalledTimes(1);
       expect(harness.chatMutate).toHaveBeenCalledWith();
@@ -1604,7 +1617,7 @@ describe("starting a turn", () => {
     ).toBeInTheDocument();
 
     harness.turn.status = "streaming";
-    view.rerender(<Chat orgId="org1" workspaceId="ws1" chatId={CHAT_ID} />);
+    view.rerender(chatView());
 
     expect(
       screen.queryByRole("button", { name: "Approve a1" }),
@@ -1615,7 +1628,7 @@ describe("starting a turn", () => {
     harness.data.set(`/chat/${CHAT_ID}`, directRow(10));
     const view = renderChat();
 
-    view.rerender(<Chat orgId="org1" workspaceId="ws1" chatId={CHAT_ID} />);
+    view.rerender(chatView());
 
     expect(harness.chatMutate).not.toHaveBeenCalled();
   });
@@ -1719,7 +1732,7 @@ describe("transcript stability", () => {
     const view = renderChat();
     const first = lastChatMessageProps!;
 
-    view.rerender(<Chat orgId="org1" workspaceId="ws1" chatId={CHAT_ID} />);
+    view.rerender(chatView());
 
     expect(lastChatMessageProps!.onMessageDelete).toBe(first.onMessageDelete);
     expect(lastChatMessageProps!.onRegenerate).toBe(first.onRegenerate);
@@ -1798,7 +1811,7 @@ describe("transcript stability", () => {
       ...toolResults,
       message("a-last", "an answer, still streaming"),
     ];
-    view.rerender(<Chat orgId="org1" workspaceId="ws1" chatId={CHAT_ID} />);
+    view.rerender(chatView());
 
     expect(lastChatMessageProps!.staleToolCallIds).toBe(first);
   });
@@ -1996,7 +2009,7 @@ describe("loading", () => {
     expect(composer()).not.toBeInTheDocument();
 
     harness.turn.messages = messages;
-    view.rerender(<Chat orgId="org1" workspaceId="ws1" chatId={CHAT_ID} />);
+    view.rerender(chatView());
 
     expect(loadingSkeleton()).not.toBeInTheDocument();
     expect(composer()).toBeInTheDocument();
@@ -2009,7 +2022,7 @@ describe("loading", () => {
     const view = renderChat();
 
     harness.turn.messages = [];
-    view.rerender(<Chat orgId="org1" workspaceId="ws1" chatId={CHAT_ID} />);
+    view.rerender(chatView());
 
     expect(loadingSkeleton()).not.toBeInTheDocument();
     expect(composer()).toBeInTheDocument();
@@ -2175,7 +2188,7 @@ describe("Escape", () => {
     expect(screen.getByTestId("submit")).not.toHaveAccessibleName("Stop (Esc)");
 
     harness.turn.status = "streaming";
-    view.rerender(<Chat orgId="org1" workspaceId="ws1" chatId={CHAT_ID} />);
+    view.rerender(chatView());
 
     expect(screen.getByTestId("submit")).toHaveAccessibleName("Stop (Esc)");
   });
@@ -2233,13 +2246,35 @@ describe("Chat files panel", () => {
     expect(control).toHaveAccessibleName("Files in this chat, 9 items");
   });
 
+  it.each([
+    ["an empty Chat", [] as PlatypusUIMessage[]],
+    ["a Chat with messages", [message("u1", "Hello")]],
+  ])("puts the files button in the top bar for %s", (_, messages) => {
+    harness.turn.messages = messages;
+    setChatArtifacts({ results: [], totalCount: 0 });
+    renderChat();
+
+    expect(
+      within(screen.getByTestId("chat-top-bar")).getByRole("button", {
+        name: "Files in this chat, 0 items",
+      }),
+    ).toBeInTheDocument();
+    for (const column of screen.getAllByTestId("chat-column")) {
+      expect(
+        within(column).queryByRole("button", {
+          name: /Files in this chat/,
+        }),
+      ).not.toBeInTheDocument();
+    }
+  });
+
   it("revalidates the count and every loaded Artifact page when a turn finishes", async () => {
     harness.turn.status = "streaming";
     const view = renderChat();
     harness.cacheMutate.mockClear();
 
     harness.turn.status = "ready";
-    view.rerender(<Chat orgId="org1" workspaceId="ws1" chatId={CHAT_ID} />);
+    view.rerender(chatView());
 
     await waitFor(() => expect(harness.cacheMutate).toHaveBeenCalled());
     const matches = harness.cacheMutate.mock.calls[0]?.[0] as (
@@ -2327,7 +2362,9 @@ describe("Chat files panel", () => {
     expect(screen.getByText("Artifact panel a1 v3")).toBeInTheDocument();
     expect(window.location.search).toBe("?artifact=a1%3A3");
 
-    fireEvent.click(screen.getByRole("button", { name: "Back to files" }));
+    const back = screen.getByRole("button", { name: "Back to files" });
+    expect(back).toContainHTML("lucide-arrow-left");
+    fireEvent.click(back);
 
     expect(
       screen.getByRole("list", { name: "Made in this chat" }),
