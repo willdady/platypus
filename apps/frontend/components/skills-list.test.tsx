@@ -503,6 +503,23 @@ describe("SkillsList filters", () => {
 });
 
 describe("SkillsList empty states", () => {
+  it("places the Organization's three actions in one responsive row", async () => {
+    await renderOrgSkills([]);
+
+    const create = screen.getByRole("link", { name: "Create skill" });
+    const importZip = screen.getByRole("button", { name: "Import zip" });
+    const install = screen.getByRole("link", { name: "Install from GitHub" });
+
+    expectEntryActionVariant(create, "empty");
+
+    // why: jsdom cannot measure the action row's responsive layout
+    // eslint-disable-next-line testing-library/no-node-access
+    const row = create.parentElement;
+    expect(row).toContainElement(importZip);
+    expect(row).toContainElement(install);
+    expect(row).toHaveClass("flex-wrap", "sm:flex-nowrap");
+  });
+
   it("shows the empty state, without filter controls, when the workspace has no skills", async () => {
     await renderSkills([]);
 

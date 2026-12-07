@@ -423,6 +423,7 @@ export function SkillsList({
               title="No skills yet"
               description="Create or import a skill to give your agents packaged know-how they load when a task needs it."
               action={actions}
+              wideAction
             />
           ) : skills.length === 0 ? (
             <ListState variant="empty">No skills yet.</ListState>

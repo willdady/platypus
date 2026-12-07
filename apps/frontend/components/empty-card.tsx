@@ -14,12 +14,14 @@ export function EmptyCard({
   title,
   description,
   action,
+  wideAction = false,
   className,
 }: {
   icon: ReactNode;
   title: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
+  wideAction?: boolean;
   className?: string;
 }) {
   return (
@@ -30,8 +32,15 @@ export function EmptyCard({
         {description && <EmptyDescription>{description}</EmptyDescription>}
       </EmptyHeader>
       {action && (
-        <EmptyContent>
-          <div className="flex flex-wrap justify-center gap-2">{action}</div>
+        <EmptyContent className={wideAction ? "sm:max-w-none" : undefined}>
+          <div
+            className={cn(
+              "flex flex-wrap justify-center gap-2",
+              wideAction && "sm:flex-nowrap",
+            )}
+          >
+            {action}
+          </div>
         </EmptyContent>
       )}
     </Empty>
