@@ -67,8 +67,8 @@ function UserInvitationsPage() {
   return (
     <div>
       <PageHeader
-        title="Invitations"
-        description="Pending invitations to join organizations."
+        title="My invitations"
+        description="Pending invitations you’ve received to join organizations."
       />
 
       <EntityCardList

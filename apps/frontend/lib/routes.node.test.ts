@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import {
+  adminRoutes,
   appRoutes,
   invitationLink,
   isWorkspaceSidebarRoute,
@@ -216,12 +217,17 @@ describe("userRoutes", () => {
     expect(userRoutes.contexts).toBe("/settings/contexts");
     expect(userRoutes.security).toBe("/settings/security");
     expect(userRoutes.invitations).toBe("/settings/invitations");
-    expect(userRoutes.users).toBe("/settings/users");
   });
 
   it("builds the workspace-context create and detail paths", () => {
     expect(userRoutes.createContext).toBe("/settings/contexts/create");
     expect(userRoutes.contextDetail("wc1")).toBe("/settings/contexts/wc1");
+  });
+});
+
+describe("adminRoutes", () => {
+  it("builds the deployment-wide Users path", () => {
+    expect(adminRoutes.users).toBe("/admin/users");
   });
 });
 

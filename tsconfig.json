@@ -1,0 +1,5 @@
+{
+  // Let the editor discover frontend tests, which the app config excludes.
+  "files": [],
+  "references": [{ "path": "./apps/frontend/tsconfig.test.json" }]
+}

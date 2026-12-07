@@ -296,6 +296,7 @@ The IANA zone a User sets on their profile, which Agents and Triggers read on th
 
 **Operator**:
 The actor who controls a Platypus deployment — process environment, compose files, and infrastructure. Equivalent to the platform super-admin (`user.role = "admin"`), who bypasses all in-app authorization. Installs and enables Plugins and sets their deploy-time Plugin config, and declares deployment-time allowlists (e.g. the eligible Docker Sandbox networks) that bound what an Org Admin can configure in-app.
+In the app, the Operator manages deployment-wide user accounts under **Instance administration**.
 _Avoid_: sysadmin, root, host owner.
 
 **Org Admin**:

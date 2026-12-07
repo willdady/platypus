@@ -31,6 +31,9 @@ describe("UserInvitationsPage accept", () => {
     mockScopedSWR({ "/invitations": [invitation] }, { strict: true });
     await renderList(<UserInvitationsPage />);
 
+    expect(
+      screen.getByRole("heading", { name: "My invitations" }),
+    ).toBeInTheDocument();
     const accept = screen.getByRole("button", { name: /Accept/ });
     fireEvent.click(accept);
     fireEvent.click(accept);

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { resolveActor } from "@/lib/authorization";
 
 const { authState } = vi.hoisted(() => ({
@@ -11,6 +11,7 @@ const { authState } = vi.hoisted(() => ({
       role?: string;
     } | null,
     isPending: false,
+    orgRole: null as "admin" | null,
   },
 }));
 
@@ -19,7 +20,7 @@ vi.mock("@/components/auth-provider", () => ({
     ...authState,
     actor: resolveActor({
       isOperator: authState.user?.role === "admin",
-      orgRole: null,
+      orgRole: authState.orgRole,
       ownsWorkspace: false,
     }),
   }),
@@ -35,6 +36,7 @@ import { UserMenu } from "./user-menu";
 beforeEach(() => {
   authState.user = null;
   authState.isPending = false;
+  authState.orgRole = null;
 });
 
 describe("UserMenu", () => {
@@ -69,8 +71,9 @@ describe("UserMenu", () => {
     fireEvent.click(trigger, { button: 0 });
   };
 
-  it("links to each settings page, without Users for a non-admin", () => {
+  it("links to personal settings for an Org Admin and hides Instance administration", () => {
     authState.user = { id: "u1", name: "Ada", email: "ada@example.com" };
+    authState.orgRole = "admin";
     render(<UserMenu />);
     openMenu();
 
@@ -79,11 +82,14 @@ describe("UserMenu", () => {
       "/settings/contexts",
     );
     expect(
-      screen.queryByRole("menuitem", { name: "Users" }),
+      screen.getByRole("menuitem", { name: "My invitations" }),
+    ).toHaveAttribute("href", "/settings/invitations");
+    expect(
+      screen.queryByRole("menuitem", { name: "Instance administration" }),
     ).not.toBeInTheDocument();
   });
 
-  it("links to Users for a super-admin", () => {
+  it("links to Instance administration outside My settings for an Operator", () => {
     authState.user = {
       id: "u1",
       name: "Ada",
@@ -93,9 +99,16 @@ describe("UserMenu", () => {
     render(<UserMenu />);
     openMenu();
 
-    expect(screen.getByRole("menuitem", { name: "Users" })).toHaveAttribute(
-      "href",
-      "/settings/users",
-    );
+    const settings = screen.getByRole("group", { name: "My settings" });
+    expect(
+      within(settings)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent?.trim()),
+    ).toEqual(["Profile", "Contexts", "Security", "My invitations"]);
+    const administration = screen.getByRole("menuitem", {
+      name: "Instance administration",
+    });
+    expect(administration).toHaveAttribute("href", "/admin/users");
+    expect(settings).not.toContainElement(administration);
   });
 });
