@@ -348,23 +348,27 @@ export function SkillsList({
 
   const showFooter = Boolean(workspaceId) || !showEmptyCard;
 
-  const actions = (
+  const createSkillAction = (
+    <Button variant={showEmptyCard ? "default" : "outline"} asChild>
+      <Link href={`${editBasePath}/create`}>
+        <Plus /> Create skill
+      </Link>
+    </Button>
+  );
+  const importActions = importAllowed ? (
     <>
-      <Button variant={showEmptyCard ? "default" : "outline"} asChild>
-        <Link href={`${editBasePath}/create`}>
-          <Plus /> Create skill
+      <SkillImportButton scope={scope} onImported={() => void mutate()} />
+      <Button variant="outline" asChild>
+        <Link href={`${editBasePath}/install`}>
+          <FolderGit2 /> Install from GitHub
         </Link>
       </Button>
-      {importAllowed && (
-        <>
-          <SkillImportButton scope={scope} onImported={() => void mutate()} />
-          <Button variant="outline" asChild>
-            <Link href={`${editBasePath}/install`}>
-              <FolderGit2 /> Install from GitHub
-            </Link>
-          </Button>
-        </>
-      )}
+    </>
+  ) : null;
+  const actions = (
+    <>
+      {createSkillAction}
+      {importActions}
       {canAttach && workspaceId && (
         <AttachSharedAction
           orgId={orgId}
@@ -422,8 +426,20 @@ export function SkillsList({
               icon={<Sparkles />}
               title="No skills yet"
               description="Create or import a skill to give your agents packaged know-how they load when a task needs it."
-              action={actions}
-              wideAction
+              action={
+                <div className="flex flex-col items-center gap-2">
+                  {createSkillAction}
+                  {importActions && (
+                    <div
+                      role="group"
+                      aria-label="Import skills"
+                      className="flex flex-wrap justify-center gap-2"
+                    >
+                      {importActions}
+                    </div>
+                  )}
+                </div>
+              }
             />
           ) : skills.length === 0 ? (
             <ListState variant="empty">No skills yet.</ListState>
