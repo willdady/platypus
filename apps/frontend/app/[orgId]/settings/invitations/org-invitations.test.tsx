@@ -9,6 +9,7 @@ import {
   renderList,
   mutate,
   navigationMock,
+  setupUser,
   stubAcceptedSave,
   stubRejectedSave,
   toastError,
@@ -17,6 +18,11 @@ import {
   openRowMenu,
   chooseRowMenuAction,
 } from "@/test/list-test-harness";
+import { invitationLink } from "@/lib/routes";
+import { formatDate } from "@/lib/format-date";
+
+const copyWithToast = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/clipboard", () => ({ copyWithToast }));
 
 vi.mock("@/components/auth-provider", () => authMock);
 vi.mock("swr", () => swrMock);
@@ -33,11 +39,13 @@ const invitation = {
   email: "sam@example.com",
   workspaceName: "Ops",
   status: "pending",
+  token: "tok-1",
   expiresAt: new Date("2030-01-01").toISOString(),
 } as unknown as InvitationListItem;
 
 beforeEach(() => {
   resetListHarness();
+  copyWithToast.mockReset();
   mockScopedSWR({ "/invitations": [invitation] });
 });
 
@@ -61,9 +69,7 @@ describe("OrgInvitationsPage failed read", () => {
       screen.getByText("Failed to load invitations. Server error"),
     ).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    expect(
-      screen.queryByText("No invitations sent yet"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("No invitations yet")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(mutate).toHaveBeenCalled();
@@ -94,26 +100,26 @@ describe("OrgInvitationsPage failed read", () => {
 
     expect(screen.getByLabelText("Email")).toBeEnabled();
     expect(
-      screen.getByRole("button", { name: "Send invitation" }),
+      screen.getByRole("button", { name: "Create invitation" }),
     ).toBeInTheDocument();
   });
 });
 
 describe("OrgInvitationsPage empty list", () => {
-  it("says no invitations have been sent yet", async () => {
+  it("says no invitations exist yet", async () => {
     mockScopedSWR({ "/invitations": [], "/blueprints": [] });
     await renderList(<OrgInvitationsPage />);
 
-    expect(screen.getByText("No invitations sent yet")).toBeInTheDocument();
+    expect(screen.getByText("No invitations yet")).toBeInTheDocument();
   });
 });
 
 describe("OrgInvitationsPage row actions", () => {
-  it("puts Copy invitation link and Delete in a pending invitation's ⋮ menu", async () => {
+  it("offers Delete only in a pending invitation's ⋮ menu", async () => {
     await renderList(<OrgInvitationsPage />);
     await openRowMenu("sam@example.com");
 
-    expect(menuItemLabels()).toEqual(["Copy invitation link", "Delete"]);
+    expect(menuItemLabels()).toEqual(["Delete"]);
     expect(screen.getByRole("menuitem", { name: "Delete" })).toHaveAttribute(
       "data-variant",
       "destructive",
@@ -128,6 +134,99 @@ describe("OrgInvitationsPage row actions", () => {
     await openRowMenu("sam@example.com");
 
     expect(menuItemLabels()).toEqual(["Delete"]);
+  });
+});
+
+describe("OrgInvitationsPage copy link on the row", () => {
+  it("copies a pending invitation's link from the row itself", async () => {
+    await renderList(<OrgInvitationsPage />);
+
+    await setupUser().click(
+      screen.getByRole("button", {
+        name: "Copy invitation link for sam@example.com",
+      }),
+    );
+
+    expect(copyWithToast).toHaveBeenCalledWith(
+      invitationLink(window.location.origin, "tok-1"),
+      "Invitation link copied",
+      "Could not copy the invitation link",
+    );
+  });
+
+  it("shows no copy button once the invitation is no longer pending", async () => {
+    mockScopedSWR({
+      "/invitations": [{ ...invitation, status: "accepted" }],
+    });
+    await renderList(<OrgInvitationsPage />);
+
+    expect(
+      screen.queryByRole("button", {
+        name: "Copy invitation link for sam@example.com",
+      }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("OrgInvitationsPage link dialog after create", () => {
+  const created = {
+    ...invitation,
+    id: "inv2",
+    status: "pending",
+    token: "new-token",
+    expiresAt: new Date("2030-02-01").toISOString(),
+  };
+
+  async function createInvitation() {
+    stubAcceptedSave(created, 201);
+    await renderList(<OrgInvitationsPage />);
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: created.email },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create invitation" }));
+    return screen.findByRole("dialog");
+  }
+
+  it("opens the link, the invited address, the expiry and the no-email statement", async () => {
+    const dialog = await createInvitation();
+
+    expect(
+      within(dialog).getByDisplayValue(
+        invitationLink(window.location.origin, "new-token"),
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText(/sends no email/i)).toBeInTheDocument();
+    expect(within(dialog).getByText("sam@example.com")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(formatDate(created.expiresAt)),
+    ).toBeInTheDocument();
+  });
+
+  it("copies the link from inside the dialog and closes on Done", async () => {
+    const dialog = await createInvitation();
+
+    await setupUser().click(
+      within(dialog).getByRole("button", { name: "Copy invitation link" }),
+    );
+    expect(copyWithToast).toHaveBeenCalledWith(
+      invitationLink(window.location.origin, "new-token"),
+      "Invitation link copied",
+      "Could not copy the invitation link",
+    );
+
+    await setupUser().click(
+      within(dialog).getByRole("button", { name: "Done" }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("keeps the new row and revalidates the list", async () => {
+    await createInvitation();
+
+    await waitFor(() => expect(mutate).toHaveBeenCalled());
+    expect(toastSuccess).toHaveBeenCalledWith("Invitation created");
   });
 });
 

@@ -1,13 +1,25 @@
 "use client";
 
+import { useState } from "react";
 import { invitationLink } from "@/lib/routes";
 import { useParams } from "next/navigation";
 import { InvitationForm } from "@/components/invitation-form";
 import { EmptyCard } from "@/components/empty-card";
-import { writeEntity } from "@/lib/api-write";
-import { type InvitationListItem, type Blueprint } from "@platypus/schemas";
+import { writeEntity, type Serialized } from "@/lib/api-write";
+import {
+  type Invitation,
+  type InvitationListItem,
+  type Blueprint,
+} from "@platypus/schemas";
 import { Mail, Copy } from "lucide-react";
 import { copyWithToast } from "@/lib/clipboard";
+import { InvitationLinkDialog } from "@/components/invitation-link-dialog";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { Button } from "@/components/ui/button";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { formatDate } from "@/lib/format-date";
 import { Badge } from "@/components/ui/badge";
@@ -35,6 +47,8 @@ import { SettingsSectionHeading } from "@/components/settings-section-heading";
 
 function OrgInvitationsPage() {
   const { orgId } = useParams<{ orgId: string }>();
+  const [createdInvitation, setCreatedInvitation] =
+    useState<Serialized<Invitation> | null>(null);
   const {
     data,
     results: invitations,
@@ -101,11 +115,19 @@ function OrgInvitationsPage() {
             </>
           }
         />
-        <InvitationForm orgId={orgId} onSuccess={() => mutate()} />
+        <InvitationForm
+          orgId={orgId}
+          onSuccess={(invitation) => {
+            setCreatedInvitation(invitation);
+            void mutate();
+          }}
+        />
       </div>
 
       <div>
-        <SettingsSectionHeading>Sent Invitations</SettingsSectionHeading>
+        <SettingsSectionHeading>
+          Pending and past invitations
+        </SettingsSectionHeading>
         <TableList
           isLoading={isLoading}
           data={data}
@@ -141,8 +163,8 @@ function OrgInvitationsPage() {
           empty={
             <EmptyCard
               icon={<Mail />}
-              title="No invitations sent yet"
-              description="Invitations you send with the form above appear here until they're accepted."
+              title="No invitations yet"
+              description="Invitations you create with the form above appear here until they're accepted."
             />
           }
           isEmpty={invitations.length === 0}
@@ -182,24 +204,30 @@ function OrgInvitationsPage() {
                     {formatDate(invite.expiresAt)}
                   </TableCell>
                   <TableCell className="text-right">
-                    <RowActionsMenu
-                      name={invite.email}
-                      actions={
-                        invite.status === "pending"
-                          ? [
-                              {
-                                label: "Copy invitation link",
-                                icon: <Copy />,
-                                onSelect: () =>
-                                  void handleCopyLink(invite.token),
-                              },
-                            ]
-                          : []
-                      }
-                      remove={{
-                        onSelect: () => invitationDelete.request(invite.id),
-                      }}
-                    />
+                    <div className="flex items-center justify-end gap-1">
+                      {invite.status === "pending" && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Copy invitation link for ${invite.email}`}
+                              onClick={() => void handleCopyLink(invite.token)}
+                            >
+                              <Copy />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>Copy invitation link</TooltipContent>
+                        </Tooltip>
+                      )}
+                      <RowActionsMenu
+                        name={invite.email}
+                        remove={{
+                          onSelect: () => invitationDelete.request(invite.id),
+                        }}
+                      />
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -211,6 +239,13 @@ function OrgInvitationsPage() {
       <DeleteConfirmDialog
         noun="invitation"
         {...invitationDelete.dialogProps}
+      />
+
+      <InvitationLinkDialog
+        invitation={createdInvitation}
+        onOpenChange={(open) => {
+          if (!open) setCreatedInvitation(null);
+        }}
       />
     </div>
   );
