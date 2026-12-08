@@ -1,14 +1,15 @@
 "use client";
 
-import { appRoutes } from "@/lib/routes";
+import { adminRoutes, appRoutes } from "@/lib/routes";
 import { useAuth, useAuthClient } from "@/components/auth-provider";
 import { isOperator } from "@/lib/authorization";
 import { useRouter } from "next/navigation";
-import { LogOut, User } from "lucide-react";
+import { LogOut, User, Users } from "lucide-react";
 import Link from "next/link";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -56,17 +57,27 @@ export function UserMenu() {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuLabel className="text-xs text-muted-foreground">
-          My settings
-        </DropdownMenuLabel>
-        {userSettingsLinks(isOperator(actor)).map(
-          ({ href, icon: Icon, label }) => (
+        <DropdownMenuGroup aria-label="My settings">
+          <DropdownMenuLabel className="text-xs text-muted-foreground">
+            My settings
+          </DropdownMenuLabel>
+          {userSettingsLinks.map(({ href, icon: Icon, label }) => (
             <DropdownMenuItem key={href} asChild>
               <Link href={href}>
                 <Icon className="size-4" /> {label}
               </Link>
             </DropdownMenuItem>
-          ),
+          ))}
+        </DropdownMenuGroup>
+        {isOperator(actor) && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link href={adminRoutes.users}>
+                <Users className="size-4" /> Instance administration
+              </Link>
+            </DropdownMenuItem>
+          </>
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={handleSignOut}>

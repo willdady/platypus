@@ -144,5 +144,8 @@ export const userRoutes = {
   contextDetail: (contextId: string) => `/settings/contexts/${contextId}`,
   security: "/settings/security",
   invitations: "/settings/invitations",
-  users: "/settings/users",
+} as const;
+
+export const adminRoutes = {
+  users: "/admin/users",
 } as const;

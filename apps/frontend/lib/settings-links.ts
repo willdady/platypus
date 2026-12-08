@@ -66,24 +66,19 @@ export function workspaceSettingsLinks(
   ];
 }
 
-export function userSettingsLinks(isSuperAdmin: boolean): SettingsNavLink[] {
-  return [
-    { href: userRoutes.profile, icon: User, label: "Profile", exact: true },
-    { href: userRoutes.contexts, icon: BookText, label: "Contexts" },
-    {
-      href: userRoutes.security,
-      icon: ShieldCheck,
-      label: "Security",
-      exact: true,
-    },
-    {
-      href: userRoutes.invitations,
-      icon: Mail,
-      label: "Invitations",
-      exact: true,
-    },
-    ...(isSuperAdmin
-      ? [{ href: userRoutes.users, icon: Users, label: "Users", exact: true }]
-      : []),
-  ];
-}
+export const userSettingsLinks: SettingsNavLink[] = [
+  { href: userRoutes.profile, icon: User, label: "Profile", exact: true },
+  { href: userRoutes.contexts, icon: BookText, label: "Contexts" },
+  {
+    href: userRoutes.security,
+    icon: ShieldCheck,
+    label: "Security",
+    exact: true,
+  },
+  {
+    href: userRoutes.invitations,
+    icon: Mail,
+    label: "My invitations",
+    exact: true,
+  },
+];
