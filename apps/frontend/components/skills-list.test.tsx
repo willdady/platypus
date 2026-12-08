@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, fireEvent, waitFor } from "@testing-library/react";
+import { screen, fireEvent, waitFor, within } from "@testing-library/react";
 import type { Skill } from "@platypus/schemas";
 import {
   authMock,
@@ -503,6 +503,26 @@ describe("SkillsList filters", () => {
 });
 
 describe("SkillsList empty states", () => {
+  it("puts the Organization create action above the two import actions", async () => {
+    await renderOrgSkills([]);
+
+    const create = screen.getByRole("link", { name: "Create skill" });
+    const imports = within(
+      screen.getByRole("group", { name: "Import skills" }),
+    );
+
+    expectEntryActionVariant(create, "empty");
+    expect(
+      imports.getByRole("button", { name: "Import zip" }),
+    ).toBeInTheDocument();
+    expect(
+      imports.getByRole("link", { name: "Install from GitHub" }),
+    ).toBeInTheDocument();
+    expect(
+      imports.queryByRole("link", { name: "Create skill" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("shows the empty state, without filter controls, when the workspace has no skills", async () => {
     await renderSkills([]);
 
