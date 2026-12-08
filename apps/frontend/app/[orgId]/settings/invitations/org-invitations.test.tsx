@@ -19,7 +19,6 @@ import {
   chooseRowMenuAction,
 } from "@/test/list-test-harness";
 import { invitationLink } from "@/lib/routes";
-import { formatDate } from "@/lib/format-date";
 
 const copyWithToast = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/clipboard", () => ({ copyWithToast }));
@@ -154,18 +153,21 @@ describe("OrgInvitationsPage copy link on the row", () => {
     );
   });
 
-  it("shows no copy button once the invitation is no longer pending", async () => {
-    mockScopedSWR({
-      "/invitations": [{ ...invitation, status: "accepted" }],
-    });
-    await renderList(<OrgInvitationsPage />);
+  it.each(["accepted", "declined", "expired"])(
+    "shows no copy button once the invitation is %s",
+    async (status) => {
+      mockScopedSWR({
+        "/invitations": [{ ...invitation, status }],
+      });
+      await renderList(<OrgInvitationsPage />);
 
-    expect(
-      screen.queryByRole("button", {
-        name: "Copy invitation link for sam@example.com",
-      }),
-    ).not.toBeInTheDocument();
-  });
+      expect(
+        screen.queryByRole("button", {
+          name: "Copy invitation link for sam@example.com",
+        }),
+      ).not.toBeInTheDocument();
+    },
+  );
 });
 
 describe("OrgInvitationsPage link dialog after create", () => {
@@ -187,7 +189,7 @@ describe("OrgInvitationsPage link dialog after create", () => {
     return screen.findByRole("dialog");
   }
 
-  it("opens the link, the invited address, the expiry and the no-email statement", async () => {
+  it("opens on the created invitation's link", async () => {
     const dialog = await createInvitation();
 
     expect(
@@ -195,34 +197,9 @@ describe("OrgInvitationsPage link dialog after create", () => {
         invitationLink(window.location.origin, "new-token"),
       ),
     ).toBeInTheDocument();
-    expect(within(dialog).getByText(/sends no email/i)).toBeInTheDocument();
-    expect(within(dialog).getByText("sam@example.com")).toBeInTheDocument();
-    expect(
-      within(dialog).getByText(formatDate(created.expiresAt)),
-    ).toBeInTheDocument();
   });
 
-  it("copies the link from inside the dialog and closes on Done", async () => {
-    const dialog = await createInvitation();
-
-    await setupUser().click(
-      within(dialog).getByRole("button", { name: "Copy invitation link" }),
-    );
-    expect(copyWithToast).toHaveBeenCalledWith(
-      invitationLink(window.location.origin, "new-token"),
-      "Invitation link copied",
-      "Could not copy the invitation link",
-    );
-
-    await setupUser().click(
-      within(dialog).getByRole("button", { name: "Done" }),
-    );
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-    );
-  });
-
-  it("keeps the new row and revalidates the list", async () => {
+  it("revalidates the list once the create is accepted", async () => {
     await createInvitation();
 
     await waitFor(() => expect(mutate).toHaveBeenCalled());

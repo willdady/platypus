@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { invitationLink } from "@/lib/routes";
 import { useParams } from "next/navigation";
 import { InvitationForm } from "@/components/invitation-form";
 import { EmptyCard } from "@/components/empty-card";
@@ -12,7 +11,7 @@ import {
   type Blueprint,
 } from "@platypus/schemas";
 import { Mail, Copy } from "lucide-react";
-import { copyWithToast } from "@/lib/clipboard";
+import { copyInvitationLink } from "@/lib/invitation-link";
 import { InvitationLinkDialog } from "@/components/invitation-link-dialog";
 import {
   Tooltip,
@@ -66,16 +65,6 @@ function OrgInvitationsPage() {
       writeEntity(backendUrl, "invitations", { orgId }, { id }),
     mutate,
   });
-
-  // why: an accepted, declined or expired token no longer resolves to anything
-  const handleCopyLink = async (token: string) => {
-    const link = invitationLink(window.location.origin, token);
-    await copyWithToast(
-      link,
-      "Invitation link copied",
-      "Could not copy the invitation link",
-    );
-  };
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -152,7 +141,8 @@ function OrgInvitationsPage() {
                   header: "Actions",
                   className: "text-right",
                   cell: (
-                    <div className="flex justify-end">
+                    <div className="flex justify-end gap-1">
+                      <IconButtonSkeleton />
                       <IconButtonSkeleton />
                     </div>
                   ),
@@ -213,7 +203,9 @@ function OrgInvitationsPage() {
                               variant="ghost"
                               size="icon-sm"
                               aria-label={`Copy invitation link for ${invite.email}`}
-                              onClick={() => void handleCopyLink(invite.token)}
+                              onClick={() =>
+                                void copyInvitationLink(invite.token)
+                              }
                             >
                               <Copy />
                             </Button>

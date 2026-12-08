@@ -4,8 +4,8 @@ import { useRef } from "react";
 import { Copy } from "lucide-react";
 import type { Invitation } from "@platypus/schemas";
 import type { Serialized } from "@/lib/api-write";
-import { copyWithToast } from "@/lib/clipboard";
 import { formatDate } from "@/lib/format-date";
+import { copyInvitationLink } from "@/lib/invitation-link";
 import { invitationLink } from "@/lib/routes";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,11 +32,7 @@ export function InvitationLinkDialog({
 
   const handleCopy = () => {
     if (!invitation) return;
-    void copyWithToast(
-      invitationLink(window.location.origin, invitation.token),
-      "Invitation link copied",
-      "Could not copy the invitation link",
-    );
+    void copyInvitationLink(invitation.token);
   };
 
   return (
@@ -55,7 +51,7 @@ export function InvitationLinkDialog({
             <DialogHeader>
               <DialogTitle>Invitation link</DialogTitle>
               <DialogDescription>
-                Platypus sends no email. Send this link to{" "}
+                Platypus sends no email. You must send this link to{" "}
                 <span className="text-foreground font-medium">
                   {invitation.email}
                 </span>{" "}

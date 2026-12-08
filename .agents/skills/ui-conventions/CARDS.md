@@ -23,6 +23,8 @@ An item with no view beyond its settings opens Edit. Edit lives in the ⋮ menu 
 
 An admin table row puts its actions in `RowActionsMenu`, right-aligned in the Actions column, even with only one action. Give `remove` a `label` when the row's action is not Delete (**Revoke endpoint**, **Revoke token**).
 
+The one exception is copying a credential the row itself owns — an invitation's link. That copy control sits inline in the Actions cell as a ghost `icon-sm` button with a **Copy invitation link** tooltip, and the menu keeps Delete alone. A credential you copy once at issue time, like a token, stays in the menu.
+
 ## Shared items
 
 A Shared resource attached to a Workspace (`scope: "organization"`) is locked there. Its ⋮ menu has:

@@ -17,7 +17,8 @@ const invitation = {
   invitedBy: null,
   status: "pending",
   token: "tok-1",
-  expiresAt: "2030-01-01T00:00:00.000Z",
+  // why: midday UTC so the local-timezone date stays in 2030 everywhere
+  expiresAt: "2030-06-15T12:00:00.000Z",
   createdAt: "2029-12-01T00:00:00.000Z",
 } as Serialized<Invitation>;
 
@@ -45,6 +46,7 @@ describe("InvitationLinkDialog", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("sam@example.com")).toBeInTheDocument();
     expect(screen.getByText(/sends no email/i)).toBeInTheDocument();
+    expect(screen.getByText(/2030/)).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Copy invitation link" }),
     ).toBeInTheDocument();
