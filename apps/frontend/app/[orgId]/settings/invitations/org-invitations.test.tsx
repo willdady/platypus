@@ -21,7 +21,7 @@ import {
 import { invitationLink } from "@/lib/routes";
 
 const copyWithToast = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/clipboard", () => ({ copyWithToast }));
+vi.mock("@/lib/clipboard", () => ({ copyWithToast, copyToClipboard: vi.fn() }));
 
 vi.mock("@/components/auth-provider", () => authMock);
 vi.mock("swr", () => swrMock);
@@ -204,6 +204,20 @@ describe("OrgInvitationsPage link dialog after create", () => {
 
     await waitFor(() => expect(mutate).toHaveBeenCalled());
     expect(toastSuccess).toHaveBeenCalledWith("Invitation created");
+  });
+
+  // why: the submit button that opened the dialog is disabled by then
+  it("returns focus to the Email field when dismissed", async () => {
+    const dialog = await createInvitation();
+
+    await setupUser().click(
+      within(dialog).getByRole("button", { name: "Done" }),
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByLabelText("Email")).toHaveFocus();
   });
 });
 

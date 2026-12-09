@@ -1,12 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
+import { toast } from "sonner";
 import type { Invitation } from "@platypus/schemas";
 import type { Serialized } from "@/lib/api-write";
 import { invitationLink } from "@/lib/routes";
 import { setupUser } from "@/test/test-utils";
 
-const copyWithToast = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/clipboard", () => ({ copyWithToast }));
+const copyToClipboard = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/clipboard", () => ({ copyToClipboard }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { InvitationLinkDialog } from "./invitation-link-dialog";
 
@@ -22,28 +24,28 @@ const invitation = {
   createdAt: "2029-12-01T00:00:00.000Z",
 } as Serialized<Invitation>;
 
-beforeEach(() => copyWithToast.mockReset());
+beforeEach(() => vi.clearAllMocks());
 
-function renderPage(value: Serialized<Invitation> | null) {
+function renderDialog(value: Serialized<Invitation> | null) {
   const onOpenChange = vi.fn();
+  const onCloseAutoFocus = vi.fn();
   const result = render(
-    <>
-      <button type="button">Create invitation</button>
-      <InvitationLinkDialog invitation={value} onOpenChange={onOpenChange} />
-    </>,
+    <InvitationLinkDialog
+      invitation={value}
+      onOpenChange={onOpenChange}
+      onCloseAutoFocus={onCloseAutoFocus}
+    />,
   );
-  return { ...result, onOpenChange };
+  return { ...result, onOpenChange, onCloseAutoFocus };
 }
 
 describe("InvitationLinkDialog", () => {
-  it("shows the link, the address and a copy control", async () => {
-    renderPage(invitation);
+  const link = () => invitationLink(window.location.origin, invitation.token);
 
-    expect(
-      screen.getByDisplayValue(
-        invitationLink(window.location.origin, invitation.token),
-      ),
-    ).toBeInTheDocument();
+  it("shows the link, the address and a copy control", async () => {
+    renderDialog(invitation);
+
+    expect(screen.getByDisplayValue(link())).toBeInTheDocument();
     expect(screen.getByText("sam@example.com")).toBeInTheDocument();
     expect(screen.getByText(/sends no email/i)).toBeInTheDocument();
     expect(screen.getByText(/2030/)).toBeInTheDocument();
@@ -53,51 +55,50 @@ describe("InvitationLinkDialog", () => {
   });
 
   it("copies the link", async () => {
-    renderPage(invitation);
+    copyToClipboard.mockResolvedValue(true);
+    renderDialog(invitation);
 
     await setupUser().click(
       screen.getByRole("button", { name: "Copy invitation link" }),
     );
 
-    expect(copyWithToast).toHaveBeenCalledWith(
-      invitationLink(window.location.origin, invitation.token),
-      "Invitation link copied",
-      "Could not copy the invitation link",
+    expect(copyToClipboard).toHaveBeenCalledWith(link());
+    expect(toast.success).toHaveBeenCalledWith("Invitation link copied");
+  });
+
+  it("selects the link when the copy fails", async () => {
+    copyToClipboard.mockResolvedValue(false);
+    renderDialog(invitation);
+
+    await setupUser().click(
+      screen.getByRole("button", { name: "Copy invitation link" }),
     );
+
+    expect(toast.error).toHaveBeenCalled();
+    const input = screen.getByDisplayValue<HTMLInputElement>(link());
+    expect(input.selectionEnd! - input.selectionStart!).toBe(link().length);
   });
 
   it("closes on Done", async () => {
-    const { onOpenChange } = renderPage(invitation);
+    const { onOpenChange } = renderDialog(invitation);
 
     await setupUser().click(screen.getByRole("button", { name: "Done" }));
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  // why: the dialog has no trigger, so closing must not drop focus to the body
-  it("returns focus to the element that opened it", async () => {
-    const { rerender } = renderPage(null);
-    const opener = screen.getByRole("button", { name: "Create invitation" });
-    opener.focus();
-
-    rerender(
-      <>
-        <button type="button">Create invitation</button>
-        <InvitationLinkDialog invitation={invitation} onOpenChange={vi.fn()} />
-      </>,
-    );
+  it("lets the caller place focus on close", async () => {
+    const { rerender, onCloseAutoFocus } = renderDialog(invitation);
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
 
     rerender(
-      <>
-        <button type="button">Create invitation</button>
-        <InvitationLinkDialog invitation={null} onOpenChange={vi.fn()} />
-      </>,
+      <InvitationLinkDialog
+        invitation={null}
+        onOpenChange={vi.fn()}
+        onCloseAutoFocus={onCloseAutoFocus}
+      />,
     );
 
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-    );
-    expect(opener).toHaveFocus();
+    await waitFor(() => expect(onCloseAutoFocus).toHaveBeenCalled());
   });
 });

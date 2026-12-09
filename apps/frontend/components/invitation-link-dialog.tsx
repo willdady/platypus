@@ -1,13 +1,11 @@
 "use client";
 
-import { useRef } from "react";
-import { Copy } from "lucide-react";
 import type { Invitation } from "@platypus/schemas";
 import type { Serialized } from "@/lib/api-write";
 import { formatDate } from "@/lib/format-date";
-import { copyInvitationLink } from "@/lib/invitation-link";
-import { invitationLink } from "@/lib/routes";
+import { invitationUrl } from "@/lib/invitation-link";
 import { Button } from "@/components/ui/button";
+import { CopyRow } from "@/components/copy-row";
 import {
   Dialog,
   DialogContent,
@@ -16,36 +14,22 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 
 type InvitationLinkDialogProps = {
   invitation: Serialized<Invitation> | null;
   onOpenChange: (open: boolean) => void;
+  // why: a dialog with no trigger drops focus to the body when it closes
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 export function InvitationLinkDialog({
   invitation,
   onOpenChange,
+  onCloseAutoFocus,
 }: InvitationLinkDialogProps) {
-  // why: no Dialog.Trigger, so capture the opener and put focus back on close
-  const openerRef = useRef<HTMLElement | null>(null);
-
-  const handleCopy = () => {
-    if (!invitation) return;
-    void copyInvitationLink(invitation.token);
-  };
-
   return (
     <Dialog open={!!invitation} onOpenChange={onOpenChange}>
-      <DialogContent
-        onOpenAutoFocus={() => {
-          openerRef.current = document.activeElement as HTMLElement | null;
-        }}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          openerRef.current?.focus({ preventScroll: true });
-        }}
-      >
+      <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
         {invitation && (
           <>
             <DialogHeader>
@@ -58,23 +42,12 @@ export function InvitationLinkDialog({
                 yourself.
               </DialogDescription>
             </DialogHeader>
-            <div className="flex items-center gap-2">
-              <Input
-                readOnly
-                aria-label="Invitation link"
-                value={invitationLink(window.location.origin, invitation.token)}
-                onFocus={(event) => event.target.select()}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                aria-label="Copy invitation link"
-                onClick={handleCopy}
-              >
-                <Copy />
-              </Button>
-            </div>
+            <CopyRow
+              id="invitation-link"
+              label="Invitation link"
+              value={invitationUrl(invitation.token)}
+              copiedMessage="Invitation link copied"
+            />
             <p className="text-muted-foreground text-sm">
               Expires{" "}
               <span className="text-foreground font-medium">

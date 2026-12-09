@@ -238,6 +238,11 @@ function OrgInvitationsPage() {
         onOpenChange={(open) => {
           if (!open) setCreatedInvitation(null);
         }}
+        onCloseAutoFocus={(event) => {
+          // why: the submit button that opened it is disabled by then
+          event.preventDefault();
+          document.getElementById("email")?.focus({ preventScroll: true });
+        }}
       />
     </div>
   );
