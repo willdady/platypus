@@ -78,6 +78,14 @@ const CONNECTION_FIELDS = [
 ] as const satisfies ReadonlyArray<keyof McpUpdateFields & keyof McpRow>;
 
 const oauthResetPatch = (existing: McpRow, fields: McpUpdateFields) => {
+  // why: the form resends neither a kept client ID nor a kept secret
+  if (
+    existing.url !== fields.url &&
+    fields.authType === "ClientCredentials" &&
+    existing.authType === "ClientCredentials"
+  ) {
+    return OAUTH_TOKEN_CLEAR_FIELDS;
+  }
   if (existing.url !== fields.url) {
     return {
       ...OAUTH_TOKEN_CLEAR_FIELDS,
@@ -94,6 +102,20 @@ const oauthResetPatch = (existing: McpRow, fields: McpUpdateFields) => {
     fields.oauthClientId !== undefined &&
     // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- treats an empty client id the same as none
     (fields.oauthClientId || null) !== (existing.oauthClientId || null);
+  // why: a person's OAuth token must never be sent as the service account's
+  const clientCredentialsChanged =
+    (fields.authType !== existing.authType &&
+      (fields.authType === "ClientCredentials" ||
+        existing.authType === "ClientCredentials")) ||
+    (existing.authType === "ClientCredentials" &&
+      ((!!fields.oauthClientSecret &&
+        fields.oauthClientSecret !== existing.oauthClientSecret) ||
+        (fields.oauthRequestedScope !== undefined &&
+          fields.oauthRequestedScope !==
+            (existing.oauthRequestedScope ?? ""))));
+  if (clientCredentialsChanged && !clientIdChanged) {
+    return OAUTH_TOKEN_CLEAR_FIELDS;
+  }
   if (!clientIdChanged) return {};
   return {
     ...OAUTH_TOKEN_CLEAR_FIELDS,

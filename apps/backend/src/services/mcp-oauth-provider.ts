@@ -8,6 +8,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "../index.ts";
 import { frontendBaseUrl } from "../base-urls.ts";
 import { mcp as mcpTable, mcpOauthState } from "../db/schema.ts";
+import { clientCredentialsToken } from "./mcp-client-credentials.ts";
 
 export type McpRecord = typeof mcpTable.$inferSelect;
 
@@ -65,6 +66,16 @@ export const buildMcpTransportConfig = (mcp: McpRecord) => {
   }
 
   return config;
+};
+
+export const resolveMcpTransportConfig = async (mcp: McpRecord) => {
+  const config = buildMcpTransportConfig(mcp);
+  if (mcp.authType !== "ClientCredentials") return config;
+  const token = await clientCredentialsToken(mcp);
+  return {
+    ...config,
+    headers: { ...config.headers, Authorization: `Bearer ${token}` },
+  };
 };
 
 // why: @ai-sdk/mcp parseErrorResponse fails instanceof Response on Node fetch; drop when fixed

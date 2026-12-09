@@ -16,6 +16,11 @@ import {
   MCP_URL_BLOCKED_MESSAGE,
 } from "./mcp-client.ts";
 import { mockLookup } from "../test-setup.ts";
+import {
+  forgetClientCredentialsToken,
+  requestClientCredentialsToken,
+} from "./mcp-client-credentials.ts";
+import { resolveMcpTransportConfig } from "./mcp-oauth-provider.ts";
 
 const someWhere = eq(mcpTable.id, "mcp-1");
 
@@ -25,6 +30,25 @@ vi.mock("@ai-sdk/mcp", () => ({
     close: vi.fn().mockResolvedValue(undefined),
   }),
   auth: vi.fn(),
+}));
+
+vi.mock("./mcp-client-credentials.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./mcp-client-credentials.ts")>()),
+  requestClientCredentialsToken: vi.fn(() =>
+    Promise.resolve({ token: "minted" }),
+  ),
+  forgetClientCredentialsToken: vi.fn(() => Promise.resolve()),
+}));
+
+vi.mock("./mcp-oauth-provider.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./mcp-oauth-provider.ts")>()),
+  resolveMcpTransportConfig: vi.fn((mcp: { url: string }) =>
+    Promise.resolve({
+      type: "http",
+      url: mcp.url,
+      headers: { Authorization: "Bearer stored" },
+    }),
+  ),
 }));
 
 const baseMcp: McpRecord = {
@@ -128,6 +152,111 @@ describe("mcp-connection", () => {
         success: false,
         error: "MCP not yet authorized. Click Authorize first.",
         status: 400,
+      });
+    });
+
+    describe("client credentials", () => {
+      const savedClient = {
+        ...baseMcp,
+        authType: "ClientCredentials" as const,
+        oauthClientId: "saved-client",
+        oauthClientSecret: "saved-secret",
+        oauthRequestedScope: "read",
+      };
+      const form = (over: Record<string, unknown> = {}) =>
+        ({
+          url: "http://mcp.example.com",
+          authType: "ClientCredentials",
+          oauthClientId: "saved-client",
+          oauthRequestedScope: "read",
+          ...over,
+        }) as never;
+      const sentHeaders = () =>
+        (
+          vi.mocked(createMCPClient).mock.calls[0]?.[0] as {
+            transport: { headers?: Record<string, string> };
+          }
+        ).transport.headers;
+
+      it("tests an unsaved MCP with the credentials in the form", async () => {
+        const result = await probeMcpConnection(
+          form({
+            oauthClientId: "form-client",
+            oauthClientSecret: "form-secret",
+            oauthRequestedScope: "",
+            name: "My Server",
+          }),
+          null,
+        );
+
+        expect(result.success).toBe(true);
+        expect(requestClientCredentialsToken).toHaveBeenCalledWith({
+          mcpUrl: "http://mcp.example.com",
+          clientId: "form-client",
+          clientSecret: "form-secret",
+          scope: "",
+        });
+        expect(sentHeaders()).toEqual(
+          expect.objectContaining({ Authorization: "Bearer minted" }),
+        );
+      });
+
+      it("tests an unchanged saved MCP the way it runs, with its stored token", async () => {
+        await probeMcpConnection(form(), savedClient);
+
+        expect(resolveMcpTransportConfig).toHaveBeenCalledWith(savedClient);
+        expect(requestClientCredentialsToken).not.toHaveBeenCalled();
+      });
+
+      it("reuses the saved secret for edited scopes at the saved URL", async () => {
+        await probeMcpConnection(
+          form({ oauthRequestedScope: "read write" }),
+          savedClient,
+        );
+
+        expect(requestClientCredentialsToken).toHaveBeenCalledWith(
+          expect.objectContaining({
+            clientId: "saved-client",
+            clientSecret: "saved-secret",
+            scope: "read write",
+          }),
+        );
+      });
+
+      it.each([
+        ["a different URL", { url: "https://elsewhere.example.com/mcp" }],
+        ["a different client ID", { oauthClientId: "other-client" }],
+        ["an emptied client ID", { oauthClientId: "" }],
+      ])("never sends the saved secret for %s", async (_label, over) => {
+        await probeMcpConnection(form(over), savedClient);
+
+        expect(requestClientCredentialsToken).toHaveBeenCalledWith(
+          expect.objectContaining({ clientSecret: null }),
+        );
+      });
+
+      it("drops the stored token only when the test used it", async () => {
+        vi.mocked(createMCPClient).mockRejectedValueOnce(
+          Object.assign(new Error("denied"), {
+            name: "MCPClientError",
+            statusCode: 401,
+          }),
+        );
+        await probeMcpConnection(form(), savedClient);
+        expect(forgetClientCredentialsToken).toHaveBeenCalledWith("mcp-1");
+
+        vi.mocked(forgetClientCredentialsToken).mockClear();
+        vi.mocked(createMCPClient).mockRejectedValueOnce(
+          Object.assign(new Error("denied"), {
+            name: "MCPClientError",
+            statusCode: 401,
+          }),
+        );
+        await probeMcpConnection(
+          form({ oauthClientSecret: "new-secret" }),
+          savedClient,
+        );
+        expect(forgetClientCredentialsToken).not.toHaveBeenCalled();
       });
     });
 

@@ -10,6 +10,7 @@ import {
   oauthFetchFn,
   buildOAuthCallbackUrl,
   buildMcpTransportConfig,
+  resolveMcpTransportConfig,
   OAUTH_CLIENT_CLEAR_FIELDS,
   OAUTH_TOKEN_CLEAR_FIELDS,
   type McpRecord,
@@ -22,6 +23,11 @@ import {
   openMcpClient,
 } from "./mcp-client.ts";
 import { resolveMcpTestToolNames } from "./mcp-test-tools.ts";
+import {
+  forgetClientCredentialsToken,
+  McpClientCredentialsError,
+  requestClientCredentialsToken,
+} from "./mcp-client-credentials.ts";
 import { logger } from "../logger.ts";
 import { TOOL_SET_RESOLVE_TIMEOUT_MS } from "../tools/index.ts";
 import { withDeadline } from "../utils/abort-race.ts";
@@ -48,7 +54,9 @@ const isServerAnswer = (error: unknown): boolean => {
   }
   return (
     error instanceof Error &&
-    (error.name === "MCPClientError" || error.name === "UnauthorizedError")
+    (error.name === "MCPClientError" ||
+      error.name === "UnauthorizedError" ||
+      error instanceof McpClientCredentialsError)
   );
 };
 
@@ -68,7 +76,42 @@ const testedStoredConnection = (
   (data.url === stored.url &&
     data.authType === stored.authType &&
     isDeepStrictEqual(data.headers ?? null, stored.headers ?? null) &&
-    (data.authType !== "Bearer" || data.bearerToken === stored.bearerToken));
+    (data.authType !== "Bearer" || data.bearerToken === stored.bearerToken) &&
+    (data.authType !== "ClientCredentials" ||
+      ((data.oauthClientId ?? stored.oauthClientId) === stored.oauthClientId &&
+        !data.oauthClientSecret &&
+        (
+          data.oauthRequestedScope ??
+          stored.oauthRequestedScope ??
+          ""
+        ).trim() === (stored.oauthRequestedScope ?? "").trim())));
+
+const testsSavedClientCredentials = (
+  data: McpTestInput,
+  stored: McpRecord | null,
+): stored is McpRecord =>
+  stored?.authType === "ClientCredentials" &&
+  testedStoredConnection(data, stored);
+
+// why: a saved secret may only reach the saved URL's server, for the saved client
+const clientCredentialsFor = (data: McpTestInput, stored: McpRecord | null) => {
+  const saved =
+    stored?.authType === "ClientCredentials" && stored.url === data.url
+      ? stored
+      : null;
+  const clientId = data.oauthClientId ?? saved?.oauthClientId;
+  return {
+    mcpUrl: data.url,
+    clientId,
+    clientSecret:
+      // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty field means keep the saved one
+      data.oauthClientSecret ||
+      (saved && clientId === saved.oauthClientId
+        ? saved.oauthClientSecret
+        : null),
+    scope: data.oauthRequestedScope ?? saved?.oauthRequestedScope,
+  };
+};
 
 export const probeMcpConnection = async (
   data: McpTestInput,
@@ -89,6 +132,18 @@ export const probeMcpConnection = async (
         };
       }
       opening = openMcpClient(buildMcpTransportConfig(storedMcp));
+    } else if (testsSavedClientCredentials(data, storedMcp)) {
+      opening = resolveMcpTransportConfig(storedMcp).then(openMcpClient);
+    } else if (data.authType === "ClientCredentials") {
+      opening = requestClientCredentialsToken(
+        clientCredentialsFor(data, storedMcp),
+      ).then(({ token }) =>
+        openMcpClient({
+          type: "http",
+          url: data.url,
+          headers: { ...data.headers, Authorization: `Bearer ${token}` },
+        }),
+      );
     } else {
       opening = openMcpClient({
         type: "http",
@@ -146,6 +201,10 @@ export const probeMcpConnection = async (
     );
 
     logger.error({ error }, "MCP test connection error");
+    // why: a rejected saved token would be reused until it expires; a test's own is never stored
+    if (testsSavedClientCredentials(data, storedMcp) && isServerAnswer(error)) {
+      await forgetClientCredentialsToken(storedMcp.id).catch(() => {});
+    }
 
     return { success: false, error: probeErrorMessage(error), status: 400 };
   }

@@ -52,6 +52,14 @@ The **Auth** dropdown controls the credential fields:
   Google). Leave both **Client ID** and **Client Secret** blank to use the
   server's dynamic client registration; registration runs only when **Client
   ID** is empty. Fill in **Client ID** alone for a public client.
+- **OAuth client credentials** — for a service account, where nobody signs in:
+  the same **Client ID**, **Client Secret** and **OAuth Scopes** fields, all
+  but the scopes required. Platypus finds the server's token endpoint from its
+  URL, gets a token with these credentials and gets a new one when it expires
+  or the server rejects it. The credentials go to the authorization server the
+  MCP server names, so use them only with an MCP server you trust.
+  Every Agent granted this MCP acts as that one account, so give it only the
+  access all of them may have.
 
 ### Add custom headers (optional)
 
@@ -74,7 +82,9 @@ Under **Custom Headers**, add any extra HTTP headers to send with every request
 - Click **Test connection** to verify the server responds — on success it lists
   the tools the server exposes, already shown under the namespaced names
   described below. On an **OAuth** MCP the button stays disabled until the MCP
-  is saved and **Authorized**. Then **Save** (**Update** on an MCP that already exists).
+  is saved and **Authorized**. An **OAuth client credentials** MCP is tested
+  with what the form holds, saved or not; a blank **Client Secret** uses the
+  saved one. Then **Save** (**Update** on an MCP that already exists).
 
 <Callout type="warning">
   If the server's sign-in page rejects the client as unknown or invalid, and you

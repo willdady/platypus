@@ -66,6 +66,10 @@ type McpFormData = Omit<
   headerRows: KeyValueRow[];
 };
 
+function takesOAuthClient(authType: McpFormData["authType"]) {
+  return authType === "OAuth" || authType === "ClientCredentials";
+}
+
 const RETRACTABLE_FIELDS = [
   "name",
   "url",
@@ -199,16 +203,16 @@ function McpForm({
       authType: data.authType,
       bearerToken: data.authType === "Bearer" ? data.bearerToken : undefined,
       oauthClientId:
-        data.authType === "OAuth" &&
+        takesOAuthClient(data.authType) &&
         data.oauthClientId !== seededClientId.current
           ? data.oauthClientId
           : undefined,
       oauthClientSecret:
-        data.authType === "OAuth" && data.oauthClientSecret
+        takesOAuthClient(data.authType) && data.oauthClientSecret
           ? data.oauthClientSecret
           : undefined,
       oauthRequestedScope:
-        data.authType === "OAuth" && data.oauthRequestedScope?.trim()
+        takesOAuthClient(data.authType) && data.oauthRequestedScope?.trim()
           ? data.oauthRequestedScope.trim()
           : undefined,
     }),
@@ -233,7 +237,7 @@ function McpForm({
 
   const handleSelectChange = (id: string, value: string) => {
     // why: a field that disappears can't clear its error, so authType retracts it here
-    if (id === "authType") clearErrors(id, "bearerToken");
+    if (id === "authType") clearErrors(id, "bearerToken", "oauthClientId");
     else clearErrors(id);
 
     setFormData((prevData) => ({
@@ -288,6 +292,11 @@ function McpForm({
         authType: formData.authType,
         bearerToken:
           formData.authType === "Bearer" ? formData.bearerToken : undefined,
+        ...(formData.authType === "ClientCredentials" && {
+          oauthClientId: formData.oauthClientId,
+          oauthClientSecret: formData.oauthClientSecret || undefined,
+          oauthRequestedScope: formData.oauthRequestedScope?.trim() ?? "",
+        }),
         name: formData.name,
       };
 
@@ -504,6 +513,9 @@ function McpForm({
                 <SelectItem value="None">None</SelectItem>
                 <SelectItem value="Bearer">Bearer</SelectItem>
                 <SelectItem value="OAuth">OAuth</SelectItem>
+                <SelectItem value="ClientCredentials">
+                  OAuth client credentials
+                </SelectItem>
               </SelectGroup>
             </FormSelectField>
 
@@ -523,7 +535,7 @@ function McpForm({
             )}
           </FieldGroup>
 
-          {formData.authType === "OAuth" && (
+          {takesOAuthClient(formData.authType) && (
             <FieldGroup className="grid grid-cols-2 gap-4">
               <FormTextField
                 label="Client ID"
@@ -547,7 +559,11 @@ function McpForm({
                 onChange={toFieldChange("oauthClientSecret")}
                 disabled={isSubmitting}
                 error={validationErrors.oauthClientSecret}
-                description="Leave blank if the server supports dynamic client registration."
+                description={
+                  formData.authType === "ClientCredentials"
+                    ? "Issued to the service account by the server's provider."
+                    : "Leave blank if the server supports dynamic client registration."
+                }
                 revealable
                 revealLabel="client secret"
               />

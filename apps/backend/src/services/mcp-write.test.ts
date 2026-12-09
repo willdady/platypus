@@ -261,6 +261,82 @@ describe("mcp write model", () => {
       },
     );
 
+    it.each([
+      ["switching from OAuth", { authType: "OAuth" }, {}, true],
+      ["switching to OAuth", {}, { authType: "OAuth" as const }, true],
+      ["a new secret", {}, { oauthClientSecret: "new-secret" }, true],
+      ["new scopes", {}, { oauthRequestedScope: "read write" }, true],
+      ["a kept secret and the same scopes", {}, {}, false],
+    ])(
+      "for client credentials, clears the cached token on %s",
+      async (_label, storedOver, sentOver, cleared) => {
+        mockDb.limit
+          .mockResolvedValueOnce([
+            {
+              id: "mcp-1",
+              workspaceId: "ws-1",
+              url: "http://mcp.example.com",
+              authType: "ClientCredentials",
+              oauthClientId: "client",
+              oauthClientSecret: "secret",
+              oauthRequestedScope: "read",
+              ...storedOver,
+            },
+          ])
+          .mockResolvedValueOnce([]);
+        mockDb.returning.mockResolvedValueOnce([{ id: "mcp-1" }]);
+
+        await updateMcp({ kind: "workspace", ctx: workspaceCtx }, "mcp-1", {
+          ...updateFields(),
+          url: "http://mcp.example.com",
+          authType: "ClientCredentials",
+          ...sentOver,
+        });
+
+        const set = mockDb.set.mock.calls[0][0] as Record<string, unknown>;
+        if (cleared) {
+          expect(set).toMatchObject({
+            oauthAccessToken: null,
+            oauthTokenExpiresAt: null,
+            oauthAuthorizationServer: null,
+          });
+          expect(set).not.toHaveProperty("oauthClientId", null);
+        } else {
+          expect(set).not.toHaveProperty("oauthAccessToken");
+        }
+      },
+    );
+
+    it("keeps the client ID and secret of client credentials when the URL changes", async () => {
+      mockDb.limit
+        .mockResolvedValueOnce([
+          {
+            id: "mcp-1",
+            workspaceId: "ws-1",
+            url: "https://mcp.example.com/v1/mcp",
+            authType: "ClientCredentials",
+            oauthClientId: "client",
+            oauthClientSecret: "secret",
+          },
+        ])
+        .mockResolvedValueOnce([]);
+      mockDb.returning.mockResolvedValueOnce([{ id: "mcp-1" }]);
+
+      await updateMcp({ kind: "workspace", ctx: workspaceCtx }, "mcp-1", {
+        ...updateFields(),
+        url: "https://mcp.example.com/v2/mcp",
+        authType: "ClientCredentials",
+      });
+
+      const set = mockDb.set.mock.calls[0][0] as Record<string, unknown>;
+      expect(set).toMatchObject({
+        oauthAccessToken: null,
+        oauthAuthorizationServer: null,
+      });
+      expect(set).not.toHaveProperty("oauthClientId");
+      expect(set).not.toHaveProperty("oauthClientSecret");
+    });
+
     it("keeps a secret sent with a new client ID", async () => {
       mockDb.limit
         .mockResolvedValueOnce([

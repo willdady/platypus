@@ -1322,6 +1322,21 @@ const mcpBearerTokenRefine = {
   },
 };
 
+// Create only: an update leaves out an unchanged client ID and a kept secret.
+const mcpClientCredentialsRefine = {
+  validator: (data: {
+    authType: string;
+    oauthClientId?: string;
+    oauthClientSecret?: string;
+  }) =>
+    data.authType !== "ClientCredentials" ||
+    (!!data.oauthClientId && !!data.oauthClientSecret),
+  params: {
+    message: "Client ID and secret are required for OAuth client credentials",
+    path: ["oauthClientId"],
+  },
+};
+
 const mcpNameSlugifiesRefine = {
   validator: (data: { name: string }) => slugifyMcpName(data.name).length > 0,
   params: {
@@ -1339,7 +1354,9 @@ const mcpBaseSchema = z.object({
   slug: z.string(),
   url: z.url(),
   headers: z.record(z.string(), z.string()).optional(),
-  authType: z.enum(["None", "Bearer", "OAuth"]),
+  // ClientCredentials: the OAuth client_credentials grant, for a service with
+  // nobody to sign in; the token endpoint is discovered from the MCP URL.
+  authType: z.enum(["None", "Bearer", "OAuth", "ClientCredentials"]),
   bearerToken: z.string().optional(),
   // Trimmed: a pasted client ID or secret often carries a stray space, which
   // the authorization server then rejects as an unknown client.
@@ -1428,6 +1445,10 @@ export const mcpCreateSchema = strictRequest(
       oauthRequestedScope: true,
     })
     .refine(mcpBearerTokenRefine.validator, mcpBearerTokenRefine.params)
+    .refine(
+      mcpClientCredentialsRefine.validator,
+      mcpClientCredentialsRefine.params,
+    )
     .refine(mcpNameSlugifiesRefine.validator, mcpNameSlugifiesRefine.params),
 );
 
@@ -1453,14 +1474,18 @@ const mcpTestBaseSchema = mcpBaseSchema
     headers: true,
     authType: true,
     bearerToken: true,
+    oauthClientId: true,
+    oauthClientSecret: true,
+    oauthRequestedScope: true,
   })
   .refine(mcpBearerTokenRefine.validator, mcpBearerTokenRefine.params);
 
 /**
  * Testing an unsaved MCP: nothing is stored to fall back on, so the form's
  * Name is required to report the tool names the MCP will contribute once
- * saved (issue #467). OAuth needs a stored row to hold its tokens, so this
- * route refuses it — the stored test does that.
+ * saved (issue #467). OAuth needs a stored row for its tokens, so this route
+ * refuses it — the stored test does that. Client credentials are tested with
+ * the form's own client ID and secret.
  */
 export const mcpTestSchema = strictRequest(
   mcpTestBaseSchema

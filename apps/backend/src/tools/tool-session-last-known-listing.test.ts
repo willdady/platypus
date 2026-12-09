@@ -10,6 +10,12 @@ vi.mock("../services/sub-agent-validation.ts", () => ({
   validateSubAgentAssignment: vi.fn(),
 }));
 vi.mock("../storage/index.ts", () => ({ getStorage: vi.fn() }));
+vi.mock("../services/mcp-client-credentials.ts", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../services/mcp-client-credentials.ts")
+  >()),
+  forgetClientCredentialsToken: vi.fn(() => Promise.resolve()),
+}));
 
 const { server } = vi.hoisted(() => ({
   server: {
@@ -75,10 +81,16 @@ vi.mock("../services/mcp-oauth-provider.ts", async (importOriginal) => ({
   ...(await importOriginal<
     typeof import("../services/mcp-oauth-provider.ts")
   >()),
-  buildMcpTransportConfig: () =>
-    Object.assign(fakeTransport(), { url: "https://mcp.example.com" }),
+  resolveMcpTransportConfig: () =>
+    Promise.resolve(
+      Object.assign(fakeTransport(), { url: "https://mcp.example.com" }),
+    ),
 }));
 
+import {
+  forgetClientCredentialsToken,
+  McpClientCredentialsError,
+} from "../services/mcp-client-credentials.ts";
 import { TOOL_SET_RESOLVE_TIMEOUT_MS } from "./index.ts";
 import { logger } from "../logger.ts";
 import {
@@ -462,6 +474,33 @@ describe("openToolSession — Last-known tool listing (#635)", () => {
         }
       },
     );
+
+    it("on client credentials, treats a refused token as an auth failure and drops the cached token", async () => {
+      const { queries } = store();
+      await (await openSession(scope, agent, queries)).dispose();
+      const stored = await queries.getMcp();
+      queries.getMcp.mockResolvedValue({
+        ...stored,
+        authType: "ClientCredentials",
+      });
+      const warn = vi.spyOn(logger, "warn");
+      try {
+        server.rejectWith = new McpClientCredentialsError("refused", {
+          refused: true,
+        });
+        const session = await openSession(scope, agent, queries);
+
+        expect(session.unloadedToolSets).toEqual([
+          { toolSetId: "mcp-1", name: "Flaky MCP", reason: "unauthorized" },
+        ]);
+        expect(forgetClientCredentialsToken).toHaveBeenCalledWith("mcp-1");
+        expect(warn.mock.calls.map((c) => String(c[1]))).toContain(
+          "MCP 'mcp-1' rejected its client credentials; check its client ID and secret — skipping its tools",
+        );
+      } finally {
+        warn.mockRestore();
+      }
+    });
 
     it("still serves the stored listing and logs unreachable on a non-auth failure", async () => {
       const { queries } = store();
