@@ -83,6 +83,34 @@ Under **Custom Headers**, add any extra HTTP headers to send with every request
   **Authorize**: Platypus saves the change and the server issues a new one.
 </Callout>
 
+## Worked example: Floo
+
+[Floo](https://getfloo.com/docs/guides/mcp) lets agents build and run
+production web apps: hosting, Postgres, sign-in for people and agents,
+scheduled jobs, file storage, secrets and logs, managed through its remote MCP
+server. Registering it gives an Agent Floo's tools, such as listing
+Organizations and Apps, creating an App, planning a deploy and reading logs,
+under the namespaced names described below (for example `floo__list_apps`).
+
+Register it with the form above:
+
+- **Name** — `Floo`.
+- **URL** — `https://api.getfloo.com/mcp`.
+- **Auth** — **Bearer**, with your Floo API key as the **Bearer Token** (the
+  value you keep in the `FLOO_KEY` environment variable in your own tooling).
+  Floo also supports OAuth, so **OAuth** works too: leave **Client ID** and
+  **Client Secret** blank to use dynamic client registration.
+
+Click **Test connection** to confirm the server responds and lists its tools,
+then **Save** and grant the server to an Agent as described below.
+
+To hand Floo to new teams as part of a standard Workspace setup, register it
+once at Organization scope (**Organization settings → MCP Servers → Add MCP
+server**) instead, then tick it under **Shared resources** when you define a
+[Blueprint](/administering/shared-resources#blueprints-fitting-out-a-workspace-in-one-step).
+Every Workspace that Blueprint is applied to gets the Floo MCP attached,
+ready to grant to its Agents.
+
 ## How an MCP resolves to a tool set
 
 At the start of each Chat turn, Platypus connects to every MCP the Agent was
