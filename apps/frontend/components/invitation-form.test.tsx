@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { invitationCreateSchema } from "@platypus/schemas";
+import { invitationCreateSchema, type Invitation } from "@platypus/schemas";
+import type { Serialized } from "@/lib/api-write";
 import { expectSentBodyToMatchSchema } from "@/test/test-utils";
 import {
   authMock,
@@ -20,15 +21,15 @@ vi.mock("swr", () => swrMock);
 
 import { InvitationForm } from "./invitation-form";
 
-function renderForm() {
-  return render(<InvitationForm orgId="org1" />);
+function renderForm(onSuccess?: (invitation: Serialized<Invitation>) => void) {
+  return render(<InvitationForm orgId="org1" onSuccess={onSuccess} />);
 }
 
 function submit() {
   fireEvent.change(screen.getByLabelText("Email"), {
     target: { value: "user@example.com" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Send invitation" }));
+  fireEvent.click(screen.getByRole("button", { name: "Create invitation" }));
 }
 
 beforeEach(() => {
@@ -80,6 +81,26 @@ describe("InvitationForm conflict handling", () => {
     expect(
       expectSentBodyToMatchSchema(fetchMock, invitationCreateSchema),
     ).toEqual({ email: "user@example.com" });
+  });
+
+  it("hands the created invitation to its caller", async () => {
+    const created = {
+      id: "inv-1",
+      email: "user@example.com",
+      organizationId: "org1",
+      invitedBy: null,
+      status: "pending",
+      token: "tok-1",
+      expiresAt: "2030-01-01T00:00:00.000Z",
+      createdAt: "2029-12-01T00:00:00.000Z",
+    };
+    stubAcceptedSave(created, 201);
+    const onSuccess = vi.fn();
+
+    renderForm(onSuccess);
+    submit();
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(created));
   });
 });
 

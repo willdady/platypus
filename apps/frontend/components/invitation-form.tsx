@@ -16,14 +16,15 @@ import { SwitchGridSkeleton } from "@/components/form-skeleton";
 import Link from "next/link";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useEntityForm } from "@/hooks/use-entity-form";
-import type { Blueprint } from "@platypus/schemas";
+import type { Blueprint, Invitation } from "@platypus/schemas";
+import type { Serialized } from "@/lib/api-write";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { orgRoutes } from "@/lib/routes";
 import { toggleInList } from "@/lib/toggle-in-list";
 
 type InvitationFormProps = {
   orgId: string;
-  onSuccess?: () => void;
+  onSuccess?: (invitation: Serialized<Invitation>) => void;
 };
 
 const RETRACTABLE_FIELDS = ["email", "workspaceName", "blueprintIds"] as const;
@@ -45,7 +46,7 @@ export function InvitationForm({ orgId, onSuccess }: InvitationFormProps) {
     toFieldChange,
     clearErrors,
     submit,
-  } = useEntityForm<typeof INITIAL_DATA, unknown>({
+  } = useEntityForm<typeof INITIAL_DATA, Invitation>({
     initialData: INITIAL_DATA,
     entity: "invitations",
     scope: { orgId },
@@ -59,9 +60,9 @@ export function InvitationForm({ orgId, onSuccess }: InvitationFormProps) {
     }),
     conflictField: "email",
     successMessage: "Invitation created",
-    onSuccess: () => {
+    onSuccess: (invitation) => {
       seedFormData(INITIAL_DATA);
-      onSuccess?.();
+      onSuccess?.(invitation);
     },
   });
 
@@ -253,7 +254,7 @@ export function InvitationForm({ orgId, onSuccess }: InvitationFormProps) {
         disabled={isSubmitting || !canSubmit}
         className="w-full md:w-auto mt-2 self-start"
       >
-        {isSubmitting ? "Sending..." : "Send invitation"}
+        {isSubmitting ? "Creating..." : "Create invitation"}
       </Button>
     </form>
   );

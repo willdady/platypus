@@ -65,7 +65,7 @@ function OrgMembersPage() {
           <EmptyCard
             icon={<Users />}
             title="No members yet"
-            description="People join this organization by accepting an invitation. Send one from Invitations."
+            description="People join this organization by accepting an invitation. Create one from Invitations."
           />
         }
         isEmpty={members.length === 0}

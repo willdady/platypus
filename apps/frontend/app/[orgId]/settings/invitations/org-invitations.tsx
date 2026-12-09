@@ -1,13 +1,24 @@
 "use client";
 
-import { invitationLink } from "@/lib/routes";
+import { useState } from "react";
 import { useParams } from "next/navigation";
 import { InvitationForm } from "@/components/invitation-form";
 import { EmptyCard } from "@/components/empty-card";
-import { writeEntity } from "@/lib/api-write";
-import { type InvitationListItem, type Blueprint } from "@platypus/schemas";
+import { writeEntity, type Serialized } from "@/lib/api-write";
+import {
+  type Invitation,
+  type InvitationListItem,
+  type Blueprint,
+} from "@platypus/schemas";
 import { Mail, Copy } from "lucide-react";
-import { copyWithToast } from "@/lib/clipboard";
+import { copyInvitationLink } from "@/lib/invitation-link";
+import { InvitationLinkDialog } from "@/components/invitation-link-dialog";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { Button } from "@/components/ui/button";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { formatDate } from "@/lib/format-date";
 import { Badge } from "@/components/ui/badge";
@@ -35,6 +46,8 @@ import { SettingsSectionHeading } from "@/components/settings-section-heading";
 
 function OrgInvitationsPage() {
   const { orgId } = useParams<{ orgId: string }>();
+  const [createdInvitation, setCreatedInvitation] =
+    useState<Serialized<Invitation> | null>(null);
   const {
     data,
     results: invitations,
@@ -52,16 +65,6 @@ function OrgInvitationsPage() {
       writeEntity(backendUrl, "invitations", { orgId }, { id }),
     mutate,
   });
-
-  // why: an accepted, declined or expired token no longer resolves to anything
-  const handleCopyLink = async (token: string) => {
-    const link = invitationLink(window.location.origin, token);
-    await copyWithToast(
-      link,
-      "Invitation link copied",
-      "Could not copy the invitation link",
-    );
-  };
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -101,11 +104,19 @@ function OrgInvitationsPage() {
             </>
           }
         />
-        <InvitationForm orgId={orgId} onSuccess={() => mutate()} />
+        <InvitationForm
+          orgId={orgId}
+          onSuccess={(invitation) => {
+            setCreatedInvitation(invitation);
+            void mutate();
+          }}
+        />
       </div>
 
       <div>
-        <SettingsSectionHeading>Sent Invitations</SettingsSectionHeading>
+        <SettingsSectionHeading>
+          Pending and past invitations
+        </SettingsSectionHeading>
         <TableList
           isLoading={isLoading}
           data={data}
@@ -130,7 +141,8 @@ function OrgInvitationsPage() {
                   header: "Actions",
                   className: "text-right",
                   cell: (
-                    <div className="flex justify-end">
+                    <div className="flex justify-end gap-1">
+                      <IconButtonSkeleton />
                       <IconButtonSkeleton />
                     </div>
                   ),
@@ -141,8 +153,8 @@ function OrgInvitationsPage() {
           empty={
             <EmptyCard
               icon={<Mail />}
-              title="No invitations sent yet"
-              description="Invitations you send with the form above appear here until they're accepted."
+              title="No invitations yet"
+              description="Invitations you create with the form above appear here until they're accepted."
             />
           }
           isEmpty={invitations.length === 0}
@@ -182,24 +194,32 @@ function OrgInvitationsPage() {
                     {formatDate(invite.expiresAt)}
                   </TableCell>
                   <TableCell className="text-right">
-                    <RowActionsMenu
-                      name={invite.email}
-                      actions={
-                        invite.status === "pending"
-                          ? [
-                              {
-                                label: "Copy invitation link",
-                                icon: <Copy />,
-                                onSelect: () =>
-                                  void handleCopyLink(invite.token),
-                              },
-                            ]
-                          : []
-                      }
-                      remove={{
-                        onSelect: () => invitationDelete.request(invite.id),
-                      }}
-                    />
+                    <div className="flex items-center justify-end gap-1">
+                      {invite.status === "pending" && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Copy invitation link for ${invite.email}`}
+                              onClick={() =>
+                                void copyInvitationLink(invite.token)
+                              }
+                            >
+                              <Copy />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>Copy invitation link</TooltipContent>
+                        </Tooltip>
+                      )}
+                      <RowActionsMenu
+                        name={invite.email}
+                        remove={{
+                          onSelect: () => invitationDelete.request(invite.id),
+                        }}
+                      />
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -211,6 +231,18 @@ function OrgInvitationsPage() {
       <DeleteConfirmDialog
         noun="invitation"
         {...invitationDelete.dialogProps}
+      />
+
+      <InvitationLinkDialog
+        invitation={createdInvitation}
+        onOpenChange={(open) => {
+          if (!open) setCreatedInvitation(null);
+        }}
+        onCloseAutoFocus={(event) => {
+          // why: the submit button that opened it is disabled by then
+          event.preventDefault();
+          document.getElementById("email")?.focus({ preventScroll: true });
+        }}
       />
     </div>
   );
