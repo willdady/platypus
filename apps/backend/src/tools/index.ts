@@ -17,19 +17,16 @@ import {
 } from "../services/model-capability.ts";
 import { normalizeToolResults } from "../services/tool-result.ts";
 import { logger } from "../logger.ts";
-import {
-  DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
-  MAX_PLUGIN_TOOL_NAME_LENGTH,
-  namespaceToolName,
-  TOOL_NAME_PATTERN,
-} from "@platypus/schemas";
+import { DEFAULT_MAX_EXTRACTED_TEXT_CHARS } from "@platypus/schemas";
 import { RESERVED_TURN_TOOL_NAMES } from "./turn-tool-names.ts";
 
 export type { ToolSetContext } from "@platypuschat/plugin-sdk";
-import type {
-  PluginConfigContext,
-  ToolSetContext,
-  ToolSetContribution,
+import {
+  getPluginToolNameFault,
+  namespaceToolName,
+  type PluginConfigContext,
+  type ToolSetContext,
+  type ToolSetContribution,
 } from "@platypuschat/plugin-sdk";
 import { withAttributedRegistrar, type WithCoreRegistrar } from "./closers.ts";
 import {
@@ -137,35 +134,13 @@ export const composeToolSet = (
   const { contribution, id, plugin, pluginName, isCore } = options;
   const { name, category, description, tools } = contribution;
 
-  const toolNameFault = (
-    toolName: string,
-  ): { reason: string; bindings: Record<string, string | number> } | null => {
-    if (toolName.length > MAX_PLUGIN_TOOL_NAME_LENGTH) {
-      return {
-        reason: `its name is ${toolName.length} characters, over the ${MAX_PLUGIN_TOOL_NAME_LENGTH}-character cap for a third-party tool name. Rename the tool shorter`,
-        bindings: {
-          cap: MAX_PLUGIN_TOOL_NAME_LENGTH,
-          length: toolName.length,
-        },
-      };
-    }
-    const namespaced = namespaceToolName(pluginName, toolName);
-    if (!TOOL_NAME_PATTERN.test(namespaced)) {
-      return {
-        reason: `namespaced as "${namespaced}" it is not a callable tool name — a tool name may use only letters, digits, underscores and hyphens. Rename the tool`,
-        bindings: { namespacedName: namespaced },
-      };
-    }
-    return null;
-  };
-
   const namespaceToolNames = (
     turnTools: Record<string, Tool>,
   ): Record<string, Tool> => {
     if (isCore) return turnTools;
     const namespaced: Record<string, Tool> = {};
     for (const [toolName, entry] of Object.entries(turnTools)) {
-      const fault = toolNameFault(toolName);
+      const fault = getPluginToolNameFault(pluginName, toolName);
       if (fault) {
         logger.warn(
           {
@@ -197,7 +172,7 @@ export const composeToolSet = (
         namespaced[toolName] = entry;
         continue;
       }
-      const fault = toolNameFault(toolName);
+      const fault = getPluginToolNameFault(pluginName, toolName);
       if (fault) {
         throw new Error(
           `Plugin "${pluginName}": tool set "${id}" declares a tool "${toolName}" that cannot enter a turn: ${fault.reason}.`,

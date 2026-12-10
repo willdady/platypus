@@ -1,0 +1,19 @@
+{
+  "name": "create-platypus-plugin",
+  "version": "0.1.0",
+  "description": "Scaffold a third-party Platypus Plugin package",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "create-platypus-plugin": "cli.js"
+  },
+  "files": [
+    "cli.js"
+  ],
+  "engines": {
+    "node": ">=26"
+  },
+  "dependencies": {
+    "@platypuschat/plugin-sdk": "workspace:*"
+  }
+}

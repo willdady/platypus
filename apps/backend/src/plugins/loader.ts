@@ -1,11 +1,9 @@
 import {
-  OLDEST_SUPPORTED_API_VERSION,
-  PLUGIN_API_VERSION,
+  validatePluginManifest,
   type PlatypusPlugin,
   type PluginConfigContext,
   type PluginLogger,
 } from "@platypuschat/plugin-sdk";
-import { MAX_PLUGIN_NAME_LENGTH } from "@platypus/schemas";
 import { logger } from "../logger.ts";
 import { ALWAYS_ON_PLUGINS, BUILTIN_PLUGINS } from "./builtin.ts";
 import { registerToolSet, type ToolSetRegistration } from "../tools/index.ts";
@@ -173,80 +171,6 @@ const resolvePluginConfig = (
   };
 };
 
-const validateManifest = (name: string, mod: PluginModule): PlatypusPlugin => {
-  const p = mod.plugin;
-  if (!p || typeof p !== "object") {
-    throw new Error(
-      `Plugin "${name}": module does not export a "plugin" manifest object.`,
-    );
-  }
-  const m = p as Record<string, unknown>;
-  if (typeof m.name !== "string" || m.name.length === 0) {
-    throw new Error(`Plugin "${name}": manifest is missing a "name".`);
-  }
-  if (typeof m.version !== "string" || m.version.length === 0) {
-    throw new Error(`Plugin "${name}": manifest is missing a "version".`);
-  }
-  if (
-    typeof m.apiVersion !== "number" ||
-    !Number.isInteger(m.apiVersion) ||
-    m.apiVersion < 1
-  ) {
-    throw new Error(
-      `Plugin "${name}": manifest "apiVersion" must be a positive integer (it names a major API version).`,
-    );
-  }
-  if (m.apiVersion > PLUGIN_API_VERSION) {
-    throw new Error(
-      `Plugin "${name}": needs API v${m.apiVersion}, but core supports up to v${PLUGIN_API_VERSION}. Upgrade core.`,
-    );
-  }
-  if (m.apiVersion < OLDEST_SUPPORTED_API_VERSION) {
-    throw new Error(
-      `Plugin "${name}": targets API v${m.apiVersion}, below the oldest core supports (v${OLDEST_SUPPORTED_API_VERSION}). Core supports v${OLDEST_SUPPORTED_API_VERSION}–v${PLUGIN_API_VERSION} (N and N−1).`,
-    );
-  }
-  if (!m.contributes || typeof m.contributes !== "object") {
-    throw new Error(
-      `Plugin "${name}": manifest is missing a "contributes" object.`,
-    );
-  }
-  const contributes = m.contributes as Record<string, unknown>;
-  if (
-    contributes.toolSets !== undefined &&
-    !Array.isArray(contributes.toolSets)
-  ) {
-    throw new Error(
-      `Plugin "${name}": "contributes.toolSets" must be an array.`,
-    );
-  }
-  if (
-    contributes.sandboxBackends !== undefined &&
-    !Array.isArray(contributes.sandboxBackends)
-  ) {
-    throw new Error(
-      `Plugin "${name}": "contributes.sandboxBackends" must be an array.`,
-    );
-  }
-  if (
-    contributes.webBackends !== undefined &&
-    !Array.isArray(contributes.webBackends)
-  ) {
-    throw new Error(
-      `Plugin "${name}": "contributes.webBackends" must be an array.`,
-    );
-  }
-  if (
-    contributes.toolGates !== undefined &&
-    !Array.isArray(contributes.toolGates)
-  ) {
-    throw new Error(
-      `Plugin "${name}": "contributes.toolGates" must be an array.`,
-    );
-  }
-  return p as PlatypusPlugin;
-};
-
 export async function loadPlugins(
   opts: LoadPluginsOptions = {},
 ): Promise<LoadPluginsResult> {
@@ -335,19 +259,7 @@ export async function loadPlugins(
       );
     }
 
-    const manifest = validateManifest(name, mod);
-
-    if (!isCore && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(manifest.name)) {
-      throw new Error(
-        `Plugin "${name}": third-party manifest name "${manifest.name}" must be a url-safe slug (lowercase letters, digits, and hyphens) — it becomes the contribution-id prefix. Rename it in the manifest.`,
-      );
-    }
-
-    if (!isCore && manifest.name.length > MAX_PLUGIN_NAME_LENGTH) {
-      throw new Error(
-        `Plugin "${name}": third-party manifest "name" is ${manifest.name.length} characters ("${manifest.name}"), over the cap of ${MAX_PLUGIN_NAME_LENGTH} characters — it becomes the namespace on every tool name this plugin contributes. Rename it in the manifest.`,
-      );
-    }
+    const manifest = validatePluginManifest(name, mod.plugin, { isCore });
 
     const nameOwner = manifestNameOwners.get(manifest.name);
     if (nameOwner !== undefined) {

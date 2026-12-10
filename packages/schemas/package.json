@@ -12,6 +12,7 @@
     "lint": "eslint --max-warnings 0"
   },
   "dependencies": {
+    "@platypuschat/plugin-sdk": "workspace:*",
     "zod": "^4.6.7"
   },
   "peerDependencies": {

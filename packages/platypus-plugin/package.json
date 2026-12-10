@@ -1,0 +1,22 @@
+{
+  "name": "platypus-plugin",
+  "version": "0.1.0",
+  "description": "Check a third-party Platypus Plugin before deployment",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "platypus-plugin": "cli.js"
+  },
+  "files": [
+    "cli.js"
+  ],
+  "scripts": {
+    "test": "node --test cli.test.js"
+  },
+  "engines": {
+    "node": ">=26"
+  },
+  "dependencies": {
+    "@platypuschat/plugin-sdk": "workspace:*"
+  }
+}

@@ -959,3 +959,176 @@ export type PlatypusPlugin<TConfig = unknown, TCredentials = unknown> = {
   apiVersion: number;
   contributes: PluginContributions<TConfig, TCredentials>;
 } & PluginDeployTimeSchemas<TConfig, TCredentials>;
+
+/**
+ * The ceiling a tool name must satisfy to be callable by a model — the
+ * Anthropic/OpenAI tool-name ceiling of 64 characters, tighter than the 128 the
+ * MCP specification itself permits, and a stricter character set than that
+ * specification's (which also allows `.`).
+ *
+ * Two producers namespace a tool name under a prefix and are held to this:
+ * MCP-sourced tools, under their server's slug (issue #467), and a third-party
+ * plugin's Tool-set tools, under its manifest name (issue #664). It is
+ * producer-neutral so both callers use the same limit.
+ */
+export const TOOL_NAME_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
+
+/**
+ * The separator between a namespace and the tool name under it. `__` rather than
+ * anything else because it survives {@link TOOL_NAME_PATTERN}, and because
+ * `humanizeToolType` in the frontend treats `_` as a word boundary — so
+ * `acme__createIssue` renders as "Acme create issue" with no separator left
+ * showing.
+ */
+export const TOOL_NAME_NAMESPACE_SEPARATOR = "__";
+
+/**
+ * Namespace a tool name under a prefix.
+ *
+ * A name that already looks namespaced (`github__pull`) is prefixed anyway,
+ * never stripped: stripping would guess at the author's intent, and would
+ * reintroduce a collision for a producer exposing both `pull` and `github__pull`.
+ */
+export const namespaceToolName = (prefix: string, toolName: string): string =>
+  `${prefix}${TOOL_NAME_NAMESPACE_SEPARATOR}${toolName}`;
+
+/**
+ * How long a third-party plugin's manifest `name` may be (issue #664).
+ *
+ * The name is the namespace every one of the plugin's Tool-set tool names enters
+ * a turn under, so this and {@link MAX_PLUGIN_TOOL_NAME_LENGTH} together bound
+ * the composed name below {@link TOOL_NAME_PATTERN}'s 64 — 24 + 2 + 32 = 58,
+ * with six characters of slack. Bounding the two halves is why no total-length
+ * check is needed anywhere.
+ *
+ * The two caps are independent: a short manifest name lends none of its unused
+ * characters to a tool name, which is held to its own cap regardless.
+ */
+export const MAX_PLUGIN_NAME_LENGTH = 24;
+
+/**
+ * How long a tool name in a third-party plugin's Tool set may be (issue #664).
+ * See {@link MAX_PLUGIN_NAME_LENGTH} for the arithmetic the pair guarantees.
+ */
+export const MAX_PLUGIN_TOOL_NAME_LENGTH = 32;
+
+/** Validate the slug used to namespace Contributions from a third-party Plugin. */
+export const validateThirdPartyPluginName = (
+  pluginName: string,
+  packageName = pluginName,
+): void => {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(pluginName)) {
+    throw new Error(
+      `Plugin "${packageName}": third-party manifest name "${pluginName}" must be a url-safe slug (lowercase letters, digits, and hyphens) — it becomes the contribution-id prefix. Rename it in the manifest.`,
+    );
+  }
+
+  if (pluginName.length > MAX_PLUGIN_NAME_LENGTH) {
+    throw new Error(
+      `Plugin "${packageName}": third-party manifest "name" is ${pluginName.length} characters ("${pluginName}"), over the cap of ${MAX_PLUGIN_NAME_LENGTH} characters — it becomes the namespace on every tool name this plugin contributes. Rename it in the manifest.`,
+    );
+  }
+};
+
+/** Validate the exported manifest shape and Plugin API compatibility window. */
+export const validatePluginManifest = (
+  name: string,
+  p: unknown,
+  { isCore = false }: { isCore?: boolean } = {},
+): PlatypusPlugin => {
+  if (!p || typeof p !== "object") {
+    throw new Error(
+      `Plugin "${name}": module does not export a "plugin" manifest object.`,
+    );
+  }
+  const m = p as Record<string, unknown>;
+  if (typeof m.name !== "string" || m.name.length === 0) {
+    throw new Error(`Plugin "${name}": manifest is missing a "name".`);
+  }
+  if (typeof m.version !== "string" || m.version.length === 0) {
+    throw new Error(`Plugin "${name}": manifest is missing a "version".`);
+  }
+  if (
+    typeof m.apiVersion !== "number" ||
+    !Number.isInteger(m.apiVersion) ||
+    m.apiVersion < 1
+  ) {
+    throw new Error(
+      `Plugin "${name}": manifest "apiVersion" must be a positive integer (it names a major API version).`,
+    );
+  }
+  if (m.apiVersion > PLUGIN_API_VERSION) {
+    throw new Error(
+      `Plugin "${name}": needs API v${m.apiVersion}, but core supports up to v${PLUGIN_API_VERSION}. Upgrade core.`,
+    );
+  }
+  if (m.apiVersion < OLDEST_SUPPORTED_API_VERSION) {
+    throw new Error(
+      `Plugin "${name}": targets API v${m.apiVersion}, below the oldest core supports (v${OLDEST_SUPPORTED_API_VERSION}). Core supports v${OLDEST_SUPPORTED_API_VERSION}–v${PLUGIN_API_VERSION} (N and N−1).`,
+    );
+  }
+  if (!m.contributes || typeof m.contributes !== "object") {
+    throw new Error(
+      `Plugin "${name}": manifest is missing a "contributes" object.`,
+    );
+  }
+  const contributes = m.contributes as Record<string, unknown>;
+  if (
+    contributes.toolSets !== undefined &&
+    !Array.isArray(contributes.toolSets)
+  ) {
+    throw new Error(
+      `Plugin "${name}": "contributes.toolSets" must be an array.`,
+    );
+  }
+  if (
+    contributes.sandboxBackends !== undefined &&
+    !Array.isArray(contributes.sandboxBackends)
+  ) {
+    throw new Error(
+      `Plugin "${name}": "contributes.sandboxBackends" must be an array.`,
+    );
+  }
+  if (
+    contributes.webBackends !== undefined &&
+    !Array.isArray(contributes.webBackends)
+  ) {
+    throw new Error(
+      `Plugin "${name}": "contributes.webBackends" must be an array.`,
+    );
+  }
+  if (
+    contributes.toolGates !== undefined &&
+    !Array.isArray(contributes.toolGates)
+  ) {
+    throw new Error(
+      `Plugin "${name}": "contributes.toolGates" must be an array.`,
+    );
+  }
+  if (!isCore) validateThirdPartyPluginName(m.name, name);
+  return p as PlatypusPlugin;
+};
+
+/** Describe why a bare third-party tool name cannot be used in a turn. */
+export const getPluginToolNameFault = (
+  pluginName: string,
+  toolName: string,
+): { reason: string; bindings: Record<string, string | number> } | null => {
+  if (toolName.length > MAX_PLUGIN_TOOL_NAME_LENGTH) {
+    return {
+      reason: `its name is ${toolName.length} characters, over the ${MAX_PLUGIN_TOOL_NAME_LENGTH}-character cap for a third-party tool name. Rename the tool shorter`,
+      bindings: {
+        cap: MAX_PLUGIN_TOOL_NAME_LENGTH,
+        length: toolName.length,
+      },
+    };
+  }
+  const namespaced = namespaceToolName(pluginName, toolName);
+  if (!TOOL_NAME_PATTERN.test(namespaced)) {
+    return {
+      reason: `namespaced as "${namespaced}" it is not a callable tool name — a tool name may use only letters, digits, underscores and hyphens. Rename the tool`,
+      bindings: { namespacedName: namespaced },
+    };
+  }
+  return null;
+};

@@ -53,6 +53,26 @@ Then the page for the Extension point you're filling —
 **[Plugin API & config](/extending/plugin-api-and-config)** for the version
 window, the append-only rule, and deploy-time config and credentials.
 
+## Scaffold and check a Plugin
+
+Use the package scaffolder to start a TypeScript Plugin, then build and check it
+before adding it to a custom backend image.
+
+```sh
+pnpm dlx create-platypus-plugin example
+cd example
+pnpm install
+pnpm build
+pnpm dlx platypus-plugin check
+pnpm pack
+```
+
+The check imports your built Plugin, so use it with code you trust. It checks
+the manifest name, Plugin API version, and names in static Tool sets. Pass the
+built entry path after `check` if your build writes it outside `dist/index.js`.
+Tool set factories supply their tool names during Chat turns. Use a checker
+release with the API version window supported by your target deployment.
+
 ## Types and signatures
 
 The compile-time contract lives in the published
