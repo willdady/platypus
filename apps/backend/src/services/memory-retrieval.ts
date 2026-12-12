@@ -76,10 +76,9 @@ export function resolveMemoryPin(args: {
 }): MemoryPinDecision {
   if (args.existingSnapshot == null) return { reuse: false };
   if (!args.lastTurnAt) return { reuse: false };
-  // why: idleness runs from the Chat's last activity; a long turn moves a heartbeat past its start
   const lastActiveAt = Math.max(
     args.lastTurnAt.getTime(),
-    args.runHeartbeatAt?.getTime() ?? args.lastTurnAt.getTime(),
+    args.runHeartbeatAt?.getTime() ?? 0,
   );
   const idleGapMs = args.now.getTime() - lastActiveAt;
   if (idleGapMs > MEMORY_SNAPSHOT_RE_PIN_HORIZON_MS) return { reuse: false };
