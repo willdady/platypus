@@ -456,9 +456,11 @@ describe("AppSidebar chat actions", () => {
 
   it("unpins a chat, sending only the pin", async () => {
     let settle!: () => void;
-    const fetchMock = vi.fn(
-      (_url: string, _init: RequestInit) =>
-        new Promise<Response>((resolve) => {
+    const fetchMock = vi.fn<
+      (url: string, init: RequestInit) => Promise<Response>
+    >(
+      () =>
+        new Promise((resolve) => {
           settle = () => resolve(jsonResponse(200, {}));
         }),
     );
@@ -477,7 +479,7 @@ describe("AppSidebar chat actions", () => {
     );
 
     expect(screen.queryByText("Pinned")).not.toBeInTheDocument();
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("http://test/organizations/org1/workspaces/ws1/chat/c1");
     expect(init.method).toBe("PATCH");
     expect(JSON.parse(init.body as string)).toEqual({ isPinned: false });
