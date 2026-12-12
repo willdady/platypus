@@ -458,12 +458,14 @@ On every chat turn, each attached file takes exactly one of these routes:
 An image kept within a **2000 px** long edge and a **4.5 MB** base64-encoded
 length is sent untouched. One over either limit is scaled, aspect ratio kept and
 EXIF orientation applied, then encoded as JPEG unless it is a PNG that still fits
-as PNG. The cap is fixed for every Provider and model, so an image the vendor
-would reject for size is reduced before the request goes out. The stored
-original is left as uploaded and served to the User unchanged; the reduced copy
-is cached beside it for later turns. An animated image over the cap, or an image
-that cannot be brought under it, is refused before its message is stored, like
-any other unreadable file.
+as PNG; transparency becomes white in a JPEG. The cap is fixed for every
+Provider and model, so an image the vendor would reject for size is reduced
+before the request goes out. The stored original is left as uploaded and served
+to the User unchanged; the reduced copy is cached beside it for later turns. A
+newly attached animated image over the cap is refused before its message is
+stored, like any other unreadable file. One already in a Chat from an earlier
+release is sent unchanged, as it was then. An image whose pixels cannot be
+decoded is sent unchanged too.
 
 Text-vs-binary is decided from the file's real nature (extension plus a content
 sniff), never from the browser-supplied media type — that value is an

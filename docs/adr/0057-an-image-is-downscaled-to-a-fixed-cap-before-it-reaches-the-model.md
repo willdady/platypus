@@ -49,3 +49,20 @@ each turn and caches nothing.
 - **Re-encode every image, cache or not** — rejected. A within-limit image costs
   nothing today, and re-encoding every attachment every turn would add latency
   and change bytes for no reason.
+
+## Amendment — history images and undecodable pixels go unchanged
+
+Two refusals above are narrowed before release:
+
+- **A history image is not refused.** Only a fresh attachment is checked before
+  its message persists, so an over-cap animated image found in history can only
+  predate that check. Refusing it would fail every later turn of a Chat that
+  worked before the upgrade, which is the outcome this ADR checks fresh
+  attachments to prevent. It is sent unchanged, as it was then. `fsView` still
+  refuses one, as a tool error the model sees.
+- **"Undecodable" covers pixels, not only the header.** An image whose header
+  reads but whose pixels fail to decode during resizing is sent unchanged, like
+  one whose header does not read.
+
+A PNG that falls back to JPEG has its transparency flattened onto white, since
+JPEG has no alpha channel.

@@ -63,10 +63,6 @@ function useInlinedTextCounts(urls: string[], cap: number) {
   return counts;
 }
 
-function formatCount(value: number) {
-  return value.toLocaleString("en-US");
-}
-
 export function FileCompatibilityWarning({
   passthroughFileTypes,
   canUploadToSandbox = false,
@@ -142,8 +138,8 @@ export function FileCompatibilityWarning({
           <span className="font-medium text-foreground">
             {file.filename || "attachment"}
           </span>{" "}
-          is {formatCount(count.total)} characters; the first{" "}
-          {formatCount(count.included)} will be sent.
+          is {count.total.toLocaleString()} characters; the first{" "}
+          {count.included.toLocaleString()} will be sent.
           {canUploadToSandbox && (
             <SandboxHint>sends the whole file instead.</SandboxHint>
           )}
