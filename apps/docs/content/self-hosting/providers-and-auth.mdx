@@ -450,10 +450,19 @@ On every chat turn, each attached file takes exactly one of these routes:
 
 | Route                  | When                                                      | What the model receives                                                                        |
 | ---------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| **Native passthrough** | The file's type matches `passthroughFileTypes`            | The real file, byte-for-byte unchanged                                                         |
+| **Native passthrough** | The file's type matches `passthroughFileTypes`            | The real file, byte-for-byte — except an image over the fixed image cap, which is downscaled   |
 | **Inlined as text**    | The file is genuinely textual (code, Markdown, CSV, JSON) | Its contents in a fenced block, labelled with the filename, capped and truncated with a notice |
 | **Extracted**          | A PDF or DOCX the model can't take natively               | Annotated text pulled out of the document, capped and truncated with a notice                  |
 | **Refused**            | Anything else — or a document with no readable text       | Nothing: the turn is rejected up front, naming the file, and nothing is persisted              |
+
+An image kept within a **2000 px** long edge and a **4.5 MB** base64-encoded
+length is sent untouched. One over either limit is scaled, aspect ratio kept and
+EXIF orientation applied, then encoded as JPEG unless it is a PNG that still fits
+as PNG. The cap is fixed for every Provider and model, so an image the vendor
+would reject for size is reduced before the request goes out. The stored
+original is left as uploaded and served to the User unchanged; the reduced copy
+is cached beside it for later turns. An animated image over the cap, or an image
+that cannot be brought under it, is refused like any other unreadable file.
 
 Text-vs-binary is decided from the file's real nature (extension plus a content
 sniff), never from the browser-supplied media type — that value is an

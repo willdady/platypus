@@ -25,7 +25,10 @@ const isFilePart = (part: unknown): part is FilePart =>
   (part as { type?: unknown }).type === "file";
 
 type FileRejectionReason =
-  "unsupported" | Exclude<ExtractionResult["status"], "ok">;
+  | "unsupported"
+  | "animated"
+  | "too-large-image"
+  | Exclude<ExtractionResult["status"], "ok">;
 
 export type FileRejection = { file: string; reason: FileRejectionReason };
 
@@ -40,6 +43,14 @@ const rejectionSentence = (
       return one
         ? `This model can't read the attached file "${list}". Remove it, or switch to a model that accepts it.`
         : `This model can't read these attached files: ${list}. Remove them, or switch to a model that accepts them.`;
+    case "animated":
+      return `${list} ${one ? "is" : "are"} an animated image too large to send to the model. Remove ${
+        one ? "it" : "them"
+      } or attach a still image.`;
+    case "too-large-image":
+      return `${list} ${one ? "is" : "are"} too large to send to the model, even after downscaling. Remove ${
+        one ? "it" : "them"
+      } or attach a smaller version.`;
     case "unextractable":
       return `No readable text could be extracted from ${list} — ${
         one
@@ -173,6 +184,8 @@ const omittedFilePlaceholder = (
     unextractable: `[no readable text could be extracted from ${label} — it may be a scanned or image-only document]`,
     "too-large": `[document too large to extract text from: ${label}]`,
     unsupported: `[unsupported file omitted: ${label}]`,
+    animated: `[animated image omitted: ${label}]`,
+    "too-large-image": `[image too large to send to the model: ${label}]`,
   }[reason];
   return { type: "text" as const, text };
 };

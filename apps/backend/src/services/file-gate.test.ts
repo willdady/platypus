@@ -595,3 +595,21 @@ describe("normalizeFileParts", () => {
     expect(out[0].parts[0]).toEqual(input[0].parts[0]);
   });
 });
+
+describe("FileValidationError", () => {
+  it("names an animated image it will not flatten", () => {
+    const error = new FileValidationError([
+      { file: "loop.gif", reason: "animated" },
+    ]);
+    expect(error.message).toContain("loop.gif");
+    expect(error.message).toMatch(/animated/i);
+  });
+
+  it("names an image it could not bring under the cap", () => {
+    const error = new FileValidationError([
+      { file: "huge.png", reason: "too-large-image" },
+    ]);
+    expect(error.message).toContain("huge.png");
+    expect(error.message).toMatch(/too large/i);
+  });
+});

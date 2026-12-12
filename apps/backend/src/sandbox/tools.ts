@@ -7,6 +7,7 @@ import { raceCancellation } from "./transport.ts";
 import { findEntry, TRANSFER_BOUND } from "./find-entry.ts";
 import { classifyFilePart } from "../services/file-classification.ts";
 import { fileTextForModel } from "../services/file-gate.ts";
+import { reduceImageForModel } from "../services/image-reduction.ts";
 import {
   relativePathSchema,
   fsEditInputSchema,
@@ -148,13 +149,40 @@ export const createFsViewTool = (
         if (outcome === "reject") {
           throw new Error(`This model cannot read ${mediaType} files`);
         }
+        let attached = { bytes, mediaType };
+        if (outcome === "passthrough") {
+          const reduction = await reduceImageForModel(
+            Buffer.from(bytes),
+            mediaType,
+          );
+          if (reduction.status === "refused") {
+            throw new Error(
+              reduction.reason === "animated"
+                ? `\`${filename}\` is an animated image too large to send to the model. Save a still frame and view that instead.`
+                : `\`${filename}\` is too large to send to the model, even after downscaling.`,
+            );
+          }
+          if (reduction.status === "reduced") {
+            attached = {
+              bytes: reduction.bytes,
+              mediaType: reduction.mediaType,
+            };
+          }
+        }
         viewed.set(options.toolCallId, [
           {
             type: "text",
-            text: `\`${filename}\` (${mediaType}, ${formatFileSize(bytes.length)}) attached below.`,
+            text: `\`${filename}\` (${attached.mediaType}, ${formatFileSize(
+              attached.bytes.length,
+            )}) attached below.`,
           },
           outcome === "passthrough"
-            ? { type: "file", data: { type: "data", data: bytes }, ...file }
+            ? {
+                type: "file",
+                data: { type: "data", data: attached.bytes },
+                filename,
+                mediaType: attached.mediaType,
+              }
             : {
                 type: "text",
                 text: await fileTextForModel(bytes, file, outcome, reading),

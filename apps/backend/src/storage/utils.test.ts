@@ -3,14 +3,24 @@ import {
   extractFiles,
   rewriteStorageUrls,
   inlineFileUrls,
+  deleteStoredPrefix,
   MAX_INLINE_FILE_BYTES,
 } from "./utils.ts";
 import { mockLogger } from "../test-setup.ts";
-import { canonicalStorageKeyFromUrl } from "./file-reference.ts";
+import { canonicalStorageKeyFromUrl, decodeDataUrl } from "./file-reference.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import type { FileUIPart } from "ai";
 import { getStorage } from "./index.ts";
 import { useTempDiskStorage } from "./temp-disk.test-fixtures.ts";
+import { FileValidationError } from "../services/file-gate.ts";
+import {
+  bigPng,
+  oversizedAnimatedGif,
+  oversizedJpeg,
+  tinyPng,
+  transparentPng,
+} from "../services/image.test-fixtures.ts";
+import sharp from "sharp";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 
@@ -433,6 +443,154 @@ describe("Storage Utils", () => {
 
         expect((inlined[0].parts[0] as FileUIPart).url).toBe(url);
       }
+    });
+  });
+
+  describe("inlineFileUrls - images over the model cap", () => {
+    const backendOrigin = "http://localhost:4000";
+    const chat = { orgId: "org-1", workspaceId: "ws-1", chatId: "chat-1" };
+
+    const storeImage = async (
+      bytes: Buffer,
+      mediaType: string,
+      filename?: string,
+    ): Promise<{ key: string; message: PlatypusUIMessage }> => {
+      const key = `org-1/ws-1/chat-1/msg-1/0-abc12345.${
+        mediaType === "image/png" ? "png" : "img"
+      }`;
+      await getStorage().put(key, bytes, mediaType);
+      return {
+        key,
+        message: {
+          id: "msg-1",
+          role: "user",
+          parts: [
+            {
+              type: "file",
+              url: `storage://${key}`,
+              mediaType,
+              ...(filename ? { filename } : {}),
+            },
+          ],
+        },
+      };
+    };
+
+    const inlinedBytes = (message: PlatypusUIMessage): Buffer => {
+      const url = (message.parts[0] as FileUIPart).url;
+      const decoded = decodeDataUrl(url);
+      if (!decoded) throw new Error(`not a data URL: ${url.slice(0, 40)}`);
+      return Buffer.from(decoded.bytes);
+    };
+
+    const storedFiles = async (): Promise<string[]> => {
+      const entries = await fs.readdir(storage.dir, {
+        recursive: true,
+        withFileTypes: true,
+      });
+      return entries
+        .filter((entry) => entry.isFile() && !entry.name.endsWith(".meta"))
+        .map((entry) =>
+          path.relative(storage.dir, path.join(entry.parentPath, entry.name)),
+        );
+    };
+
+    it("sends an image within both limits byte-for-byte", async () => {
+      const bytes = await tinyPng();
+      const { message } = await storeImage(bytes, "image/png");
+
+      const inlined = await inlineFileUrls([message], backendOrigin, chat);
+
+      expect(inlinedBytes(inlined[0]).equals(bytes)).toBe(true);
+      expect(await storedFiles()).toHaveLength(1);
+    });
+
+    it("downscales an oversized image and leaves the original untouched", async () => {
+      const bytes = await oversizedJpeg();
+      const { key, message } = await storeImage(bytes, "image/jpeg");
+
+      const inlined = await inlineFileUrls([message], backendOrigin, chat);
+
+      const sent = inlinedBytes(inlined[0]);
+      const meta = await sharp(sent).metadata();
+      expect(Math.max(meta.width, meta.height)).toBeLessThanOrEqual(2000);
+      expect((await getStorage().get(key))!.data.equals(bytes)).toBe(true);
+      expect(
+        (rewriteStorageUrls([message], backendOrigin)[0].parts[0] as FileUIPart)
+          .url,
+      ).toContain(key);
+    });
+
+    it("brings a within-dimension image under the byte cap", async () => {
+      const bytes = await bigPng();
+      const { message } = await storeImage(bytes, "image/png");
+
+      const inlined = await inlineFileUrls([message], backendOrigin, chat);
+
+      const sent = inlinedBytes(inlined[0]);
+      expect(Math.ceil(sent.length / 3) * 4).toBeLessThanOrEqual(
+        4.5 * 1024 * 1024,
+      );
+    });
+
+    it("keeps an oversized transparent PNG as PNG", async () => {
+      const bytes = await transparentPng();
+      const { message } = await storeImage(bytes, "image/png");
+
+      const inlined = await inlineFileUrls([message], backendOrigin, chat);
+
+      const url = (inlined[0].parts[0] as FileUIPart).url;
+      expect(url).toMatch(/^data:image\/png;base64,/);
+      expect((await sharp(inlinedBytes(inlined[0])).metadata()).hasAlpha).toBe(
+        true,
+      );
+    });
+
+    it("reuses the stored variant on a later turn", async () => {
+      const bytes = await oversizedJpeg();
+      const { key, message } = await storeImage(bytes, "image/jpeg");
+      await inlineFileUrls([message], backendOrigin, chat);
+
+      const variant = (await storedFiles()).find((file) => file !== key);
+      expect(variant).toBeDefined();
+      const replacement = await tinyPng();
+      await fs.writeFile(path.join(storage.dir, variant!), replacement);
+
+      const inlined = await inlineFileUrls([message], backendOrigin, chat);
+
+      expect(inlinedBytes(inlined[0]).equals(replacement)).toBe(true);
+    });
+
+    it("deletes the variant with the Chat's files", async () => {
+      const { message } = await storeImage(await oversizedJpeg(), "image/jpeg");
+      await inlineFileUrls([message], backendOrigin, chat);
+      expect(await storedFiles()).toHaveLength(2);
+
+      await deleteStoredPrefix("org-1/ws-1/chat-1/");
+
+      expect(await storedFiles()).toHaveLength(0);
+    });
+
+    it("refuses an oversized animated GIF instead of flattening it", async () => {
+      const { message } = await storeImage(
+        await oversizedAnimatedGif(),
+        "image/gif",
+        "loop.gif",
+      );
+
+      const refusal = inlineFileUrls([message], backendOrigin, chat);
+
+      await expect(refusal).rejects.toBeInstanceOf(FileValidationError);
+      await expect(refusal).rejects.toThrow(/loop\.gif.*animated/i);
+    });
+
+    it("leaves an image it cannot decode unchanged", async () => {
+      const bytes = Buffer.from("not really an image");
+      const { message } = await storeImage(bytes, "image/png", "broken.png");
+
+      const inlined = await inlineFileUrls([message], backendOrigin, chat);
+
+      expect(inlinedBytes(inlined[0]).equals(bytes)).toBe(true);
     });
   });
 
