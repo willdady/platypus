@@ -780,9 +780,12 @@ describe("ChatSink", () => {
 
     it("persists per-turn message metadata on the reply's row", async () => {
       const fake = seedChat();
+      const cappedFileParts = [
+        { label: "notes.txt", includedChars: 20, totalChars: 40 },
+      ];
       const answered: PlatypusUIMessage = {
         ...reply("Answered without searching."),
-        metadata: { agentId: "a1", searchUnavailable: true },
+        metadata: { agentId: "a1", searchUnavailable: true, cappedFileParts },
       };
 
       await runTurn(submitSink(), [u0, a0, u1], [u0, a0, u1, answered]);
@@ -790,6 +793,7 @@ describe("ChatSink", () => {
       expect(rowOf(fake, "chat_message", "r1")?.metadata).toEqual({
         agentId: "a1",
         searchUnavailable: true,
+        cappedFileParts,
       });
     });
 

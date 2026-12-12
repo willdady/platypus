@@ -1,9 +1,16 @@
 import { describe, it, expect, vi } from "vitest";
 import type { Mock } from "vitest";
 import type { ToolExecuteFunction } from "ai";
+import sharp from "sharp";
 import { DEFAULT_MAX_EXTRACTED_TEXT_CHARS } from "@platypus/schemas";
 import { createSandboxTools } from "./tools.ts";
 import type { SandboxBackend, SandboxContext } from "./types.ts";
+import {
+  oversizedAnimatedGif,
+  oversizedJpeg,
+  tinyPng,
+} from "../services/image.test-fixtures.ts";
+import { MAX_MODEL_IMAGE_LONG_EDGE } from "../services/image-reduction.ts";
 
 type TypedExecute = ToolExecuteFunction<
   Record<string, unknown>,
@@ -431,6 +438,15 @@ describe("fsView", () => {
     return { output, modelOutput };
   };
 
+  const attachedBytes = (modelOutput: unknown): Uint8Array => {
+    const content = modelOutput as {
+      value: { type: string; data?: { data: Uint8Array } }[];
+    };
+    const attached = content.value.find((part) => part.type === "file");
+    if (!attached?.data) throw new Error("no attached file");
+    return attached.data.data;
+  };
+
   it("is offered only when the backend implements fsReadBytes", () => {
     expect(
       createSandboxTools(makeBackend().backend, ctx, {}, noFileReading),
@@ -473,6 +489,40 @@ describe("fsView", () => {
         },
       ],
     });
+  });
+
+  it("downscales an image over the model's image cap before attaching it", async () => {
+    const bytes = await oversizedJpeg();
+    const { tools } = viewing({ path: "photo.jpg", bytes });
+
+    const { modelOutput } = await view(tools, "photo.jpg");
+
+    const meta = await sharp(
+      Buffer.from(attachedBytes(modelOutput)),
+    ).metadata();
+    expect(Math.max(meta.width, meta.height)).toBeLessThanOrEqual(
+      MAX_MODEL_IMAGE_LONG_EDGE,
+    );
+  });
+
+  it("sends an image within the cap byte-for-byte", async () => {
+    const bytes = await tinyPng();
+    const { tools } = viewing({ path: "tiny.png", bytes });
+
+    const { modelOutput } = await view(tools, "tiny.png");
+
+    expect(Buffer.from(attachedBytes(modelOutput)).equals(bytes)).toBe(true);
+  });
+
+  it("refuses an oversized animated image rather than flattening it", async () => {
+    const { tools } = viewing({
+      path: "loop.gif",
+      bytes: await oversizedAnimatedGif(),
+    });
+
+    await expect(
+      callExecute(tools, "fsView", { path: "loop.gif" }),
+    ).rejects.toThrow(/animated/i);
   });
 
   it("sends a native PDF as is, without extracting it", async () => {

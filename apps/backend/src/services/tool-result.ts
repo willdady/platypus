@@ -1,11 +1,11 @@
 import type { Tool } from "ai";
+import { sliceWhole } from "@platypus/schemas";
 import { logger } from "../logger.ts";
 import {
   isAsyncIterable,
   isThenable,
   wrapToolExecutes,
 } from "../utils/tool-execution.ts";
-import { sliceWhole } from "../utils/storable.ts";
 
 export const normalizeToolResult = (value: unknown): unknown => {
   const json = JSON.stringify(value);

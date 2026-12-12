@@ -76,9 +76,50 @@ const capLink = (node: unknown, depth: number): unknown => {
   return entry;
 };
 
+const readDefensively = (value: object, key: string): unknown => {
+  try {
+    return (value as Record<string, unknown>)[key];
+  } catch {
+    return undefined;
+  }
+};
+
+const constructorName = (value: object): string | undefined => {
+  try {
+    const name = (value as { constructor?: { name?: unknown } }).constructor
+      ?.name;
+    return typeof name === "string" && name ? name : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+// why: pino overflows on a self-referential AggregateError or a very deep cause chain, so the fallback must never touch either
+const describeUnserializable = (
+  value: unknown,
+): { type: string; message: string } => {
+  const object = value as object;
+  const name = readDefensively(object, "name");
+  const named =
+    typeof name === "string" && name ? name : constructorName(object);
+  const type = named ?? "Error";
+  const message = readDefensively(object, "message");
+  return {
+    type: truncate(type, MAX_MESSAGE_LENGTH),
+    message: truncate(
+      typeof message === "string" ? message : "",
+      MAX_MESSAGE_LENGTH,
+    ),
+  };
+};
+
 export const serializeLoggedError = (value: unknown): unknown => {
   if (value === null || typeof value !== "object") return value;
-  return capLink(pino.stdSerializers.errWithCause(value as Error), 0);
+  try {
+    return capLink(pino.stdSerializers.errWithCause(value as Error), 0);
+  } catch {
+    return describeUnserializable(value);
+  }
 };
 
 export const errorSerializers = {

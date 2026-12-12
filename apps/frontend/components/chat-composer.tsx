@@ -18,6 +18,7 @@ type ChatComposerProps = {
   disabled: boolean;
   className?: string;
   passthroughFileTypes: string[];
+  maxExtractedTextChars?: number;
   modelSelection: ModelPickerConfig;
   tools?: ReactNode;
   footerContent?: ReactNode;
@@ -35,6 +36,7 @@ export function ChatComposer({
   disabled,
   className,
   passthroughFileTypes,
+  maxExtractedTextChars,
   modelSelection,
   tools,
   footerContent,
@@ -61,6 +63,7 @@ export function ChatComposer({
         canUploadToSandbox={canUploadToSandbox}
         globalDrop
         passthroughFileTypes={passthroughFileTypes}
+        maxExtractedTextChars={maxExtractedTextChars}
         modelSelection={modelSelection}
         textarea={{
           ref: textareaRef,

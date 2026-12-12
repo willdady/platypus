@@ -209,7 +209,14 @@ const baseInput: RunInput = {
   memoryTools: true,
 };
 
-const fakeTurn = (overrides?: { dispose?: () => Promise<void> }) => {
+const fakeTurn = (overrides?: {
+  dispose?: () => Promise<void>;
+  cappedFileParts?: {
+    label: string;
+    includedChars: number;
+    totalChars: number;
+  }[];
+}) => {
   const dispose = overrides?.dispose ?? vi.fn().mockResolvedValue(undefined);
   return {
     stream: {
@@ -224,6 +231,9 @@ const fakeTurn = (overrides?: { dispose?: () => Promise<void> }) => {
       providerId: "p1",
       modelId: "m1",
     },
+    ...(overrides?.cappedFileParts
+      ? { cappedFileParts: overrides.cappedFileParts }
+      : {}),
     dispose,
   };
 };
@@ -2239,6 +2249,21 @@ describe("AgentRunner.stream — message metadata", () => {
     expect(stream.metadataFor({ type: "start" })).toEqual({
       agentId: "agent-1",
       prepDurationMs: expect.any(Number) as unknown,
+    });
+
+    await stream.end();
+  });
+
+  it("carries the turn's cut files onto the start of the reply", async () => {
+    const cappedFileParts = [
+      { label: "notes.txt", includedChars: 20, totalChars: 40 },
+    ];
+    const stream = await startStream({ ...fakeTurn(), cappedFileParts });
+
+    expect(stream.metadataFor({ type: "start" })).toEqual({
+      agentId: "agent-1",
+      prepDurationMs: expect.any(Number) as unknown,
+      cappedFileParts,
     });
 
     await stream.end();

@@ -2498,6 +2498,13 @@ export const resolveExtractedTextCap = (declared?: number): number =>
     ? declared
     : DEFAULT_MAX_EXTRACTED_TEXT_CHARS;
 
+/**
+ * Cut `text` to `end` characters without splitting a surrogate pair, so a
+ * truncated string is never left holding half a character.
+ */
+export const sliceWhole = (text: string, end: number): string =>
+  text.slice(0, /[\uD800-\uDBFF]/.test(text.charAt(end - 1)) ? end - 1 : end);
+
 export type FileClassification = "passthrough" | "text" | "extract" | "reject";
 
 /**

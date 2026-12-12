@@ -54,7 +54,9 @@ describe("attachment pipeline (gate → store → inline → normalize)", () => 
       /^storage:\/\//,
     );
     const inlined = await inlineFileUrls(stored, origin, chat);
-    const [normalized] = await normalizeFileParts(inlined, ["image/*"], cap);
+    const {
+      messages: [normalized],
+    } = await normalizeFileParts(inlined, ["image/*"], cap);
     return normalized;
   };
 
@@ -72,6 +74,28 @@ describe("attachment pipeline (gate → store → inline → normalize)", () => 
     );
     expect(textOf(normalized, 1)).toContain("[extracted text from spec.docx]");
     expect(textOf(normalized, 1)).toContain("Design goals");
+  });
+
+  it("reports the cut on every turn that re-sends the file, and none once the model's cap fits", async () => {
+    const message = attachment(
+      "notes.txt",
+      "text/plain",
+      Buffer.from("abcdefghij", "utf8"),
+    );
+    await assertFilePartsSupported([message], ["image/*"]);
+    const stored = await extractFiles([message], chat);
+
+    const normalizeAt = async (maxExtractedTextChars: number) => {
+      const inlined = await inlineFileUrls(stored, origin, chat);
+      return normalizeFileParts(inlined, ["image/*"], {
+        maxExtractedTextChars,
+      });
+    };
+
+    const cut = [{ label: "notes.txt", includedChars: 4, totalChars: 10 }];
+    expect((await normalizeAt(4)).cappedFileParts).toEqual(cut);
+    expect((await normalizeAt(4)).cappedFileParts).toEqual(cut);
+    expect((await normalizeAt(50)).cappedFileParts).toEqual([]);
   });
 
   describe("with STORAGE_PUBLIC_URL set", () => {
@@ -100,7 +124,9 @@ describe("attachment pipeline (gate → store → inline → normalize)", () => 
       const results: PlatypusUIMessage[] = [];
       for (let turn = 0; turn < turns; turn++) {
         const inlined = await inlineFileUrls(served, origin, chat);
-        const [normalized] = await normalizeFileParts(inlined, ["image/*"], {
+        const {
+          messages: [normalized],
+        } = await normalizeFileParts(inlined, ["image/*"], {
           maxExtractedTextChars,
         });
         results.push(normalized);

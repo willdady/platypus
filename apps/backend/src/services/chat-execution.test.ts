@@ -2036,6 +2036,13 @@ describe("chat-execution", () => {
           }),
         );
 
+      const providerWithCap = (maxExtractedTextChars: number): ProviderRow => ({
+        ...baseProvider,
+        modelIds: [
+          { id: "gpt-4", passthroughFileTypes: [], maxExtractedTextChars },
+        ],
+      });
+
       it("sends a non-native PDF to the model as annotated extracted text", async () => {
         const turn = await turnWithProvider(baseProvider, pdfMessages());
         const parts = (turn.stream.messages[0] as { parts: unknown[] }).parts;
@@ -2061,18 +2068,8 @@ describe("chat-execution", () => {
       });
 
       it("honours the model's maxExtractedTextChars cap", async () => {
-        const cappedProvider = {
-          ...baseProvider,
-          modelIds: [
-            {
-              id: "gpt-4",
-              passthroughFileTypes: [],
-              maxExtractedTextChars: 20,
-            },
-          ],
-        };
         const turn = await turnWithProvider(
-          cappedProvider,
+          providerWithCap(20),
           pdfMessages(
             "long.pdf",
             Array.from({ length: 10 }, () => "many words here"),
@@ -2086,18 +2083,8 @@ describe("chat-execution", () => {
       });
 
       it("honours the model's maxExtractedTextChars cap for an inlined text file", async () => {
-        const cappedProvider = {
-          ...baseProvider,
-          modelIds: [
-            {
-              id: "gpt-4",
-              passthroughFileTypes: [],
-              maxExtractedTextChars: 20,
-            },
-          ],
-        };
         const turn = await turnWithProvider(
-          cappedProvider,
+          providerWithCap(20),
           textFileMessages("abcdefghij".repeat(4)),
         );
         const parts = (turn.stream.messages[0] as { parts: unknown[] }).parts;
@@ -2106,6 +2093,42 @@ describe("chat-execution", () => {
         expect(part.text).toContain(
           "[file truncated: first 20 of 40 characters]",
         );
+      });
+
+      it("names the cut file and both counts on the turn that produced the reply", async () => {
+        const turn = await turnWithProvider(
+          providerWithCap(20),
+          textFileMessages("abcdefghij".repeat(4)),
+        );
+
+        expect(turn.cappedFileParts).toEqual([
+          { label: "notes.txt", includedChars: 20, totalChars: 40 },
+        ]);
+      });
+
+      it("records no cut when the model's cap fits the same file", async () => {
+        const turn = await turnWithProvider(
+          providerWithCap(50),
+          textFileMessages("abcdefghij".repeat(4)),
+        );
+
+        expect(turn.cappedFileParts).toBeUndefined();
+      });
+
+      it("records no cut for a file the model ingests natively", async () => {
+        const nativeProvider = {
+          ...baseProvider,
+          modelIds: [
+            {
+              id: "gpt-4",
+              passthroughFileTypes: ["application/pdf"],
+              maxExtractedTextChars: 5,
+            },
+          ],
+        };
+        const turn = await turnWithProvider(nativeProvider, pdfMessages());
+
+        expect(turn.cappedFileParts).toBeUndefined();
       });
     });
   });

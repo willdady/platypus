@@ -28,6 +28,7 @@ vi.mock("@/hooks/use-artifact", async (importOriginal) => {
 
 import { ARTIFACT_DELETED_DETAIL } from "./artifact-tool-card";
 import {
+  CAPPED_FILE_SANDBOX_HINT,
   ChatMessage,
   CUT_SHORT_NOTICE,
   SEARCH_UNAVAILABLE_NOTICE,
@@ -1112,6 +1113,80 @@ describe("ChatMessage transcript summary status", () => {
     expect(
       screen.queryByText("Summarising earlier messages…"),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("ChatMessage capped file notice", () => {
+  const cut = [
+    { label: "notes.txt", includedChars: 20, totalChars: 40 },
+    { label: "report.pdf", includedChars: 120, totalChars: 900 },
+  ];
+
+  it("names the cut file and how much of it the model was given", () => {
+    renderMessage(assistantMessage({ cappedFileParts: [cut[0]] }));
+
+    expect(
+      screen.getByText(
+        'The model was given the first 20 of 40 characters of "notes.txt".',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("lists every cut file and points at Upload to Sandbox once", () => {
+    renderMessage(assistantMessage({ cappedFileParts: cut }), {
+      canUploadToSandbox: true,
+    });
+
+    expect(screen.getByText(/"notes\.txt"/)).toBeInTheDocument();
+    expect(screen.getByText(/"report\.pdf"/)).toBeInTheDocument();
+    expect(
+      screen.getAllByText(new RegExp(CAPPED_FILE_SANDBOX_HINT)),
+    ).toHaveLength(1);
+  });
+
+  it("points at Upload to Sandbox only when that item is offered", () => {
+    renderMessage(assistantMessage({ cappedFileParts: [cut[0]] }), {
+      canUploadToSandbox: true,
+    });
+    expect(
+      screen.getByText(new RegExp(CAPPED_FILE_SANDBOX_HINT)),
+    ).toBeInTheDocument();
+  });
+
+  it("states only the cut when Upload to Sandbox is not offered", () => {
+    renderMessage(assistantMessage({ cappedFileParts: [cut[0]] }), {
+      canUploadToSandbox: false,
+    });
+    expect(
+      screen.queryByText(new RegExp(CAPPED_FILE_SANDBOX_HINT)),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each<[string, PlatypusUIMessage["metadata"]]>([
+    ["a reply with no metadata", undefined],
+    ["a reply that cut no file", { cappedFileParts: [] }],
+  ])("renders no notice for %s", (_, metadata) => {
+    renderMessage(assistantMessage(metadata));
+
+    expect(
+      screen.queryByText(/The model was given the first/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("still shows the stored notice after a reload", () => {
+    // why: a reload reads the reply's persisted metadata, not a live stream
+    renderMessage({
+      id: "m1",
+      role: "assistant",
+      metadata: { cappedFileParts: [cut[0]] },
+      parts: [{ type: "text", text: "Hello" }],
+    });
+
+    expect(
+      screen.getByText(
+        'The model was given the first 20 of 40 characters of "notes.txt".',
+      ),
+    ).toBeInTheDocument();
   });
 });
 

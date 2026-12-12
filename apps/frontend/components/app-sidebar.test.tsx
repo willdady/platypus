@@ -447,11 +447,46 @@ describe("AppSidebar chat actions", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("http://test/organizations/org1/workspaces/ws1/chat/c1");
-    expect(init.method).toBe("PUT");
+    expect(init.method).toBe("PATCH");
     expect(JSON.parse(init.body as string)).toEqual({ isPinned: true });
     expect(expectSentBodyToMatchSchema(fetchMock, chatUpdateSchema)).toEqual({
       isPinned: true,
     });
+  });
+
+  it("unpins a chat, sending only the pin", async () => {
+    let settle!: () => void;
+    const fetchMock = vi.fn<
+      (url: string, init: RequestInit) => Promise<Response>
+    >(
+      () =>
+        new Promise((resolve) => {
+          settle = () => resolve(jsonResponse(200, {}));
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    seedHeader();
+    setRead("ws1", CHAT_LIST, {
+      results: [{ ...chat("c1", "First chat"), isPinned: true }],
+    });
+    renderSidebar();
+
+    expect(screen.getByText("Pinned")).toBeInTheDocument();
+    fireEvent.click(
+      within(openChatMenu("First chat")).getByRole("menuitem", {
+        name: "Unpin",
+      }),
+    );
+
+    expect(screen.queryByText("Pinned")).not.toBeInTheDocument();
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("http://test/organizations/org1/workspaces/ws1/chat/c1");
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(init.body as string)).toEqual({ isPinned: false });
+    expect(expectSentBodyToMatchSchema(fetchMock, chatUpdateSchema)).toEqual({
+      isPinned: false,
+    });
+    await act(async () => settle());
   });
 
   it("shows a pin at once and reverts it if refused", async () => {

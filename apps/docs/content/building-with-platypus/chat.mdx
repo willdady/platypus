@@ -118,6 +118,27 @@ A file over **20 MiB** reaches the model only on the turn you first send it.
 On later turns, including a regenerated reply, the model is told the file is
 unavailable. The file itself stays in the conversation for you to open.
 
+A large image is downscaled before the model sees it: the long edge is capped at
+**2000 px** and the encoded size at **4.5 MB**. The model gets a version that
+fits, as JPEG unless the image is a PNG that still fits — so a transparent PNG
+stays a PNG. An image already inside both limits goes through untouched, and the
+file you attached is never changed or replaced: the reduced copy exists only for
+the model and is reused on later turns of the same Chat. An animated image over
+the cap is refused with a notice naming it, because sending one frame would lose
+the animation; a fresh attachment is refused when you send it, before the
+message is stored. Images the Agent views from the
+[Sandbox](/concepts/sandboxes#moving-files-in-and-out) are reduced the same way.
+
+An attached text or code file longer than the model's **Max text characters per
+file** shows a notice above the input before you send. It names the file and
+says how many of its characters will be sent; the rest is cut. A PDF or DOCX
+gets no count: extraction runs only when you send.
+
+Where **Upload to Sandbox** is offered, the notice about a file the model can't
+read, the notice about a PDF or DOCX sent as extracted text, the over-cap
+notice, and a refusal after **Send** each point at it: remove the file, choose
+**+ → Upload to Sandbox**, and ask the Agent to read it there.
+
 <Callout type="warning">
   A warning appears above the input when the model you have selected can't read
   an attached type natively. It is telling you the model will read a text
@@ -129,6 +150,29 @@ unavailable. The file itself stays in the conversation for you to open.
 The full routing table, and how an Org Admin declares what each model accepts,
 is in
 [File handling](/self-hosting/providers-and-auth#file-handling-what-each-model-accepts).
+
+### When a file is longer than the cap
+
+A file's text is cut to a per-model cap on how much a single file may add to a
+turn: by default 50,000 characters, unless your Org Admin set another. The model
+is given the first part and told the file was cut; the rest never reaches it.
+
+The reply then carries a muted line naming each file that was cut and how many
+of its characters the model was given out of how many it holds, so you can tell
+how much of the document an answer is really based on. Platypus works it out
+again on every turn, for the model answering that turn: a later reply on a model
+whose cap fits the file carries no line, and **Regenerate** runs the check
+again. Like the other lines under a reply, Platypus records it with the message,
+so it survives a reload.
+
+Where the Chat offers **Upload to Sandbox** — see
+[Uploading to the Sandbox](#uploading-to-the-sandbox) — the line points at it:
+in the Sandbox the Agent reads the file with code rather than as text in the
+prompt.
+
+Only a file the model reads as text can be cut: an inlined text file, or the
+extracted text of a PDF or DOCX. An image, or a file the model ingests natively,
+is never cut, and a file at or under the cap carries no line.
 
 ## Uploading to the Sandbox
 

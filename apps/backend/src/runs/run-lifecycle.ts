@@ -1,7 +1,10 @@
 import { logger } from "../logger.ts";
 import { rejectedToolInputs } from "../rejected-tool-input.ts";
 import type { ToolActivityEvent } from "../services/tool-activity.ts";
-import { isTruncatedByTokenLimit } from "./stream-error.ts";
+import {
+  isTruncatedByTokenLimit,
+  StreamPipelineError,
+} from "./stream-error.ts";
 import type { ModelUsage } from "@platypus/schemas";
 import {
   accumulateStepStats,
@@ -197,7 +200,8 @@ export const startRun = (params: {
   const statusFromSignal = (): { status: RunStatus; error?: Error } => {
     if (!handle.signal.aborted) return { status: "succeeded" };
     const reason: unknown = handle.signal.reason;
-    return reason instanceof TimeoutError
+    return reason instanceof TimeoutError ||
+      reason instanceof StreamPipelineError
       ? { status: "failed", error: reason }
       : { status: "cancelled" };
   };

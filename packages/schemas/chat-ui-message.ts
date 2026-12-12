@@ -17,6 +17,20 @@ import type {
  */
 
 /**
+ * One **File part** the model was given only a prefix of, because its text ran
+ * past the target model's per-file text cap. Listed on the assistant message
+ * the turn produced, in the order the parts were sent.
+ */
+export type CappedFilePart = {
+  /** The name the model's own notice labelled the file with. */
+  label: string;
+  /** How many characters of text the model was given. */
+  includedChars: number;
+  /** How many characters the file's text ran to before the cut. */
+  totalChars: number;
+};
+
+/**
  * Metadata the run pipeline attaches to a streamed assistant message.
  *
  * Every field is optional and each is emitted on its own stream chunk: the
@@ -48,6 +62,19 @@ export type ChatMessageMetadata = {
    * only one of them.
    */
   stoppedAtStepLimit?: true;
+  /**
+   * The **File parts** whose text this turn's target model was given only a
+   * prefix of, cut to the model's per-file text cap. Absent rather than empty
+   * when no file was cut, matching the rest of this type's optional fields.
+   *
+   * Describes the turn, not the Chat: the cut is recomputed on every turn at
+   * that turn's model cap, so a later reply on a model whose cap fits the file
+   * carries none, and a regenerated reply carries its own. The Chat renders a
+   * notice under the reply naming each file and the counts above.
+   *
+   * Known before the model is called, so it is emitted on `start`.
+   */
+  cappedFileParts?: CappedFilePart[];
   /**
    * Search was requested for this turn and Turn resolution served no search
    * tools, so the reply was written without it — the **Unavailable capability**

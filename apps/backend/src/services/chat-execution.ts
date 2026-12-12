@@ -51,6 +51,7 @@ import {
 import type {
   ConcreteModelId,
   ContextOccupancyReading,
+  CappedFilePart,
   Skill,
   UnloadedToolSet,
 } from "@platypus/schemas";
@@ -121,6 +122,8 @@ export type ChatTurn = {
   fallback?: FallbackTurn;
   summaryBackstop?: true;
   searchUnavailable?: boolean;
+  // why: named on the reply so the User sees the model read only a prefix
+  cappedFileParts?: CappedFilePart[];
   unloadedToolSets?: readonly UnloadedToolSet[];
   dispose: () => Promise<void>;
 };
@@ -578,23 +581,24 @@ export const prepareChatTurn = async (
       provider,
       resolvedModelId,
     );
-    const inlinedMessages = await normalizeFileParts(
-      origin && run
-        ? await inlineFileUrls(messagesToSend, origin, {
-            orgId,
-            workspaceId,
-            // why: a Chat run's id is its Chat's id, the prefix ChatSink stored files under
-            chatId: run.runId,
-          })
-        : messagesToSend,
-      passthroughFileTypes,
-      {
-        maxExtractedTextChars: maxExtractedTextCharsForModel(
-          provider,
-          resolvedModelId,
-        ),
-      },
-    );
+    const { messages: inlinedMessages, cappedFileParts } =
+      await normalizeFileParts(
+        origin && run
+          ? await inlineFileUrls(messagesToSend, origin, {
+              orgId,
+              workspaceId,
+              // why: a Chat run's id is its Chat's id, the prefix ChatSink stored files under
+              chatId: run.runId,
+            })
+          : messagesToSend,
+        passthroughFileTypes,
+        {
+          maxExtractedTextChars: maxExtractedTextCharsForModel(
+            provider,
+            resolvedModelId,
+          ),
+        },
+      );
 
     // why: the full path, not messagesToSend; covered readings keep clearing engaged
     const priorOccupancyReadings = occupancyReadingsOf(messages);
@@ -640,6 +644,7 @@ export const prepareChatTurn = async (
       },
       resolvedModelId: context.resolvedModelId,
       searchUnavailable,
+      ...(cappedFileParts.length > 0 ? { cappedFileParts } : {}),
       ...(context.fallback && fallbackSystem !== undefined
         ? {
             fallback: {

@@ -307,7 +307,7 @@ export function errorMessage(body: unknown): string | undefined {
   return undefined;
 }
 
-function errorFiles(body: unknown): string[] | undefined {
+export function errorFiles(body: unknown): string[] | undefined {
   if (body && typeof body === "object" && "files" in body) {
     const { files } = body;
     if (Array.isArray(files) && files.every((f) => typeof f === "string")) {

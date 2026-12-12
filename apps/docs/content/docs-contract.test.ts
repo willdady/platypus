@@ -1684,6 +1684,12 @@ const LIMIT_CLAIMS: LimitClaim[] = [
     expected: { max: DEFAULT_MAX_EXTRACTED_TEXT_CHARS },
   },
   {
+    doc: "building-with-platypus/chat.mdx",
+    anchor: "by default 50,000 characters",
+    source: "packages/schemas/index.ts (DEFAULT_MAX_EXTRACTED_TEXT_CHARS)",
+    expected: { max: DEFAULT_MAX_EXTRACTED_TEXT_CHARS },
+  },
+  {
     doc: "self-hosting/providers-and-auth.mdx",
     anchor: "`contextWindow`",
     source: "packages/schemas/index.ts (modelConfigSchema.contextWindow)",
@@ -2059,6 +2065,16 @@ const BACKEND_CONSTANTS = [
     phrase: (bytes: number) => `**${bytes / 1024 / 1024} MiB**`,
     files: ["building-with-platypus/chat.mdx"],
     cost: "A reader expecting the model to reread a large attachment later in the Chat finds it reported unavailable.",
+  },
+  {
+    source: "apps/backend/src/services/image-reduction.ts",
+    name: "MAX_MODEL_IMAGE_BASE64_BYTES",
+    phrase: (bytes: number) => `${bytes / 1024 / 1024} MB`,
+    files: [
+      "building-with-platypus/chat.mdx",
+      "self-hosting/providers-and-auth.mdx",
+    ],
+    cost: "A reader attaching a large image expects it to reach the model untrimmed, or trims it harder than needed, at a size the page never stated.",
   },
   {
     source: "apps/backend/src/services/skill-github.ts",

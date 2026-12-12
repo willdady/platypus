@@ -1,4 +1,8 @@
-import { DEFAULT_MAX_EXTRACTED_TEXT_CHARS } from "@platypus/schemas";
+import {
+  DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
+  sliceWhole,
+} from "@platypus/schemas";
+import type { CappedFilePart } from "@platypus/schemas";
 import type { PlatypusUIMessage } from "../types.ts";
 import { classifyFilePart } from "./file-classification.ts";
 import {
@@ -10,7 +14,10 @@ import {
   decodeDataUrl,
   isUnresolvedReference,
 } from "../storage/file-reference.ts";
-import { sliceWhole } from "../utils/storable.ts";
+import {
+  imageRefusalSentence,
+  unsendableImageReason,
+} from "./image-reduction.ts";
 
 type FilePart = {
   type: "file";
@@ -25,7 +32,10 @@ const isFilePart = (part: unknown): part is FilePart =>
   (part as { type?: unknown }).type === "file";
 
 type FileRejectionReason =
-  "unsupported" | Exclude<ExtractionResult["status"], "ok">;
+  | "unsupported"
+  | "animated"
+  | "too-large-image"
+  | Exclude<ExtractionResult["status"], "ok">;
 
 export type FileRejection = { file: string; reason: FileRejectionReason };
 
@@ -40,6 +50,10 @@ const rejectionSentence = (
       return one
         ? `This model can't read the attached file "${list}". Remove it, or switch to a model that accepts it.`
         : `This model can't read these attached files: ${list}. Remove them, or switch to a model that accepts them.`;
+    case "animated":
+      return imageRefusalSentence("animated", files);
+    case "too-large-image":
+      return imageRefusalSentence("cannot-shrink", files);
     case "unextractable":
       return `No readable text could be extracted from ${list} — ${
         one
@@ -95,11 +109,30 @@ export const assertFilePartsSupported = async (
         rejections.push({ file: label, reason: "unsupported" });
         continue;
       }
-      if (outcome !== "extract") continue;
 
       const url = typeof part.url === "string" ? part.url : "";
-      const bytes = decodeDataUrl(url)?.bytes;
-      if (!bytes) continue;
+      const bytes =
+        outcome === "extract" ||
+        (outcome === "passthrough" && part.mediaType.startsWith("image/"))
+          ? decodeDataUrl(url)?.bytes
+          : undefined;
+
+      if (outcome === "passthrough") {
+        if (bytes) {
+          const reason = await unsendableImageReason(
+            Buffer.from(bytes),
+            part.mediaType,
+          );
+          if (reason) {
+            rejections.push({
+              file: label,
+              reason: reason === "animated" ? "animated" : "too-large-image",
+            });
+          }
+        }
+        continue;
+      }
+      if (outcome !== "extract" || !bytes) continue;
 
       const extracted = await extractDocumentText(bytes, part, {
         maxChars: DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
@@ -125,41 +158,47 @@ const fence = (content: string): string => {
 
 const truncationNotice = (
   kind: "file" | "extracted text",
-  included: number,
-  total: number,
+  { includedChars, totalChars }: CappedFilePart,
 ): string =>
-  `\n\n[${kind} truncated: first ${included} of ${total} characters]`;
+  `\n\n[${kind} truncated: first ${includedChars} of ${totalChars} characters]`;
 
 const annotateInlinedText = (
   filename: string | undefined,
   content: string,
   maxChars: number,
-): string => {
+): FileTextForModel => {
   const truncated = content.length > maxChars;
   const text = truncated ? sliceWhole(content, maxChars) : content;
   // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty filename is labelled too
   const label = filename || "attachment";
-  const notice = truncated
-    ? truncationNotice("file", text.length, content.length)
-    : "";
-  return `[file: ${label}]\n\n${fence(text)}${notice}`;
+  const capped = truncated
+    ? { label, includedChars: text.length, totalChars: content.length }
+    : undefined;
+  const notice = capped ? truncationNotice("file", capped) : "";
+  return {
+    text: `[file: ${label}]\n\n${fence(text)}${notice}`,
+    ...(capped ? { capped } : {}),
+  };
 };
 
 const annotateExtractedText = (
   filename: string | undefined,
   extracted: ExtractedText,
-): string => {
-  const notice = extracted.truncated
-    ? truncationNotice(
-        "extracted text",
-        extracted.text.length,
-        extracted.totalChars,
-      )
-    : "";
+): FileTextForModel => {
   // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty filename is labelled too
-  return `[extracted text from ${filename || "attachment"}]\n\n${fence(
-    extracted.text,
-  )}${notice}`;
+  const label = filename || "attachment";
+  const capped = extracted.truncated
+    ? {
+        label,
+        includedChars: extracted.text.length,
+        totalChars: extracted.totalChars,
+      }
+    : undefined;
+  const notice = capped ? truncationNotice("extracted text", capped) : "";
+  return {
+    text: `[extracted text from ${label}]\n\n${fence(extracted.text)}${notice}`,
+    ...(capped ? { capped } : {}),
+  };
 };
 
 const omittedFilePlaceholder = (
@@ -173,16 +212,21 @@ const omittedFilePlaceholder = (
     unextractable: `[no readable text could be extracted from ${label} — it may be a scanned or image-only document]`,
     "too-large": `[document too large to extract text from: ${label}]`,
     unsupported: `[unsupported file omitted: ${label}]`,
+    animated: `[animated image omitted: ${label}]`,
+    "too-large-image": `[image too large to send to the model: ${label}]`,
   }[reason];
   return { type: "text" as const, text };
 };
+
+// why: the cut rides out with the text, so the turn never re-extracts to report it
+export type FileTextForModel = { text: string; capped?: CappedFilePart };
 
 export const fileTextForModel = async (
   bytes: Uint8Array,
   file: { mediaType?: string; filename?: string },
   outcome: "text" | "extract",
   options: { maxExtractedTextChars: number },
-): Promise<string> => {
+): Promise<FileTextForModel> => {
   if (outcome === "text") {
     return annotateInlinedText(
       file.filename,
@@ -195,20 +239,31 @@ export const fileTextForModel = async (
   });
   return extracted.status === "ok"
     ? annotateExtractedText(file.filename, extracted)
-    : omittedFilePlaceholder(file.filename, extracted.status).text;
+    : { text: omittedFilePlaceholder(file.filename, extracted.status).text };
 };
+
+export type NormalizedFileParts = {
+  messages: PlatypusUIMessage[];
+  // why: in send order, every File part this turn's model saw only a prefix of
+  cappedFileParts: CappedFilePart[];
+};
+
+type MessagePart = NonNullable<PlatypusUIMessage["parts"]>[number];
+
+type NormalizedPart = { part: MessagePart; capped?: CappedFilePart };
 
 export const normalizeFileParts = async (
   messages: PlatypusUIMessage[],
   passthroughFileTypes: string[],
   options: { maxExtractedTextChars: number },
-): Promise<PlatypusUIMessage[]> =>
-  Promise.all(
+): Promise<NormalizedFileParts> => {
+  const normalized = await Promise.all(
     messages.map(async (message) => {
-      if (!Array.isArray(message.parts)) return message;
+      if (!Array.isArray(message.parts))
+        return { message, cappedFileParts: [] as CappedFilePart[] };
       const parts = await Promise.all(
-        message.parts.map(async (part) => {
-          if (!isFilePart(part)) return part;
+        message.parts.map(async (part): Promise<NormalizedPart> => {
+          if (!isFilePart(part)) return { part };
 
           const url = typeof part.url === "string" ? part.url : "";
           const bytes = decodeDataUrl(url)?.bytes;
@@ -217,23 +272,48 @@ export const normalizeFileParts = async (
           const outcome = classifyFilePart(part, passthroughFileTypes, bytes);
 
           if (outcome === "passthrough") {
-            return unfetchable
-              ? omittedFilePlaceholder(part.filename, "unavailable")
-              : part;
+            return {
+              part: unfetchable
+                ? omittedFilePlaceholder(part.filename, "unavailable")
+                : part,
+            };
           }
 
           if (outcome === "text" || outcome === "extract") {
             if (!bytes)
-              return omittedFilePlaceholder(part.filename, "unavailable");
+              return {
+                part: omittedFilePlaceholder(part.filename, "unavailable"),
+              };
+            const forModel = await fileTextForModel(
+              bytes,
+              part,
+              outcome,
+              options,
+            );
             return {
-              type: "text" as const,
-              text: await fileTextForModel(bytes, part, outcome, options),
+              part: { type: "text" as const, text: forModel.text },
+              ...(forModel.capped ? { capped: forModel.capped } : {}),
             };
           }
 
-          return omittedFilePlaceholder(part.filename, "unsupported");
+          return {
+            part: omittedFilePlaceholder(part.filename, "unsupported"),
+          };
         }),
       );
-      return { ...message, parts };
+      return {
+        message: { ...message, parts: parts.map(({ part }) => part) },
+        cappedFileParts: parts.flatMap(({ capped }) =>
+          capped ? [capped] : [],
+        ),
+      };
     }),
   );
+
+  return {
+    messages: normalized.map(({ message }) => message),
+    cappedFileParts: normalized.flatMap(
+      ({ cappedFileParts }) => cappedFileParts,
+    ),
+  };
+};

@@ -57,3 +57,11 @@ written to backend storage still holds.
 - A file the Provider rejects fails that model request. Retrying without the file
   is a follow-up if it happens in practice.
 - Each viewed file is held in memory until the turn ends.
+
+## Amended by ADR-0057
+
+"The bytes reach the model request" now means the bytes after one shared image
+step: an image over the fixed model cap is downscaled and possibly re-encoded in
+memory first (ADR-0057), refusing an animated image it cannot bring under the
+cap. Unlike a File part, `fsView` has no stored original and caches no reduced
+variant, so the step runs each time the file is viewed.

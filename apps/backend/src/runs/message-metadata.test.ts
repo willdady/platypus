@@ -898,6 +898,90 @@ describe("search availability over a real stream", () => {
   });
 });
 
+describe("capped File parts over a real stream", () => {
+  const cutFiles = [
+    { label: "notes.txt", includedChars: 20, totalChars: 40 },
+    { label: "report.pdf", includedChars: 120, totalChars: 900 },
+  ];
+
+  const answerOnly = () =>
+    streamText({
+      model: mockModel([answerStep(usage(1_000, 30))]),
+      prompt: "Summarise the attachments.",
+    });
+
+  it("lists every cut file on the reply", async () => {
+    const message = await lastSnapshot(
+      toUIMessageStream({
+        stream: answerOnly().stream,
+        messageMetadata: createMessageMetadata({
+          stepCeiling: 3,
+          cappedFileParts: cutFiles,
+        }),
+      }),
+    );
+
+    expect(message?.metadata?.cappedFileParts).toEqual(cutFiles);
+  });
+
+  it("keeps the agent attribution on the same reply", async () => {
+    const message = await lastSnapshot(
+      toUIMessageStream({
+        stream: answerOnly().stream,
+        messageMetadata: createMessageMetadata({
+          stepCeiling: 3,
+          agentId: "agent-1",
+          cappedFileParts: cutFiles,
+        }),
+      }),
+    );
+
+    expect(message?.metadata?.agentId).toBe("agent-1");
+    expect(message?.metadata?.cappedFileParts).toEqual(cutFiles);
+  });
+
+  it("says nothing about files on a turn where none was cut", async () => {
+    const message = await lastSnapshot(
+      toUIMessageStream({
+        stream: answerOnly().stream,
+        messageMetadata: createMessageMetadata({
+          stepCeiling: 3,
+          cappedFileParts: [],
+        }),
+      }),
+    );
+
+    expect(message?.metadata).not.toHaveProperty("cappedFileParts");
+  });
+
+  it("keeps the cut files on a turn cancelled mid-stream", async () => {
+    const controller = new AbortController();
+    const result = streamText({
+      model: mockModel([
+        toolCallStep(usage(1_000, 30)),
+        answerStep(usage(4_200, 70)),
+      ]),
+      prompt: "Summarise the attachments.",
+      tools: { ping },
+      stopWhen: [stepCountIs(5)],
+      abortSignal: controller.signal,
+      onStepEnd: () => controller.abort(),
+    });
+
+    const message = await lastSnapshot(
+      toUIMessageStream({
+        stream: result.stream,
+        messageMetadata: createMessageMetadata({
+          stepCeiling: 3,
+          cappedFileParts: cutFiles,
+        }),
+      }),
+    );
+
+    expect(message?.metadata?.cappedFileParts).toEqual(cutFiles);
+  });
+});
+
 describe("the step-ceiling stop over a real multi-step stream", () => {
   const haltedAtCeiling = (stepCeiling: number) => {
     const result = streamText({

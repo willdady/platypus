@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import {
   extractableDocumentFormat,
+  sliceWhole,
   type ExtractableDocumentFormat,
   type FileMetadata,
 } from "@platypus/schemas";
 import { logger } from "../logger.ts";
-import { sliceWhole } from "../utils/storable.ts";
 
 export type ExtractedText = {
   status: "ok";
