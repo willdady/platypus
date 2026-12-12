@@ -711,7 +711,12 @@ const runStreamedDrive = (
       );
       // why: an error part is a reported stream error, but anything else means nobody is left to read the loop
       const stopIfPipelineDied = (error: unknown): void => {
-        if (sawErrorChunk || run.handle.signal.aborted) return;
+        loop.reportFailure(error);
+        if (sawErrorChunk) {
+          sawErrorChunk = false;
+          return;
+        }
+        if (run.handle.signal.aborted) return;
         pipelineFailure ??= describeSdkError(error);
         run.handle.abort(new StreamPipelineError(pipelineFailure));
       };
@@ -721,10 +726,7 @@ const runStreamedDrive = (
           // why: a resumed reply keeps parts the stream never re-sends, only updates by id
           ...(seed ? { message: structuredClone(seed) } : {}),
           stream: watched,
-          onError: (error) => {
-            loop.reportFailure(error);
-            stopIfPipelineDied(error);
-          },
+          onError: stopIfPipelineDied,
         })) {
           // why: a search must render the same live as after a reload
           const normalized = normalizeWebToolMessage(message);
@@ -734,7 +736,6 @@ const runStreamedDrive = (
           yield normalized;
         }
       } catch (error) {
-        loop.reportFailure(error);
         stopIfPipelineDied(error);
       }
 

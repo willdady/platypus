@@ -28,7 +28,7 @@ import { DEFAULT_AGENT_MAX_STEPS } from "@platypus/schemas";
 
 const { streamTextSpy, pipelineThrow } = vi.hoisted(() => ({
   streamTextSpy: vi.fn(),
-  pipelineThrow: { current: undefined as Error | undefined },
+  pipelineThrow: { current: undefined as Error | undefined, afterText: "" },
 }));
 
 vi.mock("ai", async () => {
@@ -44,13 +44,18 @@ vi.mock("ai", async () => {
     ) => {
       const failure = pipelineThrow.current;
       if (!failure) return actual.readUIMessageStream(options);
+      const stream = actual.readUIMessageStream(options);
       return (async function* () {
-        for await (const message of actual.readUIMessageStream(options)) {
-          yield message;
-          const hasText = message.parts.some(
-            (part) => part.type === "text" && part.text.length > 0,
-          );
-          if (!hasText) continue;
+        const reading = stream[Symbol.asyncIterator]();
+        for (;;) {
+          const next = await reading.next();
+          if (next.done) return;
+          yield next.value;
+          const text = next.value.parts
+            .flatMap((part) => (part.type === "text" ? [part.text] : []))
+            .join("");
+          if (!text.includes(pipelineThrow.afterText)) continue;
+          // why: abandon the reader without cancelling it, as the swallowed error did
           throw failure;
         }
       })();
@@ -60,6 +65,7 @@ vi.mock("ai", async () => {
 
 afterEach(() => {
   pipelineThrow.current = undefined;
+  pipelineThrow.afterText = "";
 });
 
 import { logger } from "../logger.ts";
@@ -610,32 +616,24 @@ describe("createSubAgentDelegate", () => {
     });
 
     it("stops the loop and fails the run when its chunk pipeline throws", async () => {
-      const failure = new APICallError({
-        message: "pipeline exploded",
-        url: "https://provider.example/v1/chat",
-        requestBodyValues: {},
-        statusCode: 503,
-        isRetryable: true,
-      });
+      // why: named to tempt the Fallback, while its message stays the thrown one
+      const failure = new Error("pipeline exploded");
+      failure.name = "TimeoutError";
       pipelineThrow.current = failure;
+      pipelineThrow.afterText = "Second step.";
 
-      const primaryStream = vi.fn((options: { abortSignal?: AbortSignal }) =>
+      const secondStream = vi.fn((options: { abortSignal?: AbortSignal }) =>
         Promise.resolve({
           stream: new ReadableStream<LanguageModelV3StreamPart>({
             start(controller) {
               controller.enqueue({ type: "stream-start", warnings: [] });
-              controller.enqueue({ type: "text-start", id: "t1" });
+              controller.enqueue({ type: "text-start", id: "t2" });
               controller.enqueue({
                 type: "text-delta",
-                id: "t1",
-                delta: "Found ",
+                id: "t2",
+                delta: "Second step.",
               });
-              controller.enqueue({
-                type: "text-delta",
-                id: "t1",
-                delta: "a stale card.",
-              });
-              // why: no finish, so the next step cannot start until the abort lands
+              // why: no finish, so a loop that was not stopped would hang here
               options.abortSignal?.addEventListener(
                 "abort",
                 () => controller.close(),
@@ -645,6 +643,28 @@ describe("createSubAgentDelegate", () => {
           }),
         }),
       );
+      const thirdStream = vi.fn(() =>
+        Promise.resolve({
+          stream: simulateReadableStream({
+            chunks: step(text("t3", "Third.")),
+          }),
+        }),
+      );
+      const primaryStream = vi.fn((options: { abortSignal?: AbortSignal }) => {
+        if (primaryStream.mock.calls.length === 1) {
+          return Promise.resolve({
+            stream: simulateReadableStream({
+              chunks: step([
+                ...text("t1", "Found the board."),
+                ...toolCall("tc1", "webFetch", "{}"),
+              ]),
+            }),
+          });
+        }
+        return primaryStream.mock.calls.length === 2
+          ? secondStream(options)
+          : thirdStream();
+      });
       const primary = new MockLanguageModelV3({ doStream: primaryStream });
       const fallbackStream = vi.fn(() =>
         Promise.resolve({
@@ -674,10 +694,11 @@ describe("createSubAgentDelegate", () => {
           } as unknown as GenerationPlan,
         }),
       ).rejects.toThrow(
-        /Sub-agent "Research Agent" did not complete: AI provider is currently unavailable/,
+        /Sub-agent "Research Agent" did not complete: pipeline exploded[\s\S]*Partial output before the failure:\nFound the board\.\n\nSecond step\./,
       );
 
-      expect(primaryStream).toHaveBeenCalledTimes(1);
+      expect(primaryStream).toHaveBeenCalledTimes(2);
+      expect(thirdStream).not.toHaveBeenCalled();
       expect(fallbackStream).not.toHaveBeenCalled();
 
       const logged = vi
