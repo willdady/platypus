@@ -1,5 +1,24 @@
 # Changelog
 
+## [4.10.0](https://github.com/willdady/platypus/compare/v4.9.0...v4.10.0) (2026-12-12)
+
+
+### Features
+
+* **backend:** downscale oversized images before they reach the model ([#2338](https://github.com/willdady/platypus/issues/2338)) ([a174876](https://github.com/willdady/platypus/commit/a174876ad81dfc179dfc3aac42b2710997dead74))
+* **chat:** name cut files on the reply ([#2339](https://github.com/willdady/platypus/issues/2339)) ([3ee5145](https://github.com/willdady/platypus/commit/3ee51450874e2ba7b0e8832d6887b548cf9cb970))
+* **frontend:** honest invitations wording, copy link on the row, link dialog on create ([#2326](https://github.com/willdady/platypus/issues/2326)) ([a24a20b](https://github.com/willdady/platypus/commit/a24a20b3182539420f109a433af8e3c48faefe9b))
+* **frontend:** move Users to Instance administration ([#2321](https://github.com/willdady/platypus/issues/2321)) ([d2f65fe](https://github.com/willdady/platypus/commit/d2f65fed3a38a584e9be0d25fe7b27ed3df23081))
+* **frontend:** point file-fit notices at Upload to Sandbox ([#2336](https://github.com/willdady/platypus/issues/2336)) ([29d167e](https://github.com/willdady/platypus/commit/29d167e7e5e408d91245e13d45d2ad2e95044946))
+
+
+### Bug Fixes
+
+* **backend:** measure the memory pin's idle gap from the Chat's last activity ([#2335](https://github.com/willdady/platypus/issues/2335)) ([5975067](https://github.com/willdady/platypus/commit/59750678f5f9903d1e2094c67d1a187a5a34b203))
+* **backend:** stop a run when its UI-chunk pipeline dies and log the original error ([#2337](https://github.com/willdady/platypus/issues/2337)) ([6270d62](https://github.com/willdady/platypus/commit/6270d6202d9c8a478e930fcfa3697009cfca9247))
+* **frontend:** put Organization Skills imports on a second row ([#2324](https://github.com/willdady/platypus/issues/2324)) ([168462a](https://github.com/willdady/platypus/commit/168462a5dd3ecd2d19554591427655e0cb9c4cdf))
+* **frontend:** send PATCH when pinning a Chat from the sidebar ([#2342](https://github.com/willdady/platypus/issues/2342)) ([d883704](https://github.com/willdady/platypus/commit/d8837047f9fe08d246a23629abc66077c8b41fd7))
+
 ## [4.9.0](https://github.com/willdady/platypus/compare/v4.8.0...v4.9.0) (2026-12-06)
 
 
