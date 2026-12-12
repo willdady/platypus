@@ -9,19 +9,26 @@ import {
   DatabaseOAuthClientProvider,
   oauthFetchFn,
   buildOAuthCallbackUrl,
-  buildMcpTransportConfig,
   OAUTH_CLIENT_CLEAR_FIELDS,
   OAUTH_TOKEN_CLEAR_FIELDS,
+  withBearer,
   type McpRecord,
 } from "./mcp-oauth-provider.ts";
 import {
   MCP_UNREACHABLE_MESSAGE,
   MCP_URL_BLOCKED_MESSAGE,
+  McpClientCredentialsError,
   McpEgressBlockedError,
   mcpUrlPermitted,
   openMcpClient,
 } from "./mcp-client.ts";
 import { resolveMcpTestToolNames } from "./mcp-test-tools.ts";
+import {
+  CLIENT_CREDENTIALS_CAPABILITIES,
+  clientCredentialsChanged,
+  openStoredMcpClient,
+  requestClientCredentialsToken,
+} from "./mcp-client-credentials.ts";
 import { logger } from "../logger.ts";
 import { TOOL_SET_RESOLVE_TIMEOUT_MS } from "../tools/index.ts";
 import { withDeadline } from "../utils/abort-race.ts";
@@ -48,7 +55,9 @@ const isServerAnswer = (error: unknown): boolean => {
   }
   return (
     error instanceof Error &&
-    (error.name === "MCPClientError" || error.name === "UnauthorizedError")
+    (error.name === "MCPClientError" ||
+      error.name === "UnauthorizedError" ||
+      error instanceof McpClientCredentialsError)
   );
 };
 
@@ -60,7 +69,8 @@ export type McpProbeResult =
   | { success: true; toolNames: string[]; invalidToolNames: string[] }
   | { success: false; error: string; status: 400 | 404 };
 
-const testedStoredConnection = (
+// why: then the test opens the saved MCP the way it runs, with its stored credentials
+const matchesStoredConnection = (
   data: McpTestInput,
   stored: McpRecord,
 ): boolean =>
@@ -68,7 +78,31 @@ const testedStoredConnection = (
   (data.url === stored.url &&
     data.authType === stored.authType &&
     isDeepStrictEqual(data.headers ?? null, stored.headers ?? null) &&
-    (data.authType !== "Bearer" || data.bearerToken === stored.bearerToken));
+    (data.authType !== "Bearer" || data.bearerToken === stored.bearerToken) &&
+    (data.authType !== "ClientCredentials" ||
+      !clientCredentialsChanged(stored, data)));
+
+// why: a saved secret may only go where it was saved for: the saved client and issuer, for the saved URL
+const clientCredentialsFor = (data: McpTestInput, stored: McpRecord | null) => {
+  const saved =
+    stored?.authType === "ClientCredentials" && stored.url === data.url
+      ? stored
+      : null;
+  const clientId = data.oauthClientId ?? saved?.oauthClientId;
+  const issuer = data.oauthIssuer ?? saved?.oauthIssuer;
+  return {
+    mcpUrl: data.url,
+    issuer,
+    clientId,
+    clientSecret:
+      // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty field means keep the saved one
+      data.oauthClientSecret ||
+      (saved && clientId === saved.oauthClientId && issuer === saved.oauthIssuer
+        ? saved.oauthClientSecret
+        : null),
+    scope: data.oauthRequestedScope ?? saved?.oauthRequestedScope,
+  };
+};
 
 export const probeMcpConnection = async (
   data: McpTestInput,
@@ -88,18 +122,32 @@ export const probeMcpConnection = async (
           status: 400,
         };
       }
-      opening = openMcpClient(buildMcpTransportConfig(storedMcp));
+      opening = openStoredMcpClient(storedMcp);
+    } else if (storedMcp && matchesStoredConnection(data, storedMcp)) {
+      opening = openStoredMcpClient(storedMcp);
     } else {
-      opening = openMcpClient({
-        type: "http",
-        url: data.url,
-        headers: {
-          ...data.headers,
-          ...(data.authType === "Bearer"
-            ? { Authorization: `Bearer ${data.bearerToken}` }
-            : {}),
-        },
-      });
+      // why: an edited client-credentials MCP is tested with a token that is never stored
+      const clientCredentials = data.authType === "ClientCredentials";
+      opening = (async () => {
+        const token = clientCredentials
+          ? (
+              await requestClientCredentialsToken(
+                clientCredentialsFor(data, storedMcp),
+              )
+            ).token
+          : data.bearerToken;
+        return openMcpClient(
+          {
+            type: "http",
+            url: data.url,
+            headers:
+              clientCredentials || data.authType === "Bearer"
+                ? withBearer(data.headers, token)
+                : { ...data.headers },
+          },
+          clientCredentials ? CLIENT_CREDENTIALS_CAPABILITIES : undefined,
+        );
+      })();
     }
 
     const connecting = opening;
@@ -114,7 +162,7 @@ export const probeMcpConnection = async (
 
     if (
       storedMcp?.lastFetchFailedAt &&
-      testedStoredConnection(data, storedMcp)
+      matchesStoredConnection(data, storedMcp)
     ) {
       try {
         await db

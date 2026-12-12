@@ -71,14 +71,16 @@ const fakeTransport = (): MCPTransport => {
   return transport;
 };
 
-vi.mock("../services/mcp-oauth-provider.ts", async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import("../services/mcp-oauth-provider.ts")
-  >()),
-  buildMcpTransportConfig: () =>
-    Object.assign(fakeTransport(), { url: "https://mcp.example.com" }),
+vi.mock("../services/mcp-client-credentials.ts", () => ({
+  openStoredMcpClient: async () => {
+    const { openMcpClient } = await import("../services/mcp-client.ts");
+    return openMcpClient(
+      Object.assign(fakeTransport(), { url: "https://mcp.example.com" }),
+    );
+  },
 }));
 
+import { McpClientCredentialsError } from "../services/mcp-client.ts";
 import { TOOL_SET_RESOLVE_TIMEOUT_MS } from "./index.ts";
 import { logger } from "../logger.ts";
 import {
@@ -462,6 +464,32 @@ describe("openToolSession — Last-known tool listing (#635)", () => {
         }
       },
     );
+
+    it("on client credentials, treats a refused token as an auth failure and says why", async () => {
+      const { queries } = store();
+      await (await openSession(scope, agent, queries)).dispose();
+      const stored = await queries.getMcp();
+      queries.getMcp.mockResolvedValue({
+        ...stored,
+        authType: "ClientCredentials",
+      });
+      const warn = vi.spyOn(logger, "warn");
+      try {
+        server.rejectWith = new McpClientCredentialsError(
+          "The token request was refused (HTTP 401, invalid_client).",
+        );
+        const session = await openSession(scope, agent, queries);
+
+        expect(session.unloadedToolSets).toEqual([
+          { toolSetId: "mcp-1", name: "Flaky MCP", reason: "unauthorized" },
+        ]);
+        expect(warn.mock.calls.map((c) => String(c[1]))).toContain(
+          "MCP 'mcp-1' could not get its OAuth token: The token request was refused (HTTP 401, invalid_client). — skipping its tools",
+        );
+      } finally {
+        warn.mockRestore();
+      }
+    });
 
     it("still serves the stored listing and logs unreachable on a non-auth failure", async () => {
       const { queries } = store();
