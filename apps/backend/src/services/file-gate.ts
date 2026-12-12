@@ -1,4 +1,7 @@
-import { DEFAULT_MAX_EXTRACTED_TEXT_CHARS } from "@platypus/schemas";
+import {
+  DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
+  sliceWhole,
+} from "@platypus/schemas";
 import type { PlatypusUIMessage } from "../types.ts";
 import { classifyFilePart } from "./file-classification.ts";
 import {
@@ -14,7 +17,6 @@ import {
   imageRefusalSentence,
   unsendableImageReason,
 } from "./image-reduction.ts";
-import { sliceWhole } from "../utils/storable.ts";
 
 type FilePart = {
   type: "file";

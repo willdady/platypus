@@ -19,6 +19,7 @@ function provider(
         passthroughFileTypes: ["image/*"],
         contextWindow: 128_000,
         maxOutputTokens: 8_192,
+        maxExtractedTextChars: 20_000,
       },
     ],
     ...over,
@@ -47,6 +48,7 @@ describe("resolveModel", () => {
       concreteId: "gpt-4",
       contextWindow: 128_000,
       maxOutputTokens: 8_192,
+      maxExtractedTextChars: 20_000,
       passthroughFileTypes: ["image/*"],
       canSearch: true,
       reasoning: {
@@ -126,7 +128,7 @@ describe("resolveModel", () => {
     expect(resolved?.label).toBe("gpt-4o-mini");
   });
 
-  it("leaves contextWindow and maxOutputTokens undefined when undeclared", () => {
+  it("leaves contextWindow, maxOutputTokens and maxExtractedTextChars undefined when undeclared", () => {
     const p = provider({
       modelIds: [{ id: "gpt-4o-mini", passthroughFileTypes: [] }],
     });
@@ -137,6 +139,7 @@ describe("resolveModel", () => {
     });
     expect(resolved?.contextWindow).toBeUndefined();
     expect(resolved?.maxOutputTokens).toBeUndefined();
+    expect(resolved?.maxExtractedTextChars).toBeUndefined();
   });
 
   it("resolves canSearch false when the Provider's searchSource is none", () => {

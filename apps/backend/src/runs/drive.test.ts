@@ -593,6 +593,51 @@ describe("driveDelegate", () => {
     expect(outcome[0].status).toBe("failed");
   });
 
+  it("stops the loop when a chunk transform throws", async () => {
+    const { run, outcome } = startRecordedRun();
+    const recorder = new RunEventRecorder({ runId: run.handle.runId });
+    vi.spyOn(recorder, "closeKeyed").mockImplementation(() => {
+      throw new Error("recorder broke");
+    });
+    let calls = 0;
+    const model = new MockLanguageModelV3({
+      doStream: (options: { abortSignal?: AbortSignal }) => {
+        calls += 1;
+        const id = `t${calls}`;
+        return Promise.resolve({
+          stream: new ReadableStream<LanguageModelV3StreamPart>({
+            start(controller) {
+              controller.enqueue({ type: "stream-start", warnings: [] });
+              controller.enqueue({ type: "text-start", id });
+              controller.enqueue({ type: "text-delta", id, delta: "hi" });
+              controller.enqueue({ type: "text-end", id });
+              // why: no finish, so a loop that was not stopped would hang here
+              options.abortSignal?.addEventListener(
+                "abort",
+                () => controller.close(),
+                { once: true },
+              );
+            },
+          }),
+        });
+      },
+    });
+    const drive = driveDelegate({
+      plan: planOf(model),
+      run,
+      prompt: "hi",
+      agentId: "sub-1",
+      events: { recorder, parentEventId: null },
+    });
+    for await (const _ of drive.snapshots) void _;
+    const result = await drive.done;
+
+    expect(calls).toBe(1);
+    expect(result.status).toBe("failed");
+    expect(result.failure).toBe("recorder broke");
+    expect(outcome[0].error?.name).toBe("StreamPipelineError");
+  });
+
   it("closes its own events left open by a mid-answer failure, and only those", async () => {
     const { run } = startRecordedRun();
     const recorder = new RunEventRecorder({ runId: run.handle.runId });

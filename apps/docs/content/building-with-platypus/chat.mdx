@@ -129,6 +129,16 @@ the animation; a fresh attachment is refused when you send it, before the
 message is stored. Images the Agent views from the
 [Sandbox](/concepts/sandboxes#moving-files-in-and-out) are reduced the same way.
 
+An attached text or code file longer than the model's **Max text characters per
+file** shows a notice above the input before you send. It names the file and
+says how many of its characters will be sent; the rest is cut. A PDF or DOCX
+gets no count: extraction runs only when you send.
+
+Where **Upload to Sandbox** is offered, the notice about a file the model can't
+read, the notice about a PDF or DOCX sent as extracted text, the over-cap
+notice, and a refusal after **Send** each point at it: remove the file, choose
+**+ → Upload to Sandbox**, and ask the Agent to read it there.
+
 <Callout type="warning">
   A warning appears above the input when the model you have selected can't read
   an attached type natively. It is telling you the model will read a text

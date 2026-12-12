@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
+import { APICallError } from "ai";
 import { setupUser } from "@/test/test-utils";
 
 const copyWithToast = vi.hoisted(() => vi.fn());
@@ -9,11 +10,37 @@ import { ChatErrorDialog } from "./chat-error-dialog";
 
 // why: a property, so an explicit undefined isn't defaulted
 function renderDialog(
-  { error }: { error?: Error } = { error: new Error("Rate limited") },
+  {
+    error,
+    canUploadToSandbox,
+  }: { error?: Error; canUploadToSandbox?: boolean } = {
+    error: new Error("Rate limited"),
+  },
 ) {
   const onOpenChange = vi.fn();
-  render(<ChatErrorDialog isOpen onOpenChange={onOpenChange} error={error} />);
+  render(
+    <ChatErrorDialog
+      isOpen
+      onOpenChange={onOpenChange}
+      error={error}
+      canUploadToSandbox={canUploadToSandbox}
+    />,
+  );
   return onOpenChange;
+}
+
+function fileRefusal(files: string[] = ["scan.pdf"]) {
+  const responseBody = JSON.stringify({
+    error: "No readable text could be extracted from scan.pdf.",
+    files,
+  });
+  return new APICallError({
+    message: responseBody,
+    url: "http://localhost:4001/chat/turns",
+    requestBodyValues: {},
+    statusCode: 400,
+    responseBody,
+  });
 }
 
 function copyButton() {
@@ -78,5 +105,28 @@ describe("ChatErrorDialog", () => {
 
     await waitFor(() => expect(copyWithToast).toHaveBeenCalled());
     expect(iconMarkup()).toBe(resting);
+  });
+});
+
+describe("ChatErrorDialog Sandbox hint", () => {
+  it("points a file refusal at Upload to Sandbox when it is offered", () => {
+    renderDialog({ error: fileRefusal(), canUploadToSandbox: true });
+
+    expect(screen.getByText(/Upload to Sandbox/)).toBeInTheDocument();
+  });
+
+  it("leaves a file refusal without the hint when Upload to Sandbox is not offered", () => {
+    renderDialog({ error: fileRefusal() });
+
+    expect(screen.queryByText(/Upload to Sandbox/)).not.toBeInTheDocument();
+  });
+
+  it("shows no hint for an ordinary error, even when Upload to Sandbox is offered", () => {
+    renderDialog({
+      error: new Error("Rate limited"),
+      canUploadToSandbox: true,
+    });
+
+    expect(screen.queryByText(/Upload to Sandbox/)).not.toBeInTheDocument();
   });
 });

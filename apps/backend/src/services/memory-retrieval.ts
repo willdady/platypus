@@ -70,12 +70,17 @@ export type MemoryPinDecision =
 
 export function resolveMemoryPin(args: {
   existingSnapshot: string | null | undefined;
-  previousTurnAt: Date | null | undefined;
+  lastTurnAt: Date | null | undefined;
+  runHeartbeatAt: Date;
   now: Date;
 }): MemoryPinDecision {
   if (args.existingSnapshot == null) return { reuse: false };
-  if (!args.previousTurnAt) return { reuse: false };
-  const idleGapMs = args.now.getTime() - args.previousTurnAt.getTime();
+  if (!args.lastTurnAt) return { reuse: false };
+  const lastActiveAt = Math.max(
+    args.lastTurnAt.getTime(),
+    args.runHeartbeatAt.getTime(),
+  );
+  const idleGapMs = args.now.getTime() - lastActiveAt;
   if (idleGapMs > MEMORY_SNAPSHOT_RE_PIN_HORIZON_MS) return { reuse: false };
   return { reuse: true, block: args.existingSnapshot };
 }

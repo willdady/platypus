@@ -78,12 +78,15 @@ describe("summaryCutoffForReference", () => {
 
 describe("resolveMemoryPin", () => {
   const now = new Date("2026-05-03T12:00:00Z");
+  const minutesAgo = (minutes: number) =>
+    new Date(now.getTime() - minutes * 60 * 1000);
 
   it("re-pins when there is no existing snapshot (new Chat / pre-feature row)", () => {
     expect(
       resolveMemoryPin({
         existingSnapshot: null,
-        previousTurnAt: now,
+        lastTurnAt: now,
+        runHeartbeatAt: now,
         now,
       }),
     ).toEqual({ reuse: false });
@@ -93,60 +96,98 @@ describe("resolveMemoryPin", () => {
     expect(
       resolveMemoryPin({
         existingSnapshot: "block",
-        previousTurnAt: null,
+        lastTurnAt: null,
+        runHeartbeatAt: now,
         now,
       }),
     ).toEqual({ reuse: false });
   });
 
   it("keeps the snapshot while the gap since the previous turn is within the horizon", () => {
-    const previousTurnAt = new Date(
+    const lastTurnAt = new Date(
       now.getTime() - MEMORY_SNAPSHOT_RE_PIN_HORIZON_MS + 1,
     );
     expect(
       resolveMemoryPin({
         existingSnapshot: "block",
-        previousTurnAt,
+        lastTurnAt,
+        runHeartbeatAt: lastTurnAt,
         now,
       }),
     ).toEqual({ reuse: true, block: "block" });
   });
 
   it("treats a pinned empty block as a valid pin, not an absent one", () => {
-    const previousTurnAt = new Date(now.getTime() - 60 * 1000);
+    const lastTurnAt = minutesAgo(1);
     expect(
       resolveMemoryPin({
         existingSnapshot: "",
-        previousTurnAt,
+        lastTurnAt,
+        runHeartbeatAt: lastTurnAt,
         now,
       }),
     ).toEqual({ reuse: true, block: "" });
   });
 
   it("keeps the snapshot at exactly the horizon boundary", () => {
-    const previousTurnAt = new Date(
+    const lastTurnAt = new Date(
       now.getTime() - MEMORY_SNAPSHOT_RE_PIN_HORIZON_MS,
     );
     expect(
       resolveMemoryPin({
         existingSnapshot: "block",
-        previousTurnAt,
+        lastTurnAt,
+        runHeartbeatAt: lastTurnAt,
         now,
       }),
     ).toEqual({ reuse: true, block: "block" });
   });
 
   it("re-pins once the idle gap exceeds the horizon — by which point the cached prefix is provably gone", () => {
-    const previousTurnAt = new Date(
+    const lastTurnAt = new Date(
       now.getTime() - MEMORY_SNAPSHOT_RE_PIN_HORIZON_MS - 1,
     );
     expect(
       resolveMemoryPin({
         existingSnapshot: "block",
-        previousTurnAt,
+        lastTurnAt,
+        runHeartbeatAt: lastTurnAt,
         now,
       }),
     ).toEqual({ reuse: false });
+  });
+
+  it("measures the idle gap from the last heartbeat, not the turn's start, so a long turn keeps its pin", () => {
+    expect(
+      resolveMemoryPin({
+        existingSnapshot: "block",
+        lastTurnAt: minutesAgo(66),
+        runHeartbeatAt: minutesAgo(27),
+        now,
+      }),
+    ).toEqual({ reuse: true, block: "block" });
+  });
+
+  it("re-pins once both the turn's start and its last heartbeat are past the horizon", () => {
+    expect(
+      resolveMemoryPin({
+        existingSnapshot: "block",
+        lastTurnAt: minutesAgo(66),
+        runHeartbeatAt: minutesAgo(64),
+        now,
+      }),
+    ).toEqual({ reuse: false });
+  });
+
+  it("keeps the pin when the heartbeat is the older of the two", () => {
+    expect(
+      resolveMemoryPin({
+        existingSnapshot: "block",
+        lastTurnAt: minutesAgo(27),
+        runHeartbeatAt: minutesAgo(66),
+        now,
+      }),
+    ).toEqual({ reuse: true, block: "block" });
   });
 });
 
