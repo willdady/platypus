@@ -28,6 +28,17 @@ describe("RunRegistry", () => {
     expect(handle.signal.aborted).toBe(true);
   });
 
+  it("aborts a handle with the failure reason it was given", () => {
+    const handle = registry.register("run-fail");
+    const reason = new Error("pipeline died");
+
+    handle.abort(reason);
+
+    expect(handle.signal.aborted).toBe(true);
+    expect(handle.signal.reason).toBe(reason);
+    expect(registry.cancel("run-fail")).toBe(false);
+  });
+
   it("cancel(unknown) returns false and does not throw", () => {
     expect(registry.cancel("nope")).toBe(false);
   });

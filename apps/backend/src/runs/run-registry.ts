@@ -40,6 +40,7 @@ export type RunTimeouts = Pick<
 export type RunHandle = {
   runId: RunId;
   signal: AbortSignal;
+  abort(reason: Error): void;
   bumpStep(): void;
   noteActivity(): void;
   holdStep(): void;
@@ -69,6 +70,13 @@ export class RunRegistry {
   private readonly entries = new Map<RunId, Entry>();
   private readonly idleWaiters = new Set<() => void>();
   private stopRequested = false;
+
+  private stop(entry: Entry, reason: Error): void {
+    entry.finished = true;
+    if (entry.stepTimer) clearTimeout(entry.stepTimer);
+    if (entry.runTimer) clearTimeout(entry.runTimer);
+    entry.controller.abort(reason);
+  }
 
   beginStop(): void {
     this.stopRequested = true;
@@ -145,6 +153,11 @@ export class RunRegistry {
     return {
       runId,
       signal: controller.signal,
+      abort: (reason) => {
+        const e = this.entries.get(runId);
+        if (!e || e.finished) return;
+        this.stop(e, reason);
+      },
       bumpStep: () => {
         const e = this.entries.get(runId);
         if (!e || e.finished) return;
@@ -177,10 +190,7 @@ export class RunRegistry {
     if (options.turnId !== undefined && entry.turnId !== options.turnId) {
       return false;
     }
-    entry.finished = true;
-    if (entry.stepTimer) clearTimeout(entry.stepTimer);
-    if (entry.runTimer) clearTimeout(entry.runTimer);
-    entry.controller.abort(new Error(`Run '${runId}' cancelled`));
+    this.stop(entry, new Error(`Run '${runId}' cancelled`));
     return true;
   }
 
