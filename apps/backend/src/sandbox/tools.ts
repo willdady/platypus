@@ -181,7 +181,9 @@ export const createFsViewTool = (
               }
             : {
                 type: "text",
-                text: await fileTextForModel(bytes, file, outcome, reading),
+                // why: a viewed file's cut is told to the model, not recorded as a reply's notice
+                text: (await fileTextForModel(bytes, file, outcome, reading))
+                  .text,
               },
         ]);
         return { path, size: bytes.length, mediaType };

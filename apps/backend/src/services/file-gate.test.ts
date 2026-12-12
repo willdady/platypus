@@ -240,12 +240,16 @@ describe("normalizeFileParts", () => {
         { type: "file", mediaType: "image/png", filename: "a.png", url: "u" },
       ]),
     ];
-    const out = await normalizeFileParts(input, chatPassthrough, cap);
+    const { messages: out } = await normalizeFileParts(
+      input,
+      chatPassthrough,
+      cap,
+    );
     expect(out[0].parts[0]).toEqual(input[0].parts[0]);
   });
 
   it("inlines a text-like file as an annotated text part", async () => {
-    const out = await normalizeFileParts(
+    const { messages: out } = await normalizeFileParts(
       [
         msg([
           {
@@ -266,7 +270,7 @@ describe("normalizeFileParts", () => {
   });
 
   it("fences an inlined file so its own backticks can't break out", async () => {
-    const out = await normalizeFileParts(
+    const { messages: out } = await normalizeFileParts(
       [
         msg([
           {
@@ -286,7 +290,7 @@ describe("normalizeFileParts", () => {
   });
 
   it("inlines a text file at the cap unchanged, with no notice", async () => {
-    const out = await normalizeFileParts(
+    const { messages: out } = await normalizeFileParts(
       [
         msg([
           {
@@ -305,7 +309,7 @@ describe("normalizeFileParts", () => {
   });
 
   it("truncates an over-cap inlined text file and says so", async () => {
-    const out = await normalizeFileParts(
+    const { messages: out } = await normalizeFileParts(
       [
         msg([
           {
@@ -326,7 +330,7 @@ describe("normalizeFileParts", () => {
   });
 
   it("never splits a surrogate pair when cutting inlined text", async () => {
-    const out = await normalizeFileParts(
+    const { messages: out } = await normalizeFileParts(
       [
         msg([
           {
@@ -347,7 +351,7 @@ describe("normalizeFileParts", () => {
   });
 
   it("fences based on the text actually included after the cut", async () => {
-    const out = await normalizeFileParts(
+    const { messages: out } = await normalizeFileParts(
       [
         msg([
           {
@@ -368,7 +372,7 @@ describe("normalizeFileParts", () => {
   });
 
   it("lengthens the fence for a backtick run inside the included text", async () => {
-    const out = await normalizeFileParts(
+    const { messages: out } = await normalizeFileParts(
       [
         msg([
           {
@@ -389,7 +393,7 @@ describe("normalizeFileParts", () => {
   });
 
   it("extracts a non-native PDF into an annotated text part", async () => {
-    const out = await normalizeFileParts(
+    const { messages: out } = await normalizeFileParts(
       [
         msg([
           {
@@ -410,7 +414,7 @@ describe("normalizeFileParts", () => {
   });
 
   it("extracts a non-native DOCX into an annotated text part", async () => {
-    const out = await normalizeFileParts(
+    const { messages: out } = await normalizeFileParts(
       [
         msg([
           {
@@ -440,13 +444,17 @@ describe("normalizeFileParts", () => {
         },
       ]),
     ];
-    const out = await normalizeFileParts(input, nativePdfPassthrough, cap);
+    const { messages: out } = await normalizeFileParts(
+      input,
+      nativePdfPassthrough,
+      cap,
+    );
     expect(out[0].parts[0]).toEqual(input[0].parts[0]);
   });
 
   it("truncates an over-cap extraction and says so", async () => {
     const line = "lorem ipsum dolor sit amet";
-    const out = await normalizeFileParts(
+    const { messages: out } = await normalizeFileParts(
       [
         msg([
           {
@@ -471,7 +479,7 @@ describe("normalizeFileParts", () => {
   });
 
   it("announces a document with no extractable text rather than failing the turn", async () => {
-    const out = await normalizeFileParts(
+    const { messages: out } = await normalizeFileParts(
       [
         msg([
           {
@@ -492,7 +500,7 @@ describe("normalizeFileParts", () => {
   });
 
   it("announces an over-sized document instead of parsing it", async () => {
-    const out = await normalizeFileParts(
+    const { messages: out } = await normalizeFileParts(
       [
         msg([
           {
@@ -515,7 +523,7 @@ describe("normalizeFileParts", () => {
   });
 
   it("replaces a slipped-through binary with a placeholder rather than throwing", async () => {
-    const out = await normalizeFileParts(
+    const { messages: out } = await normalizeFileParts(
       [
         msg([
           {
@@ -536,7 +544,7 @@ describe("normalizeFileParts", () => {
   });
 
   it("announces a text-like file that never got inlined (storage:// survivor) as unavailable", async () => {
-    const out = await normalizeFileParts(
+    const { messages: out } = await normalizeFileParts(
       [
         msg([
           {
@@ -557,7 +565,7 @@ describe("normalizeFileParts", () => {
   });
 
   it("announces a document that never got inlined as unavailable", async () => {
-    const out = await normalizeFileParts(
+    const { messages: out } = await normalizeFileParts(
       [
         msg([
           {
@@ -577,7 +585,7 @@ describe("normalizeFileParts", () => {
   });
 
   it("announces a native file with an un-inlined storage:// URL as unavailable instead of forwarding it raw", async () => {
-    const out = await normalizeFileParts(
+    const { messages: out } = await normalizeFileParts(
       [
         msg([
           {
@@ -608,8 +616,136 @@ describe("normalizeFileParts", () => {
         },
       ]),
     ];
-    const out = await normalizeFileParts(input, chatPassthrough, cap);
+    const { messages: out } = await normalizeFileParts(
+      input,
+      chatPassthrough,
+      cap,
+    );
     expect(out[0].parts[0]).toEqual(input[0].parts[0]);
+  });
+});
+
+describe("capped-file reporting", () => {
+  const textFile = (filename: string, content: string) =>
+    msg([
+      {
+        type: "file",
+        mediaType: "text/plain",
+        filename,
+        url: textDataUrl(content),
+      },
+    ]);
+
+  it("reports an over-cap inlined text file with the counts the model was given", async () => {
+    const { cappedFileParts } = await normalizeFileParts(
+      [textFile("notes.txt", "abcdefghij")],
+      ["image/*"],
+      { maxExtractedTextChars: 4 },
+    );
+
+    expect(cappedFileParts).toEqual([
+      { label: "notes.txt", includedChars: 4, totalChars: 10 },
+    ]);
+  });
+
+  it("reports an over-cap extraction with the counts its notice carries", async () => {
+    const line = "lorem ipsum dolor sit amet";
+    const { messages, cappedFileParts } = await normalizeFileParts(
+      [
+        msg([
+          {
+            type: "file",
+            mediaType: PDF_TYPE,
+            filename: "long.pdf",
+            url: bytesDataUrl(
+              buildTestPdf(Array.from({ length: 30 }, () => line)),
+              PDF_TYPE,
+            ),
+          },
+        ]),
+      ],
+      ["image/*"],
+      { maxExtractedTextChars: 120 },
+    );
+
+    const part = messages[0].parts[0] as { text: string };
+    const notice = /first (\d+) of (\d+) characters/.exec(part.text);
+    expect(notice).not.toBeNull();
+    expect(cappedFileParts).toEqual([
+      {
+        label: "long.pdf",
+        includedChars: Number(notice![1]),
+        totalChars: Number(notice![2]),
+      },
+    ]);
+    expect(cappedFileParts[0].includedChars).toBe(120);
+  });
+
+  it("lists every cut file on the turn, in the order they were sent", async () => {
+    const { cappedFileParts } = await normalizeFileParts(
+      [
+        msg([
+          {
+            type: "file",
+            mediaType: "image/png",
+            filename: "diagram.png",
+            url: "https://example.com/diagram.png",
+          },
+          {
+            type: "file",
+            mediaType: "text/plain",
+            filename: "a.txt",
+            url: textDataUrl("abcdef"),
+          },
+        ]),
+        msg([
+          {
+            type: "file",
+            mediaType: "text/plain",
+            filename: "b.txt",
+            url: textDataUrl("ghijkl"),
+          },
+        ]),
+      ],
+      ["image/*"],
+      { maxExtractedTextChars: 4 },
+    );
+
+    expect(cappedFileParts).toEqual([
+      { label: "a.txt", includedChars: 4, totalChars: 6 },
+      { label: "b.txt", includedChars: 4, totalChars: 6 },
+    ]);
+  });
+
+  it("reports nothing for a file at the cap, a natively ingested file or an image", async () => {
+    const { cappedFileParts } = await normalizeFileParts(
+      [
+        msg([
+          {
+            type: "file",
+            mediaType: "text/plain",
+            filename: "exact.txt",
+            url: textDataUrl("abcd"),
+          },
+          {
+            type: "file",
+            mediaType: "image/png",
+            filename: "a.png",
+            url: "data:image/png;base64,AAAA",
+          },
+          {
+            type: "file",
+            mediaType: PDF_TYPE,
+            filename: "report.pdf",
+            url: bytesDataUrl(buildTestPdf(["Revenue is up"]), PDF_TYPE),
+          },
+        ]),
+      ],
+      ["image/*", PDF_TYPE],
+      { maxExtractedTextChars: 4 },
+    );
+
+    expect(cappedFileParts).toEqual([]);
   });
 });
 

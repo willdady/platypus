@@ -32,6 +32,7 @@ export const createMessageMetadata = ({
   delegatedUsage,
   continued,
   summaryId,
+  cappedFileParts,
 }: MessageMetadataFacts) => {
   const priorUsage = continued?.tokenUsage ? [continued.tokenUsage] : [];
   const priorModelMs = continued?.modelDurationMs ?? 0;
@@ -49,6 +50,8 @@ export const createMessageMetadata = ({
       const meta: ChatMessageMetadata = {};
       if (agentId) meta.agentId = agentId;
       if (searchUnavailable) meta.searchUnavailable = true;
+      if (cappedFileParts && cappedFileParts.length > 0)
+        meta.cappedFileParts = cappedFileParts;
       if (typeof prepDurationMs === "number") {
         meta.prepDurationMs = Math.round(
           prepDurationMs + (continued?.prepDurationMs ?? 0),

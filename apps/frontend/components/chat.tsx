@@ -760,6 +760,7 @@ export function Chat({
                       staleToolCallIds={staleToolCallIds}
                       artifactScope={scope}
                       onOpenArtifact={openArtifactFromCard}
+                      canUploadToSandbox={canSendMessages && canUploadToSandbox}
                       onApprovalResponse={
                         canSendMessages &&
                         !turnInFlight &&

@@ -40,6 +40,9 @@ A media type the target `(Provider, model)` pair ingests **natively**, declared 
 The plain text pulled out of a binary document (PDF, DOCX) that the target model can't ingest natively, injected in place of the File part and annotated as extracted so the loss is visible. Lossy — layout, tables and images don't survive. Distinct from an inlined text file, whose bytes are already text and are sent as-is up to the model's per-file text cap.
 _Avoid_: parsed text, converted file, OCR (Platypus does not OCR).
 
+**File-text cap**:
+The most text one **File part** may add to a **Chat turn**, per `(Provider, model)` and set by the Operator. A file whose text runs past it reaches the model as its first part only, with a notice telling the model it was cut. Reaching it is not a refusal: a natively ingested file, an image, or a file at or under the cap is sent whole. The cut is recomputed per turn and never stored on the File part; the reply the turn produced records each cut file with its included and total character counts, and the Chat renders that under the reply.
+
 **Agent**:
 A configurable preset that pins a Provider, model, Instructions, generation parameters, Tools, Skills, and Sub-Agents. Selecting an Agent on a Chat turn replaces direct Provider/model selection.
 

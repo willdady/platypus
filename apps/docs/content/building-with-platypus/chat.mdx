@@ -151,6 +151,29 @@ The full routing table, and how an Org Admin declares what each model accepts,
 is in
 [File handling](/self-hosting/providers-and-auth#file-handling-what-each-model-accepts).
 
+### When a file is longer than the cap
+
+A file's text is cut to a per-model cap on how much a single file may add to a
+turn: by default 50,000 characters, unless your Org Admin set another. The model
+is given the first part and told the file was cut; the rest never reaches it.
+
+The reply then carries a muted line naming each file that was cut and how many
+of its characters the model was given out of how many it holds, so you can tell
+how much of the document an answer is really based on. Platypus works it out
+again on every turn, for the model answering that turn: a later reply on a model
+whose cap fits the file carries no line, and **Regenerate** runs the check
+again. Like the other lines under a reply, Platypus records it with the message,
+so it survives a reload.
+
+Where the Chat offers **Upload to Sandbox** — see
+[Uploading to the Sandbox](#uploading-to-the-sandbox) — the line points at it:
+in the Sandbox the Agent reads the file with code rather than as text in the
+prompt.
+
+Only a file the model reads as text can be cut: an inlined text file, or the
+extracted text of a PDF or DOCX. An image, or a file the model ingests natively,
+is never cut, and a file at or under the cap carries no line.
+
 ## Uploading to the Sandbox
 
 To put a file in the Workspace's [Sandbox](/concepts/sandboxes) rather than in
