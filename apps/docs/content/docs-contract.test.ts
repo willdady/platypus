@@ -2061,6 +2061,16 @@ const BACKEND_CONSTANTS = [
     cost: "A reader expecting the model to reread a large attachment later in the Chat finds it reported unavailable.",
   },
   {
+    source: "apps/backend/src/services/image-reduction.ts",
+    name: "MAX_MODEL_IMAGE_BASE64_BYTES",
+    phrase: (bytes: number) => `${bytes / 1024 / 1024} MB`,
+    files: [
+      "building-with-platypus/chat.mdx",
+      "self-hosting/providers-and-auth.mdx",
+    ],
+    cost: "A reader attaching a large image expects it to reach the model untrimmed, or trims it harder than needed, at a size the page never stated.",
+  },
+  {
     source: "apps/backend/src/services/skill-github.ts",
     name: "GITHUB_ARCHIVE_MAX_BYTES",
     phrase: (bytes: number) => `**${bytes / 1024 / 1024} MiB**`,

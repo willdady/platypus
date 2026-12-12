@@ -8,6 +8,10 @@ import { findEntry, TRANSFER_BOUND } from "./find-entry.ts";
 import { classifyFilePart } from "../services/file-classification.ts";
 import { fileTextForModel } from "../services/file-gate.ts";
 import {
+  reduceImageForModel,
+  imageRefusalSentence,
+} from "../services/image-reduction.ts";
+import {
   relativePathSchema,
   fsEditInputSchema,
   fsListInputSchema,
@@ -148,13 +152,33 @@ export const createFsViewTool = (
         if (outcome === "reject") {
           throw new Error(`This model cannot read ${mediaType} files`);
         }
+        let attached = { bytes, mediaType };
+        if (outcome === "passthrough") {
+          const reduction = await reduceImageForModel(
+            Buffer.from(bytes),
+            mediaType,
+          );
+          if (reduction.status === "refused") {
+            throw new Error(imageRefusalSentence(reduction.reason, [filename]));
+          }
+          if (reduction.status === "reduced") {
+            attached = reduction;
+          }
+        }
         viewed.set(options.toolCallId, [
           {
             type: "text",
-            text: `\`${filename}\` (${mediaType}, ${formatFileSize(bytes.length)}) attached below.`,
+            text: `\`${filename}\` (${attached.mediaType}, ${formatFileSize(
+              attached.bytes.length,
+            )}) attached below.`,
           },
           outcome === "passthrough"
-            ? { type: "file", data: { type: "data", data: bytes }, ...file }
+            ? {
+                type: "file",
+                data: { type: "data", data: attached.bytes },
+                filename,
+                mediaType: attached.mediaType,
+              }
             : {
                 type: "text",
                 text: await fileTextForModel(bytes, file, outcome, reading),

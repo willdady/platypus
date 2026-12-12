@@ -26,7 +26,7 @@ The sandboxed `iframe` in which an HTML or SVG Artifact runs, fed by `srcDoc` un
 _Avoid_: preview (that names the tab, not the boundary), embed.
 
 **File part**:
-A file a User attached to a message in a Chat, carried alongside the message's text and persisted as a storage reference. On every Chat turn each File part is resolved to bytes and routed by the target model's declared capability.
+A file a User attached to a message in a Chat, carried alongside the message's text and persisted as a storage reference. On every Chat turn each File part is resolved to bytes and routed by the target model's declared capability. An image over the fixed model image cap is downscaled and re-encoded on its way to the model, with the stored original left untouched; the reduced variant is cached beside the original for later turns.
 _Avoid_: attachment (an **Attachment** is the Shared-resource reference), upload (a file placed in the Sandbox is a **Sandbox upload**).
 
 **Sandbox upload**:

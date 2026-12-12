@@ -94,3 +94,16 @@ export function agentIdOfAvatarKey(key: string): string | null {
   }
   return agentId;
 }
+
+// why: `.model-v1` is a version, so a cap change waits for a new name, not a stale cache hit
+const REDUCED_IMAGE_KEY_SUFFIX = ".model-v1";
+
+// why: beside the original, so deleting the original's Chat prefix deletes both
+export function reducedImageStorageKey(key: string): string {
+  const slash = key.lastIndexOf("/");
+  const dot = key.lastIndexOf(".");
+  const withoutExtension = dot > slash ? key.slice(0, dot) : key;
+  const reduced = `${withoutExtension}${REDUCED_IMAGE_KEY_SUFFIX}`;
+  assertValidStorageKey(reduced);
+  return reduced;
+}
