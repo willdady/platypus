@@ -221,13 +221,10 @@ function McpForm({
         data.authType === "ClientCredentials" && data.oauthIssuer?.trim()
           ? data.oauthIssuer.trim()
           : undefined,
-      // why: a client-credentials scope sent blank clears it; under OAuth blank means keep
-      oauthRequestedScope:
-        data.authType === "ClientCredentials"
-          ? (data.oauthRequestedScope?.trim() ?? "")
-          : data.authType === "OAuth" && data.oauthRequestedScope?.trim()
-            ? data.oauthRequestedScope.trim()
-            : undefined,
+      // why: the field shows the saved scopes, so a blank one was emptied and must clear them
+      oauthRequestedScope: takesOAuthClient(data.authType)
+        ? (data.oauthRequestedScope?.trim() ?? "")
+        : undefined,
     }),
     successMessage: () => (mcpId ? "MCP server updated" : "MCP server created"),
     onError: toastGuidanceOrError,

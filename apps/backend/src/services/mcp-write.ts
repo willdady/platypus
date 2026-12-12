@@ -106,9 +106,13 @@ const oauthResetPatch = (existing: McpRow, fields: McpUpdateFields) => {
     // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- treats an empty client id the same as none
     (fields.oauthClientId || null) !== (existing.oauthClientId || null);
   if (!clientIdChanged) {
-    // why: a token minted for other credentials must not outlive them
-    return existing.authType === "ClientCredentials" &&
-      clientCredentialsChanged(existing, fields)
+    // why: a token minted for other credentials or scopes must not outlive them
+    const scopeChanged =
+      fields.oauthRequestedScope !== undefined &&
+      fields.oauthRequestedScope !== (existing.oauthRequestedScope ?? "");
+    return (existing.authType === "ClientCredentials" &&
+      clientCredentialsChanged(existing, fields)) ||
+      (existing.authType === "OAuth" && scopeChanged)
       ? OAUTH_TOKEN_CLEAR_FIELDS
       : {};
   }

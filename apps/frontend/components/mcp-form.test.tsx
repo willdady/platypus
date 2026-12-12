@@ -472,6 +472,30 @@ describe("McpForm save payload", () => {
     expect(secret).toHaveAttribute("placeholder", "OAuth Client Secret");
   });
 
+  it("saves emptied scopes on an authorization-code MCP", async () => {
+    setData({
+      id: "m1",
+      name: "Docs",
+      url: "http://mcp.test",
+      authType: "OAuth",
+      oauthClientId: "client-id",
+      oauthRequestedScope: "calendar",
+    });
+    const fetchMock = stubAcceptedSave({ id: "m1" });
+    render(<McpForm orgId="org1" mcpId="m1" />);
+
+    fireEvent.change(screen.getByLabelText("OAuth Scopes"), {
+      target: { value: "  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(savedMcpBody(fetchMock)).toMatchObject({
+      authType: "OAuth",
+      oauthRequestedScope: "",
+    });
+  });
+
   it("saves emptied scopes and resends the client ID of a client-credentials MCP", async () => {
     setData({
       id: "m1",

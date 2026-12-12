@@ -178,6 +178,42 @@ describe("mcp write model", () => {
       });
     });
 
+    it.each([
+      ["changed", "calendar email"],
+      ["emptied", ""],
+    ])(
+      "drops a signed-in token when its scopes are %s, keeping the client",
+      async (_label, oauthRequestedScope) => {
+        mockDb.limit
+          .mockResolvedValueOnce([
+            {
+              id: "mcp-1",
+              workspaceId: "ws-1",
+              url: "http://mcp.example.com",
+              authType: "OAuth",
+              oauthClientId: "client-id",
+              oauthRequestedScope: "calendar",
+            },
+          ])
+          .mockResolvedValueOnce([]);
+        mockDb.returning.mockResolvedValueOnce([{ id: "mcp-1" }]);
+
+        await updateMcp({ kind: "workspace", ctx: workspaceCtx }, "mcp-1", {
+          ...updateFields(),
+          url: "http://mcp.example.com",
+          authType: "OAuth",
+          oauthRequestedScope,
+        });
+
+        const set = mockDb.set.mock.calls[0][0] as Record<string, unknown>;
+        expect(set).toMatchObject({
+          oauthAccessToken: null,
+          oauthRequestedScope,
+        });
+        expect(set).not.toHaveProperty("oauthClientId");
+      },
+    );
+
     it("leaves OAuth tokens untouched when the URL is unchanged", async () => {
       mockDb.limit
         .mockResolvedValueOnce([
