@@ -157,7 +157,8 @@ export const createFsViewTool = (
             ? { type: "file", data: { type: "data", data: bytes }, ...file }
             : {
                 type: "text",
-                text: await fileTextForModel(bytes, file, outcome, reading),
+                text: (await fileTextForModel(bytes, file, outcome, reading))
+                  .text,
               },
         ]);
         return { path, size: bytes.length, mediaType };

@@ -43,6 +43,7 @@ import type { Agent } from "@platypus/schemas";
 import {
   formatFileSize,
   isPresentableUrl,
+  type CappedFilePart,
   type CustomUITools,
   type PlatypusUIMessage,
 } from "@platypus/schemas";
@@ -98,6 +99,19 @@ export const STEP_LIMIT_NOTICE =
 // why: the model is never told search failed; this is the only sign
 export const SEARCH_UNAVAILABLE_NOTICE =
   "Search was unavailable — this reply was written without it.";
+
+export const CAPPED_FILE_SANDBOX_HINT =
+  "Use Upload to Sandbox to let the Agent read all of it.";
+
+// why: the model's own notice and the reply's must name the same label and counts
+export function cappedFileNotice(
+  { label, includedChars, totalChars }: CappedFilePart,
+  canUploadToSandbox: boolean,
+): string {
+  return `The model was given the first ${includedChars.toLocaleString()} of ${totalChars.toLocaleString()} characters of "${label}".${
+    canUploadToSandbox ? ` ${CAPPED_FILE_SANDBOX_HINT}` : ""
+  }`;
+}
 
 type MessagePart = NonNullable<PlatypusUIMessage["parts"]>[number];
 
@@ -314,6 +328,8 @@ type ChatMessageProps = {
   onApprovalResponse?: (approvalId: string, approved: boolean) => void;
   artifactScope?: { orgId: string; workspaceId: string };
   onOpenArtifact?: (target: ArtifactOpenTarget) => void;
+  // why: the notice points at Upload to Sandbox only where the composer offers it
+  canUploadToSandbox?: boolean;
 };
 
 export const ChatMessage = memo(function ChatMessage({
@@ -334,6 +350,7 @@ export const ChatMessage = memo(function ChatMessage({
   onApprovalResponse,
   artifactScope,
   onOpenArtifact,
+  canUploadToSandbox = false,
 }: ChatMessageProps) {
   // why: the editor shows them itself, so rendering them here duplicates them
   if (editor) {
@@ -617,6 +634,11 @@ export const ChatMessage = memo(function ChatMessage({
       })}
       {message.role === "assistant" && (
         <>
+          {message.metadata?.cappedFileParts?.map((file, i) => (
+            <TurnNotice key={`${message.id}-capped-${i}`} className="pl-8">
+              {cappedFileNotice(file, canUploadToSandbox)}
+            </TurnNotice>
+          ))}
           {message.metadata?.searchUnavailable && (
             <TurnNotice className="pl-8">
               {SEARCH_UNAVAILABLE_NOTICE}

@@ -1684,6 +1684,12 @@ const LIMIT_CLAIMS: LimitClaim[] = [
     expected: { max: DEFAULT_MAX_EXTRACTED_TEXT_CHARS },
   },
   {
+    doc: "building-with-platypus/chat.mdx",
+    anchor: "by default 50,000 characters",
+    source: "packages/schemas/index.ts (DEFAULT_MAX_EXTRACTED_TEXT_CHARS)",
+    expected: { max: DEFAULT_MAX_EXTRACTED_TEXT_CHARS },
+  },
+  {
     doc: "self-hosting/providers-and-auth.mdx",
     anchor: "`contextWindow`",
     source: "packages/schemas/index.ts (modelConfigSchema.contextWindow)",

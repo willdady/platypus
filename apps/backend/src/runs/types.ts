@@ -1,6 +1,7 @@
 import type { PlatypusUIMessage } from "../types.ts";
 import type {
   CachedInputTokens,
+  CappedFilePart,
   ConcreteModelId,
   ReasoningEffort,
   ModelSwitch,
@@ -79,6 +80,7 @@ export type TurnFacts = {
   searchUnavailable?: boolean;
   prepDurationMs?: number;
   summaryId?: string;
+  cappedFileParts?: CappedFilePart[];
 };
 
 export type ResolvedGeneration = {

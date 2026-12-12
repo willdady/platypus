@@ -2107,6 +2107,62 @@ describe("chat-execution", () => {
           "[file truncated: first 20 of 40 characters]",
         );
       });
+
+      it("names the cut file and both counts on the turn that produced the reply", async () => {
+        const cappedProvider = {
+          ...baseProvider,
+          modelIds: [
+            {
+              id: "gpt-4",
+              passthroughFileTypes: [],
+              maxExtractedTextChars: 20,
+            },
+          ],
+        };
+        const turn = await turnWithProvider(
+          cappedProvider,
+          textFileMessages("abcdefghij".repeat(4)),
+        );
+
+        expect(turn.cappedFileParts).toEqual([
+          { label: "notes.txt", includedChars: 20, totalChars: 40 },
+        ]);
+      });
+
+      it("records no cut when the model's cap fits the same file", async () => {
+        const roomyProvider = {
+          ...baseProvider,
+          modelIds: [
+            {
+              id: "gpt-4",
+              passthroughFileTypes: [],
+              maxExtractedTextChars: 50,
+            },
+          ],
+        };
+        const turn = await turnWithProvider(
+          roomyProvider,
+          textFileMessages("abcdefghij".repeat(4)),
+        );
+
+        expect(turn.cappedFileParts).toBeUndefined();
+      });
+
+      it("records no cut for a file the model ingests natively", async () => {
+        const nativeProvider = {
+          ...baseProvider,
+          modelIds: [
+            {
+              id: "gpt-4",
+              passthroughFileTypes: ["application/pdf"],
+              maxExtractedTextChars: 5,
+            },
+          ],
+        };
+        const turn = await turnWithProvider(nativeProvider, pdfMessages());
+
+        expect(turn.cappedFileParts).toBeUndefined();
+      });
     });
   });
 

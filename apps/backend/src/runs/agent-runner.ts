@@ -255,6 +255,7 @@ export class AgentRunner {
         searchUnavailable: turn.searchUnavailable,
         prepDurationMs: Date.now() - prepStartMs,
         summaryId: turn.stream.summaryId,
+        cappedFileParts: turn.cappedFileParts,
       },
     };
   }
