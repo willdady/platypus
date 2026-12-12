@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { logger } from "../logger.ts";
-import { sliceWhole, storable } from "./storable.ts";
+import { storable } from "./storable.ts";
 
 const collisionWarned = (warn: { mock: { calls: unknown[][] } }): boolean =>
   warn.mock.calls.some(
@@ -48,17 +48,6 @@ describe("storable", () => {
       z: null,
       list: [0, false],
     });
-  });
-});
-
-describe("sliceWhole", () => {
-  it("cuts before a surrogate pair the end would split", () => {
-    expect(sliceWhole("ab😀", 3)).toBe("ab");
-  });
-
-  it("cuts at the end when it falls between characters", () => {
-    expect(sliceWhole("ab😀c", 4)).toBe("ab😀");
-    expect(sliceWhole("abc", 2)).toBe("ab");
   });
 });
 

@@ -67,6 +67,7 @@ import {
   classifyFile,
   extractableDocumentFormat,
   resolveExtractedTextCap,
+  sliceWhole,
   DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
   CONTEXT_WINDOW_MIN,
   CONTEXT_WINDOW_MAX,
@@ -1894,6 +1895,17 @@ describe("resolveExtractedTextCap", () => {
         DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
       );
     }
+  });
+});
+
+describe("sliceWhole", () => {
+  it("cuts before a surrogate pair the end would split", () => {
+    expect(sliceWhole("ab😀", 3)).toBe("ab");
+  });
+
+  it("cuts at the end when it falls between characters", () => {
+    expect(sliceWhole("ab😀c", 4)).toBe("ab😀");
+    expect(sliceWhole("abc", 2)).toBe("ab");
   });
 });
 

@@ -15,6 +15,7 @@ import { TriangleAlert, Copy, Check } from "lucide-react";
 import { useTimeout } from "@/hooks/use-timeout";
 import { copyWithToast } from "@/lib/clipboard";
 import { fileRefusalOf } from "@/lib/file-refusal";
+import { SandboxHint } from "./sandbox-hint";
 
 type ChatErrorDialogProps = {
   isOpen: boolean;
@@ -57,12 +58,11 @@ export function ChatErrorDialog({
           </Alert>
           {isFileRefusal && canUploadToSandbox && (
             <p className="mt-3 text-sm text-muted-foreground">
-              Remove the file and choose{" "}
-              <span className="font-medium text-foreground">
-                Upload to Sandbox
-              </span>{" "}
-              beside the input to put it in the Sandbox instead, then ask the
-              Agent to read it there.
+              Remove the file and choose
+              <SandboxHint>
+                to put it in the Sandbox instead, then ask the Agent to read it
+                there.
+              </SandboxHint>
             </p>
           )}
         </div>

@@ -4,6 +4,7 @@ import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { FileText, FileWarning, TriangleAlert } from "lucide-react";
 import { resolveExtractedTextCap } from "@platypus/schemas";
 import { usePromptInputAttachments } from "./ai-elements/prompt-input";
+import { SandboxHint } from "./sandbox-hint";
 import { classifyAttachment } from "@/lib/model-config";
 import { inlinedTextCount, type InlinedTextCount } from "@/lib/inlined-text";
 
@@ -22,27 +23,33 @@ function FilenameList({
   ));
 }
 
-// why: text only — the hint names the menu item, it never moves or uploads a file
-function SandboxHint({ children }: { children: ReactNode }) {
+// why: the extracted-text and over-cap cards share one shell, so it stays a single style
+function InfoCard({
+  icon,
+  children,
+}: {
+  icon: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <>
-      {" "}
-      <span className="font-medium text-foreground">Upload to Sandbox</span> in
-      the + menu {children}
-    </>
+    <div
+      role="status"
+      className="flex items-start gap-2 rounded-md border bg-muted/50 p-3 text-sm text-muted-foreground"
+    >
+      {icon}
+      <span>{children}</span>
+    </div>
   );
 }
 
 function useInlinedTextCounts(urls: string[], cap: number) {
   const [counts, setCounts] = useState<Record<string, InlinedTextCount>>({});
-  const key = urls.map((url) => `${url}\u0001${cap}`).join("\u0000");
+  const urlsKey = urls.join("\u0000");
 
   useEffect(() => {
     let active = true;
-    const unique = new Set(key ? key.split("\u0000") : []);
-    for (const entry of unique) {
-      const [url] = entry.split("\u0001");
-      if (!url) continue;
+    const targets = new Set(urlsKey ? urlsKey.split("\u0000") : []);
+    for (const url of targets) {
       void inlinedTextCount(url, cap).then((count) => {
         if (!active || !count) return;
         setCounts((prev) => ({ ...prev, [url]: count }));
@@ -51,7 +58,7 @@ function useInlinedTextCounts(urls: string[], cap: number) {
     return () => {
       active = false;
     };
-  }, [key, cap]);
+  }, [urlsKey, cap]);
 
   return counts;
 }
@@ -116,42 +123,31 @@ export function FileCompatibilityWarning({
         </div>
       )}
       {extracted.length > 0 && (
-        <div
-          role="status"
-          className="flex items-start gap-2 rounded-md border bg-muted/50 p-3 text-sm text-muted-foreground"
-        >
-          <FileText className="mt-0.5 size-4 shrink-0" />
-          <span>
-            The selected model can&apos;t read{" "}
-            <FilenameList files={extracted} /> natively, so{" "}
-            {extracted.length === 1 ? "it" : "they"} will be sent as extracted
-            text — tables, layout and images are lost.
-            {canUploadToSandbox && (
-              <SandboxHint>
-                if you need tables, layout, or the whole file.
-              </SandboxHint>
-            )}
-          </span>
-        </div>
+        <InfoCard icon={<FileText className="mt-0.5 size-4 shrink-0" />}>
+          The selected model can&apos;t read <FilenameList files={extracted} />{" "}
+          natively, so {extracted.length === 1 ? "it" : "they"} will be sent as
+          extracted text — tables, layout and images are lost.
+          {canUploadToSandbox && (
+            <SandboxHint>
+              if you need tables, layout, or the whole file.
+            </SandboxHint>
+          )}
+        </InfoCard>
       )}
       {overCap.map(({ file, count }) => (
-        <div
+        <InfoCard
           key={file.id}
-          role="status"
-          className="flex items-start gap-2 rounded-md border bg-muted/50 p-3 text-sm text-muted-foreground"
+          icon={<FileWarning className="mt-0.5 size-4 shrink-0" />}
         >
-          <FileWarning className="mt-0.5 size-4 shrink-0" />
-          <span>
-            <span className="font-medium text-foreground">
-              {file.filename || "attachment"}
-            </span>{" "}
-            is {formatCount(count.total)} characters; the first{" "}
-            {formatCount(count.included)} will be sent.
-            {canUploadToSandbox && (
-              <SandboxHint>sends the whole file instead.</SandboxHint>
-            )}
-          </span>
-        </div>
+          <span className="font-medium text-foreground">
+            {file.filename || "attachment"}
+          </span>{" "}
+          is {formatCount(count.total)} characters; the first{" "}
+          {formatCount(count.included)} will be sent.
+          {canUploadToSandbox && (
+            <SandboxHint>sends the whole file instead.</SandboxHint>
+          )}
+        </InfoCard>
       ))}
     </div>
   );

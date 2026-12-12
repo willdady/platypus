@@ -1,7 +1,5 @@
 import { logger } from "../logger.ts";
 
-export { sliceWhole } from "@platypus/schemas";
-
 export const storable = <T>(value: T): T => {
   if (typeof value === "string") {
     const stored = value.replaceAll("\u0000", "").toWellFormed();

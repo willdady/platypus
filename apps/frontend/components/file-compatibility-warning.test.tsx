@@ -138,6 +138,9 @@ describe("FileCompatibilityWarning Sandbox hints", () => {
       <FileCompatibilityWarning passthroughFileTypes={passthroughFileTypes} />,
     );
 
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "The selected model can't read bundle.zip. Remove it or switch to a model that accepts it. This is a capability limit, not a security filter.",
+    );
     expect(screen.getByRole("status")).not.toHaveTextContent(
       "Upload to Sandbox",
     );
@@ -163,6 +166,9 @@ describe("FileCompatibilityWarning Sandbox hints", () => {
       <FileCompatibilityWarning passthroughFileTypes={passthroughFileTypes} />,
     );
 
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "The selected model can't read report.pdf natively, so it will be sent as extracted text — tables, layout and images are lost.",
+    );
     expect(screen.getByRole("status")).not.toHaveTextContent(
       "Upload to Sandbox",
     );
@@ -269,6 +275,25 @@ describe("FileCompatibilityWarning over the File-text cap", () => {
     );
 
     expect(await screen.findByRole("status")).toHaveTextContent(
+      "Upload to Sandbox",
+    );
+  });
+
+  it("shows the over-cap card without the hint when Upload to Sandbox is not offered", async () => {
+    stubFileText("a".repeat(120_000));
+    attachments.files = [attachment("data.csv", "text/csv")];
+
+    render(
+      <FileCompatibilityWarning
+        passthroughFileTypes={passthroughFileTypes}
+        maxExtractedTextChars={50_000}
+      />,
+    );
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "data.csv is 120,000 characters; the first 50,000 will be sent.",
+    );
+    expect(screen.getByRole("status")).not.toHaveTextContent(
       "Upload to Sandbox",
     );
   });

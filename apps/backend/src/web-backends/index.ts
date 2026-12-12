@@ -1,10 +1,13 @@
 import { tool, type Tool } from "ai";
 import type { PluginConfigContext } from "@platypuschat/plugin-sdk";
-import { isPresentableUrl, WEB_BACKEND_TOOL_MARKER } from "@platypus/schemas";
+import {
+  isPresentableUrl,
+  sliceWhole,
+  WEB_BACKEND_TOOL_MARKER,
+} from "@platypus/schemas";
 import { logger } from "../logger.ts";
 import { createContributionRegistry } from "../registry/contribution-registry.ts";
 import { checkEgress, EGRESS_BLOCKED_MESSAGE } from "../utils/egress-guard.ts";
-import { sliceWhole } from "../utils/storable.ts";
 import {
   CallerAbortedError,
   DeadlineExceededError,
