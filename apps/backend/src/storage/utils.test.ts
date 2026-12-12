@@ -12,7 +12,6 @@ import type { PlatypusUIMessage } from "../types.ts";
 import type { FileUIPart } from "ai";
 import { getStorage } from "./index.ts";
 import { useTempDiskStorage } from "./temp-disk.test-fixtures.ts";
-import { FileValidationError } from "../services/file-gate.ts";
 import {
   bigPng,
   oversizedAnimatedGif,
@@ -578,17 +577,13 @@ describe("Storage Utils", () => {
       expect(await storedFiles()).toHaveLength(0);
     });
 
-    it("refuses an oversized animated GIF instead of flattening it", async () => {
-      const { message } = await storeImage(
-        await oversizedAnimatedGif(),
-        "image/gif",
-        "loop.gif",
-      );
+    it("sends an oversized animated GIF already in history unchanged", async () => {
+      const bytes = await oversizedAnimatedGif();
+      const { message } = await storeImage(bytes, "image/gif", "loop.gif");
 
-      const refusal = inlineFileUrls([message], backendOrigin, chat);
+      const inlined = await inlineFileUrls([message], backendOrigin, chat);
 
-      await expect(refusal).rejects.toBeInstanceOf(FileValidationError);
-      await expect(refusal).rejects.toThrow(/loop\.gif.*animated/i);
+      expect(inlinedBytes(inlined[0]).equals(bytes)).toBe(true);
     });
 
     it("leaves an image it cannot decode unchanged", async () => {

@@ -32,10 +32,7 @@ const isFilePart = (part: unknown): part is FilePart =>
   (part as { type?: unknown }).type === "file";
 
 type FileRejectionReason =
-  | "unsupported"
-  | "animated"
-  | "too-large-image"
-  | Exclude<ExtractionResult["status"], "ok">;
+  "unsupported" | "animated" | Exclude<ExtractionResult["status"], "ok">;
 
 export type FileRejection = { file: string; reason: FileRejectionReason };
 
@@ -52,8 +49,6 @@ const rejectionSentence = (
         : `This model can't read these attached files: ${list}. Remove them, or switch to a model that accepts them.`;
     case "animated":
       return imageRefusalSentence("animated", files);
-    case "too-large-image":
-      return imageRefusalSentence("cannot-shrink", files);
     case "unextractable":
       return `No readable text could be extracted from ${list} — ${
         one
@@ -124,10 +119,7 @@ export const assertFilePartsSupported = async (
             part.mediaType,
           );
           if (reason) {
-            rejections.push({
-              file: label,
-              reason: reason === "animated" ? "animated" : "too-large-image",
-            });
+            rejections.push({ file: label, reason });
           }
         }
         continue;
@@ -213,7 +205,6 @@ const omittedFilePlaceholder = (
     "too-large": `[document too large to extract text from: ${label}]`,
     unsupported: `[unsupported file omitted: ${label}]`,
     animated: `[animated image omitted: ${label}]`,
-    "too-large-image": `[image too large to send to the model: ${label}]`,
   }[reason];
   return { type: "text" as const, text };
 };

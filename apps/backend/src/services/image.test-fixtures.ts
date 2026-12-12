@@ -83,3 +83,18 @@ export const oversizedAnimatedGif = (): Promise<Buffer> =>
       .gif({ delay: [100, 100], loop: 0 })
       .toBuffer();
   });
+
+// why: a transparent left half beside opaque noise too large to stay PNG, so it falls back to JPEG
+export const halfTransparentNoisyPng = (): Promise<Buffer> =>
+  once("half-transparent-noisy-png", () => {
+    const width = 2400;
+    const pixels = noise(width, 2400, 4);
+    for (let i = 3; i < pixels.length; i += 4) {
+      pixels[i] = (i >> 2) % width < width / 2 ? 0 : 255;
+    }
+    return sharp(pixels, {
+      raw: { width, height: 2400, channels: 4 },
+    })
+      .png()
+      .toBuffer();
+  });

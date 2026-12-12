@@ -107,7 +107,7 @@ const inspectImage = async (
 export const unsendableImageReason = async (
   bytes: Buffer,
   mediaType: string,
-): Promise<ImageReductionRefusal | null> => {
+): Promise<"animated" | null> => {
   const inspection = await inspectImage(bytes, mediaType);
   if (!inspection?.needsReduction) return null;
   return (inspection.info.pages ?? 1) > 1 ? "animated" : null;
@@ -136,6 +136,25 @@ export async function reduceImageForModel(
     return { status: "refused", reason: "animated" };
   }
 
+  let encoded: ReducedImage | null;
+  try {
+    encoded = await encodeUnderCap(bytes, info, source, longEdge);
+  } catch {
+    // why: a readable header over undecodable pixels is sent as-is, like any undecodable image
+    return { status: "unchanged" };
+  }
+  if (!encoded) {
+    return { status: "refused", reason: "cannot-shrink" };
+  }
+  return storeReduction(encoded.bytes, encoded.mediaType, cache);
+}
+
+const encodeUnderCap = async (
+  bytes: Buffer,
+  info: Metadata,
+  source: Dimensions,
+  longEdge: number,
+): Promise<ReducedImage | null> => {
   const keepPng = info.format === "png";
   const pipeline = sharp(bytes).rotate();
   const cappedLongEdge = Math.min(longEdge, MAX_MODEL_IMAGE_LONG_EDGE);
@@ -148,7 +167,7 @@ export async function reduceImageForModel(
       .png({ compressionLevel: 9 })
       .toBuffer();
     if (fits(png)) {
-      return storeReduction(png, "image/png", cache);
+      return { bytes: png, mediaType: "image/png" };
     }
   }
 
@@ -157,12 +176,11 @@ export async function reduceImageForModel(
       source,
       Math.max(1, Math.round(cappedLongEdge * factor)),
     );
-    const resized = pipeline.clone().resize({
-      width,
-      height,
-      fit: "inside",
-      withoutEnlargement: true,
-    });
+    // why: JPEG has no alpha, and sharp would otherwise flatten transparency onto black
+    const resized = pipeline
+      .clone()
+      .resize({ width, height, fit: "inside", withoutEnlargement: true })
+      .flatten({ background: "#ffffff" });
 
     for (const quality of JPEG_QUALITIES) {
       const jpeg = await resized
@@ -170,13 +188,13 @@ export async function reduceImageForModel(
         .jpeg({ quality, mozjpeg: true })
         .toBuffer();
       if (fits(jpeg)) {
-        return storeReduction(jpeg, "image/jpeg", cache);
+        return { bytes: jpeg, mediaType: "image/jpeg" };
       }
     }
   }
 
-  return { status: "refused", reason: "cannot-shrink" };
-}
+  return null;
+};
 
 const storeReduction = async (
   bytes: Buffer,

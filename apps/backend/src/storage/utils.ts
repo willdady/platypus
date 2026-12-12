@@ -19,10 +19,6 @@ import {
   storageReferenceUrl,
 } from "./file-reference.ts";
 import {
-  FileValidationError,
-  type FileRejection,
-} from "../services/file-gate.ts";
-import {
   base64Length,
   MAX_MODEL_IMAGE_BASE64_BYTES,
   reduceImageForModel,
@@ -215,9 +211,8 @@ export async function inlineFileUrls(
   scope: ChatKeyScope,
 ): Promise<PlatypusUIMessage[]> {
   const storage = getStorage();
-  const refusals: FileRejection[] = [];
 
-  const inlined = await Promise.all(
+  return Promise.all(
     messages.map(async (message) => {
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- stored jsonb is typed, not validated; an older row may lack parts
       if (!message.parts || !Array.isArray(message.parts)) {
@@ -281,18 +276,7 @@ export async function inlineFileUrls(
               result.contentType,
               reducedImageCacheFor(storage, key),
             );
-            if (reduction.status === "refused") {
-              refusals.push({
-                // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty filename is labelled too
-                file: part.filename || "attachment",
-                reason:
-                  reduction.reason === "animated"
-                    ? "animated"
-                    : "too-large-image",
-              });
-              return part;
-            }
-
+            // why: a fresh attach is refused at the gate, so a refused image here predates it and goes as it always did
             const bytes =
               reduction.status === "reduced" ? reduction.bytes : data;
             const mediaType =
@@ -314,12 +298,6 @@ export async function inlineFileUrls(
       return { ...message, parts: processedParts };
     }),
   );
-
-  if (refusals.length > 0) {
-    throw new FileValidationError(refusals);
-  }
-
-  return inlined;
 }
 
 // why: call only once the rows are gone; a failure then strands an object, never a row

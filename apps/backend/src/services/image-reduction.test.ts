@@ -11,6 +11,7 @@ import {
 } from "./image-reduction.ts";
 import {
   bigPng,
+  halfTransparentNoisyPng,
   oversizedAnimatedGif,
   oversizedJpeg,
   oversizedOrientedJpeg,
@@ -49,6 +50,34 @@ describe("reduceImageForModel", () => {
     const result = await reduceImageForModel(bytes, "image/png");
 
     expect(result).toEqual({ status: "unchanged" });
+  });
+
+  it("leaves an oversized image it cannot decode past the header unchanged", async () => {
+    const whole = await oversizedJpeg();
+    const truncated = whole.subarray(0, Math.floor(whole.length / 2));
+
+    const result = await reduceImageForModel(truncated, "image/jpeg");
+
+    expect(result).toEqual({ status: "unchanged" });
+  });
+
+  it("puts transparency on white when it falls back to JPEG", async () => {
+    const bytes = await halfTransparentNoisyPng();
+
+    const result = await reduceImageForModel(bytes, "image/png");
+
+    expect(result.status).toBe("reduced");
+    if (result.status !== "reduced") return;
+    expect(result.mediaType).toBe("image/jpeg");
+    const { width, height } = await metadataOf(result.bytes);
+    // why: stats() reads its input, not the pipeline, so the strip is cut out first
+    const strip = await sharp(result.bytes)
+      .extract({ left: 0, top: 0, width: Math.floor(width / 3), height })
+      .toBuffer();
+    const { channels } = await sharp(strip).stats();
+    for (const channel of channels) {
+      expect(channel.mean).toBeGreaterThan(250);
+    }
   });
 
   it("leaves a non-image media type unchanged", async () => {
