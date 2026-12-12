@@ -233,7 +233,12 @@ export function AppSidebar() {
     void pins.run(
       chat.id,
       data,
-      () => writeEntity(backendUrl, "chat", scope, { id: chat.id, data }),
+      () =>
+        writeEntity(backendUrl, "chat", scope, {
+          id: chat.id,
+          data,
+          method: "PATCH",
+        }),
       revalidateChatList,
     );
   };

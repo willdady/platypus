@@ -447,7 +447,7 @@ describe("AppSidebar chat actions", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("http://test/organizations/org1/workspaces/ws1/chat/c1");
-    expect(init.method).toBe("PUT");
+    expect(init.method).toBe("PATCH");
     expect(JSON.parse(init.body as string)).toEqual({ isPinned: true });
     expect(expectSentBodyToMatchSchema(fetchMock, chatUpdateSchema)).toEqual({
       isPinned: true,
