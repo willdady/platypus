@@ -47,7 +47,7 @@ export const startChatTurn = async (params: {
     onClaimed,
   } = params;
 
-  // why: idleness is lastTurnAt; extraction and auto-titling bump updatedAt off-turn
+  // why: idleness is the later of lastTurnAt and runHeartbeatAt; extraction and auto-titling bump updatedAt off-turn
   const existingChat = await db
     .select({
       memorySnapshot: chatTable.memorySnapshot,
@@ -84,7 +84,8 @@ export const startChatTurn = async (params: {
   const resolveMemorySnapshot = async () => {
     const pin = resolveMemoryPin({
       existingSnapshot: existingChat[0]?.memorySnapshot,
-      previousTurnAt: existingChat[0]?.lastTurnAt,
+      lastTurnAt: existingChat[0]?.lastTurnAt,
+      runHeartbeatAt: existingChat[0]?.runHeartbeatAt,
       now,
     });
     return pin.reuse
