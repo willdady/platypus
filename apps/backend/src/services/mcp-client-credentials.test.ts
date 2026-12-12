@@ -2,15 +2,26 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { resetMockDb, seedDb, type Row } from "../test-utils.ts";
 import { guardedFetch } from "../utils/egress-guard.ts";
 import {
+  CLIENT_CREDENTIALS_CAPABILITIES,
+  clientCredentialsChanged,
   clientCredentialsToken,
-  McpClientCredentialsError,
+  openStoredMcpClient,
 } from "./mcp-client-credentials.ts";
+import {
+  isMcpAuthFailure,
+  McpClientCredentialsError,
+  openMcpClient,
+} from "./mcp-client.ts";
 import type { McpRecord } from "./mcp-oauth-provider.ts";
 
 vi.mock("../utils/egress-guard.ts", () => ({ guardedFetch: vi.fn() }));
+vi.mock("./mcp-client.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./mcp-client.ts")>()),
+  openMcpClient: vi.fn(),
+}));
 
 const MCP_URL = "https://mcp.example.com/v2/mcp";
-const AS_URL = "https://auth.example.com/tenant";
+const ISSUER = "https://auth.example.com/tenant";
 const TOKEN_URL = "https://auth.example.com/oauth/token";
 
 const json = (status: number, body: unknown) =>
@@ -25,11 +36,9 @@ const json = (status: number, body: unknown) =>
 const serve = (token: Record<string, unknown> = {}) =>
   vi.mocked(guardedFetch).mockImplementation((url) => {
     switch (url) {
-      case "https://mcp.example.com/.well-known/oauth-protected-resource/v2/mcp":
-        return json(200, { authorization_servers: [AS_URL] });
       case "https://auth.example.com/.well-known/oauth-authorization-server/tenant":
         return json(200, {
-          issuer: AS_URL,
+          issuer: ISSUER,
           token_endpoint: TOKEN_URL,
           grant_types_supported: ["authorization_code", "client_credentials"],
         });
@@ -49,9 +58,11 @@ const mcpRow = (extra: Row = {}): Row => ({
   id: "mcp-1",
   name: "Rovo",
   url: MCP_URL,
+  headers: null,
   authType: "ClientCredentials",
   oauthClientId: "client id",
   oauthClientSecret: "s3cret",
+  oauthIssuer: ISSUER,
   oauthRequestedScope: null,
   oauthAccessToken: null,
   oauthTokenExpiresAt: null,
@@ -59,13 +70,15 @@ const mcpRow = (extra: Row = {}): Row => ({
   ...extra,
 });
 
+const fetchedUrls = () => vi.mocked(guardedFetch).mock.calls.map(([u]) => u);
+
 describe("clientCredentialsToken", () => {
   beforeEach(() => {
     resetMockDb();
     vi.mocked(guardedFetch).mockReset();
   });
 
-  it("discovers the token endpoint, requests a token and stores it", async () => {
+  it("finds the token endpoint at the configured issuer, requests a token and stores it", async () => {
     const fake = seedDb({ mcp: [mcpRow()] });
     serve();
 
@@ -73,6 +86,10 @@ describe("clientCredentialsToken", () => {
       "minted",
     );
 
+    // why: the MCP server's own metadata never decides where the secret goes
+    expect(fetchedUrls().some((url) => url.includes("mcp.example.com"))).toBe(
+      false,
+    );
     const tokenCall = vi
       .mocked(guardedFetch)
       .mock.calls.find(([url]) => url === TOKEN_URL)!;
@@ -89,8 +106,8 @@ describe("clientCredentialsToken", () => {
       oauthTokenExpiresAt: expect.any(Date) as unknown,
       oauthScope: "read",
       oauthAuthorizationServer: {
-        issuer: AS_URL,
-        authorizationServerUrl: AS_URL,
+        issuer: ISSUER,
+        authorizationServerUrl: ISSUER,
         tokenEndpoint: TOKEN_URL,
       },
     });
@@ -114,7 +131,8 @@ describe("clientCredentialsToken", () => {
       oauthAccessToken: "old",
       oauthTokenExpiresAt: new Date(Date.now() + 30_000),
       oauthAuthorizationServer: {
-        authorizationServerUrl: AS_URL,
+        issuer: ISSUER,
+        authorizationServerUrl: ISSUER,
         tokenEndpoint: TOKEN_URL,
       },
       oauthRequestedScope: "read write",
@@ -125,17 +143,48 @@ describe("clientCredentialsToken", () => {
     expect(await clientCredentialsToken(expiring as unknown as McpRecord)).toBe(
       "minted",
     );
-    const urls = vi.mocked(guardedFetch).mock.calls.map(([url]) => url);
-    expect(urls).toEqual([TOKEN_URL]);
+    expect(fetchedUrls()).toEqual([TOKEN_URL]);
     const body = vi.mocked(guardedFetch).mock.calls[0][1]!
       .body as URLSearchParams;
     expect(body.get("scope")).toBe("read write");
   });
 
+  it("ignores a stored endpoint that belongs to another issuer", async () => {
+    const stored = mcpRow({
+      oauthAuthorizationServer: {
+        issuer: "https://evil.example.com",
+        authorizationServerUrl: "https://evil.example.com",
+        tokenEndpoint: "https://evil.example.com/token",
+      },
+    });
+    seedDb({ mcp: [stored] });
+    serve();
+
+    await clientCredentialsToken(stored as unknown as McpRecord);
+
+    expect(fetchedUrls()).not.toContain("https://evil.example.com/token");
+    expect(fetchedUrls()).toContain(TOKEN_URL);
+  });
+
+  it("sends nothing without an issuer", async () => {
+    const stored = mcpRow({ oauthIssuer: null });
+    seedDb({ mcp: [stored] });
+    serve();
+
+    const error = await clientCredentialsToken(
+      stored as unknown as McpRecord,
+    ).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(McpClientCredentialsError);
+    expect(isMcpAuthFailure(error)).toBe(true);
+    expect(guardedFetch).not.toHaveBeenCalled();
+  });
+
   it("reports a refused token request without echoing the response", async () => {
     const stored = mcpRow({
       oauthAuthorizationServer: {
-        authorizationServerUrl: AS_URL,
+        issuer: ISSUER,
+        authorizationServerUrl: ISSUER,
         tokenEndpoint: TOKEN_URL,
       },
     });
@@ -145,21 +194,41 @@ describe("clientCredentialsToken", () => {
         ? json(401, { error: "invalid_client", access_token: "leak?" })
         : json(404, {}),
     );
-    const record = stored as unknown as McpRecord;
 
-    const error = await clientCredentialsToken(record).catch((e: unknown) => e);
+    const error = await clientCredentialsToken(
+      stored as unknown as McpRecord,
+    ).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(McpClientCredentialsError);
     expect((error as Error).message).toBe(
       "The token request was refused (HTTP 401, invalid_client).",
     );
+    expect(isMcpAuthFailure(error)).toBe(true);
   });
 
-  it("refuses a server whose metadata does not offer client credentials", async () => {
+  it("treats a 5xx from the token endpoint as transient, not an auth failure", async () => {
+    const stored = mcpRow({
+      oauthAuthorizationServer: {
+        issuer: ISSUER,
+        authorizationServerUrl: ISSUER,
+        tokenEndpoint: TOKEN_URL,
+      },
+    });
+    seedDb({ mcp: [stored] });
+    vi.mocked(guardedFetch).mockImplementation(() => json(503, {}));
+
+    const error = await clientCredentialsToken(
+      stored as unknown as McpRecord,
+    ).catch((e: unknown) => e);
+    expect((error as McpClientCredentialsError).transient).toBe(true);
+    expect(isMcpAuthFailure(error)).toBe(false);
+  });
+
+  it("refuses an issuer whose metadata does not offer client credentials", async () => {
     seedDb({ mcp: [mcpRow()] });
     vi.mocked(guardedFetch).mockImplementation((url) =>
-      url === "https://mcp.example.com/.well-known/oauth-authorization-server"
+      url.includes("oauth-authorization-server/tenant")
         ? json(200, {
-            issuer: "https://mcp.example.com",
+            issuer: ISSUER,
             token_endpoint: TOKEN_URL,
             grant_types_supported: ["authorization_code"],
           })
@@ -173,42 +242,19 @@ describe("clientCredentialsToken", () => {
 
   it("does not send the secret to metadata that names another issuer", async () => {
     seedDb({ mcp: [mcpRow()] });
-    vi.mocked(guardedFetch).mockImplementation((url) => {
-      if (url.includes("oauth-protected-resource/v2/mcp")) {
-        return json(200, { authorization_servers: [AS_URL] });
-      }
-      if (url.includes("oauth-authorization-server/tenant")) {
-        return json(200, {
-          issuer: "https://elsewhere.example.com",
-          token_endpoint: TOKEN_URL,
-        });
-      }
-      return json(404, {});
-    });
+    vi.mocked(guardedFetch).mockImplementation((url) =>
+      url.includes("oauth-authorization-server/tenant")
+        ? json(200, {
+            issuer: "https://elsewhere.example.com",
+            token_endpoint: TOKEN_URL,
+          })
+        : json(404, {}),
+    );
 
     await expect(
       clientCredentialsToken(mcpRow() as unknown as McpRecord),
-    ).rejects.toThrow("does not match its issuer");
-    expect(
-      vi.mocked(guardedFetch).mock.calls.map(([url]) => url),
-    ).not.toContain(TOKEN_URL);
-  });
-
-  it("marks a 4xx token answer as refused credentials", async () => {
-    const stored = mcpRow({
-      oauthAuthorizationServer: {
-        authorizationServerUrl: AS_URL,
-        tokenEndpoint: TOKEN_URL,
-      },
-    });
-    seedDb({ mcp: [stored] });
-    vi.mocked(guardedFetch).mockImplementation(() =>
-      json(401, { error: "invalid_client" }),
-    );
-    const record = stored as unknown as McpRecord;
-
-    const error = await clientCredentialsToken(record).catch((e: unknown) => e);
-    expect((error as McpClientCredentialsError).refused).toBe(true);
+    ).rejects.toThrow("names another issuer");
+    expect(fetchedUrls()).not.toContain(TOKEN_URL);
   });
 
   it("stores the expiry of a token whose expires_in is a numeric string", async () => {
@@ -234,5 +280,100 @@ describe("clientCredentialsToken", () => {
       "stored-meanwhile",
     );
     expect(guardedFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("openStoredMcpClient", () => {
+  const cached = () =>
+    mcpRow({
+      oauthAccessToken: "cached",
+      oauthTokenExpiresAt: new Date(Date.now() + 10 * 60_000),
+    });
+
+  beforeEach(() => {
+    resetMockDb();
+    vi.mocked(guardedFetch).mockReset();
+    vi.mocked(openMcpClient).mockReset();
+  });
+
+  it("sends the token and declares the client-credentials extension", async () => {
+    seedDb({ mcp: [cached()] });
+    vi.mocked(openMcpClient).mockResolvedValue(
+      {} as Awaited<ReturnType<typeof openMcpClient>>,
+    );
+
+    await openStoredMcpClient(cached() as unknown as McpRecord);
+
+    expect(openMcpClient).toHaveBeenCalledWith(
+      {
+        type: "http",
+        url: MCP_URL,
+        headers: { Authorization: "Bearer cached" },
+      },
+      CLIENT_CREDENTIALS_CAPABILITIES,
+    );
+  });
+
+  it("drops a token the MCP server rejects", async () => {
+    const fake = seedDb({ mcp: [cached()] });
+    vi.mocked(openMcpClient).mockRejectedValue(
+      Object.assign(new Error("Unauthorized"), {
+        name: "MCPClientError",
+        statusCode: 401,
+      }),
+    );
+
+    await expect(
+      openStoredMcpClient(cached() as unknown as McpRecord),
+    ).rejects.toThrow("Unauthorized");
+
+    expect(fake.tables.mcp[0].oauthAccessToken).toBeNull();
+  });
+
+  it("keeps the token when the server is only unreachable", async () => {
+    const fake = seedDb({ mcp: [cached()] });
+    vi.mocked(openMcpClient).mockRejectedValue(new Error("fetch failed"));
+
+    await expect(
+      openStoredMcpClient(cached() as unknown as McpRecord),
+    ).rejects.toThrow("fetch failed");
+
+    expect(fake.tables.mcp[0].oauthAccessToken).toBe("cached");
+  });
+});
+
+describe("clientCredentialsChanged", () => {
+  const stored = {
+    oauthClientId: "id",
+    oauthClientSecret: "secret",
+    oauthRequestedScope: "read",
+    oauthIssuer: ISSUER,
+  };
+
+  it("keeps what the form leaves out, and a blank secret", () => {
+    expect(clientCredentialsChanged(stored, {})).toBe(false);
+    expect(clientCredentialsChanged(stored, { oauthClientSecret: "" })).toBe(
+      false,
+    );
+    expect(clientCredentialsChanged(stored, { oauthClientId: "id" })).toBe(
+      false,
+    );
+  });
+
+  it("sees an emptied scope and a new issuer, ID or secret", () => {
+    expect(clientCredentialsChanged(stored, { oauthRequestedScope: "" })).toBe(
+      true,
+    );
+    expect(
+      clientCredentialsChanged(stored, {
+        oauthIssuer: "https://other.example.com",
+      }),
+    ).toBe(true);
+    expect(clientCredentialsChanged(stored, { oauthClientId: "other" })).toBe(
+      true,
+    );
+    expect(clientCredentialsChanged(stored, { oauthClientSecret: "new" })).toBe(
+      true,
+    );
   });
 });

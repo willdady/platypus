@@ -261,39 +261,43 @@ describe("mcp write model", () => {
       },
     );
 
-    it.each([
-      ["switching from OAuth", { authType: "OAuth" }, {}, true],
-      ["switching to OAuth", {}, { authType: "OAuth" as const }, true],
-      ["a new secret", {}, { oauthClientSecret: "new-secret" }, true],
-      ["new scopes", {}, { oauthRequestedScope: "read write" }, true],
-      ["a kept secret and the same scopes", {}, {}, false],
-    ])(
-      "for client credentials, clears the cached token on %s",
-      async (_label, storedOver, sentOver, cleared) => {
-        mockDb.limit
-          .mockResolvedValueOnce([
-            {
-              id: "mcp-1",
-              workspaceId: "ws-1",
-              url: "http://mcp.example.com",
-              authType: "ClientCredentials",
-              oauthClientId: "client",
-              oauthClientSecret: "secret",
-              oauthRequestedScope: "read",
-              ...storedOver,
-            },
-          ])
-          .mockResolvedValueOnce([]);
+    describe("client credentials", () => {
+      const ISSUER = "https://auth.example.com/tenant";
+      const storedClient = (over: Record<string, unknown> = {}) => ({
+        id: "mcp-1",
+        workspaceId: "ws-1",
+        url: "http://mcp.example.com",
+        authType: "ClientCredentials",
+        oauthClientId: "client",
+        oauthClientSecret: "secret",
+        oauthIssuer: ISSUER,
+        oauthRequestedScope: "read",
+        ...over,
+      });
+      const save = async (
+        stored: Record<string, unknown>,
+        sent: Partial<McpUpdateFields>,
+      ) => {
+        mockDb.limit.mockResolvedValueOnce([stored]).mockResolvedValueOnce([]);
         mockDb.returning.mockResolvedValueOnce([{ id: "mcp-1" }]);
-
         await updateMcp({ kind: "workspace", ctx: workspaceCtx }, "mcp-1", {
           ...updateFields(),
           url: "http://mcp.example.com",
           authType: "ClientCredentials",
-          ...sentOver,
+          ...sent,
         });
+        return mockDb.set.mock.calls[0][0] as Record<string, unknown>;
+      };
 
-        const set = mockDb.set.mock.calls[0][0] as Record<string, unknown>;
+      it.each([
+        ["a new secret", { oauthClientSecret: "new-secret" }, true],
+        ["new scopes", { oauthRequestedScope: "read write" }, true],
+        ["emptied scopes", { oauthRequestedScope: "" }, true],
+        ["a new issuer", { oauthIssuer: "https://other.example.com" }, true],
+        ["a kept secret and the same scopes", {}, false],
+      ])("clears the cached token on %s", async (_label, sent, cleared) => {
+        const set = await save(storedClient(), sent);
+
         if (cleared) {
           expect(set).toMatchObject({
             oauthAccessToken: null,
@@ -304,37 +308,93 @@ describe("mcp write model", () => {
         } else {
           expect(set).not.toHaveProperty("oauthAccessToken");
         }
-      },
-    );
+      });
 
-    it("keeps the client ID and secret of client credentials when the URL changes", async () => {
-      mockDb.limit
-        .mockResolvedValueOnce([
-          {
-            id: "mcp-1",
-            workspaceId: "ws-1",
-            url: "https://mcp.example.com/v1/mcp",
-            authType: "ClientCredentials",
+      it("drops the client and secret when the URL changes, keeping only what the save sends", async () => {
+        const set = await save(storedClient(), {
+          url: "https://mcp.example.com/v2/mcp",
+          oauthClientId: "client",
+          oauthClientSecret: "secret-again",
+        });
+
+        expect(set).toMatchObject({
+          oauthAccessToken: null,
+          oauthClientId: "client",
+          oauthClientSecret: "secret-again",
+        });
+      });
+
+      it("refuses a URL change that does not send the secret again", async () => {
+        await expect(
+          save(storedClient(), {
+            url: "https://mcp.example.com/v2/mcp",
             oauthClientId: "client",
-            oauthClientSecret: "secret",
-          },
-        ])
-        .mockResolvedValueOnce([]);
-      mockDb.returning.mockResolvedValueOnce([{ id: "mcp-1" }]);
-
-      await updateMcp({ kind: "workspace", ctx: workspaceCtx }, "mcp-1", {
-        ...updateFields(),
-        url: "https://mcp.example.com/v2/mcp",
-        authType: "ClientCredentials",
+          }),
+        ).rejects.toMatchObject({
+          name: "ValidationError",
+          issues: [{ path: ["oauthClientSecret"] }],
+        });
+        expect(mockDb.set).not.toHaveBeenCalled();
       });
 
-      const set = mockDb.set.mock.calls[0][0] as Record<string, unknown>;
-      expect(set).toMatchObject({
-        oauthAccessToken: null,
-        oauthAuthorizationServer: null,
+      it("does not offer a dynamically registered client as service-account credentials", async () => {
+        await expect(
+          save(
+            storedClient({
+              authType: "OAuth",
+              oauthClientDynamicallyRegistered: true,
+              oauthIssuer: null,
+            }),
+            { oauthIssuer: ISSUER },
+          ),
+        ).rejects.toMatchObject({
+          issues: [
+            { path: ["oauthClientId"] },
+            { path: ["oauthClientSecret"] },
+          ],
+        });
       });
-      expect(set).not.toHaveProperty("oauthClientId");
-      expect(set).not.toHaveProperty("oauthClientSecret");
+
+      it("takes the client sent when switching from OAuth", async () => {
+        const set = await save(
+          storedClient({
+            authType: "OAuth",
+            oauthClientDynamicallyRegistered: true,
+          }),
+          { oauthClientId: "service", oauthClientSecret: "service-secret" },
+        );
+
+        expect(set).toMatchObject({
+          oauthAccessToken: null,
+          oauthClientId: "service",
+          oauthClientSecret: "service-secret",
+          oauthClientDynamicallyRegistered: false,
+        });
+      });
+
+      it("drops the service account's client when switching to OAuth", async () => {
+        const set = await save(storedClient(), { authType: "OAuth" });
+
+        expect(set).toMatchObject({
+          oauthAccessToken: null,
+          oauthClientId: null,
+          oauthClientSecret: null,
+        });
+      });
+
+      it("refuses switching to client credentials without them", async () => {
+        await expect(
+          save(
+            storedClient({
+              authType: "None",
+              oauthClientId: null,
+              oauthClientSecret: null,
+              oauthIssuer: null,
+            }),
+            {},
+          ),
+        ).rejects.toMatchObject({ name: "ValidationError" });
+      });
     });
 
     it("keeps a secret sent with a new client ID", async () => {

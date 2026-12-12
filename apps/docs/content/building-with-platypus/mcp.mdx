@@ -47,19 +47,33 @@ The **Auth** dropdown controls the credential fields:
 - **None** — no authentication.
 - **Bearer** — reveals a **Bearer Token** field; sent as an `Authorization`
   header on every request.
-- **OAuth** — reveals OAuth fields: **Client ID**, **Client Secret** and
-  **OAuth Scopes** (a space-separated list — required by some providers, e.g.
-  Google). Leave both **Client ID** and **Client Secret** blank to use the
-  server's dynamic client registration; registration runs only when **Client
-  ID** is empty. Fill in **Client ID** alone for a public client.
-- **OAuth client credentials** — for a service account, where nobody signs in:
-  the same **Client ID**, **Client Secret** and **OAuth Scopes** fields, all
-  but the scopes required. Platypus finds the server's token endpoint from its
-  URL, gets a token with these credentials and gets a new one when it expires
-  or the server rejects it. The credentials go to the authorization server the
-  MCP server names, so use them only with an MCP server you trust.
-  Every Agent granted this MCP acts as that one account, so give it only the
-  access all of them may have.
+- **OAuth** — reveals a **Grant type** select and the OAuth fields. The grant
+  decides who the MCP acts as:
+  - **Authorization code (user)** — the default: a person signs in with
+    **Authorize**. **Client ID**, **Client Secret** and **OAuth Scopes** (a
+    space-separated list — required by some providers, e.g. Google) are
+    optional. Leave both **Client ID** and **Client Secret** blank to use the
+    server's dynamic client registration; registration runs only when **Client
+    ID** is empty. Fill in **Client ID** alone for a public client.
+  - **Client credentials (service account)** — nobody signs in: Platypus gets
+    its own token with a client ID and secret issued to a service account.
+    **Issuer**, **Client ID** and **Client Secret** are required; leave
+    **OAuth Scopes** empty to get the scopes the provider granted the client.
+    **Issuer** is the authorization server that issued the client, e.g.
+    `https://auth.example.com/tenant`; Platypus finds its token endpoint there
+    and gets a new token when the old one expires or the server rejects it.
+    There is no **Authorize** step.
+
+  Changing the grant clears the **Client ID** and **Client Secret**: enter the
+  ones for the new grant.
+
+<Callout type="warning">
+  Treating a client-credentials MCP like a person's sign-in is the trap: every
+  Agent granted it acts as that one service account, for everyone who can use
+  the Agent. Give the account only the access all of them may have. The secret
+  goes to the **Issuer** you enter and nowhere else, so enter the issuer from
+  the provider's own documentation, not one an MCP server suggests.
+</Callout>
 
 ### Add custom headers (optional)
 
@@ -82,9 +96,11 @@ Under **Custom Headers**, add any extra HTTP headers to send with every request
 - Click **Test connection** to verify the server responds — on success it lists
   the tools the server exposes, already shown under the namespaced names
   described below. On an **OAuth** MCP the button stays disabled until the MCP
-  is saved and **Authorized**. An **OAuth client credentials** MCP is tested
-  with what the form holds, saved or not; a blank **Client Secret** uses the
-  saved one. Then **Save** (**Update** on an MCP that already exists).
+  is saved and **Authorized**. A **Client credentials** MCP is tested with
+  what the form holds, saved or not; a blank **Client Secret** uses the saved
+  one, unless the **URL**, **Client ID** or **Issuer** changed. Changing its
+  **URL** clears the saved **Client Secret**: enter it again before you save.
+  Then **Save** (**Update** on an MCP that already exists).
 
 <Callout type="warning">
   If the server's sign-in page rejects the client as unknown or invalid, and you

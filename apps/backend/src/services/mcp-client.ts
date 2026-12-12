@@ -16,6 +16,32 @@ export class McpEgressBlockedError extends Error {
   }
 }
 
+// why: its message names no secret, so the connection test and a tool error may show it
+export class McpClientCredentialsError extends Error {
+  // why: a 5xx from the token endpoint may pass, so it counts as unreachable, not refused
+  readonly transient: boolean;
+  constructor(message: string, { transient = false } = {}) {
+    super(message);
+    this.name = "McpClientCredentialsError";
+    this.transient = transient;
+  }
+}
+
+// why: the server refused the credentials, or there are none it can accept; a retry soon won't help
+export const isMcpAuthFailure = (error: unknown): boolean => {
+  for (let e = error; e instanceof Error; e = e.cause) {
+    if (e.name === "UnauthorizedError") return true;
+    if (e instanceof McpClientCredentialsError) return !e.transient;
+    const { statusCode } = e as { statusCode?: unknown };
+    if (
+      e.name === "MCPClientError" &&
+      (statusCode === 401 || statusCode === 403)
+    )
+      return true;
+  }
+  return false;
+};
+
 export const mcpUrlPermitted = async (
   url: string,
   mcpId?: string,
@@ -34,9 +60,14 @@ export const mcpUrlPermitted = async (
 
 export const openMcpClient = async (
   transport: MCPClientConfig["transport"] & { url: string },
+  capabilities?: MCPClientConfig["capabilities"],
 ) => {
   if (!(await mcpUrlPermitted(transport.url))) {
     throw new McpEgressBlockedError();
   }
-  return createMCPClient({ transport, protocolVersionDiscovery: false });
+  return createMCPClient({
+    transport,
+    capabilities,
+    protocolVersionDiscovery: false,
+  });
 };

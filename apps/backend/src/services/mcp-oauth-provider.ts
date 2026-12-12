@@ -8,7 +8,6 @@ import { and, eq } from "drizzle-orm";
 import { db } from "../index.ts";
 import { frontendBaseUrl } from "../base-urls.ts";
 import { mcp as mcpTable, mcpOauthState } from "../db/schema.ts";
-import { clientCredentialsToken } from "./mcp-client-credentials.ts";
 
 export type McpRecord = typeof mcpTable.$inferSelect;
 
@@ -36,7 +35,11 @@ export const buildOAuthCallbackUrl = () => {
   return _cachedCallbackUrl;
 };
 
-export const buildMcpTransportConfig = (mcp: McpRecord) => {
+// why: the caller mints a ClientCredentials token, since minting reads and writes the row
+export const buildMcpTransportConfig = (
+  mcp: McpRecord,
+  clientCredentialsToken?: string,
+) => {
   if (!mcp.url) throw new Error(`MCP server '${mcp.name}' has no URL`);
   const config: {
     type: "http";
@@ -56,26 +59,19 @@ export const buildMcpTransportConfig = (mcp: McpRecord) => {
     if (Object.keys(customHeaders).length > 0) {
       config.headers = customHeaders;
     }
-  } else if (mcp.authType === "Bearer") {
+  } else if (
+    mcp.authType === "Bearer" ||
+    (mcp.authType === "ClientCredentials" && clientCredentialsToken)
+  ) {
     config.headers = {
       ...customHeaders,
-      Authorization: `Bearer ${mcp.bearerToken}`,
+      Authorization: `Bearer ${clientCredentialsToken ?? mcp.bearerToken}`,
     };
   } else if (Object.keys(customHeaders).length > 0) {
     config.headers = customHeaders;
   }
 
   return config;
-};
-
-export const resolveMcpTransportConfig = async (mcp: McpRecord) => {
-  const config = buildMcpTransportConfig(mcp);
-  if (mcp.authType !== "ClientCredentials") return config;
-  const token = await clientCredentialsToken(mcp);
-  return {
-    ...config,
-    headers: { ...config.headers, Authorization: `Bearer ${token}` },
-  };
 };
 
 // why: @ai-sdk/mcp parseErrorResponse fails instanceof Response on Node fetch; drop when fixed

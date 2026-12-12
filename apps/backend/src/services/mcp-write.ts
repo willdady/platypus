@@ -4,7 +4,11 @@ import type { SQL } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { db } from "../index.ts";
 import { mcp as mcpTable } from "../db/schema.ts";
-import type { mcpCreateSchema, mcpUpdateSchema } from "@platypus/schemas";
+import {
+  MCP_CLIENT_CREDENTIALS_REQUIRED_MESSAGE,
+  type mcpCreateSchema,
+  type mcpUpdateSchema,
+} from "@platypus/schemas";
 import type { ScopeContext } from "../scope.ts";
 import { NotFoundError, ValidationError } from "../errors.ts";
 import { MCP_URL_BLOCKED_MESSAGE, mcpUrlPermitted } from "./mcp-client.ts";
@@ -13,6 +17,7 @@ import {
   OAUTH_CLIENT_CLEAR_FIELDS,
   OAUTH_TOKEN_CLEAR_FIELDS,
 } from "./mcp-oauth-provider.ts";
+import { clientCredentialsChanged } from "./mcp-client-credentials.ts";
 import { assertMcpSlugAvailable, deriveMcpSlug } from "./mcp-namespace.ts";
 import {
   orgScopedWhere,
@@ -75,18 +80,16 @@ const CONNECTION_FIELDS = [
   "oauthClientId",
   "oauthClientSecret",
   "oauthRequestedScope",
+  "oauthIssuer",
 ] as const satisfies ReadonlyArray<keyof McpUpdateFields & keyof McpRow>;
 
 const oauthResetPatch = (existing: McpRow, fields: McpUpdateFields) => {
-  // why: the form resends neither a kept client ID nor a kept secret
-  if (
-    existing.url !== fields.url &&
-    fields.authType === "ClientCredentials" &&
-    existing.authType === "ClientCredentials"
-  ) {
-    return OAUTH_TOKEN_CLEAR_FIELDS;
-  }
-  if (existing.url !== fields.url) {
+  // why: a saved client belongs to its server and its grant; kept, its secret would go elsewhere
+  const grantChanged =
+    fields.authType !== existing.authType &&
+    (fields.authType === "ClientCredentials" ||
+      existing.authType === "ClientCredentials");
+  if (existing.url !== fields.url || grantChanged) {
     return {
       ...OAUTH_TOKEN_CLEAR_FIELDS,
       ...OAUTH_CLIENT_CLEAR_FIELDS,
@@ -102,26 +105,41 @@ const oauthResetPatch = (existing: McpRow, fields: McpUpdateFields) => {
     fields.oauthClientId !== undefined &&
     // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- treats an empty client id the same as none
     (fields.oauthClientId || null) !== (existing.oauthClientId || null);
-  // why: a person's OAuth token must never be sent as the service account's
-  const clientCredentialsChanged =
-    (fields.authType !== existing.authType &&
-      (fields.authType === "ClientCredentials" ||
-        existing.authType === "ClientCredentials")) ||
-    (existing.authType === "ClientCredentials" &&
-      ((!!fields.oauthClientSecret &&
-        fields.oauthClientSecret !== existing.oauthClientSecret) ||
-        (fields.oauthRequestedScope !== undefined &&
-          fields.oauthRequestedScope !==
-            (existing.oauthRequestedScope ?? ""))));
-  if (clientCredentialsChanged && !clientIdChanged) {
-    return OAUTH_TOKEN_CLEAR_FIELDS;
+  if (!clientIdChanged) {
+    // why: a token minted for other credentials must not outlive them
+    return existing.authType === "ClientCredentials" &&
+      clientCredentialsChanged(existing, fields)
+      ? OAUTH_TOKEN_CLEAR_FIELDS
+      : {};
   }
-  if (!clientIdChanged) return {};
   return {
     ...OAUTH_TOKEN_CLEAR_FIELDS,
     oauthClientDynamicallyRegistered: false,
     ...(fields.oauthClientSecret === undefined && { oauthClientSecret: null }),
   };
+};
+
+const CLIENT_CREDENTIALS_FIELDS = [
+  "oauthClientId",
+  "oauthClientSecret",
+  "oauthIssuer",
+] as const;
+
+// why: an update may leave out a kept client ID or secret, so the row it would save is checked
+const assertClientCredentialsComplete = (
+  row: Pick<McpRow, "authType" | (typeof CLIENT_CREDENTIALS_FIELDS)[number]>,
+) => {
+  if (row.authType !== "ClientCredentials") return;
+  const missing = CLIENT_CREDENTIALS_FIELDS.filter((field) => !row[field]);
+  if (missing.length > 0) {
+    throw new ValidationError(
+      MCP_CLIENT_CREDENTIALS_REQUIRED_MESSAGE,
+      missing.map((field) => ({
+        path: [field],
+        message: "Required for client credentials",
+      })),
+    );
+  }
 };
 
 export async function updateMcp(
@@ -154,6 +172,8 @@ export async function updateMcp(
   if (fields.url !== existing.url) {
     await assertMcpUrlPermitted(fields.url, mcpId);
   }
+  const reset = oauthResetPatch(existing, fields);
+  assertClientCredentialsComplete({ ...existing, ...fields, ...reset });
   const slug = deriveMcpSlug(fields.name);
   await assertMcpSlugAvailable(slug, { orgId }, mcpId);
 
@@ -162,7 +182,7 @@ export async function updateMcp(
     .set({
       ...fields,
       slug,
-      ...oauthResetPatch(existing, fields),
+      ...reset,
       ...(connectionChanged && {
         lastKnownToolListing: null,
         lastKnownToolListingFetchedAt: null,
