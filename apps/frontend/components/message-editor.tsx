@@ -15,6 +15,7 @@ type MessageEditorProps = {
   initialAttachments: FileUIPart[];
   modelSelection: ModelPickerConfig;
   passthroughFileTypes: string[];
+  maxExtractedTextChars?: number;
   onSubmit: (message: PromptInputMessage) => void;
   onCancel: () => void;
 };
@@ -25,6 +26,7 @@ export function MessageEditor({
   initialAttachments,
   modelSelection,
   passthroughFileTypes,
+  maxExtractedTextChars,
   onSubmit,
   onCancel,
 }: MessageEditorProps) {
@@ -41,6 +43,7 @@ export function MessageEditor({
       onSubmit={onSubmit}
       initialAttachments={initialAttachments}
       passthroughFileTypes={passthroughFileTypes}
+      maxExtractedTextChars={maxExtractedTextChars}
       modelSelection={modelSelection}
       textarea={{
         ref: textareaRef,

@@ -14,21 +14,26 @@ import { Alert, AlertTitle, AlertDescription } from "./ui/alert";
 import { TriangleAlert, Copy, Check } from "lucide-react";
 import { useTimeout } from "@/hooks/use-timeout";
 import { copyWithToast } from "@/lib/clipboard";
+import { fileRefusalOf } from "@/lib/file-refusal";
+import { SandboxHint } from "./sandbox-hint";
 
 type ChatErrorDialogProps = {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   error: Error | undefined;
+  canUploadToSandbox?: boolean;
 };
 
 export function ChatErrorDialog({
   isOpen,
   onOpenChange,
   error,
+  canUploadToSandbox = false,
 }: ChatErrorDialogProps) {
   const [copied, setCopied] = useState(false);
   const scheduleCopiedReset = useTimeout();
   const message = error?.message || "An unknown error occurred.";
+  const isFileRefusal = fileRefusalOf(error) !== undefined;
 
   const handleCopy = async () => {
     if (!(await copyWithToast(message, false))) return;
@@ -51,6 +56,15 @@ export function ChatErrorDialog({
             <AlertTitle>Error details</AlertTitle>
             <AlertDescription className="break-all">{message}</AlertDescription>
           </Alert>
+          {isFileRefusal && canUploadToSandbox && (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Remove the file and choose
+              <SandboxHint>
+                to put it in the Sandbox instead, then ask the Agent to read it
+                there.
+              </SandboxHint>
+            </p>
+          )}
         </div>
         <DialogFooter className="flex-row justify-end">
           <Button
