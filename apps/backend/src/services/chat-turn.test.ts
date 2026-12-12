@@ -137,6 +137,7 @@ describe("startChatTurn", () => {
 
     expect(runInput().memorySnapshot).toBe("pinned-block");
     expect(retrieveRecentSummaries).not.toHaveBeenCalled();
+    expect(formatSummariesForSystemPrompt).not.toHaveBeenCalled();
   });
 
   it("serves the Memory tools with Memories in a Chat started in the UI", async () => {

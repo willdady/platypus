@@ -22,9 +22,9 @@ rewrites the current day's summary every five minutes, and the two-day retrieval
 window is computed from `new Date()` at render time, so the fragment also drifts
 at midnight regardless of whether anything was extracted. The decision is that
 the System prompt is **pinned for as long as a Chat is active**: the rendered
-Memories block is snapshotted onto the Chat and re-taken only when the gap since
-the previous turn exceeds one hour, by which point every Provider's cache has
-certainly expired and re-taking it is free. Enforcement is structural rather than
+Memories block is snapshotted onto the Chat and re-taken only when the Chat's
+idle gap — the time since it was last active — exceeds one hour, by which point
+every Provider's cache has certainly expired and re-taking it is free. Enforcement is structural rather than
 conventional: `SystemPromptContext` splits into a stable half and a turn half,
 the prefix renderer receives only the stable half, and a volatile field is
 therefore not something a future fragment can read — it is a compile error.

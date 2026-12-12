@@ -82,12 +82,15 @@ export const startChatTurn = async (params: {
   const now = new Date();
 
   const resolveMemorySnapshot = async () => {
-    const pin = resolveMemoryPin({
-      existingSnapshot: existingChat[0]?.memorySnapshot,
-      lastTurnAt: existingChat[0]?.lastTurnAt,
-      runHeartbeatAt: existingChat[0]?.runHeartbeatAt,
-      now,
-    });
+    const chat = existingChat[0];
+    const pin = chat
+      ? resolveMemoryPin({
+          existingSnapshot: chat.memorySnapshot,
+          lastTurnAt: chat.lastTurnAt,
+          runHeartbeatAt: chat.runHeartbeatAt,
+          now,
+        })
+      : { reuse: false as const };
     return pin.reuse
       ? pin.block
       : formatSummariesForSystemPrompt(
