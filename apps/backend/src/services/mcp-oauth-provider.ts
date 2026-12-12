@@ -35,6 +35,15 @@ export const buildOAuthCallbackUrl = () => {
   return _cachedCallbackUrl;
 };
 
+// why: the one place a Bearer or client-credentials token becomes a header, saved MCP or tested form
+export const withBearer = (
+  headers: Record<string, string> | null | undefined,
+  token: string | null | undefined,
+): Record<string, string> => ({
+  ...headers,
+  Authorization: `Bearer ${token}`,
+});
+
 // why: the caller mints a ClientCredentials token, since minting reads and writes the row
 export const buildMcpTransportConfig = (
   mcp: McpRecord,
@@ -63,10 +72,10 @@ export const buildMcpTransportConfig = (
     mcp.authType === "Bearer" ||
     (mcp.authType === "ClientCredentials" && clientCredentialsToken)
   ) {
-    config.headers = {
-      ...customHeaders,
-      Authorization: `Bearer ${clientCredentialsToken ?? mcp.bearerToken}`,
-    };
+    config.headers = withBearer(
+      customHeaders,
+      clientCredentialsToken ?? mcp.bearerToken,
+    );
   } else if (Object.keys(customHeaders).length > 0) {
     config.headers = customHeaders;
   }

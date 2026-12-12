@@ -11,6 +11,7 @@ import {
   buildOAuthCallbackUrl,
   OAUTH_CLIENT_CLEAR_FIELDS,
   OAUTH_TOKEN_CLEAR_FIELDS,
+  withBearer,
   type McpRecord,
 } from "./mcp-oauth-provider.ts";
 import {
@@ -139,12 +140,10 @@ export const probeMcpConnection = async (
           {
             type: "http",
             url: data.url,
-            headers: {
-              ...data.headers,
-              ...((clientCredentials || data.authType === "Bearer") && {
-                Authorization: `Bearer ${token}`,
-              }),
-            },
+            headers:
+              clientCredentials || data.authType === "Bearer"
+                ? withBearer(data.headers, token)
+                : { ...data.headers },
           },
           clientCredentials ? CLIENT_CREDENTIALS_CAPABILITIES : undefined,
         );
