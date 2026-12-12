@@ -237,6 +237,7 @@ export function AppSidebar() {
         writeEntity(backendUrl, "chat", scope, {
           id: chat.id,
           data,
+          // why: a Chat update is PATCH-only; the only PUT on a Chat is the active-leaf switch
           method: "PATCH",
         }),
       revalidateChatList,
