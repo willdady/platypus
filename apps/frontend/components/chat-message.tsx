@@ -101,7 +101,7 @@ export const SEARCH_UNAVAILABLE_NOTICE =
   "Search was unavailable — this reply was written without it.";
 
 export const CAPPED_FILE_SANDBOX_HINT =
-  "Use Upload to Sandbox to let the Agent read all of it.";
+  "Use Upload to Sandbox to let the Agent read it with code.";
 
 // why: the model's own notice and the reply's must name the same label and counts
 export function cappedFileNotice(
@@ -634,9 +634,12 @@ export const ChatMessage = memo(function ChatMessage({
       })}
       {message.role === "assistant" && (
         <>
-          {message.metadata?.cappedFileParts?.map((file, i) => (
+          {message.metadata?.cappedFileParts?.map((file, i, files) => (
             <TurnNotice key={`${message.id}-capped-${i}`} className="pl-8">
-              {cappedFileNotice(file, canUploadToSandbox)}
+              {cappedFileNotice(
+                file,
+                canUploadToSandbox && i === files.length - 1,
+              )}
             </TurnNotice>
           ))}
           {message.metadata?.searchUnavailable && (

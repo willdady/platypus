@@ -2036,6 +2036,13 @@ describe("chat-execution", () => {
           }),
         );
 
+      const providerWithCap = (maxExtractedTextChars: number): ProviderRow => ({
+        ...baseProvider,
+        modelIds: [
+          { id: "gpt-4", passthroughFileTypes: [], maxExtractedTextChars },
+        ],
+      });
+
       it("sends a non-native PDF to the model as annotated extracted text", async () => {
         const turn = await turnWithProvider(baseProvider, pdfMessages());
         const parts = (turn.stream.messages[0] as { parts: unknown[] }).parts;
@@ -2061,18 +2068,8 @@ describe("chat-execution", () => {
       });
 
       it("honours the model's maxExtractedTextChars cap", async () => {
-        const cappedProvider = {
-          ...baseProvider,
-          modelIds: [
-            {
-              id: "gpt-4",
-              passthroughFileTypes: [],
-              maxExtractedTextChars: 20,
-            },
-          ],
-        };
         const turn = await turnWithProvider(
-          cappedProvider,
+          providerWithCap(20),
           pdfMessages(
             "long.pdf",
             Array.from({ length: 10 }, () => "many words here"),
@@ -2086,18 +2083,8 @@ describe("chat-execution", () => {
       });
 
       it("honours the model's maxExtractedTextChars cap for an inlined text file", async () => {
-        const cappedProvider = {
-          ...baseProvider,
-          modelIds: [
-            {
-              id: "gpt-4",
-              passthroughFileTypes: [],
-              maxExtractedTextChars: 20,
-            },
-          ],
-        };
         const turn = await turnWithProvider(
-          cappedProvider,
+          providerWithCap(20),
           textFileMessages("abcdefghij".repeat(4)),
         );
         const parts = (turn.stream.messages[0] as { parts: unknown[] }).parts;
@@ -2109,18 +2096,8 @@ describe("chat-execution", () => {
       });
 
       it("names the cut file and both counts on the turn that produced the reply", async () => {
-        const cappedProvider = {
-          ...baseProvider,
-          modelIds: [
-            {
-              id: "gpt-4",
-              passthroughFileTypes: [],
-              maxExtractedTextChars: 20,
-            },
-          ],
-        };
         const turn = await turnWithProvider(
-          cappedProvider,
+          providerWithCap(20),
           textFileMessages("abcdefghij".repeat(4)),
         );
 
@@ -2130,18 +2107,8 @@ describe("chat-execution", () => {
       });
 
       it("records no cut when the model's cap fits the same file", async () => {
-        const roomyProvider = {
-          ...baseProvider,
-          modelIds: [
-            {
-              id: "gpt-4",
-              passthroughFileTypes: [],
-              maxExtractedTextChars: 50,
-            },
-          ],
-        };
         const turn = await turnWithProvider(
-          roomyProvider,
+          providerWithCap(50),
           textFileMessages("abcdefghij".repeat(4)),
         );
 

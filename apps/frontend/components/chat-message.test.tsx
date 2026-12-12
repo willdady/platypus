@@ -1132,11 +1132,16 @@ describe("ChatMessage capped file notice", () => {
     ).toBeInTheDocument();
   });
 
-  it("lists every cut file on the turn", () => {
-    renderMessage(assistantMessage({ cappedFileParts: cut }));
+  it("lists every cut file and points at Upload to Sandbox once", () => {
+    renderMessage(assistantMessage({ cappedFileParts: cut }), {
+      canUploadToSandbox: true,
+    });
 
     expect(screen.getByText(/"notes\.txt"/)).toBeInTheDocument();
     expect(screen.getByText(/"report\.pdf"/)).toBeInTheDocument();
+    expect(
+      screen.getAllByText(new RegExp(CAPPED_FILE_SANDBOX_HINT)),
+    ).toHaveLength(1);
   });
 
   it("points at Upload to Sandbox only when that item is offered", () => {

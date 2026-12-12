@@ -126,10 +126,9 @@ const fence = (content: string): string => {
 
 const truncationNotice = (
   kind: "file" | "extracted text",
-  included: number,
-  total: number,
+  { includedChars, totalChars }: CappedFilePart,
 ): string =>
-  `\n\n[${kind} truncated: first ${included} of ${total} characters]`;
+  `\n\n[${kind} truncated: first ${includedChars} of ${totalChars} characters]`;
 
 const annotateInlinedText = (
   filename: string | undefined,
@@ -140,20 +139,13 @@ const annotateInlinedText = (
   const text = truncated ? sliceWhole(content, maxChars) : content;
   // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty filename is labelled too
   const label = filename || "attachment";
-  const notice = truncated
-    ? truncationNotice("file", text.length, content.length)
-    : "";
+  const capped = truncated
+    ? { label, includedChars: text.length, totalChars: content.length }
+    : undefined;
+  const notice = capped ? truncationNotice("file", capped) : "";
   return {
     text: `[file: ${label}]\n\n${fence(text)}${notice}`,
-    ...(truncated
-      ? {
-          capped: {
-            label,
-            includedChars: text.length,
-            totalChars: content.length,
-          },
-        }
-      : {}),
+    ...(capped ? { capped } : {}),
   };
 };
 
@@ -163,24 +155,17 @@ const annotateExtractedText = (
 ): FileTextForModel => {
   // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty filename is labelled too
   const label = filename || "attachment";
-  const notice = extracted.truncated
-    ? truncationNotice(
-        "extracted text",
-        extracted.text.length,
-        extracted.totalChars,
-      )
-    : "";
+  const capped = extracted.truncated
+    ? {
+        label,
+        includedChars: extracted.text.length,
+        totalChars: extracted.totalChars,
+      }
+    : undefined;
+  const notice = capped ? truncationNotice("extracted text", capped) : "";
   return {
     text: `[extracted text from ${label}]\n\n${fence(extracted.text)}${notice}`,
-    ...(extracted.truncated
-      ? {
-          capped: {
-            label,
-            includedChars: extracted.text.length,
-            totalChars: extracted.totalChars,
-          },
-        }
-      : {}),
+    ...(capped ? { capped } : {}),
   };
 };
 
@@ -229,6 +214,10 @@ export type NormalizedFileParts = {
   cappedFileParts: CappedFilePart[];
 };
 
+type MessagePart = NonNullable<PlatypusUIMessage["parts"]>[number];
+
+type NormalizedPart = { part: MessagePart; capped?: CappedFilePart };
+
 export const normalizeFileParts = async (
   messages: PlatypusUIMessage[],
   passthroughFileTypes: string[],
@@ -239,54 +228,47 @@ export const normalizeFileParts = async (
       if (!Array.isArray(message.parts))
         return { message, cappedFileParts: [] as CappedFilePart[] };
       const parts = await Promise.all(
-        message.parts.map(
-          async (part): Promise<{ part: unknown; capped?: CappedFilePart }> => {
-            if (!isFilePart(part)) return { part };
+        message.parts.map(async (part): Promise<NormalizedPart> => {
+          if (!isFilePart(part)) return { part };
 
-            const url = typeof part.url === "string" ? part.url : "";
-            const bytes = decodeDataUrl(url)?.bytes;
-            const unfetchable = isUnresolvedReference(url);
+          const url = typeof part.url === "string" ? part.url : "";
+          const bytes = decodeDataUrl(url)?.bytes;
+          const unfetchable = isUnresolvedReference(url);
 
-            const outcome = classifyFilePart(part, passthroughFileTypes, bytes);
+          const outcome = classifyFilePart(part, passthroughFileTypes, bytes);
 
-            if (outcome === "passthrough") {
-              return {
-                part: unfetchable
-                  ? omittedFilePlaceholder(part.filename, "unavailable")
-                  : part,
-              };
-            }
-
-            if (outcome === "text" || outcome === "extract") {
-              if (!bytes)
-                return {
-                  part: omittedFilePlaceholder(part.filename, "unavailable"),
-                };
-              const forModel = await fileTextForModel(
-                bytes,
-                part,
-                outcome,
-                options,
-              );
-              return {
-                part: { type: "text" as const, text: forModel.text },
-                ...(forModel.capped ? { capped: forModel.capped } : {}),
-              };
-            }
-
+          if (outcome === "passthrough") {
             return {
-              part: omittedFilePlaceholder(part.filename, "unsupported"),
+              part: unfetchable
+                ? omittedFilePlaceholder(part.filename, "unavailable")
+                : part,
             };
-          },
-        ),
+          }
+
+          if (outcome === "text" || outcome === "extract") {
+            if (!bytes)
+              return {
+                part: omittedFilePlaceholder(part.filename, "unavailable"),
+              };
+            const forModel = await fileTextForModel(
+              bytes,
+              part,
+              outcome,
+              options,
+            );
+            return {
+              part: { type: "text" as const, text: forModel.text },
+              ...(forModel.capped ? { capped: forModel.capped } : {}),
+            };
+          }
+
+          return {
+            part: omittedFilePlaceholder(part.filename, "unsupported"),
+          };
+        }),
       );
       return {
-        message: {
-          ...message,
-          parts: parts.map(({ part }) => part) as NonNullable<
-            PlatypusUIMessage["parts"]
-          >,
-        },
+        message: { ...message, parts: parts.map(({ part }) => part) },
         cappedFileParts: parts.flatMap(({ capped }) =>
           capped ? [capped] : [],
         ),
