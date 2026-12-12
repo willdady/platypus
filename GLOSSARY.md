@@ -63,7 +63,7 @@ _Avoid_: job, run (a Task's run is the Chat's).
 An Agent referenced by a parent Agent, advertised to it in a catalogue and reachable by name through the parent's one delegation Tool. Invoking it starts a run in its own right — bounded by the same per-step and per-run timeouts the parent turn was started under, and cancelled when the parent is — but never a Chat, and never a run record of its own: under a **Trigger run** its work is persisted as **Run events** nested beneath the parent's delegation, and under a Chat turn only as the parent message's tool part.
 
 **Turn resolution**:
-The phase of a **Chat turn** before the model request is sent: the **Tool session** is opened, Skills, Memories and **Contexts** are loaded, **File parts** are resolved to bytes or **Extracted text** (and images are downscaled to the model image cap), and the **System prompt** is rendered. Ends where the **Drive** begins, so the two are sequential and together are the whole of what a User waits for. Surfaced to Users as "Preparation".
+The phase of a **Chat turn** before the model request is sent: the **Tool session** is opened, Skills, Memories and **Contexts** are loaded, **File parts** are resolved to bytes or **Extracted text**, and the **System prompt** is rendered. Ends where the **Drive** begins, so the two are sequential and together are the whole of what a User waits for. Surfaced to Users as "Preparation".
 _Avoid_: setup, initialisation, warmup, preflight.
 
 **Drive**:

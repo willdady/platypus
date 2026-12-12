@@ -124,8 +124,9 @@ fits, as JPEG unless the image is a PNG that still fits — so a transparent PNG
 stays a PNG. An image already inside both limits goes through untouched, and the
 file you attached is never changed or replaced: the reduced copy exists only for
 the model and is reused on later turns of the same Chat. An animated image over
-the cap fails the turn with a notice naming it, because sending one frame would
-lose the animation. Images the Agent views from the
+the cap is refused with a notice naming it, because sending one frame would lose
+the animation; a fresh attachment is refused when you send it, before the
+message is stored. Images the Agent views from the
 [Sandbox](/concepts/sandboxes#moving-files-in-and-out) are reduced the same way.
 
 <Callout type="warning">

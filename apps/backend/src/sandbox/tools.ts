@@ -7,7 +7,10 @@ import { raceCancellation } from "./transport.ts";
 import { findEntry, TRANSFER_BOUND } from "./find-entry.ts";
 import { classifyFilePart } from "../services/file-classification.ts";
 import { fileTextForModel } from "../services/file-gate.ts";
-import { reduceImageForModel } from "../services/image-reduction.ts";
+import {
+  reduceImageForModel,
+  imageRefusalSentence,
+} from "../services/image-reduction.ts";
 import {
   relativePathSchema,
   fsEditInputSchema,
@@ -156,17 +159,10 @@ export const createFsViewTool = (
             mediaType,
           );
           if (reduction.status === "refused") {
-            throw new Error(
-              reduction.reason === "animated"
-                ? `\`${filename}\` is an animated image too large to send to the model. Save a still frame and view that instead.`
-                : `\`${filename}\` is too large to send to the model, even after downscaling.`,
-            );
+            throw new Error(imageRefusalSentence(reduction.reason, [filename]));
           }
           if (reduction.status === "reduced") {
-            attached = {
-              bytes: reduction.bytes,
-              mediaType: reduction.mediaType,
-            };
+            attached = reduction;
           }
         }
         viewed.set(options.toolCallId, [

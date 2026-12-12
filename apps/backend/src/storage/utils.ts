@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { buffer } from "node:stream/consumers";
 import type { PlatypusUIMessage } from "../types.ts";
-import type { FileExtractionContext } from "./types.ts";
+import type { FileExtractionContext, StorageBackend } from "./types.ts";
 import { getStorage } from "./index.ts";
 import { logger } from "../logger.ts";
 import { ValidationError } from "../errors.ts";
@@ -22,7 +22,12 @@ import {
   FileValidationError,
   type FileRejection,
 } from "../services/file-gate.ts";
-import { reduceImageForModel } from "../services/image-reduction.ts";
+import {
+  base64Length,
+  MAX_MODEL_IMAGE_BASE64_BYTES,
+  reduceImageForModel,
+  type ReducedImageCache,
+} from "../services/image-reduction.ts";
 
 const STORABLE_MEDIA_TYPE_EXTENSIONS: Record<string, string> = {
   "image/png": "png",
@@ -178,6 +183,31 @@ export function rewriteStorageUrls(
 
 export const MAX_INLINE_FILE_BYTES = 20 * 1024 * 1024;
 
+const reducedImageCacheFor = (
+  storage: StorageBackend,
+  key: string,
+): ReducedImageCache => ({
+  get: async () => {
+    try {
+      const cached = await storage.get(reducedImageStorageKey(key));
+      if (!cached) return null;
+      if (base64Length(cached.data.length) > MAX_MODEL_IMAGE_BASE64_BYTES) {
+        logger.warn(
+          { key },
+          "Reduced image variant over the image cap, re-encoding",
+        );
+        return null;
+      }
+      return { bytes: cached.data, mediaType: cached.contentType };
+    } catch (error) {
+      logger.warn({ error, key }, "Failed to read the reduced image variant");
+      return null;
+    }
+  },
+  put: ({ bytes, mediaType }) =>
+    storage.put(reducedImageStorageKey(key), bytes, mediaType),
+});
+
 // why: a model fetching a /files/ URL has no session cookie, so the bytes are inlined instead
 export async function inlineFileUrls(
   messages: PlatypusUIMessage[],
@@ -249,35 +279,7 @@ export async function inlineFileUrls(
             const reduction = await reduceImageForModel(
               data,
               result.contentType,
-              {
-                get: async () => {
-                  try {
-                    const cached = await storage.get(
-                      reducedImageStorageKey(key),
-                    );
-                    if (!cached) return null;
-                    if (cached.data.length > MAX_INLINE_FILE_BYTES) {
-                      logger.warn(
-                        { key },
-                        "Reduced image variant too large to inline, re-encoding",
-                      );
-                      return null;
-                    }
-                    return {
-                      bytes: cached.data,
-                      mediaType: cached.contentType,
-                    };
-                  } catch (error) {
-                    logger.warn(
-                      { error, key },
-                      "Failed to read the reduced image variant",
-                    );
-                    return null;
-                  }
-                },
-                put: (bytes, mediaType) =>
-                  storage.put(reducedImageStorageKey(key), bytes, mediaType),
-              },
+              reducedImageCacheFor(storage, key),
             );
             if (reduction.status === "refused") {
               refusals.push({

@@ -20,6 +20,11 @@ import {
   tinyPng,
   transparentPng,
 } from "../services/image.test-fixtures.ts";
+import {
+  base64Length,
+  MAX_MODEL_IMAGE_BASE64_BYTES,
+  MAX_MODEL_IMAGE_LONG_EDGE,
+} from "../services/image-reduction.ts";
 import sharp from "sharp";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
@@ -513,7 +518,9 @@ describe("Storage Utils", () => {
 
       const sent = inlinedBytes(inlined[0]);
       const meta = await sharp(sent).metadata();
-      expect(Math.max(meta.width, meta.height)).toBeLessThanOrEqual(2000);
+      expect(Math.max(meta.width, meta.height)).toBeLessThanOrEqual(
+        MAX_MODEL_IMAGE_LONG_EDGE,
+      );
       expect((await getStorage().get(key))!.data.equals(bytes)).toBe(true);
       expect(
         (rewriteStorageUrls([message], backendOrigin)[0].parts[0] as FileUIPart)
@@ -528,8 +535,8 @@ describe("Storage Utils", () => {
       const inlined = await inlineFileUrls([message], backendOrigin, chat);
 
       const sent = inlinedBytes(inlined[0]);
-      expect(Math.ceil(sent.length / 3) * 4).toBeLessThanOrEqual(
-        4.5 * 1024 * 1024,
+      expect(base64Length(sent.length)).toBeLessThanOrEqual(
+        MAX_MODEL_IMAGE_BASE64_BYTES,
       );
     });
 

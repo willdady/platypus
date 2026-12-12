@@ -10,6 +10,10 @@ import {
   decodeDataUrl,
   isUnresolvedReference,
 } from "../storage/file-reference.ts";
+import {
+  imageRefusalSentence,
+  unsendableImageReason,
+} from "./image-reduction.ts";
 import { sliceWhole } from "../utils/storable.ts";
 
 type FilePart = {
@@ -44,13 +48,9 @@ const rejectionSentence = (
         ? `This model can't read the attached file "${list}". Remove it, or switch to a model that accepts it.`
         : `This model can't read these attached files: ${list}. Remove them, or switch to a model that accepts them.`;
     case "animated":
-      return `${list} ${one ? "is" : "are"} an animated image too large to send to the model. Remove ${
-        one ? "it" : "them"
-      } or attach a still image.`;
+      return imageRefusalSentence("animated", files);
     case "too-large-image":
-      return `${list} ${one ? "is" : "are"} too large to send to the model, even after downscaling. Remove ${
-        one ? "it" : "them"
-      } or attach a smaller version.`;
+      return imageRefusalSentence("cannot-shrink", files);
     case "unextractable":
       return `No readable text could be extracted from ${list} — ${
         one
@@ -106,11 +106,30 @@ export const assertFilePartsSupported = async (
         rejections.push({ file: label, reason: "unsupported" });
         continue;
       }
-      if (outcome !== "extract") continue;
 
       const url = typeof part.url === "string" ? part.url : "";
-      const bytes = decodeDataUrl(url)?.bytes;
-      if (!bytes) continue;
+      const bytes =
+        outcome === "extract" ||
+        (outcome === "passthrough" && part.mediaType.startsWith("image/"))
+          ? decodeDataUrl(url)?.bytes
+          : undefined;
+
+      if (outcome === "passthrough") {
+        if (bytes) {
+          const reason = await unsendableImageReason(
+            Buffer.from(bytes),
+            part.mediaType,
+          );
+          if (reason) {
+            rejections.push({
+              file: label,
+              reason: reason === "animated" ? "animated" : "too-large-image",
+            });
+          }
+        }
+        continue;
+      }
+      if (outcome !== "extract" || !bytes) continue;
 
       const extracted = await extractDocumentText(bytes, part, {
         maxChars: DEFAULT_MAX_EXTRACTED_TEXT_CHARS,

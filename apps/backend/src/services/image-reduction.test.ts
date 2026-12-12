@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
 import {
+  base64Length,
   MAX_MODEL_IMAGE_BASE64_BYTES,
   MAX_MODEL_IMAGE_LONG_EDGE,
   reduceImageForModel,
+  unsendableImageReason,
+  type ReducedImage,
   type ReducedImageCache,
 } from "./image-reduction.ts";
 import {
@@ -15,19 +18,17 @@ import {
   transparentPng,
 } from "./image.test-fixtures.ts";
 
-const base64Length = (bytes: Buffer): number => Math.ceil(bytes.length / 3) * 4;
-
 const metadataOf = (bytes: Buffer) => sharp(bytes).metadata();
 
 const memoryCache = (): ReducedImageCache & {
-  stored: { bytes: Buffer; mediaType: string }[];
+  stored: ReducedImage[];
 } => {
-  const stored: { bytes: Buffer; mediaType: string }[] = [];
+  const stored: ReducedImage[] = [];
   return {
     stored,
     get: () => Promise.resolve(null),
-    put: (bytes, mediaType) => {
-      stored.push({ bytes, mediaType });
+    put: (image) => {
+      stored.push(image);
       return Promise.resolve();
     },
   };
@@ -54,6 +55,16 @@ describe("reduceImageForModel", () => {
     const bytes = await tinyPng();
 
     const result = await reduceImageForModel(bytes, "application/pdf");
+
+    expect(result).toEqual({ status: "unchanged" });
+  });
+
+  it("leaves an oversized SVG unchanged, because it may be routed as text", async () => {
+    const bytes = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="3000" height="1000"></svg>',
+    );
+
+    const result = await reduceImageForModel(bytes, "image/svg+xml");
 
     expect(result).toEqual({ status: "unchanged" });
   });
@@ -87,13 +98,15 @@ describe("reduceImageForModel", () => {
 
   it("brings a within-dimension image inside the base64 byte cap", async () => {
     const bytes = await bigPng();
-    expect(base64Length(bytes)).toBeGreaterThan(MAX_MODEL_IMAGE_BASE64_BYTES);
+    expect(base64Length(bytes.length)).toBeGreaterThan(
+      MAX_MODEL_IMAGE_BASE64_BYTES,
+    );
 
     const result = await reduceImageForModel(bytes, "image/png");
 
     expect(result.status).toBe("reduced");
     if (result.status !== "reduced") return;
-    expect(base64Length(result.bytes)).toBeLessThanOrEqual(
+    expect(base64Length(result.bytes.length)).toBeLessThanOrEqual(
       MAX_MODEL_IMAGE_BASE64_BYTES,
     );
   });
@@ -116,7 +129,9 @@ describe("reduceImageForModel", () => {
 
   it("refuses an oversized animated image instead of flattening it", async () => {
     const bytes = await oversizedAnimatedGif();
-    expect(base64Length(bytes)).toBeGreaterThan(MAX_MODEL_IMAGE_BASE64_BYTES);
+    expect(base64Length(bytes.length)).toBeGreaterThan(
+      MAX_MODEL_IMAGE_BASE64_BYTES,
+    );
 
     const result = await reduceImageForModel(bytes, "image/gif");
 
@@ -152,5 +167,19 @@ describe("reduceImageForModel", () => {
       bytes: result.bytes,
       mediaType: result.mediaType,
     });
+  });
+});
+
+describe("unsendableImageReason", () => {
+  it("names an oversized animated image before it persists", async () => {
+    const bytes = await oversizedAnimatedGif();
+
+    expect(await unsendableImageReason(bytes, "image/gif")).toBe("animated");
+  });
+
+  it("allows an image within both limits", async () => {
+    const bytes = await tinyPng();
+
+    expect(await unsendableImageReason(bytes, "image/png")).toBeNull();
   });
 });

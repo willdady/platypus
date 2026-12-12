@@ -462,7 +462,8 @@ as PNG. The cap is fixed for every Provider and model, so an image the vendor
 would reject for size is reduced before the request goes out. The stored
 original is left as uploaded and served to the User unchanged; the reduced copy
 is cached beside it for later turns. An animated image over the cap, or an image
-that cannot be brought under it, is refused like any other unreadable file.
+that cannot be brought under it, is refused before its message is stored, like
+any other unreadable file.
 
 Text-vs-binary is decided from the file's real nature (extension plus a content
 sniff), never from the browser-supplied media type — that value is an

@@ -12,6 +12,7 @@ import {
   buildTestDocx,
   buildTestPdf,
 } from "./file-extraction.test-fixtures.ts";
+import { oversizedAnimatedGif } from "./image.test-fixtures.ts";
 
 const textDataUrl = (text: string, mediaType = "application/octet-stream") =>
   `data:${mediaType};base64,${Buffer.from(text, "utf8").toString("base64")}`;
@@ -210,6 +211,22 @@ describe("assertFilePartsSupported", () => {
     expect(error!.files).toEqual(["a.zip", "scan.pdf"]);
     expect(error!.message).toContain("a.zip");
     expect(error!.message).toContain("scan.pdf");
+  });
+
+  it("rejects an oversized animated image before the turn persists", async () => {
+    const error = await gateError([
+      msg([
+        {
+          type: "file",
+          mediaType: "image/gif",
+          filename: "loop.gif",
+          url: bytesDataUrl(await oversizedAnimatedGif(), "image/gif"),
+        },
+      ]),
+    ]);
+    expect(error).toBeInstanceOf(FileValidationError);
+    expect(error!.files).toEqual(["loop.gif"]);
+    expect(error!.message).toMatch(/animated/i);
   });
 });
 

@@ -11,7 +11,9 @@ fixed and not keyed to a Provider, model or Operator setting: a long edge of at
 most 2000 px and a base64-encoded length of at most 4.5 MB. Bedrock measures its
 5 MB per-image limit on the encoded length, so the byte cap is stated on the
 encoded form rather than the raw bytes. The numbers follow other harnesses (pi:
-2000 px / 4.5 MB base64; Codex: 2048 px; LibreChat: 2000 px).
+2000 px / 4.5 MB base64; Codex: 2048 px; LibreChat: 2000 px). Vector images are
+left alone: they have no fixed pixel size, and SVG is the one image type that can
+be routed as text instead of bytes.
 
 An image within both limits is sent byte-for-byte unchanged, with no decode or
 re-encode. An image over either limit is scaled with its aspect ratio kept,
@@ -21,7 +23,10 @@ every other format, it is encoded as JPEG, lowering quality before dimensions
 until it fits. An image that cannot be brought under the cap is refused, as is
 an animated image over the cap: flattening it to one frame would silently drop
 content. Refusals reach the User through the existing File part refusal
-(ADR-0051), and an undecodable image is still sent unchanged, as before.
+(ADR-0051): a fresh attachment is checked before its message persists, so a
+refused image cannot become a message that fails every later turn, while a
+history image is refused when its turn is assembled. An undecodable image is
+still sent unchanged, as before.
 
 The stored original is never touched. A reduced variant is written beside it in
 the same Chat prefix on first use and read back as a cache on later turns, so a

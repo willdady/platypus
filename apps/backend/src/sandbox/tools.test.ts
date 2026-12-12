@@ -10,6 +10,7 @@ import {
   oversizedJpeg,
   tinyPng,
 } from "../services/image.test-fixtures.ts";
+import { MAX_MODEL_IMAGE_LONG_EDGE } from "../services/image-reduction.ts";
 
 type TypedExecute = ToolExecuteFunction<
   Record<string, unknown>,
@@ -437,6 +438,15 @@ describe("fsView", () => {
     return { output, modelOutput };
   };
 
+  const attachedBytes = (modelOutput: unknown): Uint8Array => {
+    const content = modelOutput as {
+      value: { type: string; data?: { data: Uint8Array } }[];
+    };
+    const attached = content.value.find((part) => part.type === "file");
+    if (!attached?.data) throw new Error("no attached file");
+    return attached.data.data;
+  };
+
   it("is offered only when the backend implements fsReadBytes", () => {
     expect(
       createSandboxTools(makeBackend().backend, ctx, {}, noFileReading),
@@ -487,12 +497,12 @@ describe("fsView", () => {
 
     const { modelOutput } = await view(tools, "photo.jpg");
 
-    const content = modelOutput as {
-      value: { type: string; data?: { data: Uint8Array } }[];
-    };
-    const attached = content.value.find((part) => part.type === "file");
-    const meta = await sharp(Buffer.from(attached!.data!.data)).metadata();
-    expect(Math.max(meta.width, meta.height)).toBeLessThanOrEqual(2000);
+    const meta = await sharp(
+      Buffer.from(attachedBytes(modelOutput)),
+    ).metadata();
+    expect(Math.max(meta.width, meta.height)).toBeLessThanOrEqual(
+      MAX_MODEL_IMAGE_LONG_EDGE,
+    );
   });
 
   it("sends an image within the cap byte-for-byte", async () => {
@@ -501,11 +511,7 @@ describe("fsView", () => {
 
     const { modelOutput } = await view(tools, "tiny.png");
 
-    const content = modelOutput as {
-      value: { type: string; data?: { data: Uint8Array } }[];
-    };
-    const attached = content.value.find((part) => part.type === "file");
-    expect(Buffer.from(attached!.data!.data).equals(bytes)).toBe(true);
+    expect(Buffer.from(attachedBytes(modelOutput)).equals(bytes)).toBe(true);
   });
 
   it("refuses an oversized animated image rather than flattening it", async () => {
