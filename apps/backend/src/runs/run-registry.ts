@@ -40,6 +40,7 @@ export type RunTimeouts = Pick<
 export type RunHandle = {
   runId: RunId;
   signal: AbortSignal;
+  abort(reason: Error): void;
   bumpStep(): void;
   noteActivity(): void;
   holdStep(): void;
@@ -145,6 +146,14 @@ export class RunRegistry {
     return {
       runId,
       signal: controller.signal,
+      abort: (reason) => {
+        const e = this.entries.get(runId);
+        if (!e || e.finished) return;
+        e.finished = true;
+        if (e.stepTimer) clearTimeout(e.stepTimer);
+        if (e.runTimer) clearTimeout(e.runTimer);
+        e.controller.abort(reason);
+      },
       bumpStep: () => {
         const e = this.entries.get(runId);
         if (!e || e.finished) return;

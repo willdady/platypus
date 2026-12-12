@@ -326,6 +326,28 @@ describe("serializeLoggedError", () => {
       expect(serialized).toMatch(/omitted: cause chain deeper than \d+ links/);
     });
 
+    it("falls back to its type and message when pino overflows on a self-referential AggregateError", () => {
+      const error = new AggregateError([], "aggregate boom");
+      (error as unknown as { errors: unknown[] }).errors.push(error);
+
+      expect(serializeLoggedError(error)).toEqual({
+        type: "AggregateError",
+        message: "aggregate boom",
+      });
+    });
+
+    it("falls back to its type and message when pino overflows on a deep cause chain", () => {
+      let error = new Error("root cause");
+      for (let link = 0; link < 10_000; link += 1) {
+        error = new Error(`wrapper ${link}`, { cause: error });
+      }
+
+      expect(serializeLoggedError(error)).toEqual({
+        type: "Error",
+        message: "wrapper 9999",
+      });
+    });
+
     it("summarises a bare ZodError logged on its own", () => {
       const parsed = z.object({ body: z.string() }).safeParse({ body: 1 });
       const serialized = serializeLoggedError(

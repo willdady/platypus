@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { LanguageModelV3StreamPart } from "@ai-sdk/provider";
 import { MockLanguageModelV3 } from "ai/test";
 import {
@@ -26,7 +26,10 @@ import { TEST_USAGE_MODEL } from "../runs/run-plan.test-fixtures.ts";
 import { orgScope, workspaceScope, type WorkspaceScope } from "../scope.ts";
 import { DEFAULT_AGENT_MAX_STEPS } from "@platypus/schemas";
 
-const { streamTextSpy } = vi.hoisted(() => ({ streamTextSpy: vi.fn() }));
+const { streamTextSpy, pipelineThrow } = vi.hoisted(() => ({
+  streamTextSpy: vi.fn(),
+  pipelineThrow: { current: undefined as Error | undefined },
+}));
 
 vi.mock("ai", async () => {
   const actual = await vi.importActual<typeof import("ai")>("ai");
@@ -36,7 +39,27 @@ vi.mock("ai", async () => {
       streamTextSpy(options);
       return actual.streamText(options);
     },
+    readUIMessageStream: ((
+      options: Parameters<typeof actual.readUIMessageStream>[0],
+    ) => {
+      const failure = pipelineThrow.current;
+      if (!failure) return actual.readUIMessageStream(options);
+      return (async function* () {
+        for await (const message of actual.readUIMessageStream(options)) {
+          yield message;
+          const hasText = message.parts.some(
+            (part) => part.type === "text" && part.text.length > 0,
+          );
+          if (!hasText) continue;
+          throw failure;
+        }
+      })();
+    }) as typeof actual.readUIMessageStream,
   };
+});
+
+afterEach(() => {
+  pipelineThrow.current = undefined;
 });
 
 import { logger } from "../logger.ts";
@@ -584,6 +607,92 @@ describe("createSubAgentDelegate", () => {
       ).rejects.toThrow(
         /Partial output before the failure:\nFound the board\.\n\nFound 3 stale cards\./,
       );
+    });
+
+    it("stops the loop and fails the run when its chunk pipeline throws", async () => {
+      const failure = new APICallError({
+        message: "pipeline exploded",
+        url: "https://provider.example/v1/chat",
+        requestBodyValues: {},
+        statusCode: 503,
+        isRetryable: true,
+      });
+      pipelineThrow.current = failure;
+
+      const primaryStream = vi.fn((options: { abortSignal?: AbortSignal }) =>
+        Promise.resolve({
+          stream: new ReadableStream<LanguageModelV3StreamPart>({
+            start(controller) {
+              controller.enqueue({ type: "stream-start", warnings: [] });
+              controller.enqueue({ type: "text-start", id: "t1" });
+              controller.enqueue({
+                type: "text-delta",
+                id: "t1",
+                delta: "Found ",
+              });
+              controller.enqueue({
+                type: "text-delta",
+                id: "t1",
+                delta: "a stale card.",
+              });
+              // why: no finish, so the next step cannot start until the abort lands
+              options.abortSignal?.addEventListener(
+                "abort",
+                () => controller.close(),
+                { once: true },
+              );
+            },
+          }),
+        }),
+      );
+      const primary = new MockLanguageModelV3({ doStream: primaryStream });
+      const fallbackStream = vi.fn(() =>
+        Promise.resolve({
+          stream: simulateReadableStream({
+            chunks: step(text("t1", "Fallback answer.")),
+          }),
+        }),
+      );
+      const fallback = new MockLanguageModelV3({ doStream: fallbackStream });
+
+      await expect(
+        delegate({
+          plan: { model: primary, maxSteps: 4 },
+          loadTools: toolsOf({
+            webFetch: {
+              inputSchema: z.object({}),
+              execute: () => Promise.resolve("result"),
+            },
+          }),
+          fallback: {
+            plan: {
+              model: fallback,
+              usageModel: TEST_USAGE_MODEL,
+              maxSteps: DEFAULT_AGENT_MAX_STEPS,
+            },
+            guardrails: "Fallback rule.",
+          } as unknown as GenerationPlan,
+        }),
+      ).rejects.toThrow(
+        /Sub-agent "Research Agent" did not complete: AI provider is currently unavailable/,
+      );
+
+      expect(primaryStream).toHaveBeenCalledTimes(1);
+      expect(fallbackStream).not.toHaveBeenCalled();
+
+      const logged = vi
+        .mocked(logger.error)
+        .mock.calls.filter(
+          (call) => (call[0] as { err?: unknown } | undefined)?.err === failure,
+        );
+      expect(logged).toHaveLength(1);
+      const loggedEntry = logged[0][0] as { runId?: unknown };
+      expect(String(loggedEntry.runId)).toMatch(/^sub_/);
+
+      const finished = vi
+        .mocked(logger.info)
+        .mock.calls.find((call) => call[1] === "Sub-agent run finished");
+      expect(finished?.[0]).toMatchObject({ status: "failed" });
     });
 
     it("records the failure in the activity log before throwing", async () => {

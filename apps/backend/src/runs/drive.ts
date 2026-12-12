@@ -29,7 +29,11 @@ import {
 import type { RunLifecycle } from "./run-lifecycle.ts";
 import { describeTimeout, TimeoutError } from "./run-registry.ts";
 import type { computeStats, RunStep, UsageModel } from "./run-stats.ts";
-import { describeSdkError, formatStreamError } from "./stream-error.ts";
+import {
+  describeSdkError,
+  formatStreamError,
+  StreamPipelineError,
+} from "./stream-error.ts";
 import { applyToolDurations } from "./tool-durations.ts";
 import {
   FALLBACK_SDK_RETRIES,
@@ -286,7 +290,15 @@ const modelLoop = ({
   const overflowRecovery = createOverflowRecovery();
   let failure: string | undefined;
   let failureError: unknown;
+  let failureLogged = false;
   const recordFailure = (error: unknown): void => {
+    if (!failureLogged) {
+      failureLogged = true;
+      logger.error(
+        { err: error, runId: run.handle.runId },
+        "Model loop failed",
+      );
+    }
     if (failure === undefined) failureError = error;
     failure ??= describeSdkError(error);
   };
@@ -639,6 +651,7 @@ const runStreamedDrive = (
   });
   let foldMessages = originalMessages;
   let seed: PlatypusUIMessage | undefined = continued;
+  let pipelineFailure: string | undefined;
 
   const startLoop = (): {
     loop: ModelLoop;
@@ -683,14 +696,34 @@ const runStreamedDrive = (
   const snapshots: AsyncIterable<PlatypusUIMessage> = (async function* () {
     for (;;) {
       const { loop, consume } = current;
+      // why: an error chunk is a reported stream error, not a dead pipeline
+      let sawErrorChunk = false;
+      const watched = consume.pipeThrough(
+        new TransformStream<
+          InferUIMessageChunk<PlatypusUIMessage>,
+          InferUIMessageChunk<PlatypusUIMessage>
+        >({
+          transform(chunk, controller) {
+            if (chunk.type === "error") sawErrorChunk = true;
+            controller.enqueue(chunk);
+          },
+        }),
+      );
+      // why: an error part is a reported stream error, but anything else means nobody is left to read the loop
+      const stopIfPipelineDied = (error: unknown): void => {
+        if (sawErrorChunk || run.handle.signal.aborted) return;
+        pipelineFailure ??= describeSdkError(error);
+        run.handle.abort(new StreamPipelineError(pipelineFailure));
+      };
 
       try {
         for await (const message of readUIMessageStream<PlatypusUIMessage>({
           // why: a resumed reply keeps parts the stream never re-sends, only updates by id
           ...(seed ? { message: structuredClone(seed) } : {}),
-          stream: consume,
+          stream: watched,
           onError: (error) => {
             loop.reportFailure(error);
+            stopIfPipelineDied(error);
           },
         })) {
           // why: a search must render the same live as after a reload
@@ -701,11 +734,8 @@ const runStreamedDrive = (
           yield normalized;
         }
       } catch (error) {
-        logger.error(
-          { err: error, runId: run.handle.runId },
-          "Server-side UI stream consumer error",
-        );
         loop.reportFailure(error);
+        stopIfPipelineDied(error);
       }
 
       const outcome = await loop.outcome();
@@ -722,9 +752,10 @@ const runStreamedDrive = (
         run.setStats(withCutoffs(run.stats, outcome));
       }
       const decision = decideTerminalStatus(run, {
-        failure: settled.failure,
+        failure: settled.failure ?? pipelineFailure,
         noProgress,
-        failOnStreamError: behavior.failOnStreamError,
+        failOnStreamError:
+          behavior.failOnStreamError || pipelineFailure !== undefined,
       });
       events?.recorder.closeOpen(
         eventStatusForRun(decision.status),
