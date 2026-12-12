@@ -177,9 +177,20 @@ export const requestClientCredentialsToken = async ({
   scope,
   cachedServer,
 }: ClientCredentials) => {
-  if (!clientId || !clientSecret || !issuer) {
+  if (!issuer) {
     throw new McpClientCredentialsError(
-      "OAuth client credentials need a client ID, client secret and issuer.",
+      "OAuth client credentials need an issuer.",
+    );
+  }
+  if (!clientId) {
+    throw new McpClientCredentialsError(
+      "OAuth client credentials need a client ID.",
+    );
+  }
+  if (!clientSecret) {
+    // why: the usual cause is a saved secret withheld from a changed URL, client ID or issuer
+    throw new McpClientCredentialsError(
+      "Enter the client secret: a saved one is sent only for the URL, client ID and issuer it was saved with.",
     );
   }
   const server =

@@ -176,7 +176,25 @@ describe("clientCredentialsToken", () => {
     ).catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(McpClientCredentialsError);
+    expect((error as Error).message).toBe(
+      "OAuth client credentials need an issuer.",
+    );
     expect(isMcpAuthFailure(error)).toBe(true);
+    expect(guardedFetch).not.toHaveBeenCalled();
+  });
+
+  it("asks for the secret, not the issuer, when only the secret is missing", async () => {
+    const stored = mcpRow({ oauthClientSecret: null });
+    seedDb({ mcp: [stored] });
+    serve();
+
+    const error = await clientCredentialsToken(
+      stored as unknown as McpRecord,
+    ).catch((e: unknown) => e);
+
+    expect((error as Error).message).toBe(
+      "Enter the client secret: a saved one is sent only for the URL, client ID and issuer it was saved with.",
+    );
     expect(guardedFetch).not.toHaveBeenCalled();
   });
 

@@ -592,6 +592,8 @@ function McpForm({
                 onChange={toFieldChange("bearerToken")}
                 disabled={isSubmitting}
                 error={validationErrors.bearerToken}
+                // why: a password field invites the browser to fill the user's own login in
+                autoComplete="new-password"
                 revealable
                 revealLabel="bearer token"
               />
@@ -623,6 +625,8 @@ function McpForm({
                 onChange={toFieldChange("oauthClientId")}
                 disabled={isSubmitting}
                 error={validationErrors.oauthClientId}
+                // why: next to the secret it reads as a username field to the browser
+                autoComplete="off"
               />
 
               <FormTextField
@@ -642,6 +646,7 @@ function McpForm({
                     ? "Issued to the service account by the server's provider. Changing the URL needs it again."
                     : "Leave blank if the server supports dynamic client registration."
                 }
+                autoComplete="new-password"
                 revealable
                 revealLabel="client secret"
               />

@@ -580,6 +580,19 @@ describe("McpForm OAuth", () => {
     return render(<McpForm orgId="org1" workspaceId="ws1" mcpId="m1" />);
   };
 
+  it("keeps the browser from filling a saved login into the client fields", () => {
+    renderOAuthMcp(false);
+
+    expect(screen.getByLabelText("Client ID")).toHaveAttribute(
+      "autocomplete",
+      "off",
+    );
+    expect(screen.getByLabelText("Client Secret")).toHaveAttribute(
+      "autocomplete",
+      "new-password",
+    );
+  });
+
   it("accepts an OAuth completion message only from its own origin", () => {
     renderOAuthMcp(false);
     const completion = (origin: string) =>
