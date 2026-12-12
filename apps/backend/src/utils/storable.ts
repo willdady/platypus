@@ -33,6 +33,3 @@ export const storable = <T>(value: T): T => {
   }
   return value;
 };
-
-export const sliceWhole = (text: string, end: number): string =>
-  text.slice(0, /[\uD800-\uDBFF]/.test(text.charAt(end - 1)) ? end - 1 : end);

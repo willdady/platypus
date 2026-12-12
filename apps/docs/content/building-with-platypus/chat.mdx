@@ -118,6 +118,27 @@ A file over **20 MiB** reaches the model only on the turn you first send it.
 On later turns, including a regenerated reply, the model is told the file is
 unavailable. The file itself stays in the conversation for you to open.
 
+A large image is downscaled before the model sees it: the long edge is capped at
+**2000 px** and the encoded size at **4.5 MB**. The model gets a version that
+fits, as JPEG unless the image is a PNG that still fits — so a transparent PNG
+stays a PNG. An image already inside both limits goes through untouched, and the
+file you attached is never changed or replaced: the reduced copy exists only for
+the model and is reused on later turns of the same Chat. An animated image over
+the cap is refused with a notice naming it, because sending one frame would lose
+the animation; a fresh attachment is refused when you send it, before the
+message is stored. Images the Agent views from the
+[Sandbox](/concepts/sandboxes#moving-files-in-and-out) are reduced the same way.
+
+An attached text or code file longer than the model's **Max text characters per
+file** shows a notice above the input before you send. It names the file and
+says how many of its characters will be sent; the rest is cut. A PDF or DOCX
+gets no count: extraction runs only when you send.
+
+Where **Upload to Sandbox** is offered, the notice about a file the model can't
+read, the notice about a PDF or DOCX sent as extracted text, the over-cap
+notice, and a refusal after **Send** each point at it: remove the file, choose
+**+ → Upload to Sandbox**, and ask the Agent to read it there.
+
 <Callout type="warning">
   A warning appears above the input when the model you have selected can't read
   an attached type natively. It is telling you the model will read a text

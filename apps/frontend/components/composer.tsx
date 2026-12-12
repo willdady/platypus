@@ -71,6 +71,7 @@ type ComposerProps = {
   onSubmit: (message: PromptInputMessage) => void | Promise<void>;
   canUploadToSandbox?: boolean;
   passthroughFileTypes: string[];
+  maxExtractedTextChars?: number;
   modelSelection: ModelPickerConfig;
   textarea: ComposerTextareaProps;
   onTranscriptionChange: (text: string) => void;
@@ -86,6 +87,7 @@ export function Composer({
   onSubmit,
   canUploadToSandbox,
   passthroughFileTypes,
+  maxExtractedTextChars,
   modelSelection,
   textarea,
   onTranscriptionChange,
@@ -111,7 +113,11 @@ export function Composer({
         {(attachment) => <PromptInputAttachment data={attachment} />}
       </PromptInputAttachments>
       <SelectionSubstitutedNotice substitution={modelSelection.substitution} />
-      <FileCompatibilityWarning passthroughFileTypes={passthroughFileTypes} />
+      <FileCompatibilityWarning
+        passthroughFileTypes={passthroughFileTypes}
+        canUploadToSandbox={canUploadToSandbox}
+        maxExtractedTextChars={maxExtractedTextChars}
+      />
       <PromptInputBody>
         <PromptInputTextarea
           ref={textareaRef}

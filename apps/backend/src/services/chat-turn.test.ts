@@ -34,14 +34,17 @@ vi.mock("./slash-command.ts", () => ({
     Promise.resolve(messages),
   ),
 }));
-vi.mock("./memory-retrieval.ts", () => ({
-  resolveMemoryPin: vi.fn(() => ({ reuse: false })),
+vi.mock("./memory-retrieval.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./memory-retrieval.ts")>()),
   retrieveRecentSummaries: vi.fn(() => Promise.resolve([])),
   formatSummariesForSystemPrompt: vi.fn(() => "fresh-block"),
 }));
 
 import { startChatTurn } from "./chat-turn.ts";
-import { retrieveRecentSummaries } from "./memory-retrieval.ts";
+import {
+  retrieveRecentSummaries,
+  formatSummariesForSystemPrompt,
+} from "./memory-retrieval.ts";
 import type { WorkspaceScope } from "../scope.ts";
 import type { RunInput } from "../runs/types.ts";
 import { currentRunSource } from "../event-causation.ts";
@@ -112,6 +115,29 @@ describe("startChatTurn", () => {
     expect(input.memorySnapshot).toBeUndefined();
     expect(input.includeMemories).toBe(false);
     expect(input.memoryTools).toBe(false);
+  });
+
+  it("keeps the pinned block when a long previous turn ended recently, even after the day's summary is rewritten", async () => {
+    const now = Date.now();
+    mockExistingChat.mockResolvedValueOnce([
+      {
+        memorySnapshot: "pinned-block",
+        lastTurnAt: new Date(now - 66 * 60 * 1000),
+        runHeartbeatAt: new Date(now - 27 * 60 * 1000),
+        status: "idle",
+        updatedAt: new Date(),
+        a2aEndpointId: null,
+      },
+    ]);
+    vi.mocked(formatSummariesForSystemPrompt).mockReturnValueOnce(
+      "rewritten-block",
+    );
+
+    await start(true);
+
+    expect(runInput().memorySnapshot).toBe("pinned-block");
+    expect(retrieveRecentSummaries).not.toHaveBeenCalled();
+    expect(formatSummariesForSystemPrompt).not.toHaveBeenCalled();
   });
 
   it("serves the Memory tools with Memories in a Chat started in the UI", async () => {

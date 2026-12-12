@@ -1,13 +1,14 @@
 import crypto from "node:crypto";
 import { buffer } from "node:stream/consumers";
 import type { PlatypusUIMessage } from "../types.ts";
-import type { FileExtractionContext } from "./types.ts";
+import type { FileExtractionContext, StorageBackend } from "./types.ts";
 import { getStorage } from "./index.ts";
 import { logger } from "../logger.ts";
 import { ValidationError } from "../errors.ts";
 import {
   assertValidStorageKey,
   chatStorageKeyPrefix,
+  reducedImageStorageKey,
   type ChatKeyScope,
 } from "./keys.ts";
 import {
@@ -17,6 +18,16 @@ import {
   servedUrlForKey,
   storageReferenceUrl,
 } from "./file-reference.ts";
+import {
+  FileValidationError,
+  type FileRejection,
+} from "../services/file-gate.ts";
+import {
+  base64Length,
+  MAX_MODEL_IMAGE_BASE64_BYTES,
+  reduceImageForModel,
+  type ReducedImageCache,
+} from "../services/image-reduction.ts";
 
 const STORABLE_MEDIA_TYPE_EXTENSIONS: Record<string, string> = {
   "image/png": "png",
@@ -172,6 +183,31 @@ export function rewriteStorageUrls(
 
 export const MAX_INLINE_FILE_BYTES = 20 * 1024 * 1024;
 
+const reducedImageCacheFor = (
+  storage: StorageBackend,
+  key: string,
+): ReducedImageCache => ({
+  get: async () => {
+    try {
+      const cached = await storage.get(reducedImageStorageKey(key));
+      if (!cached) return null;
+      if (base64Length(cached.data.length) > MAX_MODEL_IMAGE_BASE64_BYTES) {
+        logger.warn(
+          { key },
+          "Reduced image variant over the image cap, re-encoding",
+        );
+        return null;
+      }
+      return { bytes: cached.data, mediaType: cached.contentType };
+    } catch (error) {
+      logger.warn({ error, key }, "Failed to read the reduced image variant");
+      return null;
+    }
+  },
+  put: ({ bytes, mediaType }) =>
+    storage.put(reducedImageStorageKey(key), bytes, mediaType),
+});
+
 // why: a model fetching a /files/ URL has no session cookie, so the bytes are inlined instead
 export async function inlineFileUrls(
   messages: PlatypusUIMessage[],
@@ -179,8 +215,9 @@ export async function inlineFileUrls(
   scope: ChatKeyScope,
 ): Promise<PlatypusUIMessage[]> {
   const storage = getStorage();
+  const refusals: FileRejection[] = [];
 
-  return Promise.all(
+  const inlined = await Promise.all(
     messages.map(async (message) => {
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- stored jsonb is typed, not validated; an older row may lack parts
       if (!message.parts || !Array.isArray(message.parts)) {
@@ -239,7 +276,30 @@ export async function inlineFileUrls(
             }
 
             const data = await buffer(result.stream);
-            const dataUrl = `data:${result.contentType};base64,${data.toString("base64")}`;
+            const reduction = await reduceImageForModel(
+              data,
+              result.contentType,
+              reducedImageCacheFor(storage, key),
+            );
+            if (reduction.status === "refused") {
+              refusals.push({
+                // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty filename is labelled too
+                file: part.filename || "attachment",
+                reason:
+                  reduction.reason === "animated"
+                    ? "animated"
+                    : "too-large-image",
+              });
+              return part;
+            }
+
+            const bytes =
+              reduction.status === "reduced" ? reduction.bytes : data;
+            const mediaType =
+              reduction.status === "reduced"
+                ? reduction.mediaType
+                : result.contentType;
+            const dataUrl = `data:${mediaType};base64,${bytes.toString("base64")}`;
             return { ...part, url: dataUrl };
           } catch (error) {
             logger.error(
@@ -254,6 +314,12 @@ export async function inlineFileUrls(
       return { ...message, parts: processedParts };
     }),
   );
+
+  if (refusals.length > 0) {
+    throw new FileValidationError(refusals);
+  }
+
+  return inlined;
 }
 
 // why: call only once the rows are gone; a failure then strands an object, never a row

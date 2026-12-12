@@ -82,8 +82,10 @@ the model, unless the Agent views one itself (below).
   not in a Trigger run, an A2A conversation or from a Sub-Agent.
 - **Viewing**: the Agent can look at an image, PDF or text file it made, with
   its `fsView` tool. The file goes to the model for that turn only and isn't
-  kept in the Chat. A model that can't take images or PDFs gets a PDF's text
-  instead, and an error for an image.
+  kept in the Chat. An image larger than the model's image cap is downscaled
+  first, and an oversized animated image fails the call instead of arriving as
+  one frame. A model that can't take images or PDFs gets a PDF's text instead,
+  and an error for an image.
 
 Not every backend supports file transfer. **Upload to Sandbox** appears only
 when the backend accepts uploads and the selected Agent has the Sandbox Tool

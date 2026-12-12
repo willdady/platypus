@@ -9,6 +9,7 @@ import {
   workspaceStorageKeyPrefix,
   organizationStorageKeyPrefix,
   isSkillStorageKey,
+  reducedImageStorageKey,
 } from "./keys.ts";
 import { ValidationError } from "../errors.ts";
 
@@ -118,6 +119,20 @@ describe("storage keys", () => {
       ["another prefix", "org-1/agent-1/avatar-abc.webp"],
     ])("rejects %s", (_label, key) => {
       expect(agentIdOfAvatarKey(key)).toBeNull();
+    });
+  });
+
+  describe("reduced image keys", () => {
+    it("keeps the original's directory and sits beside it", () => {
+      expect(
+        reducedImageStorageKey("org-1/ws-1/chat-1/msg-1/1-abc12345.png"),
+      ).toBe("org-1/ws-1/chat-1/msg-1/1-abc12345.model-v1");
+    });
+
+    it("replaces only the final extension", () => {
+      expect(reducedImageStorageKey("o/w/c/m/a.b.jpg")).toBe(
+        "o/w/c/m/a.b.model-v1",
+      );
     });
   });
 });

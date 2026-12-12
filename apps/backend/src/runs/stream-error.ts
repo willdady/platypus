@@ -15,6 +15,14 @@ import {
   type ZodLikeIssue,
 } from "../zod-issues.ts";
 
+// why: a dead UI-chunk pipeline stops its run, and its stop must read as a failure rather than a user or parent cancellation
+export class StreamPipelineError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "StreamPipelineError";
+  }
+}
+
 export const isTruncatedByTokenLimit = (
   finishReason: string | undefined,
 ): boolean => finishReason === "length";

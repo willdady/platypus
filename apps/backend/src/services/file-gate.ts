@@ -1,4 +1,7 @@
-import { DEFAULT_MAX_EXTRACTED_TEXT_CHARS } from "@platypus/schemas";
+import {
+  DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
+  sliceWhole,
+} from "@platypus/schemas";
 import type { CappedFilePart } from "@platypus/schemas";
 import type { PlatypusUIMessage } from "../types.ts";
 import { classifyFilePart } from "./file-classification.ts";
@@ -11,7 +14,10 @@ import {
   decodeDataUrl,
   isUnresolvedReference,
 } from "../storage/file-reference.ts";
-import { sliceWhole } from "../utils/storable.ts";
+import {
+  imageRefusalSentence,
+  unsendableImageReason,
+} from "./image-reduction.ts";
 
 type FilePart = {
   type: "file";
@@ -26,7 +32,10 @@ const isFilePart = (part: unknown): part is FilePart =>
   (part as { type?: unknown }).type === "file";
 
 type FileRejectionReason =
-  "unsupported" | Exclude<ExtractionResult["status"], "ok">;
+  | "unsupported"
+  | "animated"
+  | "too-large-image"
+  | Exclude<ExtractionResult["status"], "ok">;
 
 export type FileRejection = { file: string; reason: FileRejectionReason };
 
@@ -41,6 +50,10 @@ const rejectionSentence = (
       return one
         ? `This model can't read the attached file "${list}". Remove it, or switch to a model that accepts it.`
         : `This model can't read these attached files: ${list}. Remove them, or switch to a model that accepts them.`;
+    case "animated":
+      return imageRefusalSentence("animated", files);
+    case "too-large-image":
+      return imageRefusalSentence("cannot-shrink", files);
     case "unextractable":
       return `No readable text could be extracted from ${list} — ${
         one
@@ -96,11 +109,30 @@ export const assertFilePartsSupported = async (
         rejections.push({ file: label, reason: "unsupported" });
         continue;
       }
-      if (outcome !== "extract") continue;
 
       const url = typeof part.url === "string" ? part.url : "";
-      const bytes = decodeDataUrl(url)?.bytes;
-      if (!bytes) continue;
+      const bytes =
+        outcome === "extract" ||
+        (outcome === "passthrough" && part.mediaType.startsWith("image/"))
+          ? decodeDataUrl(url)?.bytes
+          : undefined;
+
+      if (outcome === "passthrough") {
+        if (bytes) {
+          const reason = await unsendableImageReason(
+            Buffer.from(bytes),
+            part.mediaType,
+          );
+          if (reason) {
+            rejections.push({
+              file: label,
+              reason: reason === "animated" ? "animated" : "too-large-image",
+            });
+          }
+        }
+        continue;
+      }
+      if (outcome !== "extract" || !bytes) continue;
 
       const extracted = await extractDocumentText(bytes, part, {
         maxChars: DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
@@ -180,6 +212,8 @@ const omittedFilePlaceholder = (
     unextractable: `[no readable text could be extracted from ${label} — it may be a scanned or image-only document]`,
     "too-large": `[document too large to extract text from: ${label}]`,
     unsupported: `[unsupported file omitted: ${label}]`,
+    animated: `[animated image omitted: ${label}]`,
+    "too-large-image": `[image too large to send to the model: ${label}]`,
   }[reason];
   return { type: "text" as const, text };
 };
