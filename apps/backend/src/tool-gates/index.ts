@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type { ModelMessage, Tool, ToolApprovalStatus } from "ai";
 import type {
   ReadOnlyHint,
@@ -206,26 +207,39 @@ type ApprovalRequest = {
   messages: ModelMessage[];
 };
 
+// why: a tool-call id is unique only within one model response, so an approval binds to the exact call it was given for
 const approvedByUser = (
-  toolCallId: string,
+  toolCall: ApprovalRequest["toolCall"],
   messages: ModelMessage[],
 ): boolean => {
-  const requested = new Set<string>();
-  const approved = new Set<string>();
-  for (const message of messages) {
-    if (typeof message.content === "string") continue;
-    for (const part of message.content) {
-      if (
-        part.type === "tool-approval-request" &&
-        part.toolCallId === toolCallId
-      ) {
-        requested.add(part.approvalId);
-      } else if (part.type === "tool-approval-response" && part.approved) {
-        approved.add(part.approvalId);
-      }
-    }
-  }
-  return [...requested].some((id) => approved.has(id));
+  const last = messages.at(-1);
+  if (last?.role !== "tool") return false;
+  const approved = new Set(
+    last.content.flatMap((part) =>
+      part.type === "tool-approval-response" && part.approved
+        ? [part.approvalId]
+        : [],
+    ),
+  );
+  if (approved.size === 0) return false;
+  return messages.some(
+    (message) =>
+      message.role === "assistant" &&
+      typeof message.content !== "string" &&
+      message.content.some(
+        (part) =>
+          part.type === "tool-approval-request" &&
+          part.toolCallId === toolCall.toolCallId &&
+          approved.has(part.approvalId),
+      ) &&
+      message.content.some(
+        (part) =>
+          part.type === "tool-call" &&
+          part.toolCallId === toolCall.toolCallId &&
+          part.toolName === toolCall.toolName &&
+          isDeepStrictEqual(part.input, toolCall.input),
+      ),
+  );
 };
 
 export const toolGateOptions = (
@@ -240,7 +254,7 @@ export const toolGateOptions = (
     : {
         toolApproval: async ({ toolCall, tools, messages }) => {
           if (toolCall.providerExecuted) return undefined;
-          if (approvedByUser(toolCall.toolCallId, messages)) return "approved";
+          if (approvedByUser(toolCall, messages)) return "approved";
           if (!scope) {
             return {
               type: "denied",

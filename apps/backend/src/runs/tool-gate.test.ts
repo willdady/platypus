@@ -641,6 +641,110 @@ describe("a Tool gate's ask in an attended Chat turn", () => {
   });
 });
 
+describe("a User's approval", () => {
+  const ATTENDED = { ...SCOPE, attended: true };
+
+  const scripted = (steps: LanguageModelV3StreamPart[][]) => {
+    let index = 0;
+    return new MockLanguageModelV3({
+      doStream: () =>
+        Promise.resolve({
+          stream: simulateReadableStream({
+            chunks: steps[Math.min((index += 1) - 1, steps.length - 1)],
+          }),
+        }),
+    });
+  };
+
+  // why: some OpenAI-compatible servers number tool calls per response, so "tc1" recurs
+  const approveThenResume = async (
+    resumedSteps: LanguageModelV3StreamPart[][],
+  ) => {
+    const vetted: string[] = [];
+    gate("cautious", (call) => {
+      const { path } = call.args as { path: string };
+      vetted.push(path);
+      return path === "/data"
+        ? { verdict: "ask", reason: "Looks risky." }
+        : { verdict: "deny", reason: "Never." };
+    });
+    const executed: string[] = [];
+    const stopped = await drain(
+      driveChat({
+        plan: planWith(callThenAnswer().model, executed, ATTENDED),
+        modelMessages: [{ role: "user", content: "go" }],
+        run: startRecordedRun().run,
+      }),
+    );
+    const reply = stopped.messages?.at(-1) as PlatypusUIMessage;
+    const answered = {
+      ...reply,
+      parts: reply.parts.map((p) => {
+        const part = p as unknown as ToolPart;
+        return part.state === "approval-requested"
+          ? ({
+              ...part,
+              state: "approval-responded",
+              approval: { ...part.approval, approved: true },
+            } as unknown as typeof p)
+          : p;
+      }),
+    };
+    const user: PlatypusUIMessage = {
+      id: "u1",
+      role: "user",
+      parts: [{ type: "text", text: "go" }],
+    };
+    const resumed = await drain(
+      driveChat({
+        plan: planWith(scripted(resumedSteps), executed, ATTENDED),
+        modelMessages: await convertToModelMessages([user, answered]),
+        originalMessages: [user, answered],
+        run: startRecordedRun().run,
+      }),
+    );
+    return { executed, vetted, resumed };
+  };
+
+  it("does not approve a different call that reuses its id in the same reply", async () => {
+    const { executed, vetted } = await approveThenResume([
+      toolCallStep("tc1", { path: "/other" }),
+      answerStep,
+    ]);
+
+    expect(executed).toEqual(["/data"]);
+    expect(vetted).toContain("/other");
+  });
+
+  it("does not approve a call that reuses its id on a later turn", async () => {
+    const { executed, vetted, resumed } = await approveThenResume([answerStep]);
+    const history = [
+      ...(resumed.messages ?? []),
+      {
+        id: "u2",
+        role: "user",
+        parts: [{ type: "text", text: "again" }],
+      } satisfies PlatypusUIMessage,
+    ];
+
+    await drain(
+      driveChat({
+        plan: planWith(
+          scripted([toolCallStep("tc1", { path: "/other" }), answerStep]),
+          executed,
+          ATTENDED,
+        ),
+        modelMessages: await convertToModelMessages(history),
+        originalMessages: history,
+        run: startRecordedRun().run,
+      }),
+    );
+
+    expect(executed).toEqual(["/data"]);
+    expect(vetted).toContain("/other");
+  });
+});
+
 describe("combining gates", () => {
   it("lets the most restrictive Verdict win", async () => {
     gate("open", () => ({ verdict: "allow" }));
