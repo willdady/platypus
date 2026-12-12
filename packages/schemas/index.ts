@@ -2461,6 +2461,14 @@ export const resolveExtractedTextCap = (declared?: number): number =>
     ? declared
     : DEFAULT_MAX_EXTRACTED_TEXT_CHARS;
 
+/**
+ * Cut `text` to `end` characters without splitting a surrogate pair. Shared by
+ * the backend's truncation and the composer's before-Send count, so the number
+ * the User is shown is the number of characters actually sent.
+ */
+export const sliceWhole = (text: string, end: number): string =>
+  text.slice(0, /[\uD800-\uDBFF]/.test(text.charAt(end - 1)) ? end - 1 : end);
+
 export type FileClassification = "passthrough" | "text" | "extract" | "reject";
 
 /**

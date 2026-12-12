@@ -37,6 +37,7 @@ export type ResolvedModel = {
   concreteId: ConcreteModelId;
   contextWindow: number | undefined;
   maxOutputTokens: number | undefined;
+  maxExtractedTextChars: number | undefined;
   passthroughFileTypes: string[];
   canSearch: boolean;
   reasoning: ReasoningMap | undefined;
@@ -76,6 +77,7 @@ export function resolveModel(input: {
     concreteId,
     contextWindow: entry?.contextWindow,
     maxOutputTokens: entry?.maxOutputTokens,
+    maxExtractedTextChars: entry?.maxExtractedTextChars,
     passthroughFileTypes: entry?.passthroughFileTypes ?? [],
     canSearch: getSearchCapability(provider),
     reasoning: reasoningControlsFor(provider, entry),

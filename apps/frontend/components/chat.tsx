@@ -737,6 +737,9 @@ export function Chat({
                             passthroughFileTypes={
                               resolvedModel?.passthroughFileTypes ?? []
                             }
+                            maxExtractedTextChars={
+                              resolvedModel?.maxExtractedTextChars
+                            }
                             onSubmit={handleMessageEditSubmit}
                             onCancel={handleMessageEditCancel}
                           />
@@ -812,6 +815,7 @@ export function Chat({
                   passthroughFileTypes={
                     resolvedModel?.passthroughFileTypes ?? []
                   }
+                  maxExtractedTextChars={resolvedModel?.maxExtractedTextChars}
                   modelSelection={modelSelection}
                   tools={
                     <>
@@ -945,6 +949,7 @@ export function Chat({
           isOpen={showErrorDialog}
           onOpenChange={setShowErrorDialog}
           error={error}
+          canUploadToSandbox={canUploadToSandbox}
         />
       </div>
     </ChatArtifactSplit>
