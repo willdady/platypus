@@ -1,3 +1,4 @@
+import { posix } from "node:path";
 import { z } from "zod";
 import {
   type FsEditInput as SdkFsEditInput,
@@ -35,9 +36,21 @@ export type {
 export const relativePathSchema = z
   .string()
   .min(1)
-  .refine((p) => !p.startsWith("/"), {
-    message: "path must be relative to the workspace root",
-  });
+  // why: normalise first — `a/../../b` escapes the root as surely as `../b`
+  .refine(
+    (path) => {
+      const normalised = posix.normalize(path);
+      return (
+        !posix.isAbsolute(normalised) &&
+        normalised !== ".." &&
+        !normalised.startsWith("../")
+      );
+    },
+    {
+      message:
+        "path must stay inside the workspace root: no absolute paths, and no '..' segments that climb above it",
+    },
+  );
 
 export const shellExecInputSchema = z.object({
   command: z.string().min(1).describe("The shell command to run"),

@@ -43,7 +43,11 @@ things exposes the extra through a
 ## Rules your adapter must honour
 
 - **Paths are relative to the workspace root**, and your adapter chooses where
-  that root is. Platypus rejects absolute paths before your adapter sees them.
+  that root is. Platypus refuses an absolute path, and any path whose `.` or `..`
+  segments resolve above the root, before your adapter sees them. An adapter that
+  can resolve a symbolic link must refuse one that points outside the root;
+  one that cannot says so in its tool descriptions, because then the root is a
+  working directory rather than a boundary.
 - **`shellExec` is stateless.** A fresh shell per call with an explicit working
   directory — no session state carried between calls. The default timeout is 60
   seconds and the hard cap is 600.

@@ -1,3 +1,4 @@
+import { posix } from "node:path";
 import {
   DEFAULT_SHELL_TIMEOUT_MS,
   MAX_LIST_ENTRIES,
@@ -32,8 +33,14 @@ import type {
   ShellExecOutput,
 } from "./types.ts";
 
-const absPath = (rootDir: string, relative: string): string =>
-  `${rootDir}/${relative.replace(/^\/+/, "")}`;
+// why: callers that skip the tool schema must not resolve above the root either
+const absPath = (rootDir: string, relative: string): string => {
+  const normalised = posix.normalize(relative.replace(/^\/+/, ""));
+  if (normalised === ".." || normalised.startsWith("../")) {
+    throw new Error(`path escapes the workspace root: ${relative}`);
+  }
+  return `${rootDir}/${normalised}`;
+};
 
 const decodeUtf8Strict = (
   bytes: Buffer,

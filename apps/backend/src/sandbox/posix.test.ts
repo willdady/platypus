@@ -1094,3 +1094,68 @@ describe("createPosixSandbox — lifecycle", () => {
     ).resolves.toMatchObject({ content: "x" });
   });
 });
+
+describe("createPosixSandbox — the workspace root", () => {
+  it("refuses a path that climbs above the root", async () => {
+    const { transport, writes } = makeTransport();
+
+    await expect(
+      createPosixSandbox(transport).fsWrite(
+        ctx,
+        { path: "../../etc/passwd", content: "x", mode: "overwrite" },
+        callOptions,
+      ),
+    ).rejects.toThrow(/escapes the workspace root/);
+    expect(writes).toHaveLength(0);
+  });
+
+  it("refuses a path that normalises upward through a sibling directory", async () => {
+    const { transport } = makeTransport();
+
+    await expect(
+      createPosixSandbox(transport).fsRead(
+        ctx,
+        { path: "a/../../b" },
+        callOptions,
+      ),
+    ).rejects.toThrow(/escapes the workspace root/);
+  });
+
+  it("refuses a shell working directory above the root", async () => {
+    const { transport, execCalls } = makeTransport();
+
+    await expect(
+      createPosixSandbox(transport).shellExec(
+        ctx,
+        { command: "ls", cwd: ".." },
+        callOptions,
+      ),
+    ).rejects.toThrow(/escapes the workspace root/);
+    expect(execCalls).toHaveLength(0);
+  });
+
+  it("accepts `.` segments and a name that merely starts with two dots", async () => {
+    const { transport, writes } = makeTransport();
+
+    await expect(
+      createPosixSandbox(transport).fsWrite(
+        ctx,
+        { path: "a/./..notes.txt", content: "x", mode: "overwrite" },
+        callOptions,
+      ),
+    ).resolves.toEqual({ bytesWritten: 1 });
+    expect(writes[0].path).toBe(`${ROOT}/a/..notes.txt`);
+  });
+
+  it("resolves a path that normalises to a location inside the root", async () => {
+    const { transport, writes } = makeTransport();
+
+    await createPosixSandbox(transport).fsWrite(
+      ctx,
+      { path: "a/b/../c.txt", content: "x", mode: "create" },
+      callOptions,
+    );
+
+    expect(writes[0].path).toBe(`${ROOT}/a/c.txt`);
+  });
+});

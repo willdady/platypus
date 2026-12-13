@@ -4,6 +4,7 @@ import type { ToolExecuteFunction } from "ai";
 import sharp from "sharp";
 import { DEFAULT_MAX_EXTRACTED_TEXT_CHARS } from "@platypus/schemas";
 import { createSandboxTools } from "./tools.ts";
+import { relativePathSchema } from "./types.ts";
 import type { SandboxBackend, SandboxContext } from "./types.ts";
 import {
   oversizedAnimatedGif,
@@ -634,5 +635,47 @@ describe("fsView", () => {
     await expect(
       callExecute(tools, "fsView", { path: "a.png" }),
     ).rejects.toThrow(/25 MiB/);
+  });
+});
+
+describe("relativePathSchema", () => {
+  it("accepts a path that stays inside the workspace root", () => {
+    for (const path of [
+      "a.txt",
+      "a/b/c.txt",
+      "a/./b.txt",
+      "a/b/../c.txt",
+      "..notes.txt",
+      ".",
+    ]) {
+      expect(relativePathSchema.safeParse(path).success, path).toBe(true);
+    }
+  });
+
+  it("refuses an absolute path", () => {
+    for (const path of ["/etc/passwd", "/"]) {
+      expect(relativePathSchema.safeParse(path).success, path).toBe(false);
+    }
+  });
+
+  it("refuses a path whose segments resolve above the root", () => {
+    for (const path of [
+      "..",
+      "../a.txt",
+      "../../etc/passwd",
+      "a/../../b",
+      "a/../../../b",
+    ]) {
+      expect(relativePathSchema.safeParse(path).success, path).toBe(false);
+    }
+  });
+
+  it("tells the model what it refused, so the next call can correct it", () => {
+    const result = relativePathSchema.safeParse("../etc/passwd");
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toMatch(
+      /inside the workspace root/,
+    );
   });
 });

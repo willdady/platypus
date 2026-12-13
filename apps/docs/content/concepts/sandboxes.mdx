@@ -46,6 +46,18 @@ neither one alone does anything:
   first: it reads **No sandbox configured** when there is none.
 </Callout>
 
+## The workspace root
+
+The filesystem tools and the shell tool's working directory address files by a
+path **relative to the Sandbox's workspace root**, and Platypus enforces that
+root: an absolute path, or one whose `.` and `..` segments resolve above it, is
+refused before it reaches the backend. A path that legally starts with two dots
+(`..notes.txt`) is a name, not a climb, and is accepted.
+
+Where a backend cannot resolve a symbolic link, the root is a working directory
+rather than a boundary — the shell tool reaches whatever the environment allows
+either way, which is a question for the backend's isolation, not this check.
+
 ## Pluggable backends
 
 The same Agent-facing tools can be powered by different backends. Platypus

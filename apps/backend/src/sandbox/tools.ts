@@ -205,7 +205,7 @@ export const createSandboxTools = (
 ): Record<string, Tool> => ({
   shellExec: tool({
     description:
-      "Run a shell command in the sandbox. Each call starts a fresh shell — there is no persistent shell state between calls. Pass `cwd` (relative to the workspace root) to choose the working directory. Output is capped; check the `truncated` flag.",
+      "Run a shell command in the sandbox. Each call starts a fresh shell — there is no persistent shell state between calls. Pass `cwd` (relative to the workspace root, and refused if it resolves outside it) to choose the working directory. Output is capped; check the `truncated` flag.",
     inputSchema: shellExecInputSchema,
     execute: (input, options) =>
       underSignal(options, (callOptions) => {
@@ -223,7 +223,7 @@ export const createSandboxTools = (
 
   fsRead: tool({
     description:
-      "Read a UTF-8 text file from the sandbox. Paths are relative to the workspace root. Pass `lineRange: [start, end]` (1-indexed, inclusive) to read a slice. Large files are truncated.",
+      "Read a UTF-8 text file from the sandbox. Paths are relative to the workspace root, and a path that resolves outside it is refused. Pass `lineRange: [start, end]` (1-indexed, inclusive) to read a slice. Large files are truncated.",
     inputSchema: fsReadInputSchema,
     execute: (input, options) =>
       underSignal(options, (callOptions) =>
@@ -233,7 +233,7 @@ export const createSandboxTools = (
 
   fsWrite: tool({
     description:
-      'Write a UTF-8 text file in the sandbox. `mode: "create"` fails if the file already exists; `mode: "overwrite"` replaces it. Parent directories are created automatically.',
+      'Write a UTF-8 text file in the sandbox. `mode: "create"` fails if the file already exists; `mode: "overwrite"` replaces it. Paths are relative to the workspace root, and a path that resolves outside it is refused — parent directories are created only inside the root.',
     inputSchema: fsWriteInputSchema,
     execute: (input, options) =>
       underSignal(options, (callOptions) =>
