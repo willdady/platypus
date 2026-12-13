@@ -24,6 +24,8 @@ Platypus is an open-source, full-stack application for building AI Agents that r
 
 ![A Platypus Chat where an Agent edits a scheduled Trigger through tool calls](assets/platypus-workspace-home.png)
 
+![A Platypus Chat with an HTML Artifact, a 3D cloth simulation, previewed in the side panel](assets/platypus-asset-panel.png)
+
 ## 💡 Why Platypus
 
 - **Sovereignty.** Run against local or in-house models (Ollama, vLLM, Qwen, …) so internal data never leaves your infrastructure.
