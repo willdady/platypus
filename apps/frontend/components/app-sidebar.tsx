@@ -35,7 +35,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LoadingRegion } from "@/components/list-skeletons";
-import { ListState } from "@/components/list-state";
+import { ListError, ListState } from "@/components/list-state";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -123,7 +123,11 @@ export function AppSidebar() {
       matchesCollection(key, backendUrl, chatListEntity(), scope),
     );
 
-  const { data: chatData, isLoading: isChatListLoading } = useScopedSWR<{
+  const {
+    data: chatData,
+    error: chatListError,
+    isLoading: isChatListLoading,
+  } = useScopedSWR<{
     results: ChatListItem[];
   }>(chatListEntity({ limit: 100, search: debouncedSearch }), scope, {
     // why: SWR arms this on every render and fetch, which is when the watched set changes
@@ -156,8 +160,13 @@ export function AppSidebar() {
       data: chatData,
     });
   }
-  const shownChatList =
-    settledChatList?.scopeKey === chatListScopeKey ? settledChatList : null;
+  // why: only a failure with no data for the current query replaces the list
+  const showChatListError = Boolean(chatListError && !chatData);
+  const shownChatList = showChatListError
+    ? null
+    : settledChatList?.scopeKey === chatListScopeKey
+      ? settledChatList
+      : null;
 
   const chats = pins.apply(shownChatList?.data.results ?? []);
 
@@ -300,7 +309,18 @@ export function AppSidebar() {
           </div>
           <div className="relative min-h-0 flex flex-col flex-1 overflow-hidden">
             <SidebarContent className="pb-16">
-              {!shownChatList && isChatListLoading && <ChatHistorySkeleton />}
+              {showChatListError && (
+                <div className="p-2">
+                  <ListError
+                    error={chatListError}
+                    subject="chats"
+                    onRetry={() => void revalidateChatList()}
+                  />
+                </div>
+              )}
+              {!showChatListError && !shownChatList && isChatListLoading && (
+                <ChatHistorySkeleton />
+              )}
               {chatGroups.length === 0 && shownChatList?.search && (
                 <div className="p-2">
                   <ListState variant="empty">

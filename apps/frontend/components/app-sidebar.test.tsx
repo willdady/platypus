@@ -20,8 +20,13 @@ const { params, reads, auth } = vi.hoisted(() => ({
     workspaceDelegation: null as { providerSelfManagement: boolean } | null,
   },
   // why: handed back by reference, as SWR does, so a read's data identity stays stable
-  reads: new Map<string, { data: unknown; isLoading: boolean }>(),
+  reads: new Map<
+    string,
+    { data: unknown; isLoading: boolean; error?: unknown }
+  >(),
 }));
+
+const chatListMutate = vi.hoisted(() => vi.fn());
 
 vi.mock("next/navigation", () => ({
   useParams: () => params,
@@ -34,7 +39,9 @@ vi.mock("@/components/auth-provider", () => ({
   useAuth: () => auth,
 }));
 
-vi.mock("swr", () => ({ useSWRConfig: () => ({ mutate: vi.fn() }) }));
+vi.mock("swr", () => ({
+  useSWRConfig: () => ({ mutate: chatListMutate }),
+}));
 
 const LOADING = { data: undefined, isLoading: true };
 
@@ -49,6 +56,15 @@ const CHAT_LIST = "chat?limit=100";
 
 function setRead(workspaceId: string, entity: string, data: unknown) {
   reads.set(`${workspaceId}|${entity}`, { data, isLoading: false });
+}
+
+function setReadError(
+  workspaceId: string,
+  entity: string,
+  error: unknown,
+  data?: unknown,
+) {
+  reads.set(`${workspaceId}|${entity}`, { data, isLoading: false, error });
 }
 
 function chat(id: string, title: string) {
@@ -108,6 +124,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   setViewport(false);
   reads.clear();
+  chatListMutate.mockClear();
   params.workspaceId = "ws1";
   auth.actor = "org-admin";
   auth.ownsWorkspace = true;
@@ -199,6 +216,56 @@ describe("AppSidebar chat history", () => {
       screen.queryByRole("status", { name: "Loading chats" }),
     ).not.toBeInTheDocument();
     expect(screen.getByText("First chat")).toBeInTheDocument();
+  });
+
+  it("shows ListError with a retry when the first load fails", () => {
+    seedHeader();
+    setReadError("ws1", CHAT_LIST, new Error("500"));
+    renderSidebar();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Failed to load chats. 500",
+    );
+    expect(
+      screen.queryByRole("status", { name: "Loading chats" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    expect(chatListMutate).toHaveBeenCalledOnce();
+  });
+
+  it("shows the error, not the previous query's chats, when a search fails", () => {
+    seedHeader();
+    setRead("ws1", CHAT_LIST, { results: [chat("c1", "First chat")] });
+    setReadError("ws1", `${CHAT_LIST}&search=zzz`, new Error("500"));
+    renderSidebar();
+
+    search("zzz");
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Failed to load chats. 500",
+    );
+    expect(screen.queryByText("First chat")).not.toBeInTheDocument();
+    expect(screen.queryByText(/No chats match/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the chats when a revalidation fails but data is already shown", () => {
+    seedHeader();
+    const data = { results: [chat("c1", "First chat")] };
+    setRead("ws1", CHAT_LIST, data);
+    const { rerender } = renderSidebar();
+    expect(screen.getByText("First chat")).toBeInTheDocument();
+
+    setReadError("ws1", CHAT_LIST, new Error("500"), data);
+    rerender(
+      <SidebarProvider>
+        <AppSidebar />
+      </SidebarProvider>,
+    );
+
+    expect(screen.getByText("First chat")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("marks an A2A Chat with an icon naming its client", () => {
