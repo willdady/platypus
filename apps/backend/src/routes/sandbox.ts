@@ -143,24 +143,29 @@ sandbox.get(
     const { path } = c.req.valid("query");
     const signal = c.req.raw.signal;
     const { backend, ctx } = await openTransfer(workspaceId);
-    if (!backend.fsReadBytes) throw new UnsupportedError(TRANSFER_UNSUPPORTED);
+    try {
+      if (!backend.fsReadBytes)
+        throw new UnsupportedError(TRANSFER_UNSUPPORTED);
 
-    const entry = await findEntry(backend, ctx, path, signal);
-    if (entry?.type !== "file") throw new NotFoundError("File not found");
-    if ((entry.size ?? 0) > SANDBOX_TRANSFER_MAX_BYTES) {
-      return c.json({ error: TRANSFER_TOO_LARGE }, 413);
+      const entry = await findEntry(backend, ctx, path, signal);
+      if (entry?.type !== "file") throw new NotFoundError("File not found");
+      if ((entry.size ?? 0) > SANDBOX_TRANSFER_MAX_BYTES) {
+        return c.json({ error: TRANSFER_TOO_LARGE }, 413);
+      }
+
+      const bytes = await backend.fsReadBytes(
+        ctx,
+        { path, maxBytes: SANDBOX_TRANSFER_MAX_BYTES },
+        { signal },
+      );
+      return c.body(new Uint8Array(bytes), 200, {
+        "Content-Type": "application/octet-stream",
+        "Content-Disposition": attachmentDisposition(path),
+        "X-Content-Type-Options": "nosniff",
+      });
+    } finally {
+      await backend.close?.();
     }
-
-    const bytes = await backend.fsReadBytes(
-      ctx,
-      { path, maxBytes: SANDBOX_TRANSFER_MAX_BYTES },
-      { signal },
-    );
-    return c.body(new Uint8Array(bytes), 200, {
-      "Content-Type": "application/octet-stream",
-      "Content-Disposition": attachmentDisposition(path),
-      "X-Content-Type-Options": "nosniff",
-    });
   },
 );
 
@@ -185,16 +190,24 @@ sandbox.put(
     const { path, overwrite } = c.req.valid("query");
     const signal = c.req.raw.signal;
     const { backend, ctx } = await openTransfer(workspaceId);
-    if (!backend.fsWriteBytes) throw new UnsupportedError(TRANSFER_UNSUPPORTED);
+    try {
+      if (!backend.fsWriteBytes)
+        throw new UnsupportedError(TRANSFER_UNSUPPORTED);
 
-    // why: check-then-write race; fine while a Workspace has one user
-    if (overwrite !== "true" && (await findEntry(backend, ctx, path, signal))) {
-      return c.json({ error: `Path already exists: ${path}` }, 409);
+      // why: check-then-write race; fine while a Workspace has one user
+      if (
+        overwrite !== "true" &&
+        (await findEntry(backend, ctx, path, signal))
+      ) {
+        return c.json({ error: `Path already exists: ${path}` }, 409);
+      }
+
+      const bytes = new Uint8Array(await c.req.arrayBuffer());
+      await backend.fsWriteBytes(ctx, { path, bytes }, { signal });
+      return c.json({ message: "File uploaded" });
+    } finally {
+      await backend.close?.();
     }
-
-    const bytes = new Uint8Array(await c.req.arrayBuffer());
-    await backend.fsWriteBytes(ctx, { path, bytes }, { signal });
-    return c.json({ message: "File uploaded" });
   },
 );
 
