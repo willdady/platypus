@@ -22,7 +22,7 @@ Platypus is an open-source, full-stack application for building AI Agents that r
 
 📚 **Full documentation lives at [docs.platypus.chat](https://docs.platypus.chat).**
 
-![A Platypus Chat where an Agent edits a scheduled Trigger through tool calls](assets/platypus-workspace-home.png)
+![The Platypus Workspace home page, with counts of Chats, Agents, Skills, Triggers, Boards and Artifacts above the Workspace's Agents](assets/platypus-workspace-home.png)
 
 ![A Platypus Chat with an HTML Artifact, a 3D cloth simulation, previewed in the side panel](assets/platypus-asset-panel.png)
 
