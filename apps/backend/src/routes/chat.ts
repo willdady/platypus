@@ -205,7 +205,9 @@ chat.delete(
     const chatId = c.req.param("chatId");
     const { orgId, workspaceId } = workspaceScopeOf(c);
 
-    await requireWritableChat(db, { id: chatId, workspaceId });
+    refuseWhileRunning(
+      await requireWritableChat(db, { id: chatId, workspaceId }),
+    );
 
     await db
       .delete(chatTable)

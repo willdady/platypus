@@ -868,6 +868,51 @@ describe("Chat Routes", () => {
       expect(fake.tables.chat).toEqual([]);
     });
 
+    it("409s while a run is in flight, leaving the Chat in place", async () => {
+      mockSession();
+      const fake = seedTenant({
+        chat: [
+          {
+            id: "chat-1",
+            workspaceId,
+            status: "running",
+            runHeartbeatAt: new Date(),
+          },
+        ],
+      });
+
+      const res = await app.request(`${baseUrl}/chat-1`, {
+        method: "DELETE",
+      });
+
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({
+        error: "A reply is still being written in this Chat",
+      });
+      expect(fake.tables.chat.map((row) => row.id)).toEqual(["chat-1"]);
+    });
+
+    it("deletes a Chat whose run heartbeat has gone stale", async () => {
+      mockSession();
+      const fake = seedTenant({
+        chat: [
+          {
+            id: "chat-1",
+            workspaceId,
+            status: "running",
+            runHeartbeatAt: new Date(Date.now() - 61_000),
+          },
+        ],
+      });
+
+      const res = await app.request(`${baseUrl}/chat-1`, {
+        method: "DELETE",
+      });
+
+      expect(res.status).toBe(200);
+      expect(fake.tables.chat).toEqual([]);
+    });
+
     describe("stored files", () => {
       useTempDiskStorage();
 
@@ -929,6 +974,27 @@ describe("Chat Routes", () => {
         expect(await isStored(orphan)).toBe(false);
         expect(await isStored(deleted)).toBe(false);
         expect(await isStored(sibling)).toBe(true);
+      });
+
+      it("leaves storage untouched while a run is in flight", async () => {
+        mockSession();
+        const fake = seed();
+        Object.assign(fake.tables.chat[0], {
+          status: "running",
+          runHeartbeatAt: new Date(),
+        });
+        await putStoredFiles([orphan]);
+
+        const res = await app.request(`${baseUrl}/chat-1`, {
+          method: "DELETE",
+        });
+
+        expect(res.status).toBe(409);
+        expect(fake.tables.chat.map((row) => row.id)).toEqual([
+          "chat-1",
+          "chat-10",
+        ]);
+        expect(await isStored(orphan)).toBe(true);
       });
 
       it("leaves storage untouched when the row delete fails", async () => {
