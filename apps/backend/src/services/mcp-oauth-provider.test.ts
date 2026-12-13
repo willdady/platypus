@@ -97,6 +97,12 @@ describe("mcp-oauth-provider", () => {
       expect(buildMcpTransportConfig(mcpRecord(fields))).toEqual(expected);
     });
 
+    it("refuses to build a client-credentials transport without its token", () => {
+      expect(() =>
+        buildMcpTransportConfig(mcpRecord({ authType: "ClientCredentials" })),
+      ).toThrow("needs a client-credentials token");
+    });
+
     it("attaches a DB-backed auth provider for OAuth with an access token, keeping custom headers", () => {
       const config = buildMcpTransportConfig(
         mcpRecord({

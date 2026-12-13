@@ -17,16 +17,16 @@ import {
 import {
   MCP_UNREACHABLE_MESSAGE,
   MCP_URL_BLOCKED_MESSAGE,
-  McpClientCredentialsError,
   McpEgressBlockedError,
   mcpUrlPermitted,
   openMcpClient,
+  openStoredMcpClient,
 } from "./mcp-client.ts";
 import { resolveMcpTestToolNames } from "./mcp-test-tools.ts";
 import {
   CLIENT_CREDENTIALS_CAPABILITIES,
   clientCredentialsChanged,
-  openStoredMcpClient,
+  McpClientCredentialsError,
   requestClientCredentialsToken,
 } from "./mcp-client-credentials.ts";
 import { logger } from "../logger.ts";

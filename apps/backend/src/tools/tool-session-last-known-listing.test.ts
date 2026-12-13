@@ -71,16 +71,19 @@ const fakeTransport = (): MCPTransport => {
   return transport;
 };
 
-vi.mock("../services/mcp-client-credentials.ts", () => ({
-  openStoredMcpClient: async () => {
-    const { openMcpClient } = await import("../services/mcp-client.ts");
-    return openMcpClient(
-      Object.assign(fakeTransport(), { url: "https://mcp.example.com" }),
-    );
-  },
-}));
+vi.mock("../services/mcp-client.ts", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../services/mcp-client.ts")>();
+  return {
+    ...actual,
+    openStoredMcpClient: () =>
+      actual.openMcpClient(
+        Object.assign(fakeTransport(), { url: "https://mcp.example.com" }),
+      ),
+  };
+});
 
-import { McpClientCredentialsError } from "../services/mcp-client.ts";
+import { McpClientCredentialsError } from "../services/mcp-client-credentials.ts";
 import { TOOL_SET_RESOLVE_TIMEOUT_MS } from "./index.ts";
 import { logger } from "../logger.ts";
 import {

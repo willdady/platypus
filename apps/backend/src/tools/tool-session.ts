@@ -15,9 +15,10 @@ import { logger } from "../logger.ts";
 import { CORE_BUILTIN_OWNER, getToolSetPlugin } from "../plugins/registry.ts";
 import {
   isMcpAuthFailure,
-  McpClientCredentialsError,
+  mcpAuthFailure,
+  openStoredMcpClient,
 } from "../services/mcp-client.ts";
-import { openStoredMcpClient } from "../services/mcp-client-credentials.ts";
+import { McpClientCredentialsError } from "../services/mcp-client-credentials.ts";
 import { normalizeToolResults } from "../services/tool-result.ts";
 import {
   CallerAbortedError,
@@ -101,12 +102,11 @@ const authFaultOf = (mcp: McpRow) =>
 
 // why: a client-credentials error names what to fix, and no secret
 const mcpFault = (error: unknown, authFault: string): string => {
-  for (let e = error; e instanceof Error; e = e.cause) {
-    if (e instanceof McpClientCredentialsError) {
-      return `could not get its OAuth token: ${e.message}`;
-    }
+  const failure = mcpAuthFailure(error);
+  if (failure instanceof McpClientCredentialsError) {
+    return `could not get its OAuth token: ${failure.message}`;
   }
-  return isMcpAuthFailure(error) ? authFault : "is unreachable";
+  return failure ? authFault : "is unreachable";
 };
 
 type OpenMcpClient = { client: MCPClient; close: () => Promise<void> };

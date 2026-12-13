@@ -35,6 +35,12 @@ export const buildOAuthCallbackUrl = () => {
   return _cachedCallbackUrl;
 };
 
+// why: as the form sends a field, left out keeps the saved value and blank equals none
+export const oauthFieldChanged = (
+  next: string | undefined,
+  saved: string | null | undefined,
+): boolean => next !== undefined && next !== (saved ?? "");
+
 // why: the one place a Bearer or client-credentials token becomes a header, saved MCP or tested form
 export const withBearer = (
   headers: Record<string, string> | null | undefined,
@@ -68,14 +74,16 @@ export const buildMcpTransportConfig = (
     if (Object.keys(customHeaders).length > 0) {
       config.headers = customHeaders;
     }
-  } else if (
-    mcp.authType === "Bearer" ||
-    (mcp.authType === "ClientCredentials" && clientCredentialsToken)
-  ) {
-    config.headers = withBearer(
-      customHeaders,
-      clientCredentialsToken ?? mcp.bearerToken,
-    );
+  } else if (mcp.authType === "ClientCredentials") {
+    // why: without its token the request would go out with no auth at all
+    if (!clientCredentialsToken) {
+      throw new Error(
+        `MCP server '${mcp.name}' needs a client-credentials token to connect`,
+      );
+    }
+    config.headers = withBearer(customHeaders, clientCredentialsToken);
+  } else if (mcp.authType === "Bearer") {
+    config.headers = withBearer(customHeaders, mcp.bearerToken);
   } else if (Object.keys(customHeaders).length > 0) {
     config.headers = customHeaders;
   }

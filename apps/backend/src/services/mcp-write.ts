@@ -16,6 +16,7 @@ import { scrubDeletedAgentReference } from "./agent-references.ts";
 import {
   OAUTH_CLIENT_CLEAR_FIELDS,
   OAUTH_TOKEN_CLEAR_FIELDS,
+  oauthFieldChanged,
 } from "./mcp-oauth-provider.ts";
 import { clientCredentialsChanged } from "./mcp-client-credentials.ts";
 import { assertMcpSlugAvailable, deriveMcpSlug } from "./mcp-namespace.ts";
@@ -101,18 +102,19 @@ const oauthResetPatch = (existing: McpRow, fields: McpUpdateFields) => {
       }),
     };
   }
-  const clientIdChanged =
-    fields.oauthClientId !== undefined &&
-    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- treats an empty client id the same as none
-    (fields.oauthClientId || null) !== (existing.oauthClientId || null);
-  if (!clientIdChanged) {
+  // why: a saved secret goes only to the client and issuer it was saved for
+  const clientChanged =
+    oauthFieldChanged(fields.oauthClientId, existing.oauthClientId) ||
+    oauthFieldChanged(fields.oauthIssuer, existing.oauthIssuer);
+  if (!clientChanged) {
     // why: a token minted for other credentials or scopes must not outlive them
-    const scopeChanged =
-      fields.oauthRequestedScope !== undefined &&
-      fields.oauthRequestedScope !== (existing.oauthRequestedScope ?? "");
     return (existing.authType === "ClientCredentials" &&
       clientCredentialsChanged(existing, fields)) ||
-      (existing.authType === "OAuth" && scopeChanged)
+      (existing.authType === "OAuth" &&
+        oauthFieldChanged(
+          fields.oauthRequestedScope,
+          existing.oauthRequestedScope,
+        ))
       ? OAUTH_TOKEN_CLEAR_FIELDS
       : {};
   }
@@ -167,10 +169,12 @@ export async function updateMcp(
     orgId = scope.orgId;
   }
 
+  // why: the form sends a blank field as "", which a NULL column already means
   const connectionChanged = CONNECTION_FIELDS.some(
     (field) =>
       fields[field] !== undefined &&
-      !isDeepStrictEqual(fields[field] ?? null, existing[field] ?? null),
+      // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- "" and null both mean none
+      !isDeepStrictEqual(fields[field] || null, existing[field] || null),
   );
 
   if (fields.url !== existing.url) {

@@ -14,12 +14,12 @@ import {
 import {
   MCP_UNREACHABLE_MESSAGE,
   MCP_URL_BLOCKED_MESSAGE,
-  McpClientCredentialsError,
+  openStoredMcpClient,
 } from "./mcp-client.ts";
 import { mockLookup } from "../test-setup.ts";
 import {
   CLIENT_CREDENTIALS_CAPABILITIES,
-  openStoredMcpClient,
+  McpClientCredentialsError,
   requestClientCredentialsToken,
 } from "./mcp-client-credentials.ts";
 
@@ -38,6 +38,10 @@ vi.mock("./mcp-client-credentials.ts", async (importOriginal) => ({
   requestClientCredentialsToken: vi.fn(() =>
     Promise.resolve({ token: "minted" }),
   ),
+}));
+
+vi.mock("./mcp-client.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./mcp-client.ts")>()),
   openStoredMcpClient: vi.fn(() =>
     Promise.resolve({
       tools: vi.fn().mockResolvedValue({ tool1: {} }),

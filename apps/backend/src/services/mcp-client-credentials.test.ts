@@ -1,24 +1,22 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { afterEach, describe, it, expect, beforeEach, vi } from "vitest";
+import { createMCPClient } from "@ai-sdk/mcp";
 import { resetMockDb, seedDb, type Row } from "../test-utils.ts";
 import { guardedFetch } from "../utils/egress-guard.ts";
 import {
   CLIENT_CREDENTIALS_CAPABILITIES,
   clientCredentialsChanged,
+  clientCredentialsFetch,
   clientCredentialsToken,
-  openStoredMcpClient,
-} from "./mcp-client-credentials.ts";
-import {
-  isMcpAuthFailure,
   McpClientCredentialsError,
-  openMcpClient,
-} from "./mcp-client.ts";
+} from "./mcp-client-credentials.ts";
+import { isMcpAuthFailure, openStoredMcpClient } from "./mcp-client.ts";
 import type { McpRecord } from "./mcp-oauth-provider.ts";
 
-vi.mock("../utils/egress-guard.ts", () => ({ guardedFetch: vi.fn() }));
-vi.mock("./mcp-client.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./mcp-client.ts")>()),
-  openMcpClient: vi.fn(),
+vi.mock("../utils/egress-guard.ts", () => ({
+  guardedFetch: vi.fn(),
+  checkEgress: vi.fn(() => Promise.resolve({ allowed: true })),
 }));
+vi.mock("@ai-sdk/mcp", () => ({ createMCPClient: vi.fn() }));
 
 const MCP_URL = "https://mcp.example.com/v2/mcp";
 const ISSUER = "https://auth.example.com/tenant";
@@ -223,6 +221,41 @@ describe("clientCredentialsToken", () => {
     expect(isMcpAuthFailure(error)).toBe(true);
   });
 
+  it("follows no redirect: a 302 from the token endpoint is a refusal", async () => {
+    const stored = mcpRow({
+      oauthAuthorizationServer: {
+        issuer: ISSUER,
+        authorizationServerUrl: ISSUER,
+        tokenEndpoint: TOKEN_URL,
+      },
+    });
+    seedDb({ mcp: [stored] });
+    vi.mocked(guardedFetch).mockImplementation(() => json(302, {}));
+
+    const error = await clientCredentialsToken(
+      stored as unknown as McpRecord,
+    ).catch((e: unknown) => e);
+
+    expect((error as Error).message).toBe(
+      "The token request was refused (HTTP 302).",
+    );
+    expect(isMcpAuthFailure(error)).toBe(true);
+    expect(vi.mocked(guardedFetch).mock.calls).toEqual([
+      [TOKEN_URL, expect.anything(), { followRedirects: false }],
+    ]);
+  });
+
+  it("follows no redirect when fetching the issuer's metadata", async () => {
+    seedDb({ mcp: [mcpRow()] });
+    serve();
+
+    await clientCredentialsToken(mcpRow() as unknown as McpRecord);
+
+    for (const call of vi.mocked(guardedFetch).mock.calls) {
+      expect(call[2]).toEqual({ followRedirects: false });
+    }
+  });
+
   it("treats a 5xx from the token endpoint as transient, not an auth failure", async () => {
     const stored = mcpRow({
       oauthAuthorizationServer: {
@@ -301,62 +334,87 @@ describe("clientCredentialsToken", () => {
   });
 });
 
-describe("openStoredMcpClient", () => {
-  const cached = () =>
-    mcpRow({
-      oauthAccessToken: "cached",
-      oauthTokenExpiresAt: new Date(Date.now() + 10 * 60_000),
-    });
+const cachedRow = () =>
+  mcpRow({
+    oauthAccessToken: "cached",
+    oauthTokenExpiresAt: new Date(Date.now() + 10 * 60_000),
+  });
 
+describe("openStoredMcpClient", () => {
   beforeEach(() => {
     resetMockDb();
     vi.mocked(guardedFetch).mockReset();
-    vi.mocked(openMcpClient).mockReset();
+    vi.mocked(createMCPClient)
+      .mockReset()
+      .mockResolvedValue({} as Awaited<ReturnType<typeof createMCPClient>>);
   });
 
-  it("sends the token and declares the client-credentials extension", async () => {
-    seedDb({ mcp: [cached()] });
-    vi.mocked(openMcpClient).mockResolvedValue(
-      {} as Awaited<ReturnType<typeof openMcpClient>>,
-    );
+  it("sends the token through the rejection-aware fetch and declares the client-credentials extension", async () => {
+    seedDb({ mcp: [cachedRow()] });
 
-    await openStoredMcpClient(cached() as unknown as McpRecord);
+    await openStoredMcpClient(cachedRow() as unknown as McpRecord);
 
-    expect(openMcpClient).toHaveBeenCalledWith(
-      {
+    expect(createMCPClient).toHaveBeenCalledWith({
+      transport: {
         type: "http",
         url: MCP_URL,
         headers: { Authorization: "Bearer cached" },
+        fetch: expect.any(Function) as unknown,
       },
-      CLIENT_CREDENTIALS_CAPABILITIES,
-    );
+      capabilities: CLIENT_CREDENTIALS_CAPABILITIES,
+      protocolVersionDiscovery: false,
+    });
+  });
+});
+
+describe("clientCredentialsFetch", () => {
+  const fetchMock = vi.fn<typeof fetch>();
+
+  beforeEach(() => {
+    resetMockDb();
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
   });
 
-  it("drops a token the MCP server rejects", async () => {
-    const fake = seedDb({ mcp: [cached()] });
-    vi.mocked(openMcpClient).mockRejectedValue(
-      Object.assign(new Error("Unauthorized"), {
-        name: "MCPClientError",
-        statusCode: 401,
-      }),
-    );
-
-    await expect(
-      openStoredMcpClient(cached() as unknown as McpRecord),
-    ).rejects.toThrow("Unauthorized");
-
-    expect(fake.tables.mcp[0].oauthAccessToken).toBeNull();
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
-  it("keeps the token when the server is only unreachable", async () => {
-    const fake = seedDb({ mcp: [cached()] });
-    vi.mocked(openMcpClient).mockRejectedValue(new Error("fetch failed"));
+  // why: the same fetch serves the open, listTools and every tool call
+  it.each([401, 403])(
+    "drops the token on a %i from any request",
+    async (status) => {
+      const fake = seedDb({ mcp: [cachedRow()] });
+      fetchMock.mockResolvedValue(new Response(null, { status }));
 
-    await expect(
-      openStoredMcpClient(cached() as unknown as McpRecord),
-    ).rejects.toThrow("fetch failed");
+      const response = await clientCredentialsFetch("mcp-1", "cached")(
+        MCP_URL,
+        { method: "POST" },
+      );
+
+      expect(response.status).toBe(status);
+      expect(fake.tables.mcp[0].oauthAccessToken).toBeNull();
+    },
+  );
+
+  it("keeps the token on a success", async () => {
+    const fake = seedDb({ mcp: [cachedRow()] });
+    fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));
+
+    await clientCredentialsFetch("mcp-1", "cached")(MCP_URL);
 
     expect(fake.tables.mcp[0].oauthAccessToken).toBe("cached");
+  });
+
+  it("keeps a token minted since the rejected one", async () => {
+    const fake = seedDb({
+      mcp: [mcpRow({ oauthAccessToken: "newer" })],
+    });
+    fetchMock.mockResolvedValue(new Response(null, { status: 401 }));
+
+    await clientCredentialsFetch("mcp-1", "cached")(MCP_URL);
+
+    expect(fake.tables.mcp[0].oauthAccessToken).toBe("newer");
   });
 });
 

@@ -1,18 +1,21 @@
 import type { OAuthAuthorizationServerInformation } from "@ai-sdk/mcp";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "../index.ts";
 import { mcp as mcpTable } from "../db/schema.ts";
 import { logger } from "../logger.ts";
 import { guardedFetch } from "../utils/egress-guard.ts";
-import {
-  isMcpAuthFailure,
-  McpClientCredentialsError,
-  openMcpClient,
-} from "./mcp-client.ts";
-import {
-  buildMcpTransportConfig,
-  type McpRecord,
-} from "./mcp-oauth-provider.ts";
+import { oauthFieldChanged, type McpRecord } from "./mcp-oauth-provider.ts";
+
+// why: its message names no secret, so the connection test and a tool error may show it
+export class McpClientCredentialsError extends Error {
+  // why: a 5xx from the token endpoint may pass, so it counts as unreachable, not refused
+  readonly transient: boolean;
+  constructor(message: string, { transient = false } = {}) {
+    super(message);
+    this.name = "McpClientCredentialsError";
+    this.transient = transient;
+  }
+}
 
 const EXPIRY_MARGIN_MS = 60_000;
 
@@ -30,7 +33,8 @@ const fetchJson = async (
   url: string,
   init?: Parameters<typeof guardedFetch>[1],
 ): Promise<{ status: number; body: Record<string, unknown> | null }> => {
-  const result = await guardedFetch(url, init);
+  // why: a followed redirect would replay the secret, or serve metadata, from off the pinned issuer
+  const result = await guardedFetch(url, init, { followRedirects: false });
   if (!result.allowed) {
     throw new McpClientCredentialsError(
       `${new URL(url).host} is not permitted by this deployment's network policy.`,
@@ -127,14 +131,11 @@ export const clientCredentialsChanged = (
   >,
   next: ClientCredentialsFields,
 ): boolean =>
-  (next.oauthClientId !== undefined &&
-    next.oauthClientId !== (stored.oauthClientId ?? "")) ||
+  oauthFieldChanged(next.oauthClientId, stored.oauthClientId) ||
   (!!next.oauthClientSecret &&
     next.oauthClientSecret !== stored.oauthClientSecret) ||
-  (next.oauthRequestedScope !== undefined &&
-    next.oauthRequestedScope !== (stored.oauthRequestedScope ?? "")) ||
-  (next.oauthIssuer !== undefined &&
-    next.oauthIssuer !== (stored.oauthIssuer ?? ""));
+  oauthFieldChanged(next.oauthRequestedScope, stored.oauthRequestedScope) ||
+  oauthFieldChanged(next.oauthIssuer, stored.oauthIssuer);
 
 const storedCredentials = async (mcp: McpRecord) => {
   const [row] = await db
@@ -153,11 +154,12 @@ const storedCredentials = async (mcp: McpRecord) => {
   return { ...mcp, ...row };
 };
 
-const forgetClientCredentialsToken = async (mcpId: string) => {
+// why: only the rejected token; one another session minted since stays
+const forgetClientCredentialsToken = async (mcpId: string, token: string) => {
   await db
     .update(mcpTable)
     .set({ oauthAccessToken: null, oauthTokenExpiresAt: null })
-    .where(eq(mcpTable.id, mcpId));
+    .where(and(eq(mcpTable.id, mcpId), eq(mcpTable.oauthAccessToken, token)));
 };
 
 export interface ClientCredentials {
@@ -280,27 +282,18 @@ export const clientCredentialsToken = async (
   return minted.token;
 };
 
-// why: the one way a saved MCP is opened, so the token is minted, declared and dropped in one place
-export const openStoredMcpClient = async (mcp: McpRecord) => {
-  if (mcp.authType !== "ClientCredentials") {
-    return openMcpClient(buildMcpTransportConfig(mcp));
-  }
-  const token = await clientCredentialsToken(mcp);
-  try {
-    return await openMcpClient(
-      buildMcpTransportConfig(mcp, token),
-      CLIENT_CREDENTIALS_CAPABILITIES,
-    );
-  } catch (error) {
-    // why: a rejected token would otherwise be reused until it expires
-    if (isMcpAuthFailure(error)) {
-      await forgetClientCredentialsToken(mcp.id).catch((forgetError: unknown) =>
+// why: every request carries the token (open, listTools, tool calls), so any 401/403 drops it
+export const clientCredentialsFetch =
+  (mcpId: string, token: string): typeof fetch =>
+  async (input, init) => {
+    const response = await fetch(input, init);
+    if (response.status === 401 || response.status === 403) {
+      await forgetClientCredentialsToken(mcpId, token).catch((error: unknown) =>
         logger.warn(
-          { error: forgetError, mcpId: mcp.id },
+          { error, mcpId },
           "Failed to drop an MCP's rejected client-credentials token",
         ),
       );
     }
-    throw error;
-  }
-};
+    return response;
+  };

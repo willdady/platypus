@@ -60,7 +60,7 @@ The **Auth** dropdown controls the credential fields:
     **Issuer**, **Client ID** and **Client Secret** are required; leave
     **OAuth Scopes** empty to get the scopes the provider granted the client.
     **Issuer** is the authorization server that issued the client, e.g.
-    `https://auth.example.com/tenant`; Platypus finds its token endpoint there
+    `https://auth.atlassian.com` for Atlassian; Platypus finds its token endpoint there
     and gets a new token when the old one expires or the server rejects it.
     There is no **Authorize** step.
 
@@ -96,11 +96,10 @@ Under **Custom Headers**, add any extra HTTP headers to send with every request
 - Click **Test connection** to verify the server responds — on success it lists
   the tools the server exposes, already shown under the namespaced names
   described below. On an **OAuth** MCP the button stays disabled until the MCP
-  is saved and **Authorized**. A **Client credentials** MCP is tested with
-  what the form holds, saved or not; a blank **Client Secret** uses the saved
-  one, unless the **URL**, **Client ID** or **Issuer** changed. Changing its
-  **URL** clears the saved **Client Secret**: enter it again before you save.
-  Then **Save** (**Update** on an MCP that already exists).
+  is saved and **Authorized**. A **Client credentials (service account)** MCP
+  is tested with what the form holds, saved or not; a blank **Client Secret**
+  uses the saved one, unless the **URL**, **Client ID** or **Issuer** changed:
+  then enter it again, to test and to save. Then **Save** (**Update** on an MCP that already exists).
 
 <Callout type="warning">
   If the server's sign-in page rejects the client as unknown or invalid, and you

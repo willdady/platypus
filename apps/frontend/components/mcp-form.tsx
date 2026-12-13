@@ -71,6 +71,35 @@ function takesOAuthClient(authType: McpFormData["authType"]) {
   return authType === "OAuth" || authType === "ClientCredentials";
 }
 
+// why: Save and Test connection send the same fields, so the two can't drift apart
+function toMcpPayload(data: McpFormData, seededClientId: string) {
+  return {
+    name: data.name,
+    url: data.url,
+    headers: rowsToRecord(data.headerRows, undefined),
+    authType: data.authType,
+    bearerToken: data.authType === "Bearer" ? data.bearerToken : undefined,
+    // why: a URL or grant change drops the saved client, so client credentials always resend the ID
+    oauthClientId:
+      data.authType === "ClientCredentials" ||
+      (data.authType === "OAuth" && data.oauthClientId !== seededClientId)
+        ? data.oauthClientId
+        : undefined,
+    oauthClientSecret:
+      takesOAuthClient(data.authType) && data.oauthClientSecret
+        ? data.oauthClientSecret
+        : undefined,
+    oauthIssuer:
+      data.authType === "ClientCredentials" && data.oauthIssuer?.trim()
+        ? data.oauthIssuer.trim()
+        : undefined,
+    // why: the field shows the saved scopes, so a blank one was emptied and must clear them
+    oauthRequestedScope: takesOAuthClient(data.authType)
+      ? (data.oauthRequestedScope?.trim() ?? "")
+      : undefined,
+  };
+}
+
 const RETRACTABLE_FIELDS = [
   "name",
   "url",
@@ -200,32 +229,7 @@ function McpForm({
       seededClientId.current = mcp.oauthClientId || "";
     },
     retractableFields: RETRACTABLE_FIELDS,
-    buildPayload: (data) => ({
-      name: data.name,
-      url: data.url,
-      headers: rowsToRecord(data.headerRows, undefined),
-      authType: data.authType,
-      bearerToken: data.authType === "Bearer" ? data.bearerToken : undefined,
-      // why: a URL or grant change drops the saved client, so client credentials always resend the ID
-      oauthClientId:
-        data.authType === "ClientCredentials" ||
-        (data.authType === "OAuth" &&
-          data.oauthClientId !== seededClientId.current)
-          ? data.oauthClientId
-          : undefined,
-      oauthClientSecret:
-        takesOAuthClient(data.authType) && data.oauthClientSecret
-          ? data.oauthClientSecret
-          : undefined,
-      oauthIssuer:
-        data.authType === "ClientCredentials" && data.oauthIssuer?.trim()
-          ? data.oauthIssuer.trim()
-          : undefined,
-      // why: the field shows the saved scopes, so a blank one was emptied and must clear them
-      oauthRequestedScope: takesOAuthClient(data.authType)
-        ? (data.oauthRequestedScope?.trim() ?? "")
-        : undefined,
-    }),
+    buildPayload: (data) => toMcpPayload(data, seededClientId.current),
     successMessage: () => (mcpId ? "MCP server updated" : "MCP server created"),
     onError: toastGuidanceOrError,
     failureMessage: "Failed to save MCP server",
@@ -315,20 +319,7 @@ function McpForm({
       setTestResult(null);
       if (rejectDuplicateHeader()) return;
 
-      const payload: Record<string, unknown> = {
-        url: formData.url,
-        headers: rowsToRecord(formData.headerRows, undefined),
-        authType: formData.authType,
-        bearerToken:
-          formData.authType === "Bearer" ? formData.bearerToken : undefined,
-        ...(formData.authType === "ClientCredentials" && {
-          oauthClientId: formData.oauthClientId,
-          oauthClientSecret: formData.oauthClientSecret || undefined,
-          oauthIssuer: formData.oauthIssuer?.trim() || undefined,
-          oauthRequestedScope: formData.oauthRequestedScope?.trim() ?? "",
-        }),
-        name: formData.name,
-      };
+      const payload = toMcpPayload(formData, seededClientId.current);
 
       const testUrl = mcpId
         ? joinUrl(backendUrl, `${collectionUrl}/${mcpId}/test`)
@@ -493,7 +484,7 @@ function McpForm({
   );
 
   const oauthAuthorized = mcp?.oauthAuthorized === true;
-  const isOAuth = takesOAuthClient(formData.authType);
+  const inOAuthGroup = takesOAuthClient(formData.authType);
   const isClientCredentials = formData.authType === "ClientCredentials";
   // why: saving a new URL or grant drops the saved client, secret included
   const keepsSavedSecret =
@@ -540,10 +531,10 @@ function McpForm({
               className="col-span-1"
               label="Auth"
               name="authType"
-              value={isOAuth ? "OAuth" : formData.authType}
+              value={inOAuthGroup ? "OAuth" : formData.authType}
               onValueChange={(value) => {
                 // why: picking OAuth again keeps the chosen grant
-                if (!(value === "OAuth" && isOAuth)) {
+                if (!(value === "OAuth" && inOAuthGroup)) {
                   handleSelectChange("authType", value);
                 }
               }}
@@ -558,7 +549,7 @@ function McpForm({
               </SelectGroup>
             </FormSelectField>
 
-            {isOAuth && (
+            {inOAuthGroup && (
               <FormSelectField
                 className="col-span-2"
                 label="Grant type"
@@ -597,7 +588,7 @@ function McpForm({
             )}
           </FieldGroup>
 
-          {isOAuth && (
+          {inOAuthGroup && (
             <FieldGroup className="grid grid-cols-2 gap-4">
               {isClientCredentials && (
                 <FormTextField

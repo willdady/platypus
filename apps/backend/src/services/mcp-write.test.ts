@@ -329,7 +329,6 @@ describe("mcp write model", () => {
         ["a new secret", { oauthClientSecret: "new-secret" }, true],
         ["new scopes", { oauthRequestedScope: "read write" }, true],
         ["emptied scopes", { oauthRequestedScope: "" }, true],
-        ["a new issuer", { oauthIssuer: "https://other.example.com" }, true],
         ["a kept secret and the same scopes", {}, false],
       ])("clears the cached token on %s", async (_label, sent, cleared) => {
         const set = await save(storedClient(), sent);
@@ -371,6 +370,30 @@ describe("mcp write model", () => {
           issues: [{ path: ["oauthClientSecret"] }],
         });
         expect(mockDb.set).not.toHaveBeenCalled();
+      });
+
+      it("refuses an issuer change that does not send the secret again", async () => {
+        await expect(
+          save(storedClient(), { oauthIssuer: "https://other.example.com" }),
+        ).rejects.toMatchObject({
+          name: "ValidationError",
+          issues: [{ path: ["oauthClientSecret"] }],
+        });
+        expect(mockDb.set).not.toHaveBeenCalled();
+      });
+
+      it("takes a new issuer with the secret the same save sends", async () => {
+        const set = await save(storedClient(), {
+          oauthIssuer: "https://other.example.com",
+          oauthClientSecret: "secret-again",
+        });
+
+        expect(set).toMatchObject({
+          oauthAccessToken: null,
+          oauthAuthorizationServer: null,
+          oauthIssuer: "https://other.example.com",
+          oauthClientSecret: "secret-again",
+        });
       });
 
       it("does not offer a dynamically registered client as service-account credentials", async () => {
@@ -505,6 +528,16 @@ describe("mcp write model", () => {
 
       it("is kept when only the name changes, whatever order headers come in", async () => {
         const set = await setAfter({ ...bearerFields(), name: "Renamed" });
+        expect(set).not.toHaveProperty("lastKnownToolListing");
+        expect(set).not.toHaveProperty("lastFetchFailedAt");
+      });
+
+      it("is kept when a blank Scopes field meets scopes never set", async () => {
+        const set = await setAfter({
+          ...bearerFields(),
+          name: "Renamed",
+          oauthRequestedScope: "",
+        });
         expect(set).not.toHaveProperty("lastKnownToolListing");
         expect(set).not.toHaveProperty("lastFetchFailedAt");
       });

@@ -585,6 +585,35 @@ describe("McpForm test connection", () => {
 
     expect(screen.queryByText("Connection failed")).not.toBeInTheDocument();
   });
+
+  it("tests a client-credentials MCP with the fields a save would send", async () => {
+    setData({
+      id: "m1",
+      name: "Docs",
+      url: "http://mcp.test",
+      authType: "ClientCredentials",
+      oauthClientId: "service",
+      oauthIssuer: "https://auth.example.com/tenant",
+      oauthRequestedScope: "read",
+    });
+    const fetchMock = stubAcceptedSave({ success: true, toolNames: [] });
+    render(<McpForm orgId="org1" workspaceId="ws1" mcpId="m1" />);
+
+    fireEvent.change(screen.getByLabelText("OAuth Scopes"), {
+      target: { value: "  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(expectSentBodyToMatchSchema(fetchMock, mcpTestSchema)).toEqual({
+      name: "Docs",
+      url: "http://mcp.test",
+      authType: "ClientCredentials",
+      oauthClientId: "service",
+      oauthIssuer: "https://auth.example.com/tenant",
+      oauthRequestedScope: "",
+    });
+  });
 });
 
 describe("McpForm OAuth", () => {
