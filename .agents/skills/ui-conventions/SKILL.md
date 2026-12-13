@@ -33,6 +33,7 @@ Reach for the shared primitive before building the need by hand (empty states ha
 | A read-only value with a copy button                    | `CopyRow`                                                                     |
 | A delete behind a confirm dialog                        | `DeleteConfirmDialog` + `useDeleteFlow` (lists) or `useEntityDelete` (forms)  |
 | Any other confirm before a write                        | `ConfirmDialog`                                                               |
+| A notice inside the chat composer, above the textarea   | `ComposerNotice`                                                              |
 
 ## Empty states
 
@@ -98,6 +99,21 @@ blinks out. The `action` prop puts a button inside the frame, for the rare
 line whose next step belongs to it alone (`Clear filters` on a filtered runs
 list). An `EmptyCard` screen is the other way round: it holds the
 buttons itself while empty, and the footer appears only once there are rows.
+
+## Composer notices
+
+Every notice above the composer's textarea is a `ComposerNotice`
+(`components/composer-notice.tsx`), and its `tone` follows from what happens
+on send:
+
+| `tone`    | When                                                                          | Examples                                        |
+| --------- | ----------------------------------------------------------------------------- | ----------------------------------------------- |
+| `warning` | the send is blocked until the User acts, or something they chose was replaced | a file the model can't read, a deleted Agent    |
+| `info`    | the send works as it stands; the notice says what will happen                 | extracted text, the text cap, no Context window |
+
+A notice whose fix sits behind a permission links to it only for a reader who
+can make the change; everyone else gets the Read-only viewer sentence from
+§ EmptyCard in the link's place.
 
 ## Button verbs
 

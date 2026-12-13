@@ -1,4 +1,4 @@
-import { TriangleAlert } from "lucide-react";
+import { COMPOSER_NOTICE_SLOT, ComposerNotice } from "./composer-notice";
 import type { SelectionSubstitution } from "@/lib/restore-selection";
 
 const MISSING_LABEL: Record<SelectionSubstitution["missing"], string> = {
@@ -24,12 +24,8 @@ export function SelectionSubstitutedNotice({
   if (!substitution) return null;
 
   return (
-    <div
-      role="status"
-      className="mx-3 mb-2 flex items-start self-stretch first:mt-3 gap-2 rounded-md border border-warning/30 bg-warning/10 p-3 text-sm text-warning-foreground"
-    >
-      <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-      <span>{sentence(substitution)}</span>
-    </div>
+    <ComposerNotice tone="warning" className={COMPOSER_NOTICE_SLOT}>
+      {sentence(substitution)}
+    </ComposerNotice>
   );
 }

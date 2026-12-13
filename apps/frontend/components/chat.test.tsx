@@ -977,13 +977,60 @@ describe("composer tool row", () => {
 });
 
 describe("the Context window hint", () => {
-  it("points at Provider settings when no Context window is declared", () => {
+  const actAs = (actor: string, providerSelfManagement = false) =>
+    Object.assign(harness.auth, {
+      actor,
+      workspaceDelegation: { providerSelfManagement, mcpSelfManagement: false },
+    });
+  const hintLink = () =>
+    screen.queryByRole("link", { name: /Provider settings/ });
+  const renderOnWorkspaceProvider = () => {
+    harness.data.set("/providers", {
+      results: [{ ...searchProvider, workspaceId: "ws1" }],
+    });
+    harness.data.set("/agents", { results: searchAgents });
+    return render(
+      <Chat
+        orgId="org1"
+        workspaceId="ws1"
+        chatId={CHAT_ID}
+        initialAgentId="as"
+      />,
+    );
+  };
+
+  it("sends an Org Admin to Organization settings for an Organization Provider", () => {
+    actAs("org-admin");
     renderWithAgent("as");
 
     expect(screen.getByText(/No Context window set/)).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: /Provider settings/ }),
-    ).toHaveAttribute("href", "/org1/workspace/ws1/settings/providers");
+    expect(hintLink()).toHaveAttribute("href", "/org1/settings/providers");
+  });
+
+  it("sends a delegated Workspace Owner to Workspace settings for a Workspace Provider", () => {
+    actAs("workspace-owner", true);
+    renderOnWorkspaceProvider();
+
+    expect(hintLink()).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/settings/providers",
+    );
+  });
+
+  it("names who can act when the Workspace Owner cannot edit the Provider", () => {
+    actAs("workspace-owner");
+    renderOnWorkspaceProvider();
+
+    expect(screen.getByText(/No Context window set/)).toBeInTheDocument();
+    expect(screen.getByText(/Ask an organization admin/)).toBeInTheDocument();
+    expect(hintLink()).not.toBeInTheDocument();
+  });
+
+  it("offers a delegated Workspace Owner no link to an Organization Provider", () => {
+    actAs("workspace-owner", true);
+    renderWithAgent("as");
+
+    expect(hintLink()).not.toBeInTheDocument();
   });
 
   it("is not shown when the model declares a Context window", () => {
