@@ -101,11 +101,8 @@ const previousBodies = () =>
     .mock.calls.map(([, , args]) => (args.previous as CardRow).body)
     .sort();
 
-// why: pg_blocking_pids shows both updates queued behind the held row lock, so the race is forced, not hoped for
+// why: both updates must be blocked on the held row lock (the second queues behind the first) before it is released, so the race always happens
 const whileCardLocked = async (acts: (() => Promise<unknown>)[]) => {
-  const { rows } = await holder.query<{ pid: number }>(
-    "SELECT pg_backend_pid() AS pid",
-  );
   await holder.query("BEGIN");
   await holder.query(
     `SELECT "id" FROM "kanban_card" WHERE "id" = 'card-1' FOR UPDATE`,
@@ -113,13 +110,17 @@ const whileCardLocked = async (acts: (() => Promise<unknown>)[]) => {
   try {
     const calls = Promise.all(acts.map((act) => act()));
     calls.catch(() => {});
+    const deadline = Date.now() + 30_000;
     for (;;) {
       const { rows: waiting } = await watcher.query<{ count: number }>(
         `SELECT count(*)::int AS count FROM pg_stat_activity
-           WHERE $1 = ANY(pg_blocking_pids(pid))`,
-        [rows[0].pid],
+           WHERE datname = current_database()
+             AND cardinality(pg_blocking_pids(pid)) > 0`,
       );
       if (waiting[0].count >= acts.length) break;
+      if (Date.now() > deadline) {
+        throw new Error("Both updates never blocked on the card row lock");
+      }
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
     await holder.query("COMMIT");
