@@ -25,6 +25,8 @@ vi.mock("./kanban-card-history.ts", async (importOriginal) => {
 
 type CardService = typeof import("./kanban-card.ts");
 type HistoryService = typeof import("./kanban-card-history.ts");
+type EventDispatch = typeof import("./event-dispatch.ts");
+type Errors = typeof import("../errors.ts");
 type BackendModule = typeof import("../index.ts");
 
 let scratch: ScratchPostgres;
@@ -34,6 +36,8 @@ let holder: pg.Client;
 let watcher: pg.Client;
 let updateCard: CardService["updateCard"];
 let recordCardHistory: HistoryService["recordCardHistory"];
+let dispatchEvent: EventDispatch["dispatchEvent"];
+let NotFoundError: Errors["NotFoundError"];
 let ready = false;
 
 const ctx = { orgId: "org-1", workspaceId: "ws-1", actor: { userId: "u-1" } };
@@ -43,6 +47,8 @@ beforeAll(async () => {
   process.env.DATABASE_URL = scratch.url;
   ({ updateCard } = await import("./kanban-card.ts"));
   ({ recordCardHistory } = await import("./kanban-card-history.ts"));
+  ({ dispatchEvent } = await import("./event-dispatch.ts"));
+  ({ NotFoundError } = await import("../errors.ts"));
   ({ pool, db } = await import("../index.ts"));
   holder = new pg.Client({ connectionString: scratch.url });
   watcher = new pg.Client({ connectionString: scratch.url });
@@ -62,6 +68,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   vi.mocked(recordCardHistory).mockClear();
+  vi.mocked(dispatchEvent).mockClear();
   await holder.query(`
     DELETE FROM "organization";
     DELETE FROM "user";
@@ -101,7 +108,10 @@ const previousBodies = () =>
     .sort();
 
 // why: both updates must be blocked on the held row lock (the second queues behind the first) before it is released, so the race always happens
-const whileCardLocked = async (acts: (() => Promise<unknown>)[]) => {
+const whileCardLocked = async (
+  acts: (() => Promise<unknown>)[],
+  beforeRelease?: () => Promise<unknown>,
+) => {
   await holder.query("BEGIN");
   await holder.query(
     `SELECT "id" FROM "kanban_card" WHERE "id" = 'card-1' FOR UPDATE`,
@@ -118,10 +128,11 @@ const whileCardLocked = async (acts: (() => Promise<unknown>)[]) => {
       );
       if (waiting[0].count >= acts.length) break;
       if (Date.now() > deadline) {
-        throw new Error("Both updates never blocked on the card row lock");
+        throw new Error("The updates never blocked on the card row lock");
       }
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
+    await beforeRelease?.();
     await holder.query("COMMIT");
     await calls;
   } finally {
@@ -169,5 +180,24 @@ describe("updateCard under concurrent writes", () => {
     expect(await bodyOf()).toBe("B");
     expect(await historyCount()).toBe(1);
     expect(previousBodies()).toEqual(["A"]);
+  });
+
+  it("throws NotFoundError and writes nothing when the card is deleted before the lock", async () => {
+    const update = whileCardLocked(
+      [
+        () =>
+          updateCard(db, ctx, "card-1", {
+            bodyDiff: { mode: "append", content: "x" },
+          }),
+      ],
+      () => holder.query(`DELETE FROM "kanban_card" WHERE "id" = 'card-1'`),
+    );
+
+    await expect(update).rejects.toBeInstanceOf(NotFoundError);
+    await expect(update).rejects.toThrow("Card not found");
+    // why: history rows cascade with the card, so the spies are what prove nothing was written
+    expect(recordCardHistory).not.toHaveBeenCalled();
+    expect(dispatchEvent).not.toHaveBeenCalled();
+    expect(await historyCount()).toBe(0);
   });
 });
