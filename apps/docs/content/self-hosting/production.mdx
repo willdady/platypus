@@ -87,7 +87,7 @@ middleware and every cloud load balancer can express it.
 <Callout type="warning">
   Do not put that limit on all of `/auth/`. The app reads the session from
   `/auth/get-session` on every page load and again whenever a tab regains focus,
-  so a ten-a-minute ceiling there shows "Couldn't load" on a reload for no
+  so a ten-a-minute ceiling there shows "Couldn't load page" on a reload for no
   reason the person can see. The backend gives that path its own much larger
   bound for the same reason. Limit the paths above, not the prefix.
 </Callout>

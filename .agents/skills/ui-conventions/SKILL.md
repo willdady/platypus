@@ -57,9 +57,7 @@ failure is `ListError`, which stays unbordered because it also renders inside
 dialogs and chat.
 
 The `Couldn't load …` title names the subject (`Couldn't load workspace`,
-not a bare `Couldn't load`). Fix a missing or wrong subject in the shared
-`FetchErrorNotice` (`components/fetch-error-notice.tsx`), not at the call
-site, so every screen inherits it.
+not a bare `Couldn't load`).
 
 ### EmptyCard
 
