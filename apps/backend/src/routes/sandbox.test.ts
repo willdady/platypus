@@ -774,13 +774,19 @@ describe("Sandbox file transfer", () => {
   const fsList = vi.fn();
   const fsReadBytes = vi.fn();
   const fsWriteBytes = vi.fn();
+  const close = vi.fn(() => Promise.resolve());
   registerSandboxBackend({
     backend: TRANSFER_BACKEND,
     name: "Test Transfer",
     configSchema: z.object({}),
     credentialsSchema: z.object({}),
     create: () =>
-      ({ fsList, fsReadBytes, fsWriteBytes }) as unknown as SandboxBackend,
+      ({
+        fsList,
+        fsReadBytes,
+        fsWriteBytes,
+        close,
+      }) as unknown as SandboxBackend,
   });
   registerSandboxBackend({
     backend: BARE_BACKEND,
@@ -825,6 +831,8 @@ describe("Sandbox file transfer", () => {
     fsList.mockReset();
     fsReadBytes.mockReset();
     fsWriteBytes.mockReset();
+    close.mockReset();
+    close.mockImplementation(() => Promise.resolve());
   });
 
   describe("GET / reports which directions the backend supports", () => {
@@ -1186,6 +1194,90 @@ describe("Sandbox file transfer", () => {
 
       const res = await upload("a.bin", new Uint8Array([1]));
       expect(res.status).toBe(404);
+    });
+  });
+
+  describe("closing the backend", () => {
+    it("closes the backend after a successful download", async () => {
+      mockAccess();
+      fsList.mockImplementationOnce(() => Promise.resolve(listing("a.txt", 1)));
+      fsReadBytes.mockImplementationOnce(() =>
+        Promise.resolve(new Uint8Array([1])),
+      );
+
+      const res = await app.request(`${fileUrl}?path=a.txt`);
+
+      expect(res.status).toBe(200);
+      expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it("closes the backend when a download fails (file not found)", async () => {
+      mockAccess();
+      fsList.mockImplementationOnce(() => Promise.resolve({ entries: [] }));
+
+      const res = await app.request(`${fileUrl}?path=a.txt`);
+
+      expect(res.status).toBe(404);
+      expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it("closes the backend after a successful upload", async () => {
+      mockAccess();
+      fsList.mockImplementationOnce(() =>
+        Promise.resolve({ entries: [], truncated: false }),
+      );
+
+      const res = await app.request(`${fileUrl}?path=a.bin`, {
+        method: "PUT",
+        body: new Uint8Array([1]),
+      });
+
+      expect(res.status).toBe(200);
+      expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it("closes the backend when an upload fails (path taken)", async () => {
+      mockAccess();
+      fsList.mockImplementationOnce(() => Promise.resolve(listing("a.bin", 3)));
+
+      const res = await app.request(`${fileUrl}?path=in/a.bin`, {
+        method: "PUT",
+        body: new Uint8Array([1]),
+      });
+
+      expect(res.status).toBe(409);
+      expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it("closes the backend when a download is too large", async () => {
+      mockAccess();
+      fsList.mockImplementationOnce(() =>
+        Promise.resolve(listing("big.bin", SANDBOX_TRANSFER_MAX_BYTES + 1)),
+      );
+
+      const res = await app.request(`${fileUrl}?path=big.bin`);
+
+      expect(res.status).toBe(413);
+      expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the upload's response when closing the backend fails", async () => {
+      mockAccess();
+      fsList.mockImplementationOnce(() =>
+        Promise.resolve({ entries: [], truncated: false }),
+      );
+      close.mockImplementationOnce(() =>
+        Promise.reject(new Error("close failed")),
+      );
+
+      const res = await app.request(`${fileUrl}?path=a.bin`, {
+        method: "PUT",
+        body: new Uint8Array([1]),
+      });
+
+      expect(res.status).toBe(200);
+      expect(fsWriteBytes).toHaveBeenCalledTimes(1);
+      expect(close).toHaveBeenCalledTimes(1);
     });
   });
 
