@@ -12,7 +12,6 @@ import {
   createScratchPostgres,
   type ScratchPostgres,
 } from "../db/postgres.test-fixtures.ts";
-import type { CardRow } from "./kanban-shared.ts";
 
 // why: test-setup installs the fake db; this test needs the real pool
 vi.unmock("../index.ts");
@@ -98,7 +97,7 @@ const historyCount = async () =>
 const previousBodies = () =>
   vi
     .mocked(recordCardHistory)
-    .mock.calls.map(([, , args]) => (args.previous as CardRow).body)
+    .mock.calls.map(([, , args]) => args.previous.body)
     .sort();
 
 // why: both updates must be blocked on the held row lock (the second queues behind the first) before it is released, so the race always happens
