@@ -95,7 +95,7 @@ export function ModelSelectorDialog({
     <Button
       variant="outline"
       size="sm"
-      className="max-w-40 overflow-hidden sm:max-w-none"
+      className="max-w-40 min-w-0 shrink overflow-hidden sm:max-w-none"
       onMouseDown={keepFocus}
       aria-busy={!isResolved || undefined}
       disabled={Boolean(lockedReason)}

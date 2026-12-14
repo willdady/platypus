@@ -542,12 +542,13 @@ things: the Chat has no reply yet, or the Provider does not report token usage.
 Without a reading, Platypus would rather show nothing than a number you cannot
 interpret.
 
-Where nobody has declared a **Context window** for the model, a line appears in
-the meter's place instead: **No Context window set: long Chats aren't
-condensed ahead of time.** Select **Add a Context window in Provider settings**
-to open Provider settings, where an Org Admin declares the window on the model
-entry — see [Declaring a Context
-window](/self-hosting/providers-and-auth#declaring-a-context-window).
+Where nobody has declared a **Context window** for the model, a notice appears
+above the prompt input instead: **No Context window set: long Chats aren't
+condensed ahead of time.** If you can edit that Provider, select **Add a Context
+window in Provider settings** to open its settings and declare the window on
+the model entry — see [Declaring a Context
+window](/self-hosting/providers-and-auth#declaring-a-context-window). If you
+cannot, the notice asks you to contact an Org Admin instead.
 Switching model switches the meter with it, since the window belongs to the
 model.
 

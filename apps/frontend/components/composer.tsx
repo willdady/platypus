@@ -79,6 +79,7 @@ type ComposerProps = {
   initialAttachments?: FileUIPart[];
   globalDrop?: boolean;
   tools?: ReactNode;
+  notice?: ReactNode;
   footerContent?: ReactNode;
   submit: ReactNode;
 };
@@ -95,6 +96,7 @@ export function Composer({
   initialAttachments,
   globalDrop,
   tools,
+  notice,
   footerContent,
   submit,
 }: ComposerProps) {
@@ -118,6 +120,7 @@ export function Composer({
         canUploadToSandbox={canUploadToSandbox}
         maxExtractedTextChars={maxExtractedTextChars}
       />
+      {notice}
       <PromptInputBody>
         <PromptInputTextarea
           ref={textareaRef}
@@ -127,7 +130,7 @@ export function Composer({
         />
       </PromptInputBody>
       <PromptInputFooter className="flex-wrap">
-        <PromptInputTools>
+        <PromptInputTools className="min-w-0 flex-1 sm:flex-none">
           <PromptInputActionMenu>
             <Tooltip delayDuration={1000}>
               <TooltipTrigger asChild>

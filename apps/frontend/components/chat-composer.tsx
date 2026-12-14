@@ -21,6 +21,7 @@ type ChatComposerProps = {
   maxExtractedTextChars?: number;
   modelSelection: ModelPickerConfig;
   tools?: ReactNode;
+  notice?: ReactNode;
   footerContent?: ReactNode;
   submit: ReactNode;
 };
@@ -39,6 +40,7 @@ export function ChatComposer({
   maxExtractedTextChars,
   modelSelection,
   tools,
+  notice,
   footerContent,
   submit,
 }: ChatComposerProps) {
@@ -80,6 +82,7 @@ export function ChatComposer({
         }}
         onTranscriptionChange={setInputValue}
         tools={tools}
+        notice={notice}
         footerContent={footerContent}
         submit={submit}
       />

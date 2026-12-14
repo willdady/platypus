@@ -4,6 +4,10 @@ import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import {
+  COMPOSER_NOTICE_SLOT,
+  ComposerNotice,
+} from "@/components/composer-notice";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { formatTokens } from "@/lib/context-window";
 import { cn } from "@/lib/utils";
@@ -38,23 +42,22 @@ export function ContextMeterEntrance({
 }
 
 // why: with no denominator the meter is gone, but the hint names what else is off
-export function ContextWindowHint({
-  href,
-  className,
-}: {
-  href: string;
-  className?: string;
-}) {
+export function ContextWindowHint({ href }: { href?: string }) {
   return (
-    <p className={cn("shrink-0 text-xs text-muted-foreground", className)}>
+    <ComposerNotice tone="info" className={COMPOSER_NOTICE_SLOT}>
       No Context window set: long Chats aren&apos;t condensed ahead of time.{" "}
-      <Link
-        href={href}
-        className="underline underline-offset-2 hover:text-foreground"
-      >
-        Add a Context window in Provider settings
-      </Link>
-    </p>
+      {href ? (
+        <Link
+          href={href}
+          className="underline underline-offset-2 hover:text-foreground"
+        >
+          Add a Context window in Provider settings
+        </Link>
+      ) : (
+        // why: no link for a reader who would land on a read-only Provider
+        "Ask an organization admin to add one."
+      )}
+    </ComposerNotice>
   );
 }
 

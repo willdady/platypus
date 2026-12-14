@@ -44,7 +44,7 @@ import {
   type PlatypusUIMessage,
 } from "@platypus/schemas";
 import { cn, joinUrl, optionalFetcher } from "@/lib/utils";
-import { workspaceRoutes } from "@/lib/routes";
+import { orgRoutes, workspaceRoutes } from "@/lib/routes";
 import { chatColumnClass } from "@/lib/artifact-panel-split";
 import { isTurnInFlight, runMayBeLive } from "@/lib/chat-recovery";
 import { scopedPath, scopedUrl } from "@/lib/api-write";
@@ -82,7 +82,11 @@ import { useChatTurn } from "@/hooks/use-chat-turn";
 import { useMutation } from "@/hooks/use-mutation";
 import { Dialog, DialogTrigger } from "./ui/dialog";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
-import { canSendChatMessages } from "@/lib/authorization";
+import {
+  canManageOrgSharedResource,
+  canSendChatMessages,
+} from "@/lib/authorization";
+import { useCanConfigureWorkspaceResource } from "@/hooks/use-can-configure-workspace-resource";
 import { NoProvidersEmptyState } from "./no-providers-empty-state";
 import { AgentInfoDialog } from "./agent-info-dialog";
 import { ChatSettingsDialog } from "./chat-settings-dialog";
@@ -181,7 +185,8 @@ export function Chat({
   chatId: string;
   initialAgentId?: string;
 }) {
-  const { ownsWorkspace, isAuthLoading } = useAuth();
+  const { actor, ownsWorkspace, isAuthLoading } = useAuth();
+  const canConfigureProviders = useCanConfigureWorkspaceResource("provider");
   const canSendMessages = canSendChatMessages(ownsWorkspace);
   const backendUrl = useBackendUrl();
   const scope = useMemo(() => ({ orgId, workspaceId }), [orgId, workspaceId]);
@@ -388,8 +393,15 @@ export function Chat({
 
   const contextWindow = resolvedModel?.contextWindow;
 
-  const contextWindowHref = workspaceRoutes(orgId, workspaceId).settings
-    .providers;
+  // why: an Organization Provider is read-only from Workspace settings
+  const contextWindowHref =
+    resolvedModel?.providerScope === "organization"
+      ? canManageOrgSharedResource(actor)
+        ? orgRoutes(orgId).settings.providers
+        : undefined
+      : canConfigureProviders
+        ? workspaceRoutes(orgId, workspaceId).settings.providers
+        : undefined;
   const modelSelection: ModelPickerConfig = {
     agents,
     providers,
@@ -884,45 +896,37 @@ export function Chat({
                       )}
                     </>
                   }
+                  notice={
+                    contextWindow == null &&
+                    resolvedModel && (
+                      <ContextWindowHint href={contextWindowHref} />
+                    )
+                  }
                   footerContent={
                     <AnimatePresence initial={false}>
-                      {contextWindow != null
-                        ? (occupancyAfterSummary ||
-                            projectedOccupancy != null) && (
-                            <ContextMeterEntrance
-                              key="context-meter"
-                              className={CONTEXT_FOOTER_PLACEMENT}
-                            >
-                              {occupancyAfterSummary ? (
-                                <span className="mt-1.5 inline-block text-xs text-muted-foreground tabular-nums sm:mt-0">
-                                  —
-                                </span>
-                              ) : (
-                                <ContextMeter
-                                  className={cn(
-                                    CONTEXT_FOOTER_BAND,
-                                    "justify-center sm:justify-start",
-                                  )}
-                                  occupancy={projectedOccupancy}
-                                  contextWindow={contextWindow}
-                                />
-                              )}
-                            </ContextMeterEntrance>
-                          )
-                        : resolvedModel && (
-                            <ContextMeterEntrance
-                              key="context-window-hint"
-                              className={CONTEXT_FOOTER_PLACEMENT}
-                            >
-                              <ContextWindowHint
-                                href={contextWindowHref}
+                      {contextWindow != null &&
+                        (occupancyAfterSummary ||
+                          projectedOccupancy != null) && (
+                          <ContextMeterEntrance
+                            key="context-meter"
+                            className={CONTEXT_FOOTER_PLACEMENT}
+                          >
+                            {occupancyAfterSummary ? (
+                              <span className="mt-1.5 inline-block text-xs text-muted-foreground tabular-nums sm:mt-0">
+                                —
+                              </span>
+                            ) : (
+                              <ContextMeter
                                 className={cn(
                                   CONTEXT_FOOTER_BAND,
-                                  "text-center sm:text-left",
+                                  "justify-center sm:justify-start",
                                 )}
+                                occupancy={projectedOccupancy}
+                                contextWindow={contextWindow}
                               />
-                            </ContextMeterEntrance>
-                          )}
+                            )}
+                          </ContextMeterEntrance>
+                        )}
                     </AnimatePresence>
                   }
                   submit={

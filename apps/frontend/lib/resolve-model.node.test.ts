@@ -62,7 +62,17 @@ describe("resolveModel", () => {
           max: {},
         },
       },
+      providerScope: "organization",
     });
+  });
+
+  it("reports a Workspace Provider's scope", () => {
+    const resolved = resolveModel({
+      providers: [{ ...provider(), workspaceId: "ws1" }],
+      agents: [],
+      selection: { agentId: "", modelId: "alias:flagship", providerId: "p1" },
+    });
+    expect(resolved?.providerScope).toBe("workspace");
   });
 
   it("resolves through an Agent's own provider and model", () => {
