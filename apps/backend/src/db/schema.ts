@@ -504,6 +504,7 @@ export const mcp = pgTable(
     oauthRequestedScope: t.text("oauth_requested_scope"),
     oauthClientId: t.text("oauth_client_id"),
     oauthClientSecret: t.text("oauth_client_secret"),
+    oauthIssuer: t.text("oauth_issuer"),
     oauthClientDynamicallyRegistered: t
       .boolean("oauth_client_dynamically_registered")
       .notNull()

@@ -398,6 +398,158 @@ describe("McpForm save payload", () => {
       oauthClientId: "new-client",
     });
   });
+
+  it("shows client credentials as an OAuth grant and drops the client on a grant change", async () => {
+    setData({
+      id: "m1",
+      name: "Docs",
+      url: "http://mcp.test",
+      authType: "OAuth",
+      oauthClientId: "registered-client",
+    });
+    const fetchMock = stubAcceptedSave({ id: "m1" });
+    render(<McpForm orgId="org1" mcpId="m1" />);
+
+    expect(screen.getByRole("combobox", { name: "Auth" })).toHaveTextContent(
+      "OAuth",
+    );
+    expect(screen.queryByLabelText("Issuer")).not.toBeInTheDocument();
+    await selectOption(
+      screen.getByRole("combobox", { name: "Grant type" }),
+      "Client credentials (service account)",
+    );
+
+    expect(screen.getByLabelText("Client ID")).toHaveValue("");
+    expect(screen.getByLabelText("Client Secret")).toHaveAttribute(
+      "placeholder",
+      "OAuth Client Secret",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Authorize" }),
+    ).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Issuer"), {
+      target: { value: "https://auth.example.com/tenant" },
+    });
+    fireEvent.change(screen.getByLabelText("Client ID"), {
+      target: { value: "service" },
+    });
+    fireEvent.change(screen.getByLabelText("Client Secret"), {
+      target: { value: "service-secret" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(savedMcpBody(fetchMock)).toEqual({
+      name: "Docs",
+      url: "http://mcp.test",
+      authType: "ClientCredentials",
+      oauthClientId: "service",
+      oauthClientSecret: "service-secret",
+      oauthIssuer: "https://auth.example.com/tenant",
+      oauthRequestedScope: "",
+    });
+  });
+
+  it("asks for the secret again once the URL of a client-credentials MCP changes", () => {
+    setData({
+      id: "m1",
+      name: "Docs",
+      url: "http://mcp.test",
+      authType: "ClientCredentials",
+      oauthClientId: "service",
+      oauthIssuer: "https://auth.example.com/tenant",
+    });
+    render(<McpForm orgId="org1" mcpId="m1" />);
+
+    const secret = screen.getByLabelText("Client Secret");
+    expect(secret).toHaveAttribute(
+      "placeholder",
+      "Leave blank to keep current",
+    );
+    fireEvent.change(screen.getByLabelText("URL"), {
+      target: { value: "http://other.test" },
+    });
+    expect(secret).toHaveAttribute("placeholder", "OAuth Client Secret");
+  });
+
+  it.each([
+    ["Client ID", "other-service"],
+    ["Issuer", "https://auth.example.com/other"],
+  ])(
+    "asks for the secret again once the %s of a client-credentials MCP changes",
+    (label, value) => {
+      setData({
+        id: "m1",
+        name: "Docs",
+        url: "http://mcp.test",
+        authType: "ClientCredentials",
+        oauthClientId: "service",
+        oauthIssuer: "https://auth.example.com/tenant",
+      });
+      render(<McpForm orgId="org1" mcpId="m1" />);
+
+      const secret = screen.getByLabelText("Client Secret");
+      expect(secret).toHaveAttribute(
+        "placeholder",
+        "Leave blank to keep current",
+      );
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      expect(secret).toHaveAttribute("placeholder", "OAuth Client Secret");
+    },
+  );
+
+  it("saves emptied scopes on an authorization-code MCP", async () => {
+    setData({
+      id: "m1",
+      name: "Docs",
+      url: "http://mcp.test",
+      authType: "OAuth",
+      oauthClientId: "client-id",
+      oauthRequestedScope: "calendar",
+    });
+    const fetchMock = stubAcceptedSave({ id: "m1" });
+    render(<McpForm orgId="org1" mcpId="m1" />);
+
+    fireEvent.change(screen.getByLabelText("OAuth Scopes"), {
+      target: { value: "  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(savedMcpBody(fetchMock)).toMatchObject({
+      authType: "OAuth",
+      oauthRequestedScope: "",
+    });
+  });
+
+  it("saves emptied scopes and resends the client ID of a client-credentials MCP", async () => {
+    setData({
+      id: "m1",
+      name: "Docs",
+      url: "http://mcp.test",
+      authType: "ClientCredentials",
+      oauthClientId: "service",
+      oauthIssuer: "https://auth.example.com/tenant",
+      oauthRequestedScope: "read",
+    });
+    const fetchMock = stubAcceptedSave({ id: "m1" });
+    render(<McpForm orgId="org1" mcpId="m1" />);
+
+    fireEvent.change(screen.getByLabelText("OAuth Scopes"), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(savedMcpBody(fetchMock)).toEqual({
+      name: "Docs",
+      url: "http://mcp.test",
+      authType: "ClientCredentials",
+      oauthClientId: "service",
+      oauthIssuer: "https://auth.example.com/tenant",
+      oauthRequestedScope: "",
+    });
+  });
 });
 
 describe("McpForm test connection", () => {
@@ -459,6 +611,35 @@ describe("McpForm test connection", () => {
 
     expect(screen.queryByText("Connection failed")).not.toBeInTheDocument();
   });
+
+  it("tests a client-credentials MCP with the fields a save would send", async () => {
+    setData({
+      id: "m1",
+      name: "Docs",
+      url: "http://mcp.test",
+      authType: "ClientCredentials",
+      oauthClientId: "service",
+      oauthIssuer: "https://auth.example.com/tenant",
+      oauthRequestedScope: "read",
+    });
+    const fetchMock = stubAcceptedSave({ success: true, toolNames: [] });
+    render(<McpForm orgId="org1" workspaceId="ws1" mcpId="m1" />);
+
+    fireEvent.change(screen.getByLabelText("OAuth Scopes"), {
+      target: { value: "  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(expectSentBodyToMatchSchema(fetchMock, mcpTestSchema)).toEqual({
+      name: "Docs",
+      url: "http://mcp.test",
+      authType: "ClientCredentials",
+      oauthClientId: "service",
+      oauthIssuer: "https://auth.example.com/tenant",
+      oauthRequestedScope: "",
+    });
+  });
 });
 
 describe("McpForm OAuth", () => {
@@ -477,6 +658,19 @@ describe("McpForm OAuth", () => {
     });
     return render(<McpForm orgId="org1" workspaceId="ws1" mcpId="m1" />);
   };
+
+  it("keeps the browser from filling a saved login into the client fields", () => {
+    renderOAuthMcp(false);
+
+    expect(screen.getByLabelText("Client ID")).toHaveAttribute(
+      "autocomplete",
+      "off",
+    );
+    expect(screen.getByLabelText("Client Secret")).toHaveAttribute(
+      "autocomplete",
+      "new-password",
+    );
+  });
 
   it("accepts an OAuth completion message only from its own origin", () => {
     renderOAuthMcp(false);

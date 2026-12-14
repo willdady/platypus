@@ -47,11 +47,33 @@ The **Auth** dropdown controls the credential fields:
 - **None** — no authentication.
 - **Bearer** — reveals a **Bearer Token** field; sent as an `Authorization`
   header on every request.
-- **OAuth** — reveals OAuth fields: **Client ID**, **Client Secret** and
-  **OAuth Scopes** (a space-separated list — required by some providers, e.g.
-  Google). Leave both **Client ID** and **Client Secret** blank to use the
-  server's dynamic client registration; registration runs only when **Client
-  ID** is empty. Fill in **Client ID** alone for a public client.
+- **OAuth** — reveals a **Grant type** select and the OAuth fields. The grant
+  decides who the MCP acts as:
+  - **Authorization code (user)** — the default: a person signs in with
+    **Authorize**. **Client ID**, **Client Secret** and **OAuth Scopes** (a
+    space-separated list — required by some providers, e.g. Google) are
+    optional. Leave both **Client ID** and **Client Secret** blank to use the
+    server's dynamic client registration; registration runs only when **Client
+    ID** is empty. Fill in **Client ID** alone for a public client.
+  - **Client credentials (service account)** — nobody signs in: Platypus gets
+    its own token with a client ID and secret issued to a service account.
+    **Issuer**, **Client ID** and **Client Secret** are required; leave
+    **OAuth Scopes** empty to get the scopes the provider granted the client.
+    **Issuer** is the authorization server that issued the client, e.g.
+    `https://auth.atlassian.com` for Atlassian; Platypus finds its token endpoint there
+    and gets a new token when the old one expires or the server rejects it.
+    There is no **Authorize** step.
+
+  Changing the grant clears the **Client ID** and **Client Secret**: enter the
+  ones for the new grant.
+
+<Callout type="warning">
+  Treating a client-credentials MCP like a person's sign-in is the trap: every
+  Agent granted it acts as that one service account, for everyone who can use
+  the Agent. Give the account only the access all of them may have. The secret
+  goes to the **Issuer** you enter and nowhere else, so enter the issuer from
+  the provider's own documentation, not one an MCP server suggests.
+</Callout>
 
 ### Add custom headers (optional)
 
@@ -62,19 +84,23 @@ Under **Custom Headers**, add any extra HTTP headers to send with every request
 
 ### Authorize and test
 
-- For **OAuth** servers, an authorization panel shows the status (**Not
-  authorized** / **Authorized**). Click **Authorize** to complete the OAuth flow
-  — it saves the MCP first, including any credentials you just entered. Use **Re-authorize** or **Revoke** later as needed. Changing an OAuth MCP's
-  **URL** also clears its **Client ID**, **Client Secret** and authorization —
-  re-enter them and click **Authorize** again.
+- On an **Authorization code (user)** MCP, an authorization panel shows the
+  status (**Not authorized** / **Authorized**). Click **Authorize** to complete the OAuth flow
+  — it saves the MCP first, including any credentials you just entered. Use **Re-authorize** or **Revoke** later as needed. Changing its **URL** also
+  clears its **Client ID**, **Client Secret** and authorization — re-enter them
+  and click **Authorize** again. Changing or emptying **OAuth Scopes** clears
+  the authorization too: click **Authorize** again.
 - Changing the **Client ID** clears the authorization, and the stored **Client
   Secret** too unless you enter a new one in the same save. Click **Authorize**
   again.
 - **Re-authorize** keeps a **Client ID** you entered.
 - Click **Test connection** to verify the server responds — on success it lists
   the tools the server exposes, already shown under the namespaced names
-  described below. On an **OAuth** MCP the button stays disabled until the MCP
-  is saved and **Authorized**. Then **Save** (**Update** on an MCP that already exists).
+  described below. On an **Authorization code (user)** MCP the button stays
+  disabled until the MCP is saved and **Authorized**. A **Client credentials (service account)** MCP
+  is tested with what the form holds, saved or not; a blank **Client Secret**
+  uses the saved one, unless the **URL**, **Client ID** or **Issuer** changed:
+  then enter it again, to test and to save. Then **Save** (**Update** on an MCP that already exists).
 
 <Callout type="warning">
   If the server's sign-in page rejects the client as unknown or invalid, and you
@@ -104,7 +130,10 @@ it is reachable again.
 A server that rejects the MCP's credentials gets no such grace: reconnecting
 won't fix it, so the MCP contributes no tools until you click **Re-authorize**
 or update its token or headers. A remembered tool that meets the rejection
-mid-turn fails saying the MCP needs re-authorizing.
+mid-turn fails saying the MCP needs re-authorizing. On a **Client credentials
+(service account)** MCP the error says what went wrong with the token instead:
+fix the service account's access or scopes, or the **Issuer**, **Client ID** or
+**Client Secret**.
 
 A server that doesn't answer within **20 seconds** counts as unreachable. Once a
 server fails, Platypus serves its remembered tools for **one minute** without
@@ -118,8 +147,9 @@ so the next turn lists them fresh.
   still accepts it. The symptom is an Agent that quietly stops using an MCP's
   tools: nothing in the Chat says the MCP was dropped. A Trigger run does record
   it, as a [run warning](/building-with-platypus/triggers#run-warnings). Open
-  the MCP and click **Test connection**. If it fails, click **Re-authorize**, or
-  replace the Bearer token or header.
+  the MCP and click **Test connection**. If it fails, click **Re-authorize**,
+  replace the Bearer token or header, or for a service account check its access
+  and credentials.
 </Callout>
 
 ### Tool names are namespaced by MCP

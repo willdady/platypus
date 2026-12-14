@@ -4,7 +4,11 @@ import type { SQL } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { db } from "../index.ts";
 import { mcp as mcpTable } from "../db/schema.ts";
-import type { mcpCreateSchema, mcpUpdateSchema } from "@platypus/schemas";
+import {
+  MCP_CLIENT_CREDENTIALS_REQUIRED_MESSAGE,
+  type mcpCreateSchema,
+  type mcpUpdateSchema,
+} from "@platypus/schemas";
 import type { ScopeContext } from "../scope.ts";
 import { NotFoundError, ValidationError } from "../errors.ts";
 import { MCP_URL_BLOCKED_MESSAGE, mcpUrlPermitted } from "./mcp-client.ts";
@@ -12,7 +16,9 @@ import { scrubDeletedAgentReference } from "./agent-references.ts";
 import {
   OAUTH_CLIENT_CLEAR_FIELDS,
   OAUTH_TOKEN_CLEAR_FIELDS,
+  oauthFieldChanged,
 } from "./mcp-oauth-provider.ts";
+import { clientCredentialsChanged } from "./mcp-client-credentials.ts";
 import { assertMcpSlugAvailable, deriveMcpSlug } from "./mcp-namespace.ts";
 import {
   orgScopedWhere,
@@ -75,10 +81,16 @@ const CONNECTION_FIELDS = [
   "oauthClientId",
   "oauthClientSecret",
   "oauthRequestedScope",
+  "oauthIssuer",
 ] as const satisfies ReadonlyArray<keyof McpUpdateFields & keyof McpRow>;
 
 const oauthResetPatch = (existing: McpRow, fields: McpUpdateFields) => {
-  if (existing.url !== fields.url) {
+  // why: a saved client belongs to its server and its grant; kept, its secret would go elsewhere
+  const grantChanged =
+    fields.authType !== existing.authType &&
+    (fields.authType === "ClientCredentials" ||
+      existing.authType === "ClientCredentials");
+  if (existing.url !== fields.url || grantChanged) {
     return {
       ...OAUTH_TOKEN_CLEAR_FIELDS,
       ...OAUTH_CLIENT_CLEAR_FIELDS,
@@ -90,16 +102,50 @@ const oauthResetPatch = (existing: McpRow, fields: McpUpdateFields) => {
       }),
     };
   }
-  const clientIdChanged =
-    fields.oauthClientId !== undefined &&
-    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- treats an empty client id the same as none
-    (fields.oauthClientId || null) !== (existing.oauthClientId || null);
-  if (!clientIdChanged) return {};
+  // why: a saved secret goes only to the client and issuer it was saved for
+  const clientChanged =
+    oauthFieldChanged(fields.oauthClientId, existing.oauthClientId) ||
+    oauthFieldChanged(fields.oauthIssuer, existing.oauthIssuer);
+  if (!clientChanged) {
+    // why: a token minted for other credentials or scopes must not outlive them
+    return (existing.authType === "ClientCredentials" &&
+      clientCredentialsChanged(existing, fields)) ||
+      (existing.authType === "OAuth" &&
+        oauthFieldChanged(
+          fields.oauthRequestedScope,
+          existing.oauthRequestedScope,
+        ))
+      ? OAUTH_TOKEN_CLEAR_FIELDS
+      : {};
+  }
   return {
     ...OAUTH_TOKEN_CLEAR_FIELDS,
     oauthClientDynamicallyRegistered: false,
     ...(fields.oauthClientSecret === undefined && { oauthClientSecret: null }),
   };
+};
+
+const CLIENT_CREDENTIALS_FIELDS = [
+  "oauthClientId",
+  "oauthClientSecret",
+  "oauthIssuer",
+] as const;
+
+// why: an update may leave out a kept client ID or secret, so the row it would save is checked
+const assertClientCredentialsComplete = (
+  row: Pick<McpRow, "authType" | (typeof CLIENT_CREDENTIALS_FIELDS)[number]>,
+) => {
+  if (row.authType !== "ClientCredentials") return;
+  const missing = CLIENT_CREDENTIALS_FIELDS.filter((field) => !row[field]);
+  if (missing.length > 0) {
+    throw new ValidationError(
+      MCP_CLIENT_CREDENTIALS_REQUIRED_MESSAGE,
+      missing.map((field) => ({
+        path: [field],
+        message: "Required for client credentials",
+      })),
+    );
+  }
 };
 
 export async function updateMcp(
@@ -123,15 +169,19 @@ export async function updateMcp(
     orgId = scope.orgId;
   }
 
+  // why: the form sends a blank field as "", which a NULL column already means
   const connectionChanged = CONNECTION_FIELDS.some(
     (field) =>
       fields[field] !== undefined &&
-      !isDeepStrictEqual(fields[field] ?? null, existing[field] ?? null),
+      // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- "" and null both mean none
+      !isDeepStrictEqual(fields[field] || null, existing[field] || null),
   );
 
   if (fields.url !== existing.url) {
     await assertMcpUrlPermitted(fields.url, mcpId);
   }
+  const reset = oauthResetPatch(existing, fields);
+  assertClientCredentialsComplete({ ...existing, ...fields, ...reset });
   const slug = deriveMcpSlug(fields.name);
   await assertMcpSlugAvailable(slug, { orgId }, mcpId);
 
@@ -140,7 +190,7 @@ export async function updateMcp(
     .set({
       ...fields,
       slug,
-      ...oauthResetPatch(existing, fields),
+      ...reset,
       ...(connectionChanged && {
         lastKnownToolListing: null,
         lastKnownToolListingFetchedAt: null,

@@ -254,6 +254,8 @@ const readCapped = async (
 export const guardedFetch = async (
   rawUrl: string,
   init: Omit<RequestInit, "redirect"> = {},
+  // why: each hop re-sends init, so a caller sending credentials returns the redirect instead
+  { followRedirects = true }: { followRedirects?: boolean } = {},
 ): Promise<GuardedFetchResult> => {
   let url = rawUrl;
   for (let hop = 0; ; hop++) {
@@ -262,7 +264,11 @@ export const guardedFetch = async (
 
     const response = await fetch(url, { ...init, redirect: "manual" });
     const location = response.headers.get("location");
-    if (!REDIRECT_STATUSES.has(response.status) || !location) {
+    if (
+      !followRedirects ||
+      !REDIRECT_STATUSES.has(response.status) ||
+      !location
+    ) {
       return {
         allowed: true,
         response,

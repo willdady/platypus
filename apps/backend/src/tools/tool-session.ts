@@ -13,8 +13,12 @@ import {
 import type { mcp as mcpTable } from "../db/schema.ts";
 import { logger } from "../logger.ts";
 import { CORE_BUILTIN_OWNER, getToolSetPlugin } from "../plugins/registry.ts";
-import { openMcpClient } from "../services/mcp-client.ts";
-import { buildMcpTransportConfig } from "../services/mcp-oauth-provider.ts";
+import {
+  isMcpAuthFailure,
+  mcpAuthFailure,
+  openStoredMcpClient,
+} from "../services/mcp-client.ts";
+import { McpClientCredentialsError } from "../services/mcp-client-credentials.ts";
 import { normalizeToolResults } from "../services/tool-result.ts";
 import {
   CallerAbortedError,
@@ -91,17 +95,18 @@ const inSkipWindow = (mcp: McpRow): boolean =>
   !!mcp.lastFetchFailedAt &&
   Date.now() - mcp.lastFetchFailedAt.getTime() < FETCH_FAILURE_SKIP_WINDOW_MS;
 
-const isMcpAuthFailure = (error: unknown): boolean => {
-  for (let e = error; e instanceof Error; e = e.cause) {
-    if (e.name === "UnauthorizedError") return true;
-    const { statusCode } = e as { statusCode?: unknown };
-    if (
-      e.name === "MCPClientError" &&
-      (statusCode === 401 || statusCode === 403)
-    )
-      return true;
+const authFaultOf = (mcp: McpRow) =>
+  mcp.authType === "ClientCredentials"
+    ? "rejected the service account's token; check its access and scopes"
+    : "rejected its credentials; it needs re-authorising";
+
+// why: a client-credentials error names what to fix, and no secret
+const mcpFault = (error: unknown, authFault: string): string => {
+  const failure = mcpAuthFailure(error);
+  if (failure instanceof McpClientCredentialsError) {
+    return `could not get its OAuth token: ${failure.message}`;
   }
-  return false;
+  return failure ? authFault : "is unreachable";
 };
 
 type OpenMcpClient = { client: MCPClient; close: () => Promise<void> };
@@ -112,6 +117,7 @@ const lazyMcpTools = async (
   mcpName: string,
   signal: AbortSignal | undefined,
   onConnect: (ok: boolean, error?: unknown) => Promise<void>,
+  authFault: string,
 ): Promise<Record<string, Tool>> => {
   let live: Promise<Record<string, Tool>> | undefined;
   const connectLive = async (): Promise<Record<string, Tool>> => {
@@ -128,10 +134,9 @@ const lazyMcpTools = async (
       void opening?.then(({ close }) => close()).catch(() => {});
       live = undefined;
       await onConnect(false, error);
-      const fault = isMcpAuthFailure(error)
-        ? "rejected its credentials; it needs re-authorising"
-        : "is unreachable";
-      throw new Error(`MCP server '${mcpName}' ${fault}`, { cause: error });
+      throw new Error(`MCP server '${mcpName}' ${mcpFault(error, authFault)}`, {
+        cause: error,
+      });
     }
   };
   const built = (await offlineMcpClient()).toolsFromDefinitions(listing);
@@ -313,7 +318,7 @@ export const openToolSession = async (
       scope: mcp.organizationId ? "org" : "ws",
     } as const;
     const openClient = async (): Promise<OpenMcpClient> => {
-      const client = await openMcpClient(buildMcpTransportConfig(mcp));
+      const client = await openStoredMcpClient(mcp);
       let closing: Promise<void> | undefined;
       const close = () => (closing ??= client.close());
       registerCloser(close, attribution);
@@ -385,7 +390,7 @@ export const openToolSession = async (
         if (isMcpAuthFailure(error)) {
           logger.warn(
             { error, ...attribution },
-            `MCP '${toolSetId}' rejected its credentials; it needs re-authorising — skipping its tools`,
+            `MCP '${toolSetId}' ${mcpFault(error, authFaultOf(mcp))} — skipping its tools`,
           );
           return {
             kind: "none",
@@ -419,6 +424,7 @@ export const openToolSession = async (
       mcp.name,
       signal,
       recordFetch,
+      authFaultOf(mcp),
     );
 
     const readOnlyHintByRawName = new Map<string, unknown>(

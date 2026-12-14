@@ -1,5 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
-import { checkEgress, EGRESS_BLOCKED_MESSAGE } from "./egress-guard.ts";
+import {
+  checkEgress,
+  EGRESS_BLOCKED_MESSAGE,
+  guardedFetch,
+} from "./egress-guard.ts";
 
 const resolvesTo =
   (...addresses: string[]) =>
@@ -314,5 +318,31 @@ describe("checkEgress", () => {
   it("keeps the model-facing message uniform across causes", () => {
     expect(EGRESS_BLOCKED_MESSAGE).not.toContain("resolve");
     expect(EGRESS_BLOCKED_MESSAGE).not.toContain("169.254");
+  });
+});
+
+describe("guardedFetch", () => {
+  it("returns a redirect unfollowed when asked not to follow redirects", async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://elsewhere.example.com/token" },
+        }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const result = await guardedFetch(
+        "https://auth.example.com/token",
+        { method: "POST", headers: { Authorization: "Basic secret" } },
+        { followRedirects: false },
+      );
+
+      expect(result.allowed && result.response.status).toBe(302);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

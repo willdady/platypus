@@ -66,12 +66,47 @@ type McpFormData = Omit<
   headerRows: KeyValueRow[];
 };
 
+// why: the form shows both OAuth grants under one Auth option; authType keeps them apart
+function takesOAuthClient(authType: McpFormData["authType"]) {
+  return authType === "OAuth" || authType === "ClientCredentials";
+}
+
+// why: Save and Test connection send the same fields, so the two can't drift apart
+function toMcpPayload(data: McpFormData, seededClientId: string) {
+  return {
+    name: data.name,
+    url: data.url,
+    headers: rowsToRecord(data.headerRows, undefined),
+    authType: data.authType,
+    bearerToken: data.authType === "Bearer" ? data.bearerToken : undefined,
+    // why: a URL or grant change drops the saved client, so client credentials always resend the ID
+    oauthClientId:
+      data.authType === "ClientCredentials" ||
+      (data.authType === "OAuth" && data.oauthClientId !== seededClientId)
+        ? data.oauthClientId
+        : undefined,
+    oauthClientSecret:
+      takesOAuthClient(data.authType) && data.oauthClientSecret
+        ? data.oauthClientSecret
+        : undefined,
+    oauthIssuer:
+      data.authType === "ClientCredentials" && data.oauthIssuer?.trim()
+        ? data.oauthIssuer.trim()
+        : undefined,
+    // why: the field shows the saved scopes, so a blank one was emptied and must clear them
+    oauthRequestedScope: takesOAuthClient(data.authType)
+      ? (data.oauthRequestedScope?.trim() ?? "")
+      : undefined,
+  };
+}
+
 const RETRACTABLE_FIELDS = [
   "name",
   "url",
   "bearerToken",
   "oauthClientId",
   "oauthClientSecret",
+  "oauthIssuer",
   "oauthRequestedScope",
 ] as const;
 
@@ -172,6 +207,7 @@ function McpForm({
       bearerToken: "",
       oauthClientId: "",
       oauthClientSecret: "",
+      oauthIssuer: "",
       oauthRequestedScope: "",
       headerRows: [],
     },
@@ -185,6 +221,7 @@ function McpForm({
       bearerToken: mcp.bearerToken || "",
       oauthClientId: mcp.oauthClientId || "",
       oauthClientSecret: "",
+      oauthIssuer: mcp.oauthIssuer || "",
       oauthRequestedScope: mcp.oauthRequestedScope || "",
       headerRows: recordToRows(mcp.headers),
     }),
@@ -192,26 +229,7 @@ function McpForm({
       seededClientId.current = mcp.oauthClientId || "";
     },
     retractableFields: RETRACTABLE_FIELDS,
-    buildPayload: (data) => ({
-      name: data.name,
-      url: data.url,
-      headers: rowsToRecord(data.headerRows, undefined),
-      authType: data.authType,
-      bearerToken: data.authType === "Bearer" ? data.bearerToken : undefined,
-      oauthClientId:
-        data.authType === "OAuth" &&
-        data.oauthClientId !== seededClientId.current
-          ? data.oauthClientId
-          : undefined,
-      oauthClientSecret:
-        data.authType === "OAuth" && data.oauthClientSecret
-          ? data.oauthClientSecret
-          : undefined,
-      oauthRequestedScope:
-        data.authType === "OAuth" && data.oauthRequestedScope?.trim()
-          ? data.oauthRequestedScope.trim()
-          : undefined,
-    }),
+    buildPayload: (data) => toMcpPayload(data, seededClientId.current),
     successMessage: () => (mcpId ? "MCP server updated" : "MCP server created"),
     onError: toastGuidanceOrError,
     failureMessage: "Failed to save MCP server",
@@ -233,14 +251,33 @@ function McpForm({
 
   const handleSelectChange = (id: string, value: string) => {
     // why: a field that disappears can't clear its error, so authType retracts it here
-    if (id === "authType") clearErrors(id, "bearerToken");
-    else clearErrors(id);
+    if (id === "authType") {
+      clearErrors(
+        id,
+        "bearerToken",
+        "oauthClientId",
+        "oauthClientSecret",
+        "oauthIssuer",
+      );
+    } else clearErrors(id);
 
     setFormData((prevData) => ({
       ...prevData,
       [id]: value,
     }));
 
+    setTestResult(null);
+  };
+
+  // why: a client belongs to one grant, and saving a grant change drops it, so the form drops it too
+  const handleGrantChange = (value: string) => {
+    clearErrors("oauthClientId", "oauthClientSecret", "oauthIssuer");
+    setFormData((prevData) => ({
+      ...prevData,
+      authType: value as McpFormData["authType"],
+      oauthClientId: "",
+      oauthClientSecret: "",
+    }));
     setTestResult(null);
   };
 
@@ -282,14 +319,7 @@ function McpForm({
       setTestResult(null);
       if (rejectDuplicateHeader()) return;
 
-      const payload: Record<string, unknown> = {
-        url: formData.url,
-        headers: rowsToRecord(formData.headerRows, undefined),
-        authType: formData.authType,
-        bearerToken:
-          formData.authType === "Bearer" ? formData.bearerToken : undefined,
-        name: formData.name,
-      };
+      const payload = toMcpPayload(formData, seededClientId.current);
 
       const testUrl = mcpId
         ? joinUrl(backendUrl, `${collectionUrl}/${mcpId}/test`)
@@ -454,6 +484,16 @@ function McpForm({
   );
 
   const oauthAuthorized = mcp?.oauthAuthorized === true;
+  const inOAuthGroup = takesOAuthClient(formData.authType);
+  const isClientCredentials = formData.authType === "ClientCredentials";
+  // why: the backend withholds a saved secret from a new URL, grant, client ID or issuer
+  const keepsSavedSecret =
+    !!mcp?.oauthClientId &&
+    mcp.authType === formData.authType &&
+    mcp.url === formData.url &&
+    mcp.oauthClientId === formData.oauthClientId &&
+    (!isClientCredentials ||
+      (mcp.oauthIssuer ?? "") === (formData.oauthIssuer?.trim() ?? ""));
 
   const form = (
     <form
@@ -494,8 +534,13 @@ function McpForm({
               className="col-span-1"
               label="Auth"
               name="authType"
-              value={formData.authType}
-              onValueChange={(value) => handleSelectChange("authType", value)}
+              value={inOAuthGroup ? "OAuth" : formData.authType}
+              onValueChange={(value) => {
+                // why: picking OAuth again keeps the chosen grant
+                if (!(value === "OAuth" && inOAuthGroup)) {
+                  handleSelectChange("authType", value);
+                }
+              }}
               disabled={isSubmitting}
               placeholder="Select authentication type"
             >
@@ -507,6 +552,27 @@ function McpForm({
               </SelectGroup>
             </FormSelectField>
 
+            {inOAuthGroup && (
+              <FormSelectField
+                className="col-span-2"
+                label="Grant type"
+                name="oauthGrantType"
+                value={formData.authType}
+                onValueChange={handleGrantChange}
+                disabled={isSubmitting}
+              >
+                <SelectGroup>
+                  <SelectLabel>Grant type</SelectLabel>
+                  <SelectItem value="OAuth">
+                    Authorization code (user)
+                  </SelectItem>
+                  <SelectItem value="ClientCredentials">
+                    Client credentials (service account)
+                  </SelectItem>
+                </SelectGroup>
+              </FormSelectField>
+            )}
+
             {formData.authType === "Bearer" && (
               <FormTextField
                 className="col-span-2"
@@ -517,14 +583,31 @@ function McpForm({
                 onChange={toFieldChange("bearerToken")}
                 disabled={isSubmitting}
                 error={validationErrors.bearerToken}
+                // why: a password field invites the browser to fill the user's own login in
+                autoComplete="new-password"
                 revealable
                 revealLabel="bearer token"
               />
             )}
           </FieldGroup>
 
-          {formData.authType === "OAuth" && (
+          {inOAuthGroup && (
             <FieldGroup className="grid grid-cols-2 gap-4">
+              {isClientCredentials && (
+                <FormTextField
+                  className="col-span-2"
+                  label="Issuer"
+                  name="oauthIssuer"
+                  type="url"
+                  placeholder="https://auth.example.com"
+                  value={formData.oauthIssuer ?? ""}
+                  onChange={toFieldChange("oauthIssuer")}
+                  disabled={isSubmitting}
+                  error={validationErrors.oauthIssuer}
+                  description="The authorization server that issued the client ID and secret. The secret is sent only to this issuer."
+                />
+              )}
+
               <FormTextField
                 label="Client ID"
                 name="oauthClientId"
@@ -533,13 +616,15 @@ function McpForm({
                 onChange={toFieldChange("oauthClientId")}
                 disabled={isSubmitting}
                 error={validationErrors.oauthClientId}
+                // why: next to the secret it reads as a username field to the browser
+                autoComplete="off"
               />
 
               <FormTextField
                 label="Client Secret"
                 name="oauthClientSecret"
                 placeholder={
-                  mcpId && mcp?.oauthClientId
+                  keepsSavedSecret
                     ? "Leave blank to keep current"
                     : "OAuth Client Secret"
                 }
@@ -547,7 +632,12 @@ function McpForm({
                 onChange={toFieldChange("oauthClientSecret")}
                 disabled={isSubmitting}
                 error={validationErrors.oauthClientSecret}
-                description="Leave blank if the server supports dynamic client registration."
+                description={
+                  isClientCredentials
+                    ? "Issued to the service account by the server's provider. Changing the URL, client ID or issuer needs it again."
+                    : "Leave blank if the server supports dynamic client registration."
+                }
+                autoComplete="new-password"
                 revealable
                 revealLabel="client secret"
               />
@@ -561,7 +651,11 @@ function McpForm({
                 onChange={toFieldChange("oauthRequestedScope")}
                 disabled={isSubmitting}
                 error={validationErrors.oauthRequestedScope}
-                description="Space-separated list of OAuth scopes to request. Required by some providers (e.g. Google) that reject authorize requests without an explicit scope parameter."
+                description={
+                  isClientCredentials
+                    ? "Space-separated list of OAuth scopes to request. Leave empty to get the scopes the provider granted the client."
+                    : "Space-separated list of OAuth scopes to request. Required by some providers (e.g. Google) that reject authorize requests without an explicit scope parameter."
+                }
               />
             </FieldGroup>
           )}

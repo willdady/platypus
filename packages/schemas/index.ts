@@ -1322,6 +1322,26 @@ const mcpBearerTokenRefine = {
   },
 };
 
+export const MCP_CLIENT_CREDENTIALS_REQUIRED_MESSAGE =
+  "Client credentials need a client ID, client secret and issuer";
+
+// Create only: an update may leave out a kept client ID and secret, so the
+// backend checks the row it would save instead.
+const mcpClientCredentialsRefine = {
+  validator: (data: {
+    authType: string;
+    oauthClientId?: string;
+    oauthClientSecret?: string;
+    oauthIssuer?: string;
+  }) =>
+    data.authType !== "ClientCredentials" ||
+    (!!data.oauthClientId && !!data.oauthClientSecret && !!data.oauthIssuer),
+  params: {
+    message: MCP_CLIENT_CREDENTIALS_REQUIRED_MESSAGE,
+    path: ["oauthClientId"],
+  },
+};
+
 const mcpNameSlugifiesRefine = {
   validator: (data: { name: string }) => slugifyMcpName(data.name).length > 0,
   params: {
@@ -1339,13 +1359,18 @@ const mcpBaseSchema = z.object({
   slug: z.string(),
   url: z.url(),
   headers: z.record(z.string(), z.string()).optional(),
-  authType: z.enum(["None", "Bearer", "OAuth"]),
+  // ClientCredentials: the OAuth client_credentials grant, for a service with
+  // nobody to sign in. The form shows it as OAuth with a grant type.
+  authType: z.enum(["None", "Bearer", "OAuth", "ClientCredentials"]),
   bearerToken: z.string().optional(),
   // Trimmed: a pasted client ID or secret often carries a stray space, which
   // the authorization server then rejects as an unknown client.
   oauthClientId: z.string().trim().optional(),
   oauthClientSecret: z.string().trim().optional(),
-  oauthRequestedScope: z.string().max(1024).optional(),
+  oauthRequestedScope: z.string().trim().max(1024).optional(),
+  // ClientCredentials only: the authorization server the client belongs to.
+  // The secret is sent to this issuer's token endpoint and nowhere else.
+  oauthIssuer: z.url().trim().optional(),
   oauthAuthorized: z.boolean().optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
@@ -1387,6 +1412,7 @@ export const mcpRecordSchema = mcpBaseSchema.extend({
   oauthClientId: z.string().nullish(),
   oauthClientSecret: z.string().nullish(),
   oauthRequestedScope: z.string().max(1024).nullish(),
+  oauthIssuer: z.string().nullish(),
 });
 
 export type McpRecord = z.infer<typeof mcpRecordSchema>;
@@ -1426,8 +1452,13 @@ export const mcpCreateSchema = strictRequest(
       oauthClientId: true,
       oauthClientSecret: true,
       oauthRequestedScope: true,
+      oauthIssuer: true,
     })
     .refine(mcpBearerTokenRefine.validator, mcpBearerTokenRefine.params)
+    .refine(
+      mcpClientCredentialsRefine.validator,
+      mcpClientCredentialsRefine.params,
+    )
     .refine(mcpNameSlugifiesRefine.validator, mcpNameSlugifiesRefine.params),
 );
 
@@ -1442,6 +1473,7 @@ export const mcpUpdateSchema = strictRequest(
       oauthClientId: true,
       oauthClientSecret: true,
       oauthRequestedScope: true,
+      oauthIssuer: true,
     })
     .refine(mcpBearerTokenRefine.validator, mcpBearerTokenRefine.params)
     .refine(mcpNameSlugifiesRefine.validator, mcpNameSlugifiesRefine.params),
@@ -1453,14 +1485,19 @@ const mcpTestBaseSchema = mcpBaseSchema
     headers: true,
     authType: true,
     bearerToken: true,
+    oauthClientId: true,
+    oauthClientSecret: true,
+    oauthRequestedScope: true,
+    oauthIssuer: true,
   })
   .refine(mcpBearerTokenRefine.validator, mcpBearerTokenRefine.params);
 
 /**
  * Testing an unsaved MCP: nothing is stored to fall back on, so the form's
  * Name is required to report the tool names the MCP will contribute once
- * saved (issue #467). OAuth needs a stored row to hold its tokens, so this
- * route refuses it — the stored test does that.
+ * saved (issue #467). OAuth needs a stored row for its tokens, so this route
+ * refuses it — the stored test does that. Client credentials are tested with
+ * the form's own client ID and secret.
  */
 export const mcpTestSchema = strictRequest(
   mcpTestBaseSchema
