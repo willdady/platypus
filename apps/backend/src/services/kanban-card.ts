@@ -275,13 +275,15 @@ export const placeCardInColumn = async (
 const currentCardRow = async (
   database: Executor,
   cardId: string,
+  lock?: "update",
 ): Promise<CardRow> => {
-  const rows = await database
+  const query = database
     .select()
     .from(kanbanCardTable)
     .where(eq(kanbanCardTable.id, cardId))
     .limit(1);
 
+  const rows = await (lock ? query.for(lock) : query);
   const row = rows[0];
   if (!row) throw new NotFoundError("Card not found");
   return row;
@@ -364,7 +366,6 @@ export const updateCard = async (
   input: CardInput,
 ): Promise<CardResult> => {
   const card = await requireCard(database, ctx, cardId);
-  const previous = await currentCardRow(database, cardId);
 
   const labelIds =
     input.labelIds === undefined
@@ -372,12 +373,13 @@ export const updateCard = async (
       : await keepKnownLabelIds(database, card.boardId, input.labelIds);
   await requireValidAssignees(database, input.assignees, ctx);
 
-  const body =
-    input.bodyDiff === undefined
-      ? input.body
-      : applyBodyDiff(previous.body ?? "", input.bodyDiff);
+  const { record, changedFields } = await database.transaction(async (tx) => {
+    const previous = await currentCardRow(tx, cardId, "update");
+    const body =
+      input.bodyDiff === undefined
+        ? input.body
+        : applyBodyDiff(previous.body ?? "", input.bodyDiff);
 
-  const record = await database.transaction(async (tx) => {
     const rows = await tx
       .update(kanbanCardTable)
       .set({
@@ -392,13 +394,14 @@ export const updateCard = async (
     const row = rows[0];
     if (!row) throw new NotFoundError("Card not found");
 
+    const changedFields = changedCardFields(previous, row);
     await recordCardHistory(tx, ctx, {
       boardId: card.boardId,
       previous,
       next: row,
-      changedFields: changedCardFields(previous, row),
+      changedFields,
     });
-    return row;
+    return { record: row, changedFields };
   });
 
   dispatch(ctx, {
@@ -406,7 +409,7 @@ export const updateCard = async (
     data: {
       ...record,
       boardId: card.boardId,
-      changedFields: changedCardFields(previous, record),
+      changedFields,
     },
   });
   return { card: record, boardId: card.boardId };
