@@ -117,8 +117,8 @@ can make the change; everyone else gets the Read-only viewer sentence from
 
 ## Layout invariants
 
-Four rules the layout sweep depends on. Lint does not enforce them, so keep
-them when you touch the components named here.
+Four rules the layout sweep depends on. Keep them when you touch the
+components named here.
 
 ### Composer inset and centred column
 
@@ -149,12 +149,11 @@ in through `HeaderActionsPortal` (`components/header-actions.tsx`).
 
 Every `<form>` sets `noValidate`, because the shared schemas own validation
 and browser bubbles must not block a save (lint rule `formNoValidate` in
-`apps/frontend/eslint.config.mjs`). Four auth and password screens are
-exempt by lint config: `app/sign-in/sign-in-form.tsx`,
-`app/sign-up/sign-up-form.tsx`, `app/invite/[token]/invitation.tsx`, and
-`components/change-password-form.tsx`. The lint config gives no reason for
-the exemption, and the repository records none; a new form outside this
-list is not exempt.
+`apps/frontend/eslint.config.mjs`). The auth and password screens exempted
+there are the exception: they validate with the browser's own constraints
+(`required`, `type="email"`, `minLength`) and have no shared schema, so
+`noValidate` would switch their validation off. The exemption list in the lint
+config is the source of truth; a new form outside it is not exempt.
 
 ## Button verbs
 

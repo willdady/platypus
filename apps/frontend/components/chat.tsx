@@ -154,7 +154,7 @@ const ARTIFACT_PARAM = "artifact";
 const ARTIFACT_FULL_SCREEN_PARAM = "artifactFullScreen";
 const ARTIFACT_TAB_PARAM = "artifactTab";
 const FILES_PARAM = "files";
-const FULL_SCREEN_ON = "1";
+const PARAM_ON = "1";
 const CALL_PREFIX = "call:";
 
 function artifactParamOf(target: ArtifactOpenTarget): string {
@@ -213,7 +213,7 @@ export function Chat({
   // why: in the URL beside the open Artifact, so a refresh or a link keeps it
   const artifactFullScreen =
     openArtifact !== null &&
-    searchParams.get(ARTIFACT_FULL_SCREEN_PARAM) === FULL_SCREEN_ON;
+    searchParams.get(ARTIFACT_FULL_SCREEN_PARAM) === PARAM_ON;
   // why: in the URL too, so a refresh lands on the tab the user was on
   const artifactTab = parseArtifactTab(searchParams.get(ARTIFACT_TAB_PARAM));
   const setArtifactTab = useCallback(
@@ -226,18 +226,14 @@ export function Chat({
     [],
   );
   // why: the Files panel's open flag lives in the URL beside the Artifact's
-  const filesPanelOpen = searchParams.get(FILES_PARAM) === FULL_SCREEN_ON;
+  const filesPanelOpen = searchParams.get(FILES_PARAM) === PARAM_ON;
   const setFilesPanelOpen = useCallback(
-    (open: boolean) =>
-      replaceSearchParam(FILES_PARAM, open ? FULL_SCREEN_ON : null),
+    (open: boolean) => replaceSearchParam(FILES_PARAM, open ? PARAM_ON : null),
     [],
   );
   const setArtifactFullScreen = useCallback(
     (on: boolean) =>
-      replaceSearchParam(
-        ARTIFACT_FULL_SCREEN_PARAM,
-        on ? FULL_SCREEN_ON : null,
-      ),
+      replaceSearchParam(ARTIFACT_FULL_SCREEN_PARAM, on ? PARAM_ON : null),
     [],
   );
   // why: the count remounts the panel, so re-clicking the same Card resets it

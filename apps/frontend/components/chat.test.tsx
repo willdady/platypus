@@ -767,12 +767,12 @@ describe("Chat Artifact panel", () => {
     expect(artifactPresentation()).not.toBe("full-screen");
   });
 
-  it("lands in split view when a Card is opened from full screen", () => {
+  it("lands in split view on the default tab when a Card is opened from full screen", () => {
     harness.turn.messages = [message("a1", "Hello")];
     window.history.replaceState(
       null,
       "",
-      "?artifact=artifact-1%3A1&artifactFullScreen=1",
+      "?artifact=artifact-1%3A1&artifactFullScreen=1&artifactTab=code",
     );
     renderChat();
     expect(artifactPresentation()).toBe("full-screen");
@@ -781,12 +781,29 @@ describe("Chat Artifact panel", () => {
 
     expect(window.location.search).toBe("?artifact=artifact-1%3A1");
     expect(artifactPresentation()).not.toBe("full-screen");
+    expect(screen.getByText("Tab none")).toBeInTheDocument();
+  });
+
+  it("falls back to the default tab for an unparseable tab", () => {
+    harness.turn.messages = [message("a1", "Hello")];
+    window.history.replaceState(
+      null,
+      "",
+      "?artifact=artifact-1%3A1&artifactTab=bogus",
+    );
+
+    renderChat();
+
+    expect(screen.getByText("Tab none")).toBeInTheDocument();
   });
 
   it.each([
     "?artifactFullScreen=1",
     "?artifact=nope&artifactFullScreen=1",
     "?artifact=artifact-1%3Ax",
+    "?artifactTab=code",
+    "?files=0",
+    "?files=yes",
   ])(
     "shows the Chat alone for %s, full screen with no Artifact to show",
     (search) => {
@@ -2440,7 +2457,7 @@ describe("Chat files panel", () => {
     ).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("opens an Artifact in the panel and returns to the list", () => {
+  it("opens an Artifact from the files list, and closing it closes the whole panel", () => {
     setChatArtifacts({
       results: [
         {
