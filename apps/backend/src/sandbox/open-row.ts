@@ -3,6 +3,7 @@ import { db } from "../index.ts";
 import type { sandbox as sandboxTable } from "../db/schema.ts";
 import { workspace as workspaceTable } from "../db/schema.ts";
 import { getSandboxBackend } from "./index.ts";
+import { runCloser } from "../tools/closers.ts";
 import type { SandboxBackend, SandboxContext } from "./types.ts";
 
 type SandboxRow = typeof sandboxTable.$inferSelect;
@@ -42,19 +43,28 @@ export const openSandboxRow = async (
   action: string,
 ): Promise<{ backend: SandboxBackend; ctx: SandboxContext }> => {
   const backend = createSandboxBackend(row, action);
-  const [owner] = await db
-    .select({
-      orgId: workspaceTable.organizationId,
-      userId: workspaceTable.ownerId,
-    })
-    .from(workspaceTable)
-    .where(eq(workspaceTable.id, row.workspaceId))
-    .limit(1);
-  if (!owner) {
-    throw new Error(
-      `Workspace '${row.workspaceId}' not found; cannot ${action} its sandbox`,
-    );
-  }
+  try {
+    const [owner] = await db
+      .select({
+        orgId: workspaceTable.organizationId,
+        userId: workspaceTable.ownerId,
+      })
+      .from(workspaceTable)
+      .where(eq(workspaceTable.id, row.workspaceId))
+      .limit(1);
+    if (!owner) {
+      throw new Error(
+        `Workspace '${row.workspaceId}' not found; cannot ${action} its sandbox`,
+      );
+    }
 
-  return { backend, ctx: { ...owner, workspaceId: row.workspaceId } };
+    return { backend, ctx: { ...owner, workspaceId: row.workspaceId } };
+  } catch (error) {
+    // why: the caller never receives this backend, so nothing else can close it
+    await runCloser(() => backend.close?.(), {
+      workspaceId: row.workspaceId,
+      sandboxId: row.id,
+    });
+    throw error;
+  }
 };

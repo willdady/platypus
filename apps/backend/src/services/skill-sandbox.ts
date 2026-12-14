@@ -5,6 +5,7 @@ import type {
 } from "@platypuschat/plugin-sdk";
 import { logger } from "../logger.ts";
 import { openSandboxRow } from "../sandbox/open-row.ts";
+import { runCloser } from "../tools/closers.ts";
 import { buildSkillMd, startsWithShebang } from "./skill-bundle-format.ts";
 import {
   fieldsOf,
@@ -155,7 +156,10 @@ const copySkillToSandbox = async (
     );
     return { kind: "not-copied", reason: "failed" };
   } finally {
-    await backend?.close?.();
+    await runCloser(() => backend?.close?.(), {
+      workspaceId: access.workspaceId,
+      sandboxId: sandbox.id,
+    });
   }
 };
 
