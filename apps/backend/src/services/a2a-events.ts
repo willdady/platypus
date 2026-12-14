@@ -254,6 +254,9 @@ onNotification(CHANNEL, (payload) => a2aTaskEvents.receive(payload));
 const STATUS_READ_MS = 1_000;
 const END_READ_MS = 250;
 const END_READS = 120;
+// why: after a stream fault, allow a cancellation/terminal write already in flight to land before deriving a failure event
+const FAILURE_TASK_READS = 5;
+const FAILURE_TASK_READ_MS = 60;
 
 const wait = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -301,6 +304,27 @@ export const produceA2aTaskEvents = (
   return starter;
 };
 
+const isAbortError = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  (error as { name?: unknown }).name === "AbortError";
+
+const failedTaskStatus = (
+  task: TaskRow,
+  error: unknown,
+): NonNullable<Task["status"]> => {
+  const detail = error instanceof Error ? error.message : String(error);
+  return {
+    state: TaskState.TASK_STATE_FAILED,
+    timestamp: new Date().toISOString(),
+    message: taskAgentTextMessage(
+      { id: task.id, contextId: task.contextId ?? task.id },
+      `${task.id}:stream-error`,
+      detail || "The task event stream failed",
+    ),
+  };
+};
+
 const produce = async (
   task: TaskRow,
   run: ReadableStream<Uint8Array>,
@@ -311,6 +335,7 @@ const produce = async (
     schema: uiMessageChunkSchema,
   }).getReader();
   let ended = false;
+  let streamFailure: unknown;
   try {
     let state: TaskState = TaskState.TASK_STATE_SUBMITTED;
     let readAt = Date.now();
@@ -324,10 +349,21 @@ const produce = async (
     let progressCount = 0;
     const announced = new Set<string>();
     for (;;) {
-      // why: a cancel or timeout breaks the stream off; how it ended is the Task's to say
-      const next = await chunks.read().catch(() => null);
-      if (!next || next.done) break;
-      if (!next.value.success) continue;
+      // why: a rejected read is a dead stream, not a clean end; latch it so the client gets a terminal event
+      let next;
+      try {
+        next = await chunks.read();
+      } catch (error) {
+        // why: an abort is a cancellation whose terminal state the Task row owns; fall through to the authoritative poll instead of labeling it failed
+        if (isAbortError(error)) break;
+        streamFailure = error;
+        break;
+      }
+      if (next.done) break;
+      if (!next.value.success) {
+        streamFailure = next.value.error;
+        break;
+      }
       const chunk = next.value.value;
       if (chunk.type === "start" && chunk.messageId) {
         artifactId = chunk.messageId;
@@ -374,6 +410,29 @@ const produce = async (
           offset += piece.length;
         }
       }
+    }
+    if (streamFailure !== undefined) {
+      let read: Task | undefined;
+      for (let attempt = 0; attempt < FAILURE_TASK_READS; attempt += 1) {
+        try {
+          read = await readTaskAfresh(task);
+        } catch {
+          read = undefined;
+        }
+        if (read && isTerminal(read)) break;
+        if (attempt < FAILURE_TASK_READS - 1) await wait(FAILURE_TASK_READ_MS);
+      }
+      if (read && isTerminal(read)) {
+        publisher.publish({ kind: "end", task: read });
+        ended = true;
+      } else {
+        // why: the authoritative task is not terminal after a short re-poll; derive a terminal event from the failure so the client does not hang on silence
+        publisher.publish({
+          kind: "status",
+          status: failedTaskStatus(task, streamFailure),
+        });
+      }
+      return;
     }
     for (let reads = 0; reads < END_READS; reads++) {
       const read = await readTaskAfresh(task);

@@ -820,6 +820,9 @@ const mustGetAgent = async (
   return agent;
 };
 
+// why: a summary call is bounded even when the provider never responds, so a hung Chat cannot pin its summary slot
+export const TRANSCRIPT_SUMMARY_TIMEOUT_MS = 3 * 60_000;
+
 const inFlightSummaries = new Map<
   string,
   Promise<ChatSummaryRow | undefined>
@@ -827,14 +830,25 @@ const inFlightSummaries = new Map<
 
 export const registerTranscriptSummary = (
   chatId: string,
-  start: () => Promise<ChatSummaryRow | undefined>,
+  start: (signal: AbortSignal) => Promise<ChatSummaryRow | undefined>,
 ): Promise<ChatSummaryRow | undefined> => {
   const existing = inFlightSummaries.get(chatId);
   if (existing) return existing;
 
   // why: registered before start runs, synchronously, so a caller reached from it joins
+  const controller = new AbortController();
   const settled = Promise.withResolvers<ChatSummaryRow | undefined>();
+  const timer = setTimeout(() => {
+    logger.warn(
+      { chatId },
+      "Transcript summary timed out; evicting its in-flight entry",
+    );
+    controller.abort(new Error("Transcript summary timed out"));
+    // why: unblock waiters now; the late result is ignored and the entry is evicted so a later pass starts fresh
+    settled.resolve(undefined);
+  }, TRANSCRIPT_SUMMARY_TIMEOUT_MS);
   const inFlight = settled.promise.finally(() => {
+    clearTimeout(timer);
     if (inFlightSummaries.get(chatId) === inFlight) {
       inFlightSummaries.delete(chatId);
     }
@@ -842,7 +856,7 @@ export const registerTranscriptSummary = (
   inFlightSummaries.set(chatId, inFlight);
 
   try {
-    start().then(settled.resolve, settled.reject);
+    start(controller.signal).then(settled.resolve, settled.reject);
   } catch (error) {
     settled.reject(error);
   }
@@ -930,29 +944,34 @@ export const beforeTurn = async (args: {
       modelId,
       ...(outputCeiling !== undefined ? { outputCeiling } : {}),
     };
-    const summary = await registerTranscriptSummary(chatId, async () => {
-      const models =
-        taskModel === undefined
-          ? { chat }
-          : await withTaskSummariserModel({
-              orgId: taskModel.scope.orgId,
-              workspaceId: taskModel.scope.workspaceId,
-              chat,
-              chatProviderId: taskModel.providerId,
-              sessionId: chatId,
-              queries: drizzleTranscriptSummaryQueries,
-            });
-      return takeFromReading({
-        chatId,
-        models,
-        path,
-        summaries,
-        triggeredFromOccupancy: reading?.projected,
-        readingSummaryId: reading?.summaryId,
-        readOnlyToolNames,
-        signal,
-      });
-    });
+    const summary = await registerTranscriptSummary(
+      chatId,
+      async (summarySignal) => {
+        const models =
+          taskModel === undefined
+            ? { chat }
+            : await withTaskSummariserModel({
+                orgId: taskModel.scope.orgId,
+                workspaceId: taskModel.scope.workspaceId,
+                chat,
+                chatProviderId: taskModel.providerId,
+                sessionId: chatId,
+                queries: drizzleTranscriptSummaryQueries,
+              });
+        return takeFromReading({
+          chatId,
+          models,
+          path,
+          summaries,
+          triggeredFromOccupancy: reading?.projected,
+          readingSummaryId: reading?.summaryId,
+          readOnlyToolNames,
+          signal: signal
+            ? AbortSignal.any([signal, summarySignal])
+            : summarySignal,
+        });
+      },
+    );
     if (summary !== undefined) {
       summaries = await loadChatSummaries(chatId);
       summaryRead = applyTranscriptSummary(path, summaries);
@@ -997,7 +1016,7 @@ export const afterTurn = (args: {
     ? overflowed.summaryId
     : reading?.summaryId;
 
-  void registerTranscriptSummary(chatId, async () => {
+  void registerTranscriptSummary(chatId, async (summarySignal) => {
     const models = await resolveSummariserModels(
       source,
       orgId,
@@ -1013,6 +1032,7 @@ export const afterTurn = (args: {
       triggeredFromOccupancy: reading?.projected,
       readingSummaryId,
       readOnlyToolNames,
+      signal: summarySignal,
     });
   }).catch((error) => {
     logger.error(
@@ -1036,7 +1056,7 @@ export const compactTranscript = async (args: {
 
   // why: an in-flight after-turn pass lacks the instruction and keeps a tail; await, not join
   const claim = { ours: false };
-  const start = async () => {
+  const start = async (summarySignal: AbortSignal) => {
     claim.ours = true;
     const models = await resolveSummariserModels(
       source,
@@ -1058,6 +1078,7 @@ export const compactTranscript = async (args: {
       readingSummaryId: undefined,
       instruction,
       keptTurns: 0,
+      signal: summarySignal,
     });
   };
   // why: start runs synchronously to its first await, so claim is settled on return

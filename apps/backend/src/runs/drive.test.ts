@@ -234,22 +234,75 @@ describe("driveOnce", () => {
     expect(runRegistry.has(run.handle.runId)).toBe(false);
   });
 
-  it("finishes the run as succeeded when folding the reply throws", async () => {
+  it("fails the run carrying the fold error instead of persisting a truncated success", async () => {
     const { run, outcome } = startRecordedRun();
-    const { plan } = causationProbePlan(streamingToolThenStopModel());
 
-    const { text: answer } = await driveOnce({
-      plan,
-      run,
-      prompt: "hi",
-      onSnapshot: () => {
-        throw new Error("fold broke");
-      },
+    await expect(
+      driveOnce({
+        plan: planOf(finishingModel()),
+        run,
+        prompt: "hi",
+        onSnapshot: () => {
+          throw new Error("fold broke");
+        },
+      }),
+    ).rejects.toThrow("fold broke");
+
+    expect(outcome).toHaveLength(1);
+    expect(outcome[0].status).toBe("failed");
+    expect(outcome[0].error?.message).toContain("fold broke");
+  });
+
+  it("stops pulling the model producer as soon as the fold dies instead of draining it", async () => {
+    const { run } = startRecordedRun();
+    let releaseRest: (() => void) | undefined;
+    const model = new MockLanguageModelV3({
+      doStream: () =>
+        Promise.resolve({
+          stream: new ReadableStream<LanguageModelV3StreamPart>({
+            start(controller) {
+              controller.enqueue({ type: "stream-start", warnings: [] });
+              controller.enqueue({ type: "text-start", id: "t1" });
+              controller.enqueue({
+                type: "text-delta",
+                id: "t1",
+                delta: "first",
+              });
+              controller.enqueue({ type: "text-end", id: "t1" });
+              releaseRest = () => {
+                try {
+                  controller.enqueue({
+                    type: "finish",
+                    finishReason: { unified: "stop", raw: "stop" },
+                    usage: USAGE,
+                  });
+                  controller.close();
+                } catch {
+                  // why: the producer may already be cancelled when the fold stopped the run
+                }
+              };
+              setTimeout(releaseRest, 1_500);
+            },
+          }),
+        }),
     });
 
-    expect(answer).toBe("done");
-    expect(outcome[0].status).toBe("succeeded");
-  });
+    const startedAt = Date.now();
+    await expect(
+      driveOnce({
+        plan: planOf(model),
+        run,
+        prompt: "hi",
+        onSnapshot: () => {
+          throw new Error("fold died early");
+        },
+      }),
+    ).rejects.toThrow("fold died early");
+    const elapsed = Date.now() - startedAt;
+
+    expect(elapsed).toBeLessThan(1_000);
+    releaseRest?.();
+  }, 10_000);
 
   it("hands over the reply as it grows, tool calls and results included", async () => {
     const { run } = startRecordedRun();

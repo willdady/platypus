@@ -40,7 +40,9 @@ function startProducer(id: string) {
     send: (chunk: UIMessageChunk) => {
       controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`));
     },
+    sendRaw: (frame: string) => controller.enqueue(encoder.encode(frame)),
     finish: () => controller.close(),
+    fail: (error: Error) => controller.error(error),
     next: () => subscription.next(1_000),
   };
 }
@@ -117,6 +119,99 @@ describe("produceA2aTaskEvents progress", () => {
     expect(first).toMatchObject({ status: { timestamp: firstStepAt } });
     expect(second).toMatchObject({ status: { timestamp: secondStepAt } });
     expect(end).toMatchObject({ kind: "end" });
+  });
+});
+
+describe("produceA2aTaskEvents stream failure", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.mocked(readTaskAfresh).mockReset();
+  });
+
+  it("publishes a terminal failed status carrying the cause when the read fails", async () => {
+    const { fail, next } = startProducer("read-failed");
+    fail(new Error("read boom"));
+
+    const event = await next();
+    expect(event).toMatchObject({
+      kind: "status",
+      status: { state: TaskState.TASK_STATE_FAILED },
+    });
+    expect(JSON.stringify(event)).toContain("read boom");
+  });
+
+  it("publishes a terminal event instead of silently skipping a malformed chunk", async () => {
+    const { sendRaw, finish, next } = startProducer("bad-chunk");
+    sendRaw("data: {not valid json\n\n");
+    finish();
+
+    const event = await next();
+    expect(event).toMatchObject({
+      kind: "status",
+      status: { state: TaskState.TASK_STATE_FAILED },
+    });
+  });
+
+  it("uses the authoritative task end when it becomes terminal on a re-read", async () => {
+    const { fail, next } = startProducer("read-race");
+    const working: Task = {
+      id: "read-race",
+      contextId: "context",
+      status: {
+        state: TaskState.TASK_STATE_WORKING,
+        timestamp: workingAt,
+        message: undefined,
+      },
+      artifacts: [],
+      history: [],
+      metadata: undefined,
+    };
+    const cancelled: Task = {
+      id: "read-race",
+      contextId: "context",
+      status: {
+        state: TaskState.TASK_STATE_CANCELED,
+        timestamp: workingAt,
+        message: undefined,
+      },
+      artifacts: [],
+      history: [],
+      metadata: undefined,
+    };
+    vi.mocked(readTaskAfresh)
+      .mockResolvedValueOnce(working)
+      .mockResolvedValueOnce(cancelled);
+    fail(new Error("read reset"));
+
+    await expect(next()).resolves.toMatchObject({
+      kind: "end",
+      task: { status: { state: TaskState.TASK_STATE_CANCELED } },
+    });
+  });
+
+  it("does not label an abort-driven read rejection as a synthetic failure", async () => {
+    const { fail, next } = startProducer("read-aborted");
+    const cancelled: Task = {
+      id: "read-aborted",
+      contextId: "context",
+      status: {
+        state: TaskState.TASK_STATE_CANCELED,
+        timestamp: workingAt,
+        message: undefined,
+      },
+      artifacts: [],
+      history: [],
+      metadata: undefined,
+    };
+    vi.mocked(readTaskAfresh).mockResolvedValue(cancelled);
+    const abort = new Error("The operation was aborted");
+    abort.name = "AbortError";
+    fail(abort);
+
+    await expect(next()).resolves.toMatchObject({
+      kind: "end",
+      task: { status: { state: TaskState.TASK_STATE_CANCELED } },
+    });
   });
 });
 

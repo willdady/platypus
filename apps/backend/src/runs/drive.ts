@@ -34,6 +34,7 @@ import {
   formatStreamError,
   StreamPipelineError,
 } from "./stream-error.ts";
+import { errorMessage } from "../utils/error-message.ts";
 import { applyToolDurations } from "./tool-durations.ts";
 import {
   FALLBACK_SDK_RETRIES,
@@ -851,10 +852,12 @@ export type DriveOnceOptions = DriveBase &
 const foldReply = (
   seed: PlatypusUIMessage,
   onFold: (message: PlatypusUIMessage) => void,
+  onFailure?: (error: unknown) => void,
 ) => {
   let feed!: ReadableStreamDefaultController<
     InferUIMessageChunk<PlatypusUIMessage>
   >;
+  let foldError: unknown;
   const reading = (async () => {
     for await (const message of readUIMessageStream<PlatypusUIMessage>({
       message: structuredClone(seed),
@@ -863,21 +866,27 @@ const foldReply = (
       onFold(normalizeWebToolMessage(message));
     }
   })().catch((error: unknown) => {
-    logger.error({ err: error }, "Error folding a headless run's reply");
+    // why: latch the original failure so driveOnce routes it through the failed-run terminal path instead of a truncated success
+    foldError = error;
+    onFailure?.(error);
   });
   const quietly = (write: () => void) => {
     try {
       write();
     } catch {
-      // why: a failed fold cancels its feed; already logged, the run goes on without it
+      // why: a failed fold cancels its feed; the root error is latched from reading
     }
   };
   return {
     push: (chunk: InferUIMessageChunk<PlatypusUIMessage>) =>
       quietly(() => feed.enqueue(chunk)),
-    end: () => {
+    get error(): unknown {
+      return foldError;
+    },
+    end: async (): Promise<unknown> => {
       quietly(() => feed.close());
-      return reading;
+      await reading;
+      return foldError;
     },
   };
 };
@@ -961,17 +970,38 @@ export const driveOnce = async (
           }),
         );
 
-        const fold = foldReply(reply, (message) => {
-          reply = message;
-          onSnapshot?.(message);
-        });
+        const iterator = loop.chunks[Symbol.asyncIterator]();
+        const fold = foldReply(
+          reply,
+          (message) => {
+            reply = message;
+            onSnapshot?.(message);
+          },
+          // why: release the producer the instant the fold dies so a blocked model/tool read is cancelled instead of drained
+          () => {
+            void iterator.return?.().catch(() => undefined);
+          },
+        );
+        let foldFailure: unknown;
         try {
-          for await (const chunk of loop.chunks) {
-            if (scope) recordUiChunk(scope, chunk);
-            fold.push(chunk);
+          for (;;) {
+            const next = await iterator.next();
+            if (next.done) break;
+            if (scope) recordUiChunk(scope, next.value);
+            fold.push(next.value);
+            if (fold.error !== undefined) break;
           }
+        } catch (error) {
+          // why: the fold-triggered return can reject the pending read; the latched fold error is the authoritative cause
+          if (fold.error === undefined) throw error;
         } finally {
-          await fold.end();
+          await iterator.return?.().catch(() => undefined);
+          foldFailure = await fold.end();
+        }
+        if (foldFailure !== undefined) {
+          throw foldFailure instanceof Error
+            ? foldFailure
+            : new Error(errorMessage(foldFailure));
         }
         const outcome = await loop.outcome();
         const settled = attempts.settle(outcome);
