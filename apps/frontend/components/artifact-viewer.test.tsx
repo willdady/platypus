@@ -318,6 +318,47 @@ describe("ArtifactViewer", () => {
     expect(screen.getByText("Read-only")).toBeInTheDocument();
   });
 
+  it("opens on the tab the parent names, so a refresh restores it", () => {
+    renderViewer({ tab: "code" });
+
+    expect(screen.getByRole("tab", { name: "Code" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("falls back to Preview when the parent clears the tab it owned", () => {
+    const onTabChange = vi.fn();
+    const view = renderViewer({ onTabChange });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Code" }), {
+      button: 0,
+    });
+    expect(onTabChange).toHaveBeenCalledWith("code");
+
+    view.rerender(
+      <ArtifactViewer
+        orgId="org-1"
+        workspaceId="ws-1"
+        artifactId="artifact-2"
+        tab="code"
+        onTabChange={onTabChange}
+      />,
+    );
+    view.rerender(
+      <ArtifactViewer
+        orgId="org-1"
+        workspaceId="ws-1"
+        artifactId="artifact-2"
+        onTabChange={onTabChange}
+      />,
+    );
+
+    expect(screen.getByRole("tab", { name: "Preview" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
   it("switches to the Code tab's source", () => {
     renderViewer();
 

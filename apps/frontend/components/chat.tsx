@@ -97,7 +97,11 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { ChatMessage } from "./chat-message";
-import { ArtifactViewer, type ArtifactLive } from "./artifact-viewer";
+import {
+  ArtifactViewer,
+  type ArtifactLive,
+  type ArtifactTab,
+} from "./artifact-viewer";
 import {
   artifactLiveFromPart,
   findArtifactToolPart,
@@ -148,13 +152,19 @@ const CONTEXT_FOOTER_BAND =
 
 const ARTIFACT_PARAM = "artifact";
 const ARTIFACT_FULL_SCREEN_PARAM = "artifactFullScreen";
-const FULL_SCREEN_ON = "1";
+const ARTIFACT_TAB_PARAM = "artifactTab";
+const FILES_PARAM = "files";
+const PARAM_ON = "1";
 const CALL_PREFIX = "call:";
 
 function artifactParamOf(target: ArtifactOpenTarget): string {
   return "id" in target
     ? `${target.id}:${target.version}`
     : `${CALL_PREFIX}${target.toolCallId}`;
+}
+
+function parseArtifactTab(value: string | null): ArtifactTab | undefined {
+  return value === "preview" || value === "code" ? value : undefined;
 }
 
 function artifactTargetFromParam(
@@ -203,18 +213,27 @@ export function Chat({
   // why: in the URL beside the open Artifact, so a refresh or a link keeps it
   const artifactFullScreen =
     openArtifact !== null &&
-    searchParams.get(ARTIFACT_FULL_SCREEN_PARAM) === FULL_SCREEN_ON;
+    searchParams.get(ARTIFACT_FULL_SCREEN_PARAM) === PARAM_ON;
+  // why: in the URL too, so a refresh lands on the tab the user was on
+  const artifactTab = parseArtifactTab(searchParams.get(ARTIFACT_TAB_PARAM));
+  const setArtifactTab = useCallback(
+    (tab: ArtifactTab) => replaceSearchParam(ARTIFACT_TAB_PARAM, tab),
+    [],
+  );
   const setOpenArtifact = useCallback(
     (target: ArtifactOpenTarget | null) =>
       replaceSearchParam(ARTIFACT_PARAM, target && artifactParamOf(target)),
     [],
   );
+  // why: the Files panel's open flag lives in the URL beside the Artifact's
+  const filesPanelOpen = searchParams.get(FILES_PARAM) === PARAM_ON;
+  const setFilesPanelOpen = useCallback(
+    (open: boolean) => replaceSearchParam(FILES_PARAM, open ? PARAM_ON : null),
+    [],
+  );
   const setArtifactFullScreen = useCallback(
     (on: boolean) =>
-      replaceSearchParam(
-        ARTIFACT_FULL_SCREEN_PARAM,
-        on ? FULL_SCREEN_ON : null,
-      ),
+      replaceSearchParam(ARTIFACT_FULL_SCREEN_PARAM, on ? PARAM_ON : null),
     [],
   );
   // why: the count remounts the panel, so re-clicking the same Card resets it
@@ -224,12 +243,16 @@ export function Chat({
       setOpenArtifact(target);
       setOpenArtifactCount((count) => count + 1);
       setArtifactFullScreen(false);
+      replaceSearchParam(ARTIFACT_TAB_PARAM, null);
     },
     [setOpenArtifact, setArtifactFullScreen],
   );
+  // why: clearing the Artifact clears the Files flag too, as the URL contract requires
   const closeArtifact = useCallback(() => {
     setOpenArtifact(null);
     setArtifactFullScreen(false);
+    replaceSearchParam(ARTIFACT_TAB_PARAM, null);
+    replaceSearchParam(FILES_PARAM, null);
   }, [setOpenArtifact, setArtifactFullScreen]);
   const chatUrl = joinUrl(
     backendUrl || "",
@@ -361,7 +384,6 @@ export function Chat({
   );
 
   const [isSettingsDialogOpen, setIsSettingsDialogOpen] = useState(false);
-  const [filesPanelOpen, setFilesPanelOpen] = useState(false);
   const [isAgentInfoDialogOpen, setIsAgentInfoDialogOpen] = useState(false);
   const [showErrorDialog, setShowErrorDialog] = useState(false);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
@@ -675,6 +697,12 @@ export function Chat({
             fullScreen={{
               active: artifactFullScreen,
               onToggle: () => setArtifactFullScreen(!artifactFullScreen),
+            }}
+            tab={artifactTab}
+            onTabChange={setArtifactTab}
+            onVersionChange={(version) => {
+              if (!openStoredArtifact) return;
+              setOpenArtifact({ id: openStoredArtifact.id, version });
             }}
             className="size-full"
           />
