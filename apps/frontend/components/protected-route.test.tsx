@@ -71,7 +71,7 @@ describe("ProtectedRoute", () => {
     renderGate({});
 
     expect(replace).not.toHaveBeenCalled();
-    expect(screen.getByText("Couldn't load")).toBeInTheDocument();
+    expect(screen.getByText("Couldn't load page")).toBeInTheDocument();
     expect(screen.queryByText("Secret page")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
@@ -188,7 +188,7 @@ describe("ProtectedRoute when an access read fails", () => {
       Object.assign(auth, state, { accessReadError: { status: 500 } });
       renderGate(props);
 
-      expect(screen.getByText("Couldn't load")).toBeInTheDocument();
+      expect(screen.getByText("Couldn't load page")).toBeInTheDocument();
       expect(screen.queryByText(denial)).not.toBeInTheDocument();
       expect(screen.queryByText("Secret page")).not.toBeInTheDocument();
 

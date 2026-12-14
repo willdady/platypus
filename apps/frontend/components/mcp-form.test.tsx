@@ -276,7 +276,7 @@ describe("McpForm detail read failures", () => {
 
     render(<McpForm orgId="org1" mcpId="m1" />);
 
-    expect(screen.getByText("Couldn't load")).toBeInTheDocument();
+    expect(screen.getByText("Couldn't load MCP server")).toBeInTheDocument();
     expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Update" }),

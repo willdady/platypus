@@ -248,7 +248,7 @@ describe("Workspace home", () => {
     });
     await renderList(<Workspace />);
 
-    expect(screen.getByText("Couldn't load")).toBeInTheDocument();
+    expect(screen.getByText("Couldn't load workspace")).toBeInTheDocument();
     expect(screen.queryByText("Workspace not found")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
