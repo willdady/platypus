@@ -438,7 +438,7 @@ export class ChatSink implements RunSink {
     });
   }
 
-  // why: runner snapshots still carry the data URL on every re-flush, so remember its storage URL per run.
+  // why: snapshots resend the data URL every flush; key by message/part too, as the storage key embeds both.
   private readonly storedFileUrls = new Map<string, string>();
 
   private async storeFiles(
@@ -459,9 +459,11 @@ export class ChatSink implements RunSink {
   private reuseStoredFileUrls(message: PlatypusUIMessage): PlatypusUIMessage {
     return {
       ...message,
-      parts: message.parts.map((part) => {
+      parts: message.parts.map((part, index) => {
         if (part.type === "file" && typeof part.url === "string") {
-          const cached = this.storedFileUrls.get(part.url);
+          const cached = this.storedFileUrls.get(
+            `${message.id}/${index}/${part.url}`,
+          );
           if (cached) return { ...part, url: cached };
         }
         return part;
@@ -483,7 +485,7 @@ export class ChatSink implements RunSink {
       }
       const out = stored.parts[index];
       if (out?.type === "file" && typeof out.url === "string") {
-        this.storedFileUrls.set(part.url, out.url);
+        this.storedFileUrls.set(`${original.id}/${index}/${part.url}`, out.url);
       }
     });
   }
