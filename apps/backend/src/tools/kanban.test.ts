@@ -552,52 +552,28 @@ describe("createKanbanTools", () => {
     });
 
     it("drops unknown label IDs when updating", async () => {
-      mockDb.limit
-        .mockResolvedValueOnce([
-          { id: "card-1", columnId: "col-1", boardId: "board-1" },
-        ])
-        .mockResolvedValueOnce([{ id: "card-1", columnId: "col-1" }])
-        .mockResolvedValueOnce([{ labels: [{ id: "lbl-a" }] }])
-        .mockResolvedValueOnce([{ labels: [{ id: "lbl-a", name: "A" }] }])
-        .mockResolvedValueOnce([]);
-      mockDb.returning.mockResolvedValueOnce([
-        { id: "card-1", columnId: "col-1" },
-      ]);
+      const db = seedBoards();
 
-      await tools.updateCard.execute!(
-        {
-          cardId: "card-1",
-          labelIds: ["lbl-ghost", "lbl-a"],
-          label: "test",
-        },
-        ctx,
-      );
+      await callOkTool(tools.updateCard, {
+        cardId: "card-2",
+        labelIds: ["lbl-ghost", "lbl-1"],
+        label: "test",
+      });
 
-      expect(mockDb.set).toHaveBeenCalledWith(
-        expect.objectContaining({ labelIds: ["lbl-a"] }),
-      );
+      expect(
+        db.tables.kanban_card.find((c) => c.id === "card-2")?.labelIds,
+      ).toEqual(["lbl-1"]);
     });
 
     it("rejects an invalid assignee when updating", async () => {
-      mockDb.limit
-        .mockResolvedValueOnce([
-          { id: "card-1", columnId: "col-1", boardId: "board-1" },
-        ])
-        .mockResolvedValueOnce([{ id: "card-1", columnId: "col-1" }]);
-      mockDb.where.mockReturnValueOnce(mockDb);
-      mockDb.where.mockReturnValueOnce(mockDb);
-      mockDb.where.mockResolvedValueOnce([]);
-      mockDb.where.mockResolvedValueOnce([]);
+      seedBoards();
 
       expect(
-        await tools.updateCard.execute!(
-          {
-            cardId: "card-1",
-            assignees: [{ type: "user", id: "outsider" }],
-            label: "test",
-          },
-          ctx,
-        ),
+        await callTool(tools.updateCard, {
+          cardId: "card-1",
+          assignees: [{ type: "user", id: "outsider" }],
+          label: "test",
+        }),
       ).toEqual({ error: "Invalid user assignee" });
     });
   });
