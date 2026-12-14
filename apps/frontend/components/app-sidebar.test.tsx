@@ -12,7 +12,8 @@ import { chatUpdateSchema } from "@platypus/schemas";
 import { expectSentBodyToMatchSchema, jsonResponse } from "@/test/test-utils";
 import type { Actor } from "@/lib/authorization";
 
-const { params, reads, auth } = vi.hoisted(() => ({
+const { params, reads, auth, swrMutate } = vi.hoisted(() => ({
+  swrMutate: vi.fn(),
   params: { orgId: "org1", workspaceId: "ws1" },
   auth: {
     actor: "org-admin",
@@ -26,8 +27,6 @@ const { params, reads, auth } = vi.hoisted(() => ({
   >(),
 }));
 
-const chatListMutate = vi.hoisted(() => vi.fn());
-
 vi.mock("next/navigation", () => ({
   useParams: () => params,
   usePathname: () => `/${params.orgId}/workspace/${params.workspaceId}`,
@@ -40,7 +39,7 @@ vi.mock("@/components/auth-provider", () => ({
 }));
 
 vi.mock("swr", () => ({
-  useSWRConfig: () => ({ mutate: chatListMutate }),
+  useSWRConfig: () => ({ mutate: swrMutate }),
 }));
 
 const LOADING = { data: undefined, isLoading: true };
@@ -51,18 +50,15 @@ vi.mock("@/hooks/use-scoped-swr", () => ({
 }));
 
 import { AppSidebar } from "./app-sidebar";
+import { chatListEntity, scopedUrl } from "@/lib/api-write";
 
 const CHAT_LIST = "chat?limit=100";
 
-function setRead(workspaceId: string, entity: string, data: unknown) {
-  reads.set(`${workspaceId}|${entity}`, { data, isLoading: false });
-}
-
-function setReadError(
+function setRead(
   workspaceId: string,
   entity: string,
-  error: unknown,
-  data?: unknown,
+  data: unknown,
+  error?: unknown,
 ) {
   reads.set(`${workspaceId}|${entity}`, { data, isLoading: false, error });
 }
@@ -124,7 +120,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   setViewport(false);
   reads.clear();
-  chatListMutate.mockClear();
+  swrMutate.mockClear();
   params.workspaceId = "ws1";
   auth.actor = "org-admin";
   auth.ownsWorkspace = true;
@@ -220,7 +216,7 @@ describe("AppSidebar chat history", () => {
 
   it("shows ListError with a retry when the first load fails", () => {
     seedHeader();
-    setReadError("ws1", CHAT_LIST, new Error("500"));
+    setRead("ws1", CHAT_LIST, undefined, new Error("500"));
     renderSidebar();
 
     expect(screen.getByRole("alert")).toHaveTextContent(
@@ -232,13 +228,22 @@ describe("AppSidebar chat history", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
-    expect(chatListMutate).toHaveBeenCalledOnce();
+    expect(swrMutate).toHaveBeenCalledOnce();
+    const [matchesKey] = swrMutate.mock.calls[0] as [(key: unknown) => boolean];
+    const scope = { orgId: "org1", workspaceId: "ws1" };
+    const chatListUrl = (search?: string) =>
+      scopedUrl("http://test", chatListEntity({ limit: 100, search }), scope);
+    expect(matchesKey(chatListUrl())).toBe(true);
+    expect(matchesKey(chatListUrl("zzz"))).toBe(true);
+    expect(matchesKey(scopedUrl("http://test", "providers", scope))).toBe(
+      false,
+    );
   });
 
   it("shows the error, not the previous query's chats, when a search fails", () => {
     seedHeader();
     setRead("ws1", CHAT_LIST, { results: [chat("c1", "First chat")] });
-    setReadError("ws1", `${CHAT_LIST}&search=zzz`, new Error("500"));
+    setRead("ws1", `${CHAT_LIST}&search=zzz`, undefined, new Error("500"));
     renderSidebar();
 
     search("zzz");
@@ -257,7 +262,7 @@ describe("AppSidebar chat history", () => {
     const { rerender } = renderSidebar();
     expect(screen.getByText("First chat")).toBeInTheDocument();
 
-    setReadError("ws1", CHAT_LIST, new Error("500"), data);
+    setRead("ws1", CHAT_LIST, data, new Error("500"));
     rerender(
       <SidebarProvider>
         <AppSidebar />

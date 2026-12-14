@@ -162,9 +162,8 @@ export function AppSidebar() {
   }
   // why: only a failure with no data for the current query replaces the list
   const showChatListError = Boolean(chatListError && !chatData);
-  const shownChatList = showChatListError
-    ? null
-    : settledChatList?.scopeKey === chatListScopeKey
+  const shownChatList =
+    !showChatListError && settledChatList?.scopeKey === chatListScopeKey
       ? settledChatList
       : null;
 
