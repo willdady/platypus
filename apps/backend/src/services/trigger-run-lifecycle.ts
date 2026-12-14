@@ -23,7 +23,7 @@ import {
 } from "../db/schema.ts";
 import { logger } from "../logger.ts";
 import { errorMessage } from "../utils/error-message.ts";
-import { runHeartbeatCutoff } from "../runs/chat-run-heartbeat.ts";
+import { chatRunStale } from "../runs/chat-run-heartbeat.ts";
 import {
   deleteTriggerRunFiles,
   deleteTriggerRunFilesForTrigger,
@@ -280,22 +280,16 @@ export const failUnstartedTriggerRun = async (
 
 const ABANDONED_RUN_MESSAGE = "Server restarted during execution";
 
-const failedAbandonedValues = () => ({
-  status: "failed" as const,
-  errorMessage: ABANDONED_RUN_MESSAGE,
-  completedAt: new Date(),
-});
-
 export const failAbandonedTriggerRuns = async ({
   runningCutoff,
   pendingCutoff,
-  chatStaleCutoff = runHeartbeatCutoff(),
+  chatStaleCutoff,
 }: {
   runningCutoff: Date;
   pendingCutoff: Date;
-  chatStaleCutoff?: Date;
+  chatStaleCutoff: Date;
 }): Promise<void> => {
-  // why: a hard crash fails the Chat within ~1m while the run stays "running" for the long age cutoff; reclaim it via an in-DB subquery so no unbounded id list is sent.
+  // why: a hard crash fails the Chat within ~1m via recoverStuckChats; a succeeded/cancelled Chat is in its normal finish/cancel window and must not be reclaimed here. A running Chat is dead only once its heartbeat is stale.
   const deadChatRunIds = db
     .select({ id: chatTable.triggerRunId })
     .from(chatTable)
@@ -303,15 +297,19 @@ export const failAbandonedTriggerRuns = async ({
       and(
         isNotNull(chatTable.triggerRunId),
         or(
-          ne(chatTable.status, "running"),
-          lt(chatTable.runHeartbeatAt, chatStaleCutoff),
+          eq(chatTable.status, "failed"),
+          and(eq(chatTable.status, "running"), chatRunStale(chatStaleCutoff)),
         ),
       ),
     );
 
   const abandoned = await db
     .update(triggerRunTable)
-    .set(failedAbandonedValues())
+    .set({
+      status: "failed" as const,
+      errorMessage: ABANDONED_RUN_MESSAGE,
+      completedAt: new Date(),
+    })
     .where(
       or(
         and(

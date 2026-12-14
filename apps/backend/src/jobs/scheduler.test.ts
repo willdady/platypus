@@ -254,7 +254,7 @@ describe("recoverStuckTriggers", () => {
 
   it("fails `running` rows past the per-run timeout plus the buffer, and `pending` rows past the buffer alone", async () => {
     process.env.TRIGGER_PER_RUN_TIMEOUT_MS = String(90 * 60 * 1000);
-    const { updates } = captureUpdates([]);
+    const { updates, selects } = captureUpdates([]);
 
     await recoverStuckTriggers();
 
@@ -277,8 +277,12 @@ describe("recoverStuckTriggers", () => {
       "2026-08-30T11:55:00.000Z",
       "running",
     ]);
-    // why: $6 is the in-DB Chat subquery; the lightweight mock binds its builder instead of rendering it
-    expect(params[5]).toBeDefined();
+    // why: the Chat subquery only treats a failed Chat, or a running Chat with a stale heartbeat, as dead; a succeeded Chat in the finish window is excluded.
+    const chatPredicate = render(selects[0]);
+    expect(chatPredicate.sql).toContain('"chat"."status" =');
+    expect(chatPredicate.params).toEqual(
+      expect.arrayContaining(["failed", "running", "2026-08-30T11:59:00.000Z"]),
+    );
   });
 
   it("closes the orphaned runs' still-open events as errors, with no duration", async () => {
