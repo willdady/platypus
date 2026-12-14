@@ -1248,6 +1248,37 @@ describe("Sandbox file transfer", () => {
       expect(res.status).toBe(409);
       expect(close).toHaveBeenCalledTimes(1);
     });
+
+    it("closes the backend when a download is too large", async () => {
+      mockAccess();
+      fsList.mockImplementationOnce(() =>
+        Promise.resolve(listing("big.bin", SANDBOX_TRANSFER_MAX_BYTES + 1)),
+      );
+
+      const res = await app.request(`${fileUrl}?path=big.bin`);
+
+      expect(res.status).toBe(413);
+      expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the upload's response when closing the backend fails", async () => {
+      mockAccess();
+      fsList.mockImplementationOnce(() =>
+        Promise.resolve({ entries: [], truncated: false }),
+      );
+      close.mockImplementationOnce(() =>
+        Promise.reject(new Error("close failed")),
+      );
+
+      const res = await app.request(`${fileUrl}?path=a.bin`, {
+        method: "PUT",
+        body: new Uint8Array([1]),
+      });
+
+      expect(res.status).toBe(200);
+      expect(fsWriteBytes).toHaveBeenCalledTimes(1);
+      expect(close).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("access", () => {

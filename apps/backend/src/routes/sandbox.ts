@@ -25,6 +25,7 @@ import { createSandboxBackend, openSandboxRow } from "../sandbox/open-row.ts";
 import { relativePathSchema } from "../sandbox/types.ts";
 import { findEntry, TRANSFER_BOUND } from "../sandbox/find-entry.ts";
 import { NotFoundError, UnsupportedError } from "../errors.ts";
+import { runCloser } from "../tools/closers.ts";
 type SandboxRecord = typeof sandboxTable.$inferSelect;
 
 const requireSandboxAdmin = requireWorkspaceConfigAccess(null);
@@ -164,7 +165,7 @@ sandbox.get(
         "X-Content-Type-Options": "nosniff",
       });
     } finally {
-      await backend.close?.();
+      await runCloser(() => backend.close?.(), { workspaceId });
     }
   },
 );
@@ -206,7 +207,7 @@ sandbox.put(
       await backend.fsWriteBytes(ctx, { path, bytes }, { signal });
       return c.json({ message: "File uploaded" });
     } finally {
-      await backend.close?.();
+      await runCloser(() => backend.close?.(), { workspaceId });
     }
   },
 );
