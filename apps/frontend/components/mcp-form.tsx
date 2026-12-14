@@ -486,11 +486,14 @@ function McpForm({
   const oauthAuthorized = mcp?.oauthAuthorized === true;
   const inOAuthGroup = takesOAuthClient(formData.authType);
   const isClientCredentials = formData.authType === "ClientCredentials";
-  // why: saving a new URL or grant drops the saved client, secret included
+  // why: the backend withholds a saved secret from a new URL, grant, client ID or issuer
   const keepsSavedSecret =
     !!mcp?.oauthClientId &&
     mcp.authType === formData.authType &&
-    mcp.url === formData.url;
+    mcp.url === formData.url &&
+    mcp.oauthClientId === formData.oauthClientId &&
+    (!isClientCredentials ||
+      (mcp.oauthIssuer ?? "") === (formData.oauthIssuer?.trim() ?? ""));
 
   const form = (
     <form
@@ -631,7 +634,7 @@ function McpForm({
                 error={validationErrors.oauthClientSecret}
                 description={
                   isClientCredentials
-                    ? "Issued to the service account by the server's provider. Changing the URL needs it again."
+                    ? "Issued to the service account by the server's provider. Changing the URL, client ID or issuer needs it again."
                     : "Leave blank if the server supports dynamic client registration."
                 }
                 autoComplete="new-password"

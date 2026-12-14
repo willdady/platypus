@@ -472,6 +472,32 @@ describe("McpForm save payload", () => {
     expect(secret).toHaveAttribute("placeholder", "OAuth Client Secret");
   });
 
+  it.each([
+    ["Client ID", "other-service"],
+    ["Issuer", "https://auth.example.com/other"],
+  ])(
+    "asks for the secret again once the %s of a client-credentials MCP changes",
+    (label, value) => {
+      setData({
+        id: "m1",
+        name: "Docs",
+        url: "http://mcp.test",
+        authType: "ClientCredentials",
+        oauthClientId: "service",
+        oauthIssuer: "https://auth.example.com/tenant",
+      });
+      render(<McpForm orgId="org1" mcpId="m1" />);
+
+      const secret = screen.getByLabelText("Client Secret");
+      expect(secret).toHaveAttribute(
+        "placeholder",
+        "Leave blank to keep current",
+      );
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      expect(secret).toHaveAttribute("placeholder", "OAuth Client Secret");
+    },
+  );
+
   it("saves emptied scopes on an authorization-code MCP", async () => {
     setData({
       id: "m1",
