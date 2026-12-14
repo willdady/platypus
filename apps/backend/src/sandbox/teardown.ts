@@ -7,7 +7,12 @@ import {
 } from "../db/schema.ts";
 import { logger } from "../logger.ts";
 import { getSandboxBackendPlugin } from "../plugins/registry.ts";
-import { openSandboxRow } from "./open-row.ts";
+import {
+  createSandboxBackend,
+  openSandboxRow,
+  resolveSandboxContext,
+} from "./open-row.ts";
+import type { SandboxBackend, SandboxContext } from "./types.ts";
 import { runCloser } from "../tools/closers.ts";
 import { errorMessage } from "../utils/error-message.ts";
 
@@ -29,6 +34,7 @@ export const destroyWorkspaceSandboxes = async (
   workspaceId: string,
 ): Promise<void> => (await prepareWorkspaceSandboxTeardown(workspaceId))();
 
+// why: callers prepare before a transaction that deletes the Workspace row and run after it commits; a backend created here would leak if that transaction threw
 export const prepareWorkspaceSandboxTeardown = async (
   workspaceId: string,
 ): Promise<() => Promise<void>> => {
@@ -36,31 +42,33 @@ export const prepareWorkspaceSandboxTeardown = async (
     .select()
     .from(sandboxTable)
     .where(eq(sandboxTable.workspaceId, workspaceId));
-  const opened = await Promise.all(
+  const resolved = await Promise.all(
     rows.map((row) =>
-      openSandboxRow(row, "destroy").then(
-        (open) => ({ row, open }),
+      resolveSandboxContext(row, "destroy").then(
+        (ctx) => ({ row, ctx }),
         (error: unknown) => ({ row, error }),
       ),
     ),
   );
 
-  return () => destroyOpened(workspaceId, opened);
+  return () => destroyResolved(workspaceId, resolved);
 };
 
-const destroyOpened = async (
+const destroyResolved = async (
   workspaceId: string,
-  opened: (
-    | { row: SandboxRow; open: Awaited<ReturnType<typeof openSandboxRow>> }
+  resolved: (
+    | { row: SandboxRow; ctx: SandboxContext }
     | { row: SandboxRow; error: unknown }
   )[],
 ): Promise<void> => {
   await Promise.all(
-    opened.map(async (entry) => {
+    resolved.map(async (entry) => {
       const { row } = entry;
+      let backend: SandboxBackend | undefined;
       try {
         if ("error" in entry) throw entry.error;
-        await entry.open.backend.destroy(entry.open.ctx);
+        backend = createSandboxBackend(row, "destroy");
+        await backend.destroy(entry.ctx);
       } catch (err) {
         const message = errorMessage(err);
         const plugin = getSandboxBackendPlugin(row.backend) ?? null;
@@ -89,9 +97,9 @@ const destroyOpened = async (
           );
         }
       } finally {
-        if ("open" in entry) {
-          const { backend } = entry.open;
-          await runCloser(() => backend.close?.(), {
+        if (backend) {
+          const created = backend;
+          await runCloser(() => created.close?.(), {
             workspaceId,
             sandboxId: row.id,
           });
