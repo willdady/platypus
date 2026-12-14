@@ -556,10 +556,10 @@ describe("createKanbanTools", () => {
         .mockResolvedValueOnce([
           { id: "card-1", columnId: "col-1", boardId: "board-1" },
         ])
-        .mockResolvedValueOnce([{ id: "card-1", columnId: "col-1" }])
         .mockResolvedValueOnce([{ labels: [{ id: "lbl-a" }] }])
         .mockResolvedValueOnce([{ labels: [{ id: "lbl-a", name: "A" }] }])
         .mockResolvedValueOnce([]);
+      mockDb.for.mockResolvedValueOnce([{ id: "card-1", columnId: "col-1" }]);
       mockDb.returning.mockResolvedValueOnce([
         { id: "card-1", columnId: "col-1" },
       ]);
@@ -579,12 +579,9 @@ describe("createKanbanTools", () => {
     });
 
     it("rejects an invalid assignee when updating", async () => {
-      mockDb.limit
-        .mockResolvedValueOnce([
-          { id: "card-1", columnId: "col-1", boardId: "board-1" },
-        ])
-        .mockResolvedValueOnce([{ id: "card-1", columnId: "col-1" }]);
-      mockDb.where.mockReturnValueOnce(mockDb);
+      mockDb.limit.mockResolvedValueOnce([
+        { id: "card-1", columnId: "col-1", boardId: "board-1" },
+      ]);
       mockDb.where.mockReturnValueOnce(mockDb);
       mockDb.where.mockResolvedValueOnce([]);
       mockDb.where.mockResolvedValueOnce([]);
