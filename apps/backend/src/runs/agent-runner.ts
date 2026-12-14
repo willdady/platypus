@@ -139,6 +139,7 @@ export class AgentRunner {
     run: ReturnType<typeof startRun>;
     turn: ChatTurn;
     modelMessages: ModelMessage[];
+    progressStats: { current: RunStats };
     facts: TurnFacts;
   }> {
     const { scope, input, sink } = params;
@@ -158,6 +159,8 @@ export class AgentRunner {
     const state: RunState = {
       messages: input.messages,
     };
+    // why: the snapshot loop drives onProgress between step ends; carry the latest step stats.
+    const progressStats: { current: RunStats } = { current: {} };
 
     const run = startRun({
       runId: input.runId,
@@ -178,6 +181,7 @@ export class AgentRunner {
         }
       },
       onStepProgress: (stats) => {
+        progressStats.current = stats;
         void sink
           .onProgress({ runId: input.runId, messages: state.messages, stats })
           .catch((err) =>
@@ -250,6 +254,7 @@ export class AgentRunner {
       run,
       turn,
       modelMessages,
+      progressStats,
       facts: {
         agentId: turn.resolved.agentId,
         searchUnavailable: turn.searchUnavailable,
@@ -267,14 +272,15 @@ export class AgentRunner {
     options: StreamOptions;
   }): Promise<Response> {
     const { input, options } = params;
-    const { state, run, turn, modelMessages, facts } = await this.setup({
-      scope: params.scope,
-      input,
-      sink: params.sink,
-      origin: options.origin,
-      frontendUrl: options.frontendUrl,
-      timeouts: options.timeouts,
-    });
+    const { state, run, turn, modelMessages, progressStats, facts } =
+      await this.setup({
+        scope: params.scope,
+        input,
+        sink: params.sink,
+        origin: options.origin,
+        frontendUrl: options.frontendUrl,
+        timeouts: options.timeouts,
+      });
 
     logger.debug(
       { systemPrompt: turn.stream.system },
@@ -314,6 +320,21 @@ export class AgentRunner {
       try {
         for await (const message of drive.snapshots) {
           state.messages = foldSnapshot(input.messages, message);
+          // why: hand growing output to the throttled sink so a mid-step flush keeps the newest text.
+          if (hasOutput(message)) {
+            void params.sink
+              .onProgress({
+                runId: input.runId,
+                messages: state.messages,
+                stats: progressStats.current,
+              })
+              .catch((err) =>
+                logger.error(
+                  { err, runId: input.runId },
+                  "Error in onProgress",
+                ),
+              );
+          }
           if (!outputSeen && hasOutput(message)) {
             outputSeen = true;
             const messages = state.messages;

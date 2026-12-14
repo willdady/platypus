@@ -438,17 +438,54 @@ export class ChatSink implements RunSink {
     });
   }
 
+  // why: runner snapshots still carry the data URL on every re-flush, so remember its storage URL per run.
+  private readonly storedFileUrls = new Map<string, string>();
+
   private async storeFiles(
     message: PlatypusUIMessage,
   ): Promise<PlatypusUIMessage> {
     const { orgId, workspaceId } = this.params;
-    const [stored] = await extractFiles([message], {
+    const reusable = this.reuseStoredFileUrls(message);
+    const [stored] = await extractFiles([reusable], {
       orgId,
       workspaceId,
       chatId: this.runId,
     });
     if (!stored) throw new Error("extractFiles returned no message");
+    this.rememberStoredFileUrls(message, stored);
     return stored;
+  }
+
+  private reuseStoredFileUrls(message: PlatypusUIMessage): PlatypusUIMessage {
+    return {
+      ...message,
+      parts: message.parts.map((part) => {
+        if (part.type === "file" && typeof part.url === "string") {
+          const cached = this.storedFileUrls.get(part.url);
+          if (cached) return { ...part, url: cached };
+        }
+        return part;
+      }),
+    };
+  }
+
+  private rememberStoredFileUrls(
+    original: PlatypusUIMessage,
+    stored: PlatypusUIMessage,
+  ): void {
+    original.parts.forEach((part, index) => {
+      if (
+        part.type !== "file" ||
+        typeof part.url !== "string" ||
+        !part.url.startsWith("data:")
+      ) {
+        return;
+      }
+      const out = stored.parts[index];
+      if (out?.type === "file" && typeof out.url === "string") {
+        this.storedFileUrls.set(part.url, out.url);
+      }
+    });
   }
 
   private async writeRow(args: {
