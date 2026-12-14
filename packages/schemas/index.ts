@@ -823,31 +823,7 @@ export const agentCreateSchema = strictRequest(
   }),
 ).superRefine(checkFallbackPair);
 
-export const agentUpdateSchema = strictRequest(
-  agentBaseSchema.pick({
-    providerId: true,
-    name: true,
-    description: true,
-    instructions: true,
-    modelId: true,
-    fallbackProviderId: true,
-    fallbackModelId: true,
-    maxSteps: true,
-    temperature: true,
-    topP: true,
-    topK: true,
-    seed: true,
-    presencePenalty: true,
-    frequencyPenalty: true,
-    reasoningThinking: true,
-    reasoningEffort: true,
-    thinkingBudget: true,
-    toolSetIds: true,
-    skillIds: true,
-    subAgentIds: true,
-    inputPlaceholder: true,
-  }),
-).superRefine(checkFallbackPair);
+export const agentUpdateSchema = agentCreateSchema;
 
 // Skill
 
@@ -1618,17 +1594,7 @@ export const blueprintCreateSchema = strictRequest(
   }),
 );
 
-export const blueprintUpdateSchema = strictRequest(
-  blueprintBaseSchema.pick({
-    name: true,
-    description: true,
-    items: true,
-    taskModelProviderId: true,
-    memoryExtractionProviderId: true,
-    memoryEmbeddingProviderId: true,
-    context: true,
-  }),
-);
+export const blueprintUpdateSchema = blueprintCreateSchema;
 
 // Apply a Blueprint to an existing Workspace (admin only, ad-hoc re-apply).
 export const blueprintApplySchema = z.strictObject({
@@ -2721,8 +2687,6 @@ export const providerRecordSchema = providerBaseSchema.extend({
   embeddingDimensions: embeddingDimensionsSchema.nullish(),
 });
 
-export type ProviderRecord = z.infer<typeof providerRecordSchema>;
-
 /**
  * A Provider as a route returns one — one shape for every reader.
  *
@@ -3209,10 +3173,6 @@ export const invitationRedemptionRegisterSchema = z.strictObject({
   password: z.string().min(8),
 });
 
-export type InvitationRedemptionRegister = z.infer<
-  typeof invitationRedemptionRegisterSchema
->;
-
 // Response of the invitation-link redemption and accept endpoints (#549,
 // ADR-0019): where the accept landed the new member, so the client can send
 // them straight to the Workspace it just provisioned.
@@ -3236,31 +3196,7 @@ export const signUpAvailabilitySchema = z.object({
 
 export type SignUpAvailability = z.infer<typeof signUpAvailabilitySchema>;
 
-export const providerUpdateSchema = requireRegionForBedrock(
-  strictRequest(
-    providerBaseSchema.pick({
-      name: true,
-      providerType: true,
-      apiKey: true,
-      region: true,
-      baseUrl: true,
-      headers: true,
-      extraBody: true,
-      organization: true,
-      project: true,
-      apiMode: true,
-      searchSource: true,
-      securityGuardrails: true,
-      modelIds: true,
-      taskModelId: true,
-      memoryExtractionModelId: true,
-      taskModelSettings: true,
-      memoryExtractionModelSettings: true,
-      embeddingModelId: true,
-      embeddingDimensions: true,
-    }),
-  ),
-);
+export const providerUpdateSchema = providerCreateSchema;
 
 export type ProviderUpdateData = z.infer<typeof providerUpdateSchema>;
 
@@ -3339,7 +3275,7 @@ export const contextSchema = z.object({
   // Required and nullable: a null Workspace means the Organization-wide
   // context. The empty string is never a second way to say the same thing.
   workspaceId: z.string().min(1).nullable(),
-  content: z.string().min(0).max(1000),
+  content: z.string().max(CONTEXT_MAX_LENGTH),
   createdAt: z.date(),
   updatedAt: z.date(),
 });
@@ -3358,18 +3294,6 @@ export const contextUpdateSchema = strictRequest(
     content: true,
   }),
 );
-
-// Memory Daily Summary
-
-export const memoryDailySummarySchema = z.object({
-  id: z.string(),
-  userId: z.string(),
-  workspaceId: z.string(),
-  summaryDate: z.string(), // YYYY-MM-DD
-  summary: z.string(),
-  createdAt: z.date(),
-  updatedAt: z.date(),
-});
 
 // Webhook Event (defined here so trigger schemas can reference it). Each
 // event's payload is declared beside the name in `webhookEventDataSchemas` at
@@ -4138,11 +4062,7 @@ export const kanbanColumnCreateSchema = strictRequest(
   }),
 );
 
-export const kanbanColumnUpdateSchema = strictRequest(
-  kanbanColumnSchema.pick({
-    name: true,
-  }),
-);
+export const kanbanColumnUpdateSchema = kanbanColumnCreateSchema;
 
 export const kanbanColumnReorderSchema = z.strictObject({
   columnIds: z.array(z.string()).min(1),
@@ -4905,8 +4825,6 @@ export const artifactVersionSchema = z.object({
   createdAt: z.date(),
 });
 
-export type ArtifactVersion = z.infer<typeof artifactVersionSchema>;
-
 /** One Artifact with the single version the reader asked for (or the latest). */
 export const artifactReadSchema = z.object({
   artifact: artifactSchema,
@@ -4970,8 +4888,6 @@ export const artifactUpdateSchema = z.strictObject({
   title: artifactTitleSchema,
 });
 
-export type ArtifactUpdate = z.infer<typeof artifactUpdateSchema>;
-
 /**
  * A version to read; omitted means the latest. Named in the query string so a
  * Chat card can open the version its turn produced.
@@ -4987,8 +4903,6 @@ export const artifactCreateSchema = z.strictObject({
   language: z.string().optional(),
   content: artifactContentSchema,
 });
-
-export type ArtifactCreate = z.infer<typeof artifactCreateSchema>;
 
 /**
  * One targeted replacement in an Agent's `updateArtifact` call. `old` must
@@ -5010,10 +4924,6 @@ export type ArtifactEdit = z.infer<typeof artifactEditSchema>;
 export const artifactVersionSummarySchema = artifactVersionSchema.omit({
   content: true,
 });
-
-export type ArtifactVersionSummary = z.infer<
-  typeof artifactVersionSummarySchema
->;
 
 /** Every version of one Artifact, newest first. */
 export const artifactVersionListSchema = z.object({
