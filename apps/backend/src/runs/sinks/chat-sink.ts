@@ -438,17 +438,56 @@ export class ChatSink implements RunSink {
     });
   }
 
+  // why: snapshots resend the data URL every flush; key by message/part too, as the storage key embeds both.
+  private readonly storedFileUrls = new Map<string, string>();
+
   private async storeFiles(
     message: PlatypusUIMessage,
   ): Promise<PlatypusUIMessage> {
     const { orgId, workspaceId } = this.params;
-    const [stored] = await extractFiles([message], {
+    const reusable = this.reuseStoredFileUrls(message);
+    const [stored] = await extractFiles([reusable], {
       orgId,
       workspaceId,
       chatId: this.runId,
     });
     if (!stored) throw new Error("extractFiles returned no message");
+    this.rememberStoredFileUrls(message, stored);
     return stored;
+  }
+
+  private reuseStoredFileUrls(message: PlatypusUIMessage): PlatypusUIMessage {
+    return {
+      ...message,
+      parts: message.parts.map((part, index) => {
+        if (part.type === "file" && typeof part.url === "string") {
+          const cached = this.storedFileUrls.get(
+            `${message.id}/${index}/${part.url}`,
+          );
+          if (cached) return { ...part, url: cached };
+        }
+        return part;
+      }),
+    };
+  }
+
+  private rememberStoredFileUrls(
+    original: PlatypusUIMessage,
+    stored: PlatypusUIMessage,
+  ): void {
+    original.parts.forEach((part, index) => {
+      if (
+        part.type !== "file" ||
+        typeof part.url !== "string" ||
+        !part.url.startsWith("data:")
+      ) {
+        return;
+      }
+      const out = stored.parts[index];
+      if (out?.type === "file" && typeof out.url === "string") {
+        this.storedFileUrls.set(`${original.id}/${index}/${part.url}`, out.url);
+      }
+    });
   }
 
   private async writeRow(args: {
