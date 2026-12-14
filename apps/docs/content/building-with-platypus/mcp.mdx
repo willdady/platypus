@@ -84,19 +84,20 @@ Under **Custom Headers**, add any extra HTTP headers to send with every request
 
 ### Authorize and test
 
-- For **OAuth** servers, an authorization panel shows the status (**Not
-  authorized** / **Authorized**). Click **Authorize** to complete the OAuth flow
-  — it saves the MCP first, including any credentials you just entered. Use **Re-authorize** or **Revoke** later as needed. Changing an OAuth MCP's
-  **URL** also clears its **Client ID**, **Client Secret** and authorization —
-  re-enter them and click **Authorize** again.
+- On an **Authorization code (user)** MCP, an authorization panel shows the
+  status (**Not authorized** / **Authorized**). Click **Authorize** to complete the OAuth flow
+  — it saves the MCP first, including any credentials you just entered. Use **Re-authorize** or **Revoke** later as needed. Changing its **URL** also
+  clears its **Client ID**, **Client Secret** and authorization — re-enter them
+  and click **Authorize** again. Changing or emptying **OAuth Scopes** clears
+  the authorization too: click **Authorize** again.
 - Changing the **Client ID** clears the authorization, and the stored **Client
   Secret** too unless you enter a new one in the same save. Click **Authorize**
   again.
 - **Re-authorize** keeps a **Client ID** you entered.
 - Click **Test connection** to verify the server responds — on success it lists
   the tools the server exposes, already shown under the namespaced names
-  described below. On an **OAuth** MCP the button stays disabled until the MCP
-  is saved and **Authorized**. A **Client credentials (service account)** MCP
+  described below. On an **Authorization code (user)** MCP the button stays
+  disabled until the MCP is saved and **Authorized**. A **Client credentials (service account)** MCP
   is tested with what the form holds, saved or not; a blank **Client Secret**
   uses the saved one, unless the **URL**, **Client ID** or **Issuer** changed:
   then enter it again, to test and to save. Then **Save** (**Update** on an MCP that already exists).
@@ -129,7 +130,10 @@ it is reachable again.
 A server that rejects the MCP's credentials gets no such grace: reconnecting
 won't fix it, so the MCP contributes no tools until you click **Re-authorize**
 or update its token or headers. A remembered tool that meets the rejection
-mid-turn fails saying the MCP needs re-authorizing.
+mid-turn fails saying the MCP needs re-authorizing. On a **Client credentials
+(service account)** MCP the error says what went wrong with the token instead:
+fix the service account's access or scopes, or the **Issuer**, **Client ID** or
+**Client Secret**.
 
 A server that doesn't answer within **20 seconds** counts as unreachable. Once a
 server fails, Platypus serves its remembered tools for **one minute** without
@@ -143,8 +147,9 @@ so the next turn lists them fresh.
   still accepts it. The symptom is an Agent that quietly stops using an MCP's
   tools: nothing in the Chat says the MCP was dropped. A Trigger run does record
   it, as a [run warning](/building-with-platypus/triggers#run-warnings). Open
-  the MCP and click **Test connection**. If it fails, click **Re-authorize**, or
-  replace the Bearer token or header.
+  the MCP and click **Test connection**. If it fails, click **Re-authorize**,
+  replace the Bearer token or header, or for a service account check its access
+  and credentials.
 </Callout>
 
 ### Tool names are namespaced by MCP
