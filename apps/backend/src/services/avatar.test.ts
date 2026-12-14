@@ -88,6 +88,19 @@ describe("storeAvatar", () => {
     });
   });
 
+  it("returns the typed invalid-image failure when the encode fails and keeps the previous avatar", async () => {
+    toBufferMock.mockRejectedValueOnce(new Error("corrupt pixel data"));
+    const previousKey = "agents/agent-1/avatar-old.webp";
+    const result = await storeAvatar(
+      makeFile(10, "image/png"),
+      "agent-1",
+      previousKey,
+    );
+    expect(result).toEqual({ ok: false, error: "Invalid image" });
+    expect(putMock).not.toHaveBeenCalled();
+    expect(deleteMock).not.toHaveBeenCalledWith(previousKey);
+  });
+
   it("stores a processed webp under an agent-scoped key and returns it", async () => {
     const result = await storeAvatar(
       makeFile(10, "image/png"),

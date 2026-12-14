@@ -5,13 +5,35 @@ import type {
   LanguageModelV4Prompt,
   LanguageModelV4TextPart,
 } from "@ai-sdk/provider";
+import { decodeImageBytes, reduceImageForModel } from "./image-reduction.ts";
 
 export const MOVED_FILE_PLACEHOLDER =
   "(file attached in the following user message)";
 
-export const moveToolResultFiles = (
+// why: a file a provider built-in tool returns travels the same image cap as an attached file
+const reduceMovedImage = async (
+  file: LanguageModelV4FilePart,
+): Promise<LanguageModelV4FilePart> => {
+  if (
+    typeof file.mediaType !== "string" ||
+    !file.mediaType.startsWith("image")
+  ) {
+    return file;
+  }
+  const bytes = decodeImageBytes(file.data);
+  if (!bytes) return file;
+  const reduction = await reduceImageForModel(bytes, file.mediaType);
+  if (reduction.status !== "reduced") return file;
+  return {
+    ...file,
+    mediaType: reduction.mediaType,
+    data: { type: "data", data: reduction.bytes },
+  };
+};
+
+export const moveToolResultFiles = async (
   prompt: LanguageModelV4Prompt,
-): LanguageModelV4Prompt => {
+): Promise<LanguageModelV4Prompt> => {
   const hasFile = prompt.some(
     (m) =>
       m.role === "tool" &&
@@ -28,51 +50,60 @@ export const moveToolResultFiles = (
   let moved: Array<LanguageModelV4TextPart | LanguageModelV4FilePart> = [];
   let callNumber = 0;
 
-  prompt.forEach((message, i) => {
+  for (let i = 0; i < prompt.length; i++) {
+    const message = prompt[i];
+    if (!message) continue;
     if (message.role !== "tool") {
       out.push(message);
-      return;
+      continue;
     }
-    out.push({
-      ...message,
-      content: message.content.map((part) => {
-        if (part.type !== "tool-result") return part;
-        callNumber++;
-        if (part.output.type !== "content") return part;
-        return {
-          ...part,
-          output: {
-            ...part.output,
-            value: part.output.value.map((value) => {
-              if (value.type !== "file") return value;
-              moved.push(
-                {
-                  type: "text",
-                  text: `File from tool result \`${part.toolName}\` (call ${callNumber}): \`${value.filename ?? "file"}\``,
-                },
-                {
-                  type: "file",
-                  data: value.data,
-                  mediaType: value.mediaType,
-                  ...(value.filename ? { filename: value.filename } : {}),
-                },
-              );
-              return { type: "text" as const, text: MOVED_FILE_PLACEHOLDER };
-            }),
+
+    const content: typeof message.content = [];
+    for (const part of message.content) {
+      if (part.type !== "tool-result") {
+        content.push(part);
+        continue;
+      }
+      callNumber++;
+      if (part.output.type !== "content") {
+        content.push(part);
+        continue;
+      }
+
+      const value: typeof part.output.value = [];
+      for (const item of part.output.value) {
+        if (item.type !== "file") {
+          value.push(item);
+          continue;
+        }
+        const file = await reduceMovedImage(item);
+        moved.push(
+          {
+            type: "text",
+            text: `File from tool result \`${part.toolName}\` (call ${callNumber}): \`${file.filename ?? "file"}\``,
           },
-        };
-      }),
-    });
+          file,
+        );
+        value.push({ type: "text", text: MOVED_FILE_PLACEHOLDER });
+      }
+      content.push({ ...part, output: { ...part.output, value } });
+    }
+
+    out.push({ ...message, content });
     if (prompt[i + 1]?.role !== "tool") {
-      if (moved.length > 0) out.push({ role: "user", content: moved });
+      if (moved.length > 0) {
+        out.push({ role: "user", content: moved });
+      }
       moved = [];
       callNumber = 0;
     }
-  });
+  }
   return out;
 };
 
 export const toolResultFilesMiddleware: LanguageModelMiddleware = {
-  transformParams: ({ params }) =>
-    Promise.resolve({ ...params, prompt: moveToolResultFiles(params.prompt) }),
+  transformParams: async ({ params }) => ({
+    ...params,
+    prompt: await moveToolResultFiles(params.prompt),
+  }),
 };

@@ -155,9 +155,9 @@ describe("tool result size cap", () => {
     ]);
   });
 
-  it("never splits a surrogate pair at the cut", () => {
+  it("never splits a surrogate pair at the cut", async () => {
     const text = `${"x".repeat(MAX_TOOL_RESULT_CHARS - 1)}🦆tail`;
-    const cut = capToolResult(text, "t") as string;
+    const cut = (await capToolResult(text, "t")) as string;
     expect(cut.startsWith(`${"x".repeat(MAX_TOOL_RESULT_CHARS - 1)}\n[`)).toBe(
       true,
     );
