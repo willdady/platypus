@@ -415,18 +415,31 @@ vi.mock("./artifact-viewer", () => ({
   ArtifactViewer: ({
     artifactId,
     version,
+    tab,
+    onTabChange,
+    onVersionChange,
     live,
     onClose,
     fullScreen,
   }: {
     artifactId?: string;
     version?: number;
+    tab?: string;
+    onTabChange?: (tab: string) => void;
+    onVersionChange?: (version: number) => void;
     live?: { status: string; content: string };
     onClose?: () => void;
     fullScreen?: { active: boolean; onToggle: () => void };
   }) => (
     <div>
       Artifact panel {artifactId ?? "streaming"} v{version}
+      <span>Tab {tab ?? "none"}</span>
+      <button type="button" onClick={() => onTabChange?.("code")}>
+        Switch to code
+      </button>
+      <button type="button" onClick={() => onVersionChange?.(2)}>
+        Pick version 2
+      </button>
       {live && (
         <div>
           Live {live.status} {live.content}
@@ -638,6 +651,50 @@ describe("Chat Artifact panel", () => {
     expect(window.location.search).toBe("");
   });
 
+  it("reads the tab from the URL, so a refresh lands on it", () => {
+    harness.turn.messages = [message("a1", "Hello")];
+    window.history.replaceState(
+      null,
+      "",
+      "?artifact=artifact-1%3A1&artifactTab=code",
+    );
+
+    renderChat();
+
+    expect(screen.getByText("Tab code")).toBeInTheDocument();
+  });
+
+  it("writes the tab to the URL and clears it when the Artifact closes", () => {
+    harness.turn.messages = [message("a1", "Hello")];
+    renderChat();
+    fireEvent.click(screen.getByRole("button", { name: "Open artifact a1" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Switch to code" }));
+    expect(window.location.search).toBe(
+      "?artifact=artifact-1%3A1&artifactTab=code",
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Close artifact panel" }),
+    );
+    expect(window.location.search).toBe("");
+  });
+
+  it("keeps a version picked in the panel after a refresh", () => {
+    harness.turn.messages = [message("a1", "Hello")];
+    const first = renderChat();
+    fireEvent.click(screen.getByRole("button", { name: "Open artifact a1" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Pick version 2" }));
+    expect(window.location.search).toBe("?artifact=artifact-1%3A2");
+
+    first.unmount();
+    renderChat();
+    expect(
+      screen.getByText("Artifact panel artifact-1 v2"),
+    ).toBeInTheDocument();
+  });
+
   const artifactPresentation = () =>
     screen.getByRole("complementary").getAttribute("data-presentation");
 
@@ -710,12 +767,12 @@ describe("Chat Artifact panel", () => {
     expect(artifactPresentation()).not.toBe("full-screen");
   });
 
-  it("lands in split view when a Card is opened from full screen", () => {
+  it("lands in split view on the default tab when a Card is opened from full screen", () => {
     harness.turn.messages = [message("a1", "Hello")];
     window.history.replaceState(
       null,
       "",
-      "?artifact=artifact-1%3A1&artifactFullScreen=1",
+      "?artifact=artifact-1%3A1&artifactFullScreen=1&artifactTab=code",
     );
     renderChat();
     expect(artifactPresentation()).toBe("full-screen");
@@ -724,9 +781,30 @@ describe("Chat Artifact panel", () => {
 
     expect(window.location.search).toBe("?artifact=artifact-1%3A1");
     expect(artifactPresentation()).not.toBe("full-screen");
+    expect(screen.getByText("Tab none")).toBeInTheDocument();
   });
 
-  it.each(["?artifactFullScreen=1", "?artifact=nope&artifactFullScreen=1"])(
+  it("falls back to the default tab for an unparseable tab", () => {
+    harness.turn.messages = [message("a1", "Hello")];
+    window.history.replaceState(
+      null,
+      "",
+      "?artifact=artifact-1%3A1&artifactTab=bogus",
+    );
+
+    renderChat();
+
+    expect(screen.getByText("Tab none")).toBeInTheDocument();
+  });
+
+  it.each([
+    "?artifactFullScreen=1",
+    "?artifact=nope&artifactFullScreen=1",
+    "?artifact=artifact-1%3Ax",
+    "?artifactTab=code",
+    "?files=0",
+    "?files=yes",
+  ])(
     "shows the Chat alone for %s, full screen with no Artifact to show",
     (search) => {
       harness.turn.messages = [message("a1", "Hello")];
@@ -2379,7 +2457,7 @@ describe("Chat files panel", () => {
     ).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("opens an Artifact in the panel and returns to the list", () => {
+  it("opens an Artifact from the files list, and closing it closes the whole panel", () => {
     setChatArtifacts({
       results: [
         {
@@ -2410,7 +2488,7 @@ describe("Chat files panel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
 
     expect(screen.getByText("Artifact panel a1 v3")).toBeInTheDocument();
-    expect(window.location.search).toBe("?artifact=a1%3A3");
+    expect(window.location.search).toBe("?files=1&artifact=a1%3A3");
     expect(
       screen.getByRole("button", { name: /Files in this chat, \d+ items/ }),
     ).toHaveAttribute("aria-pressed", "false");
@@ -2422,9 +2500,47 @@ describe("Chat files panel", () => {
       screen.getByRole("button", { name: "Close artifact panel" }),
     );
 
+    expect(window.location.search).toBe("");
+    expect(
+      screen.queryByRole("list", { name: "Made in this chat" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the files panel open after a refresh, and closing it clears the parameter", () => {
+    setChatArtifacts({
+      results: [
+        {
+          id: "a1",
+          workspaceId: "ws1",
+          sourceChatId: "chat-1",
+          title: "Release notes",
+          type: "markdown",
+          latestVersion: 3,
+          language: null,
+          createdAt: "2026-01-01T00:00:00.000Z",
+          updatedAt: "2026-01-02T00:00:00.000Z",
+        },
+      ],
+      totalCount: 1,
+    });
+    window.history.replaceState(null, "", "?files=1");
+
+    const first = renderChat();
     expect(
       screen.getByRole("list", { name: "Made in this chat" }),
     ).toBeInTheDocument();
+
+    first.unmount();
+    renderChat();
+    expect(
+      screen.getByRole("list", { name: "Made in this chat" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Files in this chat, \d+ items/ }),
+    );
+
+    expect(window.location.search).toBe("");
   });
 
   it("returns to the files list from an open Artifact viewer, then closes the panel", () => {
