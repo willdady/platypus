@@ -128,27 +128,41 @@ describe("produceA2aTaskEvents stream failure", () => {
     vi.mocked(readTaskAfresh).mockReset();
   });
 
-  it("publishes a terminal failed status carrying the cause when the read fails", async () => {
+  const failedTask = (id: string): Task => ({
+    id,
+    contextId: "context",
+    status: {
+      state: TaskState.TASK_STATE_FAILED,
+      timestamp: workingAt,
+      message: undefined,
+    },
+    artifacts: [],
+    history: [],
+    metadata: undefined,
+  });
+
+  it("publishes the authoritative failed Task end after a read failure without leaking the raw error", async () => {
     const { fail, next } = startProducer("read-failed");
-    fail(new Error("read boom"));
+    vi.mocked(readTaskAfresh).mockResolvedValue(failedTask("read-failed"));
+    fail(new Error("Zod parse detail: internal schema mismatch"));
 
     const event = await next();
     expect(event).toMatchObject({
-      kind: "status",
-      status: { state: TaskState.TASK_STATE_FAILED },
+      kind: "end",
+      task: { status: { state: TaskState.TASK_STATE_FAILED } },
     });
-    expect(JSON.stringify(event)).toContain("read boom");
+    expect(JSON.stringify(event)).not.toContain("Zod parse detail");
   });
 
-  it("publishes a terminal event instead of silently skipping a malformed chunk", async () => {
+  it("publishes the authoritative Task end after a malformed chunk", async () => {
     const { sendRaw, finish, next } = startProducer("bad-chunk");
+    vi.mocked(readTaskAfresh).mockResolvedValue(failedTask("bad-chunk"));
     sendRaw("data: {not valid json\n\n");
     finish();
 
-    const event = await next();
-    expect(event).toMatchObject({
-      kind: "status",
-      status: { state: TaskState.TASK_STATE_FAILED },
+    await expect(next()).resolves.toMatchObject({
+      kind: "end",
+      task: { status: { state: TaskState.TASK_STATE_FAILED } },
     });
   });
 

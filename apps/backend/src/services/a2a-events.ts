@@ -254,9 +254,6 @@ onNotification(CHANNEL, (payload) => a2aTaskEvents.receive(payload));
 const STATUS_READ_MS = 1_000;
 const END_READ_MS = 250;
 const END_READS = 120;
-// why: after a stream fault, allow a cancellation/terminal write already in flight to land before deriving a failure event
-const FAILURE_TASK_READS = 5;
-const FAILURE_TASK_READ_MS = 60;
 
 const wait = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -309,22 +306,6 @@ const isAbortError = (error: unknown): boolean =>
   error !== null &&
   (error as { name?: unknown }).name === "AbortError";
 
-const failedTaskStatus = (
-  task: TaskRow,
-  error: unknown,
-): NonNullable<Task["status"]> => {
-  const detail = error instanceof Error ? error.message : String(error);
-  return {
-    state: TaskState.TASK_STATE_FAILED,
-    timestamp: new Date().toISOString(),
-    message: taskAgentTextMessage(
-      { id: task.id, contextId: task.contextId ?? task.id },
-      `${task.id}:stream-error`,
-      detail || "The task event stream failed",
-    ),
-  };
-};
-
 const produce = async (
   task: TaskRow,
   run: ReadableStream<Uint8Array>,
@@ -335,7 +316,6 @@ const produce = async (
     schema: uiMessageChunkSchema,
   }).getReader();
   let ended = false;
-  let streamFailure: unknown;
   try {
     let state: TaskState = TaskState.TASK_STATE_SUBMITTED;
     let readAt = Date.now();
@@ -349,19 +329,27 @@ const produce = async (
     let progressCount = 0;
     const announced = new Set<string>();
     for (;;) {
-      // why: a rejected read is a dead stream, not a clean end; latch it so the client gets a terminal event
+      // why: a fault ends the chunk stream; log the full cause and fall through to the authoritative Task poll so the client never sees a state the Task row contradicts
       let next;
       try {
         next = await chunks.read();
       } catch (error) {
-        // why: an abort is a cancellation whose terminal state the Task row owns; fall through to the authoritative poll instead of labeling it failed
-        if (isAbortError(error)) break;
-        streamFailure = error;
+        if (isAbortError(error)) {
+          logger.info({ taskId: task.id }, "A2A Task event stream aborted");
+        } else {
+          logger.error(
+            { err: error, taskId: task.id },
+            "A2A Task event stream read failed",
+          );
+        }
         break;
       }
       if (next.done) break;
       if (!next.value.success) {
-        streamFailure = next.value.error;
+        logger.error(
+          { err: next.value.error, taskId: task.id },
+          "A2A Task event chunk failed schema parsing",
+        );
         break;
       }
       const chunk = next.value.value;
@@ -411,29 +399,6 @@ const produce = async (
         }
       }
     }
-    if (streamFailure !== undefined) {
-      let read: Task | undefined;
-      for (let attempt = 0; attempt < FAILURE_TASK_READS; attempt += 1) {
-        try {
-          read = await readTaskAfresh(task);
-        } catch {
-          read = undefined;
-        }
-        if (read && isTerminal(read)) break;
-        if (attempt < FAILURE_TASK_READS - 1) await wait(FAILURE_TASK_READ_MS);
-      }
-      if (read && isTerminal(read)) {
-        publisher.publish({ kind: "end", task: read });
-        ended = true;
-      } else {
-        // why: the authoritative task is not terminal after a short re-poll; derive a terminal event from the failure so the client does not hang on silence
-        publisher.publish({
-          kind: "status",
-          status: failedTaskStatus(task, streamFailure),
-        });
-      }
-      return;
-    }
     for (let reads = 0; reads < END_READS; reads++) {
       const read = await readTaskAfresh(task);
       if (isTerminal(read)) {
@@ -444,7 +409,7 @@ const produce = async (
       await wait(END_READ_MS);
     }
   } catch (error) {
-    logger.warn({ error, taskId: task.id }, "A2A Task events stopped");
+    logger.error({ err: error, taskId: task.id }, "A2A Task events stopped");
   } finally {
     if (!ended) publisher.stop();
     await chunks.cancel().catch(() => undefined);

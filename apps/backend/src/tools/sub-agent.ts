@@ -264,7 +264,13 @@ export const createSubAgentDelegate = (
           started = { drive };
         } catch (error) {
           logger.error(
-            { err: error, runId, subAgentId: id, subAgentName: name },
+            {
+              err: error,
+              runId,
+              parentRunId: parentRun?.runId,
+              subAgentId: id,
+              subAgentName: name,
+            },
             `Sub-agent "${name}" setup failed`,
           );
           started = { setupError: describeSdkError(error) };

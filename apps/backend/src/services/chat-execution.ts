@@ -691,7 +691,7 @@ export const validateTurnAttachments = async (
     );
   } catch (error) {
     // why: a transient or unresolvable model must not skip the gate; the strictest pass-through set refuses model-dependent files while text/extracted files are still judged
-    logger.warn(
+    logger.error(
       { err: error, sessionId: args.sessionId },
       "Could not resolve the model for attachment validation; failing closed",
     );

@@ -1095,6 +1095,36 @@ describe("compactTranscript", () => {
       model: { modelId: "task-model" },
     });
   });
+
+  it("stops waiting on a hung summary and lets a later manual compaction run", async () => {
+    const fake = seedTaskModelProviders();
+    vi.useFakeTimers();
+    // why: the provider never responds, so the first pass is abandoned only by the deadline
+    mockGenerateText.mockImplementationOnce(() => new Promise(() => {}));
+
+    const hung = compactTranscript({
+      chatId: "chat-compact-hang",
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      source: { providerId: "p1", modelId: "m1" },
+      path: fiveTurns(),
+    });
+
+    await vi.advanceTimersByTimeAsync(TRANSCRIPT_SUMMARY_TIMEOUT_MS);
+    await expect(hung).resolves.toBeUndefined();
+
+    vi.useRealTimers();
+    const row = await compactTranscript({
+      chatId: "chat-compact-hang",
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      source: { providerId: "p1", modelId: "m1" },
+      path: fiveTurns(),
+    });
+
+    expect(row).toBeDefined();
+    expect(fake.tables.chat_summary).toHaveLength(1);
+  });
 });
 
 describe("registerTranscriptSummary deadline", () => {
