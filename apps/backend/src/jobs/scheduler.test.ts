@@ -267,14 +267,18 @@ describe("recoverStuckTriggers", () => {
     const { sql: text, params } = render(runs.where);
     expect(text).toBe(
       `(("trigger_run"."status" = $1 and "trigger_run"."started_at" < $2) or ` +
-        `("trigger_run"."status" = $3 and "trigger_run"."started_at" < $4))`,
+        `("trigger_run"."status" = $3 and "trigger_run"."started_at" < $4) or ` +
+        `("trigger_run"."status" = $5 and "trigger_run"."id" in $6))`,
     );
-    expect(params).toEqual([
+    expect(params.slice(0, 5)).toEqual([
       "running",
       "2026-08-30T10:25:00.000Z",
       "pending",
       "2026-08-30T11:55:00.000Z",
+      "running",
     ]);
+    // why: $6 is the in-DB Chat subquery; the lightweight mock binds its builder instead of rendering it
+    expect(params[5]).toBeDefined();
   });
 
   it("closes the orphaned runs' still-open events as errors, with no duration", async () => {

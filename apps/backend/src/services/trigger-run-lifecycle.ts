@@ -3,6 +3,7 @@ import {
   desc,
   eq,
   inArray,
+  isNotNull,
   lt,
   lte,
   ne,
@@ -14,6 +15,7 @@ import { nanoid } from "nanoid";
 import { db, type Executor, type Tx } from "../index.ts";
 import { oneRow } from "../db/one-row.ts";
 import {
+  chat as chatTable,
   trigger as triggerTable,
   triggerRun as triggerRunTable,
   triggerRunEvent as triggerRunEventTable,
@@ -21,6 +23,7 @@ import {
 } from "../db/schema.ts";
 import { logger } from "../logger.ts";
 import { errorMessage } from "../utils/error-message.ts";
+import { runHeartbeatCutoff } from "../runs/chat-run-heartbeat.ts";
 import {
   deleteTriggerRunFiles,
   deleteTriggerRunFilesForTrigger,
@@ -277,20 +280,38 @@ export const failUnstartedTriggerRun = async (
 
 const ABANDONED_RUN_MESSAGE = "Server restarted during execution";
 
+const failedAbandonedValues = () => ({
+  status: "failed" as const,
+  errorMessage: ABANDONED_RUN_MESSAGE,
+  completedAt: new Date(),
+});
+
 export const failAbandonedTriggerRuns = async ({
   runningCutoff,
   pendingCutoff,
+  chatStaleCutoff = runHeartbeatCutoff(),
 }: {
   runningCutoff: Date;
   pendingCutoff: Date;
+  chatStaleCutoff?: Date;
 }): Promise<void> => {
+  // why: a hard crash fails the Chat within ~1m while the run stays "running" for the long age cutoff; reclaim it via an in-DB subquery so no unbounded id list is sent.
+  const deadChatRunIds = db
+    .select({ id: chatTable.triggerRunId })
+    .from(chatTable)
+    .where(
+      and(
+        isNotNull(chatTable.triggerRunId),
+        or(
+          ne(chatTable.status, "running"),
+          lt(chatTable.runHeartbeatAt, chatStaleCutoff),
+        ),
+      ),
+    );
+
   const abandoned = await db
     .update(triggerRunTable)
-    .set({
-      status: "failed",
-      errorMessage: ABANDONED_RUN_MESSAGE,
-      completedAt: new Date(),
-    })
+    .set(failedAbandonedValues())
     .where(
       or(
         and(
@@ -300,6 +321,10 @@ export const failAbandonedTriggerRuns = async ({
         and(
           eq(triggerRunTable.status, "pending"),
           lt(triggerRunTable.startedAt, pendingCutoff),
+        ),
+        and(
+          eq(triggerRunTable.status, "running"),
+          inArray(triggerRunTable.id, deadChatRunIds),
         ),
       ),
     )
@@ -321,8 +346,12 @@ export const failAbandonedTriggerRuns = async ({
     );
 
   logger.warn(
-    { count: abandoned.length, cutoff: runningCutoff.toISOString() },
-    "Marked orphaned trigger runs as failed (older than per-run timeout)",
+    {
+      count: abandoned.length,
+      cutoff: runningCutoff.toISOString(),
+      chatCutoff: chatStaleCutoff.toISOString(),
+    },
+    "Marked orphaned trigger runs as failed (age cutoff or ended/stale Chat)",
   );
 
   void announceTriggerRunsEnded(abandoned);
