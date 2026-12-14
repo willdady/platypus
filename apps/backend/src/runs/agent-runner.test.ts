@@ -1781,8 +1781,54 @@ describe("AgentRunner.stream — success & interruption", () => {
     await tick();
 
     expect(outputs).toEqual([[text("He")]]);
-    expect(sink.names()).not.toContain("onProgress");
+    expect(sink.names()).toContain("onProgress");
     runRegistry.cancel("s-output");
+    queue.end();
+  });
+
+  it("feeds growing snapshots to onProgress so a throttled flush persists mid-step text", async () => {
+    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    const queue = new streamHarness.AsyncQueue();
+    streamHarness.queue = queue;
+    primeStreamText();
+
+    const progressMessages: unknown[][] = [];
+    const sink = new RecordingSink();
+    sink.onProgress = (ctx: { runId: string; messages: unknown[] }) => {
+      progressMessages.push(ctx.messages);
+      return Promise.resolve();
+    };
+    await runner.stream({
+      scope,
+      input: { ...baseInput, runId: "s-midprogress" },
+      sink,
+      options: { origin: "http://test", frontendUrl: "http://localhost:3000" },
+    });
+
+    const text = (t: string) => ({
+      id: "m1",
+      role: "assistant",
+      parts: [{ type: "step-start" }, { type: "text", text: t }],
+    });
+    queue.push({
+      id: "m1",
+      role: "assistant",
+      parts: [{ type: "step-start" }],
+    });
+    await tick();
+
+    queue.push(text("He"));
+    queue.push(text("Hel"));
+    queue.push(text("Hello"));
+    await tick();
+
+    const latest = progressMessages.at(-1) as
+      { parts?: Array<{ type: string; text?: string }> }[] | undefined;
+    const reply = latest?.at(-1);
+    expect(
+      reply?.parts?.some((p) => p.type === "text" && p.text === "Hello"),
+    ).toBe(true);
+    runRegistry.cancel("s-midprogress");
     queue.end();
   });
 
