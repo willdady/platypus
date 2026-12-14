@@ -27,6 +27,7 @@ let seq = 0;
 let backendId: string;
 
 const destroy = vi.fn<SandboxBackend["destroy"]>(() => Promise.resolve());
+const close = vi.fn<() => Promise<void>>(() => Promise.resolve());
 const create = vi.fn();
 
 const stubBackend = (): SandboxBackend => ({
@@ -44,6 +45,7 @@ const stubBackend = (): SandboxBackend => ({
   fsEdit: () => Promise.resolve({ replacements: 1 }),
   fsList: () => Promise.resolve({ entries: [], truncated: false }),
   destroy,
+  close,
 });
 
 const registerBackend = ({
@@ -84,6 +86,7 @@ beforeEach(() => {
   backendId = `test-teardown-${(seq += 1)}`;
   setLoadedPlugins(loadedPluginsFixture());
   destroy.mockResolvedValue(undefined);
+  close.mockResolvedValue(undefined);
   mockDb.limit.mockResolvedValue([{ orgId, userId }]);
 });
 
@@ -142,6 +145,27 @@ describe("destroySandboxRow", () => {
     expect(destroy).not.toHaveBeenCalled();
   });
 
+  it("closes the backend it created when the Workspace row is gone", async () => {
+    registerBackend();
+    seedDb({ workspace: [] });
+
+    await expect(destroySandboxRow(makeRow())).rejects.toThrow(
+      "Workspace 'ws-1' not found; cannot destroy its sandbox",
+    );
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the missing-Workspace error when closing the backend fails", async () => {
+    registerBackend();
+    seedDb({ workspace: [] });
+    close.mockRejectedValueOnce(new Error("close failed"));
+
+    await expect(destroySandboxRow(makeRow())).rejects.toThrow(
+      "Workspace 'ws-1' not found; cannot destroy its sandbox",
+    );
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
   it("propagates the adapter's destroy() rejection", async () => {
     registerBackend();
     destroy.mockRejectedValueOnce(new Error("API returned 500"));
@@ -149,6 +173,36 @@ describe("destroySandboxRow", () => {
     await expect(destroySandboxRow(makeRow())).rejects.toThrow(
       "API returned 500",
     );
+  });
+
+  it("closes the backend after destroy() succeeds", async () => {
+    registerBackend();
+
+    await destroySandboxRow(makeRow());
+
+    expect(destroy).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(close.mock.invocationCallOrder[0]).toBeGreaterThan(
+      destroy.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("closes the backend after destroy() fails", async () => {
+    registerBackend();
+    destroy.mockRejectedValueOnce(new Error("API returned 500"));
+
+    await expect(destroySandboxRow(makeRow())).rejects.toThrow(
+      "API returned 500",
+    );
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("resolves when destroy() succeeds but closing the backend fails", async () => {
+    registerBackend();
+    close.mockRejectedValueOnce(new Error("close failed"));
+
+    await expect(destroySandboxRow(makeRow())).resolves.toBeUndefined();
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -173,6 +227,34 @@ describe("destroyWorkspaceSandboxes", () => {
 
     expect(destroy).toHaveBeenCalledTimes(2);
     expect(mockDb.insert).not.toHaveBeenCalled();
+  });
+
+  it("closes every backend it opened after destroy()", async () => {
+    registerBackend();
+    mockDb.where.mockResolvedValueOnce([
+      makeRow({ id: "sb-1" }),
+      makeRow({ id: "sb-2" }),
+    ]);
+
+    await destroyWorkspaceSandboxes(workspaceId);
+
+    expect(close).toHaveBeenCalledTimes(2);
+  });
+
+  it("closes the backend when destroy() fails, and still records the ledger entry", async () => {
+    registerBackend();
+    destroy.mockRejectedValueOnce(new Error("droplet already gone"));
+    close.mockRejectedValueOnce(new Error("close failed"));
+    mockDb.where.mockResolvedValueOnce([makeRow()]);
+
+    await expect(
+      destroyWorkspaceSandboxes(workspaceId),
+    ).resolves.toBeUndefined();
+
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(mockDb.values).toHaveBeenCalledWith(
+      expect.objectContaining({ error: "droplet already gone" }),
+    );
   });
 
   it("records a ledger entry when destroy() fails", async () => {

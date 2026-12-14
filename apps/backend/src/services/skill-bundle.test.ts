@@ -53,6 +53,8 @@ const sandboxState = {
   writes: 0,
   failing: false,
   withBytes: true,
+  closes: 0,
+  closeFails: false,
 };
 const quotedArgs = (command: string) =>
   [...command.matchAll(/'((?:[^']|'\\'')*)'/g)].map((m) =>
@@ -107,6 +109,12 @@ const fakeSandbox = (): SandboxBackend => {
     fsEdit: unsupported,
     fsList: unsupported,
     destroy: () => Promise.resolve(),
+    close: () => {
+      sandboxState.closes++;
+      return sandboxState.closeFails
+        ? Promise.reject(new Error("close failed"))
+        : Promise.resolve();
+    },
     ...(sandboxState.withBytes && {
       fsWriteBytes: (_ctx, { path, bytes }) =>
         write(path, Buffer.from(bytes).toString("latin1")),
@@ -159,6 +167,8 @@ beforeEach(async () => {
   sandboxState.files.clear();
   sandboxState.executable.clear();
   sandboxState.writes = 0;
+  sandboxState.closes = 0;
+  sandboxState.closeFails = false;
   sandboxState.failing = false;
   sandboxState.withBytes = true;
 });
@@ -772,6 +782,27 @@ describe("copying a bundled Skill into the Sandbox", () => {
     expect(result.note).toMatch(
       /could not be copied into the Sandbox this time/,
     );
+  });
+
+  it("closes the Sandbox backend after copying", async () => {
+    await addSandbox();
+    const row = await importSkillBundle(wsScope, scriptsZip());
+
+    await load(row.id, "tool");
+
+    expect(sandboxState.closes).toBe(1);
+  });
+
+  it("still reports the copy when closing the Sandbox backend fails", async () => {
+    sandboxState.closeFails = true;
+    await addSandbox();
+    const row = await importSkillBundle(wsScope, scriptsZip());
+
+    const result = await load(row.id, "tool");
+
+    expect(sandboxState.closes).toBe(1);
+    expect(result.directory).toBe(".platypus/skills/tool");
+    expect(sandboxState.files.has(".platypus/skills/tool/SKILL.md")).toBe(true);
   });
 
   it("copies a Skill invoked by slash command, exactly as loadSkill does", async () => {
