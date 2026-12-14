@@ -287,6 +287,21 @@ const currentCardRow = async (
   return row;
 };
 
+const lockedCardRow = async (
+  tx: Executor,
+  cardId: string,
+): Promise<CardRow> => {
+  const rows = await tx
+    .select()
+    .from(kanbanCardTable)
+    .where(eq(kanbanCardTable.id, cardId))
+    .for("update");
+
+  const row = rows[0];
+  if (!row) throw new NotFoundError("Card not found");
+  return row;
+};
+
 export const applyBodyDiff = (body: string, diff: BodyDiff): string => {
   if (!Array.isArray(diff)) {
     return diff.mode === "append" ? body + diff.content : diff.content + body;
@@ -364,7 +379,6 @@ export const updateCard = async (
   input: CardInput,
 ): Promise<CardResult> => {
   const card = await requireCard(database, ctx, cardId);
-  const previous = await currentCardRow(database, cardId);
 
   const labelIds =
     input.labelIds === undefined
@@ -372,12 +386,13 @@ export const updateCard = async (
       : await keepKnownLabelIds(database, card.boardId, input.labelIds);
   await requireValidAssignees(database, input.assignees, ctx);
 
-  const body =
-    input.bodyDiff === undefined
-      ? input.body
-      : applyBodyDiff(previous.body ?? "", input.bodyDiff);
-
-  const record = await database.transaction(async (tx) => {
+  const { previous, row: record } = await database.transaction(async (tx) => {
+    // why: lock the row so concurrent edits apply one after another instead of overwriting each other
+    const previous = await lockedCardRow(tx, cardId);
+    const body =
+      input.bodyDiff === undefined
+        ? input.body
+        : applyBodyDiff(previous.body ?? "", input.bodyDiff);
     const rows = await tx
       .update(kanbanCardTable)
       .set({
@@ -398,7 +413,7 @@ export const updateCard = async (
       next: row,
       changedFields: changedCardFields(previous, row),
     });
-    return row;
+    return { previous, row };
   });
 
   dispatch(ctx, {
