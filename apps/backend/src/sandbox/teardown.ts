@@ -8,13 +8,21 @@ import {
 import { logger } from "../logger.ts";
 import { getSandboxBackendPlugin } from "../plugins/registry.ts";
 import { openSandboxRow } from "./open-row.ts";
+import { runCloser } from "../tools/closers.ts";
 import { errorMessage } from "../utils/error-message.ts";
 
 type SandboxRow = typeof sandboxTable.$inferSelect;
 
 export const destroySandboxRow = async (row: SandboxRow): Promise<void> => {
   const { backend, ctx } = await openSandboxRow(row, "destroy");
-  await backend.destroy(ctx);
+  try {
+    await backend.destroy(ctx);
+  } finally {
+    await runCloser(() => backend.close?.(), {
+      workspaceId: row.workspaceId,
+      sandboxId: row.id,
+    });
+  }
 };
 
 export const destroyWorkspaceSandboxes = async (
@@ -79,6 +87,14 @@ const destroyOpened = async (
             },
             "Failed to record sandbox teardown failure",
           );
+        }
+      } finally {
+        if ("open" in entry) {
+          const { backend } = entry.open;
+          await runCloser(() => backend.close?.(), {
+            workspaceId,
+            sandboxId: row.id,
+          });
         }
       }
     }),

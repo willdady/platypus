@@ -853,7 +853,7 @@ describe("openToolSession", () => {
       expect(second).toHaveBeenCalled();
       expect(logger.warn).toHaveBeenCalledWith(
         expect.objectContaining({ error: new Error("socket gone") }),
-        "Error closing a tool session's connection",
+        "Error closing a connection",
       );
     });
   });

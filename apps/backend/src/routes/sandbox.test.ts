@@ -849,6 +849,35 @@ describe("Sandbox file transfer", () => {
       expect(res.status).toBe(200);
       expect(await res.json()).toMatchObject({ transfer });
     });
+
+    it("closes the backend it created to check", async () => {
+      mockSession();
+      world("member", { sandbox: [row()] });
+
+      const res = await app.request(
+        `/organizations/org-1/workspaces/ws-1/sandbox`,
+      );
+
+      expect(res.status).toBe(200);
+      expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it("still reports transfer support when closing the backend fails", async () => {
+      mockSession();
+      world("member", { sandbox: [row()] });
+      close.mockImplementationOnce(() =>
+        Promise.reject(new Error("close failed")),
+      );
+
+      const res = await app.request(
+        `/organizations/org-1/workspaces/ws-1/sandbox`,
+      );
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        transfer: { upload: true, download: true },
+      });
+    });
   });
 
   describe("GET /file (download)", () => {

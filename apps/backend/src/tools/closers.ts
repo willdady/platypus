@@ -42,8 +42,8 @@ export const runCloser = async (
     logger.warn(
       { ...attribution, error },
       error instanceof CloserTimeoutError
-        ? "A tool session's closer did not settle in time; abandoning it"
-        : "Error closing a tool session's connection",
+        ? "A connection's closer did not settle in time; abandoning it"
+        : "Error closing a connection",
     );
   } finally {
     if (timer !== undefined) clearTimeout(timer);
