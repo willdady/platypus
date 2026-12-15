@@ -13,7 +13,7 @@ vi.mock("./a2a-task-lifecycle.ts", () => ({
   failStalledTask: vi.fn(),
 }));
 
-const { A2aTaskEventBus, produceA2aTaskEvents, progressOf } =
+const { a2aFallbackPollMs, A2aTaskEventBus, produceA2aTaskEvents, progressOf } =
   await import("./a2a-events.ts");
 const { readTaskAfresh, failStalledTask } =
   await import("./a2a-task-lifecycle.ts");
@@ -127,7 +127,7 @@ describe("produceA2aTaskEvents progress", () => {
   });
 });
 
-describe("produceA2aTaskEvents stream failure", () => {
+describe("produceA2aTaskEvents stream end", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.mocked(readTaskAfresh).mockReset();
@@ -160,7 +160,29 @@ describe("produceA2aTaskEvents stream failure", () => {
     metadata: undefined,
   });
 
-  it("persists a failed Task and ends the stream when the Task stays non-terminal through the poll", async () => {
+  it("publishes the run's completed Task when a clean stream ends before a slow terminal write", async () => {
+    vi.useFakeTimers();
+    const { task, finish, sub } = startProducer("slow-end");
+    const read = vi.mocked(readTaskAfresh);
+    read.mockResolvedValue(task(TaskState.TASK_STATE_WORKING));
+    vi.mocked(failStalledTask).mockResolvedValue(failedTask("slow-end"));
+    finish();
+
+    const terminal = sub.next(30_100 + a2aFallbackPollMs());
+    await vi.advanceTimersByTimeAsync(30_100);
+    expect(failStalledTask).not.toHaveBeenCalled();
+
+    const completed = task(TaskState.TASK_STATE_COMPLETED);
+    read.mockResolvedValue(completed);
+    await vi.advanceTimersByTimeAsync(a2aFallbackPollMs());
+
+    await expect(terminal).resolves.toMatchObject({
+      kind: "end",
+      task: completed,
+    });
+  });
+
+  it("persists a failed Task when a read fault leaves it non-terminal through the poll", async () => {
     vi.useFakeTimers();
     const { fail, sub } = startProducer("stalled");
     vi.mocked(readTaskAfresh).mockResolvedValue(workingTask("stalled"));
