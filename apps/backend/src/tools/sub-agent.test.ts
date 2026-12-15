@@ -615,6 +615,28 @@ describe("createSubAgentDelegate", () => {
       );
     });
 
+    it("logs the original setup error with sub-agent identity before reducing it", async () => {
+      const setupFailure = new Error("tool-set connection refused");
+
+      await expect(
+        delegate({
+          loadTools: () => Promise.reject(setupFailure),
+        }),
+      ).rejects.toThrow(/Sub-agent "Research Agent" did not complete/);
+
+      const setupLogs = vi
+        .mocked(logger.error)
+        .mock.calls.filter(
+          (call) =>
+            (call[0] as { err?: unknown } | undefined)?.err === setupFailure,
+        );
+      expect(setupLogs).toHaveLength(1);
+      expect(setupLogs[0][0]).toMatchObject({
+        subAgentId: "agent-1",
+        subAgentName: "Research Agent",
+      });
+    });
+
     it("stops the loop and fails the run when its chunk pipeline throws", async () => {
       // why: named to tempt the Fallback, while its message stays the thrown one
       const failure = new Error("pipeline exploded");

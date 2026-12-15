@@ -102,7 +102,10 @@ vi.mock("ai", async () => {
     convertToModelMessages: vi.fn().mockReturnValue([]),
     createIdGenerator: vi.fn().mockReturnValue(() => "msg-1"),
     stepCountIs: vi.fn(),
-    readUIMessageStream: () => streamHarness.queue,
+    readUIMessageStream: () =>
+      streamHarness.queue ??
+      // why: the real helper always returns an iterable; tests that do not drive the folded stream get an empty one instead of null
+      (async function* () {})(),
     createUIMessageStreamResponse: () => streamHarness.responseSentinel,
   };
 });

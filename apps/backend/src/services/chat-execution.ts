@@ -675,7 +675,7 @@ export const validateTurnAttachments = async (
 ): Promise<void> => {
   if (!messagesHaveFileParts(args.messages)) return;
 
-  let passthroughFileTypes: string[];
+  let passthroughFileTypes: string[] = [];
   try {
     const context = await resolveChatContext(
       queries,
@@ -689,8 +689,12 @@ export const validateTurnAttachments = async (
       context.provider,
       context.resolvedModelId,
     );
-  } catch {
-    return;
+  } catch (error) {
+    // why: a transient or unresolvable model must not skip the gate; the strictest pass-through set refuses model-dependent files while text/extracted files are still judged
+    logger.error(
+      { err: error, sessionId: args.sessionId },
+      "Could not resolve the model for attachment validation; failing closed",
+    );
   }
 
   await assertFilePartsSupported(args.messages, passthroughFileTypes);

@@ -15,7 +15,7 @@ import {
   TERMINAL_TASK_STATES,
   type TaskRow,
 } from "./a2a-task-state.ts";
-import { readTaskAfresh } from "./a2a-task-lifecycle.ts";
+import { failStalledTask, readTaskAfresh } from "./a2a-task-lifecycle.ts";
 import { taskAgentTextMessage } from "./a2a-parts.ts";
 
 export type A2aTaskEvent =
@@ -301,6 +301,11 @@ export const produceA2aTaskEvents = (
   return starter;
 };
 
+const isAbortError = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  (error as { name?: unknown }).name === "AbortError";
+
 const produce = async (
   task: TaskRow,
   run: ReadableStream<Uint8Array>,
@@ -311,6 +316,7 @@ const produce = async (
     schema: uiMessageChunkSchema,
   }).getReader();
   let ended = false;
+  let fault: unknown;
   try {
     let state: TaskState = TaskState.TASK_STATE_SUBMITTED;
     let readAt = Date.now();
@@ -324,10 +330,32 @@ const produce = async (
     let progressCount = 0;
     const announced = new Set<string>();
     for (;;) {
-      // why: a cancel or timeout breaks the stream off; how it ended is the Task's to say
-      const next = await chunks.read().catch(() => null);
-      if (!next || next.done) break;
-      if (!next.value.success) continue;
+      // why: a fault ends the chunk stream; log the full cause and fall through to the authoritative Task poll so the client never sees a state the Task row contradicts
+      let next;
+      try {
+        next = await chunks.read();
+      } catch (error) {
+        fault = error;
+        if (isAbortError(error)) {
+          logger.info({ taskId: task.id }, "A2A Task event stream aborted");
+        } else {
+          logger.error(
+            { err: error, taskId: task.id },
+            "A2A Task event stream read failed",
+          );
+        }
+        break;
+      }
+      if (next.done) break;
+      if (!next.value.success) {
+        // why: one malformed frame must not drop the rest of a still-working reply; skip it and keep reading
+        fault = next.value.error;
+        logger.error(
+          { err: next.value.error, taskId: task.id },
+          "A2A Task event chunk failed schema parsing",
+        );
+        continue;
+      }
       const chunk = next.value.value;
       if (chunk.type === "start" && chunk.messageId) {
         artifactId = chunk.messageId;
@@ -384,8 +412,22 @@ const produce = async (
       }
       await wait(END_READ_MS);
     }
+    // why: the poll ran out with the Task still non-terminal, so record the failure on the row and publish that authoritative terminal end instead of stopping in silence
+    const settledTask = await failStalledTask(task);
+    logger.error(
+      {
+        err:
+          fault ??
+          "stream ended cleanly before the Task reached a terminal state",
+        taskId: task.id,
+        taskState: requireStatus(settledTask).state,
+      },
+      "A2A Task did not reach a terminal state during the poll; settled from the Task row",
+    );
+    publisher.publish({ kind: "end", task: settledTask });
+    ended = true;
   } catch (error) {
-    logger.warn({ error, taskId: task.id }, "A2A Task events stopped");
+    logger.error({ err: error, taskId: task.id }, "A2A Task events stopped");
   } finally {
     if (!ended) publisher.stop();
     await chunks.cancel().catch(() => undefined);

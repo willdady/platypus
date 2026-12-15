@@ -40,8 +40,14 @@ vi.mock("./webhook-delivery.ts", async (importOriginal) => {
   return { ...actual, postWithRetries: mockPostWithRetries };
 });
 
-const { cancelTask, endTurnIn, readTask, sweepMissedEnds, turnEnded } =
-  await import("./a2a-task-lifecycle.ts");
+const {
+  cancelTask,
+  endTurnIn,
+  failStalledTask,
+  readTask,
+  sweepMissedEnds,
+  turnEnded,
+} = await import("./a2a-task-lifecycle.ts");
 const { MAX_PUSHES_PER_TASK, PUSH_LEASE_MS } = await import("./a2a-push.ts");
 
 const HOOK = "http://10.0.0.5/hook";
@@ -158,6 +164,35 @@ describe("a Task's end", () => {
       replyId: "reply-1",
     });
     expect(pushedStates()).toEqual(["TASK_STATE_COMPLETED"]);
+  });
+});
+
+describe("failStalledTask", () => {
+  it("claims an open Task as failed", async () => {
+    const task = await taskRow();
+    const settled = await failStalledTask(task);
+
+    expect(settled.status?.state).toBe(TaskState.TASK_STATE_FAILED);
+    expect(await taskRow()).toMatchObject({ state: "failed" });
+    expect(mockCancelRun).toHaveBeenCalledExactlyOnceWith("chat-1", {
+      turnId: "msg-1",
+    });
+  });
+
+  it("does not clear a concurrent cancel's canceledAt marker or overwrite canceled state", async () => {
+    const claimed = await cancelTask(await taskRow());
+    expect(claimed).toMatchObject({ state: "canceled" });
+    const canceledAt = (await taskRow()).canceledAt;
+    expect(canceledAt).not.toBeNull();
+
+    const settled = await failStalledTask(await taskRow());
+
+    expect(settled.status?.state).toBe(TaskState.TASK_STATE_CANCELED);
+    const row = await taskRow();
+    expect(row.state).toBe("canceled");
+    expect(row.canceledAt).toEqual(canceledAt);
+    // why: only cancelTask's own cancel; the losing fallback claim sends none
+    expect(mockCancelRun).toHaveBeenCalledOnce();
   });
 });
 

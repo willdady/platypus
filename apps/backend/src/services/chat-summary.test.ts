@@ -36,11 +36,13 @@ import {
   isSummaryUsable,
   lastOccupancyReading,
   projectedOccupancyOf,
+  registerTranscriptSummary,
   SUMMARY_PART_LABEL,
   summaryAnchorIndex,
   transcriptSummaryBackstopDue,
   transcriptSummaryDueAfterTurn,
   transcriptSummaryKeptTurns,
+  TRANSCRIPT_SUMMARY_TIMEOUT_MS,
   type ChatSummaryRow,
 } from "./chat-summary.ts";
 
@@ -1092,5 +1094,73 @@ describe("compactTranscript", () => {
     expect(mockGenerateText.mock.calls[0][0]).toMatchObject({
       model: { modelId: "task-model" },
     });
+  });
+
+  it("stops waiting on a hung summary and lets a later manual compaction run", async () => {
+    const fake = seedTaskModelProviders();
+    vi.useFakeTimers();
+    // why: the provider never responds, so the first pass is abandoned only by the deadline
+    mockGenerateText.mockImplementationOnce(() => new Promise(() => {}));
+
+    const hung = compactTranscript({
+      chatId: "chat-compact-hang",
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      source: { providerId: "p1", modelId: "m1" },
+      path: fiveTurns(),
+    });
+
+    await vi.advanceTimersByTimeAsync(TRANSCRIPT_SUMMARY_TIMEOUT_MS);
+    await expect(hung).resolves.toBeUndefined();
+
+    vi.useRealTimers();
+    const row = await compactTranscript({
+      chatId: "chat-compact-hang",
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      source: { providerId: "p1", modelId: "m1" },
+      path: fiveTurns(),
+    });
+
+    expect(row).toBeDefined();
+    expect(fake.tables.chat_summary).toHaveLength(1);
+  });
+});
+
+describe("registerTranscriptSummary deadline", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("evicts a hung entry at the deadline so a later summary starts fresh", async () => {
+    vi.useFakeTimers();
+    const chatId = "chat-hung-summary";
+    const hungStart = vi.fn(
+      () => new Promise<ChatSummaryRow | undefined>(() => {}),
+    );
+    const first = registerTranscriptSummary(chatId, hungStart);
+
+    await vi.advanceTimersByTimeAsync(TRANSCRIPT_SUMMARY_TIMEOUT_MS);
+    await expect(first).resolves.toBeUndefined();
+
+    const secondStart = vi.fn(() => Promise.resolve(undefined));
+    await registerTranscriptSummary(chatId, secondStart);
+    expect(secondStart).toHaveBeenCalledTimes(1);
+  });
+
+  it("aborts the hung call's signal at the deadline", async () => {
+    vi.useFakeTimers();
+    let signal: AbortSignal | undefined;
+    const first = registerTranscriptSummary(
+      "chat-abort-summary",
+      (nextSignal) => {
+        signal = nextSignal;
+        return new Promise<ChatSummaryRow | undefined>(() => {});
+      },
+    );
+
+    await vi.advanceTimersByTimeAsync(TRANSCRIPT_SUMMARY_TIMEOUT_MS);
+    expect(signal?.aborted).toBe(true);
+    await expect(first).resolves.toBeUndefined();
   });
 });

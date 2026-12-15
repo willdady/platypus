@@ -3291,12 +3291,27 @@ describe("validateTurnAttachments", () => {
     },
   );
 
-  it("leaves an unresolvable turn to prepareChatTurn instead of judging its files", async () => {
+  it("still refuses a structurally unsupported attachment when the model cannot be resolved", async () => {
     await expect(
       validateTurnAttachments(
         {
           request: { agentId: "missing" },
           messages: [fileMessage("application/zip", "bundle.zip")],
+          orgId: "org-1",
+          workspaceId: "ws-1",
+          sessionId: "chat-1",
+        },
+        queries(),
+      ),
+    ).rejects.toBeInstanceOf(FileValidationError);
+  });
+
+  it("keeps allowing a text-like file when the model cannot be resolved", async () => {
+    await expect(
+      validateTurnAttachments(
+        {
+          request: { agentId: "missing" },
+          messages: [fileMessage("application/octet-stream", "notes.md")],
           orgId: "org-1",
           workspaceId: "ws-1",
           sessionId: "chat-1",
