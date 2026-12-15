@@ -836,27 +836,28 @@ export const registerTranscriptSummary = (
   const existing = inFlightSummaries.get(chatId);
   if (existing) return existing;
 
-  // why: the shared deadline aborts a hung provider call; a timeout resolves undefined and the finally evicts the entry so a later pass starts fresh
-  const bounded = withDeadline(
-    (signal) => start(signal),
-    TRANSCRIPT_SUMMARY_TIMEOUT_MS,
-  ).catch((error: unknown) => {
-    if (error instanceof DeadlineExceededError) {
-      logger.warn(
-        { chatId },
-        "Transcript summary timed out; evicting its in-flight entry",
-      );
-      return undefined;
-    }
-    throw error;
-  });
-  const inFlight = bounded.finally(() => {
+  // why: recorded before start runs, so a caller reached from start's synchronous part joins this pass rather than starting a second
+  const pass = Promise.withResolvers<ChatSummaryRow | undefined>();
+  const inFlight = pass.promise.finally(() => {
     if (inFlightSummaries.get(chatId) === inFlight) {
       inFlightSummaries.delete(chatId);
     }
   });
-  // why: registered synchronously before returning, so a second same-tick caller joins the same pass
   inFlightSummaries.set(chatId, inFlight);
+
+  // why: the shared deadline aborts a hung provider call; a timeout resolves undefined and the finally evicts the entry so a later pass starts fresh
+  withDeadline((signal) => start(signal), TRANSCRIPT_SUMMARY_TIMEOUT_MS)
+    .catch((error: unknown) => {
+      if (error instanceof DeadlineExceededError) {
+        logger.warn(
+          { chatId },
+          "Transcript summary timed out; evicting its in-flight entry",
+        );
+        return undefined;
+      }
+      throw error;
+    })
+    .then(pass.resolve, pass.reject);
 
   return inFlight;
 };
