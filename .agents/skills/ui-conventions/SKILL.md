@@ -58,8 +58,8 @@ dialogs and chat.
 
 The `Couldn't load …` title names the subject (`Couldn't load workspace`,
 not a bare `Couldn't load`). Change the title's wording in the shared
-`FetchErrorNotice` (`components/fetch-error-notice.tsx`), not at a call site,
-so every screen inherits it; each call site supplies only its own `subject`.
+`FetchErrorNotice` (`components/fetch-error-notice.tsx`), so every screen
+inherits the template; each call site supplies only its own `subject`.
 
 ### EmptyCard
 
