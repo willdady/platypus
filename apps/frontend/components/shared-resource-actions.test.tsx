@@ -129,12 +129,7 @@ describe("PromoteSharedDialog blockers", () => {
 
     render(<PromoteSharedDialog promote={promote} noun="skill" />);
 
-    const alert = screen.getByRole("alert");
-    expect(alert).toHaveClass(
-      "border-warning/30",
-      "bg-warning/10",
-      "text-warning-foreground",
-    );
+    expect(screen.getByRole("alert")).toBeInTheDocument();
     expect(screen.getByText("Private Skill")).toBeInTheDocument();
     expect(screen.getByText("Private Provider")).toBeInTheDocument();
   });

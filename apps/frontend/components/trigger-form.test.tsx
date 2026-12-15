@@ -93,7 +93,7 @@ describe("TriggerForm — schedule mode toggles", () => {
     render(<TriggerForm orgId="org1" workspaceId="ws1" />);
     expect(await screen.findByText("Agent")).toBeInTheDocument();
     expect(
-      screen.getByRole("combobox", { name: /Trigger type|Type/ }),
+      screen.getByRole("combobox", { name: "Trigger Type" }),
     ).toHaveTextContent("Cron");
   }
 
