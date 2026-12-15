@@ -894,7 +894,7 @@ describe("Kanban Routes", () => {
         });
       });
 
-      it("should drop unknown label IDs and apply the rest of the update", async () => {
+      it("should reject unknown label IDs with 400 and apply none of the update", async () => {
         mockSession();
         const fake = boardWorld({
           cards: [cardRow()],
@@ -911,17 +911,18 @@ describe("Kanban Routes", () => {
           headers: { "Content-Type": "application/json" },
         });
 
-        expect(res.status).toBe(200);
+        expect(res.status).toBe(400);
+        const body = (await res.json()) as Record<string, unknown>;
+        expect(body.error).toBe("Invalid label ID");
         expect(fake.tables.kanban_card[0]).toMatchObject({
-          title: "Retitled",
-          priority: "high",
-          labelIds: ["lbl-new"],
+          title: "Card",
+          labelIds: [],
         });
       });
 
-      it("should end with an empty label list when every submitted ID is unknown", async () => {
+      it("should return 400 when every submitted ID is unknown", async () => {
         mockSession();
-        const fake = boardWorld({
+        boardWorld({
           cards: [cardRow()],
           labels: [],
         });
@@ -932,8 +933,9 @@ describe("Kanban Routes", () => {
           headers: { "Content-Type": "application/json" },
         });
 
-        expect(res.status).toBe(200);
-        expect(fake.tables.kanban_card[0]).toMatchObject({ labelIds: [] });
+        expect(res.status).toBe(400);
+        const body = (await res.json()) as Record<string, unknown>;
+        expect(body.error).toBe("Invalid label ID");
       });
     });
 
