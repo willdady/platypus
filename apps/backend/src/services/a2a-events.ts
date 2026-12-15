@@ -316,7 +316,7 @@ const produce = async (
     schema: uiMessageChunkSchema,
   }).getReader();
   let ended = false;
-  let fault: unknown;
+  let readFault: { error: unknown } | undefined;
   try {
     let state: TaskState = TaskState.TASK_STATE_SUBMITTED;
     let readAt = Date.now();
@@ -334,7 +334,7 @@ const produce = async (
       try {
         next = await chunks.read();
       } catch (error) {
-        fault = error;
+        readFault = { error };
         if (isAbortError(error)) {
           logger.info({ taskId: task.id }, "A2A Task event stream aborted");
         } else {
@@ -348,7 +348,6 @@ const produce = async (
       if (next.done) break;
       if (!next.value.success) {
         // why: one malformed frame must not drop the rest of a still-working reply; skip it and keep reading
-        fault = next.value.error;
         logger.error(
           { err: next.value.error, taskId: task.id },
           "A2A Task event chunk failed schema parsing",
@@ -406,22 +405,22 @@ const produce = async (
         }
       }
     }
-    for (let reads = 0; reads < END_READS; reads++) {
+    for (let reads = 0; ; reads++) {
       const read = await readTaskAfresh(task);
       if (isTerminal(read)) {
         publisher.publish({ kind: "end", task: read });
         ended = true;
         return;
       }
-      await wait(END_READ_MS);
+      if (reads >= END_READS && readFault) break;
+      // why: after a clean end, the run's write or Chat recovery can still settle the Task
+      await wait(reads < END_READS ? END_READ_MS : FALLBACK_POLL_MS);
     }
-    // why: the poll ran out with the Task still non-terminal, so record the failure on the row and publish that authoritative terminal end instead of stopping in silence
+    // why: a fault can leave the run going after the producer has lost its stream
     const settledTask = await failStalledTask(task);
     logger.error(
       {
-        err:
-          fault ??
-          "stream ended cleanly before the Task reached a terminal state",
+        err: readFault.error,
         taskId: task.id,
         taskState: requireStatus(settledTask).state,
       },
