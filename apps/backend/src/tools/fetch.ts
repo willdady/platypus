@@ -45,7 +45,12 @@ const turndown = new TurndownService({ headingStyle: "atx" });
 export const createWebFetchTools = (ignoreRobotsTxt: boolean) => ({
   fetchUrl: tool({
     description:
-      "Fetch content from a URL on the web. HTML is converted to Markdown to reduce token usage. Supports pagination for large pages.",
+      "Fetch content from a URL on the web. Only http and https URLs are allowed; " +
+      "loopback and link-local addresses are always refused, and private-network " +
+      "addresses are refused unless the deployment allows them. A site's robots.txt " +
+      "policy can refuse the fetch. HTML is converted to Markdown to reduce token " +
+      `usage. The body is capped at ${MAX_FETCH_BODY_BYTES} bytes (5 MiB); a longer ` +
+      "page is cut and marked incomplete. Supports pagination for large pages.",
     metadata: { [WEB_BACKEND_TOOL_MARKER]: true },
     inputSchema: z.object({
       url: z.url().describe("URL to fetch"),

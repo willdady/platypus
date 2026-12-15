@@ -29,6 +29,36 @@ describe("createKanbanTools", () => {
     tools = createKanbanTools(workspaceId, agentId, orgId, frontendUrl);
   });
 
+  it("states the card write constraints a caller can hit", () => {
+    for (const name of ["createCard", "updateCard", "bulkEditCards"] as const) {
+      expect(tools[name].description).toMatch(/must already exist/i);
+      expect(tools[name].description).toMatch(/organization member/i);
+      expect(tools[name].description).toMatch(/resolve in this workspace/i);
+    }
+    expect(tools.moveCard.description).toContain("target column");
+    expect(tools.updateCard.description).toMatch(
+      /replaces only the first occurrence/,
+    );
+    const moveFields = (
+      tools.moveCard.inputSchema as unknown as {
+        shape: { afterCardId: { description: string } };
+      }
+    ).shape;
+    expect(moveFields.afterCardId.description).toContain("target column");
+
+    const updateFields = (
+      tools.updateCard.inputSchema as unknown as {
+        shape: { bodyDiff: { description: string } };
+      }
+    ).shape;
+    expect(updateFields.bodyDiff.description).toMatch(
+      /replaces only its first occurrence/,
+    );
+
+    expect(tools.deleteCard.description).toMatch(/whole call fails/i);
+    expect(tools.deleteCard.description).toMatch(/nothing is deleted/i);
+  });
+
   it("returns the expected tool names", () => {
     expect(Object.keys(tools)).toEqual([
       "listAgents",

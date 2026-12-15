@@ -49,7 +49,13 @@ const WEB_SEARCH_DESCRIPTION =
   "Search the web for current information. Returns a list of results with titles, URLs and snippets, and sometimes a direct answer.";
 
 const READ_URL_DESCRIPTION =
-  "Read the contents of a web page as text. Supports pagination for large pages via start_index.";
+  "Read the contents of a web page as text. Only http and https URLs are allowed; " +
+  "loopback, link-local and deployment-blocked private addresses are refused. " +
+  `One page returns at most ${MAX_READ_URL_SLICE_CHARS} characters ` +
+  `(a larger max_length is clamped to that), and a page's content is capped at ` +
+  `${MAX_READ_URL_CONTENT_CHARS} characters. ` +
+  "A backend that does not answer within its configured timeout fails the read. " +
+  "Supports pagination for large pages via start_index.";
 
 const WEB_BACKEND_TOOL_METADATA = { [WEB_BACKEND_TOOL_MARKER]: true };
 

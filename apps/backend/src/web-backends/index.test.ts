@@ -608,6 +608,17 @@ describe("read_url — egress guard, capping, slicing", () => {
     read_url: () => ({ content, url, contentType: "text/markdown" }),
   });
 
+  it("states the page size, content cap and egress refusals on the tool", async () => {
+    const { read_url } = await buildTools(page("hello"));
+
+    expect(read_url.description).toContain(String(MAX_READ_URL_SLICE_CHARS));
+    expect(read_url.description).toMatch(/clamped/);
+    expect(read_url.description).toContain(String(MAX_READ_URL_CONTENT_CHARS));
+    expect(read_url.description).toMatch(/http and https/);
+    expect(read_url.description).toMatch(/loopback/);
+    expect(read_url.description).toMatch(/private/);
+  });
+
   it("blocks a model-supplied URL that resolves into a denied range", async () => {
     const read_url_executor = vi.fn(() => ({
       content: "internal",

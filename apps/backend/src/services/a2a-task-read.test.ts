@@ -94,6 +94,23 @@ describe("readTaskRows", () => {
 });
 
 describe("listA2aTasks", () => {
+  it("joins a reply's non-empty text parts with blank lines, skipping empty parts", async () => {
+    await pg.exec(
+      `UPDATE "chat_message" SET "parts" = '[{"type":"text","text":"First"},{"type":"text","text":""},{"type":"text","text":"Second"}]' WHERE "id" = 'reply-2'`,
+    );
+
+    const page = await listA2aTasks(caller, {
+      includeArtifacts: true,
+    } as never);
+
+    const artifact = page.tasks.find((task) => task.id === "task-2")
+      ?.artifacts[0];
+    expect(artifact?.parts[0]?.content).toEqual({
+      $case: "text",
+      value: "First\n\nSecond",
+    });
+  });
+
   it("lists running and ended Tasks, with the ended one's artifact", async () => {
     const page = await listA2aTasks(caller, {
       includeArtifacts: true,
@@ -105,7 +122,7 @@ describe("listA2aTasks", () => {
       [
         "task-2",
         TaskState.TASK_STATE_COMPLETED,
-        [expect.objectContaining({ artifactId: "reply-2" })],
+        [expect.objectContaining({ artifactId: "task-2" })],
       ],
       ["task-1", TaskState.TASK_STATE_WORKING, []],
     ]);

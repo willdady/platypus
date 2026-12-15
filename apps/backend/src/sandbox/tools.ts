@@ -205,7 +205,7 @@ export const createSandboxTools = (
 ): Record<string, Tool> => ({
   shellExec: tool({
     description:
-      "Run a shell command in the sandbox. Each call starts a fresh shell — there is no persistent shell state between calls. Pass `cwd` (relative to the workspace root) to choose the working directory. Output is capped; check the `truncated` flag.",
+      "Run a shell command in the sandbox. Each call starts a fresh shell — there is no persistent shell state between calls. Pass `cwd` (relative to the workspace root) to choose the working directory. `timeoutMs` defaults to 60000 and is clamped to at most 600000. Output is capped; check the `truncated` flag.",
     inputSchema: shellExecInputSchema,
     execute: (input, options) =>
       underSignal(options, (callOptions) => {

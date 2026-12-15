@@ -336,11 +336,8 @@ export const createSubAgentDelegate = (
           );
         }
 
-        // why: a run cut short never wrote its final message, so every note it got to goes back, as on failure
-        const answer =
-          truncatedByTokenLimit || stoppedAtStepLimit
-            ? undefined
-            : written.at(-1);
+        // why: a cut-short run still hands back its last note as the partial answer, so earlier notes stay on its activity rows
+        const answer = written.at(-1);
         const text =
           (answer?.text ?? allText) ||
           summarizeToolResult(finalToolResult(latest));

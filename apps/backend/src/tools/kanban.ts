@@ -42,11 +42,15 @@ const sharedCardFields = kanbanCardSchema.pick({
 // why: an update must not fill a default for an omitted field, or it would overwrite the stored value.
 const optionalSharedCardFields = partialWithoutDefaults(sharedCardFields).shape;
 
+const ASSIGNEES_DESCRIPTION =
+  "Card assignee - array with at most one {type, id} object, or empty to " +
+  "unassign. A user must be an organization member (no tool lists " +
+  "organization-member IDs) and an agent must resolve in this workspace";
+
 const CARD_FIELD_DESCRIPTIONS = {
   body: "The card body/description",
-  labelIds: "Label IDs to apply",
-  assignees:
-    "Card assignee - array with at most one {type, id} object, or empty to unassign",
+  labelIds: "Label IDs to apply; each must already exist on the card's board",
+  assignees: ASSIGNEES_DESCRIPTION,
   dueDate:
     "Due date as an ISO 8601 date (2026-12-10) or datetime " +
     "(2026-12-10T09:00:00.000Z), or null to clear",
@@ -127,7 +131,11 @@ export function createKanbanTools(
 
   const createCardTool = tool({
     description:
-      "Create a new card at the end of a column. Requires columnId and title; every other field is optional.",
+      "Create a new card at the end of a column. Requires columnId and title; " +
+      "every other field is optional. Label IDs must already exist on the " +
+      "card's board; a user assignee must be an organization member (no tool " +
+      "lists organization-member IDs, so user assignment needs an id you " +
+      "already know) and an agent assignee must resolve in this workspace.",
     inputSchema: z.object({
       label: z.string().describe("The card title (for display purposes)"),
       columnId: z.string().describe("The column to create the card in"),
@@ -144,7 +152,12 @@ export function createKanbanTools(
 
   const updateCardTool = tool({
     description:
-      "Update an existing card. Only the fields provided are changed; omitted fields are left as they are.",
+      "Update an existing card. Only the fields provided are changed; omitted " +
+      "fields are left as they are. Label IDs must already exist on the card's " +
+      "board; a user assignee must be an organization member (no tool lists " +
+      "organization-member IDs) and an agent assignee must resolve in this " +
+      "workspace. bodyDiff replacements apply in order, and each replaces " +
+      "only the first occurrence of its search string.",
     inputSchema: z
       .object({
         cardId: z.string().describe("The card ID to update"),
@@ -163,9 +176,10 @@ export function createKanbanTools(
           .optional()
           .describe(
             "Partial update to the card body. " +
-              "Provide an array of {search, replace} objects (applied sequentially) " +
-              "OR a single {mode: 'append'|'prepend', content} object for boundary additions. " +
-              "Mutually exclusive with `body`.",
+              "Provide an array of {search, replace} objects (applied sequentially; " +
+              "each search replaces only its first occurrence, and an absent search " +
+              "fails the call) OR a single {mode: 'append'|'prepend', content} " +
+              "object for boundary additions. Mutually exclusive with `body`.",
           ),
         ...updateCardFields,
       })
@@ -180,7 +194,8 @@ export function createKanbanTools(
 
   const moveCardTool = tool({
     description:
-      "Move a kanban card to a different position or column. Use afterCardId=null to place at the beginning.",
+      "Move a kanban card to a different position or column. afterCardId must " +
+      "already be in the target column; use afterCardId=null to place at the beginning.",
     inputSchema: z.object({
       cardId: z.string().describe("The card ID to move"),
       label: z.string().describe("The card title (for display purposes)"),
@@ -189,7 +204,7 @@ export function createKanbanTools(
         .string()
         .nullable()
         .describe(
-          "Place after this card ID, or null to place at the beginning",
+          "Place after this card ID, which must already be in the target column, or null to place at the beginning",
         ),
       // why: a lookup made to fill this compares now with now, so the check never fires
       expectedColumnId: z
@@ -216,12 +231,14 @@ export function createKanbanTools(
   });
 
   const deleteCard = tool({
-    description: "Delete one or more kanban cards.",
+    description:
+      "Delete one or more kanban cards. All card IDs must exist; if any is " +
+      "unknown, the whole call fails and nothing is deleted.",
     inputSchema: z.object({
       cardIds: z
         .array(z.string())
         .min(1)
-        .describe("One or more card IDs to delete"),
+        .describe("One or more card IDs to delete (all must exist)"),
       label: z.string().describe("The card title(s) (for display purposes)"),
     }),
     execute: async ({ cardIds }) =>
@@ -325,7 +342,7 @@ export function createKanbanTools(
 
   const bulkEditCards = tool({
     description:
-      "Update identical property values across multiple cards in a single operation. Only provided fields are applied — omitted fields are left unchanged. labelIds replaces existing labels; addLabelIds/removeLabelIds add or remove labels and are mutually exclusive with labelIds. When columnId is provided, cards are appended to the end of that column in the order they appear in cardIds. Returns per-card results with a summary.",
+      "Update identical property values across multiple cards in a single operation. Only provided fields are applied — omitted fields are left unchanged. labelIds replaces existing labels; addLabelIds/removeLabelIds add or remove labels and are mutually exclusive with labelIds. Label IDs must already exist on each card's board; a user assignee must be an organization member (no tool lists organization-member IDs) and an agent assignee must resolve in this workspace. When columnId is provided, cards are appended to the end of that column in the order they appear in cardIds. Returns per-card results with a summary.",
     inputSchema: z
       .object({
         cardIds: z
@@ -343,18 +360,21 @@ export function createKanbanTools(
           .optional()
           .describe("Move all cards to this column"),
         labelIds: optionalSharedCardFields.labelIds.describe(
-          "Set label IDs on all cards, replacing existing labels",
+          "Set label IDs on all cards, replacing existing labels; each must already exist on the card's board",
         ),
         addLabelIds: z
           .array(z.string())
           .optional()
-          .describe("Add label IDs to all cards, preserving existing labels"),
+          .describe(
+            "Add label IDs to all cards, preserving existing labels; each must already exist on the card's board",
+          ),
         removeLabelIds: z
           .array(z.string())
           .optional()
           .describe("Remove label IDs from all cards"),
         assignees: optionalSharedCardFields.assignees.describe(
-          "Set assignee on all cards — array with at most one {type, id} object, or empty to unassign",
+          "Set assignee on all cards — " +
+            ASSIGNEES_DESCRIPTION.replace(/^Card assignee - /, ""),
         ),
         priority: optionalSharedCardFields.priority.describe(
           "Set priority on all cards",
