@@ -88,6 +88,29 @@ describe("TriggerForm — form submission", () => {
   });
 });
 
+describe("TriggerForm — schedule mode toggles", () => {
+  async function renderCronTriggerForm() {
+    render(<TriggerForm orgId="org1" workspaceId="ws1" />);
+    expect(await screen.findByText("Agent")).toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", { name: /Trigger type|Type/ }),
+    ).toHaveTextContent("Cron");
+  }
+
+  it("exposes Simple/Advanced selection to assistive technology", async () => {
+    await renderCronTriggerForm();
+
+    const simple = screen.getByRole("button", { name: "Simple" });
+    const advanced = screen.getByRole("button", { name: "Advanced" });
+    expect(simple).toHaveAttribute("aria-pressed", "true");
+    expect(advanced).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(advanced);
+    expect(simple).toHaveAttribute("aria-pressed", "false");
+    expect(advanced).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
 describe("TriggerForm — Max Runs to Keep validation", () => {
   const MIN_RUNS_TO_KEEP_MESSAGE = "Number must be greater than or equal to 1";
 

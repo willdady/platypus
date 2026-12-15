@@ -33,6 +33,7 @@ Reach for the shared primitive before building the need by hand (empty states ha
 | A read-only value with a copy button                    | `CopyRow`                                                                     |
 | A delete behind a confirm dialog                        | `DeleteConfirmDialog` + `useDeleteFlow` (lists) or `useEntityDelete` (forms)  |
 | Any other confirm before a write                        | `ConfirmDialog`                                                               |
+| An inline warning / error / success message             | `Alert` (`components/ui/alert.tsx`, `variant`) + `AlertTitle` / `AlertDescription` |
 | A notice inside the chat composer, above the textarea   | `ComposerNotice`                                                              |
 
 ## Empty states
@@ -119,6 +120,63 @@ on send:
 A notice whose fix sits behind a permission links to it only for a reader who
 can make the change; everyone else gets the Read-only viewer sentence from
 § EmptyCard in the link's place.
+
+## Color and contrast
+
+Fix a wrong color pairing in the shared primitive, not at the call site, so
+every consumer inherits it. The destructive variant lives in
+`components/ui/button.tsx` and `components/ui/badge.tsx`; the count bubble in
+`components/notifications-dropdown.tsx` is the reference pairing.
+
+The dark `--destructive` token is a bright red (`oklch(0.704 0.191 22.216)`),
+while `--destructive-foreground` is near-white in **both** themes. An opaque
+bright-red fill with that near-white label is only about **2.77:1** and fails.
+The old `dark:bg-destructive/60` did not fix the pairing — compositing the
+translucent red over the dark surface darkened the fill, which lifted the
+ratio against the near-white text to roughly 4:1, still short of 4.5:1 and
+dependent on whatever sits behind the alpha. The correct pairing is an
+**opaque** `bg-destructive` fill in both themes plus `dark:text-background`
+(the dark surface token, `oklch(0.2 0.004 220)`) for the label. Keep the base
+`text-destructive-foreground` for light mode; do not add `dark:bg-destructive/60`
+back. Ratios below are WCAG contrast of the **browser-clipped rendered sRGB**
+from the tokens in `app/globals.css` (the unclamped OKLCH matrix gives
+6.30 / 4.71):
+
+- dark mode, opaque `--destructive` fill with `--background` text: **6.25:1**
+- light mode, `--destructive` (out of sRGB gamut, clips to `#e7000b`) with
+  `--destructive-foreground` (`#fafafa`): **4.56:1** (unchanged)
+
+Both clear the 4.5:1 AA threshold for normal text; hover
+(`bg-destructive/90`) and the focus ring stay visible. When a new variant or
+token pair is added, measure the clipped rendered color the same way and
+record the ratio here.
+
+A warning box is the shared `Alert variant="warning"`
+(`components/ui/alert.tsx`), not a hand-rolled
+`rounded-md border border-warning bg-warning/10 …` div. The variant already
+carries the border, background, foreground, icon colour and `role="alert"`.
+Pass the Lucide icon as the first child, then `AlertTitle` and
+`AlertDescription` (the description is a `div`, so a `<ul>` inside it is
+valid). `AlertTitle` defaults to `line-clamp-1`; a long title that must wrap
+adds `className="line-clamp-none"` rather than being ellipsized.
+
+## State toggles
+
+A button whose pressed/selected state is real state — not just a hover or a
+variant choice — must expose it to assistive technology with
+`aria-pressed={boolean}`. Colour and the `default`/`outline` variant alone do
+not communicate the state to a screen reader. `Button` forwards `aria-pressed`
+through its props. Existing examples:
+
+- the composer Search toggle in `components/chat.tsx`
+  (`PromptInputButton` with `aria-pressed={search}`);
+- the Schedule Mode `Simple` / `Advanced` pair in
+  `components/trigger-cron-fields.tsx`, where each button reports its own
+  `scheduleMode === …`.
+
+For a mutually exclusive pair, reporting `aria-pressed` on both buttons is
+acceptable; a real `role="radiogroup"`/`radio` or tab group is an alternative
+if that reads better. Keep the existing click behaviour and disabled state.
 
 ## Layout invariants
 

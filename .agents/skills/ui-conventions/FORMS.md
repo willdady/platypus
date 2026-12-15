@@ -33,7 +33,13 @@ draft inside the setup wizard (Provider, Sandbox), where the wizard advancing
 is the feedback.
 
 A list delete runs on `useDeleteFlow`, which takes no `successMessage`: the
-row leaving the list is its feedback.
+row leaving the list is its feedback. The same holds for a row-level removal
+behind a hand-built dialog that does not use `useDeleteFlow` (the Members
+`RemoveMemberDialog`): on success revalidate the list and close/call
+`onSuccess`, but do not `toast.success`. The row disappearing — or the
+member list refreshing — is the feedback, exactly as for a `useDeleteFlow`
+delete. A refused removal still follows § When a delete fails and stays
+inline.
 
 **Creating always navigates** — to the new entity where it has a page of its
 own, otherwise to the list it now belongs to. An A2A endpoint is the one
