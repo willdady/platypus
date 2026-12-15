@@ -2780,6 +2780,24 @@ const UNPINNED_NUMBERS: (PagePhrase & { reason: string })[] = [
     reason: "RUN_HEARTBEAT_INTERVAL_MS; accurate, not yet pinned",
   },
   {
+    file: "building-with-platypus/triggers.mdx",
+    phrase: "two minutes",
+    reason:
+      "RUN_HEARTBEAT_STALE_MS (60s) plus one SCHEDULE_SCHEDULER_INTERVAL_MS pass (60s default); approximate, not yet pinned",
+  },
+  {
+    file: "building-with-platypus/webhooks.mdx",
+    phrase: "two minutes",
+    reason:
+      "RUN_HEARTBEAT_STALE_MS (60s) plus one SCHEDULE_SCHEDULER_INTERVAL_MS pass (60s default); approximate, not yet pinned",
+  },
+  {
+    file: "reference/backend-configuration.mdx",
+    phrase: "two minutes",
+    reason:
+      "RUN_HEARTBEAT_STALE_MS (60s) plus one SCHEDULE_SCHEDULER_INTERVAL_MS pass (60s default); approximate, not yet pinned",
+  },
+  {
     file: "reference/backend-configuration.mdx",
     phrase: "32-character",
     reason: "better-auth's secret-length warning, not ours",

@@ -159,11 +159,13 @@ warning.
 
 If the backend is killed mid-run, neither timeout gets the chance to end the
 run, so its record would otherwise stay _Running_ for ever — and a scheduled
-Trigger it belonged to would never be picked up again. A background sweep marks
-those runs _Failed_ once they are older than `TRIGGER_PER_RUN_TIMEOUT_MS` plus a
-five-minute grace period, and puts a scheduled Trigger back on its cadence. It
-runs on each scheduler pass (see `SCHEDULE_SCHEDULER_INTERVAL_MS`), so a run
-abandoned by a crash is cleared roughly 65 minutes later on the defaults.
+Trigger it belonged to would never be picked up again. A background sweep
+marks those runs _Failed_ and puts a scheduled Trigger back on its cadence. It
+runs on each scheduler pass (see `SCHEDULE_SCHEDULER_INTERVAL_MS`). A run whose
+Chat has stopped sending its heartbeat for about a minute is failed on the next
+pass, so on the defaults a crash frees the run's slot within about two minutes.
+A run with no Chat is failed once it is older than `TRIGGER_PER_RUN_TIMEOUT_MS`
+plus a five-minute grace period: roughly 65 minutes on the defaults.
 
 An Inbound run the backend accepted but never started is failed sooner:
 five minutes after its call. Until then, calls for the same record are answered
