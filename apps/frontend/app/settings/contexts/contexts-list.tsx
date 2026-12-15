@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { type Context } from "@platypus/schemas";
+import { CONTEXT_MAX_LENGTH, type Context } from "@platypus/schemas";
 import { ExpandableTextarea } from "@/components/expandable-textarea";
 import { Globe, FolderClosed } from "lucide-react";
 import { useScopedList } from "@/hooks/use-scoped-list";
@@ -83,7 +83,7 @@ function ContextsPage() {
                     onChange={(e) => setField("content", e.target.value)}
                     error={validationErrors.content}
                     className="!font-mono"
-                    maxLength={1000}
+                    maxLength={CONTEXT_MAX_LENGTH}
                   />
                 ) : isLoading || !error ? (
                   <LoadingRegion label="Loading global context">
