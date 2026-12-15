@@ -164,7 +164,7 @@ describe("Sandbox Routes", () => {
 
     it("returns 400 when the backend is not registered", async () => {
       mockSession();
-      const fake = world("admin");
+      const fake = world("admin", { sandbox: [] });
 
       const res = await app.request(baseUrl, {
         method: "POST",
@@ -180,7 +180,7 @@ describe("Sandbox Routes", () => {
       expect(res.status).toBe(400);
       const body = (await res.json()) as { error: string };
       expect(body.error).toMatch(/not registered/);
-      expect(fake.tables.sandbox ?? []).toHaveLength(0);
+      expect(fake.tables.sandbox).toHaveLength(0);
     });
 
     it("returns 400 when credentials fail the backend's schema", async () => {
