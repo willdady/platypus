@@ -332,12 +332,6 @@ export function startScheduler(): () => void {
       ADVISORY_LOCK_IDS.scheduler,
       async () => {
         try {
-          // why: fail stale Chats first so the Trigger sweep below can free slots for their dead runs in the same tick
-          await recoverStuckChats();
-        } catch (error) {
-          logger.error({ error }, "Chat recovery sweep failed");
-        }
-        try {
           await recoverStuckTriggers();
         } catch (error) {
           logger.error({ error }, "Trigger recovery sweep failed");
@@ -346,6 +340,11 @@ export function startScheduler(): () => void {
           await reapFiredOneOffTriggers();
         } catch (error) {
           logger.error({ error }, "One-off Trigger reap failed");
+        }
+        try {
+          await recoverStuckChats();
+        } catch (error) {
+          logger.error({ error }, "Chat recovery sweep failed");
         }
         await sweepMissedEnds();
         try {

@@ -342,7 +342,7 @@ export const failAbandonedTriggerRuns = async ({
       count: abandoned.length,
       runningCutoff: runningCutoff.toISOString(),
       pendingCutoff: pendingCutoff.toISOString(),
-      chatCutoff: chatStaleCutoff.toISOString(),
+      chatStaleCutoff: chatStaleCutoff.toISOString(),
     },
     "Marked orphaned trigger runs as failed (age cutoff or stale Chat heartbeat)",
   );

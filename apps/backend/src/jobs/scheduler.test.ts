@@ -531,30 +531,6 @@ describe("startScheduler", () => {
     expect(mockFireTrigger).toHaveBeenCalledTimes(1);
   });
 
-  it("runs the Chat recovery sweep before the Trigger-run sweep so a freed slot is reused in the same tick", async () => {
-    const order: string[] = [];
-    const seen = new Set<string>();
-    weeklyDueOnce((q) => {
-      if (q.op === "update" && q.table === chatTable && !seen.has("chat")) {
-        seen.add("chat");
-        order.push("chat");
-      }
-      if (
-        q.op === "update" &&
-        q.table === triggerRunTable &&
-        !seen.has("trigger-run")
-      ) {
-        seen.add("trigger-run");
-        order.push("trigger-run");
-      }
-    });
-
-    startScheduler();
-    await vi.advanceTimersByTimeAsync(1_050);
-
-    expect(order).toEqual(["chat", "trigger-run"]);
-  });
-
   it("releases the lock while a run it started never finishes", async () => {
     weeklyDueOnce();
     mockFireTrigger.mockReturnValue(new Promise(() => {}));

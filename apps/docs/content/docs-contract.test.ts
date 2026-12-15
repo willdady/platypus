@@ -2780,16 +2780,22 @@ const UNPINNED_NUMBERS: (PagePhrase & { reason: string })[] = [
     reason: "RUN_HEARTBEAT_INTERVAL_MS; accurate, not yet pinned",
   },
   {
-    file: "reference/backend-configuration.mdx",
-    phrase: "15-second",
+    file: "building-with-platypus/triggers.mdx",
+    phrase: "two minutes",
     reason:
-      "hyphenated adjective form of RUN_HEARTBEAT_INTERVAL_MS (15_000); accurate, not yet pinned",
+      "RUN_HEARTBEAT_STALE_MS (60s) plus one SCHEDULE_SCHEDULER_INTERVAL_MS pass (60s default); approximate, not yet pinned",
+  },
+  {
+    file: "building-with-platypus/webhooks.mdx",
+    phrase: "two minutes",
+    reason:
+      "RUN_HEARTBEAT_STALE_MS (60s) plus one SCHEDULE_SCHEDULER_INTERVAL_MS pass (60s default); approximate, not yet pinned",
   },
   {
     file: "reference/backend-configuration.mdx",
-    phrase: "one minute",
+    phrase: "two minutes",
     reason:
-      "derived RUN_HEARTBEAT_STALE_MS = 4 * RUN_HEARTBEAT_INTERVAL_MS = 60_000; accurate, not yet pinned",
+      "RUN_HEARTBEAT_STALE_MS (60s) plus one SCHEDULE_SCHEDULER_INTERVAL_MS pass (60s default); approximate, not yet pinned",
   },
   {
     file: "reference/backend-configuration.mdx",
