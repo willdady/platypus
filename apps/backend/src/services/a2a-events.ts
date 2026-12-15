@@ -16,7 +16,7 @@ import {
   type TaskRow,
 } from "./a2a-task-state.ts";
 import { failStalledTask, readTaskAfresh } from "./a2a-task-lifecycle.ts";
-import { taskAgentTextMessage } from "./a2a-parts.ts";
+import { a2aReplyTextSeparator, taskAgentTextMessage } from "./a2a-parts.ts";
 
 export type A2aTaskEvent =
   | { kind: "status"; status: NonNullable<Task["status"]> }
@@ -320,10 +320,9 @@ const produce = async (
   try {
     let state: TaskState = TaskState.TASK_STATE_SUBMITTED;
     let readAt = Date.now();
-    let artifactId = task.id;
     let offset = 0;
-    // why: set apart with "\n\n" as recordedReplies joins parts, so offsets match a read
-    let separate = false;
+    // why: the shared rule joins non-empty text parts with "\n\n", so offsets match a read
+    let opensTextPart = false;
     const isFirstOutput = firstOutputLatch();
     let working: Task | undefined;
     let progress = "";
@@ -357,9 +356,6 @@ const produce = async (
         continue;
       }
       const chunk = next.value.value;
-      if (chunk.type === "start" && chunk.messageId) {
-        artifactId = chunk.messageId;
-      }
       const firstOutput = isFirstOutput(chunk);
       if (
         state === TaskState.TASK_STATE_SUBMITTED &&
@@ -393,12 +389,19 @@ const produce = async (
         progress = step.text;
         if (step.toolCallId) announced.add(step.toolCallId);
       }
-      if (chunk.type === "text-start" && offset > 0) separate = true;
+      if (chunk.type === "text-start") opensTextPart = true;
       if (chunk.type === "text-delta" && chunk.delta) {
-        const text = separate ? `\n\n${chunk.delta}` : chunk.delta;
-        separate = false;
-        for (const piece of pieces(text)) {
-          publisher.publish({ kind: "delta", artifactId, offset, text: piece });
+        const prefix = opensTextPart
+          ? a2aReplyTextSeparator(offset > 0, chunk.delta)
+          : "";
+        opensTextPart = false;
+        for (const piece of pieces(prefix + chunk.delta)) {
+          publisher.publish({
+            kind: "delta",
+            artifactId: task.id,
+            offset,
+            text: piece,
+          });
           offset += piece.length;
         }
       }

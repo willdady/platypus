@@ -18,9 +18,6 @@ export const MAX_DIAGNOSTIC_BYTES = 100_000;
 
 export const MAX_LIST_OUTPUT_BYTES = 4 * 1024 * 1024;
 
-export const DEFAULT_SHELL_TIMEOUT_MS = 60_000;
-export const MAX_SHELL_TIMEOUT_MS = 600_000;
-
 export const SANDBOX_WORKSPACE_ROOT = "/workspace";
 
 const SANDBOX_BACKENDS = createContributionRegistry<SandboxBackendRegistration>(

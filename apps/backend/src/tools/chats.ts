@@ -96,10 +96,10 @@ const listChatsInputSchema = z.object({
     .optional()
     .describe("Only Chats kept by runs of this Trigger"),
   since: z.iso
-    .datetime()
+    .datetime({ offset: true })
     .optional()
     .describe(
-      "Only Chats whose last turn was at or after this ISO 8601 timestamp",
+      "Only Chats whose last turn was at or after this ISO 8601 timestamp (with Z or a UTC offset)",
     ),
   limit: z
     .number()
@@ -305,7 +305,12 @@ export const createChatTools = (
 
   const readTranscript = tool({
     description:
-      "Read one page of a Chat's Transcript, oldest message first. Pass the returned nextCursor to read the next page.",
+      "Read one page of a Chat's Transcript, oldest message first. A page " +
+      `holds at most ${CHAT_TRANSCRIPT_PAGE_MAX_MESSAGES} messages and ` +
+      `${CHAT_TRANSCRIPT_PAGE_MAX_BYTES / 1024} KiB; it never cuts inside a message, ` +
+      "so one message over the byte budget comes back whole on a page of its own. " +
+      "A Chat in another Workspace, or this Chat itself, cannot be read. " +
+      "Pass the returned nextCursor to read the next page.",
     inputSchema: readTranscriptInputSchema,
     execute: async ({ chatId, cursor }) => {
       const [row] = await db

@@ -51,7 +51,7 @@ export const SUB_AGENT_HANDOVER_INSTRUCTION =
 // why: the answer step's text is the Response, so it is left off its rows rather than shown twice
 const activityEntries = (
   message: PlatypusUIMessage,
-  answerStep?: number,
+  isHandedBack: (step: number) => boolean = () => false,
 ): SubAgentActivityEntry[] => {
   const entries: SubAgentActivityEntry[] = [];
   let step = 0;
@@ -60,7 +60,7 @@ const activityEntries = (
       step += 1;
     } else if (part.type === "text") {
       const done = part.state === "done";
-      const note = done && step !== answerStep ? part.text.trim() : "";
+      const note = done && !isHandedBack(step) ? part.text.trim() : "";
       entries.push({
         type: "generating",
         status: done ? "completed" : "running",
@@ -336,18 +336,21 @@ export const createSubAgentDelegate = (
           );
         }
 
-        // why: a run cut short never wrote its final message, so every note it got to goes back, as on failure
-        const answer =
-          truncatedByTokenLimit || stoppedAtStepLimit
-            ? undefined
-            : written.at(-1);
+        // why: a cut-short run never wrote its final message, so every note goes back as the partial answer; each is then shown once, in the Response, not also on the activity rows
+        const cutShort = truncatedByTokenLimit || stoppedAtStepLimit;
+        const answer = cutShort ? undefined : written.at(-1);
         const text =
           (answer?.text ?? allText) ||
           summarizeToolResult(finalToolResult(latest));
+        const isHandedBack = cutShort
+          ? () => true
+          : answer && ((step: number) => step === answer.step);
 
         yield {
           entries:
-            answer && latest ? activityEntries(latest, answer.step) : entries,
+            latest && isHandedBack
+              ? activityEntries(latest, isHandedBack)
+              : entries,
           text,
           ...(truncatedByTokenLimit ? { truncatedByTokenLimit: true } : {}),
           ...(stoppedAtStepLimit ? { stoppedAtStepLimit: true } : {}),

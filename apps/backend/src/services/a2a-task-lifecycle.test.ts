@@ -276,7 +276,7 @@ describe("readTask", () => {
 
     expect(read.status!.state).toBe(TaskState.TASK_STATE_COMPLETED);
     expect(read.artifacts).toEqual([
-      expect.objectContaining({ artifactId: "reply-1" }),
+      expect.objectContaining({ artifactId: "task-1" }),
     ]);
     expect(await taskRow()).toMatchObject({
       state: "completed",

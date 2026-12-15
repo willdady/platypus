@@ -125,6 +125,27 @@ describe("createSkillManagementTools", () => {
       expect(upsertSkill).toHaveBeenCalledWith(ctx, input);
     });
 
+    it("states the name pattern, description limit and body limit", () => {
+      const { description, inputSchema } = tools.upsertSkill;
+      const fields = (
+        inputSchema as unknown as {
+          shape: {
+            name: { description: string };
+            description: { description: string };
+            body: { description: string };
+          };
+        }
+      ).shape;
+
+      expect(description).toMatch(/kebab-case/);
+      expect(description).toContain("[a-z0-9]+(?:-[a-z0-9]+)*");
+      expect(description).toContain("1 to 1024");
+      expect(description).toContain("1 to 50000");
+      expect(fields.name.description).toMatch(/kebab-case/i);
+      expect(fields.description.description).toContain("1 to 1024");
+      expect(fields.body.description).toContain("1 to 50000");
+    });
+
     describe("description length", () => {
       const parse = (description: string) =>
         (tools.upsertSkill.inputSchema as z.ZodType).safeParse({

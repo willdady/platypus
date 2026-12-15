@@ -35,6 +35,15 @@ const input = (
 describe("fetchUrl", () => {
   const { fetchUrl } = createWebFetchTools(true);
 
+  it("states every refusal and cap a caller can hit", () => {
+    expect(fetchUrl.description).toMatch(/http and https/);
+    expect(fetchUrl.description).toMatch(/loopback/);
+    expect(fetchUrl.description).toMatch(/link-local/);
+    expect(fetchUrl.description).toMatch(/private-network/);
+    expect(fetchUrl.description).toMatch(/robots\.txt/);
+    expect(fetchUrl.description).toContain("5242880");
+  });
+
   it.each([
     ["plain text", "text/plain"],
     ["markdown", "text/markdown; charset=utf-8"],

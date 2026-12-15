@@ -1,6 +1,15 @@
 import { tool, type Tool } from "ai";
 import { z } from "zod";
-import { skillBaseSchema } from "@platypus/schemas";
+import {
+  SKILL_BODY_MAX_LENGTH,
+  SKILL_BODY_MIN_LENGTH,
+  SKILL_DESCRIPTION_MAX_LENGTH,
+  SKILL_DESCRIPTION_MIN_LENGTH,
+  SKILL_NAME_MAX_LENGTH,
+  SKILL_NAME_MIN_LENGTH,
+  SKILL_NAME_SOURCE,
+  skillBaseSchema,
+} from "@platypus/schemas";
 import { db } from "../index.ts";
 import { buildResourceUrl } from "../utils/resource-url.ts";
 import {
@@ -63,15 +72,22 @@ export function createSkillManagementTools(
 
   const upsertSkillTool = tool({
     description:
-      "Create a new skill or update an existing skill by name. If a skill with the given name already exists in this workspace, it will be updated. Using the name of a shared skill creates this workspace's own version of it — the organization's skill is left untouched.",
+      "Create a new skill or update an existing skill by name. If a skill with the given name already exists in this workspace, it will be updated. Using the name of a shared skill creates this workspace's own version of it — the organization's skill is left untouched. " +
+      `The name must match ${SKILL_NAME_SOURCE} (kebab-case, ` +
+      `${SKILL_NAME_MIN_LENGTH} to ${SKILL_NAME_MAX_LENGTH} characters, not a ` +
+      `reserved command like "compact"); the description is ` +
+      `${SKILL_DESCRIPTION_MIN_LENGTH} to ${SKILL_DESCRIPTION_MAX_LENGTH} characters ` +
+      `and the body is ${SKILL_BODY_MIN_LENGTH} to ${SKILL_BODY_MAX_LENGTH} characters.`,
     inputSchema: z.object({
       name: skillFields.name.describe(
-        "Kebab-case name of the skill, unique within the workspace",
+        `Kebab-case name of the skill, unique within the workspace (${SKILL_NAME_SOURCE}, ${SKILL_NAME_MIN_LENGTH} to ${SKILL_NAME_MAX_LENGTH} characters)`,
       ),
       description: skillFields.description.describe(
-        "Short summary of what the skill does and when to use it",
+        `Short summary of what the skill does and when to use it (${SKILL_DESCRIPTION_MIN_LENGTH} to ${SKILL_DESCRIPTION_MAX_LENGTH} characters)`,
       ),
-      body: skillFields.body.describe("The Markdown content of the skill"),
+      body: skillFields.body.describe(
+        `The Markdown content of the skill (${SKILL_BODY_MIN_LENGTH} to ${SKILL_BODY_MAX_LENGTH} characters)`,
+      ),
     }),
     execute: async ({ name, description, body }) => {
       const row = await upsertSkill(ctx, { name, description, body });

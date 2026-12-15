@@ -18,6 +18,7 @@ import {
   fsReadInputSchema,
   fsWriteInputSchema,
   shellExecInputSchema,
+  SHELL_TIMEOUT_RULE,
   type SandboxBackend,
   type SandboxCallOptions,
   type SandboxContext,
@@ -204,8 +205,7 @@ export const createSandboxTools = (
   fileReading: () => Promise<ModelFileReading>,
 ): Record<string, Tool> => ({
   shellExec: tool({
-    description:
-      "Run a shell command in the sandbox. Each call starts a fresh shell — there is no persistent shell state between calls. Pass `cwd` (relative to the workspace root) to choose the working directory. Output is capped; check the `truncated` flag.",
+    description: `Run a shell command in the sandbox. Each call starts a fresh shell — there is no persistent shell state between calls. Pass \`cwd\` (relative to the workspace root) to choose the working directory. \`timeoutMs\` ${SHELL_TIMEOUT_RULE}. Output is capped; check the \`truncated\` flag.`,
     inputSchema: shellExecInputSchema,
     execute: (input, options) =>
       underSignal(options, (callOptions) => {
