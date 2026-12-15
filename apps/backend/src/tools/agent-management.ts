@@ -93,7 +93,8 @@ export function createAgentManagementTools(
 
   const updateAgent = tool({
     description:
-      "Update an existing agent by ID. All fields are optional; when given, " +
+      "Update an existing agent by ID. agentId and label are required; every " +
+      "other field is optional. When given, " +
       `the name is ${AGENT_NAME_MIN_LENGTH} to ${AGENT_NAME_MAX_LENGTH} characters ` +
       `and the description is ${DESCRIPTION_LIMIT}.`,
     inputSchema: z.object({

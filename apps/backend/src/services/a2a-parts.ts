@@ -28,7 +28,7 @@ export const taskAgentTextMessage = (
   referenceTaskIds: [],
 });
 
-export const A2A_REPLY_TEXT_SEPARATOR = "\n\n";
+const A2A_REPLY_TEXT_SEPARATOR = "\n\n";
 
 export type ReplyTextPart = { type: string; text?: string };
 
