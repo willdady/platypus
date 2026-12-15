@@ -50,19 +50,32 @@ describe("createAgentManagementTools", () => {
   });
 
   it.each(["createAgent", "updateAgent"] as const)(
-    "tells the model what the %s description should say",
+    "tells the model what the %s name and description limits are",
     (toolName) => {
       const fields = (
         tools[toolName].inputSchema as z.ZodObject<{
-          description: z.ZodString;
+          name: z.ZodOptional<z.ZodString> | z.ZodString;
+          description: z.ZodOptional<z.ZodString> | z.ZodString;
         }>
       ).shape;
 
-      expect(fields.description.description).toBe(
+      expect(fields.name.description).toContain("3 to 30 characters");
+      expect(fields.description.description).toContain(
         "What the agent does, what input it expects, and what it returns.",
       );
+      expect(fields.description.description).toContain("1 to 1024 characters");
     },
   );
+
+  it("says the description is required when creating", () => {
+    expect(tools.createAgent.description).toMatch(/description is required/);
+    const fields = (
+      tools.createAgent.inputSchema as z.ZodObject<{
+        description: z.ZodString;
+      }>
+    ).shape;
+    expect(fields.description.description).toMatch(/Required/);
+  });
 
   describe("createAgent", () => {
     it("creates in this workspace and returns the row without its avatar key, with a link", async () => {

@@ -13,6 +13,7 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
 import {
+  chat as chatTable,
   trigger as triggerTable,
   triggerRun as triggerRunTable,
 } from "../db/schema.ts";
@@ -269,6 +270,41 @@ describe("recoverStuckTriggers", () => {
     await recoverStuckTriggers();
 
     expect((await row("crashed")).nextRunAt).toBeNull();
+  });
+
+  it("frees the slot via a stale terminal Chat and lets processDueTriggers fire the due Trigger", async () => {
+    await seedTrigger("slot", { nextRunAt: minutesAgo(1) });
+    // why: a 2-minute run is inside the age grace, so only the stale Chat path reclaims it.
+    await seedRunning("slot", minutesAgo(2));
+    await db.insert(chatTable).values({
+      id: "chat-slot",
+      workspaceId: "ws-1",
+      title: "slot chat",
+      status: "succeeded",
+      triggerRunId: "run-slot",
+      runHeartbeatAt: minutesAgo(10),
+    });
+
+    // why: before the sweep the running run still holds the per-trigger slot.
+    await processDueTriggers();
+    expect(firedIds()).toEqual([]);
+
+    await recoverStuckTriggers();
+    const [run] = await db
+      .select()
+      .from(triggerRunTable)
+      .where(eq(triggerRunTable.id, "run-slot"));
+    expect(run.status).toBe("failed");
+
+    // why: the blocked pass advanced nextRunAt to the next cron slot, so make it due again.
+    await db
+      .update(triggerTable)
+      .set({ nextRunAt: minutesAgo(1) })
+      .where(eq(triggerTable.id, "slot"));
+    mockFireTrigger.mockClear();
+
+    await processDueTriggers();
+    expect(firedIds()).toEqual(["slot"]);
   });
 });
 

@@ -56,7 +56,9 @@ const cardData = { id: "card-1" } as EventTriggerEventPayload["data"];
 const runRow = (fake: { tables: Record<string, Row[]> }, id = "run-1") =>
   fake.tables.trigger_run.find((run) => run.id === id);
 
-const seededWorld = (rows: { runs?: Row[]; events?: Row[] } = {}) =>
+const seededWorld = (
+  rows: { runs?: Row[]; events?: Row[]; chats?: Row[] } = {},
+) =>
   seedDb({
     trigger: [
       {
@@ -68,6 +70,7 @@ const seededWorld = (rows: { runs?: Row[]; events?: Row[] } = {}) =>
     workspace: [{ id: "ws-1", organizationId: "org-1" }],
     trigger_run: rows.runs ?? [],
     trigger_run_event: rows.events ?? [],
+    chat: rows.chats ?? [],
   });
 
 const end = (over: Partial<EndTriggerRunInput> = {}) =>
@@ -699,6 +702,7 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
+      chatStaleCutoff: cutoff,
     });
 
     expect(runRow(fake, "run-running")).toMatchObject({
@@ -731,6 +735,7 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: new Date("2026-01-01T09:00:00Z"),
       pendingCutoff: new Date("2026-01-01T10:30:00Z"),
+      chatStaleCutoff: cutoff,
     });
 
     expect(runRow(fake, "run-pending")?.status).toBe("failed");
@@ -753,6 +758,7 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
+      chatStaleCutoff: cutoff,
     });
     await end({ status: "succeeded" });
 
@@ -782,9 +788,348 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
+      chatStaleCutoff: cutoff,
     });
 
     expect(fake.queries.filter((q) => q.kind === "update")).toHaveLength(1);
+    expect(mockAnnounce).not.toHaveBeenCalled();
+  });
+
+  it("protects a recent run when its Chat just failed in the sink finish window", async () => {
+    // why: the sink writes Chat failed before the run ends, so a fresh terminal Chat must not be reclaimed.
+    const fake = seededWorld({
+      runs: [
+        {
+          id: "run-chat-failed-fresh",
+          triggerId: "trigger-1",
+          status: "running",
+          startedAt: recent,
+        },
+      ],
+      chats: [
+        {
+          id: "chat-1",
+          triggerRunId: "run-chat-failed-fresh",
+          status: "failed",
+          runHeartbeatAt: recent,
+        },
+      ],
+      events: [
+        {
+          id: "ev-chat-1",
+          runId: "run-chat-failed-fresh",
+          seq: 0,
+          status: "running",
+        },
+      ],
+    });
+
+    await failAbandonedTriggerRuns({
+      runningCutoff: cutoff,
+      pendingCutoff: cutoff,
+      chatStaleCutoff: cutoff,
+    });
+
+    expect(runRow(fake, "run-chat-failed-fresh")?.status).toBe("running");
+    expect(fake.tables.trigger_run_event[0]).toMatchObject({
+      status: "running",
+    });
+    expect(mockAnnounce).not.toHaveBeenCalled();
+  });
+
+  it("reclaims a recent run whose failed Chat heartbeat is stale and closes its events", async () => {
+    const fake = seededWorld({
+      runs: [
+        {
+          id: "run-chat-failed-stale",
+          triggerId: "trigger-1",
+          status: "running",
+          startedAt: recent,
+        },
+      ],
+      chats: [
+        {
+          id: "chat-1",
+          triggerRunId: "run-chat-failed-stale",
+          status: "failed",
+          runHeartbeatAt: old,
+        },
+      ],
+      events: [
+        {
+          id: "ev-chat-1",
+          runId: "run-chat-failed-stale",
+          seq: 0,
+          status: "running",
+        },
+      ],
+    });
+
+    await failAbandonedTriggerRuns({
+      runningCutoff: cutoff,
+      pendingCutoff: cutoff,
+      chatStaleCutoff: cutoff,
+    });
+
+    expect(runRow(fake, "run-chat-failed-stale")).toMatchObject({
+      status: "failed",
+      errorMessage: "Server restarted during execution",
+    });
+    expect(fake.tables.trigger_run_event).toEqual([
+      expect.objectContaining({ id: "ev-chat-1", status: "error" }),
+    ]);
+    expect(mockAnnounce).toHaveBeenCalledWith([
+      expect.objectContaining({
+        runId: "run-chat-failed-stale",
+        status: "failed",
+      }),
+    ]);
+  });
+
+  it("fails a recent running run whose Chat heartbeat went stale and closes its events", async () => {
+    const fake = seededWorld({
+      runs: [
+        {
+          id: "run-chat-stale",
+          triggerId: "trigger-1",
+          status: "running",
+          startedAt: recent,
+        },
+      ],
+      chats: [
+        {
+          id: "chat-1",
+          triggerRunId: "run-chat-stale",
+          status: "running",
+          runHeartbeatAt: old,
+        },
+      ],
+      events: [
+        { id: "ev-stale", runId: "run-chat-stale", seq: 0, status: "running" },
+      ],
+    });
+
+    await failAbandonedTriggerRuns({
+      runningCutoff: cutoff,
+      pendingCutoff: cutoff,
+      chatStaleCutoff: cutoff,
+    });
+
+    expect(runRow(fake, "run-chat-stale")).toMatchObject({ status: "failed" });
+    expect(fake.tables.trigger_run_event[0]).toMatchObject({
+      id: "ev-stale",
+      status: "error",
+    });
+    expect(mockAnnounce).toHaveBeenCalledWith([
+      expect.objectContaining({ runId: "run-chat-stale", status: "failed" }),
+    ]);
+  });
+
+  it("leaves a recent running run alone when its Chat is live", async () => {
+    const fake = seededWorld({
+      runs: [
+        {
+          id: "run-chat-live",
+          triggerId: "trigger-1",
+          status: "running",
+          startedAt: recent,
+        },
+      ],
+      chats: [
+        {
+          id: "chat-1",
+          triggerRunId: "run-chat-live",
+          status: "running",
+          runHeartbeatAt: recent,
+        },
+      ],
+    });
+
+    await failAbandonedTriggerRuns({
+      runningCutoff: cutoff,
+      pendingCutoff: cutoff,
+      chatStaleCutoff: cutoff,
+    });
+
+    expect(runRow(fake, "run-chat-live")?.status).toBe("running");
+    expect(mockAnnounce).not.toHaveBeenCalled();
+  });
+
+  it("leaves a recent run alone when its Chat already succeeded during the finish window", async () => {
+    const fake = seededWorld({
+      runs: [
+        {
+          id: "run-finishing",
+          triggerId: "trigger-1",
+          status: "running",
+          startedAt: recent,
+        },
+      ],
+      chats: [
+        {
+          id: "chat-1",
+          triggerRunId: "run-finishing",
+          status: "succeeded",
+          runHeartbeatAt: recent,
+        },
+      ],
+      events: [
+        {
+          id: "ev-finishing",
+          runId: "run-finishing",
+          seq: 0,
+          status: "running",
+        },
+      ],
+    });
+
+    await failAbandonedTriggerRuns({
+      runningCutoff: cutoff,
+      pendingCutoff: cutoff,
+      chatStaleCutoff: cutoff,
+    });
+
+    expect(runRow(fake, "run-finishing")?.status).toBe("running");
+    expect(fake.tables.trigger_run_event[0]).toMatchObject({
+      status: "running",
+    });
+    expect(mockAnnounce).not.toHaveBeenCalled();
+  });
+
+  it("reclaims a running run whose succeeded Chat went stale after a crash between sinks", async () => {
+    const fake = seededWorld({
+      runs: [
+        {
+          id: "run-succeeded-stale",
+          triggerId: "trigger-1",
+          status: "running",
+          startedAt: recent,
+        },
+      ],
+      chats: [
+        {
+          id: "chat-1",
+          triggerRunId: "run-succeeded-stale",
+          status: "succeeded",
+          runHeartbeatAt: old,
+        },
+      ],
+      events: [
+        {
+          id: "ev-succ-stale",
+          runId: "run-succeeded-stale",
+          seq: 0,
+          status: "running",
+        },
+      ],
+    });
+
+    await failAbandonedTriggerRuns({
+      runningCutoff: cutoff,
+      pendingCutoff: cutoff,
+      chatStaleCutoff: cutoff,
+    });
+
+    expect(runRow(fake, "run-succeeded-stale")).toMatchObject({
+      status: "failed",
+      errorMessage: "Server restarted during execution",
+    });
+    expect(fake.tables.trigger_run_event[0]).toMatchObject({
+      id: "ev-succ-stale",
+      status: "error",
+    });
+    expect(mockAnnounce).toHaveBeenCalledWith([
+      expect.objectContaining({
+        runId: "run-succeeded-stale",
+        status: "failed",
+      }),
+    ]);
+  });
+
+  it("leaves a recent run alone when its Chat was cancelled", async () => {
+    const fake = seededWorld({
+      runs: [
+        {
+          id: "run-cancelled-chat",
+          triggerId: "trigger-1",
+          status: "running",
+          startedAt: recent,
+        },
+      ],
+      chats: [
+        {
+          id: "chat-1",
+          triggerRunId: "run-cancelled-chat",
+          status: "cancelled",
+          runHeartbeatAt: recent,
+        },
+      ],
+    });
+
+    await failAbandonedTriggerRuns({
+      runningCutoff: cutoff,
+      pendingCutoff: cutoff,
+      chatStaleCutoff: cutoff,
+    });
+
+    expect(runRow(fake, "run-cancelled-chat")?.status).toBe("running");
+    expect(mockAnnounce).not.toHaveBeenCalled();
+  });
+
+  it("reclaims a running run whose cancelled Chat went stale", async () => {
+    const fake = seededWorld({
+      runs: [
+        {
+          id: "run-cancelled-stale",
+          triggerId: "trigger-1",
+          status: "running",
+          startedAt: recent,
+        },
+      ],
+      chats: [
+        {
+          id: "chat-1",
+          triggerRunId: "run-cancelled-stale",
+          status: "cancelled",
+          runHeartbeatAt: old,
+        },
+      ],
+    });
+
+    await failAbandonedTriggerRuns({
+      runningCutoff: cutoff,
+      pendingCutoff: cutoff,
+      chatStaleCutoff: cutoff,
+    });
+
+    expect(runRow(fake, "run-cancelled-stale")?.status).toBe("failed");
+    expect(mockAnnounce).toHaveBeenCalledWith([
+      expect.objectContaining({
+        runId: "run-cancelled-stale",
+        status: "failed",
+      }),
+    ]);
+  });
+
+  it("leaves a recent run alone when it has no linked Chat", async () => {
+    const fake = seededWorld({
+      runs: [
+        {
+          id: "run-no-chat",
+          triggerId: "trigger-1",
+          status: "running",
+          startedAt: recent,
+        },
+      ],
+    });
+
+    await failAbandonedTriggerRuns({
+      runningCutoff: cutoff,
+      pendingCutoff: cutoff,
+      chatStaleCutoff: cutoff,
+    });
+
+    expect(runRow(fake, "run-no-chat")?.status).toBe("running");
     expect(mockAnnounce).not.toHaveBeenCalled();
   });
 });

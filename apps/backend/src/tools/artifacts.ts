@@ -39,7 +39,7 @@ export function createCreateOrRewriteArtifactTool(
 ) {
   return tool({
     description:
-      "Create a standalone Artifact in this workspace — a document, a script, " +
+      "Create a standalone Artifact in this workspace — a Markdown document, a script, " +
       "a Mermaid diagram, an HTML page or an SVG image — or rewrite an " +
       "existing one whole by passing its id. Use it for a piece worth keeping " +
       `apart from the conversation. The title is ${TITLE_LIMIT}; the content ` +
@@ -48,8 +48,10 @@ export function createCreateOrRewriteArtifactTool(
       `${approvedOriginsSentence(env().ARTIFACT_SCRIPT_ORIGINS)} ` +
       "HTML and SVG Artifacts render in a sandboxed frame with no network, " +
       "storage, eval or popups: fetch, localStorage, cookies, eval, " +
-      "new Function, alert and form submits fail, and images must be inline " +
-      "data: URIs. Embed all data in the page. " +
+      "new Function, alert, form submits and a <base> element (base URI) fail, " +
+      "nested frames are blocked, and images and media may use inline data: " +
+      "or blob: URIs. " +
+      "Embed all data in the page. " +
       "Returns the Artifact's id, title and version number, never its content.",
     inputSchema: z.object({
       id: z
@@ -62,7 +64,7 @@ export function createCreateOrRewriteArtifactTool(
         `A short name for the Artifact, ${TITLE_LIMIT}`,
       ),
       type: artifactTypeSchema.describe(
-        "The content type. Use code for a script, mermaid for a diagram, html for a page, svg for an image.",
+        "The content type. Use markdown for a prose document, code for a script, mermaid for a diagram, html for a page, svg for an image.",
       ),
       language: z
         .string()

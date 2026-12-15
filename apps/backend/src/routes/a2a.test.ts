@@ -5525,7 +5525,7 @@ describe("POST /a2a/:endpointId — streaming", () => {
     expect(updates).toHaveLength(1);
     expect(updates[0]).toMatchObject({
       taskId: "task-1",
-      artifact: { artifactId: "reply-1", parts: [{ text: "On its way" }] },
+      artifact: { artifactId: "task-1", parts: [{ text: "On its way" }] },
     });
     expect(events.at(-1)!.statusUpdate!.status.state).toBe(
       "TASK_STATE_COMPLETED",
