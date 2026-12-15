@@ -115,6 +115,14 @@ describe("FormTextField", () => {
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveFocus();
   });
 
+  it("does not take focus on mount when initialFocus is omitted", () => {
+    render(
+      <FormTextField label="Name" name="name" value="" onChange={vi.fn()} />,
+    );
+
+    expect(screen.getByRole("textbox", { name: "Name" })).not.toHaveFocus();
+  });
+
   it("passes through the type prop", () => {
     render(
       <FormTextField
