@@ -33,6 +33,7 @@ Reach for the shared primitive before building the need by hand (empty states ha
 | A read-only value with a copy button                    | `CopyRow`                                                                     |
 | A delete behind a confirm dialog                        | `DeleteConfirmDialog` + `useDeleteFlow` (lists) or `useEntityDelete` (forms)  |
 | Any other confirm before a write                        | `ConfirmDialog`                                                               |
+| An inline warning, error or success message             | `Alert` (`variant`) + `AlertTitle` / `AlertDescription`                       |
 | A notice inside the chat composer, above the textarea   | `ComposerNotice`                                                              |
 
 ## Empty states
@@ -119,6 +120,26 @@ on send:
 A notice whose fix sits behind a permission links to it only for a reader who
 can make the change; everyone else gets the Read-only viewer sentence from
 § EmptyCard in the link's place.
+
+## Color and contrast
+
+Fix a wrong color pairing in the shared primitive (`components/ui/button.tsx`,
+`badge.tsx`, `alert.tsx`), not at the call site, so every consumer inherits it.
+
+A destructive fill is opaque `bg-destructive` in both themes, with
+`dark:text-background` for the label: the dark `--destructive` is a bright red
+and `--destructive-foreground` is near-white in both themes. A translucent fill
+makes the contrast depend on whatever surface sits behind it. Check a new
+variant or token pair against WCAG AA (4.5:1) using the rendered sRGB colors.
+
+`AlertTitle` defaults to `line-clamp-1`; a long title that must wrap adds
+`className="line-clamp-none"`.
+
+## State toggles
+
+A button whose pressed state is real state exposes it with
+`aria-pressed={boolean}`; color or variant alone does not reach a screen reader.
+In a mutually exclusive pair, each button reports its own state.
 
 ## Layout invariants
 

@@ -1411,6 +1411,14 @@ describe("the search toggle", () => {
 
     expect(searchToggle()).toBeInTheDocument();
     expect(searchIsOn()).toBe(false);
+    expect(searchToggle()).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("exposes the pressed state to assistive technology when toggled", () => {
+    renderWithAgent("as");
+
+    fireEvent.click(searchToggle()!);
+    expect(searchToggle()).toHaveAttribute("aria-pressed", "true");
   });
 
   it("stays on switching between two selections that can both search", () => {

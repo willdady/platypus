@@ -30,7 +30,6 @@ import {
   TransferFields,
   transferRecipients,
 } from "@/components/workspace-transfer-fields";
-import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
 
 type RemoveMemberDialogProps = {
@@ -115,7 +114,6 @@ export function RemoveMemberDialog({
     });
     if (outcome.outcome === "success") {
       outcome.revalidateKeys.forEach((key) => void mutate(key));
-      toast.success("Member removed from organization");
       onSuccess();
     } else {
       setDeleteError(outcome.message);

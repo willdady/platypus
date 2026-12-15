@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ExternalLink, Link2, Unlink } from "lucide-react";
+import { ExternalLink, Link2, TriangleAlert, Unlink } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   Dialog,
   DialogContent,
@@ -161,21 +162,24 @@ export function PromoteSharedDialog<T extends NamedResource>({
           </DialogDescription>
         </DialogHeader>
         {promote.blockers.length > 0 && (
-          <div className="rounded-md border border-warning bg-warning/10 p-3 text-sm">
-            <p className="mb-2 font-medium">
+          <Alert variant="warning">
+            <TriangleAlert />
+            <AlertTitle className="line-clamp-none">
               Promote the following workspace-private references first:
-            </p>
-            <ul className="flex flex-col gap-1">
-              {promote.blockers.map((b) => (
-                <li key={`${b.type}-${b.id}`} className="flex gap-2">
-                  <span className="text-muted-foreground">
-                    {BLOCKER_LABEL[b.type]}:
-                  </span>
-                  <span className="font-medium">{b.name}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+            </AlertTitle>
+            <AlertDescription>
+              <ul className="flex flex-col gap-1">
+                {promote.blockers.map((b) => (
+                  <li key={`${b.type}-${b.id}`} className="flex gap-2">
+                    <span className="text-muted-foreground">
+                      {BLOCKER_LABEL[b.type]}:
+                    </span>
+                    <span className="font-medium">{b.name}</span>
+                  </li>
+                ))}
+              </ul>
+            </AlertDescription>
+          </Alert>
         )}
         {promote.error && promote.blockers.length === 0 && (
           <p role="alert" className="text-sm text-destructive">

@@ -32,8 +32,9 @@ a function when create and edit differ (Webhook form). The one exception is a
 draft inside the setup wizard (Provider, Sandbox), where the wizard advancing
 is the feedback.
 
-A list delete runs on `useDeleteFlow`, which takes no `successMessage`: the
-row leaving the list is its feedback.
+A list removal toasts no success: the row leaving the list is its feedback.
+That holds for `useDeleteFlow`, which takes no `successMessage`, and for a
+hand-built dialog like `RemoveMemberDialog`.
 
 **Creating always navigates** — to the new entity where it has a page of its
 own, otherwise to the list it now belongs to. An A2A endpoint is the one

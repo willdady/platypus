@@ -14,7 +14,11 @@ vi.mock("swr", () => ({
   default: () => ({ data: { results: orgRows }, isLoading: false }),
 }));
 
-import { AttachSharedAction } from "./shared-resource-actions";
+import {
+  AttachSharedAction,
+  PromoteSharedDialog,
+} from "./shared-resource-actions";
+import type { PromoteFlow } from "@/hooks/use-shared-resource-actions";
 import { attachmentCreateSchema } from "@platypus/schemas";
 import { expectSentBodyToMatchSchema, jsonResponse } from "@/test/test-utils";
 
@@ -105,5 +109,28 @@ describe.each([
 
     expect(await screen.findByText("Already attached")).toBeInTheDocument();
     expect(onAttached).not.toHaveBeenCalled();
+  });
+});
+
+describe("PromoteSharedDialog blockers", () => {
+  it("renders the blockers in the shared warning Alert", () => {
+    const promote: PromoteFlow<{ id: string; name: string }> = {
+      selected: { id: "r1", name: "Shared Skill" },
+      error: null,
+      blockers: [
+        { type: "skill", id: "s1", name: "Private Skill" },
+        { type: "provider", id: "p1", name: "Private Provider" },
+      ],
+      promoting: false,
+      open: vi.fn(),
+      close: vi.fn(),
+      confirm: vi.fn(),
+    };
+
+    render(<PromoteSharedDialog promote={promote} noun="skill" />);
+
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.getByText("Private Skill")).toBeInTheDocument();
+    expect(screen.getByText("Private Provider")).toBeInTheDocument();
   });
 });
