@@ -52,7 +52,15 @@ const sanitizeSandboxResponse = (record: SandboxRecord, isAdmin: boolean) => {
 const transferSupport = (record: SandboxRecord) => {
   try {
     const backend = createSandboxBackend(record, "transfer files");
-    return { upload: !!backend.fsWriteBytes, download: !!backend.fsReadBytes };
+    const support = {
+      upload: !!backend.fsWriteBytes,
+      download: !!backend.fsReadBytes,
+    };
+    // why: the response is built synchronously; runCloser never rejects, so it is safe to leave unawaited
+    void runCloser(() => backend.close?.(), {
+      workspaceId: record.workspaceId,
+    });
+    return support;
   } catch {
     return { upload: false, download: false };
   }

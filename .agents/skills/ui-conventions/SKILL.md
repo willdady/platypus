@@ -120,6 +120,46 @@ A notice whose fix sits behind a permission links to it only for a reader who
 can make the change; everyone else gets the Read-only viewer sentence from
 § EmptyCard in the link's place.
 
+## Layout invariants
+
+Four rules the layout sweep depends on. Keep them when you touch the
+components named here.
+
+### Composer inset and centred column
+
+Every notice above the composer's textarea takes the inset from
+`COMPOSER_NOTICE_SLOT` (`components/composer-notice.tsx`), and the composer
+sits in a centred column (`components/chat.tsx`, the `max-w-4xl` wrapper).
+A notice placed in the composer stretches with `self-stretch` to fill that
+column; it does not size itself to its text.
+
+### Pane and scroll gutters
+
+An inset must live inside the element that scrolls, not on a wrapper around
+it, or the scrollbar sits inside the padding. Artifact previews get their
+bottom gutter from `ArtifactMarkdown`'s `gutter` prop
+(`components/artifact-markdown.tsx`, `GUTTER`), which pads the scrolling
+body (`components/artifact-viewer.tsx`, `ArtifactTabs`).
+
+### Header control size and the slot held while loading
+
+A control in the page header uses the header's size (`size="sm"` with
+`h-7`, or `icon-sm`), and it keeps its slot while the page loads: a loading
+or failed state renders the control disabled or in place, never removes it.
+The Chat's Files button is rendered in every loading branch of
+`components/chat.tsx` (`filesButton`) for this reason. Header actions portal
+in through `HeaderActionsPortal` (`components/header-actions.tsx`).
+
+### Form-validation exemptions
+
+Every `<form>` sets `noValidate`, because the shared schemas own validation
+and browser bubbles must not block a save (lint rule `formNoValidate` in
+`apps/frontend/eslint.config.mjs`). The auth and password screens exempted
+there are the exception: they validate with the browser's own constraints
+(`required`, `type="email"`, `minLength`) and have no shared schema, so
+`noValidate` would switch their validation off. The exemption list in the lint
+config is the source of truth; a new form outside it is not exempt.
+
 ## Button verbs
 
 An entry button (the one that starts the create flow) says `Add` for things

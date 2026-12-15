@@ -37,6 +37,8 @@ import { ListError, ListState } from "./list-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LoadingRegion } from "./list-skeletons";
 
+export type ArtifactTab = "preview" | "code";
+
 export type ArtifactLive = {
   status: "streaming" | "failed";
   title?: string;
@@ -85,6 +87,9 @@ export function ArtifactViewer({
   onClose,
   fullScreen,
   className,
+  tab,
+  onTabChange,
+  onVersionChange,
 }: {
   orgId: string;
   workspaceId: string;
@@ -94,8 +99,20 @@ export function ArtifactViewer({
   onClose?: () => void;
   fullScreen?: ArtifactFullScreen;
   className?: string;
+  // why: the parent owns the tab when it passes one, so the URL can carry it
+  tab?: ArtifactTab;
+  onTabChange?: (tab: ArtifactTab) => void;
+  // why: the parent writes a picked version to the URL, beside the one it opened with
+  onVersionChange?: (version: number) => void;
 }) {
   const scope = { orgId, workspaceId };
+  const [localTab, setLocalTab] = useState<ArtifactTab | undefined>(undefined);
+  const activeTab = tab ?? localTab;
+  // why: a parent that owns the tab never writes localTab, so a tab it clears falls back to Preview, not a stale choice
+  const changeTab = (next: ArtifactTab) => {
+    if (onTabChange) onTabChange(next);
+    else setLocalTab(next);
+  };
   // why: a picked version is remembered only for the version it was picked against
   const versionKey = `${artifactId}:${version ?? "latest"}`;
   const [picked, setPicked] = useState<{
@@ -137,7 +154,12 @@ export function ArtifactViewer({
         className={className}
         onClose={onClose}
         title={artifact.title}
-        tabs={{ type: artifact.type, streaming: false }}
+        tabs={{
+          type: artifact.type,
+          streaming: false,
+          value: activeTab,
+          onValueChange: changeTab,
+        }}
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
             <Badge variant="secondary">
@@ -146,9 +168,10 @@ export function ArtifactViewer({
             {versions && versions.results.length > 0 ? (
               <Select
                 value={String(selected ?? current.version)}
-                onValueChange={(value) =>
-                  setPicked({ key: versionKey, version: Number(value) })
-                }
+                onValueChange={(value) => {
+                  setPicked({ key: versionKey, version: Number(value) });
+                  onVersionChange?.(Number(value));
+                }}
               >
                 <SelectTrigger
                   size="sm"
@@ -266,7 +289,14 @@ export function ArtifactViewer({
         onClose={onClose}
         title={title}
         tabs={
-          live.content === "" ? undefined : { type: live.type, streaming: true }
+          live.content === ""
+            ? undefined
+            : {
+                type: live.type,
+                streaming: true,
+                value: activeTab,
+                onValueChange: changeTab,
+              }
         }
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
@@ -437,7 +467,12 @@ function ArtifactFrame({
 }: {
   title: string;
   subtitle?: ReactNode;
-  tabs?: { type: ArtifactType | undefined; streaming: boolean };
+  tabs?: {
+    type: ArtifactType | undefined;
+    streaming: boolean;
+    value?: ArtifactTab;
+    onValueChange: (tab: ArtifactTab) => void;
+  };
   actions?: ReactNode;
   onClose?: () => void;
   fullScreen?: ArtifactFullScreen;
@@ -525,7 +560,10 @@ function ArtifactFrame({
     >
       {tabs ? (
         <Tabs
-          defaultValue={previewAvailable ? "preview" : "code"}
+          value={
+            tabs.value === "code" || !previewAvailable ? "code" : "preview"
+          }
+          onValueChange={(value) => tabs.onValueChange(value as ArtifactTab)}
           className="flex min-h-0 flex-1 flex-col gap-0"
         >
           {body}

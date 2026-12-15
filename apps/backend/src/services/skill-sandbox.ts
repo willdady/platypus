@@ -5,6 +5,8 @@ import type {
 } from "@platypuschat/plugin-sdk";
 import { logger } from "../logger.ts";
 import { openSandboxRow } from "../sandbox/open-row.ts";
+import { shQuote } from "../sandbox/transport.ts";
+import { runCloser } from "../tools/closers.ts";
 import { buildSkillMd, startsWithShebang } from "./skill-bundle-format.ts";
 import {
   fieldsOf,
@@ -35,8 +37,6 @@ type SkillNotCopiedReason = "no-toolset" | "no-sandbox" | "failed";
 type SkillCopyOutcome =
   | { kind: "copied"; directory: string; skipped: string[] }
   | { kind: "not-copied"; reason: SkillNotCopiedReason };
-
-const shQuote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
 
 const exec = async (
   backend: SandboxBackend,
@@ -155,7 +155,10 @@ const copySkillToSandbox = async (
     );
     return { kind: "not-copied", reason: "failed" };
   } finally {
-    await backend?.close?.();
+    await runCloser(() => backend?.close?.(), {
+      workspaceId: access.workspaceId,
+      sandboxId: sandbox.id,
+    });
   }
 };
 

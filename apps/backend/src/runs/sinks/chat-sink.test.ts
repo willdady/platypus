@@ -551,6 +551,62 @@ describe("ChatSink", () => {
         { type: "text", text: "done" },
       ]);
     });
+
+    it("reuses a stored data-URL file's storage URL on later flushes", async () => {
+      vi.mocked(extractFiles).mockClear();
+      seedChat();
+      const sink = submitSink({ flushIntervalMs: 100, message: undefined });
+      await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
+      await sink.onResolved({ runId: "chat-1", plan: planWithAgent });
+
+      const imageReply: PlatypusUIMessage = {
+        id: "r1",
+        role: "assistant",
+        parts: [
+          {
+            type: "file",
+            mediaType: "image/png",
+            url: "data:image/png;base64,AAAA",
+          },
+          { type: "text", text: "done" },
+        ],
+      };
+      await sink.onProgress({
+        runId: "chat-1",
+        messages: [u0, a0, u1, imageReply],
+        stats: {},
+      });
+      await vi.advanceTimersByTimeAsync(100);
+
+      const firstInput = vi.mocked(extractFiles).mock.calls[0][0];
+      expect(
+        firstInput.at(-1)?.parts.find((p) => p.type === "file"),
+      ).toMatchObject({ url: "data:image/png;base64,AAAA" });
+
+      await sink.onProgress({
+        runId: "chat-1",
+        messages: [u0, a0, u1, { ...imageReply }],
+        stats: {},
+      });
+      await vi.advanceTimersByTimeAsync(100);
+
+      const secondInput = vi.mocked(extractFiles).mock.calls[1][0];
+      expect(
+        secondInput.at(-1)?.parts.find((p) => p.type === "file"),
+      ).toMatchObject({ url: "storage://stored" });
+
+      await sink.onProgress({
+        runId: "chat-1",
+        messages: [u0, a0, u1, { ...imageReply, id: "r2" }],
+        stats: {},
+      });
+      await vi.advanceTimersByTimeAsync(100);
+
+      const thirdInput = vi.mocked(extractFiles).mock.calls[2][0];
+      expect(
+        thirdInput.at(-1)?.parts.find((p) => p.type === "file"),
+      ).toMatchObject({ url: "data:image/png;base64,AAAA" });
+    });
   });
 
   describe("the rows a turn writes", () => {
