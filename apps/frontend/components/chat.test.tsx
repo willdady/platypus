@@ -2465,6 +2465,22 @@ describe("Chat files panel", () => {
     ).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("fills the Chat column while the files list is open, as it does for an Artifact", () => {
+    harness.turn.messages = [message("u1", "Hello")];
+    setChatArtifacts({ results: [], totalCount: 0 });
+    renderChat();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Files in this chat, \d+ items/ }),
+    );
+
+    const columns = screen.getAllByTestId("chat-column");
+    expect(columns.length).toBeGreaterThan(0);
+    for (const column of columns) {
+      expect(column).not.toHaveClass("max-w-4xl");
+    }
+  });
+
   it("opens an Artifact from the files list, and closing it closes the whole panel", () => {
     setChatArtifacts({
       results: [
