@@ -33,6 +33,19 @@ on the runs page, and no Agent starts.
   than the default is logged at boot, since it grows run history for its whole
   length.
 
+## Multi-process scope
+
+The debounce is an in-process `Map` keyed by Trigger and entity, and the
+breaker decides from a count of run rows then inserts the run without a lock.
+Both are therefore per process in effect. With several backend processes behind
+a load balancer, a burst whose events reach different processes is folded
+separately and can start one run per process, and concurrent firings can each
+read the same remaining budget and overshoot the ceiling by a small race
+amount. A single process is exact for both. Operators running multiple backend
+processes should treat the fold and the cap as best-effort per process; a
+shared Postgres debounce row or an atomic advisory-lock claim is the fix if
+exactly one run per burst must hold across processes.
+
 ## Considered options
 
 - **A per-Trigger limit set by the Workspace Owner.** Rejected: it is a tunable,

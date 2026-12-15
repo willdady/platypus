@@ -3472,3 +3472,22 @@ describe("house style", () => {
     expectNoViolations(violations);
   });
 });
+
+describe("multi-process scope of the event debounce and run-rate breaker (#2365)", () => {
+  const triggers = readDoc("building-with-platypus/triggers.mdx");
+  const adr0050 = readRepoFile(
+    "docs/adr/0050-trigger-runs-are-bounded-by-an-operator-set-run-rate-breaker.md",
+  );
+
+  it("states the event debounce is per process in the Triggers guide", () => {
+    expect(triggers).toContain("The event debounce is per process");
+  });
+
+  it("states the breaker check-then-insert is not atomic across processes", () => {
+    expect(triggers).toContain("not atomic across processes");
+  });
+
+  it("records the per-process scope in ADR-0050", () => {
+    expect(adr0050).toContain("per process");
+  });
+});
