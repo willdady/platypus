@@ -174,6 +174,9 @@ describe("failStalledTask", () => {
 
     expect(settled.status?.state).toBe(TaskState.TASK_STATE_FAILED);
     expect(await taskRow()).toMatchObject({ state: "failed" });
+    expect(mockCancelRun).toHaveBeenCalledExactlyOnceWith("chat-1", {
+      turnId: "msg-1",
+    });
   });
 
   it("does not clear a concurrent cancel's canceledAt marker or overwrite canceled state", async () => {
@@ -188,6 +191,8 @@ describe("failStalledTask", () => {
     const row = await taskRow();
     expect(row.state).toBe("canceled");
     expect(row.canceledAt).toEqual(canceledAt);
+    // why: only cancelTask's own cancel; the losing fallback claim sends none
+    expect(mockCancelRun).toHaveBeenCalledOnce();
   });
 });
 

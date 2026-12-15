@@ -127,9 +127,19 @@ export const readTaskAfresh = async (task: TaskRow): Promise<Task> =>
 
 // why: the stream's authoritative terminal write never landed inside the poll window, so record failed to make the Task row and every reader agree, then return that authoritative Task. The fallback must not clear a concurrent cancel's canceledAt marker.
 export const failStalledTask = async (task: TaskRow): Promise<Task> => {
-  await recordEnd(task.chatId, task.messageId, "failed", {
+  const claimed = await recordEnd(task.chatId, task.messageId, "failed", {
     clearCanceledAt: false,
   });
+  // why: a Task settled as failed can no longer be canceled, so stop its turn's run rather than let it keep spending under a terminal Task
+  if (claimed) {
+    await cancelRun(task.chatId, { turnId: task.messageId }).catch(
+      (error: unknown) =>
+        logger.error(
+          { error, taskId: task.id },
+          "Stopping the run of a stalled A2A Task failed",
+        ),
+    );
+  }
   return readTaskAfresh(task);
 };
 
