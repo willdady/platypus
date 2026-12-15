@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { compress } from "hono/compress";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { db } from "./index.ts";
@@ -78,6 +79,12 @@ app.use(
     credentials: true,
   }),
 );
+
+// why: a long Chat is megabytes of JSON; only JSON, so event streams (Chat turns, A2A) are never buffered
+export const compressJson = compress({
+  contentTypeFilter: /^application\/json/,
+});
+app.use("*", compressJson);
 
 app.use("*", async (c, next) => {
   const start = Date.now();
