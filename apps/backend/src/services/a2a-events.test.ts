@@ -2,6 +2,7 @@ import { afterEach, describe, it, expect, vi } from "vitest";
 import { TaskState, type Task } from "@a2a-js/sdk";
 import type { UIMessageChunk } from "ai";
 import type { TaskRow } from "./a2a-task-state.ts";
+import { joinA2aReplyText } from "./a2a-parts.ts";
 
 vi.mock("../index.ts", () => ({ db: {} }));
 vi.mock("../runs/notify-listener.ts", () => ({
@@ -174,6 +175,32 @@ describe("produceA2aTaskEvents reply stream", () => {
     expect(
       events.flatMap((e) => (e.kind === "delta" ? [e.text] : [])).join(""),
     ).toBe("First\n\nSecond");
+  });
+
+  it("streams the same reply text a snapshot read joins from the same parts", async () => {
+    vi.mocked(readTaskAfresh).mockResolvedValue(finished("reply-parity"));
+    const { send, finish, sub } = startProducer("reply-parity");
+    const parts = [
+      { type: "text", text: "" },
+      { type: "text", text: "First" },
+      { type: "text", text: "" },
+      { type: "text", text: "Second" },
+      { type: "text", text: "" },
+    ];
+
+    parts.forEach((part, i) => {
+      send({ type: "text-start", id: `t${i}` });
+      if (part.text)
+        send({ type: "text-delta", id: `t${i}`, delta: part.text });
+      send({ type: "text-end", id: `t${i}` });
+    });
+    finish();
+
+    const events = await drain(sub);
+    expect(
+      events.flatMap((e) => (e.kind === "delta" ? [e.text] : [])).join(""),
+    ).toBe(joinA2aReplyText(parts));
+    expect(joinA2aReplyText(parts)).toBe("First\n\nSecond");
   });
 
   it("names every delta with the task id, whatever the start chunk says", async () => {

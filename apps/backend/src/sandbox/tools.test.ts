@@ -4,7 +4,12 @@ import type { ToolExecuteFunction } from "ai";
 import sharp from "sharp";
 import { DEFAULT_MAX_EXTRACTED_TEXT_CHARS } from "@platypus/schemas";
 import { createSandboxTools } from "./tools.ts";
-import type { SandboxBackend, SandboxContext } from "./types.ts";
+import {
+  DEFAULT_SHELL_TIMEOUT_MS,
+  MAX_SHELL_TIMEOUT_MS,
+  type SandboxBackend,
+  type SandboxContext,
+} from "./types.ts";
 import {
   oversizedAnimatedGif,
   oversizedJpeg,
@@ -101,12 +106,9 @@ describe("createSandboxTools", () => {
       }
     ).shape.timeoutMs;
 
-    expect(tools.shellExec.description).toContain("60000");
-    expect(tools.shellExec.description).toContain("600000");
-    expect(tools.shellExec.description).toMatch(/rejected/);
-    expect(timeout.description).toContain("default 60000");
-    expect(timeout.description).toContain("maximum 600000");
-    expect(timeout.description).toMatch(/rejected/);
+    const rule = `defaults to ${DEFAULT_SHELL_TIMEOUT_MS} and accepts at most ${MAX_SHELL_TIMEOUT_MS}; a larger value is rejected`;
+    expect(tools.shellExec.description).toContain(rule);
+    expect(timeout.description).toContain(rule);
   });
 
   it("delegates shellExec to the backend with the sandbox context", async () => {

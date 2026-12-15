@@ -49,7 +49,8 @@ export const createWebFetchTools = (ignoreRobotsTxt: boolean) => ({
       "loopback and link-local addresses are always refused, and private-network " +
       "addresses are refused unless the deployment allows them. A site's robots.txt " +
       "policy can refuse the fetch. HTML is converted to Markdown to reduce token " +
-      `usage. The body is capped at ${MAX_FETCH_BODY_BYTES} bytes (5 MiB); a longer ` +
+      `usage. The body is capped at ${MAX_FETCH_BODY_BYTES} bytes ` +
+      `(${MAX_FETCH_BODY_BYTES / (1024 * 1024)} MiB); a longer ` +
       "page is cut and marked incomplete. Supports pagination for large pages.",
     metadata: { [WEB_BACKEND_TOOL_MARKER]: true },
     inputSchema: z.object({

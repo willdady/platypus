@@ -792,6 +792,9 @@ describe("read_url — egress guard, capping, slicing", () => {
       result.content.startsWith("y".repeat(MAX_READ_URL_SLICE_CHARS)),
     ).toBe(true);
     expect(result.content).toContain(
+      `truncated at the ${MAX_READ_URL_SLICE_CHARS}-character page limit: max_length was clamped`,
+    );
+    expect(result.content).toContain(
       `Pass start_index=${MAX_READ_URL_SLICE_CHARS} to continue reading.`,
     );
     expect(result.next_start_index).toBe(MAX_READ_URL_SLICE_CHARS);
@@ -944,6 +947,13 @@ describe("readUrlInputSchema — the fetchUrl-mirroring defaults", () => {
     expect(
       readUrlInputSchema.safeParse({ url: "https://example.com/ok" }).success,
     ).toBe(true);
+  });
+
+  it("states the page clamp on the max_length field itself", () => {
+    expect(readUrlInputSchema.shape.max_length.description).toContain(
+      `at most ${MAX_READ_URL_SLICE_CHARS}`,
+    );
+    expect(readUrlInputSchema.shape.max_length.description).toMatch(/clamped/);
   });
 
   it("mirrors fetchUrl's max_length bound; the page bound is enforced in execute", () => {

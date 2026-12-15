@@ -333,7 +333,9 @@ export const composeWebBackend = (
         const next_start_index = start_index + pageLength;
 
         let body = slice;
-        if (hasMore) {
+        if (hasMore && max_length > MAX_READ_URL_SLICE_CHARS) {
+          body += `\n\n[Content truncated at the ${MAX_READ_URL_SLICE_CHARS}-character page limit: max_length was clamped. Pass start_index=${next_start_index} to continue reading.]`;
+        } else if (hasMore) {
           body += `\n\n[Content truncated. Pass start_index=${next_start_index} to continue reading.]`;
         } else if (capped) {
           body += `\n\n[Content truncated: the page exceeded the ${MAX_READ_URL_CONTENT_CHARS}-character limit and the remainder cannot be read.]`;

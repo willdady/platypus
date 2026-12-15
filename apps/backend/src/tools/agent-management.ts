@@ -24,7 +24,9 @@ const INSTRUCTIONS_DESCRIPTION =
 const MODEL_ID_DESCRIPTION =
   "Model ID to use, exactly as listModelProviders returned it — including an 'alias:<name>' value, which must not be replaced with the vendor model id it points at.";
 
-const NAME_DESCRIPTION = `Agent display name (${AGENT_NAME_MIN_LENGTH} to ${AGENT_NAME_MAX_LENGTH} characters)`;
+const NAME_LIMIT = `${AGENT_NAME_MIN_LENGTH} to ${AGENT_NAME_MAX_LENGTH} characters`;
+
+const NAME_DESCRIPTION = `Agent display name (${NAME_LIMIT})`;
 
 const DESCRIPTION_DESCRIPTION =
   "What the agent does, what input it expects, and what it returns.";
@@ -42,8 +44,7 @@ export function createAgentManagementTools(
   const createAgent = tool({
     description:
       "Create a new agent in the current workspace. The name is " +
-      `${AGENT_NAME_MIN_LENGTH} to ${AGENT_NAME_MAX_LENGTH} characters and the ` +
-      "description is required. Returns the created agent.",
+      `${NAME_LIMIT} and the description is required. Returns the created agent.`,
     inputSchema: z.object({
       name: agentFields.name.describe(NAME_DESCRIPTION),
       description: agentFields.description.describe(
@@ -95,8 +96,7 @@ export function createAgentManagementTools(
     description:
       "Update an existing agent by ID. agentId and label are required; every " +
       "other field is optional. When given, " +
-      `the name is ${AGENT_NAME_MIN_LENGTH} to ${AGENT_NAME_MAX_LENGTH} characters ` +
-      `and the description is ${DESCRIPTION_LIMIT}.`,
+      `the name is ${NAME_LIMIT} and the description is ${DESCRIPTION_LIMIT}.`,
     inputSchema: z.object({
       agentId: z.string().describe("The ID of the agent to update"),
       label: z.string().describe("The agent name (for display purposes)"),

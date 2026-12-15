@@ -25,7 +25,9 @@ export const readUrlInputSchema = z.object({
     .min(1)
     .max(MAX_READ_URL_CONTENT_CHARS)
     .default(5_000)
-    .describe("Maximum number of characters to return"),
+    .describe(
+      `Maximum number of characters to return; one page returns at most ${MAX_READ_URL_SLICE_CHARS}, and a larger value is clamped to that`,
+    ),
   start_index: z
     .number()
     .int()

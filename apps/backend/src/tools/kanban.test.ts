@@ -30,8 +30,12 @@ describe("createKanbanTools", () => {
   });
 
   it("states the card write constraints a caller can hit", () => {
+    expect(tools.createCard.description).toMatch(/unknown ID fails the call/);
+    for (const name of ["updateCard", "bulkEditCards"] as const) {
+      expect(tools[name].description).toMatch(/unknown IDs are dropped/);
+    }
     for (const name of ["createCard", "updateCard", "bulkEditCards"] as const) {
-      expect(tools[name].description).toMatch(/must already exist/i);
+      expect(tools[name].description).toMatch(/on the card's board/);
       expect(tools[name].description).toMatch(/organization member/i);
       expect(tools[name].description).toMatch(/resolve in this workspace/i);
     }

@@ -38,10 +38,12 @@ export const a2aReplyTextSeparator = (
 ): string => (hasPriorText && text.length > 0 ? A2A_REPLY_TEXT_SEPARATOR : "");
 
 export const joinA2aReplyText = (parts: readonly ReplyTextPart[]): string => {
+  // why: parts is stored JSON, so a corrupt row must fail loudly rather than be walked as a string
   if (!Array.isArray(parts)) {
     throw new TypeError("A reply's parts must be an array");
   }
   let text = "";
+  // why: Array.isArray narrows a readonly array to any[], so re-assert the element type
   const list: readonly ReplyTextPart[] = parts;
   for (const part of list) {
     if (part.type !== "text" || typeof part.text !== "string") continue;
