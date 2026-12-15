@@ -785,7 +785,7 @@ describe("the in-flight registry", () => {
     const first = Promise.withResolvers<ChatSummaryRow | undefined>();
     const secondStart = vi.fn(() => Promise.resolve(undefined));
     const start = vi.fn(() => {
-      registerTranscriptSummary("chat-1", secondStart);
+      void registerTranscriptSummary("chat-1", secondStart);
       return first.promise;
     });
     const a = registerTranscriptSummary("chat-1", start);
