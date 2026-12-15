@@ -51,7 +51,7 @@ export const shellExecInputSchema = z.object({
     .max(600_000)
     .optional()
     .describe(
-      "How long the command may run, in milliseconds (default 60000, maximum 600000; larger values are clamped)",
+      "How long the command may run, in milliseconds (default 60000, maximum 600000; larger values are rejected)",
     ),
   env: z
     .record(z.string(), z.string())

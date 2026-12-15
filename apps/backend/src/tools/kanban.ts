@@ -139,8 +139,8 @@ export function createKanbanTools(
 
   const createCardTool = tool({
     description:
-      "Create a new card at the end of a column. Requires columnId and title; " +
-      `every other field is optional. ${CARD_LABEL_RULES}; ${ASSIGNEE_RULES}.`,
+      "Create a new card at the end of a column. Requires columnId, title and " +
+      `label; every other field is optional. ${CARD_LABEL_RULES}; ${ASSIGNEE_RULES}.`,
     inputSchema: z.object({
       label: z.string().describe("The card title (for display purposes)"),
       columnId: z.string().describe("The column to create the card in"),
@@ -158,9 +158,9 @@ export function createKanbanTools(
   const updateCardTool = tool({
     description:
       "Update an existing card. Only the fields provided are changed; omitted " +
-      `fields are left as they are. ${CARD_LABEL_RULES}; ${ASSIGNEE_RULES}. ` +
-      "bodyDiff replacements apply in order, and each replaces only the first " +
-      "occurrence of its search string.",
+      `fields are left as they are. ${CARD_LABEL_RULES}; unknown IDs are ` +
+      `ignored. ${ASSIGNEE_RULES}. bodyDiff replacements apply in order, and ` +
+      "each replaces only the first occurrence of its search string.",
     inputSchema: z
       .object({
         cardId: z.string().describe("The card ID to update"),
@@ -345,7 +345,7 @@ export function createKanbanTools(
 
   const bulkEditCards = tool({
     description:
-      "Update identical property values across multiple cards in a single operation. Only provided fields are applied — omitted fields are left unchanged. labelIds replaces existing labels; addLabelIds/removeLabelIds add or remove labels and are mutually exclusive with labelIds. Label IDs must already exist on each card's board; " +
+      "Update identical property values across multiple cards in a single operation. Only provided fields are applied — omitted fields are left unchanged. labelIds replaces existing labels; addLabelIds/removeLabelIds add or remove labels and are mutually exclusive with labelIds. Label IDs must already exist on each card's board; unknown IDs are ignored. " +
       `${ASSIGNEE_RULES}. When columnId is provided, cards are appended to ` +
       "the end of that column in the order they appear in cardIds. Returns " +
       "per-card results with a summary.",

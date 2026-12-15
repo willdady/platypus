@@ -92,7 +92,7 @@ describe("createSandboxTools", () => {
     ]);
   });
 
-  it("states the shellExec default and clamped timeout", () => {
+  it("states the shellExec default and maximum timeout", () => {
     const { backend } = makeBackend();
     const tools = createSandboxTools(backend, ctx, {}, noFileReading);
     const timeout = (
@@ -103,10 +103,10 @@ describe("createSandboxTools", () => {
 
     expect(tools.shellExec.description).toContain("60000");
     expect(tools.shellExec.description).toContain("600000");
-    expect(tools.shellExec.description).toMatch(/clamped/);
+    expect(tools.shellExec.description).toMatch(/rejected/);
     expect(timeout.description).toContain("default 60000");
     expect(timeout.description).toContain("maximum 600000");
-    expect(timeout.description).toMatch(/clamped/);
+    expect(timeout.description).toMatch(/rejected/);
   });
 
   it("delegates shellExec to the backend with the sandbox context", async () => {
