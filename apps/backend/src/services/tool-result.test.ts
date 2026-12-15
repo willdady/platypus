@@ -7,6 +7,7 @@ import {
   normalizeToolResult,
   normalizeToolResults,
 } from "./tool-result.ts";
+import { MAX_MODEL_IMAGE_BASE64_BYTES } from "./image-reduction.ts";
 import { oversizedJpeg, bigPng } from "./image.test-fixtures.ts";
 
 describe("normalizeToolResult", () => {
@@ -153,12 +154,59 @@ describe("capToolResult", () => {
       report: `${"y".repeat(MAX_TOOL_RESULT_CHARS + 50)}TAIL_MARKER`,
       icon: { type: "image", mediaType: "image/png" },
     };
-    const capped = (await capToolResult(value, "tool")) as { report: string };
-    expect(capped.report.slice(0, MAX_TOOL_RESULT_CHARS)).toBe(
-      "y".repeat(MAX_TOOL_RESULT_CHARS),
+    const capped = await capToolResult(value, "tool");
+    expect(typeof capped).toBe("string");
+    expect((capped as string).length).toBeLessThan(MAX_TOOL_RESULT_CHARS + 500);
+    expect(capped as string).toContain("[truncated:");
+    expect(capped as string).not.toContain("TAIL_MARKER");
+  });
+
+  it("passes an undecodable image within the model image budget through whole", async () => {
+    const data = "A".repeat(MAX_TOOL_RESULT_CHARS + 100_000);
+    const value = {
+      content: [{ type: "image", data, mimeType: "image/png" }],
+    };
+    const capped = (await capToolResult(value, "tool")) as {
+      content: { data: string }[];
+    };
+    expect(capped.content[0]?.data).toBe(data);
+  });
+
+  it("caps an undecodable image over the model image budget instead of passing it whole", async () => {
+    const data = "A".repeat(MAX_MODEL_IMAGE_BASE64_BYTES + 400_000);
+    const value = {
+      content: [{ type: "image", data, mimeType: "image/png" }],
+    };
+    const capped = await capToolResult(value, "tool");
+    expect(typeof capped).toBe("string");
+    expect((capped as string).length).toBeLessThan(MAX_TOOL_RESULT_CHARS + 500);
+    expect(capped as string).toContain("[truncated:");
+  });
+
+  it("still caps an unsendable image beside a reduced one", async () => {
+    const jpeg = await oversizedJpeg();
+    const junk = "A".repeat(MAX_MODEL_IMAGE_BASE64_BYTES + 400_000);
+    const value = {
+      content: [
+        {
+          type: "image",
+          data: jpeg.toString("base64"),
+          mimeType: "image/jpeg",
+        },
+        { type: "image", data: junk, mimeType: "image/png" },
+      ],
+    };
+    const capped = (await capToolResult(value, "tool")) as {
+      content: { type: string; data: string }[];
+    };
+    expect(capped.content[0]?.type).toBe("image");
+    expect(capped.content[0]?.data.length).toBeLessThan(
+      jpeg.toString("base64").length,
     );
-    expect(capped.report).toContain("[truncated:");
-    expect(capped.report).not.toContain("TAIL_MARKER");
+    expect(capped.content[1]?.data.length).toBeLessThan(
+      MAX_TOOL_RESULT_CHARS + 500,
+    );
+    expect(capped.content[1]?.data).toContain("[truncated:");
   });
 
   it("leaves a frozen image-bearing result transformed rather than throwing", async () => {

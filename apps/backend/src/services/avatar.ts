@@ -66,8 +66,9 @@ export async function storeAvatar(
 
   const key = agentAvatarStorageKey(agentId, nanoid());
 
-  await deleteAvatar(previousKey);
+  // why: store the new avatar before removing the old one, so a failed write cannot leave the agent without a picture
   await getStorage().put(key, processedBuffer, "image/webp");
+  await deleteAvatar(previousKey);
 
   return { ok: true, key };
 }

@@ -101,6 +101,15 @@ describe("storeAvatar", () => {
     expect(deleteMock).not.toHaveBeenCalledWith(previousKey);
   });
 
+  it("keeps the previous avatar when writing the new one fails", async () => {
+    putMock.mockRejectedValueOnce(new Error("storage down"));
+    const previousKey = "agents/agent-1/avatar-old.webp";
+    await expect(
+      storeAvatar(makeFile(10, "image/png"), "agent-1", previousKey),
+    ).rejects.toThrow("storage down");
+    expect(deleteMock).not.toHaveBeenCalled();
+  });
+
   it("stores a processed webp under an agent-scoped key and returns it", async () => {
     const result = await storeAvatar(
       makeFile(10, "image/png"),
@@ -118,7 +127,7 @@ describe("storeAvatar", () => {
     );
   });
 
-  it("deletes the previous avatar before storing the replacement", async () => {
+  it("deletes the previous avatar only after storing the replacement", async () => {
     const result = await storeAvatar(
       makeFile(10, "image/png"),
       "agent-1",
@@ -127,8 +136,8 @@ describe("storeAvatar", () => {
     expect(result.ok).toBe(true);
     expect(deleteMock).toHaveBeenCalledWith("agents/agent-1/avatar-old.webp");
     expect(putMock).toHaveBeenCalledTimes(1);
-    expect(deleteMock.mock.invocationCallOrder[0]).toBeLessThan(
-      putMock.mock.invocationCallOrder[0],
+    expect(putMock.mock.invocationCallOrder[0]).toBeLessThan(
+      deleteMock.mock.invocationCallOrder[0],
     );
   });
 });

@@ -6,7 +6,12 @@ import {
   isThenable,
   wrapToolExecutes,
 } from "../utils/tool-execution.ts";
-import { decodeImageBytes, reduceImageForModel } from "./image-reduction.ts";
+import {
+  base64Length,
+  decodeImageBytes,
+  MAX_MODEL_IMAGE_BASE64_BYTES,
+  reduceImageForModel,
+} from "./image-reduction.ts";
 
 export const normalizeToolResult = (value: unknown): unknown => {
   let json: string | undefined;
@@ -57,32 +62,41 @@ const reduceStructuredResult = async (
         ? "mimeType"
         : undefined;
 
+  // why: an image that cannot be sent as an image (refused, undecodable and over the model image budget) is not exempt from the text cap, so its fields are capped like any other
+  const sendableImageData = async (
+    record: Record<string, unknown>,
+    mediaType: string,
+  ): Promise<{ data: unknown; mediaType?: string } | null> => {
+    const bytes = decodeImageBytes(record.data);
+    if (!bytes) return null;
+    const reduction = await reduceImageForModel(bytes, mediaType);
+    if (reduction.status === "reduced") {
+      const isMcpImageEnvelope =
+        record.type === "image" && typeof record.data === "string";
+      return {
+        data: isMcpImageEnvelope
+          ? reduction.bytes.toString("base64")
+          : { type: "data", data: reduction.bytes },
+        mediaType: reduction.mediaType,
+      };
+    }
+    if (base64Length(bytes.length) <= MAX_MODEL_IMAGE_BASE64_BYTES) {
+      return { data: record.data };
+    }
+    return null;
+  };
+
   const fillImageRecord = async (
     record: Record<string, unknown>,
-    mediaKey: "mediaType" | "mimeType",
-    mediaType: string,
+    image: { data: unknown; mediaType?: string },
     out: Record<string, unknown>,
   ): Promise<void> => {
     imageParts += 1;
-    let data: unknown = record.data;
-    let reducedMediaType: string | undefined;
-    const bytes = decodeImageBytes(record.data);
-    if (bytes) {
-      const reduction = await reduceImageForModel(bytes, mediaType);
-      if (reduction.status === "reduced") {
-        reducedMediaType = reduction.mediaType;
-        const isMcpImageEnvelope =
-          record.type === "image" && typeof record.data === "string";
-        data = isMcpImageEnvelope
-          ? reduction.bytes.toString("base64")
-          : { type: "data", data: reduction.bytes };
-      }
-    }
     for (const key of Object.keys(record)) {
       if (key === "data") {
-        out[key] = data;
+        out[key] = image.data;
       } else if (key === "mediaType" || key === "mimeType") {
-        out[key] = reducedMediaType ?? record[key];
+        out[key] = image.mediaType ?? record[key];
       } else {
         out[key] = await transform(record[key]);
       }
@@ -112,18 +126,15 @@ const reduceStructuredResult = async (
     const record = node as Record<string, unknown>;
     const mediaKey = mediaKeyOf(record);
     const mediaType = mediaKey ? String(record[mediaKey]) : undefined;
-    if (
-      mediaKey &&
-      mediaType &&
-      (record.type === "image" || record.type === "file")
-    ) {
-      const out: Record<string, unknown> = {};
-      memo.set(record, out);
-      await fillImageRecord(record, mediaKey, mediaType, out);
-      return out;
-    }
     const out: Record<string, unknown> = {};
     memo.set(record, out);
+    if (mediaType && (record.type === "image" || record.type === "file")) {
+      const image = await sendableImageData(record, mediaType);
+      if (image) {
+        await fillImageRecord(record, image, out);
+        return out;
+      }
+    }
     for (const key of Object.keys(record)) {
       out[key] = await transform(record[key]);
     }
@@ -143,7 +154,7 @@ export const capToolResult = async (
       { toolName, length: value.length, limit: MAX_TOOL_RESULT_CHARS },
       "Tool result truncated",
     );
-    return `${sliceWhole(value, MAX_TOOL_RESULT_CHARS)}\n${truncatedToolResultMarker(value.length)}`;
+    return capLongText(value);
   }
 
   let text: string | undefined;
@@ -175,7 +186,7 @@ export const capToolResult = async (
     { toolName, length: text.length, limit: MAX_TOOL_RESULT_CHARS },
     "Tool result truncated",
   );
-  return `${sliceWhole(text, MAX_TOOL_RESULT_CHARS)}\n${truncatedToolResultMarker(text.length)}`;
+  return capLongText(text);
 };
 
 const mapToolResults = (
