@@ -23,7 +23,12 @@ import {
 import type { RunStatus } from "../runs/types.ts";
 import type { ChatMessageMetadata } from "../types.ts";
 import type { ChatStatus } from "@platypus/schemas";
-import { replyArtifact, taskAgentTextMessage } from "./a2a-parts.ts";
+import {
+  joinA2aReplyText,
+  replyArtifact,
+  taskAgentTextMessage,
+  type ReplyTextPart,
+} from "./a2a-parts.ts";
 import type { A2aCaller } from "./a2a-task.ts";
 
 export type TaskRow = typeof a2aTaskTable.$inferSelect;
@@ -250,8 +255,6 @@ export const derivedTaskStatus = (task: TaskReading): TaskStatus => {
   };
 };
 
-type ReplyParts = { type: string; text?: string }[];
-
 export type StopReason = "max_steps" | "output_limit";
 
 export type RecordedReply = {
@@ -324,10 +327,7 @@ export const recordedReplies = async (
     );
     if (!reply) continue;
     read.set(task.id, {
-      text: ((reply.parts ?? []) as ReplyParts)
-        .filter((part) => part.type === "text")
-        .map((part) => part.text)
-        .join("\n\n"),
+      text: joinA2aReplyText((reply.parts ?? []) as ReplyTextPart[]),
       stopReason: stopReasonOf(reply.metadata),
       searchUnavailable: searchUnavailableOf(reply.metadata),
     });
@@ -365,8 +365,8 @@ export const toTask = (
       message,
       timestamp: statusAt.toISOString(),
     },
-    artifacts:
-      reply?.text && replyId ? [replyArtifact(replyId, reply.text)] : [],
+    // why: the stream can only know the task id before the reply row is written, so both paths name the artifact with it
+    artifacts: reply?.text && replyId ? [replyArtifact(id, reply.text)] : [],
     history: [],
     metadata: Object.keys(metadata).length ? metadata : undefined,
   };

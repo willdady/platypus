@@ -1076,6 +1076,8 @@ describe("createSubAgentDelegate", () => {
 
       expect(yielded).toHaveLength(3);
       expect(yielded.at(-1)!.entries).toHaveLength(1);
+      expect(yielded.at(-1)!.entries[0]).not.toHaveProperty("text");
+      expect(yielded.at(-1)!.text).toBe("The three stale cards are");
     });
 
     it("still throws when the stream also reported a failure", async () => {
@@ -1125,8 +1127,8 @@ describe("createSubAgentDelegate", () => {
       expect(yielded.at(-1)!.stoppedAtStepLimit).toBe(true);
     });
 
-    it("hands back every step's text, not just the last", async () => {
-      const { yielded } = await delegate({
+    it("shows each note once and hands back one answer", async () => {
+      const { tool, yielded } = await delegate({
         plan: {
           maxSteps: 2,
           model: modelOf(
@@ -1154,9 +1156,13 @@ describe("createSubAgentDelegate", () => {
       const final = yielded.at(-1)!;
       expect(final.stoppedAtStepLimit).toBe(true);
       expect(final.text).toBe("Found A.\n\nNow checking B.");
-      expect(final.entries.filter((e) => e.text).map((e) => e.text)).toEqual([
-        "Found A.",
-        "Now checking B.",
+      expect(modelText(tool, final)).toContain("Found A.\n\nNow checking B.");
+      expect(final.entries.filter((e) => e.text)).toEqual([]);
+      expect(final.entries).toEqual([
+        { type: "generating", status: "completed" },
+        { type: "tool-call", toolName: "noop", status: "completed" },
+        { type: "generating", status: "completed" },
+        { type: "tool-call", toolName: "noop", status: "completed" },
       ]);
     });
 
