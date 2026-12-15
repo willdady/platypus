@@ -57,7 +57,7 @@ describe("WorkspaceForm record read", () => {
     setError({ status: 500 }, WORKSPACE_KEY);
     renderForm();
 
-    expect(screen.getByText("Couldn't load")).toBeInTheDocument();
+    expect(screen.getByText("Couldn't load workspace")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Back to workspace" }),
     ).toHaveAttribute("href", "/org1/workspace/ws1");

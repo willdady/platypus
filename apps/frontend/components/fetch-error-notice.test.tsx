@@ -19,7 +19,7 @@ describe("FetchErrorNotice", () => {
       />,
     );
 
-    expect(screen.getByText("Couldn't load")).toBeInTheDocument();
+    expect(screen.getByText("Couldn't load workspace")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(retry).toHaveBeenCalledOnce();
   });

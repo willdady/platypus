@@ -58,7 +58,7 @@ describe("BoardSettingsPage", () => {
     setError({ status: 500 }, "/boards/b1");
     await renderPage();
 
-    expect(screen.getByText("Couldn't load")).toBeInTheDocument();
+    expect(screen.getByText("Couldn't load board")).toBeInTheDocument();
     expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
   });
 

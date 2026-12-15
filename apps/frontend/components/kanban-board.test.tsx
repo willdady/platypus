@@ -1233,7 +1233,7 @@ describe("KanbanBoard load states", () => {
     boardError = Object.assign(new Error("boom"), { status: 500 });
     renderBoard();
 
-    expect(screen.getByText("Couldn't load")).toBeInTheDocument();
+    expect(screen.getByText("Couldn't load board")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(mutateBoard).toHaveBeenCalled();
 
@@ -1261,7 +1261,7 @@ describe("KanbanBoard load states", () => {
     expect(
       screen.getByRole("heading", { name: "Test Board" }),
     ).toBeInTheDocument();
-    expect(screen.queryByText("Couldn't load")).not.toBeInTheDocument();
+    expect(screen.queryByText("Couldn't load board")).not.toBeInTheDocument();
   });
 
   it("revalidates when the page is restored from the back/forward cache", () => {

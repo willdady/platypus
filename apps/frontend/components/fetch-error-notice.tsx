@@ -24,7 +24,7 @@ function noticeFor(subject: string, error: unknown) {
     default:
       return {
         icon: <TriangleAlert />,
-        title: "Couldn't load",
+        title: `Couldn't load ${subject}`,
         description: `This ${subject} couldn't be loaded. Try again in a moment.`,
       };
   }

@@ -56,6 +56,11 @@ A screen that **failed to load** uses `EmptyCard` too, titled
 failure is `ListError`, which stays unbordered because it also renders inside
 dialogs and chat.
 
+The `Couldn't load …` title names the subject (`Couldn't load workspace`,
+not a bare `Couldn't load`). Change the title's wording in the shared
+`FetchErrorNotice` (`components/fetch-error-notice.tsx`), so every screen
+inherits the template; each call site supplies only its own `subject`.
+
 ### EmptyCard
 
 `components/empty-card.tsx`: `icon`, `title`, `description`, `action`.

@@ -50,7 +50,7 @@ describe("DetailFormState", () => {
   it("explains a read that failed for any other reason", () => {
     render(<DetailFormState {...baseProps} error={new Error("boom")} />);
 
-    expect(screen.getByText("Couldn't load")).toBeInTheDocument();
+    expect(screen.getByText("Couldn't load provider")).toBeInTheDocument();
     expect(screen.getByText(/Try again/)).toBeInTheDocument();
   });
 

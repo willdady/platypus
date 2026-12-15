@@ -35,7 +35,7 @@ describe("OrganizationForm record read", () => {
     setError({ status: 500 });
     render(<OrganizationForm orgId="org1" />);
 
-    expect(screen.getByText("Couldn't load")).toBeInTheDocument();
+    expect(screen.getByText("Couldn't load organization")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Back to organization" }),
     ).toHaveAttribute("href", "/org1");
