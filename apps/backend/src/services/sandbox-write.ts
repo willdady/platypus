@@ -18,6 +18,7 @@ import { getSandboxBackendPlugin } from "../plugins/registry.ts";
 import { destroySandboxRow } from "../sandbox/teardown.ts";
 import {
   envCollisionFailure,
+  sandboxBackendError,
   sandboxCreateError,
   sandboxSchemaFailure,
 } from "../sandbox/validate.ts";
@@ -121,6 +122,10 @@ export async function updateSandbox(
     );
   }
 
+  // why: an unchanged backend is not re-validated so a legacy row whose plugin was uninstalled can still be edited; only switching to an unregistered backend is refused
+  if (fields.backend !== current.backend) {
+    throwIfInvalid(sandboxBackendError(fields.backend));
+  }
   throwIfInvalid(sandboxSchemaFailure(fields.backend, "config", fields.config));
   if (fields.credentials !== undefined) {
     throwIfInvalid(
