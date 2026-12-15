@@ -289,24 +289,18 @@ export const failAbandonedTriggerRuns = async ({
   pendingCutoff: Date;
   chatStaleCutoff: Date;
 }): Promise<void> => {
-  // why: a hard crash fails the Chat within ~1m via recoverStuckChats; a succeeded/cancelled Chat is in its normal finish/cancel window and must not be reclaimed here. A running Chat is dead only once its heartbeat is stale.
+  // why: a Chat in any state is dead only once its heartbeat is stale, protecting the fresh sink finish window and covering the Chat/run write crash gap once stale.
   const deadChatRunIds = db
     .select({ id: chatTable.triggerRunId })
     .from(chatTable)
     .where(
-      and(
-        isNotNull(chatTable.triggerRunId),
-        or(
-          eq(chatTable.status, "failed"),
-          and(eq(chatTable.status, "running"), chatRunStale(chatStaleCutoff)),
-        ),
-      ),
+      and(isNotNull(chatTable.triggerRunId), chatRunStale(chatStaleCutoff)),
     );
 
   const abandoned = await db
     .update(triggerRunTable)
     .set({
-      status: "failed" as const,
+      status: "failed",
       errorMessage: ABANDONED_RUN_MESSAGE,
       completedAt: new Date(),
     })
@@ -346,10 +340,11 @@ export const failAbandonedTriggerRuns = async ({
   logger.warn(
     {
       count: abandoned.length,
-      cutoff: runningCutoff.toISOString(),
+      runningCutoff: runningCutoff.toISOString(),
+      pendingCutoff: pendingCutoff.toISOString(),
       chatCutoff: chatStaleCutoff.toISOString(),
     },
-    "Marked orphaned trigger runs as failed (age cutoff or ended/stale Chat)",
+    "Marked orphaned trigger runs as failed (age cutoff or stale Chat heartbeat)",
   );
 
   void announceTriggerRunsEnded(abandoned);

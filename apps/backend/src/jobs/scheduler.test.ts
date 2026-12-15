@@ -277,12 +277,12 @@ describe("recoverStuckTriggers", () => {
       "2026-08-30T11:55:00.000Z",
       "running",
     ]);
-    // why: the Chat subquery only treats a failed Chat, or a running Chat with a stale heartbeat, as dead; a succeeded Chat in the finish window is excluded.
+    // why: a Chat in any state is dead only once its heartbeat is stale, so the subquery has no status filter.
     const chatPredicate = render(selects[0]);
-    expect(chatPredicate.sql).toContain('"chat"."status" =');
-    expect(chatPredicate.params).toEqual(
-      expect.arrayContaining(["failed", "running", "2026-08-30T11:59:00.000Z"]),
+    expect(chatPredicate.sql).toBe(
+      `("chat"."trigger_run_id" is not null and "chat"."run_heartbeat_at" < $1)`,
     );
+    expect(chatPredicate.params).toEqual(["2026-08-30T11:59:00.000Z"]);
   });
 
   it("closes the orphaned runs' still-open events as errors, with no duration", async () => {
@@ -529,6 +529,30 @@ describe("startScheduler", () => {
       Array.from({ length: 31 }, (_, i) => `09:${String(i).padStart(2, "0")}`),
     );
     expect(mockFireTrigger).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs the Chat recovery sweep before the Trigger-run sweep so a freed slot is reused in the same tick", async () => {
+    const order: string[] = [];
+    const seen = new Set<string>();
+    weeklyDueOnce((q) => {
+      if (q.op === "update" && q.table === chatTable && !seen.has("chat")) {
+        seen.add("chat");
+        order.push("chat");
+      }
+      if (
+        q.op === "update" &&
+        q.table === triggerRunTable &&
+        !seen.has("trigger-run")
+      ) {
+        seen.add("trigger-run");
+        order.push("trigger-run");
+      }
+    });
+
+    startScheduler();
+    await vi.advanceTimersByTimeAsync(1_050);
+
+    expect(order).toEqual(["chat", "trigger-run"]);
   });
 
   it("releases the lock while a run it started never finishes", async () => {
