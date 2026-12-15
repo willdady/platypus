@@ -8,11 +8,15 @@ vi.mock("../runs/notify-listener.ts", () => ({
   notify: vi.fn().mockResolvedValue(undefined),
   onNotification: vi.fn(),
 }));
-vi.mock("./a2a-task-lifecycle.ts", () => ({ readTaskAfresh: vi.fn() }));
+vi.mock("./a2a-task-lifecycle.ts", () => ({
+  readTaskAfresh: vi.fn(),
+  failStalledTask: vi.fn(),
+}));
 
 const { A2aTaskEventBus, produceA2aTaskEvents, progressOf } =
   await import("./a2a-events.ts");
-const { readTaskAfresh } = await import("./a2a-task-lifecycle.ts");
+const { readTaskAfresh, failStalledTask } =
+  await import("./a2a-task-lifecycle.ts");
 
 const workingAt = "2026-12-02T00:00:00.000Z";
 const firstStepAt = "2026-12-02T00:00:01.000Z";
@@ -37,6 +41,7 @@ function startProducer(id: string) {
   const subscription = produceA2aTaskEvents({ id } as TaskRow, readable);
   return {
     task,
+    sub: subscription,
     send: (chunk: UIMessageChunk) => {
       controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`));
     },
@@ -126,6 +131,7 @@ describe("produceA2aTaskEvents stream failure", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.mocked(readTaskAfresh).mockReset();
+    vi.mocked(failStalledTask).mockReset();
   });
 
   const failedTask = (id: string): Task => ({
@@ -139,6 +145,53 @@ describe("produceA2aTaskEvents stream failure", () => {
     artifacts: [],
     history: [],
     metadata: undefined,
+  });
+
+  const workingTask = (id: string): Task => ({
+    id,
+    contextId: "context",
+    status: {
+      state: TaskState.TASK_STATE_WORKING,
+      timestamp: workingAt,
+      message: undefined,
+    },
+    artifacts: [],
+    history: [],
+    metadata: undefined,
+  });
+
+  it("persists a failed Task and ends the stream when the Task stays non-terminal through the poll", async () => {
+    vi.useFakeTimers();
+    const { fail, sub } = startProducer("stalled");
+    vi.mocked(readTaskAfresh).mockResolvedValue(workingTask("stalled"));
+    vi.mocked(failStalledTask).mockResolvedValue(failedTask("stalled"));
+    fail(new Error("read reset"));
+
+    const terminal = sub.next(undefined);
+    await vi.advanceTimersByTimeAsync(30_100);
+
+    await expect(terminal).resolves.toMatchObject({
+      kind: "end",
+      task: { status: { state: TaskState.TASK_STATE_FAILED } },
+    });
+    expect(failStalledTask).toHaveBeenCalledTimes(1);
+    // why: the persisted Task carries no internal cause; the raw error must not leak to the client
+    const wire = JSON.stringify(await terminal);
+    expect(wire).not.toContain("read reset");
+  });
+
+  it("keeps reading after one malformed chunk and still delivers the later reply", async () => {
+    const { sendRaw, send, finish, next } = startProducer("bad-then-good");
+    vi.mocked(readTaskAfresh).mockResolvedValue(failedTask("bad-then-good"));
+    sendRaw("data: {not valid json\n\n");
+    send({ type: "text-delta", id: "t1", delta: "kept" });
+    finish();
+
+    await expect(next()).resolves.toMatchObject({
+      kind: "delta",
+      text: "kept",
+    });
+    await expect(next()).resolves.toMatchObject({ kind: "end" });
   });
 
   it("publishes the authoritative failed Task end after a read failure without leaking the raw error", async () => {

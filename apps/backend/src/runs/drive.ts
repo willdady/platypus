@@ -970,32 +970,38 @@ export const driveOnce = async (
           }),
         );
 
-        const iterator = loop.chunks[Symbol.asyncIterator]();
+        const reader = loop.chunks.getReader();
         const fold = foldReply(
           reply,
           (message) => {
             reply = message;
             onSnapshot?.(message);
           },
-          // why: release the producer the instant the fold dies so a blocked model/tool read is cancelled instead of drained
-          () => {
-            void iterator.return?.().catch(() => undefined);
+          // why: cancel the consumer read and abort the run signal so a blocked model/tool read is released upstream; the StreamPipelineError classifies the terminal run as failed rather than cancelled
+          (error) => {
+            void reader.cancel(error).catch(() => undefined);
+            if (!run.handle.signal.aborted) {
+              run.handle.abort(
+                new StreamPipelineError(describeSdkError(error)),
+              );
+            }
           },
         );
         let foldFailure: unknown;
         try {
           for (;;) {
-            const next = await iterator.next();
-            if (next.done) break;
-            if (scope) recordUiChunk(scope, next.value);
-            fold.push(next.value);
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (scope) recordUiChunk(scope, value);
+            fold.push(value);
             if (fold.error !== undefined) break;
           }
         } catch (error) {
-          // why: the fold-triggered return can reject the pending read; the latched fold error is the authoritative cause
+          // why: the fold-triggered cancel can settle the pending read as a rejection; the latched fold error is the authoritative cause
           if (fold.error === undefined) throw error;
         } finally {
-          await iterator.return?.().catch(() => undefined);
+          await reader.cancel().catch(() => undefined);
+          reader.releaseLock();
           foldFailure = await fold.end();
         }
         if (foldFailure !== undefined) {

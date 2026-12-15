@@ -42,17 +42,20 @@ const writeEnd = async (
   chatId: string,
   messageId: string,
   state: A2aTaskEndState,
+  options: { clearCanceledAt?: boolean } = { clearCanceledAt: true },
 ): Promise<TaskRow | undefined> => {
-  // why: the run a cancel was owed to has ended, so the sweep owes it nothing more
-  await executor
-    .update(a2aTaskTable)
-    .set({ canceledAt: null })
-    .where(
-      and(
-        eq(a2aTaskTable.chatId, chatId),
-        eq(a2aTaskTable.messageId, messageId),
-      ),
-    );
+  // why: the run a cancel was owed to has ended, so the sweep owes it nothing more; a fallback claim that may race a cancel leaves the marker for the sweep
+  if (options.clearCanceledAt) {
+    await executor
+      .update(a2aTaskTable)
+      .set({ canceledAt: null })
+      .where(
+        and(
+          eq(a2aTaskTable.chatId, chatId),
+          eq(a2aTaskTable.messageId, messageId),
+        ),
+      );
+  }
   const replyId = (await firstReply(chatId, messageId, executor)) ?? null;
   const [recorded] = await executor
     .update(a2aTaskTable)
@@ -72,8 +75,9 @@ const recordEnd = async (
   chatId: string,
   messageId: string,
   state: A2aTaskEndState,
+  options?: { clearCanceledAt?: boolean },
 ): Promise<TaskRow | undefined> => {
-  const recorded = await writeEnd(db, chatId, messageId, state);
+  const recorded = await writeEnd(db, chatId, messageId, state, options);
   if (recorded) void pushRecordedEnd(recorded);
   return recorded;
 };
@@ -120,6 +124,14 @@ export const readTask = async (task: TaskRow): Promise<Task> =>
 
 export const readTaskAfresh = async (task: TaskRow): Promise<Task> =>
   readReading(await readingOf(task));
+
+// why: the stream's authoritative terminal write never landed inside the poll window, so record failed to make the Task row and every reader agree, then return that authoritative Task. The fallback must not clear a concurrent cancel's canceledAt marker.
+export const failStalledTask = async (task: TaskRow): Promise<Task> => {
+  await recordEnd(task.chatId, task.messageId, "failed", {
+    clearCanceledAt: false,
+  });
+  return readTaskAfresh(task);
+};
 
 export const readTokenTask = async (
   owner: { endpointId: string; tokenId: string },

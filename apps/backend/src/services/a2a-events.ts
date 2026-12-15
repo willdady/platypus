@@ -15,7 +15,7 @@ import {
   TERMINAL_TASK_STATES,
   type TaskRow,
 } from "./a2a-task-state.ts";
-import { readTaskAfresh } from "./a2a-task-lifecycle.ts";
+import { failStalledTask, readTaskAfresh } from "./a2a-task-lifecycle.ts";
 import { taskAgentTextMessage } from "./a2a-parts.ts";
 
 export type A2aTaskEvent =
@@ -316,6 +316,7 @@ const produce = async (
     schema: uiMessageChunkSchema,
   }).getReader();
   let ended = false;
+  let fault: unknown;
   try {
     let state: TaskState = TaskState.TASK_STATE_SUBMITTED;
     let readAt = Date.now();
@@ -334,6 +335,7 @@ const produce = async (
       try {
         next = await chunks.read();
       } catch (error) {
+        fault = error;
         if (isAbortError(error)) {
           logger.info({ taskId: task.id }, "A2A Task event stream aborted");
         } else {
@@ -346,11 +348,13 @@ const produce = async (
       }
       if (next.done) break;
       if (!next.value.success) {
+        // why: one malformed frame must not drop the rest of a still-working reply; skip it and keep reading
+        fault = next.value.error;
         logger.error(
           { err: next.value.error, taskId: task.id },
           "A2A Task event chunk failed schema parsing",
         );
-        break;
+        continue;
       }
       const chunk = next.value.value;
       if (chunk.type === "start" && chunk.messageId) {
@@ -408,6 +412,20 @@ const produce = async (
       }
       await wait(END_READ_MS);
     }
+    // why: the poll ran out with the Task still non-terminal, so record the failure on the row and publish that authoritative terminal end instead of stopping in silence
+    const settledTask = await failStalledTask(task);
+    logger.error(
+      {
+        err:
+          fault ??
+          "stream ended cleanly before the Task reached a terminal state",
+        taskId: task.id,
+        taskState: requireStatus(settledTask).state,
+      },
+      "A2A Task did not reach a terminal state during the poll; settled from the Task row",
+    );
+    publisher.publish({ kind: "end", task: settledTask });
+    ended = true;
   } catch (error) {
     logger.error({ err: error, taskId: task.id }, "A2A Task events stopped");
   } finally {

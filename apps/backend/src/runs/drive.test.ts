@@ -304,6 +304,59 @@ describe("driveOnce", () => {
     releaseRest?.();
   }, 10_000);
 
+  it("cancels a blocked model read the instant the fold dies, without waiting for the producer", async () => {
+    const { run } = startRecordedRun();
+    const onAbort = vi.fn();
+    const model = new MockLanguageModelV3({
+      doStream: (options: { abortSignal?: AbortSignal }) =>
+        Promise.resolve({
+          stream: new ReadableStream<LanguageModelV3StreamPart>({
+            start(controller) {
+              options.abortSignal?.addEventListener(
+                "abort",
+                () => {
+                  onAbort();
+                  try {
+                    controller.close();
+                  } catch {
+                    // why: cancellation may already have closed the controller
+                  }
+                },
+                { once: true },
+              );
+              controller.enqueue({ type: "stream-start", warnings: [] });
+              controller.enqueue({ type: "text-start", id: "t1" });
+              controller.enqueue({
+                type: "text-delta",
+                id: "t1",
+                delta: "first",
+              });
+              controller.enqueue({ type: "text-end", id: "t1" });
+            },
+            pull() {
+              // why: no finish is ever enqueued and pull enqueues nothing, so the next read stays blocked until abort
+            },
+          }),
+        }),
+    });
+
+    const startedAt = Date.now();
+    await expect(
+      driveOnce({
+        plan: planOf(model),
+        run,
+        prompt: "hi",
+        onSnapshot: () => {
+          throw new Error("fold died while blocked");
+        },
+      }),
+    ).rejects.toThrow("fold died while blocked");
+    const elapsed = Date.now() - startedAt;
+
+    expect(elapsed).toBeLessThan(1_000);
+    expect(onAbort).toHaveBeenCalledTimes(1);
+  }, 10_000);
+
   it("hands over the reply as it grows, tool calls and results included", async () => {
     const { run } = startRecordedRun();
     const { plan } = causationProbePlan(streamingToolThenStopModel());

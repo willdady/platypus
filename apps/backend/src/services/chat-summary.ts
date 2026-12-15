@@ -43,6 +43,7 @@ import {
   resolveGenerationPlan,
   type GenerationSource,
 } from "../runs/agent-plan.ts";
+import { DeadlineExceededError, withDeadline } from "../utils/abort-race.ts";
 
 export type ChatSummaryRow = typeof chatSummary.$inferSelect;
 
@@ -835,31 +836,28 @@ export const registerTranscriptSummary = (
   const existing = inFlightSummaries.get(chatId);
   if (existing) return existing;
 
-  // why: registered before start runs, synchronously, so a caller reached from it joins
-  const controller = new AbortController();
-  const settled = Promise.withResolvers<ChatSummaryRow | undefined>();
-  const timer = setTimeout(() => {
-    logger.warn(
-      { chatId },
-      "Transcript summary timed out; evicting its in-flight entry",
-    );
-    controller.abort(new Error("Transcript summary timed out"));
-    // why: unblock waiters now; the late result is ignored and the entry is evicted so a later pass starts fresh
-    settled.resolve(undefined);
-  }, TRANSCRIPT_SUMMARY_TIMEOUT_MS);
-  const inFlight = settled.promise.finally(() => {
-    clearTimeout(timer);
+  // why: the shared deadline aborts a hung provider call; a timeout resolves undefined and the finally evicts the entry so a later pass starts fresh
+  const bounded = withDeadline(
+    (signal) => start(signal),
+    TRANSCRIPT_SUMMARY_TIMEOUT_MS,
+  ).catch((error: unknown) => {
+    if (error instanceof DeadlineExceededError) {
+      logger.warn(
+        { chatId },
+        "Transcript summary timed out; evicting its in-flight entry",
+      );
+      return undefined;
+    }
+    throw error;
+  });
+  const inFlight = bounded.finally(() => {
     if (inFlightSummaries.get(chatId) === inFlight) {
       inFlightSummaries.delete(chatId);
     }
   });
+  // why: registered synchronously before returning, so a second same-tick caller joins the same pass
   inFlightSummaries.set(chatId, inFlight);
 
-  try {
-    start(controller.signal).then(settled.resolve, settled.reject);
-  } catch (error) {
-    settled.reject(error);
-  }
   return inFlight;
 };
 
