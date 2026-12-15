@@ -201,6 +201,7 @@ export async function recoverStuckTriggers(): Promise<void> {
   await failAbandonedTriggerRuns({
     runningCutoff: stuckTriggerCutoff(),
     pendingCutoff: stuckPendingTriggerCutoff(),
+    chatStaleCutoff: runHeartbeatCutoff(),
   });
 }
 

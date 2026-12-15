@@ -254,7 +254,7 @@ describe("recoverStuckTriggers", () => {
 
   it("fails `running` rows past the per-run timeout plus the buffer, and `pending` rows past the buffer alone", async () => {
     process.env.TRIGGER_PER_RUN_TIMEOUT_MS = String(90 * 60 * 1000);
-    const { updates } = captureUpdates([]);
+    const { updates, selects } = captureUpdates([]);
 
     await recoverStuckTriggers();
 
@@ -267,14 +267,22 @@ describe("recoverStuckTriggers", () => {
     const { sql: text, params } = render(runs.where);
     expect(text).toBe(
       `(("trigger_run"."status" = $1 and "trigger_run"."started_at" < $2) or ` +
-        `("trigger_run"."status" = $3 and "trigger_run"."started_at" < $4))`,
+        `("trigger_run"."status" = $3 and "trigger_run"."started_at" < $4) or ` +
+        `("trigger_run"."status" = $5 and "trigger_run"."id" in $6))`,
     );
-    expect(params).toEqual([
+    expect(params.slice(0, 5)).toEqual([
       "running",
       "2026-08-30T10:25:00.000Z",
       "pending",
       "2026-08-30T11:55:00.000Z",
+      "running",
     ]);
+    // why: a Chat in any state is dead only once its heartbeat is stale, so the subquery has no status filter.
+    const chatPredicate = render(selects[0]);
+    expect(chatPredicate.sql).toBe(
+      `("chat"."trigger_run_id" is not null and "chat"."run_heartbeat_at" < $1)`,
+    );
+    expect(chatPredicate.params).toEqual(["2026-08-30T11:59:00.000Z"]);
   });
 
   it("closes the orphaned runs' still-open events as errors, with no duration", async () => {
