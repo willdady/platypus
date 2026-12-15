@@ -48,6 +48,24 @@ export const base64Length = (byteLength: number): number =>
 const fits = (bytes: Buffer): boolean =>
   base64Length(bytes.length) <= MAX_MODEL_IMAGE_BASE64_BYTES;
 
+// why: tool results carry image bytes as a base64 string, raw bytes, or the AI SDK tagged data wrapper
+export const decodeImageBytes = (data: unknown): Buffer | null => {
+  if (typeof data === "string") return Buffer.from(data, "base64");
+  if (data instanceof Uint8Array) return Buffer.from(data);
+  if (data && typeof data === "object") {
+    const wrapper = data as { type?: unknown; data?: unknown };
+    if (wrapper.type === "data") {
+      if (typeof wrapper.data === "string") {
+        return Buffer.from(wrapper.data, "base64");
+      }
+      if (wrapper.data instanceof Uint8Array) {
+        return Buffer.from(wrapper.data);
+      }
+    }
+  }
+  return null;
+};
+
 const orientedDimensions = (info: Metadata): Dimensions | null => {
   if (info.autoOrient.width && info.autoOrient.height) {
     return {

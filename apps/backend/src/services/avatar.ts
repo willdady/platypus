@@ -53,15 +53,22 @@ export async function storeAvatar(
     };
   }
 
-  const processedBuffer = await sharp(buffer)
-    .resize(AVATAR_SIZE, AVATAR_SIZE, { fit: "cover" })
-    .webp()
-    .toBuffer();
+  let processedBuffer: Buffer;
+  try {
+    processedBuffer = await sharp(buffer)
+      .resize(AVATAR_SIZE, AVATAR_SIZE, { fit: "cover" })
+      .webp()
+      .toBuffer();
+  } catch {
+    // why: a header that reads but pixels that fail to decode must be a typed failure, not a 500 after the old avatar is gone
+    return { ok: false, error: "Invalid image" };
+  }
 
   const key = agentAvatarStorageKey(agentId, nanoid());
 
-  await deleteAvatar(previousKey);
+  // why: store the new avatar before removing the old one, so a failed write cannot leave the agent without a picture
   await getStorage().put(key, processedBuffer, "image/webp");
+  await deleteAvatar(previousKey);
 
   return { ok: true, key };
 }
