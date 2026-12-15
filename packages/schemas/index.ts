@@ -3033,11 +3033,10 @@ export type ProviderTestFailureClass = z.infer<
 /**
  * Testing one model from the Provider form. It carries only the fields opening
  * the connection reads, plus optional search and embedding settings so a probe
- * can flag an unsupported configuration. Name is optional; when
- * present it keeps the create rule. Built by `.pick()`ing `providerBaseSchema`
- * so the field definitions cannot drift — the base, not the finished
- * `providerCreateSchema`, because `.pick()` throws on an object that carries
- * refinements.
+ * can flag an unsupported configuration. Name is optional and follows the
+ * create rule when present. The test schema picks fields from
+ * `providerRequestSchema` so connection tests and saves share the same field
+ * definitions before request-specific refinements are applied.
  *
  * A chat test names a model the Provider's own `modelIds` list contains; an
  * embedding test does not, because the Embedding Model ID is typed rather than

@@ -875,7 +875,10 @@ function ProviderForm({
   };
 
   const handleSubmit = () => {
-    if (hasInvalidSettings) return;
+    if (hasInvalidSettings) {
+      toast.error(FIX_FORM_ERRORS_MESSAGE);
+      return;
+    }
     if (rejectDuplicateHeader()) {
       toast.error(FIX_FORM_ERRORS_MESSAGE);
       return;

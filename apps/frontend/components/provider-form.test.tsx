@@ -1416,12 +1416,14 @@ describe("ProviderForm Web search selector", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Built-in search is unavailable",
     );
-    expect(screen.getByRole("button", { name: "Update" })).toBeDisabled();
+    const updateButton = screen.getByRole("button", { name: "Update" });
+    expect(updateButton).toBeDisabled();
     expect(
       screen.getByRole("button", { name: "Test model qwen" }),
     ).toBeDisabled();
-    save();
+    fireEvent.submit(updateButton);
 
+    expect(toastError).toHaveBeenCalledWith(FIX_FORM_ERRORS_MESSAGE);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
