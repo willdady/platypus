@@ -1,6 +1,12 @@
 "use client";
 
-import { useRef, useState, useCallback, useEffect } from "react";
+import {
+  useRef,
+  useState,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+} from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { RefreshCw } from "lucide-react";
 import { useTimeout } from "@/hooks/use-timeout";
@@ -18,6 +24,8 @@ type PullToRefreshProps = {
   disabled?: boolean;
   className?: string;
   "data-testid"?: string;
+  // why: the container is the element that scrolls, so a caller can save and restore its position
+  ref?: React.Ref<HTMLDivElement | null>;
   children: React.ReactNode;
 };
 
@@ -26,9 +34,15 @@ export function PullToRefresh({
   disabled = false,
   className,
   "data-testid": testId,
+  ref,
   children,
 }: PullToRefreshProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  useImperativeHandle<HTMLDivElement | null, HTMLDivElement | null>(
+    ref,
+    () => containerRef.current,
+    [],
+  );
   const [pullDistance, setPullDistance] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isPulling, setIsPulling] = useState(false);

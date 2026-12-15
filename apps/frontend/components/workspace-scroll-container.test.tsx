@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
   fireEvent,
@@ -82,5 +82,75 @@ describe("WorkspaceScrollContainer refresh", () => {
       "relative",
     );
     expect(screen.getByText("Chat")).toBeInTheDocument();
+  });
+});
+
+describe("WorkspaceScrollContainer scroll position", () => {
+  const scrollTops = new WeakMap<Element, number>();
+
+  // why: jsdom does not lay out, so its scrollTop stays 0; keep what was set
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, "scrollTop", "get").mockImplementation(
+      function (this: HTMLElement) {
+        return scrollTops.get(this) ?? 0;
+      },
+    );
+    vi.spyOn(HTMLElement.prototype, "scrollTop", "set").mockImplementation(
+      function (this: HTMLElement, value: number) {
+        scrollTops.set(this, value);
+      },
+    );
+  });
+
+  function renderHome() {
+    return render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <WorkspaceScrollContainer>Home</WorkspaceScrollContainer>
+      </SWRConfig>,
+    );
+  }
+
+  function scrollTo(element: HTMLElement, top: number) {
+    element.scrollTop = top;
+    fireEvent.scroll(element);
+  }
+
+  afterEach(() => {
+    sessionStorage.clear();
+    window.history.replaceState(null, "", "/");
+  });
+
+  const nextFrame = () =>
+    act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+
+  it("restores the position when the page is reached with Back", async () => {
+    pathname = "/workspaces/test";
+    const first = renderHome();
+    scrollTo(screen.getByTestId("workspace-scroll-container"), 640);
+    first.unmount();
+
+    // why: in the browser the page renders inside Next's popstate listener, before ours runs
+    window.history.replaceState(null, "", pathname);
+    renderHome();
+    window.dispatchEvent(new PopStateEvent("popstate"));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("workspace-scroll-container").scrollTop).toBe(
+        640,
+      ),
+    );
+  });
+
+  it("opens at the top when the page is reached with a link", async () => {
+    pathname = "/workspaces/other";
+    const first = renderHome();
+    scrollTo(screen.getByTestId("workspace-scroll-container"), 640);
+    first.unmount();
+
+    renderHome();
+    await nextFrame();
+    await nextFrame();
+
+    expect(screen.getByTestId("workspace-scroll-container").scrollTop).toBe(0);
   });
 });
