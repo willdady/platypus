@@ -2781,6 +2781,18 @@ const UNPINNED_NUMBERS: (PagePhrase & { reason: string })[] = [
   },
   {
     file: "reference/backend-configuration.mdx",
+    phrase: "15-second",
+    reason:
+      "hyphenated adjective form of RUN_HEARTBEAT_INTERVAL_MS (15_000); accurate, not yet pinned",
+  },
+  {
+    file: "reference/backend-configuration.mdx",
+    phrase: "one minute",
+    reason:
+      "derived RUN_HEARTBEAT_STALE_MS = 4 * RUN_HEARTBEAT_INTERVAL_MS = 60_000; accurate, not yet pinned",
+  },
+  {
+    file: "reference/backend-configuration.mdx",
     phrase: "32-character",
     reason: "better-auth's secret-length warning, not ours",
   },
