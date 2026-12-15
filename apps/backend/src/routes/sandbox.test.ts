@@ -13,6 +13,7 @@ import {
 import type { FakeDbOptions } from "../fake-db.ts";
 import app from "../server.ts";
 import {
+  getSandboxBackend,
   registerSandboxBackend,
   type SandboxBackend,
 } from "../sandbox/index.ts";
@@ -30,6 +31,21 @@ registerSandboxBackend({
     throw new Error("not used in this test");
   },
 });
+
+const DOCKER_BACKEND = "docker";
+for (const stubBackend of [DOCKER_BACKEND, "another-backend"]) {
+  if (!getSandboxBackend(stubBackend)) {
+    registerSandboxBackend({
+      backend: stubBackend,
+      name: stubBackend,
+      configSchema: z.record(z.string(), z.unknown()),
+      credentialsSchema: z.record(z.string(), z.unknown()),
+      create: () => {
+        throw new Error("not used in this test");
+      },
+    });
+  }
+}
 
 const CREDS_BACKEND = "test-creds";
 registerSandboxBackend({
@@ -144,6 +160,27 @@ describe("Sandbox Routes", () => {
           credentials: { token: "secret-123" },
         }),
       ]);
+    });
+
+    it("returns 400 when the backend is not registered", async () => {
+      mockSession();
+      const fake = world("admin");
+
+      const res = await app.request(baseUrl, {
+        method: "POST",
+        body: JSON.stringify({
+          workspaceId,
+          name: "Ghost",
+          backend: "ghost-backend",
+          config: {},
+        }),
+        headers: { "Content-Type": "application/json" },
+      });
+
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { error: string };
+      expect(body.error).toMatch(/not registered/);
+      expect(fake.tables.sandbox ?? []).toHaveLength(0);
     });
 
     it("returns 400 when credentials fail the backend's schema", async () => {

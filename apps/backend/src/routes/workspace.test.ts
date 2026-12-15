@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import { z } from "zod";
 import {
   dbError,
   mockSession,
@@ -15,6 +16,19 @@ import { getStorage } from "../storage/index.ts";
 import app from "../server.ts";
 import { transferWorkspace } from "../services/workspace-transfer.ts";
 import { ValidationError } from "../errors.ts";
+import { getSandboxBackend, registerSandboxBackend } from "../sandbox/index.ts";
+
+if (!getSandboxBackend("docker")) {
+  registerSandboxBackend({
+    backend: "docker",
+    name: "Docker",
+    configSchema: z.record(z.string(), z.unknown()),
+    credentialsSchema: z.record(z.string(), z.unknown()),
+    create: () => {
+      throw new Error("not used in this test");
+    },
+  });
+}
 
 vi.mock("../services/workspace-transfer.ts", () => ({
   transferWorkspace: vi.fn(),
@@ -370,6 +384,23 @@ describe("Workspace Routes", () => {
 
       expect(res.status).toBe(400);
       expect(((await res.json()) as { error: string }).error).toMatch(/TOKEN/);
+      expect(fake.queries.some((q) => q.kind === "insert")).toBe(false);
+    });
+
+    it("returns 400 and writes nothing when the provisioned sandbox backend is unregistered", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({ role: "admin" });
+
+      const res = await post({
+        name: "Ready",
+        provider,
+        sandbox: { name: "Local", backend: "ghost-backend" },
+      });
+
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toMatch(
+        /not registered/,
+      );
       expect(fake.queries.some((q) => q.kind === "insert")).toBe(false);
     });
   });
