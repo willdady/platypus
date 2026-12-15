@@ -24,7 +24,6 @@ import {
   changedCardFields,
   copyCard,
   createCard,
-  keepKnownLabelIds,
   moveCard,
   placeCardInColumn,
   calculateCardPosition,
@@ -159,22 +158,12 @@ describe("kanban module", () => {
       ).resolves.toBeUndefined();
     });
 
-    it("drops unknown labels on an update, keeping the submitted order", async () => {
-      const { database } = seed();
-
-      expect(
-        await keepKnownLabelIds(database, "board-1", [
-          "lbl-b",
-          "lbl-ghost",
-          "lbl-a",
-        ]),
-      ).toEqual(["lbl-b", "lbl-a"]);
-    });
-
-    it("asks the board nothing when no labels were submitted", async () => {
+    it("accepts an empty label list without asking the board", async () => {
       const { fake, database } = seed();
 
-      expect(await keepKnownLabelIds(database, "board-1", [])).toEqual([]);
+      await expect(
+        requireKnownLabelIds(database, "board-1", []),
+      ).resolves.toBeUndefined();
       expect(fake.queries).toEqual([]);
     });
   });
@@ -802,6 +791,49 @@ describe("kanban module", () => {
         "ws-1",
         dispatched("card.updated", { changedFields: ["body"] }),
       );
+    });
+
+    it("rejects an unknown label id and writes neither card nor history", async () => {
+      const { fake, database } = seed({
+        kanban_card: [card("card-1", "col-old", { labelIds: ["lbl-a"] })],
+      });
+      const before = structuredClone(fake.tables);
+
+      await expect(
+        updateCard(database, ctx, "card-1", {
+          title: "Retitled",
+          labelIds: ["lbl-b", "lbl-ghost"],
+        }),
+      ).rejects.toThrow("Invalid label ID");
+
+      expect(cardIn(fake, "card-1")).toMatchObject({
+        title: "card-1",
+        labelIds: ["lbl-a"],
+      });
+      expect(fake.tables).toEqual(before);
+      expect(dispatchEvent).not.toHaveBeenCalled();
+    });
+
+    it("applies a valid label set in the submitted order", async () => {
+      const { fake, database } = seed({
+        kanban_card: [card("card-1", "col-old", { labelIds: [] })],
+      });
+
+      await updateCard(database, ctx, "card-1", {
+        labelIds: ["lbl-b", "lbl-a"],
+      });
+
+      expect(cardIn(fake, "card-1")?.labelIds).toEqual(["lbl-b", "lbl-a"]);
+    });
+
+    it("clears labels with an empty list", async () => {
+      const { fake, database } = seed({
+        kanban_card: [card("card-1", "col-old", { labelIds: ["lbl-a"] })],
+      });
+
+      await updateCard(database, ctx, "card-1", { labelIds: [] });
+
+      expect(cardIn(fake, "card-1")?.labelIds).toEqual([]);
     });
   });
 

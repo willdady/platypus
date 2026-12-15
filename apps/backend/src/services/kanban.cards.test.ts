@@ -181,17 +181,56 @@ describe("kanban module — batch Card writes", () => {
       expect(cardIn(fake, "card-1")).toMatchObject({ position: 7 });
     });
 
-    it("adds and removes labels on top of each card's own, dropping ones the board lacks", async () => {
+    it("adds and removes labels on top of each card's own", async () => {
       const { fake, database } = seed();
 
       await bulkUpdateCards(database, ctx, {
         cardIds: ["card-1", "card-2"],
-        addLabelIds: ["lbl-2", "lbl-unknown"],
+        addLabelIds: ["lbl-2"],
         removeLabelIds: ["lbl-1"],
       });
 
       expect(cardIn(fake, "card-1")?.labelIds).toEqual(["lbl-2"]);
       expect(cardIn(fake, "card-2")?.labelIds).toEqual(["lbl-2"]);
+    });
+
+    it("removes labels idempotently, including ids the board no longer has", async () => {
+      const { fake, database } = seed();
+
+      await bulkUpdateCards(database, ctx, {
+        cardIds: ["card-2"],
+        removeLabelIds: ["lbl-ghost", "lbl-stale"],
+      });
+
+      expect(cardIn(fake, "card-2")?.labelIds).toEqual(["lbl-2"]);
+    });
+
+    it("refuses the whole batch when an added label is unknown, writing nothing", async () => {
+      const { fake, database } = seed();
+      const before = structuredClone(fake.tables);
+
+      await expect(
+        bulkUpdateCards(database, ctx, {
+          cardIds: ["card-1", "card-2"],
+          addLabelIds: ["lbl-2", "lbl-unknown"],
+        }),
+      ).rejects.toThrow("Invalid label ID");
+
+      expect(fake.tables).toEqual(before);
+      expect(dispatchEvent).not.toHaveBeenCalled();
+    });
+
+    it("refuses a full replacement that names an unknown label", async () => {
+      const { fake, database } = seed();
+
+      await expect(
+        bulkUpdateCards(database, ctx, {
+          cardIds: ["card-1"],
+          labelIds: ["lbl-2", "lbl-ghost"],
+        }),
+      ).rejects.toThrow("Invalid label ID");
+
+      expect(cardIn(fake, "card-1")?.labelIds).toEqual(["lbl-1"]);
     });
 
     it("replaces labels outright when given a full set", async () => {
