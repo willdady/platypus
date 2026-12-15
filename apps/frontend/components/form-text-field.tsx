@@ -63,7 +63,7 @@ export function FormTextField({
   revealLabel,
 }: FormTextFieldProps) {
   const ids = formFieldIds(name, { description, error });
-  const input = useInitialFocus<HTMLInputElement>(initialFocus);
+  const input = useInitialFocus<HTMLInputElement>(!!initialFocus);
   const control = {
     id: name,
     type,
