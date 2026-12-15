@@ -215,6 +215,20 @@ describe("chatFilesData", () => {
     ]);
     expect(data.offered).toEqual([{ path: "/tmp/report.md", size: 200 }]);
   });
+
+  it("leaves out an upload offered back unchanged but keeps one changed in place", () => {
+    const upload = (path: string, size: number) =>
+      ({
+        type: "data-sandbox-upload",
+        data: { path, size },
+      }) as unknown as MessagePart;
+    const data = chatFilesData([
+      message("user", [upload("data.xlsx", 1000), upload("notes.csv", 50)]),
+      message("assistant", [offer("data.xlsx", 1000), offer("notes.csv", 80)]),
+    ]);
+
+    expect(data.offered).toEqual([{ path: "notes.csv", size: 80 }]);
+  });
 });
 
 describe("ChatFilesPanel", () => {
@@ -269,7 +283,7 @@ describe("ChatFilesPanel", () => {
     expect(listRetry).toHaveBeenCalledTimes(1);
   });
 
-  it("lists an upload with its path and size and no download link", () => {
+  it("lists an upload with its path, size and a download link", () => {
     render(
       <ChatFilesPanel
         scope={scope}
@@ -287,8 +301,8 @@ describe("ChatFilesPanel", () => {
     expect(uploaded).toHaveTextContent("/tmp/a.csv");
     expect(uploaded).toHaveTextContent("2 KB");
     expect(
-      screen.queryByRole("link", { name: /download/i }),
-    ).not.toBeInTheDocument();
+      within(uploaded).getByRole("link", { name: /download/i }),
+    ).toHaveAttribute("href", expect.stringContaining("path=%2Ftmp%2Fa.csv"));
   });
 
   it("opens an attachment in a new tab and keeps its download link", () => {

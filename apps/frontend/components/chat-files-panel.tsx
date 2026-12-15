@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUpRightIcon, DownloadIcon, XIcon } from "lucide-react";
-import { formatFileSize, type ArtifactList } from "@platypus/schemas";
+import { type ArtifactList } from "@platypus/schemas";
 import type { PlatypusUIMessage, SandboxUpload } from "@platypus/schemas";
 import { Button } from "@/components/ui/button";
 import { ListError, ListState } from "@/components/list-state";
@@ -14,7 +14,6 @@ import type { ArtifactOpenTarget } from "./artifact-tool-card";
 import {
   ArtifactRow,
   OfferedFileRow,
-  basename,
   offeredFiles,
   iconFor,
   TrayRow,
@@ -46,10 +45,14 @@ export function chatFilesData(messages: PlatypusUIMessage[]): ChatFilesData {
     }
     parts.push(...(message.parts ?? []));
   }
+  // why: an upload the agent offers back unchanged is the user's file, not one made here
+  const uploaded = new Set(uploads.map(({ path, size }) => `${size}:${path}`));
   return {
     attachments,
     uploads,
-    offered: offeredFiles(parts),
+    offered: offeredFiles(parts).filter(
+      ({ path, size }) => !uploaded.has(`${size}:${path}`),
+    ),
   };
 }
 
@@ -182,21 +185,11 @@ export function ChatFilesPanel({
                     </TrayRow>
                   ))}
                   {data.uploads.map((upload, index) => (
-                    <TrayRow
+                    // why: an upload offered back unchanged is listed only here, so its download lives here too
+                    <OfferedFileRow
                       key={`${upload.path}-${index}`}
-                      icon={iconFor(upload.path)}
-                      name={basename(upload.path)}
-                      fullName={upload.path}
-                      detail={
-                        <>
-                          <span className="min-w-0 truncate font-mono">
-                            {upload.path}
-                          </span>
-                          <span className="shrink-0">
-                            {formatFileSize(upload.size)}
-                          </span>
-                        </>
-                      }
+                      path={upload.path}
+                      size={upload.size}
                     />
                   ))}
                 </ul>
