@@ -1,8 +1,13 @@
-import { db } from "../index.ts";
+import { db, type Executor } from "../index.ts";
 import { provider as providerTable } from "../db/schema.ts";
 import { ValidationError } from "../errors.ts";
 import type { ScopeContext } from "../scope.ts";
 import { orgScopedWhereIn, resolveScoped } from "./scoped-resource.ts";
+import {
+  providerEmbeddingsUnsupportedMessage,
+  providerHasEmbeddings,
+  type Provider,
+} from "@platypus/schemas";
 
 type MemoryProviderSettings = {
   memoryExtractionProviderId?: string | null;
@@ -12,6 +17,7 @@ type MemoryProviderSettings = {
 type MemoryProviderScope = ScopeContext | { orgId: string };
 
 type MemoryModels = {
+  providerType: Provider["providerType"];
   memoryExtractionModelId: string | null;
   embeddingModelId: string | null;
 };
@@ -32,18 +38,20 @@ const SLOTS = [
 const providersInScope = async (
   ids: string[],
   scope: MemoryProviderScope,
+  exec: Executor,
 ): Promise<Map<string, MemoryModels>> => {
   if ("workspaceId" in scope) {
     const resolved = await Promise.all(
-      ids.map((id) => resolveScoped(db, "provider", id, scope)),
+      ids.map((id) => resolveScoped(exec, "provider", id, scope)),
     );
     return new Map(
       resolved.flatMap((r) => (r ? [[r.row.id, r.row] as const] : [])),
     );
   }
-  const rows = await db
+  const rows = await exec
     .select({
       id: providerTable.id,
+      providerType: providerTable.providerType,
       memoryExtractionModelId: providerTable.memoryExtractionModelId,
       embeddingModelId: providerTable.embeddingModelId,
     })
@@ -55,6 +63,7 @@ const providersInScope = async (
 export const requireMemoryProviderCapable = async (
   data: MemoryProviderSettings,
   scope: MemoryProviderScope,
+  exec: Executor = db,
 ): Promise<void> => {
   const checks = SLOTS.flatMap((slot) => {
     const providerId = data[slot.field];
@@ -65,11 +74,20 @@ export const requireMemoryProviderCapable = async (
   const providers = await providersInScope(
     [...new Set(checks.map((c) => c.providerId))],
     scope,
+    exec,
   );
 
   const invalid = checks.flatMap((c) => {
     const provider = providers.get(c.providerId);
     if (!provider) return [`${c.field} ${c.providerId} not found`];
+    if (
+      c.field === "memoryEmbeddingProviderId" &&
+      !providerHasEmbeddings(provider.providerType)
+    ) {
+      return [
+        `${c.field} ${c.providerId}: ${providerEmbeddingsUnsupportedMessage(provider.providerType)}`,
+      ];
+    }
     if (!provider[c.column]) return [`${c.field} ${c.providerId} ${c.reason}`];
     return [];
   });

@@ -152,6 +152,36 @@ describe("provider-write module", () => {
       ).rejects.toThrow(NotFoundError);
     });
 
+    it("clears incompatible stored settings when a provider changes type", async () => {
+      mockDb.limit.mockResolvedValueOnce([{ id: "p1", workspaceId: "ws-1" }]);
+      mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
+
+      await updateProvider({ kind: "workspace", ctx: workspaceCtx }, "p1", {
+        ...updateFields(),
+        providerType: "Anthropic",
+      });
+
+      const clearedEmbedding = {
+        embeddingModelId: null,
+        embeddingDimensions: null,
+      };
+      expect(handleEmbeddingConfigChange).toHaveBeenCalledWith(
+        "p1",
+        clearedEmbedding,
+        tx,
+      );
+      expect(mockDb.set).toHaveBeenCalledWith(
+        expect.objectContaining({
+          providerType: "Anthropic",
+          extraBody: null,
+          region: null,
+          organization: null,
+          project: null,
+          ...clearedEmbedding,
+        }),
+      );
+    });
+
     it("throws NotFoundError for a workspace-scoped provider not visible here, before touching embeddings", async () => {
       mockDb.limit.mockResolvedValueOnce([]);
 

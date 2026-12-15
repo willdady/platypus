@@ -61,7 +61,13 @@ import {
   type UseEntityFormOptions,
 } from "@/hooks/use-entity-form";
 import {
+  providerAllowsBaseUrl,
+  providerHasEmbeddings,
   providerHasNativeSearch,
+  providerRequiresApiKey,
+  providerUsesExtraBody,
+  providerUsesOpenAISettings,
+  providerUsesRegion,
   PROVIDER_SECURITY_GUARDRAILS_MAX_LENGTH,
   SEARCH_SOURCE_NATIVE,
   SEARCH_SOURCE_NONE,
@@ -591,44 +597,56 @@ function ProviderForm({
     submit,
   } = useEntityForm(formOptions);
 
-  function buildPayload(data: ProviderFormData) {
+  const acceptsEmbeddings = providerHasEmbeddings(formData.providerType);
+  const acceptsExtraBody = providerUsesExtraBody(formData.providerType);
+  const hasExtraBodyError = acceptsExtraBody && !!extraBodyError;
+
+  function connectionSettings(data: ProviderFormData) {
+    const { providerType } = data;
+    const usesOpenAISettings = providerUsesOpenAISettings(providerType);
     return {
-      name: data.name,
-      providerType: data.providerType,
-      apiKey: data.apiKey,
-      region: data.region || undefined,
-      baseUrl: data.baseUrl || undefined,
+      providerType,
+      apiKey: data.apiKey || undefined,
+      region: providerUsesRegion(providerType)
+        ? data.region || undefined
+        : undefined,
+      baseUrl: providerAllowsBaseUrl(providerType, data.apiKey)
+        ? data.baseUrl || undefined
+        : undefined,
       headers: headersPayload(data),
-      extraBody: data.extraBody,
-      organization: data.organization || undefined,
-      project: data.project || undefined,
-      apiMode: data.apiMode,
+      extraBody: providerUsesExtraBody(providerType)
+        ? data.extraBody
+        : undefined,
+      organization: usesOpenAISettings ? data.organization || null : undefined,
+      project: usesOpenAISettings ? data.project || null : undefined,
+      apiMode: usesOpenAISettings ? data.apiMode : ("responses" as const),
       searchSource: data.searchSource,
+    };
+  }
+
+  function buildPayload(data: ProviderFormData) {
+    const canEmbed = providerHasEmbeddings(data.providerType);
+    return {
+      ...connectionSettings(data),
+      name: data.name,
       securityGuardrails: data.securityGuardrails || null,
       modelIds: data.modelIds,
       taskModelId: data.taskModelId,
       memoryExtractionModelId: data.memoryExtractionModelId,
       taskModelSettings: data.taskModelSettings ?? null,
       memoryExtractionModelSettings: data.memoryExtractionModelSettings ?? null,
-      embeddingModelId: data.embeddingModelId || null,
-      embeddingDimensions: data.embeddingDimensions
-        ? parseInt(data.embeddingDimensions)
-        : null,
+      embeddingModelId: canEmbed ? data.embeddingModelId || null : null,
+      embeddingDimensions:
+        canEmbed && data.embeddingModelId && data.embeddingDimensions
+          ? parseInt(data.embeddingDimensions)
+          : null,
     };
   }
 
   function buildTestPayload(data: ProviderFormData): ProviderTestPayload {
     return {
+      ...connectionSettings(data),
       name: data.name.trim() || undefined,
-      providerType: data.providerType,
-      apiKey: data.apiKey,
-      region: data.region || undefined,
-      baseUrl: data.baseUrl || undefined,
-      headers: headersPayload(data),
-      extraBody: data.extraBody,
-      organization: data.organization || undefined,
-      project: data.project || undefined,
-      apiMode: data.apiMode,
       modelIds: data.modelIds,
     };
   }
@@ -672,6 +690,7 @@ function ProviderForm({
   const nativeSelectedButUnavailable =
     formData.searchSource === SEARCH_SOURCE_NATIVE &&
     !providerHasNativeSearch(formData);
+  const hasInvalidSettings = hasExtraBodyError || nativeSelectedButUnavailable;
 
   const beginEdit = (fieldId: string) => {
     clearErrors(fieldId);
@@ -719,7 +738,17 @@ function ProviderForm({
   const handleSelectChange = (id: string, value: string) => {
     beginEdit(id);
 
-    setFormData((prevData) => ({ ...prevData, [id]: value }));
+    setFormData((prevData) => {
+      const next = { ...prevData, [id]: value };
+      if (
+        (id === "providerType" || id === "apiMode") &&
+        next.searchSource === SEARCH_SOURCE_NATIVE &&
+        !providerHasNativeSearch(next)
+      ) {
+        next.searchSource = SEARCH_SOURCE_NONE;
+      }
+      return next;
+    });
   };
 
   const setJobSettings = (
@@ -827,8 +856,12 @@ function ProviderForm({
 
   const hasEmbeddingConfigChanged = (): boolean => {
     if (!providerId) return false;
-    const currentModelId = formData.embeddingModelId || null;
-    const currentDimensions = formData.embeddingDimensions || null;
+    const currentModelId = acceptsEmbeddings
+      ? formData.embeddingModelId || null
+      : null;
+    const currentDimensions = currentModelId
+      ? formData.embeddingDimensions || null
+      : null;
     if (!savedEmbeddingModelId && !currentModelId) return false;
     return (
       currentModelId !== savedEmbeddingModelId ||
@@ -842,6 +875,7 @@ function ProviderForm({
   };
 
   const handleSubmit = () => {
+    if (hasInvalidSettings) return;
     if (rejectDuplicateHeader()) {
       toast.error(FIX_FORM_ERRORS_MESSAGE);
       return;
@@ -855,6 +889,9 @@ function ProviderForm({
 
   const isReadOnly =
     formScope === "workspace" && provider?.scope === "organization";
+  const showBaseUrl =
+    providerAllowsBaseUrl(formData.providerType, formData.apiKey) ||
+    (isReadOnly && provider.apiKeySet.configured);
 
   const showEmbeddingTest = canTest && !isReadOnly;
   const embeddingVerdict = testResults.embedding;
@@ -885,6 +922,16 @@ function ProviderForm({
           <AlertDescription>
             This provider is managed at the organization level and cannot be
             edited from this workspace.
+          </AlertDescription>
+        </Alert>
+      )}
+      {nativeSelectedButUnavailable && !isReadOnly && (
+        <Alert className="mb-6">
+          <TriangleAlert />
+          <AlertTitle>Built-in search is unavailable</AlertTitle>
+          <AlertDescription>
+            Choose another Web search option in Advanced settings before saving
+            or testing this provider.
           </AlertDescription>
         </Alert>
       )}
@@ -927,11 +974,16 @@ function ProviderForm({
             onChange={toFieldChange("apiKey")}
             disabled={isSubmitting || isReadOnly}
             error={validationErrors.apiKey}
+            description={
+              providerRequiresApiKey(formData.providerType)
+                ? undefined
+                : "Leave blank to use the backend's AWS credentials."
+            }
             revealable
             revealLabel="API key"
           />
 
-          {formData.providerType === "Bedrock" && (
+          {providerUsesRegion(formData.providerType) && (
             <FormTextField
               label="Region"
               name="region"
@@ -944,17 +996,19 @@ function ProviderForm({
             />
           )}
 
-          <FormTextField
-            label="Base URL"
-            name="baseUrl"
-            type="url"
-            placeholder="https://api.example.com/"
-            value={formData.baseUrl ?? ""}
-            onChange={toFieldChange("baseUrl")}
-            disabled={isSubmitting || isReadOnly}
-            error={validationErrors.baseUrl}
-            description="Optional base URL for the provider."
-          />
+          {showBaseUrl && (
+            <FormTextField
+              label="Base URL"
+              name="baseUrl"
+              type="url"
+              placeholder="https://api.example.com/"
+              value={formData.baseUrl ?? ""}
+              onChange={toFieldChange("baseUrl")}
+              disabled={isSubmitting || isReadOnly}
+              error={validationErrors.baseUrl}
+              description="Optional base URL for the provider."
+            />
+          )}
 
           <Field
             // why: data-invalid reddens every descendant, so only the list's own error sets it
@@ -976,7 +1030,9 @@ function ProviderForm({
                     test={{
                       canRun: canTest,
                       disabled:
-                        isSubmitting || testingKey !== null || !!extraBodyError,
+                        isSubmitting ||
+                        testingKey !== null ||
+                        hasInvalidSettings,
                       pending: testingKey === index,
                       result: testResults[index],
                       onRun: () => void testModel(index, model.id),
@@ -1062,40 +1118,42 @@ function ProviderForm({
             description="Used to pull memories from conversations in the background. Choose a fast, inexpensive model."
           />
 
-          <FormTextField
-            label="Embedding Model ID"
-            name="embeddingModelId"
-            placeholder="text-embedding-3-small"
-            value={formData.embeddingModelId || ""}
-            onChange={toFieldChange("embeddingModelId")}
-            disabled={isSubmitting || isReadOnly}
-            error={validationErrors.embeddingModelId}
-            description="Model to use for generating memory embeddings. Required for semantic memory search."
-            action={
-              showEmbeddingTest && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  aria-label={`Test embedding model ${formData.embeddingModelId}`}
-                  aria-busy={testingKey === "embedding"}
-                  onClick={() => void testEmbeddingModel()}
-                  disabled={
-                    isSubmitting ||
-                    testingKey !== null ||
-                    !!extraBodyError ||
-                    !formData.embeddingModelId
-                  }
-                >
-                  {testingKey === "embedding" ? (
-                    <Loader2 className="animate-spin" />
-                  ) : (
-                    <Plug />
-                  )}
-                </Button>
-              )
-            }
-          />
+          {acceptsEmbeddings && (
+            <FormTextField
+              label="Embedding Model ID"
+              name="embeddingModelId"
+              placeholder="text-embedding-3-small"
+              value={formData.embeddingModelId || ""}
+              onChange={toFieldChange("embeddingModelId")}
+              disabled={isSubmitting || isReadOnly}
+              error={validationErrors.embeddingModelId}
+              description="Model to use for generating memory embeddings. Required for semantic memory search."
+              action={
+                showEmbeddingTest && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label={`Test embedding model ${formData.embeddingModelId}`}
+                    aria-busy={testingKey === "embedding"}
+                    onClick={() => void testEmbeddingModel()}
+                    disabled={
+                      isSubmitting ||
+                      testingKey !== null ||
+                      hasInvalidSettings ||
+                      !formData.embeddingModelId
+                    }
+                  >
+                    {testingKey === "embedding" ? (
+                      <Loader2 className="animate-spin" />
+                    ) : (
+                      <Plug />
+                    )}
+                  </Button>
+                )
+              }
+            />
+          )}
 
           {embeddingVerdict && embeddingCopy && (
             <TestVerdictAlert
@@ -1106,7 +1164,7 @@ function ProviderForm({
             />
           )}
 
-          {formData.embeddingModelId && (
+          {acceptsEmbeddings && formData.embeddingModelId && (
             <FormTextField
               label="Embedding Dimensions"
               name="embeddingDimensions"
@@ -1123,7 +1181,7 @@ function ProviderForm({
 
         <FormAdvancedSection>
           <FieldGroup>
-            {formData.providerType === "OpenAI" && (
+            {providerUsesOpenAISettings(formData.providerType) && (
               <>
                 <FormSelectField
                   label="API Mode"
@@ -1201,7 +1259,7 @@ function ProviderForm({
               )}
             </Field>
 
-            {formData.providerType === "OpenRouter" && (
+            {acceptsExtraBody && (
               <FormTextareaField
                 label="Extra Body"
                 name="extraBody"
@@ -1245,7 +1303,10 @@ function ProviderForm({
                 <SelectItem value={SEARCH_SOURCE_NONE}>None</SelectItem>
                 {(providerHasNativeSearch(formData) ||
                   nativeSelectedButUnavailable) && (
-                  <SelectItem value={SEARCH_SOURCE_NATIVE}>
+                  <SelectItem
+                    value={SEARCH_SOURCE_NATIVE}
+                    disabled={nativeSelectedButUnavailable}
+                  >
                     {nativeSelectedButUnavailable
                       ? "The provider's built-in search (unavailable here)"
                       : "The provider's built-in search"}
@@ -1309,7 +1370,7 @@ function ProviderForm({
           <Button
             type="button"
             onClick={handleSubmit}
-            disabled={isSubmitting || !!extraBodyError}
+            disabled={isSubmitting || hasInvalidSettings}
           >
             {draft.submitText}
           </Button>
@@ -1320,7 +1381,7 @@ function ProviderForm({
             type="submit"
             submitText={providerId ? "Update" : "Save"}
             pending={isSubmitting}
-            submitDisabled={isSubmitting || !!extraBodyError}
+            submitDisabled={isSubmitting || hasInvalidSettings}
             deleteVisible={!!providerId}
             deleteDisabled={isSubmitting}
             onDelete={openDeleteDialog}

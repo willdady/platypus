@@ -67,6 +67,7 @@ describe("Organization Blueprint Routes", () => {
 
   const sharedProvider = (over: Row = {}): Row => ({
     id: "prov-1",
+    providerType: "OpenAI",
     organizationId: orgId,
     workspaceId: null,
     name: "Shared Provider",

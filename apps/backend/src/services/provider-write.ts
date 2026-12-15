@@ -6,10 +6,15 @@ import {
   agent as agentTable,
   provider as providerTable,
 } from "../db/schema.ts";
-import type {
-  providerCreateSchema,
-  ProviderUpdateData,
-  AliasRepoint,
+import {
+  providerAllowsBaseUrl,
+  providerHasEmbeddings,
+  providerUsesExtraBody,
+  providerUsesOpenAISettings,
+  providerUsesRegion,
+  type providerCreateSchema,
+  type ProviderUpdateData,
+  type AliasRepoint,
 } from "@platypus/schemas";
 import type { ScopeContext } from "../scope.ts";
 import { NotFoundError } from "../errors.ts";
@@ -67,6 +72,7 @@ export async function createProvider(
       .values({
         id: nanoid(),
         ...data,
+        apiKey: data.apiKey ?? "",
         ...(scope.kind === "workspace"
           ? { workspaceId: scope.ctx.workspaceId, organizationId: null }
           : { organizationId: scope.orgId, workspaceId: null }),
@@ -82,6 +88,10 @@ export async function updateProvider(
   fields: ProviderUpdateFields,
 ): Promise<ProviderUpdateResult> {
   const data = dedupeModels(fields);
+  const { providerType } = data;
+  const embedding = providerHasEmbeddings(providerType)
+    ? data
+    : { embeddingModelId: null, embeddingDimensions: null };
 
   return db.transaction(async (tx) => {
     let where: SQL;
@@ -97,13 +107,28 @@ export async function updateProvider(
       where = orgScopedWhere("provider", providerId, scope.orgId);
     }
 
-    await handleEmbeddingConfigChange(providerId, data, tx);
+    await handleEmbeddingConfigChange(providerId, embedding, tx);
 
     const previousModels = await currentProviderModels(providerId, tx);
 
     const [row] = await tx
       .update(providerTable)
-      .set({ ...data, updatedAt: new Date() })
+      .set({
+        ...data,
+        apiKey: data.apiKey ?? "",
+        region: providerUsesRegion(providerType) ? data.region : null,
+        baseUrl: providerAllowsBaseUrl(providerType, data.apiKey)
+          ? data.baseUrl
+          : null,
+        extraBody: providerUsesExtraBody(providerType) ? data.extraBody : null,
+        organization: providerUsesOpenAISettings(providerType)
+          ? data.organization
+          : null,
+        project: providerUsesOpenAISettings(providerType) ? data.project : null,
+        embeddingModelId: embedding.embeddingModelId,
+        embeddingDimensions: embedding.embeddingDimensions,
+        updatedAt: new Date(),
+      })
       .where(where)
       .returning();
     if (!row) throw new NotFoundError("Provider not found");

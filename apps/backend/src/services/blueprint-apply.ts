@@ -1,6 +1,8 @@
 import { eq, inArray } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import type { Tx } from "../index.ts";
+import type { ScopeContext } from "../scope.ts";
+import { requireMemoryProviderCapable } from "./memory-provider-validation.ts";
 import {
   blueprint as blueprintTable,
   blueprintItem as blueprintItemTable,
@@ -23,7 +25,7 @@ export interface ApplyBlueprintsResult {
 
 export const applyBlueprintsToWorkspace = async (
   exec: Tx,
-  workspaceId: string,
+  { orgId, workspaceId }: ScopeContext,
   blueprintIds: string[],
 ): Promise<ApplyBlueprintsResult> => {
   if (blueprintIds.length === 0) {
@@ -79,7 +81,7 @@ export const applyBlueprintsToWorkspace = async (
     attached = inserted.length;
   }
 
-  const merged: Record<string, string> = {};
+  const merged: Partial<Record<(typeof TIER2_FIELDS)[number], string>> = {};
   for (const id of blueprintIds) {
     const bp = byId.get(id);
     if (!bp) continue;
@@ -91,6 +93,7 @@ export const applyBlueprintsToWorkspace = async (
     }
   }
   if (Object.keys(merged).length > 0) {
+    await requireMemoryProviderCapable(merged, { orgId }, exec);
     await exec
       .update(workspaceTable)
       .set({ ...merged, updatedAt: new Date() })

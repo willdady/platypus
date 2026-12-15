@@ -1079,7 +1079,7 @@ describe("Bedrock region rule on Provider requests", () => {
     providerType: "Bedrock",
     apiKey,
     apiMode,
-    searchSource: SEARCH_SOURCE_NATIVE,
+    searchSource: "none",
     modelIds,
     taskModelId: modelIds[0].id,
     memoryExtractionModelId: modelIds[0].id,
@@ -1139,6 +1139,90 @@ describe("Bedrock region rule on Provider requests", () => {
       expect(parse({ ...payload, region: "us-east-1" }).success).toBe(true);
     },
   );
+
+  describe.each(cases)("%s Provider capability rules", (_, parse, payload) => {
+    const openAI = { ...payload, providerType: "OpenAI" };
+
+    it.each([
+      [
+        "embeddingModelId",
+        { providerType: "Anthropic", embeddingModelId: "embed-v1" },
+      ],
+      [
+        "embeddingDimensions",
+        { providerType: "Anthropic", embeddingDimensions: 1024 },
+      ],
+      ["extraBody", { extraBody: {} }],
+      ["region", { region: "us-east-1" }],
+      [
+        "baseUrl",
+        {
+          providerType: "Bedrock",
+          region: "us-east-1",
+          apiKey: "",
+          baseUrl: "https://proxy.example",
+        },
+      ],
+      [
+        "searchSource",
+        {
+          providerType: "Bedrock",
+          region: "us-east-1",
+          searchSource: "native",
+        },
+      ],
+      ["searchSource", { apiMode: "chat", searchSource: "native" }],
+      ["apiMode", { providerType: "Google", apiMode: "chat" }],
+      ["organization", { providerType: "Google", organization: "org-1" }],
+      ["project", { providerType: "Google", project: "proj-1" }],
+      ["apiKey", { apiKey: undefined }],
+      ["apiKey", { apiKey: " " }],
+    ] as const)("rejects an invalid %s", (field, settings) => {
+      const result = parse({ ...openAI, ...settings });
+      expect(result.error?.issues.map((issue) => issue.path)).toContainEqual([
+        field,
+      ]);
+    });
+
+    it.each([
+      {
+        providerType: "Bedrock",
+        region: "us-east-1",
+        apiKey: undefined,
+        searchSource: "none",
+      },
+      {
+        providerType: "Bedrock",
+        region: "us-east-1",
+        apiKey: "",
+        searchSource: "plugin.search",
+      },
+      {
+        providerType: "Bedrock",
+        region: "us-east-1",
+        baseUrl: "https://proxy.example",
+      },
+      {
+        providerType: "OpenRouter",
+        extraBody: { custom: true },
+        searchSource: "native",
+      },
+      {
+        apiMode: "chat",
+        organization: "org-1",
+        project: "proj-1",
+        searchSource: "none",
+      },
+      {
+        providerType: "Anthropic",
+        embeddingModelId: null,
+        embeddingDimensions: null,
+        searchSource: "native",
+      },
+    ])("accepts supported settings %j", (settings) => {
+      expect(parse({ ...openAI, ...settings }).success).toBe(true);
+    });
+  });
 
   it.each(cases)(
     "accepts a non-Bedrock %s request with no region",

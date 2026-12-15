@@ -113,6 +113,49 @@ beforeEach(() => {
 describe("ProviderForm form submission", () => {
   beforeEach(() => resetFormHarness());
 
+  it("shows a Shared Bedrock Provider's Base URL when its API key is redacted", () => {
+    setData({
+      id: "p1",
+      name: "Shared Bedrock",
+      scope: "organization",
+      providerType: "Bedrock",
+      apiKeySet: { configured: true },
+      region: "us-east-1",
+      baseUrl: "https://proxy.example",
+      searchSource: "none",
+      modelIds: [],
+    });
+
+    render(<ProviderForm orgId="org1" workspaceId="ws1" providerId="p1" />);
+
+    const url = screen.getByLabelText("Base URL");
+    expect(url).toHaveValue("https://proxy.example");
+    expect(url).toBeDisabled();
+    expect(screen.getByLabelText("API Key")).toHaveValue("");
+  });
+
+  it("saves a Bedrock Provider without an API key or custom Base URL", async () => {
+    const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
+    renderEditForm(
+      [{ id: "amazon.nova-lite-v1:0", passthroughFileTypes: [] }],
+      {
+        providerType: "Bedrock",
+        apiKey: "",
+        region: "us-east-1",
+        searchSource: "none",
+      },
+    );
+
+    expect(screen.queryByLabelText("Base URL")).not.toBeInTheDocument();
+    save();
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const payload = savedProviderBody(fetchMock);
+    expect(payload.region).toBe("us-east-1");
+    expect(payload).not.toHaveProperty("apiKey");
+    expect(payload).not.toHaveProperty("baseUrl");
+  });
+
   it("saves on Enter in the Name field", async () => {
     const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
     renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }]);
@@ -1366,15 +1409,20 @@ describe("ProviderForm Web search selector", () => {
     },
   );
 
-  it("keeps a stale native selection stored when some other field is saved", async () => {
+  it("asks for a valid search source before saving or testing a stale native selection", () => {
     const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
 
     renderWithAdvancedOpen({});
-    expect(searchSelect()).toHaveTextContent("unavailable here");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Built-in search is unavailable",
+    );
+    expect(screen.getByRole("button", { name: "Update" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Test model qwen" }),
+    ).toBeDisabled();
     save();
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(savedProviderBody(fetchMock).searchSource).toBe("native");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("stores none when the reader picks it on a Provider with no native search", async () => {
@@ -1389,15 +1437,13 @@ describe("ProviderForm Web search selector", () => {
     expect(savedProviderBody(fetchMock).searchSource).toBe("none");
   });
 
-  it("names a selected built-in search unavailable when Provider Type loses native search", async () => {
+  it("selects None when Provider Type loses native search", async () => {
     renderWithAdvancedOpen({ apiMode: "responses", searchSource: "native" });
     expect(searchSelect()).toHaveTextContent("The provider's built-in search");
 
     await selectOption("OpenAI", "Bedrock");
 
-    expect(searchSelect()).toHaveTextContent(
-      "The provider's built-in search (unavailable here)",
-    );
+    expect(searchSelect()).toHaveTextContent("None");
   });
 
   it("restores a selected built-in search when API Mode regains native search", async () => {
@@ -1478,7 +1524,7 @@ describe("ProviderForm Test action", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("sends only the connection fields and the model to test", async () => {
+  it("sends connection fields and the selected search source with the model to test", async () => {
     const fetchMock = stubAcceptedSave(SUCCESS);
     renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }]);
 
@@ -1496,11 +1542,11 @@ describe("ProviderForm Test action", () => {
         apiKey: "sk-test",
         baseUrl: "https://unsaved.example/v1",
         modelId: "gpt-4o",
+        searchSource: "native",
       }),
     );
     expect(body).not.toHaveProperty("taskModelId");
     expect(body).not.toHaveProperty("memoryExtractionModelId");
-    expect(body).not.toHaveProperty("searchSource");
   });
 
   it("does not test a Provider with duplicate header names", () => {
@@ -1743,6 +1789,20 @@ describe("ProviderForm embedding test action", () => {
 
   const embeddingTestButton = () =>
     screen.getByRole("button", { name: /^Test embedding model/ });
+
+  it("hides embedding fields and the test action on a legacy Anthropic Provider", () => {
+    renderWithEmbedding({ providerType: "Anthropic" });
+
+    expect(
+      screen.queryByLabelText("Embedding Model ID"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Embedding Dimensions"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^Test embedding model/ }),
+    ).not.toBeInTheDocument();
+  });
 
   const renderWithEmbedding = (overrides: Partial<Provider> = {}) =>
     renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }], {

@@ -2567,7 +2567,7 @@ const providerBaseSchema = z.object({
     "Google",
     "Anthropic",
   ]),
-  apiKey: z.string().min(1),
+  apiKey: z.string(),
   region: z
     .string()
     // Widened past the common `xx-name-N` shape because partition prefixes
@@ -2623,45 +2623,150 @@ const providerBaseSchema = z.object({
 const BEDROCK_REGION_REQUIRED_MESSAGE =
   "Region is required for Bedrock providers";
 
-type BedrockRegionFields = {
-  providerType: string;
+type ProviderType = z.infer<typeof providerBaseSchema>["providerType"];
+type ProviderMode = Pick<
+  z.infer<typeof providerBaseSchema>,
+  "providerType" | "apiMode"
+>;
+
+const providerCapabilities = {
+  OpenAI: { embeddings: true, structuredOutputs: true },
+  OpenRouter: { embeddings: true, structuredOutputs: true },
+  Bedrock: { embeddings: true, structuredOutputs: true },
+  Google: { embeddings: true, structuredOutputs: true },
+  Anthropic: { embeddings: false, structuredOutputs: true },
+} satisfies Record<
+  ProviderType,
+  { embeddings: boolean; structuredOutputs: boolean }
+>;
+
+export const providerHasEmbeddings = (providerType: ProviderType): boolean =>
+  Object.hasOwn(providerCapabilities, providerType) &&
+  providerCapabilities[providerType].embeddings;
+
+// A provider can request structured outputs. Individual models determine which
+// schemas and output modes their API accepts.
+export const providerHasStructuredOutputs = (
+  providerType: ProviderType,
+): boolean =>
+  Object.hasOwn(providerCapabilities, providerType) &&
+  providerCapabilities[providerType].structuredOutputs;
+
+export const providerEmbeddingsUnsupportedMessage = (
+  providerType: ProviderType,
+): string =>
+  `Provider type '${providerType}' does not support text embeddings.`;
+
+export const providerUsesRegion = (providerType: ProviderType): boolean =>
+  providerType === "Bedrock";
+
+export const providerRequiresApiKey = (providerType: ProviderType): boolean =>
+  providerType !== "Bedrock";
+
+export const BEDROCK_CUSTOM_BASE_URL_REQUIRES_API_KEY =
+  "A custom Bedrock Base URL requires an API key";
+
+export const providerAllowsBaseUrl = (
+  providerType: ProviderType,
+  apiKey?: string,
+): boolean => providerType !== "Bedrock" || Boolean(apiKey?.trim());
+
+export const providerUsesExtraBody = (providerType: ProviderType): boolean =>
+  providerType === "OpenRouter";
+
+export const providerUsesOpenAISettings = (
+  providerType: ProviderType,
+): boolean => providerType === "OpenAI";
+
+type ProviderCapabilityFields = ProviderMode & {
+  apiKey?: string;
   region?: string;
+  baseUrl?: string;
+  extraBody?: Record<string, unknown>;
+  organization?: string | null;
+  project?: string | null;
+  searchSource?: string;
+  embeddingModelId?: string | null;
+  embeddingDimensions?: number | null;
 };
 
-/**
- * A Bedrock Provider must carry a region: with none, the SDK falls back to
- * whatever region the backend's environment supplies, so a Provider saved
- * without one silently talks to the wrong place.
- *
- * Shared by {@link providerSchema} and the three request schemas because the
- * latter are `.pick()`ed off {@link providerBaseSchema} and so never see the
- * former's refinements. Defined once so the copies cannot drift.
- */
-const requireRegionForBedrock = <Schema extends z.ZodType<BedrockRegionFields>>(
-  schema: Schema,
-): Schema =>
-  schema.refine(
-    (data) => data.providerType !== "Bedrock" || Boolean(data.region),
+const checkProviderCapabilities = (
+  data: ProviderCapabilityFields,
+  ctx: z.RefinementCtx,
+): void => {
+  const { providerType } = data;
+  const issue = (field: keyof ProviderCapabilityFields, message: string) =>
+    ctx.addIssue({ code: "custom", path: [field], message });
+
+  if (providerRequiresApiKey(providerType) && !data.apiKey?.trim()) {
+    issue("apiKey", "API key is required");
+  }
+  if (data.baseUrl && !providerAllowsBaseUrl(providerType, data.apiKey)) {
+    issue("baseUrl", BEDROCK_CUSTOM_BASE_URL_REQUIRES_API_KEY);
+  }
+  if (providerUsesRegion(providerType)) {
+    if (!data.region) issue("region", BEDROCK_REGION_REQUIRED_MESSAGE);
+  } else if (data.region !== undefined) {
+    issue("region", "Region is only supported for Bedrock providers");
+  }
+  if (data.extraBody !== undefined && !providerUsesExtraBody(providerType)) {
+    issue("extraBody", "Extra body is only supported for OpenRouter providers");
+  }
+  if (!providerUsesOpenAISettings(providerType)) {
+    if (data.organization)
+      issue(
+        "organization",
+        "Organization is only supported for OpenAI providers",
+      );
+    if (data.project)
+      issue("project", "Project is only supported for OpenAI providers");
+    if (data.apiMode === "chat")
+      issue(
+        "apiMode",
+        "Chat Completions mode is only supported for OpenAI providers",
+      );
+  }
+  if (
+    data.searchSource === SEARCH_SOURCE_NATIVE &&
+    !providerHasNativeSearch(data)
+  ) {
+    issue(
+      "searchSource",
+      `Provider type '${providerType}' does not support native web search${providerType === "OpenAI" ? " in Chat Completions mode" : ""}.`,
+    );
+  }
+  if (!providerHasEmbeddings(providerType)) {
+    const message = providerEmbeddingsUnsupportedMessage(providerType);
+    if (data.embeddingModelId) issue("embeddingModelId", message);
+    if (data.embeddingDimensions != null) issue("embeddingDimensions", message);
+  }
+};
+
+const providerRequestSchema = providerBaseSchema.extend({
+  apiKey: providerBaseSchema.shape.apiKey
+    .transform((key) => (key.trim() ? key : ""))
+    .optional(),
+  organization: providerBaseSchema.shape.organization.nullable(),
+  project: providerBaseSchema.shape.project.nullable(),
+});
+
+export const providerSchema = providerBaseSchema
+  .refine(
+    (data) => !providerUsesRegion(data.providerType) || Boolean(data.region),
+    { message: BEDROCK_REGION_REQUIRED_MESSAGE, path: ["region"] },
+  )
+  .refine(
+    (data) => {
+      const hasOrg = Boolean(data.organizationId);
+      const hasWorkspace = Boolean(data.workspaceId);
+      return (hasOrg || hasWorkspace) && !(hasOrg && hasWorkspace);
+    },
     {
-      message: BEDROCK_REGION_REQUIRED_MESSAGE,
-      path: ["region"],
+      message:
+        "Provider must have either organizationId or workspaceId, but not both",
+      path: ["organizationId"],
     },
   );
-
-export const providerSchema = requireRegionForBedrock(
-  providerBaseSchema,
-).refine(
-  (data) => {
-    const hasOrg = Boolean(data.organizationId);
-    const hasWorkspace = Boolean(data.workspaceId);
-    return (hasOrg || hasWorkspace) && !(hasOrg && hasWorkspace);
-  },
-  {
-    message:
-      "Provider must have either organizationId or workspaceId, but not both",
-    path: ["organizationId"],
-  },
-);
 
 export type Provider = z.infer<typeof providerSchema>;
 
@@ -2883,31 +2988,29 @@ export const WEB_TOOL_KNOWN_NATIVE_SEARCH_NAMES: ReadonlySet<string> = new Set([
   "google_search",
 ]);
 
-export const providerCreateSchema = requireRegionForBedrock(
-  strictRequest(
-    providerBaseSchema.pick({
-      name: true,
-      providerType: true,
-      apiKey: true,
-      region: true,
-      baseUrl: true,
-      headers: true,
-      extraBody: true,
-      organization: true,
-      project: true,
-      apiMode: true,
-      searchSource: true,
-      securityGuardrails: true,
-      modelIds: true,
-      taskModelId: true,
-      memoryExtractionModelId: true,
-      taskModelSettings: true,
-      memoryExtractionModelSettings: true,
-      embeddingModelId: true,
-      embeddingDimensions: true,
-    }),
-  ),
-);
+export const providerCreateSchema = strictRequest(
+  providerRequestSchema.pick({
+    name: true,
+    providerType: true,
+    apiKey: true,
+    region: true,
+    baseUrl: true,
+    headers: true,
+    extraBody: true,
+    organization: true,
+    project: true,
+    apiMode: true,
+    searchSource: true,
+    securityGuardrails: true,
+    modelIds: true,
+    taskModelId: true,
+    memoryExtractionModelId: true,
+    taskModelSettings: true,
+    memoryExtractionModelSettings: true,
+    embeddingModelId: true,
+    embeddingDimensions: true,
+  }),
+).superRefine(checkProviderCapabilities);
 
 /**
  * Why a Provider's Test action failed, as a class the UI can explain: the
@@ -2929,9 +3032,8 @@ export type ProviderTestFailureClass = z.infer<
 
 /**
  * Testing one model from the Provider form. It carries only the fields opening
- * the connection reads: the save-only settings — Web search, the task and memory
- * models, guardrails — are not needed to answer, and requiring them would make a
- * half-filled form untestable. Name is optional for the same reason; when
+ * the connection reads, plus optional search and embedding settings so a probe
+ * can flag an unsupported configuration. Name is optional; when
  * present it keeps the create rule. Built by `.pick()`ing `providerBaseSchema`
  * so the field definitions cannot drift — the base, not the finished
  * `providerCreateSchema`, because `.pick()` throws on an object that carries
@@ -2941,38 +3043,40 @@ export type ProviderTestFailureClass = z.infer<
  * embedding test does not, because the Embedding Model ID is typed rather than
  * picked from that list. The `kind` discriminator decides which rule applies.
  */
-export const providerTestSchema = requireRegionForBedrock(
-  strictRequest(
-    providerBaseSchema
-      .pick({
-        providerType: true,
-        apiKey: true,
-        region: true,
-        baseUrl: true,
-        headers: true,
-        extraBody: true,
-        organization: true,
-        project: true,
-        apiMode: true,
-        modelIds: true,
-        embeddingDimensions: true,
-      })
-      .extend({
-        name: providerBaseSchema.shape.name.optional(),
-        kind: z.enum(["chat", "embedding"]).default("chat"),
-        modelIds: modelIdsSchema.optional(),
-        modelId: z.string().min(1),
-      }),
-  ),
-).superRefine((data, ctx) => {
-  if (data.kind === "chat" && !data.modelIds) {
-    ctx.addIssue({
-      code: "custom",
-      message: "At least one model is required to test a chat model",
-      path: ["modelIds"],
-    });
-  }
-});
+export const providerTestSchema = strictRequest(
+  providerRequestSchema
+    .pick({
+      providerType: true,
+      apiKey: true,
+      region: true,
+      baseUrl: true,
+      headers: true,
+      extraBody: true,
+      organization: true,
+      project: true,
+      apiMode: true,
+      modelIds: true,
+      embeddingModelId: true,
+      embeddingDimensions: true,
+    })
+    .extend({
+      name: providerBaseSchema.shape.name.optional(),
+      kind: z.enum(["chat", "embedding"]).default("chat"),
+      modelIds: modelIdsSchema.optional(),
+      modelId: z.string().min(1),
+      searchSource: providerBaseSchema.shape.searchSource.optional(),
+    }),
+)
+  .superRefine(checkProviderCapabilities)
+  .superRefine((data, ctx) => {
+    if (data.kind === "chat" && !data.modelIds) {
+      ctx.addIssue({
+        code: "custom",
+        message: "At least one model is required to test a chat model",
+        path: ["modelIds"],
+      });
+    }
+  });
 export type ProviderTest = z.infer<typeof providerTestSchema>;
 
 /**
