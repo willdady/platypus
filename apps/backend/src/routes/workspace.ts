@@ -224,7 +224,12 @@ workspace.delete(
   async (c) => {
     const scope = workspaceScopeOf(c);
     const cleanUp = await prepareWorkspaceCleanup(scope);
-    await db.transaction((tx) => deleteWorkspaceRows(tx, scope.workspaceId));
+    try {
+      await db.transaction((tx) => deleteWorkspaceRows(tx, scope.workspaceId));
+    } catch (err) {
+      await cleanUp.release();
+      throw err;
+    }
     await cleanUp();
     return c.json({ message: "Workspace deleted" });
   },

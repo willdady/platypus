@@ -8,7 +8,11 @@ import {
   seedDb,
 } from "../test-utils.ts";
 
-import { destroySandboxRow, destroyWorkspaceSandboxes } from "./teardown.ts";
+import {
+  destroySandboxRow,
+  destroyWorkspaceSandboxes,
+  prepareWorkspaceSandboxTeardown,
+} from "./teardown.ts";
 import { registerSandboxBackend } from "./index.ts";
 import type { SandboxBackend } from "./types.ts";
 import { setLoadedPlugins } from "../plugins/registry.ts";
@@ -255,6 +259,17 @@ describe("destroyWorkspaceSandboxes", () => {
     expect(mockDb.values).toHaveBeenCalledWith(
       expect.objectContaining({ error: "droplet already gone" }),
     );
+  });
+
+  it("closes the opened backends without destroying them when released", async () => {
+    registerBackend();
+    mockDb.where.mockResolvedValueOnce([makeRow()]);
+
+    const teardown = await prepareWorkspaceSandboxTeardown(workspaceId);
+    await teardown.release();
+
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(destroy).not.toHaveBeenCalled();
   });
 
   it("records a ledger entry when destroy() fails", async () => {

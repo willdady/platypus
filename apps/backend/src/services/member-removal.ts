@@ -81,40 +81,46 @@ export const removeMember = async ({
       ),
   );
 
-  const transfers = await db.transaction(async (tx) => {
-    // why: first, so the Organization lock is taken before the member-row and Workspace locks
-    await requireAdminRemains(tx, request);
-    await tx
-      .select({ id: organizationMember.id })
-      .from(organizationMember)
-      .where(eq(organizationMember.id, member.id))
-      .for("update");
-    // why: locked, so an in-flight transfer finishes first and its Workspace drops out of the set
-    requireEachOwnedDecided(
-      await ownedWorkspaces(tx, orgId, member.userId).for("update"),
-      workspaces,
-    );
-    const aftermaths: TransferAftermath[] = [];
-    for (const decision of workspaces) {
-      if (decision.action === "transfer") {
-        aftermaths.push(
-          await applyWorkspaceTransfer(tx, {
-            orgId,
-            workspaceId: decision.workspaceId,
-            newOwnerId: decision.newOwnerId,
-            keepHistory: decision.keepHistory,
-            transferredBy,
-          }),
-        );
-      } else {
-        await deleteWorkspaceRows(tx, decision.workspaceId);
+  let transfers: TransferAftermath[];
+  try {
+    transfers = await db.transaction(async (tx) => {
+      // why: first, so the Organization lock is taken before the member-row and Workspace locks
+      await requireAdminRemains(tx, request);
+      await tx
+        .select({ id: organizationMember.id })
+        .from(organizationMember)
+        .where(eq(organizationMember.id, member.id))
+        .for("update");
+      // why: locked, so an in-flight transfer finishes first and its Workspace drops out of the set
+      requireEachOwnedDecided(
+        await ownedWorkspaces(tx, orgId, member.userId).for("update"),
+        workspaces,
+      );
+      const aftermaths: TransferAftermath[] = [];
+      for (const decision of workspaces) {
+        if (decision.action === "transfer") {
+          aftermaths.push(
+            await applyWorkspaceTransfer(tx, {
+              orgId,
+              workspaceId: decision.workspaceId,
+              newOwnerId: decision.newOwnerId,
+              keepHistory: decision.keepHistory,
+              transferredBy,
+            }),
+          );
+        } else {
+          await deleteWorkspaceRows(tx, decision.workspaceId);
+        }
       }
-    }
-    await tx
-      .delete(organizationMember)
-      .where(eq(organizationMember.id, member.id));
-    return aftermaths;
-  });
+      await tx
+        .delete(organizationMember)
+        .where(eq(organizationMember.id, member.id));
+      return aftermaths;
+    });
+  } catch (err) {
+    await Promise.all(cleanups.map((cleanUp) => cleanUp.release()));
+    throw err;
+  }
 
   await Promise.all(transfers.map(finishTransfer));
   await Promise.all(cleanups.map((cleanUp) => cleanUp()));

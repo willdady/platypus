@@ -29,9 +29,21 @@ export const destroyWorkspaceSandboxes = async (
   workspaceId: string,
 ): Promise<void> => (await prepareWorkspaceSandboxTeardown(workspaceId))();
 
+type OpenedSandbox =
+  | { row: SandboxRow; open: Awaited<ReturnType<typeof openSandboxRow>> }
+  | { row: SandboxRow; error: unknown };
+
+/**
+ * Runs the destroy step. Call it after the Workspace rows are deleted.
+ * If the delete fails instead, call `release` so the backends opened here are closed.
+ */
+export type WorkspaceSandboxTeardown = (() => Promise<void>) & {
+  release: () => Promise<void>;
+};
+
 export const prepareWorkspaceSandboxTeardown = async (
   workspaceId: string,
-): Promise<() => Promise<void>> => {
+): Promise<WorkspaceSandboxTeardown> => {
   const rows = await db
     .select()
     .from(sandboxTable)
@@ -39,21 +51,36 @@ export const prepareWorkspaceSandboxTeardown = async (
   const opened = await Promise.all(
     rows.map((row) =>
       openSandboxRow(row, "destroy").then(
-        (open) => ({ row, open }),
-        (error: unknown) => ({ row, error }),
+        (open): OpenedSandbox => ({ row, open }),
+        (error: unknown): OpenedSandbox => ({ row, error }),
       ),
     ),
   );
 
-  return () => destroyOpened(workspaceId, opened);
+  return Object.assign(() => destroyOpened(workspaceId, opened), {
+    release: () => closeOpened(workspaceId, opened),
+  });
+};
+
+const closeOpened = async (
+  workspaceId: string,
+  opened: OpenedSandbox[],
+): Promise<void> => {
+  await Promise.all(
+    opened.map((entry) =>
+      "open" in entry
+        ? runCloser(() => entry.open.backend.close?.(), {
+            workspaceId,
+            sandboxId: entry.row.id,
+          })
+        : undefined,
+    ),
+  );
 };
 
 const destroyOpened = async (
   workspaceId: string,
-  opened: (
-    | { row: SandboxRow; open: Awaited<ReturnType<typeof openSandboxRow>> }
-    | { row: SandboxRow; error: unknown }
-  )[],
+  opened: OpenedSandbox[],
 ): Promise<void> => {
   await Promise.all(
     opened.map(async (entry) => {

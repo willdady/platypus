@@ -15,10 +15,15 @@ export const deleteOwnedWorkspaces = async (userId: string): Promise<void> => {
     .from(workspaceTable)
     .where(eq(workspaceTable.ownerId, userId));
   const cleanups = await Promise.all(owned.map(prepareWorkspaceCleanup));
-  await db.transaction(async (tx) => {
-    for (const { workspaceId } of owned) {
-      await deleteWorkspaceRows(tx, workspaceId);
-    }
-  });
+  try {
+    await db.transaction(async (tx) => {
+      for (const { workspaceId } of owned) {
+        await deleteWorkspaceRows(tx, workspaceId);
+      }
+    });
+  } catch (err) {
+    await Promise.all(cleanups.map((cleanUp) => cleanUp.release()));
+    throw err;
+  }
   await Promise.all(cleanups.map((cleanUp) => cleanUp()));
 };
