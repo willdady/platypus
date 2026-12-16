@@ -3,6 +3,7 @@ import { mockDb, resetMockDb, asDb } from "../test-utils.ts";
 import { eq } from "drizzle-orm";
 import { workspace as workspaceTable } from "../db/schema.ts";
 import { applyBlueprintsToWorkspace } from "./blueprint-apply.ts";
+import { logger } from "../logger.ts";
 
 describe("applyBlueprintsToWorkspace", () => {
   const scope = { orgId: "org-1", workspaceId: "ws-1" };
@@ -124,7 +125,8 @@ describe("applyBlueprintsToWorkspace", () => {
     expect(set).toMatchObject({ taskModelProviderId: "prov-A" });
   });
 
-  it("refuses to copy a legacy unsupported embedding provider to a Workspace", async () => {
+  it("logs and skips an unsupported embedding Provider without updating the Workspace", async () => {
+    const warn = vi.spyOn(logger, "warn");
     mockDb.where
       .mockResolvedValueOnce([
         { id: "bp-1", ...tier2({ memoryEmbeddingProviderId: "p1" }) },
@@ -140,9 +142,19 @@ describe("applyBlueprintsToWorkspace", () => {
 
     await expect(
       applyBlueprintsToWorkspace(asDb(mockDb), scope, ["bp-1"]),
-    ).rejects.toThrow(
-      "Provider type 'Anthropic' does not support text embeddings.",
+    ).resolves.toEqual({ attached: 0, skipped: 0, total: 0 });
+    expect(warn).toHaveBeenCalledWith(
+      {
+        ...scope,
+        blueprintIds: ["bp-1"],
+        field: "memoryEmbeddingProviderId",
+        providerId: "p1",
+        message:
+          "memoryEmbeddingProviderId p1: Provider type 'Anthropic' does not support text embeddings.",
+      },
+      "Skipped an incompatible Blueprint memory provider setting",
     );
     expect(mockDb.update).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

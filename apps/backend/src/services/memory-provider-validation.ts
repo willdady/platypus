@@ -60,16 +60,22 @@ const providersInScope = async (
   return new Map(rows.map((r) => [r.id, r]));
 };
 
-export const requireMemoryProviderCapable = async (
+type InvalidMemoryProvider = {
+  field: keyof MemoryProviderSettings;
+  providerId: string;
+  message: string;
+};
+
+export const invalidMemoryProviders = async (
   data: MemoryProviderSettings,
   scope: MemoryProviderScope,
   exec: Executor = db,
-): Promise<void> => {
+): Promise<InvalidMemoryProvider[]> => {
   const checks = SLOTS.flatMap((slot) => {
     const providerId = data[slot.field];
     return providerId ? [{ ...slot, providerId }] : [];
   });
-  if (checks.length === 0) return;
+  if (checks.length === 0) return [];
 
   const providers = await providersInScope(
     [...new Set(checks.map((c) => c.providerId))],
@@ -77,23 +83,33 @@ export const requireMemoryProviderCapable = async (
     exec,
   );
 
-  const invalid = checks.flatMap((c) => {
-    const provider = providers.get(c.providerId);
-    if (!provider) return [`${c.field} ${c.providerId} not found`];
+  return checks.flatMap(({ field, providerId, column, reason }) => {
+    const issue = (detail: string) => [
+      { field, providerId, message: `${field} ${providerId}${detail}` },
+    ];
+    const provider = providers.get(providerId);
+    if (!provider) return issue(" not found");
     if (
-      c.field === "memoryEmbeddingProviderId" &&
+      field === "memoryEmbeddingProviderId" &&
       !providerHasEmbeddings(provider.providerType)
     ) {
-      return [
-        `${c.field} ${c.providerId}: ${providerEmbeddingsUnsupportedMessage(provider.providerType)}`,
-      ];
+      return issue(
+        `: ${providerEmbeddingsUnsupportedMessage(provider.providerType)}`,
+      );
     }
-    if (!provider[c.column]) return [`${c.field} ${c.providerId} ${c.reason}`];
-    return [];
+    return provider[column] ? [] : issue(` ${reason}`);
   });
+};
+
+export const requireMemoryProviderCapable = async (
+  data: MemoryProviderSettings,
+  scope: MemoryProviderScope,
+  exec: Executor = db,
+): Promise<void> => {
+  const invalid = await invalidMemoryProviders(data, scope, exec);
   if (invalid.length > 0) {
     throw new ValidationError(
-      `Invalid memory provider settings: ${invalid.join("; ")}`,
+      `Invalid memory provider settings: ${invalid.map(({ message }) => message).join("; ")}`,
     );
   }
 };
