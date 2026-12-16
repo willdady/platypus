@@ -68,6 +68,7 @@ import {
   providerUsesExtraBody,
   providerUsesOpenAISettings,
   providerUsesRegion,
+  stripUnsupportedProviderFields,
   PROVIDER_SECURITY_GUARDRAILS_MAX_LENGTH,
   SEARCH_SOURCE_NATIVE,
   SEARCH_SOURCE_NONE,
@@ -602,24 +603,30 @@ function ProviderForm({
   const hasExtraBodyError = acceptsExtraBody && !!extraBodyError;
 
   function connectionSettings(data: ProviderFormData) {
-    const { providerType } = data;
-    const usesOpenAISettings = providerUsesOpenAISettings(providerType);
+    const apiKey = data.apiKey || undefined;
+    const stripped = stripUnsupportedProviderFields(
+      {
+        providerType: data.providerType,
+        apiKey,
+        region: data.region || undefined,
+        baseUrl: data.baseUrl || undefined,
+        extraBody: data.extraBody,
+        organization: data.organization || null,
+        project: data.project || null,
+        apiMode: data.apiMode,
+      },
+      undefined,
+    );
     return {
-      providerType,
-      apiKey: data.apiKey || undefined,
-      region: providerUsesRegion(providerType)
-        ? data.region || undefined
-        : undefined,
-      baseUrl: providerAllowsBaseUrl(providerType, data.apiKey)
-        ? data.baseUrl || undefined
-        : undefined,
+      providerType: data.providerType,
+      apiKey,
+      region: stripped.region,
+      baseUrl: stripped.baseUrl,
       headers: headersPayload(data),
-      extraBody: providerUsesExtraBody(providerType)
-        ? data.extraBody
-        : undefined,
-      organization: usesOpenAISettings ? data.organization || null : undefined,
-      project: usesOpenAISettings ? data.project || null : undefined,
-      apiMode: usesOpenAISettings ? data.apiMode : ("responses" as const),
+      extraBody: stripped.extraBody,
+      organization: stripped.organization,
+      project: stripped.project,
+      apiMode: stripped.apiMode,
       searchSource: data.searchSource,
     };
   }

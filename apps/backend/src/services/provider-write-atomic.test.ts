@@ -95,6 +95,28 @@ describe("updateProvider", () => {
       { name: "Primary", embedding_model_id: "embed-small" },
     ]);
   });
+
+  it("refuses switching to Anthropic and keeps embeddings when a Workspace uses the Provider for memory embeddings", async () => {
+    await expect(
+      updateProvider(workspaceScope, "p1", {
+        name: "Primary",
+        providerType: "Anthropic",
+        apiKey: "k",
+        apiMode: "responses",
+        searchSource: "native",
+        modelIds: [],
+        taskModelId: "m",
+        memoryExtractionModelId: "m",
+      }),
+    ).rejects.toThrow(
+      'Cannot switch to Anthropic: this provider is used for memory embeddings by 1 workspace ("Support"). Switch it to another embedding provider first.',
+    );
+
+    expect(await embeddings()).not.toContain(null);
+    expect(await provider("p1")).toEqual([
+      { name: "Primary", embedding_model_id: "embed-small" },
+    ]);
+  });
 });
 
 describe("deleteProvider", () => {

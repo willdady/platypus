@@ -60,6 +60,7 @@ import {
   agentResponseSchema,
   skillResponseSchema,
   providerHasNativeSearch,
+  stripUnsupportedProviderFields,
   SEARCH_SOURCE_NONE,
   SEARCH_SOURCE_NATIVE,
   isPresentableUrl,
@@ -1230,6 +1231,81 @@ describe("Bedrock region rule on Provider requests", () => {
       expect(parse({ ...payload, providerType: "OpenAI" }).success).toBe(true);
     },
   );
+
+  it("strips unsupported provider settings consistently for requests and DB updates", () => {
+    const rich = {
+      apiKey: "",
+      region: "us-east-1",
+      baseUrl: "https://proxy.example",
+      extraBody: { foo: "bar" },
+      organization: "org-1",
+      project: "proj-1",
+      apiMode: "chat" as const,
+      embeddingModelId: "embed-1",
+      embeddingDimensions: 1024,
+    };
+
+    expect(
+      stripUnsupportedProviderFields(
+        { ...rich, providerType: "Anthropic" },
+        null,
+      ),
+    ).toEqual({
+      region: null,
+      baseUrl: "https://proxy.example",
+      extraBody: null,
+      organization: null,
+      project: null,
+      apiMode: "responses",
+      embeddingModelId: null,
+      embeddingDimensions: null,
+    });
+
+    expect(
+      stripUnsupportedProviderFields(
+        { ...rich, providerType: "Bedrock" },
+        undefined,
+      ),
+    ).toEqual({
+      region: "us-east-1",
+      baseUrl: undefined,
+      extraBody: undefined,
+      organization: undefined,
+      project: undefined,
+      apiMode: "responses",
+      embeddingModelId: "embed-1",
+      embeddingDimensions: 1024,
+    });
+
+    expect(
+      stripUnsupportedProviderFields(
+        { ...rich, providerType: "OpenRouter" },
+        undefined,
+      ),
+    ).toEqual({
+      region: undefined,
+      baseUrl: "https://proxy.example",
+      extraBody: { foo: "bar" },
+      organization: undefined,
+      project: undefined,
+      apiMode: "responses",
+      embeddingModelId: "embed-1",
+      embeddingDimensions: 1024,
+    });
+
+    expect(
+      stripUnsupportedProviderFields({ ...rich, providerType: "OpenAI" }, null),
+    ).toEqual({
+      region: null,
+      baseUrl: "https://proxy.example",
+      extraBody: null,
+      organization: "org-1",
+      project: "proj-1",
+      apiMode: "chat",
+      embeddingModelId: "embed-1",
+      embeddingDimensions: 1024,
+    });
+  });
 
   it.each(cases)(
     "still rejects an unknown key on a %s request",

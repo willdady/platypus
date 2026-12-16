@@ -2537,8 +2537,9 @@ const headerValuePlaceholdersValid = (value: string): boolean => {
 
 /**
  * Validated on the field rather than in a schema-level `.refine` so
- * `providerCreateSchema` / `providerUpdateSchema` — `.pick()`ed off this base —
- * get it at both Organization and Workspace scope.
+ * `providerCreateSchema` (`.pick()`ed off `providerRequestSchema`, which
+ * inherits these field schemas from `providerBaseSchema`) and
+ * `providerUpdateSchema` get it at both Organization and Workspace scope.
  */
 const providerHeadersSchema = z
   .record(z.string(), z.string())
@@ -2606,9 +2607,10 @@ const providerBaseSchema = z.object({
   modelIds: modelIdsSchema,
   // The three pointer-settings hold a concrete model id and never an alias —
   // enforced on the FIELD, not in a `providerSchema.refine`, because
-  // `providerCreateSchema` / `providerUpdateSchema` are `.pick()`ed off this
-  // base and so never see `providerSchema`'s refinements. The API routes
-  // validate with those two, which is exactly where the guard has to bite.
+  // `providerCreateSchema` / `providerUpdateSchema` pick from
+  // `providerRequestSchema` (derived from this base) and so never see
+  // `providerSchema`'s refinements. The API routes validate with those schemas,
+  // which is exactly where the guard has to bite.
   taskModelId: pointerModelIdSchema,
   memoryExtractionModelId: pointerModelIdSchema,
   // Job settings for each of the two pointers above (ADR-0045).
@@ -2629,28 +2631,85 @@ type ProviderMode = Pick<
   "providerType" | "apiMode"
 >;
 
+type ProviderCapabilitySpec = {
+  embeddings: boolean;
+  structuredOutputs: boolean;
+  nativeSearch: "always" | "responses" | "never";
+  region: boolean;
+  requiresApiKey: boolean;
+  baseUrlRequiresApiKey: boolean;
+  extraBody: boolean;
+  openAISettings: boolean;
+};
+
 const providerCapabilities = {
-  OpenAI: { embeddings: true, structuredOutputs: true },
-  OpenRouter: { embeddings: true, structuredOutputs: true },
-  Bedrock: { embeddings: true, structuredOutputs: true },
-  Google: { embeddings: true, structuredOutputs: true },
-  Anthropic: { embeddings: false, structuredOutputs: true },
-} satisfies Record<
-  ProviderType,
-  { embeddings: boolean; structuredOutputs: boolean }
->;
+  OpenAI: {
+    embeddings: true,
+    structuredOutputs: true,
+    nativeSearch: "responses",
+    region: false,
+    requiresApiKey: true,
+    baseUrlRequiresApiKey: false,
+    extraBody: false,
+    openAISettings: true,
+  },
+  OpenRouter: {
+    embeddings: true,
+    structuredOutputs: true,
+    nativeSearch: "always",
+    region: false,
+    requiresApiKey: true,
+    baseUrlRequiresApiKey: false,
+    extraBody: true,
+    openAISettings: false,
+  },
+  Bedrock: {
+    embeddings: true,
+    structuredOutputs: true,
+    nativeSearch: "never",
+    region: true,
+    requiresApiKey: false,
+    baseUrlRequiresApiKey: true,
+    extraBody: false,
+    openAISettings: false,
+  },
+  Google: {
+    embeddings: true,
+    structuredOutputs: true,
+    nativeSearch: "always",
+    region: false,
+    requiresApiKey: true,
+    baseUrlRequiresApiKey: false,
+    extraBody: false,
+    openAISettings: false,
+  },
+  Anthropic: {
+    embeddings: false,
+    structuredOutputs: true,
+    nativeSearch: "always",
+    region: false,
+    requiresApiKey: true,
+    baseUrlRequiresApiKey: false,
+    extraBody: false,
+    openAISettings: false,
+  },
+} satisfies Record<ProviderType, ProviderCapabilitySpec>;
+
+const capabilitiesOf = (
+  providerType: ProviderType,
+): ProviderCapabilitySpec | undefined =>
+  Object.hasOwn(providerCapabilities, providerType)
+    ? providerCapabilities[providerType]
+    : undefined;
 
 export const providerHasEmbeddings = (providerType: ProviderType): boolean =>
-  Object.hasOwn(providerCapabilities, providerType) &&
-  providerCapabilities[providerType].embeddings;
+  capabilitiesOf(providerType)?.embeddings ?? false;
 
 // A provider can request structured outputs. Individual models determine which
 // schemas and output modes their API accepts.
 export const providerHasStructuredOutputs = (
   providerType: ProviderType,
-): boolean =>
-  Object.hasOwn(providerCapabilities, providerType) &&
-  providerCapabilities[providerType].structuredOutputs;
+): boolean => capabilitiesOf(providerType)?.structuredOutputs ?? false;
 
 export const providerEmbeddingsUnsupportedMessage = (
   providerType: ProviderType,
@@ -2658,10 +2717,10 @@ export const providerEmbeddingsUnsupportedMessage = (
   `Provider type '${providerType}' does not support text embeddings.`;
 
 export const providerUsesRegion = (providerType: ProviderType): boolean =>
-  providerType === "Bedrock";
+  capabilitiesOf(providerType)?.region ?? false;
 
 export const providerRequiresApiKey = (providerType: ProviderType): boolean =>
-  providerType !== "Bedrock";
+  capabilitiesOf(providerType)?.requiresApiKey ?? true;
 
 export const BEDROCK_CUSTOM_BASE_URL_REQUIRES_API_KEY =
   "A custom Bedrock Base URL requires an API key";
@@ -2669,25 +2728,65 @@ export const BEDROCK_CUSTOM_BASE_URL_REQUIRES_API_KEY =
 export const providerAllowsBaseUrl = (
   providerType: ProviderType,
   apiKey?: string,
-): boolean => providerType !== "Bedrock" || Boolean(apiKey?.trim());
+): boolean =>
+  !(capabilitiesOf(providerType)?.baseUrlRequiresApiKey ?? false) ||
+  Boolean(apiKey?.trim());
 
 export const providerUsesExtraBody = (providerType: ProviderType): boolean =>
-  providerType === "OpenRouter";
+  capabilitiesOf(providerType)?.extraBody ?? false;
 
 export const providerUsesOpenAISettings = (
   providerType: ProviderType,
-): boolean => providerType === "OpenAI";
+): boolean => capabilitiesOf(providerType)?.openAISettings ?? false;
 
 type ProviderCapabilityFields = ProviderMode & {
   apiKey?: string;
-  region?: string;
-  baseUrl?: string;
-  extraBody?: Record<string, unknown>;
+  region?: string | null;
+  baseUrl?: string | null;
+  extraBody?: Record<string, unknown> | null;
   organization?: string | null;
   project?: string | null;
   searchSource?: string;
   embeddingModelId?: string | null;
   embeddingDimensions?: number | null;
+};
+
+/**
+ * Normalizes provider-type-specific settings to `empty` (`undefined` for API
+ * request payloads, `null` for DB updates) so callers share one rule for which
+ * fields each Provider type retains.
+ */
+export const stripUnsupportedProviderFields = <
+  T extends ProviderCapabilityFields,
+  TEmpty extends null | undefined,
+>(
+  data: T,
+  empty: TEmpty,
+): {
+  region: T["region"] | TEmpty;
+  baseUrl: T["baseUrl"] | TEmpty;
+  extraBody: T["extraBody"] | TEmpty;
+  organization: T["organization"] | TEmpty;
+  project: T["project"] | TEmpty;
+  apiMode: Provider["apiMode"];
+  embeddingModelId: T["embeddingModelId"] | TEmpty;
+  embeddingDimensions: T["embeddingDimensions"] | TEmpty;
+} => {
+  const { providerType } = data;
+  const usesOpenAI = providerUsesOpenAISettings(providerType);
+  const hasEmbeddings = providerHasEmbeddings(providerType);
+  return {
+    region: providerUsesRegion(providerType) ? data.region : empty,
+    baseUrl: providerAllowsBaseUrl(providerType, data.apiKey)
+      ? data.baseUrl
+      : empty,
+    extraBody: providerUsesExtraBody(providerType) ? data.extraBody : empty,
+    organization: usesOpenAI ? data.organization : empty,
+    project: usesOpenAI ? data.project : empty,
+    apiMode: usesOpenAI ? data.apiMode : "responses",
+    embeddingModelId: hasEmbeddings ? data.embeddingModelId : empty,
+    embeddingDimensions: hasEmbeddings ? data.embeddingDimensions : empty,
+  };
 };
 
 const checkProviderCapabilities = (
@@ -2849,16 +2948,10 @@ export const providerHonoursReasoningMap = (
 export const providerHasNativeSearch = (
   provider: Pick<Provider, "providerType" | "apiMode">,
 ): boolean => {
-  switch (provider.providerType) {
-    case "Anthropic":
-    case "Google":
-    case "OpenRouter":
-      return true;
-    case "OpenAI":
-      return provider.apiMode !== "chat";
-    default:
-      return false;
-  }
+  const mode = capabilitiesOf(provider.providerType)?.nativeSearch ?? "never";
+  return (
+    mode === "always" || (mode === "responses" && provider.apiMode !== "chat")
+  );
 };
 
 /**
