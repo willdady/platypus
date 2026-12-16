@@ -33,10 +33,7 @@ type OpenedSandbox =
   | { row: SandboxRow; open: Awaited<ReturnType<typeof openSandboxRow>> }
   | { row: SandboxRow; error: unknown };
 
-/**
- * Runs the destroy step. Call it after the Workspace rows are deleted.
- * If the delete fails instead, call `release` so the backends opened here are closed.
- */
+// why: the backends are opened before the delete, so a failed delete must still close them through release
 export type WorkspaceSandboxTeardown = (() => Promise<void>) & {
   release: () => Promise<void>;
 };
@@ -67,14 +64,14 @@ const closeOpened = async (
   opened: OpenedSandbox[],
 ): Promise<void> => {
   await Promise.all(
-    opened.map((entry) =>
-      "open" in entry
-        ? runCloser(() => entry.open.backend.close?.(), {
-            workspaceId,
-            sandboxId: entry.row.id,
-          })
-        : undefined,
-    ),
+    opened.map(async (entry) => {
+      if ("open" in entry) {
+        await runCloser(() => entry.open.backend.close?.(), {
+          workspaceId,
+          sandboxId: entry.row.id,
+        });
+      }
+    }),
   );
 };
 

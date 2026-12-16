@@ -14,10 +14,6 @@ import {
 import { deleteStoredPrefix } from "../storage/utils.ts";
 import { deleteAvatar } from "./avatar.ts";
 
-/**
- * Runs after the Workspace rows are deleted. If the delete fails, call
- * `release` instead so the Sandbox backends opened here are closed.
- */
 export type WorkspaceCleanup = (() => Promise<void>) & {
   release: () => Promise<void>;
 };
