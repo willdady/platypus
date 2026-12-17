@@ -693,6 +693,32 @@ describe("Provider Routes", () => {
       });
     });
 
+    it("tests a Bedrock connection without requiring an API key", async () => {
+      mockSession();
+      world();
+      mockGenerateText.mockResolvedValue({ text: "ok" });
+      const modelId = "amazon.nova-lite-v1:0";
+
+      const res = await probe(
+        testBody({
+          providerType: "Bedrock",
+          apiKey: undefined,
+          region: "us-east-1",
+          searchSource: "none",
+          modelIds: [{ id: modelId }],
+          modelId,
+        }),
+      );
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        success: true,
+        modelId,
+        sessionIdSubstituted: false,
+      });
+      expect(mockGenerateText).toHaveBeenCalledOnce();
+    });
+
     it("replaces ${SESSION_ID} in a header value with the fixed test id", async () => {
       mockSession();
       world();

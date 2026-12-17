@@ -162,6 +162,76 @@ describe("openProvider", () => {
     expect(mockCreateOpenAI.instance).toHaveBeenCalledWith("gpt-4");
   });
 
+  it("forwards OpenAI organization and project settings in both API modes", () => {
+    const provider = {
+      ...baseProvider,
+      organization: "org-123",
+      project: "proj-123",
+      headers: { "X-Session": "${SESSION_ID}" },
+    };
+
+    open({ ...provider, apiMode: "responses" }).languageModel(
+      concrete("gpt-4"),
+    );
+    expect(mockCreateOpenAI.creator).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        organization: "org-123",
+        project: "proj-123",
+        headers: { "X-Session": "session-1" },
+      }),
+    );
+
+    open({ ...provider, apiMode: "chat" }).languageModel(concrete("gpt-4"));
+    expect(mockCreateOpenAICompatible.creator).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        headers: {
+          "OpenAI-Organization": "org-123",
+          "OpenAI-Project": "proj-123",
+          "X-Session": "session-1",
+        },
+      }),
+    );
+  });
+
+  it("gives the Bedrock SDK the ambient credential chain when the API key is blank", () => {
+    open({
+      ...baseProvider,
+      providerType: "Bedrock",
+      region: "us-gov-west-1",
+      apiKey: "",
+    });
+    expect(mockCreateAmazonBedrock.creator).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        apiKey: undefined,
+        region: "us-gov-west-1",
+        credentialProvider: expect.any(Function) as unknown,
+      }),
+    );
+  });
+
+  it("requires an explicit key before opening an existing Bedrock custom endpoint", () => {
+    const provider = {
+      ...baseProvider,
+      providerType: "Bedrock" as const,
+      region: "us-east-1",
+      baseUrl: "https://proxy.example",
+    };
+
+    expect(() => open({ ...provider, apiKey: "" })).toThrow(
+      "A custom Bedrock Base URL requires an API key",
+    );
+    expect(mockCreateAmazonBedrock.creator).not.toHaveBeenCalled();
+
+    open(provider);
+    expect(mockCreateAmazonBedrock.creator).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        apiKey: provider.apiKey,
+        baseURL: provider.baseUrl,
+        credentialProvider: undefined,
+      }),
+    );
+  });
+
   describe("OpenRouter app attribution", () => {
     const openRouter = (headers?: Record<string, string>) => {
       open({

@@ -152,6 +152,36 @@ describe("provider-write module", () => {
       ).rejects.toThrow(NotFoundError);
     });
 
+    it("clears incompatible stored settings when a provider changes type", async () => {
+      mockDb.limit.mockResolvedValueOnce([{ id: "p1", workspaceId: "ws-1" }]);
+      mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
+
+      await updateProvider({ kind: "workspace", ctx: workspaceCtx }, "p1", {
+        ...updateFields(),
+        providerType: "Anthropic",
+      });
+
+      const clearedEmbedding = {
+        embeddingModelId: null,
+        embeddingDimensions: null,
+      };
+      expect(handleEmbeddingConfigChange).toHaveBeenCalledWith(
+        "p1",
+        clearedEmbedding,
+        tx,
+      );
+      expect(mockDb.set).toHaveBeenCalledWith(
+        expect.objectContaining({
+          providerType: "Anthropic",
+          extraBody: null,
+          region: null,
+          organization: null,
+          project: null,
+          ...clearedEmbedding,
+        }),
+      );
+    });
+
     it("throws NotFoundError for a workspace-scoped provider not visible here, before touching embeddings", async () => {
       mockDb.limit.mockResolvedValueOnce([]);
 
@@ -251,6 +281,84 @@ describe("provider-write module", () => {
       expect(result.aliasRepoints).toEqual([
         { alias: "flagship", modelId: "gpt-4", agents: 2, chats: 1 },
       ]);
+    });
+
+    it("throws ConflictError when switching to a non-embedding type while a Workspace uses the provider for memory embeddings", async () => {
+      const fake = seedDb({
+        provider: [
+          {
+            id: "p1",
+            workspaceId: null,
+            organizationId: "org-1",
+            providerType: "OpenAI",
+            embeddingModelId: "text-embedding-3-small",
+          },
+        ],
+        workspace: [
+          {
+            id: "ws-1",
+            organizationId: "org-1",
+            name: "Support",
+            memoryEmbeddingProviderId: "p1",
+          },
+          {
+            id: "ws-2",
+            organizationId: "org-1",
+            name: "Billing",
+            memoryEmbeddingProviderId: "p1",
+          },
+        ],
+      });
+
+      const updating = updateProvider(
+        { kind: "organization", orgId: "org-1" },
+        "p1",
+        {
+          ...updateFields(),
+          providerType: "Anthropic",
+        },
+      );
+
+      await expect(updating).rejects.toThrow(ConflictError);
+      await expect(updating).rejects.toThrow(
+        'Cannot switch to Anthropic: this provider is used for memory embeddings by 2 workspaces ("Support", "Billing"). Switch them to another embedding provider first.',
+      );
+      expect(handleEmbeddingConfigChange).not.toHaveBeenCalled();
+      expect(fake.tables.provider[0]?.providerType).toBe("OpenAI");
+    });
+
+    it("allows switching to another embedding-capable type while a Workspace uses the provider for memory embeddings", async () => {
+      seedDb({
+        provider: [
+          {
+            id: "p1",
+            workspaceId: "ws-1",
+            organizationId: null,
+            providerType: "OpenAI",
+            embeddingModelId: "text-embedding-3-small",
+          },
+        ],
+        workspace: [
+          {
+            id: "ws-1",
+            organizationId: "org-1",
+            name: "Support",
+            memoryEmbeddingProviderId: "p1",
+          },
+        ],
+      });
+
+      const result = await updateProvider(
+        { kind: "workspace", ctx: workspaceCtx },
+        "p1",
+        {
+          ...updateFields(),
+          providerType: "Google",
+          embeddingModelId: "gemini-embedding-001",
+        },
+      );
+
+      expect(result.row.providerType).toBe("Google");
     });
   });
 
