@@ -9,11 +9,12 @@ import {
 } from "../db/schema.ts";
 import type { skillCreateSchema, skillUpdateSchema } from "@platypus/schemas";
 import type { ScopeContext } from "../scope.ts";
-import { ConflictError, NotFoundError } from "../errors.ts";
+import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
 import { skillStorageKeyPrefix } from "../storage/keys.ts";
 import { deleteStoredPrefix } from "../storage/utils.ts";
 import { scrubDeletedAgentReference } from "./agent-references.ts";
 import {
+  listScopedByIds,
   orgScopedWhere,
   requireSharedDeletable,
   requireWorkspaceMutable,
@@ -89,11 +90,38 @@ const syncAgentAssignments = async (
   await assignToAgents(workspaceId, skillId, agentIds);
 };
 
+const validateSkillAgentIds = async (
+  ctx: ScopeContext,
+  agentIds: string[],
+): Promise<void> => {
+  if (agentIds.length === 0) return;
+  // why: the same scoped lookup sub-agent visibility uses; an unknown or
+  // foreign id must fail before any assignment is removed (#2346).
+  const visible = await listScopedByIds(db, "agent", agentIds, ctx);
+  const visibleIds = new Set(visible.map(({ row }) => row.id));
+  const missing = agentIds.filter((id) => !visibleIds.has(id));
+  if (missing.length > 0) {
+    throw new ValidationError(
+      `One or more agents are not available in this workspace: ${missing.join(", ")}`,
+    );
+  }
+};
+
 export async function createSkill(
   scope: SkillScope,
   fields: SkillCreateFields,
 ): Promise<SkillRow> {
   const { agentIds, ...data } = fields;
+
+  if (scope.kind === "organization") {
+    if (agentIds !== undefined) {
+      throw new ValidationError(
+        "agentIds is not supported for organization-scoped skills",
+      );
+    }
+  } else if (agentIds) {
+    await validateSkillAgentIds(scope.ctx, agentIds);
+  }
 
   const row = oneRow(
     await db
@@ -123,6 +151,18 @@ export async function updateSkill(
   fields: SkillUpdateFields,
 ): Promise<SkillRow> {
   const { agentIds, ...data } = fields;
+
+  if (scope.kind === "organization") {
+    if (agentIds !== undefined) {
+      throw new ValidationError(
+        "agentIds is not supported for organization-scoped skills",
+      );
+    }
+  } else if (agentIds !== undefined) {
+    // Reject before touching the skill row or its assignments so a bad id
+    // leaves every existing association untouched.
+    await validateSkillAgentIds(scope.ctx, agentIds);
+  }
 
   const where = await writableSkillWhere(scope, skillId);
 

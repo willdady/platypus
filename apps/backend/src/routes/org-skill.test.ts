@@ -119,6 +119,19 @@ describe("Organization Skill Routes", () => {
       });
     });
 
+    it("rejects agentIds on an organization skill rather than ignoring it", async () => {
+      mockSession();
+      const fake = world();
+
+      const res = await send("POST", baseUrl, {
+        ...createBody,
+        agentIds: ["agent-1"],
+      });
+
+      expect(res.status).toBe(400);
+      expect(fake.tables.skill ?? []).toHaveLength(0);
+    });
+
     it("returns 403 if not org admin", async () => {
       mockSession();
       const fake = world({ role: "member" });

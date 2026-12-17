@@ -448,4 +448,58 @@ describe("Skill Routes", () => {
       expect(wrote(fake, "delete")).toBe(false);
     });
   });
+
+  describe("#2346 agentIds resolution", () => {
+    const validBody = {
+      name: "new-skill",
+      description: skillDescription,
+      body: skillBody,
+    };
+
+    it("rejects an unknown agent id on create without inserting the skill", async () => {
+      mockSession();
+      const fake = world({
+        rows: { agent: [{ id: "agent-1", workspaceId, skillIds: [] }] },
+      });
+
+      const res = await app.request(baseUrl, {
+        method: "POST",
+        body: JSON.stringify({ ...validBody, agentIds: ["ghost"] }),
+        headers: { "Content-Type": "application/json" },
+      });
+
+      expect(res.status).toBe(400);
+      expect(fake.tables.skill ?? []).toHaveLength(0);
+      expect(fake.tables.agent[0].skillIds).toEqual([]);
+    });
+
+    it("rejects a foreign agent id on update and leaves every assignment intact", async () => {
+      mockSession();
+      const fake = world({
+        rows: {
+          skill: [workspaceSkill()],
+          agent: [
+            { id: "agent-1", workspaceId, skillIds: ["skill-1"] },
+            { id: "agent-2", workspaceId, skillIds: ["skill-1"] },
+            { id: "agent-other", workspaceId: "ws-2", skillIds: ["skill-1"] },
+          ],
+        },
+      });
+
+      const res = await send("PUT", `${baseUrl}/skill-1`, {
+        name: "renamed-skill",
+        description: skillDescription,
+        body: skillBody,
+        agentIds: ["agent-1", "ghost"],
+      });
+
+      expect(res.status).toBe(400);
+      expect(fake.tables.agent.map((a) => a.skillIds)).toEqual([
+        ["skill-1"],
+        ["skill-1"],
+        ["skill-1"],
+      ]);
+      expect(fake.tables.skill[0]).toMatchObject({ name: "my-skill" });
+    });
+  });
 });
