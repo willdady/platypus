@@ -333,6 +333,7 @@ describe("recoverStuckTriggers", () => {
     expect(runs.set).toMatchObject({
       status: "failed",
       errorMessage: "Server restarted during execution",
+      runClaim: null,
     });
     const { sql: text, params } = render(runs.where);
     expect(text).toBe(

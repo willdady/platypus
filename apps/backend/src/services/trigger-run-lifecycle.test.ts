@@ -115,6 +115,7 @@ describe("openTriggerRun", () => {
     await openTriggerRun(asDb<Tx>(mockDb), {
       runId: "run-1",
       triggerId: "trigger-1",
+      claimToken: "claim-1",
       eventType: "card.created",
       eventData: cardData,
     });
@@ -124,6 +125,7 @@ describe("openTriggerRun", () => {
     expect(inserted.id).toBe("run-1");
     expect(inserted.triggerId).toBe("trigger-1");
     expect(inserted.status).toBe("running");
+    expect(inserted.runClaim).toBe("claim-1");
     expect(inserted.entityId).toBeNull();
     expect(inserted.eventType).toBe("card.created");
     expect(inserted.eventData).toEqual({ id: "card-1" });
@@ -135,6 +137,7 @@ describe("openTriggerRun", () => {
     await openTriggerRun(asDb<Tx>(mockDb), {
       runId: "run-1",
       triggerId: "trigger-1",
+      claimToken: "claim-1",
       entityId: "card-1",
       eventType: "card.updated",
       eventData: cardData,
@@ -148,6 +151,7 @@ describe("openTriggerRun", () => {
     await openTriggerRun(asDb<Tx>(mockDb), {
       runId: "run-1",
       triggerId: "trigger-1",
+      claimToken: "claim-1",
     });
 
     const inserted = mockDb.values.mock.calls[0][0] as Record<string, unknown>;
@@ -175,11 +179,14 @@ describe("adoptPendingTriggerRun", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
 
-    await db.transaction((tx: Tx) => adoptPendingTriggerRun(tx, "run-1"));
+    await db.transaction((tx: Tx) =>
+      adoptPendingTriggerRun(tx, "run-1", "claim-1"),
+    );
 
     expect(runRow(fake)).toMatchObject({
       status: "running",
       startedAt: NOW,
+      runClaim: "claim-1",
     });
   });
 
@@ -195,7 +202,9 @@ describe("adoptPendingTriggerRun", () => {
     const fake = seedDb({ trigger_run: [swept] });
 
     await expect(
-      db.transaction((tx: Tx) => adoptPendingTriggerRun(tx, "run-1")),
+      db.transaction((tx: Tx) =>
+        adoptPendingTriggerRun(tx, "run-1", "claim-1"),
+      ),
     ).rejects.toThrow("is no longer pending; not started");
 
     expect(runRow(fake)).toEqual(swept);

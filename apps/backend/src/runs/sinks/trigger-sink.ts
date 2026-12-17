@@ -1,5 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { db } from "../../index.ts";
+import { db, type Executor } from "../../index.ts";
 import {
   triggerRun as triggerRunTable,
   triggerRunEvent as triggerRunEventTable,
@@ -11,6 +12,7 @@ import type {
 } from "@platypus/schemas";
 import { logger } from "../../logger.ts";
 import { FlushScheduler } from "../flush-scheduler.ts";
+import { runRegistry } from "../run-registry.ts";
 import {
   adoptPendingTriggerRun,
   endTriggerRun,
@@ -38,11 +40,17 @@ export type TriggerSinkParams = {
   flushIntervalMs?: number;
 };
 
+// why: the run row's claim no longer matches; the recovered run owns the row now
+class TriggerClaimLostError extends Error {}
+
 export class TriggerSink implements RunSink {
   private latestStats: RunStats = {};
   private flusher?: FlushScheduler;
   private events?: RunEventRecorder;
   private runId = "";
+  // why: the worker's ownership token, stamped when the row is opened or adopted and checked on every write
+  private readonly claimToken = randomUUID();
+  private lost = false;
   private readonly params: TriggerSinkParams;
 
   constructor(params: TriggerSinkParams) {
@@ -73,11 +81,12 @@ export class TriggerSink implements RunSink {
         );
       }
       if (this.params.adoptPendingRow) {
-        await adoptPendingTriggerRun(tx, ctx.runId);
+        await adoptPendingTriggerRun(tx, ctx.runId, this.claimToken);
       } else {
         await openTriggerRun(tx, {
           runId: ctx.runId,
           triggerId: this.params.triggerId,
+          claimToken: this.claimToken,
           entityId: this.params.entityId,
           eventType: this.params.eventType,
           eventData: this.params.eventData,
@@ -101,7 +110,12 @@ export class TriggerSink implements RunSink {
     await db
       .update(triggerRunTable)
       .set({ unloadedToolSets: [...unloaded] })
-      .where(eq(triggerRunTable.id, ctx.runId));
+      .where(
+        and(
+          eq(triggerRunTable.id, ctx.runId),
+          eq(triggerRunTable.runClaim, this.claimToken),
+        ),
+      );
   }
 
   onProgress(ctx: {
@@ -127,15 +141,24 @@ export class TriggerSink implements RunSink {
 
     this.events?.closeOpen(eventStatusForRun(ctx.status));
     let flushFailed = false;
-    try {
-      await this.flushEvents();
-    } catch (error) {
-      // why: the run row must still reach its terminal status; the lost events are marked truncated
-      flushFailed = true;
-      logger.error(
-        { error, runId: ctx.runId },
-        "Error writing a trigger run's final events",
-      );
+    if (!this.lost) {
+      try {
+        await db.transaction(async (tx) => {
+          await this.assertHeld(tx);
+          await this.flushEvents(tx);
+        });
+      } catch (error) {
+        if (error instanceof TriggerClaimLostError) {
+          this.loseClaim();
+        } else {
+          // why: the run row must still reach its terminal status; the lost events are marked truncated
+          flushFailed = true;
+          logger.error(
+            { error, runId: ctx.runId },
+            "Error writing a trigger run's final events",
+          );
+        }
+      }
     }
 
     await endTriggerRun({
@@ -146,27 +169,68 @@ export class TriggerSink implements RunSink {
       finalText: ctx.finalText,
       eventsTruncated: flushFailed || (this.events?.eventsTruncated ?? false),
       failedToolCalls: this.events?.failedToolCalls ?? 0,
+      claimToken: this.claimToken,
     });
   }
 
+  private holdsClaim() {
+    return and(
+      eq(triggerRunTable.id, this.runId),
+      eq(triggerRunTable.runClaim, this.claimToken),
+    );
+  }
+
+  // why: lock the run row and prove it still carries this worker's claim before any stats/event write
+  private async assertHeld(tx: Executor): Promise<void> {
+    const [held] = await tx
+      .select({ id: triggerRunTable.id })
+      .from(triggerRunTable)
+      .where(this.holdsClaim())
+      .for("update");
+    if (!held) throw new TriggerClaimLostError();
+  }
+
+  // why: recovery nulls the claim and fails the row; a stale worker stops writing and cancels its run
+  private loseClaim(): void {
+    if (this.lost) return;
+    this.lost = true;
+    logger.warn(
+      { runId: this.runId },
+      "Trigger run lost its claim; stopping its writes",
+    );
+    runRegistry.cancel(this.runId);
+  }
+
   private async flush(): Promise<void> {
+    if (this.lost) return;
     const triggerStats = triggerRunStats(this.latestStats);
     const truncated = this.events?.eventsTruncated ?? false;
     const failedToolCalls = this.events?.failedToolCalls ?? 0;
-    if (triggerStats != null || truncated || failedToolCalls > 0) {
-      await db
-        .update(triggerRunTable)
-        .set({
-          ...(triggerStats != null ? { stats: triggerStats } : {}),
-          ...(truncated ? { eventsTruncated: true } : {}),
-          ...(failedToolCalls > 0 ? { failedToolCalls } : {}),
-        })
-        .where(eq(triggerRunTable.id, this.runId));
+    const values: Partial<typeof triggerRunTable.$inferInsert> = {
+      ...(triggerStats != null ? { stats: triggerStats } : {}),
+      ...(truncated ? { eventsTruncated: true } : {}),
+      ...(failedToolCalls > 0 ? { failedToolCalls } : {}),
+    };
+    // why: a stats-less, event-less flush has nothing to own; the event recorder alone still needs its claim guard
+    if (Object.keys(values).length === 0 && !this.events) return;
+    try {
+      await db.transaction(async (tx) => {
+        await this.assertHeld(tx);
+        if (Object.keys(values).length > 0) {
+          await tx.update(triggerRunTable).set(values).where(this.holdsClaim());
+        }
+        await this.flushEvents(tx);
+      });
+    } catch (error) {
+      if (error instanceof TriggerClaimLostError) {
+        this.loseClaim();
+        return;
+      }
+      throw error;
     }
-    await this.flushEvents();
   }
 
-  private async flushEvents(): Promise<void> {
+  private async flushEvents(executor: Executor = db): Promise<void> {
     const events = this.events;
     if (!events) return;
     const { inserts, updates } = events.drain();
@@ -174,7 +238,7 @@ export class TriggerSink implements RunSink {
     let patched = 0;
     try {
       if (!insertsDone) {
-        await db
+        await executor
           .insert(triggerRunEventTable)
           .values(
             inserts.map((event) => ({
@@ -205,7 +269,7 @@ export class TriggerSink implements RunSink {
         insertsDone = true;
       }
       for (const patch of updates) {
-        await db
+        await executor
           .update(triggerRunEventTable)
           .set({
             status: patch.status,

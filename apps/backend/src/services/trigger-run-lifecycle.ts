@@ -66,12 +66,14 @@ const runRowValues = (input: {
     | EventTriggerEventPayload["data"]
     | { inputs: Record<string, string> }
     | null;
+  claimToken?: string | null;
 }) => {
   const now = new Date();
   return {
     id: input.runId,
     triggerId: input.triggerId,
     status: input.status,
+    runClaim: input.claimToken ?? null,
     entityId: input.entityId,
     eventType: input.eventType,
     eventData: input.eventData,
@@ -86,6 +88,7 @@ export type OpenTriggerRunInput = {
   entityId?: string;
   eventType?: EventTriggerEvent;
   eventData?: EventTriggerEventPayload["data"];
+  claimToken: string;
 };
 
 export const openTriggerRun = async (
@@ -97,6 +100,7 @@ export const openTriggerRun = async (
       runId: input.runId,
       triggerId: input.triggerId,
       status: "running",
+      claimToken: input.claimToken,
       entityId: input.entityId ?? null,
       eventType: input.eventType ?? null,
       eventData: input.eventData ?? null,
@@ -124,10 +128,11 @@ export const openPendingTriggerRun = async (
 export const adoptPendingTriggerRun = async (
   tx: Tx,
   runId: string,
+  claimToken: string,
 ): Promise<void> => {
   const adopted = await tx
     .update(triggerRunTable)
-    .set({ status: "running", startedAt: new Date() })
+    .set({ status: "running", startedAt: new Date(), runClaim: claimToken })
     .where(
       and(eq(triggerRunTable.id, runId), eq(triggerRunTable.status, "pending")),
     )
@@ -246,6 +251,7 @@ export type EndTriggerRunInput = {
   finalText?: string;
   eventsTruncated: boolean;
   failedToolCalls: number;
+  claimToken?: string;
 };
 
 export const endTriggerRun = async (
@@ -262,7 +268,15 @@ export const endTriggerRun = async (
       eventsTruncated: input.eventsTruncated,
       failedToolCalls: input.failedToolCalls,
     })
-    .where(and(eq(triggerRunTable.id, input.runId), liveTriggerRun()))
+    .where(
+      and(
+        eq(triggerRunTable.id, input.runId),
+        liveTriggerRun(),
+        input.claimToken
+          ? eq(triggerRunTable.runClaim, input.claimToken)
+          : undefined,
+      ),
+    )
     .returning(endedTriggerRunColumns);
   await triggerRunsEnded(ended);
 };
@@ -320,6 +334,8 @@ export const failAbandonedTriggerRuns = async ({
       status: "failed",
       errorMessage: ABANDONED_RUN_MESSAGE,
       completedAt: new Date(),
+      // why: invalidate the worker's claim so its fenced stats/event writes match zero rows
+      runClaim: null,
     })
     .where(
       or(

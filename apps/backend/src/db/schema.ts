@@ -959,6 +959,8 @@ export const triggerRun = pgTable(
       .$type<TriggerRunStatus>()
       .notNull()
       .default("pending"),
+    // why: the worker's ownership token; recovery clears it so a stale worker's writes match zero rows
+    runClaim: t.text("run_claim"),
     eventType: t.text("event_type").$type<EventTriggerEvent>(),
     eventData: t
       .jsonb("event_data")
