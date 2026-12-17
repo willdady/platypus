@@ -211,6 +211,19 @@ describe("Provider Routes", () => {
       expect(fake.tables.provider).toHaveLength(0);
     });
 
+    it("rejects a pointer model id that is not in the provider modelIds with the Test wording", async () => {
+      mockSession();
+      fake = world({ rows: { provider: [] } });
+
+      const res = await post({ ...createBody, taskModelId: "gpt-3.5" });
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        error: 'Model "gpt-3.5" is not one of this Provider\'s models.',
+      });
+      expect(fake.tables.provider).toHaveLength(0);
+    });
+
     it("rejects any scope in the body", async () => {
       mockSession();
       fake = world({ rows: { provider: [] } });

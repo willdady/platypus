@@ -29,7 +29,7 @@ import {
   deMigrateOrphanedAliases,
 } from "./model-alias-migration.ts";
 import { orgScopedWhere, workspaceScopedWhere } from "./scoped-resource.ts";
-import { ConflictError, LockedError, NotFoundError } from "../errors.ts";
+import { ConflictError, LockedError, NotFoundError, ValidationError } from "../errors.ts";
 
 const workspaceCtx = { orgId: "org-1", workspaceId: "ws-1" };
 
@@ -39,7 +39,7 @@ const baseFields = (): ProviderCreateFields => ({
   apiKey: "sk-123",
   apiMode: "responses",
   searchSource: "native",
-  modelIds: [],
+  modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
   taskModelId: "gpt-4",
   memoryExtractionModelId: "gpt-4",
 });
@@ -113,6 +113,55 @@ describe("provider-write module", () => {
         { id: "gpt-4", passthroughFileTypes: [] },
       ]);
     });
+
+    it.each([
+      ["taskModelId", "gpt-3.5"],
+      ["memoryExtractionModelId", "gpt-3.5"],
+    ] as const)(
+      "rejects a %s that is not among the provider modelIds with the Test wording",
+      async (field, modelId) => {
+        await expect(
+          createProvider(
+            { kind: "workspace", ctx: workspaceCtx },
+            { ...baseFields(), [field]: modelId },
+            exec,
+          ),
+        ).rejects.toThrow(
+          new ValidationError(
+            `Model "${modelId}" is not one of this Provider's models.`,
+          ),
+        );
+        expect(mockDb.values).not.toHaveBeenCalled();
+      },
+    );
+
+    it("accepts the chat pointers when each is listed in modelIds", async () => {
+      mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
+      await expect(
+        createProvider(
+          { kind: "workspace", ctx: workspaceCtx },
+          baseFields(),
+          exec,
+        ),
+      ).resolves.toBeDefined();
+    });
+
+    it("keeps embeddingModelId free text that need not be in modelIds", async () => {
+      // The provider form types the embedding id directly and the embedding
+      // Test probe never resolves it against the model list.
+      mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
+      await expect(
+        createProvider(
+          { kind: "workspace", ctx: workspaceCtx },
+          {
+            ...baseFields(),
+            modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
+            embeddingModelId: "text-embedding-3-large",
+          },
+          exec,
+        ),
+      ).resolves.toBeDefined();
+    });
   });
 
   describe("updateProvider", () => {
@@ -139,10 +188,54 @@ describe("provider-write module", () => {
       );
     });
 
+    it("rejects a changed pointer that is not listed in the submitted modelIds", async () => {
+      mockDb.limit.mockResolvedValueOnce([
+        { id: "p1", workspaceId: "ws-1", taskModelId: "gpt-4" },
+      ]);
+
+      await expect(
+        updateProvider(
+          { kind: "workspace", ctx: workspaceCtx },
+          "p1",
+          { ...updateFields(), taskModelId: "gpt-3.5" },
+        ),
+      ).rejects.toThrow('Model "gpt-3.5" is not one of this Provider\'s models.');
+      expect(mockDb.update).not.toHaveBeenCalled();
+      expect(handleEmbeddingConfigChange).not.toHaveBeenCalled();
+    });
+
+    it("does not re-validate an unchanged pointer that is already a stale row", async () => {
+      // Out of scope: references stored before this change must not block an
+      // unrelated edit. The legacy row keeps both chat pointers at "m" while
+      // modelIds is empty, and the update submits the same unchanged pointers.
+      mockDb.limit.mockResolvedValueOnce([
+        {
+          id: "p1",
+          workspaceId: "ws-1",
+          taskModelId: "m",
+          memoryExtractionModelId: "m",
+          embeddingModelId: null,
+        },
+      ]);
+      mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
+
+      await expect(
+        updateProvider(
+          { kind: "workspace", ctx: workspaceCtx },
+          "p1",
+          {
+            ...updateFields(),
+            modelIds: [],
+            taskModelId: "m",
+            memoryExtractionModelId: "m",
+          },
+        ),
+      ).resolves.toBeDefined();
+    });
+
     it("throws NotFoundError when the provider is deleted before the write", async () => {
       mockDb.limit.mockResolvedValueOnce([{ id: "p1", workspaceId: "ws-1" }]);
       mockDb.returning.mockResolvedValueOnce([]);
-
       await expect(
         updateProvider(
           { kind: "workspace", ctx: workspaceCtx },

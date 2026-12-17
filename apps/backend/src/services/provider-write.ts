@@ -15,8 +15,12 @@ import {
   type AliasRepoint,
 } from "@platypus/schemas";
 import type { ScopeContext } from "../scope.ts";
-import { ConflictError, NotFoundError } from "../errors.ts";
-import { dedupeModelConfigs } from "./model-capability.ts";
+import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
+import {
+  dedupeModelConfigs,
+  firstUnlistedProviderPointer,
+  providerModelNotListedMessage,
+} from "./model-capability.ts";
 import {
   handleEmbeddingConfigChange,
   nullifyEmbeddingsForProvider,
@@ -64,6 +68,18 @@ export async function createProvider(
 ): Promise<ProviderRow> {
   const data = dedupeModels(fields);
 
+  // task/memory pointers are chat models drawn from the provider's model list.
+  // embeddingModelId is deliberately free text (the embedding Test probe and
+  // the provider form treat it as such; it need not be in modelIds), so it is
+  // not membership-checked here.
+  const unlisted = firstUnlistedProviderPointer(data, [
+    data.taskModelId,
+    data.memoryExtractionModelId,
+  ]);
+  if (unlisted) {
+    throw new ValidationError(providerModelNotListedMessage(unlisted));
+  }
+
   const row = oneRow(
     await exec
       .insert(providerTable)
@@ -110,16 +126,37 @@ export async function updateProvider(
 
   return db.transaction(async (tx) => {
     let where: SQL;
+    let existing: ProviderRow;
     if (scope.kind === "workspace") {
-      await requireWorkspaceMutable(tx, "provider", providerId, scope.ctx);
+      existing = (
+        await requireWorkspaceMutable(tx, "provider", providerId, scope.ctx)
+      ).row;
       where = workspaceScopedWhere(
         "provider",
         providerId,
         scope.ctx.workspaceId,
       );
     } else {
-      await requireOrgScoped(tx, "provider", providerId, scope.orgId);
+      existing = await requireOrgScoped(tx, "provider", providerId, scope.orgId);
       where = orgScopedWhere("provider", providerId, scope.orgId);
+    }
+
+    // Only pointers the caller actually changed are re-checked. A pointer that
+    // was already stale in a stored row must not block an unrelated edit
+    // (issue #2346 out of scope). The submitted modelIds are the reference
+    // set, since PUT carries the whole provider document. embeddingModelId is
+    // intentionally free text and excluded (see createProvider).
+    const changedPointers = [
+      data.taskModelId !== existing.taskModelId
+        ? data.taskModelId
+        : undefined,
+      data.memoryExtractionModelId !== existing.memoryExtractionModelId
+        ? data.memoryExtractionModelId
+        : undefined,
+    ];
+    const unlisted = firstUnlistedProviderPointer(data, changedPointers);
+    if (unlisted) {
+      throw new ValidationError(providerModelNotListedMessage(unlisted));
     }
 
     await requireNoEmbeddingWorkspaces(providerId, providerType, tx);

@@ -9,7 +9,10 @@ import {
   type ProviderTestResponse,
 } from "@platypus/schemas";
 import { openProvider, type ProviderConnection } from "./provider.ts";
-import { resolveModelId } from "./model-capability.ts";
+import {
+  providerModelNotListedMessage,
+  resolveModelId,
+} from "./model-capability.ts";
 import { DeadlineExceededError, withDeadline } from "../utils/abort-race.ts";
 import { ValidationError } from "../errors.ts";
 
@@ -137,9 +140,7 @@ export const probeProviderConnection = async (
     modelId,
   );
   if (!concreteModelId) {
-    throw new ValidationError(
-      `Model "${modelId}" is not one of this Provider's models.`,
-    );
+    throw new ValidationError(providerModelNotListedMessage(modelId));
   }
 
   try {
