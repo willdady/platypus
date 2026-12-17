@@ -230,18 +230,16 @@ export class TriggerSink implements RunSink {
     }
   }
 
-  private async flushEvents(executor: Executor = db): Promise<void> {
+  private async flushEvents(executor: Executor): Promise<void> {
     const events = this.events;
     if (!events) return;
-    const { inserts, updates } = events.drain();
-    let insertsDone = inserts.length === 0;
-    let patched = 0;
+    const batch = events.drain();
     try {
-      if (!insertsDone) {
+      if (batch.inserts.length > 0) {
         await executor
           .insert(triggerRunEventTable)
           .values(
-            inserts.map((event) => ({
+            batch.inserts.map((event) => ({
               id: event.id,
               runId: event.runId,
               parentEventId: event.parentEventId,
@@ -266,9 +264,8 @@ export class TriggerSink implements RunSink {
               childrenTruncated: sql`excluded.children_truncated`,
             },
           });
-        insertsDone = true;
       }
-      for (const patch of updates) {
+      for (const patch of batch.updates) {
         await executor
           .update(triggerRunEventTable)
           .set({
@@ -278,13 +275,10 @@ export class TriggerSink implements RunSink {
             childrenTruncated: patch.childrenTruncated,
           })
           .where(eq(triggerRunEventTable.id, patch.id));
-        patched++;
       }
     } catch (error) {
-      events.requeue({
-        inserts: insertsDone ? [] : inserts,
-        updates: updates.slice(patched),
-      });
+      // why: the caller runs this in one transaction, so a failure rolls back every statement; restore the whole batch for a later retry
+      events.requeue(batch);
       throw error;
     }
   }
