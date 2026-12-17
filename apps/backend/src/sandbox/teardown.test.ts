@@ -261,15 +261,29 @@ describe("destroyWorkspaceSandboxes", () => {
     );
   });
 
-  it("closes the opened backends without destroying them when released", async () => {
+  it("creates no backend when the teardown is prepared but never run", async () => {
+    registerBackend();
+    mockDb.where.mockResolvedValueOnce([makeRow()]);
+
+    await prepareWorkspaceSandboxTeardown(workspaceId);
+
+    expect(create).not.toHaveBeenCalled();
+    expect(destroy).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it("creates, destroys and closes the backend only when the teardown runs", async () => {
     registerBackend();
     mockDb.where.mockResolvedValueOnce([makeRow()]);
 
     const teardown = await prepareWorkspaceSandboxTeardown(workspaceId);
-    await teardown.release();
+    expect(create).not.toHaveBeenCalled();
 
+    await teardown();
+
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(destroy).toHaveBeenCalledTimes(1);
     expect(close).toHaveBeenCalledTimes(1);
-    expect(destroy).not.toHaveBeenCalled();
   });
 
   it("records a ledger entry when destroy() fails", async () => {

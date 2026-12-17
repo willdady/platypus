@@ -14,14 +14,10 @@ import {
 import { deleteStoredPrefix } from "../storage/utils.ts";
 import { deleteAvatar } from "./avatar.ts";
 
-export type WorkspaceCleanup = (() => Promise<void>) & {
-  release: () => Promise<void>;
-};
-
 export const prepareWorkspaceCleanup = async (scope: {
   orgId: string;
   workspaceId: string;
-}): Promise<WorkspaceCleanup> => {
+}): Promise<() => Promise<void>> => {
   const teardown = await prepareWorkspaceSandboxTeardown(scope.workspaceId);
   const agents = await db
     .select({ avatarKey: agentTable.avatarKey })
@@ -31,7 +27,7 @@ export const prepareWorkspaceCleanup = async (scope: {
     .select({ id: skillTable.id })
     .from(skillTable)
     .where(eq(skillTable.workspaceId, scope.workspaceId));
-  const run = async () => {
+  return async () => {
     await teardown();
     await deleteStoredPrefix(workspaceStorageKeyPrefix(scope));
     await Promise.all(agents.map(({ avatarKey }) => deleteAvatar(avatarKey)));
@@ -43,7 +39,6 @@ export const prepareWorkspaceCleanup = async (scope: {
       ),
     );
   };
-  return Object.assign(run, { release: teardown.release });
 };
 
 export const deleteWorkspaceRows = async (

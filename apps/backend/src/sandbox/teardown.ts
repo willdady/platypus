@@ -7,7 +7,12 @@ import {
 } from "../db/schema.ts";
 import { logger } from "../logger.ts";
 import { getSandboxBackendPlugin } from "../plugins/registry.ts";
-import { openSandboxRow } from "./open-row.ts";
+import {
+  createSandboxBackend,
+  loadSandboxContext,
+  openSandboxRow,
+} from "./open-row.ts";
+import type { SandboxBackend, SandboxContext } from "./types.ts";
 import { runCloser } from "../tools/closers.ts";
 import { errorMessage } from "../utils/error-message.ts";
 
@@ -29,62 +34,43 @@ export const destroyWorkspaceSandboxes = async (
   workspaceId: string,
 ): Promise<void> => (await prepareWorkspaceSandboxTeardown(workspaceId))();
 
-type OpenedSandbox =
-  | { row: SandboxRow; open: Awaited<ReturnType<typeof openSandboxRow>> }
+type PreparedSandbox =
+  | { row: SandboxRow; ctx: SandboxContext }
   | { row: SandboxRow; error: unknown };
 
-// why: the backends are opened before the delete, so a failed delete must still close them through release
-export type WorkspaceSandboxTeardown = (() => Promise<void>) & {
-  release: () => Promise<void>;
-};
-
+// why: preparation is DB-only, so a teardown that is prepared but never run creates no backend
 export const prepareWorkspaceSandboxTeardown = async (
   workspaceId: string,
-): Promise<WorkspaceSandboxTeardown> => {
+): Promise<() => Promise<void>> => {
   const rows = await db
     .select()
     .from(sandboxTable)
     .where(eq(sandboxTable.workspaceId, workspaceId));
-  const opened = await Promise.all(
+  const prepared = await Promise.all(
     rows.map((row) =>
-      openSandboxRow(row, "destroy").then(
-        (open): OpenedSandbox => ({ row, open }),
-        (error: unknown): OpenedSandbox => ({ row, error }),
+      loadSandboxContext(row, "destroy").then(
+        (ctx): PreparedSandbox => ({ row, ctx }),
+        (error: unknown): PreparedSandbox => ({ row, error }),
       ),
     ),
   );
 
-  return Object.assign(() => destroyOpened(workspaceId, opened), {
-    release: () => closeOpened(workspaceId, opened),
-  });
+  return () => destroyPrepared(workspaceId, prepared);
 };
 
-const closeOpened = async (
+const destroyPrepared = async (
   workspaceId: string,
-  opened: OpenedSandbox[],
+  prepared: PreparedSandbox[],
 ): Promise<void> => {
   await Promise.all(
-    opened.map(async (entry) => {
-      if ("open" in entry) {
-        await runCloser(() => entry.open.backend.close?.(), {
-          workspaceId,
-          sandboxId: entry.row.id,
-        });
-      }
-    }),
-  );
-};
-
-const destroyOpened = async (
-  workspaceId: string,
-  opened: OpenedSandbox[],
-): Promise<void> => {
-  await Promise.all(
-    opened.map(async (entry) => {
+    prepared.map(async (entry) => {
       const { row } = entry;
+      let backend: SandboxBackend | undefined;
       try {
         if ("error" in entry) throw entry.error;
-        await entry.open.backend.destroy(entry.open.ctx);
+        // why: created here, not at preparation, so every backend is closed in the finally below
+        backend = createSandboxBackend(row, "destroy");
+        await backend.destroy(entry.ctx);
       } catch (err) {
         const message = errorMessage(err);
         const plugin = getSandboxBackendPlugin(row.backend) ?? null;
@@ -113,9 +99,9 @@ const destroyOpened = async (
           );
         }
       } finally {
-        if ("open" in entry) {
-          const { backend } = entry.open;
-          await runCloser(() => backend.close?.(), {
+        const created = backend;
+        if (created) {
+          await runCloser(() => created.close?.(), {
             workspaceId,
             sandboxId: row.id,
           });
