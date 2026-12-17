@@ -8,12 +8,12 @@ import {
 import { logger } from "../logger.ts";
 import { getSandboxBackendPlugin } from "../plugins/registry.ts";
 import {
+  closeSandboxBackend,
   createSandboxBackend,
   loadSandboxContext,
   openSandboxRow,
 } from "./open-row.ts";
 import type { SandboxBackend, SandboxContext } from "./types.ts";
-import { runCloser } from "../tools/closers.ts";
 import { errorMessage } from "../utils/error-message.ts";
 
 type SandboxRow = typeof sandboxTable.$inferSelect;
@@ -23,10 +23,7 @@ export const destroySandboxRow = async (row: SandboxRow): Promise<void> => {
   try {
     await backend.destroy(ctx);
   } finally {
-    await runCloser(() => backend.close?.(), {
-      workspaceId: row.workspaceId,
-      sandboxId: row.id,
-    });
+    await closeSandboxBackend(backend, row);
   }
 };
 
@@ -100,12 +97,7 @@ const destroyPrepared = async (
         }
       } finally {
         const created = backend;
-        if (created) {
-          await runCloser(() => created.close?.(), {
-            workspaceId,
-            sandboxId: row.id,
-          });
-        }
+        if (created) await closeSandboxBackend(created, row);
       }
     }),
   );

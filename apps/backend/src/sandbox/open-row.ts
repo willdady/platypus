@@ -38,6 +38,15 @@ export const createSandboxBackend = (
   return registration.create(configResult.data, credentialsResult.data);
 };
 
+export const closeSandboxBackend = (
+  backend: SandboxBackend,
+  row: SandboxRow,
+): Promise<void> =>
+  runCloser(() => backend.close?.(), {
+    workspaceId: row.workspaceId,
+    sandboxId: row.id,
+  });
+
 // why: DB-only, so preparing a teardown never creates a backend
 export const loadSandboxContext = async (
   row: SandboxRow,
@@ -69,10 +78,7 @@ export const openSandboxRow = async (
     return { backend, ctx };
   } catch (error) {
     // why: the caller never receives this backend, so nothing else can close it
-    await runCloser(() => backend.close?.(), {
-      workspaceId: row.workspaceId,
-      sandboxId: row.id,
-    });
+    await closeSandboxBackend(backend, row);
     throw error;
   }
 };

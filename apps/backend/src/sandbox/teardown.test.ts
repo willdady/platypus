@@ -261,6 +261,67 @@ describe("destroyWorkspaceSandboxes", () => {
     );
   });
 
+  it("records a ledger entry and still destroys the sibling when the Workspace owner is missing", async () => {
+    registerBackend();
+    mockDb.limit.mockResolvedValueOnce([]);
+    mockDb.where.mockResolvedValueOnce([
+      makeRow({ id: "sb-1" }),
+      makeRow({ id: "sb-2" }),
+    ]);
+
+    await expect(
+      destroyWorkspaceSandboxes(workspaceId),
+    ).resolves.toBeUndefined();
+
+    expect(destroy).toHaveBeenCalledTimes(1);
+    expect(destroy).toHaveBeenCalledWith({ orgId, workspaceId, userId });
+    expect(mockDb.values).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspaceId,
+        error: expect.stringContaining("not found") as unknown,
+      }),
+    );
+    expect(mockDb.values).toHaveBeenCalledTimes(1);
+  });
+
+  it("records a ledger entry and still destroys the sibling when one backend cannot be created", async () => {
+    registerBackend();
+    mockDb.where.mockResolvedValueOnce([
+      makeRow({ id: "sb-1", backend: "orphaned" }),
+      makeRow({ id: "sb-2" }),
+    ]);
+
+    await expect(
+      destroyWorkspaceSandboxes(workspaceId),
+    ).resolves.toBeUndefined();
+
+    expect(destroy).toHaveBeenCalledTimes(1);
+    expect(mockDb.values).toHaveBeenCalledTimes(1);
+    expect(mockDb.values).toHaveBeenCalledWith(
+      expect.objectContaining({
+        backend: "orphaned",
+        error: expect.stringContaining("is not registered") as unknown,
+      }),
+    );
+  });
+
+  it("closes the backend only after destroy() fails when the teardown runs", async () => {
+    registerBackend();
+    destroy.mockRejectedValueOnce(new Error("droplet already gone"));
+    mockDb.where.mockResolvedValueOnce([makeRow()]);
+
+    const teardown = await prepareWorkspaceSandboxTeardown(workspaceId);
+    expect(close).not.toHaveBeenCalled();
+
+    await teardown();
+
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(close.mock.invocationCallOrder[0]).toBeGreaterThan(
+      destroy.mock.invocationCallOrder[0],
+    );
+  });
+
   it("creates no backend when the teardown is prepared but never run", async () => {
     registerBackend();
     mockDb.where.mockResolvedValueOnce([makeRow()]);
