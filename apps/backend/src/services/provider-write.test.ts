@@ -170,7 +170,15 @@ describe("provider-write module", () => {
 
   describe("updateProvider", () => {
     it("updates a workspace-scoped provider, checking it exists before touching embeddings", async () => {
-      mockDb.limit.mockResolvedValueOnce([{ id: "p1", workspaceId: "ws-1" }]);
+      mockDb.limit.mockResolvedValueOnce([
+        {
+          id: "p1",
+          workspaceId: "ws-1",
+          taskModelId: "gpt-4",
+          memoryExtractionModelId: "gpt-4",
+          modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
+        },
+      ]);
       const updated = { id: "p1", workspaceId: "ws-1", name: "Renamed" };
       mockDb.returning.mockResolvedValueOnce([updated]);
 
@@ -194,7 +202,13 @@ describe("provider-write module", () => {
 
     it("rejects a changed pointer that is not listed in the submitted modelIds", async () => {
       mockDb.limit.mockResolvedValueOnce([
-        { id: "p1", workspaceId: "ws-1", taskModelId: "gpt-4" },
+        {
+          id: "p1",
+          workspaceId: "ws-1",
+          taskModelId: "gpt-4",
+          memoryExtractionModelId: "gpt-4",
+          modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
+        },
       ]);
 
       await expect(
@@ -209,6 +223,30 @@ describe("provider-write module", () => {
       expect(handleEmbeddingConfigChange).not.toHaveBeenCalled();
     });
 
+    it("rejects when shrinking modelIds strands an unchanged pointer", async () => {
+      mockDb.limit.mockResolvedValueOnce([
+        {
+          id: "p1",
+          workspaceId: "ws-1",
+          taskModelId: "gpt-4",
+          memoryExtractionModelId: "gpt-4",
+          modelIds: [
+            { id: "gpt-4", passthroughFileTypes: [] },
+            { id: "gpt-3.5", passthroughFileTypes: [] },
+          ],
+        },
+      ]);
+
+      await expect(
+        updateProvider({ kind: "workspace", ctx: workspaceCtx }, "p1", {
+          ...updateFields(),
+          modelIds: [{ id: "gpt-3.5", passthroughFileTypes: [] }],
+          taskModelId: "gpt-4",
+        }),
+      ).rejects.toThrow('Model "gpt-4" is not one of this Provider\'s models.');
+      expect(mockDb.update).not.toHaveBeenCalled();
+    });
+
     it("does not re-validate an unchanged pointer that is already a stale row", async () => {
       // why: unchanged stale pointers are out of scope and must not block an unrelated edit; both stay "m" with empty modelIds
       mockDb.limit.mockResolvedValueOnce([
@@ -218,6 +256,7 @@ describe("provider-write module", () => {
           taskModelId: "m",
           memoryExtractionModelId: "m",
           embeddingModelId: null,
+          modelIds: [],
         },
       ]);
       mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
@@ -233,7 +272,15 @@ describe("provider-write module", () => {
     });
 
     it("throws NotFoundError when the provider is deleted before the write", async () => {
-      mockDb.limit.mockResolvedValueOnce([{ id: "p1", workspaceId: "ws-1" }]);
+      mockDb.limit.mockResolvedValueOnce([
+        {
+          id: "p1",
+          workspaceId: "ws-1",
+          taskModelId: "gpt-4",
+          memoryExtractionModelId: "gpt-4",
+          modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
+        },
+      ]);
       mockDb.returning.mockResolvedValueOnce([]);
       await expect(
         updateProvider(
@@ -245,7 +292,15 @@ describe("provider-write module", () => {
     });
 
     it("clears incompatible stored settings when a provider changes type", async () => {
-      mockDb.limit.mockResolvedValueOnce([{ id: "p1", workspaceId: "ws-1" }]);
+      mockDb.limit.mockResolvedValueOnce([
+        {
+          id: "p1",
+          workspaceId: "ws-1",
+          taskModelId: "gpt-4",
+          memoryExtractionModelId: "gpt-4",
+          modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
+        },
+      ]);
       mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
 
       await updateProvider({ kind: "workspace", ctx: workspaceCtx }, "p1", {
@@ -308,7 +363,14 @@ describe("provider-write module", () => {
 
     it("updates an organization-scoped provider after checking it is a Shared resource here (#605)", async () => {
       mockDb.limit.mockResolvedValueOnce([
-        { id: "p1", organizationId: "org-1", workspaceId: null },
+        {
+          id: "p1",
+          organizationId: "org-1",
+          workspaceId: null,
+          taskModelId: "gpt-4",
+          memoryExtractionModelId: "gpt-4",
+          modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
+        },
       ]);
       const updated = { id: "p1", organizationId: "org-1" };
       mockDb.returning.mockResolvedValueOnce([updated]);
@@ -345,7 +407,15 @@ describe("provider-write module", () => {
     });
 
     it("snapshots models before the write and de-migrates orphaned aliases after", async () => {
-      mockDb.limit.mockResolvedValueOnce([{ id: "p1", workspaceId: "ws-1" }]);
+      mockDb.limit.mockResolvedValueOnce([
+        {
+          id: "p1",
+          workspaceId: "ws-1",
+          taskModelId: "gpt-4",
+          memoryExtractionModelId: "gpt-4",
+          modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
+        },
+      ]);
       const previousModels = [
         { id: "gpt-4", alias: "flagship", passthroughFileTypes: [] },
       ];
@@ -384,6 +454,7 @@ describe("provider-write module", () => {
             organizationId: "org-1",
             providerType: "OpenAI",
             embeddingModelId: "text-embedding-3-small",
+            modelIds: [],
           },
         ],
         workspace: [
@@ -428,6 +499,7 @@ describe("provider-write module", () => {
             organizationId: null,
             providerType: "OpenAI",
             embeddingModelId: "text-embedding-3-small",
+            modelIds: [],
           },
         ],
         workspace: [

@@ -143,14 +143,24 @@ export async function updateProvider(
       where = orgScopedWhere("provider", providerId, scope.orgId);
     }
 
-    // why: only changed pointers are re-checked so a stale stored pointer cannot block an unrelated edit (#2346)
-    const changedPointers = [
-      data.taskModelId !== existing.taskModelId ? data.taskModelId : undefined,
-      data.memoryExtractionModelId !== existing.memoryExtractionModelId
-        ? data.memoryExtractionModelId
-        : undefined,
-    ];
-    const unlisted = firstUnlistedProviderPointer(data, changedPointers);
+    // why: an unchanged pointer is exempt only while modelIds is unchanged; shrinking the list must re-validate both pointers (#2346)
+    const nextModelIds = data.modelIds.map((model) => model.id).sort();
+    const prevModelIds = existing.modelIds.map((model) => model.id).sort();
+    const modelListChanged =
+      nextModelIds.length !== prevModelIds.length ||
+      nextModelIds.some((id, index) => id !== prevModelIds[index]);
+
+    const pointersToCheck = modelListChanged
+      ? [data.taskModelId, data.memoryExtractionModelId]
+      : [
+          data.taskModelId !== existing.taskModelId
+            ? data.taskModelId
+            : undefined,
+          data.memoryExtractionModelId !== existing.memoryExtractionModelId
+            ? data.memoryExtractionModelId
+            : undefined,
+        ];
+    const unlisted = firstUnlistedProviderPointer(data, pointersToCheck);
     if (unlisted) {
       throw new ValidationError(providerModelNotListedMessage(unlisted));
     }

@@ -340,6 +340,39 @@ describe("kanban module — Boards and Columns", () => {
     });
   });
 
+  describe("deleteColumn", () => {
+    it("refuses to delete a column referenced by an event trigger filter", async () => {
+      const { fake, database } = seed(
+        world({
+          trigger: [
+            {
+              id: "trig-col",
+              name: "Column gate",
+              workspaceId: "ws-1",
+              type: "event",
+              config: {
+                events: ["card.moved"],
+                filters: { columnId: "col-a1" },
+              },
+            },
+          ],
+        }),
+      );
+
+      await expect(
+        deleteColumn(database, scope, "board-a", "col-a1"),
+      ).rejects.toThrow(/Column gate/);
+      expect(fake.tables.kanban_column.map((c) => c.id)).toContain("col-a1");
+    });
+
+    it("deletes a column with no trigger reference", async () => {
+      const { database } = seed();
+      await expect(
+        deleteColumn(database, scope, "board-a", "col-a1"),
+      ).resolves.toBeUndefined();
+    });
+  });
+
   describe("createColumn", () => {
     it("appends after the current highest position", async () => {
       const { fake, database } = seed();

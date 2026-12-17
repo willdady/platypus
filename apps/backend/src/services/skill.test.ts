@@ -142,6 +142,20 @@ describe("skill write model", () => {
       ).rejects.toBeInstanceOf(ValidationError);
       expect(mockDb.insert).not.toHaveBeenCalled();
     });
+
+    it("rejects an organisation-shared agent that a workspace skill cannot bind", async () => {
+      vi.mocked(listScopedByIds).mockResolvedValueOnce([
+        { row: { id: "shared-1" }, scope: "organization" },
+      ] as never);
+
+      await expect(
+        createSkill(
+          { kind: "workspace", ctx: workspaceCtx },
+          { ...createFields(), agentIds: ["shared-1"] },
+        ),
+      ).rejects.toBeInstanceOf(ValidationError);
+      expect(mockDb.insert).not.toHaveBeenCalled();
+    });
   });
 
   describe("updateSkill", () => {

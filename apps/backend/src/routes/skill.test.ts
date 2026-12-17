@@ -493,7 +493,7 @@ describe("Skill Routes", () => {
         name: "renamed-skill",
         description: skillDescription,
         body: skillBody,
-        agentIds: ["agent-1", "ghost"],
+        agentIds: ["agent-1", "agent-other"],
       });
 
       expect(res.status).toBe(400);

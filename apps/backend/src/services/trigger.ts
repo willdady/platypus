@@ -348,9 +348,18 @@ export async function updateTrigger(
   if (effectiveType === "event") {
     if (fields.config !== undefined || fields.type !== undefined) {
       const parsed = parseEventConfig(fields.config ?? existing.config);
-      // why: only a supplied config is a new reference save; a type-only no-op must not re-validate stored filters (#2346)
       if (fields.config !== undefined) {
-        await requireEventFiltersResolvable(ctx, parsed.filters);
+        // why: unchanged filter refs are legacy state under out-of-scope; validate only when a board/column ref changed (#2346)
+        const prevFilters =
+          existing.type === "event"
+            ? eventTriggerConfigSchema.safeParse(existing.config).data?.filters
+            : undefined;
+        const refsChanged =
+          parsed.filters?.boardId !== prevFilters?.boardId ||
+          parsed.filters?.columnId !== prevFilters?.columnId;
+        if (refsChanged) {
+          await requireEventFiltersResolvable(ctx, parsed.filters);
+        }
         updateData.config = parsed;
       }
     }

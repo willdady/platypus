@@ -97,11 +97,20 @@ const validateSkillAgentIds = async (
   if (agentIds.length === 0) return;
   // why: same scoped lookup as sub-agent visibility; an unknown/foreign id must fail before assignments are removed (#2346)
   const visible = await listScopedByIds(db, "agent", agentIds, ctx);
-  const visibleIds = new Set(visible.map(({ row }) => row.id));
-  const missing = agentIds.filter((id) => !visibleIds.has(id));
+  const scopeById = new Map(visible.map(({ row, scope }) => [row.id, scope]));
+  const missing = agentIds.filter((id) => !scopeById.has(id));
+  // why: assignment writes only workspace-scoped agents; an org Shared agent (workspaceId null) would be silently skipped
+  const notBindable = agentIds.filter(
+    (id) => scopeById.get(id) === "organization",
+  );
   if (missing.length > 0) {
     throw new ValidationError(
       `One or more agents are not available in this workspace: ${missing.join(", ")}`,
+    );
+  }
+  if (notBindable.length > 0) {
+    throw new ValidationError(
+      `One or more agents are Shared across the organisation and cannot be assigned a workspace skill: ${notBindable.join(", ")}`,
     );
   }
 };

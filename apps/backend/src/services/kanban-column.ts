@@ -14,6 +14,7 @@ import {
   nextPosition,
   requireBoard,
   requireColumn,
+  requireNoKanbanTriggerReferences,
   withinScope,
   type ColumnRow,
   type Database,
@@ -155,6 +156,15 @@ export const deleteColumn = async (
     scope,
     boardId,
     columnId,
+  );
+
+  await requireNoKanbanTriggerReferences(
+    database,
+    scope.workspaceId,
+    "column",
+    {
+      columnIds: [columnId],
+    },
   );
 
   const rows = await database

@@ -680,6 +680,65 @@ describe("trigger module", () => {
         events: ["card.created", "card.updated"],
       });
     });
+
+    it("does not re-validate unchanged legacy filter refs on an unrelated config edit", async () => {
+      const fake = world({
+        trigger: [
+          triggerRow({
+            type: "event",
+            config: {
+              events: ["card.created"],
+              filters: { boardId: "board-legacy" },
+            },
+          }),
+        ],
+      });
+
+      await expect(
+        updateTrigger(
+          ctx,
+          "trig-1",
+          {
+            config: {
+              events: ["card.updated"],
+              filters: { boardId: "board-legacy" },
+            },
+          },
+          asTool,
+        ),
+      ).resolves.toBeDefined();
+      expect(fake.tables.trigger[0].config).toMatchObject({
+        events: ["card.updated"],
+      });
+    });
+
+    it("rejects a changed filter ref that no longer resolves", async () => {
+      world({
+        trigger: [
+          triggerRow({
+            type: "event",
+            config: {
+              events: ["card.created"],
+              filters: { boardId: "board-1" },
+            },
+          }),
+        ],
+      });
+
+      await expect(
+        updateTrigger(
+          ctx,
+          "trig-1",
+          {
+            config: {
+              events: ["card.created"],
+              filters: { boardId: "board-missing" },
+            },
+          },
+          asTool,
+        ),
+      ).rejects.toThrow(ValidationError);
+    });
   });
 
   describe("listTriggers", () => {
