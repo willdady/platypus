@@ -6,7 +6,7 @@ vi.mock("./event-dispatch.ts", () => ({
 }));
 
 import type { db } from "../index.ts";
-import { NotFoundError } from "../errors.ts";
+import { NotFoundError, ValidationError } from "../errors.ts";
 import { dispatchEvent } from "./event-dispatch.ts";
 import { bulkUpdateCards, deleteCards } from "./kanban-card.ts";
 import { requireCard, type KanbanContext } from "./kanban-shared.ts";
@@ -214,7 +214,7 @@ describe("kanban module — batch Card writes", () => {
           cardIds: ["card-1", "card-2"],
           addLabelIds: ["lbl-2", "lbl-unknown"],
         }),
-      ).rejects.toThrow("Invalid label ID");
+      ).rejects.toThrow(ValidationError);
 
       expect(fake.tables).toEqual(before);
       expect(dispatchEvent).not.toHaveBeenCalled();
@@ -228,9 +228,20 @@ describe("kanban module — batch Card writes", () => {
           cardIds: ["card-1"],
           labelIds: ["lbl-2", "lbl-ghost"],
         }),
-      ).rejects.toThrow("Invalid label ID");
+      ).rejects.toThrow(ValidationError);
 
       expect(cardIn(fake, "card-1")?.labelIds).toEqual(["lbl-1"]);
+    });
+
+    it("does not refuse a full set that resubmits a stale label the card already has", async () => {
+      const { fake, database } = seed();
+
+      await bulkUpdateCards(database, ctx, {
+        cardIds: ["card-2"],
+        labelIds: ["lbl-stale", "lbl-1"],
+      });
+
+      expect(cardIn(fake, "card-2")?.labelIds).toEqual(["lbl-1"]);
     });
 
     it("replaces labels outright when given a full set", async () => {

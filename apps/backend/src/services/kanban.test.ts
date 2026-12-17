@@ -804,7 +804,7 @@ describe("kanban module", () => {
           title: "Retitled",
           labelIds: ["lbl-b", "lbl-ghost"],
         }),
-      ).rejects.toThrow("Invalid label ID");
+      ).rejects.toThrow(ValidationError);
 
       expect(cardIn(fake, "card-1")).toMatchObject({
         title: "card-1",
@@ -824,6 +824,20 @@ describe("kanban module", () => {
       });
 
       expect(cardIn(fake, "card-1")?.labelIds).toEqual(["lbl-b", "lbl-a"]);
+    });
+
+    it("keeps a stale label already on the card without re-checking it", async () => {
+      const { fake, database } = seed({
+        kanban_card: [
+          card("card-1", "col-old", { labelIds: ["lbl-stale", "lbl-a"] }),
+        ],
+      });
+
+      await updateCard(database, ctx, "card-1", {
+        labelIds: ["lbl-stale", "lbl-b"],
+      });
+
+      expect(cardIn(fake, "card-1")?.labelIds).toEqual(["lbl-stale", "lbl-b"]);
     });
 
     it("clears labels with an empty list", async () => {

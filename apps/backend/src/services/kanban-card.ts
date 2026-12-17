@@ -122,16 +122,32 @@ const boardLabelIds = async (
   return (rows[0]?.labels ?? []).map((label: { id: string }) => label.id);
 };
 
+const assertKnownLabelIds = (labelIds: string[], known: string[]): void => {
+  const knownIds = new Set(known);
+  if (!labelIds.every((id) => knownIds.has(id))) {
+    throw new ValidationError("Invalid label ID");
+  }
+};
+
 export const requireKnownLabelIds = async (
   database: Database,
   boardId: string,
   labelIds: string[] | undefined,
 ): Promise<void> => {
   if (!labelIds || labelIds.length === 0) return;
-  const known = new Set(await boardLabelIds(database, boardId));
-  if (!labelIds.every((id) => known.has(id))) {
-    throw new ValidationError("Invalid label ID");
-  }
+  assertKnownLabelIds(labelIds, await boardLabelIds(database, boardId));
+};
+
+const storedLabelIds = async (
+  database: Database,
+  cardId: string,
+): Promise<string[]> => {
+  const rows = await database
+    .select({ labelIds: kanbanCardTable.labelIds })
+    .from(kanbanCardTable)
+    .where(eq(kanbanCardTable.id, cardId))
+    .limit(1);
+  return rows[0]?.labelIds ?? [];
 };
 
 export const requireValidAssignees = async (
@@ -358,8 +374,14 @@ export const updateCard = async (
 ): Promise<CardResult> => {
   const card = await requireCard(database, ctx, cardId);
 
-  if (input.labelIds !== undefined) {
-    await requireKnownLabelIds(database, card.boardId, input.labelIds);
+  if (input.labelIds !== undefined && input.labelIds.length > 0) {
+    // why: only ids this edit introduces are checked, so a stale id already on the card does not block an unrelated edit.
+    const stored = new Set(await storedLabelIds(database, cardId));
+    await requireKnownLabelIds(
+      database,
+      card.boardId,
+      input.labelIds.filter((id) => !stored.has(id)),
+    );
   }
   await requireValidAssignees(database, input.assignees, ctx);
 
@@ -648,7 +670,7 @@ export const bulkUpdateCards = async (
     input.addLabelIds !== undefined ||
     input.removeLabelIds !== undefined;
   const currentLabels = new Map<string, string[]>();
-  if (input.addLabelIds !== undefined || input.removeLabelIds !== undefined) {
+  if (editsLabels) {
     const rows = await database
       .select({ id: kanbanCardTable.id, labelIds: kanbanCardTable.labelIds })
       .from(kanbanCardTable)
@@ -670,16 +692,15 @@ export const bulkUpdateCards = async (
     return labels;
   };
 
-  // why: reject submitted ids the target board lacks before the transaction so a bad label fails the whole batch instead of being silently dropped.
-  if (editsLabels) {
-    const submittedLabelIds = input.labelIds ?? input.addLabelIds ?? [];
-    if (submittedLabelIds.length > 0) {
-      for (const card of cards) {
-        const known = new Set(await labelsOf(card.boardId));
-        if (!submittedLabelIds.every((id) => known.has(id))) {
-          throw new ValidationError("Invalid label ID");
-        }
-      }
+  // why: reject ids a card's board lacks before the transaction so a bad label fails the whole batch instead of being silently dropped. Ids already on a card are not re-checked.
+  const submittedLabelIds = input.labelIds ?? input.addLabelIds ?? [];
+  if (submittedLabelIds.length > 0) {
+    for (const card of cards) {
+      const stored = new Set(currentLabels.get(card.id) ?? []);
+      assertKnownLabelIds(
+        submittedLabelIds.filter((id) => !stored.has(id)),
+        await labelsOf(card.boardId),
+      );
     }
   }
 
@@ -698,6 +719,7 @@ export const bulkUpdateCards = async (
     for (const [index, card] of cards.entries()) {
       const previous = await currentCardRow(tx, card.id);
 
+      // why: submitted ids are already checked; this prunes stale ids the card still carries.
       const labelIds = editsLabels
         ? filterKnownLabelIds(
             resolveBulkLabels(input, currentLabels.get(card.id) ?? []),
