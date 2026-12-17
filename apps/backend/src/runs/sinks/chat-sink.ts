@@ -12,7 +12,10 @@ import {
   generateChatMetadata,
   startEarlyChatTitle,
 } from "../../services/chat-metadata.ts";
-import { stillAwaits } from "../../services/chat-messages.ts";
+import {
+  CHAT_BUSY_MESSAGE,
+  stillAwaits,
+} from "../../services/chat-messages.ts";
 import { afterTurn } from "../../services/chat-summary.ts";
 import { extractFiles } from "../../storage/utils.ts";
 import { storable } from "../../utils/storable.ts";
@@ -38,7 +41,8 @@ class LostClaimError extends Error {}
 // why: "failed" is a database error, handled as before; "lost" means another run holds the Chat
 type WriteOutcome = "written" | "failed" | "lost";
 
-export const CHAT_BUSY_MESSAGE = "A reply is still being written in this Chat";
+// why: re-exported so existing importers keep using the sink module as the busy-message source
+export { CHAT_BUSY_MESSAGE };
 
 export type ChatSinkParams = {
   orgId: string;
