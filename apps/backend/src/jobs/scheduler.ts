@@ -337,20 +337,23 @@ export async function recoverStuckChats(): Promise<void> {
     orphaned.map(({ id, activeLeafId }) => [id, activeLeafId]),
   );
   for (const chatId of new Set(tasks.map((task) => task.chatId))) {
+    let turnId: string | null;
     try {
       const leafId = leafById.get(chatId);
       // why: null (not undefined) makes turnEnded honor the pin instead of re-reading a newer current leaf
-      const turnId = leafId
+      turnId = leafId
         ? ((await turnIdForLeaf(db, chatId, leafId)) ?? null)
         : null;
-      await turnEnded({ chatId, turnId, status: "failed" });
     } catch (error) {
-      // why: one Chat's end write must not abort the rest of the recovery batch; the missed-end sweep retries it
+      // why: one Chat's leaf lookup must not abort the rest of recovery; the missed-end sweep derives it later
       logger.error(
         { chatId, error: errorMessage(error) },
-        "Failed to end an orphaned Chat's A2A turn during recovery",
+        "Failed to resolve an orphaned Chat's recovered turn",
       );
+      continue;
     }
+    // why: the A2A webhook push can be slow; keep it off the scheduler tick as the baseline fire-and-forget did
+    void turnEnded({ chatId, turnId, status: "failed" });
   }
 }
 
