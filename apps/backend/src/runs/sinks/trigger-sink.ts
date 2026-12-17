@@ -142,12 +142,15 @@ export class TriggerSink implements RunSink {
     this.events?.closeOpen(eventStatusForRun(ctx.status));
     let flushFailed = false;
     if (!this.lost) {
+      // why: drain before the transaction so a commit-phase failure can restore the batch too
+      const batch = this.events?.drain();
       try {
         await db.transaction(async (tx) => {
           await this.assertHeld(tx);
-          await this.flushEvents(tx);
+          if (batch) await this.writeEventBatch(tx, batch);
         });
       } catch (error) {
+        if (batch) this.events?.requeue(batch);
         if (error instanceof TriggerClaimLostError) {
           this.loseClaim();
         } else {
@@ -211,17 +214,22 @@ export class TriggerSink implements RunSink {
       ...(truncated ? { eventsTruncated: true } : {}),
       ...(failedToolCalls > 0 ? { failedToolCalls } : {}),
     };
+    // why: drain before the transaction so a rollback or an unknown commit restores the whole batch
+    const batch = this.events?.drain();
+    const hasBatch =
+      !!batch && (batch.inserts.length > 0 || batch.updates.length > 0);
     // why: a stats-less, event-less flush has nothing to own; the event recorder alone still needs its claim guard
-    if (Object.keys(values).length === 0 && !this.events) return;
+    if (Object.keys(values).length === 0 && !hasBatch) return;
     try {
       await db.transaction(async (tx) => {
         await this.assertHeld(tx);
         if (Object.keys(values).length > 0) {
           await tx.update(triggerRunTable).set(values).where(this.holdsClaim());
         }
-        await this.flushEvents(tx);
+        if (batch) await this.writeEventBatch(tx, batch);
       });
     } catch (error) {
+      if (batch) this.events?.requeue(batch);
       if (error instanceof TriggerClaimLostError) {
         this.loseClaim();
         return;
@@ -230,56 +238,50 @@ export class TriggerSink implements RunSink {
     }
   }
 
-  private async flushEvents(executor: Executor): Promise<void> {
-    const events = this.events;
-    if (!events) return;
-    const batch = events.drain();
-    try {
-      if (batch.inserts.length > 0) {
-        await executor
-          .insert(triggerRunEventTable)
-          .values(
-            batch.inserts.map((event) => ({
-              id: event.id,
-              runId: event.runId,
-              parentEventId: event.parentEventId,
-              seq: event.seq,
-              type: event.type,
-              toolName: event.toolName,
-              startedAt: event.startedAt,
-              durationMs: event.durationMs,
-              status: event.status,
-              error: event.error,
-              modelSwitch: event.modelSwitch,
-              childrenTruncated: event.childrenTruncated,
-            })),
-          )
-          // why: a retried batch may have committed already; upsert, or its events duplicate or go stale
-          .onConflictDoUpdate({
-            target: triggerRunEventTable.id,
-            set: {
-              status: sql`excluded.status`,
-              durationMs: sql`excluded.duration_ms`,
-              error: sql`excluded.error`,
-              childrenTruncated: sql`excluded.children_truncated`,
-            },
-          });
-      }
-      for (const patch of batch.updates) {
-        await executor
-          .update(triggerRunEventTable)
-          .set({
-            status: patch.status,
-            durationMs: patch.durationMs,
-            error: patch.error,
-            childrenTruncated: patch.childrenTruncated,
-          })
-          .where(eq(triggerRunEventTable.id, patch.id));
-      }
-    } catch (error) {
-      // why: the caller runs this in one transaction, so a failure rolls back every statement; restore the whole batch for a later retry
-      events.requeue(batch);
-      throw error;
+  private async writeEventBatch(
+    executor: Executor,
+    batch: ReturnType<RunEventRecorder["drain"]>,
+  ): Promise<void> {
+    if (batch.inserts.length > 0) {
+      await executor
+        .insert(triggerRunEventTable)
+        .values(
+          batch.inserts.map((event) => ({
+            id: event.id,
+            runId: event.runId,
+            parentEventId: event.parentEventId,
+            seq: event.seq,
+            type: event.type,
+            toolName: event.toolName,
+            startedAt: event.startedAt,
+            durationMs: event.durationMs,
+            status: event.status,
+            error: event.error,
+            modelSwitch: event.modelSwitch,
+            childrenTruncated: event.childrenTruncated,
+          })),
+        )
+        // why: a retried batch may have committed already; upsert, or its events duplicate or go stale
+        .onConflictDoUpdate({
+          target: triggerRunEventTable.id,
+          set: {
+            status: sql`excluded.status`,
+            durationMs: sql`excluded.duration_ms`,
+            error: sql`excluded.error`,
+            childrenTruncated: sql`excluded.children_truncated`,
+          },
+        });
+    }
+    for (const patch of batch.updates) {
+      await executor
+        .update(triggerRunEventTable)
+        .set({
+          status: patch.status,
+          durationMs: patch.durationMs,
+          error: patch.error,
+          childrenTruncated: patch.childrenTruncated,
+        })
+        .where(eq(triggerRunEventTable.id, patch.id));
     }
   }
 }
