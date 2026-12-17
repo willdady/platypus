@@ -13,7 +13,8 @@ export function Conversation({ className, ...props }: ConversationProps) {
   return (
     <StickToBottom
       className={cn("relative flex-1 overflow-y-auto", className)}
-      initial="smooth"
+      // why: a smooth first scroll chases the bottom while off-screen messages grow from their placeholder height
+      initial="instant"
       resize="smooth"
       role="log"
       {...props}

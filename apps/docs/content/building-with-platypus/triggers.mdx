@@ -456,7 +456,8 @@ one marked:
   running gets that run's id back with `"deduplicated": true`. Its inputs are
   dropped and no second Agent starts on the same issue. A run that was
   _Running_ when its server restarted keeps the record until the crash sweep
-  marks it _Failed_, five minutes after the [Trigger run
+  marks it _Failed_: usually within about two minutes of the crash, or, when there is no Chat link to follow, five minutes after the
+  [Trigger run
   timeout](/reference/backend-configuration#triggers) has passed. Until then, calls for
   that record get the stalled run's id back and no new run starts.
 - **A run limit per record.** The [run limit](#run-limits) counts each record

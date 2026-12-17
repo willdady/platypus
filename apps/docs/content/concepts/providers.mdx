@@ -327,12 +327,9 @@ Three things the field tells you about a selection:
   leaves your stored selection alone; the list may be missing entries.
 - **The provider's built-in search, on a Provider that has none** — Bedrock, or
   OpenAI with **API Mode** set to **Chat Completions** — is marked
-  **(unavailable here)**. It runs no search, but the selection is kept rather
-  than rewritten: switch that Provider to a type or API mode that does have
-  built-in search and it applies again. To retire it instead, pick something
-  else yourself. A new Provider starts on built-in search, so a new Provider
-  of either kind shows this from the start, and runs no search until you pick
-  **None** or a backend.
+  **(unavailable here)** on existing Providers. Choose **None** or an installed
+  backend before saving or testing. If you change a Provider's type or API mode
+  and it loses built-in search, the form selects **None**.
 
 Results are cited the same way whichever search ran: the pages used appear in a
 collapsible **Used N sources** row above the reply. Adding a backend to a

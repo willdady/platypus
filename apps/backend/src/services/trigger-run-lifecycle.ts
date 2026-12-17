@@ -3,6 +3,7 @@ import {
   desc,
   eq,
   inArray,
+  isNotNull,
   lt,
   lte,
   ne,
@@ -14,6 +15,7 @@ import { nanoid } from "nanoid";
 import { db, type Executor, type Tx } from "../index.ts";
 import { oneRow } from "../db/one-row.ts";
 import {
+  chat as chatTable,
   trigger as triggerTable,
   triggerRun as triggerRunTable,
   triggerRunEvent as triggerRunEventTable,
@@ -21,6 +23,7 @@ import {
 } from "../db/schema.ts";
 import { logger } from "../logger.ts";
 import { errorMessage } from "../utils/error-message.ts";
+import { chatRunStale } from "../runs/chat-run-heartbeat.ts";
 import {
   deleteTriggerRunFiles,
   deleteTriggerRunFilesForTrigger,
@@ -280,10 +283,20 @@ const ABANDONED_RUN_MESSAGE = "Server restarted during execution";
 export const failAbandonedTriggerRuns = async ({
   runningCutoff,
   pendingCutoff,
+  chatStaleCutoff,
 }: {
   runningCutoff: Date;
   pendingCutoff: Date;
+  chatStaleCutoff: Date;
 }): Promise<void> => {
+  // why: a Chat in any state is dead only once its heartbeat is stale, protecting the fresh sink finish window and covering the Chat/run write crash gap once stale.
+  const deadChatRunIds = db
+    .select({ id: chatTable.triggerRunId })
+    .from(chatTable)
+    .where(
+      and(isNotNull(chatTable.triggerRunId), chatRunStale(chatStaleCutoff)),
+    );
+
   const abandoned = await db
     .update(triggerRunTable)
     .set({
@@ -300,6 +313,10 @@ export const failAbandonedTriggerRuns = async ({
         and(
           eq(triggerRunTable.status, "pending"),
           lt(triggerRunTable.startedAt, pendingCutoff),
+        ),
+        and(
+          eq(triggerRunTable.status, "running"),
+          inArray(triggerRunTable.id, deadChatRunIds),
         ),
       ),
     )
@@ -321,8 +338,13 @@ export const failAbandonedTriggerRuns = async ({
     );
 
   logger.warn(
-    { count: abandoned.length, cutoff: runningCutoff.toISOString() },
-    "Marked orphaned trigger runs as failed (older than per-run timeout)",
+    {
+      count: abandoned.length,
+      runningCutoff: runningCutoff.toISOString(),
+      pendingCutoff: pendingCutoff.toISOString(),
+      chatStaleCutoff: chatStaleCutoff.toISOString(),
+    },
+    "Marked orphaned trigger runs as failed (age cutoff or stale Chat heartbeat)",
   );
 
   void announceTriggerRunsEnded(abandoned);

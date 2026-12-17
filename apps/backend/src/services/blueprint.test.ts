@@ -28,6 +28,13 @@ describe("Blueprint service", () => {
       ],
       provider: [
         { id: "shared-provider", organizationId: orgId, workspaceId: null },
+        {
+          id: "legacy-provider",
+          organizationId: orgId,
+          workspaceId: null,
+          providerType: "Anthropic",
+          embeddingModelId: "old-embedding",
+        },
       ],
       blueprint: [{ id: "bp-other", organizationId: "org-2", name: "Other" }],
       blueprint_item: [],
@@ -87,6 +94,22 @@ describe("Blueprint service", () => {
       }),
     );
     expect(created.taskModelProviderId).toBe("shared-provider");
+  });
+
+  it("rejects a legacy Anthropic embedding provider when creating or updating a Blueprint", async () => {
+    const blueprint = await createBlueprint(orgId, fields());
+    const incompatible = fields({
+      items: [{ resourceType: "provider", resourceId: "legacy-provider" }],
+      memoryEmbeddingProviderId: "legacy-provider",
+    });
+    await expect(createBlueprint(orgId, incompatible)).rejects.toThrow(
+      "Provider type 'Anthropic' does not support text embeddings.",
+    );
+    await expect(
+      updateBlueprint(blueprint.id, orgId, incompatible),
+    ).rejects.toThrow(
+      "Provider type 'Anthropic' does not support text embeddings.",
+    );
   });
 
   it("throws NotFoundError when the blueprint is deleted right after it is written", async () => {

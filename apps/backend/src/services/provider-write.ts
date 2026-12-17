@@ -5,14 +5,17 @@ import { db, type Executor } from "../index.ts";
 import {
   agent as agentTable,
   provider as providerTable,
+  workspace as workspaceTable,
 } from "../db/schema.ts";
-import type {
-  providerCreateSchema,
-  ProviderUpdateData,
-  AliasRepoint,
+import {
+  providerHasEmbeddings,
+  stripUnsupportedProviderFields,
+  type providerCreateSchema,
+  type ProviderUpdateData,
+  type AliasRepoint,
 } from "@platypus/schemas";
 import type { ScopeContext } from "../scope.ts";
-import { NotFoundError } from "../errors.ts";
+import { ConflictError, NotFoundError } from "../errors.ts";
 import { dedupeModelConfigs } from "./model-capability.ts";
 import {
   handleEmbeddingConfigChange,
@@ -67,6 +70,7 @@ export async function createProvider(
       .values({
         id: nanoid(),
         ...data,
+        apiKey: data.apiKey ?? "",
         ...(scope.kind === "workspace"
           ? { workspaceId: scope.ctx.workspaceId, organizationId: null }
           : { organizationId: scope.orgId, workspaceId: null }),
@@ -76,12 +80,33 @@ export async function createProvider(
   return row;
 }
 
+async function requireNoEmbeddingWorkspaces(
+  providerId: string,
+  providerType: ProviderRow["providerType"],
+  exec: Executor,
+): Promise<void> {
+  if (providerHasEmbeddings(providerType)) return;
+  const workspaces = await exec
+    .select({ name: workspaceTable.name })
+    .from(workspaceTable)
+    .where(eq(workspaceTable.memoryEmbeddingProviderId, providerId));
+  if (workspaces.length > 0) {
+    const one = workspaces.length === 1;
+    const quoted = workspaces.map((w) => `"${w.name}"`).join(", ");
+    throw new ConflictError(
+      `Cannot switch to ${providerType}: this provider is used for memory embeddings by ${workspaces.length} workspace${one ? "" : "s"} (${quoted}). Switch ${one ? "it" : "them"} to another embedding provider first.`,
+    );
+  }
+}
+
 export async function updateProvider(
   scope: ProviderScope,
   providerId: string,
   fields: ProviderUpdateFields,
 ): Promise<ProviderUpdateResult> {
   const data = dedupeModels(fields);
+  const { providerType } = data;
+  const stripped = stripUnsupportedProviderFields(data, null);
 
   return db.transaction(async (tx) => {
     let where: SQL;
@@ -97,13 +122,28 @@ export async function updateProvider(
       where = orgScopedWhere("provider", providerId, scope.orgId);
     }
 
-    await handleEmbeddingConfigChange(providerId, data, tx);
+    await requireNoEmbeddingWorkspaces(providerId, providerType, tx);
+    await handleEmbeddingConfigChange(
+      providerId,
+      providerHasEmbeddings(providerType)
+        ? data
+        : {
+            embeddingModelId: stripped.embeddingModelId,
+            embeddingDimensions: stripped.embeddingDimensions,
+          },
+      tx,
+    );
 
     const previousModels = await currentProviderModels(providerId, tx);
 
     const [row] = await tx
       .update(providerTable)
-      .set({ ...data, updatedAt: new Date() })
+      .set({
+        ...data,
+        apiKey: data.apiKey ?? "",
+        ...stripped,
+        updatedAt: new Date(),
+      })
       .where(where)
       .returning();
     if (!row) throw new NotFoundError("Provider not found");

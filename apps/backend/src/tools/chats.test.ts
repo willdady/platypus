@@ -206,6 +206,25 @@ describe("createChatTools", () => {
           })
         ).chats.map((chat) => chat.id),
       ).toEqual(["chat-agent", "chat-adhoc", "chat-a2a"]);
+
+      expect(
+        (
+          await callOkTool(tools.listChats, {
+            since: "2026-01-01T05:32:00+05:30",
+          })
+        ).chats.map((chat) => chat.id),
+      ).toEqual(["chat-agent", "chat-adhoc", "chat-a2a"]);
+    });
+
+    it("accepts the offset timestamp form the timezone tool returns", () => {
+      const schema = createTools().listChats.inputSchema as unknown as {
+        safeParse: (value: unknown) => { success: boolean };
+      };
+      expect(
+        schema.safeParse({
+          since: "2025-01-07T20:00:00+05:30",
+        }).success,
+      ).toBe(true);
     });
 
     it("pages with limit and offset", async () => {
@@ -250,6 +269,17 @@ describe("createChatTools", () => {
   });
 
   describe("readTranscript", () => {
+    it("states both page caps on the tool description", () => {
+      const description = createTools().readTranscript.description;
+
+      expect(description).toContain(
+        `at most ${CHAT_TRANSCRIPT_PAGE_MAX_MESSAGES} messages`,
+      );
+      expect(description).toContain(
+        `${CHAT_TRANSCRIPT_PAGE_MAX_BYTES / 1024} KiB`,
+      );
+    });
+
     const seedChat = (over: Row = {}, messages: Row[] = []) =>
       seedDb({
         chat: [

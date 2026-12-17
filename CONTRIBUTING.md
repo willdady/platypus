@@ -14,6 +14,8 @@ Looking for something to work on? Browse our [good first issues](https://github.
 
 Issues labelled `ready-for-agent` or `ready-for-human` have an agreed approach — go ahead and start. `ready-for-agent` issues are specified closely enough for an AI agent to implement unattended; `ready-for-human` issues need someone to make judgement calls along the way. Issues labelled `deferred` have been looked at but aren't scheduled, so please don't open a pull request for them. Issues labelled `needs-triage` haven't been decided yet. Some describe a real bug but leave the fix open; drop a comment before you start and we'll help you work out the direction.
 
+A `ready-for-agent` issue carries an agent brief, written so that one pull request can deliver all of it. Implement every acceptance criterion in a single pull request. We close pull requests that deliver only part of a brief (for example, "Part of #123", with the rest left for later PRs) without reviewing them. If you think a brief is too big for one pull request, or one of its criteria is wrong, comment on the issue before you start.
+
 1. **Fork the repository** and clone your fork locally.
 2. **Set up your development environment** by following [Local Development](#local-development) below.
 3. **Create a branch** from `main` for your changes (see [Branch Naming](#branch-naming) below).

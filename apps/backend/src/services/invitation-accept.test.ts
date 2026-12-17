@@ -37,6 +37,52 @@ const invite = (id: string, email: string) =>
   );
 
 describe("acceptInvitationForUser", () => {
+  it("accepts an invitation whose Blueprint has a legacy Anthropic embedding Provider", async () => {
+    await pg.exec(`
+      INSERT INTO "user" ("id", "name", "email", "email_verified", "created_at", "updated_at")
+        VALUES ('u2', 'Sam', 'sam@example.com', true, now(), now());
+      INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "modelIds", "task_model_id", "memory_extraction_model_id", "embedding_model_id")
+        VALUES ('p-legacy', 'org-1', 'Claude', 'Anthropic', 'test-key', '[]', 'claude', 'claude', 'old-embedding');
+      INSERT INTO "blueprint" ("id", "organization_id", "name", "memory_embedding_provider_id", "memory_extraction_provider_id", "context")
+        VALUES ('bp-legacy', 'org-1', 'Legacy defaults', 'p-legacy', 'p-legacy', 'Welcome');
+      INSERT INTO "blueprint_item" ("id", "blueprint_id", "resource_type", "resource_id")
+        VALUES ('bi-legacy', 'bp-legacy', 'provider', 'p-legacy');
+    `);
+    await invite("inv-legacy", "sam@example.com");
+    await pg.exec(`
+      INSERT INTO "invitation_blueprint" ("id", "invitation_id", "blueprint_id", "position")
+        VALUES ('ib-legacy', 'inv-legacy', 'bp-legacy', 0);
+    `);
+
+    const result = await acceptInvitationForUser("inv-legacy", {
+      id: "u2",
+      name: "Sam",
+      email: "sam@example.com",
+    });
+    expect(result.outcome).toBe("accepted");
+    if (result.outcome !== "accepted")
+      throw new Error("Expected an accepted invitation");
+
+    const { rows } = await pg.query(
+      `SELECT w."owner_id", w."memory_embedding_provider_id", w."memory_extraction_provider_id", w."context", i."status"
+         FROM "workspace" w
+         JOIN "organization_member" m ON m."organization_id" = w."organization_id" AND m."user_id" = w."owner_id"
+         JOIN "attachment" a ON a."workspace_id" = w."id" AND a."resource_type" = 'provider' AND a."resource_id" = 'p-legacy'
+         JOIN "invitation" i ON i."id" = 'inv-legacy'
+         WHERE w."id" = $1`,
+      [result.workspaceId],
+    );
+    expect(rows).toEqual([
+      {
+        owner_id: "u2",
+        memory_embedding_provider_id: null,
+        memory_extraction_provider_id: "p-legacy",
+        context: "Welcome",
+        status: "accepted",
+      },
+    ]);
+  });
+
   it("leaves one membership when two invitations to the same Organization are accepted", async () => {
     await invite("inv-a", "jane@example.com");
     await invite("inv-b", "jane@work.example.com");

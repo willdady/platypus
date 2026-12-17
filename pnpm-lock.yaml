@@ -227,6 +227,9 @@ importers:
       '@aws-sdk/client-s3':
         specifier: ^3.1164.0
         version: 3.1164.0
+      '@aws-sdk/credential-provider-node':
+        specifier: ^3.972.94
+        version: 3.972.94
       '@daytonaio/sdk':
         specifier: ^0.230.0
         version: 0.230.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)

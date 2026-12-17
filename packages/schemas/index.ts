@@ -2537,8 +2537,9 @@ const headerValuePlaceholdersValid = (value: string): boolean => {
 
 /**
  * Validated on the field rather than in a schema-level `.refine` so
- * `providerCreateSchema` / `providerUpdateSchema` — `.pick()`ed off this base —
- * get it at both Organization and Workspace scope.
+ * `providerCreateSchema` (`.pick()`ed off `providerRequestSchema`, which
+ * inherits these field schemas from `providerBaseSchema`) and
+ * `providerUpdateSchema` get it at both Organization and Workspace scope.
  */
 const providerHeadersSchema = z
   .record(z.string(), z.string())
@@ -2567,7 +2568,7 @@ const providerBaseSchema = z.object({
     "Google",
     "Anthropic",
   ]),
-  apiKey: z.string().min(1),
+  apiKey: z.string(),
   region: z
     .string()
     // Widened past the common `xx-name-N` shape because partition prefixes
@@ -2606,9 +2607,10 @@ const providerBaseSchema = z.object({
   modelIds: modelIdsSchema,
   // The three pointer-settings hold a concrete model id and never an alias —
   // enforced on the FIELD, not in a `providerSchema.refine`, because
-  // `providerCreateSchema` / `providerUpdateSchema` are `.pick()`ed off this
-  // base and so never see `providerSchema`'s refinements. The API routes
-  // validate with those two, which is exactly where the guard has to bite.
+  // `providerCreateSchema` / `providerUpdateSchema` pick from
+  // `providerRequestSchema` (derived from this base) and so never see
+  // `providerSchema`'s refinements. The API routes validate with those schemas,
+  // which is exactly where the guard has to bite.
   taskModelId: pointerModelIdSchema,
   memoryExtractionModelId: pointerModelIdSchema,
   // Job settings for each of the two pointers above (ADR-0045).
@@ -2623,45 +2625,247 @@ const providerBaseSchema = z.object({
 const BEDROCK_REGION_REQUIRED_MESSAGE =
   "Region is required for Bedrock providers";
 
-type BedrockRegionFields = {
-  providerType: string;
-  region?: string;
+type ProviderType = z.infer<typeof providerBaseSchema>["providerType"];
+type ProviderMode = Pick<
+  z.infer<typeof providerBaseSchema>,
+  "providerType" | "apiMode"
+>;
+
+type ProviderCapabilitySpec = {
+  embeddings: boolean;
+  structuredOutputs: boolean;
+  nativeSearch: "always" | "responses" | "never";
+  region: boolean;
+  requiresApiKey: boolean;
+  baseUrlRequiresApiKey: boolean;
+  extraBody: boolean;
+  openAISettings: boolean;
+};
+
+const providerCapabilities = {
+  OpenAI: {
+    embeddings: true,
+    structuredOutputs: true,
+    nativeSearch: "responses",
+    region: false,
+    requiresApiKey: true,
+    baseUrlRequiresApiKey: false,
+    extraBody: false,
+    openAISettings: true,
+  },
+  OpenRouter: {
+    embeddings: true,
+    structuredOutputs: true,
+    nativeSearch: "always",
+    region: false,
+    requiresApiKey: true,
+    baseUrlRequiresApiKey: false,
+    extraBody: true,
+    openAISettings: false,
+  },
+  Bedrock: {
+    embeddings: true,
+    structuredOutputs: true,
+    nativeSearch: "never",
+    region: true,
+    requiresApiKey: false,
+    baseUrlRequiresApiKey: true,
+    extraBody: false,
+    openAISettings: false,
+  },
+  Google: {
+    embeddings: true,
+    structuredOutputs: true,
+    nativeSearch: "always",
+    region: false,
+    requiresApiKey: true,
+    baseUrlRequiresApiKey: false,
+    extraBody: false,
+    openAISettings: false,
+  },
+  Anthropic: {
+    embeddings: false,
+    structuredOutputs: true,
+    nativeSearch: "always",
+    region: false,
+    requiresApiKey: true,
+    baseUrlRequiresApiKey: false,
+    extraBody: false,
+    openAISettings: false,
+  },
+} satisfies Record<ProviderType, ProviderCapabilitySpec>;
+
+const capabilitiesOf = (
+  providerType: ProviderType,
+): ProviderCapabilitySpec | undefined =>
+  Object.hasOwn(providerCapabilities, providerType)
+    ? providerCapabilities[providerType]
+    : undefined;
+
+export const providerHasEmbeddings = (providerType: ProviderType): boolean =>
+  capabilitiesOf(providerType)?.embeddings ?? false;
+
+// A provider can request structured outputs. Individual models determine which
+// schemas and output modes their API accepts.
+export const providerHasStructuredOutputs = (
+  providerType: ProviderType,
+): boolean => capabilitiesOf(providerType)?.structuredOutputs ?? false;
+
+export const providerEmbeddingsUnsupportedMessage = (
+  providerType: ProviderType,
+): string =>
+  `Provider type '${providerType}' does not support text embeddings.`;
+
+export const providerUsesRegion = (providerType: ProviderType): boolean =>
+  capabilitiesOf(providerType)?.region ?? false;
+
+export const providerRequiresApiKey = (providerType: ProviderType): boolean =>
+  capabilitiesOf(providerType)?.requiresApiKey ?? true;
+
+export const BEDROCK_CUSTOM_BASE_URL_REQUIRES_API_KEY =
+  "A custom Bedrock Base URL requires an API key";
+
+export const providerAllowsBaseUrl = (
+  providerType: ProviderType,
+  apiKey?: string,
+): boolean =>
+  !(capabilitiesOf(providerType)?.baseUrlRequiresApiKey ?? false) ||
+  Boolean(apiKey?.trim());
+
+export const providerUsesExtraBody = (providerType: ProviderType): boolean =>
+  capabilitiesOf(providerType)?.extraBody ?? false;
+
+export const providerUsesOpenAISettings = (
+  providerType: ProviderType,
+): boolean => capabilitiesOf(providerType)?.openAISettings ?? false;
+
+type ProviderCapabilityFields = ProviderMode & {
+  apiKey?: string;
+  region?: string | null;
+  baseUrl?: string | null;
+  extraBody?: Record<string, unknown> | null;
+  organization?: string | null;
+  project?: string | null;
+  searchSource?: string;
+  embeddingModelId?: string | null;
+  embeddingDimensions?: number | null;
 };
 
 /**
- * A Bedrock Provider must carry a region: with none, the SDK falls back to
- * whatever region the backend's environment supplies, so a Provider saved
- * without one silently talks to the wrong place.
- *
- * Shared by {@link providerSchema} and the three request schemas because the
- * latter are `.pick()`ed off {@link providerBaseSchema} and so never see the
- * former's refinements. Defined once so the copies cannot drift.
+ * Normalizes provider-type-specific settings to `empty` (`undefined` for API
+ * request payloads, `null` for DB updates) so callers share one rule for which
+ * fields each Provider type retains.
  */
-const requireRegionForBedrock = <Schema extends z.ZodType<BedrockRegionFields>>(
-  schema: Schema,
-): Schema =>
-  schema.refine(
-    (data) => data.providerType !== "Bedrock" || Boolean(data.region),
+export const stripUnsupportedProviderFields = <
+  T extends ProviderCapabilityFields,
+  TEmpty extends null | undefined,
+>(
+  data: T,
+  empty: TEmpty,
+): {
+  region: T["region"] | TEmpty;
+  baseUrl: T["baseUrl"] | TEmpty;
+  extraBody: T["extraBody"] | TEmpty;
+  organization: T["organization"] | TEmpty;
+  project: T["project"] | TEmpty;
+  apiMode: Provider["apiMode"];
+  embeddingModelId: T["embeddingModelId"] | TEmpty;
+  embeddingDimensions: T["embeddingDimensions"] | TEmpty;
+} => {
+  const { providerType } = data;
+  const usesOpenAI = providerUsesOpenAISettings(providerType);
+  const hasEmbeddings = providerHasEmbeddings(providerType);
+  return {
+    region: providerUsesRegion(providerType) ? data.region : empty,
+    baseUrl: providerAllowsBaseUrl(providerType, data.apiKey)
+      ? data.baseUrl
+      : empty,
+    extraBody: providerUsesExtraBody(providerType) ? data.extraBody : empty,
+    organization: usesOpenAI ? data.organization : empty,
+    project: usesOpenAI ? data.project : empty,
+    apiMode: usesOpenAI ? data.apiMode : "responses",
+    embeddingModelId: hasEmbeddings ? data.embeddingModelId : empty,
+    embeddingDimensions: hasEmbeddings ? data.embeddingDimensions : empty,
+  };
+};
+
+const checkProviderCapabilities = (
+  data: ProviderCapabilityFields,
+  ctx: z.RefinementCtx,
+): void => {
+  const { providerType } = data;
+  const issue = (field: keyof ProviderCapabilityFields, message: string) =>
+    ctx.addIssue({ code: "custom", path: [field], message });
+
+  if (providerRequiresApiKey(providerType) && !data.apiKey?.trim()) {
+    issue("apiKey", "API key is required");
+  }
+  if (data.baseUrl && !providerAllowsBaseUrl(providerType, data.apiKey)) {
+    issue("baseUrl", BEDROCK_CUSTOM_BASE_URL_REQUIRES_API_KEY);
+  }
+  if (providerUsesRegion(providerType)) {
+    if (!data.region) issue("region", BEDROCK_REGION_REQUIRED_MESSAGE);
+  } else if (data.region !== undefined) {
+    issue("region", "Region is only supported for Bedrock providers");
+  }
+  if (data.extraBody !== undefined && !providerUsesExtraBody(providerType)) {
+    issue("extraBody", "Extra body is only supported for OpenRouter providers");
+  }
+  if (!providerUsesOpenAISettings(providerType)) {
+    if (data.organization)
+      issue(
+        "organization",
+        "Organization is only supported for OpenAI providers",
+      );
+    if (data.project)
+      issue("project", "Project is only supported for OpenAI providers");
+    if (data.apiMode === "chat")
+      issue(
+        "apiMode",
+        "Chat Completions mode is only supported for OpenAI providers",
+      );
+  }
+  if (
+    data.searchSource === SEARCH_SOURCE_NATIVE &&
+    !providerHasNativeSearch(data)
+  ) {
+    issue(
+      "searchSource",
+      `Provider type '${providerType}' does not support native web search${providerType === "OpenAI" ? " in Chat Completions mode" : ""}.`,
+    );
+  }
+  if (!providerHasEmbeddings(providerType)) {
+    const message = providerEmbeddingsUnsupportedMessage(providerType);
+    if (data.embeddingModelId) issue("embeddingModelId", message);
+    if (data.embeddingDimensions != null) issue("embeddingDimensions", message);
+  }
+};
+
+const providerRequestSchema = providerBaseSchema.extend({
+  apiKey: providerBaseSchema.shape.apiKey
+    .transform((key) => (key.trim() ? key : ""))
+    .optional(),
+  organization: providerBaseSchema.shape.organization.nullable(),
+  project: providerBaseSchema.shape.project.nullable(),
+});
+
+export const providerSchema = providerBaseSchema
+  .refine(
+    (data) => !providerUsesRegion(data.providerType) || Boolean(data.region),
+    { message: BEDROCK_REGION_REQUIRED_MESSAGE, path: ["region"] },
+  )
+  .refine(
+    (data) => {
+      const hasOrg = Boolean(data.organizationId);
+      const hasWorkspace = Boolean(data.workspaceId);
+      return (hasOrg || hasWorkspace) && !(hasOrg && hasWorkspace);
+    },
     {
-      message: BEDROCK_REGION_REQUIRED_MESSAGE,
-      path: ["region"],
+      message:
+        "Provider must have either organizationId or workspaceId, but not both",
+      path: ["organizationId"],
     },
   );
-
-export const providerSchema = requireRegionForBedrock(
-  providerBaseSchema,
-).refine(
-  (data) => {
-    const hasOrg = Boolean(data.organizationId);
-    const hasWorkspace = Boolean(data.workspaceId);
-    return (hasOrg || hasWorkspace) && !(hasOrg && hasWorkspace);
-  },
-  {
-    message:
-      "Provider must have either organizationId or workspaceId, but not both",
-    path: ["organizationId"],
-  },
-);
 
 export type Provider = z.infer<typeof providerSchema>;
 
@@ -2744,16 +2948,10 @@ export const providerHonoursReasoningMap = (
 export const providerHasNativeSearch = (
   provider: Pick<Provider, "providerType" | "apiMode">,
 ): boolean => {
-  switch (provider.providerType) {
-    case "Anthropic":
-    case "Google":
-    case "OpenRouter":
-      return true;
-    case "OpenAI":
-      return provider.apiMode !== "chat";
-    default:
-      return false;
-  }
+  const mode = capabilitiesOf(provider.providerType)?.nativeSearch ?? "never";
+  return (
+    mode === "always" || (mode === "responses" && provider.apiMode !== "chat")
+  );
 };
 
 /**
@@ -2883,31 +3081,29 @@ export const WEB_TOOL_KNOWN_NATIVE_SEARCH_NAMES: ReadonlySet<string> = new Set([
   "google_search",
 ]);
 
-export const providerCreateSchema = requireRegionForBedrock(
-  strictRequest(
-    providerBaseSchema.pick({
-      name: true,
-      providerType: true,
-      apiKey: true,
-      region: true,
-      baseUrl: true,
-      headers: true,
-      extraBody: true,
-      organization: true,
-      project: true,
-      apiMode: true,
-      searchSource: true,
-      securityGuardrails: true,
-      modelIds: true,
-      taskModelId: true,
-      memoryExtractionModelId: true,
-      taskModelSettings: true,
-      memoryExtractionModelSettings: true,
-      embeddingModelId: true,
-      embeddingDimensions: true,
-    }),
-  ),
-);
+export const providerCreateSchema = strictRequest(
+  providerRequestSchema.pick({
+    name: true,
+    providerType: true,
+    apiKey: true,
+    region: true,
+    baseUrl: true,
+    headers: true,
+    extraBody: true,
+    organization: true,
+    project: true,
+    apiMode: true,
+    searchSource: true,
+    securityGuardrails: true,
+    modelIds: true,
+    taskModelId: true,
+    memoryExtractionModelId: true,
+    taskModelSettings: true,
+    memoryExtractionModelSettings: true,
+    embeddingModelId: true,
+    embeddingDimensions: true,
+  }),
+).superRefine(checkProviderCapabilities);
 
 /**
  * Why a Provider's Test action failed, as a class the UI can explain: the
@@ -2929,50 +3125,50 @@ export type ProviderTestFailureClass = z.infer<
 
 /**
  * Testing one model from the Provider form. It carries only the fields opening
- * the connection reads: the save-only settings — Web search, the task and memory
- * models, guardrails — are not needed to answer, and requiring them would make a
- * half-filled form untestable. Name is optional for the same reason; when
- * present it keeps the create rule. Built by `.pick()`ing `providerBaseSchema`
- * so the field definitions cannot drift — the base, not the finished
- * `providerCreateSchema`, because `.pick()` throws on an object that carries
- * refinements.
+ * the connection reads, plus optional search and embedding settings so a probe
+ * can flag an unsupported configuration. Name is optional and follows the
+ * create rule when present. The test schema picks fields from
+ * `providerRequestSchema` so connection tests and saves share the same field
+ * definitions before request-specific refinements are applied.
  *
  * A chat test names a model the Provider's own `modelIds` list contains; an
  * embedding test does not, because the Embedding Model ID is typed rather than
  * picked from that list. The `kind` discriminator decides which rule applies.
  */
-export const providerTestSchema = requireRegionForBedrock(
-  strictRequest(
-    providerBaseSchema
-      .pick({
-        providerType: true,
-        apiKey: true,
-        region: true,
-        baseUrl: true,
-        headers: true,
-        extraBody: true,
-        organization: true,
-        project: true,
-        apiMode: true,
-        modelIds: true,
-        embeddingDimensions: true,
-      })
-      .extend({
-        name: providerBaseSchema.shape.name.optional(),
-        kind: z.enum(["chat", "embedding"]).default("chat"),
-        modelIds: modelIdsSchema.optional(),
-        modelId: z.string().min(1),
-      }),
-  ),
-).superRefine((data, ctx) => {
-  if (data.kind === "chat" && !data.modelIds) {
-    ctx.addIssue({
-      code: "custom",
-      message: "At least one model is required to test a chat model",
-      path: ["modelIds"],
-    });
-  }
-});
+export const providerTestSchema = strictRequest(
+  providerRequestSchema
+    .pick({
+      providerType: true,
+      apiKey: true,
+      region: true,
+      baseUrl: true,
+      headers: true,
+      extraBody: true,
+      organization: true,
+      project: true,
+      apiMode: true,
+      modelIds: true,
+      embeddingModelId: true,
+      embeddingDimensions: true,
+    })
+    .extend({
+      name: providerBaseSchema.shape.name.optional(),
+      kind: z.enum(["chat", "embedding"]).default("chat"),
+      modelIds: modelIdsSchema.optional(),
+      modelId: z.string().min(1),
+      searchSource: providerBaseSchema.shape.searchSource.optional(),
+    }),
+)
+  .superRefine(checkProviderCapabilities)
+  .superRefine((data, ctx) => {
+    if (data.kind === "chat" && !data.modelIds) {
+      ctx.addIssue({
+        code: "custom",
+        message: "At least one model is required to test a chat model",
+        path: ["modelIds"],
+      });
+    }
+  });
 export type ProviderTest = z.infer<typeof providerTestSchema>;
 
 /**

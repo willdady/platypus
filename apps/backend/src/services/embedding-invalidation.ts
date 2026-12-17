@@ -27,7 +27,7 @@ export async function nullifyEmbeddingsForProvider(
 
 export async function handleEmbeddingConfigChange(
   providerId: string,
-  data: ProviderUpdateData,
+  data: Pick<ProviderUpdateData, "embeddingModelId" | "embeddingDimensions">,
   exec: Executor = db,
 ): Promise<void> {
   if (

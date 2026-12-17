@@ -138,6 +138,21 @@ describe("createArtifactTools", () => {
     expect(tools.createArtifact.description).toMatch(
       /no network, storage, eval or popups/,
     );
+    expect(tools.createArtifact.description).toMatch(/nested frames/);
+    expect(tools.createArtifact.description).toMatch(/<base>/);
+    expect(tools.createArtifact.description).toMatch(/base URI/);
+    expect(tools.createArtifact.description).toMatch(/blob: URIs/);
+  });
+
+  it("names markdown in the per-type guidance", () => {
+    expect(tools.createArtifact.description).toContain("Markdown document");
+    const fields = (
+      tools.createArtifact.inputSchema as unknown as {
+        shape: { type: { description: string } };
+      }
+    ).shape;
+
+    expect(fields.type.description).toMatch(/markdown for a prose document/);
   });
 
   it("says no external origins are allowed when the list is empty", () => {

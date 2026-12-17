@@ -51,6 +51,9 @@ export function ProviderPointerSelect({
   providers,
 }: ProviderPointerSelectProps) {
   const eligible = providersForPointerKind(providers, kind);
+  const unavailable = eligible.some((provider) => provider.id === value)
+    ? undefined
+    : providers.find((provider) => provider.id === value);
   return (
     <FormSelectField
       label={label}
@@ -60,9 +63,16 @@ export function ProviderPointerSelect({
       error={error}
       description={description}
       placeholder="Select a provider"
-      disabled={disabled || (disableWhenEmpty && eligible.length === 0)}
+      disabled={
+        disabled || (disableWhenEmpty && eligible.length === 0 && !value)
+      }
     >
       <SelectItem value="none">{noneLabel}</SelectItem>
+      {unavailable && (
+        <SelectItem value={unavailable.id} disabled>
+          {unavailable.name} (unavailable)
+        </SelectItem>
+      )}
       {eligible.map((provider) => (
         <SelectItem key={provider.id} value={provider.id}>
           {providerModelLabel(provider, kind)}

@@ -98,7 +98,7 @@ export async function acceptInvitationForUser(
       .orderBy(asc(invitationBlueprintTable.position));
     await applyBlueprintsToWorkspace(
       tx,
-      workspaceId,
+      { orgId: invite.organizationId, workspaceId },
       blueprintRows.map((r) => r.blueprintId),
     );
 

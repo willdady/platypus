@@ -30,6 +30,7 @@
     "@ai-sdk/openai": "^4.0.130",
     "@ai-sdk/openai-compatible": "^3.0.100",
     "@aws-sdk/client-s3": "^3.1164.0",
+    "@aws-sdk/credential-provider-node": "^3.972.94",
     "@daytonaio/sdk": "^0.230.0",
     "@hono/node-server": "^2.1.6",
     "@hono/standard-validator": "^0.4.1",

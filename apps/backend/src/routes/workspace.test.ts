@@ -266,6 +266,59 @@ describe("Workspace Routes", () => {
       });
     });
 
+    it("rejects unsupported settings in the nested Provider before provisioning", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({ role: "admin", rows: sharedProviders });
+
+      const res = await post({
+        name: "Ready",
+        provider: {
+          ...provider,
+          providerType: "Anthropic",
+          embeddingModelId: "old-embedding",
+        },
+      });
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: [
+          expect.objectContaining({
+            path: ["provider", "embeddingModelId"],
+            message:
+              "Provider type 'Anthropic' does not support text embeddings.",
+          }),
+        ],
+      });
+      expect(fake.tables.workspace).toHaveLength(2);
+      expect(fake.tables.provider).toHaveLength(2);
+    });
+
+    it.each([undefined, " "])(
+      "provisions a Bedrock Provider with API key input %j",
+      async (apiKey) => {
+        mockSession({ id: "user-1", role: "user" });
+        const fake = world({ role: "admin", rows: sharedProviders });
+
+        const res = await post({
+          name: "Ready",
+          provider: {
+            ...provider,
+            providerType: "Bedrock",
+            apiKey,
+            region: "us-gov-west-1",
+            searchSource: "none",
+          },
+        });
+
+        expect(res.status).toBe(201);
+        expect(fake.tables.provider.at(-1)).toMatchObject({
+          providerType: "Bedrock",
+          apiKey: "",
+          region: "us-gov-west-1",
+        });
+      },
+    );
+
     it("writes nothing when a later step of the transaction fails", async () => {
       mockSession({ id: "user-1", role: "user" });
       const fake = world({
@@ -393,6 +446,7 @@ describe("Workspace Routes", () => {
 
     const ownProvider = (over: Store[string][number] = {}) => ({
       id: "provider-1",
+      providerType: "OpenAI",
       organizationId: null,
       workspaceId: "ws-1",
       ...over,

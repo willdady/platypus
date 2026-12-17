@@ -3,8 +3,10 @@ import { mockDb, resetMockDb, asDb } from "../test-utils.ts";
 import { eq } from "drizzle-orm";
 import { workspace as workspaceTable } from "../db/schema.ts";
 import { applyBlueprintsToWorkspace } from "./blueprint-apply.ts";
+import { logger } from "../logger.ts";
 
 describe("applyBlueprintsToWorkspace", () => {
+  const scope = { orgId: "org-1", workspaceId: "ws-1" };
   beforeEach(() => {
     resetMockDb();
     vi.clearAllMocks();
@@ -20,7 +22,7 @@ describe("applyBlueprintsToWorkspace", () => {
   });
 
   it("runs no queries and returns zero counts for an empty set", async () => {
-    const result = await applyBlueprintsToWorkspace(asDb(mockDb), "ws-1", []);
+    const result = await applyBlueprintsToWorkspace(asDb(mockDb), scope, []);
     expect(result).toEqual({ attached: 0, skipped: 0, total: 0 });
     expect(mockDb.select).not.toHaveBeenCalled();
     expect(mockDb.insert).not.toHaveBeenCalled();
@@ -40,7 +42,7 @@ describe("applyBlueprintsToWorkspace", () => {
       ]);
     mockDb.returning.mockResolvedValueOnce([{ id: "att-1" }, { id: "att-2" }]);
 
-    const result = await applyBlueprintsToWorkspace(asDb(mockDb), "ws-1", [
+    const result = await applyBlueprintsToWorkspace(asDb(mockDb), scope, [
       "bp-1",
       "bp-2",
     ]);
@@ -68,7 +70,7 @@ describe("applyBlueprintsToWorkspace", () => {
       ]);
     mockDb.returning.mockResolvedValueOnce([{ id: "att-1" }]);
 
-    const result = await applyBlueprintsToWorkspace(asDb(mockDb), "ws-1", [
+    const result = await applyBlueprintsToWorkspace(asDb(mockDb), scope, [
       "bp-1",
     ]);
 
@@ -86,7 +88,7 @@ describe("applyBlueprintsToWorkspace", () => {
       ])
       .mockResolvedValueOnce([]);
 
-    const result = await applyBlueprintsToWorkspace(asDb(mockDb), "ws-1", [
+    const result = await applyBlueprintsToWorkspace(asDb(mockDb), scope, [
       "bp-1",
       "bp-2",
     ]);
@@ -113,7 +115,7 @@ describe("applyBlueprintsToWorkspace", () => {
       ])
       .mockResolvedValueOnce([]);
 
-    const result = await applyBlueprintsToWorkspace(asDb(mockDb), "ws-1", [
+    const result = await applyBlueprintsToWorkspace(asDb(mockDb), scope, [
       "bp-1",
       "missing",
     ]);
@@ -121,5 +123,38 @@ describe("applyBlueprintsToWorkspace", () => {
     expect(result).toEqual({ attached: 0, skipped: 0, total: 0 });
     const set = mockDb.set.mock.calls.at(-1)?.[0];
     expect(set).toMatchObject({ taskModelProviderId: "prov-A" });
+  });
+
+  it("logs and skips an unsupported embedding Provider without updating the Workspace", async () => {
+    const warn = vi.spyOn(logger, "warn");
+    mockDb.where
+      .mockResolvedValueOnce([
+        { id: "bp-1", ...tier2({ memoryEmbeddingProviderId: "p1" }) },
+      ])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: "p1",
+          providerType: "Anthropic",
+          embeddingModelId: "old-embedding",
+        },
+      ]);
+
+    await expect(
+      applyBlueprintsToWorkspace(asDb(mockDb), scope, ["bp-1"]),
+    ).resolves.toEqual({ attached: 0, skipped: 0, total: 0 });
+    expect(warn).toHaveBeenCalledWith(
+      {
+        ...scope,
+        blueprintIds: ["bp-1"],
+        field: "memoryEmbeddingProviderId",
+        providerId: "p1",
+        message:
+          "memoryEmbeddingProviderId p1: Provider type 'Anthropic' does not support text embeddings.",
+      },
+      "Skipped an incompatible Blueprint memory provider setting",
+    );
+    expect(mockDb.update).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

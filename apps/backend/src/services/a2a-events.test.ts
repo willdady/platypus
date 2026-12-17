@@ -2,6 +2,7 @@ import { afterEach, describe, it, expect, vi } from "vitest";
 import { TaskState, type Task } from "@a2a-js/sdk";
 import type { UIMessageChunk } from "ai";
 import type { TaskRow } from "./a2a-task-state.ts";
+import { joinA2aReplyText } from "./a2a-parts.ts";
 
 vi.mock("../index.ts", () => ({ db: {} }));
 vi.mock("../runs/notify-listener.ts", () => ({
@@ -13,7 +14,7 @@ vi.mock("./a2a-task-lifecycle.ts", () => ({
   failStalledTask: vi.fn(),
 }));
 
-const { A2aTaskEventBus, produceA2aTaskEvents, progressOf } =
+const { a2aFallbackPollMs, A2aTaskEventBus, produceA2aTaskEvents, progressOf } =
   await import("./a2a-events.ts");
 const { readTaskAfresh, failStalledTask } =
   await import("./a2a-task-lifecycle.ts");
@@ -127,7 +128,102 @@ describe("produceA2aTaskEvents progress", () => {
   });
 });
 
-describe("produceA2aTaskEvents stream failure", () => {
+describe("produceA2aTaskEvents reply stream", () => {
+  afterEach(() => {
+    vi.mocked(readTaskAfresh).mockReset();
+  });
+
+  const finished = (id: string): Task => ({
+    id,
+    contextId: "context",
+    status: {
+      state: TaskState.TASK_STATE_COMPLETED,
+      timestamp: workingAt,
+      message: undefined,
+    },
+    artifacts: [],
+    history: [],
+    metadata: undefined,
+  });
+
+  const drain = async (sub: ReturnType<typeof startProducer>["sub"]) => {
+    const events = [];
+    for (;;) {
+      const event = await sub.next(1_000);
+      if (!event) break;
+      events.push(event);
+      if (event.kind === "end") break;
+    }
+    return events;
+  };
+
+  it("skips an empty text part and joins the rest with blank lines", async () => {
+    vi.mocked(readTaskAfresh).mockResolvedValue(finished("reply-join"));
+    const { send, finish, sub } = startProducer("reply-join");
+
+    send({ type: "text-start", id: "t1" });
+    send({ type: "text-delta", id: "t1", delta: "First" });
+    send({ type: "text-end", id: "t1" });
+    send({ type: "text-start", id: "t2" });
+    send({ type: "text-end", id: "t2" });
+    send({ type: "text-start", id: "t3" });
+    send({ type: "text-delta", id: "t3", delta: "Second" });
+    send({ type: "text-end", id: "t3" });
+    finish();
+
+    const events = await drain(sub);
+    expect(
+      events.flatMap((e) => (e.kind === "delta" ? [e.text] : [])).join(""),
+    ).toBe("First\n\nSecond");
+  });
+
+  it("streams the same reply text a snapshot read joins from the same parts", async () => {
+    vi.mocked(readTaskAfresh).mockResolvedValue(finished("reply-parity"));
+    const { send, finish, sub } = startProducer("reply-parity");
+    const parts = [
+      { type: "text", text: "" },
+      { type: "text", text: "First" },
+      { type: "text", text: "" },
+      { type: "text", text: "Second" },
+      { type: "text", text: "" },
+    ];
+
+    parts.forEach((part, i) => {
+      send({ type: "text-start", id: `t${i}` });
+      if (part.text)
+        send({ type: "text-delta", id: `t${i}`, delta: part.text });
+      send({ type: "text-end", id: `t${i}` });
+    });
+    finish();
+
+    const events = await drain(sub);
+    expect(
+      events.flatMap((e) => (e.kind === "delta" ? [e.text] : [])).join(""),
+    ).toBe(joinA2aReplyText(parts));
+    expect(joinA2aReplyText(parts)).toBe("First\n\nSecond");
+  });
+
+  it("names every delta with the task id, whatever the start chunk says", async () => {
+    vi.mocked(readTaskAfresh).mockResolvedValue(finished("task-artifact"));
+    const { send, finish, sub } = startProducer("task-artifact");
+
+    send({ type: "start", messageId: "msg-1" });
+    send({ type: "start-step" });
+    send({ type: "text-start", id: "t1" });
+    send({ type: "text-delta", id: "t1", delta: "Hello" });
+    send({ type: "text-end", id: "t1" });
+    finish();
+
+    const events = await drain(sub);
+    const deltas = events.filter((e) => e.kind === "delta");
+    expect(deltas).not.toHaveLength(0);
+    for (const event of deltas) {
+      expect(event.artifactId).toBe("task-artifact");
+    }
+  });
+});
+
+describe("produceA2aTaskEvents stream end", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.mocked(readTaskAfresh).mockReset();
@@ -160,7 +256,29 @@ describe("produceA2aTaskEvents stream failure", () => {
     metadata: undefined,
   });
 
-  it("persists a failed Task and ends the stream when the Task stays non-terminal through the poll", async () => {
+  it("publishes the run's completed Task when a clean stream ends before a slow terminal write", async () => {
+    vi.useFakeTimers();
+    const { task, finish, sub } = startProducer("slow-end");
+    const read = vi.mocked(readTaskAfresh);
+    read.mockResolvedValue(task(TaskState.TASK_STATE_WORKING));
+    vi.mocked(failStalledTask).mockResolvedValue(failedTask("slow-end"));
+    finish();
+
+    const terminal = sub.next(30_100 + a2aFallbackPollMs());
+    await vi.advanceTimersByTimeAsync(30_100);
+    expect(failStalledTask).not.toHaveBeenCalled();
+
+    const completed = task(TaskState.TASK_STATE_COMPLETED);
+    read.mockResolvedValue(completed);
+    await vi.advanceTimersByTimeAsync(a2aFallbackPollMs());
+
+    await expect(terminal).resolves.toMatchObject({
+      kind: "end",
+      task: completed,
+    });
+  });
+
+  it("persists a failed Task when a read fault leaves it non-terminal through the poll", async () => {
     vi.useFakeTimers();
     const { fail, sub } = startProducer("stalled");
     vi.mocked(readTaskAfresh).mockResolvedValue(workingTask("stalled"));

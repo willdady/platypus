@@ -1,6 +1,8 @@
 import { APICallError, embed, generateText, RetryError } from "ai";
 import {
   SESSION_ID_HEADER_PLACEHOLDER,
+  providerEmbeddingsUnsupportedMessage,
+  providerHasEmbeddings,
   type ConcreteModelId,
   type ProviderTest,
   type ProviderTestFailureClass,
@@ -116,7 +118,7 @@ export const probeProviderConnection = async (
   const connection: ProviderConnection = {
     name: data.name ?? "Provider test",
     providerType: data.providerType,
-    apiKey: data.apiKey,
+    apiKey: data.apiKey ?? "",
     apiMode: data.apiMode,
     region: data.region ?? null,
     baseUrl: data.baseUrl ?? null,
@@ -175,20 +177,22 @@ const probeEmbeddingConnection = async (
   sessionIdSubstituted: boolean,
 ): Promise<ProviderTestResponse> => {
   const { modelId } = data;
+  if (!providerHasEmbeddings(data.providerType)) {
+    return {
+      success: false,
+      modelId,
+      failureClass: "embeddings-unsupported",
+      message: providerEmbeddingsUnsupportedMessage(data.providerType),
+      sessionIdSubstituted,
+    };
+  }
   try {
     const opened = openProvider(connection, {
       sessionId: PROVIDER_TEST_SESSION_ID,
     });
     const embeddingModel = opened.embeddingModel?.bind(opened);
-    if (!embeddingModel) {
-      return {
-        success: false,
-        modelId,
-        failureClass: "embeddings-unsupported",
-        message: `Provider type '${data.providerType}' does not support text embeddings.`,
-        sessionIdSubstituted,
-      };
-    }
+    if (!embeddingModel)
+      throw new Error(providerEmbeddingsUnsupportedMessage(data.providerType));
 
     const { embedding } = await withDeadline(
       (abortSignal) =>

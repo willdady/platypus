@@ -2,6 +2,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
+import { defaultProvider } from "@aws-sdk/credential-provider-node";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import {
@@ -12,10 +13,14 @@ import {
 } from "ai";
 import { toolResultFilesMiddleware } from "./tool-result-files.ts";
 import {
+  BEDROCK_CUSTOM_BASE_URL_REQUIRES_API_KEY,
+  providerAllowsBaseUrl,
+  providerHasStructuredOutputs,
   SESSION_ID_HEADER_PLACEHOLDER,
   type ConcreteModelId,
 } from "@platypus/schemas";
 import type { ProviderRow } from "./provider-write.ts";
+import { ValidationError } from "../errors.ts";
 
 export interface OpenedProvider {
   languageModel(modelId: ConcreteModelId): LanguageModel;
@@ -33,6 +38,8 @@ const OPENROUTER_ATTRIBUTION_HEADERS: Record<string, string> = {
 const ATTRIBUTION_NAMES = Object.keys(OPENROUTER_ATTRIBUTION_HEADERS).map(
   (name) => name.toLowerCase(),
 );
+
+const bedrockCredentials = defaultProvider();
 
 export type ProviderRequestContext = {
   sessionId: string;
@@ -111,19 +118,32 @@ export const openProvider = (
         organization: provider.organization ?? undefined,
         project: provider.project ?? undefined,
       });
-      const useChatCompletions = provider.apiMode === "chat";
-      const compat = useChatCompletions
-        ? createOpenAICompatible({
-            name: provider.name,
-            // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- the form can send an empty string
-            baseURL: provider.baseUrl || "https://api.openai.com/v1",
-            apiKey: provider.apiKey,
-            headers,
-            includeUsage: true,
-            // why: without it the SDK sends json_object, which lets a small task model answer {} for a title; servers without json_schema ignore it
-            supportsStructuredOutputs: true,
-          })
-        : undefined;
+      const compat =
+        provider.apiMode === "chat"
+          ? createOpenAICompatible({
+              name: provider.name,
+              // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- the form can send an empty string
+              baseURL: provider.baseUrl || "https://api.openai.com/v1",
+              apiKey: provider.apiKey,
+              headers:
+                provider.organization || provider.project
+                  ? {
+                      ...(provider.organization && {
+                        "OpenAI-Organization": provider.organization,
+                      }),
+                      ...(provider.project && {
+                        "OpenAI-Project": provider.project,
+                      }),
+                      ...headers,
+                    }
+                  : headers,
+              includeUsage: true,
+              // why: without it the SDK sends json_object, which lets a small task model answer {} for a title; servers without json_schema ignore it
+              supportsStructuredOutputs: providerHasStructuredOutputs(
+                provider.providerType,
+              ),
+            })
+          : undefined;
       return {
         languageModel: (id) =>
           compat ? withToolResultFilesMoved(compat.chatModel(id)) : sdk(id),
@@ -150,10 +170,19 @@ export const openProvider = (
       };
     }
     case "Bedrock": {
+      // why: provider-managed URLs must never receive the backend's ambient credentials
+      if (
+        provider.baseUrl &&
+        !providerAllowsBaseUrl(provider.providerType, provider.apiKey)
+      ) {
+        throw new ValidationError(BEDROCK_CUSTOM_BASE_URL_REQUIRES_API_KEY);
+      }
+      const apiKey = provider.apiKey.trim() || undefined;
       const sdk = createAmazonBedrock({
         baseURL: provider.baseUrl ?? undefined,
         region: provider.region ?? undefined,
-        apiKey: provider.apiKey,
+        apiKey,
+        credentialProvider: apiKey ? undefined : bedrockCredentials,
         headers,
       });
       return {

@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { mockLogger } from "../test-setup.ts";
 import { mockDb, renderSql, resetMockDb } from "../test-utils.ts";
-import type { ProviderUpdateData } from "@platypus/schemas";
 
 import {
   nullifyEmbeddingsForProvider,
@@ -44,9 +43,7 @@ describe("handleEmbeddingConfigChange", () => {
   });
 
   it("is a no-op when neither embedding field is in the update payload", async () => {
-    await handleEmbeddingConfigChange("p1", {
-      name: "renamed",
-    } as ProviderUpdateData);
+    await handleEmbeddingConfigChange("p1", {});
 
     expect(mockDb.select).not.toHaveBeenCalled();
     expect(mockDb.execute).not.toHaveBeenCalled();
@@ -60,7 +57,7 @@ describe("handleEmbeddingConfigChange", () => {
 
     await handleEmbeddingConfigChange("p1", {
       embeddingModelId: "new-model",
-    } as ProviderUpdateData);
+    });
 
     expect(mockDb.execute).toHaveBeenCalledTimes(1);
   });
@@ -73,7 +70,7 @@ describe("handleEmbeddingConfigChange", () => {
 
     await handleEmbeddingConfigChange("p1", {
       embeddingDimensions: 3072,
-    } as ProviderUpdateData);
+    });
 
     expect(mockDb.execute).toHaveBeenCalledTimes(1);
   });
@@ -86,7 +83,7 @@ describe("handleEmbeddingConfigChange", () => {
     await handleEmbeddingConfigChange("p1", {
       embeddingModelId: "same-model",
       embeddingDimensions: 1536,
-    } as ProviderUpdateData);
+    });
 
     expect(mockDb.execute).not.toHaveBeenCalled();
   });
@@ -96,7 +93,7 @@ describe("handleEmbeddingConfigChange", () => {
 
     await handleEmbeddingConfigChange("p1", {
       embeddingModelId: "new",
-    } as ProviderUpdateData);
+    });
 
     expect(mockDb.execute).not.toHaveBeenCalled();
   });

@@ -1,4 +1,9 @@
 import { z } from "zod";
+
+export const DEFAULT_SHELL_TIMEOUT_MS = 60_000;
+export const MAX_SHELL_TIMEOUT_MS = 600_000;
+
+export const SHELL_TIMEOUT_RULE = `defaults to ${DEFAULT_SHELL_TIMEOUT_MS} and accepts at most ${MAX_SHELL_TIMEOUT_MS}; a larger value is rejected`;
 import {
   type FsEditInput as SdkFsEditInput,
   type FsEditOutput,
@@ -48,9 +53,11 @@ export const shellExecInputSchema = z.object({
     .number()
     .int()
     .positive()
-    .max(600_000)
+    .max(MAX_SHELL_TIMEOUT_MS)
     .optional()
-    .describe("How long the command may run, in milliseconds"),
+    .describe(
+      `How long the command may run, in milliseconds; ${SHELL_TIMEOUT_RULE}`,
+    ),
   env: z
     .record(z.string(), z.string())
     .optional()

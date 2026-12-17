@@ -49,7 +49,13 @@ const WEB_SEARCH_DESCRIPTION =
   "Search the web for current information. Returns a list of results with titles, URLs and snippets, and sometimes a direct answer.";
 
 const READ_URL_DESCRIPTION =
-  "Read the contents of a web page as text. Supports pagination for large pages via start_index.";
+  "Read the contents of a web page as text. Only http and https URLs are allowed; " +
+  "loopback, link-local and deployment-blocked private addresses are refused. " +
+  `One page returns at most ${MAX_READ_URL_SLICE_CHARS} characters ` +
+  `(a larger max_length is clamped to that), and a page's content is capped at ` +
+  `${MAX_READ_URL_CONTENT_CHARS} characters. ` +
+  "A backend that does not answer within its configured timeout fails the read. " +
+  "Supports pagination for large pages via start_index.";
 
 const WEB_BACKEND_TOOL_METADATA = { [WEB_BACKEND_TOOL_MARKER]: true };
 
@@ -327,7 +333,9 @@ export const composeWebBackend = (
         const next_start_index = start_index + pageLength;
 
         let body = slice;
-        if (hasMore) {
+        if (hasMore && max_length > MAX_READ_URL_SLICE_CHARS) {
+          body += `\n\n[Content truncated at the ${MAX_READ_URL_SLICE_CHARS}-character page limit: max_length was clamped. Pass start_index=${next_start_index} to continue reading.]`;
+        } else if (hasMore) {
           body += `\n\n[Content truncated. Pass start_index=${next_start_index} to continue reading.]`;
         } else if (capped) {
           body += `\n\n[Content truncated: the page exceeded the ${MAX_READ_URL_CONTENT_CHARS}-character limit and the remainder cannot be read.]`;
