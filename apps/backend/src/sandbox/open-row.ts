@@ -38,33 +38,47 @@ export const createSandboxBackend = (
   return registration.create(configResult.data, credentialsResult.data);
 };
 
+export const closeSandboxBackend = (
+  backend: SandboxBackend,
+  row: SandboxRow,
+): Promise<void> =>
+  runCloser(() => backend.close?.(), {
+    workspaceId: row.workspaceId,
+    sandboxId: row.id,
+  });
+
+// why: DB-only, so preparing a teardown never creates a backend
+export const loadSandboxContext = async (
+  row: SandboxRow,
+  action: string,
+): Promise<SandboxContext> => {
+  const [owner] = await db
+    .select({
+      orgId: workspaceTable.organizationId,
+      userId: workspaceTable.ownerId,
+    })
+    .from(workspaceTable)
+    .where(eq(workspaceTable.id, row.workspaceId))
+    .limit(1);
+  if (!owner) {
+    throw new Error(
+      `Workspace '${row.workspaceId}' not found; cannot ${action} its sandbox`,
+    );
+  }
+  return { ...owner, workspaceId: row.workspaceId };
+};
+
 export const openSandboxRow = async (
   row: SandboxRow,
   action: string,
 ): Promise<{ backend: SandboxBackend; ctx: SandboxContext }> => {
   const backend = createSandboxBackend(row, action);
   try {
-    const [owner] = await db
-      .select({
-        orgId: workspaceTable.organizationId,
-        userId: workspaceTable.ownerId,
-      })
-      .from(workspaceTable)
-      .where(eq(workspaceTable.id, row.workspaceId))
-      .limit(1);
-    if (!owner) {
-      throw new Error(
-        `Workspace '${row.workspaceId}' not found; cannot ${action} its sandbox`,
-      );
-    }
-
-    return { backend, ctx: { ...owner, workspaceId: row.workspaceId } };
+    const ctx = await loadSandboxContext(row, action);
+    return { backend, ctx };
   } catch (error) {
     // why: the caller never receives this backend, so nothing else can close it
-    await runCloser(() => backend.close?.(), {
-      workspaceId: row.workspaceId,
-      sandboxId: row.id,
-    });
+    await closeSandboxBackend(backend, row);
     throw error;
   }
 };
