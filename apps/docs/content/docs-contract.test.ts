@@ -117,21 +117,26 @@ if (DOCS.length === 0) {
   );
 }
 
+const fenceLengthAfter = (line: string, openLength: number): number => {
+  const fence = /^\s*(`{3,})(.*)$/.exec(line);
+  if (!fence) return openLength;
+  if (openLength === 0) return fence[1].length;
+  return fence[1].length >= openLength && !fence[2].trim() ? 0 : openLength;
+};
+
 /**
  * Blank out fenced code blocks while preserving line numbering. Fences hold
  * illustrative snippets — a Dockerfile `ARG`, an example payload — that are not
  * claims about the current shape of anything.
  */
 const withoutCodeFences = (content: string): string => {
-  let inFence = false;
+  let openLength = 0;
   return content
     .split("\n")
     .map((line) => {
-      if (/^\s*```/.test(line)) {
-        inFence = !inFence;
-        return "";
-      }
-      return inFence ? "" : line;
+      const wasOpen = openLength !== 0;
+      openLength = fenceLengthAfter(line, openLength);
+      return wasOpen || openLength !== 0 ? "" : line;
     })
     .join("\n");
 };
@@ -160,20 +165,20 @@ const inlineCodeSpans = (content: string): Located[] => {
  */
 const fencedBlocks = (content: string): Located[] => {
   const blocks: Located[] = [];
-  let open: number | null = null;
+  let openLine = 0;
+  let openLength = 0;
   let body: string[] = [];
   content.split("\n").forEach((line, index) => {
-    if (!/^\s*```/.test(line)) {
-      if (open !== null) body.push(line);
-      return;
-    }
-    if (open === null) {
-      open = index + 1;
+    const nextLength = fenceLengthAfter(line, openLength);
+    if (openLength === 0 && nextLength !== 0) {
+      openLine = index + 1;
       body = [];
-    } else {
-      blocks.push({ text: body.join("\n"), line: open });
-      open = null;
+    } else if (openLength !== 0 && nextLength === 0) {
+      blocks.push({ text: body.join("\n"), line: openLine });
+    } else if (openLength !== 0) {
+      body.push(line);
     }
+    openLength = nextLength;
   });
   return blocks;
 };
@@ -1085,7 +1090,9 @@ describe("webhook event payloads", () => {
  * worked example, and the example's scaffolding has to be the scaffolding the
  * service builds.
  */
-const TRIGGER_PREFIX_SOURCE = "apps/backend/src/services/trigger-firing.ts";
+const TRIGGER_PREFIX_SOURCE =
+  "apps/backend/src/services/event-trigger-prompt.ts";
+const TRIGGER_FIRING_SOURCE = "apps/backend/src/services/trigger-firing.ts";
 const CALLER_DATA_SOURCE = "apps/backend/src/services/caller-data.ts";
 
 /**
@@ -1094,10 +1101,10 @@ const CALLER_DATA_SOURCE = "apps/backend/src/services/caller-data.ts";
  */
 const parseEventPrefixSegments = (): string[] => {
   const source = readRepoFile(TRIGGER_PREFIX_SOURCE);
-  const template = source.match(/effectiveInstruction\s*=[\s\S]*?`([^`]*)`/);
+  const template = source.match(/return\s+`(Event: [^`]*)`/);
   if (!template) {
     throw new Error(
-      `No \`effectiveInstruction = \` template literal in ${TRIGGER_PREFIX_SOURCE}. ` +
+      `No \`Event: \` template literal in ${TRIGGER_PREFIX_SOURCE}. ` +
         `The prefix moved or stopped being a template; re-anchor this test.`,
     );
   }
@@ -1234,12 +1241,12 @@ const parseAlwaysOnPluginNames = (): string[] => {
  * on the Triggers page must show the header the service actually writes.
  */
 const parseInboundInputsHeader = (): string => {
-  const label = readRepoFile(TRIGGER_PREFIX_SOURCE).match(
+  const label = readRepoFile(TRIGGER_FIRING_SOURCE).match(
     /callerDataBlock\(\s*"(Inbound call inputs[^"]*)"/,
   );
   if (!label) {
     throw new Error(
-      `No callerDataBlock("Inbound call inputs", …) in ${TRIGGER_PREFIX_SOURCE}. ` +
+      `No callerDataBlock("Inbound call inputs", …) in ${TRIGGER_FIRING_SOURCE}. ` +
         `The inputs block moved or was renamed; re-anchor this test.`,
     );
   }
@@ -1265,12 +1272,12 @@ describe("inbound trigger inputs block", () => {
       examples.length,
       `apps/docs/content/${page} has ${examples.length} fenced blocks starting with ` +
         `"Inbound call inputs". This check reads one — the worked example of the ` +
-        `block built in ${TRIGGER_PREFIX_SOURCE}.`,
+        `block built in ${TRIGGER_FIRING_SOURCE}.`,
     ).toBe(1);
     expect(
       examples[0].text.split("\n")[0],
       `apps/docs/content/${page}:${examples[0].line} does not open with the header ` +
-        `${TRIGGER_PREFIX_SOURCE} writes above an Inbound Trigger's Instruction.`,
+        `${TRIGGER_FIRING_SOURCE} writes above an Inbound Trigger's Instruction.`,
     ).toBe(header);
   });
 });

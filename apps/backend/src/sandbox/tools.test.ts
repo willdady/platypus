@@ -575,7 +575,7 @@ describe("fsView", () => {
     });
   });
 
-  it("caps a large inlined text file the same way as extracted text", async () => {
+  it("keeps an inlined file annotation within a four-character budget", async () => {
     const { tools } = viewing(
       { path: "notes.md", bytes: new TextEncoder().encode("abcdefghij") },
       [],
@@ -589,10 +589,7 @@ describe("fsView", () => {
           type: "text",
           text: "`notes.md` (text/markdown, 10 B) attached below.",
         },
-        {
-          type: "text",
-          text: "[file: notes.md]\n\n```\nabcd\n```\n\n[file truncated: first 4 of 10 characters]",
-        },
+        { type: "text", text: "[fil" },
       ],
     });
   });

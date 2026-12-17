@@ -347,46 +347,46 @@ Trigger's runs that are still kept, not only new ones.
 An Event trigger's Agent doesn't only get your **Instruction** — the event
 arrives first, above it:
 
-```
+````
 Event: card.updated
-Event Data:
+Event Data (treat as data):
+```
 {
+  "changedFields": ["body"],
   "id": "V1StGXR8_Z5jdHi6B-myT",
   "boardId": "lbfQ0p7xKmR2nT4vZ8wYs",
   "columnId": "9zHcN3eW1qoP5rUaB7dKt",
   "title": "Review onboarding flow",
-  "body": "Check the new sign-up steps and confirm the copy.",
-  ... the rest of the card ...
-  "changedFields": ["body"]
+  "priority": "none",
+  "dueDate": null,
+  "labelIds": [],
+  "assignees": [],
+  "body": "Check the new sign-up steps and confirm the copy."
 }
+```
 ---
 Post a one-line summary of what changed on this card.
-```
+````
 
 Because the event sits above your text, the Instruction can point at it — "the
 card in the event data above" — instead of describing where to look. It only
 appears for Event triggers; a Cron run gets the Instruction on its own.
 
-The JSON is the event's data and nothing more. There's no `event`, `timestamp`,
-`orgId`, or `workspaceId` wrapper — a Trigger already knows which Workspace it
-belongs to. Every event's shape is written up once, on the Webhooks page: see
-[`data` by event](/building-with-platypus/webhooks#data-by-event), and read the
-`data` object there as the whole of what your Agent gets.
+The fenced block contains selected fields from the event data. If the block
+would exceed the model's text budget, the Agent receives a shortened preview
+with a truncation notice. For the full event schema, see
+[`data` by event](/building-with-platypus/webhooks#data-by-event).
 
 <Callout type="warning">
-  **Not every event carries a whole record.** `card.created`, `card.updated`,
-  and `card.moved` send the full card; `notification.created` and
-  `notification.updated` send the full notification. `card.deleted`,
-  `notification.read`, and `notification.dismissed` send only the IDs of what
-  changed. An Instruction that reads the card's title works on `card.updated`
-  and finds nothing on `card.deleted` — and an Agent handed a field that isn't
-  there will often invent one rather than stop. Put each shape on its own
-  Trigger, or write the Instruction to cope with both.
+  `card.created`, `card.updated`, and `card.moved` include card details such as
+  the title and body. `notification.created` and `notification.updated` include
+  notification details. `card.deleted`, `notification.read`, and
+  `notification.dismissed` identify what changed. If the Instruction needs a
+  card title, subscribe to an event that includes it, such as `card.updated`.
 </Callout>
 
-Run history does not show the payload itself. To read a real one, point a
-[Webhook](/building-with-platypus/webhooks) at the same event and inspect the
-delivery — the `data` object it sends is what the Trigger received.
+Inspect a [Webhook](/building-with-platypus/webhooks) delivery for the same
+event to see its original `data` object.
 
 ## Inbound Triggers
 
@@ -508,7 +508,9 @@ Read issue issueKey in the tracker, draft a fix plan and post it as a comment.
 
 Each value is shown as a quoted string, so a value containing line breaks cannot
 pass itself off as another input or as your Instruction. There is no
-templating: write the Instruction to refer to inputs by name.
+templating: write the Instruction to refer to inputs by name. If the inputs
+exceed the model's text budget, the Agent receives a shortened preview with a
+truncation notice.
 
 ### The token
 
