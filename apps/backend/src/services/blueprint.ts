@@ -266,6 +266,6 @@ export const applyBlueprint = async (
   await requireBlueprint(blueprintId, orgId);
   await requireWorkspaceInOrg(orgId, workspaceId);
   return db.transaction((tx) =>
-    applyBlueprintsToWorkspace(tx, workspaceId, [blueprintId]),
+    applyBlueprintsToWorkspace(tx, { orgId, workspaceId }, [blueprintId]),
   );
 };

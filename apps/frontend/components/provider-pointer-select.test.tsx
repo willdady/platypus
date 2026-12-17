@@ -9,6 +9,7 @@ const providers = [
   {
     id: "p-openai",
     name: "OpenAI",
+    providerType: "OpenAI",
     taskModelId: "gpt-4o",
     memoryExtractionModelId: "",
     embeddingModelId: null,
@@ -16,13 +17,15 @@ const providers = [
   {
     id: "p-anthropic",
     name: "Anthropic",
+    providerType: "Anthropic",
     taskModelId: "claude-3",
     memoryExtractionModelId: "claude-haiku",
-    embeddingModelId: null,
+    embeddingModelId: "old-embedding",
   },
   {
     id: "p-voyage",
     name: "Voyage",
+    providerType: "OpenAI",
     taskModelId: "",
     memoryExtractionModelId: "",
     embeddingModelId: "voyage-3",
@@ -108,6 +111,24 @@ describe("ProviderPointerSelect", () => {
     renderSelect({ kind: "embedding", providers: [], disableWhenEmpty: true });
 
     expect(screen.getByRole("combobox", { name: "Provider" })).toBeDisabled();
+  });
+
+  it("lets a Blueprint clear a legacy embedding provider even when no provider is eligible", async () => {
+    const onChange = vi.fn();
+    renderSelect({
+      kind: "embedding",
+      value: "p-anthropic",
+      providers: providers.filter(
+        (provider) => provider.providerType === "Anthropic",
+      ),
+      onChange,
+      disableWhenEmpty: true,
+    });
+
+    const select = screen.getByRole("combobox", { name: "Provider" });
+    expect(select).toHaveTextContent("Anthropic (unavailable)");
+    await selectOption(select, "Disabled");
+    expect(onChange).toHaveBeenCalledWith(null);
   });
 
   it("stays usable with no eligible provider otherwise", () => {

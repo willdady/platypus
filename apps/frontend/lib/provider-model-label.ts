@@ -1,4 +1,4 @@
-import type { Provider } from "@platypus/schemas";
+import { providerHasEmbeddings, type Provider } from "@platypus/schemas";
 import type { Serialized } from "./api-write";
 
 export type ProviderModelRole = "task" | "memoryExtraction" | "embedding";
@@ -21,5 +21,8 @@ export function providerHasModelFor(
   provider: Serialized<Provider>,
   role: ProviderModelRole,
 ): boolean {
-  return Boolean(provider[ROLE_MODEL_ID[role]]);
+  return (
+    Boolean(provider[ROLE_MODEL_ID[role]]) &&
+    (role !== "embedding" || providerHasEmbeddings(provider.providerType))
+  );
 }

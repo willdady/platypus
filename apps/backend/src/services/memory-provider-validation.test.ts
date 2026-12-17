@@ -10,8 +10,10 @@ const provider = (
   id: string,
   scope: { organizationId?: string; workspaceId?: string },
   models: { memoryExtractionModelId?: string; embeddingModelId?: string },
+  providerType = "OpenAI",
 ) => ({
   id,
+  providerType,
   organizationId: scope.organizationId ?? null,
   workspaceId: scope.workspaceId ?? null,
   memoryExtractionModelId: models.memoryExtractionModelId ?? null,
@@ -35,6 +37,12 @@ describe("requireMemoryProviderCapable", () => {
           { memoryExtractionModelId: "m", embeddingModelId: "e" },
         ),
         provider("shared-bare", { organizationId: orgId }, {}),
+        provider(
+          "legacy-anthropic",
+          { organizationId: orgId },
+          { embeddingModelId: "old-embedding" },
+          "Anthropic",
+        ),
       ],
       attachment: [
         {
@@ -42,6 +50,12 @@ describe("requireMemoryProviderCapable", () => {
           workspaceId: "ws-1",
           resourceType: "provider",
           resourceId: "shared-capable",
+        },
+        {
+          id: "att-2",
+          workspaceId: "ws-1",
+          resourceType: "provider",
+          resourceId: "legacy-anthropic",
         },
       ],
     });
@@ -73,6 +87,20 @@ describe("requireMemoryProviderCapable", () => {
       ),
     ).resolves.toBeUndefined();
   });
+
+  it.each([workspaceScope, orgScope])(
+    "rejects an unsupported legacy embedding provider in %j",
+    async (scope) => {
+      await expect(
+        requireMemoryProviderCapable(
+          { memoryEmbeddingProviderId: "legacy-anthropic" },
+          scope,
+        ),
+      ).rejects.toThrow(
+        "Provider type 'Anthropic' does not support text embeddings.",
+      );
+    },
+  );
 
   it("rejects a provider missing from the scope", async () => {
     await expect(

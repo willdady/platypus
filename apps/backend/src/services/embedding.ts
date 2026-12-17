@@ -1,5 +1,8 @@
 import { embed } from "ai";
-import type { ConcreteModelId } from "@platypus/schemas";
+import {
+  providerEmbeddingsUnsupportedMessage,
+  type ConcreteModelId,
+} from "@platypus/schemas";
 import { openProvider } from "./provider.ts";
 import type { ProviderRow } from "./provider-write.ts";
 import { withDeadline } from "../utils/abort-race.ts";
@@ -17,7 +20,7 @@ export const generateEmbedding = async (
   const opened = openProvider(provider, { sessionId });
   if (!opened.embeddingModel) {
     throw new Error(
-      `Provider type '${provider.providerType}' does not support text embeddings.`,
+      providerEmbeddingsUnsupportedMessage(provider.providerType),
     );
   }
   const model = opened.embeddingModel(embeddingModelId);

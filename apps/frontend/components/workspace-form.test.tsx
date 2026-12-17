@@ -107,6 +107,7 @@ describe("WorkspaceForm provider selects", () => {
         {
           id: "p1",
           name: "OpenRouter",
+          providerType: "OpenRouter",
           taskModelId: "openai/gpt-4o-mini",
           memoryExtractionModelId: "openai/gpt-4o",
           embeddingModelId: "openai/text-embedding-3-small",
