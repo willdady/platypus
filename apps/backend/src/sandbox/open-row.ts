@@ -38,27 +38,34 @@ export const createSandboxBackend = (
   return registration.create(configResult.data, credentialsResult.data);
 };
 
+export const resolveSandboxContext = async (
+  row: SandboxRow,
+  action: string,
+): Promise<SandboxContext> => {
+  const [owner] = await db
+    .select({
+      orgId: workspaceTable.organizationId,
+      userId: workspaceTable.ownerId,
+    })
+    .from(workspaceTable)
+    .where(eq(workspaceTable.id, row.workspaceId))
+    .limit(1);
+  if (!owner) {
+    throw new Error(
+      `Workspace '${row.workspaceId}' not found; cannot ${action} its sandbox`,
+    );
+  }
+
+  return { ...owner, workspaceId: row.workspaceId };
+};
+
 export const openSandboxRow = async (
   row: SandboxRow,
   action: string,
 ): Promise<{ backend: SandboxBackend; ctx: SandboxContext }> => {
   const backend = createSandboxBackend(row, action);
   try {
-    const [owner] = await db
-      .select({
-        orgId: workspaceTable.organizationId,
-        userId: workspaceTable.ownerId,
-      })
-      .from(workspaceTable)
-      .where(eq(workspaceTable.id, row.workspaceId))
-      .limit(1);
-    if (!owner) {
-      throw new Error(
-        `Workspace '${row.workspaceId}' not found; cannot ${action} its sandbox`,
-      );
-    }
-
-    return { backend, ctx: { ...owner, workspaceId: row.workspaceId } };
+    return { backend, ctx: await resolveSandboxContext(row, action) };
   } catch (error) {
     // why: the caller never receives this backend, so nothing else can close it
     await runCloser(() => backend.close?.(), {

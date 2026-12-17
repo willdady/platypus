@@ -8,7 +8,11 @@ import {
   seedDb,
 } from "../test-utils.ts";
 
-import { destroySandboxRow, destroyWorkspaceSandboxes } from "./teardown.ts";
+import {
+  destroySandboxRow,
+  destroyWorkspaceSandboxes,
+  prepareWorkspaceSandboxTeardown,
+} from "./teardown.ts";
 import { registerSandboxBackend } from "./index.ts";
 import type { SandboxBackend } from "./types.ts";
 import { setLoadedPlugins } from "../plugins/registry.ts";
@@ -362,6 +366,122 @@ describe("destroyWorkspaceSandboxes", () => {
         err: expect.any(Error) as unknown,
       }),
       "Failed to record sandbox teardown failure",
+    );
+  });
+});
+
+describe("prepareWorkspaceSandboxTeardown", () => {
+  it("creates no backend when the teardown is prepared but never run", async () => {
+    registerBackend();
+    mockDb.where.mockResolvedValueOnce([
+      makeRow({ id: "sb-1" }),
+      makeRow({ id: "sb-2" }),
+    ]);
+
+    await prepareWorkspaceSandboxTeardown(workspaceId);
+
+    expect(create).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it("creates each backend when the teardown runs, then destroys and closes it", async () => {
+    registerBackend();
+    mockDb.where.mockResolvedValueOnce([
+      makeRow({ id: "sb-1" }),
+      makeRow({ id: "sb-2" }),
+    ]);
+
+    const teardown = await prepareWorkspaceSandboxTeardown(workspaceId);
+    expect(create).not.toHaveBeenCalled();
+    await teardown();
+
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(destroy).toHaveBeenCalledTimes(2);
+    expect(destroy).toHaveBeenCalledWith({ orgId, workspaceId, userId });
+    expect(close).toHaveBeenCalledTimes(2);
+    for (const i of [0, 1]) {
+      expect(create.mock.invocationCallOrder[i]).toBeLessThan(
+        destroy.mock.invocationCallOrder[i],
+      );
+      expect(destroy.mock.invocationCallOrder[i]).toBeLessThan(
+        close.mock.invocationCallOrder[i],
+      );
+    }
+  });
+
+  it("closes the backend it created after destroy() fails", async () => {
+    registerBackend();
+    destroy.mockRejectedValueOnce(new Error("droplet already gone"));
+    mockDb.where.mockResolvedValueOnce([makeRow()]);
+
+    const teardown = await prepareWorkspaceSandboxTeardown(workspaceId);
+    await expect(teardown()).resolves.toBeUndefined();
+
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(close.mock.invocationCallOrder[0]).toBeGreaterThan(
+      destroy.mock.invocationCallOrder[0],
+    );
+    expect(mockDb.values).toHaveBeenCalledWith(
+      expect.objectContaining({ error: "droplet already gone" }),
+    );
+  });
+
+  it("destroys with the context read at preparation, after the Workspace row is gone", async () => {
+    registerBackend();
+    mockDb.where.mockResolvedValueOnce([makeRow()]);
+
+    const teardown = await prepareWorkspaceSandboxTeardown(workspaceId);
+    mockDb.limit.mockResolvedValue([]);
+    await teardown();
+
+    expect(destroy).toHaveBeenCalledWith({ orgId, workspaceId, userId });
+    expect(mockDb.insert).not.toHaveBeenCalled();
+  });
+
+  it("records a ledger entry and creates no backend when the Workspace owner is missing, and still destroys the others", async () => {
+    registerBackend();
+    mockDb.where.mockResolvedValueOnce([
+      makeRow({ id: "sb-1" }),
+      makeRow({ id: "sb-2" }),
+    ]);
+    mockDb.limit.mockResolvedValueOnce([]);
+
+    await expect(
+      destroyWorkspaceSandboxes(workspaceId),
+    ).resolves.toBeUndefined();
+
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(destroy).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(mockDb.insert).toHaveBeenCalledTimes(1);
+    expect(mockDb.values).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspaceId,
+        error: "Workspace 'ws-1' not found; cannot destroy its sandbox",
+      }),
+    );
+  });
+
+  it("records a ledger entry when the backend can't be created, and still destroys the others", async () => {
+    registerBackend();
+    mockDb.where.mockResolvedValueOnce([
+      makeRow({ id: "sb-1" }),
+      makeRow({ id: "sb-2" }),
+    ]);
+
+    const teardown = await prepareWorkspaceSandboxTeardown(workspaceId);
+    create.mockImplementationOnce(() => {
+      throw new Error("cannot reach the host");
+    });
+    await expect(teardown()).resolves.toBeUndefined();
+
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(destroy).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(mockDb.insert).toHaveBeenCalledTimes(1);
+    expect(mockDb.values).toHaveBeenCalledWith(
+      expect.objectContaining({ error: "cannot reach the host" }),
     );
   });
 });
