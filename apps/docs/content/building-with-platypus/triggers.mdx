@@ -244,9 +244,6 @@ handed the stuck one.
   record. Another event on the same record inside that window restarts it, and
   the run receives only the **last** event of the burst. For `card.updated`,
   `changedFields` lists every field changed across the burst.
-- **A burst folds per backend process.** Events that reach the same process
-  coalesce into one run as described above. What changes with several processes
-  is the warning right after this list.
 - **No-progress runs stop early.** Because no one is watching a Trigger run,
   Platypus ends it if the Agent stops making progress: it calls the same tool
   with the same arguments and gets the same result three times during the run,
@@ -268,13 +265,8 @@ handed the stuck one.
 - A single process folds the whole burst into exactly one run.
 - If you need exactly one run per burst, run one backend process.
 
-The run-rate ceiling works differently: it counts runs in the shared
-database, so it applies to your whole deployment rather than to each process.
-For Event Triggers, several processes firing at the same moment can push past
-the ceiling by up to one run per process firing together; Inbound Triggers are
-counted under a lock and do not overlap. Bursts produced by an Agent's own
-writes still fold into one run even with several processes, because they come
-from the single process running that Agent.
+Bursts from an Agent's own writes fold into one run as well, even with several
+backend processes running.
 
 </Callout>
 
@@ -325,14 +317,6 @@ Trigger: see [the run-rate
 breaker](/reference/backend-configuration#the-run-rate-breaker). **Max Runs to
 Keep** is not the ceiling — it is how much history to keep, and runs inside the
 breaker's window are kept beyond it.
-
-The count lives in the shared database, so the ceiling covers all of your
-backend processes together; it is not a per-process budget. When several
-processes fire the same Event Trigger at the same moment, the ceiling can be
-exceeded by a small amount — at most one extra run for each process firing in
-that moment. Inbound Triggers do not overlap, because their count is taken
-under a lock. With one process the count is exact. How this joins the
-per-process event fold is the warning earlier in this page.
 
 ### Memories in a run
 

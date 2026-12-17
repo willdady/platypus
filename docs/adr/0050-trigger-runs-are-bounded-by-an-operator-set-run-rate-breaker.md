@@ -33,6 +33,12 @@ on the runs page, and no Agent starts.
   than the default is logged at boot, since it grows run history for its whole
   length.
 
+## Considered options
+
+- **A per-Trigger limit set by the Workspace Owner.** Rejected: it is a tunable,
+  not a safety property, and `maxRunsToKeep` already shows the harm of letting a
+  retention setting govern run-rate behaviour.
+
 ## Update (2026-12-17): multi-process scope
 
 The debounce is an in-process `Map` keyed by Trigger and entity, so the fold is
@@ -40,18 +46,13 @@ per process: with several backend processes behind a load balancer, a burst
 whose events reach different processes is folded separately and can start one
 run per process. The breaker is not per process: it counts run rows in the
 shared database, so its ceiling applies to the whole deployment. For Event
-Triggers the count is read and the run inserted without a lock, so concurrent
-firings across processes can each read the same remaining budget and overshoot
-the ceiling by a small race amount — at most one extra run per process firing
-at the same time. Inbound Triggers do not race: the acceptance check runs in a
-transaction that holds `pg_advisory_xact_lock` keyed by Trigger and entity (see
+Triggers the count is read and the run inserted without a lock; if `N` processes
+all read `count = max - 1`, every one passes the `>=` check and `N - 1` runs
+overshoot the ceiling (the operator guide states the looser, safe bound of at
+most one extra run per process firing together). Inbound Triggers do not race:
+the acceptance check runs in a transaction that holds `pg_advisory_xact_lock`
+keyed by Trigger and entity (see
 [ADR-0030](0030-inbound-triggers-are-fired-by-a-per-trigger-bearer-token.md)).
 A single process is exact for both. A shared Postgres debounce row or an atomic
 advisory-lock claim remains the fix if exactly one run per burst must hold
 across processes.
-
-## Considered options
-
-- **A per-Trigger limit set by the Workspace Owner.** Rejected: it is a tunable,
-  not a safety property, and `maxRunsToKeep` already shows the harm of letting a
-  retention setting govern run-rate behaviour.

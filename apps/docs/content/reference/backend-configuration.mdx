@@ -191,15 +191,6 @@ one record (a bulk mark-all-read) are exempt. Why it exists alongside the
 per-Agent guard is in [Triggers → Run
 limits](/building-with-platypus/triggers#run-limits).
 
-The count is read from the shared run table, so the ceiling bounds every
-backend process together rather than each process separately. With several
-processes, concurrent Event Trigger firings can overshoot
-`TRIGGER_BREAKER_MAX_RUNS` by up to one run per process firing at the same
-moment; Inbound Triggers take the count under a lock and do not overshoot. The
-event debounce is different: it is per process, so a burst can fold separately
-on each process. The Triggers guide states the same multi-process trade-off in
-its Run limits section.
-
 The window is also a retention floor: every run inside it is kept even when a
 Trigger has run more than **Max Runs to Keep** times, because the breaker counts
 those rows. A longer window therefore retains more run records. Suppressed rows
@@ -211,6 +202,12 @@ pending or running is never pruned.
 | `TRIGGER_BREAKER_MAX_RUNS`                | Runs allowed per Trigger per record within the window; firings past it are suppressed.         | `20`            | No       |
 | `TRIGGER_BREAKER_WINDOW_SECONDS`          | Length of the rolling window, in seconds.                                                      | `3600` (1 hour) | No       |
 | `TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP` | Suppressed run records retained per Trigger, separate from the Trigger's **Max Runs to Keep**. | `20`            | No       |
+
+The `TRIGGER_BREAKER_MAX_RUNS` ceiling applies to the whole deployment, not to
+each backend process. With several processes, concurrent Event Trigger firings
+can go over it by up to one run per process firing together; Inbound Triggers
+stay exact. The per-process event fold is covered in the [Triggers
+guide](/building-with-platypus/triggers).
 
 Each value must be a positive integer; a malformed setting fails the backend at
 startup rather than silently falling back to a default nobody chose.
