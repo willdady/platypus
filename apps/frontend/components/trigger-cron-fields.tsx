@@ -151,6 +151,7 @@ function TriggerCronFields({
           <Button
             type="button"
             variant={scheduleMode === "simple" ? "default" : "outline"}
+            aria-pressed={scheduleMode === "simple"}
             onClick={() => setScheduleMode("simple")}
             disabled={scheduleLocked}
           >
@@ -159,6 +160,7 @@ function TriggerCronFields({
           <Button
             type="button"
             variant={scheduleMode === "advanced" ? "default" : "outline"}
+            aria-pressed={scheduleMode === "advanced"}
             onClick={() => {
               setScheduleMode("advanced");
               setCronExpression(effectiveCronExpression);

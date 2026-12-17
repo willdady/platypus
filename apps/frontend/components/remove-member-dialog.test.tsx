@@ -15,6 +15,7 @@ import {
   stubSaveSequence,
   swrMock,
   toastError,
+  toastSuccess,
 } from "@/test/list-test-harness";
 import { expectSentBodyToMatchSchema, selectOption } from "@/test/test-utils";
 
@@ -160,6 +161,7 @@ describe("RemoveMemberDialog", () => {
     fireEvent.click(removeButton());
 
     await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+    expect(toastSuccess).not.toHaveBeenCalled();
     expect(sentBody(fetchMock)).toEqual({
       url: "http://test/organizations/org1/members/m-u-old",
       method: "DELETE",

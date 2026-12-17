@@ -34,6 +34,15 @@ Reach for the shared primitive before building the need by hand (empty states ha
 | A delete behind a confirm dialog                        | `DeleteConfirmDialog` + `useDeleteFlow` (lists) or `useEntityDelete` (forms)  |
 | Any other confirm before a write                        | `ConfirmDialog`                                                               |
 | A notice inside the chat composer, above the textarea   | `ComposerNotice`                                                              |
+| A warning banner or inline alert                        | `Alert variant="warning"`                                                     |
+| A destructive button or badge                           | `Button variant="destructive"` / `Badge variant="destructive"`                |
+
+## Destructive primitives, warnings, deletes and toggles
+
+- **Destructive `Button` and `Badge`**: fix contrast at the shared primitive (`components/ui/button.tsx` and `components/ui/badge.tsx`), never on individual call sites. Both keep an opaque `bg-destructive` fill in both themes and use `text-destructive-foreground dark:text-background` so dark-mode text remains legible against `--destructive`.
+- **Warnings**: render `Alert variant="warning"` (`components/ui/alert.tsx`), never a hand-rolled `border-warning bg-warning/10` box.
+- **List deletes**: a row removal's feedback is the row leaving the list — do not fire `toast.success` after deleting or removing a row; surface refused deletes inline.
+- **State-carrying toggles**: toggle buttons must expose their active state to assistive technology via `aria-pressed` (or a radio/tab group) rather than relying on colour alone.
 
 ## Empty states
 

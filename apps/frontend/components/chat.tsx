@@ -865,6 +865,7 @@ export function Chat({
                           <TooltipTrigger asChild>
                             <PromptInputButton
                               aria-label="Search"
+                              aria-pressed={search}
                               onClick={() => setSearch(!search)}
                               variant={search ? "default" : "ghost"}
                             >

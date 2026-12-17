@@ -542,6 +542,14 @@ describe("TriggerForm — editing a saved trigger", () => {
       screen.getByRole("switch", { name: /One-off Trigger/ }),
     ).toBeDisabled();
     expect(screen.getByRole("button", { name: "Advanced" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Simple" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Advanced" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     expect(screen.getByRole("textbox", { name: "Name" })).toBeEnabled();
   });
 

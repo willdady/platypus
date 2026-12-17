@@ -14,7 +14,10 @@ vi.mock("swr", () => ({
   default: () => ({ data: { results: orgRows }, isLoading: false }),
 }));
 
-import { AttachSharedAction } from "./shared-resource-actions";
+import {
+  AttachSharedAction,
+  PromoteSharedDialog,
+} from "./shared-resource-actions";
 import { attachmentCreateSchema } from "@platypus/schemas";
 import { expectSentBodyToMatchSchema, jsonResponse } from "@/test/test-utils";
 
@@ -105,5 +108,29 @@ describe.each([
 
     expect(await screen.findByText("Already attached")).toBeInTheDocument();
     expect(onAttached).not.toHaveBeenCalled();
+  });
+});
+
+describe("PromoteSharedDialog", () => {
+  it("renders workspace-private blockers inside the shared warning Alert", () => {
+    render(
+      <PromoteSharedDialog
+        noun="agent"
+        promote={{
+          selected: { id: "a1", name: "Helper" },
+          blockers: [{ type: "provider", id: "p1", name: "OpenAI" }],
+          error: null,
+          promoting: false,
+          open: vi.fn(),
+          close: vi.fn(),
+          confirm: vi.fn(),
+        }}
+      />,
+    );
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveAttribute("data-slot", "alert");
+    expect(alert).toHaveAttribute("data-variant", "warning");
+    expect(alert).toHaveTextContent("OpenAI");
   });
 });

@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ExternalLink, Link2, Unlink } from "lucide-react";
+import { AlertTriangle, ExternalLink, Link2, Unlink } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -161,21 +162,24 @@ export function PromoteSharedDialog<T extends NamedResource>({
           </DialogDescription>
         </DialogHeader>
         {promote.blockers.length > 0 && (
-          <div className="rounded-md border border-warning bg-warning/10 p-3 text-sm">
-            <p className="mb-2 font-medium">
-              Promote the following workspace-private references first:
-            </p>
-            <ul className="flex flex-col gap-1">
-              {promote.blockers.map((b) => (
-                <li key={`${b.type}-${b.id}`} className="flex gap-2">
-                  <span className="text-muted-foreground">
-                    {BLOCKER_LABEL[b.type]}:
-                  </span>
-                  <span className="font-medium">{b.name}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <Alert variant="warning">
+            <AlertTriangle />
+            <AlertDescription>
+              <p className="mb-1 font-medium">
+                Promote the following workspace-private references first:
+              </p>
+              <ul className="flex flex-col gap-1">
+                {promote.blockers.map((b) => (
+                  <li key={`${b.type}-${b.id}`} className="flex gap-2">
+                    <span className="text-muted-foreground">
+                      {BLOCKER_LABEL[b.type]}:
+                    </span>
+                    <span className="font-medium">{b.name}</span>
+                  </li>
+                ))}
+              </ul>
+            </AlertDescription>
+          </Alert>
         )}
         {promote.error && promote.blockers.length === 0 && (
           <p role="alert" className="text-sm text-destructive">

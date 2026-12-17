@@ -1248,7 +1248,10 @@ function searchToggle() {
   return screen.queryByRole("button", { name: "Search" });
 }
 function searchIsOn() {
-  return searchToggle()?.getAttribute("data-variant") === "default";
+  return (
+    searchToggle()?.getAttribute("data-variant") === "default" &&
+    searchToggle()?.getAttribute("aria-pressed") === "true"
+  );
 }
 
 function renderThrough(...statuses: ChatStatus[]) {
