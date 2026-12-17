@@ -8,7 +8,7 @@ import { ListError, ListState } from "@/components/list-state";
 import { LoadingRegion, SkeletonLine } from "@/components/list-skeletons";
 import { type Scope, type Serialized } from "@/lib/api-write";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
-import { messageAttachments, messageSandboxUploads } from "@/lib/message-parts";
+import { messageAttachments } from "@/lib/message-parts";
 import { fetcher } from "@/lib/utils";
 import type { ArtifactOpenTarget } from "./artifact-tool-card";
 import {
@@ -26,10 +26,17 @@ export type ChatFilesData = {
   offered: OfferedFile[];
 };
 
+// why: the model may write `./a.csv` for the upload `a.csv`; both name one sandbox file
+function fileKey(path: string): string {
+  return path.replace(/^(?:\.\/)+/, "");
+}
+
 export function chatFilesData(messages: PlatypusUIMessage[]): ChatFilesData {
   const attachments: ChatFilesData["attachments"] = [];
   const uploads: ChatFilesData["uploads"] = [];
   const parts: NonNullable<PlatypusUIMessage["parts"]> = [];
+  const latestUploadSize = new Map<string, number>();
+  const offeredBackUnchanged = new Map<string, boolean>();
   for (const message of messages) {
     if (message.role === "user") {
       for (const part of messageAttachments(message.parts)) {
@@ -39,19 +46,31 @@ export function chatFilesData(messages: PlatypusUIMessage[]): ChatFilesData {
           mediaType: part.mediaType,
         });
       }
-      for (const upload of messageSandboxUploads(message.parts)) {
+    }
+    for (const part of message.parts ?? []) {
+      parts.push(part);
+      if (message.role === "user" && part.type === "data-sandbox-upload") {
+        const upload = part.data;
         uploads.push(upload);
+        latestUploadSize.set(fileKey(upload.path), upload.size);
+      } else if (
+        part.type === "tool-fsDownload" &&
+        part.state === "output-available"
+      ) {
+        // why: an upload offered back unchanged is the user's file, not one made here; only the latest upload before the offer says what the path held
+        offeredBackUnchanged.set(
+          part.output.path,
+          latestUploadSize.get(fileKey(part.output.path)) === part.output.size,
+        );
       }
     }
-    parts.push(...(message.parts ?? []));
   }
-  // why: an upload the agent offers back unchanged is the user's file, not one made here
-  const uploaded = new Set(uploads.map(({ path, size }) => `${size}:${path}`));
   return {
     attachments,
     uploads,
+    // why: offeredFiles keeps each path's latest offer, the same one recorded last above
     offered: offeredFiles(parts).filter(
-      ({ path, size }) => !uploaded.has(`${size}:${path}`),
+      ({ path }) => !offeredBackUnchanged.get(path),
     ),
   };
 }

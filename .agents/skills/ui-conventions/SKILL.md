@@ -150,9 +150,11 @@ components named here.
 
 Every notice above the composer's textarea takes the inset from
 `COMPOSER_NOTICE_SLOT` (`components/composer-notice.tsx`), and the composer
-sits in a centred column (`components/chat.tsx`, the `max-w-4xl` wrapper).
-A notice placed in the composer stretches with `self-stretch` to fill that
-column; it does not size itself to its text.
+sits in a centred column (`components/chat.tsx`, the `max-w-4xl` wrapper)
+while no side panel is open. With an Artifact or the files list open, the
+column fills the Chat side of the split instead (`chatColumnClass` in
+`lib/artifact-panel-split.ts`). A notice placed in the composer stretches
+with `self-stretch` to fill that column; it does not size itself to its text.
 
 ### Pane and scroll gutters
 
