@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { dbError, mockDb, mockSession, resetMockDb } from "./test-utils.ts";
-import app from "./server.ts";
+import { Hono } from "hono";
+import app, { compressJson } from "./server.ts";
 import { db } from "./index.ts";
 import { logger } from "./logger.ts";
 import { readyRoutes } from "./ready.ts";
@@ -207,5 +208,28 @@ describe("auth mount", () => {
     } finally {
       server.close();
     }
+  });
+});
+
+describe("compressJson", () => {
+  const big = "x".repeat(4096);
+  const probe = new Hono()
+    .use(compressJson)
+    .get("/json", (c) => c.json({ big }))
+    .get("/stream", (c) =>
+      c.body(`data: ${big}\n\n`, 200, { "Content-Type": "text/event-stream" }),
+    );
+  const gzip = { headers: { "Accept-Encoding": "gzip" } };
+
+  it("gzips a JSON answer the client accepts gzip for", async () => {
+    const res = await probe.request("/json", gzip);
+    expect(res.headers.get("Content-Encoding")).toBe("gzip");
+    const body = res.body!.pipeThrough(new DecompressionStream("gzip"));
+    expect(await new Response(body).json()).toEqual({ big });
+  });
+
+  it("leaves an event stream uncompressed", async () => {
+    const res = await probe.request("/stream", gzip);
+    expect(res.headers.get("Content-Encoding")).toBeNull();
   });
 });
