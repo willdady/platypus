@@ -101,6 +101,13 @@ const world = (rows: Store = {}) =>
         resourceId: "shared-attached",
       },
     ],
+    kanban_board: [
+      { id: "board-1", workspaceId: "ws-1", name: "Board 1" },
+    ],
+    kanban_column: [
+      { id: "col-1", boardId: "board-1", name: "To Do" },
+      { id: "col-2", boardId: "board-1", name: "In Progress" },
+    ],
     ...rows,
   });
 
@@ -233,6 +240,57 @@ describe("trigger module", () => {
         config,
         nextRunAt: null,
       });
+    });
+
+    it("rejects a filter board id that does not exist in this workspace", async () => {
+      const fake = world();
+      const config = {
+        events: ["card.created"],
+        filters: { boardId: "board-missing" },
+      };
+
+      await expect(
+        createTrigger(ctx, { ...eventFields(), config }, asTool),
+      ).rejects.toThrow(ValidationError);
+      expect(fake.tables.trigger ?? []).toHaveLength(0);
+    });
+
+    it("rejects a filter board that belongs to another workspace", async () => {
+      world({
+        kanban_board: [
+          { id: "board-1", workspaceId: "ws-1", name: "Board 1" },
+          { id: "board-foreign", workspaceId: "ws-2", name: "Foreign" },
+        ],
+      });
+      const config = {
+        events: ["card.created"],
+        filters: { boardId: "board-foreign" },
+      };
+
+      await expect(
+        createTrigger(ctx, { ...eventFields(), config }, asTool),
+      ).rejects.toThrow(/does not exist in this workspace/);
+    });
+
+    it("rejects a column that does not belong to the selected board", async () => {
+      world({
+        kanban_board: [
+          { id: "board-1", workspaceId: "ws-1", name: "Board 1" },
+          { id: "board-2", workspaceId: "ws-1", name: "Board 2" },
+        ],
+        kanban_column: [
+          { id: "col-1", boardId: "board-1", name: "To Do" },
+          { id: "col-9", boardId: "board-2", name: "Other" },
+        ],
+      });
+      const config = {
+        events: ["card.created"],
+        filters: { boardId: "board-1", columnId: "col-9" },
+      };
+
+      await expect(
+        createTrigger(ctx, { ...eventFields(), config }, asTool),
+      ).rejects.toThrow(/does not belong to the selected board/);
     });
 
     it("throws ValidationError for an empty events array", async () => {

@@ -267,6 +267,72 @@ describe("kanban module — Boards and Columns", () => {
 
       expect(dispatchEvent).not.toHaveBeenCalled();
     });
+
+    it("refuses to delete a board referenced by an event trigger filter and names it", async () => {
+      const { fake, database } = seed(
+        world({
+          trigger: [
+            {
+              id: "trig-1",
+              name: "Notify on board A",
+              workspaceId: "ws-1",
+              type: "event",
+              config: {
+                events: ["card.created"],
+                filters: { boardId: "board-a" },
+              },
+            },
+          ],
+        }),
+      );
+
+      await expect(deleteBoard(database, scope, "board-a")).rejects.toMatchObject(
+        { name: "ConflictError", message: expect.stringContaining("Notify on board A") },
+      );
+      expect(fake.tables.kanban_board.map((b) => b.id)).toContain("board-a");
+    });
+
+    it("refuses to delete a board when a trigger filters one of its columns", async () => {
+      const { fake, database } = seed(
+        world({
+          trigger: [
+            {
+              id: "trig-2",
+              name: "Column watch",
+              workspaceId: "ws-1",
+              type: "event",
+              config: {
+                events: ["card.updated"],
+                filters: { columnId: "col-a1" },
+              },
+            },
+          ],
+        }),
+      );
+
+      await expect(deleteBoard(database, scope, "board-a")).rejects.toBeInstanceOf(
+        ConflictError,
+      );
+      expect(fake.tables.kanban_board.map((b) => b.id)).toContain("board-a");
+    });
+
+    it("allows deleting a board whose filters belong to another workspace trigger", async () => {
+      const { database } = seed(
+        world({
+          trigger: [
+            {
+              id: "trig-other",
+              name: "Elsewhere",
+              workspaceId: "ws-2",
+              type: "event",
+              config: { events: ["card.created"], filters: { boardId: "board-a" } },
+            },
+          ],
+        }),
+      );
+
+      await expect(deleteBoard(database, scope, "board-a")).resolves.toBeUndefined();
+    });
   });
 
   describe("createColumn", () => {

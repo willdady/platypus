@@ -1,15 +1,20 @@
 import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import type { KanbanCardAssignee, KanbanLabel } from "@platypus/schemas";
+import {
+  eventTriggerConfigSchema,
+  type KanbanCardAssignee,
+  type KanbanLabel,
+} from "@platypus/schemas";
 import {
   kanbanBoard as kanbanBoardTable,
   kanbanColumn as kanbanColumnTable,
   kanbanCard as kanbanCardTable,
   kanbanCardComment as kanbanCardCommentTable,
   agent as agentTable,
+  trigger as triggerTable,
 } from "../db/schema.ts";
 import { user } from "../db/auth-schema.ts";
-import { NotFoundError } from "../errors.ts";
+import { ConflictError, NotFoundError } from "../errors.ts";
 import { avatarKeyToUrl } from "../utils/avatar-url.ts";
 import { pruneCardLabelIds } from "../utils/kanban-labels.ts";
 import {
@@ -133,11 +138,63 @@ export const updateBoard = async (
   return record;
 };
 
+const requireNoBoardTriggers = async (
+  database: Database,
+  workspaceId: string,
+  boardId: string,
+): Promise<void> => {
+  // Columns of this board cascade away with it, so a trigger filtering on one
+  // of them dangles just like one filtering on the board itself.
+  const columns = await database
+    .select({ id: kanbanColumnTable.id })
+    .from(kanbanColumnTable)
+    .where(eq(kanbanColumnTable.boardId, boardId));
+  const columnIds = new Set(columns.map((column) => column.id));
+
+  const triggers = await database
+    .select({
+      id: triggerTable.id,
+      name: triggerTable.name,
+      config: triggerTable.config,
+    })
+    .from(triggerTable)
+    .where(
+      and(
+        eq(triggerTable.workspaceId, workspaceId),
+        eq(triggerTable.type, "event"),
+      ),
+    );
+
+  const referencing = triggers
+    .filter((row) => {
+      const parsed = eventTriggerConfigSchema.safeParse(row.config);
+      if (!parsed.success || !parsed.data.filters) return false;
+      const { boardId: filterBoard, columnId } = parsed.data.filters;
+      return (
+        filterBoard === boardId || (!!columnId && columnIds.has(columnId))
+      );
+    })
+    .map((row) => row.name);
+
+  if (referencing.length > 0) {
+    const one = referencing.length === 1;
+    const quoted = referencing.map((name) => `"${name}"`).join(", ");
+    throw new ConflictError(
+      `Cannot delete this board: it is used by ${referencing.length} trigger${one ? "" : "s"} (${quoted}). Update or delete ${one ? "it" : "them"} first.`,
+    );
+  }
+};
+
 export const deleteBoard = async (
   database: Database,
   scope: KanbanScope,
   boardId: string,
 ): Promise<void> => {
+  // why: resolve scope/existence first so a foreign or missing board 404s
+  // before any trigger reference scan.
+  await requireBoard(database, scope, boardId);
+  await requireNoBoardTriggers(database, scope.workspaceId, boardId);
+
   const rows = await database
     .delete(kanbanBoardTable)
     .where(and(eq(kanbanBoardTable.id, boardId), withinScope(scope)))

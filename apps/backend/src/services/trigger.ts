@@ -25,6 +25,7 @@ import {
   issuedTokenFields,
 } from "./bearer-token.ts";
 import { resolveScoped } from "./scoped-resource.ts";
+import { requireBoard, requireColumn } from "./kanban-shared.ts";
 import {
   listOwned,
   ownedWhere,
@@ -113,6 +114,36 @@ const parseEventConfig = (config: unknown): EventTriggerConfig => {
     );
   }
   return parsed.data;
+};
+
+// Filter ids must resolve inside the trigger's workspace; otherwise the trigger
+// is saved enabled but can never match an event (#2346).
+const requireEventFiltersResolvable = async (
+  ctx: ScopeContext,
+  filters: EventTriggerConfig["filters"],
+): Promise<void> => {
+  if (!filters?.boardId && !filters?.columnId) return;
+  const scope = { workspaceId: ctx.workspaceId };
+  try {
+    if (filters.boardId) {
+      await requireBoard(db, scope, filters.boardId);
+    }
+    if (filters.columnId) {
+      const column = await requireColumn(db, scope, filters.columnId);
+      if (filters.boardId && column.boardId !== filters.boardId) {
+        throw new ValidationError(
+          "Trigger filter column does not belong to the selected board.",
+        );
+      }
+    }
+  } catch (error) {
+    if (error instanceof NotFoundError) {
+      throw new ValidationError(
+        "Trigger filter references a board or column that does not exist in this workspace.",
+      );
+    }
+    throw error;
+  }
 };
 
 const parseInboundConfig = (config: unknown): InboundTriggerConfig => {
@@ -227,6 +258,7 @@ export async function createTrigger(
     oneOff = parsed.config.isOneOff === true;
   } else if (fields.type === "event") {
     config = parseEventConfig(fields.config);
+    await requireEventFiltersResolvable(ctx, config.filters);
   } else {
     fields.type satisfies "inbound";
     const inbound = parseInboundConfig(fields.config);
@@ -318,7 +350,10 @@ export async function updateTrigger(
   if (effectiveType === "event") {
     if (fields.config !== undefined || fields.type !== undefined) {
       const parsed = parseEventConfig(fields.config ?? existing.config);
+      // Only a supplied config is a new save of references; a type-only
+      // no-op must not re-validate the stored filters (#2346 out of scope).
       if (fields.config !== undefined) {
+        await requireEventFiltersResolvable(ctx, parsed.filters);
         updateData.config = parsed;
       }
     }
