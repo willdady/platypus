@@ -10,6 +10,7 @@ import {
   sql,
 } from "drizzle-orm";
 import type { CronTriggerConfig } from "@platypus/schemas";
+import { nanoid } from "nanoid";
 import { db } from "../index.ts";
 import {
   a2aTask as a2aTaskTable,
@@ -26,6 +27,7 @@ import {
 import {
   failAbandonedTriggerRuns,
   liveTriggerRun,
+  openPendingTriggerRun,
 } from "../services/trigger-run-lifecycle.ts";
 import { sendInboundTokenReminders } from "../services/inbound-trigger.ts";
 import { sendA2aTokenReminders } from "../services/a2a-token.ts";
@@ -141,19 +143,40 @@ export async function processDueTriggers(): Promise<void> {
     }
 
     if (slots > 0) {
-      const [claimed] = await db
-        .update(triggerTable)
-        .set(
-          config.isOneOff
-            ? { enabled: false, nextRunAt: null, firedAt: now, updatedAt: now }
-            : { nextRunAt, updatedAt: now },
-        )
-        .where(and(eq(triggerTable.id, job.id), isDue, not(hasRunningRun)))
-        .returning();
-      if (claimed) {
-        slots--;
-        void processSingleTrigger(claimed);
-        continue;
+      if (config.isOneOff) {
+        // why: commit the fired marker and a pending run row together; an interrupted firing still leaves a record recovery can fail
+        const runId = nanoid();
+        const claimed = await db.transaction(async (tx) => {
+          const [row] = await tx
+            .update(triggerTable)
+            .set({
+              enabled: false,
+              nextRunAt: null,
+              firedAt: now,
+              updatedAt: now,
+            })
+            .where(and(eq(triggerTable.id, job.id), isDue, not(hasRunningRun)))
+            .returning();
+          if (!row) return undefined;
+          await openPendingTriggerRun(tx, { runId, triggerId: job.id });
+          return row;
+        });
+        if (claimed) {
+          slots--;
+          void processSingleTrigger(claimed, runId);
+          continue;
+        }
+      } else {
+        const [claimed] = await db
+          .update(triggerTable)
+          .set({ nextRunAt, updatedAt: now })
+          .where(and(eq(triggerTable.id, job.id), isDue, not(hasRunningRun)))
+          .returning();
+        if (claimed) {
+          slots--;
+          void processSingleTrigger(claimed);
+          continue;
+        }
       }
     }
 
@@ -172,12 +195,18 @@ export async function processDueTriggers(): Promise<void> {
   }
 }
 
-async function processSingleTrigger(job: TriggerRow): Promise<void> {
+async function processSingleTrigger(
+  job: TriggerRow,
+  runId?: string,
+): Promise<void> {
   logger.info(
     { triggerId: job.id, name: job.name, agentId: job.agentId },
     "Processing cron trigger",
   );
-  const outcome = await fireTrigger(job, { kind: "cron" });
+  const outcome = await fireTrigger(
+    job,
+    runId ? { kind: "cron", runId } : { kind: "cron" },
+  );
   logger.info(
     { triggerId: job.id, name: job.name, outcome },
     "Cron trigger processed",

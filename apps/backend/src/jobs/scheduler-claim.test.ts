@@ -186,6 +186,24 @@ describe("processDueTriggers", () => {
     });
   });
 
+  it("creates a pending run atomically with the one-off claim, and hands fire its id", async () => {
+    await seedTrigger("once", { config: { ...hourly, isOneOff: true } });
+
+    await processDueTriggers();
+
+    // why: fireTrigger is mocked, so nothing adopts the row; it must already exist as pending
+    const runs = await db
+      .select()
+      .from(triggerRunTable)
+      .where(eq(triggerRunTable.triggerId, "once"));
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ status: "pending" });
+    expect(mockFireTrigger).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "once" }),
+      { kind: "cron", runId: runs[0].id },
+    );
+  });
+
   it("skips a firing whose previous run is still going, without taking a slot", async () => {
     await seedTrigger("overlap", { nextRunAt: minutesAgo(30) });
     await seedRunning("overlap");

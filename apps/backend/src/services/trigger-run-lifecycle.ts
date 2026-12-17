@@ -104,6 +104,23 @@ export const openTriggerRun = async (
   );
 };
 
+export const openPendingTriggerRun = async (
+  tx: Tx,
+  input: { runId: string; triggerId: string },
+): Promise<void> => {
+  // why: a one-off claim and its run row commit together, so a crash never leaves a spent Trigger with no record
+  await tx.insert(triggerRunTable).values(
+    runRowValues({
+      runId: input.runId,
+      triggerId: input.triggerId,
+      status: "pending",
+      entityId: null,
+      eventType: null,
+      eventData: null,
+    }),
+  );
+};
+
 export const adoptPendingTriggerRun = async (
   tx: Tx,
   runId: string,

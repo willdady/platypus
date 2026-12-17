@@ -899,6 +899,54 @@ describe("fireTrigger", () => {
     });
   });
 
+  describe("a claimed one-off cron firing", () => {
+    const onceTrigger = () =>
+      makeTrigger({ config: { ...cronConfig, isOneOff: true } });
+
+    const pendingRow = (): Row => ({
+      id: "run-once",
+      triggerId: "trigger-1",
+      status: "pending",
+      entityId: null,
+      eventType: null,
+      eventData: null,
+      startedAt: LONG_AGO(0),
+      createdAt: LONG_AGO(0),
+    });
+
+    const cause = { kind: "cron" as const, runId: "run-once" };
+
+    it("adopts the pending row the claim created and runs under its id", async () => {
+      const trigger = onceTrigger();
+      const fake = world(trigger, [pendingRow()]);
+      drive("succeeded");
+
+      await expect(fireTrigger(trigger, cause)).resolves.toBe("ran");
+
+      expect(generateArgs().input.runId).toBe("run-once");
+      expect(fake.tables.trigger_run).toEqual([
+        expect.objectContaining({ id: "run-once", status: "success" }),
+      ]);
+    });
+
+    it("fails the pending row when the firing throws before the run starts", async () => {
+      const trigger = onceTrigger();
+      const fake = world(trigger, [pendingRow()], { workspace: false });
+
+      await expect(fireTrigger(trigger, cause)).resolves.toBe("failed");
+
+      expect(mockGenerate).not.toHaveBeenCalled();
+      expect(fake.tables.trigger_run).toEqual([
+        expect.objectContaining({
+          id: "run-once",
+          status: "failed",
+          errorMessage: "Workspace 'ws-1' not found for trigger 'trigger-1'",
+          completedAt: NOW,
+        }),
+      ]);
+    });
+  });
+
   describe("announcing the run's end", () => {
     it("delivers one trigger_run.failed when a cron run fails, carrying no Agent output", async () => {
       const trigger = makeTrigger();
