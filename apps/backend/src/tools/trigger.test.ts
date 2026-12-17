@@ -276,6 +276,27 @@ describe("createTriggerTools", () => {
       },
     );
 
+    it("refuses an invalid cron timezone at the input schema", () => {
+      const input = {
+        ...cronCreate,
+        config: { ...cronCreate.config, timezone: "Mars/Olympus" },
+      };
+      expect(
+        (tools.createTrigger.inputSchema as z.ZodType).safeParse(input).success,
+      ).toBe(false);
+      expect(createTrigger).not.toHaveBeenCalled();
+    });
+
+    it("accepts a valid cron timezone at the input schema", () => {
+      const input = {
+        ...cronCreate,
+        config: { ...cronCreate.config, timezone: "America/New_York" },
+      };
+      expect(
+        (tools.createTrigger.inputSchema as z.ZodType).safeParse(input).success,
+      ).toBe(true);
+    });
+
     it("keeps Extract Memories in the create and update inputs", () => {
       const parsed = (tools.createTrigger.inputSchema as z.ZodType).parse({
         ...cronCreate,

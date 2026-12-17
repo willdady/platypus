@@ -82,4 +82,26 @@ describe("convertTimezone", () => {
       }),
     ).rejects.toThrow("Invalid date format");
   });
+
+  it.each(["fromTimezone", "toTimezone"] as const)(
+    "rejects an invalid %s at the tool input schema",
+    (field) => {
+      const input = {
+        dateTime: "2025-01-07T14:30:00Z",
+        fromTimezone: "UTC",
+        toTimezone: "America/New_York",
+        [field]: "Mars/Olympus",
+      };
+      expect(convertTimezone.inputSchema.safeParse(input).success).toBe(false);
+    },
+  );
+
+  it("accepts valid zones and defaults an omitted fromTimezone to UTC", () => {
+    const result = convertTimezone.inputSchema.safeParse({
+      dateTime: "2025-01-07T14:30:00Z",
+      toTimezone: "Asia/Tokyo",
+    });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.fromTimezone).toBe("UTC");
+  });
 });

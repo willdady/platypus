@@ -1,5 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
+import { timezoneSchema } from "@platypus/schemas";
 
 const EXPLICIT_OFFSET = /(?:Z|[+-]\d{2}:?\d{2})$|\b(?:GMT|UTC)\b/i;
 
@@ -84,17 +85,14 @@ export const convertTimezone = tool({
       .describe(
         'ISO 8601 date-time string or human-readable date string (e.g., "2025-01-07T14:30:00Z", "2025-01-07 14:30"). A value without an offset is read in fromTimezone.',
       ),
-    fromTimezone: z
-      .string()
+    fromTimezone: timezoneSchema
       .describe(
         'Source IANA timezone name (e.g., "America/New_York"). Use "UTC" if the input is already in UTC.',
       )
       .default("UTC"),
-    toTimezone: z
-      .string()
-      .describe(
-        'Target IANA timezone name (e.g., "Europe/London", "Asia/Tokyo").',
-      ),
+    toTimezone: timezoneSchema.describe(
+      'Target IANA timezone name (e.g., "Europe/London", "Asia/Tokyo").',
+    ),
   }),
   execute: ({ dateTime, fromTimezone, toTimezone }) => {
     const date = parseInZone(dateTime, fromTimezone);

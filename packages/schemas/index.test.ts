@@ -53,6 +53,7 @@ import {
   providerCreateSchema,
   providerUpdateSchema,
   providerTestSchema,
+  cronTriggerConfigSchema,
   providerTestResponseSchema,
   providerSchema,
   providerResponseSchema,
@@ -2946,6 +2947,68 @@ describe("timezoneSchema", () => {
   it("rejects an unknown zone rather than coercing it", () => {
     expect(timezoneSchema.safeParse("Mars/Olympus").success).toBe(false);
     expect(timezoneSchema.safeParse("").success).toBe(false);
+  });
+});
+
+describe("#2346 write-path format shapes", () => {
+  const providerPayload = {
+    name: "Test Provider",
+    providerType: "OpenAI" as const,
+    apiKey: "sk-test",
+    apiMode: "responses" as const,
+    searchSource: SEARCH_SOURCE_NATIVE,
+    modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
+    taskModelId: "gpt-4",
+    memoryExtractionModelId: "gpt-4",
+  };
+
+  it.each([
+    "not-a-url",
+    "example.com",
+    "/v1",
+    "//example.com",
+    "ftp://files.example.com",
+    "custom://provider",
+  ])("rejects a baseUrl that is not an absolute http(s) URL: %s", (baseUrl) => {
+    const result = providerCreateSchema.safeParse({ ...providerPayload, baseUrl });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.path)).toContainEqual(["baseUrl"]);
+  });
+
+  it.each([
+    "http://localhost:11434/v1",
+    "http://127.0.0.1:8080",
+    "https://proxy.example.com",
+  ])("accepts an absolute http(s) baseUrl: %s", (baseUrl) => {
+    expect(
+      providerCreateSchema.safeParse({ ...providerPayload, baseUrl }).success,
+    ).toBe(true);
+  });
+
+  it("keeps an empty baseUrl as the unset sentinel the form already sends", () => {
+    const result = providerCreateSchema.safeParse({ ...providerPayload, baseUrl: "" });
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects an invalid cron timezone on the shared config schema", () => {
+    expect(
+      cronTriggerConfigSchema.safeParse({
+        cronExpression: "0 * * * *",
+        timezone: "Mars/Olympus",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("accepts a valid cron timezone and defaults an omitted one to UTC", () => {
+    expect(
+      cronTriggerConfigSchema.safeParse({
+        cronExpression: "0 * * * *",
+        timezone: "America/New_York",
+      }).success,
+    ).toBe(true);
+    expect(cronTriggerConfigSchema.parse({ cronExpression: "0 * * * *" }).timezone).toBe(
+      "UTC",
+    );
   });
 });
 
