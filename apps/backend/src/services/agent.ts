@@ -139,6 +139,24 @@ const validateFallbackPair = async (
   return null;
 };
 
+export const validatePrimaryPair = async (
+  scope: AgentScope,
+  primary: { providerId: string; modelId: string },
+): Promise<AgentWriteError | null> => {
+  const provider = await providerInScope(scope, primary.providerId);
+  if (!provider) {
+    return {
+      error: "The Agent's Provider is not available in this Agent's scope.",
+    };
+  }
+  if (!resolveModelId(provider, primary.modelId)) {
+    return {
+      error: `The primary model '${primary.modelId}' is not enabled for provider '${provider.name}'.`,
+    };
+  }
+  return null;
+};
+
 const addedIds = (next?: string[] | null, prev?: string[] | null): string[] =>
   next?.filter((id) => !prev?.includes(id)) ?? [];
 
@@ -208,6 +226,12 @@ export async function createAgent(
   const referenceError = await validateWorkspaceReferences(ctx, data);
   if (referenceError) return referenceError;
 
+  const primaryError = await validatePrimaryPair(
+    { kind: "workspace", ctx },
+    { providerId: data.providerId, modelId: data.modelId },
+  );
+  if (primaryError) return primaryError;
+
   const fallbackError = await validateFallbackPair(
     { kind: "workspace", ctx },
     { providerId: data.providerId, modelId: data.modelId },
@@ -268,12 +292,27 @@ export async function updateAgent(
     );
     if (referenceError) return referenceError;
 
+    const primaryPair = {
+      providerId: data.providerId ?? existing.providerId,
+      modelId: data.modelId ?? existing.modelId,
+    };
+    // why: an unchanged pair is not re-validated, so a detached legacy
+    // provider/model does not block an unrelated edit (#2346 out of scope).
+    const primaryChanged =
+      (data.providerId !== undefined &&
+        data.providerId !== existing.providerId) ||
+      (data.modelId !== undefined && data.modelId !== existing.modelId);
+    if (primaryChanged) {
+      const primaryError = await validatePrimaryPair(
+        { kind: "workspace", ctx: scope.ctx },
+        primaryPair,
+      );
+      if (primaryError) return primaryError;
+    }
+
     const fallbackError = await validateFallbackPair(
       { kind: "workspace", ctx: scope.ctx },
-      {
-        providerId: data.providerId ?? existing.providerId,
-        modelId: data.modelId ?? existing.modelId,
-      },
+      primaryPair,
       mergedFallbackPair(existing, data),
     );
     if (fallbackError) return fallbackError;
@@ -333,6 +372,20 @@ export async function updateAgent(
         "A shared agent may only reference other shared (organization-scoped) resources",
       blockers,
     };
+  }
+
+  const orgPrimaryChanged =
+    data.providerId !== existing.providerId ||
+    (data.modelId !== undefined && data.modelId !== existing.modelId);
+  if (orgPrimaryChanged) {
+    const primaryError = await validatePrimaryPair(
+      { kind: "organization", orgId: scope.orgId },
+      {
+        providerId: data.providerId,
+        modelId: data.modelId ?? existing.modelId,
+      },
+    );
+    if (primaryError) return primaryError;
   }
 
   const [row] = await db

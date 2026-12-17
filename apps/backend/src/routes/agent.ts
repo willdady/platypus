@@ -17,7 +17,9 @@ import {
   deleteAgent as deleteAgentRow,
   setAgentAvatar,
   clearAgentAvatar,
+  validatePrimaryPair,
 } from "../services/agent.ts";
+import { ValidationError } from "../errors.ts";
 import { findNonSharedReferences } from "../services/agent-scope-validation.ts";
 import { promoteScoped } from "../services/promote.ts";
 import { listScoped, requireScoped } from "../services/scoped-resource.ts";
@@ -195,14 +197,25 @@ agent.post(
       id: agentId,
       orgId,
       workspaceId,
-      guard: (existing) =>
-        findNonSharedReferences(orgId, {
+      guard: async (existing) => {
+        const blockers = await findNonSharedReferences(orgId, {
           providerId: existing.providerId,
           fallbackProviderId: existing.fallbackProviderId,
           skillIds: existing.skillIds,
           subAgentIds: existing.subAgentIds,
           toolSetIds: existing.toolSetIds,
-        }),
+        });
+        if (blockers.length > 0) return blockers;
+
+        // Promotion is a scope change: the primary pair must be enabled on the
+        // now-shared provider, with no unchanged-reference exemption.
+        const primaryError = await validatePrimaryPair(
+          { kind: "organization", orgId },
+          { providerId: existing.providerId, modelId: existing.modelId },
+        );
+        if (primaryError) throw new ValidationError(primaryError.error);
+        return blockers;
+      },
     });
 
     if (!outcome.ok) {

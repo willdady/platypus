@@ -75,7 +75,20 @@ const world = () =>
       }),
       agentRow("foreign", null, "org-2"),
     ],
-    provider: [{ id: "p1", workspaceId: "ws-1", organizationId: null }],
+    provider: [
+      {
+        id: "p1",
+        workspaceId: "ws-1",
+        organizationId: null,
+        modelIds: [{ id: "m1", passthroughFileTypes: [] }],
+      },
+      {
+        id: "p-org",
+        workspaceId: null,
+        organizationId: "org-1",
+        modelIds: [{ id: "m1", passthroughFileTypes: [] }],
+      },
+    ],
     skill: [{ id: "s1", workspaceId: "ws-1", organizationId: null }],
     mcp: [{ id: "t1", workspaceId: "ws-1", organizationId: null }],
     attachment: [
@@ -261,7 +274,8 @@ describe("agent module", () => {
       const fake = world();
 
       const result = await updateAgent(orgScope, "loose", {
-        providerId: "p1",
+        providerId: "p-org",
+        modelId: "m1",
         name: "Renamed",
         skillIds: ["s1", "s1"],
       });
@@ -277,7 +291,7 @@ describe("agent module", () => {
         skillIds: ["s1"],
       });
       expect(findNonSharedReferences).toHaveBeenCalledWith("org-1", {
-        providerId: "p1",
+        providerId: "p-org",
         skillIds: ["s1"],
         subAgentIds: undefined,
         toolSetIds: undefined,
@@ -294,7 +308,11 @@ describe("agent module", () => {
       });
 
       await expect(
-        updateAgent(orgScope, "loose", { providerId: "p1", name: "x" }),
+        updateAgent(orgScope, "loose", {
+          providerId: "p-org",
+          modelId: "m1",
+          name: "x",
+        }),
       ).rejects.toThrow(NotFoundError);
     });
 

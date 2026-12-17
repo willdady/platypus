@@ -62,6 +62,7 @@ describe("Organization Agent Routes", () => {
           name: "Shared Provider",
           organizationId: orgId,
           workspaceId: null,
+          modelIds: [{ id: "m1", passthroughFileTypes: [] }],
         },
         {
           id: "ws-p",
