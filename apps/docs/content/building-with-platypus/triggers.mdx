@@ -255,6 +255,21 @@ handed the stuck one.
 - Older run records are pruned automatically, keeping at least the newest **Max
   Runs to Keep**.
 
+<Callout type="warning">
+  **A burst can start one run per backend process.** You expect one burst to
+  mean one run; with several backend processes behind a load balancer, that is
+  not what happens.
+
+- If you run several backend processes, a burst of events for one record can
+  start one run per process.
+- A single process folds the whole burst into exactly one run.
+- If you need exactly one run per burst, run one backend process.
+
+Bursts from an Agent's own writes fold into one run as well, even with several
+backend processes running.
+
+</Callout>
+
 ### The run's Transcript
 
 Each run keeps its Transcript as a Chat: the Instruction it was given (with the
