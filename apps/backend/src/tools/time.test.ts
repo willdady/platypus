@@ -1,4 +1,5 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
+import type { z } from "zod";
 import { createGetCurrentTime, convertTimezone } from "./time.ts";
 import { callTool } from "../test-utils.ts";
 
@@ -92,16 +93,22 @@ describe("convertTimezone", () => {
         toTimezone: "America/New_York",
         [field]: "Mars/Olympus",
       };
-      expect(convertTimezone.inputSchema.safeParse(input).success).toBe(false);
+      expect(
+        (convertTimezone.inputSchema as z.ZodType).safeParse(input).success,
+      ).toBe(false);
     },
   );
 
   it("accepts valid zones and defaults an omitted fromTimezone to UTC", () => {
-    const result = convertTimezone.inputSchema.safeParse({
+    const result = (convertTimezone.inputSchema as z.ZodType).safeParse({
       dateTime: "2025-01-07T14:30:00Z",
       toTimezone: "Asia/Tokyo",
     });
     expect(result.success).toBe(true);
-    if (result.success) expect(result.data.fromTimezone).toBe("UTC");
+    if (result.success) {
+      expect((result.data as { fromTimezone: string }).fromTimezone).toBe(
+        "UTC",
+      );
+    }
   });
 });

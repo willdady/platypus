@@ -296,8 +296,7 @@ export async function updateAgent(
       providerId: data.providerId ?? existing.providerId,
       modelId: data.modelId ?? existing.modelId,
     };
-    // why: an unchanged pair is not re-validated, so a detached legacy
-    // provider/model does not block an unrelated edit (#2346 out of scope).
+    // why: an unchanged pair is not re-validated so a detached legacy provider/model does not block an unrelated edit (#2346)
     const primaryChanged =
       (data.providerId !== undefined &&
         data.providerId !== existing.providerId) ||

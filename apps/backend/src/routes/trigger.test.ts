@@ -89,6 +89,11 @@ const world = (rows: Store = {}): FakeDb =>
       },
     ],
     agent: [agentRow()],
+    kanban_board: [{ id: "board-1", workspaceId, name: "Board 1" }],
+    kanban_column: [
+      { id: "col-1", boardId: "board-1", name: "To Do" },
+      { id: "col-2", boardId: "board-1", name: "In Progress" },
+    ],
     ...rows,
   });
 

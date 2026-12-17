@@ -33,11 +33,11 @@ vi.mock("./scoped-resource.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./scoped-resource.ts")>();
   return {
     ...actual,
-    // why: the real lookup runs against FakeDb in route tests; here the unit
-    // tests assert assignment SQL, so default every requested id as visible.
-    listScopedByIds: vi.fn(
-      async (_db: unknown, _type: string, ids: string[]) =>
+    // why: route tests exercise the real lookup against FakeDb; here default every requested id visible while SQL assignment is asserted
+    listScopedByIds: vi.fn((_db: unknown, _type: string, ids: string[]) =>
+      Promise.resolve(
         ids.map((id) => ({ row: { id }, scope: "workspace" as const })),
+      ),
     ),
   };
 });
@@ -185,22 +185,20 @@ describe("skill write model", () => {
       ] as never);
 
       await expect(
-        updateSkill(
-          { kind: "workspace", ctx: workspaceCtx },
-          "s1",
-          { ...updateFields(), agentIds: ["agent-1", "ghost"] },
-        ),
+        updateSkill({ kind: "workspace", ctx: workspaceCtx }, "s1", {
+          ...updateFields(),
+          agentIds: ["agent-1", "ghost"],
+        }),
       ).rejects.toBeInstanceOf(ValidationError);
       expect(mockDb.update).not.toHaveBeenCalled();
     });
 
     it("rejects agentIds on an organization-scoped update", async () => {
       await expect(
-        updateSkill(
-          { kind: "organization", orgId: "org-1" },
-          "s1",
-          { ...updateFields(), agentIds: ["agent-1"] },
-        ),
+        updateSkill({ kind: "organization", orgId: "org-1" }, "s1", {
+          ...updateFields(),
+          agentIds: ["agent-1"],
+        }),
       ).rejects.toBeInstanceOf(ValidationError);
       expect(mockDb.update).not.toHaveBeenCalled();
     });

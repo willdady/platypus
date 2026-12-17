@@ -207,8 +207,7 @@ agent.post(
         });
         if (blockers.length > 0) return blockers;
 
-        // Promotion is a scope change: the primary pair must be enabled on the
-        // now-shared provider, with no unchanged-reference exemption.
+        // why: promotion is a scope change, so the primary pair is checked with no unchanged-reference exemption
         const primaryError = await validatePrimaryPair(
           { kind: "organization", orgId },
           { providerId: existing.providerId, modelId: existing.modelId },

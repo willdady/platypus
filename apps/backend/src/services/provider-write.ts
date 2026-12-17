@@ -68,10 +68,7 @@ export async function createProvider(
 ): Promise<ProviderRow> {
   const data = dedupeModels(fields);
 
-  // task/memory pointers are chat models drawn from the provider's model list.
-  // embeddingModelId is deliberately free text (the embedding Test probe and
-  // the provider form treat it as such; it need not be in modelIds), so it is
-  // not membership-checked here.
+  // why: embeddingModelId is free text (form input + embedding Test probe), not a model-list member
   const unlisted = firstUnlistedProviderPointer(data, [
     data.taskModelId,
     data.memoryExtractionModelId,
@@ -137,19 +134,18 @@ export async function updateProvider(
         scope.ctx.workspaceId,
       );
     } else {
-      existing = await requireOrgScoped(tx, "provider", providerId, scope.orgId);
+      existing = await requireOrgScoped(
+        tx,
+        "provider",
+        providerId,
+        scope.orgId,
+      );
       where = orgScopedWhere("provider", providerId, scope.orgId);
     }
 
-    // Only pointers the caller actually changed are re-checked. A pointer that
-    // was already stale in a stored row must not block an unrelated edit
-    // (issue #2346 out of scope). The submitted modelIds are the reference
-    // set, since PUT carries the whole provider document. embeddingModelId is
-    // intentionally free text and excluded (see createProvider).
+    // why: only changed pointers are re-checked so a stale stored pointer cannot block an unrelated edit (#2346)
     const changedPointers = [
-      data.taskModelId !== existing.taskModelId
-        ? data.taskModelId
-        : undefined,
+      data.taskModelId !== existing.taskModelId ? data.taskModelId : undefined,
       data.memoryExtractionModelId !== existing.memoryExtractionModelId
         ? data.memoryExtractionModelId
         : undefined,

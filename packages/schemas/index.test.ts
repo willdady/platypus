@@ -2970,9 +2970,14 @@ describe("#2346 write-path format shapes", () => {
     "ftp://files.example.com",
     "custom://provider",
   ])("rejects a baseUrl that is not an absolute http(s) URL: %s", (baseUrl) => {
-    const result = providerCreateSchema.safeParse({ ...providerPayload, baseUrl });
+    const result = providerCreateSchema.safeParse({
+      ...providerPayload,
+      baseUrl,
+    });
     expect(result.success).toBe(false);
-    expect(result.error?.issues.map((issue) => issue.path)).toContainEqual(["baseUrl"]);
+    expect(result.error?.issues.map((issue) => issue.path)).toContainEqual([
+      "baseUrl",
+    ]);
   });
 
   it.each([
@@ -2986,7 +2991,10 @@ describe("#2346 write-path format shapes", () => {
   });
 
   it("keeps an empty baseUrl as the unset sentinel the form already sends", () => {
-    const result = providerCreateSchema.safeParse({ ...providerPayload, baseUrl: "" });
+    const result = providerCreateSchema.safeParse({
+      ...providerPayload,
+      baseUrl: "",
+    });
     expect(result.success).toBe(true);
   });
 
@@ -3006,9 +3014,9 @@ describe("#2346 write-path format shapes", () => {
         timezone: "America/New_York",
       }).success,
     ).toBe(true);
-    expect(cronTriggerConfigSchema.parse({ cronExpression: "0 * * * *" }).timezone).toBe(
-      "UTC",
-    );
+    expect(
+      cronTriggerConfigSchema.parse({ cronExpression: "0 * * * *" }).timezone,
+    ).toBe("UTC");
   });
 });
 

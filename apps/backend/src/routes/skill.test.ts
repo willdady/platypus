@@ -459,7 +459,10 @@ describe("Skill Routes", () => {
     it("rejects an unknown agent id on create without inserting the skill", async () => {
       mockSession();
       const fake = world({
-        rows: { agent: [{ id: "agent-1", workspaceId, skillIds: [] }] },
+        rows: {
+          skill: [],
+          agent: [{ id: "agent-1", workspaceId, skillIds: [] }],
+        },
       });
 
       const res = await app.request(baseUrl, {
@@ -469,7 +472,7 @@ describe("Skill Routes", () => {
       });
 
       expect(res.status).toBe(400);
-      expect(fake.tables.skill ?? []).toHaveLength(0);
+      expect(fake.tables.skill).toHaveLength(0);
       expect(fake.tables.agent[0].skillIds).toEqual([]);
     });
 

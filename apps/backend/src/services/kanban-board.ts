@@ -143,8 +143,7 @@ const requireNoBoardTriggers = async (
   workspaceId: string,
   boardId: string,
 ): Promise<void> => {
-  // Columns of this board cascade away with it, so a trigger filtering on one
-  // of them dangles just like one filtering on the board itself.
+  // why: columns cascade away with the board, so a trigger filtering one of them dangles like a board filter
   const columns = await database
     .select({ id: kanbanColumnTable.id })
     .from(kanbanColumnTable)
@@ -170,9 +169,7 @@ const requireNoBoardTriggers = async (
       const parsed = eventTriggerConfigSchema.safeParse(row.config);
       if (!parsed.success || !parsed.data.filters) return false;
       const { boardId: filterBoard, columnId } = parsed.data.filters;
-      return (
-        filterBoard === boardId || (!!columnId && columnIds.has(columnId))
-      );
+      return filterBoard === boardId || (!!columnId && columnIds.has(columnId));
     })
     .map((row) => row.name);
 
@@ -190,8 +187,7 @@ export const deleteBoard = async (
   scope: KanbanScope,
   boardId: string,
 ): Promise<void> => {
-  // why: resolve scope/existence first so a foreign or missing board 404s
-  // before any trigger reference scan.
+  // why: scope/existence first so a foreign or missing board 404s before the trigger scan
   await requireBoard(database, scope, boardId);
   await requireNoBoardTriggers(database, scope.workspaceId, boardId);
 

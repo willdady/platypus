@@ -101,9 +101,7 @@ const world = (rows: Store = {}) =>
         resourceId: "shared-attached",
       },
     ],
-    kanban_board: [
-      { id: "board-1", workspaceId: "ws-1", name: "Board 1" },
-    ],
+    kanban_board: [{ id: "board-1", workspaceId: "ws-1", name: "Board 1" }],
     kanban_column: [
       { id: "col-1", boardId: "board-1", name: "To Do" },
       { id: "col-2", boardId: "board-1", name: "In Progress" },
@@ -243,8 +241,8 @@ describe("trigger module", () => {
     });
 
     it("rejects a filter board id that does not exist in this workspace", async () => {
-      const fake = world();
-      const config = {
+      const fake = world({ trigger: [] });
+      const config: TriggerCreateFields["config"] = {
         events: ["card.created"],
         filters: { boardId: "board-missing" },
       };
@@ -252,7 +250,7 @@ describe("trigger module", () => {
       await expect(
         createTrigger(ctx, { ...eventFields(), config }, asTool),
       ).rejects.toThrow(ValidationError);
-      expect(fake.tables.trigger ?? []).toHaveLength(0);
+      expect(fake.tables.trigger).toHaveLength(0);
     });
 
     it("rejects a filter board that belongs to another workspace", async () => {
@@ -262,7 +260,7 @@ describe("trigger module", () => {
           { id: "board-foreign", workspaceId: "ws-2", name: "Foreign" },
         ],
       });
-      const config = {
+      const config: TriggerCreateFields["config"] = {
         events: ["card.created"],
         filters: { boardId: "board-foreign" },
       };
@@ -283,7 +281,7 @@ describe("trigger module", () => {
           { id: "col-9", boardId: "board-2", name: "Other" },
         ],
       });
-      const config = {
+      const config: TriggerCreateFields["config"] = {
         events: ["card.created"],
         filters: { boardId: "board-1", columnId: "col-9" },
       };

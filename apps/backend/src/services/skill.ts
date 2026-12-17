@@ -95,8 +95,7 @@ const validateSkillAgentIds = async (
   agentIds: string[],
 ): Promise<void> => {
   if (agentIds.length === 0) return;
-  // why: the same scoped lookup sub-agent visibility uses; an unknown or
-  // foreign id must fail before any assignment is removed (#2346).
+  // why: same scoped lookup as sub-agent visibility; an unknown/foreign id must fail before assignments are removed (#2346)
   const visible = await listScopedByIds(db, "agent", agentIds, ctx);
   const visibleIds = new Set(visible.map(({ row }) => row.id));
   const missing = agentIds.filter((id) => !visibleIds.has(id));
@@ -159,8 +158,7 @@ export async function updateSkill(
       );
     }
   } else if (agentIds !== undefined) {
-    // Reject before touching the skill row or its assignments so a bad id
-    // leaves every existing association untouched.
+    // why: validate before the skill row or assignments are touched so a bad id leaves every association intact
     await validateSkillAgentIds(scope.ctx, agentIds);
   }
 

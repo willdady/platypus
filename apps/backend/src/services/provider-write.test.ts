@@ -29,7 +29,12 @@ import {
   deMigrateOrphanedAliases,
 } from "./model-alias-migration.ts";
 import { orgScopedWhere, workspaceScopedWhere } from "./scoped-resource.ts";
-import { ConflictError, LockedError, NotFoundError, ValidationError } from "../errors.ts";
+import {
+  ConflictError,
+  LockedError,
+  NotFoundError,
+  ValidationError,
+} from "../errors.ts";
 
 const workspaceCtx = { orgId: "org-1", workspaceId: "ws-1" };
 
@@ -147,8 +152,7 @@ describe("provider-write module", () => {
     });
 
     it("keeps embeddingModelId free text that need not be in modelIds", async () => {
-      // The provider form types the embedding id directly and the embedding
-      // Test probe never resolves it against the model list.
+      // why: embeddingModelId is typed free text and the embedding Test probe never resolves it against modelIds
       mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
       await expect(
         createProvider(
@@ -194,20 +198,19 @@ describe("provider-write module", () => {
       ]);
 
       await expect(
-        updateProvider(
-          { kind: "workspace", ctx: workspaceCtx },
-          "p1",
-          { ...updateFields(), taskModelId: "gpt-3.5" },
-        ),
-      ).rejects.toThrow('Model "gpt-3.5" is not one of this Provider\'s models.');
+        updateProvider({ kind: "workspace", ctx: workspaceCtx }, "p1", {
+          ...updateFields(),
+          taskModelId: "gpt-3.5",
+        }),
+      ).rejects.toThrow(
+        'Model "gpt-3.5" is not one of this Provider\'s models.',
+      );
       expect(mockDb.update).not.toHaveBeenCalled();
       expect(handleEmbeddingConfigChange).not.toHaveBeenCalled();
     });
 
     it("does not re-validate an unchanged pointer that is already a stale row", async () => {
-      // Out of scope: references stored before this change must not block an
-      // unrelated edit. The legacy row keeps both chat pointers at "m" while
-      // modelIds is empty, and the update submits the same unchanged pointers.
+      // why: unchanged stale pointers are out of scope and must not block an unrelated edit; both stay "m" with empty modelIds
       mockDb.limit.mockResolvedValueOnce([
         {
           id: "p1",
@@ -220,16 +223,12 @@ describe("provider-write module", () => {
       mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
 
       await expect(
-        updateProvider(
-          { kind: "workspace", ctx: workspaceCtx },
-          "p1",
-          {
-            ...updateFields(),
-            modelIds: [],
-            taskModelId: "m",
-            memoryExtractionModelId: "m",
-          },
-        ),
+        updateProvider({ kind: "workspace", ctx: workspaceCtx }, "p1", {
+          ...updateFields(),
+          modelIds: [],
+          taskModelId: "m",
+          memoryExtractionModelId: "m",
+        }),
       ).resolves.toBeDefined();
     });
 

@@ -286,8 +286,8 @@ describe("kanban module — Boards and Columns", () => {
         }),
       );
 
-      await expect(deleteBoard(database, scope, "board-a")).rejects.toMatchObject(
-        { name: "ConflictError", message: expect.stringContaining("Notify on board A") },
+      await expect(deleteBoard(database, scope, "board-a")).rejects.toThrow(
+        /Notify on board A/,
       );
       expect(fake.tables.kanban_board.map((b) => b.id)).toContain("board-a");
     });
@@ -310,9 +310,9 @@ describe("kanban module — Boards and Columns", () => {
         }),
       );
 
-      await expect(deleteBoard(database, scope, "board-a")).rejects.toBeInstanceOf(
-        ConflictError,
-      );
+      await expect(
+        deleteBoard(database, scope, "board-a"),
+      ).rejects.toBeInstanceOf(ConflictError);
       expect(fake.tables.kanban_board.map((b) => b.id)).toContain("board-a");
     });
 
@@ -325,13 +325,18 @@ describe("kanban module — Boards and Columns", () => {
               name: "Elsewhere",
               workspaceId: "ws-2",
               type: "event",
-              config: { events: ["card.created"], filters: { boardId: "board-a" } },
+              config: {
+                events: ["card.created"],
+                filters: { boardId: "board-a" },
+              },
             },
           ],
         }),
       );
 
-      await expect(deleteBoard(database, scope, "board-a")).resolves.toBeUndefined();
+      await expect(
+        deleteBoard(database, scope, "board-a"),
+      ).resolves.toBeUndefined();
     });
   });
 
