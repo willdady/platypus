@@ -44,6 +44,7 @@ import {
 } from "../runs/chat-run-heartbeat.ts";
 import { triggerPerRunTimeoutMs } from "../runs/trigger-timeouts.ts";
 import { sweepMissedEnds, turnEnded } from "../services/a2a-task-lifecycle.ts";
+import { turnIdForLeaf } from "../services/a2a-task-state.ts";
 import { env } from "../env.ts";
 import { oneRow } from "../db/one-row.ts";
 
@@ -281,7 +282,11 @@ export async function recoverStuckChats(): Promise<void> {
     .update(chatTable)
     .set({ status: "failed", runClaim: null, updatedAt: new Date() })
     .where(and(eq(chatTable.status, "running"), chatRunStale(cutoff)))
-    .returning({ id: chatTable.id });
+    .returning({
+      id: chatTable.id,
+      // why: pin the recovered turn's leaf now; a new turn may claim the Chat before the end is written
+      activeLeafId: chatTable.activeLeafId,
+    });
 
   if (orphaned.length === 0) return;
 
@@ -298,8 +303,13 @@ export async function recoverStuckChats(): Promise<void> {
         orphaned.map(({ id }) => id),
       ),
     );
+  const leafById = new Map(
+    orphaned.map(({ id, activeLeafId }) => [id, activeLeafId]),
+  );
   for (const chatId of new Set(tasks.map((task) => task.chatId))) {
-    void turnEnded({ chatId, status: "failed" });
+    const leafId = leafById.get(chatId);
+    const turnId = leafId ? await turnIdForLeaf(db, chatId, leafId) : undefined;
+    await turnEnded({ chatId, turnId, status: "failed" });
   }
 }
 

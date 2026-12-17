@@ -87,6 +87,21 @@ export const isA2aChat = (
   chat: { a2aEndpointId?: string | null } | undefined,
 ): boolean => !!chat?.a2aEndpointId;
 
+// why: a leaf is an assistant reply, whose turn is its parent user message; a user leaf is the turn itself
+export const turnIdForLeaf = async (
+  executor: Executor,
+  chatId: string,
+  leafId: string,
+): Promise<string | undefined> => {
+  const [leaf] = await executor
+    .select({ role: chatMessage.role, parentId: chatMessage.parentId })
+    .from(chatMessage)
+    .where(and(eq(chatMessage.chatId, chatId), eq(chatMessage.id, leafId)))
+    .limit(1);
+  if (!leaf) return undefined;
+  return leaf.role === "assistant" ? (leaf.parentId ?? undefined) : leafId;
+};
+
 export const currentTurnId = async (
   chatId: string,
   executor: Executor = db,
@@ -97,13 +112,7 @@ export const currentTurnId = async (
     .where(eq(chatTable.id, chatId))
     .limit(1);
   if (!chat?.leafId) return undefined;
-  const [leaf] = await executor
-    .select({ role: chatMessage.role, parentId: chatMessage.parentId })
-    .from(chatMessage)
-    .where(and(eq(chatMessage.chatId, chatId), eq(chatMessage.id, chat.leafId)))
-    .limit(1);
-  if (!leaf) return undefined;
-  return leaf.role === "assistant" ? (leaf.parentId ?? undefined) : chat.leafId;
+  return turnIdForLeaf(executor, chatId, chat.leafId);
 };
 
 export const findTokenTask = async (
