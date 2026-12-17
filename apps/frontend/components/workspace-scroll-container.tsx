@@ -4,6 +4,7 @@ import { useEffect, useRef, type RefObject } from "react";
 import { usePathname } from "next/navigation";
 import { useSWRConfig } from "swr";
 import { PullToRefresh } from "@/components/pull-to-refresh";
+import { stripBasePath } from "@/lib/routes";
 
 const CONTENT_CLASSES =
   "flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden";
@@ -14,18 +15,31 @@ const RESTORE_WINDOW_MS = 2000;
 const USER_SCROLL_EVENTS = ["wheel", "touchstart", "pointerdown", "keydown"];
 
 // why: Back and Forward fire popstate before the page renders, a link click doesn't; a time, not a flag, so Strict Mode's second effect run still sees it
-let popped: { path: string; at: number } | null = null;
+let lastPopState: { path: string | null; at: number } | null = null;
 if (typeof window !== "undefined") {
   window.addEventListener("popstate", () => {
-    popped = { path: window.location.pathname, at: Date.now() };
+    // why: usePathname() has no base path, window.location does
+    lastPopState = {
+      path: stripBasePath(window.location.pathname),
+      at: Date.now(),
+    };
   });
 }
 
+// why: storage can be unavailable (private mode); then nothing is saved or restored
 function readStoredScroll(key: string): number {
   try {
     return Number(sessionStorage.getItem(key)) || 0;
   } catch {
     return 0;
+  }
+}
+
+function writeStoredScroll(key: string, top: number) {
+  try {
+    sessionStorage.setItem(key, String(top));
+  } catch {
+    // why: see readStoredScroll
   }
 }
 
@@ -39,27 +53,28 @@ function useBackScrollRestore(
     const element = ref.current;
     if (!enabled || !element) return;
     const key = SCROLL_KEY_PREFIX + pathname;
+    // why: read now; while the page is still short the browser clamps scrollTop and its scroll event overwrites the key before the frame below
+    const saved = readStoredScroll(key);
 
     const save = () => {
-      try {
-        sessionStorage.setItem(key, String(element.scrollTop));
-      } catch {
-        // why: storage can be unavailable (private mode); then nothing is restored
-      }
+      // why: Next pushes the next page's URL before this listener is removed, and a scroll then is not this page's
+      if (stripBasePath(window.location.pathname) !== pathname) return;
+      writeStoredScroll(key, element.scrollTop);
     };
     element.addEventListener("scroll", save, { passive: true });
 
     let frame = 0;
-    const stop = () => cancelAnimationFrame(frame);
+    const cancelRestore = () => cancelAnimationFrame(frame);
+    // why: on window, since after Back focus is usually on body, not in the container
     for (const type of USER_SCROLL_EVENTS) {
-      element.addEventListener(type, stop, { passive: true });
+      window.addEventListener(type, cancelRestore, { passive: true });
     }
     // why: React renders a Back navigation synchronously inside Next's popstate listener, before ours records it, so look a frame later
     frame = requestAnimationFrame(() => {
       const isBack =
-        popped?.path === pathname &&
-        Date.now() - popped.at < POPSTATE_WINDOW_MS;
-      const target = isBack ? readStoredScroll(key) : 0;
+        lastPopState?.path === pathname &&
+        Date.now() - lastPopState.at < POPSTATE_WINDOW_MS;
+      const target = isBack ? saved : 0;
       if (target <= 0) return;
       // why: lists load after the page, so re-apply each frame for 2 s unless the user scrolls; a slower page lands short
       const until = performance.now() + RESTORE_WINDOW_MS;
@@ -71,10 +86,10 @@ function useBackScrollRestore(
     });
 
     return () => {
-      stop();
+      cancelRestore();
       element.removeEventListener("scroll", save);
       for (const type of USER_SCROLL_EVENTS) {
-        element.removeEventListener(type, stop);
+        window.removeEventListener(type, cancelRestore);
       }
     };
   }, [ref, pathname, enabled]);
