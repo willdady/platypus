@@ -330,6 +330,8 @@ export function Chat({
   const artifactPanelOpen = Boolean(
     openArtifact && (openStoredArtifact || openLiveArtifact),
   );
+  // why: the files list sits in the same split as an Artifact, so the Chat column fills its side the same way
+  const sidePanelOpen = artifactPanelOpen || filesPanelOpen;
 
   const filesData = useMemo(() => chatFilesData(messages), [messages]);
   const { data: chatArtifactsData } = useScopedSWR<ArtifactList>(
@@ -746,7 +748,7 @@ export function Chat({
               <div
                 className={cn(
                   "flex flex-col gap-4",
-                  chatColumnClass(artifactPanelOpen),
+                  chatColumnClass(sidePanelOpen),
                 )}
                 data-testid="chat-column"
               >
@@ -825,10 +827,7 @@ export function Chat({
         <div className="grid shrink-0 gap-4 p-4">
           <div className="flex justify-center min-w-0">
             <div
-              className={cn(
-                "relative min-w-0",
-                chatColumnClass(artifactPanelOpen),
-              )}
+              className={cn("relative min-w-0", chatColumnClass(sidePanelOpen))}
               data-testid="chat-column"
             >
               {isRecoveringRun && <ChatReconnectingNotice />}
