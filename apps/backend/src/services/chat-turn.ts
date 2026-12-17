@@ -137,6 +137,7 @@ export const startChatTurn = async (params: {
     parentId: turn.parentId,
     answered: turn.answered,
     newChat,
+    turnId,
     onClaimed,
     onRelease,
     onEnding: a2a

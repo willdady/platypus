@@ -1658,6 +1658,26 @@ describe("ChatSink — a run that lost its claim", () => {
     }
   });
 
+  it("does not abort a newer turn under the same run id when the stale turn loses its claim", async () => {
+    const fake = seedChat();
+    // why: the registry entry now belongs to the next turn (u2), while sink A was turn u1
+    const handle = runRegistry.register("chat-1", { turnId: "u2" });
+    try {
+      const { a } = await startA({ turnId: "u1" });
+      pauseA(fake);
+      await recoverStuckChats();
+
+      await a.onOutput({
+        runId: "chat-1",
+        messages: [u0, a0, u1, reply("from A")],
+      });
+
+      expect(handle.signal.aborted).toBe(false);
+    } finally {
+      runRegistry.unregister("chat-1");
+    }
+  });
+
   it("lets a new turn take a Chat recovery failed, and its writes land", async () => {
     const fake = seedChat();
     await startA();

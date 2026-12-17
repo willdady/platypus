@@ -62,6 +62,8 @@ export type ChatSinkParams = {
   onEnded?: (status: RunStatus) => void;
   onEnding?: (tx: Tx, status: RunStatus) => Promise<unknown>;
   onClaimed?: (tx: Tx) => Promise<void>;
+  // why: a lost-claim cancel must name the turn so a newer turn reusing the run id is not aborted
+  turnId?: string;
   // why: resource release (e.g. the in-process A2A slot) is independent of the terminal status report and must run on every exit, including a lost claim
   onRelease?: () => void;
   flushIntervalMs?: number;
@@ -265,7 +267,7 @@ export class ChatSink implements RunSink {
       { chatId: this.runId },
       "Run lost its Chat's claim; stopping it without writing",
     );
-    runRegistry.cancel(this.runId);
+    runRegistry.cancel(this.runId, { turnId: this.params.turnId });
     this.releaseHeld();
   }
 
