@@ -48,6 +48,7 @@ import { triggerPerRunTimeoutMs } from "../runs/trigger-timeouts.ts";
 import { sweepMissedEnds, turnEnded } from "../services/a2a-task-lifecycle.ts";
 import { turnIdForLeaf } from "../services/a2a-task-state.ts";
 import { env } from "../env.ts";
+import { errorMessage } from "../utils/error-message.ts";
 import { oneRow } from "../db/one-row.ts";
 
 export function scheduleAligned(
@@ -336,9 +337,20 @@ export async function recoverStuckChats(): Promise<void> {
     orphaned.map(({ id, activeLeafId }) => [id, activeLeafId]),
   );
   for (const chatId of new Set(tasks.map((task) => task.chatId))) {
-    const leafId = leafById.get(chatId);
-    const turnId = leafId ? await turnIdForLeaf(db, chatId, leafId) : undefined;
-    await turnEnded({ chatId, turnId, status: "failed" });
+    try {
+      const leafId = leafById.get(chatId);
+      // why: null (not undefined) makes turnEnded honor the pin instead of re-reading a newer current leaf
+      const turnId = leafId
+        ? ((await turnIdForLeaf(db, chatId, leafId)) ?? null)
+        : null;
+      await turnEnded({ chatId, turnId, status: "failed" });
+    } catch (error) {
+      // why: one Chat's end write must not abort the rest of the recovery batch; the missed-end sweep retries it
+      logger.error(
+        { chatId, error: errorMessage(error) },
+        "Failed to end an orphaned Chat's A2A turn during recovery",
+      );
+    }
   }
 }
 

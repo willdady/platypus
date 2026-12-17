@@ -307,6 +307,47 @@ describe("recoverStuckChats", () => {
       expect.objectContaining({ turnId: "msg-old" }),
     );
   });
+
+  it("continues ending the remaining Chats when one pinned leaf lookup fails", async () => {
+    mockDb.update.mockImplementation(() => ({
+      set: () => ({
+        where: () => ({
+          returning: () =>
+            Promise.resolve([
+              { id: "c1", activeLeafId: "leaf-1" },
+              { id: "c2", activeLeafId: "leaf-2" },
+            ]),
+        }),
+      }),
+    }));
+    let leafLookups = 0;
+    mockDb.select.mockImplementation(() => ({
+      from: (table: unknown) => {
+        if (table === a2aTaskTable) {
+          return {
+            where: () => Promise.resolve([{ chatId: "c1" }, { chatId: "c2" }]),
+          };
+        }
+        return {
+          where: () => ({
+            limit: () => {
+              leafLookups += 1;
+              if (leafLookups === 1)
+                return Promise.reject(new Error("db down"));
+              return Promise.resolve([{ role: "user", parentId: null }]);
+            },
+          }),
+        };
+      },
+    }));
+
+    await expect(recoverStuckChats()).resolves.toBeUndefined();
+    expect(mockTurnEnded).toHaveBeenCalledTimes(1);
+    expect(mockTurnEnded).toHaveBeenCalledWith(
+      expect.objectContaining({ chatId: "c2", turnId: "leaf-2" }),
+    );
+    expect(mockLogger.error).toHaveBeenCalled();
+  });
 });
 
 describe("recoverStuckTriggers", () => {

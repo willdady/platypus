@@ -283,6 +283,31 @@ describe("turnEnded", () => {
     });
   });
 
+  it("does not re-read the current turn when recovery's pinned leaf cannot resolve", async () => {
+    await pg.exec(`
+      INSERT INTO "chat_message" ("chat_id", "id", "parent_id", "role", "parts", "created_at")
+        VALUES ('chat-1', 'msg-2', NULL, 'user', '[]', now());
+      UPDATE "chat" SET "active_leaf_id" = 'msg-2' WHERE "id" = 'chat-1';
+      INSERT INTO "a2a_task" ("id", "chat_id", "message_id", "endpoint_id", "token_id", "state", "status_at")
+        VALUES ('task-2', 'chat-1', 'msg-2', 'ep-1', 'tok-1', NULL, now());
+    `);
+
+    // why: an explicit null is a pinned-but-unresolved recovery; it must not fall back to the newer leaf
+    await turnEnded({ chatId: "chat-1", turnId: null, status: "failed" });
+    await pushesLanded();
+
+    const [, newTask] = await db()
+      .select()
+      .from(a2aTaskTable)
+      .where(eq(a2aTaskTable.chatId, "chat-1"))
+      .orderBy(a2aTaskTable.id);
+    expect(newTask).toMatchObject({
+      id: "task-2",
+      messageId: "msg-2",
+      state: null,
+    });
+  });
+
   it("pushes an end recorded in the terminal transaction once, however often it is told", async () => {
     await endRun("failed");
     await Promise.all([
