@@ -1557,6 +1557,37 @@ describe("ChatSink — a run that lost its claim", () => {
     });
   });
 
+  it("releases held resources exactly once when the claim is lost, without reporting an end", async () => {
+    const fake = seedChat();
+    const onEnding = vi.fn(() => Promise.resolve());
+    const onEnded = vi.fn();
+    const onRelease = vi.fn();
+    const a = submitSink({ onEnding, onEnded, onRelease });
+    await a.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
+    await a.onResolved({ runId: "chat-1", plan: planWithAgent });
+    pauseA(fake);
+    const b = submitSink({ message: u2, parentId: "a0" });
+    await b.onStart({ runId: "chat-1", messages: [u0, a0, u2] });
+
+    await a.onFinish({
+      runId: "chat-1",
+      status: "succeeded",
+      messages: [u0, a0, u1, reply("from A")],
+      stats: {},
+    });
+
+    expect(onRelease).toHaveBeenCalledTimes(1);
+    expect(onEnded).not.toHaveBeenCalled();
+    expect(onEnding).not.toHaveBeenCalled();
+    await b.onFinish({
+      runId: "chat-1",
+      status: "cancelled",
+      messages: [u0, a0, u2],
+      stats: {},
+    });
+    expect(onRelease).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves the new run's heartbeat alone", async () => {
     const fake = seedChat();
     const { a } = await startA();
