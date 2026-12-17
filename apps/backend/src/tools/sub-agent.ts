@@ -5,6 +5,9 @@ import { logger } from "../logger.ts";
 import { startRun } from "../runs/run-lifecycle.ts";
 import { driveDelegate, failBeforeDrive } from "../runs/drive.ts";
 import type { RunPlan } from "../runs/run-plan.ts";
+import { capContextText } from "../services/context-text.ts";
+import { DEFAULT_MAX_EXTRACTED_TEXT_CHARS } from "@platypus/schemas";
+import { errorMessage } from "../utils/error-message.ts";
 import type { GenerationPlan } from "../runs/agent-plan.ts";
 import { runRegistry } from "../runs/run-registry.ts";
 import { describeSdkError } from "../runs/stream-error.ts";
@@ -372,6 +375,7 @@ const listTargets = (names: string[]): string =>
 export const createDelegateTool = (
   delegates: SubAgentDelegate[],
   refusals: Map<string, { name: string; reason: string }> = new Map(),
+  textBudgetChars = DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
 ) => {
   const byKey = new Map(delegates.map((d) => [targetKey(d.name), d]));
   const names = delegates.map((d) => d.name);
@@ -411,10 +415,21 @@ export const createDelegateTool = (
         );
       }
 
-      yield* delegate.run(task, {
-        abortSignal,
-        events: runEventScopeOf(options),
-      });
+      try {
+        yield* delegate.run(task, {
+          abortSignal,
+          events: runEventScopeOf(options),
+        });
+      } catch (error) {
+        const message = errorMessage(error);
+        const capped = capContextText(
+          message,
+          textBudgetChars,
+          "Sub-Agent error",
+        );
+        if (capped === message) throw error;
+        throw new Error(capped, { cause: error });
+      }
     },
     toModelOutput: ({ output }) => {
       /* eslint-disable @typescript-eslint/no-unnecessary-condition -- a
@@ -429,7 +444,11 @@ export const createDelegateTool = (
       /* eslint-enable @typescript-eslint/no-unnecessary-condition */
       return {
         type: "text" as const,
-        value: note ? `${value}\n\n${note}`.trim() : value,
+        value: capContextText(
+          note ? `${value}\n\n${note}`.trim() : value,
+          textBudgetChars,
+          "Sub-Agent result",
+        ),
       };
     },
   });
@@ -467,9 +486,11 @@ export const createDelegateTools = async <
   loadToolsFn: (
     subAgentId: string,
     toolSetIds: string[],
+    textBudgetChars?: number,
   ) => Promise<LoadedSubAgentTools>,
   parentRun?: ParentRunContext,
   alreadyUnavailable: SubAgentFailure[] = [],
+  parentTextBudget?: number,
 ): Promise<{
   tools: Record<string, Tool>;
   catalogue: SubAgentCatalogueEntry[];
@@ -504,8 +525,18 @@ export const createDelegateTools = async <
       const { plan, guardrails, fallback } = await resolvePlan(subAgent);
 
       let toolsPromise: Promise<LoadedSubAgentTools> | undefined;
+      const textBudgetChars =
+        plan.textBudgetChars === undefined
+          ? fallback?.plan.textBudgetChars
+          : Math.min(
+              plan.textBudgetChars,
+              fallback?.plan.textBudgetChars ?? plan.textBudgetChars,
+            );
       const loadTools = () =>
-        (toolsPromise ??= loadToolsFn(subAgent.id, subAgent.toolSetIds));
+        (toolsPromise ??=
+          textBudgetChars === undefined
+            ? loadToolsFn(subAgent.id, subAgent.toolSetIds)
+            : loadToolsFn(subAgent.id, subAgent.toolSetIds, textBudgetChars));
 
       delegates.push(
         createSubAgentDelegate({
@@ -547,7 +578,13 @@ export const createDelegateTools = async <
 
   return {
     tools: delegates.length
-      ? { [DELEGATE_TOOL_NAME]: createDelegateTool(delegates, refusals) }
+      ? {
+          [DELEGATE_TOOL_NAME]: createDelegateTool(
+            delegates,
+            refusals,
+            parentTextBudget,
+          ),
+        }
       : {},
     catalogue: delegates.map(({ name, description }) => ({
       name,

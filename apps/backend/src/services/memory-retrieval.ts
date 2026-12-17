@@ -1,6 +1,8 @@
 import { eq, and, desc, sql } from "drizzle-orm";
 import { db } from "../index.ts";
 import { memoryDailySummary as memoryDailySummaryTable } from "../db/schema.ts";
+import { DEFAULT_MAX_EXTRACTED_TEXT_CHARS } from "@platypus/schemas";
+import { capContextText } from "./context-text.ts";
 
 export type MemorySummary = Pick<
   typeof memoryDailySummaryTable.$inferSelect,
@@ -46,6 +48,7 @@ export async function retrieveRecentSummaries(
 
 export function formatSummariesForSystemPrompt(
   summaries: MemorySummary[],
+  maxChars = DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
 ): string {
   const withContent = summaries.filter((s) => s.summary.trim());
   if (withContent.length === 0) {
@@ -60,7 +63,7 @@ export function formatSummariesForSystemPrompt(
     parts.push("");
   }
 
-  return parts.join("\n").trim();
+  return capContextText(parts.join("\n").trim(), maxChars, "Memory summaries");
 }
 
 export const MEMORY_SNAPSHOT_RE_PIN_HORIZON_MS = 60 * 60 * 1000;

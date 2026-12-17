@@ -236,4 +236,19 @@ describe("formatSummariesForSystemPrompt", () => {
     expect(out).not.toContain("2026-04-29");
     expect(out).toContain("### 2026-04-28");
   });
+
+  it("caps all pinned summaries together and reports the cut", () => {
+    const out = formatSummariesForSystemPrompt(
+      [
+        makeSummary({ summary: "first memory".repeat(6) }),
+        makeSummary({ summary: "SECOND_MEMORY" }),
+      ],
+      92,
+    );
+
+    expect(out.length).toBeLessThanOrEqual(92);
+    expect(out).toMatch(/^\x60\x60\x60\n/);
+    expect(out).toMatch(/\[truncated: Memory summaries; kept \d+ of /);
+    expect(out).not.toContain("SECOND_MEMORY");
+  });
 });

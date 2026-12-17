@@ -4,6 +4,14 @@ status: accepted
 
 # A Transcript summary is anchored to a message, and never rewritten
 
+## Amendment — summary thresholds without a declared Context window (#2348)
+
+Chats without a declared window now take a summary based on the size of the
+text sent to the model. The existing trigger and backstop use a character
+budget equal to four times the model's per-contribution cap. The model's own
+token usage still drives those decisions when a window is declared. Stored
+summaries and loaded Skill bodies are bounded when replayed.
+
 A long **Chat** re-sends its whole **Transcript** on every turn until the
 Provider rejects the request and the turn fails. **Tool-result clearing** bends
 that curve only for read-only tool results; a Chat that is mostly text keeps

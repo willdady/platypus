@@ -41,11 +41,11 @@ export function ContextMeterEntrance({
   );
 }
 
-// why: with no denominator the meter is gone, but the hint names what else is off
 export function ContextWindowHint({ href }: { href?: string }) {
   return (
     <ComposerNotice tone="info" className={COMPOSER_NOTICE_SLOT}>
-      No Context window set: long Chats aren&apos;t condensed ahead of time.{" "}
+      No Context window set. Long Chats use a text budget instead of a token
+      meter.{" "}
       {href ? (
         <Link
           href={href}

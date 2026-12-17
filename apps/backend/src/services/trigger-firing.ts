@@ -16,6 +16,10 @@ import { ChatSink } from "../runs/sinks/chat-sink.ts";
 import { compositeSink } from "../runs/sinks/composite-sink.ts";
 import { callerDataBlock } from "./caller-data.ts";
 import {
+  renderEventTriggerPrompt,
+  renderInboundTriggerPrompt,
+} from "./event-trigger-prompt.ts";
+import {
   ownerMayAct,
   ownerMembershipJoin,
   ownerStandingColumns,
@@ -174,10 +178,22 @@ const runTrigger = async (
     ownerName: workspace.ownerName,
   });
 
-  const effectiveInstruction = eventContext
-    ? `Event: ${eventContext.payload.event}\nEvent Data:\n${JSON.stringify(eventContext.payload.data, null, 2)}\n---\n${instruction}`
-    : inboundContext
-      ? `${composeInboundInputs(inboundContext.inputs, inboundContext.declared)}\n---\n${instruction}`
+  const eventPrompt = eventContext
+    ? { payload: eventContext.payload, instruction }
+    : undefined;
+  const inboundPrompt = inboundContext
+    ? {
+        inputs: composeInboundInputs(
+          inboundContext.inputs,
+          inboundContext.declared,
+        ),
+        instruction,
+      }
+    : undefined;
+  const effectiveInstruction = eventPrompt
+    ? renderEventTriggerPrompt(eventPrompt)
+    : inboundPrompt
+      ? renderInboundTriggerPrompt(inboundPrompt)
       : instruction;
 
   const messages: PlatypusUIMessage[] = [
@@ -192,6 +208,8 @@ const runTrigger = async (
     runId,
     request: { agentId, search: trigger.search },
     messages,
+    eventPrompt,
+    inboundPrompt,
     memoriesReferenceDate: new Date(),
     includeMemories: trigger.includeMemories,
     memoryTools: true,

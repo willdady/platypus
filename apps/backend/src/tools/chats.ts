@@ -4,6 +4,7 @@ import { and, desc, eq, gte, isNull, ne, or, sql } from "drizzle-orm";
 import {
   CHAT_TRANSCRIPT_PAGE_MAX_BYTES,
   CHAT_TRANSCRIPT_PAGE_MAX_MESSAGES,
+  DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
   chatStatusSchema,
 } from "@platypus/schemas";
 import { db } from "../index.ts";
@@ -15,6 +16,7 @@ import {
   triggerRun as triggerRunTable,
 } from "../db/schema.ts";
 import { loadActivePath } from "../services/chat-messages.ts";
+import { capContextText } from "../services/context-text.ts";
 import { getStorage } from "../storage/index.ts";
 import { chatStorageKeyPrefix, isValidStorageKey } from "../storage/keys.ts";
 import {
@@ -79,6 +81,39 @@ const transcriptMessageSchema = z.object({
   createdAt: z.date(),
   parts: z.array(transcriptPartSchema),
 });
+
+type TranscriptMessage = z.infer<typeof transcriptMessageSchema>;
+
+const transcriptBytes = (value: unknown): number =>
+  Buffer.byteLength(JSON.stringify(value), "utf8");
+
+const reduceTranscriptMessage = (
+  message: TranscriptMessage,
+  maxBytes: number,
+): TranscriptMessage => {
+  const text = message.parts
+    .map((part) => (part.type === "text" ? part.text : JSON.stringify(part)))
+    .join("\n\n");
+  const preview = (maxChars: number): TranscriptMessage => ({
+    ...message,
+    parts: [
+      {
+        type: "text",
+        text: text
+          ? capContextText(text, maxChars, "transcript message")
+          : "[truncated: transcript message]",
+      },
+    ],
+  });
+  let low = 0;
+  let high = Math.min(maxBytes, Math.max(0, text.length - 1));
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (transcriptBytes(preview(middle)) <= maxBytes) low = middle;
+    else high = middle - 1;
+  }
+  return preview(low);
+};
 
 const readTranscriptOutputSchema = z.object({
   chat: transcriptHeaderSchema,
@@ -237,6 +272,7 @@ export const createChatTools = (
   orgId: string,
   workspaceId: string,
   sessionId: string,
+  textBudgetChars = DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
 ) => {
   const listChats = tool({
     description:
@@ -307,8 +343,9 @@ export const createChatTools = (
     description:
       "Read one page of a Chat's Transcript, oldest message first. A page " +
       `holds at most ${CHAT_TRANSCRIPT_PAGE_MAX_MESSAGES} messages and ` +
-      `${CHAT_TRANSCRIPT_PAGE_MAX_BYTES / 1024} KiB; it never cuts inside a message, ` +
-      "so one message over the byte budget comes back whole on a page of its own. " +
+      `${CHAT_TRANSCRIPT_PAGE_MAX_BYTES / 1024} KiB; an oversized message ` +
+      "exceeding the byte budget is shortened to a truncated preview on a " +
+      "page of its own. " +
       "A Chat in another Workspace, or this Chat itself, cannot be read. " +
       "Pass the returned nextCursor to read the next page.",
     inputSchema: readTranscriptInputSchema,
@@ -366,7 +403,13 @@ export const createChatTools = (
         start = index + 1;
       }
 
-      const page: z.infer<typeof transcriptMessageSchema>[] = [];
+      const page: TranscriptMessage[] = [];
+      const chat = {
+        id: row.id,
+        title: row.title,
+        status: row.status,
+        ...attributionOf(row),
+      };
       let bytes = 0;
       let end = start;
       let lastIncludedId: string | null = null;
@@ -387,9 +430,23 @@ export const createChatTools = (
           createdAt: message.createdAt,
           parts,
         };
-        const size = Buffer.byteLength(JSON.stringify(shaped), "utf8");
+        const cursor = encodeCursor({ chatId: row.id, afterId: message.id });
+        const envelope = transcriptBytes({
+          chat,
+          messages: [],
+          nextCursor: cursor,
+        });
+        const maxBytes = Math.min(
+          CHAT_TRANSCRIPT_PAGE_MAX_BYTES,
+          Math.max(128, textBudgetChars - envelope),
+        );
+        const size = transcriptBytes(shaped) + (page.length > 0 ? 1 : 0);
 
-        if (page.length > 0 && bytes + size > CHAT_TRANSCRIPT_PAGE_MAX_BYTES) {
+        if (bytes + size > maxBytes) {
+          if (page.length > 0) break;
+          page.push(reduceTranscriptMessage(shaped, maxBytes));
+          lastIncludedId = message.id;
+          end += 1;
           break;
         }
         page.push(shaped);
@@ -398,12 +455,7 @@ export const createChatTools = (
       }
 
       return readTranscriptOutputSchema.parse({
-        chat: {
-          id: row.id,
-          title: row.title,
-          status: row.status,
-          ...attributionOf(row),
-        },
+        chat,
         messages: page,
         nextCursor:
           end < messages.length && lastIncludedId

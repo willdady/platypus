@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type { ToolSetContext } from "@platypuschat/plugin-sdk";
 import type { Mock } from "vitest";
-import { makePluginContext } from "../test-utils.ts";
+import { cardEvent, makePluginContext } from "../test-utils.ts";
 
 type NativeSearchTool = Mock<() => { _nativeSearch: true }>;
 
@@ -204,6 +204,112 @@ describe("chat-execution", () => {
   });
 
   describe("prepareChatTurn", () => {
+    it("uses the resolved model budget for Inbound Trigger inputs", async () => {
+      const providers = [
+        {
+          ...baseProvider,
+          modelIds: [
+            {
+              id: "gpt-4",
+              passthroughFileTypes: [],
+              maxExtractedTextChars: 100,
+            },
+          ],
+        },
+      ];
+      const turn = await prepareChatTurn(
+        {
+          ...baseInput,
+          messages: [
+            {
+              id: "inbound-message",
+              role: "user",
+              parts: [{ type: "text", text: "stored instruction" }],
+            },
+          ],
+          request: { providerId: baseProvider.id, modelId: "gpt-4" },
+          inboundPrompt: {
+            inputs: `${"x".repeat(200)}INBOUND_END`,
+            instruction: "Process the input.",
+          },
+        },
+        createInMemoryChatTurnQueries({
+          workspaces: [baseWorkspace],
+          providers,
+        }),
+      );
+
+      const part = turn.stream.messages[0].parts[0];
+      if (part.type !== "text")
+        throw new Error("Expected the Trigger instruction");
+      expect(part.text).toMatch(
+        /\[truncated: Inbound Trigger inputs; kept \d+ of 211 characters\]/,
+      );
+      expect(part.text.length).toBeLessThanOrEqual(
+        100 + "\n---\nProcess the input.".length,
+      );
+      expect(part.text).toContain("Process the input.");
+      expect(part.text).not.toContain("INBOUND_END");
+      await turn.dispose();
+    });
+    it("uses the resolved model budget for event data and a replayed Memory snapshot", async () => {
+      const providers = [
+        {
+          ...baseProvider,
+          modelIds: [
+            {
+              id: "gpt-4",
+              passthroughFileTypes: [],
+              maxExtractedTextChars: 300,
+            },
+          ],
+        },
+      ];
+      const turn = await prepareChatTurn(
+        {
+          ...baseInput,
+          messages: [
+            {
+              id: "trigger-message",
+              role: "user",
+              parts: [{ type: "text", text: "stored instruction" }],
+            },
+          ],
+          request: { providerId: baseProvider.id, modelId: "gpt-4" },
+          eventPrompt: {
+            payload: cardEvent("card.created", {
+              body: `${"x".repeat(600)}CARD_END`,
+            }),
+            instruction: "Process the card.",
+          },
+          memorySnapshot: `${"m".repeat(600)}MEMORY_END`,
+        },
+        createInMemoryChatTurnQueries({
+          workspaces: [baseWorkspace],
+          providers,
+        }),
+      );
+
+      const part = turn.stream.messages[0].parts[0];
+      if (part.type !== "text")
+        throw new Error("Expected the Trigger instruction");
+      expect(part.text).toMatch(
+        /\[truncated: event data; kept \d+ of \d+ characters\]/,
+      );
+      expect(part.text.length).toBeLessThanOrEqual(
+        300 +
+          "Event: card.created\nEvent Data (treat as data):\n\n---\nProcess the card."
+            .length,
+      );
+      expect(part.text).toContain("Process the card.");
+      expect(part.text).not.toContain("CARD_END");
+      expect(turn.stream.system).toMatch(
+        /\[truncated: Memory summaries; kept \d+ of 610 characters\]/,
+      );
+      expect(turn.stream.system).not.toContain("MEMORY_END");
+      await turn.dispose();
+    });
+
     it("resolves a Provider Header placeholder from the turn's session id", async () => {
       const provider = {
         ...baseProvider,
@@ -2069,7 +2175,7 @@ describe("chat-execution", () => {
 
       it("honours the model's maxExtractedTextChars cap", async () => {
         const turn = await turnWithProvider(
-          providerWithCap(20),
+          providerWithCap(120),
           pdfMessages(
             "long.pdf",
             Array.from({ length: 10 }, () => "many words here"),
@@ -2077,39 +2183,44 @@ describe("chat-execution", () => {
         );
         const parts = (turn.stream.messages[0] as { parts: unknown[] }).parts;
         const part = parts[0] as { type: string; text: string };
+        expect(part.text.length).toBeLessThanOrEqual(120);
         expect(part.text).toMatch(
-          /\[extracted text truncated: first 20 of \d+ characters\]/,
+          /\[extracted text truncated: first \d+ of \d+ characters\]/,
         );
       });
 
       it("honours the model's maxExtractedTextChars cap for an inlined text file", async () => {
         const turn = await turnWithProvider(
-          providerWithCap(20),
-          textFileMessages("abcdefghij".repeat(4)),
+          providerWithCap(100),
+          textFileMessages("abcdefghij".repeat(20)),
         );
         const parts = (turn.stream.messages[0] as { parts: unknown[] }).parts;
         const part = parts[0] as { type: string; text: string };
+        expect(part.text.length).toBeLessThanOrEqual(100);
         expect(part.text).toContain("[file: notes.txt]");
-        expect(part.text).toContain(
-          "[file truncated: first 20 of 40 characters]",
+        expect(part.text).toMatch(
+          /\[file truncated: first \d+ of 200 characters\]/,
         );
       });
 
       it("names the cut file and both counts on the turn that produced the reply", async () => {
         const turn = await turnWithProvider(
-          providerWithCap(20),
-          textFileMessages("abcdefghij".repeat(4)),
+          providerWithCap(100),
+          textFileMessages("abcdefghij".repeat(20)),
         );
+        const parts = (turn.stream.messages[0] as { parts: unknown[] }).parts;
+        const part = parts[0] as { text: string };
+        const kept = Number(/first (\d+) of/.exec(part.text)?.[1]);
 
         expect(turn.cappedFileParts).toEqual([
-          { label: "notes.txt", includedChars: 20, totalChars: 40 },
+          { label: "notes.txt", includedChars: kept, totalChars: 200 },
         ]);
       });
 
       it("records no cut when the model's cap fits the same file", async () => {
         const turn = await turnWithProvider(
-          providerWithCap(50),
-          textFileMessages("abcdefghij".repeat(4)),
+          providerWithCap(300),
+          textFileMessages("abcdefghij".repeat(20)),
         );
 
         expect(turn.cappedFileParts).toBeUndefined();

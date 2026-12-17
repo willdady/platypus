@@ -99,6 +99,7 @@ export const startChatTurn = async (params: {
             scope.workspaceId,
             now,
           ),
+          Infinity,
         );
   };
   const memorySnapshot = includeMemories

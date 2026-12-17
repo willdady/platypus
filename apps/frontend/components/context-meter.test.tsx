@@ -116,13 +116,15 @@ describe("ContextMeterEntrance", () => {
 });
 
 describe("ContextWindowHint", () => {
-  it("says long Chats are not condensed and points at Provider settings", () => {
+  it("explains the fallback text budget and points at Provider settings", () => {
     render(
       <ContextWindowHint href="/org1/workspace/ws1/settings/providers/p1" />,
     );
 
     expect(screen.getByText(/No Context window set/)).toBeInTheDocument();
-    expect(screen.getByText(/long Chats aren't condensed/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Long Chats use a text budget/),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /Provider settings/ }),
     ).toHaveAttribute("href", "/org1/workspace/ws1/settings/providers/p1");

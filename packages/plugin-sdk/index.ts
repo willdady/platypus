@@ -158,6 +158,8 @@ export interface ToolSetContext {
    * always supplied it. Read `ctx.sessionId` directly.
    */
   sessionId: string;
+  /** Character budget for one text contribution to the resolved model. */
+  textBudgetChars?: number;
   /**
    * Register something to close when this turn ends — see
    * {@link CloserRegistrar}.

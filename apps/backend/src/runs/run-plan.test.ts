@@ -81,8 +81,7 @@ type PrepareStep = (opts: {
   messages: ModelMessage[];
 }) => Promise<{ messages?: ModelMessage[] }>;
 
-const prepareStepOf = (plan: RunPlan): PrepareStep =>
-  invoke(plan).prepareStep as unknown as PrepareStep;
+const prepareStepOf = (plan: RunPlan): PrepareStep => invoke(plan).prepareStep;
 
 describe("buildModelInvocation prepareStep", () => {
   it("returns a messages override with the cache point on the final message even when nothing is cleared", async () => {

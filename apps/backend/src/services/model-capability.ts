@@ -7,6 +7,7 @@ import {
   type ReasoningMap,
 } from "@platypus/schemas";
 import type { ProviderRow } from "./provider-write.ts";
+import { jobInputBudgetChars } from "./job-input-budget.ts";
 
 type ProviderModels = Pick<ProviderRow, "modelIds">;
 
@@ -48,8 +49,19 @@ export const passthroughFileTypesForModel = (
 export const maxExtractedTextCharsForModel = (
   provider: ProviderModels,
   modelId: ConcreteModelId,
-): number =>
-  resolveExtractedTextCap(modelEntry(provider, modelId)?.maxExtractedTextChars);
+): number => {
+  const entry = modelEntry(provider, modelId);
+  const cap = resolveExtractedTextCap(entry?.maxExtractedTextChars);
+  return entry?.contextWindow === undefined
+    ? cap
+    : Math.min(
+        cap,
+        Math.max(
+          1,
+          jobInputBudgetChars(entry.contextWindow, entry.maxOutputTokens ?? 0),
+        ),
+      );
+};
 
 export const maxOutputTokensForModel = (
   provider: ProviderModels,

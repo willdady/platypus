@@ -85,8 +85,8 @@ export const plugin: PlatypusPlugin = {
         category: "Productivity",
         description:
           "Read-only tools for listing the workspace's chats and reading a chat's transcript",
-        tools: ({ orgId, workspaceId, sessionId }) =>
-          createChatTools(orgId, workspaceId, sessionId),
+        tools: ({ orgId, workspaceId, sessionId, textBudgetChars }) =>
+          createChatTools(orgId, workspaceId, sessionId, textBudgetChars),
       },
       {
         id: "artifacts",
@@ -102,8 +102,8 @@ export const plugin: PlatypusPlugin = {
         name: "Memory",
         category: "Memory",
         description: "Look up memories from past conversations",
-        tools: ({ workspaceId, userId, sessionId }) =>
-          createMemoryTools(workspaceId, userId, sessionId),
+        tools: ({ workspaceId, userId, sessionId, textBudgetChars }) =>
+          createMemoryTools(workspaceId, userId, sessionId, textBudgetChars),
       },
     ],
   },

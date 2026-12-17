@@ -126,6 +126,21 @@ describe("maxExtractedTextCharsForModel", () => {
       DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
     );
   });
+
+  it("limits the cap to the declared input headroom of a smaller model", () => {
+    const p = provider({
+      modelIds: [
+        {
+          id: "qwen",
+          passthroughFileTypes: [],
+          contextWindow: 4_096,
+          maxOutputTokens: 3_072,
+          maxExtractedTextChars: 20_000,
+        },
+      ],
+    });
+    expect(maxExtractedTextCharsForModel(p, concrete("qwen"))).toBe(4_096);
+  });
 });
 
 describe("maxOutputTokensForModel", () => {

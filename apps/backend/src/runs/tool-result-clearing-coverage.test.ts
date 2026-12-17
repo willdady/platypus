@@ -181,10 +181,10 @@ const EXPECTED_CLEARABLE: Record<string, boolean> = {
   readArtifact: true,
   listArtifacts: false,
 
-  loadSkill: false,
+  loadSkill: true,
   readSkillFile: true,
 
-  delegate: false,
+  delegate: true,
 };
 
 describe("Tool-result clearing — core tool inventory", () => {

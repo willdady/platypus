@@ -218,15 +218,15 @@ and behind a proxy Platypus has no way to infer any of them — model names ther
 are whatever the operator chose. So each entry in `modelIds` is an object, and
 everything on it beyond the id is **declared, not guessed**:
 
-| Per-model field         | Meaning                                                                                                                                                                      |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                    | The model id sent to the vendor.                                                                                                                                             |
-| `alias`                 | Optional stable name an Agent or Chat selects this model by, so repointing it upgrades them all at once. See [Model aliases](/concepts/providers#model-aliases).             |
-| `contextWindow`         | The vendor's published **total** token capacity for this model — the whole window, not a cap on the reply. 1,000–10,000,000 tokens. Empty means undeclared, which is normal. |
-| `passthroughFileTypes`  | The media types this model ingests **natively**. Empty means none: the model receives files only as text. See [Declaring native file types](#declaring-native-file-types).   |
-| `maxExtractedTextChars` | Cap on the text a single file may add to a turn, whether inlined as text or extracted from a document. Empty uses the default (50,000 characters).                           |
-| `maxOutputTokens`       | The most this model may produce in a single reply. Empty sends nothing and leaves the vendor's own default in place. See [Capping a single reply](#capping-a-single-reply).  |
-| `reasoning`             | The model's Reasoning map: which reasoning controls Agents and Chats get, and the request fields each sends. See [Declaring a Reasoning map](#declaring-a-reasoning-map).    |
+| Per-model field         | Meaning                                                                                                                                                                                       |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                    | The model id sent to the vendor.                                                                                                                                                              |
+| `alias`                 | Optional stable name an Agent or Chat selects this model by, so repointing it upgrades them all at once. See [Model aliases](/concepts/providers#model-aliases).                              |
+| `contextWindow`         | The vendor's published **total** token capacity for this model — the whole window, not a cap on the reply. 1,000–10,000,000 tokens. Empty means undeclared, which is normal.                  |
+| `passthroughFileTypes`  | The media types this model ingests **natively**. Empty means none: the model receives files only as text. See [Declaring native file types](#declaring-native-file-types).                    |
+| `maxExtractedTextChars` | Character cap for a single text contribution, including files, tool results, and Memory summaries. Empty uses 50,000 characters. A small declared Context window can lower the effective cap. |
+| `maxOutputTokens`       | The most this model may produce in a single reply. Empty sends nothing and leaves the vendor's own default in place. See [Capping a single reply](#capping-a-single-reply).                   |
+| `reasoning`             | The model's Reasoning map: which reasoning controls Agents and Chats get, and the request fields each sends. See [Declaring a Reasoning map](#declaring-a-reasoning-map).                     |
 
 Every field is optional except the id, and a Provider set up before any of them
 existed keeps working with none of them set.
@@ -258,9 +258,9 @@ Declaring a window makes a **context meter** appear beside the prompt input in
 every Chat on that model, showing how full the conversation already is before
 the next message — see [How full the conversation
 is](/building-with-platypus/chat#how-full-the-conversation-is). Leave it empty
-and a Chat on that model shows **No Context window set: long Chats aren't
-condensed ahead of time** above the prompt input, with a link back to Provider
-settings for anyone who can edit the Provider.
+and the Chat uses a text budget for automatic clearing and summarising. The
+notice above the prompt input links to Provider settings for anyone who can
+edit the Provider.
 
 The window on a Provider's memory-extraction model also sizes Memory
 extraction: each pass sends at most **half** of it, and always leaves room for

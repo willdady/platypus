@@ -1793,11 +1793,9 @@ export const CONTEXT_WINDOW_MAX = 10_000_000;
  * added here explicitly, which is the safe direction and so needs no
  * announcement.
  *
- * Excludes anything that mutates state (`fsWrite`, `fsEdit`, `shellExec`),
- * sub-Agent delegation (its result is the point of the call, not disposable
- * page content), and `loadSkill` (its result is instructions the model is
- * meant to keep following, not data to discard). `readSkillFile` is clearable:
- * the model can read the bundled file again, as `fsView` can view its file.
+ * Excludes tools such as `fsWrite`, `fsEdit`, and `shellExec`, whose result
+ * records an action. Older delegation results and loaded Skill bodies are
+ * eligible, along with bundled files and other read results.
  *
  * This is the core half of clearability, not the whole of it: an MCP tool
  * whose server declares `readOnlyHint` is also clearable (ADR-0021, issue
@@ -1813,6 +1811,8 @@ export const CLEARABLE_TOOL_NAMES: ReadonlySet<string> = new Set([
   "fsList",
   "fsView",
   "readSkillFile",
+  "loadSkill",
+  "delegate",
   "listChats",
   "readTranscript",
   "readArtifact",
@@ -1821,8 +1821,8 @@ export const CLEARABLE_TOOL_NAMES: ReadonlySet<string> = new Set([
 /**
  * Bounds on one page of a Chat's Transcript, read by the **Chats** Tool set's
  * `readTranscript` (issue #1005). A page holds at most this many messages and
- * at most this many bytes of them; it never cuts inside a message, so one
- * message over the byte budget comes back whole on a page of its own.
+ * at most this many bytes of them. An oversized message is reduced on its
+ * own page and includes a notice.
  *
  * 50 messages and 32 KiB sit between the other read tools' page sizes — a
  * `fetchUrl` page defaults to 5,000 characters, and a Sandbox `fsRead` is

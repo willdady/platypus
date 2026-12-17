@@ -20,10 +20,18 @@ import {
   wrapToolsWithToolResultGate,
   type ToolGateScope,
 } from "../tool-gates/index.ts";
-import { capToolResults } from "../services/tool-result.ts";
+import {
+  capModelToolResults,
+  capToolResults,
+} from "../services/tool-result.ts";
+import {
+  contextTextSize,
+  fallbackContextBudgetChars,
+} from "../services/context-text.ts";
 import type { OverflowRecovery } from "./context-overflow-recovery.ts";
 import {
   TRANSCRIPT_SUMMARY_TRIGGER,
+  DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
   type ContextOccupancyReading,
 } from "@platypus/schemas";
 import type { SdkReasoning } from "../services/reasoning.ts";
@@ -54,6 +62,7 @@ export type RunPlan = {
   reasoning?: SdkReasoning;
   providerOptions?: Record<string, JSONObject>;
   contextWindow?: number;
+  textBudgetChars?: number;
   initialOccupancy?: number;
   priorOccupancyReadings?: readonly (ContextOccupancyReading | null)[];
   summaryId?: string;
@@ -86,6 +95,7 @@ export const GENERATION_FIELDS = {
   reasoning: true,
   providerOptions: true,
   contextWindow: true,
+  textBudgetChars: true,
 } as const satisfies Record<Exclude<keyof RunPlan, TurnField>, true>;
 
 export type GenerationField = keyof typeof GENERATION_FIELDS;
@@ -141,17 +151,20 @@ export const buildModelInvocation = (
           content: plan.system,
           providerOptions: BEDROCK_CACHE_POINT,
         } satisfies SystemModelMessage),
-  tools: wrapToolsWithToolResultGate(
-    capToolResults(plan.tools),
-    plan.gateScope,
-    options.abortSignal,
+  tools: capToolResults(
+    wrapToolsWithToolResultGate(
+      plan.tools,
+      plan.gateScope,
+      options.abortSignal,
+    ),
+    plan.textBudgetChars,
   ),
   stopWhen: options.extraStopCondition
     ? [stepCountIs(plan.maxSteps), options.extraStopCondition]
     : [stepCountIs(plan.maxSteps)],
   abortSignal: options.abortSignal,
   providerOptions: withPlanProviderOptions(plan.providerOptions),
-  prepareStep: ({
+  prepareStep: async ({
     steps,
     stepNumber,
     messages,
@@ -164,11 +177,18 @@ export const buildModelInvocation = (
       steps.length > 0
         ? stepOccupancy(steps[steps.length - 1]?.usage)
         : plan.initialOccupancy;
-    const reading = {
-      occupancy,
-      contextWindow: plan.contextWindow,
-      priorReadings: plan.priorOccupancyReadings,
-    };
+    const maxChars = plan.textBudgetChars ?? DEFAULT_MAX_EXTRACTED_TEXT_CHARS;
+    const reading =
+      plan.contextWindow === undefined
+        ? {
+            occupancy: contextTextSize(messages),
+            contextWindow: fallbackContextBudgetChars(maxChars),
+          }
+        : {
+            occupancy,
+            contextWindow: plan.contextWindow,
+            priorReadings: plan.priorOccupancyReadings,
+          };
     const cleared = applyToolInputClearing(
       applyToolResultClearing(
         messages,
@@ -198,7 +218,11 @@ export const buildModelInvocation = (
       stepNumber,
       maxSteps: plan.maxSteps,
     });
-    return { messages: withBedrockCachePoint(withAnswerStep) };
+    return {
+      messages: withBedrockCachePoint(
+        await capModelToolResults(withAnswerStep, maxChars),
+      ),
+    };
   },
   ...toolGateOptions(plan.gateScope, options.abortSignal),
   ...declaredSettings(plan),

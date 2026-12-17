@@ -476,21 +476,33 @@ describe("createChatTools", () => {
       expect(second.nextCursor).toBeNull();
     });
 
-    it("returns a single oversized message whole, alone on its page", async () => {
-      const oversized = "x".repeat(CHAT_TRANSCRIPT_PAGE_MAX_BYTES + 1);
+    it("reduces an oversized message and keeps the continuation cursor", async () => {
+      const oversized = `${'"🦆'.repeat(CHAT_TRANSCRIPT_PAGE_MAX_BYTES)}TAIL`;
       seedChat({}, [
         messageRow("chat-1", "large", null, "user", 1, [text(oversized)]),
+        messageRow("chat-1", "next", "large", "assistant", 2, [
+          text("Next message"),
+        ]),
       ]);
 
-      const result = await callOkTool(createTools().readTranscript, {
-        chatId: "chat-1",
-      });
+      const { readTranscript } = createTools();
+      const result = await callOkTool(readTranscript, { chatId: "chat-1" });
 
       expect(result.messages).toHaveLength(1);
-      expect((result.messages[0].parts[0] as { text: string }).text).toBe(
-        oversized,
+      const serialized = JSON.stringify(result.messages[0]);
+      expect(serialized).toContain("[truncated: transcript message");
+      expect(serialized).not.toContain("TAIL");
+      expect(Buffer.byteLength(serialized)).toBeLessThanOrEqual(
+        CHAT_TRANSCRIPT_PAGE_MAX_BYTES,
       );
-      expect(result.nextCursor).toBeNull();
+      expect(result.nextCursor).not.toBeNull();
+
+      const next = await callOkTool(readTranscript, {
+        chatId: "chat-1",
+        cursor: result.nextCursor!,
+      });
+      expect(next.messages[0].parts).toEqual([text("Next message")]);
+      expect(next.nextCursor).toBeNull();
     });
 
     it("keeps text and tool calls whole, drops reasoning, and replaces files with a placeholder", async () => {

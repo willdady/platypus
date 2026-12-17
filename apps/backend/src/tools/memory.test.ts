@@ -255,6 +255,44 @@ describe("createMemoryTools", () => {
         await callTool(tools.memorySearch, { query: "x", limit: 5 }),
       ).toEqual({ error: "Memory search failed: provider exploded" });
     });
+
+    it("caps returned summaries across rows to textBudgetChars with a truncation notice", async () => {
+      mockEmbeddingConfig();
+      const budget = 120;
+      const bounded = await createMemoryTools(
+        workspaceId,
+        userId,
+        "chat-1",
+        budget,
+      );
+      const firstSummary = "a".repeat(160);
+      mockDb.execute.mockResolvedValueOnce({
+        rows: [
+          {
+            summary_date: "2026-08-01",
+            summary: firstSummary,
+            relevance: 0.9,
+          },
+          {
+            summary_date: "2026-07-31",
+            summary: "Second summary",
+            relevance: 0.7,
+          },
+        ],
+      });
+
+      const res = (await callTool(bounded.memorySearch, {
+        query: "summaries",
+        limit: 5,
+      })) as { results: Array<{ date: string; summary: string }> };
+
+      expect(res.results).toHaveLength(2);
+      expect(res.results[0]?.summary.length).toBeLessThanOrEqual(budget);
+      expect(res.results[0]?.summary).toMatch(
+        /\[truncated: Memory summary; kept \d+ of 160 characters\]/,
+      );
+      expect(res.results[1]?.summary).toBe("");
+    });
   });
 
   describe("memoryGet", () => {
@@ -321,6 +359,33 @@ describe("createMemoryTools", () => {
       expect(await callTool(tools.memoryGet, { date: "2026-08-01" })).toEqual({
         error: "Memory get failed: boom",
       });
+    });
+
+    it("truncates an oversized daily summary to textBudgetChars with a notice", async () => {
+      const budget = 120;
+      const longSummary = `${"0123456789".repeat(15)}TAIL_TEXT`;
+      seedDb({
+        memory_daily_summary: [summary({ summary: longSummary })],
+      });
+      const bounded = await createMemoryTools(
+        workspaceId,
+        userId,
+        "chat-1",
+        budget,
+      );
+
+      const res = (await callTool(bounded.memoryGet, {
+        date: "2026-08-01",
+      })) as { date: string; summary: string };
+
+      expect(res.date).toBe("2026-08-01");
+      expect(res.summary.length).toBeLessThanOrEqual(budget);
+      expect(res.summary).not.toContain("TAIL_TEXT");
+      expect(res.summary).toMatch(
+        new RegExp(
+          `\\[truncated: Memory summary; kept \\d+ of ${longSummary.length} characters\\]`,
+        ),
+      );
     });
   });
 });

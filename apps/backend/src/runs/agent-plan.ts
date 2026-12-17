@@ -2,6 +2,7 @@ import { NotFoundError, ValidationError } from "../errors.ts";
 import { openProvider } from "../services/provider.ts";
 import {
   contextWindowForModel,
+  maxExtractedTextCharsForModel,
   maxOutputTokensForModel,
   resolveModelId,
 } from "../services/model-capability.ts";
@@ -108,6 +109,7 @@ export const resolveGenerationPlan = async (
       model,
       usageModel: { providerId: provider.id, model: resolvedModelId },
       maxSteps,
+      textBudgetChars: maxExtractedTextCharsForModel(provider, resolvedModelId),
       ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
       ...(contextWindow !== undefined ? { contextWindow } : {}),
       ...sampling,

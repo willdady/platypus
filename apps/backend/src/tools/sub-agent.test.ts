@@ -181,9 +181,14 @@ const delegateToolFor = (options: DelegateOptions) =>
 const delegate = async (
   options: DelegateOverrides = {},
   execOptions: Partial<ToolExecutionOptions<Record<string, unknown>>> = {},
+  parentTextBudget?: number,
 ) => {
   const built = buildOptions(options);
-  const tool = delegateToolFor(built);
+  const tool = createDelegateTool(
+    [createSubAgentDelegate(built)],
+    undefined,
+    parentTextBudget,
+  );
   const gen = tool.execute({ subAgent: built.name, task: "Do something" }, {
     ...execOptions,
   } as ToolExecutionOptions<
@@ -580,6 +585,34 @@ describe("createSubAgentDelegate", () => {
       ).rejects.toThrow(
         /Partial output before the failure:\nFound 3 stale cards\./,
       );
+    });
+
+    it("caps partial output from a failed delegate to the parent model's budget", async () => {
+      const result = delegate(
+        {
+          plan: {
+            model: modelOf(
+              step([
+                ...text("t1", `${"x".repeat(200)}DELEGATE_END`),
+                {
+                  type: "error",
+                  error: new Error("upstream connection reset"),
+                },
+              ]),
+            ),
+          },
+        },
+        {},
+        120,
+      );
+
+      await expect(result).rejects.toThrow(
+        /\[truncated: Sub-Agent error; kept \d+ of /,
+      );
+      await expect(result).rejects.toSatisfy(
+        (err: Error) => err.message.length <= 120,
+      );
+      await expect(result).rejects.not.toThrow("DELEGATE_END");
     });
 
     it("includes the text of every step in the failure, not just the last", async () => {
@@ -1309,6 +1342,23 @@ describe("createSubAgentDelegate", () => {
   });
 
   describe("toModelOutput", () => {
+    it("caps a completed delegate response to the parent model's budget", () => {
+      const tool = createDelegateTool(
+        [createSubAgentDelegate(buildOptions())],
+        undefined,
+        120,
+      );
+      const result = modelText(tool, {
+        entries: [],
+        text: `${"x".repeat(200)}DELEGATE_END`,
+      });
+
+      expect(result.length).toBeLessThanOrEqual(120);
+      expect(result).toMatch(
+        /\[truncated: Sub-Agent result; kept \d+ of 212 characters\]/,
+      );
+      expect(result).not.toContain("DELEGATE_END");
+    });
     it("extracts text from activity output", () => {
       const tool = delegateToolFor(buildOptions());
       const result = tool.toModelOutput!({

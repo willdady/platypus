@@ -14,6 +14,7 @@ import { clearStaleToolResults } from "../runs/tool-result-clearing.ts";
 import { LOAD_SKILL_TOOL_NAME } from "../tools/turn-tool-names.ts";
 import {
   TRANSCRIPT_SUMMARY_BACKSTOP,
+  DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
   TRANSCRIPT_SUMMARY_KEEP_TURNS,
   TRANSCRIPT_SUMMARY_KEEP_TURNS_WITH_SUMMARY,
   TRANSCRIPT_SUMMARY_MAX_OUTPUT_TOKENS,
@@ -26,12 +27,19 @@ import type { PlatypusUIMessage } from "../types.ts";
 import type { ScopeContext } from "../scope.ts";
 import { logger } from "../logger.ts";
 import { isContextOverflowError } from "./context-overflow.ts";
+import {
+  capContextText,
+  contextTextSize,
+  fallbackContextBudgetChars,
+} from "./context-text.ts";
 import { resolveScoped } from "./scoped-resource.ts";
 import { openProvider } from "./provider.ts";
 import {
   contextWindowForModel,
+  maxExtractedTextCharsForModel,
   pointerSettingModelId,
 } from "./model-capability.ts";
+import { capModelToolResults } from "./tool-result.ts";
 import { jobCallSettings, jobMaxOutputTokens } from "./reasoning.ts";
 import { jobInputBudgetChars } from "./job-input-budget.ts";
 import {
@@ -143,73 +151,51 @@ type LoadSkillUIPart = Extract<
   { type: `tool-${typeof LOAD_SKILL_TOOL_NAME}` }
 >;
 
-const skillLoadOf = (message: PlatypusUIMessage) => {
-  const parts = message.parts.filter(
-    (part): part is LoadSkillUIPart =>
-      isToolUIPart(part) && part.type === `tool-${LOAD_SKILL_TOOL_NAME}`,
-  );
-  const call = parts.find(
-    (part) =>
-      "input" in part &&
-      typeof (part.input as { name?: unknown }).name === "string",
-  );
-  if (!call) return undefined;
-  const result = parts.find(
-    (part) =>
-      part.state === "output-available" || part.state === "output-error",
-  );
-  if (!result) return undefined;
-  const name = (call.input as { name: string }).name;
-  // why: a seeded pair's output is a SkillLoadResult; a resumed stream's may be its string
-  const output: unknown =
-    result.state === "output-error" ? result.errorText : result.output;
-  const body =
-    typeof output === "string"
-      ? output
-      : typeof output === "object" &&
-          output !== null &&
-          "body" in output &&
-          typeof output.body === "string"
-        ? output.body
-        : undefined;
-  return body !== undefined ? { name, body } : undefined;
-};
-
 const summarisedSkillLoads = (
   messages: PlatypusUIMessage[],
-): Map<string, { name: string; body: string }> => {
-  const loads = new Map<string, { name: string; body: string }>();
+): Map<string, LoadSkillUIPart> => {
+  const loads = new Map<string, LoadSkillUIPart>();
   for (const message of messages) {
-    const load = skillLoadOf(message);
-    if (load) loads.set(load.name, load);
+    for (const part of message.parts) {
+      if (
+        !isToolUIPart(part) ||
+        part.type !== `tool-${LOAD_SKILL_TOOL_NAME}` ||
+        part.state !== "output-available"
+      )
+        continue;
+      const { input, output }: { input: unknown; output: unknown } = part;
+      if (
+        typeof input !== "object" ||
+        input === null ||
+        !("name" in input) ||
+        typeof input.name !== "string"
+      )
+        continue;
+      const hasBody =
+        typeof output === "string" ||
+        (typeof output === "object" &&
+          output !== null &&
+          "body" in output &&
+          typeof output.body === "string");
+      if (!hasBody) continue;
+      loads.delete(input.name);
+      loads.set(input.name, part);
+    }
   }
   return loads;
 };
 
-const keptTailSkillNames = (messages: PlatypusUIMessage[]): Set<string> => {
-  const names = new Set<string>();
-  for (const message of messages) {
-    const load = skillLoadOf(message);
-    if (load) names.add(load.name);
-  }
-  return names;
-};
-
-const SKILL_REINJECTION_PART = (name: string) => `\n[Loaded Skill: ${name}]`;
-
-// why: Skill bodies ride as text; convertToModelMessages drops tool parts on a user message
 const withSummary = (
   firstKept: PlatypusUIMessage,
   summaryText: string,
-  skillLoads: Array<{ name: string; body: string }>,
+  textBudgetChars: number,
 ): PlatypusUIMessage => ({
   ...firstKept,
   parts: [
-    { type: "text", text: `${SUMMARY_PART_LABEL}\n${summaryText}` },
-    ...skillLoads.map(({ name, body }) => ({
-      type: "text" as const,
-      text: `${SKILL_REINJECTION_PART(name)}\n${body}`,
-    })),
+    {
+      type: "text",
+      text: `${SUMMARY_PART_LABEL}\n${capContextText(summaryText, textBudgetChars, "transcript summary")}`,
+    },
     ...firstKept.parts,
   ],
 });
@@ -217,6 +203,7 @@ const withSummary = (
 export const applyTranscriptSummary = (
   path: PlatypusUIMessage[],
   summaries: readonly ChatSummaryRow[],
+  textBudgetChars = DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
 ): { messages: PlatypusUIMessage[]; summary: ChatSummaryRow | undefined } => {
   const index = new Map(path.map((message, i) => [message.id, i]));
   const usable = summaries
@@ -236,14 +223,26 @@ export const applyTranscriptSummary = (
 
   const covered = path.slice(0, anchorIndex + 1);
   const kept = path.slice(anchorIndex + 1);
-  const alreadyLoaded = keptTailSkillNames(kept);
-  const reInjected = [...summarisedSkillLoads(covered).values()].filter(
-    (load) => !alreadyLoaded.has(load.name),
-  );
+  const alreadyLoaded = summarisedSkillLoads(kept);
+  const replayedSkills = [...summarisedSkillLoads(covered)]
+    .filter(([name]) => !alreadyLoaded.has(name))
+    .map(([, part]) => part);
+  // why: replay as tool parts so the same result clearing applies after compaction
+  const skillReplay: PlatypusUIMessage[] =
+    replayedSkills.length === 0
+      ? []
+      : [
+          {
+            id: `${summary.id}-skills`,
+            role: "assistant",
+            parts: replayedSkills,
+          },
+        ];
 
   return {
     messages: [
-      withSummary(firstKept, summary.text, reInjected),
+      withSummary(firstKept, summary.text, textBudgetChars),
+      ...skillReplay,
       ...kept.slice(1),
     ],
     summary,
@@ -443,6 +442,7 @@ export type TranscriptSummaryModel = {
   maxOutputTokens?: number;
   outputCeiling?: number;
   contextWindow?: number;
+  textBudgetChars?: number;
 };
 
 export type TranscriptSummaryModels = {
@@ -519,6 +519,8 @@ export const takeTranscriptSummary = async (
     | { kind: "storage-error" }
   > => {
     try {
+      const textBudgetChars =
+        entry.textBudgetChars ?? DEFAULT_MAX_EXTRACTED_TEXT_CHARS;
       const result = await generateText({
         model: entry.model,
         instructions: TRANSCRIPT_SUMMARY_PROMPT(instruction),
@@ -527,11 +529,11 @@ export const takeTranscriptSummary = async (
             ? [
                 {
                   role: "user" as const,
-                  content: `[Summary so far]\n${input.priorText}`,
+                  content: `[Summary so far]\n${capContextText(input.priorText, textBudgetChars, "previous transcript summary")}`,
                 },
               ]
             : []),
-          ...input.modelMessages,
+          ...(await capModelToolResults(input.modelMessages, textBudgetChars)),
           { role: "user" as const, content: TRANSCRIPT_SUMMARY_REQUEST },
         ],
         ...entry.settings,
@@ -712,6 +714,7 @@ const resolveSummariserModels = async (
     chat: {
       model: plan.model,
       modelId: resolvedModelId,
+      textBudgetChars: plan.textBudgetChars,
       ...(plan.maxOutputTokens !== undefined
         ? { outputCeiling: plan.maxOutputTokens }
         : {}),
@@ -776,12 +779,17 @@ const withTaskSummariserModel = async (args: {
         chat: {
           model: chat.model,
           modelId: chat.modelId,
+          textBudgetChars: chat.textBudgetChars,
           settings,
           maxOutputTokens,
         },
       };
     }
     const contextWindow = contextWindowForModel(
+      taskProvider.provider,
+      pointerSettingModelId(taskModelId),
+    );
+    const textBudgetChars = maxExtractedTextCharsForModel(
       taskProvider.provider,
       pointerSettingModelId(taskModelId),
     );
@@ -793,6 +801,7 @@ const withTaskSummariserModel = async (args: {
         modelId: taskModelId,
         settings,
         maxOutputTokens,
+        textBudgetChars,
         ...(contextWindow !== undefined ? { contextWindow } : {}),
       },
       chat,
@@ -896,6 +905,7 @@ export const beforeTurn = async (args: {
   path: PlatypusUIMessage[];
   summaries: ChatSummaryRow[];
   contextWindow?: number;
+  textBudgetChars?: number;
   model: LanguageModel;
   modelId: string;
   outputCeiling?: number;
@@ -914,6 +924,7 @@ export const beforeTurn = async (args: {
     chatId,
     path,
     contextWindow,
+    textBudgetChars = DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
     model,
     modelId,
     outputCeiling,
@@ -922,15 +933,19 @@ export const beforeTurn = async (args: {
     signal,
   } = args;
   let summaries = args.summaries;
-  let summaryRead = applyTranscriptSummary(path, summaries);
+  let summaryRead = applyTranscriptSummary(path, summaries, textBudgetChars);
   const reading = projectedOccupancyOf(path);
   let backstopEngaged = false;
 
   if (
     chatId !== undefined &&
     transcriptSummaryBackstopDue({
-      projectedOccupancy: reading?.projected,
-      contextWindow,
+      projectedOccupancy:
+        contextWindow === undefined
+          ? contextTextSize(summaryRead.messages)
+          : reading?.projected,
+      contextWindow:
+        contextWindow ?? fallbackContextBudgetChars(textBudgetChars),
       usableSummary: summaryRead.summary,
       readingSummaryId: reading?.summaryId,
       summaries,
@@ -940,6 +955,7 @@ export const beforeTurn = async (args: {
     const chat: TranscriptSummaryModel = {
       model,
       modelId,
+      textBudgetChars,
       ...(outputCeiling !== undefined ? { outputCeiling } : {}),
     };
     const summary = await registerTranscriptSummary(
@@ -972,7 +988,7 @@ export const beforeTurn = async (args: {
     );
     if (summary !== undefined) {
       summaries = await loadChatSummaries(chatId);
-      summaryRead = applyTranscriptSummary(path, summaries);
+      summaryRead = applyTranscriptSummary(path, summaries, textBudgetChars);
       backstopEngaged = summaryRead.summary !== undefined;
     }
   }
@@ -990,6 +1006,7 @@ export const afterTurn = (args: {
   workspaceId: string;
   path: PlatypusUIMessage[];
   contextWindow?: number;
+  textBudgetChars?: number;
   source: SummariserSource;
   readOnlyToolNames?: ReadonlySet<string>;
 }): void => {
@@ -999,13 +1016,19 @@ export const afterTurn = (args: {
     workspaceId,
     path,
     contextWindow,
+    textBudgetChars = DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
     source,
     readOnlyToolNames,
   } = args;
   const reading = projectedOccupancyOf(path);
   const overflowed = overflowedReply(path);
+  const overFallbackBudget =
+    contextWindow === undefined &&
+    contextTextSize(path) >=
+      fallbackContextBudgetChars(textBudgetChars) * TRANSCRIPT_SUMMARY_TRIGGER;
   if (
     !overflowed &&
+    !overFallbackBudget &&
     !transcriptSummaryDueAfterTurn(reading?.projected, contextWindow)
   ) {
     return;
@@ -1015,6 +1038,17 @@ export const afterTurn = (args: {
     : reading?.summaryId;
 
   void registerTranscriptSummary(chatId, async (summarySignal) => {
+    const summaries = await loadChatSummaries(chatId);
+    const current = overFallbackBudget
+      ? applyTranscriptSummary(path, summaries, textBudgetChars)
+      : undefined;
+    if (
+      current &&
+      contextTextSize(current.messages) <
+        fallbackContextBudgetChars(textBudgetChars) * TRANSCRIPT_SUMMARY_TRIGGER
+    ) {
+      return undefined;
+    }
     const models = await resolveSummariserModels(
       source,
       orgId,
@@ -1026,9 +1060,9 @@ export const afterTurn = (args: {
       chatId,
       models,
       path,
-      summaries: await loadChatSummaries(chatId),
+      summaries,
       triggeredFromOccupancy: reading?.projected,
-      readingSummaryId,
+      readingSummaryId: current?.summary?.id ?? readingSummaryId,
       readOnlyToolNames,
       signal: summarySignal,
     });

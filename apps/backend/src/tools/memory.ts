@@ -11,6 +11,8 @@ import { resolveScoped } from "../services/scoped-resource.ts";
 import { pointerSettingModelId } from "../services/model-capability.ts";
 import { logger } from "../logger.ts";
 import { errorMessage } from "../utils/error-message.ts";
+import { DEFAULT_MAX_EXTRACTED_TEXT_CHARS } from "@platypus/schemas";
+import { capContextText } from "../services/context-text.ts";
 
 export const MEMORY_GET_TOOL_NAME = "memoryGet";
 
@@ -50,12 +52,13 @@ export const createMemoryTools = async (
   workspaceId: string,
   userId: string,
   sessionId: string,
+  textBudgetChars = DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
 ): Promise<Record<string, Tool>> => {
   const embedding = await loadEmbeddingConfig(workspaceId);
 
   const memoryGet = tool({
     description:
-      "Get the daily memory summary for a specific date. Returns the full summary text for that day.",
+      "Get the daily memory summary for a specific date. Long summaries are truncated.",
     inputSchema: z.object({
       date: z
         .string()
@@ -81,7 +84,11 @@ export const createMemoryTools = async (
 
         return {
           date: result.summaryDate,
-          summary: result.summary,
+          summary: capContextText(
+            result.summary,
+            textBudgetChars,
+            "Memory summary",
+          ),
         };
       } catch (error) {
         logger.error({ error }, "memoryGet tool failed");
@@ -135,12 +142,21 @@ export const createMemoryTools = async (
           summary: string;
           relevance: number;
         }>;
+        let remaining = textBudgetChars;
         return {
-          results: rows.map((row) => ({
-            date: row.summary_date,
-            summary: row.summary,
-            relevance: Math.round(Number(row.relevance) * 1000) / 1000,
-          })),
+          results: rows.map((row) => {
+            const summary = capContextText(
+              row.summary,
+              remaining,
+              "Memory summary",
+            );
+            remaining = Math.max(0, remaining - row.summary.length);
+            return {
+              date: row.summary_date,
+              summary,
+              relevance: Math.round(Number(row.relevance) * 1000) / 1000,
+            };
+          }),
         };
       } catch (error) {
         logger.error({ error }, "memorySearch tool failed");

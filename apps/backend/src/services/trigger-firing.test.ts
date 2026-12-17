@@ -608,6 +608,45 @@ describe("fireTrigger", () => {
       expect(text).toContain("Do something");
     });
 
+    it("bounds a large card body and keeps the Trigger instruction", async () => {
+      const trigger = eventTrigger();
+      world(trigger);
+      drive("succeeded");
+
+      await fireTrigger(trigger, {
+        kind: "event",
+        payload: cardEvent("card.created", {
+          id: "c1",
+          body: `${"x".repeat(70_000)}BODY_END`,
+        }),
+      });
+
+      const text = instructionText();
+      expect(text.length).toBeLessThan(51_000);
+      expect(text).toContain('"id": "c1"');
+      expect(text).toContain("[truncated: event data");
+      expect(text).not.toContain("BODY_END");
+      expect(text).toContain("Do something");
+    });
+
+    it("caps event data within budget even when JSON fits before fencing backticks and tildes", async () => {
+      const trigger = eventTrigger();
+      world(trigger);
+      drive("succeeded");
+
+      await fireTrigger(trigger, {
+        kind: "event",
+        payload: cardEvent("card.created", {
+          id: "c1",
+          body: `${"`".repeat(24_800)}${"~".repeat(24_800)}`,
+        }),
+      });
+
+      const text = instructionText();
+      expect(text.length).toBeLessThanOrEqual(50_200);
+      expect(text).toContain("[truncated: event data;");
+    });
+
     it("records the event and its entity on the run row", async () => {
       const trigger = eventTrigger();
       const fake = world(trigger);

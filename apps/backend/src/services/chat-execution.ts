@@ -96,6 +96,11 @@ import {
   type GenerationSource,
 } from "../runs/agent-plan.ts";
 import type { RunPlan } from "../runs/run-plan.ts";
+import { capContextText } from "./context-text.ts";
+import {
+  renderEventTriggerPrompt,
+  renderInboundTriggerPrompt,
+} from "./event-trigger-prompt.ts";
 import { NotFoundError, ValidationError } from "../errors.ts";
 import { env } from "../env.ts";
 
@@ -412,6 +417,14 @@ export const prepareChatTurn = async (
     fallbackAllowed,
   );
   const { provider, agent, resolvedModelId } = context;
+  const primaryTextBudget = maxExtractedTextCharsForModel(
+    provider,
+    resolvedModelId,
+  );
+  const textBudgetChars = Math.min(
+    primaryTextBudget,
+    context.fallback?.plan.textBudgetChars ?? primaryTextBudget,
+  );
 
   const opened = openProvider(provider, { sessionId: input.sessionId });
 
@@ -421,6 +434,7 @@ export const prepareChatTurn = async (
     userId: user.id,
     frontendUrl,
     sessionId: input.sessionId,
+    textBudgetChars,
     // why: Tools need a zone; the prompt states only the profile's
     timezone: profileTimezone ?? env().TIMEZONE,
   };
@@ -517,8 +531,12 @@ export const prepareChatTurn = async (
         timezone: profileTimezone ?? undefined,
       },
       memoriesBlock: includeMemories
-        ? (input.memorySnapshot ??
-          formatSummariesForSystemPrompt(turn.memories))
+        ? capContextText(
+            input.memorySnapshot ??
+              formatSummariesForSystemPrompt(turn.memories, textBudgetChars),
+            textBudgetChars,
+            "Memory summaries",
+          )
         : "",
       memorySearchAvailable: Object.hasOwn(tools, "memorySearch"),
       fsDownloadAvailable: Object.hasOwn(tools, "fsDownload"),
@@ -565,6 +583,7 @@ export const prepareChatTurn = async (
       path: messages,
       summaries: chatSummaries ?? [],
       contextWindow: context.plan.contextWindow,
+      textBudgetChars,
       model: context.plan.model,
       modelId: context.resolvedModelId,
       outputCeiling: context.plan.maxOutputTokens,
@@ -576,7 +595,28 @@ export const prepareChatTurn = async (
       signal,
     });
 
-    const messagesToSend = summaryRead.messages;
+    const { eventPrompt, inboundPrompt } = input;
+    const triggerText = eventPrompt
+      ? renderEventTriggerPrompt(eventPrompt, textBudgetChars)
+      : inboundPrompt
+        ? renderInboundTriggerPrompt(inboundPrompt, textBudgetChars)
+        : undefined;
+    const messagesToSend =
+      triggerText === undefined
+        ? summaryRead.messages
+        : summaryRead.messages.map((message, index) =>
+            index === 0
+              ? {
+                  ...message,
+                  parts: [
+                    {
+                      type: "text" as const,
+                      text: triggerText,
+                    },
+                  ],
+                }
+              : message,
+          );
     const passthroughFileTypes = passthroughFileTypesForModel(
       provider,
       resolvedModelId,
@@ -593,10 +633,7 @@ export const prepareChatTurn = async (
           : messagesToSend,
         passthroughFileTypes,
         {
-          maxExtractedTextChars: maxExtractedTextCharsForModel(
-            provider,
-            resolvedModelId,
-          ),
+          maxExtractedTextChars: textBudgetChars,
         },
       );
 
@@ -879,9 +916,12 @@ const loadSubAgents = async (
       );
       return fallback ? { ...resolved, fallback } : resolved;
     },
-    async (subAgentId: string, toolSetIds: string[]) => {
+    async (subAgentId: string, toolSetIds: string[], nestedBudget?: number) => {
       const parent = await session;
-      const nested = await parent.nest({ id: subAgentId, toolSetIds });
+      const nested = await parent.nest(
+        { id: subAgentId, toolSetIds },
+        nestedBudget,
+      );
       return {
         tools: nested.tools,
         readOnlyToolNames: nested.readOnlyToolNames,
@@ -890,6 +930,7 @@ const loadSubAgents = async (
     },
     run,
     unresolved,
+    scope.textBudgetChars,
   );
 
   return {

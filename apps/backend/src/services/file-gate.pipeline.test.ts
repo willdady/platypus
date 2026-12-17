@@ -80,7 +80,7 @@ describe("attachment pipeline (gate → store → inline → normalize)", () => 
     const message = attachment(
       "notes.txt",
       "text/plain",
-      Buffer.from("abcdefghij", "utf8"),
+      Buffer.from("abcdefghij".repeat(20), "utf8"),
     );
     await assertFilePartsSupported([message], ["image/*"]);
     const stored = await extractFiles([message], chat);
@@ -92,10 +92,14 @@ describe("attachment pipeline (gate → store → inline → normalize)", () => 
       });
     };
 
-    const cut = [{ label: "notes.txt", includedChars: 4, totalChars: 10 }];
-    expect((await normalizeAt(4)).cappedFileParts).toEqual(cut);
-    expect((await normalizeAt(4)).cappedFileParts).toEqual(cut);
-    expect((await normalizeAt(50)).cappedFileParts).toEqual([]);
+    const first = await normalizeAt(100);
+    const second = await normalizeAt(100);
+    expect(first.cappedFileParts).toHaveLength(1);
+    expect(first.cappedFileParts[0].label).toBe("notes.txt");
+    expect(first.cappedFileParts[0].totalChars).toBe(200);
+    expect(first.cappedFileParts[0].includedChars).toBeGreaterThan(0);
+    expect(second.cappedFileParts).toEqual(first.cappedFileParts);
+    expect((await normalizeAt(300)).cappedFileParts).toEqual([]);
   });
 
   describe("with STORAGE_PUBLIC_URL set", () => {
@@ -154,15 +158,16 @@ describe("attachment pipeline (gate → store → inline → normalize)", () => 
         attachment(
           "notes.txt",
           "text/plain",
-          Buffer.from("abcdefghij", "utf8"),
+          Buffer.from("abcdefghij".repeat(20), "utf8"),
         ),
         2,
-        4,
+        100,
       );
       for (const normalized of turns) {
-        expect(textOf(normalized, 1)).toContain("```\nabcd\n```");
-        expect(textOf(normalized, 1)).toContain(
-          "[file truncated: first 4 of 10 characters]",
+        expect(textOf(normalized, 1).length).toBeLessThanOrEqual(100);
+        expect(textOf(normalized, 1)).toMatch(/```\n[a-j]+\n```/);
+        expect(textOf(normalized, 1)).toMatch(
+          /\[file truncated: first \d+ of 200 characters\]/,
         );
       }
     });

@@ -68,6 +68,8 @@ describe("isClearableToolName", () => {
     "fsList",
     "listChats",
     "readTranscript",
+    "loadSkill",
+    "delegate",
   ])("allows the core read-only, disposable-result tool %s", (name) => {
     expect(isClearableToolName(name)).toBe(true);
   });
@@ -76,8 +78,6 @@ describe("isClearableToolName", () => {
     "fsWrite",
     "fsEdit",
     "shellExec",
-    "loadSkill",
-    "delegate",
     "delegateToResearchAgent",
     "some_new_tool_nobody_classified_yet",
   ])("denies %s", (name) => {
