@@ -244,11 +244,9 @@ handed the stuck one.
   record. Another event on the same record inside that window restarts it, and
   the run receives only the **last** event of the burst. For `card.updated`,
   `changedFields` lists every field changed across the burst.
-- **The event debounce is per process.** The fold lives in an in-memory timer
-  inside each backend process, so events coalesce only when they reach the same
-  process. With several backend processes behind a load balancer, a burst whose
-  events land on different processes can start one run per process instead of
-  one; a single-process install folds the whole burst as above.
+- **A burst folds per backend process.** Events that reach the same process
+  coalesce into one run as described above. What changes with several processes
+  is the warning right after this list.
 - **No-progress runs stop early.** Because no one is watching a Trigger run,
   Platypus ends it if the Agent stops making progress: it calls the same tool
   with the same arguments and gets the same result three times during the run,
@@ -259,6 +257,26 @@ handed the stuck one.
   runs and Sub-Agents. The top-level Chat turn is not.)
 - Older run records are pruned automatically, keeping at least the newest **Max
   Runs to Keep**.
+
+<Callout type="warning">
+  **A burst can start one run per backend process.** You expect one burst to
+  mean one run; with several backend processes behind a load balancer, that is
+  not what happens.
+
+- If you run several backend processes, a burst of events for one record can
+  start one run per process.
+- A single process folds the whole burst into exactly one run.
+- If you need exactly one run per burst, run one backend process.
+
+The run-rate ceiling works differently: it counts runs in the shared
+database, so it applies to your whole deployment rather than to each process.
+For Event Triggers, several processes firing at the same moment can push past
+the ceiling by up to one run per process firing together; Inbound Triggers are
+counted under a lock and do not overlap. Bursts produced by an Agent's own
+writes still fold into one run even with several processes, because they come
+from the single process running that Agent.
+
+</Callout>
 
 ### The run's Transcript
 
@@ -308,14 +326,13 @@ breaker](/reference/backend-configuration#the-run-rate-breaker). **Max Runs to
 Keep** is not the ceiling — it is how much history to keep, and runs inside the
 breaker's window are kept beyond it.
 
-The breaker counts the runs stored in the shared database, but its check and
-insert are not atomic across processes: under concurrent firings several
-processes can read the same remaining budget and each start a run, so in a
-multi-process deployment the cap can be exceeded by a small race amount. On a
-single process the count is exact. Together with the per-process debounce
-above, an Operator running several backend processes should treat both the
-fold and the ceiling as best-effort per process unless a shared, atomic
-debounce/claim is added.
+The count lives in the shared database, so the ceiling covers all of your
+backend processes together; it is not a per-process budget. When several
+processes fire the same Event Trigger at the same moment, the ceiling can be
+exceeded by a small amount — at most one extra run for each process firing in
+that moment. Inbound Triggers do not overlap, because their count is taken
+under a lock. With one process the count is exact. How this joins the
+per-process event fold is the warning earlier in this page.
 
 ### Memories in a run
 

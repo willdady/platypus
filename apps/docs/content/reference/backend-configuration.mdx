@@ -191,6 +191,15 @@ one record (a bulk mark-all-read) are exempt. Why it exists alongside the
 per-Agent guard is in [Triggers → Run
 limits](/building-with-platypus/triggers#run-limits).
 
+The count is read from the shared run table, so the ceiling bounds every
+backend process together rather than each process separately. With several
+processes, concurrent Event Trigger firings can overshoot
+`TRIGGER_BREAKER_MAX_RUNS` by up to one run per process firing at the same
+moment; Inbound Triggers take the count under a lock and do not overshoot. The
+event debounce is different: it is per process, so a burst can fold separately
+on each process. The Triggers guide states the same multi-process trade-off in
+its Run limits section.
+
 The window is also a retention floor: every run inside it is kept even when a
 Trigger has run more than **Max Runs to Keep** times, because the breaker counts
 those rows. A longer window therefore retains more run records. Suppressed rows
