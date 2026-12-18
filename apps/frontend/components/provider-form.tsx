@@ -602,21 +602,34 @@ function ProviderForm({
   const acceptsExtraBody = providerUsesExtraBody(formData.providerType);
   const hasExtraBodyError = acceptsExtraBody && !!extraBodyError;
 
-  function connectionSettings(data: ProviderFormData) {
+  function stripSource(data: ProviderFormData) {
+    const embeddingModelId = data.embeddingModelId || null;
+    return {
+      providerType: data.providerType,
+      apiKey: data.apiKey || undefined,
+      region: data.region || undefined,
+      baseUrl: data.baseUrl || undefined,
+      extraBody: data.extraBody,
+      organization: data.organization || null,
+      project: data.project || null,
+      apiMode: data.apiMode,
+      embeddingModelId,
+      embeddingDimensions:
+        embeddingModelId && data.embeddingDimensions
+          ? parseInt(data.embeddingDimensions)
+          : null,
+    };
+  }
+
+  function stripFormFields(data: ProviderFormData) {
+    return stripUnsupportedProviderFields(stripSource(data), undefined);
+  }
+
+  function connectionSettings(
+    data: ProviderFormData,
+    stripped: ReturnType<typeof stripFormFields>,
+  ) {
     const apiKey = data.apiKey || undefined;
-    const stripped = stripUnsupportedProviderFields(
-      {
-        providerType: data.providerType,
-        apiKey,
-        region: data.region || undefined,
-        baseUrl: data.baseUrl || undefined,
-        extraBody: data.extraBody,
-        organization: data.organization || null,
-        project: data.project || null,
-        apiMode: data.apiMode,
-      },
-      undefined,
-    );
     return {
       providerType: data.providerType,
       apiKey,
@@ -632,9 +645,9 @@ function ProviderForm({
   }
 
   function buildPayload(data: ProviderFormData) {
-    const canEmbed = providerHasEmbeddings(data.providerType);
+    const stripped = stripFormFields(data);
     return {
-      ...connectionSettings(data),
+      ...connectionSettings(data, stripped),
       name: data.name,
       securityGuardrails: data.securityGuardrails || null,
       modelIds: data.modelIds,
@@ -642,17 +655,14 @@ function ProviderForm({
       memoryExtractionModelId: data.memoryExtractionModelId,
       taskModelSettings: data.taskModelSettings ?? null,
       memoryExtractionModelSettings: data.memoryExtractionModelSettings ?? null,
-      embeddingModelId: canEmbed ? data.embeddingModelId || null : null,
-      embeddingDimensions:
-        canEmbed && data.embeddingModelId && data.embeddingDimensions
-          ? parseInt(data.embeddingDimensions)
-          : null,
+      embeddingModelId: stripped.embeddingModelId ?? null,
+      embeddingDimensions: stripped.embeddingDimensions ?? null,
     };
   }
 
   function buildTestPayload(data: ProviderFormData): ProviderTestPayload {
     return {
-      ...connectionSettings(data),
+      ...connectionSettings(data, stripFormFields(data)),
       name: data.name.trim() || undefined,
       modelIds: data.modelIds,
     };
