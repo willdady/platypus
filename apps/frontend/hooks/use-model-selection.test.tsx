@@ -244,6 +244,23 @@ describe("useModelSelection — user choice", () => {
     });
   });
 
+  it("does not carry a pick into another new Chat in the same session", () => {
+    const { result, rerender } = renderTracked(base);
+
+    act(() =>
+      result.current.handleModelChange(encodeProviderSelection("p1", "gpt-5")),
+    );
+    expect(result.current.selection.modelId).toBe("gpt-5");
+
+    rerender({ ...base, chatId: "c2" });
+
+    expect(result.current.selection).toEqual({
+      agentId: "",
+      modelId: "gpt-4",
+      providerId: "p1",
+    });
+  });
+
   it("keeps the user's choice when the chat row later names something else", () => {
     const { result, rerender } = renderTracked(base);
 

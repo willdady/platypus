@@ -356,6 +356,18 @@ describe("turn completion", () => {
     expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
   });
 
+  it("reports exactly one finish when an errored turn first reads the previous run's terminal row", () => {
+    read.data = { status: "succeeded", messages: [] };
+    const h = setup();
+    h.through("submitted", "streaming", "error");
+    h.readLands({ status: "succeeded", messages: [] });
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+
+    h.readLands({ status: "running", messages: [] });
+    h.readLands({ status: "succeeded", messages: [] });
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
+  });
+
   it("finishes once for a live run in a chat reached by client-side navigation", () => {
     read.data = { status: "succeeded", messages: [] };
     const h = setup();

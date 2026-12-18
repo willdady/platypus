@@ -192,8 +192,13 @@ export function useChatTranscript({
 
     // why: a live row appearing with no local turn is a server-owned run this tab watches
     if (machine.phase === "idle" && chatArrived && rowIsLive) {
+      machine.sawLive = true;
       machine.phase = "poll";
       return;
+    }
+
+    if (machine.phase === "poll" && chatArrived && rowIsLive) {
+      machine.sawLive = true;
     }
 
     // why: the terminal row after a local-ready report closes that run's generation without a second notification
@@ -211,7 +216,10 @@ export function useChatTranscript({
       chatArrived &&
       isRunOver(chatData?.status)
     ) {
-      machine.phase = "idle";
+      const sawLive = machine.sawLive;
+      machine.sawLive = false;
+      // why: a stale terminal row closes through wind-down reads, so a later running row cannot report twice
+      machine.phase = sawLive ? "idle" : "local-done";
       onTurnFinish?.();
     }
   }, [chatId, status, chatData, rowIsLive, refreshChat, onTurnFinish]);

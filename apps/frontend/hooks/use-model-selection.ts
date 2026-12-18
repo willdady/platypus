@@ -145,7 +145,6 @@ export function useModelSelection({
               modelId: stored.modelId,
             },
       );
-      setStoredSelection(stored);
       writeStoredSelection(STORAGE_KEY, stored);
     },
     [STORAGE_KEY],
