@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import type { Provider, Agent, Chat } from "@platypus/schemas";
+import { useResetOnChange } from "@/hooks/use-reset-on-change";
 import { decodeSelectionReference } from "@/lib/selection-reference";
 import {
   resolveRestoredSelection,
@@ -67,20 +68,14 @@ export function useModelSelection({
 
   const [chosen, setChosen] = useState<ModelSelection | null>(null);
 
-  const [prevKey, setPrevKey] = useState(STORAGE_KEY);
-  if (prevKey !== STORAGE_KEY) {
-    setPrevKey(STORAGE_KEY);
+  useResetOnChange(STORAGE_KEY, () => {
     setStoredSelection(readStoredSelection(STORAGE_KEY));
     setChosen(null);
-  }
+  });
 
   // why: a manual pick lets this Chat override its own row; another Chat owns its selection again
   const chatIdentity = chatId ?? chatData?.id ?? "";
-  const [prevChatIdentity, setPrevChatIdentity] = useState(chatIdentity);
-  if (prevChatIdentity !== chatIdentity) {
-    setPrevChatIdentity(chatIdentity);
-    setChosen(null);
-  }
+  useResetOnChange(chatIdentity, () => setChosen(null));
 
   const restored = useMemo<RestoredSelection | null>(() => {
     if (isChatLoading) return null;

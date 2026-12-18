@@ -197,6 +197,7 @@ export function Chat({
   const canSendMessages = canSendChatMessages(ownsWorkspace);
   const backendUrl = useBackendUrl();
   const scope = useMemo(() => ({ orgId, workspaceId }), [orgId, workspaceId]);
+  const chatScopeKey = `${orgId}/${workspaceId}/${chatId}`;
   const { mutate: mutateCache } = useSWRConfig();
   const refreshArtifacts = useCallback(() => {
     void mutateCache((key) => isChatArtifactsKey(key, chatId)).catch(() => {});
@@ -436,7 +437,7 @@ export function Chat({
     maxOutputTokens: resolvedModel?.maxOutputTokens,
   };
   const [search, setSearch] = useState(false);
-  useResetOnChange(`${orgId}/${workspaceId}/${chatId}`, () => setSearch(false));
+  useResetOnChange(chatScopeKey, () => setSearch(false));
   const { run: compactChat, pending: compacting } = useMutation(
     async (argument?: string) => {
       const outcome = await compact(argument);
@@ -561,9 +562,8 @@ export function Chat({
   );
 
   // why: hold this scope and Chat's last count only while its own count loads; another Workspace starts fresh
-  const filesCountKey = `${orgId}/${workspaceId}/${chatId}`;
   const [lastFilesCount, setLastFilesCount] = useState({
-    key: filesCountKey,
+    key: chatScopeKey,
     count: 0,
   });
   const filesLoading =
@@ -574,13 +574,12 @@ export function Chat({
     !chatArtifactsData;
   if (
     !filesLoading &&
-    (lastFilesCount.key !== filesCountKey ||
-      lastFilesCount.count !== filesCount)
+    (lastFilesCount.key !== chatScopeKey || lastFilesCount.count !== filesCount)
   ) {
-    setLastFilesCount({ key: filesCountKey, count: filesCount });
+    setLastFilesCount({ key: chatScopeKey, count: filesCount });
   }
   const heldFilesCount =
-    lastFilesCount.key === filesCountKey ? lastFilesCount.count : 0;
+    lastFilesCount.key === chatScopeKey ? lastFilesCount.count : 0;
   const shownFilesCount = filesLoading ? heldFilesCount : filesCount;
 
   // why: an Artifact opened from the list replaces it, so the button reads off

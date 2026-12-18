@@ -102,7 +102,7 @@ export function useChatTranscript({
     localOwnerChatId: null,
     phase: "idle",
     localRunClosed: false,
-    sawLive: chatData?.status === "running",
+    sawLive: rowIsLive,
     prevStatus: status,
     lastChat: chatData,
     mounted: false,
@@ -117,7 +117,7 @@ export function useChatTranscript({
       machine.mounted = true;
       machine.localOwnerChatId = null;
       machine.localRunClosed = false;
-      machine.sawLive = chatData?.status === "running";
+      machine.sawLive = rowIsLive;
       machine.prevStatus = status;
       machine.lastChat = chatData;
       // why: an Alternative switch from the previous Chat must not latch this one's transcript
@@ -134,7 +134,7 @@ export function useChatTranscript({
 
     if (!machine.mounted) {
       machine.mounted = true;
-      machine.sawLive = chatData?.status === "running";
+      machine.sawLive = rowIsLive;
       if (isTurnInFlight(status)) {
         machine.phase = "local";
         machine.localOwnerChatId = chatId;
@@ -158,7 +158,7 @@ export function useChatTranscript({
 
     // why: only a terminal read after the run was seen live closes this generation; a stale terminal row predates the turn
     if (machine.phase === "local" && chatArrived) {
-      if (chatData?.status === "running") {
+      if (rowIsLive) {
         machine.sawLive = true;
       }
       if (machine.sawLive && isRunOver(chatData?.status)) {
