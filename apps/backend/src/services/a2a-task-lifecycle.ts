@@ -44,7 +44,7 @@ const writeEnd = async (
   chatId: string,
   messageId: string,
   state: A2aTaskEndState,
-  options: { clearCanceledAt?: boolean } = { clearCanceledAt: true },
+  options: { clearCanceledAt: boolean },
 ): Promise<TaskRow | undefined> => {
   // why: the run a cancel was owed to has ended, so the sweep owes it nothing more; a fallback claim that may race a cancel leaves the marker for the sweep
   if (options.clearCanceledAt) {
@@ -78,7 +78,7 @@ const recordEnd = async (
   chatId: string,
   messageId: string,
   state: A2aTaskEndState,
-  options?: { clearCanceledAt?: boolean },
+  options: { clearCanceledAt: boolean },
 ): Promise<TaskRow | undefined> =>
   transactionWithExecutor(db, (tx) =>
     writeEnd(tx, chatId, messageId, state, options),
@@ -91,14 +91,18 @@ export const endTurnIn = async (
   status: RunStatus,
 ): Promise<TaskRow | undefined> => {
   const state = END_OF_RUN[status];
-  return state ? writeEnd(tx, chatId, turnId, state) : undefined;
+  return state
+    ? writeEnd(tx, chatId, turnId, state, { clearCanceledAt: true })
+    : undefined;
 };
 
 const settle = async (
   task: TaskRow,
   state: A2aTaskEndState,
 ): Promise<TaskStatus> => {
-  const recorded = await recordEnd(task.chatId, task.messageId, state);
+  const recorded = await recordEnd(task.chatId, task.messageId, state, {
+    clearCanceledAt: true,
+  });
   if (recorded) return recordedStatus({ ...recorded, state });
   const [row] = await db
     .select()
@@ -189,7 +193,8 @@ export const turnEnded = async ({
     // why: an explicit null is a pinned recovery that could not resolve its leaf; never re-read the current turn and fail a newer Task
     const turn = turnId === undefined ? await currentTurnId(chatId) : turnId;
     const state = END_OF_RUN[status];
-    if (turn && state) await recordEnd(chatId, turn, state);
+    if (turn && state)
+      await recordEnd(chatId, turn, state, { clearCanceledAt: true });
   } catch (error) {
     logger.error({ error, chatId }, "Recording an A2A Task's end failed");
   }

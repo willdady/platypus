@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "../index.ts";
 import { organizationMember } from "../db/schema.ts";
 import { NotFoundError } from "../errors.ts";
+import { revokePendingInvitations } from "./invitation-revoke.ts";
 import { requireAdminRemains } from "./last-admin-guard.ts";
 
 export const changeMemberRole = ({
@@ -16,14 +17,15 @@ export const changeMemberRole = ({
   actorUserId: string;
 }) =>
   db.transaction(async (tx) => {
-    if (role === "member") {
-      await requireAdminRemains(tx, {
-        orgId,
-        memberId,
-        actorUserId,
-        loss: "demote",
-      });
-    }
+    const priorMember =
+      role === "member"
+        ? await requireAdminRemains(tx, {
+            orgId,
+            memberId,
+            actorUserId,
+            loss: "demote",
+          })
+        : undefined;
     const [updated] = await tx
       .update(organizationMember)
       .set({ role, updatedAt: new Date() })
@@ -35,5 +37,11 @@ export const changeMemberRole = ({
       )
       .returning();
     if (!updated) throw new NotFoundError("Member not found");
+    if (priorMember?.role === "admin") {
+      await revokePendingInvitations(tx, {
+        invitedBy: priorMember.userId,
+        organizationId: orgId,
+      });
+    }
     return updated;
   });

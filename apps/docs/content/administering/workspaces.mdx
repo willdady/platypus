@@ -182,7 +182,9 @@ assignees and card history are left as they were.
 
 **Delete**, available to the owner as well as an Org Admin, asks you to type
 `Delete workspace` to confirm, and takes everything scoped to the Workspace —
-including each member's own **Workspace Context** for it. Shared resources are
+including each member's own **Workspace Context** for it. Any Chat reply,
+Trigger run or A2A task still running in it is stopped first, and files it
+writes while stopping are removed too. Shared resources are
 only detached, not deleted. Its Sandbox is torn down too. With the Docker or
 Daytona backend that deletes the Sandbox and its storage, so any files an Agent
 left in the Sandbox are gone. With SSH the host is left alone.

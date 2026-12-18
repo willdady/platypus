@@ -16,6 +16,7 @@ const mcpRecord = (fields: Record<string, unknown>) =>
   ({
     id: "mcp-1",
     url: "http://mcp.example.com",
+    authType: "OAuth",
     ...fields,
   }) as unknown as McpRecord;
 
@@ -156,6 +157,8 @@ describe("mcp-oauth-provider", () => {
   describe("DatabaseOAuthClientProvider", () => {
     const mcpRow = (id: string, extra: Row = {}): Row => ({
       id,
+      url: "http://mcp.example.com",
+      authType: "OAuth",
       oauthAccessToken: null,
       oauthRefreshToken: null,
       oauthTokenExpiresAt: null,
@@ -537,6 +540,8 @@ describe("mcp-oauth-provider", () => {
           userId: "user-1",
           codeVerifier: "verifier-early",
           redirectUri: CALLBACK,
+          targetUrl: "http://mcp.example.com",
+          targetAuthType: "OAuth",
           expiresAt: expect.any(Date) as unknown,
         });
       });

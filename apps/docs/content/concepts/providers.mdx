@@ -114,12 +114,6 @@ conversation to the model it started on.
   save.
 </Callout>
 
-<Callout type="warning">
-  Changing a Provider's **Embedding Model ID** or **Embedding Dimensions**
-  invalidates the memory embeddings of every Workspace using it. Semantic memory
-  search is unavailable there until summaries are re-embedded.
-</Callout>
-
 Once a model has an alias, the picker offers the alias and not the underlying
 model id, so you can no longer pin an Agent to that exact id. An Agent that
 already stored the id keeps running unchanged and now shows the alias; saving it
@@ -135,6 +129,23 @@ running on the same model as before, and the Provider form tells you how many
 moved. Delete the model itself at the same time and there is no id left to fall
 back to — those Agents and Chats fail their next turn, exactly as they would if
 you removed a model they named directly.
+
+## Embedding settings
+
+<Callout type="warning">
+  Changing a Provider's **Embedding Model ID** or **Embedding Dimensions**
+  invalidates the memory embeddings of every Workspace using it. Semantic memory
+  search is unavailable there until summaries are re-embedded.
+</Callout>
+
+<Callout type="warning">
+  **A Provider type cannot be changed to one without embeddings while a
+  Workspace uses it for memory embeddings.** Switching, for example, **OpenAI**
+  to **Anthropic** is refused and names the Workspaces. Switch each Workspace's
+  **Memory Embedding Provider** to another Provider with an embedding model
+  first, then change the type. Renaming or editing the Provider without changing
+  its type still works.
+</Callout>
 
 ## Job settings
 

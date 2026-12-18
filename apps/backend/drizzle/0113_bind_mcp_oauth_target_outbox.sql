@@ -16,6 +16,8 @@ CREATE TABLE "outbox" (
 	CONSTRAINT "outbox_status_allowed" CHECK ("outbox"."status" in ('pending', 'processing', 'delivered', 'dropped'))
 );
 --> statement-breakpoint
+ALTER TABLE "mcp_oauth_state" ADD COLUMN "target_url" text;--> statement-breakpoint
+ALTER TABLE "mcp_oauth_state" ADD COLUMN "target_auth_type" text;--> statement-breakpoint
 CREATE UNIQUE INDEX "unique_outbox_webhook" ON "outbox" USING btree ("kind","key") WHERE "outbox"."kind" = 'webhook';--> statement-breakpoint
 CREATE UNIQUE INDEX "unique_outbox_a2a_active" ON "outbox" USING btree ("kind","key") WHERE "outbox"."kind" = 'a2a_push' and "outbox"."status" in ('pending', 'processing');--> statement-breakpoint
 CREATE UNIQUE INDEX "unique_outbox_pending_event_trigger" ON "outbox" USING btree ("key") WHERE "outbox"."kind" = 'event_trigger' and "outbox"."status" = 'pending';--> statement-breakpoint

@@ -13,9 +13,11 @@ import type {
   PluginLogger,
 } from "@platypuschat/plugin-sdk";
 import { createPosixSandbox } from "../../sandbox/posix.ts";
+import { REALPATH_FUNCTION } from "../../sandbox/path.ts";
 import {
   createCappedSink,
   raceCancellation,
+  resolveWithinWorkspaceRoot,
   SandboxPathExistsError,
   toShellCommand,
   type SandboxExecOptions,
@@ -240,11 +242,12 @@ class DaytonaSandboxTransport implements SandboxTransport {
 
   async readFile(
     ctx: SandboxContext,
-    absPath: string,
+    rawAbsPath: string,
     cap: number,
     signal: AbortSignal,
   ): Promise<Buffer> {
-    const { sandbox } = await this.ensureSandbox(ctx);
+    const { sandbox, rootDir } = await this.ensureSandbox(ctx);
+    const absPath = resolveWithinWorkspaceRoot(rootDir, rawAbsPath);
     const stream = await sandbox.fs.downloadFileStream(absPath, { signal });
     const sink = createCappedSink({ head: cap });
     let bytes = 0;
@@ -262,11 +265,13 @@ class DaytonaSandboxTransport implements SandboxTransport {
 
   async writeFile(
     ctx: SandboxContext,
-    absPath: string,
+    rawAbsPath: string,
     bytes: Buffer,
     mode: "create" | "overwrite",
   ): Promise<void> {
-    const { sandbox } = await this.ensureSandbox(ctx);
+    const { sandbox, rootDir } = await this.ensureSandbox(ctx);
+    const absPath = resolveWithinWorkspaceRoot(rootDir, rawAbsPath);
+    const parent = dirname(absPath);
     // why: uploadFile always overwrites; this probe races, but a Sandbox is single-user
     const res = await this.run(
       ctx,
@@ -274,19 +279,24 @@ class DaytonaSandboxTransport implements SandboxTransport {
       [
         "sh",
         "-c",
-        'if [ "$1" = create ] && [ -e "$2" ]; then exit 17; fi; mkdir -p "$3"',
+        `${REALPATH_FUNCTION}
+if [ "$1" = create ] && [ -e "$2" ]; then exit 17; fi
+r=$(_sandbox_realpath "$3") || exit 1
+root=$(_sandbox_realpath "$4") || exit 1
+_sandbox_in_root "$r" "$root" || exit 1
+mkdir -p -- "$3"`,
         "sh",
         mode,
         absPath,
-        dirname(absPath),
+        parent,
+        rootDir,
       ],
       UTILITY_EXEC,
     );
     if (res.exitCode === 17) throw new SandboxPathExistsError(absPath);
     if (res.exitCode !== 0) {
-      throw new Error(
-        `failed to create parent directory: ${res.stderr.toString("utf8")}`,
-      );
+      const detail = res.stderr.toString("utf8").trim() || `parent: ${parent}`;
+      throw new Error(`failed to create parent directory: ${detail}`);
     }
     await sandbox.fs.uploadFile(bytes, absPath);
   }

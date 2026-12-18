@@ -55,6 +55,13 @@ const admins = async () =>
     )
   ).rows.map((r) => r.id);
 
+const invitationIds = async () =>
+  (
+    await pg.query<{ id: string }>(
+      `SELECT "id" FROM "invitation" ORDER BY "id"`,
+    )
+  ).rows.map((r) => r.id);
+
 describe("changeMemberRole", () => {
   it("demotes an admin while another admin remains", async () => {
     const updated = await changeMemberRole({
@@ -69,6 +76,11 @@ describe("changeMemberRole", () => {
   });
 
   it("promotes a member", async () => {
+    await pg.exec(`
+      INSERT INTO "invitation" ("id", "email", "organization_id", "invited_by", "status", "token", "expires_at")
+        VALUES ('inv-a', 'a@example.com', 'org-1', 'u-c', 'pending', 'tok-a', now() + interval '7 days');
+    `);
+
     await changeMemberRole({
       orgId: "org-1",
       memberId: "m-c",
@@ -77,6 +89,46 @@ describe("changeMemberRole", () => {
     });
 
     expect(await admins()).toEqual(["m-a", "m-b", "m-c"]);
+    expect(await invitationIds()).toEqual(["inv-a"]);
+  });
+
+  it("leaves pending invitations when a member is set to member again", async () => {
+    await pg.exec(`
+      INSERT INTO "invitation" ("id", "email", "organization_id", "invited_by", "status", "token", "expires_at")
+        VALUES ('inv-c', 'c@example.com', 'org-1', 'u-c', 'pending', 'tok-c', now() + interval '7 days');
+    `);
+
+    await changeMemberRole({
+      orgId: "org-1",
+      memberId: "m-c",
+      role: "member",
+      actorUserId: "u-a",
+    });
+
+    expect(await invitationIds()).toEqual(["inv-c"]);
+  });
+
+  it("revokes the demoted admin's pending invitations in this Organization only", async () => {
+    await pg.exec(`
+      INSERT INTO "invitation" ("id", "email", "organization_id", "invited_by", "status", "token", "expires_at") VALUES
+        ('inv-b-pending', 'one@example.com', 'org-1', 'u-b', 'pending', 'tok-1', now() + interval '7 days'),
+        ('inv-b-accepted', 'two@example.com', 'org-1', 'u-b', 'accepted', 'tok-2', now() + interval '7 days'),
+        ('inv-b-other-org', 'three@example.com', 'org-2', 'u-b', 'pending', 'tok-3', now() + interval '7 days'),
+        ('inv-a-pending', 'four@example.com', 'org-1', 'u-a', 'pending', 'tok-4', now() + interval '7 days');
+    `);
+
+    await changeMemberRole({
+      orgId: "org-1",
+      memberId: "m-b",
+      role: "member",
+      actorUserId: "u-a",
+    });
+
+    expect(await invitationIds()).toEqual([
+      "inv-a-pending",
+      "inv-b-accepted",
+      "inv-b-other-org",
+    ]);
   });
 
   it("refuses to demote yourself", async () => {

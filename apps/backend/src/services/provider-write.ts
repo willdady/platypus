@@ -15,7 +15,7 @@ import {
   type AliasRepoint,
 } from "@platypus/schemas";
 import type { ScopeContext } from "../scope.ts";
-import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
+import { NotFoundError, ValidationError } from "../errors.ts";
 import {
   dedupeModelConfigs,
   firstUnlistedProviderPointer,
@@ -93,23 +93,31 @@ export async function createProvider(
   return row;
 }
 
-async function requireNoEmbeddingWorkspaces(
+async function requireNoEmbeddingDowngrade(
   providerId: string,
-  providerType: ProviderRow["providerType"],
+  existingType: ProviderRow["providerType"],
+  nextType: ProviderRow["providerType"],
   exec: Executor,
 ): Promise<void> {
-  if (providerHasEmbeddings(providerType)) return;
+  if (!providerHasEmbeddings(existingType) || providerHasEmbeddings(nextType)) {
+    return;
+  }
   const workspaces = await exec
     .select({ name: workspaceTable.name })
     .from(workspaceTable)
     .where(eq(workspaceTable.memoryEmbeddingProviderId, providerId));
-  if (workspaces.length > 0) {
-    const one = workspaces.length === 1;
-    const quoted = workspaces.map((w) => `"${w.name}"`).join(", ");
-    throw new ConflictError(
-      `Cannot switch to ${providerType}: this provider is used for memory embeddings by ${workspaces.length} workspace${one ? "" : "s"} (${quoted}). Switch ${one ? "it" : "them"} to another embedding provider first.`,
-    );
-  }
+  if (workspaces.length === 0) return;
+  throw inUseConflict(
+    "provider",
+    "workspace",
+    workspaces.map((w) => w.name),
+    {
+      action: `switch to ${nextType}`,
+      usedFor: "memory embeddings",
+      remedy: (one) =>
+        `Switch ${one ? "it" : "them"} to another embedding provider first.`,
+    },
+  );
 }
 
 export async function updateProvider(
@@ -165,15 +173,18 @@ export async function updateProvider(
       throw new ValidationError(providerModelNotListedMessage(unlisted));
     }
 
-    await requireNoEmbeddingWorkspaces(providerId, providerType, tx);
+    await requireNoEmbeddingDowngrade(
+      providerId,
+      existing.providerType,
+      providerType,
+      tx,
+    );
     await handleEmbeddingConfigChange(
       providerId,
-      providerHasEmbeddings(providerType)
-        ? data
-        : {
-            embeddingModelId: stripped.embeddingModelId,
-            embeddingDimensions: stripped.embeddingDimensions,
-          },
+      {
+        embeddingModelId: stripped.embeddingModelId,
+        embeddingDimensions: stripped.embeddingDimensions,
+      },
       tx,
     );
 

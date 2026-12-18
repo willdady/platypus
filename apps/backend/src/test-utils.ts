@@ -39,7 +39,41 @@ import type {
   ToolExecutionOptions,
 } from "ai";
 
-const TEST_TOOL_OPTIONS: ToolExecutionOptions<unknown> = {
+export function shellWords(command: string): string[] {
+  const words: string[] = [];
+  let current: string | null = null;
+  let i = 0;
+  while (i < command.length) {
+    const ch = command[i];
+    if (ch === " ") {
+      if (current !== null) {
+        words.push(current);
+        current = null;
+      }
+      i++;
+    } else if (ch === "'") {
+      current ??= "";
+      i++;
+      while (i < command.length && command[i] !== "'") {
+        current += command[i];
+        i++;
+      }
+      i++;
+    } else if (ch === "\\" && i + 1 < command.length) {
+      current ??= "";
+      current += command[i + 1];
+      i += 2;
+    } else {
+      current ??= "";
+      current += ch;
+      i++;
+    }
+  }
+  if (current !== null) words.push(current);
+  return words;
+}
+
+export const TEST_TOOL_OPTIONS: ToolExecutionOptions<unknown> = {
   toolCallId: "test",
   messages: [],
   context: undefined,

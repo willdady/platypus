@@ -54,6 +54,21 @@ Operator enables; third-party Plugins can add more. Which
 backends a deployment offers is an Operator decision — see [Extending → Sandbox
 backends](/extending/sandbox-backends).
 
+## The workspace root
+
+Paths passed to the Sandbox Tools resolve against its **workspace root** — a
+directory inside the Sandbox (`/workspace` on Docker, under `$HOME` on SSH and
+Daytona). A path that normalises or resolves outside it is refused: `..`
+segments that climb above the root are rejected, as is a path that escapes
+through a symlink already in the workspace where the backend can resolve that
+symlink, and `fsWrite` never creates parent directories outside the root.
+
+**The workspace root is a working directory, not a security boundary.** Shell
+commands still run in the Sandbox environment and can reach whatever that
+environment allows, including paths outside the working directory; how
+isolated the environment is depends on the backend. See [Sandbox
+infrastructure](/self-hosting/sandbox).
+
 ## Default environment variables
 
 A Sandbox can also carry **environment variables** that are merged into every

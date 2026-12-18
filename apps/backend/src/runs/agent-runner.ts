@@ -12,6 +12,7 @@ import {
 } from "../services/chat-execution.ts";
 import type { ToolActivityEvent } from "../services/tool-activity.ts";
 import { ConflictError } from "../errors.ts";
+import { toError } from "../utils/error-message.ts";
 import { logger } from "../logger.ts";
 import { convertDataPart } from "../sandbox/upload-note.ts";
 import { actorUserId, type WorkspaceScope } from "../scope.ts";
@@ -77,7 +78,7 @@ const finishFailedOnThrow = async <T>(
   try {
     return await work();
   } catch (error) {
-    const err = error instanceof Error ? error : new Error(String(error));
+    const err = toError(error);
     if (!(err instanceof ConflictError)) {
       logger.error({ error, runId: run.handle.runId }, message);
     }

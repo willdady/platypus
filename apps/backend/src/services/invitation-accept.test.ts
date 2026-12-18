@@ -83,6 +83,42 @@ describe("acceptInvitationForUser", () => {
     ]);
   });
 
+  it("ignores a Blueprint belonging to another Organization", async () => {
+    await pg.exec(`
+      INSERT INTO "organization" ("id", "name") VALUES ('org-2', 'Other');
+      INSERT INTO "user" ("id", "name", "email", "email_verified", "created_at", "updated_at")
+        VALUES ('u3', 'Tess', 'tess@example.com', true, now(), now());
+      INSERT INTO "blueprint" ("id", "organization_id", "name", "context")
+        VALUES ('bp-other', 'org-2', 'Other defaults', 'Other context');
+      INSERT INTO "blueprint_item" ("id", "blueprint_id", "resource_type", "resource_id")
+        VALUES ('bi-other', 'bp-other', 'agent', 'other-agent');
+    `);
+    await invite("inv-other-org-bp", "tess@example.com");
+    await pg.exec(`
+      INSERT INTO "invitation_blueprint" ("id", "invitation_id", "blueprint_id", "position")
+        VALUES ('ib-other-org', 'inv-other-org-bp', 'bp-other', 0);
+    `);
+
+    const result = await acceptInvitationForUser("inv-other-org-bp", {
+      id: "u3",
+      name: "Tess",
+      email: "tess@example.com",
+    });
+    expect(result.outcome).toBe("accepted");
+    if (result.outcome !== "accepted")
+      throw new Error("Expected an accepted invitation");
+
+    const { rows } = await pg.query(
+      `SELECT w."context", count(a."id")::int AS attached
+         FROM "workspace" w
+         LEFT JOIN "attachment" a ON a."workspace_id" = w."id"
+         WHERE w."id" = $1
+         GROUP BY w."id"`,
+      [result.workspaceId],
+    );
+    expect(rows).toEqual([{ context: null, attached: 0 }]);
+  });
+
   it("leaves one membership when two invitations to the same Organization are accepted", async () => {
     await invite("inv-a", "jane@example.com");
     await invite("inv-b", "jane@work.example.com");

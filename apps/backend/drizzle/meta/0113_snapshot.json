@@ -1,5 +1,5 @@
 {
-  "id": "1e259428-1ce9-484e-8c50-7fa8e80a369c",
+  "id": "2e8e6e7f-54ee-4d9b-8bff-73de5b464f21",
   "prevId": "bb3ff335-edad-48ec-84ff-133e5ad23c60",
   "version": "7",
   "dialect": "postgresql",
@@ -3684,6 +3684,18 @@
         "authorization_server": {
           "name": "authorization_server",
           "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "target_url": {
+          "name": "target_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "target_auth_type": {
+          "name": "target_auth_type",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },

@@ -851,6 +851,10 @@ export const registerTranscriptSummary = (
   const existing = inFlightSummaries.get(chatId);
   if (existing) return existing;
 
+  const pass = Promise.withResolvers<ChatSummaryRow | undefined>();
+  // why: registered before start runs, so a caller reached from start's synchronous part joins this pass instead of starting a second one
+  inFlightSummaries.set(chatId, pass.promise);
+
   // why: the shared deadline aborts a hung provider call; a timeout resolves undefined and the finally evicts the entry so a later pass starts fresh
   const bounded = withDeadline(
     (signal) => start(signal),
@@ -865,15 +869,18 @@ export const registerTranscriptSummary = (
     }
     throw error;
   });
-  const inFlight = bounded.finally(() => {
-    if (inFlightSummaries.get(chatId) === inFlight) {
-      inFlightSummaries.delete(chatId);
-    }
-  });
-  // why: registered synchronously before returning, so a second same-tick caller joins the same pass
-  inFlightSummaries.set(chatId, inFlight);
+  void bounded
+    .finally(() => {
+      if (inFlightSummaries.get(chatId) === pass.promise) {
+        inFlightSummaries.delete(chatId);
+      }
+    })
+    .then(
+      (value) => pass.resolve(value),
+      (error: unknown) => pass.reject(error),
+    );
 
-  return inFlight;
+  return pass.promise;
 };
 
 const takeFromReading = (args: {

@@ -18,7 +18,6 @@ import {
   isRunHeldElsewhere,
   isRunOver,
   isTurnInFlight,
-  runMayBeLive,
   snapshotMayLand,
   snapshotMessages,
   type RunBelief,
@@ -82,7 +81,10 @@ export function useChatTranscript({
     turnStatus: status,
     turnEstablished,
   };
-  const runIsLive = runMayBeLive(runBelief);
+  const rowIsLive = chatData?.status === "running";
+
+  const switchRef = useRef<SwitchRun | null>(null);
+  const seenRef = useRef(new Map<string, PlatypusUIMessage>());
 
   const finishMachine = useRef<{
     chatId: string;
@@ -90,6 +92,8 @@ export function useChatTranscript({
     phase: "idle" | "local" | "poll" | "local-done";
     // why: a terminal read that landed mid-stream already closed this run's generation; a stale row that pre-dates the turn still owes wind-down reads
     localRunClosed: boolean;
+    // why: only a run this tab has seen live can be closed by a terminal read; an earlier run's terminal row predates this turn
+    sawLive: boolean;
     prevStatus: TurnStatus;
     lastChat: typeof chatData;
     mounted: boolean;
@@ -98,6 +102,7 @@ export function useChatTranscript({
     localOwnerChatId: null,
     phase: "idle",
     localRunClosed: false,
+    sawLive: rowIsLive,
     prevStatus: status,
     lastChat: chatData,
     mounted: false,
@@ -112,10 +117,13 @@ export function useChatTranscript({
       machine.mounted = true;
       machine.localOwnerChatId = null;
       machine.localRunClosed = false;
+      machine.sawLive = rowIsLive;
       machine.prevStatus = status;
       machine.lastChat = chatData;
+      // why: an Alternative switch from the previous Chat must not latch this one's transcript
+      switchRef.current = null;
       // why: the inherited turn status belongs to the previous chat's stream; the destination row owns arming
-      machine.phase = runIsLive ? "poll" : "idle";
+      machine.phase = machine.sawLive ? "poll" : "idle";
       return;
     }
 
@@ -126,11 +134,12 @@ export function useChatTranscript({
 
     if (!machine.mounted) {
       machine.mounted = true;
+      machine.sawLive = rowIsLive;
       if (isTurnInFlight(status)) {
         machine.phase = "local";
         machine.localOwnerChatId = chatId;
       } else {
-        machine.phase = runIsLive ? "poll" : "idle";
+        machine.phase = machine.sawLive ? "poll" : "idle";
         machine.localOwnerChatId = null;
       }
       return;
@@ -144,15 +153,17 @@ export function useChatTranscript({
       machine.phase = "local";
       machine.localOwnerChatId = chatId;
       machine.localRunClosed = false;
+      machine.sawLive = false;
     }
 
-    // why: a terminal read landing mid-stream closes this run's generation; the turn reports at ready, not here
-    if (
-      machine.phase === "local" &&
-      chatArrived &&
-      isRunOver(chatData?.status)
-    ) {
-      machine.localRunClosed = true;
+    // why: only a terminal read after the run was seen live closes this generation; a stale terminal row predates the turn
+    if (machine.phase === "local" && chatArrived) {
+      if (rowIsLive) {
+        machine.sawLive = true;
+      }
+      if (machine.sawLive && isRunOver(chatData?.status)) {
+        machine.localRunClosed = true;
+      }
     }
 
     // why: leaving submitted/streaming ends the local stream only for the chat that started it
@@ -165,9 +176,10 @@ export function useChatTranscript({
       refreshChat();
       if (status === "ready") {
         onTurnFinish?.();
-        // why: a terminal row already seen mid-stream, or a fresh one in this commit, closes the run; otherwise wait for wind-down reads
+        // why: a terminal row seen after this run went live closes it; otherwise wait for wind-down reads
         machine.phase =
-          machine.localRunClosed || (chatArrived && isRunOver(chatData?.status))
+          machine.localRunClosed ||
+          (chatArrived && machine.sawLive && isRunOver(chatData?.status))
             ? "idle"
             : "local-done";
         return;
@@ -179,9 +191,14 @@ export function useChatTranscript({
     }
 
     // why: a live row appearing with no local turn is a server-owned run this tab watches
-    if (machine.phase === "idle" && chatArrived && runIsLive) {
+    if (machine.phase === "idle" && chatArrived && rowIsLive) {
+      machine.sawLive = true;
       machine.phase = "poll";
       return;
+    }
+
+    if (machine.phase === "poll" && chatArrived && rowIsLive) {
+      machine.sawLive = true;
     }
 
     // why: the terminal row after a local-ready report closes that run's generation without a second notification
@@ -199,10 +216,13 @@ export function useChatTranscript({
       chatArrived &&
       isRunOver(chatData?.status)
     ) {
-      machine.phase = "idle";
+      const sawLive = machine.sawLive;
+      machine.sawLive = false;
+      // why: a stale terminal row closes through wind-down reads, so a later running row cannot report twice
+      machine.phase = sawLive ? "idle" : "local-done";
       onTurnFinish?.();
     }
-  }, [chatId, status, chatData, runIsLive, refreshChat, onTurnFinish]);
+  }, [chatId, status, chatData, rowIsLive, refreshChat, onTurnFinish]);
 
   const errorTreatment = classifyChatError({ error, ...runBelief });
   const runHeldElsewhere = isRunHeldElsewhere(runBelief);
@@ -213,9 +233,6 @@ export function useChatTranscript({
   useEffect(() => {
     statusRef.current = status;
   }, [status]);
-
-  const switchRef = useRef<SwitchRun | null>(null);
-  const seenRef = useRef(new Map<string, PlatypusUIMessage>());
 
   useEffect(() => {
     const snapshot = snapshotMessages(chatData);
@@ -275,10 +292,12 @@ export function useChatTranscript({
         );
       let outcome = await put(toId);
       while (run.next) {
+        if (switchRef.current !== run) return;
         const messageId = run.next;
         run.next = undefined;
         outcome = await put(messageId);
       }
+      if (switchRef.current !== run) return;
       switchRef.current = null;
       if (isTurnInFlight(statusRef.current)) return;
 

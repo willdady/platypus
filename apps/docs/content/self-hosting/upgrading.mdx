@@ -60,6 +60,22 @@ at `localhost` or `127.0.0.1`. Set `EGRESS_ALLOW_LOOPBACK_MCP=true` to keep it
 working. An MCP on a private network keeps working unless you have set
 `EGRESS_ALLOW_PRIVATE_NETWORKS=false`.
 
+### Provider settings the Provider type cannot use are refused
+
+Saving a Provider now enforces its type's capabilities. A Provider saved before
+this release can hold settings its type does not support: the Provider form
+omits hidden ones on its next save, but an API call that still sends them is
+refused until you omit or fix them.
+
+| Saved setting                                                             | Refused for                                                               | Fix                                                                                                                                                                                                                                                                                           |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Web search** set to **The provider's built-in search** (`searchSource`) | **Bedrock**, and **OpenAI** with **API Mode** set to **Chat Completions** | Under **Advanced settings → Web search**, choose **None** or an installed backend; for **OpenAI** you can instead set **API Mode** to **Responses**. **Bedrock** Providers saved before this release default to built-in search, so each one is refused on its next save until you change it. |
+| **Embedding Model ID** and **Embedding Dimensions**                       | **Anthropic** (or any type without embeddings)                            | Leave both empty, or change the Provider type to one that supports embeddings.                                                                                                                                                                                                                |
+| **Extra Body** (`extraBody`)                                              | Any type other than **OpenRouter**                                        | Clear **Extra Body**.                                                                                                                                                                                                                                                                         |
+| **Region** (`region`)                                                     | Any type other than **Bedrock**                                           | Clear **Region**.                                                                                                                                                                                                                                                                             |
+| **Base URL** (`baseUrl`)                                                  | **Bedrock** with no **API Key**                                           | Set an **API Key** for the custom endpoint, or clear **Base URL**.                                                                                                                                                                                                                            |
+| **Organization**, **Project**, **API Mode** set to **Chat Completions**   | Any type other than **OpenAI**                                            | Clear **Organization** and **Project**, and set **API Mode** to **Responses**.                                                                                                                                                                                                                |
+
 ## Coming from 3.30
 
 ### Some MCP servers must be signed in to again

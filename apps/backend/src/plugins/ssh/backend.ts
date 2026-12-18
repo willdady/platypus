@@ -5,6 +5,7 @@ import {
   type OpenMode,
   type SFTPWrapper,
 } from "ssh2";
+import { posix } from "node:path";
 import { constants as osConstants } from "node:os";
 import { z } from "zod";
 import type {
@@ -16,9 +17,11 @@ import {
   MAX_DIAGNOSTIC_BYTES,
 } from "../../sandbox/index.ts";
 import { createPosixSandbox } from "../../sandbox/posix.ts";
+import { CHECK_WITHIN_ROOT_SCRIPT, isWithinRoot } from "../../sandbox/path.ts";
 import {
   createCappedSink,
   raceCancellation,
+  resolveWithinWorkspaceRoot,
   SandboxCancelledError,
   SandboxPathExistsError,
   shQuote,
@@ -485,11 +488,12 @@ class SshSandboxTransport implements SandboxTransport {
 
   async readFile(
     _ctx: SandboxContext,
-    absPath: string,
+    rawAbsPath: string,
     cap: number,
   ): Promise<Buffer> {
     return this.withConnection(async (conn) => {
       const sftp = await this.getSftp(conn);
+      const absPath = resolveWithinWorkspaceRoot(conn.rootDir, rawAbsPath);
 
       const handle = await sftpOpen(sftp, absPath, "r");
       try {
@@ -503,12 +507,29 @@ class SshSandboxTransport implements SandboxTransport {
 
   async writeFile(
     _ctx: SandboxContext,
-    absPath: string,
+    rawAbsPath: string,
     bytes: Buffer,
     mode: "create" | "overwrite",
   ): Promise<void> {
     return this.withConnection(async (conn) => {
       const sftp = await this.getSftp(conn);
+      const absPath = resolveWithinWorkspaceRoot(conn.rootDir, rawAbsPath);
+      const parent = posix.dirname(absPath);
+      if (parent !== posix.resolve(conn.rootDir)) {
+        const check = await this.runExec(
+          conn.client,
+          toShellCommand(
+            ["sh", "-c", CHECK_WITHIN_ROOT_SCRIPT, "sh", parent, conn.rootDir],
+            {},
+          ),
+          DEFAULT_SHELL_TIMEOUT_MS,
+          { head: MAX_DIAGNOSTIC_BYTES },
+          { head: MAX_DIAGNOSTIC_BYTES },
+        );
+        if (check.exitCode !== 0) {
+          throw new Error(`failed to create parent directory: ${parent}`);
+        }
+      }
 
       await this.ensureParentDirs(sftp, conn.rootDir, absPath);
 
@@ -549,17 +570,18 @@ class SshSandboxTransport implements SandboxTransport {
     rootDir: string,
     absPath: string,
   ): Promise<void> {
+    const root = posix.resolve(rootDir);
     const idx = absPath.lastIndexOf("/");
     if (idx === -1) return;
     const parent = absPath.slice(0, idx);
     // why: never mkdir at or above rootDir; the host's tree outside it isn't ours
-    if (!parent.startsWith(`${rootDir}/`)) return;
+    if (root === "/" || !isWithinRoot(root, parent)) return;
 
     const segments = parent
-      .slice(rootDir.length + 1)
+      .slice(root.length + 1)
       .split("/")
       .filter((s) => s.length > 0);
-    let dir = rootDir;
+    let dir = root;
     for (const seg of segments) {
       dir = `${dir}/${seg}`;
       if (!(await sftpStatExists(sftp, dir))) {
