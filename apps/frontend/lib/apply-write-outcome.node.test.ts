@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { revalidatedKeys } from "@/test/test-utils";
 import { toast } from "sonner";
 import {
   applyWriteOutcome,
@@ -13,7 +14,7 @@ vi.mock("sonner", () => ({
 }));
 
 describe("applyWriteOutcome", () => {
-  it("revalidates every key and calls onSuccess with the data on success", async () => {
+  it("revalidates every key by predicate and calls onSuccess with the data on success", async () => {
     const mutate = vi.fn();
     const onSuccess = vi.fn();
     const result: WriteOutcome<{ id: string }> = {
@@ -28,9 +29,33 @@ describe("applyWriteOutcome", () => {
       onSuccess,
     });
 
-    expect(mutate).toHaveBeenCalledWith("/a");
-    expect(mutate).toHaveBeenCalledWith("/b");
+    expect(
+      revalidatedKeys(mutate, ["/a", "/b", "/a?limit=100", "/a/child", "/ac"]),
+    ).toEqual(["/a", "/b", "/a?limit=100", "/a/child"]);
     expect(onSuccess).toHaveBeenCalledWith({ id: "a1" });
+  });
+
+  it("matches a query-string list key for a PATCH-only collection like triggers", async () => {
+    const mutate = vi.fn();
+    const collection =
+      "http://localhost:4000/organizations/o/workspaces/w/triggers";
+    const item = `${collection}/t1`;
+    const mountedIncludeFired = `${collection}?includeFired=true`;
+    const result: WriteOutcome<{ id: string }> = {
+      outcome: "success",
+      data: { id: "t1" },
+      revalidateKeys: [collection, item],
+    };
+
+    await applyWriteOutcome(result, {
+      mutate,
+      setValidationErrors: vi.fn(),
+    });
+
+    expect(revalidatedKeys(mutate, [mountedIncludeFired, item])).toEqual([
+      mountedIncludeFired,
+      item,
+    ]);
   });
 
   it("awaits an async onSuccess before returning", async () => {
@@ -209,7 +234,10 @@ describe("applyDeleteOutcome", () => {
       { mutate, onSuccess },
     );
 
-    expect(mutate).toHaveBeenCalledWith("/a");
+    expect(revalidatedKeys(mutate, ["/a", "/a?includeFired=true"])).toEqual([
+      "/a",
+      "/a?includeFired=true",
+    ]);
     expect(onSuccess).toHaveBeenCalledWith(null);
   });
 

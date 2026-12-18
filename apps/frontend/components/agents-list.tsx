@@ -50,13 +50,8 @@ import {
   DetachSharedDialog,
   PromoteSharedDialog,
 } from "@/components/shared-resource-actions";
-import {
-  scopedUrl,
-  writeAt,
-  writeEntity,
-  type Scope,
-  type Serialized,
-} from "@/lib/api-write";
+import { writeEntity, type Scope, type Serialized } from "@/lib/api-write";
+import { pinAgent } from "@/lib/pin";
 import { parseCloneBody } from "@/lib/parse-write-body";
 import { splitPinned } from "@/lib/pinned-agents";
 import { pickKeys, sortByName } from "@/lib/utils";
@@ -162,13 +157,11 @@ export function AgentsList({
   const pins = useOptimisticRows<SerializedAgent>();
   const togglePin = (agent: SerializedAgent) => {
     if (!backendUrl) return;
+    const pinned = !agent.isPinned;
     void pins.run(
       agent.id,
-      { isPinned: !agent.isPinned },
-      () =>
-        writeAt(scopedUrl(backendUrl, `agents/${agent.id}/pin`, scope), {
-          method: agent.isPinned ? "DELETE" : "PUT",
-        }),
+      { isPinned: pinned },
+      () => pinAgent(backendUrl, scope, agent.id, pinned),
       mutate,
     );
   };

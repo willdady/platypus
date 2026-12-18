@@ -230,7 +230,6 @@ function TriggerForm({
     entity: "triggers",
     scope: { orgId, workspaceId },
     id: triggerId,
-    method: "PATCH",
     fromRecord: (trigger) => ({
       name: trigger.name,
       description: trigger.description || "",

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { revalidatedKeys } from "@/test/test-utils";
 import { useState } from "react";
 import { act, renderHook } from "@testing-library/react";
 import {
@@ -282,9 +283,12 @@ describe("useEntityForm submit lifecycle", () => {
     expect(saved).toEqual({ id: "s1" });
     expect(onSuccess).toHaveBeenCalledWith({ id: "s1" });
     expect(toastSuccess).toHaveBeenCalledWith("Skill saved");
-    expect(configuredMutate).toHaveBeenCalledWith(
-      "http://test/organizations/org1/skills",
-    );
+    expect(
+      revalidatedKeys(configuredMutate, [
+        "http://test/organizations/org1/skills",
+        "http://test/organizations/org1/skills?x=1",
+      ]),
+    ).toHaveLength(2);
     const [url, init] = fetchMock.mock.calls[0] as [
       string,
       { method: string; body: string },
@@ -437,9 +441,12 @@ describe("useEntityDelete lifecycle", () => {
     );
     expect(onSuccess).toHaveBeenCalled();
     expect(toastSuccess).toHaveBeenCalledWith("Skill deleted");
-    expect(configuredMutate).toHaveBeenCalledWith(
-      "http://test/organizations/org1/skills",
-    );
+    expect(
+      revalidatedKeys(configuredMutate, [
+        "http://test/organizations/org1/skills",
+        "http://test/organizations/org1/skills?includeFired=true",
+      ]),
+    ).toHaveLength(2);
   });
 
   it("reopens the dialog idle after a successful delete", async () => {

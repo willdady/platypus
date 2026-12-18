@@ -32,6 +32,7 @@ import {
   openDropdownMenu,
   selectOption,
   setupUser,
+  revalidatedKeys,
 } from "@/test/test-utils";
 
 vi.mock("@/components/auth-provider", () => authMock);
@@ -317,6 +318,15 @@ describe("TriggerList toggle enabled", () => {
         enabled: false,
       },
     );
+
+    const ws = "http://test/organizations/org1/workspaces/ws1";
+    expect(
+      revalidatedKeys(mutate, [
+        `${ws}/triggers`,
+        `${ws}/triggers?includeFired=true`,
+        `${ws}/chat/c1`,
+      ]),
+    ).toEqual([`${ws}/triggers`, `${ws}/triggers?includeFired=true`]);
   });
 
   it("surfaces the backend's reason and does not flip when the toggle is refused", async () => {

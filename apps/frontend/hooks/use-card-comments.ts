@@ -142,7 +142,6 @@ export function useCardComments({
       `edit:${commentId}`,
       {
         id: commentId,
-        method: "PATCH",
         data: { body: editingCommentBody.trim() },
       },
       cancelEditing,

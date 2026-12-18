@@ -60,7 +60,6 @@ type EntityFormEntityOptions<TForm extends object, TRecord> = {
     entity: TEntity;
     scope: Scope;
     id?: string;
-    method?: "PUT" | "PATCH";
     fromRecord?: (record: Serialized<TRecord>) => TForm;
     onSeed?: (record: Serialized<TRecord>) => void;
     buildPayload?: (data: TForm) => EntityPayload<TEntity> | undefined;
@@ -73,7 +72,6 @@ type EntityFormWriteOptions<TForm extends object, TResult> = {
   entity?: never;
   scope?: never;
   id?: never;
-  method?: never;
   fromRecord?: never;
   onSeed?: never;
   buildPayload?: never;
@@ -251,7 +249,6 @@ export function useEntityForm<
               options.scope,
               {
                 id: options.id,
-                method: options.method ?? "PUT",
                 data: options.buildPayload?.(formData),
               } as WriteOptions<EntityWithRequestSchemas>,
             );

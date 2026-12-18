@@ -38,6 +38,7 @@ import type {
 } from "@platypus/schemas";
 import { joinUrl } from "./utils";
 import { parseValidationErrors } from "./form-errors";
+import { entityUpdateVerb } from "./write-verbs";
 
 // why: an entity absent here has no schema from which to type its body
 type EntityRequestSchemas = {
@@ -135,22 +136,20 @@ export type WriteOptions<TEntity extends string = string> =
       ? EntityWriteOptions<TEntity>
       : LooseWriteOptions;
 
+// why: no method option; the update verb comes only from entityUpdateVerb, so a call site cannot pick the wrong one
 type LooseWriteOptions = {
   readonly id?: string;
   readonly data?: unknown;
-  readonly method?: "PUT" | "PATCH";
 };
 
 type EntityWriteOptions<TEntity extends EntityWithRequestSchemas> =
   | {
       readonly id?: undefined;
       readonly data?: EntityCreateData<TEntity>;
-      readonly method?: "PUT" | "PATCH";
     }
   | {
       readonly id: string;
       readonly data?: EntityUpdateData<TEntity>;
-      readonly method?: "PUT" | "PATCH";
     };
 
 export type Serialized<T> = T extends Date
@@ -287,16 +286,21 @@ export function triggerListEntity(params?: {
   return params?.includeFired ? "triggers?includeFired=true" : "triggers";
 }
 
+// why: lists use query strings and write keys are bare collection/item URLs, so match by path/query boundary; shared by lists and revalidation
+export function matchesUrlKey(key: unknown, base: string): boolean {
+  if (typeof key !== "string") return false;
+  return (
+    key === base || key.startsWith(`${base}?`) || key.startsWith(`${base}/`)
+  );
+}
+
 export function matchesCollection(
   key: unknown,
   backendUrl: string,
   entity: string,
   scope: Scope,
 ): boolean {
-  return (
-    typeof key === "string" &&
-    key.startsWith(scopedUrl(backendUrl, entity, scope))
-  );
+  return matchesUrlKey(key, scopedUrl(backendUrl, entity, scope));
 }
 
 export function errorMessage(body: unknown): string | undefined {
@@ -412,9 +416,13 @@ export async function writeEntity<
   scope: Scope,
   options?: WriteOptions<TEntity>,
 ): Promise<WriteOutcome<TResult>> {
-  const { id, data, method: updateMethod = "PUT" } = options ?? {};
+  const { id, data } = options ?? {};
   const method: "POST" | "PUT" | "PATCH" | "DELETE" =
-    id === undefined ? "POST" : data === undefined ? "DELETE" : updateMethod;
+    id === undefined
+      ? "POST"
+      : data === undefined
+        ? "DELETE"
+        : entityUpdateVerb(entity);
 
   const path = scopedPath(entity, scope);
   const collectionUrl = joinUrl(backendUrl, path);

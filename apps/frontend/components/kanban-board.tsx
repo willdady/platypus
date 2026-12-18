@@ -259,7 +259,7 @@ export function KanbanBoard({
         backendUrl,
         `${boardPath}/cards`,
         scope,
-        { id: cardId, method: "PATCH", data: updateData },
+        { id: cardId, data: updateData },
       );
       if (updateOutcome.outcome !== "success") {
         toast.error(updateOutcome.message);

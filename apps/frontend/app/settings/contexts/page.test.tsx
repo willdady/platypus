@@ -7,6 +7,7 @@ import {
   stubRejectedSave,
   toastError,
   toastSuccess,
+  revalidatedKeys,
 } from "@/test/test-utils";
 
 vi.mock("@/components/auth-provider", () => ({
@@ -124,9 +125,9 @@ describe("ContextsPage saving the global context", () => {
     expect(expectSentBodyToMatchSchema(fetchMock, contextUpdateSchema)).toEqual(
       { content: "updated" },
     );
-    expect(configuredMutate).toHaveBeenCalledWith(
-      "http://test/users/me/contexts",
-    );
+    expect(
+      revalidatedKeys(configuredMutate, ["http://test/users/me/contexts"]),
+    ).toHaveLength(1);
   });
 
   it("creates the global context when there is none yet", async () => {
