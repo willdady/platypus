@@ -1795,7 +1795,9 @@ export const CONTEXT_WINDOW_MAX = 10_000_000;
  *
  * Excludes tools such as `fsWrite`, `fsEdit`, and `shellExec`, whose result
  * records an action. Older delegation results and loaded Skill bodies are
- * eligible, along with bundled files and other read results.
+ * eligible, along with bundled files and other read results: both can be
+ * large, the newest results are always kept, and the model can call
+ * `loadSkill` again if it still needs a Skill's instructions (issue #2348).
  *
  * This is the core half of clearability, not the whole of it: an MCP tool
  * whose server declares `readOnlyHint` is also clearable (ADR-0021, issue

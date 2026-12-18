@@ -237,3 +237,12 @@ text sent to the model. The existing trigger and backstop use a character
 budget equal to four times the model's per-contribution cap. The model's own
 token usage still drives those decisions when a window is declared. Stored
 summaries and loaded Skill bodies are bounded when replayed.
+
+Why: summarising was gated on a declared window, and an undeclared window is
+documented as normal, so most Chats on such models could never be summarised.
+The character budget is the same one ADR-0018's #2348 amendment gives clearing,
+so both forms of relief engage from one number. A loaded Skill body is now
+clearable too: it can be large, and the model can call `loadSkill` again if it
+still needs the instructions. Restoring Skills after a summary keeps them in
+force across the summary itself. Rejected: keeping summaries off for undeclared
+windows, for the reason given in ADR-0018's amendment.

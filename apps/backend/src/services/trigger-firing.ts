@@ -240,6 +240,7 @@ const runTrigger = async (
         instruction,
       }
     : undefined;
+  // why: the stored message is sized once, at firing, for the Agent's models (the smaller of primary and fallback); later turns replay it as stored, which only overshoots if the Agent is moved to a smaller-budget model afterwards
   const textBudgetChars =
     eventPrompt || inboundPrompt
       ? await resolveTriggerTextBudgetChars(agentId, {
