@@ -113,6 +113,7 @@ describe("event-dispatch", () => {
     resetMockDb();
     vi.clearAllMocks();
     mockFireTrigger.mockResolvedValue("ran");
+    mockDb.where.mockResolvedValue([{ enabled: true }]);
   });
 
   afterEach(() => {
@@ -181,13 +182,71 @@ describe("event-dispatch", () => {
         payload: created,
         entityId: "c1",
       });
-      expect(mockDb.where).toHaveBeenLastCalledWith(
+      expect(mockDb.where).nthCalledWith(
+        2,
         and(
           eq(triggerTable.workspaceId, "ws-1"),
           eq(triggerTable.type, "event"),
           eq(triggerTable.enabled, true),
         ),
       );
+    });
+
+    it("does not fire a trigger disabled during the debounce window", async () => {
+      const trigger = makeEventTrigger();
+      mockDb.where
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([trigger])
+        .mockResolvedValueOnce([{ enabled: false }]);
+
+      dispatchEvent("org-1", "ws-1", cardEvent("card.created", { id: "c1" }));
+      await flushMicrotasks();
+
+      expect(mockDb.where).nthCalledWith(3, eq(triggerTable.id, "trigger-1"));
+      expect(mockFireTrigger).not.toHaveBeenCalled();
+      expect(decisionLines().map((line) => line.decision)).toEqual([
+        "fired",
+        "skipped_inactive",
+      ]);
+    });
+
+    it("does not fire a trigger deleted during the debounce window", async () => {
+      const trigger = makeEventTrigger();
+      mockDb.where
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([trigger])
+        .mockResolvedValueOnce([]);
+
+      dispatchEvent("org-1", "ws-1", cardEvent("card.created", { id: "c1" }));
+      await flushMicrotasks();
+
+      expect(mockDb.where).nthCalledWith(3, eq(triggerTable.id, "trigger-1"));
+      expect(mockFireTrigger).not.toHaveBeenCalled();
+      expect(decisionLines().map((line) => line.decision)).toEqual([
+        "fired",
+        "skipped_inactive",
+      ]);
+    });
+
+    it("drops the debounced trigger when the liveness re-check fails", async () => {
+      const trigger = makeEventTrigger();
+      mockDb.where
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([trigger])
+        .mockRejectedValueOnce(new Error("db down"));
+
+      dispatchEvent("org-1", "ws-1", cardEvent("card.created", { id: "c1" }));
+      await flushMicrotasks();
+
+      expect(mockFireTrigger).not.toHaveBeenCalled();
+      expect(decisionLines().map((line) => line.decision)).toEqual(["fired"]);
+      expect(
+        mockLogger.error.mock.calls.some(
+          (call) =>
+            call[1] ===
+            "Trigger liveness re-check failed; dropping debounced trigger",
+        ),
+      ).toBe(true);
     });
 
     it("should skip triggers not subscribed to the event", async () => {

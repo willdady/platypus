@@ -81,7 +81,12 @@ export function dispatchEvent(
 
   const logDecision = (
     trigger: { id: string; agentId: string | null },
-    decision: "fired" | "skipped_self_actor" | "debounced" | "suppressed",
+    decision:
+      | "fired"
+      | "skipped_self_actor"
+      | "debounced"
+      | "suppressed"
+      | "skipped_inactive",
   ): void => {
     logger.info(
       {
@@ -174,6 +179,28 @@ export function dispatchEvent(
           trigger,
           { payload, entityId: breakerEntityId },
           async (t, ctx) => {
+            // why: the debounce keeps this snapshot across its window, so re-check liveness before firing it.
+            try {
+              const [fresh] = await db
+                .select({ enabled: triggerTable.enabled })
+                .from(triggerTable)
+                .where(eq(triggerTable.id, t.id));
+              if (!fresh || !fresh.enabled) {
+                logger.info(
+                  { triggerId: t.id, exists: Boolean(fresh) },
+                  "Skipping debounced event trigger: disabled or deleted",
+                );
+                logDecision(t, "skipped_inactive");
+                return;
+              }
+            } catch (error) {
+              // why: a gate read failure must drop the run like the breaker does, never fire a possibly revoked trigger.
+              logger.error(
+                { triggerId: t.id, error: errorMessage(error) },
+                "Trigger liveness re-check failed; dropping debounced trigger",
+              );
+              return;
+            }
             const outcome = await fireTrigger(t, { kind: "event", ...ctx });
             if (outcome === "suppressed") logDecision(t, "suppressed");
           },
