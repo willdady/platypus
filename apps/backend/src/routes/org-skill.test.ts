@@ -129,6 +129,9 @@ describe("Organization Skill Routes", () => {
       });
 
       expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toBe(
+        "agentIds is not supported for organization-scoped skills",
+      );
       expect(fake.tables.skill).toHaveLength(0);
     });
 

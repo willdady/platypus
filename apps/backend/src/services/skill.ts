@@ -111,7 +111,7 @@ const validateSkillAgentIds = async (
   }
   if (notBindable.length > 0) {
     throw new ValidationError(
-      `One or more agents are Shared across the organisation and cannot be assigned a workspace skill: ${notBindable.join(", ")}`,
+      `One or more agents are Shared across the Organization and cannot be assigned a workspace skill: ${notBindable.join(", ")}`,
     );
   }
 };

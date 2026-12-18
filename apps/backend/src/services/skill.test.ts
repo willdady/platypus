@@ -143,7 +143,7 @@ describe("skill write model", () => {
       expect(mockDb.insert).not.toHaveBeenCalled();
     });
 
-    it("rejects an organisation-shared agent that a workspace skill cannot bind", async () => {
+    it("rejects an organization-shared agent that a workspace skill cannot bind", async () => {
       vi.mocked(listScopedByIds).mockResolvedValueOnce([
         { row: { id: "shared-1" }, scope: "organization" },
       ] as never);

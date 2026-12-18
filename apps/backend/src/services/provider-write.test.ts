@@ -211,12 +211,13 @@ describe("provider-write module", () => {
         },
       ]);
 
-      await expect(
-        updateProvider({ kind: "workspace", ctx: workspaceCtx }, "p1", {
-          ...updateFields(),
-          taskModelId: "gpt-3.5",
-        }),
-      ).rejects.toThrow(
+      const update = updateProvider(
+        { kind: "workspace", ctx: workspaceCtx },
+        "p1",
+        { ...updateFields(), taskModelId: "gpt-3.5" },
+      );
+      await expect(update).rejects.toThrow(ValidationError);
+      await expect(update).rejects.toThrow(
         'Model "gpt-3.5" is not one of this Provider\'s models.',
       );
       expect(mockDb.update).not.toHaveBeenCalled();

@@ -398,8 +398,8 @@ describe("Workspace Routes", () => {
       });
 
       expect(res.status).toBe(400);
-      expect(((await res.json()) as { error: string }).error).toMatch(
-        /not registered/,
+      expect(((await res.json()) as { error: string }).error).toBe(
+        "Sandbox backend 'ghost-backend' is not registered",
       );
       expect(fake.queries.some((q) => q.kind === "insert")).toBe(false);
     });
