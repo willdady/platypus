@@ -38,6 +38,10 @@ afterAll(() => pg.close());
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  cancelRun.mockReset();
+  cancelRun.mockResolvedValue(undefined);
+  deleteStoredPrefix.mockReset();
+  deleteStoredPrefix.mockResolvedValue(undefined);
   await pg.exec(`
     DELETE FROM "organization";
     DELETE FROM "user";
@@ -120,6 +124,39 @@ describe("removeMember", () => {
     expect(
       await rows(`SELECT "workspace_id" FROM "sandbox_teardown_failure"`),
     ).toEqual([{ workspace_id: "ws-b" }]);
+    expect(deleteStoredPrefix).toHaveBeenCalledWith("org-1/ws-b/");
+  });
+
+  it("cancels a deleted Workspace's live Chat run and waits for it to stop before deleting", async () => {
+    await pg.exec(`
+      INSERT INTO "chat" ("id", "workspace_id", "title", "status", "run_heartbeat_at")
+        VALUES ('chat-live', 'ws-b', 'Live', 'running', now());
+    `);
+    let stopped = false;
+    cancelRun.mockImplementation((runId: string) => {
+      expect(runId).toBe("chat-live");
+      setTimeout(() => {
+        stopped = true;
+        void pg.exec(
+          `UPDATE "chat" SET "status" = 'cancelled' WHERE "id" = 'chat-live'`,
+        );
+      }, 30);
+      return Promise.resolve();
+    });
+
+    await remove([
+      {
+        workspaceId: "ws-a",
+        action: "transfer",
+        newOwnerId: "u-new",
+        keepHistory: true,
+      },
+      { workspaceId: "ws-b", action: "delete" },
+    ]);
+
+    expect(cancelRun).toHaveBeenCalledWith("chat-live");
+    expect(stopped).toBe(true);
+    expect(await rows(`SELECT "id" FROM "chat"`)).toEqual([]);
     expect(deleteStoredPrefix).toHaveBeenCalledWith("org-1/ws-b/");
   });
 

@@ -4,6 +4,7 @@ import { workspace as workspaceTable } from "../db/schema.ts";
 import {
   deleteWorkspaceRows,
   prepareWorkspaceCleanup,
+  withWorkspaceRunsStopped,
 } from "./workspace-delete.ts";
 
 export const deleteOwnedWorkspaces = async (userId: string): Promise<void> => {
@@ -15,7 +16,7 @@ export const deleteOwnedWorkspaces = async (userId: string): Promise<void> => {
     .from(workspaceTable)
     .where(eq(workspaceTable.ownerId, userId));
   const cleanups = await Promise.all(owned.map(prepareWorkspaceCleanup));
-  await db.transaction(async (tx) => {
+  await withWorkspaceRunsStopped(owned, async (tx) => {
     for (const { workspaceId } of owned) {
       await deleteWorkspaceRows(tx, workspaceId);
     }

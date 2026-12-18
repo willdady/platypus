@@ -30,6 +30,9 @@ if (!getSandboxBackend("docker")) {
   });
 }
 
+const { mockCancelRun } = vi.hoisted(() => ({ mockCancelRun: vi.fn() }));
+vi.mock("../runs/run-cancel.ts", () => ({ cancelRun: mockCancelRun }));
+
 vi.mock("../services/workspace-transfer.ts", () => ({
   transferWorkspace: vi.fn(),
 }));
@@ -40,6 +43,7 @@ describe("Workspace Routes", () => {
   beforeEach(() => {
     resetMockDb();
     vi.clearAllMocks();
+    mockCancelRun.mockReset();
     transferWorkspaceMock.mockReset();
   });
 
@@ -748,6 +752,99 @@ describe("Workspace Routes", () => {
         for (const key of [...inside, avatar]) {
           expect(await isStored(key)).toBe(true);
         }
+      });
+
+      it("cancels a live Chat run, waits for it to stop, then clears everything it wrote", async () => {
+        mockSession({ id: "user-1", role: "user" });
+        const fake = seed();
+        fake.tables.chat = [
+          {
+            id: "chat-live",
+            workspaceId: "ws-1",
+            title: "Live",
+            status: "running",
+            runHeartbeatAt: new Date(),
+          },
+        ];
+        await putStoredFiles([...inside, avatar]);
+        let stopped = false;
+        let deletedBeforeStop = false;
+        const duringGrace = "org-1/ws-1/chat-live/reply/0-cccccccc.png";
+        mockCancelRun.mockImplementation((runId: string) => {
+          expect(runId).toBe("chat-live");
+          setTimeout(() => {
+            deletedBeforeStop = !fake.tables.workspace.some(
+              (row) => row.id === "ws-1",
+            );
+            void putStoredFiles([duringGrace]).then(() => {
+              stopped = true;
+              fake.tables.chat[0].status = "cancelled";
+            });
+          }, 30);
+          return Promise.resolve();
+        });
+
+        const res = await app.request("/organizations/org-1/workspaces/ws-1", {
+          method: "DELETE",
+        });
+
+        expect(res.status).toBe(200);
+        expect(mockCancelRun).toHaveBeenCalledWith("chat-live");
+        expect(stopped).toBe(true);
+        expect(deletedBeforeStop).toBe(false);
+        expect(await isStored(duringGrace)).toBe(false);
+        for (const key of [...inside, avatar]) {
+          expect(await isStored(key)).toBe(false);
+        }
+      });
+
+      it("cancels a live Trigger run and waits for it to stop", async () => {
+        mockSession({ id: "user-1", role: "user" });
+        const fake = seed();
+        fake.tables.trigger = [{ id: "t-1", workspaceId: "ws-1" }];
+        fake.tables.trigger_run = [
+          { id: "run-live", triggerId: "t-1", status: "running" },
+        ];
+        let stopped = false;
+        mockCancelRun.mockImplementation((runId: string) => {
+          expect(runId).toBe("run-live");
+          setTimeout(() => {
+            stopped = true;
+            fake.tables.trigger_run[0].status = "cancelled";
+          }, 30);
+          return Promise.resolve();
+        });
+
+        const res = await app.request("/organizations/org-1/workspaces/ws-1", {
+          method: "DELETE",
+        });
+
+        expect(res.status).toBe(200);
+        expect(stopped).toBe(true);
+        expect(mockCancelRun).toHaveBeenCalledWith("run-live");
+        expect(fake.tables.workspace.map((row) => row.id)).toEqual(["ws-10"]);
+      });
+
+      it("does not cancel a Chat run whose heartbeat has gone stale", async () => {
+        mockSession({ id: "user-1", role: "user" });
+        const fake = seed();
+        fake.tables.chat = [
+          {
+            id: "chat-stale",
+            workspaceId: "ws-1",
+            title: "Stale",
+            status: "running",
+            runHeartbeatAt: new Date(Date.now() - 61_000),
+          },
+        ];
+
+        const res = await app.request("/organizations/org-1/workspaces/ws-1", {
+          method: "DELETE",
+        });
+
+        expect(res.status).toBe(200);
+        expect(mockCancelRun).not.toHaveBeenCalled();
+        expect(fake.tables.workspace.map((row) => row.id)).toEqual(["ws-10"]);
       });
 
       it("still succeeds, and logs, when storage fails after the DB delete", async () => {
