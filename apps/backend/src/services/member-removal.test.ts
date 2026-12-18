@@ -127,6 +127,32 @@ describe("removeMember", () => {
     expect(deleteStoredPrefix).toHaveBeenCalledWith("org-1/ws-b/");
   });
 
+  it("revokes the removed member's pending invitations in this Organization only", async () => {
+    await pg.exec(`
+      INSERT INTO "invitation" ("id", "email", "organization_id", "invited_by", "status", "token", "expires_at") VALUES
+        ('inv-old-pending', 'one@example.com', 'org-1', 'u-old', 'pending', 'tok-1', now() + interval '7 days'),
+        ('inv-old-accepted', 'two@example.com', 'org-1', 'u-old', 'accepted', 'tok-2', now() + interval '7 days'),
+        ('inv-old-other-org', 'three@example.com', 'org-2', 'u-old', 'pending', 'tok-3', now() + interval '7 days'),
+        ('inv-new-pending', 'four@example.com', 'org-1', 'u-new', 'pending', 'tok-4', now() + interval '7 days');
+    `);
+
+    await remove([
+      {
+        workspaceId: "ws-a",
+        action: "transfer",
+        newOwnerId: "u-new",
+        keepHistory: true,
+      },
+      { workspaceId: "ws-b", action: "delete" },
+    ]);
+
+    expect(await rows(`SELECT "id" FROM "invitation" ORDER BY "id"`)).toEqual([
+      { id: "inv-new-pending" },
+      { id: "inv-old-accepted" },
+      { id: "inv-old-other-org" },
+    ]);
+  });
+
   it("cancels a deleted Workspace's live Chat and Trigger runs and waits before cleaning up", async () => {
     await pg.exec(`
       INSERT INTO "chat" ("id", "workspace_id", "title", "status", "run_heartbeat_at")

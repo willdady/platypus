@@ -1,4 +1,4 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import type { Tx } from "../index.ts";
 import type { ScopeContext } from "../scope.ts";
@@ -42,16 +42,25 @@ export const applyBlueprintsToWorkspace = async (
       context: blueprintTable.context,
     })
     .from(blueprintTable)
-    .where(inArray(blueprintTable.id, blueprintIds));
+    .where(
+      and(
+        eq(blueprintTable.organizationId, orgId),
+        inArray(blueprintTable.id, blueprintIds),
+      ),
+    );
   const byId = new Map(blueprints.map((b) => [b.id, b]));
+  const foundIds = blueprints.map(({ id }) => id);
 
-  const itemRows = await exec
-    .select({
-      resourceType: blueprintItemTable.resourceType,
-      resourceId: blueprintItemTable.resourceId,
-    })
-    .from(blueprintItemTable)
-    .where(inArray(blueprintItemTable.blueprintId, blueprintIds));
+  const itemRows =
+    foundIds.length === 0
+      ? []
+      : await exec
+          .select({
+            resourceType: blueprintItemTable.resourceType,
+            resourceId: blueprintItemTable.resourceId,
+          })
+          .from(blueprintItemTable)
+          .where(inArray(blueprintItemTable.blueprintId, foundIds));
 
   const seen = new Set<string>();
   const attachValues: {

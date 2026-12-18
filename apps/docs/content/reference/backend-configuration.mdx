@@ -496,12 +496,14 @@ own images inside a document.
 
 <Callout type="warning">
   With `STORAGE_PUBLIC_URL` set, the browser fetches files from the bucket or
-  CDN, not from Platypus, so the protective headers the `/files` endpoint sends
-  are not there. Platypus stores SVGs with `Content-Disposition: attachment` so
-  the bucket serves them as downloads; it cannot store a Content-Security-Policy
-  on an object. Configure the bucket or the CDN in front of it to add
-  `Content-Security-Policy: sandbox` to file responses, and never to serve SVGs
-  inline.
+  CDN, not from Platypus, so the `/files` endpoint is bypassed entirely: its
+  access checks and its protective headers are not there. Object-level
+  authorization is skipped, so anyone who has a file's URL can read it,
+  whichever Organization or Workspace it belongs to. Platypus stores SVGs with
+  `Content-Disposition: attachment` so the bucket serves them as downloads; it
+  cannot store a Content-Security-Policy on an object. Configure the bucket or
+  the CDN in front of it to add `Content-Security-Policy: sandbox` to file
+  responses, and never to serve SVGs inline.
 </Callout>
 
 Deleting a Chat, Workspace or Organization removes its files from storage,

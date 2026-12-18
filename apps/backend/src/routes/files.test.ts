@@ -131,7 +131,9 @@ describe("Files Routes", () => {
       const res = await app.request(baseUrl);
       expect(res.status).toBe(200);
       expect(res.headers.get("Content-Type")).toBe("image/png");
-      expect(fake.queries).toEqual([]);
+      expect(fake.queries.every((query) => query.table === "workspace")).toBe(
+        true,
+      );
     });
 
     it.each(["org-1/skills/s-1/u-1/f-1", "org-1/SKILLS/s-1/u-1/f-1"])(
@@ -150,14 +152,15 @@ describe("Files Routes", () => {
       },
     );
 
-    it("should return 403 when user is not org member", async () => {
+    it("should return 404 when user is not org member", async () => {
       mockSession();
       world({ role: null });
 
       const res = await app.request(baseUrl);
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(404);
       const body = (await res.json()) as Record<string, unknown>;
-      expect(body.error).toBe("Access denied");
+      expect(body.error).toBe("File not found");
+      expect(mockStorageGetStream).not.toHaveBeenCalled();
     });
 
     it("should serve file when user is org admin", async () => {
@@ -179,10 +182,11 @@ describe("Files Routes", () => {
       const res = await app.request(baseUrl);
       expect(res.status).toBe(404);
       const body = (await res.json()) as Record<string, unknown>;
-      expect(body.error).toBe("Workspace not found");
+      expect(body.error).toBe("File not found");
+      expect(mockStorageGetStream).not.toHaveBeenCalled();
     });
 
-    it("should return 403 when member does not own workspace", async () => {
+    it("should return 404 when member does not own workspace", async () => {
       mockSession({ id: "user-1", email: "test@example.com", role: "user" });
       world({
         workspace: {
@@ -193,9 +197,52 @@ describe("Files Routes", () => {
       });
 
       const res = await app.request(baseUrl);
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(404);
       const body = (await res.json()) as Record<string, unknown>;
-      expect(body.error).toBe("Access denied");
+      expect(body.error).toBe("File not found");
+      expect(mockStorageGetStream).not.toHaveBeenCalled();
+    });
+
+    it.each(["member", "admin"] as const)(
+      "should return 404 when the workspace belongs to another organization (%s)",
+      async (role) => {
+        mockSession();
+        world({
+          role,
+          workspace: {
+            id: "ws-1",
+            organizationId: "org-2",
+            ownerId: "user-1",
+          },
+        });
+
+        const res = await app.request(baseUrl);
+        expect(res.status).toBe(404);
+        const body = (await res.json()) as Record<string, unknown>;
+        expect(body.error).toBe("File not found");
+        expect(mockStorageGetStream).not.toHaveBeenCalled();
+      },
+    );
+
+    it("should return 404 for a super admin when the workspace belongs to another organization", async () => {
+      mockSession({
+        id: "user-1",
+        email: "admin@example.com",
+        role: "admin",
+      });
+      world({
+        workspace: {
+          id: "ws-1",
+          organizationId: "org-2",
+          ownerId: "user-1",
+        },
+      });
+
+      const res = await app.request(baseUrl);
+      expect(res.status).toBe(404);
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(body.error).toBe("File not found");
+      expect(mockStorageGetStream).not.toHaveBeenCalled();
     });
 
     it("should serve file when member owns workspace", async () => {

@@ -84,6 +84,33 @@ describe("deleteOwnedWorkspaces", () => {
     expect(mockCleanUp).toHaveBeenCalledTimes(2);
   });
 
+  it("revokes every pending invitation issued by the deleted user", async () => {
+    await pg.exec(`
+      INSERT INTO "invitation" ("id", "email", "organization_id", "invited_by", "status", "token", "expires_at") VALUES
+        ('inv-u1-pending', 'one@example.com', 'org-1', 'u1', 'pending', 'tok-1', now() + interval '7 days'),
+        ('inv-u1-accepted', 'two@example.com', 'org-1', 'u1', 'accepted', 'tok-2', now() + interval '7 days'),
+        ('inv-u2-pending', 'three@example.com', 'org-2', 'u2', 'pending', 'tok-3', now() + interval '7 days');
+    `);
+
+    await deleteOwnedWorkspaces("u1");
+
+    expect(await ids("invitation")).toEqual([
+      "inv-u1-accepted",
+      "inv-u2-pending",
+    ]);
+  });
+
+  it("revokes pending invitations even when the user owns no Workspaces", async () => {
+    await pg.exec(`
+      INSERT INTO "invitation" ("id", "email", "organization_id", "invited_by", "status", "token", "expires_at") VALUES
+        ('inv-u2-pending', 'one@example.com', 'org-1', 'u2', 'pending', 'tok-1', now() + interval '7 days');
+    `);
+
+    await deleteOwnedWorkspaces("u2");
+
+    expect(await ids("invitation")).toEqual([]);
+  });
+
   it("cancels every deleted Workspace's live Chat and Trigger runs and waits before cleaning up", async () => {
     await pg.exec(`
       INSERT INTO "chat" ("id", "workspace_id", "title", "status", "run_heartbeat_at")

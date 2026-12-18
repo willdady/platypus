@@ -17,6 +17,7 @@ import {
   type TransferAftermath,
 } from "./workspace-transfer.ts";
 import { findLossTarget, requireAdminRemains } from "./last-admin-guard.ts";
+import { revokePendingInvitations } from "./invitation-revoke.ts";
 
 const ownedWorkspaces = (
   database: typeof db | Tx,
@@ -115,6 +116,10 @@ export const removeMember = async ({
       await tx
         .delete(organizationMember)
         .where(eq(organizationMember.id, member.id));
+      await revokePendingInvitations(tx, {
+        invitedBy: member.userId,
+        organizationId: orgId,
+      });
       return aftermaths;
     },
   );

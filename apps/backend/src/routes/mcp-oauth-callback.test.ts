@@ -57,6 +57,8 @@ describe("MCP OAuth Callback Route", () => {
     userId: "user-1",
     codeVerifier: "verifier",
     redirectUri: "http://localhost:3001/oauth/mcp/callback",
+    targetUrl: "http://mcp.example.com",
+    targetAuthType: "OAuth",
     expiresAt: futureDate(),
     ...over,
   });
@@ -154,6 +156,47 @@ describe("MCP OAuth Callback Route", () => {
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: "MCP not found" });
   });
+
+  it.each<[string, () => FakeDb]>([
+    [
+      "URL",
+      () =>
+        world({
+          mcp: [otherMcp, mcpRow({ url: "http://changed.example.com" })],
+        }),
+    ],
+    [
+      "auth type",
+      () => world({ mcp: [otherMcp, mcpRow({ authType: "Bearer" })] }),
+    ],
+    [
+      "recorded target",
+      () =>
+        world({
+          mcp_oauth_state: [
+            oauthState({ id: "state-other" }),
+            oauthState({ targetUrl: "http://old.example.com" }),
+          ],
+        }),
+    ],
+  ])(
+    "refuses and discards the state when the MCP %s changed mid-flow",
+    async (_label, makeWorld) => {
+      mockSession();
+      const fake = makeWorld();
+
+      const res = await post("state-123");
+
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({
+        error: "MCP changed while OAuth authorization was in progress",
+      });
+      expect(mcpAuth).not.toHaveBeenCalled();
+      expect(fake.tables.mcp_oauth_state.map((row) => row.id)).toEqual([
+        "state-other",
+      ]);
+    },
+  );
 
   it("should return 400 when MCP URL is not configured", async () => {
     mockSession();
