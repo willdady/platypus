@@ -112,47 +112,13 @@ import {
   type DaytonaPluginConfig,
   type DaytonaPluginCredentials,
 } from "./backend.ts";
-import { makeFakePluginLogger } from "../../test-utils.ts";
+import { makeFakePluginLogger, shellWords } from "../../test-utils.ts";
 import {
   MAX_SHELL_OUTPUT_BYTES,
   SHELL_OUTPUT_HEAD_BYTES,
   SHELL_OUTPUT_TAIL_BYTES,
 } from "../../sandbox/index.ts";
 import type { SandboxContext } from "../../sandbox/types.ts";
-
-function shellWords(command: string): string[] {
-  const words: string[] = [];
-  let current: string | null = null;
-  let i = 0;
-  while (i < command.length) {
-    const ch = command[i];
-    if (ch === " ") {
-      if (current !== null) {
-        words.push(current);
-        current = null;
-      }
-      i++;
-    } else if (ch === "'") {
-      current ??= "";
-      i++;
-      while (i < command.length && command[i] !== "'") {
-        current += command[i];
-        i++;
-      }
-      i++;
-    } else if (ch === "\\" && i + 1 < command.length) {
-      current ??= "";
-      current += command[i + 1];
-      i += 2;
-    } else {
-      current ??= "";
-      current += ch;
-      i++;
-    }
-  }
-  if (current !== null) words.push(current);
-  return words;
-}
 
 const ctx: SandboxContext = {
   orgId: "org-1",
@@ -339,8 +305,8 @@ describe("Daytona sandbox backend", () => {
     );
 
     const command = fake.state.commands.at(-1)!;
-    expect(command).toContain('r=$(_rp "$3") || exit 1');
-    expect(command).toContain('root=$(_rp "$4") || exit 1');
+    expect(command).toContain('r=$(_sandbox_realpath "$3") || exit 1');
+    expect(command).toContain('root=$(_sandbox_realpath "$4") || exit 1');
     expect(command).toContain(
       `'sh' 'overwrite' '/home/daytona/workspace/nested/dir/file.txt' '/home/daytona/workspace/nested/dir' '/home/daytona/workspace'`,
     );

@@ -43,7 +43,7 @@ export const relativePathSchema = z
   .min(1)
   .transform((path) => normalizeSandboxPath(path))
   .refine((path) => !escapesWorkspaceRoot(path), {
-    message: "path must be relative to the workspace root",
+    message: "path must resolve inside the workspace root",
   });
 
 export const shellExecInputSchema = z.object({

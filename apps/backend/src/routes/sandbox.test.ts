@@ -1085,6 +1085,14 @@ describe("Sandbox file transfer", () => {
         `${fileUrl}?path=${encodeURIComponent("../../etc/passwd")}`,
       );
       expect(escaped.status).toBe(400);
+      expect(await escaped.json()).toEqual({
+        error: [
+          expect.objectContaining({
+            path: ["path"],
+            message: expect.stringContaining("workspace root") as string,
+          }),
+        ],
+      });
       expect(fsReadBytes).not.toHaveBeenCalled();
 
       fsList.mockImplementationOnce(() => Promise.resolve(listing("x.txt", 1)));

@@ -281,13 +281,9 @@ class DaytonaSandboxTransport implements SandboxTransport {
         "-c",
         `${REALPATH_FUNCTION}
 if [ "$1" = create ] && [ -e "$2" ]; then exit 17; fi
-r=$(_rp "$3") || exit 1
-root=$(_rp "$4") || exit 1
-case "$root" in
-  /) ok=1 ;;
-  *) case "$r" in "$root"|"$root"/*) ok=1 ;; *) ok=0 ;; esac ;;
-esac
-[ "$ok" = 1 ] || exit 1
+r=$(_sandbox_realpath "$3") || exit 1
+root=$(_sandbox_realpath "$4") || exit 1
+_sandbox_in_root "$r" "$root" || exit 1
 mkdir -p -- "$3"`,
         "sh",
         mode,

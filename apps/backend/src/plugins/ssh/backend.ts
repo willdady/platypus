@@ -17,7 +17,7 @@ import {
   MAX_DIAGNOSTIC_BYTES,
 } from "../../sandbox/index.ts";
 import { createPosixSandbox } from "../../sandbox/posix.ts";
-import { CHECK_WITHIN_ROOT_SCRIPT } from "../../sandbox/path.ts";
+import { CHECK_WITHIN_ROOT_SCRIPT, isWithinRoot } from "../../sandbox/path.ts";
 import {
   createCappedSink,
   raceCancellation,
@@ -575,14 +575,10 @@ class SshSandboxTransport implements SandboxTransport {
     if (idx === -1) return;
     const parent = absPath.slice(0, idx);
     // why: never mkdir at or above rootDir; the host's tree outside it isn't ours
-    const inside =
-      root === "/"
-        ? parent.startsWith("/")
-        : parent === root || parent.startsWith(`${root}/`);
-    if (!inside) return;
+    if (root === "/" || !isWithinRoot(root, parent)) return;
 
     const segments = parent
-      .slice(root === "/" ? 1 : root.length + 1)
+      .slice(root.length + 1)
       .split("/")
       .filter((s) => s.length > 0);
     let dir = root;

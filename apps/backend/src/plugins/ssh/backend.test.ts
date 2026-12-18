@@ -35,40 +35,6 @@ type MockState = {
   clients: import("node:events").EventEmitter[];
 };
 
-function shellWords(command: string): string[] {
-  const words: string[] = [];
-  let current: string | null = null;
-  let i = 0;
-  while (i < command.length) {
-    const ch = command[i];
-    if (ch === " ") {
-      if (current !== null) {
-        words.push(current);
-        current = null;
-      }
-      i++;
-    } else if (ch === "'") {
-      current ??= "";
-      i++;
-      while (i < command.length && command[i] !== "'") {
-        current += command[i];
-        i++;
-      }
-      i++;
-    } else if (ch === "\\" && i + 1 < command.length) {
-      current ??= "";
-      current += command[i + 1];
-      i += 2;
-    } else {
-      current ??= "";
-      current += ch;
-      i++;
-    }
-  }
-  if (current !== null) words.push(current);
-  return words;
-}
-
 let mockState: MockState;
 
 // why: vi.mock hoists above imports, so the fakes and EventEmitter must live in the factory
@@ -336,6 +302,7 @@ import { plugin } from "./index.ts";
 import { loadPlugins } from "../loader.ts";
 import {
   makeFakePluginLogger,
+  shellWords,
   type FakePluginLogger,
 } from "../../test-utils.ts";
 import {

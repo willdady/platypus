@@ -47,7 +47,7 @@ describe("workspace path helpers", () => {
 });
 
 describe("sandbox path shell scripts", () => {
-  it("resolves symlink escapes and refuses to create parents outside the root", () => {
+  it("resolves symlink escapes, including a symlink to a file, and refuses to create parents outside the root", () => {
     const base = mkdtempSync(join(tmpdir(), "platypus-sandbox-path-"));
     try {
       const root = join(base, "root");
@@ -55,6 +55,7 @@ describe("sandbox path shell scripts", () => {
       mkdirSync(root);
       mkdirSync(outside);
       symlinkSync(outside, join(root, "link"));
+      symlinkSync(join(outside, "file.txt"), join(root, "file-link"));
 
       const resolve = spawnSync(
         "/bin/sh",
@@ -65,6 +66,15 @@ describe("sandbox path shell scripts", () => {
       const [resolvedRoot, resolvedPath] = resolve.stdout.split("\0");
       expect(resolvedRoot).toBe(realpathSync(root));
       expect(resolvedPath).toBe(join(realpathSync(outside), "file.txt"));
+
+      const resolveFile = spawnSync(
+        "/bin/sh",
+        ["-c", REALPATH_SCRIPT, "sh", root, join(root, "file-link")],
+        { encoding: "utf8" },
+      );
+      expect(resolveFile.status).toBe(0);
+      const [, resolvedFile] = resolveFile.stdout.split("\0");
+      expect(resolvedFile).toBe(join(realpathSync(outside), "file.txt"));
 
       const escaped = spawnSync(
         "/bin/sh",
