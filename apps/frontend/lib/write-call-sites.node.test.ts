@@ -59,14 +59,22 @@ function propInitializer(
 
 function literalMethod(
   obj: ts.ObjectLiteralExpression,
-): { verb: UpdateVerb; line: number } | { dynamic: true; line: number } | undefined {
+):
+  | { verb: UpdateVerb; line: number }
+  | { dynamic: true; line: number }
+  | undefined {
   const prop = objectProp(obj, "method");
   if (!prop) return undefined;
   if (!ts.isPropertyAssignment(prop)) {
     return { dynamic: true, line: prop.getStart() };
   }
   const value = stringValue(prop.initializer);
-  if (value === "PUT" || value === "PATCH" || value === "POST" || value === "DELETE") {
+  if (
+    value === "PUT" ||
+    value === "PATCH" ||
+    value === "POST" ||
+    value === "DELETE"
+  ) {
     return { verb: value as UpdateVerb, line: prop.getStart() };
   }
   return { dynamic: true, line: prop.getStart() };
@@ -166,7 +174,10 @@ function listSourceFiles(dir: string): string[] {
     if (entry.isDirectory()) {
       if (entry.name === "node_modules") continue;
       out.push(...listSourceFiles(full));
-    } else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\.(ts|tsx)$/.test(entry.name)) {
+    } else if (
+      /\.(ts|tsx)$/.test(entry.name) &&
+      !/\.test\.(ts|tsx)$/.test(entry.name)
+    ) {
       out.push(full);
     }
   }
@@ -174,7 +185,9 @@ function listSourceFiles(dir: string): string[] {
 }
 
 describe("write call sites match the backend route verbs", () => {
-  const files = SOURCE_DIRS.flatMap((d) => listSourceFiles(path.join(FRONTEND_ROOT, d)));
+  const files = SOURCE_DIRS.flatMap((d) =>
+    listSourceFiles(path.join(FRONTEND_ROOT, d)),
+  );
 
   it("finds the production source tree to audit", () => {
     expect(files.length).toBeGreaterThan(50);
@@ -182,7 +195,10 @@ describe("write call sites match the backend route verbs", () => {
 
   it("has no PATCH-only update called with PUT or with a missing verb", () => {
     const findings = files.flatMap((file) =>
-      auditWriteSource(fs.readFileSync(file, "utf8"), path.relative(FRONTEND_ROOT, file)),
+      auditWriteSource(
+        fs.readFileSync(file, "utf8"),
+        path.relative(FRONTEND_ROOT, file),
+      ),
     );
     expect(findings).toEqual([]);
   });

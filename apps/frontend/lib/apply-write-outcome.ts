@@ -3,8 +3,27 @@ import type { Serialized, WriteOutcome } from "./api-write";
 
 export const FIX_FORM_ERRORS_MESSAGE = "Please fix the errors in the form";
 
+export type KeyPredicate = (key: unknown) => boolean;
+export type RevalidateMutator = (key: string | KeyPredicate) => unknown;
+
+// why: lists subscribe with query strings while write keys are the bare collection/item URL, so match the mounted key by boundary
+export function matchesRevalidateKey(
+  bases: readonly string[],
+  key: unknown,
+): boolean {
+  if (typeof key !== "string") return false;
+  return bases.some(
+    (base) =>
+      key === base || key.startsWith(`${base}?`) || key.startsWith(`${base}/`),
+  );
+}
+
+export function revalidatePredicate(bases: readonly string[]): KeyPredicate {
+  return (key) => matchesRevalidateKey(bases, key);
+}
+
 export type ApplyWriteOutcomeOptions<TResult> = {
-  readonly mutate: (key: string) => unknown;
+  readonly mutate: RevalidateMutator;
   readonly setValidationErrors: (errors: Record<string, string>) => void;
   readonly conflictField?: string | null;
   readonly onSuccess?: (data: Serialized<TResult>) => void | Promise<void>;
@@ -34,7 +53,9 @@ export async function applyWriteOutcome<TResult>(
 
   switch (result.outcome) {
     case "success":
-      result.revalidateKeys.forEach((key) => mutate(key));
+      if (result.revalidateKeys.length > 0) {
+        mutate(revalidatePredicate(result.revalidateKeys));
+      }
       await onSuccess?.(result.data);
       return;
     case "invalid":
@@ -69,7 +90,7 @@ export async function applyWriteOutcome<TResult>(
 }
 
 export type ApplyDeleteOutcomeOptions<TResult> = {
-  readonly mutate: (key: string) => unknown;
+  readonly mutate: RevalidateMutator;
   readonly onSuccess?: (data: Serialized<TResult>) => void | Promise<void>;
   readonly onError?: (message: string, outcome: WriteOutcome<TResult>) => void;
 };

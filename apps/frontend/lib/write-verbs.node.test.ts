@@ -7,7 +7,8 @@ const BACKEND_URL = "http://localhost:4000";
 const SCOPE = { orgId: "org1", workspaceId: "ws1" } as const;
 
 function respondOk() {
-  const fetchMock = vi.fn<(input: RequestInfo | URL, init: RequestInit) => Promise<Response>>();
+  const fetchMock =
+    vi.fn<(input: RequestInfo | URL, init: RequestInit) => Promise<Response>>();
   fetchMock.mockResolvedValue(jsonResponse(200, { id: "x" }));
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;

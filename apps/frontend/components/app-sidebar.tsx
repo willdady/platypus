@@ -9,6 +9,7 @@ import {
   writeEntity,
   type Serialized,
 } from "@/lib/api-write";
+import { pinEntity } from "@/lib/pin";
 import type { ChatListItem } from "@platypus/schemas";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import { canChangeChat } from "@/lib/authorization";
@@ -213,10 +214,7 @@ export function AppSidebar() {
     scope,
     id: renameChatId ?? undefined,
     method: "PATCH",
-    buildPayload: (data) => ({
-      ...data,
-      isPinned: chats.find((chat) => chat.id === renameChatId)?.isPinned,
-    }),
+    buildPayload: (data) => ({ title: data.title }),
     conflictField: null,
     invalidMessage: null,
     onSuccess: async () => {
@@ -237,17 +235,12 @@ export function AppSidebar() {
   });
 
   const handleTogglePin = (chat: Serialized<ChatListItem>) => {
-    const data = { isPinned: !chat.isPinned };
+    const pinned = !chat.isPinned;
+    const data = { isPinned: pinned };
     void pins.run(
       chat.id,
       data,
-      () =>
-        writeEntity(backendUrl, "chat", scope, {
-          id: chat.id,
-          data,
-          // why: a Chat update is PATCH-only; the only PUT on a Chat is the active-leaf switch
-          method: "PATCH",
-        }),
+      () => pinEntity(backendUrl, scope, "chat", chat.id, pinned),
       revalidateChatList,
     );
   };

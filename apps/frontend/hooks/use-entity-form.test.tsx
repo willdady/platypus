@@ -282,9 +282,12 @@ describe("useEntityForm submit lifecycle", () => {
     expect(saved).toEqual({ id: "s1" });
     expect(onSuccess).toHaveBeenCalledWith({ id: "s1" });
     expect(toastSuccess).toHaveBeenCalledWith("Skill saved");
-    expect(configuredMutate).toHaveBeenCalledWith(
-      "http://test/organizations/org1/skills",
-    );
+    const revalidate = configuredMutate.mock.calls.at(-1)?.[0] as (
+      key: unknown,
+    ) => boolean;
+    expect(typeof revalidate).toBe("function");
+    expect(revalidate("http://test/organizations/org1/skills")).toBe(true);
+    expect(revalidate("http://test/organizations/org1/skills?x=1")).toBe(true);
     const [url, init] = fetchMock.mock.calls[0] as [
       string,
       { method: string; body: string },
@@ -437,9 +440,13 @@ describe("useEntityDelete lifecycle", () => {
     );
     expect(onSuccess).toHaveBeenCalled();
     expect(toastSuccess).toHaveBeenCalledWith("Skill deleted");
-    expect(configuredMutate).toHaveBeenCalledWith(
-      "http://test/organizations/org1/skills",
-    );
+    const revalidate = configuredMutate.mock.calls.at(-1)?.[0] as (
+      key: unknown,
+    ) => boolean;
+    expect(revalidate("http://test/organizations/org1/skills")).toBe(true);
+    expect(
+      revalidate("http://test/organizations/org1/skills?includeFired=true"),
+    ).toBe(true);
   });
 
   it("reopens the dialog idle after a successful delete", async () => {

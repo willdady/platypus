@@ -501,6 +501,46 @@ describe("AppSidebar chat actions", () => {
     ).toBeInTheDocument();
   });
 
+  it("renames a pinned chat sending only the title, leaving pin untouched", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, {}));
+    vi.stubGlobal("fetch", fetchMock);
+    seedHeader();
+    setRead("ws1", CHAT_LIST, {
+      results: [{ ...chat("c1", "First chat"), isPinned: true }],
+    });
+    renderSidebar();
+
+    fireEvent.click(
+      within(openChatMenu("First chat")).getByRole("menuitem", {
+        name: "Edit",
+      }),
+    );
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Title"), {
+      target: { value: "Renamed chat" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, init]) =>
+            url === "http://test/organizations/org1/workspaces/ws1/chat/c1" &&
+            (init as RequestInit)?.method === "PATCH",
+        ),
+      ).toBe(true),
+    );
+    const [, init] = fetchMock.mock.calls.find(
+      ([url, i]) =>
+        url === "http://test/organizations/org1/workspaces/ws1/chat/c1" &&
+        (i as RequestInit)?.method === "PATCH",
+    ) as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({
+      title: "Renamed chat",
+    });
+    expect(JSON.parse(init.body as string)).not.toHaveProperty("isPinned");
+  });
+
   it("pins a chat, sending only the pin", async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, {}));
     vi.stubGlobal("fetch", fetchMock);

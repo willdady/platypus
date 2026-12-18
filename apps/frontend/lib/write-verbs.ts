@@ -20,9 +20,9 @@ export const ENTITY_UPDATE_VERB = {
 } as const satisfies Record<string, UpdateVerb>;
 
 export type PatchOnlyEntity = {
-  [K in keyof typeof ENTITY_UPDATE_VERB]: (typeof ENTITY_UPDATE_VERB)[K] extends "PATCH"
-    ? K
-    : never;
+  [
+    K in keyof typeof ENTITY_UPDATE_VERB
+  ]: (typeof ENTITY_UPDATE_VERB)[K] extends "PATCH" ? K : never;
 }[keyof typeof ENTITY_UPDATE_VERB];
 
 export function entityUpdateVerb(entity: string): UpdateVerb {
@@ -35,9 +35,7 @@ export function entityUpdateVerb(entity: string): UpdateVerb {
     return "PATCH";
   }
   const topLevel = path.split("/", 1)[0];
-  return ENTITY_UPDATE_VERB[topLevel as keyof typeof ENTITY_UPDATE_VERB] ?? "PUT";
-}
-
-export function verbMatchesEntity(entity: string, verb: UpdateVerb): boolean {
-  return entityUpdateVerb(entity) === verb;
+  return (
+    ENTITY_UPDATE_VERB[topLevel as keyof typeof ENTITY_UPDATE_VERB] ?? "PUT"
+  );
 }

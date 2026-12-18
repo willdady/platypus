@@ -124,9 +124,10 @@ describe("ContextsPage saving the global context", () => {
     expect(expectSentBodyToMatchSchema(fetchMock, contextUpdateSchema)).toEqual(
       { content: "updated" },
     );
-    expect(configuredMutate).toHaveBeenCalledWith(
-      "http://test/users/me/contexts",
-    );
+    const revalidate = configuredMutate.mock.calls.at(-1)?.[0] as (
+      key: unknown,
+    ) => boolean;
+    expect(revalidate("http://test/users/me/contexts")).toBe(true);
   });
 
   it("creates the global context when there is none yet", async () => {

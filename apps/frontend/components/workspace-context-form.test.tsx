@@ -146,7 +146,10 @@ describe("WorkspaceContextForm writes", () => {
         workspaceId: "ws1",
       },
     );
-    expect(configuredMutate).toHaveBeenCalledWith(CONTEXTS_URL);
+    const revalidate = configuredMutate.mock.calls.at(-1)?.[0] as (
+      key: unknown,
+    ) => boolean;
+    expect(revalidate(CONTEXTS_URL)).toBe(true);
     expect(toastSuccess).toHaveBeenCalledWith("Workspace context created");
     expect(push).toHaveBeenCalledWith("/settings/contexts");
   });
@@ -187,8 +190,11 @@ describe("WorkspaceContextForm writes", () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe(CONTEXT_URL);
     expect(init.method).toBe("PUT");
-    expect(configuredMutate).toHaveBeenCalledWith(CONTEXTS_URL);
-    expect(configuredMutate).toHaveBeenCalledWith(CONTEXT_URL);
+    const revalidate = configuredMutate.mock.calls.at(-1)?.[0] as (
+      key: unknown,
+    ) => boolean;
+    expect(revalidate(CONTEXTS_URL)).toBe(true);
+    expect(revalidate(CONTEXT_URL)).toBe(true);
     expect(toastSuccess).toHaveBeenCalledWith("Workspace context updated");
     expect(push).toHaveBeenCalledWith("/settings/contexts");
   });

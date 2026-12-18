@@ -13,7 +13,7 @@ vi.mock("sonner", () => ({
 }));
 
 describe("applyWriteOutcome", () => {
-  it("revalidates every key and calls onSuccess with the data on success", async () => {
+  it("revalidates every key by predicate and calls onSuccess with the data on success", async () => {
     const mutate = vi.fn();
     const onSuccess = vi.fn();
     const result: WriteOutcome<{ id: string }> = {
@@ -28,9 +28,37 @@ describe("applyWriteOutcome", () => {
       onSuccess,
     });
 
-    expect(mutate).toHaveBeenCalledWith("/a");
-    expect(mutate).toHaveBeenCalledWith("/b");
+    expect(mutate).toHaveBeenCalledTimes(1);
+    const predicate = mutate.mock.calls[0][0] as (key: unknown) => boolean;
+    expect(predicate("/a")).toBe(true);
+    expect(predicate("/b")).toBe(true);
+    expect(predicate("/a?limit=100")).toBe(true);
+    expect(predicate("/a/child")).toBe(true);
+    expect(predicate("/ac")).toBe(false);
+    expect(predicate(42)).toBe(false);
     expect(onSuccess).toHaveBeenCalledWith({ id: "a1" });
+  });
+
+  it("matches a query-string list key for a PATCH-only collection like triggers", async () => {
+    const mutate = vi.fn();
+    const collection =
+      "http://localhost:4000/organizations/o/workspaces/w/triggers";
+    const item = `${collection}/t1`;
+    const mountedIncludeFired = `${collection}?includeFired=true`;
+    const result: WriteOutcome<{ id: string }> = {
+      outcome: "success",
+      data: { id: "t1" },
+      revalidateKeys: [collection, item],
+    };
+
+    await applyWriteOutcome(result, {
+      mutate,
+      setValidationErrors: vi.fn(),
+    });
+
+    const predicate = mutate.mock.calls[0][0] as (key: unknown) => boolean;
+    expect(predicate(mountedIncludeFired)).toBe(true);
+    expect(predicate(item)).toBe(true);
   });
 
   it("awaits an async onSuccess before returning", async () => {
@@ -209,7 +237,10 @@ describe("applyDeleteOutcome", () => {
       { mutate, onSuccess },
     );
 
-    expect(mutate).toHaveBeenCalledWith("/a");
+    expect(mutate).toHaveBeenCalledTimes(1);
+    const predicate = mutate.mock.calls[0][0] as (key: unknown) => boolean;
+    expect(predicate("/a")).toBe(true);
+    expect(predicate("/a?includeFired=true")).toBe(true);
     expect(onSuccess).toHaveBeenCalledWith(null);
   });
 
