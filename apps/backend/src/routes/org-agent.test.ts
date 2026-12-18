@@ -62,6 +62,7 @@ describe("Organization Agent Routes", () => {
           name: "Shared Provider",
           organizationId: orgId,
           workspaceId: null,
+          modelIds: [{ id: "m1", passthroughFileTypes: [] }],
         },
         {
           id: "ws-p",
@@ -209,6 +210,24 @@ describe("Organization Agent Routes", () => {
 
       expect(res.status).toBe(400);
       expect(find("agent-1")).toMatchObject({ name: "Shared Agent" });
+    });
+
+    it("rejects a modelId the org Provider does not enable and leaves the agent unchanged", async () => {
+      mockSession();
+      fake = world();
+
+      const res = await put("agent-1", { modelId: "ghost" });
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error:
+          "The primary model 'ghost' is not enabled for provider 'Shared Provider'.",
+      });
+      expect(find("agent-1")).toMatchObject({
+        name: "Shared Agent",
+        providerId: "p1",
+        modelId: "m1",
+      });
     });
 
     it("returns 403 for a non-admin", async () => {

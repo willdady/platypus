@@ -134,15 +134,6 @@ export const requireKnownLabelIds = async (
   }
 };
 
-export const keepKnownLabelIds = async (
-  database: Database,
-  boardId: string,
-  labelIds: string[],
-): Promise<string[]> =>
-  labelIds.length === 0
-    ? labelIds
-    : filterKnownLabelIds(labelIds, await boardLabelIds(database, boardId));
-
 export const requireValidAssignees = async (
   database: Database,
   assignees: KanbanCardAssignee[] | undefined,
@@ -367,10 +358,9 @@ export const updateCard = async (
 ): Promise<CardResult> => {
   const card = await requireCard(database, ctx, cardId);
 
-  const labelIds =
-    input.labelIds === undefined
-      ? undefined
-      : await keepKnownLabelIds(database, card.boardId, input.labelIds);
+  if (input.labelIds !== undefined) {
+    await requireKnownLabelIds(database, card.boardId, input.labelIds);
+  }
   await requireValidAssignees(database, input.assignees, ctx);
 
   const { record, changedFields } = await database.transaction(async (tx) => {
@@ -384,7 +374,6 @@ export const updateCard = async (
       .update(kanbanCardTable)
       .set({
         ...cardValues(input, body),
-        ...(labelIds !== undefined && { labelIds }),
         ...lastEditedBy(ctx.actor),
         updatedAt: new Date(),
       })
@@ -680,6 +669,16 @@ export const bulkUpdateCards = async (
     knownLabels.set(boardId, labels);
     return labels;
   };
+
+  // why: reject submitted ids the target board lacks before the transaction so a bad label fails the whole batch instead of being silently dropped.
+  if (editsLabels) {
+    const submittedLabelIds = input.labelIds ?? input.addLabelIds ?? [];
+    if (submittedLabelIds.length > 0) {
+      for (const card of cards) {
+        await requireKnownLabelIds(database, card.boardId, submittedLabelIds);
+      }
+    }
+  }
 
   const basePosition = input.columnId
     ? await nextCardPosition(database, input.columnId)

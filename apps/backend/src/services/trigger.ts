@@ -25,6 +25,7 @@ import {
   issuedTokenFields,
 } from "./bearer-token.ts";
 import { resolveScoped } from "./scoped-resource.ts";
+import { requireBoard, requireColumn } from "./kanban-shared.ts";
 import {
   listOwned,
   ownedWhere,
@@ -113,6 +114,26 @@ const parseEventConfig = (config: unknown): EventTriggerConfig => {
     );
   }
   return parsed.data;
+};
+
+// why: filter ids must resolve in the trigger workspace or the trigger can never match an event (#2346)
+const requireEventFiltersResolvable = async (
+  ctx: ScopeContext,
+  filters: EventTriggerConfig["filters"],
+): Promise<void> => {
+  if (!filters?.boardId && !filters?.columnId) return;
+  // why: an unknown/foreign board or column is a NotFoundError (404) naming the missing resource; a column that exists but belongs to another board is a ValidationError (#2411)
+  if (filters.boardId) {
+    await requireBoard(db, ctx, filters.boardId);
+  }
+  if (filters.columnId) {
+    const column = await requireColumn(db, ctx, filters.columnId);
+    if (filters.boardId && column.boardId !== filters.boardId) {
+      throw new ValidationError(
+        "Trigger filter column does not belong to the selected board.",
+      );
+    }
+  }
 };
 
 const parseInboundConfig = (config: unknown): InboundTriggerConfig => {
@@ -227,6 +248,7 @@ export async function createTrigger(
     oneOff = parsed.config.isOneOff === true;
   } else if (fields.type === "event") {
     config = parseEventConfig(fields.config);
+    await requireEventFiltersResolvable(ctx, config.filters);
   } else {
     fields.type satisfies "inbound";
     const inbound = parseInboundConfig(fields.config);
@@ -319,6 +341,17 @@ export async function updateTrigger(
     if (fields.config !== undefined || fields.type !== undefined) {
       const parsed = parseEventConfig(fields.config ?? existing.config);
       if (fields.config !== undefined) {
+        // why: unchanged filter refs are legacy state under out-of-scope; validate only when a board/column ref changed (#2346)
+        const prevFilters =
+          existing.type === "event"
+            ? eventTriggerConfigSchema.safeParse(existing.config).data?.filters
+            : undefined;
+        const refsChanged =
+          parsed.filters?.boardId !== prevFilters?.boardId ||
+          parsed.filters?.columnId !== prevFilters?.columnId;
+        if (refsChanged) {
+          await requireEventFiltersResolvable(ctx, parsed.filters);
+        }
         updateData.config = parsed;
       }
     }

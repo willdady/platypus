@@ -9,11 +9,12 @@ import {
 } from "../db/schema.ts";
 import type { skillCreateSchema, skillUpdateSchema } from "@platypus/schemas";
 import type { ScopeContext } from "../scope.ts";
-import { ConflictError, NotFoundError } from "../errors.ts";
+import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
 import { skillStorageKeyPrefix } from "../storage/keys.ts";
 import { deleteStoredPrefix } from "../storage/utils.ts";
 import { scrubDeletedAgentReference } from "./agent-references.ts";
 import {
+  listScopedByIds,
   orgScopedWhere,
   requireSharedDeletable,
   requireWorkspaceMutable,
@@ -89,11 +90,54 @@ const syncAgentAssignments = async (
   await assignToAgents(workspaceId, skillId, agentIds);
 };
 
+const validateSkillAgentIds = async (
+  ctx: ScopeContext,
+  agentIds: string[],
+): Promise<void> => {
+  if (agentIds.length === 0) return;
+  // why: same scoped lookup as sub-agent visibility; an unknown/foreign id must fail before assignments are removed (#2346)
+  const visible = await listScopedByIds(db, "agent", agentIds, ctx);
+  const scopeById = new Map(visible.map(({ row, scope }) => [row.id, scope]));
+  const missing = agentIds.filter((id) => !scopeById.has(id));
+  // why: assignment writes only workspace-scoped agents; an org Shared agent (workspaceId null) would be silently skipped
+  const notBindable = agentIds.filter(
+    (id) => scopeById.get(id) === "organization",
+  );
+  if (missing.length > 0) {
+    // why: the id is absent or belongs to another Workspace, so the caller cannot use it; 404 per the api conventions (#2411)
+    throw new NotFoundError(
+      `One or more agents are not available in this workspace: ${missing.join(", ")}`,
+    );
+  }
+  if (notBindable.length > 0) {
+    throw new ValidationError(
+      `One or more agents are Shared across the Organization and cannot be assigned a workspace skill: ${notBindable.join(", ")}`,
+    );
+  }
+};
+
+// why: org-scoped skills cannot carry per-workspace agent assignments on either write verb
+const assertOrganizationSkillHasNoAgentIds = (
+  agentIds: string[] | undefined,
+): void => {
+  if (agentIds !== undefined) {
+    throw new ValidationError(
+      "agentIds is not supported for organization-scoped skills",
+    );
+  }
+};
+
 export async function createSkill(
   scope: SkillScope,
   fields: SkillCreateFields,
 ): Promise<SkillRow> {
   const { agentIds, ...data } = fields;
+
+  if (scope.kind === "organization") {
+    assertOrganizationSkillHasNoAgentIds(agentIds);
+  } else if (agentIds) {
+    await validateSkillAgentIds(scope.ctx, agentIds);
+  }
 
   const row = oneRow(
     await db
@@ -123,6 +167,13 @@ export async function updateSkill(
   fields: SkillUpdateFields,
 ): Promise<SkillRow> {
   const { agentIds, ...data } = fields;
+
+  if (scope.kind === "organization") {
+    assertOrganizationSkillHasNoAgentIds(agentIds);
+  } else if (agentIds !== undefined) {
+    // why: validate before the skill row or assignments are touched so a bad id leaves every association intact
+    await validateSkillAgentIds(scope.ctx, agentIds);
+  }
 
   const where = await writableSkillWhere(scope, skillId);
 

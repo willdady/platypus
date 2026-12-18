@@ -15,6 +15,7 @@ import { pruneCardLabelIds } from "../utils/kanban-labels.ts";
 import {
   isoOrNull,
   requireBoard,
+  requireNoKanbanTriggerReferences,
   withinScope,
   type BoardRow,
   type CardRow,
@@ -138,6 +139,18 @@ export const deleteBoard = async (
   scope: KanbanScope,
   boardId: string,
 ): Promise<void> => {
+  // why: scope/existence first so a foreign or missing board 404s before the trigger scan
+  await requireBoard(database, scope, boardId);
+
+  const columns = await database
+    .select({ id: kanbanColumnTable.id })
+    .from(kanbanColumnTable)
+    .where(eq(kanbanColumnTable.boardId, boardId));
+  await requireNoKanbanTriggerReferences(database, scope.workspaceId, "board", {
+    boardId,
+    columnIds: columns.map((column) => column.id),
+  });
+
   const rows = await database
     .delete(kanbanBoardTable)
     .where(and(eq(kanbanBoardTable.id, boardId), withinScope(scope)))

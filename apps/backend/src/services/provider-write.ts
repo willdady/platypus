@@ -15,8 +15,12 @@ import {
   type AliasRepoint,
 } from "@platypus/schemas";
 import type { ScopeContext } from "../scope.ts";
-import { ConflictError, NotFoundError } from "../errors.ts";
-import { dedupeModelConfigs } from "./model-capability.ts";
+import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
+import {
+  dedupeModelConfigs,
+  firstUnlistedProviderPointer,
+  providerModelNotListedMessage,
+} from "./model-capability.ts";
 import {
   handleEmbeddingConfigChange,
   nullifyEmbeddingsForProvider,
@@ -64,6 +68,15 @@ export async function createProvider(
 ): Promise<ProviderRow> {
   const data = dedupeModels(fields);
 
+  // why: embeddingModelId is free text (form input + embedding Test probe), not a model-list member
+  const unlisted = firstUnlistedProviderPointer(data, [
+    data.taskModelId,
+    data.memoryExtractionModelId,
+  ]);
+  if (unlisted) {
+    throw new ValidationError(providerModelNotListedMessage(unlisted));
+  }
+
   const row = oneRow(
     await exec
       .insert(providerTable)
@@ -110,16 +123,46 @@ export async function updateProvider(
 
   return db.transaction(async (tx) => {
     let where: SQL;
+    let existing: ProviderRow;
     if (scope.kind === "workspace") {
-      await requireWorkspaceMutable(tx, "provider", providerId, scope.ctx);
+      existing = (
+        await requireWorkspaceMutable(tx, "provider", providerId, scope.ctx)
+      ).row;
       where = workspaceScopedWhere(
         "provider",
         providerId,
         scope.ctx.workspaceId,
       );
     } else {
-      await requireOrgScoped(tx, "provider", providerId, scope.orgId);
+      existing = await requireOrgScoped(
+        tx,
+        "provider",
+        providerId,
+        scope.orgId,
+      );
       where = orgScopedWhere("provider", providerId, scope.orgId);
+    }
+
+    // why: an unchanged pointer is exempt only while modelIds is unchanged; shrinking the list must re-validate both pointers (#2346)
+    const nextModelIds = data.modelIds.map((model) => model.id).sort();
+    const prevModelIds = existing.modelIds.map((model) => model.id).sort();
+    const modelListChanged =
+      nextModelIds.length !== prevModelIds.length ||
+      nextModelIds.some((id, index) => id !== prevModelIds[index]);
+
+    const pointersToCheck = modelListChanged
+      ? [data.taskModelId, data.memoryExtractionModelId]
+      : [
+          data.taskModelId !== existing.taskModelId
+            ? data.taskModelId
+            : undefined,
+          data.memoryExtractionModelId !== existing.memoryExtractionModelId
+            ? data.memoryExtractionModelId
+            : undefined,
+        ];
+    const unlisted = firstUnlistedProviderPointer(data, pointersToCheck);
+    if (unlisted) {
+      throw new ValidationError(providerModelNotListedMessage(unlisted));
     }
 
     await requireNoEmbeddingWorkspaces(providerId, providerType, tx);

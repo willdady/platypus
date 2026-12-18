@@ -101,6 +101,11 @@ const world = (rows: Store = {}) =>
         resourceId: "shared-attached",
       },
     ],
+    kanban_board: [{ id: "board-1", workspaceId: "ws-1", name: "Board 1" }],
+    kanban_column: [
+      { id: "col-1", boardId: "board-1", name: "To Do" },
+      { id: "col-2", boardId: "board-1", name: "In Progress" },
+    ],
     ...rows,
   });
 
@@ -233,6 +238,59 @@ describe("trigger module", () => {
         config,
         nextRunAt: null,
       });
+    });
+
+    it("rejects a filter board id that does not exist in this workspace", async () => {
+      const fake = world({ trigger: [] });
+      const config: TriggerCreateFields["config"] = {
+        events: ["card.created"],
+        filters: { boardId: "board-missing" },
+      };
+
+      await expect(
+        createTrigger(ctx, { ...eventFields(), config }, asTool),
+      ).rejects.toThrow(NotFoundError);
+      expect(fake.tables.trigger).toHaveLength(0);
+    });
+
+    it("rejects a filter board that belongs to another workspace", async () => {
+      world({
+        kanban_board: [
+          { id: "board-1", workspaceId: "ws-1", name: "Board 1" },
+          { id: "board-foreign", workspaceId: "ws-2", name: "Foreign" },
+        ],
+      });
+      const config: TriggerCreateFields["config"] = {
+        events: ["card.created"],
+        filters: { boardId: "board-foreign" },
+      };
+
+      const create = createTrigger(ctx, { ...eventFields(), config }, asTool);
+      await expect(create).rejects.toThrow(NotFoundError);
+      await expect(create).rejects.toThrow(/Board not found/);
+    });
+
+    it("rejects a column that does not belong to the selected board", async () => {
+      world({
+        kanban_board: [
+          { id: "board-1", workspaceId: "ws-1", name: "Board 1" },
+          { id: "board-2", workspaceId: "ws-1", name: "Board 2" },
+        ],
+        kanban_column: [
+          { id: "col-1", boardId: "board-1", name: "To Do" },
+          { id: "col-9", boardId: "board-2", name: "Other" },
+        ],
+      });
+      const config: TriggerCreateFields["config"] = {
+        events: ["card.created"],
+        filters: { boardId: "board-1", columnId: "col-9" },
+      };
+
+      const create = createTrigger(ctx, { ...eventFields(), config }, asTool);
+      await expect(create).rejects.toThrow(ValidationError);
+      await expect(create).rejects.toThrow(
+        /does not belong to the selected board/,
+      );
     });
 
     it("throws ValidationError for an empty events array", async () => {
@@ -623,6 +681,65 @@ describe("trigger module", () => {
       expect(fake.tables.trigger[0].config).toEqual({
         events: ["card.created", "card.updated"],
       });
+    });
+
+    it("does not re-validate unchanged legacy filter refs on an unrelated config edit", async () => {
+      const fake = world({
+        trigger: [
+          triggerRow({
+            type: "event",
+            config: {
+              events: ["card.created"],
+              filters: { boardId: "board-legacy" },
+            },
+          }),
+        ],
+      });
+
+      await expect(
+        updateTrigger(
+          ctx,
+          "trig-1",
+          {
+            config: {
+              events: ["card.updated"],
+              filters: { boardId: "board-legacy" },
+            },
+          },
+          asTool,
+        ),
+      ).resolves.toBeDefined();
+      expect(fake.tables.trigger[0].config).toMatchObject({
+        events: ["card.updated"],
+      });
+    });
+
+    it("rejects a changed filter ref that no longer resolves", async () => {
+      world({
+        trigger: [
+          triggerRow({
+            type: "event",
+            config: {
+              events: ["card.created"],
+              filters: { boardId: "board-1" },
+            },
+          }),
+        ],
+      });
+
+      await expect(
+        updateTrigger(
+          ctx,
+          "trig-1",
+          {
+            config: {
+              events: ["card.created"],
+              filters: { boardId: "board-missing" },
+            },
+          },
+          asTool,
+        ),
+      ).rejects.toThrow(NotFoundError);
     });
   });
 

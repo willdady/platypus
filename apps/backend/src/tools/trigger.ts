@@ -4,6 +4,7 @@ import {
   cronTriggerConfigSchema,
   eventTriggerFiltersSchema,
   eventTriggerEventSchema,
+  timezoneSchema,
   triggerCreateSchema,
   type CronTriggerConfig,
   type EventTriggerConfig,
@@ -148,8 +149,7 @@ export function createTriggerTools(
         .describe(
           "Cron expression for cron triggers (e.g., '0 9 * * *' for daily at 9 AM UTC)",
         ),
-      timezone: z
-        .string()
+      timezone: timezoneSchema
         .optional()
         .describe(
           "IANA timezone for cron triggers (e.g., 'America/New_York'). Defaults to the Workspace Owner's timezone, or the deployment default if they have not set one.",

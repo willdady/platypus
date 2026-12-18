@@ -1,15 +1,32 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { z } from "zod";
 import { mockDb, resetMockDb } from "../test-utils.ts";
 
 vi.mock("../sandbox/teardown.ts", () => ({ destroySandboxRow: vi.fn() }));
 
 import { destroySandboxRow } from "../sandbox/teardown.ts";
+import { getSandboxBackend, registerSandboxBackend } from "../sandbox/index.ts";
 import {
   createSandbox,
   deleteSandbox,
   updateSandbox,
 } from "./sandbox-write.ts";
 import { ConflictError, UpstreamError, ValidationError } from "../errors.ts";
+
+// why: placeholder backend names need permissive stubs so the registered-backend guard is what the new tests exercise
+for (const backend of ["docker", "old-backend", "new-backend"]) {
+  if (!getSandboxBackend(backend)) {
+    registerSandboxBackend({
+      backend,
+      name: backend,
+      configSchema: z.object({}),
+      credentialsSchema: z.object({}),
+      create: () => {
+        throw new Error("not used in write tests");
+      },
+    });
+  }
+}
 
 const destroy = vi.mocked(destroySandboxRow);
 
@@ -62,6 +79,16 @@ describe("sandbox write model", () => {
       ).rejects.toThrow(ValidationError);
       expect(mockDb.insert).not.toHaveBeenCalled();
     });
+
+    it("rejects a backend that no plugin registered before inserting", async () => {
+      const create = createSandbox("ws-1", {
+        name: "L",
+        backend: "ghost-backend",
+      });
+      await expect(create).rejects.toThrow(ValidationError);
+      await expect(create).rejects.toThrow(/not registered/);
+      expect(mockDb.insert).not.toHaveBeenCalled();
+    });
   });
 
   describe("updateSandbox", () => {
@@ -95,6 +122,31 @@ describe("sandbox write model", () => {
         ...update(),
         updatedAt: expect.any(Date) as unknown,
       });
+      expect(destroy).not.toHaveBeenCalled();
+    });
+
+    it("rejects switching an admin sandbox to an unregistered backend without destroy or write", async () => {
+      const updateCall = updateSandbox("ws-1", update("ghost-backend"), {
+        isAdmin: true,
+        force: false,
+      });
+      await expect(updateCall).rejects.toThrow(ValidationError);
+      await expect(updateCall).rejects.toThrow(/not registered/);
+      expect(destroy).not.toHaveBeenCalled();
+      expect(mockDb.update).not.toHaveBeenCalled();
+    });
+
+    it("allows an unrelated edit when the unchanged backend is no longer registered", async () => {
+      mockDb.limit.mockResolvedValue([
+        { ...current, backend: "legacy-backend" },
+      ]);
+
+      await updateSandbox("ws-1", update("legacy-backend"), {
+        isAdmin: true,
+        force: false,
+      });
+
+      expect(mockDb.update).toHaveBeenCalled();
       expect(destroy).not.toHaveBeenCalled();
     });
 

@@ -2556,6 +2556,14 @@ const providerSecurityGuardrailsSchema = z
   .max(PROVIDER_SECURITY_GUARDRAILS_MAX_LENGTH);
 const embeddingDimensionsSchema = z.number().int().min(256).max(4096);
 
+// Provider endpoints are called by the SDK verbatim, so a value without an
+// http(s) scheme fails on every turn. The empty string stays the "unset"
+// sentinel the provider form already submits instead of undefined.
+export const providerBaseUrlSchema = z.union([
+  z.literal(""),
+  z.url({ protocol: /^https?$/ }),
+]);
+
 const providerBaseSchema = z.object({
   id: z.string(),
   organizationId: z.string().optional(),
@@ -2575,7 +2583,7 @@ const providerBaseSchema = z.object({
     // (`us-gov-`, `us-iso-`, `eusc-de-`) add segments to the name.
     .regex(/^[a-z]{2,}(-[a-z]+)+-\d+$/, "Invalid AWS region format")
     .optional(),
-  baseUrl: z.string().optional(),
+  baseUrl: providerBaseUrlSchema.optional(),
   headers: providerHeadersSchema.optional(),
   extraBody: z.record(z.string(), z.unknown()).optional(),
   organization: z.string().optional(),
@@ -3559,7 +3567,7 @@ export type TriggerType = z.infer<typeof triggerTypeSchema>;
 
 export const cronTriggerConfigSchema = z.object({
   cronExpression: z.string().min(1),
-  timezone: z.string().default("UTC"),
+  timezone: timezoneSchema.default("UTC"),
   isOneOff: z.boolean().default(false),
 });
 

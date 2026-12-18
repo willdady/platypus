@@ -340,6 +340,55 @@ describe("Agent Routes", () => {
       expect(messages.join(" ")).toMatch(error);
     });
 
+    it("rejects a primary model that the chosen Provider does not enable", async () => {
+      mockSession();
+      world({
+        rows: {
+          provider: [
+            {
+              id: "p1",
+              workspaceId,
+              organizationId: null,
+              name: "Primary",
+              modelIds: [{ id: "m1" }],
+            },
+          ],
+        },
+      });
+
+      const res = await send("POST", baseUrl, {
+        ...createBody,
+        modelId: "ghost",
+      });
+
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { error: string };
+      expect(body.error).toBe(
+        "The primary model 'ghost' is not enabled for provider 'Primary'.",
+      );
+    });
+
+    it("accepts the primary model when it is enabled", async () => {
+      mockSession();
+      const fake = world({
+        rows: {
+          provider: [
+            {
+              id: "p1",
+              workspaceId,
+              organizationId: null,
+              name: "Primary",
+              modelIds: [{ id: "m1" }],
+            },
+          ],
+        },
+      });
+
+      const res = await send("POST", baseUrl, createBody);
+      expect(res.status).toBe(201);
+      expect(fake.tables.agent).toHaveLength(1);
+    });
+
     it("accepts a description at the 1024-character limit", async () => {
       mockSession();
       world();
@@ -529,6 +578,23 @@ describe("Agent Routes", () => {
 
       expect(res.status).toBe(200);
       expect(agentOf(fake, "agent-3")).toMatchObject({ name: "Updated Agent" });
+    });
+
+    it("rejects changing the model to one the Provider does not enable and leaves the agent unchanged", async () => {
+      mockSession();
+      const fake = world({ rows: rows() });
+
+      const res = await put("agent-1", {
+        ...updateBody,
+        modelId: "ghost",
+      });
+
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { error: string };
+      expect(body.error).toBe(
+        "The primary model 'ghost' is not enabled for provider 'Primary'.",
+      );
+      expect(agentOf(fake, "agent-1")).toMatchObject({ modelId: "m1" });
     });
 
     it("should update a workspace agent if user is editor", async () => {
@@ -989,6 +1055,7 @@ describe("Agent Routes", () => {
           name: "Shared Provider",
           organizationId: orgId,
           workspaceId: null,
+          modelIds: [{ id: "m1", passthroughFileTypes: [] }],
         },
       ],
       skill: [
@@ -1072,6 +1139,29 @@ describe("Agent Routes", () => {
           resourceId: "agent-1",
         }),
       ]);
+    });
+
+    it("refuses promotion when the primary model is not enabled on the shared provider", async () => {
+      mockSession();
+      const fake = world({
+        role: "admin",
+        rows: {
+          ...references,
+          agent: [workspaceAgent({ modelId: "ghost" })],
+        },
+      });
+
+      const res = await promote();
+
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { error: string };
+      expect(body.error).toBe(
+        "The primary model 'ghost' is not enabled for provider 'Shared Provider'.",
+      );
+      expect(agentOf(fake, "agent-1")).toMatchObject({
+        workspaceId,
+        organizationId: null,
+      });
     });
   });
 });

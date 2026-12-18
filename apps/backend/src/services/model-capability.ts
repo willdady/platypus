@@ -31,6 +31,20 @@ export const resolveModelId = (
 ): ConcreteModelId | undefined =>
   resolveModelReference(resolveProviderModels(provider), reference);
 
+export const providerModelNotListedMessage = (modelId: string): string =>
+  `Model "${modelId}" is not one of this Provider's models.`;
+
+export const firstUnlistedProviderPointer = (
+  provider: ProviderModels,
+  pointerIds: ReadonlyArray<string | null | undefined>,
+): string | undefined =>
+  pointerIds.find(
+    (modelId): modelId is string =>
+      typeof modelId === "string" &&
+      modelId !== "" &&
+      resolveModelId(provider, modelId) === undefined,
+  );
+
 export const pointerSettingModelId = (value: string): ConcreteModelId =>
   value as ConcreteModelId;
 

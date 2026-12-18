@@ -15,7 +15,12 @@ import {
   type SkillCreateFields,
 } from "./skill.ts";
 import { orgScopedWhere, workspaceScopedWhere } from "./scoped-resource.ts";
-import { ConflictError, LockedError, NotFoundError } from "../errors.ts";
+import {
+  ConflictError,
+  LockedError,
+  NotFoundError,
+  ValidationError,
+} from "../errors.ts";
 
 vi.mock("./skill-bundle.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./skill-bundle.ts")>()),
@@ -23,6 +28,21 @@ vi.mock("./skill-bundle.ts", async (importOriginal) => ({
   listSkillFiles: vi.fn(() => Promise.resolve([])),
   skillFilesForApi: vi.fn(() => Promise.resolve([])),
 }));
+
+vi.mock("./scoped-resource.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./scoped-resource.ts")>();
+  return {
+    ...actual,
+    // why: route tests exercise the real lookup against FakeDb; here default every requested id visible while SQL assignment is asserted
+    listScopedByIds: vi.fn((_db: unknown, _type: string, ids: string[]) =>
+      Promise.resolve(
+        ids.map((id) => ({ row: { id }, scope: "workspace" as const })),
+      ),
+    ),
+  };
+});
+
+import { listScopedByIds } from "./scoped-resource.ts";
 
 const workspaceCtx = { orgId: "org-1", workspaceId: "ws-1" };
 
@@ -62,20 +82,14 @@ describe("skill write model", () => {
       expect(mockDb.update).not.toHaveBeenCalled();
     });
 
-    it("inserts an organization-scoped skill with no workspace, ignoring agentIds", async () => {
-      const inserted = { id: "s1", organizationId: "org-1" };
-      mockDb.returning.mockResolvedValueOnce([inserted]);
-
-      const row = await createSkill(
-        { kind: "organization", orgId: "org-1" },
-        { ...createFields(), agentIds: ["agent-1"] },
-      );
-
-      expect(row).toEqual(inserted);
-      const values = mockDb.values.mock.calls[0][0] as Record<string, unknown>;
-      expect(values.organizationId).toBe("org-1");
-      expect(values.workspaceId).toBeNull();
-      expect(mockDb.update).not.toHaveBeenCalled();
+    it("rejects agentIds on an organization-scoped create instead of silently ignoring it", async () => {
+      await expect(
+        createSkill(
+          { kind: "organization", orgId: "org-1" },
+          { ...createFields(), agentIds: ["agent-1"] },
+        ),
+      ).rejects.toBeInstanceOf(ValidationError);
+      expect(mockDb.insert).not.toHaveBeenCalled();
     });
 
     it("assigns the new skill to the requested agents on the workspace surface", async () => {
@@ -114,6 +128,34 @@ describe("skill write model", () => {
 
       expect(mockDb.update).not.toHaveBeenCalled();
     });
+
+    it("rejects unknown agent ids on create before inserting the skill", async () => {
+      vi.mocked(listScopedByIds).mockResolvedValueOnce([
+        { row: { id: "agent-1" }, scope: "workspace" },
+      ] as never);
+
+      await expect(
+        createSkill(
+          { kind: "workspace", ctx: workspaceCtx },
+          { ...createFields(), agentIds: ["agent-1", "ghost"] },
+        ),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      expect(mockDb.insert).not.toHaveBeenCalled();
+    });
+
+    it("rejects an organization-shared agent that a workspace skill cannot bind", async () => {
+      vi.mocked(listScopedByIds).mockResolvedValueOnce([
+        { row: { id: "shared-1" }, scope: "organization" },
+      ] as never);
+
+      await expect(
+        createSkill(
+          { kind: "workspace", ctx: workspaceCtx },
+          { ...createFields(), agentIds: ["shared-1"] },
+        ),
+      ).rejects.toBeInstanceOf(ValidationError);
+      expect(mockDb.insert).not.toHaveBeenCalled();
+    });
   });
 
   describe("updateSkill", () => {
@@ -148,6 +190,30 @@ describe("skill write model", () => {
           updateFields(),
         ),
       ).rejects.toThrow(NotFoundError);
+      expect(mockDb.update).not.toHaveBeenCalled();
+    });
+
+    it("rejects bad agentIds on update before the skill or assignments are touched", async () => {
+      vi.mocked(listScopedByIds).mockResolvedValueOnce([
+        { row: { id: "agent-1" }, scope: "workspace" },
+      ] as never);
+
+      await expect(
+        updateSkill({ kind: "workspace", ctx: workspaceCtx }, "s1", {
+          ...updateFields(),
+          agentIds: ["agent-1", "ghost"],
+        }),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      expect(mockDb.update).not.toHaveBeenCalled();
+    });
+
+    it("rejects agentIds on an organization-scoped update", async () => {
+      await expect(
+        updateSkill({ kind: "organization", orgId: "org-1" }, "s1", {
+          ...updateFields(),
+          agentIds: ["agent-1"],
+        }),
+      ).rejects.toBeInstanceOf(ValidationError);
       expect(mockDb.update).not.toHaveBeenCalled();
     });
 

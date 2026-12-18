@@ -119,6 +119,22 @@ describe("Organization Skill Routes", () => {
       });
     });
 
+    it("rejects agentIds on an organization skill rather than ignoring it", async () => {
+      mockSession();
+      const fake = world({ rows: { skill: [] } });
+
+      const res = await send("POST", baseUrl, {
+        ...createBody,
+        agentIds: ["agent-1"],
+      });
+
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toBe(
+        "agentIds is not supported for organization-scoped skills",
+      );
+      expect(fake.tables.skill).toHaveLength(0);
+    });
+
     it("returns 403 if not org admin", async () => {
       mockSession();
       const fake = world({ role: "member" });

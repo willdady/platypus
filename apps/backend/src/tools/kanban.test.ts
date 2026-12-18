@@ -585,12 +585,28 @@ describe("createKanbanTools", () => {
       ).toEqual({ error: "Invalid agent assignee" });
     });
 
-    it("drops unknown label IDs when updating", async () => {
+    it("rejects unknown label IDs when updating", async () => {
+      const db = seedBoards();
+
+      expect(
+        await callTool(tools.updateCard, {
+          cardId: "card-2",
+          labelIds: ["lbl-ghost", "lbl-1"],
+          label: "test",
+        }),
+      ).toEqual({ error: "Invalid label ID" });
+
+      expect(
+        db.tables.kanban_card.find((c) => c.id === "card-2")?.labelIds,
+      ).toEqual([]);
+    });
+
+    it("accepts known label IDs when updating", async () => {
       const db = seedBoards();
 
       await callOkTool(tools.updateCard, {
         cardId: "card-2",
-        labelIds: ["lbl-ghost", "lbl-1"],
+        labelIds: ["lbl-1"],
         label: "test",
       });
 
@@ -631,31 +647,20 @@ describe("createKanbanTools", () => {
       },
     );
 
-    it("drops unknown label IDs", async () => {
-      mockDb.limit
-        .mockResolvedValueOnce([
-          { id: "card-1", columnId: "col-1", boardId: "board-1" },
-        ])
-        .mockResolvedValueOnce([{ id: "card-1", columnId: "col-1" }])
-        .mockResolvedValueOnce([{ labels: [{ id: "lbl-a" }] }])
-        .mockResolvedValueOnce([{ labels: [{ id: "lbl-a", name: "A" }] }])
-        .mockResolvedValueOnce([]);
-      mockDb.returning.mockResolvedValueOnce([
-        { id: "card-1", columnId: "col-1" },
-      ]);
+    it("rejects unknown label IDs without applying the edit", async () => {
+      const db = seedBoards();
 
-      await tools.bulkEditCards.execute!(
-        {
-          cardIds: ["card-1"],
-          labelIds: ["lbl-ghost", "lbl-a"],
+      expect(
+        await callTool(tools.bulkEditCards, {
+          cardIds: ["card-2"],
+          labelIds: ["lbl-ghost", "lbl-1"],
           label: "test",
-        },
-        ctx,
-      );
+        }),
+      ).toEqual({ error: "Invalid label ID" });
 
-      expect(mockDb.set).toHaveBeenCalledWith(
-        expect.objectContaining({ labelIds: ["lbl-a"] }),
-      );
+      expect(
+        db.tables.kanban_card.find((c) => c.id === "card-2")?.labelIds,
+      ).toEqual([]);
     });
 
     it("rejects an invalid assignee", async () => {

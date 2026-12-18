@@ -4,6 +4,11 @@ import { ValidationError } from "../errors.ts";
 import { flattenIssues } from "../zod-issues.ts";
 import { getSandboxBackend } from "./index.ts";
 
+export const sandboxBackendError = (backend: string): ValidationError | null =>
+  getSandboxBackend(backend)
+    ? null
+    : new ValidationError(`Sandbox backend '${backend}' is not registered`);
+
 export const sandboxSchemaFailure = (
   backend: string,
   kind: "config" | "credentials",
@@ -54,6 +59,7 @@ export const envCollisionFailure = (
 export const sandboxCreateError = (
   data: Omit<z.infer<typeof sandboxCreateSchema>, "workspaceId">,
 ): ValidationError | null =>
+  sandboxBackendError(data.backend) ??
   sandboxSchemaFailure(data.backend, "config", data.config) ??
   sandboxSchemaFailure(data.backend, "credentials", data.credentials) ??
   envCollisionFailure(data.adminEnv, data.userEnv);

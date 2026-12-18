@@ -1,11 +1,13 @@
 import { and, eq, max } from "drizzle-orm";
+import { eventTriggerConfigSchema } from "@platypus/schemas";
 import type { db } from "../index.ts";
 import {
   kanbanBoard as kanbanBoardTable,
   kanbanColumn as kanbanColumnTable,
   kanbanCard as kanbanCardTable,
+  trigger as triggerTable,
 } from "../db/schema.ts";
-import { NotFoundError } from "../errors.ts";
+import { ConflictError, NotFoundError } from "../errors.ts";
 import type { ScopeContext } from "../scope.ts";
 
 export type KanbanActor = { userId: string } | { agentId: string };
@@ -124,6 +126,44 @@ export const requireColumn = async (
   const row = rows[0];
   if (!row) throw new NotFoundError("Column not found");
   return row;
+};
+
+// why: a board/column delete must not leave an enabled event trigger filtering on a now-missing id
+export const requireNoKanbanTriggerReferences = async (
+  database: Database,
+  workspaceId: string,
+  resource: "board" | "column",
+  reference: { boardId?: string; columnIds?: readonly string[] },
+): Promise<void> => {
+  const triggers = await database
+    .select({ name: triggerTable.name, config: triggerTable.config })
+    .from(triggerTable)
+    .where(
+      and(
+        eq(triggerTable.workspaceId, workspaceId),
+        eq(triggerTable.type, "event"),
+      ),
+    );
+
+  const columnIds = new Set(reference.columnIds ?? []);
+  const referencing = triggers
+    .filter((row) => {
+      const parsed = eventTriggerConfigSchema.safeParse(row.config);
+      if (!parsed.success || !parsed.data.filters) return false;
+      const filters = parsed.data.filters;
+      if (reference.boardId && filters.boardId === reference.boardId) {
+        return true;
+      }
+      return !!filters.columnId && columnIds.has(filters.columnId);
+    })
+    .map((row) => row.name);
+
+  if (referencing.length === 0) return;
+  const one = referencing.length === 1;
+  const quoted = referencing.map((name) => `"${name}"`).join(", ");
+  throw new ConflictError(
+    `Cannot delete this ${resource}: it is used by ${referencing.length} trigger${one ? "" : "s"} (${quoted}). Update or delete ${one ? "it" : "them"} first.`,
+  );
 };
 
 type PositionedTable = typeof kanbanCardTable | typeof kanbanColumnTable;
