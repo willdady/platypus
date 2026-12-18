@@ -9,7 +9,7 @@ import {
   writeEntity,
   type Serialized,
 } from "@/lib/api-write";
-import { pinEntity } from "@/lib/pin";
+import { pinChat } from "@/lib/pin";
 import type { ChatListItem } from "@platypus/schemas";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import { canChangeChat } from "@/lib/authorization";
@@ -240,7 +240,7 @@ export function AppSidebar() {
     void pins.run(
       chat.id,
       data,
-      () => pinEntity(backendUrl, scope, "chat", chat.id, pinned),
+      () => pinChat(backendUrl, scope, chat.id, pinned),
       revalidateChatList,
     );
   };

@@ -102,7 +102,7 @@ describe("writeEntity — entity-derived update verb", () => {
 });
 
 export function verbTypeProbes(): void {
-  // @ts-expect-error chat is PATCH-only and requires method: "PATCH"
+  // why: omitting method is allowed because the verb is derived from the entity route at runtime
   void writeEntity(BACKEND_URL, "chat", SCOPE, {
     id: "c1",
     data: { title: "x" },

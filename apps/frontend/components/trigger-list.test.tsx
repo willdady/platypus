@@ -317,6 +317,25 @@ describe("TriggerList toggle enabled", () => {
         enabled: false,
       },
     );
+
+    // why: the list's own predicate must select both trigger variants so the driven toggle refreshes the mounted list
+    const predicate = mutate.mock.calls
+      .map((call) => call[0] as unknown)
+      .find(
+        (arg): arg is (key: unknown) => boolean => typeof arg === "function",
+      );
+    expect(predicate).toBeTypeOf("function");
+    expect(
+      predicate?.("http://test/organizations/org1/workspaces/ws1/triggers"),
+    ).toBe(true);
+    expect(
+      predicate?.(
+        "http://test/organizations/org1/workspaces/ws1/triggers?includeFired=true",
+      ),
+    ).toBe(true);
+    expect(
+      predicate?.("http://test/organizations/org1/workspaces/ws1/chat/c1"),
+    ).toBe(false);
   });
 
   it("surfaces the backend's reason and does not flip when the toggle is refused", async () => {

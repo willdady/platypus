@@ -51,7 +51,7 @@ import {
   PromoteSharedDialog,
 } from "@/components/shared-resource-actions";
 import { writeEntity, type Scope, type Serialized } from "@/lib/api-write";
-import { pinEntity } from "@/lib/pin";
+import { pinAgent } from "@/lib/pin";
 import { parseCloneBody } from "@/lib/parse-write-body";
 import { splitPinned } from "@/lib/pinned-agents";
 import { pickKeys, sortByName } from "@/lib/utils";
@@ -161,7 +161,7 @@ export function AgentsList({
     void pins.run(
       agent.id,
       { isPinned: pinned },
-      () => pinEntity(backendUrl, scope, "agents", agent.id, pinned),
+      () => pinAgent(backendUrl, scope, agent.id, pinned),
       mutate,
     );
   };

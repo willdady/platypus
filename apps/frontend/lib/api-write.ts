@@ -38,7 +38,7 @@ import type {
 } from "@platypus/schemas";
 import { joinUrl } from "./utils";
 import { parseValidationErrors } from "./form-errors";
-import { entityUpdateVerb, type PatchOnlyEntity } from "./write-verbs";
+import { entityUpdateVerb } from "./write-verbs";
 
 // why: an entity absent here has no schema from which to type its body
 type EntityRequestSchemas = {
@@ -104,13 +104,8 @@ type EntityRequestSchemas = {
 
 export type EntityWithRequestSchemas = keyof EntityRequestSchemas;
 
-type PatchOnlySchemaEntity = Extract<EntityWithRequestSchemas, PatchOnlyEntity>;
-
-// why: omitting the verb on a typed PATCH-only entity must be a compile error, not a PUT 404
-type UpdateMethodOption<TEntity extends EntityWithRequestSchemas> =
-  TEntity extends PatchOnlySchemaEntity
-    ? { readonly method: "PATCH" }
-    : { readonly method?: "PUT" | "PATCH" };
+// why: the verb is resolved from the entity route at runtime and checked against backend routes, so method is only an override
+type UpdateMethodOption = { readonly method?: "PUT" | "PATCH" };
 
 type EntityBody<
   TEntity extends EntityWithRequestSchemas,
@@ -164,7 +159,7 @@ type EntityWriteOptions<TEntity extends EntityWithRequestSchemas> =
   | ({
       readonly id: string;
       readonly data: EntityUpdateData<TEntity>;
-    } & UpdateMethodOption<TEntity>);
+    } & UpdateMethodOption);
 
 export type Serialized<T> = T extends Date
   ? string
@@ -300,16 +295,21 @@ export function triggerListEntity(params?: {
   return params?.includeFired ? "triggers?includeFired=true" : "triggers";
 }
 
+// why: lists use query strings and write keys are bare collection/item URLs, so match by path/query boundary; shared by lists and revalidation
+export function matchesUrlKey(key: unknown, base: string): boolean {
+  if (typeof key !== "string") return false;
+  return (
+    key === base || key.startsWith(`${base}?`) || key.startsWith(`${base}/`)
+  );
+}
+
 export function matchesCollection(
   key: unknown,
   backendUrl: string,
   entity: string,
   scope: Scope,
 ): boolean {
-  return (
-    typeof key === "string" &&
-    key.startsWith(scopedUrl(backendUrl, entity, scope))
-  );
+  return matchesUrlKey(key, scopedUrl(backendUrl, entity, scope));
 }
 
 export function errorMessage(body: unknown): string | undefined {

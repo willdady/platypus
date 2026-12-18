@@ -1,25 +1,14 @@
 import { toast } from "sonner";
-import type { Serialized, WriteOutcome } from "./api-write";
+import { matchesUrlKey, type Serialized, type WriteOutcome } from "./api-write";
 
 export const FIX_FORM_ERRORS_MESSAGE = "Please fix the errors in the form";
 
 export type KeyPredicate = (key: unknown) => boolean;
 export type RevalidateMutator = (key: string | KeyPredicate) => unknown;
 
-// why: lists subscribe with query strings while write keys are the bare collection/item URL, so match the mounted key by boundary
-export function matchesRevalidateKey(
-  bases: readonly string[],
-  key: unknown,
-): boolean {
-  if (typeof key !== "string") return false;
-  return bases.some(
-    (base) =>
-      key === base || key.startsWith(`${base}?`) || key.startsWith(`${base}/`),
-  );
-}
-
+// why: reuse the same boundary predicate the collection list filters use.
 export function revalidatePredicate(bases: readonly string[]): KeyPredicate {
-  return (key) => matchesRevalidateKey(bases, key);
+  return (key) => bases.some((base) => matchesUrlKey(key, base));
 }
 
 export type ApplyWriteOutcomeOptions<TResult> = {

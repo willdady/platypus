@@ -566,6 +566,70 @@ describe("AppSidebar chat actions", () => {
     });
   });
 
+  it("pins a chat first, then renames it with only the title", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, {}));
+    vi.stubGlobal("fetch", fetchMock);
+    const bodyOf = (init: RequestInit) =>
+      JSON.parse(init.body as string) as {
+        isPinned?: boolean;
+        title?: string;
+      };
+    seedHeader();
+    setRead("ws1", CHAT_LIST, {
+      results: [chat("c1", "First chat")],
+    });
+    renderSidebar();
+
+    fireEvent.click(
+      within(openChatMenu("First chat")).getByRole("menuitem", {
+        name: "Pin",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([u, i]) =>
+            u === "http://test/organizations/org1/workspaces/ws1/chat/c1" &&
+            (i as RequestInit)?.method === "PATCH" &&
+            bodyOf(i as RequestInit).isPinned === true,
+        ),
+      ).toBe(true),
+    );
+
+    fireEvent.click(
+      within(openChatMenu("First chat")).getByRole("menuitem", {
+        name: "Edit",
+      }),
+    );
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Title"), {
+      target: { value: "Renamed chat" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([u, i]) =>
+            u === "http://test/organizations/org1/workspaces/ws1/chat/c1" &&
+            (i as RequestInit)?.method === "PATCH" &&
+            bodyOf(i as RequestInit).title === "Renamed chat",
+        ),
+      ).toBe(true),
+    );
+
+    const renameCall = fetchMock.mock.calls.find(
+      ([u, i]) =>
+        u === "http://test/organizations/org1/workspaces/ws1/chat/c1" &&
+        (i as RequestInit)?.method === "PATCH" &&
+        bodyOf(i as RequestInit).title === "Renamed chat",
+    ) as [string, RequestInit];
+    expect(bodyOf(renameCall[1])).toEqual({
+      title: "Renamed chat",
+    });
+    expect(bodyOf(renameCall[1])).not.toHaveProperty("isPinned");
+  });
+
   it("unpins a chat, sending only the pin", async () => {
     let settle!: () => void;
     const fetchMock = vi.fn<
