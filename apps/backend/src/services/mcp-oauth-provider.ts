@@ -313,6 +313,8 @@ export class DatabaseOAuthClientProvider implements OAuthClientProvider {
       mcpId: this.mcpRecord.id,
       userId: this.userId ?? null,
       codeVerifier: this._pendingCodeVerifier ?? "",
+      targetUrl: this.mcpRecord.url,
+      targetAuthType: this.mcpRecord.authType,
       redirectUri: this.callbackUrl,
       expiresAt,
     });

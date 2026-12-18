@@ -237,9 +237,18 @@ describe("Invitation Link Routes", () => {
         name: "Robin",
       });
       mockSignInEmail();
-      inviteeWorld(
+      const fake = inviteeWorld(
         {},
-        {},
+        {
+          user: [
+            {
+              id: "new-user",
+              email: "invitee@example.com",
+              name: "Robin",
+              emailVerified: true,
+            },
+          ],
+        },
         {
           onQuery: (query) => {
             // why: the accept read runs in a transaction, so the fake clones its store before it
@@ -256,6 +265,9 @@ describe("Invitation Link Routes", () => {
 
       expect(res.status).toBe(410);
       expect(await res.json()).toEqual(ACCOUNT_WITHOUT_INVITATION_BODY);
+      expect(mockAuth.api.signInEmail).not.toHaveBeenCalled();
+      expect(res.headers.get("set-cookie")).toBeNull();
+      expect(fake.tables.user.some((u) => u.id === "new-user")).toBe(false);
     });
 
     it("reports the invitation as expired when it lapses between resolution and accept", async () => {
@@ -269,7 +281,16 @@ describe("Invitation Link Routes", () => {
       vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
       const fake = inviteeWorld(
         {},
-        {},
+        {
+          user: [
+            {
+              id: "new-user",
+              email: "invitee@example.com",
+              name: "Robin",
+              emailVerified: true,
+            },
+          ],
+        },
         {
           onQuery: (query) => {
             if (acceptRead(query)) {
@@ -284,6 +305,9 @@ describe("Invitation Link Routes", () => {
       expect(res.status).toBe(410);
       expect(await res.json()).toEqual(ACCOUNT_WITHOUT_INVITATION_BODY);
       expect(fake.tables.invitation[0].status).toBe("expired");
+      expect(mockAuth.api.signInEmail).not.toHaveBeenCalled();
+      expect(res.headers.get("set-cookie")).toBeNull();
+      expect(fake.tables.user.some((u) => u.id === "new-user")).toBe(false);
     });
 
     it("rejects a password shorter than 8 characters before touching the token", async () => {

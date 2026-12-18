@@ -57,6 +57,17 @@ mcpOauthCallback.post(
       return c.json({ error: "MCP URL is not configured" }, 400);
     }
 
+    if (
+      stateRecord.targetUrl !== mcpRecord.url ||
+      stateRecord.targetAuthType !== mcpRecord.authType
+    ) {
+      await db.delete(mcpOauthState).where(eq(mcpOauthState.id, state));
+      return c.json(
+        { error: "MCP changed while OAuth authorization was in progress" },
+        409,
+      );
+    }
+
     const redirectOrgId = await mcpConfigOrgId(db, userOf(c), mcpRecord);
     if (!redirectOrgId) {
       await db.delete(mcpOauthState).where(eq(mcpOauthState.id, state));

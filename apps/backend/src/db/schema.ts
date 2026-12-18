@@ -551,6 +551,9 @@ export const mcpOauthState = pgTable(
     authorizationServer: t
       .jsonb("authorization_server")
       .$type<OAuthAuthorizationServerInformation>(),
+    // why: the flow was authorized for this target, so completion refuses a changed MCP
+    targetUrl: t.text("target_url"),
+    targetAuthType: t.text("target_auth_type").$type<McpResponse["authType"]>(),
     redirectUri: t.text("redirect_uri").notNull(),
     createdAt: t.timestamp("created_at").notNull().defaultNow(),
     expiresAt: t.timestamp("expires_at").notNull(),

@@ -123,6 +123,32 @@ describe("removeMember", () => {
     expect(deleteStoredPrefix).toHaveBeenCalledWith("org-1/ws-b/");
   });
 
+  it("revokes the removed member's pending invitations in this Organization only", async () => {
+    await pg.exec(`
+      INSERT INTO "invitation" ("id", "email", "organization_id", "invited_by", "status", "token", "expires_at") VALUES
+        ('inv-old-pending', 'one@example.com', 'org-1', 'u-old', 'pending', 'tok-1', now() + interval '7 days'),
+        ('inv-old-accepted', 'two@example.com', 'org-1', 'u-old', 'accepted', 'tok-2', now() + interval '7 days'),
+        ('inv-old-other-org', 'three@example.com', 'org-2', 'u-old', 'pending', 'tok-3', now() + interval '7 days'),
+        ('inv-new-pending', 'four@example.com', 'org-1', 'u-new', 'pending', 'tok-4', now() + interval '7 days');
+    `);
+
+    await remove([
+      {
+        workspaceId: "ws-a",
+        action: "transfer",
+        newOwnerId: "u-new",
+        keepHistory: true,
+      },
+      { workspaceId: "ws-b", action: "delete" },
+    ]);
+
+    expect(await rows(`SELECT "id" FROM "invitation" ORDER BY "id"`)).toEqual([
+      { id: "inv-new-pending" },
+      { id: "inv-old-accepted" },
+      { id: "inv-old-other-org" },
+    ]);
+  });
+
   it("removes a member who owns no Workspaces with no decisions", async () => {
     await pg.exec(`DELETE FROM "workspace" WHERE "organization_id" = 'org-1'`);
 

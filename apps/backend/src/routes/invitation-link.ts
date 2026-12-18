@@ -124,14 +124,6 @@ invitationLink.post(
       throw error;
     }
 
-    const signIn = await auth.api.signInEmail({
-      body: { email: resolved.email, password },
-      asResponse: true,
-    });
-    for (const cookie of signIn.headers.getSetCookie()) {
-      c.header("set-cookie", cookie, { append: true });
-    }
-
     let result;
     try {
       result = await acceptInvitationForUser(resolved.id, {
@@ -140,6 +132,7 @@ invitationLink.post(
         email: resolved.email,
       });
     } catch (error) {
+      await db.delete(userTable).where(eq(userTable.id, userId));
       if (error instanceof NotFoundError) {
         return c.json({ error: ACCOUNT_WITHOUT_INVITATION_ERROR }, 410);
       }
@@ -147,7 +140,16 @@ invitationLink.post(
     }
 
     if (result.outcome === "expired") {
+      await db.delete(userTable).where(eq(userTable.id, userId));
       return c.json({ error: ACCOUNT_WITHOUT_INVITATION_ERROR }, 410);
+    }
+
+    const signIn = await auth.api.signInEmail({
+      body: { email: resolved.email, password },
+      asResponse: true,
+    });
+    for (const cookie of signIn.headers.getSetCookie()) {
+      c.header("set-cookie", cookie, { append: true });
     }
 
     return acceptResultResponse(c, result);

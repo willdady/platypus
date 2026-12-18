@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db } from "../index.ts";
 import { workspace as workspaceTable } from "../db/schema.ts";
+import { revokePendingInvitations } from "./invitation-revoke.ts";
 import {
   deleteWorkspaceRows,
   prepareWorkspaceCleanup,
@@ -19,6 +20,7 @@ export const deleteOwnedWorkspaces = async (userId: string): Promise<void> => {
     for (const { workspaceId } of owned) {
       await deleteWorkspaceRows(tx, workspaceId);
     }
+    await revokePendingInvitations(tx, { invitedBy: userId });
   });
   await Promise.all(cleanups.map((cleanUp) => cleanUp()));
 };

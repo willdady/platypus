@@ -4,7 +4,6 @@ import { eq, and } from "drizzle-orm";
 import { requireAuth } from "../middleware/authentication.ts";
 import {
   type AuthUser,
-  isSuperAdmin,
   resolveOrgMembership,
   userMayUseWorkspace,
   userOf,
@@ -18,7 +17,6 @@ import {
 import { FILES_ROUTE_PREFIX } from "../storage/file-reference.ts";
 import {
   agent as agentTable,
-  organizationMember,
   workspace as workspaceTable,
 } from "../db/schema.ts";
 import type { Variables } from "../server.ts";
@@ -84,36 +82,26 @@ files.get("/*", requireAuth, async (c) => {
     if (!agentId || !(await userMaySeeAgentAvatar(user, agentId))) {
       return c.json({ error: "File not found" }, 404);
     }
-  } else if (!(user.role && isSuperAdmin(user))) {
-    const [membership] = await db
-      .select()
-      .from(organizationMember)
+  } else {
+    const org = await resolveOrgMembership(db, user, orgId);
+    if (!org.allowed) {
+      return c.json({ error: "File not found" }, 404);
+    }
+
+    const [ws] = await db
+      .select({ ownerId: workspaceTable.ownerId })
+      .from(workspaceTable)
       .where(
         and(
-          eq(organizationMember.userId, user.id),
-          eq(organizationMember.organizationId, orgId),
+          eq(workspaceTable.id, workspaceId),
+          eq(workspaceTable.organizationId, orgId),
         ),
       )
       .limit(1);
 
-    if (!membership) {
-      return c.json({ error: "Access denied" }, 403);
-    }
-
-    if (membership.role !== "admin") {
-      const [ws] = await db
-        .select()
-        .from(workspaceTable)
-        .where(eq(workspaceTable.id, workspaceId))
-        .limit(1);
-
-      if (!ws) {
-        return c.json({ error: "Workspace not found" }, 404);
-      }
-
-      if (ws.ownerId !== user.id) {
-        return c.json({ error: "Access denied" }, 403);
-      }
+    // why: absent and refused both answer 404, or a stranger learns the Workspace exists
+    if (!ws || (org.membership.role !== "admin" && ws.ownerId !== user.id)) {
+      return c.json({ error: "File not found" }, 404);
     }
   }
 
