@@ -258,3 +258,22 @@ declared window can lower that cap using the existing input headroom
 calculation. When no window is declared, clearing and summarising use a
 transcript budget of four times the per-contribution character cap. These
 decisions do not estimate or display a model's token occupancy.
+
+Why: before #2348, a model with no declared window had no relief at all, so one
+large Tool result or Sub-Agent handover was re-sent on every step and every
+later turn for the life of the Chat. The per-model cap already existed for
+inlined files, so making it the one budget for every contribution added no
+setting. The transcript budget is a multiple of that cap so it scales with the
+model an Org Admin configured. Four lets a few full-size contributions coexist
+before clearing starts, without one of them tripping it alone.
+
+Rejected:
+
+- **Estimating tokens from characters** (the SDK's `length / 4`). This ADR
+  refuses token estimates, and the budget only has to decide when to engage
+  relief, not report occupancy, so a character count needs no conversion.
+- **Leaving undeclared windows uncondensed**, as before. The issue showed that
+  this lets a single result grow every later call without limit.
+- **One fixed character cap for every model.** The earlier 200,000-character
+  Tool-result cap was unrelated to any model's capacity, too large for small
+  models and arbitrary for large ones.
