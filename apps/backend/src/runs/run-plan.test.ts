@@ -9,7 +9,12 @@ import {
 import {
   CLEARED_TOOL_INPUT_MARKER,
   CLEARED_TOOL_RESULT_MARKER,
+  TOOL_RESULT_CLEARING_THRESHOLD,
 } from "@platypus/schemas";
+import {
+  contextTextSize,
+  fallbackContextBudgetChars,
+} from "../services/context-text.ts";
 import { ANSWER_STEP_INSTRUCTION } from "./answer-step.ts";
 import { logger } from "../logger.ts";
 import { createOverflowRecovery } from "./context-overflow-recovery.ts";
@@ -81,8 +86,7 @@ type PrepareStep = (opts: {
   messages: ModelMessage[];
 }) => Promise<{ messages?: ModelMessage[] }>;
 
-const prepareStepOf = (plan: RunPlan): PrepareStep =>
-  invoke(plan).prepareStep as unknown as PrepareStep;
+const prepareStepOf = (plan: RunPlan): PrepareStep => invoke(plan).prepareStep;
 
 describe("buildModelInvocation prepareStep", () => {
   it("returns a messages override with the cache point on the final message even when nothing is cleared", async () => {
@@ -209,6 +213,69 @@ describe("buildModelInvocation prepareStep", () => {
     const result = await prepareStep({ steps: [], stepNumber: 0, messages });
     const last = result.messages!.at(-1);
     expect(last?.providerOptions).toEqual(BEDROCK_CACHE_POINT);
+  });
+
+  it("keeps clearing engaged across steps without a declared Context window once a step crosses the budget trigger", async () => {
+    const textBudgetChars = 1_350;
+    const plan = planOf({ textBudgetChars });
+    const prepareStep = prepareStepOf(plan);
+    const threshold =
+      fallbackContextBudgetChars(textBudgetChars) *
+      TOOL_RESULT_CLEARING_THRESHOLD;
+    const mkResult = (i: number, len: number): ModelMessage => ({
+      role: "tool",
+      content: [
+        {
+          type: "tool-result",
+          toolCallId: `step-t${i}`,
+          toolName: "read_url",
+          output: { type: "text", value: `${i}:${"x".repeat(len)}` },
+        },
+      ],
+    });
+
+    const step0Messages = Array.from({ length: 8 }, (_, i) => mkResult(i, 350));
+    expect(contextTextSize(step0Messages)).toBeGreaterThan(threshold);
+    const step0Out = await prepareStep({
+      steps: [],
+      stepNumber: 0,
+      messages: step0Messages,
+    });
+    const clearedTextOf = (msg: ModelMessage) =>
+      (msg as { content: Array<{ output: { value: string } }> }).content[0]
+        .output.value;
+    expect(clearedTextOf(step0Out.messages![0])).toBe(
+      CLEARED_TOOL_RESULT_MARKER,
+    );
+    expect(clearedTextOf(step0Out.messages![4])).not.toBe(
+      CLEARED_TOOL_RESULT_MARKER,
+    );
+
+    const step1Messages = [
+      ...step0Out.messages!,
+      ...Array.from({ length: 4 }, (_, i) => mkResult(8 + i, 5)),
+    ];
+    expect(contextTextSize(step1Messages)).toBeLessThan(threshold);
+    const step1 = {
+      steps: [{ usage: {} }],
+      stepNumber: 1,
+      messages: step1Messages,
+    };
+    const withoutPriorReading = await prepareStepOf(plan)(step1);
+    expect(clearedTextOf(withoutPriorReading.messages![4])).not.toBe(
+      CLEARED_TOOL_RESULT_MARKER,
+    );
+
+    const step1Out = await prepareStep(step1);
+    expect(clearedTextOf(step1Out.messages![4])).toBe(
+      CLEARED_TOOL_RESULT_MARKER,
+    );
+    expect(clearedTextOf(step1Out.messages![7])).toBe(
+      CLEARED_TOOL_RESULT_MARKER,
+    );
+    expect(clearedTextOf(step1Out.messages![8])).not.toBe(
+      CLEARED_TOOL_RESULT_MARKER,
+    );
   });
 });
 

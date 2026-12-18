@@ -26,6 +26,8 @@ vi.mock("./provider.ts", async (importOriginal) => {
 });
 
 import { makeProviderRow } from "./provider-row.test-fixtures.ts";
+import { convertToModelMessages } from "ai";
+import { clearStaleToolResults } from "../runs/tool-result-clearing.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import type { JobSettings, ReasoningMap } from "@platypus/schemas";
 import {
@@ -216,7 +218,7 @@ describe("applyTranscriptSummary", () => {
     expect(messages).toBe(path);
   });
 
-  it("re-injects each summarised Skill load once, latest load, none the kept tail loads", () => {
+  it("replays the latest summarised Skill loads as clearable tool results without two assistant messages in a row", async () => {
     const path = fiveTurns();
     path[1] = assistant("a1", [...skillPair("docs"), ...skillPair("ops")]);
     path[3] = assistant("a2", skillPair("docs"));
@@ -226,14 +228,38 @@ describe("applyTranscriptSummary", () => {
       coveredIds: ["u1", "a1", "u2", "a2"],
     });
     const { messages } = applyTranscriptSummary(path, [summary]);
-    const textParts = messages[0].parts.filter(
-      (part): part is Extract<typeof part, { type: "text" }> =>
-        part.type === "text",
-    );
-    const texts = textParts.map((part) => part.text).join("\n");
-    expect(texts).toContain("[Loaded Skill: docs]");
-    expect(texts).toContain("body of docs");
-    expect(texts).not.toContain("[Loaded Skill: ops]");
+    expect(messages[0].id).toBe("u3");
+    expect(messages[1].id).toBe("a3");
+    expect(messages[1].parts.slice(0, 1)).toEqual(skillPair("docs"));
+    for (let i = 1; i < messages.length; i += 1) {
+      expect(
+        messages[i - 1].role === "assistant" &&
+          messages[i].role === "assistant",
+      ).toBe(false);
+    }
+    const replay = await convertToModelMessages(messages);
+    expect(JSON.stringify(replay)).toContain("body of docs");
+    expect(JSON.stringify(replay).match(/body of ops/g)).toHaveLength(1);
+    const cleared = clearStaleToolResults(replay, {
+      keepRecent: 1,
+      batchSize: 1,
+    });
+    expect(JSON.stringify(cleared)).not.toContain("body of docs");
+    expect(JSON.stringify(cleared)).toContain("body of ops");
+  });
+
+  it("replays summarised Skill loads in a synthetic assistant message when only a kept user message follows the anchor", async () => {
+    const path = [user("u1"), assistant("a1", skillPair("docs")), user("u2")];
+    const summary = summaryRow({
+      anchorId: "a1",
+      coveredIds: ["u1", "a1"],
+    });
+    const { messages } = applyTranscriptSummary(path, [summary]);
+    expect(messages.map((m) => m.role)).toEqual(["user", "assistant"]);
+    expect(messages[1].id).toBe("a1-sum-skills");
+    expect(messages[1].parts).toEqual(skillPair("docs"));
+    const replay = await convertToModelMessages(messages);
+    expect(JSON.stringify(replay)).toContain("body of docs");
   });
 
   it("leaves a summary unread when nothing follows its anchor — it cannot ride a kept user message", () => {
@@ -607,6 +633,25 @@ describe("beforeTurn", () => {
     expect(result.summaryId).toBe(row.id);
     expect(result.backstopEngaged).toBe(true);
     expect(result.messages[0].id).toBe("u2");
+  });
+
+  it("uses the character backstop when a Context window is undeclared", async () => {
+    const fake = seedSummaryTable();
+    const path = fiveTurns();
+    const start = path[0];
+    path[0] = { ...start, parts: [{ type: "text", text: "x".repeat(2_000) }] };
+
+    const result = await beforeTurn({
+      chatId: "chat-1",
+      path,
+      summaries: [],
+      textBudgetChars: 256,
+      model: {} as never,
+      modelId: "m1",
+    });
+
+    expect(result.backstopEngaged).toBe(true);
+    expect(result.summaryId).toBe(fake.tables.chat_summary[0]?.id);
   });
 
   it("writes the backstop summary with the workspace's task model", async () => {

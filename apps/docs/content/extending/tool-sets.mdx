@@ -86,6 +86,13 @@ Chat's id, or the Trigger run's id on a headless run. It stays the same for
 every turn of a Chat and every delegate that Chat starts, and changes on each
 Trigger run. It is required from API v4 and core fills it on every turn.
 
+Read `textBudgetChars` when a tool wants to size or paginate its output to fit
+the resolved model's per-contribution text budget. Core resolves it from the
+model's `maxExtractedTextChars` setting (lowered if its declared
+`contextWindow` leaves less headroom) and still caps oversized tool results
+before sending them to the model. The field is optional under the append-only
+SDK contract (`number | undefined`), so fall back to a default if it is absent.
+
 A factory also receives the Plugin's deploy-time config as an appended second
 argument — see
 [Plugin API & config](/extending/plugin-api-and-config#deploy-time-config-and-credentials).

@@ -290,6 +290,8 @@ describe("normalizeFileParts", () => {
   });
 
   it("inlines a text file at the cap unchanged, with no notice", async () => {
+    const content = "abcde";
+    const expected = `[file: notes.txt]\n\n\`\`\`\n${content}\n\`\`\``;
     const { messages: out } = await normalizeFileParts(
       [
         msg([
@@ -297,19 +299,19 @@ describe("normalizeFileParts", () => {
             type: "file",
             mediaType: "application/octet-stream",
             filename: "notes.txt",
-            url: textDataUrl("abcde"),
+            url: textDataUrl(content),
           },
         ]),
       ],
       chatPassthrough,
-      { maxExtractedTextChars: 5 },
+      { maxExtractedTextChars: expected.length },
     );
     const part = out[0].parts[0] as { type: string; text: string };
-    expect(part.text).toBe("[file: notes.txt]\n\n```\nabcde\n```");
+    expect(part.text).toBe(expected);
   });
 
-  it("truncates an over-cap inlined text file and says so", async () => {
-    const { messages: out } = await normalizeFileParts(
+  it("never exceeds a tiny maxExtractedTextChars budget", async () => {
+    const { messages: out, cappedFileParts } = await normalizeFileParts(
       [
         msg([
           {
@@ -321,15 +323,60 @@ describe("normalizeFileParts", () => {
         ]),
       ],
       chatPassthrough,
-      { maxExtractedTextChars: 4 },
+      { maxExtractedTextChars: 5 },
     );
     const part = out[0].parts[0] as { type: string; text: string };
-    expect(part.text).toBe(
-      "[file: notes.txt]\n\n```\nabcd\n```\n\n[file truncated: first 4 of 10 characters]",
+    expect(part.text.length).toBeLessThanOrEqual(5);
+    expect(cappedFileParts).toEqual([
+      { label: "notes.txt", includedChars: 0, totalChars: 10 },
+    ]);
+  });
+
+  it("truncates an over-cap inlined text file and says so", async () => {
+    const budget = 100;
+    const content = "abcdefghij".repeat(20);
+    const { messages: out } = await normalizeFileParts(
+      [
+        msg([
+          {
+            type: "file",
+            mediaType: "application/octet-stream",
+            filename: "notes.txt",
+            url: textDataUrl(content),
+          },
+        ]),
+      ],
+      chatPassthrough,
+      { maxExtractedTextChars: budget },
+    );
+    const part = out[0].parts[0] as { type: string; text: string };
+    expect(part.text.length).toBeLessThanOrEqual(budget);
+    expect(part.text).toMatch(
+      /\[file: notes\.txt\]\n\n```\n[a-j]+\n```\n\n\[file truncated: first \d+ of 200 characters\]/,
     );
   });
 
   it("never splits a surrogate pair when cutting inlined text", async () => {
+    const budget = 100;
+    const { messages: probe } = await normalizeFileParts(
+      [
+        msg([
+          {
+            type: "file",
+            mediaType: "application/octet-stream",
+            filename: "notes.txt",
+            url: textDataUrl("a".repeat(200)),
+          },
+        ]),
+      ],
+      chatPassthrough,
+      { maxExtractedTextChars: budget },
+    );
+    const kept = Number(
+      /first (\d+) of/.exec((probe[0].parts[0] as { text: string }).text)?.[1],
+    );
+    expect(kept).toBeGreaterThan(2);
+
     const { messages: out } = await normalizeFileParts(
       [
         msg([
@@ -337,20 +384,43 @@ describe("normalizeFileParts", () => {
             type: "file",
             mediaType: "application/octet-stream",
             filename: "notes.txt",
-            url: textDataUrl("ab😀cd"),
+            url: textDataUrl(
+              `${"a".repeat(kept - 1)}😀${"c".repeat(200 - kept - 1)}`,
+            ),
           },
         ]),
       ],
       chatPassthrough,
-      { maxExtractedTextChars: 3 },
+      { maxExtractedTextChars: budget },
     );
     const part = out[0].parts[0] as { type: string; text: string };
-    expect(part.text).toBe(
-      "[file: notes.txt]\n\n```\nab\n```\n\n[file truncated: first 2 of 6 characters]",
+    expect(part.text.length).toBeLessThanOrEqual(budget);
+    expect(part.text).not.toContain("\uD83D");
+    expect(part.text).toContain(
+      `[file truncated: first ${kept - 1} of 200 characters]`,
     );
   });
 
   it("fences based on the text actually included after the cut", async () => {
+    const budget = 100;
+    const { messages: probe } = await normalizeFileParts(
+      [
+        msg([
+          {
+            type: "file",
+            mediaType: "application/octet-stream",
+            filename: "notes.txt",
+            url: textDataUrl("a".repeat(200)),
+          },
+        ]),
+      ],
+      chatPassthrough,
+      { maxExtractedTextChars: budget },
+    );
+    const kept = Number(
+      /first (\d+) of/.exec((probe[0].parts[0] as { text: string }).text)?.[1],
+    );
+
     const { messages: out } = await normalizeFileParts(
       [
         msg([
@@ -358,20 +428,24 @@ describe("normalizeFileParts", () => {
             type: "file",
             mediaType: "application/octet-stream",
             filename: "notes.txt",
-            url: textDataUrl("abc```def"),
+            url: textDataUrl(
+              `${"a".repeat(kept)}\`\`\`${"b".repeat(200 - kept - 3)}`,
+            ),
           },
         ]),
       ],
       chatPassthrough,
-      { maxExtractedTextChars: 3 },
+      { maxExtractedTextChars: budget },
     );
     const part = out[0].parts[0] as { type: string; text: string };
+    expect(part.text.length).toBeLessThanOrEqual(budget);
     expect(part.text).toBe(
-      "[file: notes.txt]\n\n```\nabc\n```\n\n[file truncated: first 3 of 9 characters]",
+      `[file: notes.txt]\n\n\`\`\`\n${"a".repeat(kept)}\n\`\`\`\n\n[file truncated: first ${kept} of 200 characters]`,
     );
   });
 
   it("lengthens the fence for a backtick run inside the included text", async () => {
+    const budget = 100;
     const { messages: out } = await normalizeFileParts(
       [
         msg([
@@ -379,16 +453,18 @@ describe("normalizeFileParts", () => {
             type: "file",
             mediaType: "application/octet-stream",
             filename: "notes.txt",
-            url: textDataUrl("a```b"),
+            url: textDataUrl(`a\`\`\`${"b".repeat(196)}`),
           },
         ]),
       ],
       chatPassthrough,
-      { maxExtractedTextChars: 4 },
+      { maxExtractedTextChars: budget },
     );
     const part = out[0].parts[0] as { type: string; text: string };
-    expect(part.text).toBe(
-      "[file: notes.txt]\n\n````\na```\n````\n\n[file truncated: first 4 of 5 characters]",
+    expect(part.text.length).toBeLessThanOrEqual(budget);
+    expect(part.text).toContain("````\na```b");
+    expect(part.text).toMatch(
+      /\n````\n\n\[file truncated: first \d+ of 200 characters\]$/,
     );
   });
 
@@ -472,10 +548,50 @@ describe("normalizeFileParts", () => {
       { maxExtractedTextChars: 120 },
     );
     const part = out[0].parts[0] as { type: string; text: string };
+    expect(part.text.length).toBeLessThanOrEqual(120);
     expect(part.text).toContain("[extracted text from long.pdf]");
     expect(part.text).toMatch(
-      /\[extracted text truncated: first 120 of \d+ characters\]/,
+      /\[extracted text truncated: first \d+ of \d+ characters\]/,
     );
+  });
+
+  it("keeps a 50,000-backtick file and a mixed backtick/tilde file within maxExtractedTextChars", async () => {
+    const budget = 50_000;
+    const { messages: ticksOut } = await normalizeFileParts(
+      [
+        msg([
+          {
+            type: "file",
+            mediaType: "text/plain",
+            filename: "ticks.txt",
+            url: textDataUrl("`".repeat(budget)),
+          },
+        ]),
+      ],
+      chatPassthrough,
+      { maxExtractedTextChars: budget },
+    );
+    const ticksPart = ticksOut[0].parts[0] as { text: string };
+    expect(ticksPart.text.length).toBeLessThanOrEqual(budget);
+    expect(ticksPart.text).toContain("~~~");
+
+    const { messages: mixedOut } = await normalizeFileParts(
+      [
+        msg([
+          {
+            type: "file",
+            mediaType: "text/plain",
+            filename: "mixed.txt",
+            url: textDataUrl(`${"`".repeat(25_000)}${"~".repeat(25_000)}`),
+          },
+        ]),
+      ],
+      chatPassthrough,
+      { maxExtractedTextChars: budget },
+    );
+    const mixedPart = mixedOut[0].parts[0] as { text: string };
+    expect(mixedPart.text.length).toBeLessThanOrEqual(budget);
+    expect(mixedPart.text).toContain("[file truncated: first ");
   });
 
   it("announces a document with no extractable text rather than failing the turn", async () => {
@@ -637,15 +753,24 @@ describe("capped-file reporting", () => {
     ]);
 
   it("reports an over-cap inlined text file with the counts the model was given", async () => {
-    const { cappedFileParts } = await normalizeFileParts(
-      [textFile("notes.txt", "abcdefghij")],
+    const { messages, cappedFileParts } = await normalizeFileParts(
+      [textFile("notes.txt", "abcdefghij".repeat(20))],
       ["image/*"],
-      { maxExtractedTextChars: 4 },
+      { maxExtractedTextChars: 100 },
     );
-
+    const part = messages[0].parts[0] as { text: string };
+    const notice = /first (\d+) of (\d+) characters/.exec(part.text);
+    expect(notice).not.toBeNull();
+    expect(part.text.length).toBeLessThanOrEqual(100);
     expect(cappedFileParts).toEqual([
-      { label: "notes.txt", includedChars: 4, totalChars: 10 },
+      {
+        label: "notes.txt",
+        includedChars: Number(notice![1]),
+        totalChars: 200,
+      },
     ]);
+    expect(cappedFileParts[0].includedChars).toBeGreaterThan(0);
+    expect(cappedFileParts[0].includedChars).toBeLessThanOrEqual(100);
   });
 
   it("reports an over-cap extraction with the counts its notice carries", async () => {
@@ -678,7 +803,9 @@ describe("capped-file reporting", () => {
         totalChars: Number(notice![2]),
       },
     ]);
-    expect(cappedFileParts[0].includedChars).toBe(120);
+    expect(cappedFileParts[0].includedChars).toBeGreaterThan(0);
+    expect(cappedFileParts[0].includedChars).toBeLessThanOrEqual(120);
+    expect(part.text.length).toBeLessThanOrEqual(120);
   });
 
   it("lists every cut file on the turn, in the order they were sent", async () => {
@@ -695,7 +822,7 @@ describe("capped-file reporting", () => {
             type: "file",
             mediaType: "text/plain",
             filename: "a.txt",
-            url: textDataUrl("abcdef"),
+            url: textDataUrl("abcdef".repeat(30)),
           },
         ]),
         msg([
@@ -703,21 +830,23 @@ describe("capped-file reporting", () => {
             type: "file",
             mediaType: "text/plain",
             filename: "b.txt",
-            url: textDataUrl("ghijkl"),
+            url: textDataUrl("ghijkl".repeat(30)),
           },
         ]),
       ],
       ["image/*"],
-      { maxExtractedTextChars: 4 },
+      { maxExtractedTextChars: 100 },
     );
 
-    expect(cappedFileParts).toEqual([
-      { label: "a.txt", includedChars: 4, totalChars: 6 },
-      { label: "b.txt", includedChars: 4, totalChars: 6 },
-    ]);
+    expect(cappedFileParts.map((c) => c.label)).toEqual(["a.txt", "b.txt"]);
+    expect(cappedFileParts[0].totalChars).toBe(180);
+    expect(cappedFileParts[0].includedChars).toBeGreaterThan(0);
+    expect(cappedFileParts[1].totalChars).toBe(180);
+    expect(cappedFileParts[1].includedChars).toBeGreaterThan(0);
   });
 
   it("reports nothing for a file at the cap, a natively ingested file or an image", async () => {
+    const exact = "[file: exact.txt]\n\n```\nabcd\n```";
     const { cappedFileParts } = await normalizeFileParts(
       [
         msg([
@@ -742,7 +871,7 @@ describe("capped-file reporting", () => {
         ]),
       ],
       ["image/*", PDF_TYPE],
-      { maxExtractedTextChars: 4 },
+      { maxExtractedTextChars: exact.length },
     );
 
     expect(cappedFileParts).toEqual([]);

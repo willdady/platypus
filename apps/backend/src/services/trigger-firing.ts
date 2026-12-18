@@ -16,6 +16,10 @@ import { ChatSink } from "../runs/sinks/chat-sink.ts";
 import { compositeSink } from "../runs/sinks/composite-sink.ts";
 import { callerDataBlock } from "./caller-data.ts";
 import {
+  renderEventTriggerPrompt,
+  renderInboundTriggerPrompt,
+} from "./event-trigger-prompt.ts";
+import {
   ownerMayAct,
   ownerMembershipJoin,
   ownerStandingColumns,
@@ -36,10 +40,16 @@ import { shouldSuppressTriggerRun } from "./trigger-breaker.ts";
 import type { TriggerRow } from "./trigger.ts";
 import type { RunInput } from "../runs/types.ts";
 import type { PlatypusUIMessage } from "../types.ts";
-import type {
-  InboundTriggerInput,
-  EventTriggerEventPayload,
+import {
+  DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
+  type InboundTriggerInput,
+  type EventTriggerEventPayload,
 } from "@platypus/schemas";
+import {
+  maxExtractedTextCharsForModel,
+  resolveModelId,
+} from "./model-capability.ts";
+import { resolveScoped } from "./scoped-resource.ts";
 
 export type EventContext = {
   payload: EventTriggerEventPayload;
@@ -139,6 +149,46 @@ export const composeInboundInputs = (
 const runChatTitle = (name: string, startedAt: Date): string =>
   `${name} · ${startedAt.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
+const resolveModelBudget = async (
+  providerId: string,
+  modelReference: string,
+  scope: { orgId: string; workspaceId: string },
+): Promise<number | undefined> => {
+  const provider = (await resolveScoped(db, "provider", providerId, scope))
+    ?.row;
+  if (!provider) return undefined;
+  const modelId = resolveModelId(provider, modelReference);
+  return modelId ? maxExtractedTextCharsForModel(provider, modelId) : undefined;
+};
+
+const resolveTriggerTextBudgetChars = async (
+  agentId: string,
+  scope: { orgId: string; workspaceId: string },
+): Promise<number> => {
+  try {
+    const agent = (await resolveScoped(db, "agent", agentId, scope))?.row;
+    if (!agent) return DEFAULT_MAX_EXTRACTED_TEXT_CHARS;
+    const primary = await resolveModelBudget(
+      agent.providerId,
+      agent.modelId,
+      scope,
+    );
+    if (primary === undefined) return DEFAULT_MAX_EXTRACTED_TEXT_CHARS;
+    const fallback =
+      agent.fallbackProviderId && agent.fallbackModelId
+        ? await resolveModelBudget(
+            agent.fallbackProviderId,
+            agent.fallbackModelId,
+            scope,
+          )
+        : undefined;
+    return fallback !== undefined ? Math.min(primary, fallback) : primary;
+  } catch {
+    // why: let agentRunner.generate report missing or misconfigured agent/provider failures through the run sink
+    return DEFAULT_MAX_EXTRACTED_TEXT_CHARS;
+  }
+};
+
 const runTrigger = async (
   trigger: TriggerRow,
   eventContext: EventContext | undefined,
@@ -178,10 +228,29 @@ const runTrigger = async (
     ownerName: workspace.ownerName,
   });
 
-  const effectiveInstruction = eventContext
-    ? `Event: ${eventContext.payload.event}\nEvent Data:\n${JSON.stringify(eventContext.payload.data, null, 2)}\n---\n${instruction}`
-    : inboundContext
-      ? `${composeInboundInputs(inboundContext.inputs, inboundContext.declared)}\n---\n${instruction}`
+  const eventPrompt = eventContext
+    ? { payload: eventContext.payload, instruction }
+    : undefined;
+  const inboundPrompt = inboundContext
+    ? {
+        inputs: composeInboundInputs(
+          inboundContext.inputs,
+          inboundContext.declared,
+        ),
+        instruction,
+      }
+    : undefined;
+  const textBudgetChars =
+    eventPrompt || inboundPrompt
+      ? await resolveTriggerTextBudgetChars(agentId, {
+          orgId: workspace.organizationId,
+          workspaceId,
+        })
+      : DEFAULT_MAX_EXTRACTED_TEXT_CHARS;
+  const effectiveInstruction = eventPrompt
+    ? renderEventTriggerPrompt(eventPrompt, textBudgetChars)
+    : inboundPrompt
+      ? renderInboundTriggerPrompt(inboundPrompt, textBudgetChars)
       : instruction;
 
   const messages: PlatypusUIMessage[] = [
@@ -196,6 +265,8 @@ const runTrigger = async (
     runId,
     request: { agentId, search: trigger.search },
     messages,
+    eventPrompt,
+    inboundPrompt,
     memoriesReferenceDate: new Date(),
     includeMemories: trigger.includeMemories,
     memoryTools: true,

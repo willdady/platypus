@@ -532,10 +532,9 @@ on its own — see [When a long conversation is
 condensed](#when-a-long-conversation-is-condensed).
 
 <Callout type="info">
-  **The meter is a reading, not a switch.** It never blocks a turn. Where a
-  **Context window** is declared, Platypus condenses a long Chat's older
-  messages on its own so the next turn still fits — and the meter shows where
-  that condensed conversation starts from.
+  **The meter shows how much of the declared Context window is in use.**
+  Platypus can condense a long Chat's older messages before the next turn. The
+  meter updates when the model receives the condensed conversation.
 </Callout>
 
 **No meter at all** is normal once a model is selected, and means one of two
@@ -543,9 +542,8 @@ things: the Chat has no reply yet, or the Provider does not report token usage.
 Without a reading, Platypus would rather show nothing than a number you cannot
 interpret.
 
-Where nobody has declared a **Context window** for the model, a notice appears
-above the prompt input instead: **No Context window set: long Chats aren't
-condensed ahead of time.** If you can edit that Provider, select **Add a Context
+Where nobody has declared a **Context window** for the model, a notice explains
+that long Chats use a text budget. If you can edit that Provider, select **Add a Context
 window in Provider settings** to open its settings and declare the window on
 the model entry — see [Declaring a Context
 window](/self-hosting/providers-and-auth#declaring-a-context-window). If you
@@ -559,8 +557,8 @@ Where a **Context window** is declared, a long turn that reads a lot of pages
 or files gets one piece of automatic help: once the meter above reaches
 **70%**, older results from a small set of read-only tools stop being sent to
 the model, from earlier turns as well as this one. That set covers a handful of built-in reads — web search,
-reading a URL, reading a file or listing a directory in a Sandbox, reading a
-Skill's bundled files — plus any
+reading a URL, reading a file or listing a directory in a Sandbox, loaded Skill
+bodies, bundled Skill files, and Sub-Agent results — plus any
 MCP tool whose server declares it read-only (see
 [MCP](/building-with-platypus/mcp)). An MCP server that declares nothing gets
 no benefit from this for that tool.
@@ -587,27 +585,23 @@ clearing stays on under the same rule. The four most recent writes keep what
 they wrote. A write that failed always keeps it, so the model can fix and retry
 it.
 
-Nothing is deleted. The full result is still in the message, still yours to
-read, and still there after a reload — this only changes what the model itself
-is sent starting from that point in the conversation. A tool result the model
-no longer has, or a write whose content it no longer has, carries a **Not sent
-to model** badge; expand it to read the full call.
+Clearing leaves the stored result in the message, where you can expand it
+after a reload. With a declared window, older results and write content that
+were cleared carry a **Not sent to model** badge.
 
 <Callout type="info">
-  **This is retention, not rewriting.** For a tool result, Platypus either sends
-  it in full or not at all — it does not write a shorter version of it. If the
-  model needs to act on something in a result that has stopped being sent, ask
-  again in a follow-up message. Older *messages* are condensed differently; see
-  below.
+  Each result has a per-model text cap. Oversized results include a truncation
+  notice. Clearing can later omit an older result from the model's input. Ask
+  for the relevant information again if the model needs it for a follow-up.
 </Callout>
 
-This has no effect where no **Context window** is declared for the model — see
-above.
+Without a declared **Context window**, clearing uses the size of the text sent
+to the model to decide when to engage.
 
 ## When a long conversation is condensed
 
-Where a **Context window** is declared, a Chat that has been going long enough
-condenses the older part of itself. A dashed line appears in the transcript
+Long Chats condense older messages based on the declared **Context window**
+or a text budget when the window is undeclared. A dashed line appears in the transcript
 saying that older messages were summarised for the assistant and stay readable
 above. This happens on its own, usually just
 after a reply finishes, so your next message is not delayed.

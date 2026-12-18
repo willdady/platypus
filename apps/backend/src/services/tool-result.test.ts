@@ -48,6 +48,31 @@ describe("normalizeToolResult", () => {
 });
 
 describe("capToolResult", () => {
+  it("charges JSON escaping against the text budget", async () => {
+    const maxChars = 512;
+    const capped = await capToolResult(
+      { report: '"\\'.repeat(1_000) },
+      "read",
+      maxChars,
+    );
+    const serialized = JSON.stringify(capped);
+    expect(serialized).toContain("[truncated:");
+    expect(serialized.length).toBeLessThanOrEqual(maxChars);
+  });
+
+  it.each([1, 2, 20, 40, 100])(
+    "keeps a structured result inside a %i-character budget",
+    async (maxChars) => {
+      const input = [
+        { ["🦆".repeat(50)]: 1_000_000_000, message: "x".repeat(200) },
+        true,
+      ];
+      const capped = await capToolResult(input, "read", maxChars);
+      const serialized = JSON.stringify(capped);
+      expect(serialized.length).toBeLessThanOrEqual(maxChars);
+      if (maxChars >= 20) expect(capped).toHaveProperty("_truncation");
+    },
+  );
   it("passes through an unserialisable value instead of throwing", async () => {
     const cyclic: Record<string, unknown> = { name: "loop" };
     cyclic.self = cyclic;
@@ -142,9 +167,8 @@ describe("capToolResult", () => {
     const text = capped.content[1];
     expect(image.data).toBe("aGVsbG8=");
     expect(typeof text.text).toBe("string");
-    expect(text.text?.slice(0, MAX_TOOL_RESULT_CHARS)).toBe(
-      "a".repeat(MAX_TOOL_RESULT_CHARS),
-    );
+    expect(text.text!.length).toBeLessThanOrEqual(MAX_TOOL_RESULT_CHARS);
+    expect(text.text).toContain("a".repeat(MAX_TOOL_RESULT_CHARS - 128));
     expect(text.text).toContain("[truncated:");
     expect(text.text).not.toContain("TAIL_MARKER");
   });
@@ -155,10 +179,11 @@ describe("capToolResult", () => {
       icon: { type: "image", mediaType: "image/png" },
     };
     const capped = await capToolResult(value, "tool");
-    expect(typeof capped).toBe("string");
-    expect((capped as string).length).toBeLessThan(MAX_TOOL_RESULT_CHARS + 500);
-    expect(capped as string).toContain("[truncated:");
-    expect(capped as string).not.toContain("TAIL_MARKER");
+    expect(JSON.stringify(capped)).toContain("[truncated:");
+    expect(JSON.stringify(capped).length).toBeLessThanOrEqual(
+      MAX_TOOL_RESULT_CHARS,
+    );
+    expect(JSON.stringify(capped)).not.toContain("TAIL_MARKER");
   });
 
   it("passes an undecodable image within the model image budget through whole", async () => {
@@ -178,9 +203,15 @@ describe("capToolResult", () => {
       content: [{ type: "image", data, mimeType: "image/png" }],
     };
     const capped = await capToolResult(value, "tool");
-    expect(typeof capped).toBe("string");
-    expect((capped as string).length).toBeLessThan(MAX_TOOL_RESULT_CHARS + 500);
-    expect(capped as string).toContain("[truncated:");
+    expect(capped).toEqual({
+      content: [
+        {
+          type: "text",
+          text: "[Tool result image omitted: it exceeds the model image budget.]",
+        },
+      ],
+    });
+    expect(JSON.stringify(capped).length).toBeLessThan(300);
   });
 
   it("still caps an unsendable image beside a reduced one", async () => {
@@ -203,10 +234,10 @@ describe("capToolResult", () => {
     expect(capped.content[0]?.data.length).toBeLessThan(
       jpeg.toString("base64").length,
     );
-    expect(capped.content[1]?.data.length).toBeLessThan(
-      MAX_TOOL_RESULT_CHARS + 500,
-    );
-    expect(capped.content[1]?.data).toContain("[truncated:");
+    expect(capped.content[1]).toEqual({
+      type: "text",
+      text: "[Tool result image omitted: it exceeds the model image budget.]",
+    });
   });
 
   it("leaves a frozen image-bearing result transformed rather than throwing", async () => {

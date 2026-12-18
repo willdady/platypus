@@ -187,7 +187,10 @@ export type ToolSession = {
   readOnlyToolNames: ReadonlySet<string>;
   gateScope: ToolGateScope;
   unloadedToolSets: readonly UnloadedToolSet[];
-  nest: (agent: ToolSessionAgent) => Promise<ToolSession>;
+  nest: (
+    agent: ToolSessionAgent,
+    textBudgetChars?: number,
+  ) => Promise<ToolSession>;
   registerCloser: CoreCloserRegistrar;
   dispose: () => Promise<void>;
 };
@@ -528,11 +531,16 @@ export const openToolSession = async (
     if (!interactive) delete tools[DOWNLOAD_TOOL_NAME];
   }
 
-  const nest: ToolSession["nest"] = async (nestedAgent) => {
-    const child = await openToolSession(scope, nestedAgent, queries, {
-      ...options,
-      interactive: false,
-    });
+  const nest: ToolSession["nest"] = async (nestedAgent, textBudgetChars) => {
+    const child = await openToolSession(
+      { ...scope, textBudgetChars: textBudgetChars ?? scope.textBudgetChars },
+      nestedAgent,
+      queries,
+      {
+        ...options,
+        interactive: false,
+      },
+    );
     if (disposed) {
       await child.dispose();
       return {

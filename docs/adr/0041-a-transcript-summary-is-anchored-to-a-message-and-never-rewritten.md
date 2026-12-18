@@ -229,3 +229,11 @@ Chat, there is one model to try and no duplicate call.
 - ADR-0018 (declared windows, Projected occupancy, clearing's Notes), ADR-0020
   (stable System prompt), ADR-0021 (read-only hint), ADR-0023 (Run timelines),
   ADR-0026 (the Chat as a tree of message rows, Delete included).
+
+## Amendment — summary thresholds without a declared Context window (#2348)
+
+Chats without a declared window now take a summary based on the size of the
+text sent to the model. The existing trigger and backstop use a character
+budget equal to four times the model's per-contribution cap. The model's own
+token usage still drives those decisions when a window is declared. Stored
+summaries and loaded Skill bodies are bounded when replayed.

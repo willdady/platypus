@@ -17,13 +17,7 @@ const invocation = () =>
   buildModelInvocation(plan(), {
     abortSignal: new AbortController().signal,
     overflowRecovery: createOverflowRecovery(),
-  }) as unknown as {
-    prepareStep: (args: {
-      steps: unknown[];
-      messages: ModelMessage[];
-      stepNumber: number;
-    }) => { messages: ModelMessage[] };
-  };
+  });
 
 const cachePointCount = (messages: ModelMessage[]): number =>
   messages.filter((m) => m.providerOptions?.amazonBedrock.cachePoint).length;
@@ -43,12 +37,12 @@ const nextStepMessages = (
 ];
 
 describe("Bedrock cache point across steps", () => {
-  it("carries exactly one cache point however many steps a turn takes", () => {
+  it("carries exactly one cache point however many steps a turn takes", async () => {
     const { prepareStep } = invocation();
     let messages: ModelMessage[] = [{ role: "user", content: "start" }];
 
     for (let step = 0; step < 6; step++) {
-      const { messages: override } = prepareStep({
+      const { messages: override } = await prepareStep({
         steps: [],
         messages,
         stepNumber: step,
@@ -61,30 +55,30 @@ describe("Bedrock cache point across steps", () => {
     }
   });
 
-  it("strips the previous step's point when the conversation has grown", () => {
+  it("strips the previous step's point when the conversation has grown", async () => {
     const { prepareStep } = invocation();
 
-    const first = prepareStep({
+    const { messages: first } = await prepareStep({
       steps: [],
       messages: [{ role: "user", content: "start" }],
       stepNumber: 0,
-    }).messages;
+    });
     expect(cachePointIndexes(first)).toEqual([0]);
 
-    const second = prepareStep({
+    const { messages: second } = await prepareStep({
       steps: [],
       messages: nextStepMessages(first, 0),
       stepNumber: 1,
-    }).messages;
+    });
 
     expect(cachePointIndexes(second)).toEqual([second.length - 1]);
     expect(second[0].providerOptions?.amazonBedrock.cachePoint).toBeUndefined();
   });
 
-  it("leaves a message's other providerOptions intact when stripping", () => {
+  it("leaves a message's other providerOptions intact when stripping", async () => {
     const { prepareStep } = invocation();
 
-    const first = prepareStep({
+    const { messages: first } = await prepareStep({
       steps: [],
       messages: [
         {
@@ -97,13 +91,13 @@ describe("Bedrock cache point across steps", () => {
         },
       ],
       stepNumber: 0,
-    }).messages;
+    });
 
-    const second = prepareStep({
+    const { messages: second } = await prepareStep({
       steps: [],
       messages: nextStepMessages(first, 0),
       stepNumber: 1,
-    }).messages;
+    });
 
     expect(second[0].providerOptions?.amazonBedrock).toEqual({
       somethingElse: true,

@@ -212,6 +212,11 @@ empty list unless it says otherwise, and silently runs without web-fetch.
   tools to that turn. Either way the chat still runs — with tools missing or
   failing, which reads to a user as an Agent that suddenly can't do something.
   That warning is the only signal, so it is worth alerting on.
+- **Tool results respect the model's text budget.** Core passes the resolved
+  model's per-contribution text budget (`textBudgetChars`) into Tool set
+  factories — used by `@platypus/tools-platform` tools such as **Chats** and
+  **Memory** to page and bound long output — and truncates oversized tool
+  results before sending them to the model.
 - **A Plugin logs into your stream, under your `LOG_LEVEL`.** Lines a Plugin
   writes carry `"plugin":"<name>"` and are formatted and filtered exactly like
   core's own, so raising `LOG_LEVEL` to `debug` while diagnosing one Plugin

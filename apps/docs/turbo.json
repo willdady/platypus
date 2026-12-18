@@ -12,6 +12,8 @@
         "$TURBO_ROOT$/apps/frontend/.example.env",
         "$TURBO_ROOT$/apps/backend/src/plugins/builtin.ts",
         "$TURBO_ROOT$/apps/backend/src/tools/closers.ts",
+        "$TURBO_ROOT$/apps/backend/src/services/caller-data.ts",
+        "$TURBO_ROOT$/apps/backend/src/services/event-trigger-prompt.ts",
         "$TURBO_ROOT$/apps/backend/src/services/trigger-firing.ts",
         "$TURBO_ROOT$/apps/backend/src/services/inbound-trigger.ts",
         "$TURBO_ROOT$/apps/backend/index.ts",

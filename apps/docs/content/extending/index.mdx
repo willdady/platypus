@@ -77,6 +77,11 @@ Plugin. A single search or read call that times out returns an error for that
 call only. None of these fails the turn, so one broken Plugin cannot take a
 deployment's chats down with it.
 
+Core also bounds every tool result sent to the model against the resolved
+model's per-contribution text budget, and passes that budget on
+`ToolSetContext` (`textBudgetChars`) so Tool set factories can paginate or size
+their outputs before core truncates them.
+
 Contribution ids are trimmed before they are namespaced, so surrounding
 whitespace never reaches a stored id.
 

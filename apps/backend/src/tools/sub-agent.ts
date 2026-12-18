@@ -5,6 +5,10 @@ import { logger } from "../logger.ts";
 import { startRun } from "../runs/run-lifecycle.ts";
 import { driveDelegate, failBeforeDrive } from "../runs/drive.ts";
 import type { RunPlan } from "../runs/run-plan.ts";
+import { capContextText } from "../services/context-text.ts";
+import { registerToolResultReshaper } from "../services/tool-result.ts";
+import { DEFAULT_MAX_EXTRACTED_TEXT_CHARS } from "@platypus/schemas";
+import { errorMessage } from "../utils/error-message.ts";
 import type { GenerationPlan } from "../runs/agent-plan.ts";
 import { runRegistry } from "../runs/run-registry.ts";
 import { describeSdkError } from "../runs/stream-error.ts";
@@ -369,9 +373,64 @@ const targetKey = (name: string): string => name.trim().toLowerCase();
 const listTargets = (names: string[]): string =>
   names.map((n) => `"${n}"`).join(", ");
 
+const errorWithMessage = (error: unknown, message: string): Error => {
+  if (!(error instanceof Error)) return new Error(message, { cause: error });
+  const clone = Object.create(Object.getPrototypeOf(error) as object) as Error;
+  Object.assign(clone, error);
+  Object.defineProperty(clone, "message", {
+    value: message,
+    writable: true,
+    enumerable: false,
+    configurable: true,
+  });
+  Object.defineProperty(clone, "cause", {
+    value: error,
+    writable: true,
+    enumerable: false,
+    configurable: true,
+  });
+  if (error.stack !== undefined) {
+    Object.defineProperty(clone, "stack", {
+      value: error.stack,
+      writable: true,
+      enumerable: false,
+      configurable: true,
+    });
+  }
+  return clone;
+};
+
+registerToolResultReshaper(DELEGATE_TOOL_NAME, ({ value, capDefault }) => {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    !("entries" in value)
+  ) {
+    return capDefault(value);
+  }
+  const limits = {
+    ...("truncatedByTokenLimit" in value && value.truncatedByTokenLimit === true
+      ? { truncatedByTokenLimit: true }
+      : {}),
+    ...("stoppedAtStepLimit" in value && value.stoppedAtStepLimit === true
+      ? { stoppedAtStepLimit: true }
+      : {}),
+  };
+  const text =
+    "text" in value && typeof value.text === "string"
+      ? value.text
+      : "Task completed.";
+  return capDefault(
+    { text, ...limits },
+    { preserve: limits, notice: "[truncated: Sub-Agent result]" },
+  );
+});
+
 export const createDelegateTool = (
   delegates: SubAgentDelegate[],
   refusals: Map<string, { name: string; reason: string }> = new Map(),
+  textBudgetChars = DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
 ) => {
   const byKey = new Map(delegates.map((d) => [targetKey(d.name), d]));
   const names = delegates.map((d) => d.name);
@@ -411,10 +470,21 @@ export const createDelegateTool = (
         );
       }
 
-      yield* delegate.run(task, {
-        abortSignal,
-        events: runEventScopeOf(options),
-      });
+      try {
+        yield* delegate.run(task, {
+          abortSignal,
+          events: runEventScopeOf(options),
+        });
+      } catch (error) {
+        const message = errorMessage(error);
+        const capped = capContextText(
+          message,
+          textBudgetChars,
+          "Sub-Agent error",
+        );
+        if (capped === message) throw error;
+        throw errorWithMessage(error, capped);
+      }
     },
     toModelOutput: ({ output }) => {
       /* eslint-disable @typescript-eslint/no-unnecessary-condition -- a
@@ -429,7 +499,11 @@ export const createDelegateTool = (
       /* eslint-enable @typescript-eslint/no-unnecessary-condition */
       return {
         type: "text" as const,
-        value: note ? `${value}\n\n${note}`.trim() : value,
+        value: capContextText(
+          note ? `${value}\n\n${note}`.trim() : value,
+          textBudgetChars,
+          "Sub-Agent result",
+        ),
       };
     },
   });
@@ -467,9 +541,11 @@ export const createDelegateTools = async <
   loadToolsFn: (
     subAgentId: string,
     toolSetIds: string[],
+    textBudgetChars?: number,
   ) => Promise<LoadedSubAgentTools>,
   parentRun?: ParentRunContext,
   alreadyUnavailable: SubAgentFailure[] = [],
+  parentTextBudget?: number,
 ): Promise<{
   tools: Record<string, Tool>;
   catalogue: SubAgentCatalogueEntry[];
@@ -504,8 +580,18 @@ export const createDelegateTools = async <
       const { plan, guardrails, fallback } = await resolvePlan(subAgent);
 
       let toolsPromise: Promise<LoadedSubAgentTools> | undefined;
+      const textBudgetChars =
+        plan.textBudgetChars === undefined
+          ? fallback?.plan.textBudgetChars
+          : Math.min(
+              plan.textBudgetChars,
+              fallback?.plan.textBudgetChars ?? plan.textBudgetChars,
+            );
       const loadTools = () =>
-        (toolsPromise ??= loadToolsFn(subAgent.id, subAgent.toolSetIds));
+        (toolsPromise ??=
+          textBudgetChars === undefined
+            ? loadToolsFn(subAgent.id, subAgent.toolSetIds)
+            : loadToolsFn(subAgent.id, subAgent.toolSetIds, textBudgetChars));
 
       delegates.push(
         createSubAgentDelegate({
@@ -547,7 +633,13 @@ export const createDelegateTools = async <
 
   return {
     tools: delegates.length
-      ? { [DELEGATE_TOOL_NAME]: createDelegateTool(delegates, refusals) }
+      ? {
+          [DELEGATE_TOOL_NAME]: createDelegateTool(
+            delegates,
+            refusals,
+            parentTextBudget,
+          ),
+        }
       : {},
     catalogue: delegates.map(({ name, description }) => ({
       name,

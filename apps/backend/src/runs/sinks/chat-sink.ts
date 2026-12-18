@@ -449,6 +449,7 @@ export class ChatSink implements RunSink {
       workspaceId: this.params.workspaceId,
       path: this.latestMessages,
       contextWindow: plan.contextWindow,
+      textBudgetChars: plan.textBudgetChars,
       source:
         resolved.agentId !== undefined
           ? { agentId: resolved.agentId }

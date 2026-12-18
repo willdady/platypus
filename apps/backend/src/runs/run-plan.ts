@@ -20,10 +20,18 @@ import {
   wrapToolsWithToolResultGate,
   type ToolGateScope,
 } from "../tool-gates/index.ts";
-import { capToolResults } from "../services/tool-result.ts";
+import {
+  capModelToolResults,
+  capToolResults,
+} from "../services/tool-result.ts";
+import {
+  contextTextSize,
+  fallbackContextBudgetChars,
+} from "../services/context-text.ts";
 import type { OverflowRecovery } from "./context-overflow-recovery.ts";
 import {
   TRANSCRIPT_SUMMARY_TRIGGER,
+  DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
   type ContextOccupancyReading,
 } from "@platypus/schemas";
 import type { SdkReasoning } from "../services/reasoning.ts";
@@ -54,6 +62,7 @@ export type RunPlan = {
   reasoning?: SdkReasoning;
   providerOptions?: Record<string, JSONObject>;
   contextWindow?: number;
+  textBudgetChars?: number;
   initialOccupancy?: number;
   priorOccupancyReadings?: readonly (ContextOccupancyReading | null)[];
   summaryId?: string;
@@ -86,6 +95,7 @@ export const GENERATION_FIELDS = {
   reasoning: true,
   providerOptions: true,
   contextWindow: true,
+  textBudgetChars: true,
 } as const satisfies Record<Exclude<keyof RunPlan, TurnField>, true>;
 
 export type GenerationField = keyof typeof GENERATION_FIELDS;
@@ -125,84 +135,113 @@ export const buildModelInvocation = (
     extraStopCondition?: NoProgressDetector["stopCondition"];
     overflowRecovery: OverflowRecovery;
   },
-) => ({
-  model:
-    typeof plan.model !== "string"
-      ? wrapLanguageModel({
-          model: plan.model,
-          middleware: options.overflowRecovery.middleware,
-        })
-      : plan.model,
-  instructions:
-    plan.system === undefined
-      ? undefined
-      : ({
-          role: "system",
-          content: plan.system,
-          providerOptions: BEDROCK_CACHE_POINT,
-        } satisfies SystemModelMessage),
-  tools: wrapToolsWithToolResultGate(
-    capToolResults(plan.tools),
-    plan.gateScope,
-    options.abortSignal,
-  ),
-  stopWhen: options.extraStopCondition
-    ? [stepCountIs(plan.maxSteps), options.extraStopCondition]
-    : [stepCountIs(plan.maxSteps)],
-  abortSignal: options.abortSignal,
-  providerOptions: withPlanProviderOptions(plan.providerOptions),
-  prepareStep: ({
-    steps,
-    stepNumber,
-    messages,
-  }: {
-    steps: Array<{ usage?: { inputTokens?: number } }>;
-    stepNumber: number;
-    messages: ModelMessage[];
-  }) => {
-    const occupancy =
-      steps.length > 0
-        ? stepOccupancy(steps[steps.length - 1]?.usage)
-        : plan.initialOccupancy;
-    const reading = {
-      occupancy,
-      contextWindow: plan.contextWindow,
-      priorReadings: plan.priorOccupancyReadings,
-    };
-    const cleared = applyToolInputClearing(
-      applyToolResultClearing(
-        messages,
-        reading,
-        DEFAULT_CLEARING_POLICY,
-        (toolName) => plan.readOnlyToolNames?.has(toolName) ?? false,
+) => {
+  // why: an undeclared window clears from character counts; remember steps that crossed so clearing stays sticky across steps
+  const fallbackPriorReadings: ContextOccupancyReading[] = [];
+  return {
+    model:
+      typeof plan.model !== "string"
+        ? wrapLanguageModel({
+            model: plan.model,
+            middleware: options.overflowRecovery.middleware,
+          })
+        : plan.model,
+    instructions:
+      plan.system === undefined
+        ? undefined
+        : ({
+            role: "system",
+            content: plan.system,
+            providerOptions: BEDROCK_CACHE_POINT,
+          } satisfies SystemModelMessage),
+    tools: capToolResults(
+      wrapToolsWithToolResultGate(
+        plan.tools,
+        plan.gateScope,
+        options.abortSignal,
       ),
-      reading,
-    );
-    if (
-      cleared === messages &&
-      occupancy !== undefined &&
-      plan.contextWindow !== undefined &&
-      occupancy / plan.contextWindow >= TRANSCRIPT_SUMMARY_TRIGGER
-    ) {
-      logger.info(
-        {
-          occupancy,
-          contextWindow: plan.contextWindow,
-          fraction: occupancy / plan.contextWindow,
-          step: steps.length,
-        },
-        "Context near full with nothing left to clear",
-      );
-    }
-    const withAnswerStep = withAnswerStepInstruction(cleared, {
+      plan.textBudgetChars,
+    ),
+    stopWhen: options.extraStopCondition
+      ? [stepCountIs(plan.maxSteps), options.extraStopCondition]
+      : [stepCountIs(plan.maxSteps)],
+    abortSignal: options.abortSignal,
+    providerOptions: withPlanProviderOptions(plan.providerOptions),
+    prepareStep: async ({
+      steps,
       stepNumber,
-      maxSteps: plan.maxSteps,
-    });
-    return { messages: withBedrockCachePoint(withAnswerStep) };
-  },
-  ...toolGateOptions(plan.gateScope, options.abortSignal),
-  ...declaredSettings(plan),
-});
+      messages,
+    }: {
+      steps: Array<{ usage?: { inputTokens?: number } }>;
+      stepNumber: number;
+      messages: ModelMessage[];
+    }) => {
+      const occupancy =
+        steps.length > 0
+          ? stepOccupancy(steps[steps.length - 1]?.usage)
+          : plan.initialOccupancy;
+      const maxChars = plan.textBudgetChars ?? DEFAULT_MAX_EXTRACTED_TEXT_CHARS;
+      const charOccupancy =
+        plan.contextWindow === undefined
+          ? contextTextSize(messages)
+          : undefined;
+      const reading =
+        plan.contextWindow === undefined
+          ? {
+              occupancy: charOccupancy,
+              contextWindow: fallbackContextBudgetChars(maxChars),
+              priorReadings: [...fallbackPriorReadings],
+            }
+          : {
+              occupancy,
+              contextWindow: plan.contextWindow,
+              priorReadings: plan.priorOccupancyReadings,
+            };
+      if (charOccupancy !== undefined) {
+        fallbackPriorReadings.push({
+          inputTokens: charOccupancy,
+          outputTokens: 0,
+        });
+      }
+      const cleared = applyToolInputClearing(
+        applyToolResultClearing(
+          messages,
+          reading,
+          DEFAULT_CLEARING_POLICY,
+          (toolName) => plan.readOnlyToolNames?.has(toolName) ?? false,
+        ),
+        reading,
+      );
+      if (
+        cleared === messages &&
+        occupancy !== undefined &&
+        plan.contextWindow !== undefined &&
+        occupancy / plan.contextWindow >= TRANSCRIPT_SUMMARY_TRIGGER
+      ) {
+        logger.info(
+          {
+            occupancy,
+            contextWindow: plan.contextWindow,
+            fraction: occupancy / plan.contextWindow,
+            step: steps.length,
+          },
+          "Context near full with nothing left to clear",
+        );
+      }
+      const withAnswerStep = withAnswerStepInstruction(cleared, {
+        stepNumber,
+        maxSteps: plan.maxSteps,
+      });
+      return {
+        messages: withBedrockCachePoint(
+          await capModelToolResults(withAnswerStep, maxChars),
+        ),
+      };
+    },
+    ...toolGateOptions(plan.gateScope, options.abortSignal),
+    ...declaredSettings(plan),
+  };
+};
 
 const withPlanProviderOptions = (
   options: RunPlan["providerOptions"],

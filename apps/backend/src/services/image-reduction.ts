@@ -52,6 +52,7 @@ const fits = (bytes: Buffer): boolean =>
 export const decodeImageBytes = (data: unknown): Buffer | null => {
   if (typeof data === "string") return Buffer.from(data, "base64");
   if (data instanceof Uint8Array) return Buffer.from(data);
+  if (data instanceof ArrayBuffer) return Buffer.from(data);
   if (data && typeof data === "object") {
     const wrapper = data as { type?: unknown; data?: unknown };
     if (wrapper.type === "data") {
@@ -59,6 +60,9 @@ export const decodeImageBytes = (data: unknown): Buffer | null => {
         return Buffer.from(wrapper.data, "base64");
       }
       if (wrapper.data instanceof Uint8Array) {
+        return Buffer.from(wrapper.data);
+      }
+      if (wrapper.data instanceof ArrayBuffer) {
         return Buffer.from(wrapper.data);
       }
     }

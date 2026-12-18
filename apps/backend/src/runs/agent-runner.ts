@@ -238,6 +238,7 @@ export class AgentRunner {
           resolvedModelId: turn.resolvedModelId,
           unloadedToolSets: turn.unloadedToolSets,
           contextWindow: turn.stream.contextWindow,
+          textBudgetChars: turn.stream.textBudgetChars,
           readOnlyToolNames: turn.stream.readOnlyToolNames,
         };
         await sink.onResolved({ runId: input.runId, plan });

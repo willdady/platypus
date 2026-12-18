@@ -5,6 +5,7 @@ import {
 import type { CappedFilePart } from "@platypus/schemas";
 import type { PlatypusUIMessage } from "../types.ts";
 import { classifyFilePart } from "./file-classification.ts";
+import { fenceContextData, fitBoundedPrefix } from "./context-text.ts";
 import {
   extractDocumentText,
   type ExtractedText,
@@ -139,58 +140,91 @@ export const assertFilePartsSupported = async (
   }
 };
 
-const fence = (content: string): string => {
-  const longestRun = Math.max(
-    0,
-    ...[...content.matchAll(/`+/g)].map((m) => m[0].length),
-  );
-  const ticks = "`".repeat(Math.max(3, longestRun + 1));
-  return `${ticks}\n${content}\n${ticks}`;
-};
-
 const truncationNotice = (
   kind: "file" | "extracted text",
   { includedChars, totalChars }: CappedFilePart,
 ): string =>
   `\n\n[${kind} truncated: first ${includedChars} of ${totalChars} characters]`;
 
+const boundFileAnnotation = (
+  text: string,
+  maxChars: number,
+  render: (kept: string, truncated: boolean) => FileTextForModel,
+  alreadyTruncated = false,
+): FileTextForModel => {
+  const minimal = render("", true);
+  const label = minimal.capped?.label ?? "attachment";
+  const totalChars = minimal.capped?.totalChars ?? text.length;
+  if (maxChars <= 0) {
+    return {
+      text: "",
+      capped: { label, includedChars: 0, totalChars },
+    };
+  }
+  const full = render(text, alreadyTruncated);
+  if (!alreadyTruncated && full.text.length <= maxChars) return full;
+  if (minimal.text.length <= maxChars) {
+    const kept = fitBoundedPrefix(
+      text,
+      maxChars,
+      (candidate) =>
+        render(candidate, alreadyTruncated || candidate.length < text.length)
+          .text,
+    );
+    return render(kept, alreadyTruncated || kept.length < text.length);
+  }
+  const rawNotice = `[file truncated: first 0 of ${totalChars} characters]`;
+  return {
+    text: sliceWhole(rawNotice, maxChars),
+    capped: { label, includedChars: 0, totalChars },
+  };
+};
+
 const annotateInlinedText = (
   filename: string | undefined,
   content: string,
   maxChars: number,
 ): FileTextForModel => {
-  const truncated = content.length > maxChars;
-  const text = truncated ? sliceWhole(content, maxChars) : content;
   // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty filename is labelled too
   const label = filename || "attachment";
-  const capped = truncated
-    ? { label, includedChars: text.length, totalChars: content.length }
-    : undefined;
-  const notice = capped ? truncationNotice("file", capped) : "";
-  return {
-    text: `[file: ${label}]\n\n${fence(text)}${notice}`,
-    ...(capped ? { capped } : {}),
-  };
+  return boundFileAnnotation(content, maxChars, (kept, truncated) => {
+    const capped = truncated
+      ? { label, includedChars: kept.length, totalChars: content.length }
+      : undefined;
+    const notice = capped ? truncationNotice("file", capped) : "";
+    return {
+      text: `[file: ${label}]\n\n${fenceContextData(kept, true)}${notice}`,
+      ...(capped ? { capped } : {}),
+    };
+  });
 };
 
 const annotateExtractedText = (
   filename: string | undefined,
   extracted: ExtractedText,
+  maxChars: number,
 ): FileTextForModel => {
   // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty filename is labelled too
   const label = filename || "attachment";
-  const capped = extracted.truncated
-    ? {
-        label,
-        includedChars: extracted.text.length,
-        totalChars: extracted.totalChars,
-      }
-    : undefined;
-  const notice = capped ? truncationNotice("extracted text", capped) : "";
-  return {
-    text: `[extracted text from ${label}]\n\n${fence(extracted.text)}${notice}`,
-    ...(capped ? { capped } : {}),
-  };
+  return boundFileAnnotation(
+    extracted.text,
+    maxChars,
+    (kept, truncated) => {
+      const capped = truncated
+        ? {
+            label,
+            includedChars: kept.length,
+            totalChars: extracted.totalChars,
+          }
+        : undefined;
+      const notice = capped ? truncationNotice("extracted text", capped) : "";
+      return {
+        text: `[extracted text from ${label}]\n\n${fenceContextData(kept, true)}${notice}`,
+        ...(capped ? { capped } : {}),
+      };
+    },
+    extracted.truncated,
+  );
 };
 
 const omittedFilePlaceholder = (
@@ -229,7 +263,11 @@ export const fileTextForModel = async (
     maxChars: options.maxExtractedTextChars,
   });
   return extracted.status === "ok"
-    ? annotateExtractedText(file.filename, extracted)
+    ? annotateExtractedText(
+        file.filename,
+        extracted,
+        options.maxExtractedTextChars,
+      )
     : { text: omittedFilePlaceholder(file.filename, extracted.status).text };
 };
 

@@ -11,10 +11,20 @@ import { resolveScoped } from "../services/scoped-resource.ts";
 import { pointerSettingModelId } from "../services/model-capability.ts";
 import { logger } from "../logger.ts";
 import { errorMessage } from "../utils/error-message.ts";
+import { DEFAULT_MAX_EXTRACTED_TEXT_CHARS } from "@platypus/schemas";
+import { capContextText } from "../services/context-text.ts";
+import {
+  capToolResult,
+  registerToolResultReshaper,
+} from "../services/tool-result.ts";
 
 export const MEMORY_GET_TOOL_NAME = "memoryGet";
 
 export const MEMORY_SEARCH_TOOL_NAME = "memorySearch";
+
+registerToolResultReshaper(MEMORY_SEARCH_TOOL_NAME, ({ value, capDefault }) =>
+  capDefault(value, { notice: "[truncated: Memory]" }),
+);
 
 // why: memorySearch exists only with an embedding Provider configured, so building the Tool set cannot reveal the full inventory
 export const MEMORY_TOOL_NAMES: readonly string[] = [
@@ -50,12 +60,13 @@ export const createMemoryTools = async (
   workspaceId: string,
   userId: string,
   sessionId: string,
+  textBudgetChars = DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
 ): Promise<Record<string, Tool>> => {
   const embedding = await loadEmbeddingConfig(workspaceId);
 
   const memoryGet = tool({
     description:
-      "Get the daily memory summary for a specific date. Returns the full summary text for that day.",
+      "Get the daily memory summary for a specific date. Long summaries are truncated.",
     inputSchema: z.object({
       date: z
         .string()
@@ -81,7 +92,11 @@ export const createMemoryTools = async (
 
         return {
           date: result.summaryDate,
-          summary: result.summary,
+          summary: capContextText(
+            result.summary,
+            textBudgetChars,
+            "Memory summary",
+          ),
         };
       } catch (error) {
         logger.error({ error }, "memoryGet tool failed");
@@ -95,7 +110,7 @@ export const createMemoryTools = async (
 
   const memorySearch = tool({
     description:
-      "Search past conversation memories by semantic similarity. Returns the most relevant daily summaries matching the query.",
+      "Search past conversation memories by semantic similarity. Returns the most relevant daily summaries matching the query, with a notice if summaries were shortened or matches omitted.",
     inputSchema: z.object({
       query: z.string().describe("The search query to find relevant memories"),
       limit: z
@@ -135,13 +150,16 @@ export const createMemoryTools = async (
           summary: string;
           relevance: number;
         }>;
-        return {
-          results: rows.map((row) => ({
-            date: row.summary_date,
-            summary: row.summary,
-            relevance: Math.round(Number(row.relevance) * 1000) / 1000,
-          })),
-        };
+        const matches = rows.map((row) => ({
+          date: row.summary_date,
+          summary: row.summary,
+          relevance: Math.round(Number(row.relevance) * 1000) / 1000,
+        }));
+        return await capToolResult(
+          { results: matches },
+          MEMORY_SEARCH_TOOL_NAME,
+          textBudgetChars,
+        );
       } catch (error) {
         logger.error({ error }, "memorySearch tool failed");
         const message = errorMessage(error);

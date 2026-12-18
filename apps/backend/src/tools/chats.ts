@@ -4,7 +4,9 @@ import { and, desc, eq, gte, isNull, ne, or, sql } from "drizzle-orm";
 import {
   CHAT_TRANSCRIPT_PAGE_MAX_BYTES,
   CHAT_TRANSCRIPT_PAGE_MAX_MESSAGES,
+  DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
   chatStatusSchema,
+  sliceWhole,
 } from "@platypus/schemas";
 import { db } from "../index.ts";
 import {
@@ -15,6 +17,8 @@ import {
   triggerRun as triggerRunTable,
 } from "../db/schema.ts";
 import { loadActivePath } from "../services/chat-messages.ts";
+import { fenceContextData, maxFittingCount } from "../services/context-text.ts";
+import { registerToolResultReshaper } from "../services/tool-result.ts";
 import { getStorage } from "../storage/index.ts";
 import { chatStorageKeyPrefix, isValidStorageKey } from "../storage/keys.ts";
 import {
@@ -24,6 +28,9 @@ import {
 
 const NOT_FOUND = "Chat not found";
 const OWN_TRANSCRIPT = "A Chat cannot read its own Transcript.";
+const TRANSCRIPT_BUDGET_ERROR = {
+  error: "Transcript budget too small",
+};
 
 const attributionSchema = z.object({
   agentName: z.string().optional(),
@@ -80,11 +87,57 @@ const transcriptMessageSchema = z.object({
   parts: z.array(transcriptPartSchema),
 });
 
+type TranscriptMessage = z.infer<typeof transcriptMessageSchema>;
+
+const reduceTranscriptMessage = (
+  message: TranscriptMessage,
+  maxChars: number,
+  maxBytes: number,
+): TranscriptMessage | undefined => {
+  const text = message.parts
+    .map((part) => (part.type === "text" ? part.text : JSON.stringify(part)))
+    .join("\n\n");
+  const preview = (kept: string): TranscriptMessage => ({
+    ...message,
+    parts: [
+      {
+        type: "text",
+        text: `${fenceContextData(kept)}\n\n[truncated: transcript message]`,
+      },
+    ],
+  });
+  const best = maxFittingCount(
+    Math.min(maxBytes, maxChars, text.length),
+    (chars) => {
+      const serialized = JSON.stringify(preview(sliceWhole(text, chars)));
+      return (
+        serialized.length <= maxChars &&
+        Buffer.byteLength(serialized) <= maxBytes
+      );
+    },
+  );
+  const kept = sliceWhole(text, best);
+  return kept.trim() ? preview(kept) : undefined;
+};
+
 const readTranscriptOutputSchema = z.object({
   chat: transcriptHeaderSchema,
   messages: z.array(transcriptMessageSchema),
   nextCursor: z.string().nullable(),
 });
+
+registerToolResultReshaper(
+  "readTranscript",
+  ({ value, maxChars, capDefault }) => {
+    if (value && typeof value === "object" && "nextCursor" in value) {
+      // why: a stored page's cursor would skip messages removed by generic truncation
+      return "_truncation" in value || JSON.stringify(value).length > maxChars
+        ? capDefault(TRANSCRIPT_BUDGET_ERROR)
+        : Promise.resolve(value);
+    }
+    return capDefault(value);
+  },
+);
 
 const listChatsInputSchema = z.object({
   agentId: z
@@ -237,6 +290,7 @@ export const createChatTools = (
   orgId: string,
   workspaceId: string,
   sessionId: string,
+  textBudgetChars = DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
 ) => {
   const listChats = tool({
     description:
@@ -307,8 +361,10 @@ export const createChatTools = (
     description:
       "Read one page of a Chat's Transcript, oldest message first. A page " +
       `holds at most ${CHAT_TRANSCRIPT_PAGE_MAX_MESSAGES} messages and ` +
-      `${CHAT_TRANSCRIPT_PAGE_MAX_BYTES / 1024} KiB; it never cuts inside a message, ` +
-      "so one message over the byte budget comes back whole on a page of its own. " +
+      `${CHAT_TRANSCRIPT_PAGE_MAX_BYTES / 1024} KiB; an oversized message ` +
+      "exceeding the byte budget is shortened to a truncated preview on a " +
+      "page of its own. " +
+      "If a preview cannot fit the model's budget, the page returns a budget error. " +
       "A Chat in another Workspace, or this Chat itself, cannot be read. " +
       "Pass the returned nextCursor to read the next page.",
     inputSchema: readTranscriptInputSchema,
@@ -366,14 +422,20 @@ export const createChatTools = (
         start = index + 1;
       }
 
-      const page: z.infer<typeof transcriptMessageSchema>[] = [];
+      const page: TranscriptMessage[] = [];
+      const chat = {
+        id: row.id,
+        title: row.title,
+        status: row.status,
+        ...attributionOf(row),
+      };
       let bytes = 0;
-      let end = start;
-      let lastIncludedId: string | null = null;
-      for (; end < messages.length; end++) {
+      let chars = 0;
+      let nextCursor: string | null = null;
+      for (let index = start; index < messages.length; index++) {
         if (page.length >= CHAT_TRANSCRIPT_PAGE_MAX_MESSAGES) break;
 
-        const message = messages[end];
+        const message = messages[index];
         if (!message) break;
         const parts = (
           await Promise.all(
@@ -387,29 +449,39 @@ export const createChatTools = (
           createdAt: message.createdAt,
           parts,
         };
-        const size = Buffer.byteLength(JSON.stringify(shaped), "utf8");
+        const candidateCursor =
+          index + 1 < messages.length
+            ? encodeCursor({ chatId: row.id, afterId: message.id })
+            : null;
+        const envelope = JSON.stringify({
+          chat,
+          messages: [],
+          nextCursor: candidateCursor,
+        });
+        const separator = page.length > 0 ? 1 : 0;
+        const maxChars = textBudgetChars - envelope.length - chars - separator;
+        const maxBytes = CHAT_TRANSCRIPT_PAGE_MAX_BYTES - bytes - separator;
+        const serialized = JSON.stringify(shaped);
+        const messageBytes = Buffer.byteLength(serialized);
 
-        if (page.length > 0 && bytes + size > CHAT_TRANSCRIPT_PAGE_MAX_BYTES) {
+        if (serialized.length > maxChars || messageBytes > maxBytes) {
+          if (page.length > 0) break;
+          const preview = reduceTranscriptMessage(shaped, maxChars, maxBytes);
+          if (!preview) return TRANSCRIPT_BUDGET_ERROR;
+          page.push(preview);
+          nextCursor = candidateCursor;
           break;
         }
         page.push(shaped);
-        bytes += size;
-        lastIncludedId = message.id;
+        bytes += messageBytes + separator;
+        chars += serialized.length + separator;
+        nextCursor = candidateCursor;
       }
 
-      return readTranscriptOutputSchema.parse({
-        chat: {
-          id: row.id,
-          title: row.title,
-          status: row.status,
-          ...attributionOf(row),
-        },
-        messages: page,
-        nextCursor:
-          end < messages.length && lastIncludedId
-            ? encodeCursor({ chatId: row.id, afterId: lastIncludedId })
-            : null,
-      });
+      const result = { chat, messages: page, nextCursor };
+      return JSON.stringify(result).length <= textBudgetChars
+        ? readTranscriptOutputSchema.parse(result)
+        : TRANSCRIPT_BUDGET_ERROR;
     },
   });
 
