@@ -243,7 +243,9 @@ handed the stuck one.
 - **Event runs** fire 5 seconds after a matching event, per Trigger and per
   record. Another event on the same record inside that window restarts it, and
   the run receives only the **last** event of the burst. For `card.updated`,
-  `changedFields` lists every field changed across the burst.
+  `changedFields` lists every field changed across the burst. The pending event
+  and its window are stored durably, so a burst coalesces into one run whichever
+  backend instance receives each event, and survives a restart.
 - **No-progress runs stop early.** Because no one is watching a Trigger run,
   Platypus ends it if the Agent stops making progress: it calls the same tool
   with the same arguments and gets the same result three times during the run,
@@ -255,18 +257,14 @@ handed the stuck one.
 - Older run records are pruned automatically, keeping at least the newest **Max
   Runs to Keep**.
 
-<Callout type="warning">
-  **A burst can start one run per backend process.** You expect one burst to
-  mean one run; with several backend processes behind a load balancer, that is
-  not what happens.
+<Callout type="info">
+  **A burst folds into one run across backend processes.** The pending event is
+  kept in the shared outbox, so events for one Trigger and record received on
+  different backend instances within the window coalesce into one run. A
+  pending event recovered after a restart still fires once; if its window
+  closed more than 10 minutes before recovery, it is logged as dropped instead.
 
-- If you run several backend processes, a burst of events for one record can
-  start one run per process.
-- A single process folds the whole burst into exactly one run.
-- If you need exactly one run per burst, run one backend process.
-
-Bursts from an Agent's own writes fold into one run as well, even with several
-backend processes running.
+Bursts from an Agent's own writes fold into one run as well.
 
 </Callout>
 
@@ -601,8 +599,8 @@ does not move **Last rejected**.
 
 To hear when a run ends without polling, subscribe a
 [Webhook](/building-with-platypus/webhooks#trigger-run-events) to the
-`trigger_run.*` events. Keep the poll as the fallback: a Webhook delivery is
-best-effort and can be lost.
+`trigger_run.*` events. Keep the poll as the fallback: delivery is retried, but
+it can still be dropped after its 24-hour maximum age.
 
 ## Review run history
 
@@ -758,21 +756,22 @@ Trigger that subscribes to it, Platypus writes a dispatch decision line naming
 the event, the Trigger, the Trigger's Agent, the Agents that were running when
 the write happened, and one of five outcomes:
 
-- `fired` — the run is scheduled, and starts once the debounce window closes.
+- `queued` — the event is waiting for its debounce window. A coalesced event is
+  also logged as `queued`; a separate line reports how many events a burst
+  folded into the pending event.
+- `fired` — the debounce window closed and the run starts. It is logged only
+  when the run starts, not when the event first arrives.
 - `skipped_self_actor` — the Trigger's own Agent, or a Sub-Agent it delegated
   to, made the write — in a Trigger run, as a Sub-Agent, or in a Chat — so the
   Trigger does not run.
-- `debounced` — a run was already pending for the same Trigger and record, and
-  this event folded into it. A separate line reports how many events a burst
-  coalesced.
 - `suppressed` — the run limit had already been reached for this Trigger and
   record, so the firing was dropped before the Agent started. The dropped firing
   is also recorded on **Trigger runs** as _Suppressed_. A suppressed firing
-  writes two lines: `fired` when the event arrives, then `suppressed` when the
-  debounce window closes and the limit drops it — so search for `suppressed`,
-  not for a missing `fired`.
+  writes two lines: `fired` when the debounce window closes and the run is
+  attempted, then `suppressed` when the limit drops it — so search for
+  `suppressed`, not for a missing `fired`.
 - `skipped_inactive` — the Trigger was disabled or deleted while the debounce
-  window was open, so it did not run. It follows a `fired` line and leaves no
+  window was open, so it did not run. It follows a `queued` line and leaves no
   row in **Trigger runs**.
 
 A Trigger the event didn't select — disabled, the wrong event type, or filters

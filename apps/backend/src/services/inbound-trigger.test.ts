@@ -904,16 +904,11 @@ describe("inbound triggers", () => {
           }),
         ],
       });
-      const handle = fake.handle as { update: (...args: unknown[]) => unknown };
-      const update = handle.update;
-      handle.update = () => {
-        handle.update = update;
-        throw new Error("db down");
-      };
+      vi.mocked(createNotification).mockRejectedValueOnce(new Error("db down"));
 
       await sendInboundTokenReminders(NOW);
 
-      expect(createNotification).toHaveBeenCalledTimes(1);
+      expect(createNotification).toHaveBeenCalledTimes(2);
       expect(fake.tables.trigger.map((t) => t.tokenNotice)).toEqual([
         null,
         "expiring_30",

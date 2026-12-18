@@ -78,6 +78,7 @@ beforeEach(async () => {
   mockCancelRun.mockResolvedValue(undefined);
   mockPostWithRetries.mockClear();
   await pg.exec(`
+    DELETE FROM "outbox";
     DELETE FROM "a2a_push_config";
     DELETE FROM "a2a_task";
     DELETE FROM "chat";
@@ -477,6 +478,39 @@ describe("sweepMissedEnds", () => {
     await pushesLanded();
 
     expect(mockPostWithRetries).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns budget from unknown outcomes so a later delivery still goes out", async () => {
+    await pg.exec(
+      `UPDATE "a2a_task" SET "state" = 'completed', "reply_id" = 'reply-1'`,
+    );
+    mockPostWithRetries.mockResolvedValueOnce("unknown");
+    await sweepMissedEnds();
+    await vi.waitFor(() => {
+      expect(mockPostWithRetries).toHaveBeenCalledOnce();
+    });
+    expect((await taskRow()).pushCount).toBe(0);
+
+    for (let n = 2; n <= MAX_PUSHES_PER_TASK + 2; n++) {
+      await expireLease();
+      mockPostWithRetries.mockResolvedValueOnce("unknown");
+      await sweepMissedEnds();
+      expect(mockPostWithRetries).toHaveBeenCalledTimes(n);
+      expect((await taskRow()).pushCount).toBe(0);
+      expect(await configRow()).toMatchObject({
+        notifiedAt: null,
+        failedAt: null,
+      });
+    }
+
+    await expireLease();
+    mockPostWithRetries.mockResolvedValueOnce("delivered");
+    await sweepMissedEnds();
+    await pushesLanded();
+
+    expect(mockPostWithRetries).toHaveBeenCalledTimes(MAX_PUSHES_PER_TASK + 3);
+    expect((await taskRow()).pushCount).toBe(1);
+    expect((await configRow()).notifiedAt).not.toBeNull();
   });
 
   it("never delivers a config whose lease is live", async () => {

@@ -3798,7 +3798,7 @@ describe("POST /a2a/:endpointId — push notifications", () => {
     });
   });
 
-  it("retries a delivery the client's server refused", async () => {
+  it("settles a delivery the client's server refused without retrying", async () => {
     seedConversation();
     push.mockImplementationOnce(() =>
       Promise.resolve(new Response(null, { status: 503 })),
@@ -3811,9 +3811,11 @@ describe("POST /a2a/:endpointId — push notifications", () => {
 
     release();
 
-    await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(2), {
-      timeout: 3000,
-    });
+    await vi.waitFor(() =>
+      expect(rows("a2a_push_config")[0].failedAt).toBeInstanceOf(Date),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(push).toHaveBeenCalledTimes(1);
   });
 
   const blocked = (url: string) =>
@@ -4059,6 +4061,11 @@ describe("POST /a2a/:endpointId — push notifications", () => {
     expect(sixth.body.error.code).toBe(-32602);
     expect(rows("a2a_push_config")).toHaveLength(5);
     release();
+    await vi.waitFor(() =>
+      expect(rows("a2a_push_config").filter((c) => c.notifiedAt).length).toBe(
+        5,
+      ),
+    );
   });
 
   it(`sends at most ${MAX_CONCURRENT_PUSHES} pushes at once from an instance`, async () => {

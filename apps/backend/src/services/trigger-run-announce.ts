@@ -1,5 +1,4 @@
 import { eq, inArray } from "drizzle-orm";
-import { db } from "../index.ts";
 import {
   trigger as triggerTable,
   triggerRun as triggerRunTable,
@@ -9,6 +8,7 @@ import { logger } from "../logger.ts";
 import { errorMessage } from "../utils/error-message.ts";
 import { dispatchWebhookEvent } from "./event-dispatch.ts";
 import { createPlatypusNotification } from "./notification.ts";
+import { currentExecutor } from "../db/executor-context.ts";
 import type {
   ModelSwitch,
   TriggerRunStats,
@@ -105,11 +105,12 @@ const terminalEvent = (
 };
 
 const postFailedRunNotification = async (
+  database: ReturnType<typeof currentExecutor>,
   run: EndedTriggerRun,
   trigger: AnnouncedTrigger,
 ): Promise<void> => {
   const reason = run.errorMessage?.trim() ?? "";
-  await createPlatypusNotification(db, {
+  await createPlatypusNotification(database, {
     workspaceId: trigger.workspaceId,
     title: `Trigger run failed: ${trigger.name}`,
     body: reason === "" ? "The run failed without an error message." : reason,
@@ -121,9 +122,10 @@ export const announceTriggerRunsEnded = async (
   runs: EndedTriggerRun[],
 ): Promise<void> => {
   if (runs.length === 0) return;
+  const database = currentExecutor();
   try {
     const triggerIds = [...new Set(runs.map((run) => run.triggerId))];
-    const triggers = await db
+    const triggers = await database
       .select({
         id: triggerTable.id,
         name: triggerTable.name,
@@ -145,14 +147,14 @@ export const announceTriggerRunsEnded = async (
       if (!trigger) continue;
       const payload = terminalEvent(run, trigger);
       if (!payload) continue;
-      dispatchWebhookEvent(
+      await dispatchWebhookEvent(
         trigger.organizationId,
         trigger.workspaceId,
         payload,
       );
       if (payload.event !== "trigger_run.failed") continue;
       try {
-        await postFailedRunNotification(run, trigger);
+        await postFailedRunNotification(database, run, trigger);
       } catch (error) {
         logger.error(
           { runId: run.runId, error: errorMessage(error) },

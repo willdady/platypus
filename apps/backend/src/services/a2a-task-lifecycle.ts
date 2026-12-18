@@ -36,6 +36,7 @@ import {
   type TaskStatus,
 } from "./a2a-task-state.ts";
 import { pushLeaseExpired, pushPending, pushRecordedEnd } from "./a2a-push.ts";
+import { enqueueA2aPushes, sweepOutbox } from "./outbox.ts";
 
 const writeEnd = async (
   executor: Executor,
@@ -68,6 +69,7 @@ const writeEnd = async (
       ),
     )
     .returning();
+  if (recorded) await enqueueA2aPushes(executor, recorded);
   return recorded;
 };
 
@@ -76,11 +78,8 @@ const recordEnd = async (
   messageId: string,
   state: A2aTaskEndState,
   options?: { clearCanceledAt?: boolean },
-): Promise<TaskRow | undefined> => {
-  const recorded = await writeEnd(db, chatId, messageId, state, options);
-  if (recorded) void pushRecordedEnd(recorded);
-  return recorded;
-};
+): Promise<TaskRow | undefined> =>
+  db.transaction((tx) => writeEnd(tx, chatId, messageId, state, options));
 
 export const endTurnIn = async (
   tx: Tx,
@@ -241,6 +240,7 @@ export const sweepMissedEnds = async (): Promise<void> => {
   } catch (error) {
     logger.error({ error }, "Sweeping for missed A2A pushes failed");
   }
+  await sweepOutbox();
 };
 
 export const cancelTask = async (
@@ -266,6 +266,7 @@ export const cancelTask = async (
       .set({ state: "canceled", canceledAt, statusAt: canceledAt })
       .where(and(eq(a2aTaskTable.id, task.id), isNull(a2aTaskTable.state)))
       .returning();
+    if (row) await enqueueA2aPushes(tx, row);
     return row;
   });
   if (!claimed) return undefined;

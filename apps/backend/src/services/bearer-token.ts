@@ -154,12 +154,13 @@ export const dueReminder = (
 };
 
 const moveNotice = async (
+  database: Parameters<Parameters<typeof db.transaction>[0]>[0],
   table: TokenTable,
   token: { id: string; tokenHash: string },
   from: string | null,
   to: string | null,
 ): Promise<boolean> => {
-  const moved = await db
+  const moved = await database
     .update(table)
     .set({ tokenNotice: to })
     .where(
@@ -185,10 +186,14 @@ export const sendTokenNotice = async (
   const previous = token.tokenNotice;
   if (tokenNoticeSent(previous, notice)) return;
   try {
-    if (!(await moveNotice(table, token, previous, notice))) return;
-    if (!(await notifyTokenOwner(orgId, holder, title, body))) {
-      await moveNotice(table, token, notice, previous);
-    }
+    await db.transaction(async (tx) => {
+      if (!(await moveNotice(tx, table, token, previous, notice))) return;
+      await createNotification(
+        tx,
+        { orgId, workspaceId: holder.workspaceId, agentId: holder.agentId },
+        { title, body },
+      );
+    });
   } catch (error) {
     logger.error(
       {

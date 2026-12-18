@@ -51,6 +51,7 @@ import {
   touchToken,
 } from "./bearer-token.ts";
 import { isRecord } from "../utils/is-record.ts";
+import { withExecutor } from "../db/executor-context.ts";
 
 export type InboundTriggerSettings = {
   maxConcurrentRuns: number;
@@ -370,6 +371,7 @@ export const acceptInboundCall = async (
             entityId,
             eventData: { inputs },
           });
+          await withExecutor(tx as never, () => triggerRunsEnded([suppressed]));
           return { outcome: "suppressed" as const, runId, suppressed };
         }
         await acceptInboundTriggerRun(tx, {
@@ -388,9 +390,6 @@ export const acceptInboundCall = async (
   }
 
   if (decision.outcome === "rate_limited") return decision;
-  if (decision.outcome === "suppressed") {
-    await triggerRunsEnded([decision.suppressed]);
-  }
   if (decision.outcome === "accepted") {
     startAcceptedRun(trigger, config, inputs, entityId, decision.runId);
   }

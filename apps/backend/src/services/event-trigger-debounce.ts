@@ -1,21 +1,18 @@
+import { and, eq } from "drizzle-orm";
 import { webhookEventChangedFields } from "@platypus/schemas";
+import type { Executor } from "../index.ts";
+import { outbox as outboxTable } from "../db/schema.ts";
 import { logger } from "../logger.ts";
 import type { EventContext } from "./trigger-firing.ts";
-import type { trigger as triggerTable } from "../db/schema.ts";
+import {
+  clearOutboxTimers,
+  enqueueEventTriggerRow,
+  EVENT_TRIGGER_DEBOUNCE_MS,
+  EVENT_TRIGGER_MAX_AGE_AFTER_WINDOW_MS,
+  type EventTriggerOutboxPayload,
+} from "./outbox.ts";
 
-type Trigger = typeof triggerTable.$inferSelect;
-
-const pendingTriggers = new Map<
-  string,
-  {
-    timer: ReturnType<typeof setTimeout>;
-    trigger: Trigger;
-    eventContext: EventContext;
-    eventsFolded: number;
-  }
->();
-
-const DEBOUNCE_MS = 5_000;
+export const DEBOUNCE_MS = EVENT_TRIGGER_DEBOUNCE_MS;
 
 const mergedEventContext = (
   pending: EventContext | undefined,
@@ -42,48 +39,78 @@ const mergedEventContext = (
   };
 };
 
-export function debounceTriggerExecution(
-  key: string,
-  trigger: Trigger,
-  eventContext: EventContext,
-  executeFn: (trigger: Trigger, eventContext: EventContext) => Promise<void>,
-): boolean {
-  const existing = pendingTriggers.get(key);
-  if (existing) {
-    clearTimeout(existing.timer);
-  }
+export type DebounceTriggerInput = {
+  key: string;
+  trigger: { id: string; agentId: string | null };
+  orgId: string;
+  workspaceId: string;
+  eventContext: EventContext;
+  event: string;
+  causingAgents: string[];
+  originatingTriggerId?: string;
+};
 
+export async function debounceTriggerExecution(
+  database: Executor,
+  input: DebounceTriggerInput,
+): Promise<{ coalesced: boolean; eventsFolded: number }> {
+  const { key, trigger, eventContext, event } = input;
+  const [existing] = await database
+    .select()
+    .from(outboxTable)
+    .where(
+      and(
+        eq(outboxTable.kind, "event_trigger"),
+        eq(outboxTable.key, key),
+        eq(outboxTable.status, "pending"),
+      ),
+    )
+    .limit(1);
+
+  const pendingPayload = existing?.payload as
+    EventTriggerOutboxPayload | undefined;
   const mergedContext = mergedEventContext(
-    existing?.eventContext,
+    pendingPayload?.eventContext,
     eventContext,
   );
-  const eventsFolded = (existing?.eventsFolded ?? 0) + 1;
+  const eventsFolded = (pendingPayload?.eventsFolded ?? 0) + 1;
+  const coalesced = existing !== undefined;
 
-  if (existing) {
+  if (coalesced) {
     logger.info(
       { debounceKey: key, triggerId: trigger.id, eventsFolded },
       "Event trigger burst coalesced",
     );
   }
 
-  const timer = setTimeout(() => {
-    pendingTriggers.delete(key);
-    void executeFn(trigger, mergedContext);
-  }, DEBOUNCE_MS);
-
-  pendingTriggers.set(key, {
-    timer,
-    trigger,
+  const now = new Date();
+  const availableAt = new Date(now.getTime() + DEBOUNCE_MS);
+  const expiresAt = new Date(
+    availableAt.getTime() + EVENT_TRIGGER_MAX_AGE_AFTER_WINDOW_MS,
+  );
+  const payload: EventTriggerOutboxPayload = {
+    orgId: input.orgId,
+    workspaceId: input.workspaceId,
+    triggerId: trigger.id,
+    triggerAgentId: trigger.agentId,
+    event,
+    entityId: input.eventContext.entityId,
     eventContext: mergedContext,
+    causingAgents: input.causingAgents,
+    originatingTriggerId: input.originatingTriggerId,
     eventsFolded,
+  };
+  const queued = await enqueueEventTriggerRow(database, {
+    key,
+    workspaceId: input.workspaceId,
+    payload,
+    availableAt,
+    expiresAt,
+    coalesced,
   });
-
-  return existing !== undefined;
+  return { coalesced: queued.coalesced, eventsFolded: queued.eventsFolded };
 }
 
 export function clearPendingTriggers(): void {
-  for (const { timer } of pendingTriggers.values()) {
-    clearTimeout(timer);
-  }
-  pendingTriggers.clear();
+  clearOutboxTimers();
 }

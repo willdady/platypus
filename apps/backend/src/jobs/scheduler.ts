@@ -46,6 +46,7 @@ import {
 } from "../runs/chat-run-heartbeat.ts";
 import { triggerPerRunTimeoutMs } from "../runs/trigger-timeouts.ts";
 import { sweepMissedEnds, turnEnded } from "../services/a2a-task-lifecycle.ts";
+import { sweepOutbox } from "../services/outbox.ts";
 import { turnIdForLeaf } from "../services/a2a-task-state.ts";
 import { env } from "../env.ts";
 import { errorMessage } from "../utils/error-message.ts";
@@ -401,6 +402,11 @@ export function startScheduler(): () => void {
           logger.error({ error }, "Chat recovery sweep failed");
         }
         await sweepMissedEnds();
+        try {
+          await sweepOutbox();
+        } catch (error) {
+          logger.error({ error }, "Outbox sweep failed");
+        }
         try {
           await sweepTokenRemindersIfDue();
         } catch (error) {

@@ -1,11 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
-import {
-  A2A_CONTENT_TYPE,
-  StreamResponse,
-  type Task,
-  type TaskPushNotificationConfig,
-} from "@a2a-js/sdk";
+import { and, asc, count, eq, isNull, lt, or, sql } from "drizzle-orm";
+import type { TaskPushNotificationConfig } from "@a2a-js/sdk";
 import { RequestMalformedError, TaskNotFoundError } from "@a2a-js/sdk/errors";
 import { db } from "../index.ts";
 import {
@@ -13,18 +8,22 @@ import {
   a2aTask as a2aTaskTable,
   type A2aPushAuthentication,
 } from "../db/schema.ts";
-import { logger } from "../logger.ts";
 import type { A2aCaller } from "./a2a-task.ts";
-import {
-  findA2aTask,
-  readRecordedTask,
-  taskHasEnded,
-  type TaskRow,
-} from "./a2a-task-state.ts";
-import { postWithRetries, type DeliveryOutcome } from "./webhook-delivery.ts";
-import { taskIsLive } from "./a2a-liveness.ts";
-import { env } from "../env.ts";
+import { findA2aTask, taskHasEnded, type TaskRow } from "./a2a-task-state.ts";
 import { oneRow } from "../db/one-row.ts";
+import {
+  MAX_CONCURRENT_PUSHES,
+  MAX_PUSHES_PER_TASK,
+  PUSH_LEASE_MS,
+  pushRecordedEnd,
+} from "./outbox.ts";
+
+export {
+  MAX_CONCURRENT_PUSHES,
+  MAX_PUSHES_PER_TASK,
+  PUSH_LEASE_MS,
+  pushRecordedEnd,
+};
 
 type PushConfigRow = typeof a2aPushConfigTable.$inferSelect;
 
@@ -37,200 +36,11 @@ export const pushPending = () =>
     isNull(a2aPushConfigTable.failedAt),
   );
 
-const pending = (taskId: string) =>
-  and(eq(a2aPushConfigTable.taskId, taskId), pushPending());
-
-export const PUSH_LEASE_MS = 5 * 60 * 1000;
-
 export const pushLeaseExpired = () =>
   or(
     isNull(a2aPushConfigTable.claimedAt),
     lt(a2aPushConfigTable.claimedAt, new Date(Date.now() - PUSH_LEASE_MS)),
   );
-
-const claimable = (taskId: string) => and(pending(taskId), pushLeaseExpired());
-
-const markSettled = async (
-  configs: PushConfigRow[],
-  settled: { notifiedAt: Date } | { failedAt: Date },
-): Promise<void> => {
-  const [first] = configs;
-  if (!first) return;
-  await db
-    .update(a2aPushConfigTable)
-    .set(settled)
-    .where(
-      and(
-        eq(a2aPushConfigTable.taskId, first.taskId),
-        inArray(
-          a2aPushConfigTable.id,
-          configs.map((config) => config.id),
-        ),
-      ),
-    );
-};
-
-const markDelivered = (configs: PushConfigRow[]) =>
-  markSettled(configs, { notifiedAt: new Date() });
-
-// why: failedAt retires a push Platypus won't deliver, so notifiedAt keeps meaning delivered
-const markFailed = (configs: PushConfigRow[]) =>
-  markSettled(configs, { failedAt: new Date() });
-
-const credentialHeaders = (config: PushConfigRow): Record<string, string> => ({
-  ...(config.authentication?.credentials
-    ? {
-        Authorization: `${config.authentication.scheme} ${config.authentication.credentials}`,
-      }
-    : {}),
-  ...(config.token ? { "X-A2A-Notification-Token": config.token } : {}),
-});
-
-const privateNetworksAllowed = () => env().A2A_PUSH_ALLOW_PRIVATE_NETWORKS;
-
-export const MAX_CONCURRENT_PUSHES = 8;
-let pushesInFlight = 0;
-const waitingForSlot: (() => void)[] = [];
-
-const withPushSlot = async <T>(send: () => Promise<T>): Promise<T> => {
-  if (pushesInFlight < MAX_CONCURRENT_PUSHES) pushesInFlight++;
-  else await new Promise<void>((resolve) => waitingForSlot.push(resolve));
-  try {
-    return await send();
-  } finally {
-    const next = waitingForSlot.shift();
-    if (next) next();
-    else pushesInFlight--;
-  }
-};
-
-const deliver = (config: PushConfigRow, task: Task): Promise<DeliveryOutcome> =>
-  postWithRetries({
-    url: config.url,
-    body: JSON.stringify(
-      StreamResponse.toJSON({ payload: { $case: "task", value: task } }),
-    ),
-    headers: {
-      "Content-Type": A2A_CONTENT_TYPE,
-      ...credentialHeaders(config),
-    },
-    label: "A2A push notification",
-    allowPrivateNetworks: privateNetworksAllowed(),
-  });
-
-const reclaim = async (
-  config: PushConfigRow,
-  lease: Date,
-): Promise<boolean> => {
-  const [row] = await db
-    .update(a2aPushConfigTable)
-    .set({ claimedAt: new Date() })
-    .where(
-      and(
-        configKey(config.taskId, config.id),
-        // why: a push queued past its deadline must not race the instance that took it over
-        eq(a2aPushConfigTable.claimedAt, lease),
-        isNull(a2aPushConfigTable.notifiedAt),
-      ),
-    )
-    .returning({ id: a2aPushConfigTable.id });
-  return row !== undefined;
-};
-
-type Delivery = DeliveryOutcome | "lost";
-
-const deliverClaim = async (
-  config: PushConfigRow,
-  task: Task,
-): Promise<Delivery> => {
-  const lease = config.claimedAt;
-  if (!lease) return "lost";
-  return withPushSlot(async () => {
-    if (!(await reclaim(config, lease))) return "lost";
-    return deliver(config, task);
-  });
-};
-
-export const MAX_PUSHES_PER_TASK = 5;
-
-const reservePushes = async (
-  taskId: string,
-  wanted: number,
-): Promise<number> => {
-  // why: each lost compare-and-set means another caller took a push, so this bound ends
-  for (let attempt = 0; attempt <= MAX_PUSHES_PER_TASK; attempt++) {
-    const [task] = await db
-      .select({ pushCount: a2aTaskTable.pushCount })
-      .from(a2aTaskTable)
-      .where(eq(a2aTaskTable.id, taskId))
-      .limit(1);
-    if (!task) return 0;
-    const granted = Math.min(wanted, MAX_PUSHES_PER_TASK - task.pushCount);
-    if (granted <= 0) return 0;
-    const reserved = await db
-      .update(a2aTaskTable)
-      .set({ pushCount: task.pushCount + granted })
-      .where(
-        and(
-          eq(a2aTaskTable.id, taskId),
-          eq(a2aTaskTable.pushCount, task.pushCount),
-        ),
-      )
-      .returning({ id: a2aTaskTable.id });
-    if (reserved.length > 0) return granted;
-  }
-  return 0;
-};
-
-const taskRowNow = async (taskId: string): Promise<TaskRow | undefined> => {
-  const [row] = await db
-    .select()
-    .from(a2aTaskTable)
-    .where(eq(a2aTaskTable.id, taskId))
-    .limit(1);
-  return row;
-};
-
-export const pushRecordedEnd = async (row: TaskRow): Promise<void> => {
-  try {
-    const recorded = row.state ? row : await taskRowNow(row.id);
-    if (!recorded?.state) return;
-    const task = await readRecordedTask({ ...recorded, state: recorded.state });
-    const claimed = await db
-      .update(a2aPushConfigTable)
-      .set({ claimedAt: new Date() })
-      .where(claimable(row.id))
-      .returning();
-    if (claimed.length === 0) return;
-    const current = await taskRowNow(row.id);
-    if (!current || !(await taskIsLive(current))) {
-      logger.info(
-        { taskId: row.id, dropped: claimed.length },
-        "A2A Task's access was cut off; dropping its push notifications",
-      );
-      await markFailed(claimed);
-      return;
-    }
-    claimed.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
-    const granted = await reservePushes(row.id, claimed.length);
-    if (granted < claimed.length) {
-      logger.warn(
-        { taskId: row.id, dropped: claimed.length - granted },
-        "A2A Task has sent all its push notifications; dropping the rest",
-      );
-    }
-    await Promise.all([
-      markFailed(claimed.slice(granted)),
-      ...claimed.slice(0, granted).map(async (config) => {
-        const delivery = await deliverClaim(config, task);
-        if (delivery === "delivered") await markDelivered([config]);
-        if (delivery === "refused") await markFailed([config]);
-      }),
-    ]);
-  } catch (error) {
-    logger.error({ error, taskId: row.id }, "A2A push notification failed");
-  }
-};
 
 const MAX_PUSH_CONFIGS_PER_TASK = 5;
 
