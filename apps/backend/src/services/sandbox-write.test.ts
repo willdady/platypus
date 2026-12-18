@@ -81,9 +81,12 @@ describe("sandbox write model", () => {
     });
 
     it("rejects a backend that no plugin registered before inserting", async () => {
-      await expect(
-        createSandbox("ws-1", { name: "L", backend: "ghost-backend" }),
-      ).rejects.toThrow(/not registered/);
+      const create = createSandbox("ws-1", {
+        name: "L",
+        backend: "ghost-backend",
+      });
+      await expect(create).rejects.toThrow(ValidationError);
+      await expect(create).rejects.toThrow(/not registered/);
       expect(mockDb.insert).not.toHaveBeenCalled();
     });
   });
@@ -123,12 +126,12 @@ describe("sandbox write model", () => {
     });
 
     it("rejects switching an admin sandbox to an unregistered backend without destroy or write", async () => {
-      await expect(
-        updateSandbox("ws-1", update("ghost-backend"), {
-          isAdmin: true,
-          force: false,
-        }),
-      ).rejects.toThrow(/not registered/);
+      const updateCall = updateSandbox("ws-1", update("ghost-backend"), {
+        isAdmin: true,
+        force: false,
+      });
+      await expect(updateCall).rejects.toThrow(ValidationError);
+      await expect(updateCall).rejects.toThrow(/not registered/);
       expect(destroy).not.toHaveBeenCalled();
       expect(mockDb.update).not.toHaveBeenCalled();
     });

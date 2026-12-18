@@ -471,7 +471,10 @@ describe("Skill Routes", () => {
         headers: { "Content-Type": "application/json" },
       });
 
-      expect(res.status).toBe(400);
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({
+        error: "One or more agents are not available in this workspace: ghost",
+      });
       expect(fake.tables.skill).toHaveLength(0);
       expect(fake.tables.agent[0].skillIds).toEqual([]);
     });
@@ -496,7 +499,11 @@ describe("Skill Routes", () => {
         agentIds: ["agent-1", "agent-other"],
       });
 
-      expect(res.status).toBe(400);
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({
+        error:
+          "One or more agents are not available in this workspace: agent-other",
+      });
       expect(fake.tables.agent.map((a) => a.skillIds)).toEqual([
         ["skill-1"],
         ["skill-1"],

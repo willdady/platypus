@@ -139,7 +139,7 @@ describe("skill write model", () => {
           { kind: "workspace", ctx: workspaceCtx },
           { ...createFields(), agentIds: ["agent-1", "ghost"] },
         ),
-      ).rejects.toBeInstanceOf(ValidationError);
+      ).rejects.toBeInstanceOf(NotFoundError);
       expect(mockDb.insert).not.toHaveBeenCalled();
     });
 
@@ -203,7 +203,7 @@ describe("skill write model", () => {
           ...updateFields(),
           agentIds: ["agent-1", "ghost"],
         }),
-      ).rejects.toBeInstanceOf(ValidationError);
+      ).rejects.toBeInstanceOf(NotFoundError);
       expect(mockDb.update).not.toHaveBeenCalled();
     });
 

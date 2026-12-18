@@ -249,7 +249,7 @@ describe("trigger module", () => {
 
       await expect(
         createTrigger(ctx, { ...eventFields(), config }, asTool),
-      ).rejects.toThrow(ValidationError);
+      ).rejects.toThrow(NotFoundError);
       expect(fake.tables.trigger).toHaveLength(0);
     });
 
@@ -265,9 +265,9 @@ describe("trigger module", () => {
         filters: { boardId: "board-foreign" },
       };
 
-      await expect(
-        createTrigger(ctx, { ...eventFields(), config }, asTool),
-      ).rejects.toThrow(/does not exist in this workspace/);
+      const create = createTrigger(ctx, { ...eventFields(), config }, asTool);
+      await expect(create).rejects.toThrow(NotFoundError);
+      await expect(create).rejects.toThrow(/Board not found/);
     });
 
     it("rejects a column that does not belong to the selected board", async () => {
@@ -286,9 +286,11 @@ describe("trigger module", () => {
         filters: { boardId: "board-1", columnId: "col-9" },
       };
 
-      await expect(
-        createTrigger(ctx, { ...eventFields(), config }, asTool),
-      ).rejects.toThrow(/does not belong to the selected board/);
+      const create = createTrigger(ctx, { ...eventFields(), config }, asTool);
+      await expect(create).rejects.toThrow(ValidationError);
+      await expect(create).rejects.toThrow(
+        /does not belong to the selected board/,
+      );
     });
 
     it("throws ValidationError for an empty events array", async () => {
@@ -737,7 +739,7 @@ describe("trigger module", () => {
           },
           asTool,
         ),
-      ).rejects.toThrow(ValidationError);
+      ).rejects.toThrow(NotFoundError);
     });
   });
 

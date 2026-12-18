@@ -363,8 +363,8 @@ describe("Agent Routes", () => {
 
       expect(res.status).toBe(400);
       const body = (await res.json()) as { error: string };
-      expect(body.error).toMatch(
-        /The primary model 'ghost' is not enabled for provider 'Primary'/,
+      expect(body.error).toBe(
+        "The primary model 'ghost' is not enabled for provider 'Primary'.",
       );
     });
 
@@ -591,7 +591,9 @@ describe("Agent Routes", () => {
 
       expect(res.status).toBe(400);
       const body = (await res.json()) as { error: string };
-      expect(body.error).toMatch(/not enabled for provider/);
+      expect(body.error).toBe(
+        "The primary model 'ghost' is not enabled for provider 'Primary'.",
+      );
       expect(agentOf(fake, "agent-1")).toMatchObject({ modelId: "m1" });
     });
 
@@ -1153,7 +1155,9 @@ describe("Agent Routes", () => {
 
       expect(res.status).toBe(400);
       const body = (await res.json()) as { error: string };
-      expect(body.error).toMatch(/not enabled for provider/);
+      expect(body.error).toBe(
+        "The primary model 'ghost' is not enabled for provider 'Shared Provider'.",
+      );
       expect(agentOf(fake, "agent-1")).toMatchObject({
         workspaceId,
         organizationId: null,

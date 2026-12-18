@@ -804,7 +804,7 @@ describe("kanban module", () => {
           title: "Retitled",
           labelIds: ["lbl-b", "lbl-ghost"],
         }),
-      ).rejects.toThrow("Invalid label ID");
+      ).rejects.toThrow(ValidationError);
 
       expect(cardIn(fake, "card-1")).toMatchObject({
         title: "card-1",

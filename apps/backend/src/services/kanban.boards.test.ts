@@ -286,9 +286,9 @@ describe("kanban module — Boards and Columns", () => {
         }),
       );
 
-      await expect(deleteBoard(database, scope, "board-a")).rejects.toThrow(
-        /Notify on board A/,
-      );
+      const deletion = deleteBoard(database, scope, "board-a");
+      await expect(deletion).rejects.toThrow(ConflictError);
+      await expect(deletion).rejects.toThrow(/Notify on board A/);
       expect(fake.tables.kanban_board.map((b) => b.id)).toContain("board-a");
     });
 
@@ -359,9 +359,9 @@ describe("kanban module — Boards and Columns", () => {
         }),
       );
 
-      await expect(
-        deleteColumn(database, scope, "board-a", "col-a1"),
-      ).rejects.toThrow(/Column gate/);
+      const deletion = deleteColumn(database, scope, "board-a", "col-a1");
+      await expect(deletion).rejects.toThrow(ConflictError);
+      await expect(deletion).rejects.toThrow(/Column gate/);
       expect(fake.tables.kanban_column.map((c) => c.id)).toContain("col-a1");
     });
 

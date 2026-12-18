@@ -33,6 +33,11 @@ API is reached through the **OpenAI** type with `baseUrl` pointed at it:
 | vLLM              | OpenAI        | `baseUrl` → your vLLM server; usually `apiMode: "chat"`                                                                                                                                            |
 | LiteLLM / a proxy | OpenAI        | `baseUrl` → the gateway (see [Fronting a Provider with a proxy](#fronting-a-provider-with-a-proxy))                                                                                                |
 
+`baseUrl` must be an absolute URL with an `http` or `https` scheme, for
+example `http://192.168.1.10:11434/v1`. A bare host (`localhost:11434`) or
+a path alone (`/v1`) is rejected when the Provider is saved. Leave the field
+empty to use the vendor's default endpoint.
+
 So "is my stack supported?" comes down to: does it speak the OpenAI API? If yes,
 it works through the OpenAI type. If it speaks only a bespoke protocol, put a
 translating gateway in front of it.

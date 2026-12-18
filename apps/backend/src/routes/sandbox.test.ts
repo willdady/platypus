@@ -179,7 +179,9 @@ describe("Sandbox Routes", () => {
 
       expect(res.status).toBe(400);
       const body = (await res.json()) as { error: string };
-      expect(body.error).toMatch(/not registered/);
+      expect(body.error).toBe(
+        "Sandbox backend 'ghost-backend' is not registered",
+      );
       expect(fake.tables.sandbox).toHaveLength(0);
     });
 

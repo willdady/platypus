@@ -104,13 +104,25 @@ const validateSkillAgentIds = async (
     (id) => scopeById.get(id) === "organization",
   );
   if (missing.length > 0) {
-    throw new ValidationError(
+    // why: the id is absent or belongs to another Workspace, so the caller cannot use it; 404 per the api conventions (#2411)
+    throw new NotFoundError(
       `One or more agents are not available in this workspace: ${missing.join(", ")}`,
     );
   }
   if (notBindable.length > 0) {
     throw new ValidationError(
       `One or more agents are Shared across the organisation and cannot be assigned a workspace skill: ${notBindable.join(", ")}`,
+    );
+  }
+};
+
+// why: org-scoped skills cannot carry per-workspace agent assignments on either write verb
+const assertOrganizationSkillHasNoAgentIds = (
+  agentIds: string[] | undefined,
+): void => {
+  if (agentIds !== undefined) {
+    throw new ValidationError(
+      "agentIds is not supported for organization-scoped skills",
     );
   }
 };
@@ -122,11 +134,7 @@ export async function createSkill(
   const { agentIds, ...data } = fields;
 
   if (scope.kind === "organization") {
-    if (agentIds !== undefined) {
-      throw new ValidationError(
-        "agentIds is not supported for organization-scoped skills",
-      );
-    }
+    assertOrganizationSkillHasNoAgentIds(agentIds);
   } else if (agentIds) {
     await validateSkillAgentIds(scope.ctx, agentIds);
   }
@@ -161,11 +169,7 @@ export async function updateSkill(
   const { agentIds, ...data } = fields;
 
   if (scope.kind === "organization") {
-    if (agentIds !== undefined) {
-      throw new ValidationError(
-        "agentIds is not supported for organization-scoped skills",
-      );
-    }
+    assertOrganizationSkillHasNoAgentIds(agentIds);
   } else if (agentIds !== undefined) {
     // why: validate before the skill row or assignments are touched so a bad id leaves every association intact
     await validateSkillAgentIds(scope.ctx, agentIds);

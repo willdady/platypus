@@ -675,10 +675,7 @@ export const bulkUpdateCards = async (
     const submittedLabelIds = input.labelIds ?? input.addLabelIds ?? [];
     if (submittedLabelIds.length > 0) {
       for (const card of cards) {
-        const known = new Set(await labelsOf(card.boardId));
-        if (!submittedLabelIds.every((id) => known.has(id))) {
-          throw new ValidationError("Invalid label ID");
-        }
+        await requireKnownLabelIds(database, card.boardId, submittedLabelIds);
       }
     }
   }

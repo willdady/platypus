@@ -237,13 +237,17 @@ describe("provider-write module", () => {
         },
       ]);
 
-      await expect(
-        updateProvider({ kind: "workspace", ctx: workspaceCtx }, "p1", {
+      const update = updateProvider(
+        { kind: "workspace", ctx: workspaceCtx },
+        "p1",
+        {
           ...updateFields(),
           modelIds: [{ id: "gpt-3.5", passthroughFileTypes: [] }],
           taskModelId: "gpt-4",
-        }),
-      ).rejects.toThrow('Model "gpt-4" is not one of this Provider\'s models.');
+        },
+      );
+      await expect(update).rejects.toThrow(ValidationError);
+      await expect(update).rejects.toThrow(/Model "gpt-4"/);
       expect(mockDb.update).not.toHaveBeenCalled();
     });
 

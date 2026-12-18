@@ -122,25 +122,17 @@ const requireEventFiltersResolvable = async (
   filters: EventTriggerConfig["filters"],
 ): Promise<void> => {
   if (!filters?.boardId && !filters?.columnId) return;
-  try {
-    if (filters.boardId) {
-      await requireBoard(db, ctx, filters.boardId);
-    }
-    if (filters.columnId) {
-      const column = await requireColumn(db, ctx, filters.columnId);
-      if (filters.boardId && column.boardId !== filters.boardId) {
-        throw new ValidationError(
-          "Trigger filter column does not belong to the selected board.",
-        );
-      }
-    }
-  } catch (error) {
-    if (error instanceof NotFoundError) {
+  // why: an unknown/foreign board or column is a NotFoundError (404) naming the missing resource; a column that exists but belongs to another board is a ValidationError (#2411)
+  if (filters.boardId) {
+    await requireBoard(db, ctx, filters.boardId);
+  }
+  if (filters.columnId) {
+    const column = await requireColumn(db, ctx, filters.columnId);
+    if (filters.boardId && column.boardId !== filters.boardId) {
       throw new ValidationError(
-        "Trigger filter references a board or column that does not exist in this workspace.",
+        "Trigger filter column does not belong to the selected board.",
       );
     }
-    throw error;
   }
 };
 
