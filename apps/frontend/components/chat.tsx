@@ -181,9 +181,6 @@ function artifactTargetFromParam(
     : null;
 }
 
-// why: outlives the Chat remount between chats; see shownFilesCount
-let lastFilesCount = 0;
-
 export function Chat({
   orgId,
   workspaceId,
@@ -378,6 +375,7 @@ export function Chat({
       agents: agentsIfLoaded,
       isChatLoading: isChatLoading && chatData === undefined,
       workspaceId,
+      chatId,
       initialAgentId,
     });
   const { settings, updateSettings } = useChatSettings(
@@ -438,6 +436,7 @@ export function Chat({
     maxOutputTokens: resolvedModel?.maxOutputTokens,
   };
   const [search, setSearch] = useState(false);
+  useResetOnChange(`${orgId}/${workspaceId}/${chatId}`, () => setSearch(false));
   const { run: compactChat, pending: compacting } = useMutation(
     async (argument?: string) => {
       const outcome = await compact(argument);
@@ -561,17 +560,28 @@ export function Chat({
       : new Set([...resultClearedIds, ...inputClearedIds]),
   );
 
-  // why: Chat remounts per chatId; hold the last count while the next chat loads so the header doesn't flash
+  // why: hold this scope and Chat's last count only while its own count loads; another Workspace starts fresh
+  const filesCountKey = `${orgId}/${workspaceId}/${chatId}`;
+  const [lastFilesCount, setLastFilesCount] = useState({
+    key: filesCountKey,
+    count: 0,
+  });
   const filesLoading =
     isLoading ||
     !providersData ||
     isAuthLoading ||
     isTranscriptPending ||
     !chatArtifactsData;
-  const shownFilesCount = filesLoading ? lastFilesCount : filesCount;
-  useEffect(() => {
-    if (!filesLoading) lastFilesCount = filesCount;
-  }, [filesLoading, filesCount]);
+  if (
+    !filesLoading &&
+    (lastFilesCount.key !== filesCountKey ||
+      lastFilesCount.count !== filesCount)
+  ) {
+    setLastFilesCount({ key: filesCountKey, count: filesCount });
+  }
+  const heldFilesCount =
+    lastFilesCount.key === filesCountKey ? lastFilesCount.count : 0;
+  const shownFilesCount = filesLoading ? heldFilesCount : filesCount;
 
   // why: an Artifact opened from the list replaces it, so the button reads off
   const filesListShown = filesPanelOpen && !artifactPanelOpen;

@@ -68,6 +68,7 @@ const base: UseModelSelectionInput = {
   agents: [agent()],
   isChatLoading: false,
   workspaceId: WORKSPACE_ID,
+  chatId: "c1",
 };
 
 beforeEach(() => {
@@ -216,6 +217,30 @@ describe("useModelSelection — user choice", () => {
     expect(stored.value).toEqual({
       type: "agent",
       id: "a1",
+    });
+  });
+
+  it("drops the user's pick when the Chat changes and uses the new Chat's own Agent", () => {
+    const { result, rerender } = renderTracked({
+      ...base,
+      chatData: { providerId: "p1", modelId: "gpt-5" } as Serialized<Chat>,
+      chatId: "c1",
+    });
+
+    act(() => result.current.handleModelChange(encodeAgentSelection("a1")));
+    expect(result.current.selection.agentId).toBe("a1");
+
+    rerender({
+      ...base,
+      agents: [agent(), agent({ id: "a2", name: "Agent Two" })],
+      chatData: { agentId: "a2" } as Serialized<Chat>,
+      chatId: "c2",
+    });
+
+    expect(result.current.selection).toEqual({
+      agentId: "a2",
+      modelId: "",
+      providerId: "",
     });
   });
 

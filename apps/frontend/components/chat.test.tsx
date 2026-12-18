@@ -1439,6 +1439,24 @@ describe("the search toggle", () => {
     expect(searchIsOn()).toBe(true);
   });
 
+  it("starts off in another Chat even when both selections can search", () => {
+    const view = renderWithAgent("as");
+
+    fireEvent.click(searchToggle()!);
+    expect(searchIsOn()).toBe(true);
+
+    view.rerender(
+      <Chat
+        orgId="org1"
+        workspaceId="ws1"
+        chatId="chat-2"
+        initialAgentId="as"
+      />,
+    );
+
+    expect(searchIsOn()).toBe(false);
+  });
+
   it("forces off when switching to a selection that cannot search", () => {
     const view = renderWithAgent("as");
 
@@ -2377,6 +2395,38 @@ describe("Chat files panel", () => {
     });
     expect(control).toHaveTextContent("9");
     expect(control).toHaveAccessibleName("Files in this chat, 9 items");
+  });
+
+  it("does not carry a Workspace's count into another Workspace while its count loads", () => {
+    setChatArtifacts({ results: [], totalCount: 7 });
+    const view = render(
+      <HeaderActionsProvider>
+        <header data-testid="chat-top-bar">
+          <HeaderActionsSlot />
+        </header>
+        <Chat orgId="org1" workspaceId="ws1" chatId={CHAT_ID} />
+      </HeaderActionsProvider>,
+    );
+    expect(
+      within(screen.getByTestId("chat-top-bar")).getByRole("button", {
+        name: "Files in this chat, 7 items",
+      }),
+    ).toBeInTheDocument();
+
+    view.rerender(
+      <HeaderActionsProvider>
+        <header data-testid="chat-top-bar">
+          <HeaderActionsSlot />
+        </header>
+        <Chat orgId="org1" workspaceId="ws2" chatId="chat-2" />
+      </HeaderActionsProvider>,
+    );
+
+    expect(
+      within(screen.getByTestId("chat-top-bar")).getByRole("button", {
+        name: "Files in this chat, 0 items",
+      }),
+    ).toBeInTheDocument();
   });
 
   it.each([

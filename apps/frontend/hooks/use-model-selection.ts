@@ -40,6 +40,7 @@ export type UseModelSelectionInput = {
   agents: Serialized<Agent>[] | undefined;
   isChatLoading?: boolean;
   workspaceId: string;
+  chatId?: string;
   initialAgentId?: string;
 };
 
@@ -55,6 +56,7 @@ export function useModelSelection({
   agents,
   isChatLoading = false,
   workspaceId,
+  chatId,
   initialAgentId,
 }: UseModelSelectionInput) {
   const STORAGE_KEY = `platypus:workspace:${workspaceId}:lastSelection`;
@@ -69,6 +71,14 @@ export function useModelSelection({
   if (prevKey !== STORAGE_KEY) {
     setPrevKey(STORAGE_KEY);
     setStoredSelection(readStoredSelection(STORAGE_KEY));
+    setChosen(null);
+  }
+
+  // why: a manual pick lets this Chat override its own row; another Chat owns its selection again
+  const chatIdentity = chatId ?? chatData?.id ?? "";
+  const [prevChatIdentity, setPrevChatIdentity] = useState(chatIdentity);
+  if (prevChatIdentity !== chatIdentity) {
+    setPrevChatIdentity(chatIdentity);
     setChosen(null);
   }
 
@@ -140,6 +150,7 @@ export function useModelSelection({
               modelId: stored.modelId,
             },
       );
+      setStoredSelection(stored);
       writeStoredSelection(STORAGE_KEY, stored);
     },
     [STORAGE_KEY],

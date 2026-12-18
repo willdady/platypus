@@ -334,7 +334,7 @@ describe("turn completion", () => {
     expect(h.onTurnFinish).toHaveBeenCalledTimes(2);
   });
 
-  it("finishes a later run when a terminal read is the first read the local turn sees", () => {
+  it("reports exactly one finish when the local turn's first read is the previous run's terminal row", () => {
     read.data = { status: "succeeded", messages: [] };
     const h = setup();
 
@@ -345,7 +345,7 @@ describe("turn completion", () => {
 
     h.readLands({ status: "running", messages: [] });
     h.readLands({ status: "succeeded", messages: [] });
-    expect(h.onTurnFinish).toHaveBeenCalledTimes(2);
+    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
   });
 
   it("finishes once when a follow-up turn drops after the run ended", () => {
@@ -820,6 +820,33 @@ describe("switching between Alternatives", () => {
       SWITCH_URL,
       expect.objectContaining({ data: { messageId: "u2b" } }),
     );
+  });
+
+  it("lets the next Chat hydrate while a switch from the previous Chat is still in flight", async () => {
+    const writes = deferredWrite();
+    const h = showing(edited);
+    h.setMessages.mockClear();
+
+    act(() => {
+      void h.result.current.switchAlternative("u2b", "u2");
+    });
+    const nextChat = [message("x1", "hello from the next chat")];
+    read.data = { status: "succeeded", messages: nextChat };
+    h.switchChat("chat-2");
+
+    expect(h.state.messages).toEqual(nextChat);
+
+    writes.answer({
+      outcome: "success",
+      data: { messages: original, tree: alternativesTree },
+      revalidateKeys: [],
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(h.state.messages).toEqual(nextChat);
+    expect(read.mutate).not.toHaveBeenCalled();
   });
 
   it("reverts a run of switches to where the first one started", async () => {

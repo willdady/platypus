@@ -80,7 +80,7 @@ export function BoardsList({
 
   return (
     <>
-      {rows.length > 0 && (
+      {(data === undefined || rows.length > 0) && (
         <ListToolbar>
           <SearchInput
             placeholder={"Search boards..."}
