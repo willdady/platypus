@@ -2,8 +2,8 @@ import {
   and,
   desc,
   eq,
+  exists,
   inArray,
-  isNotNull,
   lt,
   lte,
   ne,
@@ -321,11 +321,14 @@ export const failAbandonedTriggerRuns = async ({
   chatStaleCutoff: Date;
 }): Promise<void> => {
   // why: a Chat in any state is dead only once its heartbeat is stale, protecting the fresh sink finish window and covering the Chat/run write crash gap once stale.
-  const deadChatRunIds = db
+  const deadChat = db
     .select({ id: chatTable.triggerRunId })
     .from(chatTable)
     .where(
-      and(isNotNull(chatTable.triggerRunId), chatRunStale(chatStaleCutoff)),
+      and(
+        eq(chatTable.triggerRunId, triggerRunTable.id),
+        chatRunStale(chatStaleCutoff),
+      ),
     );
 
   const abandoned = await db
@@ -347,10 +350,7 @@ export const failAbandonedTriggerRuns = async ({
           eq(triggerRunTable.status, "pending"),
           lt(triggerRunTable.startedAt, pendingCutoff),
         ),
-        and(
-          eq(triggerRunTable.status, "running"),
-          inArray(triggerRunTable.id, deadChatRunIds),
-        ),
+        and(eq(triggerRunTable.status, "running"), exists(deadChat)),
       ),
     )
     .returning(endedTriggerRunColumns);

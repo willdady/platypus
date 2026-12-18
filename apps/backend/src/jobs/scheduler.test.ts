@@ -8,6 +8,11 @@ import {
   type Mock,
 } from "vitest";
 import { type SQL } from "drizzle-orm";
+import {
+  QueryBuilder,
+  type PgTable,
+  type SelectedFields,
+} from "drizzle-orm/pg-core";
 import { mockDb as sharedMockDb, renderSql } from "../test-utils.ts";
 
 type SchedulerDb = {
@@ -76,9 +81,8 @@ type Captured = { table: unknown; set: Record<string, unknown>; where?: SQL };
 const captureUpdates = (
   returning: unknown[],
   selected: unknown[] = [],
-): { updates: Captured[]; selects: SQL[] } => {
+): { updates: Captured[] } => {
   const updates: Captured[] = [];
-  const selects: SQL[] = [];
   mockDb.update.mockImplementation((table: unknown) => ({
     set: (values: Record<string, unknown>) => {
       const entry: Captured = { table, set: values };
@@ -97,15 +101,20 @@ const captureUpdates = (
       };
     },
   }));
-  mockDb.select.mockReturnValue({
-    from: () => ({
-      where: (predicate: SQL) => {
-        selects.push(predicate);
-        return Promise.resolve(selected);
-      },
+  mockDb.select.mockImplementation((selection) => ({
+    from: (table: PgTable) => ({
+      where: (predicate: SQL) =>
+        Object.assign(Promise.resolve(selected), {
+          getSQL: () =>
+            new QueryBuilder()
+              .select(selection as SelectedFields)
+              .from(table)
+              .where(predicate)
+              .getSQL(),
+        }),
     }),
-  });
-  return { updates, selects };
+  }));
+  return { updates };
 };
 
 const render = (predicate: SQL | undefined) => {
@@ -365,7 +374,7 @@ describe("recoverStuckTriggers", () => {
 
   it("fails `running` rows past the per-run timeout plus the buffer, and `pending` rows past the buffer alone", async () => {
     process.env.TRIGGER_PER_RUN_TIMEOUT_MS = String(90 * 60 * 1000);
-    const { updates, selects } = captureUpdates([]);
+    const { updates } = captureUpdates([]);
 
     await recoverStuckTriggers();
 
@@ -380,21 +389,17 @@ describe("recoverStuckTriggers", () => {
     expect(text).toBe(
       `(("trigger_run"."status" = $1 and "trigger_run"."started_at" < $2) or ` +
         `("trigger_run"."status" = $3 and "trigger_run"."started_at" < $4) or ` +
-        `("trigger_run"."status" = $5 and "trigger_run"."id" in $6))`,
+        `("trigger_run"."status" = $5 and exists (select "trigger_run_id" from "chat" where ` +
+        `("chat"."trigger_run_id" = "trigger_run"."id" and "chat"."run_heartbeat_at" < $6))))`,
     );
-    expect(params.slice(0, 5)).toEqual([
+    expect(params).toEqual([
       "running",
       "2026-08-30T10:25:00.000Z",
       "pending",
       "2026-08-30T11:55:00.000Z",
       "running",
+      "2026-08-30T11:59:00.000Z",
     ]);
-    // why: a Chat in any state is dead only once its heartbeat is stale, so the subquery has no status filter.
-    const chatPredicate = render(selects[0]);
-    expect(chatPredicate.sql).toBe(
-      `("chat"."trigger_run_id" is not null and "chat"."run_heartbeat_at" < $1)`,
-    );
-    expect(chatPredicate.params).toEqual(["2026-08-30T11:59:00.000Z"]);
   });
 
   it("closes the orphaned runs' still-open events as errors, with no duration", async () => {

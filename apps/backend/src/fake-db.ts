@@ -279,6 +279,17 @@ class ExpressionParser {
     }
     if (this.acceptKeyword("true")) return () => true;
     if (this.acceptKeyword("false")) return () => false;
+    if (this.acceptKeyword("exists")) {
+      const subquery = this.parseOperand();
+      return (resolve) => {
+        const query = subquery(resolve) as Record<symbol, unknown> | null;
+        const run = query?.[SUBQUERY];
+        if (typeof run !== "function") {
+          throw new Error("fake db was handed an exists without a select");
+        }
+        return (run as (outer: Resolve) => Row[])(resolve).length > 0;
+      };
+    }
     if (this.peek()?.type === "open") {
       this.index++;
       const test = this.parseOr();
