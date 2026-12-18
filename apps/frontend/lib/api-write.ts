@@ -104,9 +104,6 @@ type EntityRequestSchemas = {
 
 export type EntityWithRequestSchemas = keyof EntityRequestSchemas;
 
-// why: the verb is resolved from the entity route at runtime and checked against backend routes, so method is only an override
-type UpdateMethodOption = { readonly method?: "PUT" | "PATCH" };
-
 type EntityBody<
   TEntity extends EntityWithRequestSchemas,
   TWrite extends "create" | "update",
@@ -139,27 +136,21 @@ export type WriteOptions<TEntity extends string = string> =
       ? EntityWriteOptions<TEntity>
       : LooseWriteOptions;
 
+// why: no method option; the update verb comes only from entityUpdateVerb, so a call site cannot pick the wrong one
 type LooseWriteOptions = {
   readonly id?: string;
   readonly data?: unknown;
-  readonly method?: "PUT" | "PATCH";
 };
 
 type EntityWriteOptions<TEntity extends EntityWithRequestSchemas> =
   | {
       readonly id?: undefined;
       readonly data?: EntityCreateData<TEntity>;
-      readonly method?: "PUT" | "PATCH";
     }
   | {
-      // why: id without a body is DELETE and must not require an update verb
       readonly id: string;
-      readonly data?: undefined;
-    }
-  | ({
-      readonly id: string;
-      readonly data: EntityUpdateData<TEntity>;
-    } & UpdateMethodOption);
+      readonly data?: EntityUpdateData<TEntity>;
+    };
 
 export type Serialized<T> = T extends Date
   ? string
@@ -426,12 +417,12 @@ export async function writeEntity<
   options?: WriteOptions<TEntity>,
 ): Promise<WriteOutcome<TResult>> {
   const { id, data } = options ?? {};
-  const explicitMethod =
-    options && "method" in options ? options.method : undefined;
-  // why: the verb belongs to the entity route, so dynamic string entities resolve PATCH correctly
-  const updateMethod = explicitMethod ?? entityUpdateVerb(entity);
   const method: "POST" | "PUT" | "PATCH" | "DELETE" =
-    id === undefined ? "POST" : data === undefined ? "DELETE" : updateMethod;
+    id === undefined
+      ? "POST"
+      : data === undefined
+        ? "DELETE"
+        : entityUpdateVerb(entity);
 
   const path = scopedPath(entity, scope);
   const collectionUrl = joinUrl(backendUrl, path);

@@ -11,7 +11,11 @@ import {
   stubAcceptedSave,
   stubRejectedSave,
 } from "@/test/form-test-harness";
-import { expectSentBodyToMatchSchema, selectOption } from "@/test/test-utils";
+import {
+  expectSentBodyToMatchSchema,
+  revalidatedKeys,
+  selectOption,
+} from "@/test/test-utils";
 import { FIX_FORM_ERRORS_MESSAGE } from "@/lib/apply-write-outcome";
 
 // why: vi.hoisted, so the swr mock can read it before the module body runs
@@ -146,10 +150,9 @@ describe("WorkspaceContextForm writes", () => {
         workspaceId: "ws1",
       },
     );
-    const revalidate = configuredMutate.mock.calls.at(-1)?.[0] as (
-      key: unknown,
-    ) => boolean;
-    expect(revalidate(CONTEXTS_URL)).toBe(true);
+    expect(revalidatedKeys(configuredMutate, [CONTEXTS_URL])).toEqual([
+      CONTEXTS_URL,
+    ]);
     expect(toastSuccess).toHaveBeenCalledWith("Workspace context created");
     expect(push).toHaveBeenCalledWith("/settings/contexts");
   });
@@ -190,11 +193,9 @@ describe("WorkspaceContextForm writes", () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe(CONTEXT_URL);
     expect(init.method).toBe("PUT");
-    const revalidate = configuredMutate.mock.calls.at(-1)?.[0] as (
-      key: unknown,
-    ) => boolean;
-    expect(revalidate(CONTEXTS_URL)).toBe(true);
-    expect(revalidate(CONTEXT_URL)).toBe(true);
+    expect(
+      revalidatedKeys(configuredMutate, [CONTEXTS_URL, CONTEXT_URL]),
+    ).toEqual([CONTEXTS_URL, CONTEXT_URL]);
     expect(toastSuccess).toHaveBeenCalledWith("Workspace context updated");
     expect(push).toHaveBeenCalledWith("/settings/contexts");
   });

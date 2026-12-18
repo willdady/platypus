@@ -149,7 +149,7 @@ describe("frontend verb table matches registered backend PATCH routes", () => {
     const resources = new Set(
       routes.map((r) => r.frontendPath.split("/", 1)[0]),
     );
-    const missing = Object.keys(PATCH_ONLY_ENTITIES).filter(
+    const missing = [...PATCH_ONLY_ENTITIES].filter(
       (entity) => !resources.has(entity),
     );
     expect(missing).toEqual([]);

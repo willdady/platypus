@@ -32,6 +32,7 @@ import {
   openDropdownMenu,
   selectOption,
   setupUser,
+  revalidatedKeys,
 } from "@/test/test-utils";
 
 vi.mock("@/components/auth-provider", () => authMock);
@@ -318,24 +319,14 @@ describe("TriggerList toggle enabled", () => {
       },
     );
 
-    // why: the list's own predicate must select both trigger variants so the driven toggle refreshes the mounted list
-    const predicate = mutate.mock.calls
-      .map((call) => call[0] as unknown)
-      .find(
-        (arg): arg is (key: unknown) => boolean => typeof arg === "function",
-      );
-    expect(predicate).toBeTypeOf("function");
+    const ws = "http://test/organizations/org1/workspaces/ws1";
     expect(
-      predicate?.("http://test/organizations/org1/workspaces/ws1/triggers"),
-    ).toBe(true);
-    expect(
-      predicate?.(
-        "http://test/organizations/org1/workspaces/ws1/triggers?includeFired=true",
-      ),
-    ).toBe(true);
-    expect(
-      predicate?.("http://test/organizations/org1/workspaces/ws1/chat/c1"),
-    ).toBe(false);
+      revalidatedKeys(mutate, [
+        `${ws}/triggers`,
+        `${ws}/triggers?includeFired=true`,
+        `${ws}/chat/c1`,
+      ]),
+    ).toEqual([`${ws}/triggers`, `${ws}/triggers?includeFired=true`]);
   });
 
   it("surfaces the backend's reason and does not flip when the toggle is refused", async () => {

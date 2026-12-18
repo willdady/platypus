@@ -64,7 +64,7 @@ describe("useEnabledToggle", () => {
       "http://test",
       "webhooks",
       { orgId: "o", workspaceId: "w" },
-      { id: "a", method: "PATCH", data: { enabled: false } },
+      { id: "a", data: { enabled: false } },
     );
 
     await act(async () => {

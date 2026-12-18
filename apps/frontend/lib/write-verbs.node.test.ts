@@ -1,18 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { writeEntity } from "./api-write";
 import { entityUpdateVerb } from "./write-verbs";
-import { jsonResponse } from "@/test/test-utils";
+import { stubAcceptedSave } from "@/test/test-utils";
 
 const BACKEND_URL = "http://localhost:4000";
 const SCOPE = { orgId: "org1", workspaceId: "ws1" } as const;
-
-function respondOk() {
-  const fetchMock =
-    vi.fn<(input: RequestInfo | URL, init: RequestInit) => Promise<Response>>();
-  fetchMock.mockResolvedValue(jsonResponse(200, { id: "x" }));
-  vi.stubGlobal("fetch", fetchMock);
-  return fetchMock;
-}
 
 const agentData = {
   name: "Bot",
@@ -50,7 +42,7 @@ describe("entityUpdateVerb — the route contract", () => {
 
 describe("writeEntity — entity-derived update verb", () => {
   it("defaults a chat update (PATCH-only) to PATCH when method is omitted on a dynamic entity", async () => {
-    const fetchMock = respondOk();
+    const fetchMock = stubAcceptedSave({ id: "x" });
     const entity: string = "chat";
     await writeEntity(BACKEND_URL, entity, SCOPE, {
       id: "c1",
@@ -63,7 +55,7 @@ describe("writeEntity — entity-derived update verb", () => {
   });
 
   it("defaults a trigger update to PATCH when method is omitted on a dynamic entity", async () => {
-    const fetchMock = respondOk();
+    const fetchMock = stubAcceptedSave({ id: "x" });
     const entity: string = "triggers";
     await writeEntity(BACKEND_URL, entity, SCOPE, {
       id: "t1",
@@ -76,7 +68,7 @@ describe("writeEntity — entity-derived update verb", () => {
   });
 
   it("still defaults an agent update to PUT when method is omitted", async () => {
-    const fetchMock = respondOk();
+    const fetchMock = stubAcceptedSave({ id: "x" });
     await writeEntity(BACKEND_URL, "agents", SCOPE, {
       id: "a1",
       data: agentData,
@@ -86,34 +78,20 @@ describe("writeEntity — entity-derived update verb", () => {
       expect.objectContaining({ method: "PUT" }),
     );
   });
-
-  it("respects an explicit method over the entity default", async () => {
-    const fetchMock = respondOk();
-    await writeEntity(BACKEND_URL, "chat", SCOPE, {
-      id: "c1",
-      data: { isPinned: true },
-      method: "PATCH",
-    });
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("/chat/c1"),
-      expect.objectContaining({ method: "PATCH" }),
-    );
-  });
 });
 
 export function verbTypeProbes(): void {
-  // why: omitting method is allowed because the verb is derived from the entity route at runtime
   void writeEntity(BACKEND_URL, "chat", SCOPE, {
     id: "c1",
     data: { title: "x" },
+    // @ts-expect-error the verb comes from the route table; a call site cannot override it
+    method: "PUT",
   });
-  void writeEntity(BACKEND_URL, "agents", SCOPE, {
-    id: "a1",
-    data: agentData,
-  });
-  void writeEntity(BACKEND_URL, "triggers", SCOPE, {
-    id: "t1",
-    data: { name: "T" },
-    method: "PATCH",
+  const entity: string = "chat";
+  void writeEntity(BACKEND_URL, entity, SCOPE, {
+    id: "c1",
+    data: { title: "x" },
+    // @ts-expect-error a dynamic entity cannot override the verb either
+    method: "PUT",
   });
 }

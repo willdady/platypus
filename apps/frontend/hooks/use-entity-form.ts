@@ -60,7 +60,6 @@ type EntityFormEntityOptions<TForm extends object, TRecord> = {
     entity: TEntity;
     scope: Scope;
     id?: string;
-    method?: "PUT" | "PATCH";
     fromRecord?: (record: Serialized<TRecord>) => TForm;
     onSeed?: (record: Serialized<TRecord>) => void;
     buildPayload?: (data: TForm) => EntityPayload<TEntity> | undefined;
@@ -73,7 +72,6 @@ type EntityFormWriteOptions<TForm extends object, TResult> = {
   entity?: never;
   scope?: never;
   id?: never;
-  method?: never;
   fromRecord?: never;
   onSeed?: never;
   buildPayload?: never;
@@ -251,8 +249,6 @@ export function useEntityForm<
               options.scope,
               {
                 id: options.id,
-                // why: undefined lets writeEntity resolve the entity route verb instead of defaulting to PUT
-                method: options.method,
                 data: options.buildPayload?.(formData),
               } as WriteOptions<EntityWithRequestSchemas>,
             );

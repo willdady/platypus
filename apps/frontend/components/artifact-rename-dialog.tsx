@@ -34,7 +34,6 @@ export function ArtifactRenameDialog({
       entity: "artifacts",
       scope,
       id: artifact.id,
-      method: "PATCH",
       buildPayload: (data) => ({ title: data.title }),
       conflictField: null,
       invalidMessage: null,

@@ -212,3 +212,17 @@ export function stubSaveSequence(
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
 }
+
+// why: assert which cache keys a write refreshes, whether mutate got a key or a key predicate
+export function revalidatedKeys(
+  mutate: Mock,
+  keys: readonly string[],
+): string[] {
+  return keys.filter((key) =>
+    mutate.mock.calls.some(([arg]) =>
+      typeof arg === "function"
+        ? (arg as (k: unknown) => boolean)(key)
+        : arg === key,
+    ),
+  );
+}

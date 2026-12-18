@@ -38,7 +38,6 @@ export function MemberEditDialog({
       entity: "members",
       scope: { orgId },
       id: member.id,
-      method: "PATCH",
       buildPayload: (data) => data,
       invalidMessage: null,
       conflictField: null,

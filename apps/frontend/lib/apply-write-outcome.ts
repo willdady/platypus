@@ -3,11 +3,11 @@ import { matchesUrlKey, type Serialized, type WriteOutcome } from "./api-write";
 
 export const FIX_FORM_ERRORS_MESSAGE = "Please fix the errors in the form";
 
-export type KeyPredicate = (key: unknown) => boolean;
+type KeyPredicate = (key: unknown) => boolean;
 export type RevalidateMutator = (key: string | KeyPredicate) => unknown;
 
 // why: reuse the same boundary predicate the collection list filters use.
-export function revalidatePredicate(bases: readonly string[]): KeyPredicate {
+function matchesAnyUrlKey(bases: readonly string[]): KeyPredicate {
   return (key) => bases.some((base) => matchesUrlKey(key, base));
 }
 
@@ -43,7 +43,7 @@ export async function applyWriteOutcome<TResult>(
   switch (result.outcome) {
     case "success":
       if (result.revalidateKeys.length > 0) {
-        mutate(revalidatePredicate(result.revalidateKeys));
+        mutate(matchesAnyUrlKey(result.revalidateKeys));
       }
       await onSuccess?.(result.data);
       return;

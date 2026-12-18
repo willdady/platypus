@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { revalidatedKeys } from "@/test/test-utils";
 import { toast } from "sonner";
 import {
   applyWriteOutcome,
@@ -28,14 +29,9 @@ describe("applyWriteOutcome", () => {
       onSuccess,
     });
 
-    expect(mutate).toHaveBeenCalledTimes(1);
-    const predicate = mutate.mock.calls[0][0] as (key: unknown) => boolean;
-    expect(predicate("/a")).toBe(true);
-    expect(predicate("/b")).toBe(true);
-    expect(predicate("/a?limit=100")).toBe(true);
-    expect(predicate("/a/child")).toBe(true);
-    expect(predicate("/ac")).toBe(false);
-    expect(predicate(42)).toBe(false);
+    expect(
+      revalidatedKeys(mutate, ["/a", "/b", "/a?limit=100", "/a/child", "/ac"]),
+    ).toEqual(["/a", "/b", "/a?limit=100", "/a/child"]);
     expect(onSuccess).toHaveBeenCalledWith({ id: "a1" });
   });
 
@@ -56,9 +52,10 @@ describe("applyWriteOutcome", () => {
       setValidationErrors: vi.fn(),
     });
 
-    const predicate = mutate.mock.calls[0][0] as (key: unknown) => boolean;
-    expect(predicate(mountedIncludeFired)).toBe(true);
-    expect(predicate(item)).toBe(true);
+    expect(revalidatedKeys(mutate, [mountedIncludeFired, item])).toEqual([
+      mountedIncludeFired,
+      item,
+    ]);
   });
 
   it("awaits an async onSuccess before returning", async () => {
@@ -237,10 +234,10 @@ describe("applyDeleteOutcome", () => {
       { mutate, onSuccess },
     );
 
-    expect(mutate).toHaveBeenCalledTimes(1);
-    const predicate = mutate.mock.calls[0][0] as (key: unknown) => boolean;
-    expect(predicate("/a")).toBe(true);
-    expect(predicate("/a?includeFired=true")).toBe(true);
+    expect(revalidatedKeys(mutate, ["/a", "/a?includeFired=true"])).toEqual([
+      "/a",
+      "/a?includeFired=true",
+    ]);
     expect(onSuccess).toHaveBeenCalledWith(null);
   });
 

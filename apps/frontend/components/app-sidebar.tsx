@@ -213,7 +213,6 @@ export function AppSidebar() {
     entity: "chat",
     scope,
     id: renameChatId ?? undefined,
-    method: "PATCH",
     buildPayload: (data) => ({ title: data.title }),
     conflictField: null,
     invalidMessage: null,
