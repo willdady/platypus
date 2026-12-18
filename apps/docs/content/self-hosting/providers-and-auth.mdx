@@ -126,6 +126,12 @@ OpenRouter, Bedrock, and Google. Choose one of those Providers with an
 embedding model configured when setting up semantic memory in a Workspace or
 Blueprint.
 
+A Provider's type can't be changed to one without embeddings (for example
+**OpenAI** to **Anthropic**) while a Workspace uses it for **Memory Embedding
+Provider**: the save is refused and names the Workspaces. Switch each to another
+embedding Provider first, then change the type. Renaming or otherwise editing
+the Provider without changing its type still works.
+
 For **Bedrock**, set **Region** and leave **API Key** blank to use the
 backend's AWS credentials. The backend can use an `AWS_BEARER_TOKEN_BEDROCK`
 environment variable or the [AWS SDK credential chain](https://docs.aws.amazon.com/sdk-for-javascript/v3/developer-guide/setting-credentials-node.html).

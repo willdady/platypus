@@ -455,18 +455,31 @@ export const requireSharedDeletable = async (
   }
 };
 
+type InUseConflictOptions = {
+  action?: string;
+  usedFor?: string;
+  remedy?: (one: boolean) => string;
+};
+
 export const inUseConflict = (
   type: ScopedResourceType,
   dependent: string,
   names: string[],
+  options: InUseConflictOptions = {},
 ): ConflictError => {
   const one = names.length === 1;
   const them = one ? "it" : "them";
   const quoted = names.map((name) => `"${name}"`).join(", ");
   const { noun } = REGISTRY[type];
+  const usage = options.usedFor
+    ? `is used for ${options.usedFor} by ${names.length} ${dependent}${
+        one ? "" : "s"
+      }`
+    : `is used by ${names.length} ${dependent}${one ? "" : "s"}`;
   return new ConflictError(
-    `Cannot delete: this ${noun} is used by ${names.length} ${dependent}${
-      one ? "" : "s"
-    } (${quoted}). Delete ${them} or switch ${them} to another ${noun} first.`,
+    `Cannot ${options.action ?? "delete"}: this ${noun} ${usage} (${quoted}). ${
+      options.remedy?.(one) ??
+      `Delete ${them} or switch ${them} to another ${noun} first.`
+    }`,
   );
 };

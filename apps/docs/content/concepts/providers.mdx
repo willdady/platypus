@@ -120,6 +120,15 @@ conversation to the model it started on.
   search is unavailable there until summaries are re-embedded.
 </Callout>
 
+<Callout type="warning">
+  **A Provider type cannot be changed to one without embeddings while a
+  Workspace uses it for memory embeddings.** Switching, for example, **OpenAI**
+  to **Anthropic** is refused and names the Workspaces. Switch each Workspace's
+  **Memory Embedding Provider** to another Provider with an embedding model
+  first, then change the type. Renaming or editing the Provider without changing
+  its type still works.
+</Callout>
+
 Once a model has an alias, the picker offers the alias and not the underlying
 model id, so you can no longer pin an Agent to that exact id. An Agent that
 already stored the id keeps running unchanged and now shows the alias; saving it

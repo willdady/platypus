@@ -602,19 +602,29 @@ function ProviderForm({
   const acceptsExtraBody = providerUsesExtraBody(formData.providerType);
   const hasExtraBodyError = acceptsExtraBody && !!extraBodyError;
 
+  function providerStripInput(data: ProviderFormData) {
+    const embeddingModelId = data.embeddingModelId || null;
+    return {
+      providerType: data.providerType,
+      apiKey: data.apiKey || undefined,
+      region: data.region || undefined,
+      baseUrl: data.baseUrl || undefined,
+      extraBody: data.extraBody,
+      organization: data.organization || null,
+      project: data.project || null,
+      apiMode: data.apiMode,
+      embeddingModelId,
+      embeddingDimensions:
+        embeddingModelId && data.embeddingDimensions
+          ? parseInt(data.embeddingDimensions)
+          : null,
+    };
+  }
+
   function connectionSettings(data: ProviderFormData) {
     const apiKey = data.apiKey || undefined;
     const stripped = stripUnsupportedProviderFields(
-      {
-        providerType: data.providerType,
-        apiKey,
-        region: data.region || undefined,
-        baseUrl: data.baseUrl || undefined,
-        extraBody: data.extraBody,
-        organization: data.organization || null,
-        project: data.project || null,
-        apiMode: data.apiMode,
-      },
+      providerStripInput(data),
       undefined,
     );
     return {
@@ -632,7 +642,10 @@ function ProviderForm({
   }
 
   function buildPayload(data: ProviderFormData) {
-    const canEmbed = providerHasEmbeddings(data.providerType);
+    const stripped = stripUnsupportedProviderFields(
+      providerStripInput(data),
+      null,
+    );
     return {
       ...connectionSettings(data),
       name: data.name,
@@ -642,11 +655,8 @@ function ProviderForm({
       memoryExtractionModelId: data.memoryExtractionModelId,
       taskModelSettings: data.taskModelSettings ?? null,
       memoryExtractionModelSettings: data.memoryExtractionModelSettings ?? null,
-      embeddingModelId: canEmbed ? data.embeddingModelId || null : null,
-      embeddingDimensions:
-        canEmbed && data.embeddingModelId && data.embeddingDimensions
-          ? parseInt(data.embeddingDimensions)
-          : null,
+      embeddingModelId: stripped.embeddingModelId,
+      embeddingDimensions: stripped.embeddingDimensions,
     };
   }
 

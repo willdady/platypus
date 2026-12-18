@@ -2650,6 +2650,8 @@ type ProviderCapabilitySpec = {
   baseUrlRequiresApiKey: boolean;
   extraBody: boolean;
   openAISettings: boolean;
+  reasoningMap: boolean;
+  openRouterReasoning: boolean;
 };
 
 const providerCapabilities = {
@@ -2662,6 +2664,8 @@ const providerCapabilities = {
     baseUrlRequiresApiKey: false,
     extraBody: false,
     openAISettings: true,
+    reasoningMap: true,
+    openRouterReasoning: false,
   },
   OpenRouter: {
     embeddings: true,
@@ -2672,6 +2676,8 @@ const providerCapabilities = {
     baseUrlRequiresApiKey: false,
     extraBody: true,
     openAISettings: false,
+    reasoningMap: false,
+    openRouterReasoning: true,
   },
   Bedrock: {
     embeddings: true,
@@ -2682,6 +2688,8 @@ const providerCapabilities = {
     baseUrlRequiresApiKey: true,
     extraBody: false,
     openAISettings: false,
+    reasoningMap: false,
+    openRouterReasoning: false,
   },
   Google: {
     embeddings: true,
@@ -2692,6 +2700,8 @@ const providerCapabilities = {
     baseUrlRequiresApiKey: false,
     extraBody: false,
     openAISettings: false,
+    reasoningMap: false,
+    openRouterReasoning: false,
   },
   Anthropic: {
     embeddings: false,
@@ -2702,6 +2712,8 @@ const providerCapabilities = {
     baseUrlRequiresApiKey: false,
     extraBody: false,
     openAISettings: false,
+    reasoningMap: false,
+    openRouterReasoning: false,
   },
 } satisfies Record<ProviderType, ProviderCapabilitySpec>;
 
@@ -2839,9 +2851,14 @@ const checkProviderCapabilities = (
     data.searchSource === SEARCH_SOURCE_NATIVE &&
     !providerHasNativeSearch(data)
   ) {
+    const nativeSearch = capabilitiesOf(providerType)?.nativeSearch ?? "never";
     issue(
       "searchSource",
-      `Provider type '${providerType}' does not support native web search${providerType === "OpenAI" ? " in Chat Completions mode" : ""}.`,
+      `Provider type '${providerType}' does not support native web search${
+        nativeSearch === "responses" && data.apiMode === "chat"
+          ? " in Chat Completions mode"
+          : ""
+      }.`,
     );
   }
   if (!providerHasEmbeddings(providerType)) {
@@ -2953,7 +2970,13 @@ export const providerUpdateResponseSchema = providerResponseSchema.extend({
  */
 export const providerHonoursReasoningMap = (
   provider: Pick<Provider, "providerType" | "apiMode">,
-): boolean => provider.providerType === "OpenAI" && provider.apiMode === "chat";
+): boolean =>
+  (capabilitiesOf(provider.providerType)?.reasoningMap ?? false) &&
+  provider.apiMode === "chat";
+
+export const providerUsesOpenRouterReasoning = (
+  providerType: ProviderType,
+): boolean => capabilitiesOf(providerType)?.openRouterReasoning ?? false;
 
 export const providerHasNativeSearch = (
   provider: Pick<Provider, "providerType" | "apiMode">,

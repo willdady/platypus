@@ -134,6 +134,12 @@ are not: each one the Blueprint sets overwrites the target Workspace's value, ev
 if the Owner has since set their own. Settings it leaves unset are kept. Reapply
 only when you intend to reset those too.
 
+A memory Provider setting the named Provider cannot serve is skipped on apply
+— for example an **Anthropic** Provider as **Memory Embedding Provider** — and
+only the backend log records it. Check the Workspace's **Memory Embedding
+Provider** and **Memory Extraction Provider** afterwards; see [Sharing across
+Workspaces](/concepts/sharing#blueprint).
+
 ### Or apply it automatically
 
 On an invitation you can name one or more Blueprints, in order. The Workspace
