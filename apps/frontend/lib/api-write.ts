@@ -38,6 +38,7 @@ import type {
 } from "@platypus/schemas";
 import { joinUrl } from "./utils";
 import { parseValidationErrors } from "./form-errors";
+import { entityUpdateVerb, type PatchOnlyEntity } from "./write-verbs";
 
 // why: an entity absent here has no schema from which to type its body
 type EntityRequestSchemas = {
@@ -103,6 +104,14 @@ type EntityRequestSchemas = {
 
 export type EntityWithRequestSchemas = keyof EntityRequestSchemas;
 
+type PatchOnlySchemaEntity = Extract<EntityWithRequestSchemas, PatchOnlyEntity>;
+
+// why: omitting the verb on a typed PATCH-only entity must be a compile error, not a PUT 404
+type UpdateMethodOption<TEntity extends EntityWithRequestSchemas> =
+  TEntity extends PatchOnlySchemaEntity
+    ? { readonly method: "PATCH" }
+    : { readonly method?: "PUT" | "PATCH" };
+
 type EntityBody<
   TEntity extends EntityWithRequestSchemas,
   TWrite extends "create" | "update",
@@ -148,10 +157,14 @@ type EntityWriteOptions<TEntity extends EntityWithRequestSchemas> =
       readonly method?: "PUT" | "PATCH";
     }
   | {
+      // why: id without a body is DELETE and must not require an update verb
       readonly id: string;
-      readonly data?: EntityUpdateData<TEntity>;
-      readonly method?: "PUT" | "PATCH";
-    };
+      readonly data?: undefined;
+    }
+  | ({
+      readonly id: string;
+      readonly data: EntityUpdateData<TEntity>;
+    } & UpdateMethodOption<TEntity>);
 
 export type Serialized<T> = T extends Date
   ? string
@@ -412,7 +425,11 @@ export async function writeEntity<
   scope: Scope,
   options?: WriteOptions<TEntity>,
 ): Promise<WriteOutcome<TResult>> {
-  const { id, data, method: updateMethod = "PUT" } = options ?? {};
+  const { id, data } = options ?? {};
+  const explicitMethod =
+    options && "method" in options ? options.method : undefined;
+  // why: the verb belongs to the entity route, so dynamic string entities resolve PATCH correctly
+  const updateMethod = explicitMethod ?? entityUpdateVerb(entity);
   const method: "POST" | "PUT" | "PATCH" | "DELETE" =
     id === undefined ? "POST" : data === undefined ? "DELETE" : updateMethod;
 

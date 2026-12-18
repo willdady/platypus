@@ -251,7 +251,8 @@ export function useEntityForm<
               options.scope,
               {
                 id: options.id,
-                method: options.method ?? "PUT",
+                // why: undefined lets writeEntity resolve the entity route verb instead of defaulting to PUT
+                method: options.method,
                 data: options.buildPayload?.(formData),
               } as WriteOptions<EntityWithRequestSchemas>,
             );
