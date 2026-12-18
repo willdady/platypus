@@ -225,7 +225,7 @@ workspace.delete(
   async (c) => {
     const scope = workspaceScopeOf(c);
     const cleanUp = await prepareWorkspaceCleanup(scope);
-    await withWorkspaceRunsStopped([scope], (tx) =>
+    await withWorkspaceRunsStopped([scope.workspaceId], (tx) =>
       deleteWorkspaceRows(tx, scope.workspaceId),
     );
     await cleanUp();

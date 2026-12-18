@@ -127,20 +127,35 @@ describe("removeMember", () => {
     expect(deleteStoredPrefix).toHaveBeenCalledWith("org-1/ws-b/");
   });
 
-  it("cancels a deleted Workspace's live Chat run and waits for it to stop before deleting", async () => {
+  it("cancels a deleted Workspace's live Chat and Trigger runs and waits before cleaning up", async () => {
     await pg.exec(`
       INSERT INTO "chat" ("id", "workspace_id", "title", "status", "run_heartbeat_at")
         VALUES ('chat-live', 'ws-b', 'Live', 'running', now());
+      INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "task_model_id", "memory_extraction_model_id", "modelIds")
+        VALUES ('p-b', 'ws-b', 'P', 'openai', 'k', 'm', 'm', '[]');
+      INSERT INTO "agent" ("id", "organization_id", "workspace_id", "provider_id", "name", "description", "model_id")
+        VALUES ('a-b', NULL, 'ws-b', 'p-b', 'Agent', 'Helps', 'm');
+      INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config")
+        VALUES ('t-live', 'ws-b', 'a-b', 'cron', 'Live', 'Go', '{}');
+      INSERT INTO "trigger_run" ("id", "trigger_id", "status")
+        VALUES ('run-live', 't-live', 'running');
     `);
-    let stopped = false;
+    const stopped = new Set<string>();
     cancelRun.mockImplementation((runId: string) => {
-      expect(runId).toBe("chat-live");
+      expect(["chat-live", "run-live"]).toContain(runId);
       setTimeout(() => {
-        stopped = true;
+        stopped.add(runId);
         void pg.exec(
-          `UPDATE "chat" SET "status" = 'cancelled' WHERE "id" = 'chat-live'`,
+          runId === "chat-live"
+            ? `UPDATE "chat" SET "status" = 'cancelled' WHERE "id" = 'chat-live'`
+            : `UPDATE "trigger_run" SET "status" = 'cancelled' WHERE "id" = 'run-live'`,
         );
       }, 30);
+      return Promise.resolve();
+    });
+    let cleanupSawStopped = false;
+    deleteStoredPrefix.mockImplementation((prefix: string) => {
+      if (prefix === "org-1/ws-b/") cleanupSawStopped = stopped.size === 2;
       return Promise.resolve();
     });
 
@@ -155,7 +170,9 @@ describe("removeMember", () => {
     ]);
 
     expect(cancelRun).toHaveBeenCalledWith("chat-live");
-    expect(stopped).toBe(true);
+    expect(cancelRun).toHaveBeenCalledWith("run-live");
+    expect(stopped).toEqual(new Set(["chat-live", "run-live"]));
+    expect(cleanupSawStopped).toBe(true);
     expect(await rows(`SELECT "id" FROM "chat"`)).toEqual([]);
     expect(deleteStoredPrefix).toHaveBeenCalledWith("org-1/ws-b/");
   });

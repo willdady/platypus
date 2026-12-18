@@ -82,7 +82,7 @@ export const removeMember = async ({
   );
 
   const transfers = await withWorkspaceRunsStopped(
-    deletionScopes,
+    deletionScopes.map(({ workspaceId }) => workspaceId),
     async (tx) => {
       // why: first, so the Organization lock is taken before the member-row and Workspace locks
       await requireAdminRemains(tx, request);

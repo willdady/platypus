@@ -33,6 +33,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   mockCancelRun.mockReset();
   mockCancelRun.mockResolvedValue(undefined);
+  mockCleanUp.mockReset();
   pg = await migratedPglite();
   holder.db = drizzle(pg);
   await pg.exec(`
@@ -83,27 +84,38 @@ describe("deleteOwnedWorkspaces", () => {
     expect(mockCleanUp).toHaveBeenCalledTimes(2);
   });
 
-  it("cancels the live Chat runs of every deleted Workspace and waits for them to stop before deleting", async () => {
+  it("cancels every deleted Workspace's live Chat and Trigger runs and waits before cleaning up", async () => {
     await pg.exec(`
       INSERT INTO "chat" ("id", "workspace_id", "title", "status", "run_heartbeat_at")
         VALUES ('chat-live', 'ws-1', 'Live', 'running', now());
+      INSERT INTO "trigger_run" ("id", "trigger_id", "status")
+        VALUES ('run-live', 't1', 'running');
     `);
-    let stopped = false;
+    const stopped = new Set<string>();
     mockCancelRun.mockImplementation((runId: string) => {
-      expect(runId).toBe("chat-live");
+      expect(["chat-live", "run-live"]).toContain(runId);
       setTimeout(() => {
-        stopped = true;
+        stopped.add(runId);
         void pg.exec(
-          `UPDATE "chat" SET "status" = 'cancelled' WHERE "id" = 'chat-live'`,
+          runId === "chat-live"
+            ? `UPDATE "chat" SET "status" = 'cancelled' WHERE "id" = 'chat-live'`
+            : `UPDATE "trigger_run" SET "status" = 'cancelled' WHERE "id" = 'run-live'`,
         );
       }, 30);
+      return Promise.resolve();
+    });
+    let cleanupSawStopped = false;
+    mockCleanUp.mockImplementation(() => {
+      cleanupSawStopped = stopped.size === 2;
       return Promise.resolve();
     });
 
     await deleteOwnedWorkspaces("u1");
 
     expect(mockCancelRun).toHaveBeenCalledWith("chat-live");
-    expect(stopped).toBe(true);
+    expect(mockCancelRun).toHaveBeenCalledWith("run-live");
+    expect(stopped).toEqual(new Set(["chat-live", "run-live"]));
+    expect(cleanupSawStopped).toBe(true);
     expect(await ids("workspace")).toEqual(["ws-3"]);
     expect(mockCleanUp).toHaveBeenCalledTimes(2);
   });

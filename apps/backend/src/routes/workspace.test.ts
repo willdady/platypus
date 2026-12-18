@@ -789,6 +789,7 @@ describe("Workspace Routes", () => {
         });
 
         expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ message: "Workspace deleted" });
         expect(mockCancelRun).toHaveBeenCalledWith("chat-live");
         expect(stopped).toBe(true);
         expect(deletedBeforeStop).toBe(false);
@@ -803,7 +804,12 @@ describe("Workspace Routes", () => {
         const fake = seed();
         fake.tables.trigger = [{ id: "t-1", workspaceId: "ws-1" }];
         fake.tables.trigger_run = [
-          { id: "run-live", triggerId: "t-1", status: "running" },
+          {
+            id: "run-live",
+            triggerId: "t-1",
+            status: "running",
+            startedAt: new Date(),
+          },
         ];
         let stopped = false;
         mockCancelRun.mockImplementation((runId: string) => {
@@ -820,8 +826,53 @@ describe("Workspace Routes", () => {
         });
 
         expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ message: "Workspace deleted" });
         expect(stopped).toBe(true);
         expect(mockCancelRun).toHaveBeenCalledWith("run-live");
+        expect(fake.tables.workspace.map((row) => row.id)).toEqual(["ws-10"]);
+      });
+
+      it("cancels a live A2A Task by its Chat turn and waits for it to stop", async () => {
+        mockSession({ id: "user-1", role: "user" });
+        const fake = seed();
+        fake.tables.chat = [
+          {
+            id: "chat-a2a",
+            workspaceId: "ws-1",
+            title: "A2A",
+            status: "running",
+            runHeartbeatAt: new Date(),
+          },
+        ];
+        fake.tables.a2a_task = [
+          {
+            id: "task-1",
+            chatId: "chat-a2a",
+            messageId: "msg-a",
+            state: null,
+          },
+        ];
+        let stopped = false;
+        mockCancelRun.mockImplementation((runId: string, options?: unknown) => {
+          expect(runId).toBe("chat-a2a");
+          expect(options).toEqual({ turnId: "msg-a" });
+          setTimeout(() => {
+            stopped = true;
+            fake.tables.chat[0].status = "cancelled";
+          }, 30);
+          return Promise.resolve();
+        });
+
+        const res = await app.request("/organizations/org-1/workspaces/ws-1", {
+          method: "DELETE",
+        });
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ message: "Workspace deleted" });
+        expect(stopped).toBe(true);
+        expect(mockCancelRun).toHaveBeenCalledWith("chat-a2a", {
+          turnId: "msg-a",
+        });
         expect(fake.tables.workspace.map((row) => row.id)).toEqual(["ws-10"]);
       });
 
@@ -843,6 +894,30 @@ describe("Workspace Routes", () => {
         });
 
         expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ message: "Workspace deleted" });
+        expect(mockCancelRun).not.toHaveBeenCalled();
+        expect(fake.tables.workspace.map((row) => row.id)).toEqual(["ws-10"]);
+      });
+
+      it("does not wait for a Trigger run that never started a Chat", async () => {
+        mockSession({ id: "user-1", role: "user" });
+        const fake = seed();
+        fake.tables.trigger = [{ id: "t-1", workspaceId: "ws-1" }];
+        fake.tables.trigger_run = [
+          {
+            id: "run-stale",
+            triggerId: "t-1",
+            status: "running",
+            startedAt: new Date(Date.now() - 61_000),
+          },
+        ];
+
+        const res = await app.request("/organizations/org-1/workspaces/ws-1", {
+          method: "DELETE",
+        });
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ message: "Workspace deleted" });
         expect(mockCancelRun).not.toHaveBeenCalled();
         expect(fake.tables.workspace.map((row) => row.id)).toEqual(["ws-10"]);
       });
