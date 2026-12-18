@@ -40,6 +40,7 @@ const makeTransport = (
       argv: string[],
       opts: SandboxExecOptions,
     ) => Partial<SandboxExecResult>;
+    resolveRealPath: (root: string, absPath: string) => string | null;
     files: Map<string, Buffer>;
   }> = {},
 ) => {
@@ -59,6 +60,27 @@ const makeTransport = (
       return Promise.resolve(overrides.rootDir ?? ROOT);
     },
     exec: (_c, argv, opts) => {
+      if (argv[0] === "sh" && argv[2]?.startsWith("# platypus-realpath")) {
+        const root = argv[4];
+        const absPath = argv[5];
+        const resolved =
+          overrides.resolveRealPath?.(root, absPath) ??
+          (overrides.resolveRealPath ? null : absPath);
+        if (resolved === null) {
+          return Promise.resolve({
+            stdout: Buffer.alloc(0),
+            stderr: Buffer.alloc(0),
+            exitCode: 1,
+            durationMs: 1,
+          });
+        }
+        return Promise.resolve({
+          stdout: Buffer.from(`${root}\0${resolved}\0`),
+          stderr: Buffer.alloc(0),
+          exitCode: 0,
+          durationMs: 1,
+        });
+      }
       execCalls.push({ argv, opts });
       const result = overrides.exec?.(argv, opts) ?? {};
       return Promise.resolve({
@@ -1092,5 +1114,133 @@ describe("createPosixSandbox — lifecycle", () => {
         callOptions,
       ),
     ).resolves.toMatchObject({ content: "x" });
+  });
+});
+
+describe("createPosixSandbox — workspace root enforcement", () => {
+  const sandbox = createPosixSandbox;
+  const cases: Array<
+    [
+      string,
+      (
+        backend: ReturnType<typeof createPosixSandbox>,
+        path: string,
+      ) => Promise<unknown>,
+    ]
+  > = [
+    [
+      "shellExec cwd",
+      (backend, path) =>
+        backend.shellExec(ctx, { command: "ls", cwd: path }, callOptions),
+    ],
+    ["fsRead", (backend, path) => backend.fsRead(ctx, { path }, callOptions)],
+    [
+      "fsWrite",
+      (backend, path) =>
+        backend.fsWrite(
+          ctx,
+          { path, content: "x", mode: "create" },
+          callOptions,
+        ),
+    ],
+    [
+      "fsEdit",
+      (backend, path) =>
+        backend.fsEdit(
+          ctx,
+          { path, oldString: "a", newString: "b" },
+          callOptions,
+        ),
+    ],
+    ["fsList", (backend, path) => backend.fsList(ctx, { path }, callOptions)],
+    [
+      "fsReadBytes",
+      (backend, path) =>
+        backend.fsReadBytes(ctx, { path, maxBytes: 10 }, callOptions),
+    ],
+    [
+      "fsWriteBytes",
+      (backend, path) =>
+        backend.fsWriteBytes(
+          ctx,
+          { path, bytes: new Uint8Array([1]) },
+          callOptions,
+        ),
+    ],
+  ];
+
+  for (const path of ["../../etc/passwd", "a/../../b"]) {
+    for (const [name, run] of cases) {
+      it(`refuses ${name} escaping to ${path}`, async () => {
+        const { transport, execCalls, writes } = makeTransport();
+        const readFile = vi.spyOn(transport, "readFile");
+        const writeFile = vi.spyOn(transport, "writeFile");
+
+        await expect(run(sandbox(transport), path)).rejects.toThrow(
+          /outside the workspace root/,
+        );
+        expect(readFile).not.toHaveBeenCalled();
+        expect(writeFile).not.toHaveBeenCalled();
+        expect(writes).toHaveLength(0);
+        expect(execCalls).toHaveLength(0);
+      });
+    }
+  }
+
+  for (const [name, run] of cases) {
+    it(`refuses ${name} when the resolved path escapes through a symlink`, async () => {
+      const { transport, execCalls, writes } = makeTransport({
+        resolveRealPath: (root, absPath) =>
+          absPath.startsWith(`${root}/link`)
+            ? `/outside/${absPath.slice(`${root}/link/`.length)}`
+            : absPath,
+      });
+      const readFile = vi.spyOn(transport, "readFile");
+      const writeFile = vi.spyOn(transport, "writeFile");
+
+      await expect(run(sandbox(transport), "link/secret.txt")).rejects.toThrow(
+        /outside the workspace root/,
+      );
+      expect(readFile).not.toHaveBeenCalled();
+      expect(writeFile).not.toHaveBeenCalled();
+      expect(writes).toHaveLength(0);
+      expect(execCalls).toHaveLength(0);
+    });
+  }
+
+  it("keeps working when the transport cannot resolve symlinks", async () => {
+    const { transport } = makeTransport({
+      resolveRealPath: () => null,
+      files: new Map([[`${ROOT}/notes.txt`, Buffer.from("hello")]]),
+    });
+
+    await expect(
+      sandbox(transport).fsRead(ctx, { path: "./notes.txt" }, callOptions),
+    ).resolves.toMatchObject({ content: "hello" });
+  });
+
+  it("accepts a legitimate path containing `.` and a name starting with `..`", async () => {
+    const { transport, files } = makeTransport({
+      files: new Map([
+        [`${ROOT}/notes.txt`, Buffer.from("one")],
+        [`${ROOT}/..hidden`, Buffer.from("two")],
+      ]),
+    });
+    const backend = sandbox(transport);
+
+    await expect(
+      backend.fsRead(ctx, { path: "./notes.txt" }, callOptions),
+    ).resolves.toMatchObject({ content: "one" });
+    await expect(
+      backend.fsRead(ctx, { path: "..hidden" }, callOptions),
+    ).resolves.toMatchObject({ content: "two" });
+    await expect(
+      backend.fsWrite(
+        ctx,
+        { path: "./..hidden", content: "three", mode: "overwrite" },
+        callOptions,
+      ),
+    ).resolves.toEqual({ bytesWritten: 5 });
+    expect(files.get(`${ROOT}/..hidden`)?.toString("utf8")).toBe("three");
   });
 });

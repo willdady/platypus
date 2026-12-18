@@ -24,6 +24,9 @@ import {
   type SandboxContext,
 } from "./types.ts";
 
+const WORKSPACE_PATH_RULE =
+  "Paths are relative to the workspace root and normalised; a path that resolves outside it is refused, including one that escapes through a symlink where the backend can resolve it. The workspace root is a working directory, not a security boundary: shell commands can still reach whatever the sandbox environment allows.";
+
 const underSignal = <T>(
   options: { abortSignal?: AbortSignal },
   call: (callOptions: SandboxCallOptions) => Promise<T>,
@@ -57,7 +60,7 @@ export const createFsDownloadTool = (
   ctx: SandboxContext,
 ) =>
   tool({
-    description: `Offer a file from the sandbox to the user as a download button in the chat. This does not return the file's contents — use it for binary or large files the user wants to keep, up to ${TRANSFER_BOUND}. Returns the path and its size in bytes.`,
+    description: `Offer a file from the sandbox to the user as a download button in the chat. This does not return the file's contents — use it for binary or large files the user wants to keep, up to ${TRANSFER_BOUND}. Returns the path and its size in bytes. ${WORKSPACE_PATH_RULE}`,
     inputSchema: z.object({
       path: relativePathSchema.describe(
         "Path of the file to offer, relative to the workspace root",
@@ -122,7 +125,7 @@ export const createFsViewTool = (
     Extract<ModelContent[number], { type: "text" | "file" }>[]
   >();
   return tool({
-    description: `Look at a file from the sandbox — an image, a PDF, or a text file — as the file itself, up to ${TRANSFER_BOUND}. Use it to check an image or document you generated. Returns the path, size and media type; the file is attached for you to see.`,
+    description: `Look at a file from the sandbox — an image, a PDF, or a text file — as the file itself, up to ${TRANSFER_BOUND}. Use it to check an image or document you generated. Returns the path, size and media type; the file is attached for you to see. ${WORKSPACE_PATH_RULE}`,
     inputSchema: z.object({
       path: relativePathSchema.describe(
         "Path of the file to view, relative to the workspace root",
@@ -205,7 +208,7 @@ export const createSandboxTools = (
   fileReading: () => Promise<ModelFileReading>,
 ): Record<string, Tool> => ({
   shellExec: tool({
-    description: `Run a shell command in the sandbox. Each call starts a fresh shell — there is no persistent shell state between calls. Pass \`cwd\` (relative to the workspace root) to choose the working directory. \`timeoutMs\` ${SHELL_TIMEOUT_RULE}. Output is capped; check the \`truncated\` flag.`,
+    description: `Run a shell command in the sandbox. Each call starts a fresh shell — there is no persistent shell state between calls. Pass \`cwd\` (relative to the workspace root) to choose the working directory. \`timeoutMs\` ${SHELL_TIMEOUT_RULE}. Output is capped; check the \`truncated\` flag. ${WORKSPACE_PATH_RULE}`,
     inputSchema: shellExecInputSchema,
     execute: (input, options) =>
       underSignal(options, (callOptions) => {
@@ -222,8 +225,7 @@ export const createSandboxTools = (
   }),
 
   fsRead: tool({
-    description:
-      "Read a UTF-8 text file from the sandbox. Paths are relative to the workspace root. Pass `lineRange: [start, end]` (1-indexed, inclusive) to read a slice. Large files are truncated.",
+    description: `Read a UTF-8 text file from the sandbox. Paths are relative to the workspace root. Pass \`lineRange: [start, end]\` (1-indexed, inclusive) to read a slice. Large files are truncated. ${WORKSPACE_PATH_RULE}`,
     inputSchema: fsReadInputSchema,
     execute: (input, options) =>
       underSignal(options, (callOptions) =>
@@ -232,8 +234,7 @@ export const createSandboxTools = (
   }),
 
   fsWrite: tool({
-    description:
-      'Write a UTF-8 text file in the sandbox. `mode: "create"` fails if the file already exists; `mode: "overwrite"` replaces it. Parent directories are created automatically.',
+    description: `Write a UTF-8 text file in the sandbox. \`mode: "create"\` fails if the file already exists; \`mode: "overwrite"\` replaces it. Parent directories are created automatically within the workspace root. ${WORKSPACE_PATH_RULE}`,
     inputSchema: fsWriteInputSchema,
     execute: (input, options) =>
       underSignal(options, (callOptions) =>
@@ -242,8 +243,7 @@ export const createSandboxTools = (
   }),
 
   fsEdit: tool({
-    description:
-      "Edit a file by replacing exactly one occurrence of `oldString` with `newString`. Fails if `oldString` is absent or appears more than once. Prefer this over rewriting whole files.",
+    description: `Edit a file by replacing exactly one occurrence of \`oldString\` with \`newString\`. Fails if \`oldString\` is absent or appears more than once. Prefer this over rewriting whole files. ${WORKSPACE_PATH_RULE}`,
     inputSchema: fsEditInputSchema,
     execute: (input, options) =>
       underSignal(options, (callOptions) =>
@@ -252,8 +252,7 @@ export const createSandboxTools = (
   }),
 
   fsList: tool({
-    description:
-      'List files and directories in the sandbox. Pass `recursive: true` to descend, and `glob` (e.g. "**/*.ts") to filter. Output is capped; check the `truncated` flag.',
+    description: `List files and directories in the sandbox. Pass \`recursive: true\` to descend, and \`glob\` (e.g. "**/*.ts") to filter. Output is capped; check the \`truncated\` flag. ${WORKSPACE_PATH_RULE}`,
     inputSchema: fsListInputSchema,
     execute: (input, options) =>
       underSignal(options, (callOptions) =>

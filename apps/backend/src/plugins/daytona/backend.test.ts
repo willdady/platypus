@@ -7,6 +7,9 @@ const fake = vi.hoisted(() => {
     sandboxState: "started" as string,
     commands: [] as string[],
     deletedSessions: [] as string[],
+    resolverSessions: new Set<string>(),
+    resolveRealPath: null as
+      ((root: string, absPath: string) => string | null) | null,
     uploads: [] as { path: string; bytes: Buffer }[],
     files: new Map<string, Buffer>(),
     deleted: 0,
@@ -39,12 +42,26 @@ const fake = vi.hoisted(() => {
     }),
     process: {
       createSession: vi.fn(() => Promise.resolve()),
-      executeSessionCommand: vi.fn((_id: string, req: { command: string }) => {
+      executeSessionCommand: vi.fn((id: string, req: { command: string }) => {
+        if (req.command.includes("# platypus-realpath resolve")) {
+          state.resolverSessions.add(id);
+          const words = shellWords(req.command);
+          const root = words.at(-2)!;
+          const absPath = words.at(-1)!;
+          const resolved = state.resolveRealPath
+            ? state.resolveRealPath(root, absPath)
+            : absPath;
+          return Promise.resolve(
+            resolved === null
+              ? { exitCode: 1, stdout: "", stderr: "" }
+              : { exitCode: 0, stdout: `${root}\0${resolved}\0`, stderr: "" },
+          );
+        }
         state.commands.push(req.command);
         return state.exec(req.command);
       }),
       deleteSession: vi.fn((id: string) => {
-        state.deletedSessions.push(id);
+        if (!state.resolverSessions.has(id)) state.deletedSessions.push(id);
         return Promise.resolve();
       }),
     },
@@ -95,7 +112,7 @@ import {
   type DaytonaPluginConfig,
   type DaytonaPluginCredentials,
 } from "./backend.ts";
-import { makeFakePluginLogger } from "../../test-utils.ts";
+import { makeFakePluginLogger, shellWords } from "../../test-utils.ts";
 import {
   MAX_SHELL_OUTPUT_BYTES,
   SHELL_OUTPUT_HEAD_BYTES,
@@ -127,6 +144,8 @@ beforeEach(() => {
     sandboxState: "started",
     commands: [],
     deletedSessions: [],
+    resolverSessions: new Set<string>(),
+    resolveRealPath: null,
     uploads: [],
     files: new Map(),
     deleted: 0,
@@ -245,7 +264,7 @@ describe("Daytona sandbox backend", () => {
   it("refuses to create a file that already exists", async () => {
     fake.state.exec = (command) =>
       Promise.resolve(
-        command.includes("pwd")
+        command.includes('mkdir -p "$HOME/workspace"')
           ? { exitCode: 0, stdout: "/home/daytona/workspace" }
           : { exitCode: command.includes("'create'") ? 17 : 0 },
       );
@@ -267,6 +286,35 @@ describe("Daytona sandbox backend", () => {
     );
     expect(fake.state.uploads).toEqual([
       { path: "/home/daytona/workspace/a.txt", bytes: Buffer.from("x") },
+    ]);
+  });
+
+  it("checks the parent resolves inside the root before creating it", async () => {
+    fake.state.exec = (command) =>
+      Promise.resolve(
+        command.includes('mkdir -p "$HOME/workspace"')
+          ? { exitCode: 0, stdout: "/home/daytona/workspace" }
+          : { exitCode: 0 },
+      );
+    const backend = makeBackend();
+
+    await backend.fsWrite(
+      ctx,
+      { path: "nested/dir/file.txt", content: "x", mode: "overwrite" },
+      callOptions,
+    );
+
+    const command = fake.state.commands.at(-1)!;
+    expect(command).toContain('r=$(_sandbox_realpath "$3") || exit 1');
+    expect(command).toContain('root=$(_sandbox_realpath "$4") || exit 1');
+    expect(command).toContain(
+      `'sh' 'overwrite' '/home/daytona/workspace/nested/dir/file.txt' '/home/daytona/workspace/nested/dir' '/home/daytona/workspace'`,
+    );
+    expect(fake.state.uploads).toEqual([
+      {
+        path: "/home/daytona/workspace/nested/dir/file.txt",
+        bytes: Buffer.from("x"),
+      },
     ]);
   });
 

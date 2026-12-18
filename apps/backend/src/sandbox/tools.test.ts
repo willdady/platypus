@@ -7,6 +7,7 @@ import { createSandboxTools } from "./tools.ts";
 import {
   DEFAULT_SHELL_TIMEOUT_MS,
   MAX_SHELL_TIMEOUT_MS,
+  relativePathSchema,
   type SandboxBackend,
   type SandboxContext,
 } from "./types.ts";
@@ -650,5 +651,99 @@ describe("fsView", () => {
     await expect(
       callExecute(tools, "fsView", { path: "a.png" }),
     ).rejects.toThrow(/25 MiB/);
+  });
+});
+
+describe("relative workspace paths", () => {
+  it.each([
+    "../../etc/passwd",
+    "../secret",
+    "a/../../b",
+    "a/b/../../../c",
+    "/etc/passwd",
+    "/workspace/a.txt",
+    "//server/share",
+  ])("rejects the escaping path %j", (path) => {
+    expect(relativePathSchema.safeParse(path).success).toBe(false);
+  });
+
+  it.each([
+    ["./notes.txt", "notes.txt"],
+    ["a/./b.txt", "a/b.txt"],
+    ["a/../b.txt", "b.txt"],
+    ["a/..", "."],
+    [".", "."],
+    ["..hidden", "..hidden"],
+    ["...", "..."],
+    ["name..txt", "name..txt"],
+  ])("normalises %j to an inside-root path %j", (input, expected) => {
+    const result = relativePathSchema.safeParse(input);
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data).toBe(expected);
+  });
+
+  it("refuses escaping paths in every filesystem tool and shellExec cwd", () => {
+    const { mocks } = makeBackend();
+    const transferBackend = {
+      ...mocks,
+      fsReadBytes: vi.fn(),
+    } as unknown as SandboxBackend;
+    const tools = createSandboxTools(transferBackend, ctx, {}, noFileReading);
+    const toolsByName = tools as unknown as Record<
+      string,
+      {
+        description: string;
+        inputSchema: {
+          safeParse: (input: unknown) => { success: boolean };
+        };
+      }
+    >;
+    const cases: Array<[string, Record<string, unknown>]> = [
+      ["shellExec", { command: "ls", cwd: "../../etc/passwd" }],
+      ["fsRead", { path: "../../etc/passwd" }],
+      ["fsWrite", { path: "../../etc/passwd", content: "x", mode: "create" }],
+      ["fsEdit", { path: "../../etc/passwd", oldString: "a", newString: "b" }],
+      ["fsList", { path: "../../etc/passwd" }],
+      ["fsDownload", { path: "../../etc/passwd" }],
+      ["fsView", { path: "../../etc/passwd" }],
+    ];
+
+    for (const [name, input] of cases) {
+      expect(toolsByName[name]).toBeDefined();
+      expect(toolsByName[name].inputSchema.safeParse(input).success).toBe(
+        false,
+      );
+      expect(
+        toolsByName[name].inputSchema.safeParse({
+          ...input,
+          ...(name === "shellExec"
+            ? { cwd: "a/../../b" }
+            : { path: "a/../../b" }),
+        }).success,
+      ).toBe(false);
+      expect(toolsByName[name].description).toContain("outside");
+      expect(toolsByName[name].description).toContain(
+        "not a security boundary",
+      );
+    }
+  });
+
+  it("accepts and normalises legitimate paths through the tool schema", () => {
+    const { backend } = makeBackend();
+    const tools = createSandboxTools(backend, ctx, {}, noFileReading);
+    const schema = tools.fsRead.inputSchema as unknown as {
+      parse: (input: unknown) => { path: string };
+    };
+    expect(schema.parse({ path: "./..hidden" })).toEqual({ path: "..hidden" });
+    expect(schema.parse({ path: "a/../b.txt" })).toEqual({ path: "b.txt" });
+    const shellSchema = tools.shellExec.inputSchema as unknown as {
+      safeParse: (input: unknown) => { success: boolean };
+    };
+    expect(
+      shellSchema.safeParse({
+        command: "ls",
+        cwd: "./..hidden",
+      }).success,
+    ).toBe(true);
   });
 });

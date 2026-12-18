@@ -1,6 +1,8 @@
 import { raceAbort } from "../utils/abort-race.ts";
 import type { SandboxContext } from "./types.ts";
 
+export { resolveWithinWorkspaceRoot } from "./path.ts";
+
 export interface SandboxExecOptions {
   cwd?: string;
   env?: Record<string, string>;
