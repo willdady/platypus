@@ -2949,6 +2949,23 @@ export const providerUpdateResponseSchema = providerResponseSchema.extend({
 });
 
 /**
+ * Whether a Provider sends a Model entry's Reasoning map (ADR-0040): only the
+ * OpenAI chat-mode path passes raw body fields through. Every other Provider
+ * is native: it ignores any map, offers Thinking and every Effort step but no
+ * budget, and is sent the SDK's own `reasoning` option (#1689).
+ */
+export const providerHonoursReasoningMap = (
+  provider: Pick<Provider, "providerType" | "apiMode">,
+): boolean =>
+  (capabilitiesOf(provider.providerType)?.reasoningMap ?? false) &&
+  provider.apiMode === "chat";
+
+/** Whether reasoning effort for this Provider is sent as OpenRouter's own option. */
+export const providerUsesOpenRouterReasoning = (
+  providerType: ProviderType,
+): boolean => capabilitiesOf(providerType)?.openRouterReasoning ?? false;
+
+/**
  * Whether a provider can search the web on its own, with no Web-search backend
  * configured — i.e. whether the AI SDK exposes a provider-native `web_search`
  * tool for this provider type and API mode.
@@ -2962,22 +2979,6 @@ export const providerUpdateResponseSchema = providerResponseSchema.extend({
  * `default` covers unknown provider types conservatively: a type this table has
  * never seen cannot be assumed to carry a native tool.
  */
-/**
- * Whether a Provider sends a Model entry's Reasoning map (ADR-0040): only the
- * OpenAI chat-mode path passes raw body fields through. Every other Provider
- * is native: it ignores any map, offers Thinking and every Effort step but no
- * budget, and is sent the SDK's own `reasoning` option (#1689).
- */
-export const providerHonoursReasoningMap = (
-  provider: Pick<Provider, "providerType" | "apiMode">,
-): boolean =>
-  (capabilitiesOf(provider.providerType)?.reasoningMap ?? false) &&
-  provider.apiMode === "chat";
-
-export const providerUsesOpenRouterReasoning = (
-  providerType: ProviderType,
-): boolean => capabilitiesOf(providerType)?.openRouterReasoning ?? false;
-
 export const providerHasNativeSearch = (
   provider: Pick<Provider, "providerType" | "apiMode">,
 ): boolean => {

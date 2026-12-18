@@ -602,7 +602,7 @@ function ProviderForm({
   const acceptsExtraBody = providerUsesExtraBody(formData.providerType);
   const hasExtraBodyError = acceptsExtraBody && !!extraBodyError;
 
-  function providerStripInput(data: ProviderFormData) {
+  function stripSource(data: ProviderFormData) {
     const embeddingModelId = data.embeddingModelId || null;
     return {
       providerType: data.providerType,
@@ -621,12 +621,15 @@ function ProviderForm({
     };
   }
 
-  function connectionSettings(data: ProviderFormData) {
+  function stripFormFields(data: ProviderFormData) {
+    return stripUnsupportedProviderFields(stripSource(data), undefined);
+  }
+
+  function connectionSettings(
+    data: ProviderFormData,
+    stripped: ReturnType<typeof stripFormFields>,
+  ) {
     const apiKey = data.apiKey || undefined;
-    const stripped = stripUnsupportedProviderFields(
-      providerStripInput(data),
-      undefined,
-    );
     return {
       providerType: data.providerType,
       apiKey,
@@ -642,12 +645,9 @@ function ProviderForm({
   }
 
   function buildPayload(data: ProviderFormData) {
-    const stripped = stripUnsupportedProviderFields(
-      providerStripInput(data),
-      null,
-    );
+    const stripped = stripFormFields(data);
     return {
-      ...connectionSettings(data),
+      ...connectionSettings(data, stripped),
       name: data.name,
       securityGuardrails: data.securityGuardrails || null,
       modelIds: data.modelIds,
@@ -655,14 +655,14 @@ function ProviderForm({
       memoryExtractionModelId: data.memoryExtractionModelId,
       taskModelSettings: data.taskModelSettings ?? null,
       memoryExtractionModelSettings: data.memoryExtractionModelSettings ?? null,
-      embeddingModelId: stripped.embeddingModelId,
-      embeddingDimensions: stripped.embeddingDimensions,
+      embeddingModelId: stripped.embeddingModelId ?? null,
+      embeddingDimensions: stripped.embeddingDimensions ?? null,
     };
   }
 
   function buildTestPayload(data: ProviderFormData): ProviderTestPayload {
     return {
-      ...connectionSettings(data),
+      ...connectionSettings(data, stripFormFields(data)),
       name: data.name.trim() || undefined,
       modelIds: data.modelIds,
     };

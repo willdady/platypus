@@ -93,7 +93,7 @@ export async function createProvider(
   return row;
 }
 
-async function requireNoEmbeddingWorkspaces(
+async function requireNoEmbeddingDowngrade(
   providerId: string,
   existingType: ProviderRow["providerType"],
   nextType: ProviderRow["providerType"],
@@ -173,7 +173,7 @@ export async function updateProvider(
       throw new ValidationError(providerModelNotListedMessage(unlisted));
     }
 
-    await requireNoEmbeddingWorkspaces(
+    await requireNoEmbeddingDowngrade(
       providerId,
       existing.providerType,
       providerType,
