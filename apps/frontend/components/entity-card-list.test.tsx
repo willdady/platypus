@@ -179,6 +179,16 @@ describe.each(RESOURCES)(
         expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
       });
 
+      it("shows the search before the first fetch completes", async () => {
+        mockScopedSWR(
+          { [`/${entity}`]: { isLoading: true } },
+          { strict: true },
+        );
+        await renderList(<List orgId="org1" workspaceId="ws1" />);
+
+        expect(searchbox()).toBeInTheDocument();
+      });
+
       it("writes the search to its own param, leaving an empty one out", async () => {
         const pushState = vi.spyOn(window.history, "pushState");
         await renderCards(cards);

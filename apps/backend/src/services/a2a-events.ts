@@ -17,6 +17,7 @@ import {
 } from "./a2a-task-state.ts";
 import { failStalledTask, readTaskAfresh } from "./a2a-task-lifecycle.ts";
 import { a2aReplyTextSeparator, taskAgentTextMessage } from "./a2a-parts.ts";
+import { isAbortError } from "../utils/error-message.ts";
 
 export type A2aTaskEvent =
   | { kind: "status"; status: NonNullable<Task["status"]> }
@@ -300,11 +301,6 @@ export const produceA2aTaskEvents = (
   void produce(task, run, publisher);
   return starter;
 };
-
-const isAbortError = (error: unknown): boolean =>
-  typeof error === "object" &&
-  error !== null &&
-  (error as { name?: unknown }).name === "AbortError";
 
 const produce = async (
   task: TaskRow,

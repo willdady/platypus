@@ -1,3 +1,4 @@
+import { posix } from "node:path";
 import {
   DEFAULT_SHELL_TIMEOUT_MS,
   MAX_LIST_ENTRIES,
@@ -8,8 +9,10 @@ import {
   MAX_SHELL_TIMEOUT_MS,
   SHELL_STREAM_CAP,
 } from "./index.ts";
+import { isWithinRoot, REALPATH_SCRIPT, resolveSandboxPath } from "./path.ts";
 import {
   raceCancellation,
+  SandboxCancelledError,
   SandboxPathExistsError,
   type SandboxTransport,
 } from "./transport.ts";
@@ -32,8 +35,54 @@ import type {
   ShellExecOutput,
 } from "./types.ts";
 
-const absPath = (rootDir: string, relative: string): string =>
-  `${rootDir}/${relative.replace(/^\/+/, "")}`;
+const resolveRealPaths = async (
+  transport: SandboxTransport,
+  ctx: SandboxContext,
+  rootDir: string,
+  absPath: string,
+  signal: AbortSignal,
+): Promise<{ root: string; path: string } | undefined> => {
+  let result;
+  try {
+    result = await transport.exec(
+      ctx,
+      ["sh", "-c", REALPATH_SCRIPT, "sh", rootDir, absPath],
+      {
+        timeoutMs: DEFAULT_SHELL_TIMEOUT_MS,
+        stdoutCap: { head: MAX_DIAGNOSTIC_BYTES },
+        stderrCap: { head: MAX_DIAGNOSTIC_BYTES },
+        signal,
+      },
+    );
+  } catch (cause) {
+    if (cause instanceof SandboxCancelledError) throw cause;
+    return undefined;
+  }
+  if (result.exitCode !== 0) return undefined;
+  const [root, path] = result.stdout.toString("utf8").split("\0");
+  if (!root || !path || !posix.isAbsolute(root) || !posix.isAbsolute(path)) {
+    return undefined;
+  }
+  return { root: posix.normalize(root), path: posix.normalize(path) };
+};
+
+const checkedSandboxPath = async (
+  transport: SandboxTransport,
+  ctx: SandboxContext,
+  tool: string,
+  rootDir: string,
+  relative: string,
+  signal: AbortSignal,
+): Promise<string> => {
+  const abs = resolveSandboxPath(rootDir, relative);
+  const resolved = await resolveRealPaths(transport, ctx, rootDir, abs, signal);
+  if (resolved && !isWithinRoot(resolved.root, resolved.path)) {
+    throw new Error(
+      `${tool}: path resolves outside the workspace root: ${relative}`,
+    );
+  }
+  return abs;
+};
 
 const decodeUtf8Strict = (
   bytes: Buffer,
@@ -124,14 +173,14 @@ const readForTool = async (
   transport: SandboxTransport,
   ctx: SandboxContext,
   tool: string,
-  rootDir: string,
+  absPath: string,
   path: string,
   signal: AbortSignal,
   cap = MAX_READ_BYTES,
 ): Promise<Buffer> => {
   try {
     return await raceCancellation(signal, () =>
-      transport.readFile(ctx, absPath(rootDir, path), cap, signal),
+      transport.readFile(ctx, absPath, cap, signal),
     );
   } catch (cause) {
     const detail =
@@ -156,13 +205,23 @@ export const createPosixSandbox = (
     options: SandboxCallOptions,
   ): Promise<ShellExecOutput> {
     const rootDir = await resolveRoot(transport, ctx, options);
+    const cwd = input.cwd
+      ? await checkedSandboxPath(
+          transport,
+          ctx,
+          "shell.exec",
+          rootDir,
+          input.cwd,
+          options.signal,
+        )
+      : undefined;
     const timeoutMs = Math.min(
       input.timeoutMs ?? DEFAULT_SHELL_TIMEOUT_MS,
       MAX_SHELL_TIMEOUT_MS,
     );
 
     const res = await transport.exec(ctx, ["/bin/sh", "-c", input.command], {
-      cwd: input.cwd ? absPath(rootDir, input.cwd) : rootDir,
+      cwd: cwd ?? rootDir,
       env: input.env,
       timeoutMs,
       signal: options.signal,
@@ -187,11 +246,19 @@ export const createPosixSandbox = (
     options: SandboxCallOptions,
   ): Promise<FsReadOutput> {
     const rootDir = await resolveRoot(transport, ctx, options);
-    const bytes = await readForTool(
+    const abs = await checkedSandboxPath(
       transport,
       ctx,
       "fs.read",
       rootDir,
+      input.path,
+      options.signal,
+    );
+    const bytes = await readForTool(
+      transport,
+      ctx,
+      "fs.read",
+      abs,
       input.path,
       options.signal,
     );
@@ -214,16 +281,19 @@ export const createPosixSandbox = (
     options: SandboxCallOptions,
   ): Promise<FsWriteOutput> {
     const rootDir = await resolveRoot(transport, ctx, options);
+    const abs = await checkedSandboxPath(
+      transport,
+      ctx,
+      "fs.write",
+      rootDir,
+      input.path,
+      options.signal,
+    );
     const bytes = Buffer.from(input.content, "utf8");
 
     try {
       await raceCancellation(options.signal, () =>
-        transport.writeFile(
-          ctx,
-          absPath(rootDir, input.path),
-          bytes,
-          input.mode,
-        ),
+        transport.writeFile(ctx, abs, bytes, input.mode),
       );
     } catch (cause) {
       if (cause instanceof SandboxPathExistsError) {
@@ -244,11 +314,19 @@ export const createPosixSandbox = (
     options: SandboxCallOptions,
   ): Promise<FsEditOutput> {
     const rootDir = await resolveRoot(transport, ctx, options);
-    const bytes = await readForTool(
+    const abs = await checkedSandboxPath(
       transport,
       ctx,
       "fs.edit",
       rootDir,
+      input.path,
+      options.signal,
+    );
+    const bytes = await readForTool(
+      transport,
+      ctx,
+      "fs.edit",
+      abs,
       input.path,
       options.signal,
     );
@@ -259,12 +337,7 @@ export const createPosixSandbox = (
     );
 
     await raceCancellation(options.signal, () =>
-      transport.writeFile(
-        ctx,
-        absPath(rootDir, input.path),
-        Buffer.from(updated, "utf8"),
-        "overwrite",
-      ),
+      transport.writeFile(ctx, abs, Buffer.from(updated, "utf8"), "overwrite"),
     );
 
     return { replacements: 1 };
@@ -276,7 +349,16 @@ export const createPosixSandbox = (
     options: SandboxCallOptions,
   ): Promise<FsListOutput> {
     const rootDir = await resolveRoot(transport, ctx, options);
-    const target = input.path ? absPath(rootDir, input.path) : rootDir;
+    const target = input.path
+      ? await checkedSandboxPath(
+          transport,
+          ctx,
+          "fs.list",
+          rootDir,
+          input.path,
+          options.signal,
+        )
+      : rootDir;
 
     const res = await transport.exec(ctx, buildFindArgs(target, input), {
       cwd: rootDir,
@@ -300,11 +382,19 @@ export const createPosixSandbox = (
     options: SandboxCallOptions,
   ): Promise<Uint8Array> {
     const rootDir = await resolveRoot(transport, ctx, options);
-    const bytes = await readForTool(
+    const abs = await checkedSandboxPath(
       transport,
       ctx,
       "fs.readBytes",
       rootDir,
+      input.path,
+      options.signal,
+    );
+    const bytes = await readForTool(
+      transport,
+      ctx,
+      "fs.readBytes",
+      abs,
       input.path,
       options.signal,
       input.maxBytes + 1,
@@ -323,11 +413,19 @@ export const createPosixSandbox = (
     options: SandboxCallOptions,
   ): Promise<void> {
     const rootDir = await resolveRoot(transport, ctx, options);
+    const abs = await checkedSandboxPath(
+      transport,
+      ctx,
+      "fs.writeBytes",
+      rootDir,
+      input.path,
+      options.signal,
+    );
     const { buffer, byteOffset, byteLength } = input.bytes;
     await raceCancellation(options.signal, () =>
       transport.writeFile(
         ctx,
-        absPath(rootDir, input.path),
+        abs,
         Buffer.from(buffer, byteOffset, byteLength),
         "overwrite",
       ),

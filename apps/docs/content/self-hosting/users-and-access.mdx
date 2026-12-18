@@ -178,7 +178,9 @@ Admin's to manage.
 
 Removing a member means deciding each Workspace they own in the Organization:
 transfer it to another member, or delete it. The removal waits until every one
-has a choice, and goes through all at once or not at all.
+has a choice, and goes through all at once or not at all. A deleted Workspace
+stops any Chat reply, Trigger run or A2A task still running in it before it is
+removed.
 
 ### Whose Workspace it is
 
@@ -202,7 +204,9 @@ Expect almost everyone to read **Unverified**. Only the admin seeded on first bo
 is marked verified; because email verification is off there is no flow that ever
 verifies anybody else. It is not a problem to fix — nothing is gated on it.
 
-A row's **⋮** menu offers **Change password** and **Delete**.
+A row's **⋮** menu offers **Change password** and **Delete**. Deleting a User
+also deletes any Workspace they own, stopping any running Chat reply, Trigger
+run or A2A task in it first.
 
 This is the screen to use when somebody has locked themselves out, or when a
 self-registered account should not exist. It is also the recovery path referred to

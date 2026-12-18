@@ -367,6 +367,18 @@ describe("SkillsList filters", () => {
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 
+  it("shows the filters before the first fetch completes", async () => {
+    mockScopedSWR({ "/skills": { isLoading: true } });
+    await renderList(<SkillsList orgId="org1" workspaceId="ws1" />);
+
+    expect(
+      screen.getByRole("searchbox", { name: "Search skills" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", { name: "Filter by agent" }),
+    ).toBeInTheDocument();
+  });
+
   describe("in the URL", () => {
     const skills = [skillNamed("a", "alpha"), skillNamed("b", "bravo")];
     const agents = [{ id: "ag1", name: "Writer", skillIds: ["a"] }];

@@ -9,6 +9,7 @@ import {
   type ToolResultPart,
 } from "ai";
 import { isContextOverflowError } from "../services/context-overflow.ts";
+import { isAbortError } from "../utils/error-message.ts";
 
 export const FALLBACK_SDK_RETRIES = 1;
 
@@ -30,7 +31,7 @@ export const isProviderUnavailableError = (error: unknown): boolean => {
   }
 
   if (error instanceof Error) {
-    if (error.name === "AbortError") return false;
+    if (isAbortError(error)) return false;
     if (error.name === "TimeoutError") return true;
     if (
       error.name === "TypeError" &&

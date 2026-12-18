@@ -34,6 +34,7 @@ import type { Variables } from "../server.ts";
 import {
   deleteWorkspaceRows,
   prepareWorkspaceCleanup,
+  withWorkspaceRunsStopped,
 } from "../services/workspace-delete.ts";
 import { transferWorkspace } from "../services/workspace-transfer.ts";
 import { requireMemoryProviderCapable } from "../services/memory-provider-validation.ts";
@@ -224,7 +225,9 @@ workspace.delete(
   async (c) => {
     const scope = workspaceScopeOf(c);
     const cleanUp = await prepareWorkspaceCleanup(scope);
-    await db.transaction((tx) => deleteWorkspaceRows(tx, scope.workspaceId));
+    await withWorkspaceRunsStopped([scope.workspaceId], (tx) =>
+      deleteWorkspaceRows(tx, scope.workspaceId),
+    );
     await cleanUp();
     return c.json({ message: "Workspace deleted" });
   },

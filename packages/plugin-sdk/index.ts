@@ -309,7 +309,7 @@ export interface SandboxContext {
   userId: string;
 }
 
-/** shell.exec input. All paths are relative to the sandbox workspace root. */
+/** shell.exec input. All paths are relative to the sandbox workspace root and must resolve inside it. */
 export interface ShellExecInput {
   command: string;
   cwd?: string;

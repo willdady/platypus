@@ -192,7 +192,7 @@ describe("provider-write module", () => {
       expect(mockDb.transaction).toHaveBeenCalledOnce();
       expect(handleEmbeddingConfigChange).toHaveBeenCalledWith(
         "p1",
-        { ...updateFields(), name: "Renamed" },
+        { embeddingModelId: undefined, embeddingDimensions: undefined },
         tx,
       );
       expect(mockDb.where).toHaveBeenLastCalledWith(
@@ -389,7 +389,7 @@ describe("provider-write module", () => {
       expect(result).toEqual({ row: updated, aliasRepoints: [] });
       expect(handleEmbeddingConfigChange).toHaveBeenCalledWith(
         "p1",
-        updateFields(),
+        { embeddingModelId: undefined, embeddingDimensions: undefined },
         tx,
       );
       expect(mockDb.where).toHaveBeenLastCalledWith(
@@ -493,6 +493,42 @@ describe("provider-write module", () => {
       );
       expect(handleEmbeddingConfigChange).not.toHaveBeenCalled();
       expect(fake.tables.provider[0]?.providerType).toBe("OpenAI");
+    });
+
+    it("allows renaming a non-embedding Provider a Workspace uses for memory embeddings when its type is unchanged", async () => {
+      seedDb({
+        provider: [
+          {
+            id: "p1",
+            workspaceId: "ws-1",
+            organizationId: null,
+            providerType: "Anthropic",
+            name: "Legacy",
+            embeddingModelId: "old-embedding",
+            modelIds: [],
+          },
+        ],
+        workspace: [
+          {
+            id: "ws-1",
+            organizationId: "org-1",
+            name: "Support",
+            memoryEmbeddingProviderId: "p1",
+          },
+        ],
+      });
+
+      const result = await updateProvider(
+        { kind: "workspace", ctx: workspaceCtx },
+        "p1",
+        {
+          ...updateFields(),
+          providerType: "Anthropic",
+          name: "Renamed",
+        },
+      );
+
+      expect(result.row.name).toBe("Renamed");
     });
 
     it("allows switching to another embedding-capable type while a Workspace uses the provider for memory embeddings", async () => {

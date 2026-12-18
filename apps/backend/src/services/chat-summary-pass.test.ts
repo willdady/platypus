@@ -780,4 +780,17 @@ describe("the in-flight registry", () => {
     );
     await expect(later).resolves.toBeUndefined();
   });
+
+  it("records the pass in flight before start runs, so a caller reached from start joins it", async () => {
+    const starts = vi.fn(() => Promise.resolve(undefined));
+    let joined: Promise<ChatSummaryRow | undefined> | undefined;
+    const pass = registerTranscriptSummary("chat-1", () => {
+      joined = registerTranscriptSummary("chat-1", starts);
+      return Promise.resolve(undefined);
+    });
+
+    expect(joined).toBe(pass);
+    await expect(pass).resolves.toBeUndefined();
+    expect(starts).not.toHaveBeenCalled();
+  });
 });

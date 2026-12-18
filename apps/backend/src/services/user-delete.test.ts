@@ -3,12 +3,13 @@ import type { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
 
-const { holder, mockPrepare, mockCleanUp } = vi.hoisted(() => {
+const { holder, mockPrepare, mockCleanUp, mockCancelRun } = vi.hoisted(() => {
   const holder: { db?: ReturnType<typeof drizzle> } = {};
   const mockCleanUp = vi.fn();
   return {
     holder,
     mockCleanUp,
+    mockCancelRun: vi.fn(),
     mockPrepare: vi.fn((_scope: { orgId: string; workspaceId: string }) =>
       Promise.resolve(mockCleanUp),
     ),
@@ -19,6 +20,7 @@ vi.mock("../index.ts", () => ({
     return holder.db;
   },
 }));
+vi.mock("../runs/run-cancel.ts", () => ({ cancelRun: mockCancelRun }));
 vi.mock("./workspace-delete.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./workspace-delete.ts")>()),
   prepareWorkspaceCleanup: mockPrepare,
@@ -29,6 +31,9 @@ const { deleteOwnedWorkspaces } = await import("./user-delete.ts");
 let pg: PGlite;
 beforeEach(async () => {
   vi.clearAllMocks();
+  mockCancelRun.mockReset();
+  mockCancelRun.mockResolvedValue(undefined);
+  mockCleanUp.mockReset();
   pg = await migratedPglite();
   holder.db = drizzle(pg);
   await pg.exec(`
@@ -104,5 +109,41 @@ describe("deleteOwnedWorkspaces", () => {
     await deleteOwnedWorkspaces("u2");
 
     expect(await ids("invitation")).toEqual([]);
+  });
+
+  it("cancels every deleted Workspace's live Chat and Trigger runs and waits before cleaning up", async () => {
+    await pg.exec(`
+      INSERT INTO "chat" ("id", "workspace_id", "title", "status", "run_heartbeat_at")
+        VALUES ('chat-live', 'ws-1', 'Live', 'running', now());
+      INSERT INTO "trigger_run" ("id", "trigger_id", "status")
+        VALUES ('run-live', 't1', 'running');
+    `);
+    const stopped = new Set<string>();
+    mockCancelRun.mockImplementation((runId: string) => {
+      expect(["chat-live", "run-live"]).toContain(runId);
+      setTimeout(() => {
+        stopped.add(runId);
+        void pg.exec(
+          runId === "chat-live"
+            ? `UPDATE "chat" SET "status" = 'cancelled' WHERE "id" = 'chat-live'`
+            : `UPDATE "trigger_run" SET "status" = 'cancelled' WHERE "id" = 'run-live'`,
+        );
+      }, 30);
+      return Promise.resolve();
+    });
+    let cleanupSawStopped = false;
+    mockCleanUp.mockImplementation(() => {
+      cleanupSawStopped = stopped.size === 2;
+      return Promise.resolve();
+    });
+
+    await deleteOwnedWorkspaces("u1");
+
+    expect(mockCancelRun).toHaveBeenCalledWith("chat-live");
+    expect(mockCancelRun).toHaveBeenCalledWith("run-live");
+    expect(stopped).toEqual(new Set(["chat-live", "run-live"]));
+    expect(cleanupSawStopped).toBe(true);
+    expect(await ids("workspace")).toEqual(["ws-3"]);
+    expect(mockCleanUp).toHaveBeenCalledTimes(2);
   });
 });

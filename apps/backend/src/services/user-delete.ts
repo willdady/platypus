@@ -5,6 +5,7 @@ import { revokePendingInvitations } from "./invitation-revoke.ts";
 import {
   deleteWorkspaceRows,
   prepareWorkspaceCleanup,
+  withWorkspaceRunsStopped,
 } from "./workspace-delete.ts";
 
 export const deleteOwnedWorkspaces = async (userId: string): Promise<void> => {
@@ -16,11 +17,14 @@ export const deleteOwnedWorkspaces = async (userId: string): Promise<void> => {
     .from(workspaceTable)
     .where(eq(workspaceTable.ownerId, userId));
   const cleanups = await Promise.all(owned.map(prepareWorkspaceCleanup));
-  await db.transaction(async (tx) => {
-    for (const { workspaceId } of owned) {
-      await deleteWorkspaceRows(tx, workspaceId);
-    }
-    await revokePendingInvitations(tx, { invitedBy: userId });
-  });
+  await withWorkspaceRunsStopped(
+    owned.map(({ workspaceId }) => workspaceId),
+    async (tx) => {
+      for (const { workspaceId } of owned) {
+        await deleteWorkspaceRows(tx, workspaceId);
+      }
+      await revokePendingInvitations(tx, { invitedBy: userId });
+    },
+  );
   await Promise.all(cleanups.map((cleanUp) => cleanUp()));
 };

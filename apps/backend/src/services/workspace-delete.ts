@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { db, type Tx } from "../index.ts";
 import {
   agent as agentTable,
@@ -6,6 +6,10 @@ import {
   trigger as triggerTable,
   workspace as workspaceTable,
 } from "../db/schema.ts";
+import {
+  hasLiveWorkspaceRuns,
+  stopLiveWorkspaceRuns,
+} from "../runs/workspace-runs.ts";
 import { prepareWorkspaceSandboxTeardown } from "../sandbox/teardown.ts";
 import {
   skillStorageKeyPrefix,
@@ -13,11 +17,45 @@ import {
 } from "../storage/keys.ts";
 import { deleteStoredPrefix } from "../storage/utils.ts";
 import { deleteAvatar } from "./avatar.ts";
+import { cancelPendingTriggerRuns } from "./trigger-run-lifecycle.ts";
 
-export const prepareWorkspaceCleanup = async (scope: {
+export type WorkspaceDeletionScope = {
   orgId: string;
   workspaceId: string;
-}): Promise<() => Promise<void>> => {
+};
+
+class LiveWorkspaceRunsRemainError extends Error {}
+
+export const withWorkspaceRunsStopped = async <T>(
+  workspaceIds: readonly string[],
+  work: (tx: Tx) => Promise<T>,
+): Promise<T> => {
+  for (;;) {
+    await stopLiveWorkspaceRuns(workspaceIds);
+    try {
+      return await db.transaction(async (tx) => {
+        if (workspaceIds.length > 0) {
+          await tx
+            .select({ id: workspaceTable.id })
+            .from(workspaceTable)
+            .where(inArray(workspaceTable.id, workspaceIds))
+            .for("update");
+        }
+        if (await hasLiveWorkspaceRuns(tx, workspaceIds)) {
+          throw new LiveWorkspaceRunsRemainError();
+        }
+        return await work(tx);
+      });
+    } catch (error) {
+      if (error instanceof LiveWorkspaceRunsRemainError) continue;
+      throw error;
+    }
+  }
+};
+
+export const prepareWorkspaceCleanup = async (
+  scope: WorkspaceDeletionScope,
+): Promise<() => Promise<void>> => {
   const teardown = await prepareWorkspaceSandboxTeardown(scope.workspaceId);
   const agents = await db
     .select({ avatarKey: agentTable.avatarKey })
@@ -45,6 +83,12 @@ export const deleteWorkspaceRows = async (
   tx: Tx,
   workspaceId: string,
 ): Promise<void> => {
+  const triggerIds = tx
+    .select({ id: triggerTable.id })
+    .from(triggerTable)
+    .where(eq(triggerTable.workspaceId, workspaceId));
+  // why: no announcement, since the Workspace and its Triggers are about to disappear
+  await cancelPendingTriggerRuns(tx, triggerIds);
   await tx
     .delete(triggerTable)
     .where(eq(triggerTable.workspaceId, workspaceId));

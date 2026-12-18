@@ -1,5 +1,6 @@
 import {
   providerHonoursReasoningMap,
+  providerUsesOpenRouterReasoning,
   REASONING_EFFORT_STEPS,
   type ConcreteModelId,
   type JobSettings,
@@ -118,7 +119,7 @@ export const reasoningCallSettings = (
   }
   const reasoning = resolveSdkReasoning(choice);
   if (!reasoning) return {};
-  if (provider.providerType === "OpenRouter") {
+  if (providerUsesOpenRouterReasoning(provider.providerType)) {
     const effort = reasoning === "max" ? "xhigh" : reasoning;
     return { providerOptions: { openrouter: { reasoning: { effort } } } };
   }
