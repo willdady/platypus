@@ -1,11 +1,14 @@
 import { isToolUIPart, validateUIMessages } from "ai";
 import { sandboxUploadSchema } from "@platypus/schemas";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt, ne, or } from "drizzle-orm";
 import { db } from "../index.ts";
 import { chat, chatMessage } from "../db/schema.ts";
 import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import { errorMessage } from "../utils/error-message.ts";
+import { runHeartbeatCutoff } from "../runs/chat-run-heartbeat.ts";
+
+export const CHAT_BUSY_MESSAGE = "A reply is still being written in this Chat";
 
 export type ChatTreeNode = { id: string; parentId: string | null };
 
@@ -321,10 +324,22 @@ export const switchActivePath = async (
     }
   }
 
-  await db
+  // why: the liveness guard must be part of the write, not the route's preceding read; a turn claiming in between must win and reject the switch
+  const switched = await db
     .update(chat)
     .set({ activeLeafId: leaf.id })
-    .where(eq(chat.id, chatId));
+    .where(
+      and(
+        eq(chat.id, chatId),
+        or(
+          ne(chat.status, "running"),
+          isNull(chat.runHeartbeatAt),
+          lt(chat.runHeartbeatAt, runHeartbeatCutoff()),
+        ),
+      ),
+    )
+    .returning({ id: chat.id });
+  if (switched.length === 0) throw new ConflictError(CHAT_BUSY_MESSAGE);
   return pathThrough(chatId, nodes, leaf.id);
 };
 

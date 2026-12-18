@@ -338,6 +338,43 @@ describe("TriggerSink run events", () => {
     );
   });
 
+  it("requeues the whole drained batch when a later patch fails inside the transaction", async () => {
+    const failure = new Error("patch reset");
+    const { sink, events } = await startWithEvents(100);
+
+    const a = events.open(null, { type: "tool-call", toolName: "search" });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(eventRows().some((batch) => batch.some((r) => r.id === a))).toBe(
+      true,
+    );
+
+    // why: A is an update and B is a new insert in the same drained batch; make the patch fail once
+    events.close(a!, { status: "completed" });
+    const b = events.open(null, { type: "text" });
+    mockDb.update.mockImplementationOnce(
+      () =>
+        ({
+          set: () => ({ where: () => Promise.reject(failure) }),
+        }) as unknown as typeof mockDb,
+    );
+
+    await vi.advanceTimersByTimeAsync(100);
+    expect(mockLogger.error).toHaveBeenCalled();
+
+    // why: the transaction rolled the B insert back too, so B must be requeued and inserted again
+    await sink.onProgress({
+      runId: "run-1",
+      messages: [],
+      stats: { steps: 1, toolCalls: [], inputTokens: 1, outputTokens: 1 },
+    });
+    await vi.advanceTimersByTimeAsync(100);
+
+    const bInsertBatches = eventRows().filter((batch) =>
+      batch.some((row) => row.id === b),
+    );
+    expect(bInsertBatches.length).toBeGreaterThanOrEqual(2);
+  });
+
   it("ends a succeeded run and marks it truncated when the final event insert throws (#2302)", async () => {
     const failure = new Error("connection reset");
     mockDb.values.mockImplementation((rows: unknown) => {

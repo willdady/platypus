@@ -25,12 +25,20 @@ const {
   mockSendReminders,
   mockSendA2aReminders,
   mockAnnounce,
+  mockTurnEnded,
 } = vi.hoisted(() => ({
   mockFireTrigger: vi.fn(),
   mockSendReminders: vi.fn<(now: Date) => Promise<void>>(),
   mockSendA2aReminders: vi.fn<(now: Date) => Promise<void>>(),
   mockAnnounce: vi.fn(),
+  mockTurnEnded: vi.fn(),
 }));
+
+vi.mock("../services/a2a-task-lifecycle.ts", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../services/a2a-task-lifecycle.ts")>();
+  return { ...actual, turnEnded: mockTurnEnded };
+});
 
 vi.mock("../services/trigger-firing.ts", () => ({
   fireTrigger: mockFireTrigger,
@@ -237,6 +245,109 @@ describe("recoverStuckChats", () => {
 
     expect(mockLogger.warn).not.toHaveBeenCalled();
   });
+
+  it("ends the recovered turn pinned from the returned leaf, not the current leaf", async () => {
+    // why: recovery returns the leaf it failed; a newer turn may have since moved the Chat's leaf
+    mockDb.update.mockImplementation(() => ({
+      set: () => ({
+        where: () => ({
+          returning: () =>
+            Promise.resolve([{ id: "chat-1", activeLeafId: "msg-old" }]),
+        }),
+      }),
+    }));
+    mockDb.select.mockImplementation(() => ({
+      from: (table: unknown) => {
+        if (table === a2aTaskTable) {
+          return { where: () => Promise.resolve([{ chatId: "chat-1" }]) };
+        }
+        return {
+          where: () => ({
+            limit: () => Promise.resolve([{ role: "user", parentId: null }]),
+          }),
+        };
+      },
+    }));
+
+    await recoverStuckChats();
+
+    expect(mockTurnEnded).toHaveBeenCalledExactlyOnceWith({
+      chatId: "chat-1",
+      turnId: "msg-old",
+      status: "failed",
+    });
+  });
+
+  it("resolves an assistant leaf to its parent user turn", async () => {
+    mockDb.update.mockImplementation(() => ({
+      set: () => ({
+        where: () => ({
+          returning: () =>
+            Promise.resolve([{ id: "chat-1", activeLeafId: "reply-old" }]),
+        }),
+      }),
+    }));
+    mockDb.select.mockImplementation(() => ({
+      from: (table: unknown) => {
+        if (table === a2aTaskTable) {
+          return { where: () => Promise.resolve([{ chatId: "chat-1" }]) };
+        }
+        return {
+          where: () => ({
+            limit: () =>
+              Promise.resolve([{ role: "assistant", parentId: "msg-old" }]),
+          }),
+        };
+      },
+    }));
+
+    await recoverStuckChats();
+
+    expect(mockTurnEnded).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ turnId: "msg-old" }),
+    );
+  });
+
+  it("continues ending the remaining Chats when one pinned leaf lookup fails", async () => {
+    mockDb.update.mockImplementation(() => ({
+      set: () => ({
+        where: () => ({
+          returning: () =>
+            Promise.resolve([
+              { id: "c1", activeLeafId: "leaf-1" },
+              { id: "c2", activeLeafId: "leaf-2" },
+            ]),
+        }),
+      }),
+    }));
+    let leafLookups = 0;
+    mockDb.select.mockImplementation(() => ({
+      from: (table: unknown) => {
+        if (table === a2aTaskTable) {
+          return {
+            where: () => Promise.resolve([{ chatId: "c1" }, { chatId: "c2" }]),
+          };
+        }
+        return {
+          where: () => ({
+            limit: () => {
+              leafLookups += 1;
+              if (leafLookups === 1)
+                return Promise.reject(new Error("db down"));
+              return Promise.resolve([{ role: "user", parentId: null }]);
+            },
+          }),
+        };
+      },
+    }));
+
+    await expect(recoverStuckChats()).resolves.toBeUndefined();
+    expect(mockTurnEnded).toHaveBeenCalledTimes(1);
+    expect(mockTurnEnded).toHaveBeenCalledWith(
+      expect.objectContaining({ chatId: "c2", turnId: "leaf-2" }),
+    );
+    expect(mockLogger.error).toHaveBeenCalled();
+  });
 });
 
 describe("recoverStuckTriggers", () => {
@@ -263,6 +374,7 @@ describe("recoverStuckTriggers", () => {
     expect(runs.set).toMatchObject({
       status: "failed",
       errorMessage: "Server restarted during execution",
+      runClaim: null,
     });
     const { sql: text, params } = render(runs.where);
     expect(text).toBe(

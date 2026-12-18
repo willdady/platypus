@@ -12,7 +12,10 @@ import {
   generateChatMetadata,
   startEarlyChatTitle,
 } from "../../services/chat-metadata.ts";
-import { stillAwaits } from "../../services/chat-messages.ts";
+import {
+  CHAT_BUSY_MESSAGE,
+  stillAwaits,
+} from "../../services/chat-messages.ts";
 import { afterTurn } from "../../services/chat-summary.ts";
 import { extractFiles } from "../../storage/utils.ts";
 import { storable } from "../../utils/storable.ts";
@@ -38,7 +41,8 @@ class LostClaimError extends Error {}
 // why: "failed" is a database error, handled as before; "lost" means another run holds the Chat
 type WriteOutcome = "written" | "failed" | "lost";
 
-export const CHAT_BUSY_MESSAGE = "A reply is still being written in this Chat";
+// why: re-exported so existing importers keep using the sink module as the busy-message source
+export { CHAT_BUSY_MESSAGE };
 
 export type ChatSinkParams = {
   orgId: string;
@@ -62,6 +66,10 @@ export type ChatSinkParams = {
   onEnded?: (status: RunStatus) => void;
   onEnding?: (tx: Tx, status: RunStatus) => Promise<unknown>;
   onClaimed?: (tx: Tx) => Promise<void>;
+  // why: a lost-claim cancel must name the turn so a newer turn reusing the run id is not aborted
+  turnId?: string;
+  // why: resource release (e.g. the in-process A2A slot) is independent of the terminal status report and must run on every exit, including a lost claim
+  onRelease?: () => void;
   flushIntervalMs?: number;
 };
 
@@ -78,6 +86,7 @@ export class ChatSink implements RunSink {
   // why: a turn id can't fence, a regenerate reuses it
   private readonly claimToken = randomUUID();
   private lost = false;
+  private released = false;
   private earlyTitle?: Promise<void>;
   private heartbeat?: ReturnType<typeof setInterval>;
 
@@ -195,10 +204,8 @@ export class ChatSink implements RunSink {
           );
       }
 
-      await tx
-        .update(chatTable)
-        .set({ activeLeafId: this.answeredId })
-        .where(eq(chatTable.id, ctx.runId));
+      // why: the leaf switch is a run-owned write, so it carries the claim and rolls back if a newer turn took it
+      await this.updateHeldChat(tx, { activeLeafId: this.answeredId });
 
       await this.params.onClaimed?.(tx);
     });
@@ -262,7 +269,15 @@ export class ChatSink implements RunSink {
       { chatId: this.runId },
       "Run lost its Chat's claim; stopping it without writing",
     );
-    runRegistry.cancel(this.runId);
+    runRegistry.cancel(this.runId, { turnId: this.params.turnId });
+    this.releaseHeld();
+  }
+
+  // why: release is idempotent and must happen on every exit, even when the terminal report is skipped because the claim was lost
+  private releaseHeld(): void {
+    if (this.released) return;
+    this.released = true;
+    this.params.onRelease?.();
   }
 
   onResolved(ctx: { runId: RunId; plan: ResolvedRunPlan }): Promise<void> {
@@ -304,37 +319,41 @@ export class ChatSink implements RunSink {
     stats: RunStats;
     error?: Error;
   }): Promise<void> {
-    if (!this.claimed) return;
-    clearInterval(this.heartbeat);
-    await this.flusher?.dispose();
-    this.flusher = undefined;
+    try {
+      if (!this.claimed) return;
+      clearInterval(this.heartbeat);
+      await this.flusher?.dispose();
+      this.flusher = undefined;
 
-    if (this.lost) return;
+      if (this.lost) return;
 
-    let status = ctx.status;
-    let outcome: WriteOutcome = "failed";
-    if (this.plan) {
-      this.latestMessages = ctx.messages;
-      outcome = await this.writeRow({
-        status: ctx.status,
-        messages: ctx.messages,
-        ending: true,
-      });
-      if (outcome === "failed") status = "failed";
+      let status = ctx.status;
+      let outcome: WriteOutcome = "failed";
+      if (this.plan) {
+        this.latestMessages = ctx.messages;
+        outcome = await this.writeRow({
+          status: ctx.status,
+          messages: ctx.messages,
+          ending: true,
+        });
+        if (outcome === "failed") status = "failed";
+      }
+      if (outcome === "lost") return;
+      if (outcome === "failed" && (await this.writeStatus(status)) === "lost") {
+        return;
+      }
+      const written = outcome === "written";
+
+      if (this.plan && !this.keepsTriggerRun) {
+        this.generateMetadata();
+
+        if (written) this.scheduleTranscriptSummary();
+      }
+
+      this.params.onEnded?.(status);
+    } finally {
+      this.releaseHeld();
     }
-    if (outcome === "lost") return;
-    if (outcome === "failed" && (await this.writeStatus(status)) === "lost") {
-      return;
-    }
-    const written = outcome === "written";
-
-    if (this.plan && !this.keepsTriggerRun) {
-      this.generateMetadata();
-
-      if (written) this.scheduleTranscriptSummary();
-    }
-
-    this.params.onEnded?.(status);
   }
 
   private get keepsTriggerRun(): boolean {

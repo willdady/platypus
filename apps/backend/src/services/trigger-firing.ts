@@ -54,7 +54,7 @@ export type InboundContext = {
 };
 
 export type FiringCause =
-  | { kind: "cron" }
+  | { kind: "cron"; runId?: string }
   | ({ kind: "event" } & EventContext)
   | ({ kind: "inbound" } & InboundContext);
 
@@ -70,6 +70,8 @@ export const fireTrigger = async (
       : undefined;
   const inboundContext: InboundContext | undefined =
     cause.kind === "inbound" ? cause : undefined;
+  const cronRunId: string | undefined =
+    cause.kind === "cron" ? cause.runId : undefined;
 
   if (eventContext?.entityId) {
     try {
@@ -93,21 +95,22 @@ export const fireTrigger = async (
 
   let outcome: FiringOutcome = "ran";
   try {
-    await runTrigger(trigger, eventContext, inboundContext);
+    await runTrigger(trigger, eventContext, inboundContext, cronRunId);
   } catch (error) {
     outcome = "failed";
+    const unstartedRunId = inboundContext?.runId ?? cronRunId;
     logger.error(
       {
         triggerId: trigger.id,
         type: trigger.type,
         eventType: eventContext?.payload.event,
-        runId: inboundContext?.runId,
+        runId: unstartedRunId,
         error: errorMessage(error),
       },
       "Trigger run failed",
     );
-    if (inboundContext) {
-      await failUnstartedTriggerRun(inboundContext.runId, error);
+    if (unstartedRunId) {
+      await failUnstartedTriggerRun(unstartedRunId, error);
     }
   }
 
@@ -140,9 +143,10 @@ const runTrigger = async (
   trigger: TriggerRow,
   eventContext: EventContext | undefined,
   inboundContext: InboundContext | undefined,
+  cronRunId?: string,
 ): Promise<void> => {
   const { id, workspaceId, agentId, instruction } = trigger;
-  const runId = inboundContext?.runId ?? nanoid();
+  const runId = inboundContext?.runId ?? cronRunId ?? nanoid();
 
   const [workspace] = await db
     .select({
@@ -198,7 +202,9 @@ const runTrigger = async (
   };
 
   const owner = { workspaceId, ownerId: workspace.ownerId };
-  const runSink = inboundContext
+  // why: inbound and claimed one-off runs already own a pending row; the sink adopts it instead of inserting a second
+  const adoptsPendingRow = !!inboundContext || !!cronRunId;
+  const runSink = adoptsPendingRow
     ? new TriggerSink({ triggerId: id, ...owner, adoptPendingRow: true })
     : new TriggerSink({
         triggerId: id,

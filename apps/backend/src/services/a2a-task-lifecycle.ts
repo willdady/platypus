@@ -184,7 +184,8 @@ export const turnEnded = async ({
   status: RunStatus;
 }): Promise<void> => {
   try {
-    const turn = turnId ?? (await currentTurnId(chatId));
+    // why: an explicit null is a pinned recovery that could not resolve its leaf; never re-read the current turn and fail a newer Task
+    const turn = turnId === undefined ? await currentTurnId(chatId) : turnId;
     const state = END_OF_RUN[status];
     if (turn && state) await recordEnd(chatId, turn, state);
   } catch (error) {

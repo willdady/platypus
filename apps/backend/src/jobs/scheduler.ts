@@ -10,6 +10,7 @@ import {
   sql,
 } from "drizzle-orm";
 import type { CronTriggerConfig } from "@platypus/schemas";
+import { nanoid } from "nanoid";
 import { db } from "../index.ts";
 import {
   a2aTask as a2aTaskTable,
@@ -26,6 +27,7 @@ import {
 import {
   failAbandonedTriggerRuns,
   liveTriggerRun,
+  openPendingTriggerRun,
 } from "../services/trigger-run-lifecycle.ts";
 import { sendInboundTokenReminders } from "../services/inbound-trigger.ts";
 import { sendA2aTokenReminders } from "../services/a2a-token.ts";
@@ -44,7 +46,9 @@ import {
 } from "../runs/chat-run-heartbeat.ts";
 import { triggerPerRunTimeoutMs } from "../runs/trigger-timeouts.ts";
 import { sweepMissedEnds, turnEnded } from "../services/a2a-task-lifecycle.ts";
+import { turnIdForLeaf } from "../services/a2a-task-state.ts";
 import { env } from "../env.ts";
+import { errorMessage } from "../utils/error-message.ts";
 import { oneRow } from "../db/one-row.ts";
 
 export function scheduleAligned(
@@ -140,19 +144,40 @@ export async function processDueTriggers(): Promise<void> {
     }
 
     if (slots > 0) {
-      const [claimed] = await db
-        .update(triggerTable)
-        .set(
-          config.isOneOff
-            ? { enabled: false, nextRunAt: null, firedAt: now, updatedAt: now }
-            : { nextRunAt, updatedAt: now },
-        )
-        .where(and(eq(triggerTable.id, job.id), isDue, not(hasRunningRun)))
-        .returning();
-      if (claimed) {
-        slots--;
-        void processSingleTrigger(claimed);
-        continue;
+      if (config.isOneOff) {
+        // why: commit the fired marker and a pending run row together; an interrupted firing still leaves a record recovery can fail
+        const runId = nanoid();
+        const claimed = await db.transaction(async (tx) => {
+          const [row] = await tx
+            .update(triggerTable)
+            .set({
+              enabled: false,
+              nextRunAt: null,
+              firedAt: now,
+              updatedAt: now,
+            })
+            .where(and(eq(triggerTable.id, job.id), isDue, not(hasRunningRun)))
+            .returning();
+          if (!row) return undefined;
+          await openPendingTriggerRun(tx, { runId, triggerId: job.id });
+          return row;
+        });
+        if (claimed) {
+          slots--;
+          void processSingleTrigger(claimed, runId);
+          continue;
+        }
+      } else {
+        const [claimed] = await db
+          .update(triggerTable)
+          .set({ nextRunAt, updatedAt: now })
+          .where(and(eq(triggerTable.id, job.id), isDue, not(hasRunningRun)))
+          .returning();
+        if (claimed) {
+          slots--;
+          void processSingleTrigger(claimed);
+          continue;
+        }
       }
     }
 
@@ -171,12 +196,18 @@ export async function processDueTriggers(): Promise<void> {
   }
 }
 
-async function processSingleTrigger(job: TriggerRow): Promise<void> {
+async function processSingleTrigger(
+  job: TriggerRow,
+  runId?: string,
+): Promise<void> {
   logger.info(
     { triggerId: job.id, name: job.name, agentId: job.agentId },
     "Processing cron trigger",
   );
-  const outcome = await fireTrigger(job, { kind: "cron" });
+  const outcome = await fireTrigger(
+    job,
+    runId ? { kind: "cron", runId } : { kind: "cron" },
+  );
   logger.info(
     { triggerId: job.id, name: job.name, outcome },
     "Cron trigger processed",
@@ -281,7 +312,11 @@ export async function recoverStuckChats(): Promise<void> {
     .update(chatTable)
     .set({ status: "failed", runClaim: null, updatedAt: new Date() })
     .where(and(eq(chatTable.status, "running"), chatRunStale(cutoff)))
-    .returning({ id: chatTable.id });
+    .returning({
+      id: chatTable.id,
+      // why: pin the recovered turn's leaf now; a new turn may claim the Chat before the end is written
+      activeLeafId: chatTable.activeLeafId,
+    });
 
   if (orphaned.length === 0) return;
 
@@ -298,8 +333,27 @@ export async function recoverStuckChats(): Promise<void> {
         orphaned.map(({ id }) => id),
       ),
     );
+  const leafById = new Map(
+    orphaned.map(({ id, activeLeafId }) => [id, activeLeafId]),
+  );
   for (const chatId of new Set(tasks.map((task) => task.chatId))) {
-    void turnEnded({ chatId, status: "failed" });
+    let turnId: string | null;
+    try {
+      const leafId = leafById.get(chatId);
+      // why: null (not undefined) makes turnEnded honor the pin instead of re-reading a newer current leaf
+      turnId = leafId
+        ? ((await turnIdForLeaf(db, chatId, leafId)) ?? null)
+        : null;
+    } catch (error) {
+      // why: one Chat's leaf lookup must not abort the rest of recovery; the missed-end sweep derives it later
+      logger.error(
+        { chatId, error: errorMessage(error) },
+        "Failed to resolve an orphaned Chat's recovered turn",
+      );
+      continue;
+    }
+    // why: the A2A webhook push can be slow; keep it off the scheduler tick as the baseline fire-and-forget did
+    void turnEnded({ chatId, turnId, status: "failed" });
   }
 }
 

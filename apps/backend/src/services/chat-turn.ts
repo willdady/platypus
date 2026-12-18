@@ -33,7 +33,7 @@ export const startChatTurn = async (params: {
   includeMemories: boolean;
   origin: string;
   newChat?: Extract<ChatSinkParams["newChat"], { a2aEndpointId: string }>;
-  onEnded?: () => void;
+  onRelease?: () => void;
   onClaimed?: ChatSinkParams["onClaimed"];
 }): Promise<Response> => {
   const {
@@ -43,7 +43,7 @@ export const startChatTurn = async (params: {
     includeMemories: callerIncludesMemories,
     origin,
     newChat,
-    onEnded,
+    onRelease,
     onClaimed,
   } = params;
 
@@ -137,14 +137,15 @@ export const startChatTurn = async (params: {
     parentId: turn.parentId,
     answered: turn.answered,
     newChat,
+    turnId,
     onClaimed,
+    onRelease,
     onEnding: a2a
       ? async (tx, status) => {
           if (turnId) await endTurnIn(tx, chatId, turnId, status);
         }
       : undefined,
     onEnded: (status) => {
-      onEnded?.();
       if (a2a) {
         void turnEnded({ chatId, turnId, status });
       }

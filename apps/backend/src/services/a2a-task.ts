@@ -396,7 +396,7 @@ const startTurn = async (
         a2aClientName: token.name,
         a2aEndpointId: endpoint.id,
       },
-      onEnded: release,
+      onRelease: release,
       onClaimed: async (tx) => {
         task = await insertTask(tx, caller, context, message.messageId);
       },

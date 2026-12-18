@@ -6,6 +6,7 @@ import {
   loadActivePath,
   MOVED_ON_REASON,
   resolveTurn,
+  switchActivePath,
   USER_DENIED_REASON,
 } from "./chat-messages.ts";
 
@@ -490,6 +491,64 @@ describe("chat messages", () => {
       await expect(deleteMessage("chat-2", "u2")).rejects.toBeInstanceOf(
         NotFoundError,
       );
+    });
+  });
+
+  describe("switchActivePath", () => {
+    it("refuses the leaf write once a turn holds a live claim, without moving the leaf", async () => {
+      const fake = seedDb({
+        chat: [
+          {
+            id: "chat-1",
+            workspaceId: "ws-1",
+            activeLeafId: "a1",
+            status: "running",
+            runHeartbeatAt: new Date(),
+          },
+        ],
+        chat_message: tree(),
+      });
+
+      await expect(switchActivePath("chat-1", "u2")).rejects.toBeInstanceOf(
+        ConflictError,
+      );
+      expect(fake.tables.chat[0].activeLeafId).toBe("a1");
+    });
+
+    it("switches the leaf for an idle Chat", async () => {
+      const fake = seedDb({
+        chat: [
+          {
+            id: "chat-1",
+            workspaceId: "ws-1",
+            activeLeafId: "a1",
+            status: "succeeded",
+            runHeartbeatAt: new Date(Date.now() - 60_000),
+          },
+        ],
+        chat_message: tree(),
+      });
+
+      await switchActivePath("chat-1", "u2");
+      expect(fake.tables.chat[0].activeLeafId).toBe("a2");
+    });
+
+    it("allows the switch when a running Chat's heartbeat is stale", async () => {
+      const fake = seedDb({
+        chat: [
+          {
+            id: "chat-1",
+            workspaceId: "ws-1",
+            activeLeafId: "a1",
+            status: "running",
+            runHeartbeatAt: new Date(Date.now() - 10 * 60_000),
+          },
+        ],
+        chat_message: tree(),
+      });
+
+      await switchActivePath("chat-1", "u2");
+      expect(fake.tables.chat[0].activeLeafId).toBe("a2");
     });
   });
 });

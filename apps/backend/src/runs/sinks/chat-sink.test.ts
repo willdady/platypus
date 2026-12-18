@@ -1,5 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { resetMockDb, seedDb, type Row } from "../../test-utils.ts";
+import {
+  mockDb,
+  renderedWheres,
+  resetMockDb,
+  seedDb,
+  type Row,
+} from "../../test-utils.ts";
 
 vi.mock("../../storage/utils.ts", () => ({
   extractFiles: vi.fn((messages: PlatypusUIMessage[]) =>
@@ -1557,6 +1563,37 @@ describe("ChatSink — a run that lost its claim", () => {
     });
   });
 
+  it("releases held resources exactly once when the claim is lost, without reporting an end", async () => {
+    const fake = seedChat();
+    const onEnding = vi.fn(() => Promise.resolve());
+    const onEnded = vi.fn();
+    const onRelease = vi.fn();
+    const a = submitSink({ onEnding, onEnded, onRelease });
+    await a.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
+    await a.onResolved({ runId: "chat-1", plan: planWithAgent });
+    pauseA(fake);
+    const b = submitSink({ message: u2, parentId: "a0" });
+    await b.onStart({ runId: "chat-1", messages: [u0, a0, u2] });
+
+    await a.onFinish({
+      runId: "chat-1",
+      status: "succeeded",
+      messages: [u0, a0, u1, reply("from A")],
+      stats: {},
+    });
+
+    expect(onRelease).toHaveBeenCalledTimes(1);
+    expect(onEnded).not.toHaveBeenCalled();
+    expect(onEnding).not.toHaveBeenCalled();
+    await b.onFinish({
+      runId: "chat-1",
+      status: "cancelled",
+      messages: [u0, a0, u2],
+      stats: {},
+    });
+    expect(onRelease).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves the new run's heartbeat alone", async () => {
     const fake = seedChat();
     const { a } = await startA();
@@ -1627,6 +1664,26 @@ describe("ChatSink — a run that lost its claim", () => {
     }
   });
 
+  it("does not abort a newer turn under the same run id when the stale turn loses its claim", async () => {
+    const fake = seedChat();
+    // why: the registry entry now belongs to the next turn (u2), while sink A was turn u1
+    const handle = runRegistry.register("chat-1", { turnId: "u2" });
+    try {
+      const { a } = await startA({ turnId: "u1" });
+      pauseA(fake);
+      await recoverStuckChats();
+
+      await a.onOutput({
+        runId: "chat-1",
+        messages: [u0, a0, u1, reply("from A")],
+      });
+
+      expect(handle.signal.aborted).toBe(false);
+    } finally {
+      runRegistry.unregister("chat-1");
+    }
+  });
+
   it("lets a new turn take a Chat recovery failed, and its writes land", async () => {
     const fake = seedChat();
     await startA();
@@ -1640,5 +1697,59 @@ describe("ChatSink — a run that lost its claim", () => {
       status: "succeeded",
       activeLeafId: "r2",
     });
+  });
+});
+
+describe("ChatSink — the active-leaf switch is claim-fenced (#2347 AC5)", () => {
+  beforeEach(() => {
+    resetMockDb();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-30T12:00:00.000Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const driveStart = (onRelease?: () => void) =>
+    new ChatSink({
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      ownerId: "owner-1",
+      message: u1,
+      parentId: "a0",
+      onRelease,
+    }).onStart({ runId: "chat-1", messages: [u0, a0, u1] });
+
+  it("writes the active leaf with the run claim in its predicate", async () => {
+    mockDb.for.mockResolvedValue([{ id: "ws-1" }]);
+
+    await driveStart();
+
+    // why: the claim UPDATE only SETS run_claim; the leaf switch must predicate it too
+    const claimValues = mockDb.set.mock.calls[0]?.[0] as
+      { runClaim?: string } | undefined;
+    const claimToken = claimValues?.runClaim;
+    expect(claimToken).toEqual(expect.any(String));
+
+    const fenced = renderedWheres(mockDb).filter((predicate) =>
+      predicate.sql.includes('"run_claim"'),
+    );
+    expect(fenced).toHaveLength(1);
+    expect(fenced[0].sql).toContain('"chat"."id" =');
+    expect(fenced[0].sql).toContain('"chat"."workspace_id" =');
+    expect(fenced[0].params).toContain(claimToken);
+  });
+
+  it("aborts and releases when the fenced leaf switch matches no held claim", async () => {
+    mockDb.for.mockResolvedValue([{ id: "ws-1" }]);
+    // why: the claim UPDATE matches its own row first; the leaf switch then finds the claim gone
+    mockDb.returning
+      .mockResolvedValueOnce([{ id: "chat-1", activeLeafId: "u1" }])
+      .mockResolvedValueOnce([]);
+    const onRelease = vi.fn();
+
+    await expect(driveStart(onRelease)).rejects.toThrow();
+    expect(onRelease).toHaveBeenCalledTimes(1);
   });
 });
