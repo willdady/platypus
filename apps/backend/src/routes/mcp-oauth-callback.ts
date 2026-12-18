@@ -38,8 +38,11 @@ mcpOauthCallback.post(
       return c.json({ error: "OAuth state belongs to another user" }, 403);
     }
 
+    const discardState = () =>
+      db.delete(mcpOauthState).where(eq(mcpOauthState.id, state));
+
     if (stateRecord.expiresAt < new Date()) {
-      await db.delete(mcpOauthState).where(eq(mcpOauthState.id, state));
+      await discardState();
       return c.json({ error: "OAuth state has expired" }, 400);
     }
 
@@ -61,7 +64,7 @@ mcpOauthCallback.post(
       stateRecord.targetUrl !== mcpRecord.url ||
       stateRecord.targetAuthType !== mcpRecord.authType
     ) {
-      await db.delete(mcpOauthState).where(eq(mcpOauthState.id, state));
+      await discardState();
       return c.json(
         { error: "MCP changed while OAuth authorization was in progress" },
         409,
@@ -70,7 +73,7 @@ mcpOauthCallback.post(
 
     const redirectOrgId = await mcpConfigOrgId(db, userOf(c), mcpRecord);
     if (!redirectOrgId) {
-      await db.delete(mcpOauthState).where(eq(mcpOauthState.id, state));
+      await discardState();
       return c.json({ error: "You can no longer configure this MCP" }, 403);
     }
 
@@ -100,7 +103,7 @@ mcpOauthCallback.post(
       return c.json({ error: "OAuth token exchange failed" }, 500);
     } finally {
       // why: the provider reads the state row during the exchange, so delete it after, not before
-      await db.delete(mcpOauthState).where(eq(mcpOauthState.id, state));
+      await discardState();
     }
   },
 );

@@ -29,11 +29,10 @@ describe("Invitation Link Routes", () => {
   const baseUrl = "/invitation-links";
   const DAY = 24 * 60 * 60 * 1000;
   const INVALID_LINK_BODY = { error: "This invitation link is not valid" };
-  const ACCOUNT_WITHOUT_INVITATION_BODY = {
+  const NO_LONGER_VALID_BODY = {
     error:
-      "Your account was created and you are signed in, but this invitation " +
-      "was already used or has expired. Ask whoever invited you to send a " +
-      "new one.",
+      "This invitation is no longer valid. Ask whoever invited you to send " +
+      "a new one.",
   };
 
   const futureDate = () => new Date(Date.now() + 7 * DAY);
@@ -264,7 +263,7 @@ describe("Invitation Link Routes", () => {
       const res = await register("tok_valid");
 
       expect(res.status).toBe(410);
-      expect(await res.json()).toEqual(ACCOUNT_WITHOUT_INVITATION_BODY);
+      expect(await res.json()).toEqual(NO_LONGER_VALID_BODY);
       expect(mockAuth.api.signInEmail).not.toHaveBeenCalled();
       expect(res.headers.get("set-cookie")).toBeNull();
       expect(fake.tables.user.some((u) => u.id === "new-user")).toBe(false);
@@ -303,7 +302,7 @@ describe("Invitation Link Routes", () => {
       const res = await register("tok_valid");
 
       expect(res.status).toBe(410);
-      expect(await res.json()).toEqual(ACCOUNT_WITHOUT_INVITATION_BODY);
+      expect(await res.json()).toEqual(NO_LONGER_VALID_BODY);
       expect(fake.tables.invitation[0].status).toBe("expired");
       expect(mockAuth.api.signInEmail).not.toHaveBeenCalled();
       expect(res.headers.get("set-cookie")).toBeNull();

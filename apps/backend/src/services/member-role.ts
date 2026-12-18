@@ -17,7 +17,7 @@ export const changeMemberRole = ({
   actorUserId: string;
 }) =>
   db.transaction(async (tx) => {
-    const target =
+    const priorMember =
       role === "member"
         ? await requireAdminRemains(tx, {
             orgId,
@@ -37,9 +37,9 @@ export const changeMemberRole = ({
       )
       .returning();
     if (!updated) throw new NotFoundError("Member not found");
-    if (target) {
+    if (priorMember?.role === "admin") {
       await revokePendingInvitations(tx, {
-        invitedBy: target.userId,
+        invitedBy: priorMember.userId,
         organizationId: orgId,
       });
     }

@@ -92,6 +92,22 @@ describe("changeMemberRole", () => {
     expect(await invitationIds()).toEqual(["inv-a"]);
   });
 
+  it("leaves pending invitations when a member is set to member again", async () => {
+    await pg.exec(`
+      INSERT INTO "invitation" ("id", "email", "organization_id", "invited_by", "status", "token", "expires_at")
+        VALUES ('inv-c', 'c@example.com', 'org-1', 'u-c', 'pending', 'tok-c', now() + interval '7 days');
+    `);
+
+    await changeMemberRole({
+      orgId: "org-1",
+      memberId: "m-c",
+      role: "member",
+      actorUserId: "u-a",
+    });
+
+    expect(await invitationIds()).toEqual(["inv-c"]);
+  });
+
   it("revokes the demoted admin's pending invitations in this Organization only", async () => {
     await pg.exec(`
       INSERT INTO "invitation" ("id", "email", "organization_id", "invited_by", "status", "token", "expires_at") VALUES

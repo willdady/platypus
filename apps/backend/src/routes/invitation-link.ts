@@ -20,9 +20,8 @@ const invitationLink = new Hono<{ Variables: Variables }>();
 
 const INVALID_LINK_ERROR = "This invitation link is not valid";
 
-const ACCOUNT_WITHOUT_INVITATION_ERROR =
-  "Your account was created and you are signed in, but this invitation was " +
-  "already used or has expired. Ask whoever invited you to send a new one.";
+const INVITATION_NO_LONGER_VALID_ERROR =
+  "This invitation is no longer valid. Ask whoever invited you to send a new one.";
 
 const USER_ALREADY_EXISTS_CODE = "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL";
 
@@ -124,7 +123,8 @@ invitationLink.post(
       throw error;
     }
 
-    let result;
+    let result: Awaited<ReturnType<typeof acceptInvitationForUser>> | undefined;
+    let failure: Error | undefined;
     try {
       result = await acceptInvitationForUser(resolved.id, {
         id: userId,
@@ -132,16 +132,14 @@ invitationLink.post(
         email: resolved.email,
       });
     } catch (error) {
-      await db.delete(userTable).where(eq(userTable.id, userId));
-      if (error instanceof NotFoundError) {
-        return c.json({ error: ACCOUNT_WITHOUT_INVITATION_ERROR }, 410);
-      }
-      throw error;
+      failure = error instanceof Error ? error : new Error(String(error));
     }
 
-    if (result.outcome === "expired") {
+    if (!result || result.outcome === "expired") {
+      // why: the account was just created and owns nothing; leave none behind when the invitation is refused
       await db.delete(userTable).where(eq(userTable.id, userId));
-      return c.json({ error: ACCOUNT_WITHOUT_INVITATION_ERROR }, 410);
+      if (failure && !(failure instanceof NotFoundError)) throw failure;
+      return c.json({ error: INVITATION_NO_LONGER_VALID_ERROR }, 410);
     }
 
     const signIn = await auth.api.signInEmail({

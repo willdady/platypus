@@ -1,10 +1,11 @@
 import { Readable } from "node:stream";
 import { Hono } from "hono";
-import { eq, and } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { requireAuth } from "../middleware/authentication.ts";
 import {
   type AuthUser,
   resolveOrgMembership,
+  resolveWorkspaceAccess,
   userMayUseWorkspace,
   userOf,
 } from "../middleware/authorization.ts";
@@ -15,10 +16,7 @@ import {
   isSkillStorageKey,
 } from "../storage/keys.ts";
 import { FILES_ROUTE_PREFIX } from "../storage/file-reference.ts";
-import {
-  agent as agentTable,
-  workspace as workspaceTable,
-} from "../db/schema.ts";
+import { agent as agentTable } from "../db/schema.ts";
 import type { Variables } from "../server.ts";
 import { db } from "../index.ts";
 import { getStorage } from "../storage/index.ts";
@@ -88,19 +86,15 @@ files.get("/*", requireAuth, async (c) => {
       return c.json({ error: "File not found" }, 404);
     }
 
-    const [ws] = await db
-      .select({ ownerId: workspaceTable.ownerId })
-      .from(workspaceTable)
-      .where(
-        and(
-          eq(workspaceTable.id, workspaceId),
-          eq(workspaceTable.organizationId, orgId),
-        ),
-      )
-      .limit(1);
-
+    const access = await resolveWorkspaceAccess(
+      db,
+      user,
+      org.membership,
+      orgId,
+      workspaceId,
+    );
     // why: absent and refused both answer 404, or a stranger learns the Workspace exists
-    if (!ws || (org.membership.role !== "admin" && ws.ownerId !== user.id)) {
+    if (!access.allowed) {
       return c.json({ error: "File not found" }, 404);
     }
   }
