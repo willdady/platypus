@@ -754,7 +754,7 @@ pushed it past the Trigger's [**Max Runs to Keep**](#what-a-run-does). For
 anything else the answer is in the backend logs. Every time an event reaches a
 Trigger that subscribes to it, Platypus writes a dispatch decision line naming
 the event, the Trigger, the Trigger's Agent, the Agents that were running when
-the write happened, and one of four outcomes:
+the write happened, and one of five outcomes:
 
 - `fired` — the run is scheduled, and starts once the debounce window closes.
 - `skipped_self_actor` — the Trigger's own Agent, or a Sub-Agent it delegated
@@ -769,6 +769,9 @@ the write happened, and one of four outcomes:
   writes two lines: `fired` when the event arrives, then `suppressed` when the
   debounce window closes and the limit drops it — so search for `suppressed`,
   not for a missing `fired`.
+- `skipped_inactive` — the Trigger was disabled or deleted while the debounce
+  window was open, so it did not run. It follows a `fired` line and leaves no
+  row in **Trigger runs**.
 
 A Trigger the event didn't select — disabled, the wrong event type, or filters
 that didn't match — writes no line at all. So the absence of a decision is how

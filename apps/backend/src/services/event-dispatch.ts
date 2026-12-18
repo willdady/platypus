@@ -81,7 +81,12 @@ export function dispatchEvent(
 
   const logDecision = (
     trigger: { id: string; agentId: string | null },
-    decision: "fired" | "skipped_self_actor" | "debounced" | "suppressed",
+    decision:
+      | "fired"
+      | "skipped_self_actor"
+      | "debounced"
+      | "suppressed"
+      | "skipped_inactive",
   ): void => {
     logger.info(
       {
@@ -185,7 +190,7 @@ export function dispatchEvent(
                   { triggerId: t.id, exists: Boolean(fresh) },
                   "Skipping debounced event trigger: disabled or deleted",
                 );
-                logDecision(t, "suppressed");
+                logDecision(t, "skipped_inactive");
                 return;
               }
             } catch (error) {

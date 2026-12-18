@@ -206,7 +206,7 @@ describe("event-dispatch", () => {
       expect(mockFireTrigger).not.toHaveBeenCalled();
       expect(decisionLines().map((line) => line.decision)).toEqual([
         "fired",
-        "suppressed",
+        "skipped_inactive",
       ]);
     });
 
@@ -224,7 +224,7 @@ describe("event-dispatch", () => {
       expect(mockFireTrigger).not.toHaveBeenCalled();
       expect(decisionLines().map((line) => line.decision)).toEqual([
         "fired",
-        "suppressed",
+        "skipped_inactive",
       ]);
     });
 
