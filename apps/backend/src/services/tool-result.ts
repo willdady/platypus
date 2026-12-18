@@ -1,5 +1,5 @@
 import type { ModelMessage, Tool, ToolResultPart } from "ai";
-import type { JSONValue } from "@ai-sdk/provider";
+import type { JSONObject, JSONValue } from "@ai-sdk/provider";
 import {
   CLEARED_TOOL_RESULT_MARKER,
   DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
@@ -11,7 +11,6 @@ import {
   fenceContextData,
   fitBoundedPrefix,
 } from "./context-text.ts";
-import { DELEGATE_TOOL_NAME } from "../tools/turn-tool-names.ts";
 import {
   isAsyncIterable,
   isThenable,
@@ -49,64 +48,87 @@ const OMITTED_TOOL_IMAGE = {
 
 const JSON_TRUNCATION_KEY = "_truncation";
 
-const jsonStringBudget = (text: string, maxChars: number): number => {
-  if (JSON.stringify(text).length <= maxChars) return text.length;
-  let low = 0;
-  let high = Math.min(text.length - 1, Math.max(0, maxChars - 2));
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2);
-    if (JSON.stringify(sliceWhole(text, middle)).length <= maxChars)
-      low = middle;
-    else high = middle - 1;
+type JsonCapOptions = {
+  preserve?: JSONObject;
+  notice?: string;
+};
+
+type JsonField = [string, JSONValue | undefined];
+
+const fitJsonFields = (
+  fields: JsonField[],
+  maxChars: number,
+  array = false,
+): { fields: [string, JSONValue][]; chars: number } => {
+  const kept: [string, JSONValue][] = [];
+  let chars = 2;
+  for (const [key, value] of fields) {
+    if (value === undefined) continue;
+    const separator = kept.length === 0 ? 0 : 1;
+    const keyChars = array ? 0 : JSON.stringify(key).length + 1;
+    const field = fitJsonValue(value, maxChars - chars - separator - keyChars);
+    if (!field) break;
+    kept.push([key, field.value]);
+    chars += separator + keyChars + field.chars;
   }
-  return low;
+  return { fields: kept, chars };
+};
+
+const fitJsonValue = (
+  value: JSONValue,
+  maxChars: number,
+): { value: JSONValue; chars: number } | undefined => {
+  if (maxChars < 1) return undefined;
+  if (value !== null && typeof value === "object") {
+    if (maxChars < 2) return undefined;
+    const array = Array.isArray(value);
+    const fitted = fitJsonFields(Object.entries(value), maxChars, array);
+    return {
+      value: array
+        ? fitted.fields.map(([, item]) => item)
+        : Object.fromEntries(fitted.fields),
+      chars: fitted.chars,
+    };
+  }
+
+  const chars = JSON.stringify(value).length;
+  if (chars <= maxChars) return { value, chars };
+  if (typeof value !== "string") return undefined;
+  const kept = fitBoundedPrefix(value, maxChars, (prefix) =>
+    JSON.stringify(fenceContextData(prefix)),
+  );
+  if (kept.length === 0) return undefined;
+  const fenced = fenceContextData(kept);
+  return { value: fenced, chars: JSON.stringify(fenced).length };
 };
 
 const capJsonResult = (
   value: JSONValue,
   maxChars: number,
-  originalLength: number,
+  options?: JsonCapOptions,
 ): JSONValue => {
-  let remaining = maxChars;
-  const take = (part: JSONValue): JSONValue => {
-    if (typeof part === "string") {
-      const text = capContextText(
-        part,
-        jsonStringBudget(part, remaining),
-        "tool result field",
-      );
-      remaining = Math.max(0, remaining - JSON.stringify(text).length);
-      return text;
-    }
-    if (part === null || typeof part !== "object") {
-      remaining -= JSON.stringify(part).length;
-      return part;
-    }
-    remaining -= 2;
-    if (Array.isArray(part)) {
-      const items: JSONValue[] = [];
-      for (const item of part as readonly JSONValue[]) {
-        if (remaining <= 0) break;
-        remaining -= 1;
-        items.push(take(item));
-      }
-      return items;
-    }
-    const entries: [string, JSONValue][] = [];
-    for (const [key, field] of Object.entries(part)) {
-      if (field === undefined || key === JSON_TRUNCATION_KEY) continue;
-      remaining -= JSON.stringify(key).length + 2;
-      if (remaining <= 0) break;
-      entries.push([key, take(field)]);
-    }
-    return Object.fromEntries(entries);
-  };
-  const taken = take(value);
-  const notice = `[truncated: tool result exceeded its ${maxChars}-character budget (${originalLength} characters)]`;
-  if (taken && typeof taken === "object" && !Array.isArray(taken)) {
-    return { ...taken, [JSON_TRUNCATION_KEY]: notice };
+  if (maxChars < 2) return 0;
+  const required = options?.preserve ?? {};
+  // why: a cursor or other required field must survive intact or be omitted
+  const preserved = JSON.stringify(required).length <= maxChars ? required : {};
+  const notice = options?.notice ?? "[truncated: tool result]";
+  const envelope = { ...preserved, [JSON_TRUNCATION_KEY]: notice };
+  const envelopeChars = JSON.stringify(envelope).length;
+  if (envelopeChars > maxChars) {
+    const compact = { ...preserved, [JSON_TRUNCATION_KEY]: true };
+    return JSON.stringify(compact).length <= maxChars ? compact : preserved;
   }
-  return { items: taken, [JSON_TRUNCATION_KEY]: notice };
+
+  const payload =
+    value && typeof value === "object" && !Array.isArray(value)
+      ? value
+      : { items: value };
+  const fields = Object.entries<JSONValue | undefined>(payload).filter(
+    ([key]) => key !== JSON_TRUNCATION_KEY && !Object.hasOwn(required, key),
+  );
+  // why: the payload shares the envelope's braces and needs one comma before it
+  const fitted = fitJsonFields(fields, maxChars - envelopeChars + 1);
+  return { ...Object.fromEntries(fitted.fields), ...envelope };
 };
 
 type KindReduction = {
@@ -254,10 +276,26 @@ const reduceStructuredResult = async (
   return { value, imageParts, cappedStrings };
 };
 
-export const capToolResult = async (
+export type ToolResultReshaper = (context: {
+  value: unknown;
+  maxChars: number;
+  capDefault: (value: unknown, options?: JsonCapOptions) => Promise<unknown>;
+}) => Promise<unknown>;
+
+const toolResultReshapers = new Map<string, ToolResultReshaper>();
+
+export const registerToolResultReshaper = (
+  toolName: string,
+  reshaper: ToolResultReshaper,
+): void => {
+  toolResultReshapers.set(toolName, reshaper);
+};
+
+const capToolResultDefault = async (
   value: unknown,
   toolName: string,
   maxChars = MAX_TOOL_RESULT_CHARS,
+  jsonOptions?: JsonCapOptions,
 ): Promise<unknown> => {
   if (typeof value === "string") {
     return capContextText(value, maxChars, "tool result");
@@ -272,7 +310,8 @@ export const capToolResult = async (
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- JSON.stringify returns undefined for a function or symbol, though typed string
   if (text === undefined || text.length <= maxChars) return value;
 
-  if (/"(?:mediaType|mimeType)":"image/.test(text)) {
+  // why: tools supplying JSON options return data, including any nested historical image descriptors
+  if (!jsonOptions && /"(?:mediaType|mimeType)":"image/.test(text)) {
     const reduced = await reduceStructuredResult(value, maxChars);
     if (reduced.imageParts > 0) {
       logger.warn(
@@ -294,20 +333,24 @@ export const capToolResult = async (
     "Tool result truncated",
   );
   const parsed = JSON.parse(text) as JSONValue;
-  const capped = capJsonResult(parsed, maxChars, text.length);
-  if (
-    toolName === "readTranscript" &&
-    parsed &&
-    typeof parsed === "object" &&
-    "nextCursor" in parsed &&
-    (typeof parsed.nextCursor === "string" || parsed.nextCursor === null) &&
-    capped &&
-    typeof capped === "object" &&
-    !Array.isArray(capped)
-  ) {
-    return { ...capped, nextCursor: parsed.nextCursor };
+  return capJsonResult(parsed, maxChars, jsonOptions);
+};
+
+export const capToolResult = async (
+  value: unknown,
+  toolName: string,
+  maxChars = MAX_TOOL_RESULT_CHARS,
+): Promise<unknown> => {
+  const reshaper = toolResultReshapers.get(toolName);
+  if (reshaper) {
+    return reshaper({
+      value,
+      maxChars,
+      capDefault: (next, options) =>
+        capToolResultDefault(next, toolName, maxChars, options),
+    });
   }
-  return capped;
+  return capToolResultDefault(value, toolName, maxChars);
 };
 
 const mapToolResults = (
@@ -356,36 +399,11 @@ const capModelOutput = async (
         value: capContextText(output.value, maxChars, "tool result"),
       };
     case "json":
-    case "error-json": {
-      const value = output.value;
-      if (
-        output.type === "json" &&
-        toolName === DELEGATE_TOOL_NAME &&
-        value &&
-        typeof value === "object" &&
-        !Array.isArray(value) &&
-        "entries" in value
-      ) {
-        return {
-          ...output,
-          value: {
-            text: capContextText(
-              "text" in value && typeof value.text === "string"
-                ? value.text
-                : "Task completed.",
-              maxChars,
-              "Sub-Agent result",
-            ),
-            ...("truncatedByTokenLimit" in value &&
-            value.truncatedByTokenLimit === true
-              ? { truncatedByTokenLimit: true }
-              : {}),
-            ...("stoppedAtStepLimit" in value &&
-            value.stoppedAtStepLimit === true
-              ? { stoppedAtStepLimit: true }
-              : {}),
-          },
-        };
+    case "error-json":
+      if (typeof output.value === "string") {
+        return JSON.stringify(output.value).length <= maxChars
+          ? output
+          : { ...output, value: capJsonResult(output.value, maxChars) };
       }
       return {
         ...output,
@@ -395,7 +413,6 @@ const capModelOutput = async (
           maxChars,
         )) as typeof output.value,
       };
-    }
     case "content": {
       const contentParts = output.value;
       type ContentPart = (typeof contentParts)[number];
@@ -585,14 +602,9 @@ export const capModelToolResults = (
           ),
         };
       };
-      if (message.role === "tool")
-        return {
-          ...message,
-          content: await Promise.all(message.content.map(capPart)),
-        };
-      return {
-        ...message,
-        content: await Promise.all(message.content.map(capPart)),
-      };
+      const content = await Promise.all(
+        (message.content as ReadonlyArray<{ type: string }>).map(capPart),
+      );
+      return { ...message, content } as ModelMessage;
     }),
   );

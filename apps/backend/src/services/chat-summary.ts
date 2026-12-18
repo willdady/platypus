@@ -227,24 +227,30 @@ export const applyTranscriptSummary = (
   const replayedSkills = [...summarisedSkillLoads(covered)]
     .filter(([name]) => !alreadyLoaded.has(name))
     .map(([, part]) => part);
-  // why: replay as tool parts so the same result clearing applies after compaction
-  const skillReplay: PlatypusUIMessage[] =
+  // why: replay as tool parts so the same result clearing applies after compaction, without placing two assistant messages in a row
+  const [, secondKept, ...restKept] = kept;
+  const tail: PlatypusUIMessage[] =
     replayedSkills.length === 0
-      ? []
-      : [
-          {
-            id: `${summary.id}-skills`,
-            role: "assistant",
-            parts: replayedSkills,
-          },
-        ];
+      ? kept.slice(1)
+      : secondKept?.role === "assistant"
+        ? [
+            {
+              ...secondKept,
+              parts: [...replayedSkills, ...secondKept.parts],
+            },
+            ...restKept,
+          ]
+        : [
+            {
+              id: `${summary.id}-skills`,
+              role: "assistant",
+              parts: replayedSkills,
+            },
+            ...kept.slice(1),
+          ];
 
   return {
-    messages: [
-      withSummary(firstKept, summary.text, textBudgetChars),
-      ...skillReplay,
-      ...kept.slice(1),
-    ],
+    messages: [withSummary(firstKept, summary.text, textBudgetChars), ...tail],
     summary,
   };
 };

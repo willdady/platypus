@@ -16,6 +16,7 @@ vi.mock("../services/embedding.ts", () => ({
 import { createMemoryTools } from "./memory.ts";
 import { generateEmbedding } from "../services/embedding.ts";
 import { logger } from "../logger.ts";
+import { capModelToolResults } from "../services/tool-result.ts";
 
 const mockGenerateEmbedding = vi.mocked(generateEmbedding);
 
@@ -256,7 +257,7 @@ describe("createMemoryTools", () => {
       ).toEqual({ error: "Memory search failed: provider exploded" });
     });
 
-    it("caps returned summaries across rows to textBudgetChars with a truncation notice", async () => {
+    it("caps the serialized search result and reports omitted matches", async () => {
       mockEmbeddingConfig();
       const budget = 120;
       const bounded = await createMemoryTools(
@@ -284,14 +285,77 @@ describe("createMemoryTools", () => {
       const res = (await callTool(bounded.memorySearch, {
         query: "summaries",
         limit: 5,
-      })) as { results: Array<{ date: string; summary: string }> };
+      })) as {
+        results: Array<{ date: string; summary: string }>;
+        _truncation: string;
+      };
 
-      expect(res.results).toHaveLength(2);
-      expect(res.results[0]?.summary.length).toBeLessThanOrEqual(budget);
-      expect(res.results[0]?.summary).toMatch(
-        /\[truncated: Memory summary; kept \d+ of 160 characters\]/,
+      expect(JSON.stringify(res).length).toBeLessThanOrEqual(budget);
+      expect(res.results).toHaveLength(1);
+      expect(res.results[0]?.date).toBe("2026-08-01");
+      expect(res.results[0]?.summary).toMatch(/^```\na+\n```$/);
+      expect(res._truncation).toBe("[truncated: Memory]");
+    });
+
+    it("keeps the Memory notice within the model budget after replay", async () => {
+      mockEmbeddingConfig();
+      const budget = 100;
+      const bounded = await createMemoryTools(
+        workspaceId,
+        userId,
+        "chat-1",
+        budget,
       );
-      expect(res.results[1]?.summary).toBe("");
+      mockDb.execute.mockResolvedValueOnce({
+        rows: [
+          {
+            summary_date: "2026-08-01",
+            summary: "a".repeat(100),
+            relevance: 0.9,
+          },
+          {
+            summary_date: "2026-07-31",
+            summary: "Second summary",
+            relevance: 0.7,
+          },
+        ],
+      });
+
+      const res = (await callTool(bounded.memorySearch, {
+        query: "summaries",
+        limit: 5,
+      })) as {
+        results: Array<{ date: string; summary: string }>;
+        _truncation: string;
+      };
+
+      const [message] = await capModelToolResults(
+        [
+          {
+            role: "tool",
+            content: [
+              {
+                type: "tool-result",
+                toolCallId: "memory-call",
+                toolName: "memorySearch",
+                output: { type: "json", value: res },
+              },
+            ],
+          },
+        ],
+        budget,
+      );
+      if (message.role !== "tool") throw new Error("expected tool message");
+      const part = message.content[0];
+      if (part.type !== "tool-result" || part.output.type !== "json") {
+        throw new Error("expected JSON tool result");
+      }
+      expect(part.output.value).toEqual(res);
+      expect(JSON.stringify(part.output.value).length).toBeLessThanOrEqual(
+        budget,
+      );
+      expect(res.results).toHaveLength(1);
+      expect(res._truncation).toBe("[truncated: Memory]");
     });
   });
 

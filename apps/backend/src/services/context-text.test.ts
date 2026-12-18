@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { capContextText, fenceContextData } from "./context-text.ts";
+import {
+  capContextText,
+  capContextTextResult,
+  fenceContextData,
+} from "./context-text.ts";
 
 describe("capContextText", () => {
   it("returns values within the budget unchanged", () => {
@@ -42,7 +46,9 @@ describe("capContextText", () => {
   });
 
   it("re-caps an already capped block to a smaller total budget while preserving original length", () => {
-    const first = capContextText("a".repeat(500), 200, "event data");
+    const first = capContextTextResult("a".repeat(500), 200, "event data");
+    expect(first.truncated).toBe(true);
+    expect(first.originalChars).toBe(500);
     const second = capContextText(first, 120, "event data");
 
     expect(second.length).toBeLessThanOrEqual(120);

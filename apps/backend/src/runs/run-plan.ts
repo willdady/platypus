@@ -135,98 +135,113 @@ export const buildModelInvocation = (
     extraStopCondition?: NoProgressDetector["stopCondition"];
     overflowRecovery: OverflowRecovery;
   },
-) => ({
-  model:
-    typeof plan.model !== "string"
-      ? wrapLanguageModel({
-          model: plan.model,
-          middleware: options.overflowRecovery.middleware,
-        })
-      : plan.model,
-  instructions:
-    plan.system === undefined
-      ? undefined
-      : ({
-          role: "system",
-          content: plan.system,
-          providerOptions: BEDROCK_CACHE_POINT,
-        } satisfies SystemModelMessage),
-  tools: capToolResults(
-    wrapToolsWithToolResultGate(
-      plan.tools,
-      plan.gateScope,
-      options.abortSignal,
+) => {
+  // why: an undeclared window clears from character counts; remember steps that crossed so clearing stays sticky across steps
+  const fallbackPriorReadings: ContextOccupancyReading[] = [];
+  return {
+    model:
+      typeof plan.model !== "string"
+        ? wrapLanguageModel({
+            model: plan.model,
+            middleware: options.overflowRecovery.middleware,
+          })
+        : plan.model,
+    instructions:
+      plan.system === undefined
+        ? undefined
+        : ({
+            role: "system",
+            content: plan.system,
+            providerOptions: BEDROCK_CACHE_POINT,
+          } satisfies SystemModelMessage),
+    tools: capToolResults(
+      wrapToolsWithToolResultGate(
+        plan.tools,
+        plan.gateScope,
+        options.abortSignal,
+      ),
+      plan.textBudgetChars,
     ),
-    plan.textBudgetChars,
-  ),
-  stopWhen: options.extraStopCondition
-    ? [stepCountIs(plan.maxSteps), options.extraStopCondition]
-    : [stepCountIs(plan.maxSteps)],
-  abortSignal: options.abortSignal,
-  providerOptions: withPlanProviderOptions(plan.providerOptions),
-  prepareStep: async ({
-    steps,
-    stepNumber,
-    messages,
-  }: {
-    steps: Array<{ usage?: { inputTokens?: number } }>;
-    stepNumber: number;
-    messages: ModelMessage[];
-  }) => {
-    const occupancy =
-      steps.length > 0
-        ? stepOccupancy(steps[steps.length - 1]?.usage)
-        : plan.initialOccupancy;
-    const maxChars = plan.textBudgetChars ?? DEFAULT_MAX_EXTRACTED_TEXT_CHARS;
-    const reading =
-      plan.contextWindow === undefined
-        ? {
-            occupancy: contextTextSize(messages),
-            contextWindow: fallbackContextBudgetChars(maxChars),
-          }
-        : {
+    stopWhen: options.extraStopCondition
+      ? [stepCountIs(plan.maxSteps), options.extraStopCondition]
+      : [stepCountIs(plan.maxSteps)],
+    abortSignal: options.abortSignal,
+    providerOptions: withPlanProviderOptions(plan.providerOptions),
+    prepareStep: async ({
+      steps,
+      stepNumber,
+      messages,
+    }: {
+      steps: Array<{ usage?: { inputTokens?: number } }>;
+      stepNumber: number;
+      messages: ModelMessage[];
+    }) => {
+      const occupancy =
+        steps.length > 0
+          ? stepOccupancy(steps[steps.length - 1]?.usage)
+          : plan.initialOccupancy;
+      const maxChars = plan.textBudgetChars ?? DEFAULT_MAX_EXTRACTED_TEXT_CHARS;
+      const charOccupancy =
+        plan.contextWindow === undefined
+          ? contextTextSize(messages)
+          : undefined;
+      const reading =
+        plan.contextWindow === undefined
+          ? {
+              occupancy: charOccupancy,
+              contextWindow: fallbackContextBudgetChars(maxChars),
+              priorReadings: [...fallbackPriorReadings],
+            }
+          : {
+              occupancy,
+              contextWindow: plan.contextWindow,
+              priorReadings: plan.priorOccupancyReadings,
+            };
+      if (charOccupancy !== undefined) {
+        fallbackPriorReadings.push({
+          inputTokens: charOccupancy,
+          outputTokens: 0,
+        });
+      }
+      const cleared = applyToolInputClearing(
+        applyToolResultClearing(
+          messages,
+          reading,
+          DEFAULT_CLEARING_POLICY,
+          (toolName) => plan.readOnlyToolNames?.has(toolName) ?? false,
+        ),
+        reading,
+      );
+      if (
+        cleared === messages &&
+        occupancy !== undefined &&
+        plan.contextWindow !== undefined &&
+        occupancy / plan.contextWindow >= TRANSCRIPT_SUMMARY_TRIGGER
+      ) {
+        logger.info(
+          {
             occupancy,
             contextWindow: plan.contextWindow,
-            priorReadings: plan.priorOccupancyReadings,
-          };
-    const cleared = applyToolInputClearing(
-      applyToolResultClearing(
-        messages,
-        reading,
-        DEFAULT_CLEARING_POLICY,
-        (toolName) => plan.readOnlyToolNames?.has(toolName) ?? false,
-      ),
-      reading,
-    );
-    if (
-      cleared === messages &&
-      occupancy !== undefined &&
-      plan.contextWindow !== undefined &&
-      occupancy / plan.contextWindow >= TRANSCRIPT_SUMMARY_TRIGGER
-    ) {
-      logger.info(
-        {
-          occupancy,
-          contextWindow: plan.contextWindow,
-          fraction: occupancy / plan.contextWindow,
-          step: steps.length,
-        },
-        "Context near full with nothing left to clear",
-      );
-    }
-    const withAnswerStep = withAnswerStepInstruction(cleared, {
-      stepNumber,
-      maxSteps: plan.maxSteps,
-    });
-    return {
-      messages: withBedrockCachePoint(
-        await capModelToolResults(withAnswerStep, maxChars),
-      ),
-    };
-  },
-  ...toolGateOptions(plan.gateScope, options.abortSignal),
-  ...declaredSettings(plan),
-});
+            fraction: occupancy / plan.contextWindow,
+            step: steps.length,
+          },
+          "Context near full with nothing left to clear",
+        );
+      }
+      const withAnswerStep = withAnswerStepInstruction(cleared, {
+        stepNumber,
+        maxSteps: plan.maxSteps,
+      });
+      return {
+        messages: withBedrockCachePoint(
+          await capModelToolResults(withAnswerStep, maxChars),
+        ),
+      };
+    },
+    ...toolGateOptions(plan.gateScope, options.abortSignal),
+    ...declaredSettings(plan),
+  };
+};
 
 const withPlanProviderOptions = (
   options: RunPlan["providerOptions"],

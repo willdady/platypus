@@ -22,63 +22,122 @@ export const fenceContextData = (
   return `${fence}\n${text}\n${fence}`;
 };
 
-export const fitBoundedPrefix = (
-  text: string,
-  maxChars: number,
-  render: (kept: string) => string,
-): string => {
+export const maxFittingCount = (
+  max: number,
+  fits: (count: number) => boolean,
+): number => {
   let low = 0;
-  let high = Math.min(text.length, maxChars);
+  let high = Math.max(0, max);
   while (low < high) {
     const mid = Math.ceil((low + high) / 2);
-    if (render(sliceWhole(text, mid)).length <= maxChars) {
+    if (fits(mid)) {
       low = mid;
     } else {
       high = mid - 1;
     }
   }
-  return sliceWhole(text, low);
+  return low;
 };
 
-const cappedData =
-  /^(`{3,}|~{3,})\n([\s\S]*)\n\1\n\n\[truncated: ([^\]\n]{1,64}); kept \d{1,15} of (\d{1,15}) characters\]$/;
+export const fitBoundedPrefix = (
+  text: string,
+  maxChars: number,
+  render: (kept: string) => string,
+): string => {
+  const count = maxFittingCount(
+    Math.min(text.length, maxChars),
+    (mid) => render(sliceWhole(text, mid)).length <= maxChars,
+  );
+  return sliceWhole(text, count);
+};
 
-export const capContextText = (
-  value: string,
+export type CappedContextText = {
+  text: string;
+  rawText: string;
+  keptChars: number;
+  originalChars: number;
+  truncated: boolean;
+};
+
+export const capContextTextResult = (
+  value: string | CappedContextText,
   maxChars: number,
   label: string,
   options?: { forceFence?: boolean },
-): string => {
-  if (maxChars <= 0) return "";
-  if (!options?.forceFence && value.length <= maxChars) return value;
-  const parsed = cappedData.exec(value);
-  const previous =
-    parsed?.[1] &&
-    parsed[2] !== undefined &&
-    parsed[1].length <= parsed[2].length + 3
-      ? parsed
-      : null;
-  const text = previous?.[2] ?? value;
-  const originalLength = previous?.[4] ?? text.length;
-  if (options?.forceFence && !previous) {
-    const fenced = fenceContextData(text);
-    if (fenced.length <= maxChars) return fenced;
+): CappedContextText => {
+  const source =
+    typeof value === "string"
+      ? {
+          text: value,
+          rawText: value,
+          keptChars: value.length,
+          originalChars: value.length,
+          truncated: false,
+        }
+      : value;
+  const { rawText, originalChars, truncated } = source;
+  if (maxChars <= 0) {
+    return {
+      text: "",
+      rawText: "",
+      keptChars: 0,
+      originalChars,
+      truncated: originalChars > 0,
+    };
+  }
+  if (!options?.forceFence && source.text.length <= maxChars) {
+    return source;
+  }
+  if (options?.forceFence && !truncated) {
+    const fenced = fenceContextData(rawText);
+    if (fenced.length <= maxChars) {
+      return {
+        text: fenced,
+        rawText,
+        keptChars: rawText.length,
+        originalChars,
+        truncated: false,
+      };
+    }
   }
   const formatCapped = (kept: string): string =>
-    `${fenceContextData(kept)}\n\n[truncated: ${label}; kept ${kept.length} of ${originalLength} characters]`;
+    `${fenceContextData(kept)}\n\n[truncated: ${label}; kept ${kept.length} of ${originalChars} characters]`;
 
   if (formatCapped("").length > maxChars) {
-    return sliceWhole(
-      `[truncated: ${label}; kept 0 of ${originalLength} characters]`,
-      maxChars,
-    );
+    return {
+      text: sliceWhole(
+        `[truncated: ${label}; kept 0 of ${originalChars} characters]`,
+        maxChars,
+      ),
+      rawText: "",
+      keptChars: 0,
+      originalChars,
+      truncated: true,
+    };
   }
 
-  return formatCapped(fitBoundedPrefix(text, maxChars, formatCapped));
+  const kept = fitBoundedPrefix(rawText, maxChars, formatCapped);
+  return {
+    text: formatCapped(kept),
+    rawText: kept,
+    keptChars: kept.length,
+    originalChars,
+    truncated: true,
+  };
 };
 
+export const capContextText = (
+  value: string | CappedContextText,
+  maxChars: number,
+  label: string,
+  options?: { forceFence?: boolean },
+): string => capContextTextResult(value, maxChars, label, options).text;
+
+// why: allow roughly four full-budget contributions before clearing or summarising when no Context window is declared (ADR-0018 / ADR-0041)
+const FALLBACK_CONTEXT_BUDGET_MULTIPLIER = 4;
+
 export const fallbackContextBudgetChars = (textBudgetChars: number): number =>
-  textBudgetChars * 4;
+  textBudgetChars * FALLBACK_CONTEXT_BUDGET_MULTIPLIER;
 
 export const contextTextSize = (value: unknown): number => {
   const json: string | undefined = JSON.stringify(

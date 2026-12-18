@@ -22,6 +22,7 @@ import type { GenerationPlan } from "../runs/agent-plan.ts";
 import type { SubAgentActivity } from "@platypus/schemas";
 import { DELEGATE_TOOL_NAME } from "./turn-tool-names.ts";
 import { runRegistry } from "../runs/run-registry.ts";
+import { capModelToolResults } from "../services/tool-result.ts";
 import { TEST_USAGE_MODEL } from "../runs/run-plan.test-fixtures.ts";
 import { orgScope, workspaceScope, type WorkspaceScope } from "../scope.ts";
 import { DEFAULT_AGENT_MAX_STEPS } from "@platypus/schemas";
@@ -1388,6 +1389,48 @@ describe("createSubAgentDelegate", () => {
       });
       expect(result).toEqual({ type: "text", value: "Task completed." });
     });
+
+    it("reshapes a replayed delegate SubAgentActivity JSON output via capModelToolResults", async () => {
+      const [capped] = await capModelToolResults(
+        [
+          {
+            role: "tool",
+            content: [
+              {
+                type: "tool-result",
+                toolCallId: "tc-replay",
+                toolName: DELEGATE_TOOL_NAME,
+                output: {
+                  type: "json",
+                  value: {
+                    entries: [{ type: "generating", status: "completed" }],
+                    text: `${"a".repeat(200)}REPLAY_END`,
+                    truncatedByTokenLimit: true,
+                  },
+                },
+              },
+            ],
+          },
+        ],
+        120,
+      );
+      if (capped.role !== "tool") throw new Error("expected tool message");
+      const part = capped.content[0];
+      if (part.type !== "tool-result" || part.output.type !== "json")
+        throw new Error("expected json tool result");
+      const value = part.output.value as {
+        text: string;
+        entries?: unknown;
+        truncatedByTokenLimit?: boolean;
+        _truncation?: string;
+      };
+      expect(value.entries).toBeUndefined();
+      expect(value.truncatedByTokenLimit).toBe(true);
+      expect(JSON.stringify(value).length).toBeLessThanOrEqual(120);
+      expect(value._truncation).toBe("[truncated: Sub-Agent result]");
+      expect(value.text).toMatch(/^```\na+\n```$/);
+      expect(value.text).not.toContain("REPLAY_END");
+    });
   });
 });
 
@@ -1453,6 +1496,38 @@ describe("createDelegateTool — dispatch", () => {
       /Sub-agent "Coder" is unavailable this turn: Model 'gpt-9' not found\. Do not retry it\. The sub-agents you can delegate to are: "Research Agent"\./,
     );
     expect(streamTextSpy).not.toHaveBeenCalled();
+  });
+
+  it("preserves the thrown Error subclass and cause when capping an oversized error", async () => {
+    class CustomDelegateError extends Error {
+      readonly code = "E_SUB_AGENT";
+    }
+    const throwingDelegate = {
+      id: "sa-err",
+      name: "Research Agent",
+      run: async function* () {
+        await Promise.resolve();
+        yield { entries: [] } satisfies SubAgentActivity;
+        throw new CustomDelegateError(`${"e".repeat(200)}ERR_END`);
+      },
+    };
+    const tool = createDelegateTool([throwingDelegate], undefined, 100);
+
+    let caught: unknown;
+    try {
+      await dispatch(tool, { subAgent: "Research Agent" });
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).toBeInstanceOf(CustomDelegateError);
+    const err = caught as CustomDelegateError;
+    expect(err.code).toBe("E_SUB_AGENT");
+    expect(err.message.length).toBeLessThanOrEqual(100);
+    expect(err.message).toContain("[truncated: Sub-Agent error;");
+    expect(err.message).not.toContain("ERR_END");
+    expect(err.cause).toBeInstanceOf(CustomDelegateError);
+    expect((err.cause as Error).message).toContain("ERR_END");
   });
 
   it("sends the model to the catalogue for the targets it accepts", () => {

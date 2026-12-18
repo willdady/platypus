@@ -218,7 +218,7 @@ describe("applyTranscriptSummary", () => {
     expect(messages).toBe(path);
   });
 
-  it("replays the latest summarised Skill loads as clearable tool results", async () => {
+  it("replays the latest summarised Skill loads as clearable tool results without two assistant messages in a row", async () => {
     const path = fiveTurns();
     path[1] = assistant("a1", [...skillPair("docs"), ...skillPair("ops")]);
     path[3] = assistant("a2", skillPair("docs"));
@@ -229,7 +229,14 @@ describe("applyTranscriptSummary", () => {
     });
     const { messages } = applyTranscriptSummary(path, [summary]);
     expect(messages[0].id).toBe("u3");
-    expect(messages[1].parts).toEqual(skillPair("docs"));
+    expect(messages[1].id).toBe("a3");
+    expect(messages[1].parts.slice(0, 1)).toEqual(skillPair("docs"));
+    for (let i = 1; i < messages.length; i += 1) {
+      expect(
+        messages[i - 1].role === "assistant" &&
+          messages[i].role === "assistant",
+      ).toBe(false);
+    }
     const replay = await convertToModelMessages(messages);
     expect(JSON.stringify(replay)).toContain("body of docs");
     expect(JSON.stringify(replay).match(/body of ops/g)).toHaveLength(1);
@@ -239,6 +246,20 @@ describe("applyTranscriptSummary", () => {
     });
     expect(JSON.stringify(cleared)).not.toContain("body of docs");
     expect(JSON.stringify(cleared)).toContain("body of ops");
+  });
+
+  it("replays summarised Skill loads in a synthetic assistant message when only a kept user message follows the anchor", async () => {
+    const path = [user("u1"), assistant("a1", skillPair("docs")), user("u2")];
+    const summary = summaryRow({
+      anchorId: "a1",
+      coveredIds: ["u1", "a1"],
+    });
+    const { messages } = applyTranscriptSummary(path, [summary]);
+    expect(messages.map((m) => m.role)).toEqual(["user", "assistant"]);
+    expect(messages[1].id).toBe("a1-sum-skills");
+    expect(messages[1].parts).toEqual(skillPair("docs"));
+    const replay = await convertToModelMessages(messages);
+    expect(JSON.stringify(replay)).toContain("body of docs");
   });
 
   it("leaves a summary unread when nothing follows its anchor — it cannot ride a kept user message", () => {

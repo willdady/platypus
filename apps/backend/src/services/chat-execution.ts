@@ -531,12 +531,13 @@ export const prepareChatTurn = async (
         timezone: profileTimezone ?? undefined,
       },
       memoriesBlock: includeMemories
-        ? capContextText(
-            input.memorySnapshot ??
-              formatSummariesForSystemPrompt(turn.memories, textBudgetChars),
-            textBudgetChars,
-            "Memory summaries",
-          )
+        ? input.memorySnapshot !== undefined
+          ? capContextText(
+              input.memorySnapshot,
+              textBudgetChars,
+              "Memory summaries",
+            )
+          : formatSummariesForSystemPrompt(turn.memories, textBudgetChars)
         : "",
       memorySearchAvailable: Object.hasOwn(tools, "memorySearch"),
       fsDownloadAvailable: Object.hasOwn(tools, "fsDownload"),

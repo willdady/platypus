@@ -23,6 +23,7 @@ vi.mock("../storage/index.ts", () => ({
 }));
 
 import { createChatTools } from "./chats.ts";
+import { capToolResult } from "../services/tool-result.ts";
 
 const orgId = "org-1";
 const workspaceId = "ws-1";
@@ -477,7 +478,7 @@ describe("createChatTools", () => {
     });
 
     it("reduces an oversized message and keeps the continuation cursor", async () => {
-      const oversized = `${'"🦆'.repeat(CHAT_TRANSCRIPT_PAGE_MAX_BYTES)}TAIL`;
+      const oversized = `Opening of the first message ${'"🦆'.repeat(CHAT_TRANSCRIPT_PAGE_MAX_BYTES)}TAIL`;
       seedChat({}, [
         messageRow("chat-1", "large", null, "user", 1, [text(oversized)]),
         messageRow("chat-1", "next", "large", "assistant", 2, [
@@ -497,12 +498,70 @@ describe("createChatTools", () => {
       );
       expect(result.nextCursor).not.toBeNull();
 
-      const next = await callOkTool(readTranscript, {
+      const budget = 350;
+      const bounded = createChatTools(
+        orgId,
+        workspaceId,
+        "chat-invoking",
+        budget,
+      );
+      const page = await callOkTool(bounded.readTranscript, {
         chatId: "chat-1",
-        cursor: result.nextCursor!,
+      });
+      expect(JSON.stringify(page).length).toBeLessThanOrEqual(budget);
+      expect(page.messages).toHaveLength(1);
+      expect((page.messages[0].parts[0] as { text: string }).text).toContain(
+        "Opening of the first message",
+      );
+      expect(page.nextCursor).toBe(result.nextCursor);
+      await expect(
+        capToolResult(page, "readTranscript", budget),
+      ).resolves.toEqual(page);
+      const stored = JSON.parse(JSON.stringify(page)) as unknown;
+      await expect(
+        capToolResult(stored, "readTranscript", budget),
+      ).resolves.toEqual(stored);
+
+      const next = await callOkTool(bounded.readTranscript, {
+        chatId: "chat-1",
+        cursor: page.nextCursor!,
       });
       expect(next.messages[0].parts).toEqual([text("Next message")]);
       expect(next.nextCursor).toBeNull();
+    });
+
+    it("reports a budget error without advancing past an unread message", async () => {
+      seedChat({}, [
+        messageRow("chat-1", "first", null, "user", 1, [text("Already read")]),
+        messageRow("chat-1", "large", "first", "assistant", 2, [
+          text(`Unread message ${"x".repeat(600)}`),
+        ]),
+        messageRow("chat-1", "next", "large", "user", 3, [text("Later")]),
+      ]);
+      const cursor = Buffer.from(
+        JSON.stringify({ chatId: "chat-1", afterId: "first" }),
+      ).toString("base64url");
+      const args = { chatId: "chat-1", cursor };
+      const budget = 220;
+      const bounded = createChatTools(
+        orgId,
+        workspaceId,
+        "chat-invoking",
+        budget,
+      );
+      const result = await callTool(bounded.readTranscript, args);
+      expect(result).toEqual({ error: "Transcript budget too small" });
+      expect(JSON.stringify(result).length).toBeLessThanOrEqual(budget);
+      await expect(
+        capToolResult(result, "readTranscript", budget),
+      ).resolves.toEqual(result);
+
+      const retry = createChatTools(orgId, workspaceId, "chat-invoking", 350);
+      const page = await callOkTool(retry.readTranscript, args);
+      expect((page.messages[0].parts[0] as { text: string }).text).toContain(
+        "Unread message",
+      );
+      expect(page.nextCursor).not.toBe(cursor);
     });
 
     it("keeps text and tool calls whole, drops reasoning, and replaces files with a placeholder", async () => {
@@ -696,6 +755,28 @@ describe("createChatTools", () => {
         error:
           "The cursor no longer matches this Chat's Active path. Call readTranscript again without a cursor to start from the beginning.",
       });
+    });
+
+    it("returns a budget error when a stored page does not fit on replay", async () => {
+      const budget = 220;
+      const capped = await capToolResult(
+        {
+          chat: { id: "chat-1", title: "Big", status: "idle" },
+          messages: [
+            {
+              role: "user",
+              createdAt: "2026-01-01T00:00:00.000Z",
+              parts: [{ type: "text", text: "x".repeat(500) }],
+            },
+          ],
+          nextCursor: "cursor-next",
+        },
+        "readTranscript",
+        budget,
+      );
+
+      expect(capped).toEqual({ error: "Transcript budget too small" });
+      expect(JSON.stringify(capped).length).toBeLessThanOrEqual(budget);
     });
   });
 });

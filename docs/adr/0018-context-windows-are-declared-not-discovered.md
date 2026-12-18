@@ -4,14 +4,6 @@ status: accepted
 
 # Context windows are declared, not discovered
 
-## Amendment — character budgets for turn inputs (#2348)
-
-The configured `maxExtractedTextChars` now caps each text contribution. A
-declared window can lower that cap using the existing input headroom
-calculation. When no window is declared, clearing and summarising use a
-transcript budget of four times the per-contribution character cap. These
-decisions do not estimate or display a model's token occupancy.
-
 ## Context
 
 Auto-compaction needs to know how close a Chat is to its model's limit, and
@@ -258,3 +250,11 @@ the sole place that states the consequence.
 ## Update (2026-11-01): `updateWidgetData` removed
 
 Dashboards were removed in 4.0.0 (#1430), so `updateWidgetData` is gone from the Tool-input clearing allowlist. The rules for that allowlist are unchanged.
+
+## Amendment — character budgets for turn inputs (#2348)
+
+The configured `maxExtractedTextChars` now caps each text contribution. A
+declared window can lower that cap using the existing input headroom
+calculation. When no window is declared, clearing and summarising use a
+transcript budget of four times the per-contribution character cap. These
+decisions do not estimate or display a model's token occupancy.

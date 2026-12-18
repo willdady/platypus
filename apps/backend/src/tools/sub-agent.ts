@@ -6,6 +6,7 @@ import { startRun } from "../runs/run-lifecycle.ts";
 import { driveDelegate, failBeforeDrive } from "../runs/drive.ts";
 import type { RunPlan } from "../runs/run-plan.ts";
 import { capContextText } from "../services/context-text.ts";
+import { registerToolResultReshaper } from "../services/tool-result.ts";
 import { DEFAULT_MAX_EXTRACTED_TEXT_CHARS } from "@platypus/schemas";
 import { errorMessage } from "../utils/error-message.ts";
 import type { GenerationPlan } from "../runs/agent-plan.ts";
@@ -372,6 +373,60 @@ const targetKey = (name: string): string => name.trim().toLowerCase();
 const listTargets = (names: string[]): string =>
   names.map((n) => `"${n}"`).join(", ");
 
+const errorWithMessage = (error: unknown, message: string): Error => {
+  if (!(error instanceof Error)) return new Error(message, { cause: error });
+  const clone = Object.create(Object.getPrototypeOf(error) as object) as Error;
+  Object.assign(clone, error);
+  Object.defineProperty(clone, "message", {
+    value: message,
+    writable: true,
+    enumerable: false,
+    configurable: true,
+  });
+  Object.defineProperty(clone, "cause", {
+    value: error,
+    writable: true,
+    enumerable: false,
+    configurable: true,
+  });
+  if (error.stack !== undefined) {
+    Object.defineProperty(clone, "stack", {
+      value: error.stack,
+      writable: true,
+      enumerable: false,
+      configurable: true,
+    });
+  }
+  return clone;
+};
+
+registerToolResultReshaper(DELEGATE_TOOL_NAME, ({ value, capDefault }) => {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    !("entries" in value)
+  ) {
+    return capDefault(value);
+  }
+  const limits = {
+    ...("truncatedByTokenLimit" in value && value.truncatedByTokenLimit === true
+      ? { truncatedByTokenLimit: true }
+      : {}),
+    ...("stoppedAtStepLimit" in value && value.stoppedAtStepLimit === true
+      ? { stoppedAtStepLimit: true }
+      : {}),
+  };
+  const text =
+    "text" in value && typeof value.text === "string"
+      ? value.text
+      : "Task completed.";
+  return capDefault(
+    { text, ...limits },
+    { preserve: limits, notice: "[truncated: Sub-Agent result]" },
+  );
+});
+
 export const createDelegateTool = (
   delegates: SubAgentDelegate[],
   refusals: Map<string, { name: string; reason: string }> = new Map(),
@@ -428,7 +483,7 @@ export const createDelegateTool = (
           "Sub-Agent error",
         );
         if (capped === message) throw error;
-        throw new Error(capped, { cause: error });
+        throw errorWithMessage(error, capped);
       }
     },
     toModelOutput: ({ output }) => {

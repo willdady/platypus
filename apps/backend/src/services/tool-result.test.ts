@@ -57,8 +57,22 @@ describe("capToolResult", () => {
     );
     const serialized = JSON.stringify(capped);
     expect(serialized).toContain("[truncated:");
-    expect(serialized.length).toBeLessThan(maxChars + 220);
+    expect(serialized.length).toBeLessThanOrEqual(maxChars);
   });
+
+  it.each([1, 2, 20, 40, 100])(
+    "keeps a structured result inside a %i-character budget",
+    async (maxChars) => {
+      const input = [
+        { ["🦆".repeat(50)]: 1_000_000_000, message: "x".repeat(200) },
+        true,
+      ];
+      const capped = await capToolResult(input, "read", maxChars);
+      const serialized = JSON.stringify(capped);
+      expect(serialized.length).toBeLessThanOrEqual(maxChars);
+      if (maxChars >= 20) expect(capped).toHaveProperty("_truncation");
+    },
+  );
   it("passes through an unserialisable value instead of throwing", async () => {
     const cyclic: Record<string, unknown> = { name: "loop" };
     cyclic.self = cyclic;
@@ -166,8 +180,8 @@ describe("capToolResult", () => {
     };
     const capped = await capToolResult(value, "tool");
     expect(JSON.stringify(capped)).toContain("[truncated:");
-    expect(JSON.stringify(capped).length).toBeLessThan(
-      MAX_TOOL_RESULT_CHARS + 500,
+    expect(JSON.stringify(capped).length).toBeLessThanOrEqual(
+      MAX_TOOL_RESULT_CHARS,
     );
     expect(JSON.stringify(capped)).not.toContain("TAIL_MARKER");
   });
