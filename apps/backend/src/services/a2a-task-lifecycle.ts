@@ -9,6 +9,7 @@ import {
 } from "drizzle-orm";
 import type { Task } from "@a2a-js/sdk";
 import { db, type Tx } from "../index.ts";
+import { transactionWithExecutor } from "../db/executor-context.ts";
 import {
   a2aPushConfig as a2aPushConfigTable,
   a2aTask as a2aTaskTable,
@@ -79,7 +80,9 @@ const recordEnd = async (
   state: A2aTaskEndState,
   options?: { clearCanceledAt?: boolean },
 ): Promise<TaskRow | undefined> =>
-  db.transaction((tx) => writeEnd(tx, chatId, messageId, state, options));
+  transactionWithExecutor(db, (tx) =>
+    writeEnd(tx, chatId, messageId, state, options),
+  );
 
 export const endTurnIn = async (
   tx: Tx,
@@ -250,7 +253,7 @@ export const cancelTask = async (
   if (isTerminal(read)) return undefined;
 
   const canceledAt = new Date();
-  const claimed = await db.transaction(async (tx) => {
+  const claimed = await transactionWithExecutor(db, async (tx) => {
     // why: Chat row locked first, so a run's terminal write lands wholly before or after the claim
     const [chat] = await tx
       .select({ status: chatTable.status })

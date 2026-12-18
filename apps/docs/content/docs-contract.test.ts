@@ -2253,6 +2253,13 @@ const BACKEND_CONSTANTS = [
     cost: "An integrator plans retry handling around a delivery window Platypus does not keep.",
   },
   {
+    source: "apps/backend/src/services/outbox.ts",
+    name: "A2A_PUSH_MAX_AGE_MS",
+    phrase: (ms: number) => `${ms / 60_000}-minute maximum age`,
+    files: ["building-with-platypus/a2a-endpoints.mdx"],
+    cost: "A client waits for a push that Platypus has already given up on.",
+  },
+  {
     source: "apps/backend/src/runs/run-events.ts",
     name: "RUN_EVENT_CEILING",
     phrase: (count: number) =>

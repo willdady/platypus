@@ -371,7 +371,7 @@ export const acceptInboundCall = async (
             entityId,
             eventData: { inputs },
           });
-          await withExecutor(tx as never, () => triggerRunsEnded([suppressed]));
+          await withExecutor(tx, () => triggerRunsEnded([suppressed]));
           return { outcome: "suppressed" as const, runId, suppressed };
         }
         await acceptInboundTriggerRun(tx, {

@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, getTableName, isNull, lt, or } from "drizzle-orm";
 import type { BearerTokenStatus } from "@platypus/schemas";
-import { db } from "../index.ts";
+import { db, type Executor } from "../index.ts";
 import type {
   a2aToken as a2aTokenTable,
   trigger as triggerTable,
@@ -154,7 +154,7 @@ export const dueReminder = (
 };
 
 const moveNotice = async (
-  database: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  database: Executor,
   table: TokenTable,
   token: { id: string; tokenHash: string },
   from: string | null,

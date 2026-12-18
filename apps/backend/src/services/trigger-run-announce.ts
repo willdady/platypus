@@ -9,6 +9,7 @@ import { errorMessage } from "../utils/error-message.ts";
 import { dispatchWebhookEvent } from "./event-dispatch.ts";
 import { createPlatypusNotification } from "./notification.ts";
 import { currentExecutor } from "../db/executor-context.ts";
+import type { Executor } from "../index.ts";
 import type {
   ModelSwitch,
   TriggerRunStats,
@@ -105,7 +106,7 @@ const terminalEvent = (
 };
 
 const postFailedRunNotification = async (
-  database: ReturnType<typeof currentExecutor>,
+  database: Executor,
   run: EndedTriggerRun,
   trigger: AnnouncedTrigger,
 ): Promise<void> => {
@@ -123,9 +124,17 @@ export const announceTriggerRunsEnded = async (
 ): Promise<void> => {
   if (runs.length === 0) return;
   const database = currentExecutor();
+  let triggers: {
+    id: string;
+    name: string;
+    type: TriggerType;
+    agentId: string;
+    workspaceId: string;
+    organizationId: string;
+  }[];
   try {
     const triggerIds = [...new Set(runs.map((run) => run.triggerId))];
-    const triggers = await database
+    triggers = await database
       .select({
         id: triggerTable.id,
         name: triggerTable.name,
@@ -140,28 +149,6 @@ export const announceTriggerRunsEnded = async (
         eq(workspaceTable.id, triggerTable.workspaceId),
       )
       .where(inArray(triggerTable.id, triggerIds));
-    const byId = new Map(triggers.map((t) => [t.id, t]));
-
-    for (const run of runs) {
-      const trigger = byId.get(run.triggerId);
-      if (!trigger) continue;
-      const payload = terminalEvent(run, trigger);
-      if (!payload) continue;
-      await dispatchWebhookEvent(
-        trigger.organizationId,
-        trigger.workspaceId,
-        payload,
-      );
-      if (payload.event !== "trigger_run.failed") continue;
-      try {
-        await postFailedRunNotification(database, run, trigger);
-      } catch (error) {
-        logger.error(
-          { runId: run.runId, error: errorMessage(error) },
-          "Failed to post a Trigger run failure notification",
-        );
-      }
-    }
   } catch (error) {
     logger.error(
       {
@@ -170,5 +157,28 @@ export const announceTriggerRunsEnded = async (
       },
       "Failed to announce ended trigger runs",
     );
+    return;
+  }
+  const byId = new Map(triggers.map((t) => [t.id, t]));
+
+  for (const run of runs) {
+    const trigger = byId.get(run.triggerId);
+    if (!trigger) continue;
+    const payload = terminalEvent(run, trigger);
+    if (!payload) continue;
+    await dispatchWebhookEvent(
+      trigger.organizationId,
+      trigger.workspaceId,
+      payload,
+    );
+    if (payload.event !== "trigger_run.failed") continue;
+    try {
+      await postFailedRunNotification(database, run, trigger);
+    } catch (error) {
+      logger.error(
+        { runId: run.runId, error: errorMessage(error) },
+        "Failed to post a Trigger run failure notification",
+      );
+    }
   }
 };

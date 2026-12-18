@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import type { MemberWorkspaceDecision } from "@platypus/schemas";
 import { db, type Tx } from "../index.ts";
+import { transactionWithExecutor } from "../db/executor-context.ts";
 import {
   organizationMember,
   workspace as workspaceTable,
@@ -81,7 +82,7 @@ export const removeMember = async ({
       ),
   );
 
-  const transfers = await db.transaction(async (tx) => {
+  const transfers = await transactionWithExecutor(db, async (tx) => {
     // why: first, so the Organization lock is taken before the member-row and Workspace locks
     await requireAdminRemains(tx, request);
     await tx

@@ -39,6 +39,7 @@ export async function dispatchWebhookEvent(
       },
       "Webhook event dispatch failed unexpectedly",
     );
+    throw error;
   }
 }
 
@@ -168,5 +169,6 @@ export async function dispatchEvent(
       },
       "Event dispatch failed unexpectedly",
     );
+    throw error;
   }
 }

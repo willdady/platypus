@@ -28,9 +28,11 @@ import { createPlatypusNotification } from "./notification.ts";
 import { isBanned } from "./owner-membership.ts";
 import {
   cancelPendingTriggerRuns,
-  triggerRunsEnded,
+  pruneEndedTriggerRuns,
+  queueEndedTriggerRuns,
   type EndedTriggerRun,
 } from "./trigger-run-lifecycle.ts";
+import { transactionWithExecutor } from "../db/executor-context.ts";
 
 export type WorkspaceTransferInput = {
   orgId: string;
@@ -215,6 +217,7 @@ export const applyWorkspaceTransfer = async (
     title: "This Workspace is now yours",
     body: noticeBody(input),
   });
+  await queueEndedTriggerRuns(endedTriggerRuns);
 
   return {
     orgId,
@@ -244,7 +247,7 @@ export const finishTransfer = async ({
       ),
     ),
   );
-  await triggerRunsEnded(endedTriggerRuns);
+  await pruneEndedTriggerRuns(endedTriggerRuns);
   await stopRevokedA2aWork(endpointIds);
   await Promise.all(
     clearedChatIds.map((chatId) =>
@@ -257,6 +260,8 @@ export const transferWorkspace = async (
   input: WorkspaceTransferInput,
 ): Promise<void> => {
   await finishTransfer(
-    await db.transaction((tx) => applyWorkspaceTransfer(tx, input)),
+    await transactionWithExecutor(db, (tx) =>
+      applyWorkspaceTransfer(tx, input),
+    ),
   );
 };

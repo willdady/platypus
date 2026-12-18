@@ -11,7 +11,9 @@ import {
 import type { A2aCaller } from "./a2a-task.ts";
 import { findA2aTask, taskHasEnded, type TaskRow } from "./a2a-task-state.ts";
 import { oneRow } from "../db/one-row.ts";
+import { transactionWithExecutor } from "../db/executor-context.ts";
 import {
+  enqueueA2aPushes,
   MAX_CONCURRENT_PUSHES,
   MAX_PUSHES_PER_TASK,
   PUSH_LEASE_MS,
@@ -116,7 +118,7 @@ export const storePushConfig = async (
     new RequestMalformedError(
       "A push notification config's url can't change once its Task has ended",
     );
-  const row = await db.transaction(async (tx) => {
+  const row = await transactionWithExecutor(db, async (tx) => {
     // why: the Task row is the per-Task mutex, so racing registrations can't both pass the cap
     await tx
       .select({ id: a2aTaskTable.id })
@@ -150,6 +152,9 @@ export const storePushConfig = async (
       if (!updated) {
         throw new TaskNotFoundError("Push notification config not found");
       }
+      if (task.state && !updated.notifiedAt && !updated.failedAt) {
+        await enqueueA2aPushes(tx, task);
+      }
       return updated;
     }
 
@@ -180,9 +185,14 @@ export const storePushConfig = async (
       })
       .returning();
     if (!inserted) throw urlLocked();
+    if (task.state && !inserted.notifiedAt && !inserted.failedAt) {
+      await enqueueA2aPushes(tx, task);
+    }
     return inserted;
   });
-  if (!row.notifiedAt && !row.failedAt) void pushRecordedEnd(task);
+  if (!task.state && !row.notifiedAt && !row.failedAt) {
+    void pushRecordedEnd(task);
+  }
   return row;
 };
 

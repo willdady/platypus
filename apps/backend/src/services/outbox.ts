@@ -308,10 +308,13 @@ export const pushRecordedEnd = async (row: TaskRow): Promise<void> => {
   }
 };
 
-const markA2aConfigFailed = async (payload: A2aPushOutboxPayload, at: Date) => {
+const settleA2aConfig = async (
+  payload: A2aPushOutboxPayload,
+  values: { notifiedAt: Date } | { failedAt: Date },
+): Promise<void> => {
   await db
     .update(a2aPushConfigTable)
-    .set({ failedAt: at })
+    .set(values)
     .where(
       and(
         eq(a2aPushConfigTable.taskId, payload.taskId),
@@ -321,6 +324,9 @@ const markA2aConfigFailed = async (payload: A2aPushOutboxPayload, at: Date) => {
       ),
     );
 };
+
+const markA2aConfigFailed = async (payload: A2aPushOutboxPayload, at: Date) =>
+  settleA2aConfig(payload, { failedAt: at });
 
 const logDropped = (row: OutboxRow, reason: string, now: Date): void => {
   const trigger =
@@ -378,26 +384,6 @@ const claimRow = async (
   row: OutboxRow,
   now: Date,
 ): Promise<OutboxRow | undefined> => {
-  if (row.kind === "event_trigger") {
-    const [claimed] = await db
-      .update(outboxTable)
-      .set({
-        status: "delivered",
-        settledAt: now,
-        attempts: row.attempts + 1,
-      })
-      .where(
-        and(
-          eq(outboxTable.id, row.id),
-          eq(outboxTable.status, "pending"),
-          lte(outboxTable.availableAt, now),
-          gt(outboxTable.expiresAt, now),
-        ),
-      )
-      .returning();
-    return claimed;
-  }
-
   const leaseUntil = new Date(
     now.getTime() + (row.kind === "a2a_push" ? PUSH_LEASE_MS : OUTBOX_LEASE_MS),
   );
@@ -540,6 +526,12 @@ const deliverEventTriggerRow = async (row: OutboxRow): Promise<void> => {
       .where(eq(triggerTable.id, payload.triggerId))
       .limit(1);
   } catch (error) {
+    await settleClaimed(row, {
+      status: "dropped",
+      settledAt: new Date(),
+      leaseUntil: null,
+      lastError: "liveness_failed",
+    });
     logger.error(
       { triggerId: payload.triggerId, error: errorMessage(error) },
       "Trigger liveness re-check failed; dropping debounced trigger",
@@ -547,6 +539,12 @@ const deliverEventTriggerRow = async (row: OutboxRow): Promise<void> => {
     return;
   }
   if (!fresh || !fresh.enabled) {
+    const settled = await settleClaimed(row, {
+      status: "delivered",
+      settledAt: new Date(),
+      leaseUntil: null,
+    });
+    if (!settled) return;
     logger.info(
       { triggerId: payload.triggerId, exists: Boolean(fresh) },
       "Skipping debounced event trigger: disabled or deleted",
@@ -554,6 +552,12 @@ const deliverEventTriggerRow = async (row: OutboxRow): Promise<void> => {
     logDecision("skipped_inactive");
     return;
   }
+  const settled = await settleClaimed(row, {
+    status: "delivered",
+    settledAt: new Date(),
+    leaseUntil: null,
+  });
+  if (!settled) return;
   logDecision("fired");
   void fireTrigger(fresh, {
     kind: "event",
@@ -624,6 +628,7 @@ const refundPush = async (taskId: string): Promise<void> => {
 const deliverA2aPushRow = async (
   claimed: OutboxRow,
   now: Date,
+  refundStaleReservation: boolean,
 ): Promise<void> => {
   const payload = claimed.payload as A2aPushOutboxPayload;
   const [config] = await db
@@ -657,6 +662,8 @@ const deliverA2aPushRow = async (
     return;
   }
 
+  if (refundStaleReservation) await refundPush(payload.taskId);
+
   if (config) {
     const [claimedConfig] = await db
       .update(a2aPushConfigTable)
@@ -688,15 +695,7 @@ const deliverA2aPushRow = async (
       "A2A Task's access was cut off; dropping its push notifications",
     );
     const at = new Date();
-    await db
-      .update(a2aPushConfigTable)
-      .set({ failedAt: at })
-      .where(
-        and(
-          eq(a2aPushConfigTable.taskId, payload.taskId),
-          eq(a2aPushConfigTable.id, payload.configId),
-        ),
-      );
+    await markA2aConfigFailed(payload, at);
     await settleClaimed(claimed, {
       status: "dropped",
       settledAt: at,
@@ -712,15 +711,7 @@ const deliverA2aPushRow = async (
       { taskId: payload.taskId },
       "A2A Task has sent all its push notifications; dropping the rest",
     );
-    await db
-      .update(a2aPushConfigTable)
-      .set({ failedAt: new Date() })
-      .where(
-        and(
-          eq(a2aPushConfigTable.taskId, payload.taskId),
-          eq(a2aPushConfigTable.id, payload.configId),
-        ),
-      );
+    await markA2aConfigFailed(payload, new Date());
     await settleClaimed(claimed, {
       status: "dropped",
       settledAt: new Date(),
@@ -754,15 +745,7 @@ const deliverA2aPushRow = async (
   );
   const settledAt = new Date();
   if (outcome === "delivered") {
-    await db
-      .update(a2aPushConfigTable)
-      .set({ notifiedAt: settledAt })
-      .where(
-        and(
-          eq(a2aPushConfigTable.taskId, payload.taskId),
-          eq(a2aPushConfigTable.id, payload.configId),
-        ),
-      );
+    await settleA2aConfig(payload, { notifiedAt: settledAt });
     await settleClaimed(claimed, {
       status: "delivered",
       settledAt,
@@ -772,15 +755,7 @@ const deliverA2aPushRow = async (
     return;
   }
   if (outcome === "refused") {
-    await db
-      .update(a2aPushConfigTable)
-      .set({ failedAt: settledAt })
-      .where(
-        and(
-          eq(a2aPushConfigTable.taskId, payload.taskId),
-          eq(a2aPushConfigTable.id, payload.configId),
-        ),
-      );
+    await settleA2aConfig(payload, { failedAt: settledAt });
     await settleClaimed(claimed, {
       status: "dropped",
       settledAt,
@@ -802,12 +777,13 @@ const deliverA2aPushRow = async (
 const deliverClaimedRow = async (
   claimed: OutboxRow,
   now: Date,
+  refundStaleReservation: boolean,
 ): Promise<void> => {
   if (claimed.kind === "webhook") return deliverWebhookRow(claimed, now);
   if (claimed.kind === "event_trigger") {
     return deliverEventTriggerRow(claimed);
   }
-  return deliverA2aPushRow(claimed, now);
+  return deliverA2aPushRow(claimed, now, refundStaleReservation);
 };
 
 export const attemptOutboxRow = async (
@@ -827,9 +803,13 @@ export const attemptOutboxRow = async (
     await settleExpiredRow(row, now, "expired");
     return;
   }
+  const refundStaleReservation =
+    row.kind === "a2a_push" &&
+    row.status === "processing" &&
+    row.lastError !== "unknown";
   const claimed = await claimRow(row, now);
   if (!claimed) return;
-  await deliverClaimedRow(claimed, now);
+  await deliverClaimedRow(claimed, now, refundStaleReservation);
 };
 
 export const sweepOutbox = async (now: Date = new Date()): Promise<void> => {

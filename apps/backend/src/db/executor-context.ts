@@ -13,8 +13,7 @@ const isPromiseLike = <T>(value: T): value is T & PromiseLike<unknown> =>
   value !== null &&
   typeof (value as unknown as PromiseLike<unknown>).then === "function";
 
-export const withExecutor = <T>(executor: Executor, fn: () => T): T => {
-  const context: Context = { executor, afterCommit: [] };
+const runInContext = <T>(context: Context, fn: () => T): T => {
   const result = storage.run(context, fn);
   const flush = () => {
     for (const callback of context.afterCommit) callback();
@@ -27,12 +26,36 @@ export const withExecutor = <T>(executor: Executor, fn: () => T): T => {
         return value;
       },
       (error: unknown) => {
-        flush();
         throw error;
       },
     ) as T;
   }
   flush();
+  return result;
+};
+
+export const withExecutor = <T>(executor: Executor, fn: () => T): T => {
+  const existing = storage.getStore();
+  if (existing?.executor === executor) return fn();
+  return runInContext({ executor, afterCommit: [] }, fn);
+};
+
+type Transactional<Tx> = {
+  transaction: <T>(callback: (tx: Tx) => Promise<T>) => Promise<T>;
+};
+
+// why: callbacks fire only after commit, never on rollback.
+export const transactionWithExecutor = async <Tx, T>(
+  database: Transactional<Tx>,
+  work: (tx: Tx) => Promise<T>,
+): Promise<T> => {
+  const afterCommit: (() => void)[] = [];
+  const result = await database.transaction((tx) =>
+    storage.run({ executor: tx as unknown as Executor, afterCommit }, () =>
+      work(tx),
+    ),
+  );
+  for (const callback of afterCommit) callback();
   return result;
 };
 

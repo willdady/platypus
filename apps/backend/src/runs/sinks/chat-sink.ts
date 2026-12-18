@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, ne, or } from "drizzle-orm";
 import { db, type Tx } from "../../index.ts";
+import { transactionWithExecutor } from "../../db/executor-context.ts";
 import {
   chat as chatTable,
   chatMessage,
@@ -370,7 +371,7 @@ export class ChatSink implements RunSink {
       if (recordEnd) await this.params.onEnding?.(tx, status);
     };
     try {
-      await db.transaction((tx) => write(tx, true));
+      await transactionWithExecutor(db, (tx) => write(tx, true));
       return "ended";
     } catch (error) {
       if (error instanceof LostClaimError) return "lost";
@@ -381,7 +382,7 @@ export class ChatSink implements RunSink {
     }
     if (!this.params.onEnding) return "ended";
     try {
-      await db.transaction((tx) => write(tx, false));
+      await transactionWithExecutor(db, (tx) => write(tx, false));
     } catch (error) {
       if (error instanceof LostClaimError) return "lost";
       logger.error(

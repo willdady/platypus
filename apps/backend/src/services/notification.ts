@@ -10,7 +10,10 @@ import { ownedWhere, resolveOwned } from "./workspace-resource.ts";
 import { dispatchEvent } from "./event-dispatch.ts";
 import { currentRunSource, type RunSource } from "../event-causation.ts";
 import { oneRow } from "../db/one-row.ts";
-import { withExecutor } from "../db/executor-context.ts";
+import {
+  transactionWithExecutor,
+  withExecutor,
+} from "../db/executor-context.ts";
 
 type Database = typeof db;
 type NotificationContext = {
@@ -48,7 +51,7 @@ const inTransaction = async <T>(
   work: (executor: Executor) => Promise<T>,
 ): Promise<T> => {
   if (database !== db) return work(database);
-  return db.transaction((tx) => work(tx));
+  return transactionWithExecutor(db, (tx) => work(tx));
 };
 
 const agentOwnedWhere = (ctx: NotificationContext, id: string) =>
