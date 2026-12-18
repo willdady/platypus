@@ -1,4 +1,5 @@
 import { logger } from "../logger.ts";
+import { toError } from "../utils/error-message.ts";
 
 export const ADVISORY_LOCK_IDS = {
   scheduler: 987654321,
@@ -85,8 +86,4 @@ export async function withAdvisoryLock<T>(
   } finally {
     client.release(broken);
   }
-}
-
-function toError(value: unknown): Error {
-  return value instanceof Error ? value : new Error(String(value));
 }

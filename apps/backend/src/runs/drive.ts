@@ -34,7 +34,7 @@ import {
   formatStreamError,
   StreamPipelineError,
 } from "./stream-error.ts";
-import { errorMessage } from "../utils/error-message.ts";
+import { toError } from "../utils/error-message.ts";
 import { applyToolDurations } from "./tool-durations.ts";
 import {
   FALLBACK_SDK_RETRIES,
@@ -852,7 +852,7 @@ export type DriveOnceOptions = DriveBase &
 const foldReply = (
   seed: PlatypusUIMessage,
   onFold: (message: PlatypusUIMessage) => void,
-  onFailure?: (error: unknown) => void,
+  onFailure: (error: unknown) => void,
 ) => {
   let feed!: ReadableStreamDefaultController<
     InferUIMessageChunk<PlatypusUIMessage>
@@ -868,7 +868,7 @@ const foldReply = (
   })().catch((error: unknown) => {
     // why: latch the original failure so driveOnce routes it through the failed-run terminal path instead of a truncated success
     foldError = error;
-    onFailure?.(error);
+    onFailure(error);
   });
   const quietly = (write: () => void) => {
     try {
@@ -1005,9 +1005,7 @@ export const driveOnce = async (
           foldFailure = await fold.end();
         }
         if (foldFailure !== undefined) {
-          throw foldFailure instanceof Error
-            ? foldFailure
-            : new Error(errorMessage(foldFailure));
+          throw toError(foldFailure);
         }
         const outcome = await loop.outcome();
         const settled = attempts.settle(outcome);
@@ -1043,7 +1041,7 @@ export const driveOnce = async (
     await run.finish(decision.status, decision.error);
     return { text: finalOutcome.text, stats };
   } catch (error) {
-    const err = error instanceof Error ? error : new Error(String(error));
+    const err = toError(error);
     logger.error(
       { error, runId: run.handle.runId, duration: Date.now() - startTime },
       "Run generate failed",

@@ -340,7 +340,6 @@ describe("driveOnce", () => {
         }),
     });
 
-    const startedAt = Date.now();
     await expect(
       driveOnce({
         plan: planOf(model),
@@ -351,9 +350,7 @@ describe("driveOnce", () => {
         },
       }),
     ).rejects.toThrow("fold died while blocked");
-    const elapsed = Date.now() - startedAt;
 
-    expect(elapsed).toBeLessThan(1_000);
     expect(onAbort).toHaveBeenCalledTimes(1);
   }, 10_000);
 

@@ -1,4 +1,5 @@
 import { logger } from "../logger.ts";
+import { toError } from "../utils/error-message.ts";
 import { runRegistry, type RunRegistry } from "./run-registry.ts";
 
 // why: under docker stop's 10s grace, so the kill doesn't cut the drain short
@@ -115,8 +116,7 @@ export const installCrashHandlers = (
     (kind: "unhandledRejection" | "uncaughtException") => (reason: unknown) => {
       if (crashing) return;
       crashing = true;
-      const error =
-        reason instanceof Error ? reason : new Error(String(reason));
+      const error = toError(reason);
       logger.fatal({ err: error }, `Fatal: ${kind}`);
       stopAndCancel(registry);
       void registry.whenIdle(timeoutMs).finally(() => exit(1));
