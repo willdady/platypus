@@ -43,7 +43,11 @@ things exposes the extra through a
 ## Rules your adapter must honour
 
 - **Paths are relative to the workspace root**, and your adapter chooses where
-  that root is. Platypus rejects absolute paths before your adapter sees them.
+  that root is. Platypus normalises paths and rejects absolute paths or any path
+  that escapes the root before your adapter sees them. The reference POSIX
+  transport also resolves symlinks through the environment's shell and refuses a
+  path that resolves outside the root where it can, and never creates parent
+  directories outside it.
 - **`shellExec` is stateless.** A fresh shell per call with an explicit working
   directory — no session state carried between calls. The default timeout is 60
   seconds and the hard cap is 600.

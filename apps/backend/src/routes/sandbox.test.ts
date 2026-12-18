@@ -1079,19 +1079,25 @@ describe("Sandbox file transfer", () => {
       },
     );
 
-    it("does not reject `..`", async () => {
+    it("rejects a path that escapes the root, and accepts one that normalises inside it", async () => {
       mockAccess();
+      const escaped = await app.request(
+        `${fileUrl}?path=${encodeURIComponent("../../etc/passwd")}`,
+      );
+      expect(escaped.status).toBe(400);
+      expect(fsReadBytes).not.toHaveBeenCalled();
+
       fsList.mockImplementationOnce(() => Promise.resolve(listing("x.txt", 1)));
       fsReadBytes.mockImplementationOnce(() =>
         Promise.resolve(new Uint8Array([1])),
       );
-
-      const res = await app.request(`${fileUrl}?path=../x.txt`);
-
-      expect(res.status).toBe(200);
+      const normalized = await app.request(
+        `${fileUrl}?path=${encodeURIComponent("folder/../x.txt")}`,
+      );
+      expect(normalized.status).toBe(200);
       expect(fsReadBytes).toHaveBeenCalledWith(
         expect.anything(),
-        expect.objectContaining({ path: "../x.txt" }),
+        expect.objectContaining({ path: "x.txt" }),
         expect.anything(),
       );
     });

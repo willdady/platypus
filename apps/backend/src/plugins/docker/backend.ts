@@ -15,6 +15,7 @@ import { createPosixSandbox } from "../../sandbox/posix.ts";
 import {
   createCappedSink,
   raceCancellation,
+  resolveWithinWorkspaceRoot,
   SandboxCancelledError,
   SandboxPathExistsError,
   type SandboxExecOptions,
@@ -22,6 +23,7 @@ import {
   type SandboxTransport,
   type StreamCap,
 } from "../../sandbox/transport.ts";
+import { MKDIR_WITHIN_ROOT_SCRIPT } from "../../sandbox/path.ts";
 import type { SandboxBackend, SandboxContext } from "../../sandbox/types.ts";
 import { errorMessage } from "../../utils/error-message.ts";
 
@@ -540,11 +542,15 @@ class DockerSandboxTransport implements SandboxTransport {
 
   async readFile(
     ctx: SandboxContext,
-    absPath: string,
+    rawAbsPath: string,
     cap: number,
     signal: AbortSignal,
   ): Promise<Buffer> {
     const container = await this.ensureContainer(ctx);
+    const absPath = resolveWithinWorkspaceRoot(
+      SANDBOX_WORKSPACE_ROOT,
+      rawAbsPath,
+    );
     const res = await runExec(
       container,
       ["head", "-c", String(cap), "--", absPath],
@@ -570,11 +576,15 @@ class DockerSandboxTransport implements SandboxTransport {
 
   async writeFile(
     ctx: SandboxContext,
-    absPath: string,
+    rawAbsPath: string,
     bytes: Buffer,
     mode: "create" | "overwrite",
   ): Promise<void> {
     const container = await this.ensureContainer(ctx);
+    const absPath = resolveWithinWorkspaceRoot(
+      SANDBOX_WORKSPACE_ROOT,
+      rawAbsPath,
+    );
 
     // why: putArchive always overwrites; this probe races, but Docker has no exclusive create
     if (mode === "create") {
@@ -589,9 +599,18 @@ class DockerSandboxTransport implements SandboxTransport {
 
     const { parent, name } = splitParent(absPath);
     if (parent !== SANDBOX_WORKSPACE_ROOT) {
-      const mk = await runExec(container, ["mkdir", "-p", parent], {
-        log: this.execLog(ctx),
-      });
+      const mk = await runExec(
+        container,
+        [
+          "sh",
+          "-c",
+          MKDIR_WITHIN_ROOT_SCRIPT,
+          "sh",
+          parent,
+          SANDBOX_WORKSPACE_ROOT,
+        ],
+        { log: this.execLog(ctx) },
+      );
       if (mk.exitCode !== 0) {
         throw new Error(`failed to create parent directory: ${parent}`);
       }

@@ -31,8 +31,43 @@ type MockState = {
   presentedHostKey: Buffer | null;
   connectDelayMs: number;
   sftpReadDelayMs: number;
+  resolveRealPath: ((root: string, absPath: string) => string | null) | null;
   clients: import("node:events").EventEmitter[];
 };
+
+function shellWords(command: string): string[] {
+  const words: string[] = [];
+  let current: string | null = null;
+  let i = 0;
+  while (i < command.length) {
+    const ch = command[i];
+    if (ch === " ") {
+      if (current !== null) {
+        words.push(current);
+        current = null;
+      }
+      i++;
+    } else if (ch === "'") {
+      current ??= "";
+      i++;
+      while (i < command.length && command[i] !== "'") {
+        current += command[i];
+        i++;
+      }
+      i++;
+    } else if (ch === "\\" && i + 1 < command.length) {
+      current ??= "";
+      current += command[i + 1];
+      i += 2;
+    } else {
+      current ??= "";
+      current += ch;
+      i++;
+    }
+  }
+  if (current !== null) words.push(current);
+  return words;
+}
 
 let mockState: MockState;
 
@@ -210,15 +245,43 @@ vi.mock("ssh2", () => {
       command: string,
       cb: (err: Error | undefined, channel: FakeChannel) => void,
     ): this {
-      mockState.execCommands.push(command);
+      const isResolver = command.includes("# platypus-realpath resolve");
+      const isCheck = command.includes("# platypus-realpath check");
       const isResolve = command.includes('printf %s "$ROOT"');
-      const cfg: ExecConfig = isResolve
-        ? {
-            stdout: mockState.resolvedRoot,
-            stderr: mockState.rootCreateFails ? "permission denied" : undefined,
-            exitCode: mockState.rootCreateFails ? 1 : 0,
-          }
-        : (mockState.execQueue.shift() ?? { exitCode: 0 });
+      const isHidden = isResolver || isCheck;
+      if (!isHidden) mockState.execCommands.push(command);
+      let cfg: ExecConfig;
+      if (isResolver || isCheck) {
+        const words = shellWords(command);
+        const root = isResolver ? words.at(-2)! : words.at(-1)!;
+        const path = isResolver ? words.at(-1)! : words.at(-2)!;
+        const resolved = mockState.resolveRealPath
+          ? mockState.resolveRealPath(root, path)
+          : path;
+        if (isResolver) {
+          cfg =
+            resolved === null
+              ? { exitCode: 1 }
+              : { stdout: `${root}\0${resolved}\0`, exitCode: 0 };
+        } else {
+          const inside =
+            resolved !== null &&
+            (root === "/" ||
+              resolved === root ||
+              resolved.startsWith(`${root}/`));
+          cfg = { exitCode: inside ? 0 : 1 };
+        }
+      } else {
+        cfg = isResolve
+          ? {
+              stdout: mockState.resolvedRoot,
+              stderr: mockState.rootCreateFails
+                ? "permission denied"
+                : undefined,
+              exitCode: mockState.rootCreateFails ? 1 : 0,
+            }
+          : (mockState.execQueue.shift() ?? { exitCode: 0 });
+      }
 
       if (cfg.hangOpen) return this;
 
@@ -323,6 +386,7 @@ function resetMockState() {
     presentedHostKey: null,
     connectDelayMs: 0,
     sftpReadDelayMs: 0,
+    resolveRealPath: null,
     clients: [],
   };
 }
@@ -1050,6 +1114,48 @@ describe("SshSandboxTransport — fs.write (SFTP)", () => {
     expect(mockState.files.get(abs("a/b/c/deep.txt"))?.toString("utf8")).toBe(
       "x",
     );
+  });
+
+  it("refuses to create a parent that resolves outside the root even if core resolution let the path through", async () => {
+    mockState.resolveRealPath = (root, absPath) =>
+      absPath.endsWith("/file.txt")
+        ? absPath
+        : absPath === `${root}/link`
+          ? "/outside"
+          : absPath;
+    const backend = createSshSandboxBackend(
+      CONFIG,
+      CREDENTIALS,
+      withPluginLogger(),
+    );
+
+    await expect(
+      backend.fsWrite(
+        ctx,
+        {
+          path: "link/file.txt",
+          content: "x",
+          mode: "overwrite",
+        },
+        callOptions,
+      ),
+    ).rejects.toThrow(`failed to create parent directory: ${ROOT}/link`);
+    expect(mockState.files.has(abs("link/file.txt"))).toBe(false);
+    expect(mockState.dirs.has(abs("link"))).toBe(false);
+  });
+
+  it("refuses a read that resolves outside the root through a symlink", async () => {
+    seedFile("link/secret.txt", "secret");
+    mockState.resolveRealPath = () => "/outside/secret.txt";
+    const backend = createSshSandboxBackend(
+      CONFIG,
+      CREDENTIALS,
+      withPluginLogger(),
+    );
+
+    await expect(
+      backend.fsRead(ctx, { path: "link/secret.txt" }, callOptions),
+    ).rejects.toThrow(/outside the workspace root/);
   });
 
   it("writes an empty file", async () => {

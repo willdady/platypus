@@ -45,11 +45,14 @@ contract: an adapter implements nothing for it beyond `fsReadBytes`.
 - **Every download is an `attachment`**, with `X-Content-Type-Options: nosniff`
   and a generic content type. Sandbox content is model- and User-authored and
   must never render in the application's origin.
-- **Paths reuse the tool path schema, and `..` is not rejected.** Anyone who
+- **Paths reuse the tool path schema, and `..` was not rejected.** Anyone who
   passes the Workspace access check can already run arbitrary shell in the
   Sandbox through an Agent, so `..` grants nothing; a guard would imply a
   boundary that does not exist. This stops holding if links ever become bearer
-  capabilities.
+  capabilities. _(Amended by #2366: the shared schema now normalises paths and
+  refuses any result that escapes the workspace root, including the transfer
+  routes. The workspace root is still a working directory rather than an
+  isolation boundary, since `shellExec` keeps its access to the environment.)_
 - **The backend buffers each transfer in memory and never writes Sandbox content
   to its own disk or storage.**
 

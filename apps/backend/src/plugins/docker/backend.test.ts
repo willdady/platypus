@@ -74,9 +74,49 @@ type MockState = {
   volumeRemove: () => Promise<void>;
   lastContainer: FakeContainer | null;
   existingContainer: FakeContainer | null;
+  resolveRealPath: ((root: string, absPath: string) => string | null) | null;
 };
 
 let mockState: MockState;
+
+function makeExecResponse(cfg: ExecConfig, allowHang: boolean) {
+  if (allowHang && cfg.hangCreate) return new Promise(() => {});
+  const stream: ExecStream = new PassThrough();
+  stream.__execCfg = cfg;
+  const closeStream = () => {
+    stream.end();
+    stream.emit("close");
+  };
+  const delay = cfg.closeDelayMs ?? 0;
+  if (delay > 0) {
+    setTimeout(closeStream, delay);
+  } else {
+    process.nextTick(closeStream);
+  }
+  return {
+    start: vi.fn(() => {
+      cfg.onStart?.();
+      const started = () => {
+        cfg.onStarted?.();
+        return stream;
+      };
+      const startDelay = cfg.startDelayMs ?? 0;
+      if (startDelay <= 0) return Promise.resolve(started());
+      return new Promise((resolve) =>
+        setTimeout(() => resolve(started()), startDelay),
+      );
+    }),
+    inspect: vi.fn(() => {
+      if (cfg.inspectError) return Promise.reject(cfg.inspectError);
+      const codes = cfg.inspectExitCodes;
+      if (codes) {
+        const code = codes.length > 1 ? codes.shift() : codes[0];
+        return Promise.resolve({ ExitCode: code, Running: code === null });
+      }
+      return Promise.resolve({ ExitCode: cfg.exitCode ?? 0 });
+    }),
+  };
+}
 
 function makeFakeContainer(): FakeContainer {
   const demuxStream = (
@@ -115,44 +155,45 @@ function makeFakeContainer(): FakeContainer {
     stop: vi.fn(() => mockState.containerStop()),
     remove: vi.fn(() => mockState.containerRemove()),
     exec: vi.fn((opts: Record<string, unknown>) => {
+      const cmd = (opts.Cmd ?? []) as string[];
+      const script = cmd[0] === "sh" && cmd[1] === "-c" ? cmd[2] : undefined;
+      const isRealpath =
+        script?.startsWith("# platypus-realpath resolve") === true;
+      if (isRealpath) {
+        const root = cmd[4];
+        const absPath = cmd[5];
+        const resolved = mockState.resolveRealPath
+          ? mockState.resolveRealPath(root, absPath)
+          : absPath;
+        const cfg: ExecConfig =
+          resolved === null
+            ? { exitCode: 1 }
+            : {
+                stdout: Buffer.from(`${root}\0${resolved}\0`),
+                exitCode: 0,
+              };
+        return Promise.resolve(makeExecResponse(cfg, false));
+      }
+      if (script?.startsWith("# platypus-realpath mkdir")) {
+        mockState.execCalls.push(opts);
+        const parent = cmd[4];
+        const root = cmd[5];
+        const resolved = mockState.resolveRealPath
+          ? mockState.resolveRealPath(root, parent)
+          : parent;
+        const escaped =
+          resolved === null ||
+          (root !== "/" &&
+            resolved !== root &&
+            !resolved.startsWith(`${root}/`));
+        const cfg: ExecConfig = escaped
+          ? { exitCode: 1 }
+          : (mockState.execQueue.shift() ?? {});
+        return Promise.resolve(makeExecResponse(cfg, true));
+      }
       mockState.execCalls.push(opts);
       const cfg: ExecConfig = mockState.execQueue.shift() ?? {};
-      if (cfg.hangCreate) return new Promise(() => {});
-      const stream: ExecStream = new PassThrough();
-      stream.__execCfg = cfg;
-      const closeStream = () => {
-        stream.end();
-        stream.emit("close");
-      };
-      const delay = cfg.closeDelayMs ?? 0;
-      if (delay > 0) {
-        setTimeout(closeStream, delay);
-      } else {
-        process.nextTick(closeStream);
-      }
-      return Promise.resolve({
-        start: vi.fn(() => {
-          cfg.onStart?.();
-          const started = () => {
-            cfg.onStarted?.();
-            return stream;
-          };
-          const startDelay = cfg.startDelayMs ?? 0;
-          if (startDelay <= 0) return Promise.resolve(started());
-          return new Promise((resolve) =>
-            setTimeout(() => resolve(started()), startDelay),
-          );
-        }),
-        inspect: vi.fn(() => {
-          if (cfg.inspectError) return Promise.reject(cfg.inspectError);
-          const codes = cfg.inspectExitCodes;
-          if (codes) {
-            const code = codes.length > 1 ? codes.shift() : codes[0];
-            return Promise.resolve({ ExitCode: code, Running: code === null });
-          }
-          return Promise.resolve({ ExitCode: cfg.exitCode ?? 0 });
-        }),
-      });
+      return Promise.resolve(makeExecResponse(cfg, true));
     }),
     putArchive: vi.fn((buffer: Buffer, opts: { path: string }) => {
       mockState.putArchiveCalls.push({ buffer, opts });
@@ -295,6 +336,7 @@ function resetMockState() {
     volumeRemove: () => Promise.resolve(undefined),
     lastContainer: null,
     existingContainer: null,
+    resolveRealPath: null,
   };
 }
 
@@ -490,7 +532,7 @@ describe("DockerSandboxTransport — argv safety", () => {
     queueExec({ stdout: "data", exitCode: 0 });
 
     const backend = makeBackend();
-    const malicious = `foo";rm -rf /`;
+    const malicious = `foo";rm -rf /tmp`;
     await backend.fsRead(ctx, { path: malicious }, callOptions);
 
     const last = mockState.execCalls.at(-1) as { Cmd: string[] };
@@ -565,12 +607,55 @@ describe("DockerSandboxTransport — argv safety", () => {
       callOptions,
     );
 
-    expect(mockState.execCalls).toEqual([
-      expect.objectContaining({ Cmd: ["mkdir", "-p", "/workspace/a/b"] }),
+    expect(mockState.execCalls).toHaveLength(1);
+    const mkdirCall = mockState.execCalls[0] as { Cmd: string[] };
+    expect(mkdirCall.Cmd.slice(0, 2)).toEqual(["sh", "-c"]);
+    expect(mkdirCall.Cmd[2]).toContain("mkdir -p --");
+    expect(mkdirCall.Cmd.slice(3)).toEqual([
+      "sh",
+      "/workspace/a/b",
+      "/workspace",
     ]);
     expect(mockState.putArchiveCalls[0].opts).toEqual({
       path: "/workspace/a/b",
     });
+  });
+
+  it("refuses to create a parent that resolves outside the root even if core resolution let the path through", async () => {
+    mockState.existingContainer = makeFakeContainer();
+    mockState.resolveRealPath = (root, absPath) =>
+      absPath.endsWith("/file.txt")
+        ? absPath
+        : absPath === `${root}/link`
+          ? "/outside"
+          : absPath;
+
+    const backend = makeBackend();
+
+    await expect(
+      backend.fsWrite(
+        ctx,
+        {
+          path: "link/file.txt",
+          content: "x",
+          mode: "overwrite",
+        },
+        callOptions,
+      ),
+    ).rejects.toThrow("failed to create parent directory: /workspace/link");
+    expect(mockState.putArchiveCalls).toHaveLength(0);
+  });
+
+  it("refuses a read that resolves outside the root through a symlink", async () => {
+    mockState.existingContainer = makeFakeContainer();
+    mockState.resolveRealPath = () => "/outside/passwd";
+
+    const backend = makeBackend();
+
+    await expect(
+      backend.fsRead(ctx, { path: "link/passwd" }, callOptions),
+    ).rejects.toThrow(/outside the workspace root/);
+    expect(mockState.execCalls).toHaveLength(0);
   });
 
   it("fsWrite refuses to extract when the parent cannot be created", async () => {
@@ -672,9 +757,13 @@ describe("DockerSandboxTransport — byte transfer", () => {
       callOptions,
     );
 
-    expect(mockState.execCalls[0]).toMatchObject({
-      Cmd: ["mkdir", "-p", "/workspace/bin"],
-    });
+    const mkdirCall = mockState.execCalls[0] as { Cmd: string[] };
+    expect(mkdirCall.Cmd[2]).toContain("mkdir -p --");
+    expect(mkdirCall.Cmd.slice(3)).toEqual([
+      "sh",
+      "/workspace/bin",
+      "/workspace",
+    ]);
     expect(mockState.putArchiveCalls[0].opts).toEqual({
       path: "/workspace/bin",
     });

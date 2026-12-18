@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { escapesWorkspaceRoot, normalizeSandboxPath } from "./path.ts";
 
 export const DEFAULT_SHELL_TIMEOUT_MS = 60_000;
 export const MAX_SHELL_TIMEOUT_MS = 600_000;
@@ -40,7 +41,8 @@ export type {
 export const relativePathSchema = z
   .string()
   .min(1)
-  .refine((p) => !p.startsWith("/"), {
+  .transform((path) => normalizeSandboxPath(path))
+  .refine((path) => !escapesWorkspaceRoot(path), {
     message: "path must be relative to the workspace root",
   });
 

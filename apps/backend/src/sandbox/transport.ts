@@ -1,5 +1,19 @@
+import { posix } from "node:path";
 import { raceAbort } from "../utils/abort-race.ts";
+import { isWithinRoot } from "./path.ts";
 import type { SandboxContext } from "./types.ts";
+
+export const resolveWithinWorkspaceRoot = (
+  rootDir: string,
+  absPath: string,
+): string => {
+  const root = posix.resolve(rootDir);
+  const resolved = posix.resolve(absPath);
+  if (!isWithinRoot(root, resolved)) {
+    throw new Error(`path resolves outside the workspace root: ${absPath}`);
+  }
+  return resolved;
+};
 
 export interface SandboxExecOptions {
   cwd?: string;
