@@ -1,4 +1,4 @@
-import { eq, inArray, sql } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import {
   trigger as triggerTable,
   triggerRun as triggerRunTable,
@@ -8,8 +8,8 @@ import { logger } from "../logger.ts";
 import { errorMessage } from "../utils/error-message.ts";
 import { dispatchWebhookEvent } from "./event-dispatch.ts";
 import { createPlatypusNotification } from "./notification.ts";
-import { currentExecutor } from "../db/executor-context.ts";
-import { db, type Executor } from "../index.ts";
+import { currentExecutor, withSavepoint } from "../db/executor-context.ts";
+import type { Executor } from "../index.ts";
 import type {
   ModelSwitch,
   TriggerRunStats,
@@ -153,38 +153,22 @@ const announceRuns = async (
   }
 };
 
-const ANNOUNCE_SAVEPOINT = "platypus_trigger_announce";
-
 export const announceTriggerRunsEnded = async (
   runs: EndedTriggerRun[],
 ): Promise<void> => {
   if (runs.length === 0) return;
-  // why: a savepoint isolates the announce so its failure rolls back only the announce and the run end still commits
+  // why: a savepoint isolates a failed announce so it rolls back alone and the run end still commits
   const database = currentExecutor();
-  if (database === db) {
-    try {
-      await announceRuns(database, runs);
-    } catch (error) {
-      logger.error(
-        { runIds: runs.map((run) => run.runId), error: errorMessage(error) },
-        "Failed to announce ended trigger runs",
-      );
-    }
-    return;
-  }
-  await database.execute(sql.raw(`savepoint ${ANNOUNCE_SAVEPOINT}`));
-  try {
-    await announceRuns(database, runs);
-  } catch (error) {
-    await database.execute(
-      sql.raw(`rollback to savepoint ${ANNOUNCE_SAVEPOINT}`),
-    );
-    await database.execute(sql.raw(`release savepoint ${ANNOUNCE_SAVEPOINT}`));
+  const result = await withSavepoint(database, () =>
+    announceRuns(database, runs),
+  );
+  if (!result.ok) {
     logger.error(
-      { runIds: runs.map((run) => run.runId), error: errorMessage(error) },
+      {
+        runIds: runs.map((run) => run.runId),
+        error: errorMessage(result.error),
+      },
       "Failed to announce ended trigger runs",
     );
-    return;
   }
-  await database.execute(sql.raw(`release savepoint ${ANNOUNCE_SAVEPOINT}`));
 };
