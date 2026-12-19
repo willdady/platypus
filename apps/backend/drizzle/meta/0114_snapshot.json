@@ -1,5 +1,5 @@
 {
-  "id": "a455eaed-b84b-4feb-8ec4-6f03e03b4689",
+  "id": "a50fbd52-d728-4eda-9007-1cdede392473",
   "prevId": "2e8e6e7f-54ee-4d9b-8bff-73de5b464f21",
   "version": "7",
   "dialect": "postgresql",
@@ -4469,7 +4469,7 @@
           "name": "workspace_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "payload": {
           "name": "payload",
@@ -4626,38 +4626,9 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "idx_outbox_workspace_id": {
-          "name": "idx_outbox_workspace_id",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
-      "foreignKeys": {
-        "outbox_workspace_id_workspace_id_fk": {
-          "name": "outbox_workspace_id_workspace_id_fk",
-          "tableFrom": "outbox",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},

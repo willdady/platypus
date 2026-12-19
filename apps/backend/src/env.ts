@@ -74,6 +74,7 @@ const envSchema = z
     EGRESS_ALLOW_PRIVATE_NETWORKS: boolean(true),
     EGRESS_ALLOW_LOOPBACK_MCP: boolean(false),
     A2A_PUSH_ALLOW_PRIVATE_NETWORKS: boolean(false),
+    BEDROCK_ALLOW_AMBIENT_CREDENTIALS: boolean(false),
     STORAGE_BACKEND: z.enum(["disk", "s3"]).default("disk"),
     STORAGE_DISK_PATH: z.string().default("./data/files"),
     STORAGE_PUBLIC_URL: z

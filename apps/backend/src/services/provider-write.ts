@@ -38,6 +38,7 @@ import {
   workspaceScopedWhere,
 } from "./scoped-resource.ts";
 import { oneRow } from "../db/one-row.ts";
+import { requireBedrockCredentials } from "./provider-credentials.ts";
 
 export type ProviderRow = typeof providerTable.$inferSelect;
 
@@ -67,6 +68,7 @@ export async function createProvider(
   exec: Executor,
 ): Promise<ProviderRow> {
   const data = dedupeModels(fields);
+  requireBedrockCredentials(data);
 
   // why: embeddingModelId is free text (form input + embedding Test probe), not a model-list member
   const unlisted = firstUnlistedProviderPointer(data, [
@@ -127,6 +129,7 @@ export async function updateProvider(
 ): Promise<ProviderUpdateResult> {
   const data = dedupeModels(fields);
   const { providerType } = data;
+  requireBedrockCredentials(data);
   const stripped = stripUnsupportedProviderFields(data, null);
 
   return db.transaction(async (tx) => {

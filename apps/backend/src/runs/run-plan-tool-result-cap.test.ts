@@ -115,6 +115,66 @@ describe("tool result size cap", () => {
     const sharp = (await import("sharp")).default;
     await expect(sharp(bytes).toBuffer()).resolves.toBeDefined();
   });
+  it("caps replayed image results with large number arrays and many objects within the budget", async () => {
+    const budget = BUDGET;
+    const image = {
+      type: "image" as const,
+      data: "aGVsbG8=",
+      mimeType: "image/png",
+    };
+    const messages: ModelMessage[] = [
+      {
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: "numbers",
+            toolName: "view",
+            output: {
+              type: "json",
+              value: {
+                content: [
+                  image,
+                  ...Array.from({ length: 20_000 }, (_, index) => index),
+                ],
+              },
+            },
+          },
+          {
+            type: "tool-result",
+            toolCallId: "objects",
+            toolName: "view",
+            output: {
+              type: "json",
+              value: {
+                content: [image],
+                items: Array.from({ length: 10_000 }, (_, index) => ({
+                  id: index,
+                  label: `item-${index}`,
+                })),
+              },
+            },
+          },
+        ],
+      },
+    ];
+
+    const [message] = await capModelToolResults(messages, budget);
+    if (message.role !== "tool") throw new Error("Expected a tool message");
+    for (const result of message.content) {
+      if (result.type !== "tool-result" || result.output.type !== "json") {
+        throw new Error("Expected a json tool result");
+      }
+      const value = result.output.value as { content: unknown[] };
+      expect(value.content[0]).toMatchObject(image);
+      const withoutImageBytes = JSON.stringify(
+        result.output.value,
+        (key, v: unknown) => (key === "data" ? "" : v),
+      );
+      expect(withoutImageBytes.length).toBeLessThanOrEqual(budget);
+    }
+  });
+
   it("adds one bounded notice for a multipart result with many omitted text parts", async () => {
     const messages: ModelMessage[] = [
       {
