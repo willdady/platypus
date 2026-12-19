@@ -25,6 +25,7 @@ vi.mock("./kanban-card-history.ts", async (importOriginal) => {
 
 type CardService = typeof import("./kanban-card.ts");
 type HistoryService = typeof import("./kanban-card-history.ts");
+type EventService = typeof import("./event-dispatch.ts");
 type BackendModule = typeof import("../index.ts");
 
 let scratch: ScratchPostgres;
@@ -34,6 +35,7 @@ let holder: pg.Client;
 let watcher: pg.Client;
 let bulkUpdateCards: CardService["bulkUpdateCards"];
 let recordCardHistory: HistoryService["recordCardHistory"];
+let dispatchEvent: EventService["dispatchEvent"];
 let ready = false;
 
 const ctx = { orgId: "org-1", workspaceId: "ws-1", actor: { userId: "u-1" } };
@@ -43,6 +45,7 @@ beforeAll(async () => {
   process.env.DATABASE_URL = scratch.url;
   ({ bulkUpdateCards } = await import("./kanban-card.ts"));
   ({ recordCardHistory } = await import("./kanban-card-history.ts"));
+  ({ dispatchEvent } = await import("./event-dispatch.ts"));
   ({ pool, db } = await import("../index.ts"));
   holder = new pg.Client({ connectionString: scratch.url });
   watcher = new pg.Client({ connectionString: scratch.url });
@@ -62,6 +65,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   vi.mocked(recordCardHistory).mockClear();
+  vi.mocked(dispatchEvent).mockClear();
   await holder.query(`
     DELETE FROM "organization";
     DELETE FROM "user";
@@ -206,5 +210,36 @@ describe("bulkUpdateCards under concurrent writes", () => {
 
     expect(await labelsOf("card-a")).toEqual(["lbl-x", "lbl-y"]);
     expect(await labelsOf("card-b")).toEqual(["lbl-x", "lbl-y"]);
+  });
+
+  it("reports one move when two batches move a card to the same column", async () => {
+    await holder.query(`
+      INSERT INTO "kanban_column" ("id", "board_id", "name", "position")
+        VALUES ('col-2', 'board-1', 'Done', 2);
+    `);
+
+    await whileCardsLocked(
+      ["card-1"],
+      [1, 2].map(
+        () => () =>
+          bulkUpdateCards(db, ctx, { cardIds: ["card-1"], columnId: "col-2" }),
+      ),
+    );
+
+    const moves = vi
+      .mocked(dispatchEvent)
+      .mock.calls.filter(([, , payload]) => payload.event === "card.moved");
+    expect(moves).toEqual([
+      [
+        "org-1",
+        "ws-1",
+        expect.objectContaining({
+          data: expect.objectContaining({
+            id: "card-1",
+            previousColumnId: "col-1",
+          }),
+        }),
+      ],
+    ]);
   });
 });
