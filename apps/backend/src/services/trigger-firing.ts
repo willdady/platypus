@@ -50,6 +50,7 @@ import {
   resolveModelId,
 } from "./model-capability.ts";
 import { resolveScoped } from "./scoped-resource.ts";
+import { currentEventRunHooks, type EventRunHooks } from "./event-run-hooks.ts";
 
 export type EventContext = {
   payload: EventTriggerEventPayload;
@@ -74,6 +75,7 @@ export const fireTrigger = async (
   trigger: TriggerRow,
   cause: FiringCause,
 ): Promise<FiringOutcome> => {
+  const hooks = currentEventRunHooks();
   const eventContext: EventContext | undefined =
     cause.kind === "event"
       ? { payload: cause.payload, entityId: cause.entityId }
@@ -86,12 +88,15 @@ export const fireTrigger = async (
   if (eventContext?.entityId) {
     try {
       if (await shouldSuppressTriggerRun(trigger.id, eventContext.entityId)) {
-        await suppressTriggerRun({
-          triggerId: trigger.id,
-          entityId: eventContext.entityId,
-          eventType: eventContext.payload.event,
-          eventData: eventContext.payload.data,
-        });
+        await suppressTriggerRun(
+          {
+            triggerId: trigger.id,
+            entityId: eventContext.entityId,
+            eventType: eventContext.payload.event,
+            eventData: eventContext.payload.data,
+          },
+          hooks,
+        );
         return "suppressed";
       }
     } catch (error) {
@@ -105,7 +110,7 @@ export const fireTrigger = async (
 
   let outcome: FiringOutcome = "ran";
   try {
-    await runTrigger(trigger, eventContext, inboundContext, cronRunId);
+    await runTrigger(trigger, eventContext, inboundContext, cronRunId, hooks);
   } catch (error) {
     outcome = "failed";
     const unstartedRunId = inboundContext?.runId ?? cronRunId;
@@ -194,6 +199,7 @@ const runTrigger = async (
   eventContext: EventContext | undefined,
   inboundContext: InboundContext | undefined,
   cronRunId?: string,
+  hooks?: EventRunHooks,
 ): Promise<void> => {
   const { id, workspaceId, agentId, instruction } = trigger;
   const runId = inboundContext?.runId ?? cronRunId ?? nanoid();
@@ -284,6 +290,8 @@ const runTrigger = async (
         entityId: eventContext?.entityId,
         eventType: eventContext?.payload.event,
         eventData: eventContext?.payload.data,
+        onRunRecorded: hooks?.onRunRecorded,
+        onRunCommitted: hooks?.onRunCommitted,
       });
   // why: run sink first; the Chat row references the run row
   const sink = compositeSink(

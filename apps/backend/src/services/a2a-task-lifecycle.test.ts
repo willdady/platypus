@@ -17,7 +17,9 @@ import { seedA2aWorkspace } from "./a2a.test-fixtures.ts";
 import {
   a2aPushConfig as a2aPushConfigTable,
   a2aTask as a2aTaskTable,
+  outbox as outboxTable,
 } from "../db/schema.ts";
+import { clearOutboxTimers, sweepOutbox } from "./outbox.ts";
 import type { Tx } from "../index.ts";
 
 const { holder, mockCancelRun, mockPostWithRetries } = vi.hoisted(() => ({
@@ -528,6 +530,46 @@ describe("sweepMissedEnds", () => {
     await pushesLanded();
 
     expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("does not write push credentials into the outbox row", async () => {
+    await pg.exec(
+      `UPDATE "a2a_push_config" SET "token" = 'tok-secret', "authentication" = '{"scheme":"Bearer","credentials":"cred-secret"}'::jsonb`,
+    );
+    await pg.exec(`UPDATE "chat" SET "status" = 'succeeded'`);
+    await endRun("succeeded");
+    clearOutboxTimers();
+
+    const rows = await db().select().from(outboxTable);
+    expect(rows).toHaveLength(1);
+    expect(JSON.stringify(rows[0].payload)).not.toContain("tok-secret");
+    expect(JSON.stringify(rows[0].payload)).not.toContain("cred-secret");
+  });
+
+  it("stops a push queued for a deleted push config", async () => {
+    await pg.exec(`UPDATE "chat" SET "status" = 'succeeded'`);
+    await endRun("succeeded");
+    clearOutboxTimers();
+    await pg.exec(`DELETE FROM "a2a_push_config"`);
+
+    await sweepOutbox(new Date(Date.now() + 1_000));
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(await db().select().from(outboxTable)).toHaveLength(0);
+  });
+
+  it("stops a push queued for a push config whose URL changed", async () => {
+    await pg.exec(`UPDATE "chat" SET "status" = 'succeeded'`);
+    await endRun("succeeded");
+    clearOutboxTimers();
+    await pg.exec(
+      `UPDATE "a2a_push_config" SET "url" = 'http://10.0.0.5/changed'`,
+    );
+
+    await sweepOutbox(new Date(Date.now() + 1_000));
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(await db().select().from(outboxTable)).toHaveLength(0);
   });
 
   it("returns an interrupted attempt's budget before retrying", async () => {

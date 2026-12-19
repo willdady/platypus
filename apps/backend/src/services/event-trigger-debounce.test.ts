@@ -15,7 +15,7 @@ import { seedA2aWorkspace } from "./a2a.test-fixtures.ts";
 import { outbox as outboxTable } from "../db/schema.ts";
 import { cardEvent } from "../test-utils.ts";
 import type { EventTriggerEventPayload } from "@platypus/schemas";
-import type { Executor } from "../index.ts";
+import type { Executor, Tx } from "../index.ts";
 import { mockLogger } from "../test-setup.ts";
 
 const { holder, mockFireTrigger } = vi.hoisted(() => ({
@@ -40,6 +40,7 @@ import {
   DEBOUNCE_MS,
 } from "./event-trigger-debounce.ts";
 import { sweepOutbox } from "./outbox.ts";
+import { currentEventRunHooks } from "./event-run-hooks.ts";
 
 let pg: PGlite;
 
@@ -172,7 +173,7 @@ describe("event-trigger-debounce", () => {
       expect.objectContaining({ id: "trigger-1", enabled: true }),
       expect.objectContaining({ kind: "event", entityId: "card-1" }),
     );
-    expect((await outboxRows())[0].status).toBe("delivered");
+    expect(await outboxRows()).toHaveLength(0);
 
     await sweepOutbox(new Date(now.getTime() + DEBOUNCE_MS + 1_000));
     expect(mockFireTrigger).toHaveBeenCalledTimes(1);
@@ -207,12 +208,9 @@ describe("event-trigger-debounce", () => {
     await sweepOutbox(tooLate);
 
     expect(mockFireTrigger).not.toHaveBeenCalled();
-    expect((await outboxRows())[0]).toMatchObject({
-      status: "dropped",
-      lastError: "expired",
-    });
+    expect(await outboxRows()).toHaveLength(0);
     expect(mockLogger.warn).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "event_trigger" }),
+      expect.objectContaining({ kind: "event_trigger", reason: "expired" }),
       "Dropped an expired outbox row",
     );
   });
@@ -269,5 +267,56 @@ describe("event-trigger-debounce", () => {
       expect.objectContaining({ triggerId: "trigger-1", decision: "fired" }),
       "Event trigger dispatch decision",
     );
+  });
+
+  it("keeps an event due when its run cannot be recorded, and fires it once", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const now = new Date("2026-01-01T12:00:00.000Z");
+    vi.setSystemTime(now);
+
+    await queue();
+    clearPendingTriggers();
+    mockFireTrigger.mockRejectedValueOnce(new Error("crash before run"));
+
+    const due = new Date(now.getTime() + DEBOUNCE_MS);
+    await sweepOutbox(due);
+
+    expect(mockFireTrigger).toHaveBeenCalledTimes(1);
+    expect(await outboxRows()).toHaveLength(1);
+    expect((await outboxRows())[0].status).toBe("pending");
+
+    await sweepOutbox(due);
+
+    expect(mockFireTrigger).toHaveBeenCalledTimes(2);
+    expect(await outboxRows()).toHaveLength(0);
+  });
+
+  it("keeps an event due when the run-record transaction rolls back after settling", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const now = new Date("2026-01-01T12:00:00.000Z");
+    vi.setSystemTime(now);
+
+    await queue();
+    clearPendingTriggers();
+    mockFireTrigger.mockImplementationOnce(async () => {
+      const hooks = currentEventRunHooks();
+      await db().transaction(async (tx) => {
+        await hooks?.onRunRecorded?.(tx as unknown as Tx);
+        throw new Error("crash before commit");
+      });
+      return "ran";
+    });
+
+    const due = new Date(now.getTime() + DEBOUNCE_MS);
+    await sweepOutbox(due);
+
+    expect(mockFireTrigger).toHaveBeenCalledTimes(1);
+    expect(await outboxRows()).toHaveLength(1);
+    expect((await outboxRows())[0].status).toBe("pending");
+
+    await sweepOutbox(due);
+
+    expect(mockFireTrigger).toHaveBeenCalledTimes(2);
+    expect(await outboxRows()).toHaveLength(0);
   });
 });

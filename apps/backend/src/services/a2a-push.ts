@@ -13,6 +13,8 @@ import { findA2aTask, taskHasEnded, type TaskRow } from "./a2a-task-state.ts";
 import { oneRow } from "../db/one-row.ts";
 import { transactionWithExecutor } from "../db/executor-context.ts";
 import {
+  a2aPushConfigHash,
+  discardA2aPushOutboxRows,
   enqueueA2aPushes,
   MAX_CONCURRENT_PUSHES,
   MAX_PUSHES_PER_TASK,
@@ -144,6 +146,7 @@ export const storePushConfig = async (
       ) {
         throw urlLocked();
       }
+      const changed = a2aPushConfigHash(existing) !== a2aPushConfigHash(values);
       const [updated] = await tx
         .update(a2aPushConfigTable)
         .set(values)
@@ -151,6 +154,9 @@ export const storePushConfig = async (
         .returning();
       if (!updated) {
         throw new TaskNotFoundError("Push notification config not found");
+      }
+      if (changed) {
+        await discardA2aPushOutboxRows(tx, task.id, existing.id);
       }
       if (task.state && !updated.notifiedAt && !updated.failedAt) {
         await enqueueA2aPushes(tx, task);
@@ -186,6 +192,7 @@ export const storePushConfig = async (
       .returning();
     if (!inserted) throw urlLocked();
     if (task.state && !inserted.notifiedAt && !inserted.failedAt) {
+      await discardA2aPushOutboxRows(tx, task.id, inserted.id);
       await enqueueA2aPushes(tx, task);
     }
     return inserted;
@@ -258,5 +265,8 @@ export const deleteA2aPushConfig = async (
 ): Promise<void> => {
   const task = await findA2aTask(caller, params.taskId);
   requireConfigId(params.id);
-  await db.delete(a2aPushConfigTable).where(configKey(task.id, params.id));
+  await transactionWithExecutor(db, async (tx) => {
+    await tx.delete(a2aPushConfigTable).where(configKey(task.id, params.id));
+    await discardA2aPushOutboxRows(tx, task.id, params.id);
+  });
 };
