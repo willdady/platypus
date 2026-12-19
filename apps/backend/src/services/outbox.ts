@@ -653,9 +653,10 @@ const deliverEventTriggerRow = async (
     first.kind === "failed"
       ? errorMessage(first.error)
       : "event_trigger_failed";
+  const retryAt = clock().getTime() + retryDelayMs(row.attempts);
   await updateClaimed(row, {
     status: "pending",
-    availableAt: clock(),
+    availableAt: new Date(Math.min(row.expiresAt.getTime(), retryAt)),
     leaseUntil: null,
     lastError: failed,
   });
@@ -852,7 +853,6 @@ export const attemptOutboxRow = async (
     .where(eq(outboxTable.id, id))
     .limit(1);
   if (!row) return;
-  if (row.status === "delivered" || row.status === "dropped") return;
   const at = clock();
   if (row.expiresAt <= at) {
     await settleExpiredRow(row, at, "expired");

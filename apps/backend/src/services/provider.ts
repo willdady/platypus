@@ -43,6 +43,11 @@ const ATTRIBUTION_NAMES = Object.keys(OPENROUTER_ATTRIBUTION_HEADERS).map(
   (name) => name.toLowerCase(),
 );
 
+// why: the chain caches resolved credentials per instance; one per call would re-resolve (IMDS, STS) on every request
+let ambientCredentials: ReturnType<typeof defaultProvider> | undefined;
+const bedrockAmbientCredentials = () =>
+  (ambientCredentials ??= defaultProvider());
+
 export type ProviderRequestContext = {
   sessionId: string;
 };
@@ -187,7 +192,7 @@ export const openProvider = (
         apiKey,
         credentialProvider:
           !apiKey && bedrockAmbientCredentialsAllowed()
-            ? defaultProvider()
+            ? bedrockAmbientCredentials()
             : undefined,
         headers,
       });

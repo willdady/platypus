@@ -215,6 +215,22 @@ describe("openProvider", () => {
     );
   });
 
+  it("reuses one ambient credential chain across Providers so resolved credentials stay cached", () => {
+    vi.stubEnv("BEDROCK_ALLOW_AMBIENT_CREDENTIALS", "true");
+    const bedrock = {
+      ...baseProvider,
+      providerType: "Bedrock" as const,
+      region: "us-east-1",
+      apiKey: "",
+    };
+    open(bedrock);
+    open(bedrock);
+    const [[first], [second]] = mockCreateAmazonBedrock.creator.mock
+      .calls as unknown as [{ credentialProvider: unknown }][];
+    expect(first.credentialProvider).toBeTypeOf("function");
+    expect(second.credentialProvider).toBe(first.credentialProvider);
+  });
+
   it("refuses a blank-key Bedrock Provider when ambient credentials are off", () => {
     expect(() =>
       open({

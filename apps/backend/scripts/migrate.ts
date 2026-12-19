@@ -8,6 +8,7 @@ import {
 } from "../src/db/advisory-lock.ts";
 import { databaseConfig } from "../src/db/connection-config.ts";
 import { backfillTriggerNextRunAt } from "../src/db/backfill-trigger-next-run.ts";
+import { normalizeEmptyTriggerTimezones } from "../src/db/normalize-trigger-timezone.ts";
 import { databaseUrl } from "../src/env.ts";
 import { logger } from "../src/logger.ts";
 
@@ -35,6 +36,14 @@ async function runMigrations() {
         await db.execute("CREATE EXTENSION IF NOT EXISTS vector");
 
         await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
+
+        const normalized = await normalizeEmptyTriggerTimezones(db);
+        if (normalized > 0) {
+          logger.info(
+            { normalized },
+            "Gave Cron Triggers saved without a timezone the host's timezone",
+          );
+        }
 
         const { scheduled, skipped } = await backfillTriggerNextRunAt(db);
         if (scheduled > 0 || skipped > 0) {

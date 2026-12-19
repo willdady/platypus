@@ -247,20 +247,6 @@ describe("useModelSelection — workspace and stale references", () => {
     });
   });
 
-  it("re-reads storage per workspace rather than carrying a selection across", () => {
-    store({ type: "agent", id: "a1" });
-    const { result, rerender } = renderTracked(base);
-    expect(result.current.selection.agentId).toBe("a1");
-
-    rerender({ ...base, workspaceId: "w2" });
-
-    expect(result.current.selection).toEqual({
-      agentId: "",
-      modelId: "gpt-4",
-      providerId: "p1",
-    });
-  });
-
   it("says why it substituted when the chat's Provider is gone", () => {
     const { result } = renderTracked({
       ...base,

@@ -410,7 +410,11 @@ export function startScheduler(): () => void {
           logger.error({ error }, "Chat recovery sweep failed");
         }
         // why: due Triggers fire before any delivery sweep, and the sweep runs in the background so it never holds the lock
-        await processDueTriggers();
+        try {
+          await processDueTriggers();
+        } catch (error) {
+          logger.error({ error }, "Processing due Triggers failed");
+        }
         await sweepMissedEnds({ sweepOutbox: false });
         kickOutboxSweep();
         try {

@@ -197,6 +197,46 @@ describe("capToolResult", () => {
     expect(withoutImageBytes.length).toBeLessThanOrEqual(budget);
   });
 
+  it("caps fields on an image record other than its data and keeps the image", async () => {
+    const budget = 2_000;
+    const image = {
+      type: "image" as const,
+      data: "aGVsbG8=",
+      mimeType: "image/png",
+      caption: "x".repeat(200_000),
+    };
+    const capped = (await capToolResult(
+      { content: [image] },
+      "tool",
+      budget,
+    )) as {
+      content: unknown[];
+    };
+    expect(capped.content[0]).toMatchObject({
+      type: "image",
+      data: image.data,
+      mimeType: image.mimeType,
+    });
+    const withoutImageBytes = JSON.stringify(capped, (key, value: unknown) =>
+      key === "data" ? "" : value,
+    );
+    expect(withoutImageBytes.length).toBeLessThanOrEqual(budget);
+  });
+
+  it("keeps an image's other fields when the result fits", async () => {
+    const image = {
+      type: "image" as const,
+      data: "aGVsbG8=",
+      mimeType: "image/png",
+      caption: "a chart",
+    };
+    const value = { content: [image], note: "y".repeat(3_000) };
+    const capped = (await capToolResult(value, "tool", 10_000)) as {
+      content: unknown[];
+    };
+    expect(capped.content[0]).toEqual(image);
+  });
+
   it("caps a result with an image and many small objects within the budget and keeps the image", async () => {
     const budget = 2_000;
     const image = {

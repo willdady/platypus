@@ -54,6 +54,8 @@ beforeEach(async () => {
   await pg.exec(`
     DROP TRIGGER IF EXISTS "fail_notification_insert" ON "notification";
     DROP FUNCTION IF EXISTS "fail_notification_insert"();
+    DROP TRIGGER IF EXISTS "fail_one_notification" ON "notification";
+    DROP FUNCTION IF EXISTS "fail_one_notification"();
     ALTER TABLE IF EXISTS "workspace_unavailable" RENAME TO "workspace";
     DELETE FROM "outbox";
     DELETE FROM "notification";
@@ -147,8 +149,8 @@ describe("announcing a Trigger run's end isolates a failed announce in a savepoi
     expect(await outboxCount()).toBe(0);
     expect(await notificationCount()).toBe(0);
     expect(mockLogger.error).toHaveBeenCalledWith(
-      expect.objectContaining({ runIds: ["run-1"] }),
-      "Failed to announce ended trigger runs",
+      expect.objectContaining({ runId: "run-1" }),
+      "Failed to announce an ended trigger run",
     );
   });
 
@@ -165,8 +167,8 @@ describe("announcing a Trigger run's end isolates a failed announce in a savepoi
       });
       expect(await outboxCount()).toBe(0);
       expect(mockLogger.error).toHaveBeenCalledWith(
-        expect.objectContaining({ runIds: ["run-1"] }),
-        "Failed to announce ended trigger runs",
+        expect.objectContaining({ runId: "run-1" }),
+        "Failed to announce an ended trigger run",
       );
     } finally {
       await pg.exec(
@@ -201,8 +203,54 @@ describe("announcing a Trigger run's end isolates a failed announce in a savepoi
     expect(events[0]).toMatchObject({ status: "error" });
     expect(await notificationCount()).toBe(0);
     expect(mockLogger.error).toHaveBeenCalledWith(
-      expect.objectContaining({ runIds: ["run-1"] }),
-      "Failed to announce ended trigger runs",
+      expect.objectContaining({ runId: "run-1" }),
+      "Failed to announce an ended trigger run",
+    );
+  });
+
+  it("still announces the other abandoned runs when one run's announce fails", async () => {
+    await db()
+      .insert(triggerTable)
+      .values({
+        id: "trigger-2",
+        workspaceId: "ws-1",
+        agentId: "agent-1",
+        type: "event",
+        name: "Broken",
+        instruction: "Handle it",
+        config: { events: ["card.updated"], filters: undefined },
+      });
+    const startedAt = new Date("2020-01-01T00:00:00Z");
+    await seedRun({ startedAt });
+    await seedRun({ id: "run-2", triggerId: "trigger-2", startedAt });
+    await pg.exec(`
+      CREATE FUNCTION "fail_one_notification"() RETURNS trigger AS $$
+      BEGIN
+        IF NEW.title LIKE '%Broken%' THEN
+          RAISE EXCEPTION 'notification insert failed';
+        END IF;
+        RETURN NEW;
+      END;
+      $$ LANGUAGE plpgsql;
+      CREATE TRIGGER "fail_one_notification"
+        BEFORE INSERT ON "notification"
+        FOR EACH ROW EXECUTE FUNCTION "fail_one_notification"();
+    `);
+    const cutoff = new Date("2021-01-01T00:00:00Z");
+
+    await failAbandonedTriggerRuns({
+      runningCutoff: cutoff,
+      pendingCutoff: cutoff,
+      chatStaleCutoff: cutoff,
+    });
+
+    const notifications = await db().select().from(notificationTable);
+    expect(notifications.map((n) => n.title)).toEqual([
+      "Trigger run failed: Card triage",
+    ]);
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ runId: "run-2" }),
+      "Failed to announce an ended trigger run",
     );
   });
 
@@ -220,8 +268,8 @@ describe("announcing a Trigger run's end isolates a failed announce in a savepoi
     });
     expect(await notificationCount()).toBe(0);
     expect(mockLogger.error).toHaveBeenCalledWith(
-      expect.objectContaining({ runIds: ["run-1"] }),
-      "Failed to announce ended trigger runs",
+      expect.objectContaining({ runId: "run-1" }),
+      "Failed to announce an ended trigger run",
     );
   });
 });

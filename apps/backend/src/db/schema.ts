@@ -1208,7 +1208,7 @@ export const webhook = pgTable(
 );
 
 export type OutboxKind = "webhook" | "event_trigger" | "a2a_push";
-export type OutboxStatus = "pending" | "processing" | "delivered" | "dropped";
+export type OutboxStatus = "pending" | "processing";
 
 export const outbox = pgTable(
   "outbox",
@@ -1228,7 +1228,6 @@ export const outbox = pgTable(
     leaseUntil: t.timestamp("lease_until"),
     lastError: t.text("last_error"),
     createdAt: t.timestamp("created_at").notNull().defaultNow(),
-    settledAt: t.timestamp("settled_at"),
   }),
   (t) => [
     check(
@@ -1237,7 +1236,7 @@ export const outbox = pgTable(
     ),
     check(
       "outbox_status_allowed",
-      sql`${t.status} in ('pending', 'processing', 'delivered', 'dropped')`,
+      sql`${t.status} in ('pending', 'processing')`,
     ),
     uniqueIndex("unique_outbox_webhook")
       .on(t.kind, t.key)

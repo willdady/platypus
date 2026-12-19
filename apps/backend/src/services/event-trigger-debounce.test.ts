@@ -39,7 +39,7 @@ import {
   clearPendingTriggers,
   DEBOUNCE_MS,
 } from "./event-trigger-debounce.ts";
-import { sweepOutbox } from "./outbox.ts";
+import { retryDelayMs, sweepOutbox } from "./outbox.ts";
 import { currentEventRunHooks } from "./event-run-hooks.ts";
 
 let pg: PGlite;
@@ -285,7 +285,11 @@ describe("event-trigger-debounce", () => {
     expect(await outboxRows()).toHaveLength(1);
     expect((await outboxRows())[0].status).toBe("pending");
 
+    // why: a failed firing backs off rather than retrying on the next sweep
     await sweepOutbox(due);
+    expect(mockFireTrigger).toHaveBeenCalledTimes(1);
+
+    await sweepOutbox(new Date(due.getTime() + retryDelayMs(1)));
 
     expect(mockFireTrigger).toHaveBeenCalledTimes(2);
     expect(await outboxRows()).toHaveLength(0);
@@ -314,7 +318,11 @@ describe("event-trigger-debounce", () => {
     expect(await outboxRows()).toHaveLength(1);
     expect((await outboxRows())[0].status).toBe("pending");
 
+    // why: a failed firing backs off rather than retrying on the next sweep
     await sweepOutbox(due);
+    expect(mockFireTrigger).toHaveBeenCalledTimes(1);
+
+    await sweepOutbox(new Date(due.getTime() + retryDelayMs(1)));
 
     expect(mockFireTrigger).toHaveBeenCalledTimes(2);
     expect(await outboxRows()).toHaveLength(0);
