@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { sql } from "drizzle-orm";
 import { db, type Executor } from "../index.ts";
 
 type Context = {
@@ -66,6 +67,48 @@ export const afterCommit = (callback: () => void): void => {
     return;
   }
   callback();
+};
+
+// why: a rolled-back savepoint must not leave its after-commit work queued for the outer commit
+const checkpointAfterCommit = (): (() => void) => {
+  const context = storage.getStore();
+  if (!context) return () => {};
+  const checkpoint = context.afterCommit.length;
+  return () => {
+    context.afterCommit.length = checkpoint;
+  };
+};
+
+let savepointCounter = 0;
+
+export type SavepointResult = { ok: true } | { ok: false; error: unknown };
+
+// why: isolates work in a savepoint so its database error rolls back only its statements and leaves the outer transaction healthy
+export const withSavepoint = async (
+  database: Executor,
+  work: () => Promise<void>,
+): Promise<SavepointResult> => {
+  if (database === db) {
+    try {
+      await work();
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error };
+    }
+  }
+  const savepoint = `platypus_sp_${++savepointCounter}`;
+  await database.execute(sql.raw(`savepoint ${savepoint}`));
+  const discardAfterCommit = checkpointAfterCommit();
+  try {
+    await work();
+  } catch (error) {
+    await database.execute(sql.raw(`rollback to savepoint ${savepoint}`));
+    await database.execute(sql.raw(`release savepoint ${savepoint}`));
+    discardAfterCommit();
+    return { ok: false, error };
+  }
+  await database.execute(sql.raw(`release savepoint ${savepoint}`));
+  return { ok: true };
 };
 
 export const currentExecutor = (): Executor =>

@@ -2647,6 +2647,7 @@ type ProviderCapabilitySpec = {
   nativeSearch: "always" | "responses" | "never";
   region: boolean;
   requiresApiKey: boolean;
+  ambientCredentials: boolean;
   baseUrlRequiresApiKey: boolean;
   extraBody: boolean;
   openAISettings: boolean;
@@ -2661,6 +2662,7 @@ const providerCapabilities = {
     nativeSearch: "responses",
     region: false,
     requiresApiKey: true,
+    ambientCredentials: false,
     baseUrlRequiresApiKey: false,
     extraBody: false,
     openAISettings: true,
@@ -2673,6 +2675,7 @@ const providerCapabilities = {
     nativeSearch: "always",
     region: false,
     requiresApiKey: true,
+    ambientCredentials: false,
     baseUrlRequiresApiKey: false,
     extraBody: true,
     openAISettings: false,
@@ -2684,7 +2687,8 @@ const providerCapabilities = {
     structuredOutputs: true,
     nativeSearch: "never",
     region: true,
-    requiresApiKey: false,
+    requiresApiKey: true,
+    ambientCredentials: true,
     baseUrlRequiresApiKey: true,
     extraBody: false,
     openAISettings: false,
@@ -2697,6 +2701,7 @@ const providerCapabilities = {
     nativeSearch: "always",
     region: false,
     requiresApiKey: true,
+    ambientCredentials: false,
     baseUrlRequiresApiKey: false,
     extraBody: false,
     openAISettings: false,
@@ -2709,6 +2714,7 @@ const providerCapabilities = {
     nativeSearch: "always",
     region: false,
     requiresApiKey: true,
+    ambientCredentials: false,
     baseUrlRequiresApiKey: false,
     extraBody: false,
     openAISettings: false,
@@ -2741,8 +2747,26 @@ export const providerEmbeddingsUnsupportedMessage = (
 export const providerUsesRegion = (providerType: ProviderType): boolean =>
   capabilitiesOf(providerType)?.region ?? false;
 
-export const providerRequiresApiKey = (providerType: ProviderType): boolean =>
-  capabilitiesOf(providerType)?.requiresApiKey ?? true;
+export type ProviderCapabilityOptions = {
+  allowBedrockAmbientCredentials?: boolean;
+};
+
+export const providerSupportsAmbientCredentials = (
+  providerType: ProviderType,
+): boolean => capabilitiesOf(providerType)?.ambientCredentials ?? false;
+
+export const providerRequiresApiKey = (
+  providerType: ProviderType,
+  options: ProviderCapabilityOptions = {},
+): boolean => {
+  if (
+    options.allowBedrockAmbientCredentials &&
+    providerSupportsAmbientCredentials(providerType)
+  ) {
+    return false;
+  }
+  return capabilitiesOf(providerType)?.requiresApiKey ?? true;
+};
 
 export const BEDROCK_CUSTOM_BASE_URL_REQUIRES_API_KEY =
   "A custom Bedrock Base URL requires an API key";
@@ -2814,12 +2838,13 @@ export const stripUnsupportedProviderFields = <
 const checkProviderCapabilities = (
   data: ProviderCapabilityFields,
   ctx: z.RefinementCtx,
+  options: ProviderCapabilityOptions = {},
 ): void => {
   const { providerType } = data;
   const issue = (field: keyof ProviderCapabilityFields, message: string) =>
     ctx.addIssue({ code: "custom", path: [field], message });
 
-  if (providerRequiresApiKey(providerType) && !data.apiKey?.trim()) {
+  if (providerRequiresApiKey(providerType, options) && !data.apiKey?.trim()) {
     issue("apiKey", "API key is required");
   }
   if (data.baseUrl && !providerAllowsBaseUrl(providerType, data.apiKey)) {
@@ -3115,29 +3140,36 @@ export const WEB_TOOL_KNOWN_NATIVE_SEARCH_NAMES: ReadonlySet<string> = new Set([
   "google_search",
 ]);
 
-export const providerCreateSchema = strictRequest(
-  providerRequestSchema.pick({
-    name: true,
-    providerType: true,
-    apiKey: true,
-    region: true,
-    baseUrl: true,
-    headers: true,
-    extraBody: true,
-    organization: true,
-    project: true,
-    apiMode: true,
-    searchSource: true,
-    securityGuardrails: true,
-    modelIds: true,
-    taskModelId: true,
-    memoryExtractionModelId: true,
-    taskModelSettings: true,
-    memoryExtractionModelSettings: true,
-    embeddingModelId: true,
-    embeddingDimensions: true,
-  }),
-).superRefine(checkProviderCapabilities);
+const providerCreateRequestSchema = providerRequestSchema.pick({
+  name: true,
+  providerType: true,
+  apiKey: true,
+  region: true,
+  baseUrl: true,
+  headers: true,
+  extraBody: true,
+  organization: true,
+  project: true,
+  apiMode: true,
+  searchSource: true,
+  securityGuardrails: true,
+  modelIds: true,
+  taskModelId: true,
+  memoryExtractionModelId: true,
+  taskModelSettings: true,
+  memoryExtractionModelSettings: true,
+  embeddingModelId: true,
+  embeddingDimensions: true,
+});
+
+export const providerCreateSchemaFor = (
+  options: ProviderCapabilityOptions = {},
+) =>
+  strictRequest(providerCreateRequestSchema).superRefine((data, ctx) =>
+    checkProviderCapabilities(data, ctx, options),
+  );
+
+export const providerCreateSchema = providerCreateSchemaFor();
 
 /**
  * Why a Provider's Test action failed, as a class the UI can explain: the
@@ -3169,40 +3201,45 @@ export type ProviderTestFailureClass = z.infer<
  * embedding test does not, because the Embedding Model ID is typed rather than
  * picked from that list. The `kind` discriminator decides which rule applies.
  */
-export const providerTestSchema = strictRequest(
-  providerRequestSchema
-    .pick({
-      providerType: true,
-      apiKey: true,
-      region: true,
-      baseUrl: true,
-      headers: true,
-      extraBody: true,
-      organization: true,
-      project: true,
-      apiMode: true,
-      modelIds: true,
-      embeddingModelId: true,
-      embeddingDimensions: true,
-    })
-    .extend({
-      name: providerBaseSchema.shape.name.optional(),
-      kind: z.enum(["chat", "embedding"]).default("chat"),
-      modelIds: modelIdsSchema.optional(),
-      modelId: z.string().min(1),
-      searchSource: providerBaseSchema.shape.searchSource.optional(),
-    }),
-)
-  .superRefine(checkProviderCapabilities)
-  .superRefine((data, ctx) => {
-    if (data.kind === "chat" && !data.modelIds) {
-      ctx.addIssue({
-        code: "custom",
-        message: "At least one model is required to test a chat model",
-        path: ["modelIds"],
-      });
-    }
+const providerTestRequestSchema = providerRequestSchema
+  .pick({
+    providerType: true,
+    apiKey: true,
+    region: true,
+    baseUrl: true,
+    headers: true,
+    extraBody: true,
+    organization: true,
+    project: true,
+    apiMode: true,
+    modelIds: true,
+    embeddingModelId: true,
+    embeddingDimensions: true,
+  })
+  .extend({
+    name: providerBaseSchema.shape.name.optional(),
+    kind: z.enum(["chat", "embedding"]).default("chat"),
+    modelIds: modelIdsSchema.optional(),
+    modelId: z.string().min(1),
+    searchSource: providerBaseSchema.shape.searchSource.optional(),
   });
+
+export const providerTestSchemaFor = (
+  options: ProviderCapabilityOptions = {},
+) =>
+  strictRequest(providerTestRequestSchema)
+    .superRefine((data, ctx) => checkProviderCapabilities(data, ctx, options))
+    .superRefine((data, ctx) => {
+      if (data.kind === "chat" && !data.modelIds) {
+        ctx.addIssue({
+          code: "custom",
+          message: "At least one model is required to test a chat model",
+          path: ["modelIds"],
+        });
+      }
+    });
+
+export const providerTestSchema = providerTestSchemaFor();
 export type ProviderTest = z.infer<typeof providerTestSchema>;
 
 /**
@@ -3298,25 +3335,30 @@ export const sandboxCreateSchema = strictRequest(
 );
 
 // Declared after the Provider and Sandbox schemas it nests.
-export const workspaceCreateSchema = strictRequest(
-  workspaceSchema
-    .pick({
-      name: true,
-      context: true,
-    })
-    .extend({
-      // ownerId is admin-assignable (ADR-0008). When omitted, the create
-      // handler defaults the owner to the calling admin.
-      ownerId: z.string().optional(),
-      // Optional resources created with the Workspace in one transaction, so a
-      // Workspace can be provisioned ready to use in a single write. Their
-      // scope is the new Workspace, never the body.
-      provider: providerCreateSchema.optional(),
-      // Shared Providers of this Organization to attach (ADR-0007).
-      sharedProviderIds: z.array(z.string()).optional(),
-      sandbox: sandboxCreateSchema.omit({ workspaceId: true }).optional(),
-    }),
-);
+export const workspaceCreateSchemaFor = (
+  options: ProviderCapabilityOptions = {},
+) =>
+  strictRequest(
+    workspaceSchema
+      .pick({
+        name: true,
+        context: true,
+      })
+      .extend({
+        // ownerId is admin-assignable (ADR-0008). When omitted, the create
+        // handler defaults the owner to the calling admin.
+        ownerId: z.string().optional(),
+        // Optional resources created with the Workspace in one transaction, so a
+        // Workspace can be provisioned ready to use in a single write. Their
+        // scope is the new Workspace, never the body.
+        provider: providerCreateSchemaFor(options).optional(),
+        // Shared Providers of this Organization to attach (ADR-0007).
+        sharedProviderIds: z.array(z.string()).optional(),
+        sandbox: sandboxCreateSchema.omit({ workspaceId: true }).optional(),
+      }),
+  );
+
+export const workspaceCreateSchema = workspaceCreateSchemaFor();
 
 export const sandboxUpdateSchema = strictRequest(
   sandboxBaseSchema.pick({
@@ -3427,6 +3469,7 @@ export const signUpAvailabilitySchema = z.object({
 export type SignUpAvailability = z.infer<typeof signUpAvailabilitySchema>;
 
 export const providerUpdateSchema = providerCreateSchema;
+export const providerUpdateSchemaFor = providerCreateSchemaFor;
 
 export type ProviderUpdateData = z.infer<typeof providerUpdateSchema>;
 

@@ -5,7 +5,7 @@ import {
   migratedPglite,
 } from "./migrated-pglite.test-fixtures.ts";
 
-const MIGRATION = "0114_revoke_unauthorized_pending_invitations";
+const MIGRATION = "0114_normalize_timezone_revoke_invitations";
 
 let pg: PGlite;
 beforeAll(async () => {

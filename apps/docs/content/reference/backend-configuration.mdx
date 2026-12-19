@@ -90,6 +90,14 @@ The manifest side is in
   default, with no warning. Generate one with `openssl rand -base64 32`.
 </Callout>
 
+## Providers
+
+| Variable                            | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                | Default | Required |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | -------- |
+| `BEDROCK_ALLOW_AMBIENT_CREDENTIALS` | Whether a **Bedrock** Provider with a blank **API Key** may sign requests with the backend's ambient AWS credential chain — environment variables, shared config or SSO, or the instance/task role. Off by default: while off, saving, updating or testing a blank-key **Bedrock** Provider returns a validation error, and a blank-key **Bedrock** Provider saved earlier is refused rather than using the deployment's IAM identity. | `false` | No       |
+
+A **Bedrock** Provider with a custom **Base URL** still needs its own **API Key** whatever this setting says. The other Provider types always require a key.
+
 ## Sessions
 
 Session lifetimes are fixed; they are not environment variables. A session

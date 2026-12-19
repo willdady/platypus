@@ -51,8 +51,10 @@ import {
   SANDBOX_ENV_MAX_ENTRIES,
   SANDBOX_ENV_MAX_VALUE_BYTES,
   providerCreateSchema,
+  providerCreateSchemaFor,
   providerUpdateSchema,
   providerTestSchema,
+  providerTestSchemaFor,
   cronTriggerConfigSchema,
   providerTestResponseSchema,
   providerSchema,
@@ -1190,18 +1192,6 @@ describe("Bedrock region rule on Provider requests", () => {
       {
         providerType: "Bedrock",
         region: "us-east-1",
-        apiKey: undefined,
-        searchSource: "none",
-      },
-      {
-        providerType: "Bedrock",
-        region: "us-east-1",
-        apiKey: "",
-        searchSource: "plugin.search",
-      },
-      {
-        providerType: "Bedrock",
-        region: "us-east-1",
         baseUrl: "https://proxy.example",
       },
       {
@@ -1225,6 +1215,74 @@ describe("Bedrock region rule on Provider requests", () => {
       expect(parse({ ...openAI, ...settings }).success).toBe(true);
     });
   });
+
+  describe.each([
+    [
+      "create",
+      providerCreateSchema,
+      providerCreateSchemaFor,
+      { ...regionlessBedrock, region: "us-east-1" },
+    ],
+    [
+      "update",
+      providerUpdateSchema,
+      providerCreateSchemaFor,
+      { ...regionlessBedrock, region: "us-east-1" },
+    ],
+    [
+      "test",
+      providerTestSchema,
+      providerTestSchemaFor,
+      {
+        ...regionlessBedrockTest,
+        region: "us-east-1",
+        modelId: modelIds[0].id,
+      },
+    ],
+  ] as const)(
+    "%s Bedrock ambient credential rule",
+    (_, defaultSchema, ambientSchemaFor, payload) => {
+      it.each([undefined, "", "   "])(
+        "rejects a blank API key %j when ambient credentials are not enabled",
+        (apiKey) => {
+          const result = defaultSchema.safeParse({ ...payload, apiKey });
+          expect(result.success).toBe(false);
+          if (!result.success) {
+            expect(
+              result.error.issues.map((issue) => issue.path.join(".")),
+            ).toContain("apiKey");
+          }
+        },
+      );
+
+      it.each([undefined, "", "   "])(
+        "accepts a blank API key %j when ambient credentials are enabled",
+        (apiKey) => {
+          expect(
+            ambientSchemaFor({
+              allowBedrockAmbientCredentials: true,
+            }).safeParse({ ...payload, apiKey }).success,
+          ).toBe(true);
+        },
+      );
+
+      it("still requires a key for a custom Base URL when ambient credentials are enabled", () => {
+        const result = ambientSchemaFor({
+          allowBedrockAmbientCredentials: true,
+        }).safeParse({
+          ...payload,
+          apiKey: "",
+          baseUrl: "https://proxy.example",
+        });
+        expect(result.success).toBe(false);
+        if (!result.success) {
+          expect(
+            result.error.issues.map((issue) => issue.path.join(".")),
+          ).toContain("baseUrl");
+        }
+      });
+    },
+  );
 
   it.each(cases)(
     "accepts a non-Bedrock %s request with no region",

@@ -21,6 +21,10 @@ import {
 } from "@platypus/schemas";
 import type { ProviderRow } from "./provider-write.ts";
 import { ValidationError } from "../errors.ts";
+import {
+  bedrockAmbientCredentialsAllowed,
+  requireBedrockCredentials,
+} from "./provider-credentials.ts";
 
 export interface OpenedProvider {
   languageModel(modelId: ConcreteModelId): LanguageModel;
@@ -38,8 +42,6 @@ const OPENROUTER_ATTRIBUTION_HEADERS: Record<string, string> = {
 const ATTRIBUTION_NAMES = Object.keys(OPENROUTER_ATTRIBUTION_HEADERS).map(
   (name) => name.toLowerCase(),
 );
-
-const bedrockCredentials = defaultProvider();
 
 export type ProviderRequestContext = {
   sessionId: string;
@@ -178,11 +180,15 @@ export const openProvider = (
         throw new ValidationError(BEDROCK_CUSTOM_BASE_URL_REQUIRES_API_KEY);
       }
       const apiKey = provider.apiKey.trim() || undefined;
+      requireBedrockCredentials(provider);
       const sdk = createAmazonBedrock({
         baseURL: provider.baseUrl ?? undefined,
         region: provider.region ?? undefined,
         apiKey,
-        credentialProvider: apiKey ? undefined : bedrockCredentials,
+        credentialProvider:
+          !apiKey && bedrockAmbientCredentialsAllowed()
+            ? defaultProvider()
+            : undefined,
         headers,
       });
       return {

@@ -10,6 +10,7 @@ import {
   providerCreateSchema,
   providerTestSchema,
   providerUpdateSchema,
+  providerUpdateSchemaFor,
   type Provider,
 } from "@platypus/schemas";
 import {
@@ -150,7 +151,10 @@ describe("ProviderForm form submission", () => {
     save();
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    const payload = savedProviderBody(fetchMock);
+    const payload = expectSentBodyToMatchSchema(
+      fetchMock,
+      providerUpdateSchemaFor({ allowBedrockAmbientCredentials: true }),
+    );
     expect(payload.region).toBe("us-east-1");
     expect(payload).not.toHaveProperty("apiKey");
     expect(payload).not.toHaveProperty("baseUrl");
