@@ -68,7 +68,7 @@ export async function createProvider(
   exec: Executor,
 ): Promise<ProviderRow> {
   const data = dedupeModels(fields);
-  if (data.providerType === "Bedrock") requireBedrockCredentials(data.apiKey);
+  requireBedrockCredentials(data);
 
   // why: embeddingModelId is free text (form input + embedding Test probe), not a model-list member
   const unlisted = firstUnlistedProviderPointer(data, [
@@ -129,7 +129,7 @@ export async function updateProvider(
 ): Promise<ProviderUpdateResult> {
   const data = dedupeModels(fields);
   const { providerType } = data;
-  if (providerType === "Bedrock") requireBedrockCredentials(data.apiKey);
+  requireBedrockCredentials(data);
   const stripped = stripUnsupportedProviderFields(data, null);
 
   return db.transaction(async (tx) => {

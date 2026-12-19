@@ -2751,18 +2751,21 @@ export type ProviderCapabilityOptions = {
   allowBedrockAmbientCredentials?: boolean;
 };
 
+export const providerSupportsAmbientCredentials = (
+  providerType: ProviderType,
+): boolean => capabilitiesOf(providerType)?.ambientCredentials ?? false;
+
 export const providerRequiresApiKey = (
   providerType: ProviderType,
   options: ProviderCapabilityOptions = {},
 ): boolean => {
-  const capabilities = capabilitiesOf(providerType);
   if (
     options.allowBedrockAmbientCredentials &&
-    capabilities?.ambientCredentials
+    providerSupportsAmbientCredentials(providerType)
   ) {
     return false;
   }
-  return capabilities?.requiresApiKey ?? true;
+  return capabilitiesOf(providerType)?.requiresApiKey ?? true;
 };
 
 export const BEDROCK_CUSTOM_BASE_URL_REQUIRES_API_KEY =

@@ -180,7 +180,7 @@ export const openProvider = (
         throw new ValidationError(BEDROCK_CUSTOM_BASE_URL_REQUIRES_API_KEY);
       }
       const apiKey = provider.apiKey.trim() || undefined;
-      requireBedrockCredentials(apiKey);
+      requireBedrockCredentials(provider);
       const sdk = createAmazonBedrock({
         baseURL: provider.baseUrl ?? undefined,
         region: provider.region ?? undefined,

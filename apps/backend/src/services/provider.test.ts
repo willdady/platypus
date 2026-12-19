@@ -88,6 +88,7 @@ vi.mock("@ai-sdk/anthropic", () => ({
   createAnthropic: mockCreateAnthropic.creator,
 }));
 
+import { ValidationError } from "../errors.ts";
 import { compatProviderOptionsName, openProvider } from "./provider.ts";
 
 const baseProvider = makeProviderRow({
@@ -222,9 +223,7 @@ describe("openProvider", () => {
         region: "us-east-1",
         apiKey: "",
       }),
-    ).toThrow(
-      "A Bedrock Provider requires an API key unless the Operator has enabled ambient AWS credentials",
-    );
+    ).toThrow(ValidationError);
     expect(mockCreateAmazonBedrock.creator).not.toHaveBeenCalled();
   });
 

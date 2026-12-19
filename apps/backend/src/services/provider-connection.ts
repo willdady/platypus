@@ -116,7 +116,7 @@ const substitutesSessionId = (headers: ProviderTest["headers"]): boolean =>
 export const probeProviderConnection = async (
   data: ProviderTest,
 ): Promise<ProviderTestResponse> => {
-  if (data.providerType === "Bedrock") requireBedrockCredentials(data.apiKey);
+  requireBedrockCredentials(data);
   const { modelId } = data;
   const sessionIdSubstituted = substitutesSessionId(data.headers);
 
