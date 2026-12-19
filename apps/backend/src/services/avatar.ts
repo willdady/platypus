@@ -20,7 +20,6 @@ export type StoreAvatarResult =
 export async function storeAvatar(
   file: unknown,
   agentId: string,
-  previousKey: string | null | undefined,
 ): Promise<StoreAvatarResult> {
   if (!file || !(file instanceof File)) {
     return { ok: false, error: "No file provided" };
@@ -66,9 +65,7 @@ export async function storeAvatar(
 
   const key = agentAvatarStorageKey(agentId, nanoid());
 
-  // why: store the new avatar before removing the old one, so a failed write cannot leave the agent without a picture
   await getStorage().put(key, processedBuffer, "image/webp");
-  await deleteAvatar(previousKey);
 
   return { ok: true, key };
 }

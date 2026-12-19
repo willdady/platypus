@@ -40,17 +40,13 @@ describe("storeAvatar", () => {
   });
 
   it("rejects a missing or non-File value without touching storage", async () => {
-    const result = await storeAvatar(undefined, "agent-1", null);
+    const result = await storeAvatar(undefined, "agent-1");
     expect(result).toEqual({ ok: false, error: "No file provided" });
     expect(putMock).not.toHaveBeenCalled();
   });
 
   it("rejects an unsupported content type", async () => {
-    const result = await storeAvatar(
-      makeFile(10, "image/svg+xml"),
-      "agent-1",
-      null,
-    );
+    const result = await storeAvatar(makeFile(10, "image/svg+xml"), "agent-1");
     expect(result).toEqual({ ok: false, error: "Invalid file type" });
     expect(putMock).not.toHaveBeenCalled();
   });
@@ -59,63 +55,44 @@ describe("storeAvatar", () => {
     const result = await storeAvatar(
       makeFile(5 * 1024 * 1024 + 1, "image/png"),
       "agent-1",
-      null,
     );
     expect(result).toEqual({ ok: false, error: "File too large (max 5MB)" });
   });
 
   it("rejects a file sharp cannot decode as an image", async () => {
     metadataMock.mockRejectedValueOnce(new Error("bad"));
-    const result = await storeAvatar(
-      makeFile(10, "image/png"),
-      "agent-1",
-      null,
-    );
+    const result = await storeAvatar(makeFile(10, "image/png"), "agent-1");
     expect(result).toEqual({ ok: false, error: "Invalid image" });
     expect(putMock).not.toHaveBeenCalled();
   });
 
   it("rejects an image smaller than the minimum dimension", async () => {
     metadataMock.mockResolvedValueOnce({ width: 32, height: 32 });
-    const result = await storeAvatar(
-      makeFile(10, "image/png"),
-      "agent-1",
-      null,
-    );
+    const result = await storeAvatar(makeFile(10, "image/png"), "agent-1");
     expect(result).toEqual({
       ok: false,
       error: "Image must be at least 64x64 pixels",
     });
   });
 
-  it("returns the typed invalid-image failure when the encode fails and keeps the previous avatar", async () => {
+  it("returns the typed invalid-image failure when the encode fails", async () => {
     toBufferMock.mockRejectedValueOnce(new Error("corrupt pixel data"));
-    const previousKey = "agents/agent-1/avatar-old.webp";
-    const result = await storeAvatar(
-      makeFile(10, "image/png"),
-      "agent-1",
-      previousKey,
-    );
+    const result = await storeAvatar(makeFile(10, "image/png"), "agent-1");
     expect(result).toEqual({ ok: false, error: "Invalid image" });
     expect(putMock).not.toHaveBeenCalled();
-    expect(deleteMock).not.toHaveBeenCalledWith(previousKey);
+    expect(deleteMock).not.toHaveBeenCalled();
   });
 
-  it("keeps the previous avatar when writing the new one fails", async () => {
+  it("fails without deleting anything when writing the new avatar fails", async () => {
     putMock.mockRejectedValueOnce(new Error("storage down"));
-    const previousKey = "agents/agent-1/avatar-old.webp";
     await expect(
-      storeAvatar(makeFile(10, "image/png"), "agent-1", previousKey),
+      storeAvatar(makeFile(10, "image/png"), "agent-1"),
     ).rejects.toThrow("storage down");
     expect(deleteMock).not.toHaveBeenCalled();
   });
 
   it("stores a processed webp under an agent-scoped key and returns it", async () => {
-    const result = await storeAvatar(
-      makeFile(10, "image/png"),
-      "agent-1",
-      null,
-    );
+    const result = await storeAvatar(makeFile(10, "image/png"), "agent-1");
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error("expected ok");
     expect(result.key).toMatch(/^agents\/agent-1\/avatar-.+\.webp$/);
@@ -127,18 +104,11 @@ describe("storeAvatar", () => {
     );
   });
 
-  it("deletes the previous avatar only after storing the replacement", async () => {
-    const result = await storeAvatar(
-      makeFile(10, "image/png"),
-      "agent-1",
-      "agents/agent-1/avatar-old.webp",
-    );
+  it("leaves the old avatar deletion to the caller after the new key is saved", async () => {
+    const result = await storeAvatar(makeFile(10, "image/png"), "agent-1");
     expect(result.ok).toBe(true);
-    expect(deleteMock).toHaveBeenCalledWith("agents/agent-1/avatar-old.webp");
     expect(putMock).toHaveBeenCalledTimes(1);
-    expect(putMock.mock.invocationCallOrder[0]).toBeLessThan(
-      deleteMock.mock.invocationCallOrder[0],
-    );
+    expect(deleteMock).not.toHaveBeenCalled();
   });
 });
 

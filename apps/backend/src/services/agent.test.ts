@@ -512,9 +512,10 @@ describe("agent module", () => {
 
         const result = await setAgentAvatar(scope, id, file);
 
-        expect(storeAvatar).toHaveBeenCalledWith(file, id, previousKey);
+        expect(storeAvatar).toHaveBeenCalledWith(file, id);
         expect(result).toMatchObject({ id, avatarKey: "new" });
         expect(find(fake, id)?.avatarKey).toBe("new");
+        expect(storageDelete).toHaveBeenCalledWith(previousKey);
       },
     );
 
@@ -557,9 +558,10 @@ describe("agent module", () => {
       ["workspace", workspaceScope, "a1"],
       ["organization", orgScope, "loose"],
     ] as const)(
-      "throws NotFoundError and removes the stored avatar when the agent is deleted mid-request (%s scope)",
+      "throws NotFoundError and removes only the stored new avatar when the key save fails (%s scope)",
       async (_label, scope, id) => {
         const fake = world();
+        const previousKey = find(fake, id)?.avatarKey;
         vi.mocked(storeAvatar).mockImplementationOnce(() => {
           fake.tables.agent = fake.tables.agent.filter((a) => a.id !== id);
           return Promise.resolve({ ok: true, key: "new" });
@@ -569,6 +571,7 @@ describe("agent module", () => {
           NotFoundError,
         );
         expect(storageDelete).toHaveBeenCalledWith("new");
+        expect(storageDelete).not.toHaveBeenCalledWith(previousKey);
       },
     );
   });

@@ -80,6 +80,7 @@ const end = (over: Partial<EndTriggerRunInput> = {}) =>
     stats: {},
     eventsTruncated: false,
     failedToolCalls: 0,
+    claimToken: "claim-1",
     ...over,
   });
 
@@ -205,7 +206,7 @@ describe("adoptPendingTriggerRun", () => {
       db.transaction((tx: Tx) =>
         adoptPendingTriggerRun(tx, "run-1", "claim-1"),
       ),
-    ).rejects.toThrow("is no longer pending; not started");
+    ).rejects.toThrow("Trigger run 'run-1' is no longer pending; not started");
 
     expect(runRow(fake)).toEqual(swept);
   });
@@ -515,6 +516,7 @@ describe("a run's end", () => {
           id: "run-1",
           triggerId: "trigger-1",
           status: "running",
+          runClaim: "claim-1",
           startedAt,
           completedAt: null,
           errorMessage: null,
@@ -592,6 +594,7 @@ describe("a run's end", () => {
           id: "run-1",
           triggerId: "trigger-1",
           status: "running",
+          runClaim: "claim-1",
           startedAt: new Date("2026-01-01T11:59:00Z"),
         },
         {
@@ -665,7 +668,7 @@ describe("failUnstartedTriggerRun", () => {
 
     expect(mockLogger.error).toHaveBeenCalledWith(
       { runId: "run-1", error: "db down" },
-      "Failed to mark a pending inbound trigger run as failed",
+      "Failed to mark a pending trigger run as failed",
     );
   });
 });

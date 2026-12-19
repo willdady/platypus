@@ -3402,32 +3402,88 @@ describe("validateTurnAttachments", () => {
     },
   );
 
-  it("still refuses a structurally unsupported attachment when the model cannot be resolved", async () => {
+  it("propagates a missing Agent instead of reporting the image unsupported", async () => {
     await expect(
       validateTurnAttachments(
         {
           request: { agentId: "missing" },
-          messages: [fileMessage("application/zip", "bundle.zip")],
+          messages: [fileMessage("image/png", "a.png")],
+          orgId: "org-1",
+          workspaceId: "ws-1",
+          sessionId: "chat-1",
+        },
+        createInMemoryChatTurnQueries({ workspaces: [baseWorkspace] }),
+      ),
+    ).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("propagates a deleted Provider instead of reporting the image unsupported", async () => {
+    await expect(
+      validateTurnAttachments(
+        {
+          request,
+          messages: [fileMessage("image/png", "a.png")],
+          orgId: "org-1",
+          workspaceId: "ws-1",
+          sessionId: "chat-1",
+        },
+        createInMemoryChatTurnQueries({
+          workspaces: [baseWorkspace],
+          providers: [],
+        }),
+      ),
+    ).rejects.toThrow("Provider with id 'p1' not found");
+  });
+
+  it("propagates an unresolved model validation error", async () => {
+    await expect(
+      validateTurnAttachments(
+        {
+          request: { providerId: "p1", modelId: "missing-model" },
+          messages: [fileMessage("image/png", "a.png")],
           orgId: "org-1",
           workspaceId: "ws-1",
           sessionId: "chat-1",
         },
         queries(),
       ),
-    ).rejects.toBeInstanceOf(FileValidationError);
+    ).rejects.toBeInstanceOf(ValidationError);
   });
 
-  it("keeps allowing a text-like file when the model cannot be resolved", async () => {
+  it("still refuses a structurally unsupported attachment when resolution fails unexpectedly", async () => {
+    const failing = {
+      ...queries(),
+      getProvider: vi.fn().mockRejectedValue(new Error("transient failure")),
+    };
     await expect(
       validateTurnAttachments(
         {
-          request: { agentId: "missing" },
+          request,
+          messages: [fileMessage("application/zip", "bundle.zip")],
+          orgId: "org-1",
+          workspaceId: "ws-1",
+          sessionId: "chat-1",
+        },
+        failing,
+      ),
+    ).rejects.toBeInstanceOf(FileValidationError);
+  });
+
+  it("keeps allowing a text-like file when resolution fails unexpectedly", async () => {
+    const failing = {
+      ...queries(),
+      getProvider: vi.fn().mockRejectedValue(new Error("transient failure")),
+    };
+    await expect(
+      validateTurnAttachments(
+        {
+          request,
           messages: [fileMessage("application/octet-stream", "notes.md")],
           orgId: "org-1",
           workspaceId: "ws-1",
           sessionId: "chat-1",
         },
-        queries(),
+        failing,
       ),
     ).resolves.toBeUndefined();
   });

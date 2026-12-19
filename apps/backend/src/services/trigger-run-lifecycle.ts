@@ -140,9 +140,7 @@ export const adoptPendingTriggerRun = async (
     )
     .returning({ id: triggerRunTable.id });
   if (adopted.length === 0) {
-    throw new Error(
-      `Inbound trigger run '${runId}' is no longer pending; not started`,
-    );
+    throw new Error(`Trigger run '${runId}' is no longer pending; not started`);
   }
 };
 
@@ -260,7 +258,7 @@ export type EndTriggerRunInput = {
   finalText?: string;
   eventsTruncated: boolean;
   failedToolCalls: number;
-  claimToken?: string;
+  claimToken: string;
 };
 
 export const endTriggerRun = async (
@@ -282,9 +280,7 @@ export const endTriggerRun = async (
         and(
           eq(triggerRunTable.id, input.runId),
           liveTriggerRun(),
-          input.claimToken
-            ? eq(triggerRunTable.runClaim, input.claimToken)
-            : undefined,
+          eq(triggerRunTable.runClaim, input.claimToken),
         ),
       )
       .returning(endedTriggerRunColumns);
@@ -321,7 +317,7 @@ export const failUnstartedTriggerRun = async (
   } catch (updateError) {
     logger.error(
       { runId, error: errorMessage(updateError) },
-      "Failed to mark a pending inbound trigger run as failed",
+      "Failed to mark a pending trigger run as failed",
     );
   }
 };

@@ -231,10 +231,10 @@ vi.mock("ssh2", () => {
               : { stdout: `${root}\0${resolved}\0`, exitCode: 0 };
         } else {
           const inside =
-            resolved !== null &&
-            (root === "/" ||
-              resolved === root ||
-              resolved.startsWith(`${root}/`));
+            resolved === null ||
+            root === "/" ||
+            resolved === root ||
+            resolved.startsWith(`${root}/`);
           cfg = { exitCode: inside ? 0 : 1 };
         }
       } else {
@@ -1109,6 +1109,29 @@ describe("SshSandboxTransport — fs.write (SFTP)", () => {
     ).rejects.toThrow(`failed to create parent directory: ${ROOT}/link`);
     expect(mockState.files.has(abs("link/file.txt"))).toBe(false);
     expect(mockState.dirs.has(abs("link"))).toBe(false);
+  });
+
+  it("creates the parent when symlink resolution fails", async () => {
+    mockState.resolveRealPath = () => null;
+    const backend = createSshSandboxBackend(
+      CONFIG,
+      CREDENTIALS,
+      withPluginLogger(),
+    );
+
+    await backend.fsWrite(
+      ctx,
+      {
+        path: "link/deep/file.txt",
+        content: "x",
+        mode: "overwrite",
+      },
+      callOptions,
+    );
+
+    expect(
+      mockState.files.get(abs("link/deep/file.txt"))?.toString("utf8"),
+    ).toBe("x");
   });
 
   it("refuses a read that resolves outside the root through a symlink", async () => {

@@ -6,11 +6,13 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  CHECK_WITHIN_ROOT_SCRIPT,
   MKDIR_WITHIN_ROOT_SCRIPT,
   REALPATH_SCRIPT,
   resolveSandboxPath,
@@ -105,6 +107,107 @@ describe("sandbox path shell scripts", () => {
       expect(existsSync(join(root, "sub", "newdir"))).toBe(true);
     } finally {
       rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  it("resolves relative symlinks with the fallback when realpath is unavailable", () => {
+    const base = mkdtempSync(join(tmpdir(), "platypus-sandbox-fallback-"));
+    const bin = mkdtempSync(join(tmpdir(), "platypus-sandbox-bin-"));
+    try {
+      const realReadlink = spawnSync("/bin/sh", ["-c", "command -v readlink"], {
+        encoding: "utf8",
+      }).stdout.trim();
+      // why: a shim that fails `readlink -f` forces the manual POSIX resolver
+      writeFileSync(
+        join(bin, "readlink"),
+        `#!/bin/sh\nif [ "$1" = "-f" ]; then exit 1; fi\nexec ${JSON.stringify(realReadlink)} "$@"\n`,
+        { mode: 0o755 },
+      );
+
+      const root = join(base, "root");
+      const outside = join(base, "outside");
+      mkdirSync(join(root, "a"), { recursive: true });
+      mkdirSync(join(root, "inside"));
+      mkdirSync(join(root, "sub"));
+      mkdirSync(join(root, "a", "sibling"));
+      mkdirSync(outside);
+      symlinkSync("../../outside", join(root, "a", "link"));
+      symlinkSync("../inside", join(root, "a", "inner"));
+      symlinkSync("sub", join(root, "rel"));
+
+      const env = { ...process.env, PATH: bin };
+      const resolve = (path: string) =>
+        spawnSync("/bin/sh", ["-c", REALPATH_SCRIPT, "sh", root, path], {
+          encoding: "utf8",
+          env,
+        });
+      const check = (path: string) =>
+        spawnSync(
+          "/bin/sh",
+          ["-c", CHECK_WITHIN_ROOT_SCRIPT, "sh", path, root],
+          { encoding: "utf8", env },
+        );
+
+      const escaping = resolve(join(root, "a", "link", "file.txt"));
+      expect(escaping.status).toBe(0);
+      const [, escapingResolved] = escaping.stdout.split("\0");
+      expect(escapingResolved).toBe(join(realpathSync(outside), "file.txt"));
+      expect(check(join(root, "a", "link", "file.txt")).status).not.toBe(0);
+
+      const inside = resolve(join(root, "a", "inner", "file.txt"));
+      expect(inside.status).toBe(0);
+      const [, insideResolved] = inside.stdout.split("\0");
+      expect(insideResolved).toBe(
+        join(realpathSync(root), "inside", "file.txt"),
+      );
+      expect(check(join(root, "a", "inner", "file.txt")).status).toBe(0);
+
+      const sibling = resolve(join(root, "rel", "file.txt"));
+      expect(sibling.status).toBe(0);
+      const [, siblingResolved] = sibling.stdout.split("\0");
+      expect(siblingResolved).toBe(join(realpathSync(root), "sub", "file.txt"));
+      expect(check(join(root, "rel", "file.txt")).status).toBe(0);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+
+  it("proceeds when symlink resolution fails on every transport script", () => {
+    const base = mkdtempSync(join(tmpdir(), "platypus-sandbox-unresolved-"));
+    const bin = mkdtempSync(join(tmpdir(), "platypus-sandbox-bin-"));
+    try {
+      writeFileSync(join(bin, "readlink"), "#!/bin/sh\nexit 1\n", {
+        mode: 0o755,
+      });
+      const realMkdir = spawnSync("/bin/sh", ["-c", "command -v mkdir"], {
+        encoding: "utf8",
+      }).stdout.trim();
+      symlinkSync(realMkdir, join(bin, "mkdir"));
+      const root = join(base, "root");
+      mkdirSync(root);
+      const link = join(base, "link");
+      symlinkSync(root, link);
+      const env = { ...process.env, PATH: bin };
+      const target = join(link, "newdir");
+
+      const check = spawnSync(
+        "/bin/sh",
+        ["-c", CHECK_WITHIN_ROOT_SCRIPT, "sh", link, root],
+        { encoding: "utf8", env },
+      );
+      expect(check.status).toBe(0);
+
+      const mkdir = spawnSync(
+        "/bin/sh",
+        ["-c", MKDIR_WITHIN_ROOT_SCRIPT, "sh", target, root],
+        { encoding: "utf8", env },
+      );
+      expect(mkdir.status).toBe(0);
+      expect(existsSync(join(root, "newdir"))).toBe(true);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+      rmSync(bin, { recursive: true, force: true });
     }
   });
 });
