@@ -553,12 +553,17 @@ const ok = verify(rawBody, req.headers["x-webhook-signature"], signingSecret);
   passes that age it is marked dropped and logged, and never sent.
 - Every attempt sends the same **body, `timestamp` and signature**, so receivers
   can deduplicate retries.
+- Delivery always uses the Webhook's **current** URL, signing secret and custom
+  headers. If the Webhook was disabled or deleted, or its URL, secret, headers
+  or subscriptions changed while a delivery was queued, that queued delivery is
+  dropped without being sent.
 - Redirects are **not followed**. A `3xx` response counts as a failure, so point
   the Webhook at the final URL.
 - Every attempt re-checks the URL against the egress guard. An attempt the guard
   refuses fails and is retried with the same backoff.
 - Disabled Webhooks, and Webhooks not subscribed to the event, are skipped when
-  the delivery is recorded.
+  the delivery is recorded. Delivered, expired and dropped deliveries are removed
+  from the outbox, and deleting a Workspace removes its queued deliveries.
 
 <Callout type="info">
   Your endpoint should be idempotent. A retry sends the identical body, with the

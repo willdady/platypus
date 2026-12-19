@@ -1035,9 +1035,10 @@ describe("event-dispatch", () => {
       await dispatchWebhookEvent("org-1", "ws-1", payload);
       await dispatchWebhookEvent("org-1", "ws-1", payload);
       clearPendingTriggers();
+      expect(await outboxRows()).toHaveLength(1);
       await sweepOutbox(new Date());
 
-      expect(await outboxRows()).toHaveLength(1);
+      expect(await outboxRows()).toHaveLength(0);
       expect(mockDeliverWebhook).toHaveBeenCalledTimes(1);
     });
   });

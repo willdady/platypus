@@ -144,7 +144,7 @@ describe("durable outbox", () => {
     };
     expect(body.event).toBe("trigger_run.failed");
     expect(body.data).toMatchObject({ runId: "run-1", status: "failed" });
-    expect((await db().select().from(outboxTable))[0].status).toBe("delivered");
+    expect(await db().select().from(outboxTable)).toHaveLength(0);
   });
 
   it("delivers the same row once when two sweeps run concurrently", async () => {
@@ -210,13 +210,31 @@ describe("durable outbox", () => {
     await sweepOutbox(new Date(expiresAt.getTime() + 60_000));
 
     expect(mockDeliverWebhook).toHaveBeenCalledTimes(1);
-    expect((await db().select().from(outboxTable))[0]).toMatchObject({
-      status: "dropped",
-      lastError: "expired",
-    });
+    expect(await db().select().from(outboxTable)).toHaveLength(0);
     expect(mockLogger.warn).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "webhook" }),
+      expect.objectContaining({ kind: "webhook", reason: "expired" }),
       "Dropped an expired outbox row",
     );
+  });
+
+  it("removes a Workspace's outbox rows when the Workspace is deleted", async () => {
+    await pg.exec(
+      `INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name") VALUES ('ws-del', 'org-1', 'u1', 'Delete me')`,
+    );
+    await db()
+      .insert(outboxTable)
+      .values({
+        id: "row-del",
+        kind: "event_trigger",
+        key: "trigger-del:card-del",
+        workspaceId: "ws-del",
+        payload: {},
+        availableAt: new Date(),
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+
+    await pg.exec(`DELETE FROM "workspace" WHERE "id" = 'ws-del'`);
+
+    expect(await db().select().from(outboxTable)).toHaveLength(0);
   });
 });

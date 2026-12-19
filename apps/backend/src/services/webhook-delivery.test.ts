@@ -98,11 +98,12 @@ const rows = () => db().select().from(outboxTable);
 
 const deliverNow = async (
   payload: ReturnType<typeof notificationEvent>,
-  now = new Date(),
+  now?: Date,
 ) => {
   await dispatchWebhookEvent("org-1", "ws-1", payload);
   clearOutboxTimers();
-  await sweepOutbox(now);
+  // why: the row is due from when it was dispatched; an earlier clock misses it when the millisecond ticks
+  await sweepOutbox(now ?? new Date());
 };
 
 beforeAll(async () => {
@@ -157,7 +158,7 @@ describe("Webhook Delivery Service", () => {
     expect(body.data).toEqual(
       JSON.parse(JSON.stringify(created.data)) as unknown,
     );
-    expect((await rows())[0].status).toBe("delivered");
+    expect(await rows()).toHaveLength(0);
   });
 
   it("tries delivery immediately on a healthy system", async () => {
@@ -205,7 +206,7 @@ describe("Webhook Delivery Service", () => {
     expect(second.headers["X-Webhook-Timestamp"]).toBe(
       first.headers["X-Webhook-Timestamp"],
     );
-    expect((await rows())[0].status).toBe("delivered");
+    expect(await rows()).toHaveLength(0);
   });
 
   it("backs off between failed attempts", async () => {
@@ -277,10 +278,7 @@ describe("Webhook Delivery Service", () => {
 
     expect(mockFetch).toHaveBeenCalledTimes(2);
     const deliveries = await rows();
-    expect(deliveries.map((row) => row.status).sort()).toEqual([
-      "delivered",
-      "pending",
-    ]);
+    expect(deliveries.map((row) => row.status)).toEqual(["pending"]);
   });
 
   it("does not deliver to a URL the network policy blocks", async () => {
@@ -318,10 +316,7 @@ describe("Webhook Delivery Service", () => {
     await sweepOutbox(new Date(t0.getTime() + WEBHOOK_MAX_AGE_MS + 1));
 
     expect(mockFetch).not.toHaveBeenCalled();
-    expect((await rows())[0]).toMatchObject({
-      status: "dropped",
-      lastError: "expired",
-    });
+    expect(await rows()).toHaveLength(0);
   });
 
   it("still attempts a row just before its expiry", async () => {
@@ -365,6 +360,41 @@ describe("Webhook Delivery Service", () => {
     expect(getFetchCall(mockFetch.mock.calls, 0)[0]).toBe(
       "https://example.com/webhook",
     );
+  });
+
+  it("never writes the Webhook signing secret into the outbox row", async () => {
+    await seedWebhook();
+    await dispatchWebhookEvent(
+      "org-1",
+      "ws-1",
+      notificationEvent("notification.created"),
+    );
+    clearOutboxTimers();
+
+    const [queued] = await rows();
+    expect(JSON.stringify(queued.payload)).not.toContain(
+      sampleWebhook.signingSecret,
+    );
+  });
+
+  it.each([
+    ["disabled", `UPDATE "webhook" SET "enabled" = false`],
+    ["re-pointed", `UPDATE "webhook" SET "url" = 'https://other.example/hook'`],
+    ["with a rotated secret", `UPDATE "webhook" SET "signing_secret" = 'new'`],
+  ])("drops a queued delivery when the Webhook is %s", async (_label, sql) => {
+    await seedWebhook();
+    await dispatchWebhookEvent(
+      "org-1",
+      "ws-1",
+      notificationEvent("notification.created"),
+    );
+    clearOutboxTimers();
+    await pg.exec(sql);
+
+    await sweepOutbox(new Date());
+
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(await rows()).toHaveLength(0);
   });
 
   it("aborts an attempt that outlives the 10s timeout", async () => {

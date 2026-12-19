@@ -1216,7 +1216,10 @@ export const outbox = pgTable(
     id: t.text("id").primaryKey(),
     kind: t.text("kind").$type<OutboxKind>().notNull(),
     key: t.text("key").notNull(),
-    workspaceId: t.text("workspace_id"),
+    workspaceId: t
+      .text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
     payload: t.jsonb("payload").$type<Record<string, unknown>>().notNull(),
     status: t.text("status").$type<OutboxStatus>().notNull().default("pending"),
     attempts: t.integer("attempts").notNull().default(0),
@@ -1249,6 +1252,7 @@ export const outbox = pgTable(
       .where(sql`${t.kind} = 'event_trigger' and ${t.status} = 'pending'`),
     index("idx_outbox_status_available_at").on(t.status, t.availableAt),
     index("idx_outbox_expires_at").on(t.expiresAt),
+    index("idx_outbox_workspace_id").on(t.workspaceId),
   ],
 );
 

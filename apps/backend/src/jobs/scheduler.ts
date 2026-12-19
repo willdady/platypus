@@ -363,6 +363,14 @@ const TOKEN_REMINDER_INTERVAL_MS = 60 * 60 * 1000;
 export function startScheduler(): () => void {
   const intervalMs = env().SCHEDULE_SCHEDULER_INTERVAL_MS;
   let lastTokenReminderSweepAt: number | null = null;
+  let outboxSweepRunning = false;
+  const kickOutboxSweep = (): void => {
+    if (outboxSweepRunning) return;
+    outboxSweepRunning = true;
+    void sweepOutbox().finally(() => {
+      outboxSweepRunning = false;
+    });
+  };
 
   async function sweepTokenRemindersIfDue(): Promise<void> {
     const now = Date.now();
@@ -401,18 +409,15 @@ export function startScheduler(): () => void {
         } catch (error) {
           logger.error({ error }, "Chat recovery sweep failed");
         }
-        await sweepMissedEnds();
-        try {
-          await sweepOutbox();
-        } catch (error) {
-          logger.error({ error }, "Outbox sweep failed");
-        }
+        // why: due Triggers fire before any delivery sweep, and the sweep runs in the background so it never holds the lock
+        await processDueTriggers();
+        await sweepMissedEnds({ sweepOutbox: false });
+        kickOutboxSweep();
         try {
           await sweepTokenRemindersIfDue();
         } catch (error) {
           logger.error({ error }, "Token expiry reminders failed");
         }
-        await processDueTriggers();
       },
       { wait: false },
     );

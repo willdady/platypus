@@ -43,6 +43,7 @@ import type {
   TriggerRunStats,
   TriggerRunStatus,
 } from "@platypus/schemas";
+import type { EventRunHooks } from "./event-run-hooks.ts";
 
 export type { EndedTriggerRun } from "./trigger-run-announce.ts";
 
@@ -200,6 +201,7 @@ export const recordSuppressedTriggerRun = async (
 
 export const suppressTriggerRun = async (
   input: SuppressedTriggerRunInput,
+  hooks?: EventRunHooks,
 ): Promise<void> => {
   const suppressed = await transactionWithExecutor(db, async (tx) => {
     const recorded = await recordSuppressedTriggerRun(tx, {
@@ -207,8 +209,10 @@ export const suppressTriggerRun = async (
       runId: nanoid(),
     });
     await announceTriggerRunsEnded([recorded]);
+    await hooks?.onRunRecorded?.(tx);
     return recorded;
   });
+  hooks?.onRunCommitted?.();
   await pruneEndedTriggerRuns([suppressed]);
 };
 

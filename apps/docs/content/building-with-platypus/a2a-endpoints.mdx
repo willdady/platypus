@@ -395,6 +395,10 @@ registered.
   receiving URL refuses, or the network policy blocks, is not retried. Once a
   Task has ended, a config can't be pointed at a different URL: registering its
   `id` with a new `url` is refused.
+- **Delivery uses the current push config.** Deleting the config, or changing
+  its URL, `token` or `authentication` while a push is queued, drops that queued
+  push without sending it; Platypus never sends with a stored copy of your
+  credentials.
 - **Up to 5 URLs per Task.** Registering a URL that is already on the Task,
   without naming its `id`, replaces it rather than adding a second. So does
   registering an `id` the Task already has, even when two registrations of it

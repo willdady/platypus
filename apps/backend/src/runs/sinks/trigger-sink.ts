@@ -28,6 +28,7 @@ import type {
   RunStatus,
 } from "../types.ts";
 import type { PlatypusUIMessage } from "../../types.ts";
+import type { Tx } from "../../index.ts";
 
 export type TriggerSinkParams = {
   triggerId: string;
@@ -38,6 +39,8 @@ export type TriggerSinkParams = {
   eventData?: EventTriggerEventPayload["data"];
   adoptPendingRow?: boolean;
   flushIntervalMs?: number;
+  onRunRecorded?: (tx: Tx) => Promise<void>;
+  onRunCommitted?: () => void;
 };
 
 // why: the run row's claim no longer matches; the recovered run owns the row now
@@ -92,7 +95,9 @@ export class TriggerSink implements RunSink {
           eventData: this.params.eventData,
         });
       }
+      await this.params.onRunRecorded?.(tx);
     });
+    this.params.onRunCommitted?.();
 
     this.flusher = new FlushScheduler(
       () => this.flush(),
