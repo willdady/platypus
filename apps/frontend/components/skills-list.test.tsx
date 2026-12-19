@@ -535,16 +535,16 @@ describe("SkillsList empty states", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows the empty state, without filter controls, when the workspace has no skills", async () => {
+  it("shows the empty state and keeps the filter controls when the workspace has no skills", async () => {
     await renderSkills([]);
 
     expect(screen.getByText(/No skills yet/i)).toBeInTheDocument();
     expect(
-      screen.queryByRole("searchbox", { name: "Search skills" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("searchbox", { name: "Search skills" }),
+    ).toBeInTheDocument();
     expect(
-      screen.queryByRole("combobox", { name: "Filter by agent" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("combobox", { name: "Filter by agent" }),
+    ).toBeInTheDocument();
   });
 });
 

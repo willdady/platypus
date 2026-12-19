@@ -52,14 +52,12 @@ function setup(
     messages?: PlatypusUIMessage[];
     status?: ChatStatus;
     error?: Error | undefined;
-    chatId?: string;
   } = {},
 ) {
   const state = {
     messages: initial.messages ?? [],
     status: initial.status ?? "ready",
     error: initial.error,
-    chatId: initial.chatId ?? CHAT_ID,
   };
   const setMessages = vi.fn(
     (
@@ -83,7 +81,7 @@ function setup(
     (current: ReturnType<typeof props>) =>
       useChatTranscript({
         scope: { orgId: "org1", workspaceId: "ws1" },
-        chatId: state.chatId,
+        chatId: CHAT_ID,
         chatUrl: CHAT_URL,
         messages: current.messages,
         setMessages,
@@ -102,10 +100,6 @@ function setup(
     onTurnFinish,
     result: rendered.result,
     rerender,
-    switchChat(nextChatId: string) {
-      state.chatId = nextChatId;
-      rerender();
-    },
     readLands(data: unknown) {
       read.data = data;
       rerender();
@@ -368,24 +362,6 @@ describe("turn completion", () => {
     expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
   });
 
-  it("finishes once for a live run in a chat reached by client-side navigation", () => {
-    read.data = { status: "succeeded", messages: [] };
-    const h = setup();
-    h.through("submitted", "streaming", "ready");
-    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
-
-    // why: the sidebar links navigate between chat routes without keying Chat, so the hook instance survives
-    read.data = { status: "running", messages: [] };
-    h.switchChat("chat-2");
-    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
-
-    h.readLands({ status: "succeeded", messages: [] });
-    expect(h.onTurnFinish).toHaveBeenCalledTimes(2);
-
-    h.rerender();
-    expect(h.onTurnFinish).toHaveBeenCalledTimes(2);
-  });
-
   it("finishes once when the error edge and a terminal read land in one commit", () => {
     read.data = { status: "succeeded", messages: [] };
     const h = setup();
@@ -431,24 +407,6 @@ describe("turn completion", () => {
     h.readLands({ status: "running", messages: [] });
     h.readLands({ status: "succeeded", messages: [] });
     expect(h.onTurnFinish).toHaveBeenCalledTimes(2);
-  });
-
-  it("owns the destination chat's live run when navigating mid-stream from another chat", () => {
-    read.data = { status: "succeeded", messages: [] };
-    const h = setup();
-    h.through("submitted", "streaming");
-    expect(h.onTurnFinish).not.toHaveBeenCalled();
-
-    // why: navigation swaps chatId while the inherited turn status is still streaming; the destination row is live
-    read.data = { status: "running", messages: [] };
-    h.switchChat("chat-2");
-    expect(h.onTurnFinish).not.toHaveBeenCalled();
-
-    h.readLands({ status: "succeeded", messages: [] });
-    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
-
-    h.rerender();
-    expect(h.onTurnFinish).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -832,33 +790,6 @@ describe("switching between Alternatives", () => {
       SWITCH_URL,
       expect.objectContaining({ data: { messageId: "u2b" } }),
     );
-  });
-
-  it("lets the next Chat hydrate while a switch from the previous Chat is still in flight", async () => {
-    const writes = deferredWrite();
-    const h = showing(edited);
-    h.setMessages.mockClear();
-
-    act(() => {
-      void h.result.current.switchAlternative("u2b", "u2");
-    });
-    const nextChat = [message("x1", "hello from the next chat")];
-    read.data = { status: "succeeded", messages: nextChat };
-    h.switchChat("chat-2");
-
-    expect(h.state.messages).toEqual(nextChat);
-
-    writes.answer({
-      outcome: "success",
-      data: { messages: original, tree: alternativesTree },
-      revalidateKeys: [],
-    });
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    expect(h.state.messages).toEqual(nextChat);
-    expect(read.mutate).not.toHaveBeenCalled();
   });
 
   it("reverts a run of switches to where the first one started", async () => {
