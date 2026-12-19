@@ -69,6 +69,40 @@ describe("SkillForm form submission", () => {
   });
 });
 
+describe("SkillForm Agent choices", () => {
+  beforeEach(() => {
+    resetFormHarness();
+  });
+
+  it("offers only Workspace Agents, not Shared Organization Agents", () => {
+    setDataFor("/agents", {
+      results: [
+        {
+          id: "a1",
+          name: "Workspace Helper",
+          description: "",
+          scope: "workspace",
+        },
+        {
+          id: "a2",
+          name: "Shared Helper",
+          description: "",
+          scope: "organization",
+        },
+      ],
+    });
+
+    render(<SkillForm orgId="o1" workspaceId="ws1" />);
+
+    expect(
+      screen.getByRole("switch", { name: /Workspace Helper/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("switch", { name: /Shared Helper/ }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("SkillForm Agent descriptions", () => {
   beforeEach(() => {
     resetFormHarness();

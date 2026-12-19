@@ -27,7 +27,7 @@ import {
   SKILL_NAME_MAX_LENGTH,
   type Skill,
   type SkillResponse,
-  type Agent,
+  type AgentResponse,
 } from "@platypus/schemas";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { AgentAvatar } from "@/components/agent-avatar";
@@ -104,10 +104,8 @@ function SkillForm({
     : orgRoutes(orgId).settings.skills;
   const scope = workspaceId ? { orgId, workspaceId } : { orgId };
 
-  const { results: agents, isLoading: agentsLoading } = useScopedList<Agent>(
-    "agents",
-    workspaceId ? scope : null,
-  );
+  const { results: agents, isLoading: agentsLoading } =
+    useScopedList<AgentResponse>("agents", workspaceId ? scope : null);
 
   const [selectedAgentIds, setSelectedAgentIds] = useState<string[]>([]);
 
@@ -160,6 +158,10 @@ function SkillForm({
     onSuccess: () => router.push(returnPath),
     guidanceOnForbidden: true,
   });
+
+  const assignableAgents = agents.filter(
+    (agent) => agent.scope !== "organization",
+  );
 
   const savedAgentIds = record?.agentIds ?? [];
   const agentsDirty =
@@ -245,7 +247,7 @@ function SkillForm({
         </FieldGroup>
       </FieldSet>
 
-      {agents.length > 0 && (
+      {assignableAgents.length > 0 && (
         <Card className="mb-6">
           <CardHeader>
             <CardTitle>Agents</CardTitle>
@@ -255,7 +257,7 @@ function SkillForm({
               Select which agents this skill is enabled for.
             </FieldDescription>
             <FieldGroup className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {agents.map((agent) => (
+              {assignableAgents.map((agent) => (
                 <FormSwitchField
                   key={agent.id}
                   name={`agent-${agent.id}`}

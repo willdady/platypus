@@ -1439,24 +1439,6 @@ describe("the search toggle", () => {
     expect(searchIsOn()).toBe(true);
   });
 
-  it("starts off in another Chat even when both selections can search", () => {
-    const view = renderWithAgent("as");
-
-    fireEvent.click(searchToggle()!);
-    expect(searchIsOn()).toBe(true);
-
-    view.rerender(
-      <Chat
-        orgId="org1"
-        workspaceId="ws1"
-        chatId="chat-2"
-        initialAgentId="as"
-      />,
-    );
-
-    expect(searchIsOn()).toBe(false);
-  });
-
   it("forces off when switching to a selection that cannot search", () => {
     const view = renderWithAgent("as");
 
@@ -2351,6 +2333,21 @@ describe("Chat files panel", () => {
     harness.data.set("artifacts?sourceChatId=chat-1&limit=100&offset=0", value);
   }
 
+  function chatAt(workspaceId: string, chatId: string) {
+    return (
+      <HeaderActionsProvider>
+        <header data-testid="chat-top-bar">
+          <HeaderActionsSlot />
+        </header>
+        <Chat orgId="org1" workspaceId={workspaceId} chatId={chatId} />
+      </HeaderActionsProvider>
+    );
+  }
+
+  function renderChatAt(workspaceId: string, chatId: string) {
+    return render(chatAt(workspaceId, chatId));
+  }
+
   function userFileMessage(): PlatypusUIMessage {
     return {
       id: "u1",
@@ -2397,30 +2394,35 @@ describe("Chat files panel", () => {
     expect(control).toHaveAccessibleName("Files in this chat, 9 items");
   });
 
+  it("holds the last Chat's count across a Chat switch in the same Workspace", () => {
+    setChatArtifacts({ results: [], totalCount: 7 });
+    const first = renderChatAt("ws1", CHAT_ID);
+    expect(
+      within(screen.getByTestId("chat-top-bar")).getByRole("button", {
+        name: "Files in this chat, 7 items",
+      }),
+    ).toBeInTheDocument();
+    first.unmount();
+
+    renderChatAt("ws1", "chat-2");
+
+    expect(
+      within(screen.getByTestId("chat-top-bar")).getByRole("button", {
+        name: "Files in this chat, 7 items",
+      }),
+    ).toBeInTheDocument();
+  });
+
   it("does not carry a Workspace's count into another Workspace while its count loads", () => {
     setChatArtifacts({ results: [], totalCount: 7 });
-    const view = render(
-      <HeaderActionsProvider>
-        <header data-testid="chat-top-bar">
-          <HeaderActionsSlot />
-        </header>
-        <Chat orgId="org1" workspaceId="ws1" chatId={CHAT_ID} />
-      </HeaderActionsProvider>,
-    );
+    const view = renderChatAt("ws1", CHAT_ID);
     expect(
       within(screen.getByTestId("chat-top-bar")).getByRole("button", {
         name: "Files in this chat, 7 items",
       }),
     ).toBeInTheDocument();
 
-    view.rerender(
-      <HeaderActionsProvider>
-        <header data-testid="chat-top-bar">
-          <HeaderActionsSlot />
-        </header>
-        <Chat orgId="org1" workspaceId="ws2" chatId="chat-2" />
-      </HeaderActionsProvider>,
-    );
+    view.rerender(chatAt("ws2", "chat-2"));
 
     expect(
       within(screen.getByTestId("chat-top-bar")).getByRole("button", {

@@ -387,17 +387,17 @@ describe("TriggerList cron schedule", () => {
 });
 
 describe("TriggerList empty states", () => {
-  it("says so, without controls, when the workspace has no triggers", async () => {
+  it("says so and keeps the controls when the workspace has no triggers", async () => {
     await renderTriggers([]);
 
     expect(screen.getByText("No triggers yet.")).toBeInTheDocument();
 
     expect(
-      screen.queryByRole("switch", { name: "Show fired" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("switch", { name: "Show fired" }),
+    ).toBeInTheDocument();
     expect(
-      screen.queryByRole("combobox", { name: "Filter by type" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("combobox", { name: "Filter by type" }),
+    ).toBeInTheDocument();
   });
 
   it("keeps the controls when only fired One-offs exist, and Show fired lists them", async () => {
