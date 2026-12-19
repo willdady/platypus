@@ -53,36 +53,119 @@ type JsonCapOptions = {
   notice?: string;
 };
 
-type JsonField = [string, JSONValue | undefined];
+const IMAGE_SENTINEL = Symbol("toolResultImage");
+type ImageSentinel = { [IMAGE_SENTINEL]: unknown };
+type JsonNode = JSONValue | ImageSentinel;
+
+const isImageSentinel = (value: unknown): value is ImageSentinel =>
+  typeof value === "object" && value !== null && IMAGE_SENTINEL in value;
+
+const sentinelImage = (value: ImageSentinel): JSONValue =>
+  value[IMAGE_SENTINEL] as JSONValue;
+
+type JsonField = [string, JsonNode | undefined];
+
+const fieldKeyChars = (key: string, array: boolean): number =>
+  array ? 0 : JSON.stringify(key).length + 1;
+
+type StringCapStyle = "fence" | "notice";
+
+// why: the minimum JSON length needed to keep every image sentinel inside a value, including the keys and braces on its path, or null when the value has no images
+const minImageChars = (value: JsonNode): number | null => {
+  if (isImageSentinel(value)) return 0;
+  if (value === null || typeof value !== "object") return null;
+  const array = Array.isArray(value);
+  const entries = array
+    ? (value as JsonNode[]).map((item): [string, JsonNode] => ["", item])
+    : Object.entries(value as Record<string, JsonNode>);
+  let chars = 0;
+  let count = 0;
+  for (const [key, child] of entries) {
+    const childMin = minImageChars(child);
+    if (childMin === null) continue;
+    chars += (count === 0 ? 0 : 1) + fieldKeyChars(key, array) + childMin;
+    count += 1;
+  }
+  if (count === 0) return null;
+  return chars + 2;
+};
 
 const fitJsonFields = (
   fields: JsonField[],
   maxChars: number,
   array = false,
-): { fields: [string, JSONValue][]; chars: number } => {
-  const kept: [string, JSONValue][] = [];
+  stringStyle: StringCapStyle = "fence",
+): { fields: [string, JsonNode][]; chars: number } => {
+  const present = fields.flatMap(([key, value]) => {
+    if (value === undefined) return [];
+    return [
+      {
+        key,
+        value,
+        keyChars: fieldKeyChars(key, array),
+        imageChars: minImageChars(value),
+      },
+    ];
+  });
+  const mandatory = present.filter((field) => field.imageChars !== null);
+  // why: every image path is reserved before fitting siblings, so no non-image field can crowd an image out; one separator per mandatory field is a safe overestimate
+  const reserve = mandatory.reduce(
+    (sum, field) => sum + field.keyChars + 1 + (field.imageChars ?? 0),
+    0,
+  );
+  let spare = Math.max(0, maxChars - 2 - reserve);
+  const kept: [string, JsonNode][] = [];
   let chars = 2;
-  for (const [key, value] of fields) {
-    if (value === undefined) continue;
+  let optionalStopped = false;
+
+  for (const field of present) {
     const separator = kept.length === 0 ? 0 : 1;
-    const keyChars = array ? 0 : JSON.stringify(key).length + 1;
-    const field = fitJsonValue(value, maxChars - chars - separator - keyChars);
-    if (!field) break;
-    kept.push([key, field.value]);
-    chars += separator + keyChars + field.chars;
+    if (field.imageChars !== null) {
+      const extra = Math.max(0, spare);
+      const fitted = fitJsonValue(
+        field.value,
+        field.imageChars + extra,
+        stringStyle,
+      );
+      const value = fitted?.value ?? field.value;
+      const used = fitted?.chars ?? field.imageChars;
+      spare = Math.max(0, spare - Math.max(0, used - field.imageChars));
+      kept.push([field.key, value]);
+      chars += separator + field.keyChars + used;
+    } else if (!optionalStopped) {
+      const available = spare - field.keyChars - separator;
+      const fitted =
+        available >= 1
+          ? fitJsonValue(field.value, available, stringStyle)
+          : undefined;
+      if (!fitted) {
+        optionalStopped = true;
+        continue;
+      }
+      spare = Math.max(0, spare - field.keyChars - separator - fitted.chars);
+      kept.push([field.key, fitted.value]);
+      chars += separator + field.keyChars + fitted.chars;
+    }
   }
   return { fields: kept, chars };
 };
 
 const fitJsonValue = (
-  value: JSONValue,
+  value: JsonNode,
   maxChars: number,
-): { value: JSONValue; chars: number } | undefined => {
+  stringStyle: StringCapStyle = "fence",
+): { value: JsonNode; chars: number } | undefined => {
+  if (isImageSentinel(value)) return { value, chars: 0 };
   if (maxChars < 1) return undefined;
   if (value !== null && typeof value === "object") {
     if (maxChars < 2) return undefined;
     const array = Array.isArray(value);
-    const fitted = fitJsonFields(Object.entries(value), maxChars, array);
+    const fitted = fitJsonFields(
+      Object.entries(value),
+      maxChars,
+      array,
+      stringStyle,
+    );
     return {
       value: array
         ? fitted.fields.map(([, item]) => item)
@@ -94,19 +177,25 @@ const fitJsonValue = (
   const chars = JSON.stringify(value).length;
   if (chars <= maxChars) return { value, chars };
   if (typeof value !== "string") return undefined;
+  const format =
+    stringStyle === "notice"
+      ? (prefix: string): string =>
+          `${fenceContextData(prefix)}\n\n[truncated: tool result; kept ${prefix.length} of ${value.length} characters]`
+      : fenceContextData;
   const kept = fitBoundedPrefix(value, maxChars, (prefix) =>
-    JSON.stringify(fenceContextData(prefix)),
+    JSON.stringify(format(prefix)),
   );
   if (kept.length === 0) return undefined;
-  const fenced = fenceContextData(kept);
-  return { value: fenced, chars: JSON.stringify(fenced).length };
+  const rendered = format(kept);
+  return { value: rendered, chars: JSON.stringify(rendered).length };
 };
 
 const capJsonResult = (
-  value: JSONValue,
+  value: JsonNode,
   maxChars: number,
   options?: JsonCapOptions,
-): JSONValue => {
+  stringStyle: StringCapStyle = "fence",
+): JsonNode => {
   if (maxChars < 2) return 0;
   const required = options?.preserve ?? {};
   // why: a cursor or other required field must survive intact or be omitted
@@ -114,38 +203,59 @@ const capJsonResult = (
   const notice = options?.notice ?? "[truncated: tool result]";
   const envelope = { ...preserved, [JSON_TRUNCATION_KEY]: notice };
   const envelopeChars = JSON.stringify(envelope).length;
+  const payload =
+    value &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    !isImageSentinel(value)
+      ? (value as Record<string, JsonNode>)
+      : ({ items: value } as Record<string, JsonNode>);
+  const fields = Object.entries(payload).filter(
+    ([key]) =>
+      key !== JSON_TRUNCATION_KEY &&
+      !Object.hasOwn(required, key) &&
+      payload[key] !== undefined,
+  ) as JsonField[];
   if (envelopeChars > maxChars) {
     const compact = { ...preserved, [JSON_TRUNCATION_KEY]: true };
-    return JSON.stringify(compact).length <= maxChars ? compact : preserved;
+    const fallback =
+      JSON.stringify(compact).length <= maxChars ? compact : preserved;
+    if (minImageChars(payload) !== null) {
+      const preserve = Object.keys(preserved).length > 0;
+      const preserveChars = JSON.stringify(preserved).length - 2;
+      const fitted = fitJsonFields(
+        fields,
+        preserve ? Math.max(2, maxChars - preserveChars) : maxChars,
+        false,
+        stringStyle,
+      );
+      return preserve
+        ? { ...Object.fromEntries(fitted.fields), ...preserved }
+        : Object.fromEntries(fitted.fields);
+    }
+    return fallback;
   }
 
-  const payload =
-    value && typeof value === "object" && !Array.isArray(value)
-      ? value
-      : { items: value };
-  const fields = Object.entries<JSONValue | undefined>(payload).filter(
-    ([key]) => key !== JSON_TRUNCATION_KEY && !Object.hasOwn(required, key),
-  );
   // why: the payload shares the envelope's braces and needs one comma before it
-  const fitted = fitJsonFields(fields, maxChars - envelopeChars + 1);
+  const fitted = fitJsonFields(
+    fields,
+    maxChars - envelopeChars + 1,
+    false,
+    stringStyle,
+  );
   return { ...Object.fromEntries(fitted.fields), ...envelope };
 };
 
 type KindReduction = {
   value: unknown;
   imageParts: number;
-  cappedStrings: number;
 };
 
-// why: image payloads are reduced as images and long text fields are cut per field, so a large image never slices its base64 and unrelated text still obeys the cap. A pure map avoids mutating frozen input; the memo keeps shared references consistent and breaks hidden cycles.
+// why: image payloads are reduced as images so a large image never slices its base64; the non-image remainder is measured and capped separately after images are reduced. A pure map avoids mutating frozen input; the memo keeps shared references consistent and breaks hidden cycles.
 const reduceStructuredResult = async (
   input: unknown,
-  maxChars: number,
 ): Promise<KindReduction> => {
   let imageParts = 0;
-  let cappedStrings = 0;
-  let remaining = maxChars;
-  const omitted = { text: false };
   const memo = new WeakMap<object, unknown>();
 
   const mediaKeyOf = (
@@ -201,39 +311,14 @@ const reduceStructuredResult = async (
   };
 
   const transform = async (node: unknown): Promise<unknown> => {
-    if (typeof node === "string") {
-      if (remaining === 0 && node !== "") {
-        omitted.text = true;
-        return "";
-      }
-      const text = capContextText(node, remaining, "tool result");
-      remaining = Math.max(0, remaining - node.length);
-      if (text !== node) {
-        cappedStrings += 1;
-      }
-      return text;
-    }
+    if (typeof node === "string") return node;
     if (node instanceof Uint8Array) return node;
     if (Array.isArray(node)) {
       const cached = memo.get(node);
       if (cached !== undefined) return cached;
       const out: unknown[] = [];
       memo.set(node, out);
-      for (const item of node as unknown[]) {
-        if (
-          remaining === 0 &&
-          item &&
-          typeof item === "object" &&
-          "type" in item &&
-          item.type === "text" &&
-          "text" in item &&
-          typeof item.text === "string"
-        ) {
-          omitted.text = true;
-          continue;
-        }
-        out.push(await transform(item));
-      }
+      for (const item of node) out.push(await transform(item));
       return out;
     }
     if (!node || typeof node !== "object") return node;
@@ -265,15 +350,159 @@ const reduceStructuredResult = async (
     return out;
   };
 
-  const value = await transform(input);
-  if (omitted.text && imageParts > 0) {
-    const notice =
-      "[truncated: additional tool result text exceeded the character budget]";
-    if (Array.isArray(value)) value.push({ type: "text", text: notice });
-    else if (value && typeof value === "object")
-      Object.assign(value, { [JSON_TRUNCATION_KEY]: notice });
+  return { value: await transform(input), imageParts };
+};
+
+// why: matches the string and wrapper shapes decodeImageBytes accepts, returning the string payload length (the bytes counted only when the cap has room for them) or null when the value is not image data
+const imageDataLength = (data: unknown): number | null => {
+  if (typeof data === "string") return data.length;
+  if (data instanceof Uint8Array || data instanceof ArrayBuffer) return 0;
+  if (data && typeof data === "object") {
+    const wrapper = data as { type?: unknown; data?: unknown };
+    if (wrapper.type !== "data") return null;
+    if (typeof wrapper.data === "string") return wrapper.data.length;
+    if (
+      wrapper.data instanceof Uint8Array ||
+      wrapper.data instanceof ArrayBuffer
+    )
+      return 0;
   }
-  return { value, imageParts, cappedStrings };
+  return null;
+};
+
+const isImageNode = (value: unknown): value is Record<string, unknown> => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  if (record.type !== "image" && record.type !== "file") return false;
+  const mediaType =
+    imageMediaType(record.mediaType) ?? imageMediaType(record.mimeType);
+  return mediaType !== undefined && imageDataLength(record.data) !== null;
+};
+
+// why: image bytes have their own per-image limit, so the character cap measures an image's keys and metadata but not its data payload
+const imageNodeCost = (record: Record<string, unknown>): number => {
+  let json: string | undefined;
+  try {
+    json = JSON.stringify({ ...record, data: "" });
+  } catch {
+    return 0;
+  }
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- JSON.stringify returns undefined for a function or symbol, though typed string
+  return json?.length ?? 0;
+};
+
+const imageBytesLength = (record: Record<string, unknown>): number =>
+  imageDataLength(record.data) ?? 0;
+
+type Skeleton = {
+  value: unknown;
+  imageCount: number;
+  imageChars: number;
+  imageBytes: number;
+};
+
+const toSkeleton = (value: unknown): Skeleton => {
+  if (isImageNode(value)) {
+    const sentinel: ImageSentinel = { [IMAGE_SENTINEL]: value };
+    return {
+      value: sentinel,
+      imageCount: 1,
+      imageChars: imageNodeCost(value),
+      imageBytes: imageBytesLength(value),
+    };
+  }
+  if (Array.isArray(value)) {
+    let imageCount = 0;
+    let imageChars = 0;
+    let imageBytes = 0;
+    const out = value.map((item) => {
+      const child = toSkeleton(item);
+      imageCount += child.imageCount;
+      imageChars += child.imageChars;
+      imageBytes += child.imageBytes;
+      return child.value;
+    });
+    return { value: out, imageCount, imageChars, imageBytes };
+  }
+  if (
+    value &&
+    typeof value === "object" &&
+    !(value instanceof Uint8Array) &&
+    !(value instanceof ArrayBuffer)
+  ) {
+    let imageCount = 0;
+    let imageChars = 0;
+    let imageBytes = 0;
+    const out: Record<string, unknown> = Object.create(null) as Record<
+      string,
+      unknown
+    >;
+    for (const key of Object.keys(value)) {
+      const child = toSkeleton((value as Record<string, unknown>)[key]);
+      out[key] = child.value;
+      imageCount += child.imageCount;
+      imageChars += child.imageChars;
+      imageBytes += child.imageBytes;
+    }
+    return { value: out, imageCount, imageChars, imageBytes };
+  }
+  return { value, imageCount: 0, imageChars: 0, imageBytes: 0 };
+};
+
+const restoreImages = (value: unknown): JSONValue => {
+  if (isImageSentinel(value)) return sentinelImage(value);
+  if (Array.isArray(value)) return value.map(restoreImages);
+  if (
+    value &&
+    typeof value === "object" &&
+    !(value instanceof Uint8Array) &&
+    !(value instanceof ArrayBuffer)
+  ) {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([key, child]) => [
+        key,
+        restoreImages(child),
+      ]),
+    );
+  }
+  return value as JSONValue;
+};
+
+// why: the skeleton serialises each image sentinel as "{}", so add back the image metadata and subtract the placeholder to measure every non-image character
+const nonImageLength = (skeleton: Skeleton): number => {
+  const json = JSON.stringify(skeleton.value);
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- JSON.stringify returns undefined for a function or symbol, though typed string
+  if (json === undefined) return 0;
+  return json.length - 2 * skeleton.imageCount + skeleton.imageChars;
+};
+
+const capKeepingImages = (
+  value: unknown,
+  maxChars: number,
+  options?: JsonCapOptions,
+): unknown => {
+  const skeleton = toSkeleton(value);
+  if (skeleton.imageCount === 0) {
+    const serialized = JSON.stringify(skeleton.value);
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- JSON.stringify returns undefined for a function or symbol, though typed string
+    if (serialized === undefined || serialized.length <= maxChars) return value;
+    return restoreImages(
+      capJsonResult(skeleton.value as JsonNode, maxChars, options, "notice"),
+    );
+  }
+  if (nonImageLength(skeleton) <= maxChars) return value;
+  let budget = maxChars - skeleton.imageChars;
+  // why: count small image payloads too when there is room, so the serialised result also fits the raw budget without weakening the exemption for large images
+  if (budget - skeleton.imageBytes >= 2) {
+    budget -= skeleton.imageBytes;
+  }
+  const capped = capJsonResult(
+    skeleton.value as JsonNode,
+    Math.max(2, budget),
+    options,
+    "notice",
+  );
+  return restoreImages(capped);
 };
 
 export type ToolResultReshaper = (context: {
@@ -312,19 +541,18 @@ const capToolResultDefault = async (
 
   // why: tools supplying JSON options return data, including any nested historical image descriptors
   if (!jsonOptions && /"(?:mediaType|mimeType)":"image/.test(text)) {
-    const reduced = await reduceStructuredResult(value, maxChars);
+    const reduced = await reduceStructuredResult(value);
     if (reduced.imageParts > 0) {
       logger.warn(
         {
           toolName,
           imageParts: reduced.imageParts,
-          cappedStrings: reduced.cappedStrings,
           length: text.length,
           limit: maxChars,
         },
         "Tool result reduced by kind instead of truncating",
       );
-      return reduced.value;
+      return capKeepingImages(reduced.value, maxChars, jsonOptions);
     }
   }
 
