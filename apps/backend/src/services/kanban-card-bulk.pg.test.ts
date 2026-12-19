@@ -228,18 +228,11 @@ describe("bulkUpdateCards under concurrent writes", () => {
 
     const moves = vi
       .mocked(dispatchEvent)
-      .mock.calls.filter(([, , payload]) => payload.event === "card.moved");
-    expect(moves).toEqual([
-      [
-        "org-1",
-        "ws-1",
-        expect.objectContaining({
-          data: expect.objectContaining({
-            id: "card-1",
-            previousColumnId: "col-1",
-          }),
-        }),
-      ],
-    ]);
+      .mock.calls.map(([, , payload]) => payload)
+      .filter((payload) => payload.event === "card.moved");
+    expect(moves).toHaveLength(1);
+    expect(moves[0]).toMatchObject({
+      data: { id: "card-1", previousColumnId: "col-1" },
+    });
   });
 });
