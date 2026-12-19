@@ -19,7 +19,7 @@ import { seedA2aWorkspace } from "../services/a2a.test-fixtures.ts";
 import { trigger as triggerTable } from "./schema.ts";
 import { callTool } from "../test-utils.ts";
 
-const MIGRATION = "0114_normalize_empty_trigger_timezone";
+const MIGRATION = "0114_normalize_timezone_revoke_invitations";
 const NOW = new Date("2026-08-30T12:00:30.000Z");
 const LEGACY_NEXT_RUN = new Date("2026-08-30T12:00:00.000Z");
 const VALID_NEXT_RUN = new Date("2026-08-30T13:00:00.000Z");
