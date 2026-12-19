@@ -737,12 +737,12 @@ export const bulkUpdateCards = async (
       records.push({ card, row, previous, changedFields: fields });
     }
 
-    for (const { card, row, changedFields } of records) {
+    for (const { card, row, previous, changedFields } of records) {
       await dispatchCardWrite(
         ctx,
         row,
         card.boardId,
-        card.columnId,
+        previous.columnId,
         changedFields,
       );
     }
