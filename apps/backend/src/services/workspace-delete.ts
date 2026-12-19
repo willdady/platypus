@@ -1,5 +1,6 @@
 import { eq, inArray } from "drizzle-orm";
 import { db, type Tx } from "../index.ts";
+import { transactionWithExecutor } from "../db/executor-context.ts";
 import {
   agent as agentTable,
   skill as skillTable,
@@ -33,7 +34,7 @@ export const withWorkspaceRunsStopped = async <T>(
   for (;;) {
     await stopLiveWorkspaceRuns(workspaceIds);
     try {
-      return await db.transaction(async (tx) => {
+      return await transactionWithExecutor(db, async (tx) => {
         if (workspaceIds.length > 0) {
           await tx
             .select({ id: workspaceTable.id })

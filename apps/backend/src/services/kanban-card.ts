@@ -15,6 +15,7 @@ import { user } from "../db/auth-schema.ts";
 import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
 import type { ScopeContext } from "../scope.ts";
 import { dispatchEvent } from "./event-dispatch.ts";
+import { transactionWithExecutor } from "../db/executor-context.ts";
 import { listScopedByIds } from "./scoped-resource.ts";
 import { filterKnownLabelIds } from "../utils/kanban-labels.ts";
 import {
@@ -90,7 +91,7 @@ export const changedCardFields = (previous: CardRow, next: CardRow): string[] =>
       : before !== after;
   });
 
-const dispatchCardWrite = (
+const dispatchCardWrite = async (
   ctx: KanbanContext,
   row: CardRow,
   boardId: string,
@@ -98,12 +99,12 @@ const dispatchCardWrite = (
   changedFields: string[],
 ) => {
   if (previousColumnId !== row.columnId) {
-    dispatch(ctx, {
+    await dispatch(ctx, {
       event: "card.moved",
       data: { ...row, boardId, previousColumnId },
     });
   }
-  dispatch(ctx, {
+  await dispatch(ctx, {
     event: "card.updated",
     data: { ...row, boardId, changedFields },
   });
@@ -320,7 +321,7 @@ export const createCard = async (
   const position = await nextCardPosition(database, input.columnId);
   const now = new Date();
 
-  const card = await database.transaction(async (tx) => {
+  const card = await transactionWithExecutor(database, async (tx) => {
     const rows = await tx
       .insert(kanbanCardTable)
       .values({
@@ -340,12 +341,11 @@ export const createCard = async (
 
     const row = oneRow(rows);
     await recordCardCreated(tx, ctx, row);
+    await dispatch(ctx, {
+      event: "card.created",
+      data: { ...row, boardId: column.boardId },
+    });
     return row;
-  });
-
-  dispatch(ctx, {
-    event: "card.created",
-    data: { ...card, boardId: column.boardId },
   });
   return { card, boardId: column.boardId };
 };
@@ -363,7 +363,7 @@ export const updateCard = async (
   }
   await requireValidAssignees(database, input.assignees, ctx);
 
-  const { record, changedFields } = await database.transaction(async (tx) => {
+  const { record } = await transactionWithExecutor(database, async (tx) => {
     const previous = await currentCardRow(tx, cardId, "update");
     const body =
       input.bodyDiff === undefined
@@ -390,16 +390,15 @@ export const updateCard = async (
       next: row,
       changedFields,
     });
+    await dispatch(ctx, {
+      event: "card.updated",
+      data: {
+        ...row,
+        boardId: card.boardId,
+        changedFields,
+      },
+    });
     return { record: row, changedFields };
-  });
-
-  dispatch(ctx, {
-    event: "card.updated",
-    data: {
-      ...record,
-      boardId: card.boardId,
-      changedFields,
-    },
   });
   return { card: record, boardId: card.boardId };
 };
@@ -417,7 +416,7 @@ export const moveCard = async (
   const previous = await requireCard(database, ctx, input.cardId);
   const column = await requireColumn(database, ctx, input.columnId);
 
-  const record = await database.transaction(async (tx) => {
+  const record = await transactionWithExecutor(database, async (tx) => {
     const position = await placeCardInColumn(tx, {
       columnId: input.columnId,
       afterCardId: input.afterCardId,
@@ -452,16 +451,15 @@ export const moveCard = async (
     if (previous.columnId !== row.columnId) {
       await recordCardMoved(tx, ctx, row.id, previous.columnId, row.columnId);
     }
+    await dispatchCardWrite(
+      ctx,
+      row,
+      column.boardId,
+      previous.columnId,
+      previous.columnId !== row.columnId ? ["columnId"] : [],
+    );
     return row;
   });
-
-  dispatchCardWrite(
-    ctx,
-    record,
-    column.boardId,
-    previous.columnId,
-    previous.columnId !== record.columnId ? ["columnId"] : [],
-  );
   return { card: record, boardId: column.boardId };
 };
 
@@ -489,7 +487,7 @@ export const copyCard = async (
   const sourceCard = sourceRows[0];
   if (!sourceCard) throw new NotFoundError("Card not found");
 
-  const record = await database.transaction(async (tx) => {
+  const record = await transactionWithExecutor(database, async (tx) => {
     const position = await placeCardInColumn(tx, {
       columnId: input.columnId,
       afterCardId: input.afterCardId ?? undefined,
@@ -537,13 +535,11 @@ export const copyCard = async (
 
     const row = oneRow(rows);
     await recordCardCreated(tx, ctx, row);
-
+    await dispatch(ctx, {
+      event: "card.created",
+      data: { ...row, boardId: source.boardId },
+    });
     return row;
-  });
-
-  dispatch(ctx, {
-    event: "card.created",
-    data: { ...record, boardId: source.boardId },
   });
   return { card: record, boardId: source.boardId };
 };
@@ -553,15 +549,16 @@ const removeCard = async (
   ctx: KanbanContext,
   card: CardRef,
 ): Promise<void> => {
-  await database.delete(kanbanCardTable).where(eq(kanbanCardTable.id, card.id));
-
-  dispatch(ctx, {
-    event: "card.deleted",
-    data: {
-      cardId: card.id,
-      boardId: card.boardId,
-      columnId: card.columnId,
-    },
+  await transactionWithExecutor(database, async (tx) => {
+    await tx.delete(kanbanCardTable).where(eq(kanbanCardTable.id, card.id));
+    await dispatch(ctx, {
+      event: "card.deleted",
+      data: {
+        cardId: card.id,
+        boardId: card.boardId,
+        columnId: card.columnId,
+      },
+    });
   });
 };
 
@@ -684,7 +681,7 @@ export const bulkUpdateCards = async (
     ? await nextCardPosition(database, input.columnId)
     : 0;
 
-  const updated = await database.transaction(async (tx) => {
+  await transactionWithExecutor(database, async (tx) => {
     const records: {
       card: CardRef;
       row: CardRow;
@@ -710,7 +707,9 @@ export const bulkUpdateCards = async (
             position: basePosition + index,
           }),
           ...(labelIds !== undefined && { labelIds }),
-          ...(input.assignees !== undefined && { assignees: input.assignees }),
+          ...(input.assignees !== undefined && {
+            assignees: input.assignees,
+          }),
           ...(input.priority !== undefined && { priority: input.priority }),
           ...(input.dueDate !== undefined && {
             dueDate: input.dueDate ? new Date(input.dueDate) : null,
@@ -734,12 +733,17 @@ export const bulkUpdateCards = async (
 
       records.push({ card, row, previous, changedFields: fields });
     }
-    return records;
-  });
 
-  for (const { card, row, changedFields } of updated) {
-    dispatchCardWrite(ctx, row, card.boardId, card.columnId, changedFields);
-  }
+    for (const { card, row, changedFields } of records) {
+      await dispatchCardWrite(
+        ctx,
+        row,
+        card.boardId,
+        card.columnId,
+        changedFields,
+      );
+    }
+  });
 
   return input.cardIds.map(outcomeOf);
 };

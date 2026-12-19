@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, getTableName, isNull, lt, or } from "drizzle-orm";
 import type { BearerTokenStatus } from "@platypus/schemas";
-import { db } from "../index.ts";
+import { db, type Executor } from "../index.ts";
 import type {
   a2aToken as a2aTokenTable,
   trigger as triggerTable,
@@ -154,12 +154,13 @@ export const dueReminder = (
 };
 
 const moveNotice = async (
+  database: Executor,
   table: TokenTable,
   token: { id: string; tokenHash: string },
   from: string | null,
   to: string | null,
 ): Promise<boolean> => {
-  const moved = await db
+  const moved = await database
     .update(table)
     .set({ tokenNotice: to })
     .where(
@@ -185,10 +186,14 @@ export const sendTokenNotice = async (
   const previous = token.tokenNotice;
   if (tokenNoticeSent(previous, notice)) return;
   try {
-    if (!(await moveNotice(table, token, previous, notice))) return;
-    if (!(await notifyTokenOwner(orgId, holder, title, body))) {
-      await moveNotice(table, token, notice, previous);
-    }
+    await db.transaction(async (tx) => {
+      if (!(await moveNotice(tx, table, token, previous, notice))) return;
+      await createNotification(
+        tx,
+        { orgId, workspaceId: holder.workspaceId, agentId: holder.agentId },
+        { title, body },
+      );
+    });
   } catch (error) {
     logger.error(
       {

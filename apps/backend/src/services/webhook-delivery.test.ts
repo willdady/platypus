@@ -1,5 +1,52 @@
-import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  afterEach,
+  vi,
+} from "vitest";
 import crypto from "node:crypto";
+import type { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
+import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
+import { seedA2aWorkspace } from "./a2a.test-fixtures.ts";
+import {
+  outbox as outboxTable,
+  webhook as webhookTable,
+} from "../db/schema.ts";
+import { cardEvent, notificationEvent } from "../test-utils.ts";
+import { logger } from "../logger.ts";
+import type { WebhookEventPayload } from "@platypus/schemas";
+
+const { holder, mockCheckEgress } = vi.hoisted(() => ({
+  holder: { db: undefined as ReturnType<typeof drizzle> | undefined },
+  mockCheckEgress: vi.fn(),
+}));
+
+vi.mock("../index.ts", () => ({
+  get db() {
+    return holder.db!;
+  },
+}));
+
+vi.mock("../utils/egress-guard.ts", () => ({
+  checkEgress: mockCheckEgress,
+}));
+
+vi.mock("./trigger-firing.ts", () => ({
+  fireTrigger: vi.fn(),
+}));
+
+import { dispatchWebhookEvent, dispatchEvent } from "./event-dispatch.ts";
+import {
+  clearOutboxTimers,
+  sweepOutbox,
+  WEBHOOK_MAX_AGE_MS,
+} from "./outbox.ts";
+import { postWithRetries } from "./webhook-delivery.ts";
 
 interface WebhookFetchOptions {
   method: string;
@@ -16,50 +63,19 @@ const getFetchCall = (
   return [url as string, opts as WebhookFetchOptions];
 };
 
-const mockWebhookSelect = vi.fn();
+let pg: PGlite;
+const db = () => holder.db!;
+const mockFetch = vi.fn<typeof fetch>();
 
-vi.mock("../index.ts", () => ({
-  db: {
-    select: vi.fn(() => ({
-      from: vi.fn(() => ({
-        where: mockWebhookSelect,
-      })),
-    })),
-  },
-}));
-
-const mockCheckEgress = vi.hoisted(() => vi.fn());
-vi.mock("../utils/egress-guard.ts", () => ({ checkEgress: mockCheckEgress }));
-
-vi.mock("./trigger-firing.ts", () => ({
-  fireTrigger: vi.fn(),
-}));
-
-vi.mock("./event-trigger-debounce.ts", () => ({
-  debounceTriggerExecution: vi.fn(),
-}));
-
-import { eq } from "drizzle-orm";
-import { webhook as webhookTable } from "../db/schema.ts";
-import { dispatchEvent } from "./event-dispatch.ts";
-import { notificationEvent } from "../test-utils.ts";
-import { logger } from "../logger.ts";
-
-describe("Webhook Delivery Service", () => {
-  const mockFetch = vi.fn<typeof fetch>();
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    global.fetch = mockFetch;
-    mockCheckEgress.mockResolvedValue({ allowed: true });
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  const allEvents = [
+const sampleWebhook = {
+  id: "wh-1",
+  workspaceId: "ws-1",
+  name: "Test Webhook",
+  url: "https://example.com/webhook",
+  signingSecret: "test-secret-key",
+  headers: null as Record<string, string> | null,
+  enabled: true,
+  events: [
     "notification.created",
     "notification.updated",
     "notification.read",
@@ -67,29 +83,57 @@ describe("Webhook Delivery Service", () => {
     "card.created",
     "card.updated",
     "card.deleted",
-  ];
+    "trigger_run.succeeded",
+  ],
+  createdAt: new Date(),
+  updatedAt: new Date(),
+};
 
-  const sampleWebhook = {
-    id: "wh-1",
-    workspaceId: "ws-1",
-    name: "Test Webhook",
-    url: "https://example.com/webhook",
-    signingSecret: "test-secret-key",
-    headers: null,
-    enabled: true,
-    events: allEvents,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  };
+const seedWebhook = async (over: Partial<typeof sampleWebhook> = {}) => {
+  const hook = { ...sampleWebhook, ...over };
+  await db().insert(webhookTable).values(hook);
+};
 
-  it("should deliver webhook with correct headers and body", async () => {
-    mockWebhookSelect.mockResolvedValueOnce([sampleWebhook]);
-    mockFetch.mockResolvedValueOnce({ ok: true } as Response);
+const rows = () => db().select().from(outboxTable);
 
+const deliverNow = async (
+  payload: ReturnType<typeof notificationEvent>,
+  now = new Date(),
+) => {
+  await dispatchWebhookEvent("org-1", "ws-1", payload);
+  clearOutboxTimers();
+  await sweepOutbox(now);
+};
+
+beforeAll(async () => {
+  pg = await migratedPglite();
+  await seedA2aWorkspace(pg);
+  holder.db = drizzle(pg);
+}, 60_000);
+afterAll(() => pg.close());
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  clearOutboxTimers();
+  vi.useRealTimers();
+  global.fetch = mockFetch;
+  mockFetch.mockReset();
+  mockFetch.mockResolvedValue({ ok: true } as Response);
+  mockCheckEgress.mockResolvedValue({ allowed: true });
+  await pg.exec(`DELETE FROM "outbox"; DELETE FROM "webhook";`);
+});
+
+afterEach(() => {
+  clearOutboxTimers();
+  vi.useRealTimers();
+});
+
+describe("Webhook Delivery Service", () => {
+  it("delivers webhook with correct headers and body", async () => {
+    await seedWebhook();
     const created = notificationEvent("notification.created");
-    dispatchEvent("org-1", "ws-1", created);
 
-    await vi.advanceTimersByTimeAsync(100);
+    await deliverNow(created);
 
     expect(mockFetch).toHaveBeenCalledOnce();
     const [url, options] = getFetchCall(mockFetch.mock.calls, 0);
@@ -97,9 +141,6 @@ describe("Webhook Delivery Service", () => {
     expect(options.method).toBe("POST");
     expect(options.redirect).toBe("manual");
     expect(options.headers["Content-Type"]).toBe("application/json");
-    expect(mockWebhookSelect).toHaveBeenCalledWith(
-      eq(webhookTable.workspaceId, "ws-1"),
-    );
 
     const body = JSON.parse(options.body) as {
       event: string;
@@ -116,15 +157,22 @@ describe("Webhook Delivery Service", () => {
     expect(body.data).toEqual(
       JSON.parse(JSON.stringify(created.data)) as unknown,
     );
+    expect((await rows())[0].status).toBe("delivered");
   });
 
-  it("should compute correct HMAC-SHA256 signature", async () => {
-    mockWebhookSelect.mockResolvedValueOnce([sampleWebhook]);
-    mockFetch.mockResolvedValueOnce({ ok: true } as Response);
+  it("tries delivery immediately on a healthy system", async () => {
+    await seedWebhook();
+    await dispatchWebhookEvent(
+      "org-1",
+      "ws-1",
+      notificationEvent("notification.created"),
+    );
+    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalledOnce());
+  });
 
-    dispatchEvent("org-1", "ws-1", notificationEvent("notification.created"));
-
-    await vi.advanceTimersByTimeAsync(100);
+  it("computes correct HMAC-SHA256 signature", async () => {
+    await seedWebhook();
+    await deliverNow(notificationEvent("notification.created"));
 
     const [, options] = getFetchCall(mockFetch.mock.calls, 0);
     const signature = options.headers["X-Webhook-Signature"];
@@ -132,167 +180,117 @@ describe("Webhook Delivery Service", () => {
       .createHmac("sha256", sampleWebhook.signingSecret)
       .update(options.body)
       .digest("hex");
-
     expect(signature).toBe(expectedSignature);
   });
 
-  it("should include custom headers in request", async () => {
-    const webhookWithHeaders = {
-      ...sampleWebhook,
+  it("keeps the same body and signature across retries", async () => {
+    await seedWebhook();
+    mockFetch
+      .mockRejectedValueOnce(new Error("Network error"))
+      .mockResolvedValueOnce({ ok: true } as Response);
+    const t0 = new Date(Date.now() + 1_000);
+
+    await deliverNow(notificationEvent("notification.created"), t0);
+    expect(mockFetch).toHaveBeenCalledOnce();
+    expect((await rows())[0].status).toBe("pending");
+
+    await sweepOutbox(new Date(t0.getTime() + 1_000));
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    const [, first] = getFetchCall(mockFetch.mock.calls, 0);
+    const [, second] = getFetchCall(mockFetch.mock.calls, 1);
+    expect(second.body).toBe(first.body);
+    expect(second.headers["X-Webhook-Signature"]).toBe(
+      first.headers["X-Webhook-Signature"],
+    );
+    expect(second.headers["X-Webhook-Timestamp"]).toBe(
+      first.headers["X-Webhook-Timestamp"],
+    );
+    expect((await rows())[0].status).toBe("delivered");
+  });
+
+  it("backs off between failed attempts", async () => {
+    await seedWebhook();
+    mockFetch.mockRejectedValue(new Error("Network error"));
+    const t0 = new Date(Date.now() + 1_000);
+
+    await deliverNow(notificationEvent("notification.created"), t0);
+    expect(mockFetch).toHaveBeenCalledOnce();
+    const row = (await rows())[0];
+    expect(row.availableAt.getTime()).toBeGreaterThan(t0.getTime());
+
+    await sweepOutbox(new Date(t0.getTime() + 100));
+    expect(mockFetch).toHaveBeenCalledOnce();
+  });
+
+  it("includes custom headers in request", async () => {
+    await seedWebhook({
       headers: { Authorization: "Bearer token123", "X-Custom": "value" },
-    };
-    mockWebhookSelect.mockResolvedValueOnce([webhookWithHeaders]);
-    mockFetch.mockResolvedValueOnce({ ok: true } as Response);
-
-    dispatchEvent("org-1", "ws-1", notificationEvent("notification.created"));
-
-    await vi.advanceTimersByTimeAsync(100);
+    });
+    await deliverNow(notificationEvent("notification.created"));
 
     const [, options] = getFetchCall(mockFetch.mock.calls, 0);
     expect(options.headers["Authorization"]).toBe("Bearer token123");
     expect(options.headers["X-Custom"]).toBe("value");
   });
 
-  it("should retry on failure and succeed", async () => {
-    mockWebhookSelect.mockResolvedValueOnce([sampleWebhook]);
-    mockFetch
-      .mockRejectedValueOnce(new Error("Network error"))
-      .mockResolvedValueOnce({ ok: true } as Response);
-
-    dispatchEvent("org-1", "ws-1", notificationEvent("notification.created"));
-
-    await vi.advanceTimersByTimeAsync(100);
-    await vi.advanceTimersByTimeAsync(1100);
-
-    expect(mockFetch).toHaveBeenCalledTimes(2);
-    expect(logger.info).toHaveBeenCalledWith(
-      expect.objectContaining({ attempt: 2 }),
-      "Webhook delivered successfully",
-    );
-  });
-
-  it("retries a non-OK response", async () => {
-    mockWebhookSelect.mockResolvedValueOnce([sampleWebhook]);
-    mockFetch
-      .mockResolvedValueOnce({ ok: false, status: 503 } as Response)
-      .mockResolvedValueOnce({ ok: true } as Response);
-
-    dispatchEvent("org-1", "ws-1", notificationEvent("notification.created"));
-
-    await vi.advanceTimersByTimeAsync(100);
-    expect(logger.warn).toHaveBeenCalledWith(
-      { url: sampleWebhook.url, status: 503, attempt: 1 },
-      "Webhook delivery failed with non-OK status",
-    );
-    await vi.advanceTimersByTimeAsync(1100);
-
-    expect(mockFetch).toHaveBeenCalledTimes(2);
-  });
-
-  it("aborts an attempt that outlives the 10s timeout, then retries", async () => {
-    mockWebhookSelect.mockResolvedValueOnce([sampleWebhook]);
-    mockFetch
-      .mockImplementationOnce(
-        (_url, init) =>
-          new Promise((_resolve, reject) => {
-            init?.signal?.addEventListener("abort", () =>
-              reject(new Error("aborted")),
-            );
-          }),
-      )
-      .mockResolvedValueOnce({ ok: true } as Response);
-
-    dispatchEvent("org-1", "ws-1", notificationEvent("notification.created"));
-
-    await vi.advanceTimersByTimeAsync(9_000);
-    expect(mockFetch).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(1_100);
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.objectContaining({ attempt: 1, error: "aborted" }),
-      "Webhook delivery attempt failed",
-    );
-    await vi.advanceTimersByTimeAsync(1_100);
-
-    expect(mockFetch).toHaveBeenCalledTimes(2);
-  });
-
-  it("should log error when all retries exhausted", async () => {
-    mockWebhookSelect.mockResolvedValueOnce([sampleWebhook]);
-    mockFetch.mockRejectedValue(new Error("Network error"));
-
-    dispatchEvent("org-1", "ws-1", notificationEvent("notification.created"));
-
-    await vi.advanceTimersByTimeAsync(100);
-    await vi.advanceTimersByTimeAsync(1100);
-    await vi.advanceTimersByTimeAsync(2100);
-    await vi.advanceTimersByTimeAsync(4100);
-
-    expect(mockFetch).toHaveBeenCalledTimes(4);
-    expect(logger.error).toHaveBeenCalledWith(
-      expect.objectContaining({ url: "https://example.com/webhook" }),
-      "Webhook delivery exhausted all retries",
-    );
-  });
-
-  it("should deliver to multiple webhooks", async () => {
-    const webhook2 = {
-      ...sampleWebhook,
+  it("delivers to multiple webhooks", async () => {
+    await seedWebhook();
+    await seedWebhook({
       id: "wh-2",
-      name: "Second Webhook",
       url: "https://other.com/webhook",
       signingSecret: "other-secret",
-    };
-    mockWebhookSelect.mockResolvedValueOnce([sampleWebhook, webhook2]);
-    mockFetch.mockResolvedValue({ ok: true } as Response);
+    });
+    const created = cardEventForTests();
 
-    dispatchEvent("org-1", "ws-1", notificationEvent("notification.created"));
-
-    await vi.advanceTimersByTimeAsync(100);
+    await dispatchWebhookEvent("org-1", "ws-1", created);
+    clearOutboxTimers();
+    await sweepOutbox(new Date());
 
     expect(mockFetch).toHaveBeenCalledTimes(2);
-
     const [url1, opts1] = getFetchCall(mockFetch.mock.calls, 0);
     const [url2, opts2] = getFetchCall(mockFetch.mock.calls, 1);
     expect(url1).toBe("https://example.com/webhook");
     expect(url2).toBe("https://other.com/webhook");
-
     expect(opts1.headers["X-Webhook-Signature"]).not.toBe(
       opts2.headers["X-Webhook-Signature"],
     );
   });
 
-  it("should continue delivery when one webhook fails", async () => {
-    const webhook2 = {
-      ...sampleWebhook,
+  it("continues delivery when one webhook fails", async () => {
+    await seedWebhook();
+    await seedWebhook({
       id: "wh-2",
-      name: "Second Webhook",
       url: "https://other.com/webhook",
       signingSecret: "other-secret",
-    };
-    mockWebhookSelect.mockResolvedValueOnce([sampleWebhook, webhook2]);
+    });
     mockFetch
       .mockRejectedValueOnce(new Error("Network error"))
       .mockResolvedValueOnce({ ok: true } as Response);
 
-    dispatchEvent("org-1", "ws-1", notificationEvent("notification.created"));
-
-    await vi.advanceTimersByTimeAsync(100);
+    await dispatchWebhookEvent(
+      "org-1",
+      "ws-1",
+      notificationEvent("notification.created"),
+    );
+    clearOutboxTimers();
+    await sweepOutbox(new Date());
 
     expect(mockFetch).toHaveBeenCalledTimes(2);
-    const [url2] = getFetchCall(mockFetch.mock.calls, 1);
-    expect(url2).toBe("https://other.com/webhook");
+    const deliveries = await rows();
+    expect(deliveries.map((row) => row.status).sort()).toEqual([
+      "delivered",
+      "pending",
+    ]);
   });
 
-  it("should not deliver to a URL the network policy blocks", async () => {
-    mockWebhookSelect.mockResolvedValueOnce([sampleWebhook]);
+  it("does not deliver to a URL the network policy blocks", async () => {
+    await seedWebhook();
     mockCheckEgress.mockResolvedValue({
       allowed: false,
       reason: "'example.com' resolves to 127.0.0.1 (loopback)",
     });
 
-    dispatchEvent("org-1", "ws-1", notificationEvent("notification.created"));
-
-    await vi.advanceTimersByTimeAsync(8000);
+    await deliverNow(notificationEvent("notification.created"));
 
     expect(mockCheckEgress).toHaveBeenCalledWith(
       "https://example.com/webhook",
@@ -304,4 +302,97 @@ describe("Webhook Delivery Service", () => {
       "Webhook delivery blocked by network policy",
     );
   });
+
+  it("marks a row past its 24-hour expiry dropped and never sends it", async () => {
+    await seedWebhook();
+    const created = notificationEvent("notification.created");
+    await dispatchWebhookEvent("org-1", "ws-1", created);
+    clearOutboxTimers();
+    const t0 = new Date("2026-01-01T00:00:00Z");
+    await pg.exec(
+      `UPDATE "outbox" SET "expires_at" = '${new Date(
+        t0.getTime() + WEBHOOK_MAX_AGE_MS,
+      ).toISOString()}', "available_at" = '${t0.toISOString()}'`,
+    );
+
+    await sweepOutbox(new Date(t0.getTime() + WEBHOOK_MAX_AGE_MS + 1));
+
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect((await rows())[0]).toMatchObject({
+      status: "dropped",
+      lastError: "expired",
+    });
+  });
+
+  it("still attempts a row just before its expiry", async () => {
+    await seedWebhook();
+    await dispatchWebhookEvent(
+      "org-1",
+      "ws-1",
+      notificationEvent("notification.created"),
+    );
+    clearOutboxTimers();
+    const t0 = new Date("2026-01-01T00:00:00Z");
+    await pg.exec(
+      `UPDATE "outbox" SET "expires_at" = '${new Date(
+        t0.getTime() + WEBHOOK_MAX_AGE_MS,
+      ).toISOString()}', "available_at" = '${t0.toISOString()}'`,
+    );
+
+    await sweepOutbox(new Date(t0.getTime() + WEBHOOK_MAX_AGE_MS - 1));
+
+    expect(mockFetch).toHaveBeenCalledOnce();
+  });
+
+  it("delivers a dispatchEvent webhook and skips disabled or unsubscribed Webhooks", async () => {
+    await seedWebhook();
+    await seedWebhook({ id: "wh-off", enabled: false });
+    await seedWebhook({
+      id: "wh-other",
+      url: "https://other.com/webhook",
+      events: ["card.deleted"],
+    });
+
+    await dispatchEvent(
+      "org-1",
+      "ws-1",
+      notificationEvent("notification.created"),
+    );
+    clearOutboxTimers();
+    await sweepOutbox(new Date());
+
+    expect(mockFetch).toHaveBeenCalledOnce();
+    expect(getFetchCall(mockFetch.mock.calls, 0)[0]).toBe(
+      "https://example.com/webhook",
+    );
+  });
+
+  it("aborts an attempt that outlives the 10s timeout", async () => {
+    vi.useFakeTimers();
+    mockFetch.mockImplementation(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(new Error("aborted")),
+          );
+        }),
+    );
+
+    const pending = postWithRetries({
+      url: "https://example.com/webhook",
+      body: "{}",
+      headers: {},
+      label: "Webhook",
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    await expect(pending).resolves.toBe("unknown");
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ error: "aborted" }),
+      "Webhook delivery attempt failed",
+    );
+  });
 });
+
+const cardEventForTests = (): WebhookEventPayload =>
+  cardEvent("card.created", { id: "c1" });

@@ -483,11 +483,12 @@ sending its heartbeat, otherwise once it is a little older than the run timeout 
 when the server comes back up. A run whose Trigger is deleted while it is
 running sends nothing.
 
-<Callout type="warning">
-  A `trigger_run.*` event is best-effort, like every delivery. A server restart
-  at the wrong moment can lose one, and nothing resends it. Cron and Event runs
-  have no fallback, so don't build anything that waits forever on the event. An
-  Inbound caller can [poll the
+<Callout type="info">
+  A `trigger_run.*` event is written with the run's final status, in the same
+  transaction, so a server restart no longer loses it or the failed-run
+  Notification: the recovery sweep delivers anything still owed once the server
+  is back. Delivery is retried with backoff for up to 24 hours; after that it is
+  recorded as dropped and never sent. An Inbound caller can still [poll the
   run](/building-with-platypus/triggers#check-on-a-run) with its token until it
   is pruned from run history.
 </Callout>
@@ -540,19 +541,24 @@ const ok = verify(rawBody, req.headers["x-webhook-signature"], signingSecret);
 
 ## Delivery and retries
 
-- Deliveries are **fire-and-forget** — a slow or failing endpoint never blocks
-  the action that produced the event.
+- Each owed delivery is recorded in an outbox in the **same transaction** as
+  the state change that produced the event. Delivery is attempted right away,
+  so a slow or failing endpoint never blocks the action that produced the event.
+- Anything still owed is retried by the scheduler sweep, including deliveries
+  left behind by a restart or received by another backend instance.
 - A delivery counts as successful on any **2xx** response. Each attempt times out
   after **10 seconds**.
-- On failure (non-2xx, timeout, or connection error) Platypus retries up to
-  **3 times** with a backoff of **1s, 2s, then 4s**. After that the delivery is
-  given up.
+- On failure (non-2xx, timeout, or connection error) Platypus retries with
+  exponential backoff. A delivery has a **maximum age of 24 hours**; once it
+  passes that age it is marked dropped and logged, and never sent.
+- Every attempt sends the same **body, `timestamp` and signature**, so receivers
+  can deduplicate retries.
 - Redirects are **not followed**. A `3xx` response counts as a failure, so point
   the Webhook at the final URL.
-- Every attempt re-checks the URL against the egress guard. If the hostname
-  doesn't resolve, or resolves somewhere the guard refuses, the delivery is
-  dropped without retrying.
-- Disabled Webhooks, and Webhooks not subscribed to the event, are skipped.
+- Every attempt re-checks the URL against the egress guard. An attempt the guard
+  refuses fails and is retried with the same backoff.
+- Disabled Webhooks, and Webhooks not subscribed to the event, are skipped when
+  the delivery is recorded.
 
 <Callout type="info">
   Your endpoint should be idempotent. A retry sends the identical body, with the

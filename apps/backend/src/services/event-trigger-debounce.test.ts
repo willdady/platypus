@@ -1,263 +1,273 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  afterEach,
+  vi,
+} from "vitest";
+import type { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
+import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
+import { seedA2aWorkspace } from "./a2a.test-fixtures.ts";
+import { outbox as outboxTable } from "../db/schema.ts";
+import { cardEvent } from "../test-utils.ts";
+import type { EventTriggerEventPayload } from "@platypus/schemas";
+import type { Executor } from "../index.ts";
 import { mockLogger } from "../test-setup.ts";
-import type { WebhookEventData } from "@platypus/schemas";
+
+const { holder, mockFireTrigger } = vi.hoisted(() => ({
+  holder: { db: undefined as ReturnType<typeof drizzle> | undefined },
+  mockFireTrigger:
+    vi.fn<(trigger: unknown, cause: unknown) => Promise<string>>(),
+}));
+
+vi.mock("../index.ts", () => ({
+  get db() {
+    return holder.db!;
+  },
+}));
+
+vi.mock("./trigger-firing.ts", () => ({
+  fireTrigger: mockFireTrigger,
+}));
+
 import {
   debounceTriggerExecution,
   clearPendingTriggers,
+  DEBOUNCE_MS,
 } from "./event-trigger-debounce.ts";
-import { cardEvent } from "../test-utils.ts";
+import { sweepOutbox } from "./outbox.ts";
 
-const makeTrigger = (id: string) =>
-  ({ id, workspaceId: "ws-1" }) as Parameters<
-    typeof debounceTriggerExecution
-  >[1];
+let pg: PGlite;
 
-const makeContext = (
-  over: Partial<WebhookEventData<"card.updated">> = {},
-): Parameters<typeof debounceTriggerExecution>[2] => ({
+const db = () => holder.db!;
+
+const eventContext = (
+  over: Partial<
+    Extract<EventTriggerEventPayload, { event: "card.updated" }>["data"]
+  > = {},
+) => ({
   payload: cardEvent("card.updated", over),
+  entityId: "card-1",
+});
+
+const queue = (
+  over: { key?: string; context?: ReturnType<typeof eventContext> } = {},
+) =>
+  debounceTriggerExecution(db() as unknown as Executor, {
+    key: over.key ?? "trigger-1:card-1",
+    trigger: { id: "trigger-1", agentId: "agent-1" },
+    orgId: "org-1",
+    workspaceId: "ws-1",
+    eventContext: over.context ?? eventContext(),
+    event: "card.updated",
+    causingAgents: [],
+    originatingTriggerId: undefined,
+  });
+
+const outboxRows = () => db().select().from(outboxTable);
+
+beforeAll(async () => {
+  pg = await migratedPglite();
+  await seedA2aWorkspace(pg);
+  await pg.exec(`
+    INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config")
+      VALUES ('trigger-1', 'ws-1', 'agent-1', 'event', 'Watch cards', 'Handle it', '{"events":["card.updated"]}');
+  `);
+  holder.db = drizzle(pg);
+}, 60_000);
+
+afterAll(() => pg.close());
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  clearPendingTriggers();
+  mockFireTrigger.mockResolvedValue("ran");
+  await pg.exec(`
+    DELETE FROM "outbox";
+    UPDATE "trigger" SET "enabled" = true WHERE "id" = 'trigger-1';
+  `);
+});
+
+afterEach(() => {
+  clearPendingTriggers();
+  vi.useRealTimers();
 });
 
 describe("event-trigger-debounce", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.clearAllMocks();
-    clearPendingTriggers();
+  it("queues one pending row with a five-second window and ten-minute expiry", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const now = new Date("2026-01-01T12:00:00.000Z");
+    vi.setSystemTime(now);
+
+    const result = await queue();
+
+    expect(result).toEqual({ coalesced: false, eventsFolded: 1 });
+    const rows = await outboxRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      kind: "event_trigger",
+      key: "trigger-1:card-1",
+      status: "pending",
+      availableAt: new Date(now.getTime() + DEBOUNCE_MS),
+      expiresAt: new Date(now.getTime() + DEBOUNCE_MS + 10 * 60 * 1000),
+    });
   });
 
-  afterEach(() => {
-    clearPendingTriggers();
-    vi.useRealTimers();
-  });
+  it("coalesces a burst into one pending event and unions changedFields", async () => {
+    const first = await queue({
+      context: eventContext({ changedFields: ["body"] }),
+    });
+    const second = await queue({
+      context: eventContext({ changedFields: ["assignees"] }),
+    });
 
-  it("should fire after 5s delay", () => {
-    const executeFn = vi.fn().mockResolvedValue(undefined);
-    const trigger = makeTrigger("t-1");
-    const ctx = makeContext({ id: "card-1" });
-
-    debounceTriggerExecution("t-1:card-1", trigger, ctx, executeFn);
-
-    expect(executeFn).not.toHaveBeenCalled();
-
-    vi.advanceTimersByTime(5_000);
-
-    expect(executeFn).toHaveBeenCalledOnce();
-    expect(executeFn).toHaveBeenCalledWith(trigger, ctx);
-  });
-
-  it("should coalesce rapid events and use latest data", () => {
-    const executeFn = vi.fn().mockResolvedValue(undefined);
-    const trigger = makeTrigger("t-1");
-
-    const ctx1 = makeContext({ id: "card-1", title: "first" });
-    const ctx2 = makeContext({ id: "card-1", title: "second" });
-    const ctx3 = makeContext({ id: "card-1", title: "third" });
-
-    debounceTriggerExecution("t-1:card-1", trigger, ctx1, executeFn);
-    vi.advanceTimersByTime(1_000);
-    debounceTriggerExecution("t-1:card-1", trigger, ctx2, executeFn);
-    vi.advanceTimersByTime(1_000);
-    debounceTriggerExecution("t-1:card-1", trigger, ctx3, executeFn);
-
-    vi.advanceTimersByTime(4_999);
-    expect(executeFn).not.toHaveBeenCalled();
-
-    vi.advanceTimersByTime(1);
-    expect(executeFn).toHaveBeenCalledOnce();
-    expect(executeFn).toHaveBeenCalledWith(trigger, ctx3);
-  });
-
-  it("should union changedFields across coalesced events rather than replacing them", () => {
-    const executeFn = vi
-      .fn<Parameters<typeof debounceTriggerExecution>[3]>()
-      .mockResolvedValue(undefined);
-    const trigger = makeTrigger("t-1");
-
-    const ctx1 = makeContext({ id: "card-1", changedFields: ["body"] });
-    const ctx2 = makeContext({ id: "card-1", changedFields: ["assignees"] });
-
-    debounceTriggerExecution("t-1:card-1", trigger, ctx1, executeFn);
-    vi.advanceTimersByTime(1_000);
-    debounceTriggerExecution("t-1:card-1", trigger, ctx2, executeFn);
-    vi.advanceTimersByTime(5_000);
-
-    expect(executeFn).toHaveBeenCalledOnce();
-    const delivered = executeFn.mock.calls[0][1].payload;
-    if (delivered.event !== "card.updated")
-      throw new Error("expected a card.updated payload");
-    expect([...delivered.data.changedFields].sort()).toEqual([
+    expect(first).toMatchObject({ coalesced: false, eventsFolded: 1 });
+    expect(second).toMatchObject({ coalesced: true, eventsFolded: 2 });
+    const rows = await outboxRows();
+    expect(rows).toHaveLength(1);
+    const payload = rows[0].payload as {
+      eventsFolded: number;
+      eventContext: { payload: { data: { changedFields: string[] } } };
+    };
+    expect(payload.eventsFolded).toBe(2);
+    expect(payload.eventContext.payload.data.changedFields.sort()).toEqual([
       "assignees",
       "body",
     ]);
-  });
-
-  it("does not union changedFields when only one of the two events carries it", () => {
-    const executeFn = vi.fn().mockResolvedValue(undefined);
-    const trigger = makeTrigger("t-1");
-
-    const ctx1: Parameters<typeof debounceTriggerExecution>[2] = {
-      payload: cardEvent("card.moved", { id: "card-1" }),
-    };
-    const ctx2 = makeContext({ id: "card-1", changedFields: ["body"] });
-
-    debounceTriggerExecution("t-1:card-1", trigger, ctx1, executeFn);
-    vi.advanceTimersByTime(1_000);
-    debounceTriggerExecution("t-1:card-1", trigger, ctx2, executeFn);
-    vi.advanceTimersByTime(5_000);
-
-    expect(executeFn).toHaveBeenCalledOnce();
-    expect(executeFn).toHaveBeenCalledWith(trigger, ctx2);
-  });
-
-  it("should fire independently for different debounce keys", () => {
-    const executeFn = vi.fn().mockResolvedValue(undefined);
-    const trigger1 = makeTrigger("t-1");
-    const trigger2 = makeTrigger("t-2");
-    const ctx1 = makeContext({ id: "card-1" });
-    const ctx2 = makeContext({ id: "card-2" });
-
-    debounceTriggerExecution("t-1:card-1", trigger1, ctx1, executeFn);
-    debounceTriggerExecution("t-2:card-2", trigger2, ctx2, executeFn);
-
-    vi.advanceTimersByTime(5_000);
-
-    expect(executeFn).toHaveBeenCalledTimes(2);
-    expect(executeFn).toHaveBeenCalledWith(trigger1, ctx1);
-    expect(executeFn).toHaveBeenCalledWith(trigger2, ctx2);
-  });
-
-  it("should reset timer on each new event", () => {
-    const executeFn = vi.fn().mockResolvedValue(undefined);
-    const trigger = makeTrigger("t-1");
-
-    debounceTriggerExecution(
-      "t-1:card-1",
-      trigger,
-      makeContext({ id: "card-1", title: "first" }),
-      executeFn,
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      expect.objectContaining({
+        debounceKey: "trigger-1:card-1",
+        eventsFolded: 2,
+      }),
+      "Event trigger burst coalesced",
     );
-
-    vi.advanceTimersByTime(4_000);
-    expect(executeFn).not.toHaveBeenCalled();
-
-    const latestCtx = makeContext({ id: "card-1", title: "second" });
-    debounceTriggerExecution("t-1:card-1", trigger, latestCtx, executeFn);
-
-    vi.advanceTimersByTime(4_000);
-    expect(executeFn).not.toHaveBeenCalled();
-
-    vi.advanceTimersByTime(1_000);
-    expect(executeFn).toHaveBeenCalledOnce();
-    expect(executeFn).toHaveBeenCalledWith(trigger, latestCtx);
   });
 
-  it("should cancel all pending executions with clearPendingTriggers", () => {
-    const executeFn = vi.fn().mockResolvedValue(undefined);
+  it("does not coalesce different records or Triggers", async () => {
+    await queue({ key: "trigger-1:card-1" });
+    await queue({ key: "trigger-2:card-1" });
+    await queue({ key: "trigger-1:card-2" });
 
-    debounceTriggerExecution(
-      "t-1:card-1",
-      makeTrigger("t-1"),
-      makeContext({ id: "card-1" }),
-      executeFn,
-    );
-    debounceTriggerExecution(
-      "t-2:card-2",
-      makeTrigger("t-2"),
-      makeContext({ id: "card-2" }),
-      executeFn,
-    );
+    expect(await outboxRows()).toHaveLength(3);
+  });
 
+  it("does not fire before the window closes, then fires once", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const now = new Date("2026-01-01T12:00:00.000Z");
+    vi.setSystemTime(now);
+
+    await queue();
     clearPendingTriggers();
 
-    vi.advanceTimersByTime(10_000);
+    await sweepOutbox(new Date(now.getTime() + 1_000));
+    expect(mockFireTrigger).not.toHaveBeenCalled();
 
-    expect(executeFn).not.toHaveBeenCalled();
+    await sweepOutbox(new Date(now.getTime() + DEBOUNCE_MS));
+    expect(mockFireTrigger).toHaveBeenCalledTimes(1);
+    expect(mockFireTrigger).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "trigger-1", enabled: true }),
+      expect.objectContaining({ kind: "event", entityId: "card-1" }),
+    );
+    expect((await outboxRows())[0].status).toBe("delivered");
+
+    await sweepOutbox(new Date(now.getTime() + DEBOUNCE_MS + 1_000));
+    expect(mockFireTrigger).toHaveBeenCalledTimes(1);
   });
 
-  describe("coalescing leaves a trace", () => {
-    it("reports the first event of a window as not coalesced", () => {
-      const executeFn = vi.fn().mockResolvedValue(undefined);
+  it("a coalesced event survives a restart and fires once", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const now = new Date("2026-01-01T12:00:00.000Z");
+    vi.setSystemTime(now);
 
-      const coalesced = debounceTriggerExecution(
-        "t-1:card-1",
-        makeTrigger("t-1"),
-        makeContext({ id: "card-1" }),
-        executeFn,
-      );
+    await queue();
+    await queue();
+    clearPendingTriggers();
 
-      expect(coalesced).toBe(false);
-      expect(mockLogger.info).not.toHaveBeenCalled();
+    const afterRestart = new Date(now.getTime() + DEBOUNCE_MS + 1_000);
+    vi.setSystemTime(afterRestart);
+    await sweepOutbox(afterRestart);
+    await sweepOutbox(afterRestart);
+
+    expect(mockFireTrigger).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops a pending event whose window closed more than ten minutes ago", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const now = new Date("2026-01-01T12:00:00.000Z");
+    vi.setSystemTime(now);
+
+    await queue();
+    clearPendingTriggers();
+
+    const tooLate = new Date(now.getTime() + DEBOUNCE_MS + 10 * 60 * 1000 + 1);
+    await sweepOutbox(tooLate);
+
+    expect(mockFireTrigger).not.toHaveBeenCalled();
+    expect((await outboxRows())[0]).toMatchObject({
+      status: "dropped",
+      lastError: "expired",
     });
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "event_trigger" }),
+      "Dropped an expired outbox row",
+    );
+  });
 
-    it("reports each later event of the same window as coalesced", () => {
-      const executeFn = vi.fn().mockResolvedValue(undefined);
-      const trigger = makeTrigger("t-1");
+  it("coalesces two events for one Trigger and record received concurrently", async () => {
+    await Promise.all([
+      queue({ context: eventContext({ changedFields: ["body"] }) }),
+      queue({ context: eventContext({ changedFields: ["title"] }) }),
+    ]);
+    clearPendingTriggers();
 
-      debounceTriggerExecution(
-        "t-1:card-1",
-        trigger,
-        makeContext({ id: "card-1" }),
-        executeFn,
-      );
-      const second = debounceTriggerExecution(
-        "t-1:card-1",
-        trigger,
-        makeContext({ id: "card-1" }),
-        executeFn,
-      );
+    expect(await outboxRows()).toHaveLength(1);
+    const due = new Date(Date.now() + DEBOUNCE_MS + 1_000);
+    await Promise.all([sweepOutbox(due), sweepOutbox(due)]);
+    expect(mockFireTrigger).toHaveBeenCalledTimes(1);
+  });
 
-      expect(second).toBe(true);
-    });
+  it("skips a Trigger disabled during the window and logs skipped_inactive", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const now = new Date("2026-01-01T12:00:00.000Z");
+    vi.setSystemTime(now);
 
-    it("logs the debounce key and how many events the window has folded", () => {
-      const executeFn = vi.fn().mockResolvedValue(undefined);
-      const trigger = makeTrigger("t-1");
+    await queue();
+    clearPendingTriggers();
+    await pg.exec(
+      `UPDATE "trigger" SET "enabled" = false WHERE "id" = 'trigger-1'`,
+    );
 
-      for (let i = 0; i < 3; i++) {
-        debounceTriggerExecution(
-          "t-1:card-1",
-          trigger,
-          makeContext({ id: "card-1", title: `secret ${i}` }),
-          executeFn,
-        );
-      }
+    await sweepOutbox(new Date(now.getTime() + DEBOUNCE_MS));
+    expect(mockFireTrigger).not.toHaveBeenCalled();
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      expect.objectContaining({
+        triggerId: "trigger-1",
+        decision: "skipped_inactive",
+      }),
+      "Event trigger dispatch decision",
+    );
+  });
 
-      expect(mockLogger.info).toHaveBeenCalledTimes(2);
-      expect(mockLogger.info).toHaveBeenLastCalledWith(
-        { debounceKey: "t-1:card-1", triggerId: "t-1", eventsFolded: 3 },
-        "Event trigger burst coalesced",
-      );
-    });
+  it("logs the run as fired only when it starts", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const now = new Date("2026-01-01T12:00:00.000Z");
+    vi.setSystemTime(now);
 
-    it("counts each debounce key's window separately, and restarts it after the window fires", () => {
-      const executeFn = vi.fn().mockResolvedValue(undefined);
-      const trigger = makeTrigger("t-1");
-      const fold = (key: string) =>
-        debounceTriggerExecution(
-          key,
-          trigger,
-          makeContext({ id: "card-1" }),
-          executeFn,
-        );
+    await queue();
+    clearPendingTriggers();
+    expect(mockLogger.info).not.toHaveBeenCalledWith(
+      expect.objectContaining({ decision: "fired" }),
+      "Event trigger dispatch decision",
+    );
 
-      fold("t-1:card-1");
-      fold("t-1:card-1");
-      fold("t-1:card-2");
-      expect(mockLogger.info).toHaveBeenCalledTimes(1);
-      expect(mockLogger.info).toHaveBeenCalledWith(
-        { debounceKey: "t-1:card-1", triggerId: "t-1", eventsFolded: 2 },
-        "Event trigger burst coalesced",
-      );
-
-      vi.advanceTimersByTime(5_000);
-      mockLogger.info.mockClear();
-
-      expect(fold("t-1:card-1")).toBe(false);
-      fold("t-1:card-1");
-      expect(mockLogger.info).toHaveBeenCalledWith(
-        { debounceKey: "t-1:card-1", triggerId: "t-1", eventsFolded: 2 },
-        "Event trigger burst coalesced",
-      );
-    });
+    await sweepOutbox(new Date(now.getTime() + DEBOUNCE_MS));
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      expect.objectContaining({ triggerId: "trigger-1", decision: "fired" }),
+      "Event trigger dispatch decision",
+    );
   });
 });

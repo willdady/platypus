@@ -78,6 +78,7 @@ beforeEach(async () => {
   mockCancelRun.mockResolvedValue(undefined);
   mockPostWithRetries.mockClear();
   await pg.exec(`
+    DELETE FROM "outbox";
     DELETE FROM "a2a_push_config";
     DELETE FROM "a2a_task";
     DELETE FROM "chat";
@@ -126,12 +127,6 @@ const expireLease = () =>
     `UPDATE "a2a_push_config"
       SET "claimed_at" = now() - make_interval(secs => ${PUSH_LEASE_MS / 1000 + 60})`,
   );
-
-const awaitPushes = async (claimed: number) => {
-  await vi.waitFor(async () => {
-    expect((await taskRow()).pushCount).toBe(claimed);
-  });
-};
 
 const pushedStates = () =>
   fetchMock.mock.calls.map(
@@ -479,6 +474,39 @@ describe("sweepMissedEnds", () => {
     expect(mockPostWithRetries).toHaveBeenCalledTimes(2);
   });
 
+  it("returns budget from unknown outcomes so a later delivery still goes out", async () => {
+    await pg.exec(
+      `UPDATE "a2a_task" SET "state" = 'completed', "reply_id" = 'reply-1'`,
+    );
+    mockPostWithRetries.mockResolvedValueOnce("unknown");
+    await sweepMissedEnds();
+    await vi.waitFor(() => {
+      expect(mockPostWithRetries).toHaveBeenCalledOnce();
+    });
+    expect((await taskRow()).pushCount).toBe(0);
+
+    for (let n = 2; n <= MAX_PUSHES_PER_TASK + 2; n++) {
+      await expireLease();
+      mockPostWithRetries.mockResolvedValueOnce("unknown");
+      await sweepMissedEnds();
+      expect(mockPostWithRetries).toHaveBeenCalledTimes(n);
+      expect((await taskRow()).pushCount).toBe(0);
+      expect(await configRow()).toMatchObject({
+        notifiedAt: null,
+        failedAt: null,
+      });
+    }
+
+    await expireLease();
+    mockPostWithRetries.mockResolvedValueOnce("delivered");
+    await sweepMissedEnds();
+    await pushesLanded();
+
+    expect(mockPostWithRetries).toHaveBeenCalledTimes(MAX_PUSHES_PER_TASK + 3);
+    expect((await taskRow()).pushCount).toBe(1);
+    expect((await configRow()).notifiedAt).not.toBeNull();
+  });
+
   it("never delivers a config whose lease is live", async () => {
     await pg.exec(`
       UPDATE "a2a_task" SET "state" = 'completed', "reply_id" = 'reply-1';
@@ -502,22 +530,21 @@ describe("sweepMissedEnds", () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
-  it("sends a Task no more than its push ceiling while leases expire", async () => {
+  it("returns an interrupted attempt's budget before retrying", async () => {
     await pg.exec(
       `UPDATE "a2a_task" SET "state" = 'completed', "reply_id" = 'reply-1'`,
     );
     fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
 
-    for (let claimed = 1; claimed <= MAX_PUSHES_PER_TASK; claimed++) {
-      void sweepMissedEnds();
-      await awaitPushes(claimed);
-      await expireLease();
-    }
     void sweepMissedEnds();
-    await vi.waitFor(async () => {
-      expect((await configRow()).failedAt).not.toBeNull();
-    });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect((await taskRow()).pushCount).toBe(1);
 
-    expect(fetchMock).toHaveBeenCalledTimes(MAX_PUSHES_PER_TASK);
+    await expireLease();
+    void sweepMissedEnds();
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+
+    expect((await taskRow()).pushCount).toBe(1);
+    expect((await configRow()).failedAt).toBeNull();
   });
 });

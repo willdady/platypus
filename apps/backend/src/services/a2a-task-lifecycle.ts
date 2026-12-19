@@ -9,6 +9,7 @@ import {
 } from "drizzle-orm";
 import type { Task } from "@a2a-js/sdk";
 import { db, type Tx } from "../index.ts";
+import { transactionWithExecutor } from "../db/executor-context.ts";
 import {
   a2aPushConfig as a2aPushConfigTable,
   a2aTask as a2aTaskTable,
@@ -36,6 +37,7 @@ import {
   type TaskStatus,
 } from "./a2a-task-state.ts";
 import { pushLeaseExpired, pushPending, pushRecordedEnd } from "./a2a-push.ts";
+import { enqueueA2aPushes, sweepOutbox } from "./outbox.ts";
 
 const writeEnd = async (
   executor: Executor,
@@ -68,6 +70,7 @@ const writeEnd = async (
       ),
     )
     .returning();
+  if (recorded) await enqueueA2aPushes(executor, recorded);
   return recorded;
 };
 
@@ -76,11 +79,10 @@ const recordEnd = async (
   messageId: string,
   state: A2aTaskEndState,
   options: { clearCanceledAt: boolean },
-): Promise<TaskRow | undefined> => {
-  const recorded = await writeEnd(db, chatId, messageId, state, options);
-  if (recorded) void pushRecordedEnd(recorded);
-  return recorded;
-};
+): Promise<TaskRow | undefined> =>
+  transactionWithExecutor(db, (tx) =>
+    writeEnd(tx, chatId, messageId, state, options),
+  );
 
 export const endTurnIn = async (
   tx: Tx,
@@ -246,6 +248,7 @@ export const sweepMissedEnds = async (): Promise<void> => {
   } catch (error) {
     logger.error({ error }, "Sweeping for missed A2A pushes failed");
   }
+  await sweepOutbox();
 };
 
 export const cancelTask = async (
@@ -255,7 +258,7 @@ export const cancelTask = async (
   if (isTerminal(read)) return undefined;
 
   const canceledAt = new Date();
-  const claimed = await db.transaction(async (tx) => {
+  const claimed = await transactionWithExecutor(db, async (tx) => {
     // why: Chat row locked first, so a run's terminal write lands wholly before or after the claim
     const [chat] = await tx
       .select({ status: chatTable.status })
@@ -271,6 +274,7 @@ export const cancelTask = async (
       .set({ state: "canceled", canceledAt, statusAt: canceledAt })
       .where(and(eq(a2aTaskTable.id, task.id), isNull(a2aTaskTable.state)))
       .returning();
+    if (row) await enqueueA2aPushes(tx, row);
     return row;
   });
   if (!claimed) return undefined;

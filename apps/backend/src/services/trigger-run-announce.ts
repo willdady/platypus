@@ -1,5 +1,4 @@
 import { eq, inArray } from "drizzle-orm";
-import { db } from "../index.ts";
 import {
   trigger as triggerTable,
   triggerRun as triggerRunTable,
@@ -9,6 +8,8 @@ import { logger } from "../logger.ts";
 import { errorMessage } from "../utils/error-message.ts";
 import { dispatchWebhookEvent } from "./event-dispatch.ts";
 import { createPlatypusNotification } from "./notification.ts";
+import { currentExecutor } from "../db/executor-context.ts";
+import type { Executor } from "../index.ts";
 import type {
   ModelSwitch,
   TriggerRunStats,
@@ -105,11 +106,12 @@ const terminalEvent = (
 };
 
 const postFailedRunNotification = async (
+  database: Executor,
   run: EndedTriggerRun,
   trigger: AnnouncedTrigger,
 ): Promise<void> => {
   const reason = run.errorMessage?.trim() ?? "";
-  await createPlatypusNotification(db, {
+  await createPlatypusNotification(database, {
     workspaceId: trigger.workspaceId,
     title: `Trigger run failed: ${trigger.name}`,
     body: reason === "" ? "The run failed without an error message." : reason,
@@ -121,9 +123,18 @@ export const announceTriggerRunsEnded = async (
   runs: EndedTriggerRun[],
 ): Promise<void> => {
   if (runs.length === 0) return;
+  const database = currentExecutor();
+  let triggers: {
+    id: string;
+    name: string;
+    type: TriggerType;
+    agentId: string;
+    workspaceId: string;
+    organizationId: string;
+  }[];
   try {
     const triggerIds = [...new Set(runs.map((run) => run.triggerId))];
-    const triggers = await db
+    triggers = await database
       .select({
         id: triggerTable.id,
         name: triggerTable.name,
@@ -138,28 +149,6 @@ export const announceTriggerRunsEnded = async (
         eq(workspaceTable.id, triggerTable.workspaceId),
       )
       .where(inArray(triggerTable.id, triggerIds));
-    const byId = new Map(triggers.map((t) => [t.id, t]));
-
-    for (const run of runs) {
-      const trigger = byId.get(run.triggerId);
-      if (!trigger) continue;
-      const payload = terminalEvent(run, trigger);
-      if (!payload) continue;
-      dispatchWebhookEvent(
-        trigger.organizationId,
-        trigger.workspaceId,
-        payload,
-      );
-      if (payload.event !== "trigger_run.failed") continue;
-      try {
-        await postFailedRunNotification(run, trigger);
-      } catch (error) {
-        logger.error(
-          { runId: run.runId, error: errorMessage(error) },
-          "Failed to post a Trigger run failure notification",
-        );
-      }
-    }
   } catch (error) {
     logger.error(
       {
@@ -168,5 +157,28 @@ export const announceTriggerRunsEnded = async (
       },
       "Failed to announce ended trigger runs",
     );
+    return;
+  }
+  const byId = new Map(triggers.map((t) => [t.id, t]));
+
+  for (const run of runs) {
+    const trigger = byId.get(run.triggerId);
+    if (!trigger) continue;
+    const payload = terminalEvent(run, trigger);
+    if (!payload) continue;
+    await dispatchWebhookEvent(
+      trigger.organizationId,
+      trigger.workspaceId,
+      payload,
+    );
+    if (payload.event !== "trigger_run.failed") continue;
+    try {
+      await postFailedRunNotification(database, run, trigger);
+    } catch (error) {
+      logger.error(
+        { runId: run.runId, error: errorMessage(error) },
+        "Failed to post a Trigger run failure notification",
+      );
+    }
   }
 };

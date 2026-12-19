@@ -378,8 +378,10 @@ registered.
   request came from this endpoint. An `authentication` with a scheme but no
   credentials sends no `Authorization` header; one with credentials but no
   scheme is refused when it is registered.
-- **Delivery works like a [Webhook](/building-with-platypus/webhooks#delivery-and-retries)'s**,
-  with the same timeout and retries.
+- **Delivery differs from a [Webhook](/building-with-platypus/webhooks#delivery-and-retries).**
+  A push shares the Webhook's per-attempt timeout, but a refused push is settled
+  immediately, and a push still owed is given up once it passes its
+  **10-minute maximum age**.
 - **Push URLs must be public.** Platypus never pushes to a loopback,
   cloud-metadata or private-network address. Your Operator can allow private
   networks for clients on their own network, but that never unlocks loopback or

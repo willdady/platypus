@@ -23,6 +23,7 @@ import {
 } from "../db/schema.ts";
 import { logger } from "../logger.ts";
 import { errorMessage } from "../utils/error-message.ts";
+import { transactionWithExecutor } from "../db/executor-context.ts";
 import { chatRunStale } from "../runs/chat-run-heartbeat.ts";
 import {
   deleteTriggerRunFiles,
@@ -200,11 +201,15 @@ export const recordSuppressedTriggerRun = async (
 export const suppressTriggerRun = async (
   input: SuppressedTriggerRunInput,
 ): Promise<void> => {
-  const suppressed = await recordSuppressedTriggerRun(db, {
-    ...input,
-    runId: nanoid(),
+  const suppressed = await transactionWithExecutor(db, async (tx) => {
+    const recorded = await recordSuppressedTriggerRun(tx, {
+      ...input,
+      runId: nanoid(),
+    });
+    await announceTriggerRunsEnded([recorded]);
+    return recorded;
   });
-  await triggerRunsEnded([suppressed]);
+  await pruneEndedTriggerRuns([suppressed]);
 };
 
 const toTriggerRunStatus = (status: RunStatus): TriggerRunStatus => {
@@ -257,28 +262,32 @@ export type EndTriggerRunInput = {
 export const endTriggerRun = async (
   input: EndTriggerRunInput,
 ): Promise<void> => {
-  const ended = await db
-    .update(triggerRunTable)
-    .set({
-      status: toTriggerRunStatus(input.status),
-      errorMessage: input.error?.message ?? null,
-      stats: triggerRunStats(input.stats),
-      completedAt: new Date(),
-      finalText: input.finalText ?? null,
-      eventsTruncated: input.eventsTruncated,
-      failedToolCalls: input.failedToolCalls,
-    })
-    .where(
-      and(
-        eq(triggerRunTable.id, input.runId),
-        liveTriggerRun(),
-        input.claimToken
-          ? eq(triggerRunTable.runClaim, input.claimToken)
-          : undefined,
-      ),
-    )
-    .returning(endedTriggerRunColumns);
-  await triggerRunsEnded(ended);
+  const ended = await transactionWithExecutor(db, async (tx) => {
+    const rows = await tx
+      .update(triggerRunTable)
+      .set({
+        status: toTriggerRunStatus(input.status),
+        errorMessage: input.error?.message ?? null,
+        stats: triggerRunStats(input.stats),
+        completedAt: new Date(),
+        finalText: input.finalText ?? null,
+        eventsTruncated: input.eventsTruncated,
+        failedToolCalls: input.failedToolCalls,
+      })
+      .where(
+        and(
+          eq(triggerRunTable.id, input.runId),
+          liveTriggerRun(),
+          input.claimToken
+            ? eq(triggerRunTable.runClaim, input.claimToken)
+            : undefined,
+        ),
+      )
+      .returning(endedTriggerRunColumns);
+    if (rows.length > 0) await announceTriggerRunsEnded(rows);
+    return rows;
+  });
+  await pruneEndedTriggerRuns(ended);
 };
 
 export const failUnstartedTriggerRun = async (
@@ -286,21 +295,25 @@ export const failUnstartedTriggerRun = async (
   error: unknown,
 ): Promise<void> => {
   try {
-    const ended = await db
-      .update(triggerRunTable)
-      .set({
-        status: "failed",
-        errorMessage: errorMessage(error),
-        completedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(triggerRunTable.id, runId),
-          eq(triggerRunTable.status, "pending"),
-        ),
-      )
-      .returning(endedTriggerRunColumns);
-    await triggerRunsEnded(ended);
+    const ended = await transactionWithExecutor(db, async (tx) => {
+      const rows = await tx
+        .update(triggerRunTable)
+        .set({
+          status: "failed",
+          errorMessage: errorMessage(error),
+          completedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(triggerRunTable.id, runId),
+            eq(triggerRunTable.status, "pending"),
+          ),
+        )
+        .returning(endedTriggerRunColumns);
+      if (rows.length > 0) await announceTriggerRunsEnded(rows);
+      return rows;
+    });
+    await pruneEndedTriggerRuns(ended);
   } catch (updateError) {
     logger.error(
       { runId, error: errorMessage(updateError) },
@@ -331,44 +344,51 @@ export const failAbandonedTriggerRuns = async ({
       ),
     );
 
-  const abandoned = await db
-    .update(triggerRunTable)
-    .set({
-      status: "failed",
-      errorMessage: ABANDONED_RUN_MESSAGE,
-      completedAt: new Date(),
-      // why: invalidate the worker's claim so its fenced stats/event writes match zero rows
-      runClaim: null,
-    })
-    .where(
-      or(
-        and(
-          eq(triggerRunTable.status, "running"),
-          lt(triggerRunTable.startedAt, runningCutoff),
+  const abandoned = await transactionWithExecutor(db, async (tx) => {
+    const rows = await tx
+      .update(triggerRunTable)
+      .set({
+        status: "failed",
+        errorMessage: ABANDONED_RUN_MESSAGE,
+        completedAt: new Date(),
+        // why: invalidate the worker's claim so its fenced stats/event writes match zero rows
+        runClaim: null,
+      })
+      .where(
+        or(
+          and(
+            eq(triggerRunTable.status, "running"),
+            lt(triggerRunTable.startedAt, runningCutoff),
+          ),
+          and(
+            eq(triggerRunTable.status, "pending"),
+            lt(triggerRunTable.startedAt, pendingCutoff),
+          ),
+          and(eq(triggerRunTable.status, "running"), exists(deadChat)),
         ),
+      )
+      .returning(endedTriggerRunColumns);
+
+    if (rows.length === 0) return rows;
+
+    await tx
+      .update(triggerRunEventTable)
+      .set({ status: "error" })
+      .where(
         and(
-          eq(triggerRunTable.status, "pending"),
-          lt(triggerRunTable.startedAt, pendingCutoff),
+          inArray(
+            triggerRunEventTable.runId,
+            rows.map((run) => run.runId),
+          ),
+          eq(triggerRunEventTable.status, "running"),
         ),
-        and(eq(triggerRunTable.status, "running"), exists(deadChat)),
-      ),
-    )
-    .returning(endedTriggerRunColumns);
+      );
+
+    await announceTriggerRunsEnded(rows);
+    return rows;
+  });
 
   if (abandoned.length === 0) return;
-
-  await db
-    .update(triggerRunEventTable)
-    .set({ status: "error" })
-    .where(
-      and(
-        inArray(
-          triggerRunEventTable.runId,
-          abandoned.map((run) => run.runId),
-        ),
-        eq(triggerRunEventTable.status, "running"),
-      ),
-    );
 
   logger.warn(
     {
@@ -379,8 +399,6 @@ export const failAbandonedTriggerRuns = async ({
     },
     "Marked orphaned trigger runs as failed (age cutoff or stale Chat heartbeat)",
   );
-
-  void announceTriggerRunsEnded(abandoned);
 };
 
 export const cancelPendingTriggerRuns = async (
@@ -399,11 +417,10 @@ export const cancelPendingTriggerRuns = async (
     .returning(endedTriggerRunColumns);
 };
 
-export const triggerRunsEnded = async (
+export const pruneEndedTriggerRuns = async (
   ended: readonly EndedTriggerRun[],
 ): Promise<void> => {
   if (ended.length === 0) return;
-  void announceTriggerRunsEnded([...ended]);
   for (const triggerId of new Set(ended.map((run) => run.triggerId))) {
     try {
       await retainTriggerRunsFor(triggerId);
@@ -414,6 +431,21 @@ export const triggerRunsEnded = async (
       );
     }
   }
+};
+
+export const queueEndedTriggerRuns = async (
+  ended: readonly EndedTriggerRun[],
+): Promise<void> => {
+  if (ended.length === 0) return;
+  await announceTriggerRunsEnded([...ended]);
+};
+
+export const triggerRunsEnded = async (
+  ended: readonly EndedTriggerRun[],
+): Promise<void> => {
+  if (ended.length === 0) return;
+  await queueEndedTriggerRuns(ended);
+  await pruneEndedTriggerRuns(ended);
 };
 
 const retainTriggerRunsFor = async (triggerId: string): Promise<void> => {

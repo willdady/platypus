@@ -1,36 +1,58 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  vi,
+} from "vitest";
+import type { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
+import { eq } from "drizzle-orm";
 import type {
   EventTriggerEventPayload,
   WebhookEventData,
-  WebhookEventPayload,
 } from "@platypus/schemas";
+import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
+import { seedA2aWorkspace } from "./a2a.test-fixtures.ts";
 import {
-  cardEvent,
-  mockDb,
-  notificationEvent,
-  resetMockDb,
-} from "../test-utils.ts";
-import { and, eq } from "drizzle-orm";
-import { trigger as triggerTable } from "../db/schema.ts";
-import { clearPendingTriggers } from "./event-trigger-debounce.ts";
+  outbox as outboxTable,
+  trigger as triggerTable,
+  webhook as webhookTable,
+} from "../db/schema.ts";
+import { cardEvent, notificationEvent } from "../test-utils.ts";
+import { mockLogger } from "../test-setup.ts";
 
-const { mockDeliverWebhook, mockFireTrigger } = vi.hoisted(() => ({
-  mockDeliverWebhook: vi.fn(),
+const { holder, mockFireTrigger, mockDeliverWebhook } = vi.hoisted(() => ({
+  holder: { db: undefined as ReturnType<typeof drizzle> | undefined },
   mockFireTrigger: vi.fn(),
+  mockDeliverWebhook: vi.fn(),
 }));
 
-vi.mock("./webhook-delivery.ts", () => ({
-  deliverWebhook: mockDeliverWebhook,
+vi.mock("../index.ts", () => ({
+  get db() {
+    return holder.db!;
+  },
 }));
 
 vi.mock("./trigger-firing.ts", () => ({
   fireTrigger: mockFireTrigger,
 }));
 
-import { mockLogger } from "../test-setup.ts";
+vi.mock("./webhook-delivery.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./webhook-delivery.ts")>();
+  return { ...actual, deliverWebhook: mockDeliverWebhook };
+});
 
 import { dispatchEvent, dispatchWebhookEvent } from "./event-dispatch.ts";
 import { withCausation, withOriginatingTrigger } from "../event-causation.ts";
+import { clearPendingTriggers, DEBOUNCE_MS } from "./event-trigger-debounce.ts";
+import { clearOutboxTimers, sweepOutbox } from "./outbox.ts";
+import { withExecutor } from "../db/executor-context.ts";
+
+let pg: PGlite;
+const db = () => holder.db!;
 
 const decisionLines = (): Record<string, unknown>[] =>
   mockLogger.info.mock.calls
@@ -46,7 +68,9 @@ const readEvent = (
   data: WebhookEventData<"notification.read">,
 ): EventTriggerEventPayload => ({ event: "notification.read", data });
 
-const makeWebhook = (overrides: Record<string, unknown> = {}) => ({
+const makeWebhook = (
+  overrides: Partial<typeof webhookTable.$inferInsert> = {},
+): typeof webhookTable.$inferInsert => ({
   id: "wh-1",
   workspaceId: "ws-1",
   url: "https://example.com/hook",
@@ -54,12 +78,12 @@ const makeWebhook = (overrides: Record<string, unknown> = {}) => ({
   events: ["card.created", "card.updated"],
   signingSecret: "secret",
   headers: null,
-  createdAt: new Date(),
-  updatedAt: new Date(),
   ...overrides,
 });
 
-const makeEventTrigger = (overrides: Record<string, unknown> = {}) => ({
+const makeEventTrigger = (
+  overrides: Partial<typeof triggerTable.$inferInsert> = {},
+): typeof triggerTable.$inferInsert => ({
   id: "trigger-1",
   workspaceId: "ws-1",
   agentId: "agent-1",
@@ -69,66 +93,70 @@ const makeEventTrigger = (overrides: Record<string, unknown> = {}) => ({
   enabled: true,
   maxRunsToKeep: 10,
   search: false,
+  includeMemories: false,
+  extractMemories: false,
   config: {
     events: ["card.created", "card.updated"],
     filters: undefined,
   },
-  createdAt: new Date(),
-  updatedAt: new Date(),
   ...overrides,
 });
 
-async function flushMicrotasks() {
-  for (let i = 0; i < 10; i++) {
-    await vi.advanceTimersByTimeAsync(0);
-  }
-  await vi.advanceTimersByTimeAsync(5_000);
-  for (let i = 0; i < 10; i++) {
-    await vi.advanceTimersByTimeAsync(0);
-  }
-}
+const seedTrigger = async (
+  over: Partial<typeof triggerTable.$inferInsert> = {},
+) => {
+  await db().insert(triggerTable).values(makeEventTrigger(over));
+};
 
-async function runsForPair(
-  trigger: ReturnType<typeof makeEventTrigger>,
-  first: EventTriggerEventPayload,
-  second: EventTriggerEventPayload,
-): Promise<number> {
-  mockDb.where
-    .mockResolvedValueOnce([])
-    .mockResolvedValueOnce([trigger])
-    .mockResolvedValueOnce([])
-    .mockResolvedValueOnce([trigger]);
+const seedWebhook = async (
+  over: Partial<typeof webhookTable.$inferInsert> = {},
+) => {
+  await db().insert(webhookTable).values(makeWebhook(over));
+};
 
-  dispatchEvent("org-1", "ws-1", first);
-  await vi.advanceTimersByTimeAsync(0);
-  dispatchEvent("org-1", "ws-1", second);
-  await flushMicrotasks();
+const sweepDue = async (afterWindow = true) => {
+  clearPendingTriggers();
+  await sweepOutbox(
+    new Date(Date.now() + (afterWindow ? DEBOUNCE_MS + 1_000 : 1_000)),
+  );
+};
 
-  return mockFireTrigger.mock.calls.length;
-}
+const outboxRows = () => db().select().from(outboxTable);
+
+beforeAll(async () => {
+  pg = await migratedPglite();
+  await seedA2aWorkspace(pg);
+  await pg.exec(`
+    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
+      VALUES ('agent-2', 'ws-1', 'p1', 'Other', 'Other agent', 'm');
+  `);
+  holder.db = drizzle(pg);
+}, 60_000);
+afterAll(() => pg.close());
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  clearPendingTriggers();
+  clearOutboxTimers();
+  mockFireTrigger.mockResolvedValue("ran");
+  mockDeliverWebhook.mockResolvedValue("delivered");
+  await pg.exec(`
+    DELETE FROM "outbox";
+    DELETE FROM "webhook";
+    DELETE FROM "trigger";
+  `);
+});
 
 describe("event-dispatch", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    resetMockDb();
-    vi.clearAllMocks();
-    mockFireTrigger.mockResolvedValue("ran");
-    mockDb.where.mockResolvedValue([{ enabled: true }]);
-  });
-
-  afterEach(() => {
-    clearPendingTriggers();
-    vi.useRealTimers();
-  });
-
   describe("dispatchEvent", () => {
-    it("should deliver webhooks for matching events", async () => {
-      const webhook = makeWebhook();
-      mockDb.where.mockResolvedValueOnce([webhook]).mockResolvedValueOnce([]);
-
+    it("queues a matching Webhook event and delivers it", async () => {
+      await seedWebhook();
       const created = cardEvent("card.created", { id: "c1" });
-      dispatchEvent("org-1", "ws-1", created);
-      await flushMicrotasks();
+      await dispatchEvent("org-1", "ws-1", created);
+      clearPendingTriggers();
+
+      expect(await outboxRows()).toHaveLength(1);
+      await sweepOutbox(new Date());
 
       expect(mockDeliverWebhook).toHaveBeenCalledWith(
         "https://example.com/hook",
@@ -137,7 +165,6 @@ describe("event-dispatch", () => {
         expect.any(String),
         null,
       );
-
       const body = JSON.parse(
         mockDeliverWebhook.mock.calls[0][1] as string,
       ) as Record<string, unknown>;
@@ -149,204 +176,184 @@ describe("event-dispatch", () => {
       });
     });
 
-    it("should skip disabled webhooks", async () => {
-      const webhook = makeWebhook({ enabled: false });
-      mockDb.where.mockResolvedValueOnce([webhook]).mockResolvedValueOnce([]);
+    it("skips disabled webhooks and webhooks not subscribed to the event", async () => {
+      await seedWebhook({ id: "wh-off", enabled: false });
+      await seedWebhook({
+        id: "wh-other",
+        url: "https://other.com/hook",
+        events: ["card.deleted"],
+      });
 
-      dispatchEvent("org-1", "ws-1", cardEvent("card.created", { id: "c1" }));
-      await flushMicrotasks();
+      await dispatchEvent(
+        "org-1",
+        "ws-1",
+        cardEvent("card.created", { id: "c1" }),
+      );
+      await sweepOutbox(new Date());
 
+      expect(await outboxRows()).toHaveLength(0);
       expect(mockDeliverWebhook).not.toHaveBeenCalled();
     });
 
-    it("should skip webhooks not subscribed to the event", async () => {
-      const webhook = makeWebhook({ events: ["card.deleted"] });
-      mockDb.where.mockResolvedValueOnce([webhook]).mockResolvedValueOnce([]);
-
-      dispatchEvent("org-1", "ws-1", cardEvent("card.created", { id: "c1" }));
-      await flushMicrotasks();
-
-      expect(mockDeliverWebhook).not.toHaveBeenCalled();
-    });
-
-    it("should execute matching event triggers", async () => {
-      const trigger = makeEventTrigger();
-      mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
+    it("queues a matching event trigger and fires it after the window", async () => {
+      await seedTrigger();
 
       const created = cardEvent("card.created", { id: "c1" });
-      dispatchEvent("org-1", "ws-1", created);
-      await flushMicrotasks();
+      await dispatchEvent("org-1", "ws-1", created);
+      expect(mockFireTrigger).not.toHaveBeenCalled();
+      expect(decisionLines().map((line) => line.decision)).toEqual(["queued"]);
 
-      expect(mockFireTrigger).toHaveBeenCalledWith(trigger, {
-        kind: "event",
-        payload: created,
-        entityId: "c1",
-      });
-      expect(mockDb.where).nthCalledWith(
-        2,
-        and(
-          eq(triggerTable.workspaceId, "ws-1"),
-          eq(triggerTable.type, "event"),
-          eq(triggerTable.enabled, true),
-        ),
+      await sweepDue();
+
+      expect(mockFireTrigger).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "trigger-1", enabled: true }),
+        {
+          kind: "event",
+          payload: expect.objectContaining({
+            event: "card.created",
+          }) as unknown,
+          entityId: "c1",
+        },
       );
+      expect(decisionLines().map((line) => line.decision)).toEqual([
+        "queued",
+        "fired",
+      ]);
     });
 
     it("does not fire a trigger disabled during the debounce window", async () => {
-      const trigger = makeEventTrigger();
-      mockDb.where
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([trigger])
-        .mockResolvedValueOnce([{ enabled: false }]);
+      await seedTrigger();
+      await dispatchEvent(
+        "org-1",
+        "ws-1",
+        cardEvent("card.created", { id: "c1" }),
+      );
+      await db()
+        .update(triggerTable)
+        .set({ enabled: false })
+        .where(eq(triggerTable.id, "trigger-1"));
 
-      dispatchEvent("org-1", "ws-1", cardEvent("card.created", { id: "c1" }));
-      await flushMicrotasks();
+      await sweepDue();
 
-      expect(mockDb.where).nthCalledWith(3, eq(triggerTable.id, "trigger-1"));
       expect(mockFireTrigger).not.toHaveBeenCalled();
       expect(decisionLines().map((line) => line.decision)).toEqual([
-        "fired",
+        "queued",
         "skipped_inactive",
       ]);
     });
 
     it("does not fire a trigger deleted during the debounce window", async () => {
-      const trigger = makeEventTrigger();
-      mockDb.where
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([trigger])
-        .mockResolvedValueOnce([]);
+      await seedTrigger();
+      await dispatchEvent(
+        "org-1",
+        "ws-1",
+        cardEvent("card.created", { id: "c1" }),
+      );
+      await db().delete(triggerTable).where(eq(triggerTable.id, "trigger-1"));
 
-      dispatchEvent("org-1", "ws-1", cardEvent("card.created", { id: "c1" }));
-      await flushMicrotasks();
+      await sweepDue();
 
-      expect(mockDb.where).nthCalledWith(3, eq(triggerTable.id, "trigger-1"));
       expect(mockFireTrigger).not.toHaveBeenCalled();
       expect(decisionLines().map((line) => line.decision)).toEqual([
-        "fired",
+        "queued",
         "skipped_inactive",
       ]);
     });
 
-    it("drops the debounced trigger when the liveness re-check fails", async () => {
-      const trigger = makeEventTrigger();
-      mockDb.where
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([trigger])
-        .mockRejectedValueOnce(new Error("db down"));
-
-      dispatchEvent("org-1", "ws-1", cardEvent("card.created", { id: "c1" }));
-      await flushMicrotasks();
-
-      expect(mockFireTrigger).not.toHaveBeenCalled();
-      expect(decisionLines().map((line) => line.decision)).toEqual(["fired"]);
-      expect(
-        mockLogger.error.mock.calls.some(
-          (call) =>
-            call[1] ===
-            "Trigger liveness re-check failed; dropping debounced trigger",
-        ),
-      ).toBe(true);
-    });
-
     it("should skip triggers not subscribed to the event", async () => {
-      const trigger = makeEventTrigger({
-        config: { events: ["card.deleted"] },
-      });
-      mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
+      await seedTrigger({ config: { events: ["card.deleted"] } });
 
-      dispatchEvent("org-1", "ws-1", cardEvent("card.created", { id: "c1" }));
-      await flushMicrotasks();
+      await dispatchEvent(
+        "org-1",
+        "ws-1",
+        cardEvent("card.created", { id: "c1" }),
+      );
+      await sweepDue();
 
       expect(mockFireTrigger).not.toHaveBeenCalled();
     });
 
     it("should filter triggers by boardId when filter is set", async () => {
-      const trigger = makeEventTrigger({
+      await seedTrigger({
         config: {
           events: ["card.created"],
           filters: { boardId: "board-1" },
         },
       });
-      mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
 
-      dispatchEvent(
+      await dispatchEvent(
         "org-1",
         "ws-1",
         cardEvent("card.created", { id: "c1", boardId: "board-2" }),
       );
-      await flushMicrotasks();
+      await sweepDue();
 
       expect(mockFireTrigger).not.toHaveBeenCalled();
     });
 
     it("should execute trigger when boardId filter matches", async () => {
-      const trigger = makeEventTrigger({
+      await seedTrigger({
         config: {
           events: ["card.created"],
           filters: { boardId: "board-1" },
         },
       });
-      mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
 
-      dispatchEvent(
+      await dispatchEvent(
         "org-1",
         "ws-1",
         cardEvent("card.created", { id: "c1", boardId: "board-1" }),
       );
-      await flushMicrotasks();
+      await sweepDue();
 
       expect(mockFireTrigger).toHaveBeenCalled();
     });
 
     it("should filter triggers by columnId when filter is set", async () => {
-      const trigger = makeEventTrigger({
+      await seedTrigger({
         config: {
           events: ["card.created"],
           filters: { columnId: "col-1" },
         },
       });
-      mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
 
-      dispatchEvent(
+      await dispatchEvent(
         "org-1",
         "ws-1",
         cardEvent("card.created", { id: "c1", columnId: "col-2" }),
       );
-      await flushMicrotasks();
+      await sweepDue();
 
       expect(mockFireTrigger).not.toHaveBeenCalled();
     });
 
     it("should filter triggers by changedFields when the filter set does not intersect", async () => {
-      const trigger = makeEventTrigger({
+      await seedTrigger({
         config: {
           events: ["card.updated"],
           filters: { changedFields: ["assignees"] },
         },
       });
-      mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
 
-      dispatchEvent(
+      await dispatchEvent(
         "org-1",
         "ws-1",
         cardEvent("card.updated", { id: "c1", changedFields: ["body"] }),
       );
-      await flushMicrotasks();
+      await sweepDue();
 
       expect(mockFireTrigger).not.toHaveBeenCalled();
     });
 
     it("should execute the trigger when the changedFields filter intersects the event", async () => {
-      const trigger = makeEventTrigger({
+      await seedTrigger({
         config: {
           events: ["card.updated"],
           filters: { changedFields: ["assignees"] },
         },
       });
-      mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
 
-      dispatchEvent(
+      await dispatchEvent(
         "org-1",
         "ws-1",
         cardEvent("card.updated", {
@@ -354,40 +361,38 @@ describe("event-dispatch", () => {
           changedFields: ["assignees", "body"],
         }),
       );
-      await flushMicrotasks();
+      await sweepDue();
 
       expect(mockFireTrigger).toHaveBeenCalled();
     });
 
     it("should ignore the changedFields filter for an event other than card.updated", async () => {
-      const trigger = makeEventTrigger({
+      await seedTrigger({
         config: {
           events: ["card.moved", "card.updated"],
           filters: { changedFields: ["assignees"] },
         },
       });
-      mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
 
-      dispatchEvent(
+      await dispatchEvent(
         "org-1",
         "ws-1",
         cardEvent("card.moved", { id: "c1", previousColumnId: "col-1" }),
       );
-      await flushMicrotasks();
+      await sweepDue();
 
       expect(mockFireTrigger).toHaveBeenCalled();
     });
 
     it("should compose the changedFields filter with the boardId filter", async () => {
-      const trigger = makeEventTrigger({
+      await seedTrigger({
         config: {
           events: ["card.updated"],
           filters: { boardId: "board-1", changedFields: ["assignees"] },
         },
       });
-      mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
 
-      dispatchEvent(
+      await dispatchEvent(
         "org-1",
         "ws-1",
         cardEvent("card.updated", {
@@ -396,21 +401,20 @@ describe("event-dispatch", () => {
           changedFields: ["assignees"],
         }),
       );
-      await flushMicrotasks();
+      await sweepDue();
 
       expect(mockFireTrigger).not.toHaveBeenCalled();
     });
 
     it("should fire card.moved for a column filter matching the destination column", async () => {
-      const trigger = makeEventTrigger({
+      await seedTrigger({
         config: {
           events: ["card.moved"],
           filters: { columnId: "col-dest" },
         },
       });
-      mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
 
-      dispatchEvent(
+      await dispatchEvent(
         "org-1",
         "ws-1",
         cardEvent("card.moved", {
@@ -419,21 +423,20 @@ describe("event-dispatch", () => {
           previousColumnId: "col-source",
         }),
       );
-      await flushMicrotasks();
+      await sweepDue();
 
       expect(mockFireTrigger).toHaveBeenCalled();
     });
 
     it("should not fire card.moved for a column filter matching only the source column", async () => {
-      const trigger = makeEventTrigger({
+      await seedTrigger({
         config: {
           events: ["card.moved"],
           filters: { columnId: "col-source" },
         },
       });
-      mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
 
-      dispatchEvent(
+      await dispatchEvent(
         "org-1",
         "ws-1",
         cardEvent("card.moved", {
@@ -442,19 +445,18 @@ describe("event-dispatch", () => {
           previousColumnId: "col-source",
         }),
       );
-      await flushMicrotasks();
+      await sweepDue();
 
       expect(mockFireTrigger).not.toHaveBeenCalled();
     });
 
     it("should skip a card.moved trigger when its own agent caused the event", async () => {
-      const trigger = makeEventTrigger({
+      await seedTrigger({
         agentId: "agent-1",
         config: { events: ["card.moved"], filters: undefined },
       });
-      mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
 
-      withCausation(["agent-1"], () =>
+      await withCausation(["agent-1"], () =>
         dispatchEvent(
           "org-1",
           "ws-1",
@@ -465,209 +467,226 @@ describe("event-dispatch", () => {
           }),
         ),
       );
-      await flushMicrotasks();
+      await sweepDue();
 
       expect(mockFireTrigger).not.toHaveBeenCalled();
+      expect(decisionLines().map((line) => line.decision)).toEqual([
+        "skipped_self_actor",
+      ]);
     });
 
     it("should reach the debounce path for card.moved, coalescing rapid duplicates", async () => {
-      const trigger = makeEventTrigger({
+      await seedTrigger({
         config: { events: ["card.moved"], filters: undefined },
       });
-      mockDb.where
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([trigger])
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([trigger]);
+      const moved = cardEvent("card.moved", {
+        id: "c1",
+        columnId: "col-dest",
+        previousColumnId: "col-source",
+      });
 
-      dispatchEvent(
-        "org-1",
-        "ws-1",
-        cardEvent("card.moved", {
-          id: "c1",
-          columnId: "col-dest",
-          previousColumnId: "col-source",
-        }),
-      );
-      await vi.advanceTimersByTimeAsync(0);
-      dispatchEvent(
-        "org-1",
-        "ws-1",
-        cardEvent("card.moved", {
-          id: "c1",
-          columnId: "col-dest",
-          previousColumnId: "col-source",
-        }),
-      );
-      await flushMicrotasks();
+      await dispatchEvent("org-1", "ws-1", moved);
+      await dispatchEvent("org-1", "ws-1", moved);
+      await sweepDue();
 
       expect(mockFireTrigger).toHaveBeenCalledTimes(1);
     });
 
     it("should not coalesce card.deleted events for two different cards", async () => {
-      const runs = await runsForPair(
-        makeEventTrigger({ config: { events: ["card.deleted"] } }),
-        deletedEvent("c1"),
-        deletedEvent("c2"),
-      );
-
-      expect(runs).toBe(2);
+      await seedTrigger({ config: { events: ["card.deleted"] } });
+      await dispatchEvent("org-1", "ws-1", deletedEvent("c1"));
+      await dispatchEvent("org-1", "ws-1", deletedEvent("c2"));
+      await sweepDue();
+      expect(mockFireTrigger).toHaveBeenCalledTimes(2);
     });
 
     it("should still coalesce repeated card.deleted events for the same card", async () => {
-      const runs = await runsForPair(
-        makeEventTrigger({ config: { events: ["card.deleted"] } }),
-        deletedEvent("c1"),
-        deletedEvent("c1"),
-      );
-
-      expect(runs).toBe(1);
+      await seedTrigger({ config: { events: ["card.deleted"] } });
+      await dispatchEvent("org-1", "ws-1", deletedEvent("c1"));
+      await dispatchEvent("org-1", "ws-1", deletedEvent("c1"));
+      await sweepDue();
+      expect(mockFireTrigger).toHaveBeenCalledTimes(1);
     });
 
     it("should not coalesce notification.dismissed events for two different notifications", async () => {
-      const runs = await runsForPair(
-        makeEventTrigger({ config: { events: ["notification.dismissed"] } }),
-        { event: "notification.dismissed", data: { notificationId: "n-1" } },
-        { event: "notification.dismissed", data: { notificationId: "n-2" } },
-      );
-
-      expect(runs).toBe(2);
+      await seedTrigger({ config: { events: ["notification.dismissed"] } });
+      await dispatchEvent("org-1", "ws-1", {
+        event: "notification.dismissed",
+        data: { notificationId: "n-1" },
+      });
+      await dispatchEvent("org-1", "ws-1", {
+        event: "notification.dismissed",
+        data: { notificationId: "n-2" },
+      });
+      await sweepDue();
+      expect(mockFireTrigger).toHaveBeenCalledTimes(2);
     });
 
     it("should not coalesce single notification.read events for two different notifications", async () => {
-      const runs = await runsForPair(
-        makeEventTrigger({ config: { events: ["notification.read"] } }),
+      await seedTrigger({ config: { events: ["notification.read"] } });
+      await dispatchEvent(
+        "org-1",
+        "ws-1",
         readEvent({ notificationId: "n-1", userId: "user-1" }),
+      );
+      await dispatchEvent(
+        "org-1",
+        "ws-1",
         readEvent({ notificationId: "n-2", userId: "user-1" }),
       );
-
-      expect(runs).toBe(2);
+      await sweepDue();
+      expect(mockFireTrigger).toHaveBeenCalledTimes(2);
     });
 
     it("should coalesce bulk notification.read events, which name no single entity", async () => {
-      const runs = await runsForPair(
-        makeEventTrigger({ config: { events: ["notification.read"] } }),
+      await seedTrigger({ config: { events: ["notification.read"] } });
+      await dispatchEvent(
+        "org-1",
+        "ws-1",
         readEvent({
           notificationIds: ["n-1", "n-2"],
           userId: "user-1",
           bulk: true,
         }),
-        readEvent({ notificationIds: ["n-3"], userId: "user-1", bulk: true }),
       );
-
-      expect(runs).toBe(1);
+      await dispatchEvent(
+        "org-1",
+        "ws-1",
+        readEvent({
+          notificationIds: ["n-3"],
+          userId: "user-1",
+          bulk: true,
+        }),
+      );
+      await sweepDue();
+      expect(mockFireTrigger).toHaveBeenCalledTimes(1);
     });
 
     it("should coalesce two edits of the same card", async () => {
-      const runs = await runsForPair(
-        makeEventTrigger({ config: { events: ["card.updated"] } }),
-        cardEvent("card.updated", { id: "c1", title: "first" }),
-        cardEvent("card.updated", { id: "c1", title: "second" }),
-      );
-
-      expect(runs).toBe(1);
+      await seedTrigger({ config: { events: ["card.updated"] } });
+      const first = cardEvent("card.updated", { id: "c1", title: "first" });
+      const second = cardEvent("card.updated", { id: "c1", title: "second" });
+      await dispatchEvent("org-1", "ws-1", first);
+      await dispatchEvent("org-1", "ws-1", second);
+      await sweepDue();
+      expect(mockFireTrigger).toHaveBeenCalledTimes(1);
+      const cause = mockFireTrigger.mock.calls[0][1] as {
+        payload: { data: { title: string } };
+      };
+      expect(cause.payload.data.title).toBe("second");
     });
 
-    describe("what a firing is handed", () => {
-      it("names the event's single entity, which the run-rate breaker counts by", async () => {
-        const trigger = makeEventTrigger({
-          config: { events: ["card.deleted"] },
-        });
-        mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
+    it("names the event's single entity, which the run-rate breaker counts by", async () => {
+      await seedTrigger({ config: { events: ["card.deleted"] } });
+      const deleted = deletedEvent("c1");
+      await dispatchEvent("org-1", "ws-1", deleted);
+      await sweepDue();
 
-        const deleted = deletedEvent("c1");
-        dispatchEvent("org-1", "ws-1", deleted);
-        await flushMicrotasks();
+      expect(mockFireTrigger).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "trigger-1" }),
+        { kind: "event", payload: deleted, entityId: "c1" },
+      );
+    });
 
-        expect(mockFireTrigger).toHaveBeenCalledWith(trigger, {
-          kind: "event",
-          payload: deleted,
-          entityId: "c1",
-        });
+    it("names no entity for an event that names a set", async () => {
+      await seedTrigger({ config: { events: ["notification.read"] } });
+      const bulk = readEvent({
+        notificationIds: ["n-1", "n-2"],
+        userId: "user-1",
+        bulk: true,
       });
+      await dispatchEvent("org-1", "ws-1", bulk);
+      await sweepDue();
 
-      it("names no entity for an event that names a set", async () => {
-        const trigger = makeEventTrigger({
-          config: { events: ["notification.read"] },
-        });
-        mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
-
-        const bulk = readEvent({
-          notificationIds: ["n-1", "n-2"],
-          userId: "user-1",
-          bulk: true,
-        });
-        dispatchEvent("org-1", "ws-1", bulk);
-        await flushMicrotasks();
-
-        expect(mockFireTrigger).toHaveBeenCalledWith(trigger, {
+      expect(mockFireTrigger).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "trigger-1" }),
+        {
           kind: "event",
-          payload: bulk,
+          payload: expect.objectContaining({
+            event: "notification.read",
+          }) as unknown,
           entityId: undefined,
-        });
-      });
+        },
+      );
+    });
 
-      it("fires only once the debounce window closes", async () => {
-        const trigger = makeEventTrigger();
-        mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
+    it("fires only once the debounce window closes", async () => {
+      await seedTrigger();
+      await dispatchEvent(
+        "org-1",
+        "ws-1",
+        cardEvent("card.created", { id: "c1" }),
+      );
+      await sweepDue(false);
+      expect(mockFireTrigger).not.toHaveBeenCalled();
 
-        dispatchEvent("org-1", "ws-1", cardEvent("card.created", { id: "c1" }));
-        await vi.advanceTimersByTimeAsync(1_000);
+      await sweepDue(true);
+      expect(mockFireTrigger).toHaveBeenCalledTimes(1);
+    });
 
-        expect(mockFireTrigger).not.toHaveBeenCalled();
-
-        await flushMicrotasks();
-
-        expect(mockFireTrigger).toHaveBeenCalledTimes(1);
-      });
-
-      it("records a firing the breaker dropped as suppressed", async () => {
-        const trigger = makeEventTrigger({ id: "trigger-1" });
-        mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
-        mockFireTrigger.mockResolvedValue("suppressed");
-
-        dispatchEvent("org-1", "ws-1", cardEvent("card.updated", { id: "c1" }));
-        await flushMicrotasks();
-
+    it("records a firing the breaker dropped as suppressed", async () => {
+      await seedTrigger({ id: "trigger-1" });
+      mockFireTrigger.mockResolvedValue("suppressed");
+      await dispatchEvent(
+        "org-1",
+        "ws-1",
+        cardEvent("card.updated", { id: "c1" }),
+      );
+      await sweepDue();
+      await vi.waitFor(() =>
         expect(decisionLines().map((line) => line.decision)).toEqual([
+          "queued",
           "fired",
           "suppressed",
-        ]);
-      });
+        ]),
+      );
     });
 
     it("should handle multiple webhooks and triggers", async () => {
-      const webhook1 = makeWebhook({ id: "wh-1" });
-      const webhook2 = makeWebhook({
+      await seedWebhook({ id: "wh-1" });
+      await seedWebhook({
         id: "wh-2",
         url: "https://other.com/hook",
       });
-      const trigger1 = makeEventTrigger({ id: "trigger-1" });
-      const trigger2 = makeEventTrigger({ id: "trigger-2" });
+      await seedTrigger({
+        id: "trigger-1",
+        config: { events: ["card.created"], filters: undefined },
+      });
+      await seedTrigger({
+        id: "trigger-2",
+        config: { events: ["card.created"], filters: undefined },
+      });
 
-      mockDb.where
-        .mockResolvedValueOnce([webhook1, webhook2])
-        .mockResolvedValueOnce([trigger1, trigger2]);
-
-      dispatchEvent("org-1", "ws-1", cardEvent("card.created", { id: "c1" }));
-      await flushMicrotasks();
+      await dispatchEvent(
+        "org-1",
+        "ws-1",
+        cardEvent("card.created", { id: "c1" }),
+      );
+      await sweepDue();
 
       expect(mockDeliverWebhook).toHaveBeenCalledTimes(2);
       expect(mockFireTrigger).toHaveBeenCalledTimes(2);
     });
 
     it("skips a malformed trigger row without abandoning the others", async () => {
-      const malformed = makeEventTrigger({ id: "trigger-bad", config: {} });
-      const good = makeEventTrigger({ id: "trigger-good" });
-      mockDb.where
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([malformed, good]);
+      await seedTrigger({
+        id: "trigger-bad",
+        config: {} as (typeof triggerTable.$inferInsert)["config"],
+      });
+      await seedTrigger({ id: "trigger-good" });
 
-      dispatchEvent("org-1", "ws-1", cardEvent("card.created", { id: "c1" }));
-      await flushMicrotasks();
+      await dispatchEvent(
+        "org-1",
+        "ws-1",
+        cardEvent("card.created", { id: "c1" }),
+      );
+      await sweepDue();
 
       expect(mockFireTrigger).toHaveBeenCalledTimes(1);
-      expect(mockFireTrigger).toHaveBeenCalledWith(good, expect.anything());
+      expect(mockFireTrigger).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "trigger-good" }),
+        expect.anything(),
+      );
       expect(mockLogger.error).toHaveBeenCalledWith(
         expect.objectContaining({ triggerId: "trigger-bad" }),
         "Skipped a malformed event trigger",
@@ -675,24 +694,29 @@ describe("event-dispatch", () => {
     });
 
     describe("dispatch decisions are logged", () => {
-      it("records a fired dispatch with the causal chain and the trigger's agent", async () => {
-        const trigger = makeEventTrigger({
-          id: "trigger-1",
-          agentId: "agent-2",
-        });
-        mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
+      it("records the queued and fired decisions with the causal chain and the trigger's agent", async () => {
+        await seedTrigger({ id: "trigger-1", agentId: "agent-2" });
 
-        withCausation(["agent-1"], () =>
+        await withCausation(["agent-1"], () =>
           dispatchEvent(
             "org-1",
             "ws-1",
             cardEvent("card.updated", { id: "c1" }),
           ),
         );
-        await flushMicrotasks();
+        await sweepDue();
 
         expect(decisionLines()).toEqual([
-          {
+          expect.objectContaining({
+            event: "card.updated",
+            workspaceId: "ws-1",
+            triggerId: "trigger-1",
+            triggerAgentId: "agent-2",
+            causingAgents: ["agent-1"],
+            originatingTriggerId: undefined,
+            decision: "queued",
+          }),
+          expect.objectContaining({
             event: "card.updated",
             workspaceId: "ws-1",
             triggerId: "trigger-1",
@@ -700,68 +724,36 @@ describe("event-dispatch", () => {
             causingAgents: ["agent-1"],
             originatingTriggerId: undefined,
             decision: "fired",
-          },
+          }),
         ]);
       });
 
-      it("records the self-actor guard's decision, which is otherwise indistinguishable from no match", async () => {
-        const trigger = makeEventTrigger({
-          id: "trigger-1",
-          agentId: "agent-1",
-        });
-        mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
-
-        withCausation(["agent-1", "sub-1"], () =>
-          dispatchEvent(
-            "org-1",
-            "ws-1",
-            cardEvent("card.updated", { id: "c1" }),
-          ),
+      it("records a second event of the same window as queued", async () => {
+        await seedTrigger({ id: "trigger-1" });
+        await dispatchEvent(
+          "org-1",
+          "ws-1",
+          cardEvent("card.updated", { id: "c1" }),
         );
-        await flushMicrotasks();
-
-        expect(mockFireTrigger).not.toHaveBeenCalled();
-        expect(decisionLines()).toEqual([
-          {
-            event: "card.updated",
-            workspaceId: "ws-1",
-            triggerId: "trigger-1",
-            triggerAgentId: "agent-1",
-            causingAgents: ["agent-1", "sub-1"],
-            originatingTriggerId: undefined,
-            decision: "skipped_self_actor",
-          },
-        ]);
-      });
-
-      it("records a second event of the same window as debounced", async () => {
-        const trigger = makeEventTrigger({ id: "trigger-1" });
-        mockDb.where
-          .mockResolvedValueOnce([])
-          .mockResolvedValueOnce([trigger])
-          .mockResolvedValueOnce([])
-          .mockResolvedValueOnce([trigger]);
-
-        dispatchEvent("org-1", "ws-1", cardEvent("card.updated", { id: "c1" }));
-        await vi.advanceTimersByTimeAsync(0);
-        dispatchEvent("org-1", "ws-1", cardEvent("card.updated", { id: "c1" }));
-        await flushMicrotasks();
+        await dispatchEvent(
+          "org-1",
+          "ws-1",
+          cardEvent("card.updated", { id: "c1" }),
+        );
+        await sweepDue();
 
         expect(mockFireTrigger).toHaveBeenCalledTimes(1);
         expect(decisionLines().map((line) => line.decision)).toEqual([
+          "queued",
+          "queued",
           "fired",
-          "debounced",
         ]);
       });
 
       it("names the Trigger whose run caused the event", async () => {
-        const trigger = makeEventTrigger({
-          id: "trigger-2",
-          agentId: "agent-2",
-        });
-        mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
+        await seedTrigger({ id: "trigger-2", agentId: "agent-2" });
 
-        withOriginatingTrigger("trigger-1", () =>
+        await withOriginatingTrigger("trigger-1", () =>
           withCausation(["agent-1"], () =>
             dispatchEvent(
               "org-1",
@@ -770,20 +762,19 @@ describe("event-dispatch", () => {
             ),
           ),
         );
-        await flushMicrotasks();
+        await sweepDue();
 
-        expect(decisionLines()[0]).toMatchObject({
+        expect(
+          decisionLines().find((line) => line.decision === "fired"),
+        ).toMatchObject({
           triggerId: "trigger-2",
           originatingTriggerId: "trigger-1",
-          decision: "fired",
         });
       });
 
       it("logs identifiers only — never the event payload's user content", async () => {
-        const trigger = makeEventTrigger({ id: "trigger-1" });
-        mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
-
-        dispatchEvent(
+        await seedTrigger({ id: "trigger-1" });
+        await dispatchEvent(
           "org-1",
           "ws-1",
           cardEvent("card.updated", {
@@ -792,7 +783,7 @@ describe("event-dispatch", () => {
             body: "Confidential body text",
           }),
         );
-        await flushMicrotasks();
+        await sweepDue();
 
         const logged = JSON.stringify(mockLogger.info.mock.calls);
         expect(logged).not.toContain("Board the quarterly acquisition");
@@ -800,7 +791,7 @@ describe("event-dispatch", () => {
       });
 
       it("records no decision for a filtered-out trigger, even when its own agent caused the event", async () => {
-        const trigger = makeEventTrigger({
+        await seedTrigger({
           id: "trigger-1",
           agentId: "agent-1",
           config: {
@@ -808,250 +799,246 @@ describe("event-dispatch", () => {
             filters: { boardId: "board-1" },
           },
         });
-        mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
 
-        withCausation(["agent-1"], () =>
+        await withCausation(["agent-1"], () =>
           dispatchEvent(
             "org-1",
             "ws-1",
             cardEvent("card.updated", { id: "c1", boardId: "board-2" }),
           ),
         );
-        await flushMicrotasks();
+        await sweepDue();
 
         expect(mockFireTrigger).not.toHaveBeenCalled();
         expect(decisionLines()).toEqual([]);
       });
 
       it("records no decision for a trigger an event filter ruled out", async () => {
-        const trigger = makeEventTrigger({
+        await seedTrigger({
           id: "trigger-1",
           config: {
             events: ["card.updated"],
             filters: { boardId: "board-1" },
           },
         });
-        mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
 
-        dispatchEvent(
+        await dispatchEvent(
           "org-1",
           "ws-1",
           cardEvent("card.updated", { id: "c1", boardId: "board-2" }),
         );
-        await flushMicrotasks();
+        await sweepDue();
 
         expect(decisionLines()).toEqual([]);
       });
     });
 
     it("should skip a trigger when its own agent caused the event", async () => {
-      const trigger = makeEventTrigger({ agentId: "agent-1" });
-      mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
-
-      withCausation(["agent-1"], () =>
+      await seedTrigger({ agentId: "agent-1" });
+      await withCausation(["agent-1"], () =>
         dispatchEvent("org-1", "ws-1", cardEvent("card.updated", { id: "c1" })),
       );
-      await flushMicrotasks();
-
+      await sweepDue();
       expect(mockFireTrigger).not.toHaveBeenCalled();
     });
 
     it("should skip a trigger when a sub-agent of its own agent caused the event (depth 1)", async () => {
-      const trigger = makeEventTrigger({ agentId: "agent-1" });
-      mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
-
-      withCausation(["agent-1", "sub-1"], () =>
+      await seedTrigger({ agentId: "agent-1" });
+      await withCausation(["agent-1", "sub-1"], () =>
         dispatchEvent("org-1", "ws-1", cardEvent("card.updated", { id: "c1" })),
       );
-      await flushMicrotasks();
-
+      await sweepDue();
       expect(mockFireTrigger).not.toHaveBeenCalled();
     });
 
     it("should skip a trigger when a sub-agent of its own agent caused the event (depth 2+)", async () => {
-      const trigger = makeEventTrigger({ agentId: "agent-1" });
-      mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
-
-      withCausation(["agent-1", "sub-1", "sub-2"], () =>
+      await seedTrigger({ agentId: "agent-1" });
+      await withCausation(["agent-1", "sub-1", "sub-2"], () =>
         dispatchEvent("org-1", "ws-1", cardEvent("card.updated", { id: "c1" })),
       );
-      await flushMicrotasks();
-
+      await sweepDue();
       expect(mockFireTrigger).not.toHaveBeenCalled();
     });
 
     it("should fire on a human event even when the trigger's agent previously touched the card", async () => {
-      const trigger = makeEventTrigger({ agentId: "agent-1" });
-      mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
-
-      dispatchEvent(
+      await seedTrigger({ agentId: "agent-1" });
+      await dispatchEvent(
         "org-1",
         "ws-1",
-        cardEvent("card.updated", { id: "c1", lastEditedByAgentId: "agent-1" }),
+        cardEvent("card.updated", {
+          id: "c1",
+          lastEditedByAgentId: "agent-1",
+        }),
       );
-      await flushMicrotasks();
-
+      await sweepDue();
       expect(mockFireTrigger).toHaveBeenCalled();
     });
 
     it("should fire when a different agent caused the event", async () => {
-      const trigger = makeEventTrigger({ agentId: "agent-1" });
-      mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
-
-      withCausation(["agent-2"], () =>
+      await seedTrigger({ agentId: "agent-1" });
+      await withCausation(["agent-2"], () =>
         dispatchEvent("org-1", "ws-1", cardEvent("card.updated", { id: "c1" })),
       );
-      await flushMicrotasks();
-
-      expect(mockFireTrigger).toHaveBeenCalled();
-    });
-
-    it("should not apply the self-actor guard to triggers without an agentId", async () => {
-      const trigger = makeEventTrigger({ agentId: null });
-      mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
-
-      withCausation(["agent-1"], () =>
-        dispatchEvent("org-1", "ws-1", cardEvent("card.updated", { id: "c1" })),
-      );
-      await flushMicrotasks();
-
+      await sweepDue();
       expect(mockFireTrigger).toHaveBeenCalled();
     });
 
     it("should not fire a trigger on its own agent's notification writes", async () => {
-      const trigger = makeEventTrigger({
+      await seedTrigger({
         agentId: "agent-1",
-        config: { events: ["notification.created"], filters: undefined },
+        config: {
+          events: ["notification.created", "notification.updated"],
+          filters: undefined,
+        },
       });
 
       for (const payload of [
         notificationEvent("notification.created"),
         notificationEvent("notification.updated"),
-        {
-          event: "notification.dismissed",
-          data: { notificationId: "n-1" },
-        } as const,
       ]) {
-        mockDb.where.mockClear();
-        vi.mocked(mockFireTrigger).mockClear();
-        mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
-
-        withCausation(["agent-1"], () =>
+        await withCausation(["agent-1"], () =>
           dispatchEvent("org-1", "ws-1", payload),
         );
-        await flushMicrotasks();
-
+        await sweepDue();
         expect(mockFireTrigger).not.toHaveBeenCalled();
       }
     });
 
     it("should not fire a trigger on its own agent's notification writes under delegation", async () => {
-      const trigger = makeEventTrigger({
+      await seedTrigger({
         agentId: "agent-1",
         config: { events: ["notification.created"], filters: undefined },
       });
-      mockDb.where.mockResolvedValueOnce([]).mockResolvedValueOnce([trigger]);
-
-      withCausation(["agent-1", "sub-1"], () =>
+      await withCausation(["agent-1", "sub-1"], () =>
         dispatchEvent(
           "org-1",
           "ws-1",
           notificationEvent("notification.created"),
         ),
       );
-      await flushMicrotasks();
-
+      await sweepDue();
       expect(mockFireTrigger).not.toHaveBeenCalled();
     });
 
     it("suppresses only the trigger whose agent caused the event, running the rest", async () => {
-      const suppressed = makeEventTrigger({
+      await seedTrigger({
         id: "trigger-1",
         agentId: "agent-1",
+        config: { events: ["card.updated"], filters: undefined },
       });
-      const unrelated = makeEventTrigger({
+      await seedTrigger({
         id: "trigger-2",
-        agentId: "agent-9",
+        agentId: "agent-2",
+        config: { events: ["card.updated"], filters: undefined },
       });
-      const webhook = makeWebhook();
-      mockDb.where
-        .mockResolvedValueOnce([webhook])
-        .mockResolvedValueOnce([suppressed, unrelated]);
+      await seedWebhook();
 
-      const created = cardEvent("card.created", { id: "c1" });
-      withCausation(["agent-1"], () => dispatchEvent("org-1", "ws-1", created));
-      await flushMicrotasks();
+      await withCausation(["agent-1"], () =>
+        dispatchEvent("org-1", "ws-1", cardEvent("card.updated", { id: "c1" })),
+      );
+      await sweepDue();
 
-      expect(mockDeliverWebhook).toHaveBeenCalledTimes(1);
       expect(mockFireTrigger).toHaveBeenCalledTimes(1);
-      expect(mockFireTrigger).toHaveBeenCalledWith(unrelated, {
-        kind: "event",
-        payload: created,
-        entityId: "c1",
-      });
+      expect(mockFireTrigger).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "trigger-2" }),
+        expect.anything(),
+      );
+      expect(mockDeliverWebhook).toHaveBeenCalledTimes(1);
+      expect(decisionLines().map((line) => line.decision)).toEqual([
+        "skipped_self_actor",
+        "queued",
+        "fired",
+      ]);
+    });
+
+    it("writes a webhook outbox row in the same transaction as the caller's work", async () => {
+      await seedWebhook();
+      let wrote = false;
+      await expect(
+        db().transaction((tx) =>
+          withExecutor(tx as never, async () => {
+            await dispatchEvent(
+              "org-1",
+              "ws-1",
+              cardEvent("card.created", { id: "c1" }),
+            );
+            const rows = await tx.select().from(outboxTable);
+            wrote = rows.length > 0;
+            throw new Error("rollback");
+          }),
+        ),
+      ).rejects.toThrow("rollback");
+      expect(wrote).toBe(true);
+      await expect(
+        (async () => {
+          const txRows = await db().select().from(outboxTable);
+          return txRows.length;
+        })(),
+      ).resolves.toBe(0);
     });
   });
 
   describe("dispatchWebhookEvent", () => {
-    const runFailed: WebhookEventPayload = {
-      event: "trigger_run.failed",
-      data: {
-        runId: "run-1",
-        status: "failed",
-        startedAt: new Date("2026-01-01T00:00:00Z"),
-        completedAt: new Date("2026-01-01T00:01:00Z"),
-        errorMessage: "boom",
-        triggerId: "trigger-9",
-        triggerName: "Nightly",
-        triggerType: "cron",
-        agentId: "agent-1",
-        eventType: null,
-        entityId: null,
-        unloadedToolSets: [],
-        failedToolCalls: 0,
-      },
-    };
-
     it("delivers a trigger_run event to a Webhook subscribed to it", async () => {
-      mockDb.where.mockResolvedValueOnce([
-        makeWebhook({ events: ["trigger_run.failed"] }),
-      ]);
-
-      dispatchWebhookEvent("org-1", "ws-1", runFailed);
-      await flushMicrotasks();
+      await seedWebhook({
+        events: ["trigger_run.succeeded", "trigger_run.failed"],
+      });
+      await dispatchWebhookEvent("org-1", "ws-1", {
+        event: "trigger_run.succeeded",
+        data: {
+          runId: "run-1",
+          status: "success",
+          startedAt: new Date(),
+          completedAt: new Date(),
+          errorMessage: null,
+          triggerId: "trigger-1",
+          triggerName: "Trigger",
+          triggerType: "event",
+          agentId: "agent-1",
+          eventType: null,
+          entityId: null,
+          unloadedToolSets: [],
+          failedToolCalls: 0,
+        },
+      });
+      clearPendingTriggers();
+      await sweepOutbox(new Date());
 
       expect(mockDeliverWebhook).toHaveBeenCalledTimes(1);
       const body = JSON.parse(
         mockDeliverWebhook.mock.calls[0][1] as string,
-      ) as Record<string, unknown>;
-      expect(body).toMatchObject({
-        event: "trigger_run.failed",
-        orgId: "org-1",
-        workspaceId: "ws-1",
-        data: {
-          runId: "run-1",
-          status: "failed",
-          startedAt: "2026-01-01T00:00:00.000Z",
-          errorMessage: "boom",
-        },
-      });
+      ) as { event: string; data: { runId: string } };
+      expect(body.event).toBe("trigger_run.succeeded");
+      expect(body.data.runId).toBe("run-1");
     });
 
-    it("never reaches an Event Trigger, even one whose stored row subscribes to it", async () => {
-      const legacy = makeEventTrigger({
-        config: { events: ["trigger_run.failed"] },
-      });
-      mockDb.where
-        .mockResolvedValueOnce([makeWebhook({ events: ["card.created"] })])
-        .mockResolvedValueOnce([legacy]);
+    it("deduplicates the same trigger_run announcement", async () => {
+      await seedWebhook({ events: ["trigger_run.failed"] });
+      const payload = {
+        event: "trigger_run.failed" as const,
+        data: {
+          runId: "run-1",
+          status: "failed" as const,
+          startedAt: new Date(),
+          completedAt: new Date(),
+          errorMessage: "boom",
+          triggerId: "trigger-1",
+          triggerName: "Trigger",
+          triggerType: "event" as const,
+          agentId: "agent-1",
+          eventType: null,
+          entityId: null,
+          unloadedToolSets: [],
+          failedToolCalls: 0,
+        },
+      };
+      await dispatchWebhookEvent("org-1", "ws-1", payload);
+      await dispatchWebhookEvent("org-1", "ws-1", payload);
+      clearPendingTriggers();
+      await sweepOutbox(new Date());
 
-      dispatchWebhookEvent("org-1", "ws-1", runFailed);
-      await flushMicrotasks();
-
-      expect(mockFireTrigger).not.toHaveBeenCalled();
-      expect(mockDeliverWebhook).not.toHaveBeenCalled();
-      expect(mockDb.where).toHaveBeenCalledTimes(1);
-      expect(decisionLines()).toEqual([]);
+      expect(await outboxRows()).toHaveLength(1);
+      expect(mockDeliverWebhook).toHaveBeenCalledTimes(1);
     });
   });
 });

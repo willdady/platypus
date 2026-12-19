@@ -1207,6 +1207,51 @@ export const webhook = pgTable(
   (t) => [index("idx_webhook_workspace_id").on(t.workspaceId)],
 );
 
+export type OutboxKind = "webhook" | "event_trigger" | "a2a_push";
+export type OutboxStatus = "pending" | "processing" | "delivered" | "dropped";
+
+export const outbox = pgTable(
+  "outbox",
+  (t) => ({
+    id: t.text("id").primaryKey(),
+    kind: t.text("kind").$type<OutboxKind>().notNull(),
+    key: t.text("key").notNull(),
+    workspaceId: t.text("workspace_id"),
+    payload: t.jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    status: t.text("status").$type<OutboxStatus>().notNull().default("pending"),
+    attempts: t.integer("attempts").notNull().default(0),
+    availableAt: t.timestamp("available_at").notNull().defaultNow(),
+    expiresAt: t.timestamp("expires_at").notNull(),
+    leaseUntil: t.timestamp("lease_until"),
+    lastError: t.text("last_error"),
+    createdAt: t.timestamp("created_at").notNull().defaultNow(),
+    settledAt: t.timestamp("settled_at"),
+  }),
+  (t) => [
+    check(
+      "outbox_kind_allowed",
+      sql`${t.kind} in ('webhook', 'event_trigger', 'a2a_push')`,
+    ),
+    check(
+      "outbox_status_allowed",
+      sql`${t.status} in ('pending', 'processing', 'delivered', 'dropped')`,
+    ),
+    uniqueIndex("unique_outbox_webhook")
+      .on(t.kind, t.key)
+      .where(sql`${t.kind} = 'webhook'`),
+    uniqueIndex("unique_outbox_a2a_active")
+      .on(t.kind, t.key)
+      .where(
+        sql`${t.kind} = 'a2a_push' and ${t.status} in ('pending', 'processing')`,
+      ),
+    uniqueIndex("unique_outbox_pending_event_trigger")
+      .on(t.key)
+      .where(sql`${t.kind} = 'event_trigger' and ${t.status} = 'pending'`),
+    index("idx_outbox_status_available_at").on(t.status, t.availableAt),
+    index("idx_outbox_expires_at").on(t.expiresAt),
+  ],
+);
+
 export const workspaceAgentPin = pgTable(
   "workspace_agent_pin",
   (t) => ({

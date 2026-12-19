@@ -2223,19 +2223,41 @@ const BACKEND_CONSTANTS = [
     cost: "A client is refused a push URL at a count the page never warned of.",
   },
   {
-    source: "apps/backend/src/services/a2a-push.ts",
+    source: "apps/backend/src/services/outbox.ts",
     name: "MAX_PUSHES_PER_TASK",
     phrase: (count: number) => `**At most ${count} pushes per Task**`,
     files: ["building-with-platypus/a2a-endpoints.mdx"],
     cost: "A client waits for a push the Task has no pushes left to send.",
   },
   {
-    source: "apps/backend/src/services/a2a-push.ts",
+    source: "apps/backend/src/services/outbox.ts",
     name: "PUSH_LEASE_MS",
     phrase: (ms: number) =>
       `${NUMBER_WORDS[ms / 60_000] ?? ms / 60_000} minutes`,
     files: ["building-with-platypus/a2a-endpoints.mdx"],
     cost: "A client polling instead of pushing waits a different time than the page states for an interrupted push.",
+  },
+  {
+    source: "apps/backend/src/services/outbox.ts",
+    name: "EVENT_TRIGGER_MAX_AGE_AFTER_WINDOW_MS",
+    phrase: (ms: number) =>
+      `closed more than ${ms / 60_000} minutes before recovery`,
+    files: ["building-with-platypus/triggers.mdx"],
+    cost: "A reader expects a recovered pending Event run to fire after its maximum age has already passed.",
+  },
+  {
+    source: "apps/backend/src/services/outbox.ts",
+    name: "WEBHOOK_MAX_AGE_MS",
+    phrase: (ms: number) => `${ms / 3_600_000} hours`,
+    files: ["building-with-platypus/webhooks.mdx"],
+    cost: "An integrator plans retry handling around a delivery window Platypus does not keep.",
+  },
+  {
+    source: "apps/backend/src/services/outbox.ts",
+    name: "A2A_PUSH_MAX_AGE_MS",
+    phrase: (ms: number) => `${ms / 60_000}-minute maximum age`,
+    files: ["building-with-platypus/a2a-endpoints.mdx"],
+    cost: "A client waits for a push that Platypus has already given up on.",
   },
   {
     source: "apps/backend/src/runs/run-events.ts",
@@ -2705,6 +2727,12 @@ const UNPINNED_NUMBERS: (PagePhrase & { reason: string })[] = [
     file: "building-with-platypus/triggers.mdx",
     phrase: "5 seconds",
     reason: "event-trigger DEBOUNCE_MS; accurate, not yet pinned",
+  },
+  {
+    file: "building-with-platypus/triggers.mdx",
+    phrase: "24-hour",
+    reason:
+      "Webhook maximum age WEBHOOK_MAX_AGE_MS, pinned on the webhooks page",
   },
   {
     file: "building-with-platypus/triggers.mdx",
