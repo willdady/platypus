@@ -378,10 +378,7 @@ describe("Webhook Delivery Service", () => {
 
   it.each([
     ["disabled", `UPDATE "webhook" SET "enabled" = false`],
-    [
-      "re-pointed",
-      `UPDATE "webhook" SET "url" = 'https://other.example/hook'`,
-    ],
+    ["re-pointed", `UPDATE "webhook" SET "url" = 'https://other.example/hook'`],
     ["with a rotated secret", `UPDATE "webhook" SET "signing_secret" = 'new'`],
   ])("drops a queued delivery when the Webhook is %s", async (_label, sql) => {
     await seedWebhook();
