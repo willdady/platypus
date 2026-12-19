@@ -168,9 +168,80 @@ describe("capToolResult", () => {
     expect(image.data).toBe("aGVsbG8=");
     expect(typeof text.text).toBe("string");
     expect(text.text!.length).toBeLessThanOrEqual(MAX_TOOL_RESULT_CHARS);
-    expect(text.text).toContain("a".repeat(MAX_TOOL_RESULT_CHARS - 128));
+    expect(text.text).toContain("a".repeat(MAX_TOOL_RESULT_CHARS - 256));
     expect(text.text).toContain("[truncated:");
     expect(text.text).not.toContain("TAIL_MARKER");
+  });
+
+  it("caps a result with an image and a large number array within the budget and keeps the image", async () => {
+    const budget = 2_000;
+    const image = {
+      type: "image" as const,
+      data: "aGVsbG8=",
+      mimeType: "image/png",
+    };
+    const numbers = Array.from({ length: 20_000 }, (_, index) => index);
+    const capped = (await capToolResult(
+      { content: [image, ...numbers] },
+      "tool",
+      budget,
+    )) as { content: unknown[] };
+    expect(capped.content[0]).toMatchObject({
+      type: "image",
+      data: image.data,
+      mimeType: image.mimeType,
+    });
+    const withoutImageBytes = JSON.stringify(capped, (key, value: unknown) =>
+      key === "data" ? "" : value,
+    );
+    expect(withoutImageBytes.length).toBeLessThanOrEqual(budget);
+  });
+
+  it("caps a result with an image and many small objects within the budget and keeps the image", async () => {
+    const budget = 2_000;
+    const image = {
+      type: "image" as const,
+      data: "aGVsbG8=",
+      mimeType: "image/png",
+    };
+    const objects = Array.from({ length: 10_000 }, (_, index) => ({
+      id: index,
+      label: `item-${index}`,
+    }));
+    const capped = (await capToolResult(
+      { content: [image], items: objects },
+      "tool",
+      budget,
+    )) as { content: unknown[] };
+    expect(capped.content[0]).toMatchObject({
+      type: "image",
+      data: image.data,
+      mimeType: image.mimeType,
+    });
+    const withoutImageBytes = JSON.stringify(capped, (key, value: unknown) =>
+      key === "data" ? "" : value,
+    );
+    expect(withoutImageBytes.length).toBeLessThanOrEqual(budget);
+  });
+
+  it("keeps text under budget unchanged when an oversized image is reduced", async () => {
+    const jpeg = await oversizedJpeg();
+    const value = {
+      content: [
+        {
+          type: "image",
+          data: jpeg.toString("base64"),
+          mimeType: "image/jpeg",
+        },
+        { type: "text", text: "short text that fits" },
+      ],
+    };
+    const capped = (await capToolResult(value, "tool")) as {
+      content: Array<{ type: string; text?: string; data?: string }>;
+    };
+    expect(capped.content[0]?.type).toBe("image");
+    expect(capped.content[1]?.text).toBe("short text that fits");
+    expect(JSON.stringify(capped)).not.toContain("_truncation");
   });
 
   it("does not let a metadata-only image descriptor bypass the text cap", async () => {

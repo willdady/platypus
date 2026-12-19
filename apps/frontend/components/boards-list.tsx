@@ -80,17 +80,15 @@ export function BoardsList({
 
   return (
     <>
-      {(isLoading || rows.length > 0) && (
-        <ListToolbar>
-          <SearchInput
-            placeholder={"Search boards..."}
-            aria-label={"Search boards"}
-            value={nameFilter}
-            onValueChange={setNameFilter}
-            className="w-full sm:w-64"
-          />
-        </ListToolbar>
-      )}
+      <ListToolbar>
+        <SearchInput
+          placeholder={"Search boards..."}
+          aria-label={"Search boards"}
+          value={nameFilter}
+          onValueChange={setNameFilter}
+          className="w-full sm:w-64"
+        />
+      </ListToolbar>
       <EntityCardList
         items={page.items}
         ghosts={page}

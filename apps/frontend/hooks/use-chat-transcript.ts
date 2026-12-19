@@ -87,7 +87,6 @@ export function useChatTranscript({
   const seenRef = useRef(new Map<string, PlatypusUIMessage>());
 
   const finishMachine = useRef<{
-    chatId: string;
     localOwnerChatId: string | null;
     phase: "idle" | "local" | "poll" | "local-done";
     // why: a terminal read that landed mid-stream already closed this run's generation; a stale row that pre-dates the turn still owes wind-down reads
@@ -98,7 +97,6 @@ export function useChatTranscript({
     lastChat: typeof chatData;
     mounted: boolean;
   }>({
-    chatId,
     localOwnerChatId: null,
     phase: "idle",
     localRunClosed: false,
@@ -110,22 +108,6 @@ export function useChatTranscript({
 
   useEffect(() => {
     const machine = finishMachine.current;
-
-    // why: sidebar navigation between chats keeps this hook mounted; a new chatId is a fresh ownership boundary
-    if (machine.chatId !== chatId) {
-      machine.chatId = chatId;
-      machine.mounted = true;
-      machine.localOwnerChatId = null;
-      machine.localRunClosed = false;
-      machine.sawLive = rowIsLive;
-      machine.prevStatus = status;
-      machine.lastChat = chatData;
-      // why: an Alternative switch from the previous Chat must not latch this one's transcript
-      switchRef.current = null;
-      // why: the inherited turn status belongs to the previous chat's stream; the destination row owns arming
-      machine.phase = machine.sawLive ? "poll" : "idle";
-      return;
-    }
 
     const prevStatus = machine.prevStatus;
     const prevChat = machine.lastChat;
@@ -292,12 +274,10 @@ export function useChatTranscript({
         );
       let outcome = await put(toId);
       while (run.next) {
-        if (switchRef.current !== run) return;
         const messageId = run.next;
         run.next = undefined;
         outcome = await put(messageId);
       }
-      if (switchRef.current !== run) return;
       switchRef.current = null;
       if (isTurnInFlight(statusRef.current)) return;
 

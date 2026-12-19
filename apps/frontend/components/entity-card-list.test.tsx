@@ -173,10 +173,12 @@ describe.each(RESOURCES)(
         expect(searchbox()).toHaveValue("zzz");
       });
 
-      it("offers no search when the workspace has none", async () => {
+      it("keeps the search when the workspace has none", async () => {
         await renderCards([]);
 
-        expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+        expect(
+          screen.getByRole("searchbox", { name: `Search ${entity}` }),
+        ).toBeInTheDocument();
       });
 
       it("shows the search before the first fetch completes", async () => {

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { z } from "zod";
 import {
   dbError,
@@ -45,6 +45,10 @@ describe("Workspace Routes", () => {
     vi.clearAllMocks();
     mockCancelRun.mockReset();
     transferWorkspaceMock.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   const json = (method: string, body: unknown): RequestInit => ({
@@ -312,8 +316,39 @@ describe("Workspace Routes", () => {
     });
 
     it.each([undefined, " "])(
-      "provisions a Bedrock Provider with API key input %j",
+      "rejects a blank-key Bedrock Provider in a new Workspace when ambient credentials are off (apiKey %j)",
       async (apiKey) => {
+        mockSession({ id: "user-1", role: "user" });
+        const fake = world({ role: "admin", rows: sharedProviders });
+
+        const res = await post({
+          name: "Ready",
+          provider: {
+            ...provider,
+            providerType: "Bedrock",
+            apiKey,
+            region: "us-gov-west-1",
+            searchSource: "none",
+          },
+        });
+
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({
+          error: [
+            expect.objectContaining({
+              path: ["provider", "apiKey"],
+              message: "API key is required",
+            }),
+          ],
+        });
+        expect(fake.tables.provider).toHaveLength(2);
+      },
+    );
+
+    it.each([undefined, " "])(
+      "provisions a Bedrock Provider with API key input %j when ambient credentials are enabled",
+      async (apiKey) => {
+        vi.stubEnv("BEDROCK_ALLOW_AMBIENT_CREDENTIALS", "true");
         mockSession({ id: "user-1", role: "user" });
         const fake = world({ role: "admin", rows: sharedProviders });
 

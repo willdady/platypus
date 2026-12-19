@@ -327,7 +327,7 @@ export function TriggerList({
     </>
   );
 
-  const controls = allTriggers.length ? (
+  const controls = (
     <ListToolbar>
       <Select
         value={typeFilter}
@@ -361,7 +361,7 @@ export function TriggerList({
         </Label>
       </div>
     </ListToolbar>
-  ) : null;
+  );
 
   const shown =
     typeFilter === ALL

@@ -237,7 +237,9 @@ const pushMissedEnds = async (): Promise<void> => {
   for (const task of tasks.values()) void pushEnd(task);
 };
 
-export const sweepMissedEnds = async (): Promise<void> => {
+export const sweepMissedEnds = async ({
+  sweepOutbox: sweepOutboxToo = true,
+}: { sweepOutbox?: boolean } = {}): Promise<void> => {
   try {
     await recordMissedEnds();
   } catch (error) {
@@ -248,7 +250,7 @@ export const sweepMissedEnds = async (): Promise<void> => {
   } catch (error) {
     logger.error({ error }, "Sweeping for missed A2A pushes failed");
   }
-  await sweepOutbox();
+  if (sweepOutboxToo) await sweepOutbox();
 };
 
 export const cancelTask = async (

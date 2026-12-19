@@ -314,7 +314,7 @@ export function SkillsList({
       (!query || defaultFilter(skill.name, query) > 0) && matchesAgent(skill),
   );
 
-  const controls = workspaceId && (isLoading || skills.length > 0) && (
+  const controls = workspaceId && (
     <ListToolbar>
       <SearchInput
         placeholder="Search skills..."

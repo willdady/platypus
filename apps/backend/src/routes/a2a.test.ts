@@ -4031,6 +4031,9 @@ describe("POST /a2a/:endpointId — push notifications", () => {
         id: `cfg-${i}`,
         ...config({ url: `${PUSH_URL}/${i}` }),
       });
+      if (i < 5) {
+        await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(i + 1));
+      }
       await rpc("DeleteTaskPushNotificationConfig", {
         taskId: task.id,
         id: `cfg-${i}`,

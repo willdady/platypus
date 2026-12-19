@@ -1,6 +1,5 @@
 import { Hono } from "hono";
 import { validate } from "../validate.ts";
-import { nanoid } from "nanoid";
 import { db } from "../index.ts";
 import {
   invitation as invitationTable,
@@ -10,9 +9,10 @@ import {
   user as userTable,
 } from "../db/schema.ts";
 import { invitationCreateSchema } from "@platypus/schemas";
-import { eq, and, inArray, asc, lte } from "drizzle-orm";
+import { eq, and, inArray, asc } from "drizzle-orm";
 import { requireAuth } from "../middleware/authentication.ts";
 import {
+  isSuperAdmin,
   orgScopeOf,
   requireOrgAccess,
   userOf,
@@ -20,6 +20,7 @@ import {
 import type { Variables } from "../server.ts";
 import { ConflictError, NotFoundError, isUniqueViolation } from "../errors.ts";
 import { env } from "../env.ts";
+import { createInvitation } from "../services/invitation-create.ts";
 
 const invitation = new Hono<{ Variables: Variables }>();
 
@@ -79,48 +80,18 @@ invitation.post(
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + env().INVITATION_EXPIRY_DAYS);
 
-    const invitationId = nanoid();
-    const token = nanoid();
     try {
-      const record = await db.transaction(async (tx) => {
-        await tx
-          .update(invitationTable)
-          .set({ status: "expired" })
-          .where(
-            and(
-              eq(invitationTable.organizationId, orgId),
-              eq(invitationTable.email, normalizedEmail),
-              eq(invitationTable.status, "pending"),
-              lte(invitationTable.expiresAt, new Date()),
-            ),
-          );
-
-        const [row] = await tx
-          .insert(invitationTable)
-          .values({
-            id: invitationId,
-            email: normalizedEmail,
-            organizationId: orgId,
-            invitedBy: user.id,
-            status: "pending",
-            workspaceName: data.workspaceName ?? null,
-            token,
-            expiresAt,
-          })
-          .returning();
-
-        if (blueprintIds.length > 0) {
-          await tx.insert(invitationBlueprintTable).values(
-            blueprintIds.map((blueprintId, position) => ({
-              id: nanoid(),
-              invitationId,
-              blueprintId,
-              position,
-            })),
-          );
-        }
-        return row;
+      const record = await createInvitation({
+        orgId,
+        inviter: { id: user.id, isSuperAdmin: isSuperAdmin(user) },
+        email: normalizedEmail,
+        workspaceName: data.workspaceName ?? null,
+        blueprintIds,
+        expiresAt,
       });
+      if (!record) {
+        return c.json({ error: "Insufficient organization permissions" }, 403);
+      }
 
       return c.json({ ...record, blueprintIds }, 201);
     } catch (error) {

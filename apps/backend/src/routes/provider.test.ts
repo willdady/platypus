@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { APICallError } from "ai";
 import {
   insertTimestamps,
@@ -37,6 +37,10 @@ describe("Provider Routes", () => {
     // why: clearAllMocks keeps implementations, so one case's rejection would leak into the next
     mockGenerateText.mockReset();
     mockEmbed.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   const orgId = "org-1";
@@ -171,6 +175,61 @@ describe("Provider Routes", () => {
         }),
       );
       expect(fake.tables.provider).toHaveLength(1);
+    });
+
+    it("rejects a blank-key Bedrock Provider when ambient credentials are off", async () => {
+      mockSession();
+      fake = world({ rows: { provider: [] } });
+      const modelId = "amazon.nova-lite-v1:0";
+
+      const res = await post({
+        ...createBody,
+        providerType: "Bedrock",
+        apiKey: "",
+        region: "us-east-1",
+        searchSource: "none",
+        modelIds: [{ id: modelId, passthroughFileTypes: [] }],
+        taskModelId: modelId,
+        memoryExtractionModelId: modelId,
+      });
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: [
+          expect.objectContaining({
+            path: ["apiKey"],
+            message: "API key is required",
+          }),
+        ],
+      });
+      expect(fake.tables.provider).toHaveLength(0);
+    });
+
+    it("creates a blank-key Bedrock Provider when ambient credentials are enabled", async () => {
+      vi.stubEnv("BEDROCK_ALLOW_AMBIENT_CREDENTIALS", "true");
+      mockSession();
+      fake = world({ rows: { provider: [] } });
+      const modelId = "amazon.nova-lite-v1:0";
+
+      const res = await post({
+        ...createBody,
+        providerType: "Bedrock",
+        apiKey: "",
+        region: "us-east-1",
+        searchSource: "none",
+        modelIds: [{ id: modelId, passthroughFileTypes: [] }],
+        taskModelId: modelId,
+        memoryExtractionModelId: modelId,
+      });
+
+      expect(res.status).toBe(201);
+      expect(await res.json()).toEqual(
+        expect.objectContaining({
+          providerType: "Bedrock",
+          apiKey: "",
+          region: "us-east-1",
+        }),
+      );
     });
 
     it("stores and returns both Job settings blocks (ADR-0045)", async () => {
@@ -507,6 +566,82 @@ describe("Provider Routes", () => {
       expect(fake.tables.provider[0]).toMatchObject({ name: "Renamed" });
     });
 
+    it("rejects clearing the key on a Bedrock Provider when ambient credentials are off", async () => {
+      mockSession();
+      fake = world({
+        rows: {
+          provider: [
+            workspaceProvider({
+              providerType: "Bedrock",
+              apiKey: "sk-bedrock",
+              region: "us-east-1",
+              searchSource: "none",
+            }),
+          ],
+        },
+      });
+      const modelId = "amazon.nova-lite-v1:0";
+
+      const res = await put("p1", {
+        ...updateBody,
+        providerType: "Bedrock",
+        apiKey: "",
+        region: "us-east-1",
+        searchSource: "none",
+        modelIds: [{ id: modelId, passthroughFileTypes: [] }],
+        taskModelId: modelId,
+        memoryExtractionModelId: modelId,
+      });
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: [
+          expect.objectContaining({
+            path: ["apiKey"],
+            message: "API key is required",
+          }),
+        ],
+      });
+      expect(fake.tables.provider[0]).toMatchObject({
+        apiKey: "sk-bedrock",
+      });
+    });
+
+    it("allows clearing the key on a Bedrock Provider when ambient credentials are enabled", async () => {
+      vi.stubEnv("BEDROCK_ALLOW_AMBIENT_CREDENTIALS", "true");
+      mockSession();
+      fake = world({
+        rows: {
+          provider: [
+            workspaceProvider({
+              providerType: "Bedrock",
+              apiKey: "sk-bedrock",
+              region: "us-east-1",
+              searchSource: "none",
+            }),
+          ],
+        },
+      });
+      const modelId = "amazon.nova-lite-v1:0";
+
+      const res = await put("p1", {
+        ...updateBody,
+        providerType: "Bedrock",
+        apiKey: "",
+        region: "us-east-1",
+        searchSource: "none",
+        modelIds: [{ id: modelId, passthroughFileTypes: [] }],
+        taskModelId: modelId,
+        memoryExtractionModelId: modelId,
+      });
+
+      expect(res.status).toBe(200);
+      expect(fake.tables.provider[0]).toMatchObject({
+        providerType: "Bedrock",
+        apiKey: "",
+      });
+    });
+
     it("replaces and clears Job settings", async () => {
       mockSession();
       fake = world({
@@ -706,7 +841,36 @@ describe("Provider Routes", () => {
       });
     });
 
-    it("tests a Bedrock connection without requiring an API key", async () => {
+    it("rejects testing a blank-key Bedrock Provider when ambient credentials are off", async () => {
+      mockSession();
+      world();
+      const modelId = "amazon.nova-lite-v1:0";
+
+      const res = await probe(
+        testBody({
+          providerType: "Bedrock",
+          apiKey: "",
+          region: "us-east-1",
+          searchSource: "none",
+          modelIds: [{ id: modelId }],
+          modelId,
+        }),
+      );
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: [
+          expect.objectContaining({
+            path: ["apiKey"],
+            message: "API key is required",
+          }),
+        ],
+      });
+      expect(mockGenerateText).not.toHaveBeenCalled();
+    });
+
+    it("tests a Bedrock connection without an API key when ambient credentials are enabled", async () => {
+      vi.stubEnv("BEDROCK_ALLOW_AMBIENT_CREDENTIALS", "true");
       mockSession();
       world();
       mockGenerateText.mockResolvedValue({ text: "ok" });

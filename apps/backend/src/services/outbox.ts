@@ -9,6 +9,7 @@ import { db, type Executor } from "../index.ts";
 import {
   a2aPushConfig as a2aPushConfigTable,
   a2aTask as a2aTaskTable,
+  chat as chatTable,
   outbox as outboxTable,
   trigger as triggerTable,
   webhook as webhookTable,
@@ -24,6 +25,7 @@ import { fireTrigger, type EventContext } from "./trigger-firing.ts";
 import { readRecordedTask, type TaskRow } from "./a2a-task-state.ts";
 import { taskIsLive } from "./a2a-liveness.ts";
 import { webhookEventEntity } from "@platypus/schemas";
+import { withEventRunHooks } from "./event-run-hooks.ts";
 
 export type OutboxRow = typeof outboxTable.$inferSelect;
 export type OutboxInsert = typeof outboxTable.$inferInsert;
@@ -36,6 +38,8 @@ export const PUSH_LEASE_MS = 5 * 60 * 1000;
 export const MAX_PUSHES_PER_TASK = 5;
 export const MAX_CONCURRENT_PUSHES = 8;
 export const OUTBOX_LEASE_MS = PUSH_LEASE_MS;
+export const OUTBOX_SWEEP_CONCURRENCY = 8;
+export const OUTBOX_SWEEP_BUDGET_MS = 15_000;
 
 let pushesInFlight = 0;
 const waitingForPushSlot: (() => void)[] = [];
@@ -53,9 +57,8 @@ const withPushSlot = async <T>(send: () => Promise<T>): Promise<T> => {
 };
 
 type WebhookOutboxPayload = {
-  url: string;
-  signingSecret: string;
-  headers: Record<string, string> | null;
+  webhookId: string;
+  configHash: string;
   body: string;
   timestamp: string;
   event: string;
@@ -77,11 +80,57 @@ export type EventTriggerOutboxPayload = {
 type A2aPushOutboxPayload = {
   taskId: string;
   configId: string;
-  config?: {
-    url: string;
-    token: string | null;
-    authentication: A2aPushAuthentication | null;
-  };
+  configHash: string;
+};
+
+const hashConfig = (value: unknown): string =>
+  createHash("sha256").update(JSON.stringify(value)).digest("hex");
+
+const webhookConfigHash = (webhook: {
+  url: string;
+  signingSecret: string;
+  headers: Record<string, string> | null;
+  enabled: boolean;
+  events: string[];
+}): string =>
+  hashConfig([
+    webhook.url,
+    webhook.signingSecret,
+    webhook.headers
+      ? Object.entries(webhook.headers).sort(([a], [b]) => a.localeCompare(b))
+      : null,
+    webhook.enabled,
+    [...webhook.events].sort(),
+  ]);
+
+export const a2aPushConfigHash = (config: {
+  url: string;
+  token: string | null;
+  authentication: A2aPushAuthentication | null;
+}): string =>
+  hashConfig([
+    config.url,
+    config.token ?? null,
+    config.authentication?.scheme ?? null,
+    config.authentication?.credentials ?? null,
+  ]);
+
+export const a2aPushOutboxKey = (taskId: string, configId: string): string =>
+  `a2a_push:${taskId}:${configId}`;
+
+export const discardA2aPushOutboxRows = async (
+  database: Executor,
+  taskId: string,
+  configId: string,
+): Promise<void> => {
+  await database
+    .delete(outboxTable)
+    .where(
+      and(
+        eq(outboxTable.kind, "a2a_push"),
+        eq(outboxTable.key, a2aPushOutboxKey(taskId, configId)),
+      ),
+    );
 };
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -172,9 +221,8 @@ export const enqueueWebhookEvents = async (
       key: `webhook:${webhook.id}:${eventKey}`,
       workspaceId,
       payload: {
-        url: webhook.url,
-        signingSecret: webhook.signingSecret,
-        headers: webhook.headers,
+        webhookId: webhook.id,
+        configHash: webhookConfigHash(webhook),
         body,
         timestamp,
         event,
@@ -191,8 +239,14 @@ export const enqueueWebhookEvents = async (
 
 export const enqueueA2aPushes = async (
   database: Executor,
-  task: { id: string },
+  task: { id: string; chatId: string },
 ): Promise<OutboxRow[]> => {
+  const [chat] = await database
+    .select({ workspaceId: chatTable.workspaceId })
+    .from(chatTable)
+    .where(eq(chatTable.id, task.chatId))
+    .limit(1);
+  if (!chat) return [];
   const configs = await database
     .select({
       id: a2aPushConfigTable.id,
@@ -212,15 +266,12 @@ export const enqueueA2aPushes = async (
   const allRows: OutboxInsert[] = configs.map((config) => ({
     id: nanoid(),
     kind: "a2a_push",
-    key: `a2a_push:${task.id}:${config.id}`,
+    key: a2aPushOutboxKey(task.id, config.id),
+    workspaceId: chat.workspaceId,
     payload: {
       taskId: task.id,
       configId: config.id,
-      config: {
-        url: config.url,
-        token: config.token,
-        authentication: config.authentication,
-      },
+      configHash: a2aPushConfigHash(config),
     } satisfies A2aPushOutboxPayload,
     status: "pending",
     availableAt: now,
@@ -288,7 +339,12 @@ const settleA2aConfig = async (
 const markA2aConfigFailed = async (payload: A2aPushOutboxPayload, at: Date) =>
   settleA2aConfig(payload, { failedAt: at });
 
-const logDropped = (row: OutboxRow, reason: string, now: Date): void => {
+const logDropped = (
+  row: OutboxRow,
+  reason: string,
+  now: Date,
+  message = "Dropped an outbox row",
+): void => {
   const trigger =
     row.kind === "event_trigger"
       ? {
@@ -308,7 +364,7 @@ const logDropped = (row: OutboxRow, reason: string, now: Date): void => {
       reason,
       at: now.toISOString(),
     },
-    "Dropped an expired outbox row",
+    message,
   );
 };
 
@@ -318,13 +374,7 @@ const settleExpiredRow = async (
   reason: string,
 ): Promise<void> => {
   const dropped = await db
-    .update(outboxTable)
-    .set({
-      status: "dropped",
-      settledAt: now,
-      leaseUntil: null,
-      lastError: reason,
-    })
+    .delete(outboxTable)
     .where(
       and(
         eq(outboxTable.id, row.id),
@@ -337,7 +387,7 @@ const settleExpiredRow = async (
     const payload = row.payload as A2aPushOutboxPayload;
     await markA2aConfigFailed(payload, now);
   }
-  logDropped(row, reason, now);
+  logDropped(row, reason, now, "Dropped an expired outbox row");
 };
 
 const claimRow = async (
@@ -394,62 +444,100 @@ const leaseIsExpired = async (row: OutboxRow, now: Date): Promise<boolean> => {
   return !config?.claimedAt || config.claimedAt <= cutoff;
 };
 
-const settleClaimed = async (
+const claimedCondition = (claimed: OutboxRow) =>
+  and(
+    eq(outboxTable.id, claimed.id),
+    eq(outboxTable.status, "processing"),
+    claimed.leaseUntil
+      ? eq(outboxTable.leaseUntil, claimed.leaseUntil)
+      : isNull(outboxTable.leaseUntil),
+  );
+
+const deleteClaimedRow = async (
+  executor: Executor,
+  claimed: OutboxRow,
+): Promise<boolean> => {
+  const deleted = await executor
+    .delete(outboxTable)
+    .where(claimedCondition(claimed))
+    .returning({ id: outboxTable.id });
+  return deleted.length > 0;
+};
+
+const settleClaimed = (claimed: OutboxRow): Promise<boolean> =>
+  deleteClaimedRow(db, claimed);
+
+const updateClaimed = async (
   claimed: OutboxRow,
   values: Partial<OutboxInsert>,
 ): Promise<boolean> => {
   const updated = await db
     .update(outboxTable)
     .set(values)
-    .where(
-      and(
-        eq(outboxTable.id, claimed.id),
-        eq(outboxTable.status, "processing"),
-        claimed.leaseUntil
-          ? eq(outboxTable.leaseUntil, claimed.leaseUntil)
-          : isNull(outboxTable.leaseUntil),
-      ),
-    )
+    .where(claimedCondition(claimed))
     .returning({ id: outboxTable.id });
   return updated.length > 0;
 };
 
+const dropClaimedRow = async (
+  claimed: OutboxRow,
+  reason: string,
+  at: Date,
+  message?: string,
+): Promise<void> => {
+  if (await settleClaimed(claimed)) {
+    logDropped(claimed, reason, at, message);
+  }
+};
+
 const deliverWebhookRow = async (
   claimed: OutboxRow,
-  now: Date,
+  clock: () => Date,
 ): Promise<void> => {
   const payload = claimed.payload as WebhookOutboxPayload;
+  const [webhook] = await db
+    .select()
+    .from(webhookTable)
+    .where(eq(webhookTable.id, payload.webhookId))
+    .limit(1);
+  if (!webhook || webhook.workspaceId !== claimed.workspaceId) {
+    await dropClaimedRow(claimed, "webhook_missing", clock());
+    return;
+  }
+  if (!webhook.enabled) {
+    await dropClaimedRow(claimed, "webhook_disabled", clock());
+    return;
+  }
+  if (webhookConfigHash(webhook) !== payload.configHash) {
+    await dropClaimedRow(claimed, "webhook_changed", clock());
+    return;
+  }
   const outcome = await deliverWebhook(
-    payload.url,
+    webhook.url,
     payload.body,
-    payload.signingSecret,
+    webhook.signingSecret,
     payload.timestamp,
-    payload.headers,
+    webhook.headers,
   );
+  const now = clock();
   if (outcome === "delivered") {
-    await settleClaimed(claimed, {
-      status: "delivered",
-      settledAt: now,
-      leaseUntil: null,
-      lastError: null,
-    });
+    await settleClaimed(claimed);
     return;
   }
   if (now >= claimed.expiresAt) {
-    await settleClaimed(claimed, {
-      status: "dropped",
-      settledAt: now,
-      leaseUntil: null,
-      lastError: outcome,
-    });
-    logDropped(claimed, outcome, now);
+    await dropClaimedRow(
+      claimed,
+      outcome,
+      now,
+      "Dropped an expired outbox row",
+    );
     return;
   }
   const delay = retryDelayMs(claimed.attempts);
   const availableAt = new Date(
     Math.min(claimed.expiresAt.getTime(), now.getTime() + delay),
   );
-  await settleClaimed(claimed, {
+  await updateClaimed(claimed, {
     status: "pending",
     availableAt,
     leaseUntil: null,
@@ -457,7 +545,10 @@ const deliverWebhookRow = async (
   });
 };
 
-const deliverEventTriggerRow = async (row: OutboxRow): Promise<void> => {
+const deliverEventTriggerRow = async (
+  row: OutboxRow,
+  clock: () => Date,
+): Promise<void> => {
   const payload = row.payload as EventTriggerOutboxPayload;
   const baseLog = {
     event: payload.event,
@@ -486,12 +577,7 @@ const deliverEventTriggerRow = async (row: OutboxRow): Promise<void> => {
       .where(eq(triggerTable.id, payload.triggerId))
       .limit(1);
   } catch (error) {
-    await settleClaimed(row, {
-      status: "dropped",
-      settledAt: new Date(),
-      leaseUntil: null,
-      lastError: "liveness_failed",
-    });
+    await dropClaimedRow(row, "liveness_failed", clock());
     logger.error(
       { triggerId: payload.triggerId, error: errorMessage(error) },
       "Trigger liveness re-check failed; dropping debounced trigger",
@@ -499,11 +585,7 @@ const deliverEventTriggerRow = async (row: OutboxRow): Promise<void> => {
     return;
   }
   if (!fresh || !fresh.enabled) {
-    const settled = await settleClaimed(row, {
-      status: "delivered",
-      settledAt: new Date(),
-      leaseUntil: null,
-    });
+    const settled = await settleClaimed(row);
     if (!settled) return;
     logger.info(
       { triggerId: payload.triggerId, exists: Boolean(fresh) },
@@ -512,27 +594,77 @@ const deliverEventTriggerRow = async (row: OutboxRow): Promise<void> => {
     logDecision("skipped_inactive");
     return;
   }
-  const settled = await settleClaimed(row, {
-    status: "delivered",
-    settledAt: new Date(),
-    leaseUntil: null,
+
+  let markRecorded!: () => void;
+  const recorded = new Promise<void>((resolve) => {
+    markRecorded = resolve;
   });
-  if (!settled) return;
-  logDecision("fired");
-  void fireTrigger(fresh, {
-    kind: "event",
-    payload: payload.eventContext.payload,
-    entityId: payload.eventContext.entityId,
-  })
-    .then((outcome) => {
-      if (outcome === "suppressed") logDecision("suppressed");
-    })
-    .catch((error: unknown) => {
-      logger.error(
-        { triggerId: payload.triggerId, error: errorMessage(error) },
-        "Event trigger dispatch failed unexpectedly",
-      );
+  // why: waiting for the whole run would hold the sweep for its lifetime; settle stops at the recorded run
+  const outcomePromise = withEventRunHooks(
+    {
+      onRunRecorded: async (tx) => {
+        const deleted = await deleteClaimedRow(tx, row);
+        if (!deleted) {
+          throw new Error("Outbox row is no longer claimed by this attempt");
+        }
+      },
+      onRunCommitted: markRecorded,
+    },
+    async () =>
+      fireTrigger(fresh, {
+        kind: "event",
+        payload: payload.eventContext.payload,
+        entityId: payload.eventContext.entityId,
+      }),
+  ).then(
+    (outcome) => ({ kind: "settled" as const, outcome }),
+    (error: unknown) => ({ kind: "failed" as const, error }),
+  );
+  const first = await Promise.race([
+    recorded.then(() => ({ kind: "recorded" as const })),
+    outcomePromise,
+  ]);
+  if (first.kind === "recorded") {
+    logDecision("fired");
+    void outcomePromise.then((result) => {
+      if (result.kind === "settled") {
+        if (result.outcome === "suppressed") logDecision("suppressed");
+      } else {
+        logger.error(
+          { triggerId: payload.triggerId, error: errorMessage(result.error) },
+          "Event trigger dispatch failed unexpectedly",
+        );
+      }
     });
+    return;
+  }
+  if (
+    first.kind === "settled" &&
+    (first.outcome === "ran" || first.outcome === "suppressed")
+  ) {
+    // why: a stubbed or short-circuited fireTrigger may finish without running the sink hooks
+    const settled = await settleClaimed(row);
+    if (!settled) return;
+    logDecision("fired");
+    if (first.outcome === "suppressed") logDecision("suppressed");
+    return;
+  }
+  const failed =
+    first.kind === "failed"
+      ? errorMessage(first.error)
+      : "event_trigger_failed";
+  await updateClaimed(row, {
+    status: "pending",
+    availableAt: clock(),
+    leaseUntil: null,
+    lastError: failed,
+  });
+  if (first.kind === "failed") {
+    logger.error(
+      { triggerId: payload.triggerId, error: failed },
+      "Event trigger dispatch failed unexpectedly",
+    );
+  }
 };
 
 const reservePushes = async (
@@ -587,10 +719,11 @@ const refundPush = async (taskId: string): Promise<void> => {
 
 const deliverA2aPushRow = async (
   claimed: OutboxRow,
-  now: Date,
+  clock: () => Date,
   refundStaleReservation: boolean,
 ): Promise<void> => {
   const payload = claimed.payload as A2aPushOutboxPayload;
+  const now = clock();
   const [config] = await db
     .select()
     .from(a2aPushConfigTable)
@@ -601,51 +734,35 @@ const deliverA2aPushRow = async (
       ),
     )
     .limit(1);
-  if (config && (config.notifiedAt || config.failedAt)) {
-    await settleClaimed(claimed, {
-      status: "dropped",
-      settledAt: now,
-      leaseUntil: null,
-      lastError: "config_settled",
-    });
-    return;
-  }
-
-  const targetConfig = config ?? payload.config;
-  if (!targetConfig) {
-    await settleClaimed(claimed, {
-      status: "dropped",
-      settledAt: now,
-      leaseUntil: null,
-      lastError: "config_missing",
-    });
-    return;
-  }
-
   if (refundStaleReservation) await refundPush(payload.taskId);
+  if (!config) {
+    await dropClaimedRow(claimed, "config_missing", now);
+    return;
+  }
+  if (config.notifiedAt || config.failedAt) {
+    await dropClaimedRow(claimed, "config_settled", now);
+    return;
+  }
+  if (a2aPushConfigHash(config) !== payload.configHash) {
+    await dropClaimedRow(claimed, "config_changed", now);
+    return;
+  }
 
-  if (config) {
-    const [claimedConfig] = await db
-      .update(a2aPushConfigTable)
-      .set({ claimedAt: now })
-      .where(
-        and(
-          eq(a2aPushConfigTable.taskId, payload.taskId),
-          eq(a2aPushConfigTable.id, payload.configId),
-          isNull(a2aPushConfigTable.notifiedAt),
-          isNull(a2aPushConfigTable.failedAt),
-        ),
-      )
-      .returning({ id: a2aPushConfigTable.id });
-    if (!claimedConfig) {
-      await settleClaimed(claimed, {
-        status: "dropped",
-        settledAt: now,
-        leaseUntil: null,
-        lastError: "config_settled",
-      });
-      return;
-    }
+  const [claimedConfig] = await db
+    .update(a2aPushConfigTable)
+    .set({ claimedAt: now })
+    .where(
+      and(
+        eq(a2aPushConfigTable.taskId, payload.taskId),
+        eq(a2aPushConfigTable.id, payload.configId),
+        isNull(a2aPushConfigTable.notifiedAt),
+        isNull(a2aPushConfigTable.failedAt),
+      ),
+    )
+    .returning({ id: a2aPushConfigTable.id });
+  if (!claimedConfig) {
+    await dropClaimedRow(claimed, "config_settled", now);
+    return;
   }
 
   const current = await taskRowNow(payload.taskId);
@@ -654,14 +771,9 @@ const deliverA2aPushRow = async (
       { taskId: payload.taskId },
       "A2A Task's access was cut off; dropping its push notifications",
     );
-    const at = new Date();
+    const at = clock();
     await markA2aConfigFailed(payload, at);
-    await settleClaimed(claimed, {
-      status: "dropped",
-      settledAt: at,
-      leaseUntil: null,
-      lastError: "access_cut_off",
-    });
+    await dropClaimedRow(claimed, "access_cut_off", at);
     return;
   }
 
@@ -671,85 +783,69 @@ const deliverA2aPushRow = async (
       { taskId: payload.taskId },
       "A2A Task has sent all its push notifications; dropping the rest",
     );
-    await markA2aConfigFailed(payload, new Date());
-    await settleClaimed(claimed, {
-      status: "dropped",
-      settledAt: new Date(),
-      leaseUntil: null,
-      lastError: "push_budget_exhausted",
-    });
+    const at = clock();
+    await markA2aConfigFailed(payload, at);
+    await dropClaimedRow(claimed, "push_budget_exhausted", at);
     return;
   }
 
   const task = await readRecordedTask({ ...current, state: current.state });
   const outcome = await withPushSlot(() =>
     postWithRetries({
-      url: targetConfig.url,
+      url: config.url,
       body: JSON.stringify(
         StreamResponse.toJSON({ payload: { $case: "task", value: task } }),
       ),
       headers: {
         "Content-Type": A2A_CONTENT_TYPE,
-        ...(targetConfig.authentication?.credentials
+        ...(config.authentication?.credentials
           ? {
-              Authorization: `${targetConfig.authentication.scheme} ${targetConfig.authentication.credentials}`,
+              Authorization: `${config.authentication.scheme} ${config.authentication.credentials}`,
             }
           : {}),
-        ...(targetConfig.token
-          ? { "X-A2A-Notification-Token": targetConfig.token }
-          : {}),
+        ...(config.token ? { "X-A2A-Notification-Token": config.token } : {}),
       },
       label: "A2A push notification",
       allowPrivateNetworks: env().A2A_PUSH_ALLOW_PRIVATE_NETWORKS,
     }),
   );
-  const settledAt = new Date();
+  const settledAt = clock();
   if (outcome === "delivered") {
     await settleA2aConfig(payload, { notifiedAt: settledAt });
-    await settleClaimed(claimed, {
-      status: "delivered",
-      settledAt,
-      leaseUntil: null,
-      lastError: null,
-    });
+    await settleClaimed(claimed);
     return;
   }
   if (outcome === "refused") {
     await settleA2aConfig(payload, { failedAt: settledAt });
-    await settleClaimed(claimed, {
-      status: "dropped",
-      settledAt,
-      leaseUntil: null,
-      lastError: "refused",
-    });
+    await dropClaimedRow(claimed, "refused", settledAt);
     return;
   }
 
   await refundPush(payload.taskId);
-  await db
-    .update(outboxTable)
-    .set({ lastError: "unknown" })
-    .where(
-      and(eq(outboxTable.id, claimed.id), eq(outboxTable.status, "processing")),
-    );
+  await updateClaimed(claimed, { lastError: "unknown" });
 };
 
 const deliverClaimedRow = async (
   claimed: OutboxRow,
-  now: Date,
+  clock: () => Date,
   refundStaleReservation: boolean,
 ): Promise<void> => {
-  if (claimed.kind === "webhook") return deliverWebhookRow(claimed, now);
+  if (claimed.kind === "webhook") return deliverWebhookRow(claimed, clock);
   if (claimed.kind === "event_trigger") {
-    return deliverEventTriggerRow(claimed);
+    return deliverEventTriggerRow(claimed, clock);
   }
-  return deliverA2aPushRow(claimed, now, refundStaleReservation);
+  return deliverA2aPushRow(claimed, clock, refundStaleReservation);
 };
 
 export const attemptOutboxRow = async (
   id: string,
   now: Date = new Date(),
 ): Promise<void> => {
+  // why: one row's lease and expiry use the moment that row is processed, not the moment the sweep began
+  const base = now.getTime();
+  const started = Date.now();
+  const clock = () =>
+    new Date(base + Math.floor((Date.now() - started) / 1000) * 1000);
   const [row] = await db
     .select()
     .from(outboxTable)
@@ -757,40 +853,45 @@ export const attemptOutboxRow = async (
     .limit(1);
   if (!row) return;
   if (row.status === "delivered" || row.status === "dropped") return;
-  if (row.status === "pending" && row.availableAt > now) return;
-  if (row.status === "processing" && !(await leaseIsExpired(row, now))) return;
-  if (row.expiresAt <= now) {
-    await settleExpiredRow(row, now, "expired");
+  const at = clock();
+  if (row.expiresAt <= at) {
+    await settleExpiredRow(row, at, "expired");
     return;
   }
+  if (row.status === "pending" && row.availableAt > at) return;
+  if (row.status === "processing" && !(await leaseIsExpired(row, at))) return;
   const refundStaleReservation =
     row.kind === "a2a_push" &&
     row.status === "processing" &&
     row.lastError !== "unknown";
-  const claimed = await claimRow(row, now);
+  const claimed = await claimRow(row, at);
   if (!claimed) return;
-  await deliverClaimedRow(claimed, now, refundStaleReservation);
+  await deliverClaimedRow(claimed, clock, refundStaleReservation);
 };
 
 export const sweepOutbox = async (now: Date = new Date()): Promise<void> => {
+  const base = now.getTime();
+  const realStart = Date.now();
+  // why: row times advance as the sweep works, in whole seconds so sub-second DB overhead does not cross a boundary
+  const clock = () =>
+    new Date(base + Math.floor((Date.now() - realStart) / 1000) * 1000);
   try {
+    const dueNow = clock();
     const expired = await db
-      .select()
+      .select({ id: outboxTable.id })
       .from(outboxTable)
       .where(
         and(
           inArray(outboxTable.status, ["pending", "processing"]),
-          lte(outboxTable.expiresAt, now),
+          lte(outboxTable.expiresAt, dueNow),
           or(
             eq(outboxTable.status, "pending"),
             isNull(outboxTable.leaseUntil),
-            lte(outboxTable.leaseUntil, now),
+            lte(outboxTable.leaseUntil, dueNow),
           ),
         ),
-      );
-    for (const row of expired) {
-      await settleExpiredRow(row, now, "expired");
-    }
+      )
+      .limit(100);
 
     const pendingDue = await db
       .select({ id: outboxTable.id })
@@ -798,8 +899,8 @@ export const sweepOutbox = async (now: Date = new Date()): Promise<void> => {
       .where(
         and(
           eq(outboxTable.status, "pending"),
-          lte(outboxTable.availableAt, now),
-          gt(outboxTable.expiresAt, now),
+          lte(outboxTable.availableAt, dueNow),
+          gt(outboxTable.expiresAt, dueNow),
         ),
       )
       .orderBy(asc(outboxTable.availableAt))
@@ -811,10 +912,10 @@ export const sweepOutbox = async (now: Date = new Date()): Promise<void> => {
       .where(
         and(
           eq(outboxTable.status, "processing"),
-          gt(outboxTable.expiresAt, now),
+          gt(outboxTable.expiresAt, dueNow),
           or(
             isNull(outboxTable.leaseUntil),
-            lte(outboxTable.leaseUntil, now),
+            lte(outboxTable.leaseUntil, dueNow),
             eq(outboxTable.kind, "a2a_push"),
           ),
         ),
@@ -823,11 +924,47 @@ export const sweepOutbox = async (now: Date = new Date()): Promise<void> => {
 
     const ids = [
       ...new Set([
+        ...expired.map(({ id }) => id),
         ...pendingDue.map(({ id }) => id),
         ...staleProcessing.map(({ id }) => id),
       ]),
     ];
-    for (const id of ids) await attemptOutboxRow(id, now);
+    if (ids.length === 0) return;
+
+    const deadline = Date.now() + OUTBOX_SWEEP_BUDGET_MS;
+    let cursor = 0;
+    const worker = async (): Promise<void> => {
+      while (Date.now() < deadline) {
+        const id = ids[cursor++];
+        if (!id) return;
+        try {
+          await attemptOutboxRow(id, clock());
+        } catch (error) {
+          logger.error(
+            { outboxId: id, error: errorMessage(error) },
+            "Outbox sweep row failed",
+          );
+        }
+      }
+    };
+    let budgetTimer: ReturnType<typeof setTimeout> | undefined;
+    const budget = new Promise<void>((resolve) => {
+      budgetTimer = setTimeout(resolve, Math.max(0, deadline - Date.now()));
+      budgetTimer.unref();
+    });
+    try {
+      await Promise.race([
+        Promise.all(
+          Array.from(
+            { length: Math.min(OUTBOX_SWEEP_CONCURRENCY, ids.length) },
+            () => worker(),
+          ),
+        ),
+        budget,
+      ]);
+    } finally {
+      if (budgetTimer) clearTimeout(budgetTimer);
+    }
   } catch (error) {
     logger.error({ error: errorMessage(error) }, "Outbox sweep failed");
   }
