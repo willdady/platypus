@@ -1,4 +1,4 @@
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import {
   trigger as triggerTable,
   triggerRun as triggerRunTable,
@@ -9,7 +9,7 @@ import { errorMessage } from "../utils/error-message.ts";
 import { dispatchWebhookEvent } from "./event-dispatch.ts";
 import { createPlatypusNotification } from "./notification.ts";
 import { currentExecutor } from "../db/executor-context.ts";
-import type { Executor } from "../index.ts";
+import { db, type Executor } from "../index.ts";
 import type {
   ModelSwitch,
   TriggerRunStats,
@@ -119,46 +119,23 @@ const postFailedRunNotification = async (
   });
 };
 
-export const announceTriggerRunsEnded = async (
+const announceRuns = async (
+  database: Executor,
   runs: EndedTriggerRun[],
 ): Promise<void> => {
-  if (runs.length === 0) return;
-  const database = currentExecutor();
-  let triggers: {
-    id: string;
-    name: string;
-    type: TriggerType;
-    agentId: string;
-    workspaceId: string;
-    organizationId: string;
-  }[];
-  try {
-    const triggerIds = [...new Set(runs.map((run) => run.triggerId))];
-    triggers = await database
-      .select({
-        id: triggerTable.id,
-        name: triggerTable.name,
-        type: triggerTable.type,
-        agentId: triggerTable.agentId,
-        workspaceId: triggerTable.workspaceId,
-        organizationId: workspaceTable.organizationId,
-      })
-      .from(triggerTable)
-      .innerJoin(
-        workspaceTable,
-        eq(workspaceTable.id, triggerTable.workspaceId),
-      )
-      .where(inArray(triggerTable.id, triggerIds));
-  } catch (error) {
-    logger.error(
-      {
-        runIds: runs.map((run) => run.runId),
-        error: errorMessage(error),
-      },
-      "Failed to announce ended trigger runs",
-    );
-    return;
-  }
+  const triggerIds = [...new Set(runs.map((run) => run.triggerId))];
+  const triggers = await database
+    .select({
+      id: triggerTable.id,
+      name: triggerTable.name,
+      type: triggerTable.type,
+      agentId: triggerTable.agentId,
+      workspaceId: triggerTable.workspaceId,
+      organizationId: workspaceTable.organizationId,
+    })
+    .from(triggerTable)
+    .innerJoin(workspaceTable, eq(workspaceTable.id, triggerTable.workspaceId))
+    .where(inArray(triggerTable.id, triggerIds));
   const byId = new Map(triggers.map((t) => [t.id, t]));
 
   for (const run of runs) {
@@ -172,13 +149,42 @@ export const announceTriggerRunsEnded = async (
       payload,
     );
     if (payload.event !== "trigger_run.failed") continue;
+    await postFailedRunNotification(database, run, trigger);
+  }
+};
+
+const ANNOUNCE_SAVEPOINT = "platypus_trigger_announce";
+
+export const announceTriggerRunsEnded = async (
+  runs: EndedTriggerRun[],
+): Promise<void> => {
+  if (runs.length === 0) return;
+  // why: a savepoint isolates the announce so its failure rolls back only the announce and the run end still commits
+  const database = currentExecutor();
+  if (database === db) {
     try {
-      await postFailedRunNotification(database, run, trigger);
+      await announceRuns(database, runs);
     } catch (error) {
       logger.error(
-        { runId: run.runId, error: errorMessage(error) },
-        "Failed to post a Trigger run failure notification",
+        { runIds: runs.map((run) => run.runId), error: errorMessage(error) },
+        "Failed to announce ended trigger runs",
       );
     }
+    return;
   }
+  await database.execute(sql.raw(`savepoint ${ANNOUNCE_SAVEPOINT}`));
+  try {
+    await announceRuns(database, runs);
+  } catch (error) {
+    await database.execute(
+      sql.raw(`rollback to savepoint ${ANNOUNCE_SAVEPOINT}`),
+    );
+    await database.execute(sql.raw(`release savepoint ${ANNOUNCE_SAVEPOINT}`));
+    logger.error(
+      { runIds: runs.map((run) => run.runId), error: errorMessage(error) },
+      "Failed to announce ended trigger runs",
+    );
+    return;
+  }
+  await database.execute(sql.raw(`release savepoint ${ANNOUNCE_SAVEPOINT}`));
 };
