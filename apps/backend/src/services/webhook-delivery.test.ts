@@ -98,11 +98,12 @@ const rows = () => db().select().from(outboxTable);
 
 const deliverNow = async (
   payload: ReturnType<typeof notificationEvent>,
-  now = new Date(),
+  now?: Date,
 ) => {
   await dispatchWebhookEvent("org-1", "ws-1", payload);
   clearOutboxTimers();
-  await sweepOutbox(now);
+  // why: the row is due from when it was dispatched; an earlier clock misses it when the millisecond ticks
+  await sweepOutbox(now ?? new Date());
 };
 
 beforeAll(async () => {
