@@ -111,8 +111,10 @@ already ran keep their record of the old names and still show them.
 
 A Cron Trigger whose next run time was lost to the old scheduler is put back on
 its schedule automatically when the backend container starts; there is nothing
-to do. A Trigger whose cron expression no longer parses is left alone and named
-in the backend log, so you can fix or delete it.
+to do. A Cron Trigger saved with an empty timezone is moved to `UTC`, the zone
+it already ran in, so its next run is unchanged. A Trigger whose cron expression
+no longer parses is left alone and named in the backend log, so you can fix or
+delete it.
 
 ### Stored data the new schema forbids stops the upgrade
 
