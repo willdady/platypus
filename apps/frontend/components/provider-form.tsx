@@ -64,7 +64,7 @@ import {
   providerAllowsBaseUrl,
   providerHasEmbeddings,
   providerHasNativeSearch,
-  providerRequiresApiKey,
+  providerSupportsAmbientCredentials,
   providerUsesExtraBody,
   providerUsesOpenAISettings,
   providerUsesRegion,
@@ -995,9 +995,9 @@ function ProviderForm({
             disabled={isSubmitting || isReadOnly}
             error={validationErrors.apiKey}
             description={
-              providerRequiresApiKey(formData.providerType)
-                ? undefined
-                : "Leave blank to use the backend's AWS credentials."
+              providerSupportsAmbientCredentials(formData.providerType)
+                ? "Leave blank to use the backend's AWS credentials, if the Operator has enabled them."
+                : undefined
             }
             revealable
             revealLabel="API key"

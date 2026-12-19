@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { validate } from "../validate.ts";
+import { validate, validateWith } from "../validate.ts";
 import { nanoid } from "nanoid";
 import { db } from "../index.ts";
 import {
@@ -8,7 +8,6 @@ import {
   attachment as attachmentTable,
 } from "../db/schema.ts";
 import {
-  workspaceCreateSchema,
   workspaceTransferSchema,
   workspaceUpdateSchema,
 } from "@platypus/schemas";
@@ -39,6 +38,7 @@ import {
 import { transferWorkspace } from "../services/workspace-transfer.ts";
 import { requireMemoryProviderCapable } from "../services/memory-provider-validation.ts";
 import { oneRow } from "../db/one-row.ts";
+import { workspaceCreateRequestSchema } from "../services/provider-schemas.ts";
 
 const workspace = new Hono<{ Variables: Variables }>();
 
@@ -46,7 +46,7 @@ workspace.post(
   "/",
   requireAuth,
   requireOrgAccess(["admin"]),
-  validate("json", workspaceCreateSchema),
+  validateWith("json", workspaceCreateRequestSchema),
   async (c) => {
     const user = userOf(c);
     const { orgId } = orgScopeOf(c);

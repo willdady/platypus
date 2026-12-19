@@ -9,6 +9,7 @@ import { Box, Unplug } from "lucide-react";
 import {
   CONTEXT_MAX_LENGTH,
   workspaceCreateSchema,
+  workspaceCreateSchemaFor,
   type Provider,
   type Workspace,
 } from "@platypus/schemas";
@@ -57,7 +58,10 @@ const workspaceStepSchema = workspaceCreateSchema.pick({
   name: true,
   context: true,
 });
-const providerStepSchema = workspaceCreateSchema.shape.provider.unwrap();
+// why: the backend decides whether the Operator allows ambient Bedrock credentials
+const providerStepSchema = workspaceCreateSchemaFor({
+  allowBedrockAmbientCredentials: true,
+}).shape.provider.unwrap();
 const sandboxStepSchema = workspaceCreateSchema.shape.sandbox.unwrap();
 
 type Member = { userId: string; user: { name: string; email: string } };

@@ -130,11 +130,14 @@ A Provider's type cannot be changed to one without embeddings while a Workspace
 uses it for **Memory Embedding Provider**; see [Embedding
 settings](/concepts/providers#embedding-settings) for what to do first.
 
-For **Bedrock**, set **Region** and leave **API Key** blank to use the
-backend's AWS credentials. The backend can use an `AWS_BEARER_TOKEN_BEDROCK`
+For **Bedrock**, set **Region**. Enter an **API Key** unless the Operator has
+set `BEDROCK_ALLOW_AMBIENT_CREDENTIALS=true` on the backend — with that setting
+off (the default), saving, updating or testing a **Bedrock** Provider with a
+blank **API Key** is refused. When the Operator enables it, you can leave **API
+Key** blank to use the backend's AWS credentials: an `AWS_BEARER_TOKEN_BEDROCK`
 environment variable or the [AWS SDK credential chain](https://docs.aws.amazon.com/sdk-for-javascript/v3/developer-guide/setting-credentials-node.html).
-Set an **API Key** to use a custom **Base URL** for an individual Bedrock
-Provider. The other Provider types require an API key.
+A custom **Base URL** for an individual **Bedrock** Provider always requires an
+**API Key**. The other Provider types require an API key.
 
 **Organization** and **Project** apply to OpenAI in both **Responses** and
 **Chat Completions** modes. **Extra Body** is available for OpenRouter. For
