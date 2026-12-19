@@ -62,23 +62,27 @@ beforeEach(async () => {
     DELETE FROM "trigger";
     DELETE FROM "webhook";
   `);
-  await db().insert(triggerTable).values({
-    id: "trigger-1",
-    workspaceId: "ws-1",
-    agentId: "agent-1",
-    type: "event",
-    name: "Card triage",
-    instruction: "Handle it",
-    config: { events: ["card.updated"], filters: undefined },
-  });
-  await db().insert(webhookTable).values({
-    id: "wh-1",
-    workspaceId: "ws-1",
-    url: "https://example.com/hook",
-    signingSecret: "secret",
-    enabled: true,
-    events: ["trigger_run.failed"],
-  });
+  await db()
+    .insert(triggerTable)
+    .values({
+      id: "trigger-1",
+      workspaceId: "ws-1",
+      agentId: "agent-1",
+      type: "event",
+      name: "Card triage",
+      instruction: "Handle it",
+      config: { events: ["card.updated"], filters: undefined },
+    });
+  await db()
+    .insert(webhookTable)
+    .values({
+      id: "wh-1",
+      workspaceId: "ws-1",
+      url: "https://example.com/hook",
+      signingSecret: "secret",
+      enabled: true,
+      events: ["trigger_run.failed"],
+    });
 });
 
 const failNotificationInsert = async () => {
@@ -165,7 +169,9 @@ describe("announcing a Trigger run's end isolates a failed announce in a savepoi
         "Failed to announce ended trigger runs",
       );
     } finally {
-      await pg.exec(`ALTER TABLE "workspace_unavailable" RENAME TO "workspace"`);
+      await pg.exec(
+        `ALTER TABLE "workspace_unavailable" RENAME TO "workspace"`,
+      );
     }
   });
 

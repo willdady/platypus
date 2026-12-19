@@ -81,9 +81,7 @@ const checkpointAfterCommit = (): (() => void) => {
 
 let savepointCounter = 0;
 
-export type SavepointResult =
-  | { ok: true }
-  | { ok: false; error: unknown };
+export type SavepointResult = { ok: true } | { ok: false; error: unknown };
 
 // why: isolates work in a savepoint so its database error rolls back only its statements and leaves the outer transaction healthy
 export const withSavepoint = async (
