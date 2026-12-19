@@ -997,7 +997,7 @@ function ProviderForm({
             description={
               providerRequiresApiKey(formData.providerType)
                 ? undefined
-                : "Leave blank to use the backend's AWS credentials."
+                : "Leave blank to use the backend's AWS credentials, if the Operator has enabled them."
             }
             revealable
             revealLabel="API key"

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type { Mock } from "vitest";
 import type { ConcreteModelId } from "@platypus/schemas";
 import type { ProviderRow } from "./provider-write.ts";
@@ -112,6 +112,10 @@ describe("openProvider", () => {
     vi.clearAllMocks();
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("opens an OpenAI SDK client with provider config", () => {
     open(baseProvider).languageModel(concrete("gpt-4"));
     expect(mockCreateOpenAI.creator).toHaveBeenCalledWith({
@@ -193,7 +197,8 @@ describe("openProvider", () => {
     );
   });
 
-  it("gives the Bedrock SDK the ambient credential chain when the API key is blank", () => {
+  it("gives the Bedrock SDK the ambient credential chain when enabled and the API key is blank", () => {
+    vi.stubEnv("BEDROCK_ALLOW_AMBIENT_CREDENTIALS", "true");
     open({
       ...baseProvider,
       providerType: "Bedrock",
@@ -205,6 +210,36 @@ describe("openProvider", () => {
         apiKey: undefined,
         region: "us-gov-west-1",
         credentialProvider: expect.any(Function) as unknown,
+      }),
+    );
+  });
+
+  it("refuses a blank-key Bedrock Provider when ambient credentials are off", () => {
+    expect(() =>
+      open({
+        ...baseProvider,
+        providerType: "Bedrock",
+        region: "us-east-1",
+        apiKey: "",
+      }),
+    ).toThrow(
+      "A Bedrock Provider requires an API key unless the Operator has enabled ambient AWS credentials",
+    );
+    expect(mockCreateAmazonBedrock.creator).not.toHaveBeenCalled();
+  });
+
+  it("does not pass the ambient credential chain when the API key is set", () => {
+    vi.stubEnv("BEDROCK_ALLOW_AMBIENT_CREDENTIALS", "true");
+    open({
+      ...baseProvider,
+      providerType: "Bedrock",
+      region: "us-east-1",
+      apiKey: "sk-bedrock",
+    });
+    expect(mockCreateAmazonBedrock.creator).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        apiKey: "sk-bedrock",
+        credentialProvider: undefined,
       }),
     );
   });

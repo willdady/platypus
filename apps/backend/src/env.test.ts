@@ -15,6 +15,19 @@ describe("parseEnv", () => {
     expect(env.SCHEDULE_MAX_CONCURRENT).toBe(5);
     expect(env.STORAGE_BACKEND).toBe("disk");
     expect(env.EGRESS_ALLOW_PRIVATE_NETWORKS).toBe(true);
+    expect(env.BEDROCK_ALLOW_AMBIENT_CREDENTIALS).toBe(false);
+  });
+
+  it("enables Bedrock ambient credentials only when explicitly opted in", () => {
+    expect(
+      parseEnv({
+        ...valid,
+        BEDROCK_ALLOW_AMBIENT_CREDENTIALS: "true",
+      }).BEDROCK_ALLOW_AMBIENT_CREDENTIALS,
+    ).toBe(true);
+    expect(() =>
+      parseEnv({ ...valid, BEDROCK_ALLOW_AMBIENT_CREDENTIALS: "yes" }),
+    ).toThrow(/BEDROCK_ALLOW_AMBIENT_CREDENTIALS/);
   });
 
   it("refuses a missing required variable", () => {

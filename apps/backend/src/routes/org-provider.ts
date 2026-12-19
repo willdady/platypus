@@ -1,14 +1,11 @@
 import { Hono } from "hono";
-import { validate } from "../validate.ts";
+import { validateWith } from "../validate.ts";
 import { db } from "../index.ts";
 import {
-  providerCreateSchema,
   providerListResponseSchema,
   providerResponseSchema,
   providerTestResponseSchema,
-  providerTestSchema,
   providerUpdateResponseSchema,
-  providerUpdateSchema,
 } from "@platypus/schemas";
 import { requireAuth } from "../middleware/authentication.ts";
 import {
@@ -27,6 +24,11 @@ import {
   updateProvider,
 } from "../services/provider-write.ts";
 import { probeProviderConnection } from "../services/provider-connection.ts";
+import {
+  providerCreateRequestSchema,
+  providerTestRequestSchema,
+  providerUpdateRequestSchema,
+} from "../services/provider-schemas.ts";
 import { respond } from "../respond.ts";
 import type { Variables } from "../server.ts";
 
@@ -36,7 +38,7 @@ orgProvider.post(
   "/",
   requireAuth,
   requireOrgAccess(["admin"]),
-  validate("json", providerCreateSchema),
+  validateWith("json", providerCreateRequestSchema),
   async (c) => {
     const { orgId } = orgScopeOf(c);
     const data = c.req.valid("json");
@@ -81,7 +83,7 @@ orgProvider.put(
   "/:providerId",
   requireAuth,
   requireOrgAccess(["admin"]),
-  validate("json", providerUpdateSchema),
+  validateWith("json", providerUpdateRequestSchema),
   async (c) => {
     const { orgId } = orgScopeOf(c);
     const providerId = c.req.param("providerId");
@@ -123,7 +125,7 @@ orgProvider.post(
   "/test",
   requireAuth,
   requireOrgAccess(["admin"]),
-  validate("json", providerTestSchema),
+  validateWith("json", providerTestRequestSchema),
   async (c) => {
     const result = await probeProviderConnection(c.req.valid("json"));
     return respond(c, providerTestResponseSchema, result);

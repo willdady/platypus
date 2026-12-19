@@ -15,6 +15,7 @@ import {
 } from "./model-capability.ts";
 import { DeadlineExceededError, withDeadline } from "../utils/abort-race.ts";
 import { ValidationError } from "../errors.ts";
+import { requireBedrockCredentials } from "./provider-credentials.ts";
 
 const PROVIDER_TEST_SESSION_ID = "provider-connection-test";
 
@@ -115,6 +116,7 @@ const substitutesSessionId = (headers: ProviderTest["headers"]): boolean =>
 export const probeProviderConnection = async (
   data: ProviderTest,
 ): Promise<ProviderTestResponse> => {
+  if (data.providerType === "Bedrock") requireBedrockCredentials(data.apiKey);
   const { modelId } = data;
   const sessionIdSubstituted = substitutesSessionId(data.headers);
 
