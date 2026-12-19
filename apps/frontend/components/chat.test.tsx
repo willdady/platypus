@@ -2333,15 +2333,19 @@ describe("Chat files panel", () => {
     harness.data.set("artifacts?sourceChatId=chat-1&limit=100&offset=0", value);
   }
 
-  function renderChatAt(workspaceId: string, chatId: string) {
-    return render(
+  function chatAt(workspaceId: string, chatId: string) {
+    return (
       <HeaderActionsProvider>
         <header data-testid="chat-top-bar">
           <HeaderActionsSlot />
         </header>
         <Chat orgId="org1" workspaceId={workspaceId} chatId={chatId} />
-      </HeaderActionsProvider>,
+      </HeaderActionsProvider>
     );
+  }
+
+  function renderChatAt(workspaceId: string, chatId: string) {
+    return render(chatAt(workspaceId, chatId));
   }
 
   function userFileMessage(): PlatypusUIMessage {
@@ -2411,15 +2415,14 @@ describe("Chat files panel", () => {
 
   it("does not carry a Workspace's count into another Workspace while its count loads", () => {
     setChatArtifacts({ results: [], totalCount: 7 });
-    const first = renderChatAt("ws1", CHAT_ID);
+    const view = renderChatAt("ws1", CHAT_ID);
     expect(
       within(screen.getByTestId("chat-top-bar")).getByRole("button", {
         name: "Files in this chat, 7 items",
       }),
     ).toBeInTheDocument();
-    first.unmount();
 
-    renderChatAt("ws2", "chat-2");
+    view.rerender(chatAt("ws2", "chat-2"));
 
     expect(
       within(screen.getByTestId("chat-top-bar")).getByRole("button", {
