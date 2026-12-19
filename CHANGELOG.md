@@ -1,5 +1,61 @@
 # Changelog
 
+## [4.11.0](https://github.com/willdady/platypus/compare/v4.10.0...v4.11.0) (2026-12-19)
+
+
+### Features
+
+* **mcp:** OAuth client credentials grant for service accounts ([#2329](https://github.com/willdady/platypus/issues/2329)) ([e61a273](https://github.com/willdady/platypus/commit/e61a273692e49a7090396dea907e16fd0b9207aa))
+
+
+### Bug Fixes
+
+* **api:** gzip JSON answers ([#2403](https://github.com/willdady/platypus/issues/2403)) ([47f07ec](https://github.com/willdady/platypus/commit/47f07ec5b002162cf5814116873067c4d2f551a6))
+* **backend:** address correctness follow-ups from [#2345](https://github.com/willdady/platypus/issues/2345) review ([#2442](https://github.com/willdady/platypus/issues/2442)) ([c954538](https://github.com/willdady/platypus/commit/c954538e1d30223d7c6de04bf78a675f8f8dbec6))
+* **backend:** bind OAuth token writes to target and finish invitation revocation ([#2439](https://github.com/willdady/platypus/issues/2439)) ([01aa423](https://github.com/willdady/platypus/commit/01aa4239635e923b131c7fb7b2c124d7070f4704))
+* **backend:** bound text added to turn context ([#2412](https://github.com/willdady/platypus/issues/2412)) ([b13c9a8](https://github.com/willdady/platypus/commit/b13c9a864578c40559cc1cf94b7aeaa33afb3e1a))
+* **backend:** bound the outbox's lifetime and read config at delivery ([#2440](https://github.com/willdady/platypus/issues/2440)) ([6df6460](https://github.com/willdady/platypus/commit/6df6460698ba5357e7796373c7cf8269b02f17db))
+* **backend:** cap tool results that include images ([#2437](https://github.com/willdady/platypus/issues/2437)) ([880206d](https://github.com/willdady/platypus/commit/880206da9c07d7b3e7bdcfc5608bb184bc960417))
+* **backend:** close every Sandbox backend that is opened ([#2379](https://github.com/willdady/platypus/issues/2379)) ([f1771ca](https://github.com/willdady/platypus/commit/f1771ca54be02607b11d549abb277de521f53850))
+* **backend:** close Sandbox backends when Workspace delete fails ([#2400](https://github.com/willdady/platypus/issues/2400)) ([766e271](https://github.com/willdady/platypus/commit/766e27141d58d873806aba0c79b71f6571bf74b3))
+* **backend:** degrade failed transforms and cap tool-result images by kind ([#2387](https://github.com/willdady/platypus/issues/2387)) ([3341f27](https://github.com/willdady/platypus/commit/3341f277e9828ec1ed4b6dc70dc5f30262904a88))
+* **backend:** deleting a Chat doesn't stop its live run ([#2372](https://github.com/willdady/platypus/issues/2372)) ([1bc37e9](https://github.com/willdady/platypus/commit/1bc37e917466d4d69c3eb50761c393364e5408df))
+* **backend:** deleting a Workspace stops its live Chat runs ([#2420](https://github.com/willdady/platypus/issues/2420)) ([2010af0](https://github.com/willdady/platypus/commit/2010af000219f19df12f71cf65c1f3e6a32334f7))
+* **backend:** deliver announcements durably, not fire-and-forget ([#2426](https://github.com/willdady/platypus/issues/2426)) ([e2211d6](https://github.com/willdady/platypus/commit/e2211d69d33887e53a53ae085a067d798b81eac1))
+* **backend:** enforce the sandbox's documented workspace root ([#2423](https://github.com/willdady/platypus/issues/2423)) ([f1badc1](https://github.com/willdady/platypus/commit/f1badc198af89b33c0d38443346210a97e906185))
+* **backend:** fence claims to their work and release held resources ([#2413](https://github.com/willdady/platypus/issues/2413)) ([aeff215](https://github.com/willdady/platypus/commit/aeff215da1f1c95306294d295f80d9f2ec0ba32a))
+* **backend:** file transfer leaves the connection open ([#2371](https://github.com/willdady/platypus/issues/2371)) ([ddcc12d](https://github.com/willdady/platypus/commit/ddcc12d65f071ca8472261d749c7a83195939b79)), refs [#2362](https://github.com/willdady/platypus/issues/2362)
+* **backend:** fold unreleased outbox migrations and load the backend .env for migrations ([#2445](https://github.com/willdady/platypus/issues/2445)) ([da4a27c](https://github.com/willdady/platypus/commit/da4a27c6ac8d6859af81144c9d0f1b7cee6dd1a8))
+* **backend:** index stale Chat checks by Trigger run ([#2416](https://github.com/willdady/platypus/issues/2416)) ([f7ef91a](https://github.com/willdady/platypus/commit/f7ef91ad73456f12969afd3777e6e42f18a61368))
+* **backend:** isolate Trigger run announcements in a savepoint ([#2435](https://github.com/willdady/platypus/issues/2435)) ([0752e7d](https://github.com/willdady/platypus/commit/0752e7d6fa58b29b0581ff80dfaa676ec2b430f1))
+* **backend:** make Bedrock ambient AWS credentials an Operator opt-in ([#2436](https://github.com/willdady/platypus/issues/2436)) ([1b66ee2](https://github.com/willdady/platypus/commit/1b66ee2457c7cc80d2ba5b546892e1f497a7cff5))
+* **backend:** make tool descriptions and reply paths match the code ([#2396](https://github.com/willdady/platypus/issues/2396)) ([509a985](https://github.com/willdady/platypus/commit/509a985d79fc24beefb84e28a939c9ade3202695))
+* **backend:** narrow the in-use embedding guard and document the new provider refusals ([#2421](https://github.com/willdady/platypus/issues/2421)) ([3cd095a](https://github.com/willdady/platypus/commit/3cd095af4fc282d9321f0f9d1bf529710fe8680e))
+* **backend:** normalise empty cron Trigger timezones on upgrade ([#2438](https://github.com/willdady/platypus/issues/2438)) ([b4fe681](https://github.com/willdady/platypus/commit/b4fe681a8eb7d774b5b7a097aeffb837495da8ce))
+* **backend:** persist latest streamed reply and store files once ([#2375](https://github.com/willdady/platypus/issues/2375)) ([53134ce](https://github.com/willdady/platypus/commit/53134ce07e02b72d5072b6a45998301e11dc00e6)), refs [#2361](https://github.com/willdady/platypus/issues/2361)
+* **backend:** preserve A2A Task outcomes after clean stream ends ([#2397](https://github.com/willdady/platypus/issues/2397)) ([f7c21b2](https://github.com/willdady/platypus/commit/f7c21b2e2864e1af8e8644e3b0b3fd940fcd1118))
+* **backend:** preserve concurrent Kanban Card body edits ([#2382](https://github.com/willdady/platypus/issues/2382)) ([354e2f5](https://github.com/willdady/platypus/commit/354e2f5a4d675ce032cf226362bd9353b7bacf7a))
+* **backend:** re-derive authorization at the point of use ([#2422](https://github.com/willdady/platypus/issues/2422)) ([8c4f75a](https://github.com/willdady/platypus/commit/8c4f75a4ff2fae6d83713a1dafdcf0bd1c9c799e))
+* **backend:** reclaim trigger runs whose Chat ended or went stale ([#2378](https://github.com/willdady/platypus/issues/2378)) ([35cd218](https://github.com/willdady/platypus/commit/35cd218b25ceb36eac1fcb8669ae173c87a932ea))
+* **backend:** skip debounced event triggers disabled or deleted before firing ([#2417](https://github.com/willdady/platypus/issues/2417)) ([add51aa](https://github.com/willdady/platypus/commit/add51aaebf3756d10ff83e471c3e7e1d4710b6c1))
+* **backend:** stop dead consumers and bound transcript summarisation ([#2383](https://github.com/willdady/platypus/issues/2383)) ([37ec6e1](https://github.com/willdady/platypus/commit/37ec6e152b452a9c625903d28c1fdd01808f325d))
+* **chat:** list each upload once with its download, and keep the Chat column width beside the files list ([#2407](https://github.com/willdady/platypus/issues/2407)) ([ae47a77](https://github.com/willdady/platypus/commit/ae47a7751b6f260c699ff7378edda547102fdb53))
+* **chat:** open a long chat at its last message without the scroll animation ([#2401](https://github.com/willdady/platypus/issues/2401)) ([e5320e3](https://github.com/willdady/platypus/commit/e5320e318b4de684875869c6a194e5b2c9bb56cb))
+* close the gaps found reviewing the [#2345](https://github.com/willdady/platypus/issues/2345) follow-ups ([#2443](https://github.com/willdady/platypus/issues/2443)) ([9be1c0a](https://github.com/willdady/platypus/commit/9be1c0adc9a266a8da3be7f2b00fa89900686d15))
+* **docs:** state the trigger debounce is per process and the breaker is deployment-wide ([#2398](https://github.com/willdady/platypus/issues/2398)) ([6521f86](https://github.com/willdady/platypus/commit/6521f86a129d423654f46f9acc755a8d6dea7ed6))
+* enforce provider capability rules consistently ([#2391](https://github.com/willdady/platypus/issues/2391)) ([e7afe3d](https://github.com/willdady/platypus/commit/e7afe3d00690dc8333909ef154d359aa04c3d119))
+* **frontend:** align convention siblings for destructive colors and toggles ([#2392](https://github.com/willdady/platypus/issues/2392)) ([05f49d3](https://github.com/willdady/platypus/commit/05f49d3a99f517e5fba70223e5e58434fe815238))
+* **frontend:** carry the Artifact tab, version and Files panel in the URL ([#2381](https://github.com/willdady/platypus/issues/2381)) ([e2edb31](https://github.com/willdady/platypus/commit/e2edb313b157d9cb1d5b1ef179974bd6df1073ff))
+* **frontend:** make write verbs structural and unify pin/revalidation ([#2414](https://github.com/willdady/platypus/issues/2414)) ([30508d5](https://github.com/willdady/platypus/commit/30508d520dd93a8b36c7f06b9cfcdf903631c387))
+* **frontend:** name the subject in the fetch-error notice title ([#2380](https://github.com/willdady/platypus/issues/2380)) ([1ec85f0](https://github.com/willdady/platypus/commit/1ec85f0e71aef06c367001317da955d8b21ac04d))
+* **frontend:** restore Files count across Chats and steady list toolbars ([#2441](https://github.com/willdady/platypus/issues/2441)) ([168b2f6](https://github.com/willdady/platypus/commit/168b2f65315c548f7daa29349bd27b4973f683da))
+* **frontend:** scope per-entity state and finish a turn once ([#2424](https://github.com/willdady/platypus/issues/2424)) ([c180ebe](https://github.com/willdady/platypus/commit/c180ebe82c44c01896f713f5ee86576ee10fc841))
+* **frontend:** show the Context window hint as a notice above the prompt input ([#2344](https://github.com/willdady/platypus/issues/2344)) ([a95727e](https://github.com/willdady/platypus/commit/a95727e09a04a5e7855df5b67f4d2adfb7c985af))
+* **frontend:** sidebar Chat list hides fetch errors ([#2370](https://github.com/willdady/platypus/issues/2370)) ([a8916b5](https://github.com/willdady/platypus/commit/a8916b5e5828a90ab8989aca1b5040d2b6a30a8f))
+* **frontend:** stop FormTextField taking focus on mount unless initialFocus is set ([#2390](https://github.com/willdady/platypus/issues/2390)) ([16537ef](https://github.com/willdady/platypus/commit/16537ef3af548d2df861129209b9577952184be9))
+* reject saves that name unresolvable references or malformed formats ([#2411](https://github.com/willdady/platypus/issues/2411)) ([185e011](https://github.com/willdady/platypus/commit/185e0119336ec2729ab821e33f9497afcdf0b716))
+* **workspace:** Back returns to the scroll position the page was left at ([#2402](https://github.com/willdady/platypus/issues/2402)) ([7516df9](https://github.com/willdady/platypus/commit/7516df9cbdc776acde84304d3ace0a75bbd18103))
+
 ## [4.10.0](https://github.com/willdady/platypus/compare/v4.9.0...v4.10.0) (2026-12-12)
 
 
