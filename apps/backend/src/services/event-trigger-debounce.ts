@@ -109,7 +109,6 @@ async function queuePending(
       const eventsFolded = pendingPayload.eventsFolded + 1;
       const payload: EventTriggerOutboxPayload = buildPayload(
         input,
-        key,
         trigger,
         event,
         mergedContext,
@@ -134,7 +133,7 @@ async function queuePending(
       return { coalesced: true, eventsFolded };
     }
 
-    const payload = buildPayload(input, key, trigger, event, eventContext, 1);
+    const payload = buildPayload(input, trigger, event, eventContext, 1);
     const [inserted] = await database
       .insert(outboxTable)
       .values({
@@ -158,7 +157,6 @@ async function queuePending(
 
 const buildPayload = (
   input: DebounceTriggerInput,
-  _key: string,
   trigger: { id: string; agentId: string | null },
   event: string,
   eventContext: EventContext,

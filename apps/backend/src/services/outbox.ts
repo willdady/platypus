@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { nanoid } from "nanoid";
-import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lte, or } from "drizzle-orm";
 import type {
   EventTriggerEventPayload,
   WebhookEventPayload,
@@ -187,46 +187,6 @@ export const enqueueWebhookEvents = async (
   }
   const inserted = await enqueueRows(database, rows);
   return inserted.length;
-};
-
-export const enqueueEventTriggerRow = async (
-  database: Executor,
-  input: {
-    key: string;
-    workspaceId: string;
-    payload: EventTriggerOutboxPayload;
-    availableAt: Date;
-    expiresAt: Date;
-    coalesced: boolean;
-  },
-): Promise<{ id: string; coalesced: boolean; eventsFolded: number }> => {
-  const { key, workspaceId, payload, availableAt, expiresAt } = input;
-  const [row] = await database
-    .insert(outboxTable)
-    .values({
-      id: nanoid(),
-      kind: "event_trigger",
-      key,
-      workspaceId,
-      payload,
-      status: "pending",
-      availableAt,
-      expiresAt,
-    })
-    .onConflictDoUpdate({
-      target: outboxTable.key,
-      targetWhere: sql`${outboxTable.kind} = 'event_trigger' and ${outboxTable.status} = 'pending'`,
-      set: { payload, availableAt, expiresAt },
-    })
-    .returning();
-  if (!row) throw new Error("Failed to enqueue an event-trigger outbox row");
-  const delay = Math.max(0, availableAt.getTime() - Date.now());
-  afterCommit(() => scheduleOutboxAttempt(row.id, delay));
-  return {
-    id: row.id,
-    coalesced: input.coalesced,
-    eventsFolded: payload.eventsFolded,
-  };
 };
 
 export const enqueueA2aPushes = async (

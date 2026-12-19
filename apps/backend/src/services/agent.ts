@@ -480,14 +480,17 @@ export async function setAgentAvatar(
   file: unknown,
 ): Promise<AgentRow> {
   const { row, where } = await requireAvatarTarget(scope, agentId);
-  const stored = await storeAvatar(file, agentId, row.avatarKey);
+  const stored = await storeAvatar(file, agentId);
   if (!stored.ok) throw new ValidationError(stored.error);
+  let updated: AgentRow;
   try {
-    return await writeAvatarKey(where, stored.key);
+    updated = await writeAvatarKey(where, stored.key);
   } catch (err) {
     await deleteAvatar(stored.key);
     throw err;
   }
+  await deleteAvatar(row.avatarKey);
+  return updated;
 }
 
 export async function clearAgentAvatar(

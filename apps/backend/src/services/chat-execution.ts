@@ -728,6 +728,9 @@ export const validateTurnAttachments = async (
       context.resolvedModelId,
     );
   } catch (error) {
+    if (error instanceof NotFoundError || error instanceof ValidationError) {
+      throw error;
+    }
     // why: a transient or unresolvable model must not skip the gate; the strictest pass-through set refuses model-dependent files while text/extracted files are still judged
     logger.error(
       { err: error, sessionId: args.sessionId },

@@ -57,6 +57,31 @@ const fake = vi.hoisted(() => {
               : { exitCode: 0, stdout: `${root}\0${resolved}\0`, stderr: "" },
           );
         }
+        if (req.command.includes('_sandbox_guard_within_root "$3" "$4"')) {
+          state.commands.push(req.command);
+          const words = shellWords(req.command);
+          const root = words.at(-1)!;
+          const parent = words.at(-2)!;
+          const resolvedParent = state.resolveRealPath
+            ? state.resolveRealPath(root, parent)
+            : parent;
+          const resolvedRoot = state.resolveRealPath
+            ? state.resolveRealPath(root, root)
+            : root;
+          const escaped =
+            resolvedParent !== null &&
+            resolvedRoot !== null &&
+            resolvedRoot !== "/" &&
+            resolvedParent !== resolvedRoot &&
+            !resolvedParent.startsWith(`${resolvedRoot}/`);
+          return state
+            .exec(req.command)
+            .then((res) =>
+              escaped && (res.exitCode ?? 0) === 0
+                ? { exitCode: 1, stdout: "", stderr: "" }
+                : res,
+            );
+        }
         state.commands.push(req.command);
         return state.exec(req.command);
       }),
@@ -305,14 +330,49 @@ describe("Daytona sandbox backend", () => {
     );
 
     const command = fake.state.commands.at(-1)!;
-    expect(command).toContain('r=$(_sandbox_realpath "$3") || exit 1');
-    expect(command).toContain('root=$(_sandbox_realpath "$4") || exit 1');
+    expect(command).toContain('_sandbox_guard_within_root "$3" "$4" || exit 1');
     expect(command).toContain(
       `'sh' 'overwrite' '/home/daytona/workspace/nested/dir/file.txt' '/home/daytona/workspace/nested/dir' '/home/daytona/workspace'`,
     );
     expect(fake.state.uploads).toEqual([
       {
         path: "/home/daytona/workspace/nested/dir/file.txt",
+        bytes: Buffer.from("x"),
+      },
+    ]);
+  });
+
+  it("refuses to create a parent that resolves outside the root through a symlink", async () => {
+    fake.state.resolveRealPath = (root, absPath) =>
+      absPath.endsWith("/link")
+        ? "/outside"
+        : absPath === root
+          ? root
+          : absPath;
+    const backend = makeBackend();
+
+    await expect(
+      backend.fsWrite(
+        ctx,
+        { path: "link/file.txt", content: "x", mode: "overwrite" },
+        callOptions,
+      ),
+    ).rejects.toThrow(/failed to create parent directory/);
+    expect(fake.state.uploads).toHaveLength(0);
+  });
+
+  it("proceeds when symlink resolution fails", async () => {
+    fake.state.resolveRealPath = () => null;
+    const backend = makeBackend();
+
+    await backend.fsWrite(
+      ctx,
+      { path: "link/file.txt", content: "x", mode: "overwrite" },
+      callOptions,
+    );
+    expect(fake.state.uploads).toEqual([
+      {
+        path: "/home/daytona/workspace/link/file.txt",
         bytes: Buffer.from("x"),
       },
     ]);

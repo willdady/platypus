@@ -205,8 +205,16 @@ export class ChatSink implements RunSink {
           );
       }
 
-      // why: the leaf switch is a run-owned write, so it carries the claim and rolls back if a newer turn took it
-      await this.updateHeldChat(tx, { activeLeafId: this.answeredId });
+      // why: the turn holds the claim it just set in this transaction, so the leaf needs no second fence
+      await tx
+        .update(chatTable)
+        .set({ activeLeafId: this.answeredId })
+        .where(
+          and(
+            eq(chatTable.id, ctx.runId),
+            eq(chatTable.workspaceId, workspaceId),
+          ),
+        );
 
       await this.params.onClaimed?.(tx);
     });

@@ -47,7 +47,9 @@ things exposes the extra through a
   that escapes the root before your adapter sees them. When you build on the
   shared POSIX transport, Platypus also resolves symlinks through the
   environment's shell, refuses any that leave the root where it can, and never
-  creates parent directories outside it. See [Sandboxes](/concepts/sandboxes#the-workspace-root)
+  creates parent directories outside it. If the environment cannot resolve a
+  path at all, every bundled backend lets the operation proceed rather than
+  refusing it. See [Sandboxes](/concepts/sandboxes#the-workspace-root)
   for the User-facing guarantee.
 - **`shellExec` is stateless.** A fresh shell per call with an explicit working
   directory — no session state carried between calls. The default timeout is 60

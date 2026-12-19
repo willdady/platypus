@@ -182,10 +182,10 @@ function makeFakeContainer(): FakeContainer {
           ? mockState.resolveRealPath(root, parent)
           : parent;
         const escaped =
-          resolved === null ||
-          (root !== "/" &&
-            resolved !== root &&
-            !resolved.startsWith(`${root}/`));
+          resolved !== null &&
+          root !== "/" &&
+          resolved !== root &&
+          !resolved.startsWith(`${root}/`);
         const cfg: ExecConfig = escaped
           ? { exitCode: 1 }
           : (mockState.execQueue.shift() ?? {});
@@ -644,6 +644,23 @@ describe("DockerSandboxTransport — argv safety", () => {
       ),
     ).rejects.toThrow("failed to create parent directory: /workspace/link");
     expect(mockState.putArchiveCalls).toHaveLength(0);
+  });
+
+  it("proceeds when symlink resolution fails", async () => {
+    mockState.existingContainer = makeFakeContainer();
+    mockState.resolveRealPath = () => null;
+
+    const backend = makeBackend();
+
+    await backend.fsWrite(
+      ctx,
+      { path: "link/file.txt", content: "x", mode: "overwrite" },
+      callOptions,
+    );
+    expect(mockState.putArchiveCalls).toHaveLength(1);
+    expect(mockState.putArchiveCalls[0].opts).toEqual({
+      path: "/workspace/link",
+    });
   });
 
   it("refuses a read that resolves outside the root through a symlink", async () => {

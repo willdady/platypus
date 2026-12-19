@@ -41,6 +41,7 @@ export const resolveSandboxPath = (
 };
 
 // why: resolves symlinks and missing suffixes on the POSIX host, printing the resolved path or exiting non-zero.
+// why: every transport treats a failed resolution as "cannot check" and lets the operation proceed, because the workspace root is a working directory, not a security boundary.
 export const REALPATH_FUNCTION = `
 _sandbox_in_root() {
   case "$2" in
@@ -66,6 +67,10 @@ _sandbox_realpath() {
       return 0
     fi
     _candidate=$p
+    case "$_candidate" in
+      /*) ;;
+      *) _candidate="/$_candidate" ;;
+    esac
     _i=0
     while [ "$_i" -lt 40 ]; do
       _i=$((_i + 1))
@@ -75,13 +80,30 @@ _sandbox_realpath() {
       while [ -n "$_rest" ]; do
         _seg=\${_rest%%/*}
         if [ "$_seg" = "$_rest" ]; then _rest=; else _rest=\${_rest#*/}; fi
-        [ -n "$_seg" ] || continue
+        case "$_seg" in
+          ""|.) continue ;;
+          ..)
+            if [ -n "$_prefix" ]; then
+              case "$_prefix" in
+                */*) _prefix=\${_prefix%/*} ;;
+                *) _prefix= ;;
+              esac
+            fi
+            continue
+            ;;
+        esac
         if [ -z "$_prefix" ]; then _part="/$_seg"; else _part="$_prefix/$_seg"; fi
         if [ -L "$_part" ]; then
           _target=$(readlink "$_part") || return 1
           case "$_target" in
             /*) _candidate="$_target\${_rest:+/$_rest}" ;;
-            *) _candidate="\${_prefix:-/}$_target\${_rest:+/$_rest}" ;;
+            *)
+              if [ -z "$_prefix" ]; then
+                _candidate="/$_target\${_rest:+/$_rest}"
+              else
+                _candidate="$_prefix/$_target\${_rest:+/$_rest}"
+              fi
+              ;;
           esac
           _changed=1
           break
@@ -89,7 +111,7 @@ _sandbox_realpath() {
         _prefix=$_part
       done
       if [ -z "$_changed" ]; then
-        printf '%s' "$_candidate"
+        printf '%s' "\${_prefix:-/}"
         return 0
       fi
     done
@@ -107,6 +129,12 @@ _sandbox_realpath() {
   base=$(cd -P -- "$p" 2>/dev/null && pwd -P) || return 1
   printf '%s%s' "$base" "$suffix"
 }
+_sandbox_guard_within_root() {
+  if _guard_path=$(_sandbox_realpath "$1") && _guard_root=$(_sandbox_realpath "$2"); then
+    _sandbox_in_root "$_guard_path" "$_guard_root" || return 1
+  fi
+  return 0
+}
 `;
 
 export const REALPATH_SCRIPT = `# platypus-realpath resolve
@@ -118,15 +146,11 @@ printf '%s\\0%s\\0' "$r" "$p"
 
 export const CHECK_WITHIN_ROOT_SCRIPT = `# platypus-realpath check
 ${REALPATH_FUNCTION}
-r=$(_sandbox_realpath "$1") || exit 1
-root=$(_sandbox_realpath "$2") || exit 1
-_sandbox_in_root "$r" "$root"
+_sandbox_guard_within_root "$1" "$2" || exit 1
 `;
 
 export const MKDIR_WITHIN_ROOT_SCRIPT = `# platypus-realpath mkdir
 ${REALPATH_FUNCTION}
-r=$(_sandbox_realpath "$1") || exit 1
-root=$(_sandbox_realpath "$2") || exit 1
-_sandbox_in_root "$r" "$root" || exit 1
+_sandbox_guard_within_root "$1" "$2" || exit 1
 mkdir -p -- "$1"
 `;

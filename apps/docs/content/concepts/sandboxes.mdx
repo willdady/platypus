@@ -61,7 +61,9 @@ directory inside the Sandbox (`/workspace` on Docker, under `$HOME` on SSH and
 Daytona). A path that normalises or resolves outside it is refused: `..`
 segments that climb above the root are rejected, as is a path that escapes
 through a symlink already in the workspace where the backend can resolve that
-symlink, and `fsWrite` never creates parent directories outside the root.
+symlink, and `fsWrite` never creates parent directories outside the root. When
+the environment cannot resolve a path at all, the check is skipped and the
+operation proceeds.
 
 **The workspace root is a working directory, not a security boundary.** Shell
 commands still run in the Sandbox environment and can reach whatever that

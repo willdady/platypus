@@ -801,11 +801,7 @@ describe("Agent Routes", () => {
       const res = await upload("agent-1");
 
       expect(res.status).toBe(200);
-      expect(storeAvatar).toHaveBeenCalledWith(
-        expect.any(File),
-        "agent-1",
-        "old",
-      );
+      expect(storeAvatar).toHaveBeenCalledWith(expect.any(File), "agent-1");
       expect(keyOf(fake, "agent-1")).toBe("new");
       expect(keyOf(fake, "agent-2")).toBe("theirs");
       expect(keyOf(fake, "shared-1")).toBeUndefined();

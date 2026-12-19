@@ -371,11 +371,7 @@ describe("Organization Agent Routes", () => {
       const res = await upload();
 
       expect(res.status).toBe(200);
-      expect(storeAvatar).toHaveBeenCalledWith(
-        expect.any(File),
-        "agent-1",
-        "old",
-      );
+      expect(storeAvatar).toHaveBeenCalledWith(expect.any(File), "agent-1");
       expect(find("agent-1")?.avatarKey).toBe("new");
     });
 
