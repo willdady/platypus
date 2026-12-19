@@ -4,7 +4,7 @@ import {
   type OAuthTokens,
 } from "@ai-sdk/mcp";
 import { nanoid } from "nanoid";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db } from "../index.ts";
 import { frontendBaseUrl } from "../base-urls.ts";
 import { mcp as mcpTable, mcpOauthState } from "../db/schema.ts";
@@ -193,9 +193,20 @@ export class DatabaseOAuthClientProvider implements OAuthClientProvider {
       })
       .where(
         this._refreshTokenRead
-          ? this.sameSignIn(this._refreshTokenRead)
-          : eq(mcpTable.id, this.mcpRecord.id),
+          ? and(this.sameTarget(), this.sameSignIn(this._refreshTokenRead))
+          : this.sameTarget(),
       );
+  }
+
+  // why: a token or client only belongs to the target the flow was started for
+  private sameTarget() {
+    return and(
+      eq(mcpTable.id, this.mcpRecord.id),
+      this.mcpRecord.url === null
+        ? isNull(mcpTable.url)
+        : eq(mcpTable.url, this.mcpRecord.url),
+      eq(mcpTable.authType, this.mcpRecord.authType),
+    );
   }
 
   private sameSignIn(refreshToken: string) {
@@ -221,7 +232,7 @@ export class DatabaseOAuthClientProvider implements OAuthClientProvider {
         oauthClientDynamicallyRegistered: true,
         updatedAt: new Date(),
       })
-      .where(eq(mcpTable.id, this.mcpRecord.id));
+      .where(this.sameTarget());
   }
 
   async isClientInformationDynamicallyRegistered() {

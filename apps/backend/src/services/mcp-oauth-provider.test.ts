@@ -256,6 +256,64 @@ describe("mcp-oauth-provider", () => {
         );
       });
 
+      it("does not write tokens when the MCP target changes during a first sign-in", async () => {
+        const fake = world();
+        const p = provider();
+        Object.assign(row(fake, "mcp", "mcp-1")!, {
+          url: "http://changed.example.com",
+        });
+
+        await p.saveTokens({
+          access_token: "new-access",
+          token_type: "bearer",
+        });
+
+        expect(row(fake, "mcp", "mcp-1")).toMatchObject({
+          oauthAccessToken: null,
+          oauthRefreshToken: null,
+        });
+      });
+
+      it("does not write tokens when the MCP auth type changes during a first sign-in", async () => {
+        const fake = world();
+        const p = provider();
+        Object.assign(row(fake, "mcp", "mcp-1")!, { authType: "Bearer" });
+
+        await p.saveTokens({
+          access_token: "new-access",
+          token_type: "bearer",
+        });
+
+        expect(row(fake, "mcp", "mcp-1")).toMatchObject({
+          oauthAccessToken: null,
+          oauthRefreshToken: null,
+        });
+      });
+
+      it("does not write tokens when the MCP target changes during a refresh", async () => {
+        const fake = world({
+          oauthAccessToken: "old-access",
+          oauthRefreshToken: "old-refresh",
+        });
+        const p = provider();
+        await p.tokens();
+        Object.assign(row(fake, "mcp", "mcp-1")!, {
+          url: "http://changed.example.com",
+          authType: "Bearer",
+        });
+
+        await p.saveTokens({
+          access_token: "new-access",
+          refresh_token: "new-refresh",
+          token_type: "bearer",
+        });
+
+        expect(row(fake, "mcp", "mcp-1")).toMatchObject({
+          oauthAccessToken: "old-access",
+          oauthRefreshToken: "old-refresh",
+        });
+      });
+
       it("does not write a refresh back over a sign-out made meanwhile", async () => {
         const fake = world({ oauthAccessToken: "a", oauthRefreshToken: "r" });
         const p = provider();
@@ -318,6 +376,22 @@ describe("mcp-oauth-provider", () => {
         world();
         await expect(provider().clientInformation()).resolves.toBeUndefined();
       });
+
+      it.each([
+        ["URL", { url: "http://changed.example.com" }],
+        ["auth type", { authType: "Bearer" }],
+      ])(
+        "does not save client information when the MCP %s changed",
+        async (_label, change) => {
+          const fake = world();
+          const p = provider();
+          Object.assign(row(fake, "mcp", "mcp-1")!, change);
+
+          await p.saveClientInformation({ client_id: "changed-client-id" });
+
+          expect(row(fake, "mcp", "mcp-1")?.oauthClientId).toBeNull();
+        },
+      );
 
       it("saves client information to this MCP's row only", async () => {
         const fake = world();

@@ -73,6 +73,81 @@ describe("Invitation Routes", () => {
       });
     });
 
+    it("locks the Organization and re-reads the inviter before inserting", async () => {
+      adminSession();
+      const fake = world();
+
+      const res = await post({ email: "user@example.com" });
+
+      expect(res.status).toBe(201);
+      const lock = fake.queries.findIndex(
+        (q) =>
+          q.kind === "select" &&
+          q.table === "organization" &&
+          q.lock === "update",
+      );
+      const insert = fake.queries.findIndex(
+        (q) => q.kind === "insert" && q.table === "invitation",
+      );
+      const reread = fake.queries.findIndex(
+        (q, index) =>
+          index > lock &&
+          q.kind === "select" &&
+          q.table === "organization_member",
+      );
+      expect(lock).toBeGreaterThanOrEqual(0);
+      expect(lock).toBeLessThan(insert);
+      expect(reread).toBeGreaterThan(lock);
+      expect(reread).toBeLessThan(insert);
+    });
+
+    it("refuses when the inviter is demoted before the transaction re-reads their role", async () => {
+      adminSession();
+      let membershipReads = 0;
+      const fake = world(
+        "admin",
+        {},
+        {
+          onQuery: (query) => {
+            if (
+              query.kind === "select" &&
+              query.table === "organization_member" &&
+              ++membershipReads === 1
+            ) {
+              // why: after the middleware's read returns, before the transaction starts
+              queueMicrotask(() => {
+                fake.tables.organization_member[0].role = "member";
+              });
+            }
+          },
+        },
+      );
+
+      const res = await post({ email: "user@example.com" });
+
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({
+        error: "Insufficient organization permissions",
+      });
+      expect(inserts(fake)).toEqual([]);
+    });
+
+    it("creates an invitation for a super admin with no membership", async () => {
+      mockSession({
+        id: "super-1",
+        email: "root@example.com",
+        role: "admin",
+      });
+      const fake = seedDb();
+
+      const res = await post({ email: "user@example.com" });
+
+      expect(res.status).toBe(201);
+      expect(fake.tables.invitation.at(-1)).toMatchObject({
+        invitedBy: "super-1",
+      });
+    });
+
     it("normalizes a mixed-case invitation email before persistence", async () => {
       adminSession();
       const fake = world();
