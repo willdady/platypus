@@ -157,18 +157,17 @@ export const announceTriggerRunsEnded = async (
   runs: EndedTriggerRun[],
 ): Promise<void> => {
   if (runs.length === 0) return;
-  // why: a savepoint isolates a failed announce so it rolls back alone and the run end still commits
+  // why: a savepoint per run isolates a failed announce so it rolls back alone; the run ends and the other runs' announcements still commit
   const database = currentExecutor();
-  const result = await withSavepoint(database, () =>
-    announceRuns(database, runs),
-  );
-  if (!result.ok) {
-    logger.error(
-      {
-        runIds: runs.map((run) => run.runId),
-        error: errorMessage(result.error),
-      },
-      "Failed to announce ended trigger runs",
+  for (const run of runs) {
+    const result = await withSavepoint(database, () =>
+      announceRuns(database, [run]),
     );
+    if (!result.ok) {
+      logger.error(
+        { runId: run.runId, error: errorMessage(result.error) },
+        "Failed to announce an ended trigger run",
+      );
+    }
   }
 };

@@ -1,5 +1,5 @@
 import type { OAuthAuthorizationServerInformation } from "@ai-sdk/mcp";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, type AnyColumn } from "drizzle-orm";
 import { db } from "../index.ts";
 import { mcp as mcpTable } from "../db/schema.ts";
 import { logger } from "../logger.ts";
@@ -246,6 +246,9 @@ export const requestClientCredentialsToken = async ({
   };
 };
 
+const sameOrNull = (column: AnyColumn, value: string | null) =>
+  value === null ? isNull(column) : eq(column, value);
+
 export const clientCredentialsToken = async (
   record: McpRecord,
 ): Promise<string> => {
@@ -278,7 +281,18 @@ export const clientCredentialsToken = async (
       oauthAuthorizationServer: minted.server,
       updatedAt: new Date(),
     })
-    .where(eq(mcpTable.id, mcp.id));
+    // why: a token belongs to what it was minted for; a connection edited mid-mint cleared its tokens and must stay cleared
+    .where(
+      and(
+        eq(mcpTable.id, mcp.id),
+        eq(mcpTable.authType, mcp.authType),
+        sameOrNull(mcpTable.url, mcp.url),
+        sameOrNull(mcpTable.oauthClientId, mcp.oauthClientId),
+        sameOrNull(mcpTable.oauthClientSecret, mcp.oauthClientSecret),
+        sameOrNull(mcpTable.oauthIssuer, mcp.oauthIssuer),
+        sameOrNull(mcpTable.oauthRequestedScope, mcp.oauthRequestedScope),
+      ),
+    );
   return minted.token;
 };
 

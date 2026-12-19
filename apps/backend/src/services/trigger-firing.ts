@@ -102,7 +102,7 @@ export const fireTrigger = async (
     } catch (error) {
       logger.error(
         { triggerId: trigger.id, error: errorMessage(error) },
-        "Trigger run-rate breaker failed; firing dropped",
+        "Trigger run-rate breaker failed; firing not started",
       );
       return "failed";
     }

@@ -401,14 +401,26 @@ type Skeleton = {
   imageBytes: number;
 };
 
-const toSkeleton = (value: unknown): Skeleton => {
+const IMAGE_CORE_KEYS = ["type", "mediaType", "mimeType", "data"] as const;
+
+const imageCore = (record: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(
+    IMAGE_CORE_KEYS.filter((key) => key in record).map((key) => [
+      key,
+      record[key],
+    ]),
+  );
+
+// why: an image is kept whole, so over budget only its core keys stay; other fields on it (a caption, annotations) would otherwise escape the cap
+const toSkeleton = (value: unknown, coreImagesOnly = false): Skeleton => {
   if (isImageNode(value)) {
-    const sentinel: ImageSentinel = { [IMAGE_SENTINEL]: value };
+    const image = coreImagesOnly ? imageCore(value) : value;
+    const sentinel: ImageSentinel = { [IMAGE_SENTINEL]: image };
     return {
       value: sentinel,
       imageCount: 1,
-      imageChars: imageNodeCost(value),
-      imageBytes: imageBytesLength(value),
+      imageChars: imageNodeCost(image),
+      imageBytes: imageBytesLength(image),
     };
   }
   if (Array.isArray(value)) {
@@ -416,7 +428,7 @@ const toSkeleton = (value: unknown): Skeleton => {
     let imageChars = 0;
     let imageBytes = 0;
     const out = value.map((item) => {
-      const child = toSkeleton(item);
+      const child = toSkeleton(item, coreImagesOnly);
       imageCount += child.imageCount;
       imageChars += child.imageChars;
       imageBytes += child.imageBytes;
@@ -438,7 +450,10 @@ const toSkeleton = (value: unknown): Skeleton => {
       unknown
     >;
     for (const key of Object.keys(value)) {
-      const child = toSkeleton((value as Record<string, unknown>)[key]);
+      const child = toSkeleton(
+        (value as Record<string, unknown>)[key],
+        coreImagesOnly,
+      );
       out[key] = child.value;
       imageCount += child.imageCount;
       imageChars += child.imageChars;
@@ -481,7 +496,7 @@ const capKeepingImages = (
   maxChars: number,
   options?: JsonCapOptions,
 ): unknown => {
-  const skeleton = toSkeleton(value);
+  let skeleton = toSkeleton(value);
   if (skeleton.imageCount === 0) {
     const serialized = JSON.stringify(skeleton.value);
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- JSON.stringify returns undefined for a function or symbol, though typed string
@@ -491,6 +506,7 @@ const capKeepingImages = (
     );
   }
   if (nonImageLength(skeleton) <= maxChars) return value;
+  skeleton = toSkeleton(value, true);
   let budget = maxChars - skeleton.imageChars;
   // why: count small image payloads too when there is room, so the serialised result also fits the raw budget without weakening the exemption for large images
   if (budget - skeleton.imageBytes >= 2) {

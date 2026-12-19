@@ -476,7 +476,7 @@ describe("fireTrigger", () => {
       expect(triggerRow(fake).lastRunAt).toBeNull();
       expect(mockLogger.error).toHaveBeenCalledWith(
         { triggerId: "trigger-1", error: "db down" },
-        "Trigger run-rate breaker failed; firing dropped",
+        "Trigger run-rate breaker failed; firing not started",
       );
     });
 

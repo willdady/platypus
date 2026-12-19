@@ -134,7 +134,10 @@ describe("announceTriggerRunsEnded", () => {
   });
 
   it("announces each of several runs once", async () => {
-    mockDb.where.mockResolvedValueOnce([triggerRow()]);
+    // why: each run is announced in its own savepoint, so each looks up its Trigger
+    mockDb.where
+      .mockResolvedValueOnce([triggerRow()])
+      .mockResolvedValueOnce([triggerRow()]);
 
     await announceTriggerRunsEnded([
       endedRun({ runId: "run-1" }),

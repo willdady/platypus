@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
 import type { Provider, Agent, Chat } from "@platypus/schemas";
-import { useResetOnChange } from "@/hooks/use-reset-on-change";
 import { decodeSelectionReference } from "@/lib/selection-reference";
 import {
   resolveRestoredSelection,
@@ -60,16 +59,10 @@ export function useModelSelection({
 }: UseModelSelectionInput) {
   const STORAGE_KEY = `platypus:workspace:${workspaceId}:lastSelection`;
 
-  const [storedSelection, setStoredSelection] = useState(() =>
-    readStoredSelection(STORAGE_KEY),
-  );
+  // why: read once per mount; the Chat page remounts when its Workspace changes
+  const [storedSelection] = useState(() => readStoredSelection(STORAGE_KEY));
 
   const [chosen, setChosen] = useState<ModelSelection | null>(null);
-
-  useResetOnChange(STORAGE_KEY, () => {
-    setStoredSelection(readStoredSelection(STORAGE_KEY));
-    setChosen(null);
-  });
 
   const restored = useMemo<RestoredSelection | null>(() => {
     if (isChatLoading) return null;

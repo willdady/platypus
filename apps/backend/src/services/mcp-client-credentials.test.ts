@@ -317,6 +317,23 @@ describe("clientCredentialsToken", () => {
     expect(fake.tables.mcp[0].oauthTokenExpiresAt).toBeInstanceOf(Date);
   });
 
+  it("does not store a token on a connection edited while it was minted", async () => {
+    const fake = seedDb({ mcp: [mcpRow()] });
+    serve();
+    const mint = vi.mocked(guardedFetch).getMockImplementation()!;
+    vi.mocked(guardedFetch).mockImplementation((url, init) => {
+      // why: the edit lands between reading the row and storing the token
+      if (url === TOKEN_URL)
+        fake.tables.mcp[0].url = "https://elsewhere.example.com/mcp";
+      return mint(url, init);
+    });
+
+    expect(await clientCredentialsToken(mcpRow() as unknown as McpRecord)).toBe(
+      "minted",
+    );
+    expect(fake.tables.mcp[0].oauthAccessToken).toBeNull();
+  });
+
   it("uses a token stored since the caller read its row", async () => {
     seedDb({
       mcp: [

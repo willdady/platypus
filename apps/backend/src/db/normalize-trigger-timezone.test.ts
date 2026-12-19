@@ -11,15 +11,13 @@ import {
 import type { PGlite } from "@electric-sql/pglite";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
-import {
-  applyMigration,
-  migratedPglite,
-} from "./migrated-pglite.test-fixtures.ts";
+import { migratedPglite } from "./migrated-pglite.test-fixtures.ts";
 import { seedA2aWorkspace } from "../services/a2a.test-fixtures.ts";
 import { trigger as triggerTable } from "./schema.ts";
 import { callTool } from "../test-utils.ts";
 
-const MIGRATION = "0114_normalize_timezone_revoke_invitations";
+// why: not UTC, so the test shows the host's zone is kept rather than assumed
+const HOST_ZONE = "Australia/Sydney";
 const NOW = new Date("2026-08-30T12:00:30.000Z");
 const LEGACY_NEXT_RUN = new Date("2026-08-30T12:00:00.000Z");
 const VALID_NEXT_RUN = new Date("2026-08-30T13:00:00.000Z");
@@ -40,6 +38,8 @@ vi.mock("../services/trigger-firing.ts", () => ({
 }));
 
 const { processDueTriggers } = await import("../jobs/scheduler.ts");
+const { normalizeEmptyTriggerTimezones } =
+  await import("./normalize-trigger-timezone.ts");
 const { createTriggerTools } = await import("../tools/trigger.ts");
 
 type Db = ReturnType<typeof drizzle>;
@@ -56,8 +56,7 @@ const rowById = async (id: string) => {
 };
 
 beforeAll(async () => {
-  // why: migrate only up to the migration so the seed reflects a pre-migration database
-  pg = await migratedPglite(MIGRATION);
+  pg = await migratedPglite();
   await seedA2aWorkspace(pg);
   await pg.query(
     `INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config", "next_run_at")
@@ -70,9 +69,9 @@ beforeAll(async () => {
           '{"events":["card.created"],"timezone":""}', NULL)`,
     [LEGACY_NEXT_RUN, VALID_NEXT_RUN],
   );
-  await applyMigration(pg, MIGRATION);
   db = drizzle(pg);
   holder.db = db;
+  expect(await normalizeEmptyTriggerTimezones(db, HOST_ZONE)).toBe(1);
   tools = createTriggerTools("ws-1", "org-1", "http://localhost:3000", "UTC");
 }, 60_000);
 
@@ -89,13 +88,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe(MIGRATION, () => {
-  it("normalises an empty cron timezone to UTC and leaves its next run alone", async () => {
+describe("normalizeEmptyTriggerTimezones", () => {
+  it("gives an empty cron timezone the host's zone and leaves its next run alone", async () => {
     const legacy = await rowById("legacy");
 
     expect(legacy.config).toEqual({
       cronExpression: "0 * * * *",
-      timezone: "UTC",
+      timezone: HOST_ZONE,
       isOneOff: false,
     });
     expect(legacy.nextRunAt).toEqual(LEGACY_NEXT_RUN);
@@ -115,21 +114,21 @@ describe(MIGRATION, () => {
     expect(event.nextRunAt).toBeNull();
   });
 
-  it("is idempotent when applied a second time", async () => {
+  it("is idempotent when run a second time", async () => {
     const before = await rowById("legacy");
-    await expect(applyMigration(pg, MIGRATION)).resolves.toBeUndefined();
+    expect(await normalizeEmptyTriggerTimezones(db, "UTC")).toBe(0);
     expect(await rowById("legacy")).toEqual(before);
   });
 });
 
-describe("a migrated empty-timezone cron Trigger", () => {
+describe("a normalised empty-timezone cron Trigger", () => {
   it("is scheduled", async () => {
     await processDueTriggers();
 
     expect(mockFireTrigger).toHaveBeenCalledWith(
       expect.objectContaining({
         id: "legacy",
-        config: expect.objectContaining({ timezone: "UTC" }) as unknown,
+        config: expect.objectContaining({ timezone: HOST_ZONE }) as unknown,
       }),
       { kind: "cron" },
     );
@@ -167,7 +166,7 @@ describe("a migrated empty-timezone cron Trigger", () => {
       trigger: {
         id: "legacy",
         name: "Renamed",
-        config: { timezone: "UTC" },
+        config: { timezone: HOST_ZONE },
       },
     });
     expect((await rowById("legacy")).name).toBe("Renamed");
