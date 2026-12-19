@@ -741,6 +741,8 @@ export function Chat({
             messages.length === 0 && "flex-none",
           )}
           data-conversation
+          // why: code blocks and images grow after first paint; only a streaming reply should animate the follow
+          resize={turnInFlight ? "smooth" : "instant"}
           aria-busy={
             // why: a screen reader waits for the reply rather than reading every token
             turnInFlight
