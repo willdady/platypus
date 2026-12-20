@@ -2,11 +2,16 @@ import { vi } from "vitest";
 
 export const PANEL_QUERY = "(min-width: 1024px)";
 
-export function stubWideViewport(wide: boolean) {
+export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+export function stubWideViewport(wide: boolean, reducedMotion = false) {
   vi.spyOn(window, "matchMedia").mockImplementation(
     (query: string) =>
       ({
-        matches: query === PANEL_QUERY ? wide : false,
+        matches:
+          query === PANEL_QUERY
+            ? wide
+            : query === REDUCED_MOTION_QUERY && reducedMotion,
         media: query,
         onchange: null,
         addEventListener: () => {},
