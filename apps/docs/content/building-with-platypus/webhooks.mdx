@@ -18,7 +18,9 @@ own service. Both subscribe to the same `card.*` and `notification.*` events.
 Only a Webhook can subscribe to the `trigger_run.*` events, which report a
 Trigger run ending.
 
-You'll find Webhooks under **Workspace settings → Webhooks**.
+You'll find Webhooks under **Workspace settings → Webhooks**. The Workspace
+Owner and any Org Admin can create, edit and delete Webhooks and read or
+regenerate their signing secret. Boards and A2A endpoints are Owner-only.
 
 ## Subscribable events
 
@@ -43,10 +45,12 @@ The form groups them under **Notifications**, **Cards** and **Trigger runs**.
 Every event starts selected on a new Webhook; turn off the ones you don't want.
 A Webhook needs at least one, so the last switch won't turn off.
 
-A Notification Platypus posts itself — a Workspace transfer notice, or a failed
-Trigger run's — is not a `notification.created` event. No Webhook or Event
-Trigger subscribed to `notification.*` sees it. A failed run is announced by
-`trigger_run.failed` instead, below.
+Only two Notifications Platypus posts itself are silent: a Workspace transfer
+notice and a failed Trigger run's. Neither sends `notification.created`, so no
+Webhook or Event Trigger subscribed to `notification.*` sees it; a failed run is
+announced by `trigger_run.failed` instead, below. Token-expiry reminders for an
+A2A endpoint or an Inbound Trigger do send `notification.created`, under the
+Agent that endpoint or Trigger runs.
 
 ## Create a Webhook
 
@@ -504,8 +508,9 @@ Every delivery includes:
 | `X-Webhook-Timestamp` | ISO 8601 timestamp, identical to the body's `timestamp`. |
 
 Any **Custom Headers** you configured on the Webhook are sent alongside these.
-Don't name one `X-Webhook-Signature` or `X-Webhook-Timestamp`: it can break
-signature verification.
+A Custom Header with the same name as one of these replaces Platypus's header,
+including `Content-Type`. Don't reuse `Content-Type`, `X-Webhook-Signature` or
+`X-Webhook-Timestamp`.
 
 ## Verifying the signature
 

@@ -20,17 +20,16 @@ The bell in the header carries a count. Click it for the list. Each entry shows
 the Agent that posted it — by name and avatar — its title if it has one, the
 message, and how long ago. A Notification Platypus posts itself, such as the notice a new
 owner gets when a Workspace is transferred to them or a Trigger run's failure
-notice, shows **Platypus** instead. Reminders that an A2A endpoint's or an
-Inbound Trigger's token is about to expire, and notices that an Org Admin revoked
-one, are the exception: they show the Agent that endpoint or Trigger runs, and
-they are sent as `notification.created` events.
+notice, shows **Platypus** instead.
 
 - Clicking a Notification marks it read and expands it; **Show more** and **Show
   less** toggle the full text.
 - **Open**, under the entry, takes you to the Chat or Trigger run the Agent
   posted it from. A Notification posted outside either, or whose Chat has been
   deleted or whose run has been pruned, has no **Open** link.
-- The close button in an entry's top-right corner dismisses it for good.
+- The close button in an entry's top-right corner dismisses it for the whole
+  Workspace: the Notification is deleted, so it disappears for everyone. Read
+  state is per User — marking one read leaves it unread for others.
 - From the keyboard, the arrow keys move through the list. Enter expands an
   entry and marks it read; Delete dismisses it.
 - **Mark all as read** clears unread Notifications from the count without

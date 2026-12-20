@@ -155,9 +155,8 @@ so the next turn lists them fresh.
 ### Tool names are namespaced by MCP
 
 Every tool an MCP server contributes enters a Chat turn under
-`<slug>__<toolName>` — a prefix derived from the MCP's **Name** (lowercased,
-punctuation and spaces collapsed to underscores), followed by the server's own
-tool name. A server exposing a tool called `search` registered on an MCP named
+`<slug>__<toolName>` — a prefix derived from the MCP's **Name**, followed by
+the server's own tool name. A server exposing a tool called `search` registered on an MCP named
 "Docs Search" contributes `docs_search__search`, never bare `search` — so it
 can never be confused with, or silently take the place of, a built-in tool of
 the same name (like the native Web-search tool) or another MCP's tool.

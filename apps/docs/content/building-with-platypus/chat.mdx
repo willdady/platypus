@@ -396,7 +396,7 @@ The buttons appear only on the last reply in the Chat, while nothing is
 running. On an older reply the card shows **Approval Requested** and cannot be
 answered.
 
-<Callout>
+<Callout type="warning">
   **Sending a new message instead of answering denies the call.** The model is
   told you sent a new message rather than answering, and the card shows
   **Denied** from then on. Regenerating the reply leaves the waiting reply as an
@@ -454,8 +454,8 @@ for each on a long, Tool-heavy turn.
 
 Every model has a ceiling on how much it can write in one reply. Reach it and
 the answer stops wherever it got to — mid-sentence, mid-list, mid-word. A muted
-line appears under the message reading **Response cut short at the model's
-output limit.**
+line appears under the message reading "Response cut short at the model's
+output limit."
 
 Everything above the marker is a real answer; there is no more of it. The marker
 is stored with the message, so it is still there when you reload the Chat.
@@ -489,12 +489,12 @@ one of the allowed steps — the turn still makes at most **Max steps** calls.
 If it calls a tool again instead, the turn ends there. The reply then ends
 without an answer — often with a Tool row and nothing after it — and a muted line
 appears under the message reading
-**Response cut short at the step limit. Raise Max steps to let it finish.** Like
+"Response cut short at the step limit. Raise Max steps to let it finish." Like
 the marker above, it is stored with the message and is still there when you
 reload the Chat.
 
-The two markers name different limits. **Output limit** means the model ran out
-of room to write the reply it was writing; **step limit** means it ran out of
+The two markers name different limits. Output limit means the model ran out
+of room to write the reply it was writing; step limit means it ran out of
 steps before the work was done. For a Chat that uses an Agent, the number of
 steps is that Agent's **Max steps** — see
 [Tune generation](/building-with-platypus/agents#tune-generation). For a Chat
@@ -506,8 +506,8 @@ under it.
 ## How full the conversation is
 
 A further limit sits alongside the two above, and it is not the same as either:
-as well as a ceiling on what a model can **write**, there is a ceiling on what it
-can be **sent**. A Chat sends the whole conversation every turn, so a Chat that has been
+as well as a ceiling on what a model can write, there is a ceiling on what it
+can be sent. A Chat sends the whole conversation every turn, so a Chat that has been
 going a while is spending more of that room on each reply. A small meter beside
 the prompt input tells you how much of it your next message will start from: a
 short bar, the percentage, and both token figures, as in `33% · 42K/128K`.
@@ -519,7 +519,7 @@ meter always shows what it is a third _of_.
 The used figure is counted by the model's vendor, never estimated here, and the
 window size is the one your Org Admin declared for the model — so the meter
 covers the whole conversation up to and including the last reply, and
-the one thing it cannot include is **what you are typing**. Counting the tokens
+the one thing it cannot include is what you are typing. Counting the tokens
 in an unsent message is something only the vendor can do, and it has not seen it
 yet. Read it as "this is where the next message starts from", and expect a long
 message to add to it.
@@ -537,7 +537,7 @@ condensed](#when-a-long-conversation-is-condensed).
   meter updates when the model receives the condensed conversation.
 </Callout>
 
-**No meter at all** is normal once a model is selected, and means one of two
+No meter at all is normal once a model is selected, and means one of two
 things: the Chat has no reply yet, or the Provider does not report token usage.
 Without a reading, Platypus would rather show nothing than a number you cannot
 interpret.
@@ -557,8 +557,9 @@ Where a **Context window** is declared, a long turn that reads a lot of pages
 or files gets one piece of automatic help: once the meter above reaches
 **70%**, older results from a small set of read-only tools stop being sent to
 the model, from earlier turns as well as this one. That set covers a handful of built-in reads — web search,
-reading a URL, reading a file or listing a directory in a Sandbox, loaded Skill
-bodies, bundled Skill files, and Sub-Agent results — plus any
+reading a URL, reading a file, listing a directory or viewing a file in a
+Sandbox, loaded Skill bodies, bundled Skill files, listing Chats, reading a
+Chat's transcript, reading an Artifact, and Sub-Agent results — plus any
 MCP tool whose server declares it read-only (see
 [MCP](/building-with-platypus/mcp)). An MCP server that declares nothing gets
 no benefit from this for that tool.
