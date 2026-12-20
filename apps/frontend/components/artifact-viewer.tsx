@@ -8,7 +8,7 @@ import {
   CopyIcon,
   DownloadIcon,
   Maximize2Icon,
-  MessageSquare,
+  MessageSquareIcon,
   Minimize2Icon,
   XIcon,
 } from "lucide-react";
@@ -45,16 +45,36 @@ import { ListError, ListState } from "./list-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LoadingRegion } from "./list-skeletons";
 
-function IconTooltip({
+function IconAction({
   label,
   children,
+  ...target
 }: {
   label: string;
   children: ReactNode;
-}) {
+} & (
+  | { href: string; onClick?: never }
+  | { onClick: () => void; href?: never }
+)) {
+  const trigger = target.href ? (
+    <Button asChild size="icon-sm" variant="ghost" aria-label={label}>
+      <Link href={target.href}>{children}</Link>
+    </Button>
+  ) : (
+    <Button
+      type="button"
+      size="icon-sm"
+      variant="ghost"
+      aria-label={label}
+      onClick={target.onClick}
+    >
+      {children}
+    </Button>
+  );
+
   return (
     <Tooltip delayDuration={1000}>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipTrigger asChild>{trigger}</TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
   );
@@ -231,47 +251,27 @@ export function ArtifactViewer({
         actions={
           <>
             {showSourceChat && artifact.sourceChatId ? (
-              <IconTooltip label="Open source Chat">
-                <Button
-                  asChild
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label="Open source Chat"
-                >
-                  <Link
-                    href={workspaceRoutes(orgId, workspaceId).chat.detail(
-                      artifact.sourceChatId,
-                    )}
-                  >
-                    <MessageSquare />
-                  </Link>
-                </Button>
-              </IconTooltip>
+              <IconAction
+                label="Open source Chat"
+                href={workspaceRoutes(orgId, workspaceId).chat.detail(
+                  artifact.sourceChatId,
+                )}
+              >
+                <MessageSquareIcon />
+              </IconAction>
             ) : null}
-            <IconTooltip label="Copy Artifact source">
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                aria-label="Copy Artifact source"
-                onClick={() => void copyWithToast(current.content, "Copied")}
-              >
-                <CopyIcon />
-              </Button>
-            </IconTooltip>
-            <IconTooltip label="Download Artifact">
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                aria-label="Download Artifact"
-                onClick={() =>
-                  downloadArtifactContent(artifact, current.content)
-                }
-              >
-                <DownloadIcon />
-              </Button>
-            </IconTooltip>
+            <IconAction
+              label="Copy Artifact source"
+              onClick={() => void copyWithToast(current.content, "Copied")}
+            >
+              <CopyIcon />
+            </IconAction>
+            <IconAction
+              label="Download Artifact"
+              onClick={() => downloadArtifactContent(artifact, current.content)}
+            >
+              <DownloadIcon />
+            </IconAction>
           </>
         }
       >

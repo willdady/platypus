@@ -1,10 +1,15 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render } from "@testing-library/react";
+
+const { viewerProps } = vi.hoisted(() => ({
+  viewerProps: vi.fn(),
+}));
 
 vi.mock("@/components/artifact-viewer", () => ({
-  ArtifactViewer: (props: Record<string, unknown>) => (
-    <div data-testid="artifact-viewer" data-props={JSON.stringify(props)} />
-  ),
+  ArtifactViewer: (props: Record<string, unknown>) => {
+    viewerProps(props);
+    return <div data-testid="artifact-viewer" />;
+  },
 }));
 
 import ArtifactPage from "./page";
@@ -20,14 +25,13 @@ describe("ArtifactPage", () => {
     });
     render(element);
 
-    const props: unknown = JSON.parse(
-      screen.getByTestId("artifact-viewer").getAttribute("data-props") ?? "{}",
+    expect(viewerProps).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orgId: "org1",
+        workspaceId: "ws1",
+        artifactId: "a1",
+        showSourceChat: true,
+      }),
     );
-    expect(props).toMatchObject({
-      orgId: "org1",
-      workspaceId: "ws1",
-      artifactId: "a1",
-      showSourceChat: true,
-    });
   });
 });
