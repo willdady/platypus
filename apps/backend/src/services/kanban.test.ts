@@ -1088,6 +1088,31 @@ describe("kanban module", () => {
         dispatched("card.updated", { id: "card-2", changedFields: [] }),
       );
     });
+
+    it("computes a card's second edit from its first when it is listed twice", async () => {
+      const { fake, database } = seed({
+        kanban_card: [card("card-1", "col-old")],
+      });
+
+      await bulkUpdateCards(database, ctx, {
+        cardIds: ["card-1", "card-1"],
+        addLabelIds: ["lbl-a"],
+      });
+
+      expect(cardIn(fake, "card-1")?.labelIds).toEqual(["lbl-a"]);
+      // why: the second edit starts from the first one's result, so it changes nothing and writes no entry
+      expect(historyOf(fake, "card-1")).toEqual([
+        expect.objectContaining({
+          changes: [
+            {
+              field: "labelIds",
+              before: [],
+              after: [{ id: "lbl-a", name: "Urgent" }],
+            },
+          ],
+        }),
+      ]);
+    });
   });
 
   describe("copyCard", () => {

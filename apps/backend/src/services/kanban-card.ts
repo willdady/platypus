@@ -644,19 +644,6 @@ export const bulkUpdateCards = async (
     input.labelIds !== undefined ||
     input.addLabelIds !== undefined ||
     input.removeLabelIds !== undefined;
-  const currentLabels = new Map<string, string[]>();
-  if (input.addLabelIds !== undefined || input.removeLabelIds !== undefined) {
-    const rows = await database
-      .select({ id: kanbanCardTable.id, labelIds: kanbanCardTable.labelIds })
-      .from(kanbanCardTable)
-      .where(
-        inArray(
-          kanbanCardTable.id,
-          cards.map((card) => card.id),
-        ),
-      );
-    for (const row of rows) currentLabels.set(row.id, row.labelIds);
-  }
 
   const knownLabels = new Map<string, string[]>();
   const labelsOf = async (boardId: string): Promise<string[]> => {
@@ -682,6 +669,21 @@ export const bulkUpdateCards = async (
     : 0;
 
   await transactionWithExecutor(database, async (tx) => {
+    // why: lock every target in id order so overlapping batches queue instead of deadlocking
+    const locked = await tx
+      .select()
+      .from(kanbanCardTable)
+      .where(
+        inArray(
+          kanbanCardTable.id,
+          cards.map((card) => card.id),
+        ),
+      )
+      .orderBy(asc(kanbanCardTable.id))
+      .for("update");
+    // why: updated after each write so a card listed twice edits from its first result
+    const latestRows = new Map(locked.map((row) => [row.id, row]));
+
     const records: {
       card: CardRef;
       row: CardRow;
@@ -690,11 +692,12 @@ export const bulkUpdateCards = async (
     }[] = [];
 
     for (const [index, card] of cards.entries()) {
-      const previous = await currentCardRow(tx, card.id);
+      const previous = latestRows.get(card.id);
+      if (!previous) throw new NotFoundError("Card not found");
 
       const labelIds = editsLabels
         ? filterKnownLabelIds(
-            resolveBulkLabels(input, currentLabels.get(card.id) ?? []),
+            resolveBulkLabels(input, previous.labelIds),
             await labelsOf(card.boardId),
           )
         : undefined;
@@ -722,6 +725,7 @@ export const bulkUpdateCards = async (
 
       const row = rows[0];
       if (!row) throw new NotFoundError("Card not found");
+      latestRows.set(card.id, row);
       const fields = changedCardFields(previous, row);
 
       await recordCardHistory(tx, ctx, {
@@ -734,12 +738,12 @@ export const bulkUpdateCards = async (
       records.push({ card, row, previous, changedFields: fields });
     }
 
-    for (const { card, row, changedFields } of records) {
+    for (const { card, row, previous, changedFields } of records) {
       await dispatchCardWrite(
         ctx,
         row,
         card.boardId,
-        card.columnId,
+        previous.columnId,
         changedFields,
       );
     }
