@@ -36,7 +36,6 @@ vi.mock("@/components/auth-provider", () => ({
   useAuth: () => ({ user: { id: "u1" }, isPending: false }),
   useBackendUrl: () => "http://test",
 }));
-vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("@/components/artifact-markdown", () => ({
   ArtifactMarkdown: ({
     content,
@@ -56,6 +55,9 @@ vi.mock("@/components/artifact-markdown", () => ({
 }));
 
 import { ArtifactDetail } from "./artifact-detail";
+
+const scope = { orgId: "org-1", workspaceId: "ws-1" };
+const artifactId = "artifact-1";
 
 const artifact = {
   id: "artifact-1",
@@ -115,7 +117,11 @@ const versions = {
 
 function renderDetail() {
   return render(
-    <ArtifactDetail orgId="org-1" workspaceId="ws-1" artifactId="artifact-1" />,
+    <ArtifactDetail
+      orgId={scope.orgId}
+      workspaceId={scope.workspaceId}
+      artifactId={artifactId}
+    />,
   );
 }
 
@@ -185,11 +191,7 @@ describe("ArtifactDetail", () => {
 
     first.unmount();
     renderDetail();
-    expect(artifactHook).toHaveBeenLastCalledWith(
-      { orgId: "org-1", workspaceId: "ws-1" },
-      "artifact-1",
-      1,
-    );
+    expect(artifactHook).toHaveBeenLastCalledWith(scope, artifactId, 1);
     expect(screen.getByText("# Version one")).toBeInTheDocument();
     expect(screen.getByText("Read-only")).toBeInTheDocument();
   });
@@ -206,11 +208,7 @@ describe("ArtifactDetail", () => {
     window.history.replaceState(null, "", copied);
     renderDetail();
 
-    expect(artifactHook).toHaveBeenLastCalledWith(
-      { orgId: "org-1", workspaceId: "ws-1" },
-      "artifact-1",
-      1,
-    );
+    expect(artifactHook).toHaveBeenLastCalledWith(scope, artifactId, 1);
     expectTabSelected("Code");
     expect(await screen.findByText(/Version one/)).toBeInTheDocument();
   });
@@ -231,8 +229,8 @@ describe("ArtifactDetail", () => {
       renderDetail();
 
       expect(artifactHook).toHaveBeenLastCalledWith(
-        { orgId: "org-1", workspaceId: "ws-1" },
-        "artifact-1",
+        scope,
+        artifactId,
         undefined,
       );
       expect(screen.getByText("# Version two")).toBeInTheDocument();

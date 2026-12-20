@@ -1,6 +1,6 @@
 export const ARTIFACT_TAB_PARAM = "artifactTab";
 export const ARTIFACT_VERSION_PARAM = "version";
-export const ARTIFACT_TAB_VALUES = ["preview", "code"] as const;
+const ARTIFACT_TAB_VALUES = ["preview", "code"] as const;
 
 export type ArtifactTab = (typeof ARTIFACT_TAB_VALUES)[number];
 

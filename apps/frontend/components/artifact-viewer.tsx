@@ -37,6 +37,7 @@ import { ListError, ListState } from "./list-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LoadingRegion } from "./list-skeletons";
 import type { ArtifactTab } from "@/lib/artifact-params";
+export type { ArtifactTab } from "@/lib/artifact-params";
 
 export type ArtifactLive = {
   status: "streaming" | "failed";

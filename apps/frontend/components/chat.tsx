@@ -101,7 +101,6 @@ import { ArtifactViewer, type ArtifactLive } from "./artifact-viewer";
 import {
   ARTIFACT_TAB_PARAM,
   parseArtifactTab,
-  parseArtifactVersion,
   type ArtifactTab,
 } from "@/lib/artifact-params";
 import {
@@ -172,8 +171,8 @@ function artifactTargetFromParam(
     return { toolCallId: value.slice(CALL_PREFIX.length) };
   }
   const split = value.lastIndexOf(":");
-  const version = parseArtifactVersion(value.slice(split + 1));
-  return split > 0 && version !== undefined
+  const version = Number(value.slice(split + 1));
+  return split > 0 && Number.isInteger(version) && version > 0
     ? { id: value.slice(0, split), version }
     : null;
 }
