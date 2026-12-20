@@ -103,9 +103,9 @@ the expired token is refused. Both times update at most once a minute.
 
 - **Every token expires** after the lifetime you picked. A call with an expired
   token, like one with a missing or wrong token, gets `401 Unauthorized`.
-- **You get a notification** 30 days and 7 days before a token expires (a
-  30-day token only gets the 7-day one), and the first time a client uses it
-  after it expires.
+- **You get a notification** before a token expires and the first time a client
+  uses it after it expires; the reminders follow the same schedule as an Inbound
+  Trigger's token — see [Triggers: the token](/building-with-platypus/triggers#the-token).
 - **Regenerate** issues a new value for the token, with the same name and
   lifetime, and stops the old value at once, along with any Task it started
   that is still running. The new value is shown once. Use it when a token is
@@ -125,7 +125,7 @@ the expired token is refused. Both times update at most once a minute.
 
 <Callout type="warning">
   Rotating a token usually means updating the client's configuration, so act on
-  the 30-day reminder, not the 7-day one.
+  the earlier reminder, not the later one.
 </Callout>
 
 ## The Agent Card

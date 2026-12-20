@@ -2610,30 +2610,6 @@ const UNPINNED_NUMBERS: (PagePhrase & { reason: string })[] = [
       "token lifetime option from BEARER_TOKEN_EXPIRY_DAYS; accurate, not yet pinned",
   },
   {
-    file: "building-with-platypus/a2a-endpoints.mdx",
-    phrase: "30 days",
-    reason:
-      "token expiry reminder in bearer-token.ts dueReminder; accurate, not yet pinned",
-  },
-  {
-    file: "building-with-platypus/a2a-endpoints.mdx",
-    phrase: "30-day",
-    reason:
-      "token lifetime option from BEARER_TOKEN_EXPIRY_DAYS; accurate, not yet pinned",
-  },
-  {
-    file: "building-with-platypus/a2a-endpoints.mdx",
-    phrase: "7 days",
-    reason:
-      "token expiry reminder at EXPIRING_SOON_DAYS; accurate, not yet pinned",
-  },
-  {
-    file: "building-with-platypus/a2a-endpoints.mdx",
-    phrase: "7-day",
-    reason:
-      "token expiry reminder at EXPIRING_SOON_DAYS; accurate, not yet pinned",
-  },
-  {
     file: "building-with-platypus/board-digest.mdx",
     phrase: "three days",
     reason:

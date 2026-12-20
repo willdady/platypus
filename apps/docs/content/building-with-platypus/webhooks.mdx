@@ -19,8 +19,9 @@ Only a Webhook can subscribe to the `trigger_run.*` events, which report a
 Trigger run ending.
 
 You'll find Webhooks under **Workspace settings → Webhooks**. The Workspace
-Owner and any Org Admin can create, edit and delete Webhooks and read or
-regenerate their signing secret. Boards and A2A endpoints are Owner-only.
+Owner, an Org Admin or a Super Admin can create, edit and delete Webhooks and
+read or regenerate their signing secret. Boards and A2A endpoints are
+Owner-only.
 
 ## Subscribable events
 
@@ -508,9 +509,9 @@ Every delivery includes:
 | `X-Webhook-Timestamp` | ISO 8601 timestamp, identical to the body's `timestamp`. |
 
 Any **Custom Headers** you configured on the Webhook are sent alongside these.
-A Custom Header with the same name as one of these replaces Platypus's header,
-including `Content-Type`. Don't reuse `Content-Type`, `X-Webhook-Signature` or
-`X-Webhook-Timestamp`.
+A header you add under **Custom Headers** with the same name as one of these
+replaces Platypus's header, including `Content-Type`. Don't reuse
+`Content-Type`, `X-Webhook-Signature` or `X-Webhook-Timestamp`.
 
 ## Verifying the signature
 
