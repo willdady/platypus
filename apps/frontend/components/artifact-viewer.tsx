@@ -2,17 +2,25 @@
 
 import type { ReactNode } from "react";
 import { useState } from "react";
+import Link from "next/link";
 import type { ArtifactType } from "@platypus/schemas";
 import {
   CopyIcon,
   DownloadIcon,
   Maximize2Icon,
+  MessageSquareIcon,
   Minimize2Icon,
   XIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { workspaceRoutes } from "@/lib/routes";
 import {
   Select,
   SelectContent,
@@ -38,6 +46,40 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { LoadingRegion } from "./list-skeletons";
 import type { ArtifactTab } from "@/lib/artifact-params";
 export type { ArtifactTab } from "@/lib/artifact-params";
+
+function IconAction({
+  label,
+  children,
+  ...target
+}: {
+  label: string;
+  children: ReactNode;
+} & (
+  { href: string; onClick?: never } | { onClick: () => void; href?: never }
+)) {
+  const trigger = target.href ? (
+    <Button asChild size="icon-sm" variant="ghost" aria-label={label}>
+      <Link href={target.href}>{children}</Link>
+    </Button>
+  ) : (
+    <Button
+      type="button"
+      size="icon-sm"
+      variant="ghost"
+      aria-label={label}
+      onClick={target.onClick}
+    >
+      {children}
+    </Button>
+  );
+
+  return (
+    <Tooltip delayDuration={1000}>
+      <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 export type ArtifactLive = {
   status: "streaming" | "failed";
@@ -90,6 +132,7 @@ export function ArtifactViewer({
   tab,
   onTabChange,
   onVersionChange,
+  showSourceChat = false,
 }: {
   orgId: string;
   workspaceId: string;
@@ -99,6 +142,8 @@ export function ArtifactViewer({
   onClose?: () => void;
   fullScreen?: ArtifactFullScreen;
   className?: string;
+  // why: only the detail screen offers a way back to the Chat that made the Artifact
+  showSourceChat?: boolean;
   // why: the parent owns the tab when it passes one, so the URL can carry it
   tab?: ArtifactTab;
   onTabChange?: (tab: ArtifactTab) => void;
@@ -204,24 +249,28 @@ export function ArtifactViewer({
         }
         actions={
           <>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              aria-label="Copy Artifact source"
+            {showSourceChat && artifact.sourceChatId ? (
+              <IconAction
+                label="Open source Chat"
+                href={workspaceRoutes(orgId, workspaceId).chat.detail(
+                  artifact.sourceChatId,
+                )}
+              >
+                <MessageSquareIcon />
+              </IconAction>
+            ) : null}
+            <IconAction
+              label="Copy Artifact source"
               onClick={() => void copyWithToast(current.content, "Copied")}
             >
               <CopyIcon />
-            </Button>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              aria-label="Download Artifact"
+            </IconAction>
+            <IconAction
+              label="Download Artifact"
               onClick={() => downloadArtifactContent(artifact, current.content)}
             >
               <DownloadIcon />
-            </Button>
+            </IconAction>
           </>
         }
       >

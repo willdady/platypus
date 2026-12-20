@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ComponentProps } from "react";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 import { formatDateTime } from "@/lib/format-date";
 
 const { artifactHook, versionsHook, copy } = vi.hoisted(() => ({
@@ -591,6 +591,88 @@ describe("ArtifactViewer", () => {
     expect(doc).toContain("<h1>Old page</h1>");
     expect(doc).not.toContain("New page");
     expect(screen.getByText("Read-only")).toBeInTheDocument();
+  });
+
+  it("links to the source Chat from the detail screen, left of Copy", () => {
+    renderViewer({ showSourceChat: true });
+
+    const link = screen.getByRole("link", { name: "Open source Chat" });
+    expect(link).toHaveAttribute("href", "/org-1/workspace/ws-1/chat/chat-1");
+    expect(link.innerHTML).toContain("lucide-message-square");
+    const copy = screen.getByRole("button", {
+      name: "Copy Artifact source",
+    });
+    expect(
+      link.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("omits the source Chat button without a source Chat", () => {
+    artifactHook.mockReturnValue({
+      data: {
+        ...markdown,
+        artifact: { ...markdown.artifact, sourceChatId: null },
+      },
+      isLoading: false,
+    });
+    renderViewer({ showSourceChat: true });
+
+    expect(
+      screen.queryByRole("link", { name: "Open source Chat" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Copy Artifact source" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Download Artifact" }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers no source Chat button in the Chat side panel, where the panel owns the viewer", () => {
+    renderViewer();
+
+    expect(
+      screen.queryByRole("link", { name: "Open source Chat" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows a tooltip matching each icon button's accessible name on focus", () => {
+    renderViewer({ showSourceChat: true });
+
+    for (const [name, role] of [
+      ["Open source Chat", "link"],
+      ["Copy Artifact source", "button"],
+      ["Download Artifact", "button"],
+    ] as const) {
+      const control = screen.getByRole(role, { name });
+      fireEvent.focus(control);
+
+      expect(screen.getByRole("tooltip")).toHaveTextContent(name);
+
+      fireEvent.blur(control);
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    }
+  });
+
+  it("shows a tooltip after hovering an icon button", async () => {
+    vi.useFakeTimers();
+    try {
+      renderViewer();
+      const copy = screen.getByRole("button", {
+        name: "Copy Artifact source",
+      });
+
+      fireEvent.pointerMove(copy, { pointerType: "mouse" });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+
+      expect(screen.getByRole("tooltip")).toHaveTextContent(
+        "Copy Artifact source",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("closes from the header", () => {
