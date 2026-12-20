@@ -16,6 +16,7 @@ async function ArtifactPage({
         orgId={orgId}
         workspaceId={workspaceId}
         artifactId={artifactId}
+        showSourceChat
         className="min-h-0 flex-1 rounded-lg border"
       />
     </div>

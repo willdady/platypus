@@ -2,17 +2,25 @@
 
 import type { ReactNode } from "react";
 import { useState } from "react";
+import Link from "next/link";
 import type { ArtifactType } from "@platypus/schemas";
 import {
   CopyIcon,
   DownloadIcon,
   Maximize2Icon,
+  MessageSquare,
   Minimize2Icon,
   XIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { workspaceRoutes } from "@/lib/routes";
 import {
   Select,
   SelectContent,
@@ -36,6 +44,21 @@ import { isFramedArtifactType } from "@/lib/artifact-frame";
 import { ListError, ListState } from "./list-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LoadingRegion } from "./list-skeletons";
+
+function IconTooltip({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip delayDuration={1000}>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 export type ArtifactTab = "preview" | "code";
 
@@ -90,6 +113,7 @@ export function ArtifactViewer({
   tab,
   onTabChange,
   onVersionChange,
+  showSourceChat = false,
 }: {
   orgId: string;
   workspaceId: string;
@@ -99,6 +123,8 @@ export function ArtifactViewer({
   onClose?: () => void;
   fullScreen?: ArtifactFullScreen;
   className?: string;
+  // why: only the detail screen offers a way back to the Chat that made the Artifact
+  showSourceChat?: boolean;
   // why: the parent owns the tab when it passes one, so the URL can carry it
   tab?: ArtifactTab;
   onTabChange?: (tab: ArtifactTab) => void;
@@ -204,24 +230,48 @@ export function ArtifactViewer({
         }
         actions={
           <>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              aria-label="Copy Artifact source"
-              onClick={() => void copyWithToast(current.content, "Copied")}
-            >
-              <CopyIcon />
-            </Button>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              aria-label="Download Artifact"
-              onClick={() => downloadArtifactContent(artifact, current.content)}
-            >
-              <DownloadIcon />
-            </Button>
+            {showSourceChat && artifact.sourceChatId ? (
+              <IconTooltip label="Open source Chat">
+                <Button
+                  asChild
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="Open source Chat"
+                >
+                  <Link
+                    href={workspaceRoutes(orgId, workspaceId).chat.detail(
+                      artifact.sourceChatId,
+                    )}
+                  >
+                    <MessageSquare />
+                  </Link>
+                </Button>
+              </IconTooltip>
+            ) : null}
+            <IconTooltip label="Copy Artifact source">
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Copy Artifact source"
+                onClick={() => void copyWithToast(current.content, "Copied")}
+              >
+                <CopyIcon />
+              </Button>
+            </IconTooltip>
+            <IconTooltip label="Download Artifact">
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Download Artifact"
+                onClick={() =>
+                  downloadArtifactContent(artifact, current.content)
+                }
+              >
+                <DownloadIcon />
+              </Button>
+            </IconTooltip>
           </>
         }
       >
