@@ -136,6 +136,10 @@ function isReasoningPart(part: MessagePart): part is ReasoningUIPart {
   return part.type === "reasoning";
 }
 
+function isBlankReasoningPart(part: MessagePart): boolean {
+  return isReasoningPart(part) && part.text.trim() === "";
+}
+
 function isTranscriptSummaryStatusPart(
   part: MessagePart,
 ): part is PartOfType<"data-transcript-summary-status"> {
@@ -215,6 +219,12 @@ function isGroupableToolPart(
   );
 }
 
+function isGroupablePart(
+  part: MessagePart,
+): part is MessageToolPart | DynamicToolUIPart | ReasoningUIPart {
+  return isGroupableToolPart(part) || isReasoningPart(part);
+}
+
 function toolCallName(part: MessageToolPart | DynamicToolUIPart): string {
   if (isDynamicToolPart(part)) return part.toolName;
   const web = normalizedWebTool(part);
@@ -252,18 +262,25 @@ function isImageFilePart(part: MessagePart): part is FileUIPart {
   return part.type === "file" && isImageAttachment(part);
 }
 
+type PartRenderContext = { reasoningOnly?: boolean };
+
 type PartRenderer = {
   matches: (part: MessagePart) => boolean;
-  render: (part: MessagePart, i: number) => ReactNode;
+  render: (
+    part: MessagePart,
+    i: number,
+    context: PartRenderContext,
+  ) => ReactNode;
 };
 
 function partRenderer<P extends MessagePart>(
   matches: (part: MessagePart) => part is P,
-  render: (part: P, i: number) => ReactNode,
+  render: (part: P, i: number, context: PartRenderContext) => ReactNode,
 ): PartRenderer {
   return {
     matches,
-    render: (part, i) => (matches(part) ? render(part, i) : null),
+    render: (part, i, context) =>
+      matches(part) ? render(part, i, context) : null,
   };
 }
 
@@ -437,20 +454,25 @@ export const ChatMessage = memo(function ChatMessage({
         </MessageContent>
       </Message>
     )),
-    partRenderer(isReasoningPart, (reasoningPart, i) => (
-      <Reasoning
-        key={`${message.id}-${i}`}
-        isStreaming={
-          status === "streaming" &&
-          i === (message.parts?.length ?? 0) - 1 &&
-          isLastMessage
-        }
-        defaultOpen={false}
-      >
-        <ReasoningTrigger />
-        <ReasoningContent>{reasoningPart.text}</ReasoningContent>
-      </Reasoning>
-    )),
+    partRenderer(isReasoningPart, (reasoningPart, i, context) => {
+      if (!reasoningPart.text.trim()) return null;
+      const reasoningOnly = context.reasoningOnly === true;
+      return (
+        <Reasoning
+          key={`${message.id}-${i}`}
+          isStreaming={
+            status === "streaming" &&
+            i === (message.parts?.length ?? 0) - 1 &&
+            isLastMessage
+          }
+          defaultOpen={reasoningOnly}
+          autoClose={!reasoningOnly}
+        >
+          <ReasoningTrigger />
+          <ReasoningContent>{reasoningPart.text}</ReasoningContent>
+        </Reasoning>
+      );
+    }),
     partRenderer(isDynamicToolPart, (toolPart, i) => (
       <ToolPartCard
         key={`${message.id}-${i}`}
@@ -541,12 +563,16 @@ export const ChatMessage = memo(function ChatMessage({
     );
   };
 
-  const renderPart = (part: MessagePart, i: number) => {
+  const renderPart = (
+    part: MessagePart,
+    i: number,
+    context: PartRenderContext = {},
+  ) => {
     const approval = renderApproval(part);
     const renderer = partRenderers.find((r) => r.matches(part));
     const render = approval
       ? () => approval
-      : renderer && (() => renderer.render(part, i));
+      : renderer && (() => renderer.render(part, i, context));
     return render ? (
       <MessagePartBoundary
         key={`${message.id}-${i}`}
@@ -557,10 +583,12 @@ export const ChatMessage = memo(function ChatMessage({
   };
   // why: an artifact moves to the tray only once the reply is finished
   const hiddenFromBody = (part: MessagePart) =>
-    isOfferedFilePart(part) || (!isAwaitedReply && isStoredArtifactPart(part));
+    isOfferedFilePart(part) ||
+    (!isAwaitedReply && isStoredArtifactPart(part)) ||
+    isBlankReasoningPart(part);
   const segments = partitionParts(
     (message.parts ?? []).map(shownAsDenied),
-    isGroupableToolPart,
+    isGroupablePart,
     hiddenFromBody,
   );
   const files = offeredFiles(message.parts ?? []);
@@ -620,15 +648,21 @@ export const ChatMessage = memo(function ChatMessage({
       {segments.map((segment, segmentIndex) => {
         if (segment.kind === "part")
           return renderPart(segment.part, segment.index);
-        const calls = segment.entries.map(({ part }) => part);
+        const entries = segment.entries;
+        const toolParts = entries
+          .map(({ part }) => part)
+          .filter(isGroupableToolPart);
+        const reasoningOnly = toolParts.length === 0;
         return (
           <ToolCallGroup
-            key={`${message.id}-${segment.entries[0].index}`}
-            names={calls.map(toolCallName)}
-            errored={calls.some(toolCallErrored)}
+            key={`${message.id}-${entries[0].index}`}
+            names={toolParts.map(toolCallName)}
+            errored={toolParts.some(toolCallErrored)}
             active={isAwaitedReply && segmentIndex === segments.length - 1}
           >
-            {segment.entries.map(({ part, index }) => renderPart(part, index))}
+            {entries.map(({ part, index }) =>
+              renderPart(part, index, { reasoningOnly }),
+            )}
           </ToolCallGroup>
         );
       })}

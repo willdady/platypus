@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { render, screen, fireEvent, within, act } from "@testing-library/react";
 import {
   WEB_TOOL_NORMALIZED_KEY,
   type Agent,
@@ -1683,6 +1683,9 @@ describe("ChatMessage Tool call groups", () => {
     output: { entries: [], text: "Found." },
   } as unknown as MessagePart;
 
+  const thought = (text: string) =>
+    ({ type: "reasoning", text }) as unknown as MessagePart;
+
   const message = (parts: MessagePart[]): PlatypusUIMessage => ({
     id: "m1",
     role: "assistant",
@@ -1791,6 +1794,130 @@ describe("ChatMessage Tool call groups", () => {
       "2 tool calls: alpha, beta (with errors)",
     );
     expect(groupHeaders()[0]).toHaveTextContent("Error");
+  });
+
+  it("folds reasoning in with tool calls, in stream order and out of the count", () => {
+    renderMessage(
+      message([
+        thought("First thought"),
+        call("c1", "alpha"),
+        thought("Second thought"),
+        call("c2", "beta"),
+      ]),
+    );
+
+    expect(groupHeaders().map((header) => header.ariaLabel)).toEqual([
+      "2 tool calls: alpha, beta",
+    ]);
+    openToolCallGroups();
+
+    const rows = screen
+      .getAllByRole("button")
+      .map(
+        (button) =>
+          button.getAttribute("aria-label") ?? button.textContent ?? "",
+      )
+      .filter(
+        (text) =>
+          text.startsWith("Thought for") ||
+          text.startsWith("alpha") ||
+          text.startsWith("beta"),
+      );
+    expect(rows).toEqual([
+      "Thought for a few seconds",
+      expect.stringMatching(/^alpha/),
+      "Thought for a few seconds",
+      expect.stringMatching(/^beta/),
+    ]);
+
+    const reasoningButtons = screen.getAllByRole("button", {
+      name: "Thought for a few seconds",
+    });
+    expect(reasoningButtons[0]).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("First thought")).not.toBeInTheDocument();
+    fireEvent.click(reasoningButtons[0]);
+    expect(screen.getByText("First thought")).toBeInTheDocument();
+  });
+
+  it("heads a reasoning-only group with a few seconds when loaded from history", () => {
+    renderMessage(
+      message([thought("Weighing it over"), { type: "text", text: "Answer" }]),
+    );
+
+    const header = screen.getByRole("button", {
+      name: "Thought for a few seconds",
+    });
+    expect(header).toHaveTextContent("Thought for a few seconds");
+    fireEvent.click(header);
+    expect(screen.getByText("Weighing it over")).toBeVisible();
+  });
+
+  it("hides a blank reasoning part without splitting the calls around it", () => {
+    renderMessage(
+      message([call("c1", "alpha"), thought(" \n "), call("c2", "beta")]),
+    );
+
+    expect(groupHeaders().map((header) => header.ariaLabel)).toEqual([
+      "2 tool calls: alpha, beta",
+    ]);
+    openToolCallGroups();
+    expect(
+      screen.queryByRole("button", { name: /Thought for/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders no group when the only pre-text part is a blank thought", () => {
+    renderMessage(message([thought(""), { type: "text", text: "Answer" }]));
+
+    expect(
+      screen.queryByRole("button", { name: /Thought for/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Answer")).toBeInTheDocument();
+  });
+});
+
+describe("ChatMessage reasoning-only group timing", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("times its streaming span and keeps the opened reasoning open", () => {
+    const parts = [
+      { type: "reasoning", text: "Weighing it over" },
+    ] as unknown as MessagePart[];
+    const ui = (status: "streaming" | "ready") => (
+      <ChatMessage
+        message={{ id: "m1", role: "assistant", parts }}
+        isLastMessage
+        status={status}
+        canSendMessages
+        agents={agents}
+        onEditStart={vi.fn()}
+        onMessageDelete={vi.fn()}
+        onSwitchAlternative={vi.fn()}
+        onCopyMessage={vi.fn()}
+        copied={false}
+      />
+    );
+    const { rerender } = render(ui("streaming"));
+    act(() => {
+      vi.advanceTimersByTime(2500);
+    });
+    rerender(ui("ready"));
+
+    const header = screen.getByRole("button", {
+      name: "Thought for 3 seconds",
+    });
+    fireEvent.click(header);
+    expect(screen.getByText("Weighing it over")).toBeVisible();
+
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(screen.getByText("Weighing it over")).toBeVisible();
   });
 });
 

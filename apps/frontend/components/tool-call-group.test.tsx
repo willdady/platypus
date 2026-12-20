@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 import {
   advanceVerb,
   partitionParts,
@@ -9,6 +9,14 @@ import {
 
 function isTool(part: { type: string }): part is { type: string } {
   return part.type.startsWith("tool-");
+}
+
+function isReasoning(part: { type: string }): part is { type: string } {
+  return part.type === "reasoning";
+}
+
+function isGroupable(part: { type: string }): part is { type: string } {
+  return isTool(part) || isReasoning(part);
 }
 
 function shape(parts: { type: string }[]) {
@@ -30,11 +38,38 @@ describe("partitionParts", () => {
     expect(shape([{ type: "tool-a" }])).toEqual([[0]]);
   });
 
+  it("groups reasoning alongside tool calls in stream order", () => {
+    const parts = [
+      { type: "reasoning" },
+      { type: "tool-a" },
+      { type: "reasoning" },
+      { type: "tool-b" },
+    ];
+    expect(
+      partitionParts(parts, isGroupable, () => false).map((segment) =>
+        segment.kind === "group"
+          ? segment.entries.map((entry) => entry.index)
+          : segment.index,
+      ),
+    ).toEqual([[0, 1, 2, 3]]);
+  });
+
+  it("groups a lone reasoning part", () => {
+    expect(
+      partitionParts([{ type: "reasoning" }], isGroupable, () => false).map(
+        (segment) =>
+          segment.kind === "group"
+            ? segment.entries.map((entry) => entry.index)
+            : segment.index,
+      ),
+    ).toEqual([[0]]);
+  });
+
   it("ends a group at any other part, never merging across it", () => {
     expect(
       shape([
         { type: "tool-a" },
-        { type: "reasoning" },
+        { type: "text" },
         { type: "tool-b" },
         { type: "delegate" },
         { type: "tool-c" },
@@ -61,6 +96,23 @@ describe("partitionParts", () => {
           segment.kind === "group"
             ? segment.entries.map((entry) => entry.index)
             : segment.index,
+      ),
+    ).toEqual([[0, 2]]);
+  });
+
+  it("drops a blank reasoning part without splitting the group", () => {
+    const parts = [
+      { type: "tool-a" },
+      { type: "reasoning", blank: true },
+      { type: "tool-b" },
+    ];
+    const isBlank = (part: { type: string; blank?: boolean }) =>
+      part.type === "reasoning" && part.blank === true;
+    expect(
+      partitionParts(parts, isGroupable, isBlank).map((segment) =>
+        segment.kind === "group"
+          ? segment.entries.map((entry) => entry.index)
+          : segment.index,
       ),
     ).toEqual([[0, 2]]);
   });
@@ -154,5 +206,48 @@ describe("ToolCallGroup", () => {
     expect(
       screen.getByRole("button", { name: /with errors/ }),
     ).toHaveTextContent("Error");
+  });
+
+  it("heads a reasoning-only group with how long it took, or a few seconds", () => {
+    renderGroup({ names: [] });
+    const header = screen.getByRole("button", {
+      name: "Thought for a few seconds",
+    });
+    expect(header).toHaveTextContent("Thought for a few seconds");
+  });
+
+  it("shows a verb while a reasoning-only group is active, not its thought", () => {
+    renderGroup({ names: [], active: true });
+    const header = screen.getByRole("button");
+    expect(header).not.toHaveTextContent("Thought");
+    expect(
+      TOOL_CALL_VERBS.some((verb) => header.textContent?.includes(verb)),
+    ).toBe(true);
+  });
+});
+
+describe("ToolCallGroup reasoning duration", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("times its own active to settled span", () => {
+    const ui = (active: boolean) => (
+      <ToolCallGroup names={[]} errored={false} active={active}>
+        <p>child call</p>
+      </ToolCallGroup>
+    );
+    const { rerender } = render(ui(true));
+    act(() => {
+      vi.advanceTimersByTime(2500);
+    });
+    rerender(ui(false));
+
+    expect(
+      screen.getByRole("button", { name: "Thought for 3 seconds" }),
+    ).toBeInTheDocument();
   });
 });

@@ -108,4 +108,12 @@ describe("Reasoning", () => {
 
     expect(reasoningText()).toBeInTheDocument();
   });
+
+  it("stays open when auto-close is disabled", () => {
+    renderReasoning({ defaultOpen: true, autoClose: false });
+    advance(AUTO_CLOSE_DELAY * 10);
+
+    expect(trigger()).toHaveAttribute("aria-expanded", "true");
+    expect(reasoningText()).toBeInTheDocument();
+  });
 });

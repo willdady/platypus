@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { ChevronDownIcon, LayersIcon } from "lucide-react";
+import { BrainIcon, ChevronDownIcon, LayersIcon } from "lucide-react";
 import { CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 import {
@@ -115,6 +115,7 @@ function ActiveLabel({ count }: { count: number }) {
 }
 
 const SHOWN_NAMES = 2;
+const MS_IN_S = 1000;
 
 export function ToolCallGroup({
   names,
@@ -131,9 +132,32 @@ export function ToolCallGroup({
   const [settled, setSettled] = useState(!active);
   if (!active && !settled) setSettled(true);
 
+  const [startTime, setStartTime] = useState<number | null>(null);
+  const [duration, setDuration] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    if (active && !settled) {
+      if (startTime === null) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setStartTime(Date.now());
+      }
+    } else if (!active && startTime !== null) {
+      setDuration(Math.ceil((Date.now() - startTime) / MS_IN_S));
+      setStartTime(null);
+    }
+  }, [active, settled, startTime]);
+
+  const hasTools = names.length > 0;
   const distinct = [...new Set(names)];
   const more = distinct.length - SHOWN_NAMES;
-  const label = `${names.length} tool ${names.length === 1 ? "call" : "calls"}: ${distinct.join(", ")}${settled && errored ? " (with errors)" : ""}`;
+  const thinkingLabel =
+    duration === undefined
+      ? "Thought for a few seconds"
+      : `Thought for ${duration} seconds`;
+  const label = hasTools
+    ? `${names.length} tool ${names.length === 1 ? "call" : "calls"}: ${distinct.join(", ")}${settled && errored ? " (with errors)" : ""}`
+    : settled
+      ? thinkingLabel
+      : "Thinking...";
 
   // why: kept mounted while closed, so each call keeps its open state
   return (
@@ -146,9 +170,15 @@ export function ToolCallGroup({
         )}
       >
         <span className={toolRowIconSlotClassName}>
-          <LayersIcon className="size-4" />
+          {hasTools ? (
+            <LayersIcon className="size-4" />
+          ) : (
+            <BrainIcon className="size-4" />
+          )}
         </span>
-        {settled ? (
+        {!settled ? (
+          <ActiveLabel count={names.length} />
+        ) : hasTools ? (
           <>
             <span className="min-w-0 truncate">
               {distinct.slice(0, SHOWN_NAMES).join(", ")}
@@ -157,7 +187,7 @@ export function ToolCallGroup({
             {errored && <ToolStatus state="output-error" />}
           </>
         ) : (
-          <ActiveLabel count={names.length} />
+          <span className="min-w-0 truncate">{thinkingLabel}</span>
         )}
         <ChevronDownIcon
           className={cn(
