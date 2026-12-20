@@ -25,7 +25,8 @@ function PickedVersion() {
 }
 
 beforeEach(() => {
-  stubWideViewport(true);
+  // why: a real 300ms slide on a loaded CI runner outlasts findBy's 1s timeout
+  stubWideViewport(true, true);
   layOutRow(1440);
 });
 
