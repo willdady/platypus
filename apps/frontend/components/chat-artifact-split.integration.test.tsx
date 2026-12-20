@@ -1,5 +1,11 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { useState } from "react";
 
 import { ChatArtifactSplit } from "./chat-artifact-split";
@@ -24,14 +30,15 @@ beforeEach(() => {
 });
 
 describe("the split's divider", () => {
-  it("renders a focusable separator carrying its position", () => {
+  it("renders a focusable separator carrying its position", async () => {
     render(
       <ChatArtifactSplit panel={<div>Artifact</div>} fullScreen={false}>
         <div>Chat</div>
       </ChatArtifactSplit>,
     );
 
-    const divider = screen.getByRole("separator");
+    // why: the divider mounts once the panel has slid open
+    const divider = await screen.findByRole("separator");
     expect(divider).toHaveAttribute("aria-orientation", "vertical");
     expect(divider).toHaveAttribute("tabindex", "0");
     expect(divider).toHaveAttribute("aria-valuenow");
@@ -43,14 +50,15 @@ describe("the split's divider", () => {
     expect(divider).toHaveFocus();
   });
 
-  it("moves with the arrow keys and resets on a double-click", () => {
+  it("moves with the arrow keys and resets on a double-click", async () => {
     render(
       <ChatArtifactSplit panel={<div>Artifact</div>} fullScreen={false}>
         <div>Chat</div>
       </ChatArtifactSplit>,
     );
 
-    const divider = screen.getByRole("separator");
+    // why: the divider mounts once the panel has slid open
+    const divider = await screen.findByRole("separator");
     const defaultPosition = divider.getAttribute("aria-valuenow") ?? "";
 
     divider.focus();
@@ -133,9 +141,10 @@ describe("the row's sizes", () => {
         <div>Chat</div>
       </ChatArtifactSplit>,
     );
-    await settle();
 
     // why: the split's old minimum must not clamp the closed panel back open
+    await waitFor(() => expect(panelFlex("chat")).toBeCloseTo(100, 1));
+    await settle();
     expect(panelFlex("chat")).toBeCloseTo(100, 1);
     expect(panelFlex("artifact")).toBeCloseTo(0, 1);
   });

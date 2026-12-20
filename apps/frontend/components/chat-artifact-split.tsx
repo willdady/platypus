@@ -27,6 +27,7 @@ const SIDE_PANEL_QUERY = "(min-width: 1024px)";
 const ROW_CLASS = "relative flex size-full min-h-0 overflow-hidden";
 const CHAT_PANEL_ID = "chat";
 const ARTIFACT_PANEL_ID = "artifact";
+const SLIDE_MS = 300;
 
 export function ChatArtifactSplit({
   panel,
@@ -38,8 +39,20 @@ export function ChatArtifactSplit({
   children: ReactNode;
 }) {
   const wide = useMediaQuery(SIDE_PANEL_QUERY);
-  const panelOpen = Boolean(panel);
+  const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+  // why: a closed panel stays mounted until its slide-out ends
+  const [closingPanel, setClosingPanel] = useState<ReactNode | null>(null);
+  const [lastPanel, setLastPanel] = useState(panel);
+  if (panel !== lastPanel) {
+    setLastPanel(panel);
+    setClosingPanel(panel ? null : lastPanel);
+  }
+  const closing = !panel && closingPanel !== null;
+  const panelOpen = Boolean(panel) || closing;
+  // why: while the split slides, the panel's content holds this width and is revealed from its left edge
+  const [slideWidth, setSlideWidth] = useState<number | null>(null);
   const rowRef = useRef<HTMLDivElement>(null);
+  const artifactPanelRef = useRef<HTMLDivElement>(null);
   const groupRef = useRef<GroupImperativeHandle | null>(null);
   const [rowWidth, setRowWidth] = useState(0);
   // why: null means the default split, which follows the row's width
@@ -64,8 +77,40 @@ export function ChatArtifactSplit({
   // why: a wider row gives spare width to the panel, not past the Chat's default
   const wasSplitting = useRef(false);
   useLayoutEffect(() => {
+    const slideTo = (to: number, done: () => void) => {
+      const from = groupRef.current?.getLayout()[ARTIFACT_PANEL_ID] ?? 0;
+      const start = performance.now();
+      let frame = 0;
+      const step = (now: number) => {
+        // why: a frame's timestamp can precede start, which would overshoot
+        const t = reduceMotion
+          ? 1
+          : Math.min(Math.max((now - start) / SLIDE_MS, 0), 1);
+        const eased = 1 - (1 - t) ** 3;
+        const percent = from + (to - from) * eased;
+        groupRef.current?.setLayout({
+          [CHAT_PANEL_ID]: 100 - percent,
+          [ARTIFACT_PANEL_ID]: percent,
+        });
+        if (t < 1) frame = requestAnimationFrame(step);
+        else done();
+      };
+      frame = requestAnimationFrame(step);
+      return () => cancelAnimationFrame(frame);
+    };
+
+    if (closing) {
+      wasSplitting.current = false;
+      // why: overlay and full screen slide out in CSS instead
+      if (!splitting) return;
+      setSlideWidth(
+        (width) => width ?? artifactPanelRef.current?.offsetWidth ?? null,
+      );
+      return slideTo(0, () => setClosingPanel(null));
+    }
     if (!panelOpen) {
       wasSplitting.current = false;
+      setSlideWidth(null);
       // why: applied twice; the closed panel's 0% minimum lands a frame later
       const reset = () =>
         groupRef.current?.setLayout({
@@ -81,6 +126,12 @@ export function ChatArtifactSplit({
       wasSplitting.current = true;
       const stored = readStoredChatWidth();
       if (stored !== null) chosenWidth.current = stored;
+      const target = artifactPanelSplit(
+        rowWidth,
+        chosenWidth.current ?? undefined,
+      ).panelPercent;
+      setSlideWidth((target / 100) * rowWidth);
+      return slideTo(target, () => setSlideWidth(null));
     }
     if (!splitting) wasSplitting.current = false;
     const apply = () => {
@@ -104,7 +155,7 @@ export function ChatArtifactSplit({
     // why: applied again a frame later so a remembered width isn't clamped
     const frame = requestAnimationFrame(apply);
     return () => cancelAnimationFrame(frame);
-  }, [panelOpen, wide, rowWidth, splitting]);
+  }, [panelOpen, closing, wide, rowWidth, splitting, reduceMotion]);
 
   const handleLayoutChanged = useCallback(
     (layout: Layout, meta: LayoutChangedMeta) => {
@@ -139,24 +190,42 @@ export function ChatArtifactSplit({
     : showPanel
       ? "100%"
       : "0%";
-  const chatMinPercent = splitShown ? `${split.chatMinPercent}%` : "0%";
-  const panelMinPercent = splitShown ? `${split.panelMinPercent}%` : "0%";
+  // why: the minimums would clamp a sliding split
+  const sliding = slideWidth !== null || closing;
+  const chatMinPercent =
+    splitShown && !sliding ? `${split.chatMinPercent}%` : "0%";
+  const panelMinPercent =
+    splitShown && !sliding ? `${split.panelMinPercent}%` : "0%";
 
   const aside = showPanel && (
     <aside
       data-presentation={
         fullScreen ? "full-screen" : overlay ? "overlay" : "split"
       }
+      onAnimationEnd={(event) => {
+        if (closing && event.target === event.currentTarget)
+          setClosingPanel(null);
+      }}
+      style={
+        splitShown && slideWidth !== null ? { width: slideWidth } : undefined
+      }
       className={cn(
         "flex flex-col overflow-hidden bg-background",
+        !splitShown &&
+          (closing
+            ? "animate-out slide-out-to-right fill-mode-forwards duration-300 ease-in"
+            : "animate-in slide-in-from-right duration-300 ease-out"),
         fullScreen
           ? "fixed inset-0 z-50"
           : overlay
             ? "absolute inset-0 z-20 rounded-tl-xl border-t border-l"
-            : "size-full rounded-tl-xl border-t border-l",
+            : cn(
+                "h-full rounded-tl-xl border-t border-l",
+                slideWidth === null && "w-full",
+              ),
       )}
     >
-      {panel}
+      {panel ?? closingPanel}
     </aside>
   );
 
@@ -177,11 +246,11 @@ export function ChatArtifactSplit({
         >
           {children}
         </ResizablePanel>
-        {splitShown && (
+        {splitShown && !sliding && (
           <ResizableHandle
             withHandle
             // why: the panel's own left border draws the divider so its corner can round
-            className="bg-transparent"
+            className="bg-transparent animate-in fade-in duration-200"
             aria-label="Resize the Artifact panel"
             disableDoubleClick
             onDoubleClick={resetSplit}
@@ -189,6 +258,7 @@ export function ChatArtifactSplit({
         )}
         <ResizablePanel
           id={ARTIFACT_PANEL_ID}
+          elementRef={artifactPanelRef}
           defaultSize={panelPercent}
           minSize={panelMinPercent}
           style={{ overflow: "hidden" }}

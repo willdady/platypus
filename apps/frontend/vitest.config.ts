@@ -42,7 +42,7 @@ export default defineConfig({
         },
       },
     ],
-    setupFiles: ["./vitest.setup.ts"],
+    setupFiles: ["./vitest.polyfills.ts", "./vitest.setup.ts"],
     clearMocks: true,
     restoreMocks: true,
     unstubGlobals: true,

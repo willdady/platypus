@@ -605,6 +605,7 @@ describe("Chat Artifact panel", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Close artifact panel" }),
     );
+    fireEvent.animationEnd(screen.getByRole("complementary"));
 
     expect(
       screen.queryByText("Artifact panel artifact-1 v1"),
@@ -761,6 +762,7 @@ describe("Chat Artifact panel", () => {
     );
 
     expect(window.location.search).toBe("");
+    fireEvent.animationEnd(screen.getByRole("complementary"));
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Open artifact a1" }));
@@ -2658,6 +2660,7 @@ describe("Chat files panel", () => {
     ).toBeInTheDocument();
 
     fireEvent.click(paperclip());
+    fireEvent.animationEnd(screen.getByRole("complementary"));
     expect(
       screen.queryByRole("list", { name: "Made in this chat" }),
     ).not.toBeInTheDocument();
