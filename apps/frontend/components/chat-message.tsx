@@ -455,7 +455,6 @@ export const ChatMessage = memo(function ChatMessage({
       </Message>
     )),
     partRenderer(isReasoningPart, (reasoningPart, i, context) => {
-      if (!reasoningPart.text.trim()) return null;
       const reasoningOnly = context.reasoningOnly === true;
       return (
         <Reasoning

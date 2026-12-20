@@ -344,13 +344,17 @@ A very large result is cut short before the model sees it, and ends with a
 note marking it truncated and saying how long it was. The Chat keeps the
 shortened result, so you read the same note the model did.
 
-Tool calls that follow one another are grouped into a single collapsed row,
-even when there is only one. While the reply is still working on them, the row
-shows a playful verb; once the reply moves on or finishes, it lists the names
-of the Tools that ran, with **Error** if any of them failed. Click the group to
-see each call as its own row, which opens the same way. Text, the model's
-thinking and a Sub-Agent each end a group, so the calls on either side of
-them stay in separate groups. A file the Agent offers as a download isn't a
+Tool calls and the model's thinking that follow one another are grouped into a
+single collapsed row, even when there is only one. While the reply is still
+working on them, the row shows a playful verb; once the reply moves on or
+finishes, it lists the names of the Tools that ran, with **Error** if any of
+them failed. A group holding only thinking reads **Thought for N seconds**, or
+**Thought for a few seconds** when the reply was loaded from history. Click the
+group to see each thought and call as its own row; in a group with calls, each
+thought opens on click, while a group of thoughts alone shows its thinking
+straight away. Text and a Sub-Agent each end a group, so the calls on either
+side of them stay in separate groups; so do an Artifact Card and an approval
+request. A file the Agent offers as a download isn't a
 row at all; it appears in a tray under the finished reply. An Artifact the reply
 created or changed is the same: it has a Card where the call happened while the
 reply is still writing, and joins that tray once the reply finishes. A call that

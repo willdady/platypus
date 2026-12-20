@@ -83,6 +83,11 @@ export const Reasoning = memo(
     }, [isStreaming, startTime, setDuration]);
 
     useEffect(() => {
+      // why: a thought that opened as the whole group closes when calls join it
+      if (!defaultOpen) setIsOpen(false);
+    }, [defaultOpen, setIsOpen]);
+
+    useEffect(() => {
       if (
         autoClose &&
         defaultOpen &&

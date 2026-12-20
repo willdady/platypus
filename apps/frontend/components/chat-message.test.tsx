@@ -1884,29 +1884,38 @@ describe("ChatMessage reasoning-only group timing", () => {
     vi.useRealTimers();
   });
 
+  const thought = (text: string) =>
+    ({ type: "reasoning", text }) as unknown as MessagePart;
+  const call = (toolName: string) =>
+    ({
+      type: "dynamic-tool",
+      toolName,
+      toolCallId: "c1",
+      state: "input-available",
+      input: {},
+    }) as unknown as MessagePart;
+  const ui = (parts: MessagePart[], status: "streaming" | "ready") => (
+    <ChatMessage
+      message={{ id: "m1", role: "assistant", parts }}
+      isLastMessage
+      status={status}
+      canSendMessages
+      agents={agents}
+      onEditStart={vi.fn()}
+      onMessageDelete={vi.fn()}
+      onSwitchAlternative={vi.fn()}
+      onCopyMessage={vi.fn()}
+      copied={false}
+    />
+  );
+
   it("times its streaming span and keeps the opened reasoning open", () => {
-    const parts = [
-      { type: "reasoning", text: "Weighing it over" },
-    ] as unknown as MessagePart[];
-    const ui = (status: "streaming" | "ready") => (
-      <ChatMessage
-        message={{ id: "m1", role: "assistant", parts }}
-        isLastMessage
-        status={status}
-        canSendMessages
-        agents={agents}
-        onEditStart={vi.fn()}
-        onMessageDelete={vi.fn()}
-        onSwitchAlternative={vi.fn()}
-        onCopyMessage={vi.fn()}
-        copied={false}
-      />
-    );
-    const { rerender } = render(ui("streaming"));
+    const parts = [thought("Weighing it over")];
+    const { rerender } = render(ui(parts, "streaming"));
     act(() => {
       vi.advanceTimersByTime(2500);
     });
-    rerender(ui("ready"));
+    rerender(ui(parts, "ready"));
 
     const header = screen.getByRole("button", {
       name: "Thought for 3 seconds",
@@ -1918,6 +1927,37 @@ describe("ChatMessage reasoning-only group timing", () => {
       vi.advanceTimersByTime(5000);
     });
     expect(screen.getByText("Weighing it over")).toBeVisible();
+  });
+
+  it("settles the group when text follows the thought mid-turn", () => {
+    const { rerender } = render(ui([thought("Weighing it over")], "streaming"));
+    act(() => {
+      vi.advanceTimersByTime(2500);
+    });
+    rerender(
+      ui(
+        [thought("Weighing it over"), { type: "text", text: "Answer" }],
+        "streaming",
+      ),
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Thought for 3 seconds" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Answer")).toBeInTheDocument();
+  });
+
+  it("collapses the thought when a call joins its group mid-stream", () => {
+    const { rerender } = render(ui([thought("Weighing it over")], "streaming"));
+    act(() => {
+      vi.advanceTimersByTime(2500);
+    });
+    rerender(ui([thought("Weighing it over"), call("alpha")], "streaming"));
+
+    fireEvent.click(screen.getByRole("button", { name: "1 tool call: alpha" }));
+    expect(
+      screen.getByRole("button", { name: "Thought for 3 seconds" }),
+    ).toHaveAttribute("aria-expanded", "false");
   });
 });
 
