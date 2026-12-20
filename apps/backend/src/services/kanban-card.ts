@@ -681,7 +681,8 @@ export const bulkUpdateCards = async (
       )
       .orderBy(asc(kanbanCardTable.id))
       .for("update");
-    const lockedRows = new Map(locked.map((row) => [row.id, row]));
+    // why: updated after each write so a card listed twice edits from its first result
+    const latestRows = new Map(locked.map((row) => [row.id, row]));
 
     const records: {
       card: CardRef;
@@ -691,7 +692,7 @@ export const bulkUpdateCards = async (
     }[] = [];
 
     for (const [index, card] of cards.entries()) {
-      const previous = lockedRows.get(card.id);
+      const previous = latestRows.get(card.id);
       if (!previous) throw new NotFoundError("Card not found");
 
       const labelIds = editsLabels
@@ -724,7 +725,7 @@ export const bulkUpdateCards = async (
 
       const row = rows[0];
       if (!row) throw new NotFoundError("Card not found");
-      lockedRows.set(card.id, row);
+      latestRows.set(card.id, row);
       const fields = changedCardFields(previous, row);
 
       await recordCardHistory(tx, ctx, {
