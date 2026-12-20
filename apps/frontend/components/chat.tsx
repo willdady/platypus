@@ -97,11 +97,12 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { ChatMessage } from "./chat-message";
+import { ArtifactViewer, type ArtifactLive } from "./artifact-viewer";
 import {
-  ArtifactViewer,
-  type ArtifactLive,
+  ARTIFACT_TAB_PARAM,
+  parseArtifactTab,
   type ArtifactTab,
-} from "./artifact-viewer";
+} from "@/lib/artifact-params";
 import {
   artifactLiveFromPart,
   findArtifactToolPart,
@@ -152,7 +153,6 @@ const CONTEXT_FOOTER_BAND =
 
 const ARTIFACT_PARAM = "artifact";
 const ARTIFACT_FULL_SCREEN_PARAM = "artifactFullScreen";
-const ARTIFACT_TAB_PARAM = "artifactTab";
 const FILES_PARAM = "files";
 const PARAM_ON = "1";
 const CALL_PREFIX = "call:";
@@ -161,10 +161,6 @@ function artifactParamOf(target: ArtifactOpenTarget): string {
   return "id" in target
     ? `${target.id}:${target.version}`
     : `${CALL_PREFIX}${target.toolCallId}`;
-}
-
-function parseArtifactTab(value: string | null): ArtifactTab | undefined {
-  return value === "preview" || value === "code" ? value : undefined;
 }
 
 function artifactTargetFromParam(

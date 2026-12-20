@@ -36,8 +36,8 @@ import { isFramedArtifactType } from "@/lib/artifact-frame";
 import { ListError, ListState } from "./list-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LoadingRegion } from "./list-skeletons";
-
-export type ArtifactTab = "preview" | "code";
+import type { ArtifactTab } from "@/lib/artifact-params";
+export type { ArtifactTab } from "@/lib/artifact-params";
 
 export type ArtifactLive = {
   status: "streaming" | "failed";
