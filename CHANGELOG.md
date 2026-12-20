@@ -1,5 +1,23 @@
 # Changelog
 
+## [4.12.0](https://github.com/willdady/platypus/compare/v4.11.0...v4.12.0) (2026-12-20)
+
+
+### Features
+
+* **chat:** group reasoning with tool calls in Chat replies ([#2458](https://github.com/willdady/platypus/issues/2458)) ([3026750](https://github.com/willdady/platypus/commit/3026750117b51a6886a236b0146129131767deff))
+* **frontend:** add Open source Chat button and tooltips to Artifact detail ([#2456](https://github.com/willdady/platypus/issues/2456)) ([f9c2d91](https://github.com/willdady/platypus/commit/f9c2d91710c370f8efe361fcae039a17d1784d3a))
+* **frontend:** slide the chat side panel in and out ([#2450](https://github.com/willdady/platypus/issues/2450)) ([345caf6](https://github.com/willdady/platypus/commit/345caf6cd5d3a748b1e9e8fd1949bb8be3111ad3))
+
+
+### Bug Fixes
+
+* **backend:** stop overlapping bulk Card edits losing labels or deadlocking ([#2446](https://github.com/willdady/platypus/issues/2446)) ([bbb56f0](https://github.com/willdady/platypus/commit/bbb56f02ca51e6888428dd071064dfdd4072c23e)), refs [#2386](https://github.com/willdady/platypus/issues/2386)
+* **chat:** open a chat with code blocks or images without the scroll animation ([#2448](https://github.com/willdady/platypus/issues/2448)) ([102e325](https://github.com/willdady/platypus/commit/102e32537194a99463d652d68869222e6dc3d619))
+* **docs:** correct Building with Platypus docs drift ([#2455](https://github.com/willdady/platypus/issues/2455)) ([010db22](https://github.com/willdady/platypus/commit/010db22cf4b0c2b5362ab9765214c636bf042c23))
+* **frontend:** keep the Artifact detail tab and version in the URL ([#2453](https://github.com/willdady/platypus/issues/2453)) ([e598783](https://github.com/willdady/platypus/commit/e59878321d2e273cadf2195586560bb53e7ff3ee))
+* **frontend:** stop the Artifact split integration tests racing the slide animation ([b1d1ea6](https://github.com/willdady/platypus/commit/b1d1ea628957c5bde07838354b04847fab2781f7))
+
 ## [4.11.0](https://github.com/willdady/platypus/compare/v4.10.0...v4.11.0) (2026-12-19)
 
 
