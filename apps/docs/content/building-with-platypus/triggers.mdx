@@ -18,13 +18,9 @@ are three types:
   a CI pipeline, calls it over HTTP with the Trigger's token. See
   [Inbound Triggers](#inbound-triggers).
 
-You'll find Triggers in the **Triggers** section of **Home**, the first item in the rail. It
-starts collapsed the first time, then opens as you last left it in that
-browser. The list
+You'll find Triggers in the **Triggers** section of **Home**, the first item in the rail. The list
 shows every type; pick **Cron**, **Event** or **Inbound** in the menu above it,
-which reads **All types** by default, to see only that type. A long list is
-split into pages; use the arrows under the list to move between them.
-Changing the type or **Show fired** goes back to the first page.
+which reads **All types** by default, to see only that type.
 
 Each card in the list carries badges beside its name: its type (**Cron**,
 **Event** or **Inbound**), **One-off** for a One-off Trigger, **Fired** once a
@@ -190,7 +186,7 @@ now**. Copy both, then click **I've copied it**, the only way to close it.
 
 ## Clone a Trigger
 
-**Clone** in the ⋮ menu on a Trigger's card makes a new, independent Trigger
+**Clone** in the three-dot menu on a Trigger's card makes a new, independent Trigger
 from it. Name the copy in the **Clone trigger** dialog — it starts as the
 original's name with ` (copy)` — and click **Clone**. The copy's name has to fit
 the same limit as any Trigger's name, so shorten it if the original was already
@@ -255,7 +251,7 @@ handed the stuck one.
   its whole step budget. (Only unattended work is stopped this way: Trigger
   runs and Sub-Agents. The top-level Chat turn is not.)
 - Older run records are pruned automatically, keeping at least the newest **Max
-  Runs to Keep**.
+  Runs to Keep** non-suppressed runs.
 
 <Callout type="info">
   **A burst folds into one run across backend processes.** The pending event is
@@ -314,7 +310,10 @@ The cap is deployment configuration set by your Operator, not a field on the
 Trigger: see [the run-rate
 breaker](/reference/backend-configuration#the-run-rate-breaker). **Max Runs to
 Keep** is not the ceiling — it is how much history to keep, and runs inside the
-breaker's window are kept beyond it.
+breaker's window are kept beyond it. Suppressed runs do not count toward **Max
+Runs to Keep**; they have their own retention cap,
+`TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP`, on [the same reference
+page](/reference/backend-configuration#the-run-rate-breaker).
 
 ### Memories in a run
 
@@ -615,8 +614,7 @@ To see whether a Trigger is failing, you don't need this page: every Trigger in
 the Workspace home list shows a **Last run** line with how long ago its newest
 run started, followed by an icon for that run's status. Hover the time for the
 exact date, or the icon for the status. A Trigger that
-has never run shows **Last run: Never**. The list refreshes when you return to the
-tab, so a _Running_ status there can lag behind the run.
+has never run shows **Last run: Never**.
 
 Trigger runs is for history and detail: "what fired here recently?" and "why
 did that run fail?". Two filters narrow it, and both live in the address bar, so a
@@ -630,8 +628,7 @@ filtered view survives a refresh and can be sent to a colleague as a link:
   Failed, Cancelled, Suppressed.
 
 **Load more** fetches the next batch of runs, and goes away at the end of the
-list. The list refreshes while the tab is in front of you, so a run can be
-watched moving from _Running_ to its final status without reloading.
+list.
 
 Each row carries the run's status, when it started and how long it took, the
 event type for Event triggers, per-run stats, and any error message. It's the
@@ -653,7 +650,7 @@ models, even if it ended _Success_:
   [Fallback model](/building-with-platypus/agents#add-a-fallback-model) and
   stayed on it for the rest of the run. A Chat turn never switches.
 
-Warnings never change a run's status. A clean run shows neither. The reason
+Warnings never change a run's status. A clean run shows none. The reason
 says what to fix:
 
 | Reason                        | What happened                                                                                                                                                                                                                                          |

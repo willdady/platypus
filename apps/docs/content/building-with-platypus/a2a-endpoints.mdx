@@ -103,9 +103,9 @@ the expired token is refused. Both times update at most once a minute.
 
 - **Every token expires** after the lifetime you picked. A call with an expired
   token, like one with a missing or wrong token, gets `401 Unauthorized`.
-- **You get a notification** 30 days and 7 days before a token expires (a
-  30-day token only gets the 7-day one), and the first time a client uses it
-  after it expires.
+- **You get a notification** before a token expires and the first time a client
+  uses it after it expires; the reminders follow the same schedule as an Inbound
+  Trigger's token — see [Triggers: the token](/building-with-platypus/triggers#the-token).
 - **Regenerate** issues a new value for the token, with the same name and
   lifetime, and stops the old value at once, along with any Task it started
   that is still running. The new value is shown once. Use it when a token is
@@ -125,7 +125,7 @@ the expired token is refused. Both times update at most once a minute.
 
 <Callout type="warning">
   Rotating a token usually means updating the client's configuration, so act on
-  the 30-day reminder, not the 7-day one.
+  the earlier reminder, not the later one.
 </Callout>
 
 ## The Agent Card
@@ -235,10 +235,10 @@ learns one out of your Chats.
   timeout.
 - **One run at a time.** A message sent while the Chat still has a run going,
   including one you started in the Chat yourself, is refused with an
-  "unsupported operation" error. When the client started that run, the error's
-  data carries its Task's id as `taskId`, and the client can follow that Task.
-  A run you started has no Task, so the error carries none. Either way, the
-  client sends again once the run ends.
+  "unsupported operation" error. When the client started that run, the Task's
+  id is in the error's metadata, as `error.data[0].metadata.taskId`, and the
+  client can follow that Task. A run you started has no Task, so there is no
+  `taskId`. Either way, the client sends again once the run ends.
 - **A Task takes no further messages.** A message that names a `taskId` is
   refused, whether the Task is still running or has ended. To continue the
   conversation, the client sends the Task's `contextId` and no `taskId`.
@@ -295,8 +295,7 @@ server-sent events instead of polling.
   status stays `working`. The message says "Thinking…" when the model
   reasons or "Using Web search…" when it calls a Tool. It uses the Tool's
   title when available and omits the input. Clients that show an agent's
-  progress, like Jira's remote agents, display it. `GetTask` and push
-  notifications are unchanged.
+  progress display it. `GetTask` and push notifications are unchanged.
 - **`SubscribeToTask`** rejoins a Task that is still running, for example
   after the client's connection dropped. It sends the Task as it stands, the
   reply so far, then the rest of the reply as it is written, any change of
@@ -392,9 +391,9 @@ registered.
 - **Each registration's end is pushed until it lands or Platypus gives up.** A
   push cut short by a crash or restart, or one whose attempts never get an
   answer, is retried, so a receiving URL may see the same Task twice. One the
-  receiving URL refuses, or the network policy blocks, is not retried. Once a
-  Task has ended, a config can't be pointed at a different URL: registering its
-  `id` with a new `url` is refused.
+  receiving URL refuses with a non-2xx response, or the network policy blocks,
+  is not retried. Once a Task has ended, a config can't be pointed at a
+  different URL: registering its `id` with a new `url` is refused.
 - **Delivery uses the current push config.** Deleting the config, or changing
   its URL, `token` or `authentication` while a push is queued, drops that queued
   push without sending it; Platypus never sends with a stored copy of your
