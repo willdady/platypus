@@ -77,7 +77,7 @@ builds of the same commit get the same code.
 In the same directory:
 
 ```dockerfile
-FROM willdady/platypus-backend:3.10.2
+FROM willdady/platypus-backend:4.11.0
 
 COPY package.json package-lock.json /opt/platypus-plugins/
 RUN cd /opt/platypus-plugins && \
@@ -91,7 +91,7 @@ RUN test ! -e /app/apps/node_modules && \
 ```
 
 - **Pin the base image** to an exact version, or to a digest
-  (`willdady/platypus-backend:3.10.2@sha256:…`). Never `latest`: you rebuild
+  (`willdady/platypus-backend:4.11.0@sha256:…`). Never `latest`: you rebuild
   this image for every release, and you need to know which one it is built on.
 - **The Dockerfile names no Plugin.** It installs whatever the lockfile lists,
   so it doesn't change when your Plugins do.
@@ -99,8 +99,8 @@ RUN test ! -e /app/apps/node_modules && \
   packages, and the link puts them where the backend looks when it imports a
   Plugin. `/app/apps/node_modules` doesn't exist in the published image, and the
   `test` makes the build fail if a future base image ever creates it. Don't run
-  `npm install` in the application directory instead: npm tries to reinstall the
-  whole application and fails.
+  `npm install` in the backend's own directory instead: npm tries to reinstall
+  the whole application and fails.
 - **The entrypoint, command and `/data` handling** all come from the base image
   unchanged, and so does the health check, which polls the backend's
   `GET /health`. Kubernetes ignores image health checks, so there write your own
@@ -132,7 +132,7 @@ services:
     build: ./platypus-plugins
     image: platypus-backend-custom
   frontend:
-    image: willdady/platypus-frontend:3.10.2
+    image: willdady/platypus-frontend:4.11.0
 ```
 
 The `image` line names what Compose builds. Leave it out and Compose tags your
@@ -144,9 +144,9 @@ local copy of the published image.
 ```yaml
 services:
   backend:
-    image: registry.example.com/platypus-backend-custom:3.10.2
+    image: registry.example.com/platypus-backend-custom:4.11.0
   frontend:
-    image: willdady/platypus-frontend:3.10.2
+    image: willdady/platypus-frontend:4.11.0
 ```
 
 Run `docker login` for that registry on the host first, or pulling it fails.

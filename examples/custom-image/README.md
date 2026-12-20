@@ -3,7 +3,7 @@
 The published backend image can only load the Plugins it ships with. To add a
 third-party Plugin, build your own image on top of it. This example installs
 the repository's example Plugin (`@platypus-examples/tool-set`, which
-contributes a **Greeting** Tool set) on top of `willdady/platypus-backend:3.10.2`
+contributes a **Greeting** Tool set) on top of `willdady/platypus-backend:4.11.0`
 and runs it with the stock `compose.yaml`.
 
 | File                    | What it does                                                                                                      |
@@ -46,6 +46,8 @@ You need Docker, Node.js 26 and pnpm. Run every command from the repository root
    ```bash
    cp .example.env .env
    ```
+
+   Set `ADMIN_PASSWORD` in `.env`. The backend does not start without it.
 
 4. Build the image and start the stack with the override:
 
@@ -97,10 +99,11 @@ Plugins, name them all on the one `npm install` line.
 The backend loads a third-party Plugin by importing its package name, so the
 package has to be in a `node_modules` directory above the backend's code.
 
-The image's own `node_modules` belongs to pnpm. Running `npm install` in `/app` or
-the backend's directory makes npm reinstall everything that `package.json`
-lists. It fails on pnpm-only `workspace:*` dependencies, and would rewrite
-pnpm's `node_modules` if it got further. So the `Dockerfile` installs Plugins into a
+The image's own `node_modules` directories belong to pnpm. Running `npm install`
+in the backend's directory makes npm reinstall everything that `package.json`
+lists, and it fails on pnpm-only `workspace:*` dependencies. Running it in
+`/app` succeeds, but mixes npm's packages into a `node_modules` that pnpm
+manages. So the `Dockerfile` installs Plugins into a
 separate npm project, `/opt/platypus-plugins`, and links
 `/app/apps/node_modules` to that project's `node_modules`. pnpm does not use
 that directory, and Node looks there when the backend imports a Plugin.

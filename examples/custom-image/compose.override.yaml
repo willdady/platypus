@@ -13,4 +13,4 @@ services:
       PLATYPUS_PLUGINS: "@platypus/web-fetch,@platypus-examples/tool-set"
   frontend:
     # Same version as the base image in the Dockerfile. Bump them together.
-    image: willdady/platypus-frontend:3.10.2
+    image: willdady/platypus-frontend:4.11.0
