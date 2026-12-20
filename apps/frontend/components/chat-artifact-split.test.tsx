@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 const { group } = vi.hoisted(() => ({
   group: {
     setLayout: vi.fn(),
+    layout: { chat: 100, artifact: 0 },
     onLayoutChanged: null as
       | null
       | ((
@@ -28,7 +29,13 @@ vi.mock("@/components/ui/resizable", () => ({
   }) => {
     group.onLayoutChanged = onLayoutChanged ?? null;
     if (groupRef) {
-      groupRef.current = { setLayout: group.setLayout };
+      groupRef.current = {
+        setLayout: (layout: typeof group.layout) => {
+          group.layout = layout;
+          group.setLayout(layout);
+        },
+        getLayout: () => group.layout,
+      };
     }
     return (
       <div data-testid="group" data-orientation={orientation}>
@@ -92,16 +99,26 @@ function renderSplit({
 } = {}) {
   stubWideViewport(wide);
   layOutRow(width);
-  return render(
+  const result = render(
     <ChatArtifactSplit panel={panel} fullScreen={fullScreen}>
       <div>Chat</div>
     </ChatArtifactSplit>,
   );
+  finishSlide();
+  return result;
+}
+
+function finishSlide() {
+  act(() => {
+    vi.runAllTimers();
+  });
 }
 
 beforeEach(() => {
+  vi.useFakeTimers();
   localStorage.clear();
   group.setLayout.mockClear();
+  group.layout = { chat: 100, artifact: 0 };
 });
 
 describe("the Chat and Artifact panel split", () => {
@@ -210,7 +227,40 @@ describe("the Chat and Artifact panel split", () => {
     expect(screen.getByText("Chat")).toBeInTheDocument();
   });
 
-  it("hands the row back to the Chat when the panel closes", () => {
+  it("slides the panel open, shrinking the Chat each frame", () => {
+    stubWideViewport(true);
+    layOutRow(1440);
+    render(
+      <ChatArtifactSplit panel={<div>Artifact</div>} fullScreen={false}>
+        <div>Chat</div>
+      </ChatArtifactSplit>,
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    const mid = group.layout.artifact;
+    expect(mid).toBeGreaterThan(0);
+    expect(mid).toBeLessThan(37.78);
+    expect(group.layout.chat + mid).toBeCloseTo(100);
+    // why: the minimums would clamp a sliding split
+    expect(screen.getByTestId("panel-artifact")).toHaveAttribute(
+      "data-min-size",
+      "0%",
+    );
+    expect(
+      parseFloat(screen.getByRole("complementary").style.width),
+    ).toBeCloseTo(544, 0);
+
+    expect(screen.queryByTestId("handle")).not.toBeInTheDocument();
+
+    finishSlide();
+    expect(group.layout).toEqual({ chat: 62.22, artifact: 37.78 });
+    expect(screen.getByTestId("handle")).toHaveClass("fade-in");
+    expect(screen.getByRole("complementary")).toHaveClass("w-full");
+  });
+
+  it("slides the panel closed, then hands the row back to the Chat", () => {
     const { rerender } = renderSplit();
     group.setLayout.mockClear();
 
@@ -220,7 +270,20 @@ describe("the Chat and Artifact panel split", () => {
       </ChatArtifactSplit>,
     );
 
-    expect(group.setLayout).toHaveBeenCalledWith({ chat: 100, artifact: 0 });
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    expect(group.layout.artifact).toBeGreaterThan(0);
+    expect(group.layout.artifact).toBeLessThan(37.78);
+    expect(screen.getByText("Artifact")).toBeInTheDocument();
+    expect(screen.queryByTestId("handle")).not.toBeInTheDocument();
+
+    finishSlide();
+    expect(group.setLayout).toHaveBeenLastCalledWith({
+      chat: 100,
+      artifact: 0,
+    });
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
     expect(screen.queryByTestId("handle")).not.toBeInTheDocument();
   });
 

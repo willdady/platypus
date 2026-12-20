@@ -14,7 +14,8 @@
     "**/*.test-d.ts",
     "test/**/*.ts",
     "test/**/*.tsx",
-    "vitest.setup.ts"
+    "vitest.setup.ts",
+    "vitest.polyfills.ts"
   ],
   "exclude": ["node_modules"]
 }
