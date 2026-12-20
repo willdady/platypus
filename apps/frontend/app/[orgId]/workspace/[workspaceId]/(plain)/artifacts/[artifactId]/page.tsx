@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ArtifactViewer } from "@/components/artifact-viewer";
+import { ArtifactDetail } from "./artifact-detail";
 
 export const metadata: Metadata = { title: "Artifact" };
 
@@ -12,12 +12,10 @@ async function ArtifactPage({
 
   return (
     <div className="flex h-full min-h-0 flex-col p-4">
-      <ArtifactViewer
+      <ArtifactDetail
         orgId={orgId}
         workspaceId={workspaceId}
         artifactId={artifactId}
-        showSourceChat
-        className="min-h-0 flex-1 rounded-lg border"
       />
     </div>
   );

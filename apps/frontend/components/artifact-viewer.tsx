@@ -44,6 +44,8 @@ import { isFramedArtifactType } from "@/lib/artifact-frame";
 import { ListError, ListState } from "./list-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LoadingRegion } from "./list-skeletons";
+import type { ArtifactTab } from "@/lib/artifact-params";
+export type { ArtifactTab } from "@/lib/artifact-params";
 
 function IconAction({
   label,
@@ -53,8 +55,7 @@ function IconAction({
   label: string;
   children: ReactNode;
 } & (
-  | { href: string; onClick?: never }
-  | { onClick: () => void; href?: never }
+  { href: string; onClick?: never } | { onClick: () => void; href?: never }
 )) {
   const trigger = target.href ? (
     <Button asChild size="icon-sm" variant="ghost" aria-label={label}>
@@ -79,8 +80,6 @@ function IconAction({
     </Tooltip>
   );
 }
-
-export type ArtifactTab = "preview" | "code";
 
 export type ArtifactLive = {
   status: "streaming" | "failed";
