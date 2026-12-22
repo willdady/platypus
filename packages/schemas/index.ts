@@ -3268,6 +3268,9 @@ export type ProviderTestResponse = z.infer<typeof providerTestResponseSchema>;
 
 // Sandbox
 
+// The id of the tool set that gives an Agent the Workspace's Sandbox tools.
+export const SANDBOX_TOOLSET_ID = "sandbox";
+
 // Workspace-default environment variables merged into every sandbox shell.exec
 // call. See docs/adr/0004-sandbox-workspace-default-env-vars.md for rationale,
 // threat model, and merge precedence.

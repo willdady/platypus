@@ -20,6 +20,7 @@ import {
   toastSuccess,
   setData,
   setDataFor,
+  setError,
   resetFormHarness,
   setLoading,
   setupUser,
@@ -511,6 +512,27 @@ describe("AgentForm tool set load failure", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("renders no empty description or dangling aria-describedby for a tool set without one", () => {
+    const mcpWithoutDescription = {
+      id: "mcp-empty",
+      name: "Bare MCP",
+      category: "MCP",
+    } as unknown as ToolSet;
+
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={[mcpWithoutDescription]}
+        agents={[]}
+      />,
+    );
+
+    const toggle = screen.getByRole("switch", { name: "Bare MCP" });
+    // why: a description-less tool set must not point at an empty description node.
+    expect(toggle).not.toHaveAttribute("aria-describedby");
+  });
+
   it("still groups tool sets by category, keeping Uncategorized last", () => {
     const uncategorised = {
       id: "ts2",
@@ -992,4 +1014,101 @@ describe("AgentForm Fallback model", () => {
       ).toHaveAttribute("aria-invalid", "true");
     },
   );
+});
+
+describe("AgentForm sandbox toolset availability hint", () => {
+  const sandboxToolSet = {
+    id: "sandbox",
+    name: "Sandbox",
+    category: "Sandbox",
+    description: "Shell and filesystem access inside the workspace sandbox",
+  } as unknown as ToolSet;
+
+  const renderWorkspaceForm = () =>
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={[sandboxToolSet]}
+        agents={[]}
+      />,
+    );
+
+  beforeEach(() => {
+    resetFormHarness();
+    registerSwrData();
+  });
+
+  it("hints that the workspace has no Sandbox but keeps the switch usable", async () => {
+    setDataFor("/sandbox", null);
+    renderWorkspaceForm();
+
+    await screen.findByText(/No Sandbox is configured for this workspace/);
+    expect(
+      screen.getAllByRole("status").map((status) => status.textContent),
+    ).toContainEqual(
+      expect.stringMatching(/No Sandbox is configured for this workspace/),
+    );
+
+    const toggle = screen.getByRole("switch", { name: "Sandbox" });
+    expect(toggle).toBeEnabled();
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    expect(toggle).toBeChecked();
+  });
+
+  it("does not hint while the sandbox read is pending", () => {
+    setLoading("/sandbox");
+    renderWorkspaceForm();
+
+    expect(
+      screen.queryByText(/No Sandbox is configured for this workspace/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not hint when the sandbox read failed", () => {
+    setError(new Error("boom"), "/sandbox");
+    renderWorkspaceForm();
+
+    expect(
+      screen.queryByText(/No Sandbox is configured for this workspace/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the hint hidden when a cached null is followed by a failed revalidation", () => {
+    // why: SWR keeps stale data=null while setting error; the error guard, not the null check alone, must suppress the hint
+    setDataFor("/sandbox", null);
+    setError(new Error("revalidate boom"), "/sandbox");
+    renderWorkspaceForm();
+
+    expect(
+      screen.queryByText(/No Sandbox is configured for this workspace/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not hint when a Sandbox is configured", async () => {
+    setDataFor("/sandbox", { id: "sb1", backend: "docker" });
+    renderWorkspaceForm();
+
+    await screen.findByRole("switch", { name: "Sandbox" });
+    expect(
+      screen.queryByText(/No Sandbox is configured for this workspace/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("never shows the workspace hint on the organization-level Shared Agent form", () => {
+    setDataFor("/sandbox", null);
+    render(
+      <AgentForm
+        orgId="org1"
+        toolSets={[sandboxToolSet]}
+        agents={[]}
+        orgScoped
+      />,
+    );
+
+    expect(
+      screen.queryByText(/No Sandbox is configured for this workspace/),
+    ).not.toBeInTheDocument();
+  });
 });

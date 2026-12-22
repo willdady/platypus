@@ -541,6 +541,7 @@ export const prepareChatTurn = async (
         : "",
       memorySearchAvailable: Object.hasOwn(tools, "memorySearch"),
       fsDownloadAvailable: Object.hasOwn(tools, "fsDownload"),
+      sandboxToolsAvailable: Object.hasOwn(tools, "shellExec"),
       skills,
       subAgents,
       unavailableSubAgents,

@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import { z } from "zod";
 import { resetMockDb, seedDb, type Row } from "../test-utils.ts";
 
 const { mockCreateMCPClient, mockRetrieveRecentSummaries } = vi.hoisted(() => ({
@@ -17,6 +18,24 @@ vi.mock("./memory-retrieval.ts", async (importActual) => ({
 import { drizzleChatTurnQueries, prepareChatTurn } from "./chat-execution.ts";
 import { NotFoundError } from "../errors.ts";
 import { SANDBOX_TOOLSET_ID } from "../tools/index.ts";
+import { registerSandboxBackend } from "../sandbox/index.ts";
+import type { SandboxBackend } from "../sandbox/types.ts";
+
+// why: lets the seeded ws-1 Sandbox resolve its tools without a real backend; construction never calls the methods
+registerSandboxBackend({
+  backend: "prompt-query-test",
+  name: "Prompt Query Test",
+  configSchema: z.object({}).loose(),
+  credentialsSchema: z.object({}).loose(),
+  create: () => ({}) as SandboxBackend,
+});
+registerSandboxBackend({
+  backend: "prompt-query-strict",
+  name: "Prompt Query Strict",
+  configSchema: z.object({ region: z.string() }),
+  credentialsSchema: z.object({ key: z.string() }),
+  create: () => ({}) as SandboxBackend,
+});
 
 const agent = (id: string, scope: Row, extra: Row = {}): Row => ({
   id,
@@ -103,6 +122,9 @@ const world = (agents: Row[] = []) =>
       {
         id: "sbx-1",
         workspaceId: "ws-1",
+        backend: "prompt-query-test",
+        config: {},
+        credentials: {},
         adminEnv: { ADMIN_KEY: "secret-admin" },
         userEnv: { USER_KEY: "secret-user" },
       },
@@ -276,8 +298,47 @@ describe("prepareChatTurn on the Drizzle-backed queries", () => {
       referenceDate,
     );
     expect(turn.stream.system).toContain("Likes coffee.");
-    expect(turn.stream.system).toContain("## Sandbox");
+    expect(turn.stream.system).not.toContain("## Sandbox");
+    expect(turn.stream.system).not.toContain("persistent Linux sandbox");
     expect(turn.stream.system).not.toContain("Available as `$VAR`");
+    await turn.dispose();
+  });
+
+  it.each([
+    ["its backend is not registered", { backend: "not-registered" }],
+    [
+      "its config fails validation",
+      { backend: "prompt-query-strict", config: {}, credentials: { key: "k" } },
+    ],
+    [
+      "its credentials fail validation",
+      {
+        backend: "prompt-query-strict",
+        config: { region: "r" },
+        credentials: {},
+      },
+    ],
+  ])("leaves the Sandbox out of the prompt when %s", async (_case, sandbox) => {
+    const fake = world([
+      agent("caller", ws1, { toolSetIds: [SANDBOX_TOOLSET_ID] }),
+    ]);
+    fake.tables.sandbox = [
+      {
+        id: "sbx-1",
+        workspaceId: "ws-1",
+        config: {},
+        credentials: {},
+        adminEnv: { ADMIN_KEY: "secret-admin" },
+        userEnv: {},
+        ...sandbox,
+      },
+    ];
+
+    const turn = await turnFor("caller");
+
+    expect(Object.hasOwn(turn.stream.tools, "shellExec")).toBe(false);
+    expect(turn.stream.system).not.toContain("## Sandbox");
+    expect(turn.stream.system).not.toContain("ADMIN_KEY");
     await turn.dispose();
   });
 });

@@ -21,6 +21,7 @@ import {
   DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
   MAX_PLUGIN_TOOL_NAME_LENGTH,
   namespaceToolName,
+  SANDBOX_TOOLSET_ID,
   TOOL_NAME_PATTERN,
 } from "@platypus/schemas";
 import { RESERVED_TURN_TOOL_NAMES } from "./turn-tool-names.ts";
@@ -283,7 +284,7 @@ export const CORE_PLUGIN_CONTEXT: PluginConfigContext = {
 
 export const MEMORY_TOOLSET_ID = "memory";
 
-export const SANDBOX_TOOLSET_ID = "sandbox";
+export { SANDBOX_TOOLSET_ID };
 
 const modelFileReading = async (
   agentId: string,

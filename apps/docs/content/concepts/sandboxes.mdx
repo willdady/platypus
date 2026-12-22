@@ -36,12 +36,11 @@ neither one alone does anything:
    Agent form's **Tools** card.
 
 <Callout type="warning">
-  The half-configured case fails **quietly**. Grant the Tool set to an Agent in
-  a Workspace with no Sandbox, and the turn gets zero shell tools, with no error
-  in the UI and nothing in the backend log — yet the Agent is still told it has
-  a Sandbox, so it may try to run a command and fail, or improvise around it.
+  Granting the Tool set is not enough on its own. In a Workspace with no
+  Sandbox, the Agent gets no shell or file tools and is not told it has a
+  Sandbox, so it answers without running anything and no error appears in Chat.
   The same happens when the Sandbox names a backend whose Plugin isn't loaded,
-  or when its config or credentials no longer validate; those two cases do log a
+  or when its config or credentials no longer validate; those two cases log a
   warning. If an Agent won't run commands, open **Workspace settings → Sandbox**
   first: it reads **No sandbox configured** when there is none.
 </Callout>

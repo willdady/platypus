@@ -39,6 +39,7 @@ import {
   BUILT_IN_CHAT_COMMANDS,
   isBuiltInChatCommandName,
   nextTurnOccupancy,
+  SANDBOX_TOOLSET_ID,
   type Sandbox,
   UNTITLED_CHAT_TITLE,
   type PlatypusUIMessage,
@@ -654,7 +655,7 @@ export function Chat({
 
   const canUploadToSandbox = Boolean(
     sandbox?.transfer.upload &&
-    (selectedAgent?.toolSetIds.includes("sandbox") ?? false),
+    (selectedAgent?.toolSetIds.includes(SANDBOX_TOOLSET_ID) ?? false),
   );
 
   const slashCommands: SlashCommand[] = [

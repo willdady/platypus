@@ -18,6 +18,7 @@ const baseCtx = (): SystemPromptStableContext => ({
   memoriesBlock: "",
   memorySearchAvailable: false,
   fsDownloadAvailable: false,
+  sandboxToolsAvailable: false,
   skills: [],
   subAgents: [],
   runMode: "interactive",
@@ -365,6 +366,7 @@ describe("renderSystemPrompt — stability (ADR-0020)", () => {
     ]);
     ctx.subAgents = [{ name: "Helper", description: "Helps." }];
     ctx.unavailableSubAgents = [{ id: "sub-1", name: "Dashboard Agent" }];
+    ctx.sandboxToolsAvailable = true;
     ctx.sandboxEnvKeys = ["OPENAI_API_KEY"];
     ctx.user.timezone = "Australia/Melbourne";
 
@@ -611,6 +613,7 @@ describe("renderSystemPrompt — sandbox fragment", () => {
     const out = renderSystemPrompt({
       ...baseCtx(),
       agent: agentRecord({ toolSetIds: ["sandbox"] }),
+      sandboxToolsAvailable: true,
     });
     expect(out).toMatch(/## Sandbox/);
     expect(out).toMatch(/persist across chat turns/);
@@ -618,10 +621,34 @@ describe("renderSystemPrompt — sandbox fragment", () => {
     expect(out).toMatch(/truncated/);
   });
 
+  it("gates the block on resolved tools rather than the configured tool set", () => {
+    const ctx = {
+      ...baseCtx(),
+      agent: agentRecord({ toolSetIds: ["sandbox"] }),
+      sandboxEnvKeys: ["OPENAI_API_KEY"],
+    };
+
+    const unresolved = renderSystemPrompt({
+      ...ctx,
+      sandboxToolsAvailable: false,
+    });
+    expect(unresolved).not.toMatch(/## Sandbox/);
+    expect(unresolved).not.toMatch(/persistent Linux sandbox/);
+    expect(unresolved).not.toMatch(/OPENAI_API_KEY/);
+
+    const resolved = renderSystemPrompt({
+      ...ctx,
+      sandboxToolsAvailable: true,
+    });
+    expect(resolved).toMatch(/## Sandbox/);
+    expect(resolved).toMatch(/`OPENAI_API_KEY`/);
+  });
+
   it("steers long output into a file the model can tail or grep", () => {
     const out = renderSystemPrompt({
       ...baseCtx(),
       agent: agentRecord({ toolSetIds: ["sandbox"] }),
+      sandboxToolsAvailable: true,
     });
 
     expect(out).toMatch(/redirect .* to a file/i);
@@ -633,6 +660,7 @@ describe("renderSystemPrompt — sandbox fragment", () => {
     const out = renderSystemPrompt({
       ...baseCtx(),
       agent: agentRecord({ toolSetIds: ["sandbox"] }),
+      sandboxToolsAvailable: true,
     });
     expect(out).not.toMatch(/\/workspace/);
     expect(out).toMatch(/every `shellExec` call starts in that root/);
@@ -651,6 +679,7 @@ describe("renderSystemPrompt — sandbox fragment", () => {
     const out = renderSystemPrompt({
       ...baseCtx(),
       agent: agentRecord({ toolSetIds: ["sandbox"] }),
+      sandboxToolsAvailable: true,
       sandboxEnvKeys: [],
     });
     expect(out).toMatch(/## Sandbox/);
@@ -661,6 +690,7 @@ describe("renderSystemPrompt — sandbox fragment", () => {
     const out = renderSystemPrompt({
       ...baseCtx(),
       agent: agentRecord({ toolSetIds: ["sandbox"] }),
+      sandboxToolsAvailable: true,
       sandboxEnvKeys: ["OPENAI_API_KEY", "GITHUB_TOKEN"],
     });
     expect(out).toMatch(/Available as `\$VAR`/);
@@ -672,12 +702,18 @@ describe("renderSystemPrompt — sandbox fragment", () => {
 
   it("names fsDownload only when the turn offers it", () => {
     const agent = agentRecord({ toolSetIds: ["sandbox"] });
-    const without = renderSystemPrompt({ ...baseCtx(), agent });
+    const without = renderSystemPrompt({
+      ...baseCtx(),
+      agent,
+      sandboxToolsAvailable: true,
+    });
+    expect(without).toMatch(/## Sandbox/);
     expect(without).not.toMatch(/fsDownload/);
 
     const withIt = renderSystemPrompt({
       ...baseCtx(),
       agent,
+      sandboxToolsAvailable: true,
       fsDownloadAvailable: true,
     });
     expect(withIt).toMatch(/`fsDownload`/);

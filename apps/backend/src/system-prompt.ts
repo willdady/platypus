@@ -1,7 +1,7 @@
 import { type Skill } from "@platypus/schemas";
 import type { agent as agentTable } from "./db/schema.ts";
 import { DELEGATE_TOOL_NAME } from "./tools/turn-tool-names.ts";
-import { MEMORY_TOOLSET_ID, SANDBOX_TOOLSET_ID } from "./tools/index.ts";
+import { MEMORY_TOOLSET_ID } from "./tools/index.ts";
 import type { MemorySummary } from "./services/memory-retrieval.ts";
 import { renderSecurityGuardrails } from "./security-prompt.ts";
 
@@ -24,6 +24,7 @@ export type SystemPromptStableContext = {
   memoriesBlock: string;
   memorySearchAvailable: boolean;
   fsDownloadAvailable: boolean;
+  sandboxToolsAvailable: boolean;
   skills: Array<Pick<Skill, "name" | "description">>;
   subAgents: Array<{ name: string; description?: string | null }>;
   unavailableSubAgents?: Array<{ id: string; name?: string; reason?: string }>;
@@ -162,9 +163,7 @@ Do not try to delegate to them. If a request needs one, tell the user it is unav
 };
 
 const sandboxFragment: Fragment = (ctx) => {
-  const hasSandboxTools =
-    ctx.agent?.toolSetIds.includes(SANDBOX_TOOLSET_ID) ?? false;
-  if (!hasSandboxTools) return null;
+  if (!ctx.sandboxToolsAvailable) return null;
 
   return `## Sandbox
 
