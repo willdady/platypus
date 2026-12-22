@@ -243,6 +243,29 @@ describe("OfferedFiles", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows each Download as an icon alone, named by its label and a matching tooltip", () => {
+    reads.set("artifact-1:1", read(1));
+    render(
+      <OfferedFiles
+        files={[{ path: "out/report.pdf", size: 10 }]}
+        artifacts={[{ id: "artifact-1", title: "Release notes", version: 1 }]}
+        scope={{ orgId: "org1", workspaceId: "ws1" }}
+        onOpen={vi.fn()}
+      />,
+    );
+
+    for (const role of ["link", "button"] as const) {
+      const control = screen.getByRole(role, { name: "Download" });
+      expect(control).toHaveTextContent(/^$/);
+
+      fireEvent.focus(control);
+      expect(screen.getByRole("tooltip")).toHaveTextContent("Download");
+
+      fireEvent.blur(control);
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    }
+  });
+
   it("keeps an offered file row beside an Artifact row in the one tray", () => {
     reads.set("artifact-1:1", read(1));
     render(
