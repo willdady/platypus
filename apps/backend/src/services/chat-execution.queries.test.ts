@@ -29,6 +29,13 @@ registerSandboxBackend({
   credentialsSchema: z.object({}).loose(),
   create: () => ({}) as SandboxBackend,
 });
+registerSandboxBackend({
+  backend: "prompt-query-strict",
+  name: "Prompt Query Strict",
+  configSchema: z.object({ region: z.string() }),
+  credentialsSchema: z.object({ key: z.string() }),
+  create: () => ({}) as SandboxBackend,
+});
 
 const agent = (id: string, scope: Row, extra: Row = {}): Row => ({
   id,
@@ -294,6 +301,44 @@ describe("prepareChatTurn on the Drizzle-backed queries", () => {
     expect(turn.stream.system).not.toContain("## Sandbox");
     expect(turn.stream.system).not.toContain("persistent Linux sandbox");
     expect(turn.stream.system).not.toContain("Available as `$VAR`");
+    await turn.dispose();
+  });
+
+  it.each([
+    ["its backend is not registered", { backend: "not-registered" }],
+    [
+      "its config fails validation",
+      { backend: "prompt-query-strict", config: {}, credentials: { key: "k" } },
+    ],
+    [
+      "its credentials fail validation",
+      {
+        backend: "prompt-query-strict",
+        config: { region: "r" },
+        credentials: {},
+      },
+    ],
+  ])("leaves the Sandbox out of the prompt when %s", async (_case, sandbox) => {
+    const fake = world([
+      agent("caller", ws1, { toolSetIds: [SANDBOX_TOOLSET_ID] }),
+    ]);
+    fake.tables.sandbox = [
+      {
+        id: "sbx-1",
+        workspaceId: "ws-1",
+        config: {},
+        credentials: {},
+        adminEnv: { ADMIN_KEY: "secret-admin" },
+        userEnv: {},
+        ...sandbox,
+      },
+    ];
+
+    const turn = await turnFor("caller");
+
+    expect(Object.hasOwn(turn.stream.tools, "shellExec")).toBe(false);
+    expect(turn.stream.system).not.toContain("## Sandbox");
+    expect(turn.stream.system).not.toContain("ADMIN_KEY");
     await turn.dispose();
   });
 });

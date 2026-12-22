@@ -621,32 +621,24 @@ describe("renderSystemPrompt — sandbox fragment", () => {
     expect(out).toMatch(/truncated/);
   });
 
-  it("omits the sandbox block when the tool set is selected but its tools did not resolve", () => {
-    const out = renderSystemPrompt({
-      ...baseCtx(),
-      agent: agentRecord({ toolSetIds: ["sandbox"] }),
-      sandboxToolsAvailable: false,
-    });
-    expect(out).not.toMatch(/## Sandbox/);
-    expect(out).not.toMatch(/persistent Linux sandbox/);
-    expect(out).not.toMatch(/every `shellExec` call starts in that root/);
-  });
-
   it("gates the block on resolved tools rather than the configured tool set", () => {
-    const unresolved = renderSystemPrompt({
+    const ctx = {
       ...baseCtx(),
       agent: agentRecord({ toolSetIds: ["sandbox"] }),
-      sandboxToolsAvailable: false,
       sandboxEnvKeys: ["OPENAI_API_KEY"],
+    };
+
+    const unresolved = renderSystemPrompt({
+      ...ctx,
+      sandboxToolsAvailable: false,
     });
     expect(unresolved).not.toMatch(/## Sandbox/);
+    expect(unresolved).not.toMatch(/persistent Linux sandbox/);
     expect(unresolved).not.toMatch(/OPENAI_API_KEY/);
 
     const resolved = renderSystemPrompt({
-      ...baseCtx(),
-      agent: agentRecord({ toolSetIds: ["sandbox"] }),
+      ...ctx,
       sandboxToolsAvailable: true,
-      sandboxEnvKeys: ["OPENAI_API_KEY"],
     });
     expect(resolved).toMatch(/## Sandbox/);
     expect(resolved).toMatch(/`OPENAI_API_KEY`/);

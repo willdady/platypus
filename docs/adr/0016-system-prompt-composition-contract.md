@@ -105,5 +105,4 @@ i.e. the Workspace has a usable Sandbox backend); granting the `sandbox` switch
 when no Sandbox is configured no longer produces the orientation block, because
 the tools are absent from the turn. The fragment's wording is byte-identical on
 the turns where it still appears, so the stable-prefix argument above is
-unaffected. The Agent form separately shows a hint on the Sandbox switch when
-the Workspace has no Sandbox.
+unaffected.

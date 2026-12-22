@@ -30,7 +30,7 @@ import { useRouter } from "next/navigation";
 import { useResetOnChange } from "@/hooks/use-reset-on-change";
 import { useEntityDelete, useEntityForm } from "@/hooks/use-entity-form";
 import Link from "next/link";
-import { ImageIcon, Camera, X, Building, TriangleAlert } from "lucide-react";
+import { ImageIcon, Camera, X, Building } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { SelectGroup, SelectItem, SelectLabel } from "@/components/ui/select";
 import {
@@ -42,6 +42,7 @@ import {
   type Agent,
   type AgentResponse,
   type Provider,
+  SANDBOX_TOOLSET_ID,
   type Sandbox,
   type Skill,
 } from "@platypus/schemas";
@@ -69,6 +70,7 @@ import {
   encodeProviderSelection,
 } from "@/lib/selection-reference";
 import { ModelCapabilityNotice } from "@/components/model-capability-notice";
+import { FieldWarning } from "@/components/field-warning";
 import { toast } from "sonner";
 import { useSWRConfig } from "swr";
 import { useBackendUrl } from "@/components/auth-provider";
@@ -198,8 +200,6 @@ function AgentModelSelect({
     </FormSelectField>
   );
 }
-
-const SANDBOX_TOOLSET_ID = "sandbox";
 
 function AgentForm({
   classNames,
@@ -771,12 +771,11 @@ function AgentForm({
                             workspaceHasNoSandbox ? (
                               <>
                                 {toolSet.description}
-                                <span className="mt-1 flex items-start gap-1.5 text-xs font-medium text-warning-foreground">
-                                  <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+                                <FieldWarning className="mt-1">
                                   No Sandbox is configured for this workspace,
                                   so the Sandbox tools will not be available in
                                   turns here.
-                                </span>
+                                </FieldWarning>
                               </>
                             ) : (
                               toolSet.description
