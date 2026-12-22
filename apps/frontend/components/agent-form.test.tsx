@@ -20,6 +20,7 @@ import {
   toastSuccess,
   setData,
   setDataFor,
+  setError,
   resetFormHarness,
   setLoading,
   setupUser,
@@ -992,4 +993,123 @@ describe("AgentForm Fallback model", () => {
       ).toHaveAttribute("aria-invalid", "true");
     },
   );
+});
+
+describe("AgentForm sandbox toolset availability hint", () => {
+  const sandboxToolSet = {
+    id: "sandbox",
+    name: "Sandbox",
+    category: "Sandbox",
+    description: "Shell and filesystem access inside the workspace sandbox",
+  } as unknown as ToolSet;
+
+  beforeEach(() => {
+    resetFormHarness();
+    registerSwrData();
+  });
+
+  it("hints that the workspace has no Sandbox but keeps the switch usable", async () => {
+    setDataFor("/sandbox", null);
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={[sandboxToolSet]}
+        agents={[]}
+      />,
+    );
+
+    expect(
+      await screen.findByText(/No Sandbox is configured for this workspace/),
+    ).toBeInTheDocument();
+
+    const toggle = screen.getByRole("switch", { name: "Sandbox" });
+    expect(toggle).toBeEnabled();
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    expect(toggle).toBeChecked();
+  });
+
+  it("does not hint while the sandbox read is pending", () => {
+    setLoading("/sandbox");
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={[sandboxToolSet]}
+        agents={[]}
+      />,
+    );
+
+    expect(
+      screen.queryByText(/No Sandbox is configured for this workspace/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not hint when the sandbox read failed", () => {
+    setError(new Error("boom"), "/sandbox");
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={[sandboxToolSet]}
+        agents={[]}
+      />,
+    );
+
+    expect(
+      screen.queryByText(/No Sandbox is configured for this workspace/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the hint hidden when a cached null is followed by a failed revalidation", () => {
+    // why: SWR keeps stale data=null while setting error; the error guard, not the null check alone, must suppress the hint
+    setDataFor("/sandbox", null);
+    setError(new Error("revalidate boom"), "/sandbox");
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={[sandboxToolSet]}
+        agents={[]}
+      />,
+    );
+
+    expect(
+      screen.queryByText(/No Sandbox is configured for this workspace/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not hint when a Sandbox is configured", async () => {
+    setDataFor("/sandbox", { id: "sb1", backend: "docker" });
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={[sandboxToolSet]}
+        agents={[]}
+      />,
+    );
+
+    await screen.findByRole("switch", { name: "Sandbox" });
+    expect(
+      screen.queryByText(/No Sandbox is configured for this workspace/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("never shows the workspace hint on the organization-level Shared Agent form", () => {
+    setDataFor("/sandbox", null);
+    render(
+      <AgentForm
+        orgId="org1"
+        toolSets={[sandboxToolSet]}
+        agents={[]}
+        orgScoped
+      />,
+    );
+
+    expect(
+      screen.queryByText(/No Sandbox is configured for this workspace/),
+    ).not.toBeInTheDocument();
+  });
 });

@@ -36,14 +36,15 @@ neither one alone does anything:
    Agent form's **Tools** card.
 
 <Callout type="warning">
-  The half-configured case fails **quietly**. Grant the Tool set to an Agent in
-  a Workspace with no Sandbox, and the turn gets zero shell tools, with no error
-  in the UI and nothing in the backend log — yet the Agent is still told it has
-  a Sandbox, so it may try to run a command and fail, or improvise around it.
-  The same happens when the Sandbox names a backend whose Plugin isn't loaded,
-  or when its config or credentials no longer validate; those two cases do log a
-  warning. If an Agent won't run commands, open **Workspace settings → Sandbox**
-  first: it reads **No sandbox configured** when there is none.
+  The half-configured case still gives the turn zero shell tools. Grant the Tool
+  set to an Agent in a Workspace with no Sandbox, and no shell or filesystem
+  tools are added; the system prompt also leaves out the Sandbox section, so the
+  Agent is not told it has tools it was never given. The Agent form shows a hint
+  under the **Sandbox** switch when the Workspace is known to have no Sandbox.
+  The same omission happens when the Sandbox names a backend whose Plugin isn't
+  loaded, or when its config or credentials no longer validate; those two cases
+  do log a warning. If an Agent won't run commands, open **Workspace settings →
+  Sandbox** first: it reads **No sandbox configured** when there is none.
 </Callout>
 
 ## Pluggable backends

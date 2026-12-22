@@ -42,9 +42,11 @@ import {
   type Agent,
   type AgentResponse,
   type Provider,
+  type Sandbox,
   type Skill,
 } from "@platypus/schemas";
 import { useScopedList } from "@/hooks/use-scoped-list";
+import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import {
   writeAt,
   errorMessage,
@@ -54,6 +56,7 @@ import {
 import { toastGuidanceOrError } from "@/lib/apply-write-outcome";
 import type { FormErrors } from "@/lib/form-errors";
 import { findModelOption, getModelOptions } from "@/lib/model-config";
+import { optionalFetcher } from "@/lib/utils";
 import { resolveModel } from "@/lib/resolve-model";
 import {
   hasReasoningControls,
@@ -196,6 +199,8 @@ function AgentModelSelect({
   );
 }
 
+const SANDBOX_TOOLSET_ID = "sandbox";
+
 function AgentForm({
   classNames,
   orgId,
@@ -222,6 +227,22 @@ function AgentForm({
   const doneHref = orgScoped
     ? orgRoutes(orgId).settings.agents
     : workspaceRoutes(orgId, workspaceId!).root;
+
+  const {
+    data: workspaceSandbox,
+    error: workspaceSandboxError,
+    isLoading: workspaceSandboxLoading,
+  } = useScopedSWR<Sandbox | null>(
+    "sandbox",
+    orgScoped ? null : { orgId, workspaceId: workspaceId! },
+    { fetcher: optionalFetcher },
+  );
+  // why: only a settled 404-style null means "no sandbox"; pending/failed reads stay silent
+  const workspaceHasNoSandbox =
+    !orgScoped &&
+    !workspaceSandboxLoading &&
+    !workspaceSandboxError &&
+    workspaceSandbox === null;
 
   const { results: providers, isLoading: providersLoading } =
     useScopedList<Provider>("providers", scope);
@@ -745,7 +766,19 @@ function AgentForm({
                           key={toolSet.id}
                           name={toolSet.id}
                           label={toolSet.name}
-                          description={toolSet.description}
+                          description={
+                            <>
+                              {toolSet.description}
+                              {toolSet.id === SANDBOX_TOOLSET_ID &&
+                                workspaceHasNoSandbox && (
+                                  <span className="mt-1 block text-xs font-medium text-amber-600 dark:text-amber-400">
+                                    No Sandbox is configured for this workspace,
+                                    so the Sandbox tools will not be available
+                                    in turns here.
+                                  </span>
+                                )}
+                            </>
+                          }
                           checked={formData.toolSetIds.includes(toolSet.id)}
                           onCheckedChange={(checked) =>
                             setFormData((prevData) => ({
