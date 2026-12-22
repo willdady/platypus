@@ -58,6 +58,8 @@ A dialog or inline action built on `useEntityForm` passes `invalidMessage: null`
 
 Set `conflictField` when a field other than `name` owns a `conflict` (Invitations use `email`), or `conflictField: null` to toast it when no field does (Sandbox).
 
+Declare a browser-side pre-save check as `check(data)`, returning its field errors. `submit()` runs it first and reports a refusal like a server one. Test connection and model tests call `runCheck()`, which shows the errors without a toast; a silent save (`submit({ silent: true })`) does the same. Before opening a confirmation dialog, call `runCheck({ toast: true })` (Provider's embedding change).
+
 A `conflict` whose message names the records blocking the save takes
 `onConflict` instead: render it in a destructive `Alert` at the top of the
 form. Today that is only the Provider form. Every other failure of that form

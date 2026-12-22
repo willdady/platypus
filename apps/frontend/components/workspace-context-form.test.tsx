@@ -157,6 +157,18 @@ describe("WorkspaceContextForm writes", () => {
     expect(push).toHaveBeenCalledWith("/settings/contexts");
   });
 
+  it("refuses to save without a Workspace, shows the field and the form toast, and sends nothing", async () => {
+    const fetchMock = stubAcceptedSave({ id: "c1" });
+
+    render(<WorkspaceContextForm />);
+    submit();
+
+    expect(await screen.findByText("Select a workspace")).toBeInTheDocument();
+    expect(toastError).toHaveBeenCalledWith(FIX_FORM_ERRORS_MESSAGE);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+  });
+
   it("shows a create's conflict inline against the Workspace field", async () => {
     stubRejectedSave("You already have a context for this scope", 409);
 

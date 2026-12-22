@@ -26,13 +26,16 @@ export function ChangePasswordForm() {
     formData,
     seedFormData,
     validationErrors,
-    setValidationErrors,
     isSubmitting,
     toFieldChange,
     submit,
   } = useEntityForm<typeof INITIAL_DATA, unknown>({
     initialData: INITIAL_DATA,
     retractableFields: RETRACTABLE_FIELDS,
+    check: (data) =>
+      data.newPassword !== data.confirmPassword
+        ? { confirmPassword: "Passwords do not match" }
+        : undefined,
     // why: an auth-client call, not a REST write; kept on the shared outcome shape
     write: async (data) => {
       const { error } = await authClient.changePassword({
@@ -48,15 +51,9 @@ export function ChangePasswordForm() {
     },
   });
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-
-    if (formData.newPassword !== formData.confirmPassword) {
-      setValidationErrors({ confirmPassword: "Passwords do not match" });
-      return;
-    }
-
-    await submit();
+    void submit();
   };
 
   return (

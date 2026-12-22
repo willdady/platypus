@@ -53,11 +53,15 @@ export function findDuplicateKey(
   return null;
 }
 
-export function duplicateHeaderError(rows: KeyValueRow[]): string | null {
+export function duplicateHeaderErrors(
+  rows: KeyValueRow[],
+): { headers: string } | undefined {
   const duplicate = findDuplicateKey(rows, { caseSensitive: false });
   return duplicate
-    ? `Duplicate header name "${duplicate}". Header names are case-insensitive, so each one may appear once.`
-    : null;
+    ? {
+        headers: `Duplicate header name "${duplicate}". Header names are case-insensitive, so each one may appear once.`,
+      }
+    : undefined;
 }
 
 export type RowAriaLabels = {

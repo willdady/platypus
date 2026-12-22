@@ -91,7 +91,6 @@ export function WorkspaceContextForm({ contextId }: { contextId?: string }) {
     loadState,
     formData,
     validationErrors,
-    setValidationErrors,
     isSubmitting,
     setField,
     handleChange,
@@ -107,6 +106,8 @@ export function WorkspaceContextForm({ contextId }: { contextId?: string }) {
       workspaceId: context.workspaceId,
     }),
     retractableFields: RETRACTABLE_FIELDS,
+    check: (data) =>
+      !data.workspaceId ? { workspaceId: "Select a workspace" } : undefined,
     // why: the Workspace is fixed once the context exists
     buildPayload: (data) =>
       contextId
@@ -202,15 +203,9 @@ export function WorkspaceContextForm({ contextId }: { contextId?: string }) {
     return acc;
   }, {});
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-
-    if (!formData.workspaceId) {
-      setValidationErrors({ workspaceId: "Select a workspace" });
-      return;
-    }
-
-    await submit();
+    void submit();
   };
 
   return (

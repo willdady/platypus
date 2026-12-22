@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { toast } from "sonner";
 import { ChangePasswordForm } from "./change-password-form";
+import { FIX_FORM_ERRORS_MESSAGE } from "@/lib/apply-write-outcome";
 
 const mockChangePassword = vi.fn();
 
@@ -75,6 +76,7 @@ describe("ChangePasswordForm submit", () => {
       "Passwords do not match",
     );
     expect(mockChangePassword).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(FIX_FORM_ERRORS_MESSAGE);
   });
 
   it("changes the password, signs other sessions out, and clears the form", async () => {

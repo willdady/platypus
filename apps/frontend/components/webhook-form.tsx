@@ -13,7 +13,7 @@ import {
 import {
   HEADER_ROW_LABELS,
   KeyValueRowsEditor,
-  duplicateHeaderError,
+  duplicateHeaderErrors,
   recordToRows,
   rowsToRecord,
   type KeyValueRow,
@@ -49,7 +49,6 @@ import { useConfirmFlow } from "@/hooks/use-delete-flow";
 import { useRouter } from "next/navigation";
 import { retractExactKeys } from "@/lib/form-errors";
 import { scopedUrl, writeAt, type Serialized } from "@/lib/api-write";
-import { FIX_FORM_ERRORS_MESSAGE } from "@/lib/apply-write-outcome";
 import { toast } from "sonner";
 import { copyWithToast } from "@/lib/clipboard";
 import { Eye, EyeOff, Copy, RefreshCw } from "lucide-react";
@@ -184,6 +183,8 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
       headers: recordToRows(webhook.headers),
     }),
     retractableFields: RETRACTABLE_FIELDS,
+    // why: rowsToRecord drops a repeated name, so refuse and keep the typed casing
+    check: (data) => duplicateHeaderErrors(data.headers),
     buildPayload: (data) => ({
       name: data.name,
       url: data.url,
@@ -257,24 +258,12 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
     (header) => !!validationErrors[headerRowErrorKey(header.key)],
   );
 
-  // why: rowsToRecord drops a repeated name, so refuse and keep the typed casing
-  const handleSubmit = () => {
-    const error = duplicateHeaderError(headers);
-    if (error) {
-      setValidationErrors((prev) => ({ ...prev, headers: error }));
-      // why: the headers may be scrolled away, so the toast says why nothing happened
-      toast.error(FIX_FORM_ERRORS_MESSAGE);
-      return;
-    }
-    void submit();
-  };
-
   const form = (
     <form
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        handleSubmit();
+        void submit();
       }}
     >
       <FieldSet className="mb-6">

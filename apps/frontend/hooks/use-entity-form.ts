@@ -51,6 +51,8 @@ type EntityFormCommonOptions<TForm extends object, TResult> = {
   onSuccess?: (data: Serialized<TResult>) => void | Promise<void>;
   onInvalid?: ApplyWriteOutcomeOptions<TResult>["onInvalid"];
   invalidMessage?: string | null;
+  // why: a form-declared pre-save check returns field errors or nothing when valid; runs before any request
+  check?: (data: TForm) => FormErrors | null | undefined;
   onConflict?: ApplyWriteOutcomeOptions<TResult>["onConflict"];
   onError?: ApplyWriteOutcomeOptions<TResult>["onError"];
 };
@@ -116,6 +118,7 @@ export type UseEntityFormResult<
   toFieldChange: (id: string) => (value: string) => void;
   setNumberField: (id: string, value: string) => void;
   clearErrors: (...ids: string[]) => void;
+  runCheck: (options?: { toast?: boolean }) => boolean;
   submit: (options?: {
     silent?: boolean;
   }) => Promise<Serialized<TResult> | undefined>;
@@ -152,6 +155,7 @@ export function useEntityForm<
     onSuccess,
     onInvalid,
     invalidMessage,
+    check,
     onConflict,
     onError,
   } = options;
@@ -234,13 +238,27 @@ export function useEntityForm<
     );
   }, []);
 
+  const runCheck = useCallback(
+    (runOptions?: { toast?: boolean }): boolean => {
+      const errors = check?.(formData);
+      if (!errors || Object.keys(errors).length === 0) return true;
+      setValidationErrors((prev) => ({ ...prev, ...errors }));
+      if (runOptions?.toast && invalidMessage !== null) {
+        toast.error(invalidMessage ?? FIX_FORM_ERRORS_MESSAGE);
+      }
+      return false;
+    },
+    [check, formData, invalidMessage],
+  );
+
   const submit = useCallback(
     async (submitOptions?: {
       silent?: boolean;
     }): Promise<Serialized<TResult> | undefined> => {
-      setIsSubmitting(true);
-      setValidationErrors({});
       try {
+        if (!runCheck({ toast: !submitOptions?.silent })) return undefined;
+        setIsSubmitting(true);
+        setValidationErrors({});
         const result = hasOwnWrite(options)
           ? await options.write(formData)
           : await writeEntity<EntityWithRequestSchemas, TResult>(
@@ -296,6 +314,7 @@ export function useEntityForm<
       onSuccess,
       onInvalid,
       invalidMessage,
+      runCheck,
       onConflict,
       onError,
       mutate,
@@ -324,6 +343,7 @@ export function useEntityForm<
     toFieldChange,
     setNumberField,
     clearErrors,
+    runCheck,
     submit,
   };
 }

@@ -10,7 +10,7 @@ import {
 import {
   HEADER_ROW_LABELS,
   KeyValueRowsEditor,
-  duplicateHeaderError,
+  duplicateHeaderErrors,
   recordToRows,
   rowsToRecord,
   type KeyValueRow,
@@ -37,10 +37,7 @@ import { useRouter } from "next/navigation";
 import { type MCP, type McpResponse } from "@platypus/schemas";
 import { joinUrl } from "@/lib/utils";
 import { scopedPath, writeAt, type Serialized } from "@/lib/api-write";
-import {
-  FIX_FORM_ERRORS_MESSAGE,
-  toastGuidanceOrError,
-} from "@/lib/apply-write-outcome";
+import { toastGuidanceOrError } from "@/lib/apply-write-outcome";
 import { toast } from "sonner";
 import { useBackendUrl } from "@/components/auth-provider";
 import {
@@ -189,12 +186,12 @@ function McpForm({
     setFormData,
     seedFormData,
     validationErrors,
-    setValidationErrors,
     clearErrors,
     isSubmitting,
     canSubmit,
     toFieldChange: toFieldChangeBase,
     submit,
+    runCheck,
   } = useEntityForm<
     McpFormData,
     { id: string; oauthClientId?: string | null },
@@ -229,6 +226,7 @@ function McpForm({
       seededClientId.current = mcp.oauthClientId || "";
     },
     retractableFields: RETRACTABLE_FIELDS,
+    check: (data) => duplicateHeaderErrors(data.headerRows),
     buildPayload: (data) => toMcpPayload(data, seededClientId.current),
     successMessage: () => (mcpId ? "MCP server updated" : "MCP server created"),
     onError: toastGuidanceOrError,
@@ -281,18 +279,10 @@ function McpForm({
     setTestResult(null);
   };
 
-  const rejectDuplicateHeader = (): boolean => {
-    const error = duplicateHeaderError(formData.headerRows);
-    if (!error) return false;
-    setValidationErrors((prev) => ({ ...prev, headers: error }));
-    return true;
-  };
-
   // why: silent — the OAuth redirect that follows is the feedback, so no save toast
   const saveMcp = async ({
     silent = false,
   }: { silent?: boolean } = {}): Promise<string | null> => {
-    if (rejectDuplicateHeader()) return null;
     const saved = await submit({ silent });
     if (saved) {
       const stored = saved.oauthClientId ?? "";
@@ -303,11 +293,6 @@ function McpForm({
   };
 
   const handleSubmit = async () => {
-    if (rejectDuplicateHeader()) {
-      // why: a rejected Save toasts; Test and Authorize show their own feedback in view
-      toast.error(FIX_FORM_ERRORS_MESSAGE);
-      return;
-    }
     const savedId = await saveMcp();
     if (savedId) {
       router.push(listPath);
@@ -317,7 +302,7 @@ function McpForm({
   const { run: handleTestConnection, pending: isTesting } = useMutation(
     async () => {
       setTestResult(null);
-      if (rejectDuplicateHeader()) return;
+      if (!runCheck()) return;
 
       const payload = toMcpPayload(formData, seededClientId.current);
 

@@ -383,6 +383,193 @@ describe("useEntityForm submit lifecycle", () => {
   });
 });
 
+describe("useEntityForm declared check", () => {
+  beforeEach(() => resetFormHarness());
+
+  const duplicateCheck = (data: Data) =>
+    data.name === "dup" ? { name: "Duplicate name" } : undefined;
+
+  it("blocks submit, shows the check error, sends no request and toasts the default copy", async () => {
+    const write = vi.fn().mockResolvedValue({ id: "s1" });
+    const submittingRenders: boolean[] = [];
+    const { result } = renderHook(() => {
+      const form = useEntityForm<Data, { id: string }>({
+        initialData: { name: "dup", description: "" },
+        write,
+        check: duplicateCheck,
+      });
+      submittingRenders.push(form.isSubmitting);
+      return form;
+    });
+
+    let saved: { id: string } | undefined;
+    await act(async () => {
+      saved = await result.current.submit();
+    });
+
+    expect(saved).toBeUndefined();
+    expect(write).not.toHaveBeenCalled();
+    expect(submittingRenders).not.toContain(true);
+    expect(result.current.validationErrors.name).toBe("Duplicate name");
+    expect(toastError).toHaveBeenCalledWith(FIX_FORM_ERRORS_MESSAGE);
+  });
+
+  it("uses a custom invalidMessage for a refused check", async () => {
+    const write = vi.fn().mockResolvedValue({ id: "s1" });
+    const { result } = renderHook(() =>
+      useEntityForm<Data, unknown>({
+        initialData: { name: "dup", description: "" },
+        write,
+        check: duplicateCheck,
+        invalidMessage: "Fix the duplicate before saving",
+      }),
+    );
+
+    await act(async () => {
+      await result.current.submit();
+    });
+
+    expect(write).not.toHaveBeenCalled();
+    expect(toastError).toHaveBeenCalledWith("Fix the duplicate before saving");
+  });
+
+  it("stays inline-only for a refused check when invalidMessage is null", async () => {
+    const write = vi.fn().mockResolvedValue({ id: "s1" });
+    const { result } = renderHook(() =>
+      useEntityForm<Data, unknown>({
+        initialData: { name: "dup", description: "" },
+        write,
+        check: duplicateCheck,
+        invalidMessage: null,
+      }),
+    );
+
+    await act(async () => {
+      await result.current.submit();
+    });
+
+    expect(write).not.toHaveBeenCalled();
+    expect(result.current.validationErrors.name).toBe("Duplicate name");
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("stays silent on a check refusal when submit is silent (OAuth authorize)", async () => {
+    const write = vi.fn().mockResolvedValue({ id: "s1" });
+    const { result } = renderHook(() =>
+      useEntityForm<Data, unknown>({
+        initialData: { name: "dup", description: "" },
+        write,
+        check: duplicateCheck,
+      }),
+    );
+
+    await act(async () => {
+      await result.current.submit({ silent: true });
+    });
+
+    expect(write).not.toHaveBeenCalled();
+    expect(result.current.validationErrors.name).toBe("Duplicate name");
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("keeps errors already showing on other fields when the check refuses", async () => {
+    const write = vi.fn().mockResolvedValue({ id: "s1" });
+    const { result } = renderHook(() =>
+      useEntityForm<Data, unknown>({
+        initialData: { name: "dup", description: "" },
+        write,
+        check: duplicateCheck,
+      }),
+    );
+
+    act(() =>
+      result.current.setValidationErrors({ description: "Already required" }),
+    );
+
+    await act(async () => {
+      await result.current.submit();
+    });
+
+    expect(result.current.validationErrors.name).toBe("Duplicate name");
+    expect(result.current.validationErrors.description).toBe(
+      "Already required",
+    );
+  });
+
+  it("runs the check without saving: returns false and stays silent by default", () => {
+    const write = vi.fn();
+    const { result } = renderHook(() =>
+      useEntityForm<Data, unknown>({
+        initialData: { name: "dup", description: "" },
+        write,
+        check: duplicateCheck,
+      }),
+    );
+
+    let valid = true;
+    act(() => {
+      valid = result.current.runCheck();
+    });
+
+    expect(valid).toBe(false);
+    expect(write).not.toHaveBeenCalled();
+    expect(result.current.validationErrors.name).toBe("Duplicate name");
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("runs the check with a toast when requested", () => {
+    const { result } = renderHook(() =>
+      useEntityForm<Data, unknown>({
+        initialData: { name: "dup", description: "" },
+        write: vi.fn(),
+        check: duplicateCheck,
+      }),
+    );
+
+    act(() => {
+      expect(result.current.runCheck({ toast: true })).toBe(false);
+    });
+    expect(toastError).toHaveBeenCalledWith(FIX_FORM_ERRORS_MESSAGE);
+  });
+
+  it("returns true and clears nothing when the check passes", () => {
+    const { result } = renderHook(() =>
+      useEntityForm<Data, unknown>({
+        initialData: { name: "ok", description: "" },
+        write: vi.fn(),
+        check: duplicateCheck,
+      }),
+    );
+
+    act(() => {
+      expect(result.current.runCheck()).toBe(true);
+    });
+    expect(result.current.validationErrors).toEqual({});
+  });
+
+  it("resets submitting and never writes when check throws", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const write = vi.fn();
+    const { result } = renderHook(() =>
+      useEntityForm<Data, unknown>({
+        initialData: { name: "ok", description: "" },
+        write,
+        check: () => {
+          throw new Error("check exploded");
+        },
+      }),
+    );
+
+    await act(async () => {
+      await result.current.submit();
+    });
+
+    expect(write).not.toHaveBeenCalled();
+    expect(result.current.isSubmitting).toBe(false);
+    expect(toastError).toHaveBeenCalledWith("Couldn't save");
+  });
+});
+
 describe("useEntityForm dirty across a save", () => {
   beforeEach(() => resetFormHarness());
 

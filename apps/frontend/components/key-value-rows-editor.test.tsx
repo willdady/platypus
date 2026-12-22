@@ -4,7 +4,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 
 import {
   KeyValueRowsEditor,
-  duplicateHeaderError,
+  duplicateHeaderErrors,
   findDuplicateKey,
   newRow,
   recordToRows,
@@ -97,13 +97,13 @@ describe("findDuplicateKey", () => {
   });
 });
 
-describe("duplicateHeaderError", () => {
-  it("names a case-insensitive repeat, and is null when names are unique", () => {
+describe("duplicateHeaderErrors", () => {
+  it("names a case-insensitive repeat, and is undefined when names are unique", () => {
     expect(
-      duplicateHeaderError([newRow("X-Trace"), newRow("x-trace")]),
+      duplicateHeaderErrors([newRow("X-Trace"), newRow("x-trace")])?.headers,
     ).toContain('"x-trace"');
     expect(
-      duplicateHeaderError([newRow("X-Trace"), newRow("X-Other")]),
-    ).toBeNull();
+      duplicateHeaderErrors([newRow("X-Trace"), newRow("X-Other")]),
+    ).toBeUndefined();
   });
 });
