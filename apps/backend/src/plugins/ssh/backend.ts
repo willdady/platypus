@@ -301,13 +301,20 @@ class SshSandboxTransport implements SandboxTransport {
       `case "$ROOT" in /*) ;; *) ROOT="$HOME/$ROOT" ;; esac; ` +
       `mkdir -p "$ROOT" && printf %s "$ROOT"`;
 
-    const res = await this.runExec(
-      client,
-      resolveCmd,
-      DEFAULT_SHELL_TIMEOUT_MS,
-      { head: MAX_DIAGNOSTIC_BYTES },
-      { head: MAX_DIAGNOSTIC_BYTES },
-    );
+    let res: SandboxExecResult;
+    try {
+      res = await this.runExec(
+        client,
+        resolveCmd,
+        DEFAULT_SHELL_TIMEOUT_MS,
+        { head: MAX_DIAGNOSTIC_BYTES },
+        { head: MAX_DIAGNOSTIC_BYTES },
+      );
+    } catch (error) {
+      // why: a rejected root-channel setup skips the non-zero-exit cleanup, so close the unregistered client or it leaks.
+      endQuietly(client);
+      throw error;
+    }
     if (res.exitCode !== 0) {
       const detail = res.stderr.toString("utf8").trim() || "unknown error";
       endQuietly(client);
