@@ -259,7 +259,7 @@ export function useEntityForm<
       const checkErrors = check?.(formData);
       if (checkErrors && Object.keys(checkErrors).length > 0) {
         setValidationErrors((prev) => ({ ...prev, ...checkErrors }));
-        if (invalidMessage !== null) {
+        if (!submitOptions?.silent && invalidMessage !== null) {
           toast.error(invalidMessage ?? FIX_FORM_ERRORS_MESSAGE);
         }
         setIsSubmitting(false);

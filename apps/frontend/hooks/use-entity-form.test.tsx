@@ -450,8 +450,26 @@ describe("useEntityForm declared check", () => {
     expect(toastError).not.toHaveBeenCalled();
   });
 
-  it("keeps errors already showing on other fields when the check refuses", async () => {
+  it("stays silent on a check refusal when submit is silent (OAuth authorize)", async () => {
     const write = vi.fn().mockResolvedValue({ id: "s1" });
+    const { result } = renderHook(() =>
+      useEntityForm<Data, unknown>({
+        initialData: { name: "dup", description: "" },
+        write,
+        check: duplicateCheck,
+      }),
+    );
+
+    await act(async () => {
+      await result.current.submit({ silent: true });
+    });
+
+    expect(write).not.toHaveBeenCalled();
+    expect(result.current.validationErrors.name).toBe("Duplicate name");
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("keeps errors already showing on other fields when the check refuses", async () => {    const write = vi.fn().mockResolvedValue({ id: "s1" });
     const { result } = renderHook(() =>
       useEntityForm<Data, unknown>({
         initialData: { name: "dup", description: "" },
