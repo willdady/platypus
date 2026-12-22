@@ -529,6 +529,10 @@ function ProviderForm({
       embeddingDimensions: "",
     },
     sideState: { extraBodyString },
+    check: (data: ProviderFormData) => {
+      const error = duplicateHeaderError(data.headerRows);
+      return error ? { headers: error } : undefined;
+    },
     successMessage: draft
       ? undefined
       : () => (providerId ? "Provider updated" : "Provider created"),
@@ -592,10 +596,10 @@ function ProviderForm({
     formData,
     setFormData,
     validationErrors,
-    setValidationErrors,
     isSubmitting,
     clearErrors,
     submit,
+    runCheck,
   } = useEntityForm(formOptions);
 
   const acceptsEmbeddings = providerHasEmbeddings(formData.providerType);
@@ -831,21 +835,14 @@ function ProviderForm({
     }));
   };
 
-  const rejectDuplicateHeader = (): boolean => {
-    const error = duplicateHeaderError(formData.headerRows);
-    if (!error) return false;
-    setValidationErrors((prev) => ({ ...prev, headers: error }));
-    return true;
-  };
-
   const testModel = (index: number, modelId: string) => {
-    if (rejectDuplicateHeader()) return;
+    if (!runCheck()) return;
     return runModelTest(index, modelId, buildTestPayload(formData));
   };
 
   const testEmbeddingModel = () => {
     const modelId = formData.embeddingModelId;
-    if (!modelId || rejectDuplicateHeader()) return;
+    if (!modelId || !runCheck()) return;
     return runModelTest(
       "embedding",
       modelId,
@@ -896,8 +893,7 @@ function ProviderForm({
       toast.error(FIX_FORM_ERRORS_MESSAGE);
       return;
     }
-    if (rejectDuplicateHeader()) {
-      toast.error(FIX_FORM_ERRORS_MESSAGE);
+    if (!runCheck({ toast: true })) {
       return;
     }
     if (hasEmbeddingConfigChanged()) {

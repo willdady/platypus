@@ -1276,6 +1276,33 @@ describe("ProviderForm headers", () => {
     });
   });
 
+  it("runs the header check before opening the embedding-change dialog", async () => {
+    const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
+    renderProvider({
+      embeddingModelId: "text-embedding-3-small",
+      embeddingDimensions: 1536,
+      headers: { "X-Trace": "first" },
+    });
+
+    fireEvent.change(screen.getByLabelText("Embedding Model ID"), {
+      target: { value: "text-embedding-3-large" },
+    });
+
+    openAdvanced();
+    fireEvent.click(screen.getByRole("button", { name: "Add header" }));
+    fireEvent.change(headerName(2), { target: { value: "x-trace" } });
+    fireEvent.change(headerValue(2), { target: { value: "second" } });
+    save();
+
+    expect(
+      await screen.findByText(/Duplicate header name "x-trace"/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: "Embedding configuration changed" }),
+    ).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("shows a headers error from the API and retracts it on a row edit", async () => {
     stubRejectedSave([
       {

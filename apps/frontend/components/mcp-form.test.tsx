@@ -881,5 +881,29 @@ describe("McpForm duplicate header names", () => {
 
     expect(screen.getByText(/Duplicate header name "x-trace"/)).toBeVisible();
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("refuses Authorize with a duplicate header inline, without a toast or OAuth call", async () => {
+    const fetchMock = stubAcceptedSave({ id: "m1" });
+    setData({
+      id: "m1",
+      name: "Docs",
+      url: "http://mcp.test",
+      authType: "OAuth",
+      oauthClientId: "client-id",
+      oauthIssuer: "https://auth.example.com",
+      headers: { "X-Trace": "one" },
+    });
+    render(<McpForm orgId="org1" workspaceId="ws1" mcpId="m1" />);
+    addCollidingHeader();
+
+    fireEvent.click(screen.getByRole("button", { name: "Authorize" }));
+
+    expect(
+      await screen.findByText(/Duplicate header name "x-trace"/),
+    ).toBeVisible();
+    expect(toastError).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

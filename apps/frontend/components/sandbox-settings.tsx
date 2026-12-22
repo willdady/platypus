@@ -253,6 +253,13 @@ function SandboxSettings({
     submit,
   } = useEntityForm<SandboxFormData>({
     initialData: DEFAULT_FORM,
+    check: (data): FormErrors | undefined => {
+      const dupAdmin = findDuplicateKey(data.adminEnv);
+      if (dupAdmin) return { adminEnv: `Duplicate env key: ${dupAdmin}` };
+      const dupUser = findDuplicateKey(data.userEnv);
+      if (dupUser) return { userEnv: `Duplicate env key: ${dupUser}` };
+      return undefined;
+    },
     write: () => writeSandbox(),
     conflictField: null,
     onError: (message, outcome) => {
@@ -505,16 +512,6 @@ function SandboxSettings({
   }
 
   const handleSave = () => {
-    const dupAdmin = findDuplicateKey(formData.adminEnv);
-    const dupUser = findDuplicateKey(formData.userEnv);
-    if (dupAdmin) {
-      setValidationErrors({ adminEnv: `Duplicate env key: ${dupAdmin}` });
-      return;
-    }
-    if (dupUser) {
-      setValidationErrors({ userEnv: `Duplicate env key: ${dupUser}` });
-      return;
-    }
     void submit();
   };
 

@@ -19,6 +19,7 @@ import { selectOption } from "@/test/test-utils";
 import { sandboxCreateSchema, sandboxUpdateSchema } from "@platypus/schemas";
 import { expectSentBodyToMatchSchema } from "@/test/test-utils";
 import type { WriteOutcome } from "@/lib/api-write";
+import { FIX_FORM_ERRORS_MESSAGE } from "@/lib/apply-write-outcome";
 
 vi.mock("@/components/auth-provider", () => authMock);
 vi.mock("swr", () => swrMock);
@@ -358,6 +359,7 @@ describe("SandboxSettings save", () => {
     save();
 
     expect(screen.getByText("Duplicate env key: FOO")).toBeInTheDocument();
+    expect(toastError).toHaveBeenCalledWith(FIX_FORM_ERRORS_MESSAGE);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
