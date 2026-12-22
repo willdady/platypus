@@ -255,16 +255,9 @@ export function useEntityForm<
     async (submitOptions?: {
       silent?: boolean;
     }): Promise<Serialized<TResult> | undefined> => {
-      setIsSubmitting(true);
       try {
-        const checkErrors = check?.(formData);
-        if (checkErrors && Object.keys(checkErrors).length > 0) {
-          setValidationErrors((prev) => ({ ...prev, ...checkErrors }));
-          if (!submitOptions?.silent && invalidMessage !== null) {
-            toast.error(invalidMessage ?? FIX_FORM_ERRORS_MESSAGE);
-          }
-          return undefined;
-        }
+        if (!runCheck({ toast: !submitOptions?.silent })) return undefined;
+        setIsSubmitting(true);
         setValidationErrors({});
         const result = hasOwnWrite(options)
           ? await options.write(formData)
@@ -321,7 +314,7 @@ export function useEntityForm<
       onSuccess,
       onInvalid,
       invalidMessage,
-      check,
+      runCheck,
       onConflict,
       onError,
       mutate,

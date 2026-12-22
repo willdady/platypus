@@ -10,7 +10,7 @@ import {
 import {
   HEADER_ROW_LABELS,
   KeyValueRowsEditor,
-  duplicateHeaderError,
+  duplicateHeaderErrors,
   recordToRows,
   rowsToRecord,
   type KeyValueRow,
@@ -226,10 +226,7 @@ function McpForm({
       seededClientId.current = mcp.oauthClientId || "";
     },
     retractableFields: RETRACTABLE_FIELDS,
-    check: (data) => {
-      const error = duplicateHeaderError(data.headerRows);
-      return error ? { headers: error } : undefined;
-    },
+    check: (data) => duplicateHeaderErrors(data.headerRows),
     buildPayload: (data) => toMcpPayload(data, seededClientId.current),
     successMessage: () => (mcpId ? "MCP server updated" : "MCP server created"),
     onError: toastGuidanceOrError,

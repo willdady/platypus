@@ -14,7 +14,7 @@ import { FormTextareaField } from "@/components/form-textarea-field";
 import {
   HEADER_ROW_LABELS,
   KeyValueRowsEditor,
-  duplicateHeaderError,
+  duplicateHeaderErrors,
   recordToRows,
   rowsToRecord,
   type KeyValueRow,
@@ -529,10 +529,7 @@ function ProviderForm({
       embeddingDimensions: "",
     },
     sideState: { extraBodyString },
-    check: (data: ProviderFormData) => {
-      const error = duplicateHeaderError(data.headerRows);
-      return error ? { headers: error } : undefined;
-    },
+    check: (data: ProviderFormData) => duplicateHeaderErrors(data.headerRows),
     successMessage: draft
       ? undefined
       : () => (providerId ? "Provider updated" : "Provider created"),

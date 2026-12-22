@@ -391,13 +391,16 @@ describe("useEntityForm declared check", () => {
 
   it("blocks submit, shows the check error, sends no request and toasts the default copy", async () => {
     const write = vi.fn().mockResolvedValue({ id: "s1" });
-    const { result } = renderHook(() =>
-      useEntityForm<Data, { id: string }>({
+    const submittingRenders: boolean[] = [];
+    const { result } = renderHook(() => {
+      const form = useEntityForm<Data, { id: string }>({
         initialData: { name: "dup", description: "" },
         write,
         check: duplicateCheck,
-      }),
-    );
+      });
+      submittingRenders.push(form.isSubmitting);
+      return form;
+    });
 
     let saved: { id: string } | undefined;
     await act(async () => {
@@ -406,7 +409,7 @@ describe("useEntityForm declared check", () => {
 
     expect(saved).toBeUndefined();
     expect(write).not.toHaveBeenCalled();
-    expect(result.current.isSubmitting).toBe(false);
+    expect(submittingRenders).not.toContain(true);
     expect(result.current.validationErrors.name).toBe("Duplicate name");
     expect(toastError).toHaveBeenCalledWith(FIX_FORM_ERRORS_MESSAGE);
   });

@@ -13,7 +13,7 @@ import {
 import {
   HEADER_ROW_LABELS,
   KeyValueRowsEditor,
-  duplicateHeaderError,
+  duplicateHeaderErrors,
   recordToRows,
   rowsToRecord,
   type KeyValueRow,
@@ -184,10 +184,7 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
     }),
     retractableFields: RETRACTABLE_FIELDS,
     // why: rowsToRecord drops a repeated name, so refuse and keep the typed casing
-    check: (data) => {
-      const error = duplicateHeaderError(data.headers);
-      return error ? { headers: error } : undefined;
-    },
+    check: (data) => duplicateHeaderErrors(data.headers),
     buildPayload: (data) => ({
       name: data.name,
       url: data.url,
@@ -261,16 +258,12 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
     (header) => !!validationErrors[headerRowErrorKey(header.key)],
   );
 
-  const handleSubmit = () => {
-    void submit();
-  };
-
   const form = (
     <form
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        handleSubmit();
+        void submit();
       }}
     >
       <FieldSet className="mb-6">
