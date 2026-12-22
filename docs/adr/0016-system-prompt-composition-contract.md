@@ -95,3 +95,15 @@ the Workspace has no embedding Provider, and the fragment names only the tools
 the turn actually offers. The flag it reads is a Workspace setting, so it holds
 steady for the life of a Chat like the Agent's own configuration and does not
 disturb ADR-0020's stable prefix.
+
+## Note: the Sandbox fragment after issue #2466
+
+Fragment 11's recorded condition — "when the Agent has the `sandbox` tool set" —
+is narrowed, not rewritten. The fragment now emits only when the Sandbox tools
+actually resolve for the turn (`shellExec` is present in the resolved tool map,
+i.e. the Workspace has a usable Sandbox backend); granting the `sandbox` switch
+when no Sandbox is configured no longer produces the orientation block, because
+the tools are absent from the turn. The fragment's wording is byte-identical on
+the turns where it still appears, so the stable-prefix argument above is
+unaffected. The Agent form separately shows a hint on the Sandbox switch when
+the Workspace has no Sandbox.

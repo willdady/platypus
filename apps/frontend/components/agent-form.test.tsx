@@ -512,6 +512,27 @@ describe("AgentForm tool set load failure", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("renders no empty description or dangling aria-describedby for a tool set without one", () => {
+    const mcpWithoutDescription = {
+      id: "mcp-empty",
+      name: "Bare MCP",
+      category: "MCP",
+    } as unknown as ToolSet;
+
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={[mcpWithoutDescription]}
+        agents={[]}
+      />,
+    );
+
+    const toggle = screen.getByRole("switch", { name: "Bare MCP" });
+    // why: a description-less tool set must not point at an empty description node.
+    expect(toggle).not.toHaveAttribute("aria-describedby");
+  });
+
   it("still groups tool sets by category, keeping Uncategorized last", () => {
     const uncategorised = {
       id: "ts2",

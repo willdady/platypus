@@ -30,7 +30,7 @@ import { useRouter } from "next/navigation";
 import { useResetOnChange } from "@/hooks/use-reset-on-change";
 import { useEntityDelete, useEntityForm } from "@/hooks/use-entity-form";
 import Link from "next/link";
-import { ImageIcon, Camera, X, Building } from "lucide-react";
+import { ImageIcon, Camera, X, Building, TriangleAlert } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { SelectGroup, SelectItem, SelectLabel } from "@/components/ui/select";
 import {
@@ -767,17 +767,20 @@ function AgentForm({
                           name={toolSet.id}
                           label={toolSet.name}
                           description={
-                            <>
-                              {toolSet.description}
-                              {toolSet.id === SANDBOX_TOOLSET_ID &&
-                                workspaceHasNoSandbox && (
-                                  <span className="mt-1 block text-xs font-medium text-amber-600 dark:text-amber-400">
-                                    No Sandbox is configured for this workspace,
-                                    so the Sandbox tools will not be available
-                                    in turns here.
-                                  </span>
-                                )}
-                            </>
+                            toolSet.id === SANDBOX_TOOLSET_ID &&
+                            workspaceHasNoSandbox ? (
+                              <>
+                                {toolSet.description}
+                                <span className="mt-1 flex items-start gap-1.5 text-xs font-medium text-warning-foreground">
+                                  <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+                                  No Sandbox is configured for this workspace,
+                                  so the Sandbox tools will not be available in
+                                  turns here.
+                                </span>
+                              </>
+                            ) : (
+                              toolSet.description
+                            )
                           }
                           checked={formData.toolSetIds.includes(toolSet.id)}
                           onCheckedChange={(checked) =>
