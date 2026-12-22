@@ -256,17 +256,16 @@ export function useEntityForm<
       silent?: boolean;
     }): Promise<Serialized<TResult> | undefined> => {
       setIsSubmitting(true);
-      const checkErrors = check?.(formData);
-      if (checkErrors && Object.keys(checkErrors).length > 0) {
-        setValidationErrors((prev) => ({ ...prev, ...checkErrors }));
-        if (!submitOptions?.silent && invalidMessage !== null) {
-          toast.error(invalidMessage ?? FIX_FORM_ERRORS_MESSAGE);
-        }
-        setIsSubmitting(false);
-        return undefined;
-      }
-      setValidationErrors({});
       try {
+        const checkErrors = check?.(formData);
+        if (checkErrors && Object.keys(checkErrors).length > 0) {
+          setValidationErrors((prev) => ({ ...prev, ...checkErrors }));
+          if (!submitOptions?.silent && invalidMessage !== null) {
+            toast.error(invalidMessage ?? FIX_FORM_ERRORS_MESSAGE);
+          }
+          return undefined;
+        }
+        setValidationErrors({});
         const result = hasOwnWrite(options)
           ? await options.write(formData)
           : await writeEntity<EntityWithRequestSchemas, TResult>(

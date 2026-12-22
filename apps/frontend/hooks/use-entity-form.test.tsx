@@ -469,7 +469,8 @@ describe("useEntityForm declared check", () => {
     expect(toastError).not.toHaveBeenCalled();
   });
 
-  it("keeps errors already showing on other fields when the check refuses", async () => {    const write = vi.fn().mockResolvedValue({ id: "s1" });
+  it("keeps errors already showing on other fields when the check refuses", async () => {
+    const write = vi.fn().mockResolvedValue({ id: "s1" });
     const { result } = renderHook(() =>
       useEntityForm<Data, unknown>({
         initialData: { name: "dup", description: "" },
@@ -487,7 +488,9 @@ describe("useEntityForm declared check", () => {
     });
 
     expect(result.current.validationErrors.name).toBe("Duplicate name");
-    expect(result.current.validationErrors.description).toBe("Already required");
+    expect(result.current.validationErrors.description).toBe(
+      "Already required",
+    );
   });
 
   it("runs the check without saving: returns false and stays silent by default", () => {
@@ -539,6 +542,28 @@ describe("useEntityForm declared check", () => {
       expect(result.current.runCheck()).toBe(true);
     });
     expect(result.current.validationErrors).toEqual({});
+  });
+
+  it("resets submitting and never writes when check throws", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const write = vi.fn();
+    const { result } = renderHook(() =>
+      useEntityForm<Data, unknown>({
+        initialData: { name: "ok", description: "" },
+        write,
+        check: () => {
+          throw new Error("check exploded");
+        },
+      }),
+    );
+
+    await act(async () => {
+      await result.current.submit();
+    });
+
+    expect(write).not.toHaveBeenCalled();
+    expect(result.current.isSubmitting).toBe(false);
+    expect(toastError).toHaveBeenCalledWith("Couldn't save");
   });
 });
 
