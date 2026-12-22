@@ -12,6 +12,8 @@ type ExecConfig = {
   hangOpen?: boolean;
   noExit?: boolean;
   exitSignal?: string;
+  execError?: Error;
+  channelError?: Error;
 };
 
 type MockState = {
@@ -21,6 +23,8 @@ type MockState = {
   resolvedRoot: string;
   connectShouldFail: Error | null;
   rootCreateFails: boolean;
+  rootExecError: Error | null;
+  rootChannelError: Error | null;
   ended: number;
   files: Map<string, Buffer>;
   dirs: Set<string>;
@@ -245,14 +249,26 @@ vi.mock("ssh2", () => {
                 ? "permission denied"
                 : undefined,
               exitCode: mockState.rootCreateFails ? 1 : 0,
+              execError: mockState.rootExecError ?? undefined,
+              channelError: mockState.rootChannelError ?? undefined,
             }
           : (mockState.execQueue.shift() ?? { exitCode: 0 });
       }
 
       if (cfg.hangOpen) return this;
 
+      if (cfg.execError) {
+        cb(cfg.execError, undefined as unknown as FakeChannel);
+        return this;
+      }
+
       const channel = new FakeChannel();
       cb(undefined, channel);
+
+      if (cfg.channelError) {
+        channel.emit("error", cfg.channelError);
+        return this;
+      }
 
       const emit = () => {
         if (channel.closed) return;
@@ -343,6 +359,8 @@ function resetMockState() {
     resolvedRoot: "/home/platypus/platypus-workspace",
     connectShouldFail: null,
     rootCreateFails: false,
+    rootExecError: null,
+    rootChannelError: null,
     ended: 0,
     files: new Map(),
     dirs: new Set(),
@@ -471,7 +489,7 @@ describe("SshSandboxTransport — connect", () => {
     ).rejects.toThrow(/auth failed/);
   });
 
-  it("throws when the workspace root cannot be created", async () => {
+  it("throws when the workspace root cannot be created and closes the client", async () => {
     mockState.rootCreateFails = true;
     const backend = createSshSandboxBackend(
       CONFIG,
@@ -481,6 +499,62 @@ describe("SshSandboxTransport — connect", () => {
     await expect(
       backend.shellExec(ctx, { command: "true" }, callOptions),
     ).rejects.toThrow(/failed to create workspace root/);
+    expect(mockState.ended).toBe(1);
+  });
+
+  it("closes the client when opening the workspace-root channel is refused", async () => {
+    const refused = new Error(
+      "SSH channel open failed: administratively prohibited",
+    );
+    mockState.rootExecError = refused;
+    const backend = createSshSandboxBackend(
+      CONFIG,
+      CREDENTIALS,
+      withPluginLogger(),
+    );
+    await expect(
+      backend.shellExec(ctx, { command: "true" }, callOptions),
+    ).rejects.toBe(refused);
+    expect(mockState.ended).toBe(1);
+  });
+
+  it("closes the client when the workspace-root channel errors after opening", async () => {
+    const channelErr = new Error("channel closed by peer before exit");
+    mockState.rootChannelError = channelErr;
+    const backend = createSshSandboxBackend(
+      CONFIG,
+      CREDENTIALS,
+      withPluginLogger(),
+    );
+    await expect(
+      backend.shellExec(ctx, { command: "true" }, callOptions),
+    ).rejects.toBe(channelErr);
+    expect(mockState.ended).toBe(1);
+  });
+
+  it("opens a fresh connection and succeeds on the next call after setup fails", async () => {
+    mockState.rootExecError = new Error("SSH channel open failed: refused");
+    const backend = createSshSandboxBackend(
+      CONFIG,
+      CREDENTIALS,
+      withPluginLogger(),
+    );
+    await expect(
+      backend.shellExec(ctx, { command: "true" }, callOptions),
+    ).rejects.toThrow(/refused/);
+    expect(mockState.connectConfigs).toHaveLength(1);
+    expect(mockState.ended).toBe(1);
+
+    mockState.rootExecError = null;
+    queueExec({ stdout: "ok", exitCode: 0 });
+    const result = await backend.shellExec(
+      ctx,
+      { command: "echo ok" },
+      callOptions,
+    );
+    expect(result.exitCode).toBe(0);
+    expect(mockState.connectConfigs).toHaveLength(2);
+    expect(mockState.ended).toBe(1);
   });
 });
 
