@@ -22,6 +22,7 @@ Reach for the shared primitive before building the need by hand (empty states ha
 | A list of entity cards                                  | `EntityCardList`                                                              |
 | A table's loading / failed / empty ladder               | `TableList`                                                                   |
 | A count that lists its names on hover                   | `CountTooltip`                                                                |
+| An icon-only button or link, named by its tooltip       | `IconAction`                                                                  |
 | A list's create controls and pagination                 | `ListFooter`                                                                  |
 | A labelled text field, textarea, select or switch       | `FormTextField` / `FormTextareaField` / `FormSelectField` / `FormSwitchField` |
 | A long-text field, optionally with a full-screen editor | `ExpandableTextarea`                                                          |

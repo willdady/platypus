@@ -2,7 +2,6 @@
 
 import type { ReactNode } from "react";
 import { useState } from "react";
-import Link from "next/link";
 import type { ArtifactType } from "@platypus/schemas";
 import {
   CopyIcon,
@@ -15,11 +14,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { workspaceRoutes } from "@/lib/routes";
 import {
   Select,
@@ -40,46 +34,13 @@ import {
 } from "@/hooks/use-artifact";
 import { ArtifactMarkdown, fencedCode } from "./artifact-markdown";
 import { ArtifactPreviewFrame } from "./artifact-preview-frame";
+import { IconAction } from "./icon-action";
 import { isFramedArtifactType } from "@/lib/artifact-frame";
 import { ListError, ListState } from "./list-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LoadingRegion } from "./list-skeletons";
 import type { ArtifactTab } from "@/lib/artifact-params";
 export type { ArtifactTab } from "@/lib/artifact-params";
-
-function IconAction({
-  label,
-  children,
-  ...target
-}: {
-  label: string;
-  children: ReactNode;
-} & (
-  { href: string; onClick?: never } | { onClick: () => void; href?: never }
-)) {
-  const trigger = target.href ? (
-    <Button asChild size="icon-sm" variant="ghost" aria-label={label}>
-      <Link href={target.href}>{children}</Link>
-    </Button>
-  ) : (
-    <Button
-      type="button"
-      size="icon-sm"
-      variant="ghost"
-      aria-label={label}
-      onClick={target.onClick}
-    >
-      {children}
-    </Button>
-  );
-
-  return (
-    <Tooltip delayDuration={1000}>
-      <TooltipTrigger asChild>{trigger}</TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
-  );
-}
 
 export type ArtifactLive = {
   status: "streaming" | "failed";

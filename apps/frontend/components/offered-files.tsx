@@ -17,6 +17,7 @@ import {
 } from "@platypus/schemas";
 import { useBackendUrl } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/icon-action";
 import { scopedUrl, type Scope, type Serialized } from "@/lib/api-write";
 import { artifactTypeLabel } from "@/lib/artifact-file";
 import { downloadArtifact } from "@/lib/artifact-download";
@@ -145,14 +146,14 @@ export function ArtifactRow({
         </Button>
       )}
       {!deleted && (data || (!stored && backendUrl && scope)) && (
-        <Button
-          size="sm"
+        <IconAction
+          label="Download"
           variant="outline"
           disabled={download.pending}
           onClick={() => void download.run()}
         >
-          <DownloadIcon /> Download
-        </Button>
+          <DownloadIcon />
+        </IconAction>
       )}
     </TrayRow>
   );
@@ -178,13 +179,14 @@ export function OfferedFileRow({ path, size }: OfferedFile) {
       }
     >
       {backendUrl && (
-        <Button size="sm" asChild>
-          <a
-            href={`${scopedUrl(backendUrl, "sandbox/file", params)}?${new URLSearchParams({ path })}`}
-          >
-            <DownloadIcon /> Download
-          </a>
-        </Button>
+        <IconAction
+          label="Download"
+          variant="default"
+          plainAnchor
+          href={`${scopedUrl(backendUrl, "sandbox/file", params)}?${new URLSearchParams({ path })}`}
+        >
+          <DownloadIcon />
+        </IconAction>
       )}
     </TrayRow>
   );

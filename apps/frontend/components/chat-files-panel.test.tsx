@@ -360,9 +360,13 @@ describe("ChatFilesPanel", () => {
     expect(open).toHaveAttribute("href", "https://files/spec.pdf");
     expect(open).toHaveAttribute("target", "_blank");
     expect(open).toHaveAttribute("rel", "noreferrer");
-    expect(
-      within(uploaded).getByRole("link", { name: "Download" }),
-    ).toBeInTheDocument();
+    const download = within(uploaded).getByRole("link", { name: "Download" });
+    expect(download).toHaveAttribute("href", "https://files/spec.pdf");
+    expect(download).toHaveAttribute("download", "spec.pdf");
+    expect(download).toHaveTextContent(/^$/);
+
+    fireEvent.focus(download);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Download");
   });
 
   it("lists an Artifact returned for the Chat without an active-path message", () => {

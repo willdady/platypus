@@ -4,6 +4,7 @@ import { ArrowUpRightIcon, DownloadIcon, XIcon } from "lucide-react";
 import { type ArtifactList } from "@platypus/schemas";
 import type { PlatypusUIMessage, SandboxUpload } from "@platypus/schemas";
 import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/icon-action";
 import { ListError, ListState } from "@/components/list-state";
 import { LoadingRegion, SkeletonLine } from "@/components/list-skeletons";
 import { type Scope, type Serialized } from "@/lib/api-write";
@@ -196,11 +197,15 @@ export function ChatFilesPanel({
                           <ArrowUpRightIcon /> Open
                         </a>
                       </Button>
-                      <Button size="sm" variant="outline" asChild>
-                        <a href={file.url} download={file.name}>
-                          <DownloadIcon /> Download
-                        </a>
-                      </Button>
+                      <IconAction
+                        label="Download"
+                        variant="outline"
+                        plainAnchor
+                        href={file.url}
+                        download={file.name}
+                      >
+                        <DownloadIcon />
+                      </IconAction>
                     </TrayRow>
                   ))}
                   {data.uploads.map((upload, index) => (
