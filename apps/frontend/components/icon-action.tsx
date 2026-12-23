@@ -62,18 +62,16 @@ export function IconAction({
         {children}
       </Button>
     );
-  } else if (target.plainAnchor) {
-    trigger = (
-      <Button asChild size={size} variant={variant} aria-label={label}>
-        <a href={target.href} download={target.download}>
-          {children}
-        </a>
-      </Button>
-    );
   } else {
     trigger = (
       <Button asChild size={size} variant={variant} aria-label={label}>
-        <Link href={target.href}>{children}</Link>
+        {target.plainAnchor ? (
+          <a href={target.href} download={target.download}>
+            {children}
+          </a>
+        ) : (
+          <Link href={target.href}>{children}</Link>
+        )}
       </Button>
     );
   }
