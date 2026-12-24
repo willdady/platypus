@@ -239,5 +239,6 @@ describe("ADVISORY_LOCK_IDS", () => {
     expect(ADVISORY_LOCK_IDS.memoryExtraction).toBe(123456789);
     expect(ADVISORY_LOCK_IDS.migrations).toBe(314159265);
     expect(ADVISORY_LOCK_IDS.seed).toBe(271828182);
+    expect(ADVISORY_LOCK_IDS.storedFileCleanup).toBe(564738291);
   });
 });

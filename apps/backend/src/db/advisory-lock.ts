@@ -6,6 +6,7 @@ export const ADVISORY_LOCK_IDS = {
   memoryExtraction: 123456789,
   migrations: 314159265,
   seed: 271828182,
+  storedFileCleanup: 564738291,
 } as const;
 
 export type LockClient = {

@@ -43,7 +43,6 @@ import {
   summaryAnchorIndex,
 } from "../services/chat-summary.ts";
 import { oneRow } from "../db/one-row.ts";
-import { isAffectedChat } from "../services/agentless-chats.ts";
 import {
   chatLabelForLoaded,
   chatLabelTextFromLookup,
@@ -152,13 +151,11 @@ chat.get(
     const { workspaceId } = workspaceScopeOf(c);
 
     const chat = await requireOwned(db, "chat", { id: chatId, workspaceId });
-    const affectedByUpgrade = await isAffectedChat(db, chat.id);
     const { messages, tree } = await loadActivePath(chatId, chat.activeLeafId);
     const summaries = await loadChatSummaries(chatId);
     const label = await chatLabelForLoaded({ chat, messages });
     return c.json({
       ...chatResponse(chat, label),
-      ...(affectedByUpgrade ? { affectedByUpgrade: true } : {}),
       ...(chat.a2aClientName ? { a2aClientName: chat.a2aClientName } : {}),
       messages: servedMessages(messages, backendBaseUrl()),
       tree,

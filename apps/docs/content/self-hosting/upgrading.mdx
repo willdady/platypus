@@ -54,14 +54,19 @@ in the API and their stored columns — so set Instructions, sampling parameters
 Reasoning controls and **Max steps** on the Agent. To try another model, clone
 the Agent and edit the copy.
 
-**5.0 deletes every Chat that has no Agent** — one from before this change, or
-one whose Agent was deleted. A Shared Agent that still exists but is only
-detached from the Workspace still counts as the Chat's Agent, so that Chat is
-kept. After upgrading, an existing Chat with no Agent or whose Agent is gone can
-still be read and deleted, but it cannot be continued: it has no message box
-and says why. The upgrade deletes a deleted Chat's stored files too, including
-files attached to its messages and files uploaded to the Sandbox through it.
-Artifacts are kept.
+**5.0 permanently deletes every Chat that has no Agent** — one from before this
+change, or one whose Agent was deleted. The upgrade deletes the Chat with its
+messages and Transcript summaries, and cannot be undone. The deleted Chats'
+stored files go too, including files attached to their messages and files
+uploaded to the Sandbox through them. The backend removes those files after it
+starts, and catches up if storage was unreachable at the time. Back up the
+database and stored files before upgrading, and keep anything you need from
+affected Chats while you are still on 4.x.
+
+A Shared Agent that still exists but is only detached from the Workspace still
+counts as the Chat's Agent, so that Chat is kept. A Trigger run whose Chat is
+deleted keeps its run record, without a Transcript. Artifacts and Notifications
+from deleted Chats are kept, without their source.
 
 **Every Chat also loses its title**, including titles you typed. 5.0 labels a
 Chat by its date and the first line of its first message instead.
