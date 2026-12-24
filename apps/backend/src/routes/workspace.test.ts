@@ -782,7 +782,7 @@ describe("Workspace Routes", () => {
       it("cancels a live Chat run, waits for it to stop, then clears everything it wrote", async () => {
         mockSession({ id: "user-1", role: "user" });
         const fake = seed();
-        fake.tables.chat = [
+        fake.tables.agent_session = [
           {
             id: "chat-live",
             workspaceId: "ws-1",
@@ -803,7 +803,7 @@ describe("Workspace Routes", () => {
             );
             void putStoredFiles([duringGrace]).then(() => {
               stopped = true;
-              fake.tables.chat[0].status = "cancelled";
+              fake.tables.agent_session[0].status = "cancelled";
             });
           }, 30);
           return Promise.resolve();
@@ -860,7 +860,7 @@ describe("Workspace Routes", () => {
       it("cancels a live A2A Task by its Chat turn and waits for it to stop", async () => {
         mockSession({ id: "user-1", role: "user" });
         const fake = seed();
-        fake.tables.chat = [
+        fake.tables.agent_session = [
           {
             id: "chat-a2a",
             workspaceId: "ws-1",
@@ -883,7 +883,7 @@ describe("Workspace Routes", () => {
           expect(options).toEqual({ turnId: "msg-a" });
           setTimeout(() => {
             stopped = true;
-            fake.tables.chat[0].status = "cancelled";
+            fake.tables.agent_session[0].status = "cancelled";
           }, 30);
           return Promise.resolve();
         });
@@ -904,7 +904,7 @@ describe("Workspace Routes", () => {
       it("does not cancel a Chat run whose heartbeat has gone stale", async () => {
         mockSession({ id: "user-1", role: "user" });
         const fake = seed();
-        fake.tables.chat = [
+        fake.tables.agent_session = [
           {
             id: "chat-stale",
             workspaceId: "ws-1",

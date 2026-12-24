@@ -31,7 +31,7 @@ describe("Artifact Routes", () => {
       { id: workspaceId, organizationId: orgId, ownerId: owner },
       { id: "ws-2", organizationId: orgId, ownerId: "other-user" },
     ],
-    chat: [
+    agent_session: [
       { id: "chat-1", workspaceId, title: "Source", status: "succeeded" },
       {
         id: "chat-2",

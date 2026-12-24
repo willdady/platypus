@@ -72,7 +72,7 @@ beforeEach(async () => {
     INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id") VALUES
       ('agent-1', 'ws-1', 'p-1', 'Helper', 'Helps', 'm'),
       ('agent-2', 'ws-2', 'p-2', 'Helper', 'Helps', 'm');
-    INSERT INTO "chat" ("id", "workspace_id", "status") VALUES
+    INSERT INTO "agent_session" ("id", "workspace_id", "status") VALUES
       ('chat-run', 'ws-1', 'running'),
       ('chat-done', 'ws-1', 'succeeded'),
       ('chat-2', 'ws-2', 'running');
@@ -328,7 +328,11 @@ describe("transferWorkspace, keeping history", () => {
   it("keeps the Chats and Notifications, and moves the old Owner's Memories to the new Owner", async () => {
     await transfer("u-new", true);
 
-    expect(await ids("chat")).toEqual(["chat-2", "chat-done", "chat-run"]);
+    expect(await ids("agent_session")).toEqual([
+      "chat-2",
+      "chat-done",
+      "chat-run",
+    ]);
     expect(await ids("trigger_run")).toEqual([
       "run-2",
       "run-done",
@@ -354,7 +358,7 @@ describe("transferWorkspace, clearing history", () => {
   it("deletes the Chats, Trigger-run transcripts, Memories and Notifications", async () => {
     await transfer("u-new", false);
 
-    expect(await ids("chat")).toEqual(["chat-2"]);
+    expect(await ids("agent_session")).toEqual(["chat-2"]);
     expect(await ids("trigger_run")).toEqual(["run-2"]);
     expect(await ids("memory_daily_summary")).toEqual(["mem-2"]);
     expect(await ids("notification", `"agent_id" IS NOT NULL`)).toEqual([

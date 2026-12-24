@@ -113,7 +113,7 @@ describe("deleteOwnedWorkspaces", () => {
 
   it("cancels every deleted Workspace's live Chat and Trigger runs and waits before cleaning up", async () => {
     await pg.exec(`
-      INSERT INTO "chat" ("id", "workspace_id", "status", "run_heartbeat_at")
+      INSERT INTO "agent_session" ("id", "workspace_id", "status", "run_heartbeat_at")
         VALUES ('chat-live', 'ws-1', 'running', now());
       INSERT INTO "trigger_run" ("id", "trigger_id", "status")
         VALUES ('run-live', 't1', 'running');
@@ -125,7 +125,7 @@ describe("deleteOwnedWorkspaces", () => {
         stopped.add(runId);
         void pg.exec(
           runId === "chat-live"
-            ? `UPDATE "chat" SET "status" = 'cancelled' WHERE "id" = 'chat-live'`
+            ? `UPDATE "agent_session" SET "status" = 'cancelled' WHERE "id" = 'chat-live'`
             : `UPDATE "trigger_run" SET "status" = 'cancelled' WHERE "id" = 'run-live'`,
         );
       }, 30);

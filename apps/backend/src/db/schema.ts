@@ -221,7 +221,7 @@ export const workspace = pgTable(
 );
 
 export const chat = pgTable(
-  "chat",
+  "agent_session",
   (t) => ({
     id: t.text("id").primaryKey(),
     workspaceId: t
@@ -265,28 +265,33 @@ export const chat = pgTable(
   }),
   (t) => [
     check(
-      "chat_status_allowed",
+      "agent_session_status_allowed",
       sql`${t.status} in ('running', 'succeeded', 'failed', 'cancelled')`,
     ),
-    index("idx_chat_workspace_created").on(
+    index("idx_agent_session_workspace_created").on(
       t.workspaceId,
       t.createdAt.desc().nullsFirst(),
     ),
-    index("idx_chat_workspace_updated_at").on(t.workspaceId, t.updatedAt),
-    index("idx_chat_running")
+    index("idx_agent_session_workspace_updated_at").on(
+      t.workspaceId,
+      t.updatedAt,
+    ),
+    index("idx_agent_session_running")
       .on(t.id)
       .where(sql`${t.status} = 'running'`),
-    index("idx_chat_a2a_token_id").on(t.a2aTokenId),
-    index("idx_chat_trigger_run_id").on(t.triggerRunId),
+    index("idx_agent_session_a2a_token_id").on(t.a2aTokenId),
+    index("idx_agent_session_trigger_run_id").on(t.triggerRunId),
     check(
-      "chat_one_binding",
+      "agent_session_one_binding",
       sql`${t.a2aEndpointId} is null or ${t.triggerRunId} is null`,
     ),
     foreignKey({
+      name: "agent_session_active_leaf_fk",
       columns: [t.id, t.activeLeafId],
       foreignColumns: [chatMessage.chatId, chatMessage.id],
     }),
     foreignKey({
+      name: "agent_session_memory_cursor_fk",
       columns: [t.id, t.memoryCursorId],
       foreignColumns: [chatMessage.chatId, chatMessage.id],
     }),
@@ -294,10 +299,10 @@ export const chat = pgTable(
 );
 
 export const chatMessage = pgTable(
-  "chat_message",
+  "agent_session_message",
   (t) => ({
     chatId: t
-      .text("chat_id")
+      .text("agent_session_id")
       .notNull()
       .references((): AnyPgColumn => chat.id, { onDelete: "cascade" }),
     // why: client-generated, so unique only within its Chat
@@ -311,8 +316,12 @@ export const chatMessage = pgTable(
   }),
   (t) => [
     primaryKey({ columns: [t.chatId, t.id] }),
-    index("idx_chat_message_chat_id_parent_id").on(t.chatId, t.parentId),
+    index("idx_agent_session_message_agent_session_id_parent_id").on(
+      t.chatId,
+      t.parentId,
+    ),
     foreignKey({
+      name: "agent_session_message_parent_fk",
       columns: [t.chatId, t.parentId],
       foreignColumns: [t.chatId, t.id],
     }),
@@ -320,11 +329,11 @@ export const chatMessage = pgTable(
 );
 
 export const chatSummary = pgTable(
-  "chat_summary",
+  "agent_session_summary",
   (t) => ({
     id: t.text("id").primaryKey(),
     chatId: t
-      .text("chat_id")
+      .text("agent_session_id")
       .notNull()
       .references((): AnyPgColumn => chat.id, { onDelete: "cascade" }),
     anchorId: t.text("anchor_id").notNull(),
@@ -334,12 +343,16 @@ export const chatSummary = pgTable(
     createdAt: t.timestamp("created_at").notNull().defaultNow(),
   }),
   (t) => [
-    index("idx_chat_summary_chat_id_created_at").on(
+    index("idx_agent_session_summary_agent_session_id_created_at").on(
       t.chatId,
       t.createdAt.desc().nullsFirst(),
     ),
-    index("idx_chat_summary_chat_id_anchor_id").on(t.chatId, t.anchorId),
+    index("idx_agent_session_summary_agent_session_id_anchor_id").on(
+      t.chatId,
+      t.anchorId,
+    ),
     foreignKey({
+      name: "agent_session_summary_anchor_fk",
       columns: [t.chatId, t.anchorId],
       foreignColumns: [chatMessage.chatId, chatMessage.id],
     }).onDelete("cascade"),
@@ -361,7 +374,7 @@ export const artifact = pgTable(
       .notNull()
       .references(() => workspace.id, { onDelete: "cascade" }),
     sourceChatId: t
-      .text("source_chat_id")
+      .text("source_agent_session_id")
       .references(() => chat.id, { onDelete: "set null" }),
     createdByAgentId: t
       .text("created_by_agent_id")
@@ -374,7 +387,7 @@ export const artifact = pgTable(
   }),
   (t) => [
     index("idx_artifact_workspace_id").on(t.workspaceId),
-    index("idx_artifact_source_chat_id").on(t.sourceChatId),
+    index("idx_artifact_source_agent_session_id").on(t.sourceChatId),
     index("idx_artifact_created_by_agent_id").on(t.createdByAgentId),
     index("idx_artifact_workspace_updated_at").on(
       t.workspaceId,
@@ -1128,7 +1141,7 @@ export const notification = pgTable(
     title: t.text("title"),
     body: t.text("body").notNull(),
     sourceChatId: t
-      .text("source_chat_id")
+      .text("source_agent_session_id")
       .references(() => chat.id, { onDelete: "set null" }),
     sourceTriggerRunId: t
       .text("source_trigger_run_id")
@@ -1140,7 +1153,7 @@ export const notification = pgTable(
     index("idx_notification_workspace_id").on(t.workspaceId),
     index("idx_notification_agent_id").on(t.agentId),
     index("idx_notification_created_at").on(t.createdAt),
-    index("idx_notification_source_chat_id").on(t.sourceChatId),
+    index("idx_notification_source_agent_session_id").on(t.sourceChatId),
     index("idx_notification_source_trigger_run_id").on(t.sourceTriggerRunId),
   ],
 );
@@ -1306,7 +1319,7 @@ export const a2aTask = pgTable(
   "a2a_task",
   (t) => ({
     id: t.text("id").primaryKey(),
-    chatId: t.text("chat_id").notNull(),
+    chatId: t.text("agent_session_id").notNull(),
     contextId: t.text("context_id"),
     messageId: t.text("message_id").notNull(),
     endpointId: t
@@ -1323,7 +1336,10 @@ export const a2aTask = pgTable(
     createdAt: t.timestamp("created_at").notNull().defaultNow(),
   }),
   (t) => [
-    uniqueIndex("idx_a2a_task_chat_id_message_id").on(t.chatId, t.messageId),
+    uniqueIndex("idx_a2a_task_agent_session_id_message_id").on(
+      t.chatId,
+      t.messageId,
+    ),
     index("idx_a2a_task_endpoint_id").on(t.endpointId),
     index("idx_a2a_task_token_id_status_at_id").on(
       t.tokenId,
@@ -1333,8 +1349,9 @@ export const a2aTask = pgTable(
     index("idx_a2a_task_token_id_unended")
       .on(t.tokenId)
       .where(sql`${t.state} IS NULL`),
-    index("idx_a2a_task_chat_id_reply_id").on(t.chatId, t.replyId),
+    index("idx_a2a_task_agent_session_id_reply_id").on(t.chatId, t.replyId),
     foreignKey({
+      name: "a2a_task_message_fk",
       columns: [t.chatId, t.messageId],
       foreignColumns: [chatMessage.chatId, chatMessage.id],
     }).onDelete("cascade"),

@@ -79,14 +79,16 @@ const storedRow = (
 
 const workspace = [{ id: "ws-1", ownerId: "owner-1" }];
 
-const chatPkey = { unique: { chat: [{ name: "chat_pkey", columns: ["id"] }] } };
+const chatPkey = {
+  unique: { agent_session: [{ name: "agent_session_pkey", columns: ["id"] }] },
+};
 
 const seedChat = (rows: Row[] = []) =>
   seedDb(
     {
       workspace,
-      chat: [chatRow()],
-      chat_message: [
+      agent_session: [chatRow()],
+      agent_session_message: [
         storedRow("u0", null, "user"),
         storedRow("a0", "u0", "assistant"),
         ...rows,
@@ -160,11 +162,11 @@ describe("ChatSink", () => {
 
       await submitSink().onStart({ runId: "chat-1", messages: [u0, a0, u1] });
 
-      expect(rowOf(fake, "chat", "chat-1")).toMatchObject({
+      expect(rowOf(fake, "agent_session", "chat-1")).toMatchObject({
         status: "running",
         activeLeafId: "u1",
       });
-      expect(rowOf(fake, "chat_message", "u1")).toMatchObject({
+      expect(rowOf(fake, "agent_session_message", "u1")).toMatchObject({
         chatId: "chat-1",
         parentId: "a0",
         role: "user",
@@ -173,7 +175,7 @@ describe("ChatSink", () => {
           { type: "text", text: "u1" },
         ],
       });
-      expect(fake.tables.chat_message).toHaveLength(3);
+      expect(fake.tables.agent_session_message).toHaveLength(3);
     });
 
     it("creates a new Chat with its first message", async () => {
@@ -184,13 +186,15 @@ describe("ChatSink", () => {
         messages: [u1],
       });
 
-      expect(rowOf(fake, "chat", "chat-1")).toMatchObject({
+      expect(rowOf(fake, "agent_session", "chat-1")).toMatchObject({
         workspaceId: "ws-1",
         status: "running",
         activeLeafId: "u1",
       });
-      expect(rowOf(fake, "chat", "chat-1")).not.toHaveProperty("title");
-      expect(rowOf(fake, "chat_message", "u1")?.parentId).toBeNull();
+      expect(rowOf(fake, "agent_session", "chat-1")).not.toHaveProperty(
+        "title",
+      );
+      expect(rowOf(fake, "agent_session_message", "u1")?.parentId).toBeNull();
     });
 
     it("stores the Agent on a new Chat even when the turn fails before resolving", async () => {
@@ -205,7 +209,7 @@ describe("ChatSink", () => {
         stats: {},
       });
 
-      expect(rowOf(fake, "chat", "chat-1")).toMatchObject({
+      expect(rowOf(fake, "agent_session", "chat-1")).toMatchObject({
         agentId: "a1",
         status: "failed",
       });
@@ -219,16 +223,16 @@ describe("ChatSink", () => {
         messages: [u0],
       });
 
-      expect(rowOf(fake, "chat", "chat-1")).toMatchObject({
+      expect(rowOf(fake, "agent_session", "chat-1")).toMatchObject({
         status: "running",
         activeLeafId: "u0",
       });
-      expect(fake.tables.chat_message).toHaveLength(2);
+      expect(fake.tables.agent_session_message).toHaveLength(2);
     });
 
     it("fails, writing no message, on a Chat id another Workspace holds", async () => {
       const fake = seedDb(
-        { workspace, chat: [chatRow({ workspaceId: "ws-other" })] },
+        { workspace, agent_session: [chatRow({ workspaceId: "ws-other" })] },
         chatPkey,
       );
 
@@ -239,12 +243,12 @@ describe("ChatSink", () => {
         }),
       ).rejects.toThrow(ConflictError);
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a table no test seeded or wrote is absent
-      expect(fake.tables.chat_message ?? []).toHaveLength(0);
+      expect(fake.tables.agent_session_message ?? []).toHaveLength(0);
     });
 
     it("refuses, writing nothing, once the Workspace has a new Owner", async () => {
       const fake = seedDb(
-        { workspace: [{ id: "ws-1", ownerId: "owner-2" }], chat: [] },
+        { workspace: [{ id: "ws-1", ownerId: "owner-2" }], agent_session: [] },
         chatPkey,
       );
 
@@ -254,23 +258,27 @@ describe("ChatSink", () => {
           messages: [u1],
         }),
       ).rejects.toThrow(ConflictError);
-      expect(fake.tables.chat).toHaveLength(0);
+      expect(fake.tables.agent_session).toHaveLength(0);
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a table no test seeded or wrote is absent
-      expect(fake.tables.chat_message ?? []).toHaveLength(0);
+      expect(fake.tables.agent_session_message ?? []).toHaveLength(0);
     });
 
     it.each([
       ["an existing Chat", () => seedChat()],
       [
         "a new Chat another instance just created",
-        () => seedDb({ workspace, chat: [], chat_message: [] }, chatPkey),
+        () =>
+          seedDb(
+            { workspace, agent_session: [], agent_session_message: [] },
+            chatPkey,
+          ),
       ],
     ])(
       "refuses a second turn on %s while one runs, and the loser writes nothing",
       async (_, seed) => {
         const fake = seed();
         const winner = submitSink({
-          parentId: fake.tables.chat.length ? "a0" : null,
+          parentId: fake.tables.agent_session.length ? "a0" : null,
         });
         await winner.onStart({ runId: "chat-1", messages: [u1] });
         const before = structuredClone(fake.tables);
@@ -290,7 +298,7 @@ describe("ChatSink", () => {
         });
 
         expect(fake.tables).toEqual(before);
-        expect(rowOf(fake, "chat", "chat-1")?.status).toBe("running");
+        expect(rowOf(fake, "agent_session", "chat-1")?.status).toBe("running");
       },
     );
   });
@@ -313,38 +321,46 @@ describe("ChatSink", () => {
 
     it("writes the answers with the claim", async () => {
       const fake = seedChat();
-      rowOf(fake, "chat_message", "a0")!.parts = waitingParts;
+      rowOf(fake, "agent_session_message", "a0")!.parts = waitingParts;
 
       await resumeSink().onStart({ runId: "chat-1", messages: [u0, answered] });
 
-      expect(rowOf(fake, "chat_message", "a0")?.parts).toEqual(answered.parts);
-      expect(rowOf(fake, "chat", "chat-1")?.activeLeafId).toBe("a0");
+      expect(rowOf(fake, "agent_session_message", "a0")?.parts).toEqual(
+        answered.parts,
+      );
+      expect(rowOf(fake, "agent_session", "chat-1")?.activeLeafId).toBe("a0");
     });
 
     it("refuses a resume whose approvals another turn has answered", async () => {
       const fake = seedChat();
       const already = [call("output-available", { approved: true })];
-      rowOf(fake, "chat_message", "a0")!.parts = already;
+      rowOf(fake, "agent_session_message", "a0")!.parts = already;
 
       await expect(
         resumeSink().onStart({ runId: "chat-1", messages: [u0, answered] }),
       ).rejects.toBeInstanceOf(ConflictError);
-      expect(rowOf(fake, "chat_message", "a0")?.parts).toEqual(already);
-      expect(rowOf(fake, "chat", "chat-1")?.status).not.toBe("running");
+      expect(rowOf(fake, "agent_session_message", "a0")?.parts).toEqual(
+        already,
+      );
+      expect(rowOf(fake, "agent_session", "chat-1")?.status).not.toBe(
+        "running",
+      );
     });
 
     it("leaves a reply another turn has answered when a new message moves on", async () => {
       const fake = seedChat();
       const already = [call("output-available", { approved: true })];
-      rowOf(fake, "chat_message", "a0")!.parts = already;
+      rowOf(fake, "agent_session_message", "a0")!.parts = already;
 
       await submitSink({ answered: [answered] }).onStart({
         runId: "chat-1",
         messages: [u0, answered, u1],
       });
 
-      expect(rowOf(fake, "chat_message", "a0")?.parts).toEqual(already);
-      expect(rowOf(fake, "chat", "chat-1")?.status).toBe("running");
+      expect(rowOf(fake, "agent_session_message", "a0")?.parts).toEqual(
+        already,
+      );
+      expect(rowOf(fake, "agent_session", "chat-1")?.status).toBe("running");
     });
   });
 
@@ -366,12 +382,18 @@ describe("ChatSink", () => {
       const sink = submitSink();
 
       await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
-      expect(rowOf(fake, "chat", "chat-1")?.runHeartbeatAt).toEqual(t0);
+      expect(rowOf(fake, "agent_session", "chat-1")?.runHeartbeatAt).toEqual(
+        t0,
+      );
 
       await vi.advanceTimersByTimeAsync(15_000);
-      expect(rowOf(fake, "chat", "chat-1")?.runHeartbeatAt).toEqual(at(15));
+      expect(rowOf(fake, "agent_session", "chat-1")?.runHeartbeatAt).toEqual(
+        at(15),
+      );
       await vi.advanceTimersByTimeAsync(15_000);
-      expect(rowOf(fake, "chat", "chat-1")?.runHeartbeatAt).toEqual(at(30));
+      expect(rowOf(fake, "agent_session", "chat-1")?.runHeartbeatAt).toEqual(
+        at(30),
+      );
 
       await sink.onFinish({
         runId: "chat-1",
@@ -381,12 +403,14 @@ describe("ChatSink", () => {
       });
       await vi.advanceTimersByTimeAsync(60_000);
 
-      expect(rowOf(fake, "chat", "chat-1")?.runHeartbeatAt).toEqual(at(30));
+      expect(rowOf(fake, "agent_session", "chat-1")?.runHeartbeatAt).toEqual(
+        at(30),
+      );
     });
 
     it("takes a Chat whose run's heartbeat is a minute old", async () => {
       const fake = seedChat();
-      Object.assign(rowOf(fake, "chat", "chat-1")!, {
+      Object.assign(rowOf(fake, "agent_session", "chat-1")!, {
         status: "running",
         runHeartbeatAt: t0,
       });
@@ -394,7 +418,7 @@ describe("ChatSink", () => {
 
       await submitSink().onStart({ runId: "chat-1", messages: [u0, a0, u1] });
 
-      expect(rowOf(fake, "chat", "chat-1")).toMatchObject({
+      expect(rowOf(fake, "agent_session", "chat-1")).toMatchObject({
         status: "running",
         activeLeafId: "u1",
         runHeartbeatAt: at(61),
@@ -403,7 +427,7 @@ describe("ChatSink", () => {
 
     it("refuses a Chat whose run's heartbeat is fresh", async () => {
       const fake = seedChat();
-      Object.assign(rowOf(fake, "chat", "chat-1")!, {
+      Object.assign(rowOf(fake, "agent_session", "chat-1")!, {
         status: "running",
         runHeartbeatAt: t0,
       });
@@ -412,7 +436,7 @@ describe("ChatSink", () => {
       await expect(
         submitSink().onStart({ runId: "chat-1", messages: [u0, a0, u1] }),
       ).rejects.toThrow(ConflictError);
-      expect(fake.tables.chat_message).toHaveLength(2);
+      expect(fake.tables.agent_session_message).toHaveLength(2);
     });
   });
 
@@ -444,12 +468,12 @@ describe("ChatSink", () => {
       await vi.advanceTimersByTimeAsync(100);
 
       expect(update).toHaveBeenCalledTimes(1);
-      expect(rowOf(fake, "chat_message", "r1")).toMatchObject({
+      expect(rowOf(fake, "agent_session_message", "r1")).toMatchObject({
         parentId: "u1",
         role: "assistant",
         parts: [{ type: "text", text: "partial" }],
       });
-      expect(rowOf(fake, "chat", "chat-1")).toMatchObject({
+      expect(rowOf(fake, "agent_session", "chat-1")).toMatchObject({
         status: "running",
         activeLeafId: "r1",
         agentId: "a1",
@@ -467,12 +491,12 @@ describe("ChatSink", () => {
         messages: [u0, a0, u1, reply("He")],
       });
 
-      expect(rowOf(fake, "chat_message", "r1")).toMatchObject({
+      expect(rowOf(fake, "agent_session_message", "r1")).toMatchObject({
         parentId: "u1",
         role: "assistant",
         parts: [{ type: "text", text: "He" }],
       });
-      expect(rowOf(fake, "chat", "chat-1")).toMatchObject({
+      expect(rowOf(fake, "agent_session", "chat-1")).toMatchObject({
         status: "running",
         activeLeafId: "r1",
       });
@@ -525,7 +549,7 @@ describe("ChatSink", () => {
       );
       await vi.advanceTimersByTimeAsync(2000);
       expect(update).not.toHaveBeenCalled();
-      expect(rowOf(fake, "chat_message", "r1")?.parts).toEqual([
+      expect(rowOf(fake, "agent_session_message", "r1")?.parts).toEqual([
         { type: "text", text: "done" },
       ]);
     });
@@ -619,15 +643,15 @@ describe("ChatSink", () => {
         [u0, a0, message, final],
       );
 
-      expect(rowOf(fake, "chat_message", "u1")?.parts).toEqual([
+      expect(rowOf(fake, "agent_session_message", "u1")?.parts).toEqual([
         { type: "text", text: "logs" },
       ]);
-      expect(rowOf(fake, "chat_message", "r1")?.parts).toEqual([
+      expect(rowOf(fake, "agent_session_message", "r1")?.parts).toEqual([
         tool("lineone"),
         { type: "text", text: "cut �" },
         { type: "text", text: "� cut" },
       ]);
-      expect(rowOf(fake, "chat", "chat-1")?.status).toBe("succeeded");
+      expect(rowOf(fake, "agent_session", "chat-1")?.status).toBe("succeeded");
     });
 
     it("never rewrites a row from history", async () => {
@@ -643,7 +667,7 @@ describe("ChatSink", () => {
         [u0, rewritten, u1, reply("r1")],
       );
 
-      expect(rowOf(fake, "chat_message", "a0")?.parts).toEqual([
+      expect(rowOf(fake, "agent_session_message", "a0")?.parts).toEqual([
         { type: "text", text: "a0" },
       ]);
     });
@@ -674,7 +698,7 @@ describe("ChatSink", () => {
           stats: {},
         });
         await vi.advanceTimersByTimeAsync(100);
-        expect(rowOf(fake, "chat_message", "seed-1")?.parts).toEqual([
+        expect(rowOf(fake, "agent_session_message", "seed-1")?.parts).toEqual([
           loadSkill,
         ]);
 
@@ -693,17 +717,19 @@ describe("ChatSink", () => {
           stats: {},
         });
 
-        expect(fake.tables.chat_message.map((row) => row.id)).toEqual([
+        expect(fake.tables.agent_session_message.map((row) => row.id)).toEqual([
           "u0",
           "a0",
           "u1",
           "seed-1",
         ]);
-        expect(rowOf(fake, "chat_message", "seed-1")).toMatchObject({
+        expect(rowOf(fake, "agent_session_message", "seed-1")).toMatchObject({
           parentId: "u1",
           parts: [loadSkill, { type: "text", text: "Otters." }],
         });
-        expect(rowOf(fake, "chat", "chat-1")?.activeLeafId).toBe("seed-1");
+        expect(rowOf(fake, "agent_session", "chat-1")?.activeLeafId).toBe(
+          "seed-1",
+        );
       } finally {
         vi.useRealTimers();
       }
@@ -718,14 +744,14 @@ describe("ChatSink", () => {
         [u0, reply("again", "a0b")],
       );
 
-      expect(rowOf(fake, "chat_message", "a0")?.parts).toEqual([
+      expect(rowOf(fake, "agent_session_message", "a0")?.parts).toEqual([
         { type: "text", text: "a0" },
       ]);
-      expect(rowOf(fake, "chat_message", "a0b")).toMatchObject({
+      expect(rowOf(fake, "agent_session_message", "a0b")).toMatchObject({
         parentId: "u0",
         role: "assistant",
       });
-      expect(rowOf(fake, "chat", "chat-1")?.activeLeafId).toBe("a0b");
+      expect(rowOf(fake, "agent_session", "chat-1")?.activeLeafId).toBe("a0b");
     });
 
     it("writes no reply for a turn that ended before one began", async () => {
@@ -733,8 +759,8 @@ describe("ChatSink", () => {
 
       await runTurn(submitSink(), [u0, a0, u1], [u0, a0, u1]);
 
-      expect(fake.tables.chat_message).toHaveLength(3);
-      expect(rowOf(fake, "chat", "chat-1")?.activeLeafId).toBe("u1");
+      expect(fake.tables.agent_session_message).toHaveLength(3);
+      expect(rowOf(fake, "agent_session", "chat-1")?.activeLeafId).toBe("u1");
     });
 
     it("puts the leaf back on a regenerate that ended before a reply began", async () => {
@@ -746,8 +772,8 @@ describe("ChatSink", () => {
         [u0],
       );
 
-      expect(fake.tables.chat_message).toHaveLength(2);
-      expect(rowOf(fake, "chat", "chat-1")?.activeLeafId).toBe("a0");
+      expect(fake.tables.agent_session_message).toHaveLength(2);
+      expect(rowOf(fake, "agent_session", "chat-1")?.activeLeafId).toBe("a0");
     });
 
     it("does not bring back a reply deleted since the last write", async () => {
@@ -767,7 +793,7 @@ describe("ChatSink", () => {
         stats: {},
       });
 
-      expect(rowOf(fake, "chat_message", "r1")).toMatchObject({
+      expect(rowOf(fake, "agent_session_message", "r1")).toMatchObject({
         parts: [{ type: "text", text: "final" }],
         deletedAt,
       });
@@ -778,7 +804,7 @@ describe("ChatSink", () => {
       const sink = submitSink();
       await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
       await sink.onResolved({ runId: "chat-1", plan: planWithAgent });
-      fake.tables.chat.length = 0;
+      fake.tables.agent_session.length = 0;
 
       await sink.onFinish({
         runId: "chat-1",
@@ -787,7 +813,7 @@ describe("ChatSink", () => {
         stats: {},
       });
 
-      expect(fake.tables.chat).toHaveLength(0);
+      expect(fake.tables.agent_session).toHaveLength(0);
     });
   });
 
@@ -797,7 +823,7 @@ describe("ChatSink", () => {
 
       await runTurn(submitSink(), [u0, a0, u1], [u0, a0, u1, reply("r1")]);
 
-      expect(rowOf(fake, "chat", "chat-1")).toMatchObject({
+      expect(rowOf(fake, "agent_session", "chat-1")).toMatchObject({
         status: "succeeded",
         agentId: "a1",
       });
@@ -815,7 +841,7 @@ describe("ChatSink", () => {
 
       await runTurn(submitSink(), [u0, a0, u1], [u0, a0, u1, answered]);
 
-      expect(rowOf(fake, "chat_message", "r1")?.metadata).toEqual({
+      expect(rowOf(fake, "agent_session_message", "r1")?.metadata).toEqual({
         agentId: "a1",
         searchUnavailable: true,
         cappedFileParts,
@@ -834,7 +860,7 @@ describe("ChatSink", () => {
         stats: {},
       });
 
-      expect(rowOf(fake, "chat", "chat-1")?.status).toBe("cancelled");
+      expect(rowOf(fake, "agent_session", "chat-1")?.status).toBe("cancelled");
     });
 
     it("still writes the terminal status when storing the reply's files fails", async () => {
@@ -850,8 +876,8 @@ describe("ChatSink", () => {
         stats: {},
       });
 
-      expect(rowOf(fake, "chat", "chat-1")?.status).toBe("failed");
-      expect(rowOf(fake, "chat_message", "r1")).toBeUndefined();
+      expect(rowOf(fake, "agent_session", "chat-1")?.status).toBe("failed");
+      expect(rowOf(fake, "agent_session_message", "r1")).toBeUndefined();
     });
   });
 
@@ -867,12 +893,12 @@ describe("ChatSink", () => {
         stats: {},
       });
 
-      expect(rowOf(fake, "chat", "chat-1")).toMatchObject({
+      expect(rowOf(fake, "agent_session", "chat-1")).toMatchObject({
         status: "failed",
         activeLeafId: "u1",
       });
-      expect(rowOf(fake, "chat_message", "r1")).toBeUndefined();
-      expect(rowOf(fake, "chat", "chat-1")?.agentId).toBeUndefined();
+      expect(rowOf(fake, "agent_session_message", "r1")).toBeUndefined();
+      expect(rowOf(fake, "agent_session", "chat-1")?.agentId).toBeUndefined();
     });
 
     it("puts the leaf back on a regenerate", async () => {
@@ -886,7 +912,7 @@ describe("ChatSink", () => {
         stats: {},
       });
 
-      expect(rowOf(fake, "chat", "chat-1")).toMatchObject({
+      expect(rowOf(fake, "agent_session", "chat-1")).toMatchObject({
         status: "failed",
         activeLeafId: "a0",
       });
@@ -963,7 +989,7 @@ describe("ChatSink", () => {
         stats: {},
       });
 
-      expect(rowOf(fake, "chat", "chat-1")).toMatchObject({
+      expect(rowOf(fake, "agent_session", "chat-1")).toMatchObject({
         status: "running",
         activeLeafId: "u2",
       });
@@ -1006,7 +1032,7 @@ describe("ChatSink", () => {
         stats: {},
       });
 
-      expect(rowOf(fake, "chat", "chat-1")?.activeLeafId).toBe("u2");
+      expect(rowOf(fake, "agent_session", "chat-1")?.activeLeafId).toBe("u2");
       expect((await readTaskRow(fake, "task-1")).status!.state).toBe(
         TaskState.TASK_STATE_CANCELED,
       );
@@ -1037,7 +1063,7 @@ describe("ChatSink", () => {
         stats: {},
       });
 
-      expect(rowOf(fake, "chat", "chat-1")?.status).toBe("failed");
+      expect(rowOf(fake, "agent_session", "chat-1")?.status).toBe("failed");
     });
   });
 
@@ -1178,18 +1204,18 @@ describe("ChatSink — a Trigger run's Chat", () => {
       contextWindow: 10,
     });
 
-    expect(rowOf(fake, "chat", "chat-1")).toMatchObject({
+    expect(rowOf(fake, "agent_session", "chat-1")).toMatchObject({
       triggerRunId: "chat-1",
       agentId: "a1",
       status: "succeeded",
       activeLeafId: "r1",
     });
-    expect(rowOf(fake, "chat", "chat-1")).not.toHaveProperty("tags");
-    expect(rowOf(fake, "chat_message", "m-user")).toMatchObject({
+    expect(rowOf(fake, "agent_session", "chat-1")).not.toHaveProperty("tags");
+    expect(rowOf(fake, "agent_session_message", "m-user")).toMatchObject({
       role: "user",
       parentId: null,
     });
-    expect(rowOf(fake, "chat_message", "r1")).toMatchObject({
+    expect(rowOf(fake, "agent_session_message", "r1")).toMatchObject({
       role: "assistant",
       parentId: "m-user",
     });
@@ -1229,7 +1255,7 @@ describe("ChatSink — a run stopped while onStart is still committing", () => {
 
     expect(order).toEqual(["onStart:begin", "onStart:committed", "onFinish"]);
     expect(order.filter((entry) => entry === "onFinish")).toHaveLength(1);
-    expect(rowOf(fake, "chat", "chat-1")?.status).toBe("cancelled");
+    expect(rowOf(fake, "agent_session", "chat-1")?.status).toBe("cancelled");
     expect(vi.getTimerCount()).toBe(0);
     expect(registry.has("chat-1")).toBe(false);
 
@@ -1282,7 +1308,7 @@ describe("ChatSink — a run that lost its claim", () => {
 
   const pauseA = (fake: ReturnType<typeof seedDb>) => {
     // why: a paused process misses its beats; only the stale stamp is needed here
-    rowOf(fake, "chat", "chat-1")!.runHeartbeatAt = t0;
+    rowOf(fake, "agent_session", "chat-1")!.runHeartbeatAt = t0;
     vi.setSystemTime(at(61));
   };
 
@@ -1300,11 +1326,11 @@ describe("ChatSink — a run that lost its claim", () => {
       stats: {},
     });
 
-    expect(rowOf(fake, "chat", "chat-1")).toMatchObject({
+    expect(rowOf(fake, "agent_session", "chat-1")).toMatchObject({
       status: "running",
       activeLeafId: "u2",
     });
-    expect(rowOf(fake, "chat_message", "r1")).toBeUndefined();
+    expect(rowOf(fake, "agent_session_message", "r1")).toBeUndefined();
     expect(onEnding).not.toHaveBeenCalled();
     expect(onEnded).not.toHaveBeenCalled();
     expect(mockAfterTurn).not.toHaveBeenCalled();
@@ -1352,14 +1378,16 @@ describe("ChatSink — a run that lost its claim", () => {
     const { a } = await startA();
     pauseA(fake);
     // why: B's claim written by hand, so no beat of B's lands beside A's
-    Object.assign(rowOf(fake, "chat", "chat-1")!, {
+    Object.assign(rowOf(fake, "agent_session", "chat-1")!, {
       runClaim: "claim-b",
       runHeartbeatAt: at(61),
     });
 
     await vi.advanceTimersByTimeAsync(15_000);
 
-    expect(rowOf(fake, "chat", "chat-1")!.runHeartbeatAt).toEqual(at(61));
+    expect(rowOf(fake, "agent_session", "chat-1")!.runHeartbeatAt).toEqual(
+      at(61),
+    );
     await a.onFinish({
       runId: "chat-1",
       status: "cancelled",
@@ -1373,7 +1401,7 @@ describe("ChatSink — a run that lost its claim", () => {
     const { a, onEnding, onEnded } = await startA();
     pauseA(fake);
     await recoverStuckChats();
-    expect(rowOf(fake, "chat", "chat-1")?.status).toBe("failed");
+    expect(rowOf(fake, "agent_session", "chat-1")?.status).toBe("failed");
 
     await a.onProgress({
       runId: "chat-1",
@@ -1384,7 +1412,7 @@ describe("ChatSink — a run that lost its claim", () => {
       runId: "chat-1",
       messages: [u0, a0, u1, reply("from A")],
     });
-    expect(rowOf(fake, "chat", "chat-1")?.status).toBe("failed");
+    expect(rowOf(fake, "agent_session", "chat-1")?.status).toBe("failed");
 
     await a.onFinish({
       runId: "chat-1",
@@ -1393,7 +1421,7 @@ describe("ChatSink — a run that lost its claim", () => {
       stats: {},
     });
 
-    expect(rowOf(fake, "chat", "chat-1")?.status).toBe("failed");
+    expect(rowOf(fake, "agent_session", "chat-1")?.status).toBe("failed");
     expect(onEnding).not.toHaveBeenCalled();
     expect(onEnded).not.toHaveBeenCalled();
   });
@@ -1446,7 +1474,7 @@ describe("ChatSink — a run that lost its claim", () => {
     const b = submitSink({ message: u2, parentId: "a0" });
     await runTurn(b, [u0, a0, u2], [u0, a0, u2, reply("from B", "r2")]);
 
-    expect(rowOf(fake, "chat", "chat-1")).toMatchObject({
+    expect(rowOf(fake, "agent_session", "chat-1")).toMatchObject({
       status: "succeeded",
       activeLeafId: "r2",
     });

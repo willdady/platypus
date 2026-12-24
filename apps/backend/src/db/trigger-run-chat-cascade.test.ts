@@ -28,11 +28,11 @@ const count = async (table: string) =>
 const runWithChat = (id: string) =>
   pg.exec(`
     INSERT INTO "trigger_run" ("id", "trigger_id", "status") VALUES ('${id}', 't1', 'success');
-    INSERT INTO "chat" ("id", "workspace_id", "agent_id", "trigger_run_id")
+    INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "trigger_run_id")
       VALUES ('${id}', 'ws-1', 'agent-1', '${id}');
-    INSERT INTO "chat_message" ("chat_id", "id", "role", "parts")
+    INSERT INTO "agent_session_message" ("agent_session_id", "id", "role", "parts")
       VALUES ('${id}', 'msg-${id}', 'user', '[]');
-    UPDATE "chat" SET "active_leaf_id" = 'msg-${id}' WHERE "id" = '${id}';
+    UPDATE "agent_session" SET "active_leaf_id" = 'msg-${id}' WHERE "id" = '${id}';
   `);
 
 describe("Trigger-run Chat foreign key", () => {
@@ -47,8 +47,8 @@ describe("Trigger-run Chat foreign key", () => {
     await runWithChat("r1");
     await pg.exec(`DELETE FROM "trigger_run" WHERE "id" = 'r1'`);
 
-    expect(await count("chat")).toBe(0);
-    expect(await count("chat_message")).toBe(0);
+    expect(await count("agent_session")).toBe(0);
+    expect(await count("agent_session_message")).toBe(0);
   });
 
   it("refuses a Chat bound to both an A2A endpoint and a Trigger run", async () => {
@@ -57,16 +57,16 @@ describe("Trigger-run Chat foreign key", () => {
     );
     await expect(
       pg.exec(`
-        INSERT INTO "chat" ("id", "workspace_id", "trigger_run_id", "a2a_endpoint_id")
+        INSERT INTO "agent_session" ("id", "workspace_id", "trigger_run_id", "a2a_endpoint_id")
           VALUES ('c2', 'ws-1', 'r2', 'ep-1');
       `),
-    ).rejects.toThrow(/chat_one_binding/);
+    ).rejects.toThrow(/agent_session_one_binding/);
   });
 
   it("deletes every run's Chat with the Trigger, then with the Workspace", async () => {
     await runWithChat("r3");
     await pg.exec(`DELETE FROM "trigger" WHERE "id" = 't1'`);
-    expect(await count("chat")).toBe(0);
+    expect(await count("agent_session")).toBe(0);
 
     await pg.exec(`
       INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config")
@@ -74,7 +74,7 @@ describe("Trigger-run Chat foreign key", () => {
     `);
     await runWithChat("r4");
     await pg.exec(`DELETE FROM "workspace" WHERE "id" = 'ws-1'`);
-    expect(await count("chat")).toBe(0);
+    expect(await count("agent_session")).toBe(0);
     expect(await count("trigger_run")).toBe(0);
   });
 });

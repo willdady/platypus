@@ -115,10 +115,10 @@ const stored = (
 const DEFAULT_CREATED_AT = new Date("2026-01-01T00:00:00.000Z");
 
 const withChatTimestamps = (rows: Store): Store =>
-  Object.hasOwn(rows, "chat")
+  Object.hasOwn(rows, "agent_session")
     ? {
         ...rows,
-        chat: rows.chat.map((row) => ({
+        agent_session: rows.agent_session.map((row) => ({
           createdAt: DEFAULT_CREATED_AT,
           updatedAt: DEFAULT_CREATED_AT,
           ...row,
@@ -135,7 +135,11 @@ const seedTenant = (rows: Store = {}, owner = "user-1") =>
       workspace: [{ id: "ws-1", organizationId: "org-1", ownerId: owner }],
       ...withChatTimestamps(rows),
     },
-    { unique: { chat: [{ name: "chat_pkey", columns: ["id"] }] } },
+    {
+      unique: {
+        agent_session: [{ name: "agent_session_pkey", columns: ["id"] }],
+      },
+    },
   );
 
 describe("Chat Routes", () => {
@@ -166,7 +170,7 @@ describe("Chat Routes", () => {
     it("should list chats with their labels", async () => {
       mockSession();
       seedTenant({
-        chat: [
+        agent_session: [
           {
             id: "chat-1",
             workspaceId,
@@ -175,7 +179,7 @@ describe("Chat Routes", () => {
           },
           { id: "chat-elsewhere", workspaceId: "ws-2", activeLeafId: "u1" },
         ],
-        chat_message: [
+        agent_session_message: [
           {
             chatId: "chat-1",
             id: "u1",
@@ -205,7 +209,7 @@ describe("Chat Routes", () => {
     it("labels file-only Chats by the first file name and empty Chats readably", async () => {
       mockSession();
       seedTenant({
-        chat: [
+        agent_session: [
           {
             id: "chat-file",
             workspaceId,
@@ -214,7 +218,7 @@ describe("Chat Routes", () => {
           },
           { id: "chat-empty", workspaceId, activeLeafId: null },
         ],
-        chat_message: [
+        agent_session_message: [
           {
             chatId: "chat-file",
             id: "u1",
@@ -262,7 +266,7 @@ describe("Chat Routes", () => {
     it("should return all chats when no filter is provided", async () => {
       mockSession();
       seedTenant({
-        chat: [
+        agent_session: [
           { id: "chat-1", workspaceId },
           { id: "chat-2", workspaceId },
           { id: "chat-3", workspaceId },
@@ -297,7 +301,7 @@ describe("Chat Routes", () => {
     it("defaults to the first 100 chats", async () => {
       mockSession();
       seedTenant({
-        chat: Array.from({ length: 101 }, (_, index) => ({
+        agent_session: Array.from({ length: 101 }, (_, index) => ({
           id: `chat-${index}`,
           workspaceId,
           createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, index)),
@@ -320,9 +324,9 @@ describe("Chat Routes", () => {
         expect(res.status).toBe(400);
         const body = (await res.json()) as { error?: unknown };
         expect(Object.keys(body)).toEqual(["error"]);
-        expect(fake.queries.some((record) => record.table === "chat")).toBe(
-          false,
-        );
+        expect(
+          fake.queries.some((record) => record.table === "agent_session"),
+        ).toBe(false);
       },
     );
   });
@@ -331,7 +335,7 @@ describe("Chat Routes", () => {
     it("are labelled with the client's name in the list and on the Chat", async () => {
       mockSession();
       seedTenant({
-        chat: [
+        agent_session: [
           {
             id: "chat-a2a",
             workspaceId,
@@ -362,7 +366,7 @@ describe("Chat Routes", () => {
     it("keep the client's name once the token is deleted", async () => {
       mockSession();
       seedTenant({
-        chat: [
+        agent_session: [
           {
             id: "chat-a2a",
             workspaceId,
@@ -388,7 +392,7 @@ describe("Chat Routes", () => {
   describe("Trigger-run Chats", () => {
     const seedRunChat = () =>
       seedTenant({
-        chat: [
+        agent_session: [
           {
             id: "run-1",
             workspaceId,
@@ -434,7 +438,7 @@ describe("Chat Routes", () => {
     it("keeps being labelled after its Trigger and run start", async () => {
       mockSession();
       seedTenant({
-        chat: [
+        agent_session: [
           {
             id: "run-1",
             workspaceId,
@@ -450,7 +454,9 @@ describe("Chat Routes", () => {
             startedAt: new Date("2026-08-30T12:30:00.000Z"),
           },
         ],
-        chat_message: [stored("u1", null, "user", 1, { chatId: "run-1" })],
+        agent_session_message: [
+          stored("u1", null, "user", 1, { chatId: "run-1" }),
+        ],
       });
 
       const res = await app.request(`${baseUrl}/run-1`);
@@ -464,7 +470,7 @@ describe("Chat Routes", () => {
     describe("read-only", () => {
       const runChat = () =>
         seedTenant({
-          chat: [
+          agent_session: [
             {
               id: "run-1",
               workspaceId,
@@ -473,7 +479,7 @@ describe("Chat Routes", () => {
               activeLeafId: "a1",
             },
           ],
-          chat_message: [
+          agent_session_message: [
             stored("u1", null, "user", 1, { chatId: "run-1" }),
             stored("a1", "u1", "assistant", 2, { chatId: "run-1" }),
           ],
@@ -541,13 +547,13 @@ describe("Chat Routes", () => {
         expect(await res.json()).toEqual({
           error: "A Trigger run's Chat is read-only",
         });
-        expect(fake.tables.chat).toHaveLength(1);
-        expect(fake.tables.chat[0].activeLeafId).toBe("a1");
-        expect(fake.tables.chat_message.map((row) => row.id)).toEqual([
+        expect(fake.tables.agent_session).toHaveLength(1);
+        expect(fake.tables.agent_session[0].activeLeafId).toBe("a1");
+        expect(fake.tables.agent_session_message.map((row) => row.id)).toEqual([
           "u1",
           "a1",
         ]);
-        expect(fake.tables.chat_message[0].deletedAt).toBeNull();
+        expect(fake.tables.agent_session_message[0].deletedAt).toBeNull();
         expect(mockPrepareChatTurn).not.toHaveBeenCalled();
       });
 
@@ -567,7 +573,7 @@ describe("Chat Routes", () => {
     it("returns the Active path and the tree, and nothing internal", async () => {
       mockSession();
       seedTenant({
-        chat: [
+        agent_session: [
           {
             id: "chat-1",
             workspaceId,
@@ -580,7 +586,7 @@ describe("Chat Routes", () => {
             a2aEndpointId: "ep-1",
           },
         ],
-        chat_message: [
+        agent_session_message: [
           stored("u1", null, "user", 1, {
             parts: [
               {
@@ -646,7 +652,7 @@ describe("Chat Routes", () => {
     it("refuses a Chat whose stored Agent is unavailable, even when another Agent is named", async () => {
       mockSession();
       seedTenant({
-        chat: [{ id: "chat-gone", workspaceId, agentId: "gone" }],
+        agent_session: [{ id: "chat-gone", workspaceId, agentId: "gone" }],
         agent: [
           {
             id: "agent-1",
@@ -680,7 +686,7 @@ describe("Chat Routes", () => {
     it("allows switching to another Agent while the Chat's stored Agent is available", async () => {
       mockSession();
       seedTenant({
-        chat: [{ id: "chat-switch", workspaceId, agentId: "agent-1" }],
+        agent_session: [{ id: "chat-switch", workspaceId, agentId: "agent-1" }],
         agent: [
           {
             id: "agent-1",
@@ -743,7 +749,7 @@ describe("Chat Routes", () => {
     it("refuses to continue a Chat with no Agent", async () => {
       mockSession();
       seedTenant({
-        chat: [{ id: "chat-null", workspaceId }],
+        agent_session: [{ id: "chat-null", workspaceId }],
       });
 
       const res = await app.request(`${baseUrl}/chat-null/turns`, {
@@ -907,7 +913,7 @@ describe("Chat Routes", () => {
         email: "test@example.com",
       });
       seedTenant({
-        chat: [
+        agent_session: [
           {
             id: "chat-b",
             workspaceId,
@@ -1047,7 +1053,7 @@ describe("Chat Routes", () => {
     it("should delete chat", async () => {
       mockSession();
       const fake = seedTenant({
-        chat: [{ id: "chat-1", workspaceId }],
+        agent_session: [{ id: "chat-1", workspaceId }],
       });
 
       const res = await app.request(`${baseUrl}/chat-1`, {
@@ -1057,13 +1063,13 @@ describe("Chat Routes", () => {
       expect(await res.json()).toEqual({
         message: "Chat deleted",
       });
-      expect(fake.tables.chat).toEqual([]);
+      expect(fake.tables.agent_session).toEqual([]);
     });
 
     it("409s while a run is in flight, leaving the Chat in place", async () => {
       mockSession();
       const fake = seedTenant({
-        chat: [
+        agent_session: [
           {
             id: "chat-1",
             workspaceId,
@@ -1081,13 +1087,15 @@ describe("Chat Routes", () => {
       expect(await res.json()).toEqual({
         error: "A reply is still being written in this Chat",
       });
-      expect(fake.tables.chat.map((row) => row.id)).toEqual(["chat-1"]);
+      expect(fake.tables.agent_session.map((row) => row.id)).toEqual([
+        "chat-1",
+      ]);
     });
 
     it("deletes a Chat whose run heartbeat has gone stale", async () => {
       mockSession();
       const fake = seedTenant({
-        chat: [
+        agent_session: [
           {
             id: "chat-1",
             workspaceId,
@@ -1102,7 +1110,7 @@ describe("Chat Routes", () => {
       });
 
       expect(res.status).toBe(200);
-      expect(fake.tables.chat).toEqual([]);
+      expect(fake.tables.agent_session).toEqual([]);
     });
 
     describe("stored files", () => {
@@ -1128,11 +1136,11 @@ describe("Chat Routes", () => {
           workspace: [
             { id: workspaceId, organizationId: orgId, ownerId: "user-1" },
           ],
-          chat: [
+          agent_session: [
             { id: "chat-1", workspaceId, activeLeafId: "u1" },
             { id: "chat-10", workspaceId, activeLeafId: null },
           ],
-          chat_message: [
+          agent_session_message: [
             { chatId: "chat-1", id: "u1", parentId: null, role: "user" },
             {
               chatId: "chat-1",
@@ -1162,7 +1170,9 @@ describe("Chat Routes", () => {
         });
 
         expect(res.status).toBe(200);
-        expect(fake.tables.chat.map((row) => row.id)).toEqual(["chat-10"]);
+        expect(fake.tables.agent_session.map((row) => row.id)).toEqual([
+          "chat-10",
+        ]);
         expect(await isStored(orphan)).toBe(false);
         expect(await isStored(deleted)).toBe(false);
         expect(await isStored(sibling)).toBe(true);
@@ -1171,7 +1181,7 @@ describe("Chat Routes", () => {
       it("leaves storage untouched while a run is in flight", async () => {
         mockSession();
         const fake = seed();
-        Object.assign(fake.tables.chat[0], {
+        Object.assign(fake.tables.agent_session[0], {
           status: "running",
           runHeartbeatAt: new Date(),
         });
@@ -1182,7 +1192,7 @@ describe("Chat Routes", () => {
         });
 
         expect(res.status).toBe(409);
-        expect(fake.tables.chat.map((row) => row.id)).toEqual([
+        expect(fake.tables.agent_session.map((row) => row.id)).toEqual([
           "chat-1",
           "chat-10",
         ]);
@@ -1220,7 +1230,9 @@ describe("Chat Routes", () => {
         });
 
         expect(res.status).toBe(200);
-        expect(fake.tables.chat.map((row) => row.id)).toEqual(["chat-10"]);
+        expect(fake.tables.agent_session.map((row) => row.id)).toEqual([
+          "chat-10",
+        ]);
         expect(mockLogger.error).toHaveBeenCalledWith(
           expect.objectContaining({ prefix: "org-1/ws-1/chat-1/" }),
           "Failed to delete files from storage",
@@ -1233,7 +1245,7 @@ describe("Chat Routes", () => {
     it("returns 200 when cancelling an existing chat (idempotent on inactive runs)", async () => {
       mockSession();
       seedTenant({
-        chat: [{ id: "chat-1", workspaceId }],
+        agent_session: [{ id: "chat-1", workspaceId }],
       });
 
       const res = await app.request(`${baseUrl}/chat-1/cancel`, {
@@ -1249,7 +1261,7 @@ describe("Chat Routes", () => {
       for (let i = 0; i < 2; i++) {
         mockSession();
         seedTenant({
-          chat: [{ id: "chat-1", workspaceId }],
+          agent_session: [{ id: "chat-1", workspaceId }],
         });
 
         const res = await app.request(`${baseUrl}/chat-1/cancel`, {
@@ -1262,7 +1274,7 @@ describe("Chat Routes", () => {
     it("returns 404 when the chat does not belong to the workspace", async () => {
       mockSession();
       seedTenant({
-        chat: [{ id: "chat-other", workspaceId: "ws-2" }],
+        agent_session: [{ id: "chat-other", workspaceId: "ws-2" }],
       });
 
       const res = await app.request(`${baseUrl}/chat-other/cancel`, {
@@ -1283,7 +1295,7 @@ describe("Chat Routes", () => {
   describe("editing a Chat", () => {
     it("no longer offers PATCH /:chatId", async () => {
       mockSession();
-      seedTenant({ chat: [{ id: "chat-1", workspaceId }] });
+      seedTenant({ agent_session: [{ id: "chat-1", workspaceId }] });
 
       const res = await app.request(`${baseUrl}/chat-1`, {
         method: "PATCH",
@@ -1353,7 +1365,7 @@ describe("Chat Routes", () => {
 
     const seedChat = (leaf = "a2") =>
       seedTenant({
-        chat: [
+        agent_session: [
           {
             id: "chat-1",
             workspaceId,
@@ -1362,7 +1374,7 @@ describe("Chat Routes", () => {
             runHeartbeatAt: new Date(),
           },
         ],
-        chat_message: [
+        agent_session_message: [
           stored("u1", null, "user", 1),
           stored("a1", "u1", "assistant", 2),
           stored("u2", "a1", "user", 3),
@@ -1371,7 +1383,7 @@ describe("Chat Routes", () => {
       });
 
     const rowOf = (fake: ReturnType<typeof seedDb>, id: string) =>
-      fake.tables.chat_message.find((row) => row.id === id);
+      fake.tables.agent_session_message.find((row) => row.id === id);
 
     describe("a run lost with its instance", () => {
       const t0 = new Date("2026-08-30T12:00:00.000Z");
@@ -1388,7 +1400,7 @@ describe("Chat Routes", () => {
 
       const seedOrphan = () => {
         const fake = seedChat();
-        Object.assign(fake.tables.chat[0], {
+        Object.assign(fake.tables.agent_session[0], {
           status: "running",
           lastTurnAt: t0,
           runHeartbeatAt: t0,
@@ -1405,7 +1417,7 @@ describe("Chat Routes", () => {
         const res = await post({ message: message("u3"), parentId: "a2" });
 
         expect(res.status).toBe(409);
-        expect(fake.tables.chat_message).toHaveLength(4);
+        expect(fake.tables.agent_session_message).toHaveLength(4);
         expect(mockPrepareChatTurn).not.toHaveBeenCalled();
       });
 
@@ -1419,7 +1431,7 @@ describe("Chat Routes", () => {
 
         expect(res.status).toBe(200);
         expect(rowOf(fake, "u3")).toMatchObject({ parentId: "a2" });
-        expect(fake.tables.chat[0].runHeartbeatAt).toEqual(at(61));
+        expect(fake.tables.agent_session[0].runHeartbeatAt).toEqual(at(61));
       });
 
       it("refuses a delete or a switch while the heartbeat is fresh, and not after", async () => {
@@ -1443,12 +1455,12 @@ describe("Chat Routes", () => {
         });
         expect(stop.status).toBe(200);
         await recoverStuckChats();
-        expect(fake.tables.chat[0].status).toBe("running");
+        expect(fake.tables.agent_session[0].status).toBe("running");
 
         vi.setSystemTime(at(61));
         await recoverStuckChats();
 
-        expect(fake.tables.chat[0].status).toBe("failed");
+        expect(fake.tables.agent_session[0].status).toBe("failed");
       });
     });
 
@@ -1462,7 +1474,7 @@ describe("Chat Routes", () => {
 
         const seedA2aChat = (chat: Row, endpoints: Row[]) => {
           const fake = seedChat();
-          Object.assign(fake.tables.chat[0], chat);
+          Object.assign(fake.tables.agent_session[0], chat);
           fake.tables.a2a_endpoint = endpoints;
         };
 
@@ -1578,8 +1590,8 @@ describe("Chat Routes", () => {
         const res = await post({ parentId: "a2", ...body });
 
         expect(res.status).toBe(400);
-        expect(fake.tables.chat_message).toHaveLength(4);
-        expect(fake.tables.chat[0].status).toBeUndefined();
+        expect(fake.tables.agent_session_message).toHaveLength(4);
+        expect(fake.tables.agent_session[0].status).toBeUndefined();
         expect(mockPrepareChatTurn).not.toHaveBeenCalled();
       });
 
@@ -1590,7 +1602,7 @@ describe("Chat Routes", () => {
         const res = await post({ message: message("u3"), parentId: "nope" });
 
         expect(res.status).toBe(404);
-        expect(fake.tables.chat_message).toHaveLength(4);
+        expect(fake.tables.agent_session_message).toHaveLength(4);
       });
 
       it("409s a message id the Chat already holds", async () => {
@@ -1605,13 +1617,13 @@ describe("Chat Routes", () => {
       it("409s a turn while another instance runs one, writing nothing", async () => {
         mockSession();
         const fake = seedChat();
-        fake.tables.chat[0].status = "running";
+        fake.tables.agent_session[0].status = "running";
 
         const res = await post({ message: message("u3"), parentId: "a2" });
 
         expect(res.status).toBe(409);
-        expect(fake.tables.chat_message).toHaveLength(4);
-        expect(fake.tables.chat[0]).toMatchObject({
+        expect(fake.tables.agent_session_message).toHaveLength(4);
+        expect(fake.tables.agent_session[0]).toMatchObject({
           status: "running",
           activeLeafId: "a2",
         });
@@ -1673,7 +1685,7 @@ describe("Chat Routes", () => {
 
         expect(res.status).toBe(200);
         expect(historyIds()).toEqual(["u1", "a1", "u2-edit"]);
-        expect(fake.tables.chat_message.map((row) => row.id)).toEqual([
+        expect(fake.tables.agent_session_message.map((row) => row.id)).toEqual([
           "u1",
           "a1",
           "u2",
@@ -1681,7 +1693,7 @@ describe("Chat Routes", () => {
           "u2-edit",
         ]);
         expect(rowOf(fake, "u2-edit")?.parentId).toBe("a1");
-        expect(fake.tables.chat[0].activeLeafId).toBe("u2-edit");
+        expect(fake.tables.agent_session[0].activeLeafId).toBe("u2-edit");
       });
 
       it("keeps the regenerated reply and runs from its parent", async () => {
@@ -1697,7 +1709,7 @@ describe("Chat Routes", () => {
         expect(res.status).toBe(200);
         expect(historyIds()).toEqual(["u1", "a1", "u2"]);
         expect(rowOf(fake, "a2")).toMatchObject({ deletedAt: null });
-        expect(fake.tables.chat[0].activeLeafId).toBe("a2");
+        expect(fake.tables.agent_session[0].activeLeafId).toBe("a2");
       });
 
       it("stores a stale tab's message as an Alternative on the path it held", async () => {
@@ -1725,13 +1737,13 @@ describe("Chat Routes", () => {
         expect(res.status).toBe(200);
         expect(historyIds()).toEqual(["u1", "a1", "u2", "u3"]);
         expect(rowOf(fake, "u3")?.parentId).toBe("a2");
-        expect(fake.tables.chat_message).toHaveLength(5);
+        expect(fake.tables.agent_session_message).toHaveLength(5);
       });
 
       it("seeds the Skill again when regenerating a reply to a /skill message", async () => {
         mockSession();
         seedTenant({
-          chat: [
+          agent_session: [
             {
               id: "chat-1",
               workspaceId,
@@ -1739,7 +1751,7 @@ describe("Chat Routes", () => {
               agentId: "agent-1",
             },
           ],
-          chat_message: [
+          agent_session_message: [
             stored("u1", null, "user", 1, {
               parts: [{ type: "text", text: "/blog-post about otters" }],
             }),
@@ -1819,7 +1831,7 @@ describe("Chat Routes", () => {
 
         expect(res.status).toBe(200);
         expect(historyIds()).toEqual(["u1", "a1", "u2", "a2"]);
-        expect(fake.tables.chat_message).toHaveLength(4);
+        expect(fake.tables.agent_session_message).toHaveLength(4);
         expect(rowOf(fake, "a2")?.parts).toContainEqual({
           ...asked,
           state: "approval-responded",
@@ -1829,7 +1841,7 @@ describe("Chat Routes", () => {
             reason: "The User denied this call.",
           },
         });
-        expect(fake.tables.chat[0].activeLeafId).toBe("a2");
+        expect(fake.tables.agent_session[0].activeLeafId).toBe("a2");
       });
 
       it.each([
@@ -1854,7 +1866,7 @@ describe("Chat Routes", () => {
       it("409s while the Chat is running, leaving the approval waiting", async () => {
         mockSession();
         const fake = seedWaiting();
-        fake.tables.chat[0].status = "running";
+        fake.tables.agent_session[0].status = "running";
 
         expect((await respond()).status).toBe(409);
         expect(rowOf(fake, "a2")?.parts).toContainEqual(asked);
@@ -1933,7 +1945,7 @@ describe("Chat Routes", () => {
       it("409s while a run is in flight", async () => {
         mockSession();
         const fake = seedChat();
-        fake.tables.chat[0].status = "running";
+        fake.tables.agent_session[0].status = "running";
 
         expect((await deleteMessage("u2")).status).toBe(409);
         expect(rowOf(fake, "u2")?.deletedAt).toBeNull();
@@ -1943,8 +1955,8 @@ describe("Chat Routes", () => {
         mockSession();
         const fake = seedTenant(
           {
-            chat: [{ id: "chat-1", workspaceId, activeLeafId: "u1" }],
-            chat_message: [stored("u1", null, "user", 1)],
+            agent_session: [{ id: "chat-1", workspaceId, activeLeafId: "u1" }],
+            agent_session_message: [stored("u1", null, "user", 1)],
           },
           "user-2",
         );
@@ -1987,7 +1999,7 @@ describe("Chat Routes", () => {
             memoryExtractionModelId: "m1",
           },
         ];
-        fake.tables.chat_summary = [];
+        fake.tables.agent_session_summary = [];
         return fake;
       };
 
@@ -2014,8 +2026,8 @@ describe("Chat Routes", () => {
         expect(
           vi.mocked(generateText).mock.calls.at(-1)![0].instructions,
         ).toContain("keep the API decisions");
-        expect(fake.tables.chat_summary).toHaveLength(1);
-        expect(fake.tables.chat_message).toHaveLength(4);
+        expect(fake.tables.agent_session_summary).toHaveLength(1);
+        expect(fake.tables.agent_session_message).toHaveLength(4);
       });
 
       it("lists the new summary on the Chat", async () => {
@@ -2033,28 +2045,28 @@ describe("Chat Routes", () => {
       it("409s a Chat with no Agent to continue", async () => {
         mockSession();
         const fake = seedCompactable();
-        fake.tables.chat[0].agentId = null;
+        fake.tables.agent_session[0].agentId = null;
 
         expect((await compact()).status).toBe(409);
-        expect(fake.tables.chat_summary).toHaveLength(0);
+        expect(fake.tables.agent_session_summary).toHaveLength(0);
       });
 
       it("409s a Chat with no completed turn to summarise", async () => {
         mockSession();
         const fake = seedCompactable();
-        fake.tables.chat[0].activeLeafId = "u1";
+        fake.tables.agent_session[0].activeLeafId = "u1";
 
         expect((await compact()).status).toBe(409);
-        expect(fake.tables.chat_summary).toHaveLength(0);
+        expect(fake.tables.agent_session_summary).toHaveLength(0);
       });
 
       it("409s while a run is in flight", async () => {
         mockSession();
         const fake = seedCompactable();
-        fake.tables.chat[0].status = "running";
+        fake.tables.agent_session[0].status = "running";
 
         expect((await compact()).status).toBe(409);
-        expect(fake.tables.chat_summary).toHaveLength(0);
+        expect(fake.tables.agent_session_summary).toHaveLength(0);
       });
 
       it("502s when the summary pass fails, writing nothing", async () => {
@@ -2065,13 +2077,15 @@ describe("Chat Routes", () => {
         );
 
         expect((await compact()).status).toBe(502);
-        expect(fake.tables.chat_summary).toHaveLength(0);
+        expect(fake.tables.agent_session_summary).toHaveLength(0);
       });
 
       it("is refused to anyone but the Workspace Owner", async () => {
         mockSession();
         seedTenant(
-          { chat: [{ id: "chat-1", workspaceId, activeLeafId: "u1" }] },
+          {
+            agent_session: [{ id: "chat-1", workspaceId, activeLeafId: "u1" }],
+          },
           "user-2",
         );
 
@@ -2089,7 +2103,7 @@ describe("Chat Routes", () => {
 
       const seedAlternatives = () =>
         seedTenant({
-          chat: [
+          agent_session: [
             {
               id: "chat-1",
               workspaceId,
@@ -2097,7 +2111,7 @@ describe("Chat Routes", () => {
               runHeartbeatAt: new Date(),
             },
           ],
-          chat_message: [
+          agent_session_message: [
             stored("u1", null, "user", 1),
             stored("a1", "u1", "assistant", 2),
             stored("u2", "a1", "user", 3),
@@ -2123,7 +2137,7 @@ describe("Chat Routes", () => {
         const body = (await res.json()) as Path;
         expect(ids(body)).toEqual(["u1", "a1", "u2", "a2", "u3", "a3"]);
         expect(body.tree).toHaveLength(9);
-        expect(fake.tables.chat[0].activeLeafId).toBe("a3");
+        expect(fake.tables.agent_session[0].activeLeafId).toBe("a3");
       });
 
       it("lands on the message itself when nothing follows it", async () => {
@@ -2158,7 +2172,7 @@ describe("Chat Routes", () => {
         const res = await switchTo("u2");
 
         expect(ids(await res.json())).toEqual(["u1", "a1", "u2", "a2", "u3"]);
-        expect(fake.tables.chat[0].activeLeafId).toBe("u3");
+        expect(fake.tables.agent_session[0].activeLeafId).toBe("u3");
       });
 
       it("reaches a message under a deleted one", async () => {
@@ -2189,26 +2203,26 @@ describe("Chat Routes", () => {
 
         expect(res.status).toBe(404);
         expect(await res.json()).toHaveProperty("error");
-        expect(fake.tables.chat[0].activeLeafId).toBe("a2b");
+        expect(fake.tables.agent_session[0].activeLeafId).toBe("a2b");
       });
 
       it("409s while a run is in flight", async () => {
         mockSession();
         const fake = seedAlternatives();
-        fake.tables.chat[0].status = "running";
+        fake.tables.agent_session[0].status = "running";
 
         const res = await switchTo("u2");
         expect(res.status).toBe(409);
         expect(await res.json()).toHaveProperty("error");
-        expect(fake.tables.chat[0].activeLeafId).toBe("a2b");
+        expect(fake.tables.agent_session[0].activeLeafId).toBe("a2b");
       });
 
       it("is refused to anyone but the Workspace Owner", async () => {
         mockSession();
         const fake = seedTenant(
           {
-            chat: [{ id: "chat-1", workspaceId, activeLeafId: "u1b" }],
-            chat_message: [
+            agent_session: [{ id: "chat-1", workspaceId, activeLeafId: "u1b" }],
+            agent_session_message: [
               stored("u1", null, "user", 1),
               stored("u1b", null, "user", 2),
             ],
@@ -2217,7 +2231,7 @@ describe("Chat Routes", () => {
         );
 
         expect((await switchTo("u1")).status).toBe(403);
-        expect(fake.tables.chat[0].activeLeafId).toBe("u1b");
+        expect(fake.tables.agent_session[0].activeLeafId).toBe("u1b");
       });
     });
   });

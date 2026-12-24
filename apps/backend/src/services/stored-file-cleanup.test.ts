@@ -66,7 +66,7 @@ beforeAll(async () => {
 afterAll(() => pg.close());
 
 beforeEach(async () => {
-  await pg.exec(`DELETE FROM "chat";
+  await pg.exec(`DELETE FROM "agent_session";
   DELETE FROM "stored_file_cleanup"`);
   for (const prefix of deletedPrefixes) {
     await pg.query(`INSERT INTO "stored_file_cleanup" ("prefix") VALUES ($1)`, [
@@ -132,7 +132,7 @@ describe("stored file cleanup", () => {
 
   it("drops a queued prefix without deleting files when that Chat exists again", async () => {
     await pg.exec(
-      `INSERT INTO "chat" ("id", "workspace_id") VALUES ('chat-gone', 'ws-1')`,
+      `INSERT INTO "agent_session" ("id", "workspace_id") VALUES ('chat-gone', 'ws-1')`,
     );
 
     await expect(drainStoredFileCleanup({ database, storage })).resolves.toBe(
@@ -150,7 +150,7 @@ describe("stored file cleanup", () => {
 
   it("still deletes the prefix when a Chat with the same id is in another Workspace", async () => {
     await pg.exec(
-      `INSERT INTO "chat" ("id", "workspace_id") VALUES ('chat-gone', 'ws-2')`,
+      `INSERT INTO "agent_session" ("id", "workspace_id") VALUES ('chat-gone', 'ws-2')`,
     );
 
     await expect(drainStoredFileCleanup({ database, storage })).resolves.toBe(

@@ -74,14 +74,14 @@ describe("chat labels", () => {
   it("loads a page's labels from the Active path, skipping deleted messages", async () => {
     resetMockDb();
     seedDb({
-      chat: [
+      agent_session: [
         {
           id: "chat-1",
           activeLeafId: "reply-new",
           createdAt,
         },
       ],
-      chat_message: [
+      agent_session_message: [
         {
           chatId: "chat-1",
           id: "old-user",
@@ -121,7 +121,7 @@ describe("chat labels", () => {
   it("follows the live Alternative of the first message on the Active path", async () => {
     resetMockDb();
     const labelRows = {
-      chat_message: [
+      agent_session_message: [
         {
           chatId: "chat-1",
           id: "old-first",
@@ -158,7 +158,7 @@ describe("chat labels", () => {
     };
 
     seedDb({
-      chat: [{ id: "chat-1", activeLeafId: "new-reply", createdAt }],
+      agent_session: [{ id: "chat-1", activeLeafId: "new-reply", createdAt }],
       ...labelRows,
     });
     const edited = await loadChatLabels([
@@ -171,7 +171,7 @@ describe("chat labels", () => {
 
     resetMockDb();
     seedDb({
-      chat: [{ id: "chat-1", activeLeafId: "old-reply", createdAt }],
+      agent_session: [{ id: "chat-1", activeLeafId: "old-reply", createdAt }],
       ...labelRows,
     });
     const original = await loadChatLabels([
@@ -186,8 +186,8 @@ describe("chat labels", () => {
   it("uses the next User message when the first message on the Active path is deleted", async () => {
     resetMockDb();
     seedDb({
-      chat: [{ id: "chat-1", activeLeafId: "reply-2", createdAt }],
-      chat_message: [
+      agent_session: [{ id: "chat-1", activeLeafId: "reply-2", createdAt }],
+      agent_session_message: [
         {
           chatId: "chat-1",
           id: "first",

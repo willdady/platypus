@@ -21,7 +21,7 @@ let registry: RunRegistry;
 const startChatRun = async (runs: RunRegistry) => {
   const fake = seedDb({
     workspace: [{ id: "ws-1", ownerId: "owner-1" }],
-    chat: [
+    agent_session: [
       {
         id: "chat-1",
         workspaceId: "ws-1",
@@ -30,7 +30,7 @@ const startChatRun = async (runs: RunRegistry) => {
         activeLeafId: null,
       },
     ],
-    chat_message: [],
+    agent_session_message: [],
   });
   const sink = new ChatSink({
     orgId: "org-1",
@@ -113,11 +113,11 @@ describe("installShutdownHandlers", () => {
     "on %s, ends the held Chat run as cancelled before exiting",
     async (signal) => {
       const fake = await startChatRun(registry);
-      expect(fake.tables.chat[0].status).toBe("running");
+      expect(fake.tables.agent_session[0].status).toBe("running");
       const order: string[] = [];
       const exit = vi.fn((code: number) => {
         order.push(`exit ${code}`);
-        order.push(`chat ${String(fake.tables.chat[0].status)}`);
+        order.push(`chat ${String(fake.tables.agent_session[0].status)}`);
       });
       uninstall = installShutdownHandlers({
         registry,

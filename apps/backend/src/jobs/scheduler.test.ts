@@ -218,7 +218,7 @@ describe("recoverStuckChats", () => {
 
     const { sql: text, params } = render(captured.where);
     expect(text).toBe(
-      `("chat"."status" = $1 and "chat"."run_heartbeat_at" < $2)`,
+      `("agent_session"."status" = $1 and "agent_session"."run_heartbeat_at" < $2)`,
     );
     expect(params).toEqual(["running", "2026-08-30T11:59:00.000Z"]);
   });
@@ -389,8 +389,8 @@ describe("recoverStuckTriggers", () => {
     expect(text).toBe(
       `(("trigger_run"."status" = $1 and "trigger_run"."started_at" < $2) or ` +
         `("trigger_run"."status" = $3 and "trigger_run"."started_at" < $4) or ` +
-        `("trigger_run"."status" = $5 and exists (select "trigger_run_id" from "chat" where ` +
-        `("chat"."trigger_run_id" = "trigger_run"."id" and "chat"."run_heartbeat_at" < $6))))`,
+        `("trigger_run"."status" = $5 and exists (select "trigger_run_id" from "agent_session" where ` +
+        `("agent_session"."trigger_run_id" = "trigger_run"."id" and "agent_session"."run_heartbeat_at" < $6))))`,
     );
     expect(params).toEqual([
       "running",

@@ -626,7 +626,7 @@ describe("A2A endpoint routes", () => {
 
     it("answers a deleted endpoint's URL as an unknown one, keeping its Chats", async () => {
       const fake = seedClients();
-      fake.tables.chat = [
+      fake.tables.agent_session = [
         {
           id: "chat-1",
           workspaceId: "ws-1",
@@ -646,7 +646,7 @@ describe("A2A endpoint routes", () => {
       expect(
         (await app.request("/a2a/ep-1/.well-known/agent-card.json")).status,
       ).toBe(404);
-      expect(fake.tables.chat).toEqual([
+      expect(fake.tables.agent_session).toEqual([
         expect.objectContaining({ id: "chat-1", a2aEndpointId: "ep-1" }),
       ]);
       expect(await call("ep-2", DESK)).toEqual(answered);

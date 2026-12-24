@@ -148,13 +148,13 @@ beforeAll(async () => {
       VALUES ('ep-1', 'ws-1', 'agent-1', 'Helper', 'Helps');
     INSERT INTO "a2a_token" ("id", "endpoint_id", "name", "token_hash", "token_created_at", "token_expires_at")
       VALUES ('tok-1', 'ep-1', 'Client', 'h', now(), now() + interval '30 days');
-    INSERT INTO "chat" ("id", "workspace_id", "status")
+    INSERT INTO "agent_session" ("id", "workspace_id", "status")
       VALUES ('chat-1', 'ws-1', 'running');
-    INSERT INTO "chat_message" ("chat_id", "id", "parent_id", "role", "parts", "created_at")
+    INSERT INTO "agent_session_message" ("agent_session_id", "id", "parent_id", "role", "parts", "created_at")
       VALUES ('chat-1', 'msg-a', NULL, 'user', '[]', now()),
              ('chat-1', 'msg-b', NULL, 'user', '[]', now());
-    UPDATE "chat" SET "active_leaf_id" = 'msg-a' WHERE "id" = 'chat-1';
-    INSERT INTO "a2a_task" ("id", "chat_id", "message_id", "endpoint_id", "token_id", "status_at")
+    UPDATE "agent_session" SET "active_leaf_id" = 'msg-a' WHERE "id" = 'chat-1';
+    INSERT INTO "a2a_task" ("id", "agent_session_id", "message_id", "endpoint_id", "token_id", "status_at")
       VALUES ('task-1', 'chat-1', 'msg-a', 'ep-1', 'tok-1', now());
   `);
   holder.db = drizzle(pg);
@@ -166,7 +166,7 @@ beforeEach(async () => {
   await pg.exec(`
     DELETE FROM "a2a_push_config";
     DELETE FROM "a2a_task";
-    INSERT INTO "a2a_task" ("id", "chat_id", "message_id", "push_count") VALUES
+    INSERT INTO "a2a_task" ("id", "agent_session_id", "message_id", "push_count") VALUES
       ('task-1', 'chat-1', 'msg-a', 0),
       ('task-2', 'chat-1', 'msg-b', 0);
   `);

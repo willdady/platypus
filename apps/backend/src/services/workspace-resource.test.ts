@@ -16,7 +16,7 @@ import { NotFoundError } from "../errors.ts";
 const workspaceId = "ws-1";
 
 const ROWS = {
-  chat: [
+  agent_session: [
     { id: "chat-1", workspaceId, status: "succeeded" },
     { id: "chat-2", workspaceId: "ws-2", status: "succeeded" },
   ],
@@ -49,7 +49,7 @@ describe("WorkspaceResource module", () => {
     it("returns the row when it exists in this workspace", async () => {
       await expect(
         resolveOwned(db, "chat", { id: "chat-1", workspaceId }),
-      ).resolves.toEqual(ROWS.chat[0]);
+      ).resolves.toEqual(ROWS.agent_session[0]);
       await expect(
         requireOwned(db, "webhook", { id: "wh-1", workspaceId }),
       ).resolves.toEqual(ROWS.webhook[0]);
@@ -97,8 +97,8 @@ describe("WorkspaceResource module", () => {
         { id: "chat-1", workspaceId },
         { status: "failed" },
       );
-      expect(result).toEqual({ ...ROWS.chat[0], status: "failed" });
-      expect(fake.tables.chat[1].status).toBe("succeeded");
+      expect(result).toEqual({ ...ROWS.agent_session[0], status: "failed" });
+      expect(fake.tables.agent_session[1].status).toBe("succeeded");
     });
 
     it("returns null and writes nothing for another workspace's row", async () => {
@@ -109,7 +109,7 @@ describe("WorkspaceResource module", () => {
         { status: "failed" },
       );
       expect(result).toBeNull();
-      expect(fake.tables.chat).toEqual(ROWS.chat);
+      expect(fake.tables.agent_session).toEqual(ROWS.agent_session);
     });
   });
 

@@ -83,7 +83,7 @@ describe("createChatTools", () => {
   describe("listChats", () => {
     const seedChats = () =>
       seedDb({
-        chat: [
+        agent_session: [
           chatRow("chat-agent", {
             agentId: "agent-1",
             lastTurnAt: at(4),
@@ -124,7 +124,7 @@ describe("createChatTools", () => {
 
     it("puts a Chat that has never run after every Chat that has", async () => {
       seedDb({
-        chat: [
+        agent_session: [
           chatRow("chat-never-run", { lastTurnAt: null }),
           chatRow("chat-run", { lastTurnAt: at(1) }),
         ],
@@ -268,7 +268,7 @@ describe("createChatTools", () => {
 
     const seedChat = (over: Row = {}, messages: Row[] = []) =>
       seedDb({
-        chat: [
+        agent_session: [
           chatRow("chat-1", {
             agentId: "agent-1",
             activeLeafId: messages.at(-1)?.id ?? null,
@@ -277,7 +277,7 @@ describe("createChatTools", () => {
           chatRow("chat-other-workspace", { workspaceId: "ws-2" }),
         ],
         agent: [{ id: "agent-1", name: "Researcher" }],
-        chat_message: messages,
+        agent_session_message: messages,
       });
 
     it("is a not-found error for a Chat in another Workspace", async () => {

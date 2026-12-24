@@ -155,7 +155,7 @@ describe("removeMember", () => {
 
   it("cancels a deleted Workspace's live Chat and Trigger runs and waits before cleaning up", async () => {
     await pg.exec(`
-      INSERT INTO "chat" ("id", "workspace_id", "status", "run_heartbeat_at")
+      INSERT INTO "agent_session" ("id", "workspace_id", "status", "run_heartbeat_at")
         VALUES ('chat-live', 'ws-b', 'running', now());
       INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
         VALUES ('p-b', 'ws-b', 'P', 'openai', 'k', 'm', '[]');
@@ -173,7 +173,7 @@ describe("removeMember", () => {
         stopped.add(runId);
         void pg.exec(
           runId === "chat-live"
-            ? `UPDATE "chat" SET "status" = 'cancelled' WHERE "id" = 'chat-live'`
+            ? `UPDATE "agent_session" SET "status" = 'cancelled' WHERE "id" = 'chat-live'`
             : `UPDATE "trigger_run" SET "status" = 'cancelled' WHERE "id" = 'run-live'`,
         );
       }, 30);
@@ -199,7 +199,7 @@ describe("removeMember", () => {
     expect(cancelRun).toHaveBeenCalledWith("run-live");
     expect(stopped).toEqual(new Set(["chat-live", "run-live"]));
     expect(cleanupSawStopped).toBe(true);
-    expect(await rows(`SELECT "id" FROM "chat"`)).toEqual([]);
+    expect(await rows(`SELECT "id" FROM "agent_session"`)).toEqual([]);
     expect(deleteStoredPrefix).toHaveBeenCalledWith("org-1/ws-b/");
   });
 

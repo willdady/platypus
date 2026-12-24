@@ -77,8 +77,8 @@ beforeEach(async () => {
   holder.beforeClaim = undefined;
   await pg.exec(`
     DELETE FROM "a2a_task";
-    DELETE FROM "chat_message";
-    DELETE FROM "chat";
+    DELETE FROM "agent_session_message";
+    DELETE FROM "agent_session";
     DELETE FROM "workspace";
     DELETE FROM "organization";
     DELETE FROM "user";
@@ -92,17 +92,17 @@ beforeEach(async () => {
 
 const seedRunningTurn = () =>
   pg.exec(`
-    INSERT INTO "chat" ("id", "workspace_id", "agent_id", "status", "active_leaf_id", "a2a_token_id", "a2a_endpoint_id", "last_turn_at", "run_heartbeat_at")
+    INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "status", "active_leaf_id", "a2a_token_id", "a2a_endpoint_id", "last_turn_at", "run_heartbeat_at")
       VALUES ('chat-1', 'ws-1', 'agent-1', 'running', 'msg-a', 'tok-1', 'ep-1', now(), now());
-    INSERT INTO "chat_message" ("chat_id", "id", "parent_id", "role", "parts", "created_at")
+    INSERT INTO "agent_session_message" ("agent_session_id", "id", "parent_id", "role", "parts", "created_at")
       VALUES ('chat-1', 'msg-a', NULL, 'user', '[{"type":"text","text":"Where is my order?"}]', now());
-    INSERT INTO "a2a_task" ("id", "chat_id", "message_id", "endpoint_id", "token_id", "state", "status_at")
+    INSERT INTO "a2a_task" ("id", "agent_session_id", "message_id", "endpoint_id", "token_id", "state", "status_at")
       VALUES ('task-a', 'chat-1', 'msg-a', 'ep-1', 'tok-1', NULL, now());
   `);
 
 const seedIdleChat = () =>
   pg.exec(`
-    INSERT INTO "chat" ("id", "workspace_id", "agent_id", "status", "active_leaf_id", "a2a_token_id", "a2a_endpoint_id", "last_turn_at", "run_heartbeat_at")
+    INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "status", "active_leaf_id", "a2a_token_id", "a2a_endpoint_id", "last_turn_at", "run_heartbeat_at")
       VALUES ('chat-1', 'ws-1', 'agent-1', 'succeeded', NULL, 'tok-1', 'ep-1', now(), now());
   `);
 
@@ -113,7 +113,7 @@ const taskRow = async () => (await taskRows())[0];
 const chat = async () =>
   (
     await pg.query<{ status: string; active_leaf_id: string | null }>(
-      `SELECT "status", "active_leaf_id" FROM "chat" WHERE "id" = 'chat-1'`,
+      `SELECT "status", "active_leaf_id" FROM "agent_session" WHERE "id" = 'chat-1'`,
     )
   ).rows[0];
 

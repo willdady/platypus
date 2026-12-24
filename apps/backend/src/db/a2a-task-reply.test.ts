@@ -17,31 +17,33 @@ afterAll(() => pg.close());
 
 beforeEach(async () => {
   await pg.exec(`
-    DELETE FROM "chat";
-    INSERT INTO "chat" ("id", "workspace_id") VALUES ('chat-1', 'ws-1');
-    INSERT INTO "chat_message" ("chat_id", "id", "parent_id", "role", "parts")
+    DELETE FROM "agent_session";
+    INSERT INTO "agent_session" ("id", "workspace_id") VALUES ('chat-1', 'ws-1');
+    INSERT INTO "agent_session_message" ("agent_session_id", "id", "parent_id", "role", "parts")
       VALUES ('chat-1', 'msg-a', NULL, 'user', '[]'),
              ('chat-1', 'reply-a', 'msg-a', 'assistant', '[]');
-    INSERT INTO "a2a_task" ("id", "chat_id", "message_id", "state", "reply_id")
+    INSERT INTO "a2a_task" ("id", "agent_session_id", "message_id", "state", "reply_id")
       VALUES ('task-1', 'chat-1', 'msg-a', 'completed', 'reply-a');
   `);
 });
 
 const tasks = async () =>
   (
-    await pg.query<{ chat_id: string; state: string; reply_id: string | null }>(
-      `SELECT "chat_id", "state", "reply_id" FROM "a2a_task"`,
-    )
+    await pg.query<{
+      agent_session_id: string;
+      state: string;
+      reply_id: string | null;
+    }>(`SELECT "agent_session_id", "state", "reply_id" FROM "a2a_task"`)
   ).rows;
 
 describe("a2a_task.reply_id", () => {
   it("is cleared when its reply is removed, leaving the Task and its state", async () => {
     await pg.exec(
-      `DELETE FROM "chat_message" WHERE "chat_id" = 'chat-1' AND "id" = 'reply-a'`,
+      `DELETE FROM "agent_session_message" WHERE "agent_session_id" = 'chat-1' AND "id" = 'reply-a'`,
     );
 
     expect(await tasks()).toEqual([
-      { chat_id: "chat-1", state: "completed", reply_id: null },
+      { agent_session_id: "chat-1", state: "completed", reply_id: null },
     ]);
   });
 
@@ -52,7 +54,7 @@ describe("a2a_task.reply_id", () => {
   });
 
   it("lets the Chat be deleted, Task and all", async () => {
-    await pg.exec(`DELETE FROM "chat" WHERE "id" = 'chat-1'`);
+    await pg.exec(`DELETE FROM "agent_session" WHERE "id" = 'chat-1'`);
 
     expect(await tasks()).toEqual([]);
   });

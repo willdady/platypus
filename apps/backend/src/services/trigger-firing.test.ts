@@ -1267,7 +1267,7 @@ describe("fireTrigger", () => {
 
         await expect(fireTrigger(trigger, cause)).resolves.toBe("ran");
 
-        expect(fake.tables.chat).toEqual([
+        expect(fake.tables.agent_session).toEqual([
           expect.objectContaining({
             id: runId,
             workspaceId: "ws-1",
@@ -1277,8 +1277,8 @@ describe("fireTrigger", () => {
             activeLeafId: "msg-reply",
           }),
         ]);
-        expect(fake.tables.chat[0]).not.toHaveProperty("tags");
-        const messages = fake.tables.chat_message;
+        expect(fake.tables.agent_session[0]).not.toHaveProperty("tags");
+        const messages = fake.tables.agent_session_message;
         expect(messages.map((m) => [m.role, m.parentId])).toEqual([
           ["user", null],
           ["assistant", messages[0].id],
@@ -1299,10 +1299,10 @@ describe("fireTrigger", () => {
 
         await fireTrigger(trigger, { kind: "cron" });
 
-        expect(fake.tables.chat).toEqual([
+        expect(fake.tables.agent_session).toEqual([
           expect.objectContaining({ id: "run-new", status }),
         ]);
-        expect(fake.tables.chat_message).toHaveLength(2);
+        expect(fake.tables.agent_session_message).toHaveLength(2);
       },
     );
 
@@ -1347,7 +1347,7 @@ describe("fireTrigger", () => {
         }),
       });
 
-      const stored = fake.tables.chat_message[0] as {
+      const stored = fake.tables.agent_session_message[0] as {
         parts: Array<{ type: string; text: string }>;
       };
       const storedText = stored.parts[0].text;
