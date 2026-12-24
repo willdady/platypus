@@ -41,8 +41,8 @@ describe("A2A endpoint foreign keys", () => {
         VALUES ('ep-2', 'ws-1', 'agent-1', 'Desk', 'Desk');
       INSERT INTO "a2a_token" ("id", "endpoint_id", "name", "token_hash", "token_created_at", "token_expires_at")
         VALUES ('tok-2', 'ep-2', 'Rovo', 'h2', now(), now() + interval '90 days');
-      INSERT INTO "chat" ("id", "workspace_id", "agent_id", "title", "a2a_token_id", "a2a_client_name", "a2a_endpoint_id")
-        VALUES ('chat-2', 'ws-1', 'agent-1', 'Where is my order?', 'tok-2', 'Rovo', 'ep-2');
+      INSERT INTO "chat" ("id", "workspace_id", "agent_id", "a2a_token_id", "a2a_client_name", "a2a_endpoint_id")
+        VALUES ('chat-2', 'ws-1', 'agent-1', 'tok-2', 'Rovo', 'ep-2');
       INSERT INTO "chat_message" ("chat_id", "id", "role", "parts")
         VALUES ('chat-2', 'msg-a', 'user', '[]');
       INSERT INTO "a2a_task" ("id", "chat_id", "message_id", "endpoint_id", "token_id", "state")

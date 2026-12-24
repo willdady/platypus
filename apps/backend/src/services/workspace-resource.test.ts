@@ -17,8 +17,8 @@ const workspaceId = "ws-1";
 
 const ROWS = {
   chat: [
-    { id: "chat-1", workspaceId, title: "Hello" },
-    { id: "chat-2", workspaceId: "ws-2", title: "Theirs" },
+    { id: "chat-1", workspaceId, status: "succeeded" },
+    { id: "chat-2", workspaceId: "ws-2", status: "succeeded" },
   ],
   trigger: [
     { id: "trig-old", workspaceId, createdAt: 1 },
@@ -95,10 +95,10 @@ describe("WorkspaceResource module", () => {
         db,
         "chat",
         { id: "chat-1", workspaceId },
-        { title: "Renamed" },
+        { status: "failed" },
       );
-      expect(result).toEqual({ ...ROWS.chat[0], title: "Renamed" });
-      expect(fake.tables.chat[1].title).toBe("Theirs");
+      expect(result).toEqual({ ...ROWS.chat[0], status: "failed" });
+      expect(fake.tables.chat[1].status).toBe("succeeded");
     });
 
     it("returns null and writes nothing for another workspace's row", async () => {
@@ -106,7 +106,7 @@ describe("WorkspaceResource module", () => {
         db,
         "chat",
         { id: "chat-2", workspaceId },
-        { title: "Renamed" },
+        { status: "failed" },
       );
       expect(result).toBeNull();
       expect(fake.tables.chat).toEqual(ROWS.chat);

@@ -41,14 +41,18 @@ import {
   nextTurnOccupancy,
   SANDBOX_TOOLSET_ID,
   type Sandbox,
-  UNTITLED_CHAT_TITLE,
   type PlatypusUIMessage,
 } from "@platypus/schemas";
 import { cn, joinUrl, optionalFetcher } from "@/lib/utils";
 import { orgRoutes, workspaceRoutes } from "@/lib/routes";
 import { chatColumnClass } from "@/lib/artifact-panel-split";
 import { isTurnInFlight, runMayBeLive } from "@/lib/chat-recovery";
-import { scopedPath, scopedUrl } from "@/lib/api-write";
+import {
+  chatListEntity,
+  matchesCollection,
+  scopedPath,
+  scopedUrl,
+} from "@/lib/api-write";
 import { useSandboxUploads } from "@/hooks/use-sandbox-uploads";
 import { Button } from "@/components/ui/button";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
@@ -126,6 +130,7 @@ import { toast } from "sonner";
 import { copyWithToast } from "@/lib/clipboard";
 import { ChatComposer } from "./chat-composer";
 import { ChatUpgradeNotice } from "./chat-upgrade-notice";
+import { chatLabel } from "@/lib/chat-label";
 import { ChatSkeleton } from "./chat-skeleton";
 import { ListError } from "./list-state";
 import type { ModelPickerConfig } from "./composer";
@@ -205,6 +210,15 @@ export function Chat({
   const refreshArtifacts = useCallback(() => {
     void mutateCache((key) => isChatArtifactsKey(key, chatId)).catch(() => {});
   }, [mutateCache, chatId]);
+  const refreshChatList = useCallback(() => {
+    void mutateCache((key) =>
+      matchesCollection(key, backendUrl, chatListEntity({ limit: 100 }), scope),
+    ).catch(() => {});
+  }, [mutateCache, backendUrl, scope]);
+  const refreshChatAfterTurn = useCallback(() => {
+    refreshArtifacts();
+    refreshChatList();
+  }, [refreshArtifacts, refreshChatList]);
   const searchParams = useSearchParams();
   const artifactParam = searchParams.get(ARTIFACT_PARAM);
   const openArtifact = useMemo(
@@ -369,7 +383,8 @@ export function Chat({
     setMessages,
     status,
     error,
-    onTurnFinish: refreshArtifacts,
+    onTurnFinish: refreshChatAfterTurn,
+    onChatChanged: refreshChatList,
   });
   useStreamingFavicon(runMayBeLive(runBelief));
 
@@ -761,9 +776,7 @@ export function Chat({
       >
         {filesButton}
         <h1 className="sr-only">
-          {chatData?.title && chatData.title !== UNTITLED_CHAT_TITLE
-            ? chatData.title
-            : "New chat"}
+          {chatData ? chatLabel(chatData) : "New chat"}
         </h1>
         <Conversation
           className={cn(

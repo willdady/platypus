@@ -2,7 +2,6 @@ export type UpdateVerb = "PUT" | "PATCH";
 
 // why: list only backend PATCH update routes; backend-verb-contract.node.test.ts fails if one is missing
 export const PATCH_ONLY_ENTITIES: ReadonlySet<string> = new Set([
-  "chat",
   "triggers",
   "webhooks",
   "a2a-endpoints",

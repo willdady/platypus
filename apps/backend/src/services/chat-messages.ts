@@ -31,27 +31,41 @@ const loadTree = (chatId: string) =>
     .where(eq(chatMessage.chatId, chatId))
     .orderBy(asc(chatMessage.createdAt));
 
+export type ActivePathLink = {
+  id: string;
+  parentId: string | null;
+  deletedAt: Date | null;
+};
+
+export const activePathOf = <T extends ActivePathLink>(
+  nodes: T[],
+  leafId: string | null,
+): T[] => {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const path: T[] = [];
+  const seen = new Set<string>();
+  for (
+    let node = leafId ? byId.get(leafId) : undefined;
+    node && !seen.has(node.id);
+    node = node.parentId ? byId.get(node.parentId) : undefined
+  ) {
+    seen.add(node.id);
+    if (!node.deletedAt) path.unshift(node);
+  }
+  return path;
+};
+
 export const loadActivePath = async (
   chatId: string,
   leafId: string | null,
 ): Promise<ActivePath> => pathThrough(chatId, await loadTree(chatId), leafId);
-
-type ChatTreeRow = Awaited<ReturnType<typeof loadTree>>[number];
 
 const pathThrough = async (
   chatId: string,
   nodes: Awaited<ReturnType<typeof loadTree>>,
   leafId: string | null,
 ): Promise<ActivePath> => {
-  const byId = new Map(nodes.map((node) => [node.id, node]));
-  const path: ChatTreeRow[] = [];
-  for (
-    let node = leafId ? byId.get(leafId) : undefined;
-    node;
-    node = node.parentId ? byId.get(node.parentId) : undefined
-  ) {
-    if (!node.deletedAt) path.unshift(node);
-  }
+  const path = activePathOf(nodes, leafId);
 
   const rows = path.length
     ? await db

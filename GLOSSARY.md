@@ -85,7 +85,7 @@ _Avoid_: prompt, preamble, prompt template.
 A configured connection to an AI vendor (OpenAI, OpenRouter, Bedrock, Anthropic, Google, …). Carries credentials, base URL, the enabled `modelIds`, and a `taskModelId` for one-shot tasks. Lives at either Organization or Workspace scope.
 
 **Header placeholder**:
-A token in a Provider's custom header value that is replaced, on every request to the vendor, with a value from the work being done. The only one is `${SESSION_ID}`: the Chat's id for anything done within a Chat (its turns, Sub-Agents, title, Memories and **Transcript summary**), or the **Trigger run**'s id for a headless run — so a Chat keeps one session upstream, and each Trigger run starts its own. Every request has one, so the header is always sent.
+A token in a Provider's custom header value that is replaced, on every request to the vendor, with a value from the work being done. The only one is `${SESSION_ID}`: the Chat's id for anything done within a Chat (its turns, Sub-Agents, Memories and **Transcript summary**), or the **Trigger run**'s id for a headless run — so a Chat keeps one session upstream, and each Trigger run starts its own. Every request has one, so the header is always sent.
 _Avoid_: header variable, header template, session header.
 
 **Model entry**:
@@ -117,7 +117,7 @@ A durable condensation of a **Chat**'s older **Transcript**, written by the Chat
 _Avoid_: compaction (name the action, not the artifact), context summary, memory (that is the **Memory** feature), pruning, truncation.
 
 **Active path**:
-The one line of messages through a **Chat**, from its first message to the one currently selected, choosing a single **Alternative** wherever a message has several and leaving out any message the User deleted. What a User reads, what a **Chat turn** continues, and what every background reader of a Chat — its title, its **Memories** — works from.
+The one line of messages through a **Chat**, from its first message to the one currently selected, choosing a single **Alternative** wherever a message has several and leaving out any message the User deleted. What a User reads, what a **Chat turn** continues, and what every background reader of a Chat — its label, its **Memories** — works from.
 _Avoid_: branch, thread, current conversation.
 
 **Alternative**:
@@ -149,7 +149,7 @@ The three settings that steer how much a reasoning model thinks before it answer
 _Avoid_: reasoning settings, thinking mode, reasoning level.
 
 **Job settings**:
-The **Reasoning controls** and sampling parameters a Provider applies to one of its own background jobs: one block for the task model (titles, **Transcript summaries**) and one for memory extraction. An empty field sends nothing; a set value beats the job's built-in default. Never layered with an Agent's settings, and not sent when a **Transcript summary** falls back to the Chat's model (ADR-0045).
+The **Reasoning controls** and sampling parameters a Provider applies to one of its own background jobs: one block for the task model (**Transcript summaries**) and one for memory extraction. An empty field sends nothing; a set value beats the job's built-in default. Never layered with an Agent's settings, and not sent when a **Transcript summary** falls back to the Chat's model (ADR-0045).
 _Avoid_: task settings, advanced settings.
 
 **Reasoning map**:
@@ -386,5 +386,5 @@ _Avoid_: registration, self-registration.
 
 > **Dev:** "When the user sends a message with an **Agent** selected, what runs?"
 > **Domain expert:** "A **Chat turn**. The turn resolves the **Agent**'s **Provider** and model, loads its **Tool sets**, **Skills**, and **Sub-Agents**, renders the system prompt with any **Memories** and **Contexts**, and streams the model's reply."
-> **Dev:** "And generating a title for an existing **Chat**?"
-> **Domain expert:** "That's not a **Chat turn** — it's a one-shot **Provider** execution against the **Provider**'s `taskModelId`."
+> **Dev:** "And where does a **Chat**'s label come from?"
+> **Domain expert:** "Nowhere stored: it is worked out from the **Chat**'s date and the first line of the User's first message on its **Active path**, with the first file's name when there is no text."

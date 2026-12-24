@@ -11,8 +11,8 @@ beforeAll(async () => {
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support');
-    INSERT INTO "chat" ("id", "workspace_id", "title")
-      VALUES ('chat-1', 'ws-1', 'Source'), ('chat-2', 'ws-1', 'Later');
+    INSERT INTO "chat" ("id", "workspace_id")
+      VALUES ('chat-1', 'ws-1'), ('chat-2', 'ws-1');
   `);
 }, 60_000);
 afterAll(() => pg.close());

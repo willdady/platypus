@@ -18,7 +18,7 @@ afterAll(() => pg.close());
 beforeEach(async () => {
   await pg.exec(`
     DELETE FROM "chat";
-    INSERT INTO "chat" ("id", "workspace_id", "title") VALUES ('chat-1', 'ws-1', 'A2A');
+    INSERT INTO "chat" ("id", "workspace_id") VALUES ('chat-1', 'ws-1');
     INSERT INTO "chat_message" ("chat_id", "id", "parent_id", "role", "parts")
       VALUES ('chat-1', 'msg-a', NULL, 'user', '[]'),
              ('chat-1', 'reply-a', 'msg-a', 'assistant', '[]');

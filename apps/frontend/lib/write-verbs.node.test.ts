@@ -14,16 +14,12 @@ const agentData = {
 };
 
 describe("entityUpdateVerb — the route contract", () => {
-  it.each([
-    "chat",
-    "triggers",
-    "webhooks",
-    "a2a-endpoints",
-    "artifacts",
-    "members",
-  ])("marks the %s family PATCH-only", (entity) => {
-    expect(entityUpdateVerb(entity)).toBe("PATCH");
-  });
+  it.each(["triggers", "webhooks", "a2a-endpoints", "artifacts", "members"])(
+    "marks the %s family PATCH-only",
+    (entity) => {
+      expect(entityUpdateVerb(entity)).toBe("PATCH");
+    },
+  );
 
   it("classifies templated kanban card and comment entities as PATCH", () => {
     expect(entityUpdateVerb("boards/b1/cards")).toBe("PATCH");
@@ -36,24 +32,11 @@ describe("entityUpdateVerb — the route contract", () => {
     expect(entityUpdateVerb("agents")).toBe("PUT");
     expect(entityUpdateVerb("boards")).toBe("PUT");
     expect(entityUpdateVerb("triggers?includeFired=true")).toBe("PATCH");
-    expect(entityUpdateVerb("chat?limit=100")).toBe("PATCH");
+    expect(entityUpdateVerb("chat?limit=100")).toBe("PUT");
   });
 });
 
 describe("writeEntity — entity-derived update verb", () => {
-  it("defaults a chat update (PATCH-only) to PATCH when method is omitted on a dynamic entity", async () => {
-    const fetchMock = stubAcceptedSave({ id: "x" });
-    const entity: string = "chat";
-    await writeEntity(BACKEND_URL, entity, SCOPE, {
-      id: "c1",
-      data: { title: "Renamed" },
-    });
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("/chat/c1"),
-      expect.objectContaining({ method: "PATCH" }),
-    );
-  });
-
   it("defaults a trigger update to PATCH when method is omitted on a dynamic entity", async () => {
     const fetchMock = stubAcceptedSave({ id: "x" });
     const entity: string = "triggers";
@@ -81,16 +64,16 @@ describe("writeEntity — entity-derived update verb", () => {
 });
 
 export function verbTypeProbes(): void {
-  void writeEntity(BACKEND_URL, "chat", SCOPE, {
-    id: "c1",
-    data: { title: "x" },
+  void writeEntity(BACKEND_URL, "triggers", SCOPE, {
+    id: "t1",
+    data: { name: "x" },
     // @ts-expect-error the verb comes from the route table; a call site cannot override it
     method: "PUT",
   });
-  const entity: string = "chat";
+  const entity: string = "triggers";
   void writeEntity(BACKEND_URL, entity, SCOPE, {
-    id: "c1",
-    data: { title: "x" },
+    id: "t1",
+    data: { name: "x" },
     // @ts-expect-error a dynamic entity cannot override the verb either
     method: "PUT",
   });

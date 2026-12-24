@@ -254,14 +254,12 @@ describe("the query-parameterized key builders", () => {
       orgId: "org1",
       workspaceId: "ws1",
     });
-    const searched = scopedUrl(
-      BACKEND_URL,
-      chatListEntity({ limit: 100, search: "hello there" }),
-      { orgId: "org1", workspaceId: "ws1" },
-    );
-    expect(searched.startsWith(prefix)).toBe(true);
-    expect(searched).toContain("limit=100");
-    expect(searched).toContain("search=hello+there");
+    const limited = scopedUrl(BACKEND_URL, chatListEntity({ limit: 100 }), {
+      orgId: "org1",
+      workspaceId: "ws1",
+    });
+    expect(limited.startsWith(prefix)).toBe(true);
+    expect(limited).toContain("limit=100");
   });
 
   it("makes the parameterless trigger list key a prefix of its includeFired variant", () => {

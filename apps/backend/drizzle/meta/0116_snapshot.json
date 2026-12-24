@@ -1,5 +1,5 @@
 {
-  "id": "8abca239-71ac-46c7-90b7-29a055a42ffa",
+  "id": "bf5d2089-5eb0-4dfb-b093-26c410a8a594",
   "prevId": "1a6e9054-b700-4e48-82fd-acb0d25e0d81",
   "version": "7",
   "dialect": "postgresql",
@@ -1574,12 +1574,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
         "active_leaf_id": {
           "name": "active_leaf_id",
           "type": "text",
@@ -1592,20 +1586,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'succeeded'"
-        },
-        "is_pinned": {
-          "name": "is_pinned",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "title_failures": {
-          "name": "title_failures",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
         },
         "agent_id": {
           "name": "agent_id",
@@ -1697,20 +1677,14 @@
         }
       },
       "indexes": {
-        "idx_chat_workspace_pinned_created": {
-          "name": "idx_chat_workspace_pinned_created",
+        "idx_chat_workspace_created": {
+          "name": "idx_chat_workspace_created",
           "columns": [
             {
               "expression": "workspace_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
-            },
-            {
-              "expression": "is_pinned",
-              "isExpression": false,
-              "asc": false,
-              "nulls": "first"
             },
             {
               "expression": "created_at",

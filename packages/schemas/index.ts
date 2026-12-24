@@ -255,14 +255,6 @@ export const chatStatusSchema = z.enum([
 export type ChatStatus = z.infer<typeof chatStatusSchema>;
 
 /**
- * Placeholder title a chat is created with until it is titled. Load-bearing on
- * both sides: the backend only ever generates a title while the row still holds
- * this value (idempotent, first-wins), and the client only polls for a
- * generated title while it sees this value. Keep it here so both trees agree.
- */
-export const UNTITLED_CHAT_TITLE = "Untitled";
-
-/**
  * Bounds on the sampling parameters an Agent can set. Temperature has no
  * ceiling because it varies by Provider. Exported so the Agent form enforces
  * the same numbers the API does.
@@ -341,16 +333,23 @@ export type JobSettings = z.infer<typeof jobSettingsSchema>;
 export type SamplingField = keyof typeof samplingFields;
 
 /**
- * Wide enough for a Trigger-run Chat's derived title: the longest Trigger name
- * plus ` · YYYY-MM-DD HH:MM UTC` (ADR-0044). Model-generated titles stay at 30
- * characters by their prompt.
+ * Wide enough for a Trigger-run Chat's derived label: the longest Trigger name
+ * plus ` · YYYY-MM-DD HH:MM UTC` (ADR-0044).
  */
-export const CHAT_TITLE_MAX_LENGTH = 128;
+export const CHAT_LABEL_MAX_LENGTH = 128;
+
+/** The most characters of a normal Chat's first-line preview. */
+export const CHAT_LABEL_TEXT_MAX_LENGTH = 40;
+
+const chatLabelTextSchema = z.string().min(1).max(CHAT_LABEL_TEXT_MAX_LENGTH);
 
 export const chatSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
-  title: z.string().min(3).max(CHAT_TITLE_MAX_LENGTH),
+  // Normal Chats: the text the browser shows after formatting the date locally.
+  labelText: chatLabelTextSchema.optional(),
+  // Trigger-run Chats: the Trigger's name and the run's UTC start time, complete.
+  label: z.string().min(1).max(CHAT_LABEL_MAX_LENGTH).optional(),
   // The Active path, as `GET /:chatId` returns it (ADR-0026). Typed, not
   // checked: the server writes every stored message, and the AI SDK's
   // `validateUIMessages` owns their part shapes, so a Zod restatement would
@@ -367,7 +366,6 @@ export const chatSchema = z.object({
   // product: nothing here is ever edited or deleted except with the Chat.
   summaries: z.array(transcriptSummarySchema).optional(),
   status: chatStatusSchema,
-  isPinned: z.boolean(),
   agentId: z.string().optional(),
   // The name of the A2A token whose client started this Chat (ADR-0032),
   // kept after the token is deleted. Absent for a Chat started in the UI.
@@ -496,27 +494,19 @@ export const chatCompactSchema = z.strictObject({
     .optional(),
 });
 
-export const chatUpdateSchema = strictRequest(
-  partialWithoutDefaults(
-    chatSchema.pick({
-      title: true,
-      isPinned: true,
-    }),
-  ),
-);
-
 export type ChatSubmitData = z.infer<typeof chatSubmitSchema>;
 
-export const chatListItemSchema = chatSchema.pick({
-  id: true,
-  title: true,
-  status: true,
-  isPinned: true,
-  agentId: true,
-  a2aClientName: true,
-  createdAt: true,
-  updatedAt: true,
-});
+export const chatListItemSchema = chatSchema
+  .pick({
+    id: true,
+    labelText: true,
+    status: true,
+    agentId: true,
+    a2aClientName: true,
+    createdAt: true,
+    updatedAt: true,
+  })
+  .extend({ labelText: chatLabelTextSchema });
 
 export type ChatListItem = z.infer<typeof chatListItemSchema>;
 

@@ -33,9 +33,7 @@ const at = (minutes: number) => new Date(Date.UTC(2026, 0, 1, 0, minutes));
 const chatRow = (id: string, over: Row = {}): Row => ({
   id,
   workspaceId,
-  title: id,
   status: "succeeded",
-  isPinned: false,
   activeLeafId: null,
   agentId: null,
   a2aClientName: null,
@@ -87,27 +85,22 @@ describe("createChatTools", () => {
       seedDb({
         chat: [
           chatRow("chat-agent", {
-            title: "Agent chat",
             agentId: "agent-1",
             lastTurnAt: at(4),
           }),
           chatRow("chat-adhoc", {
-            title: "Ad-hoc chat",
             lastTurnAt: at(3),
           }),
           chatRow("chat-a2a", {
-            title: "A2A chat",
             a2aClientName: "Acme client",
             lastTurnAt: at(2),
           }),
           chatRow("chat-trigger", {
-            title: "Nightly digest",
             triggerRunId: "run-1",
             lastTurnAt: at(1),
           }),
           chatRow("chat-other-workspace", {
             workspaceId: "ws-2",
-            title: "Elsewhere",
             lastTurnAt: at(9),
           }),
         ],
@@ -166,6 +159,7 @@ describe("createChatTools", () => {
       expect(chats.find((chat) => chat.id === "chat-trigger")).toMatchObject({
         triggerId: "trigger-1",
         triggerRunId: "run-1",
+        label: "Nightly · 2026-01-01 00:00 UTC",
       });
       expect(chats.find((chat) => chat.id === "chat-a2a")).toMatchObject({
         a2aClientName: "Acme client",
@@ -276,7 +270,6 @@ describe("createChatTools", () => {
       seedDb({
         chat: [
           chatRow("chat-1", {
-            title: "Reading",
             agentId: "agent-1",
             activeLeafId: messages.at(-1)?.id ?? null,
             ...over,
@@ -357,10 +350,11 @@ describe("createChatTools", () => {
 
       expect(result.chat).toMatchObject({
         id: "chat-1",
-        title: "Reading",
+        label: "2026-01-01 · u1",
         agentName: "Researcher",
         status: "succeeded",
       });
+      expect(result.chat).not.toHaveProperty("title");
       expect(result.nextCursor).toBeNull();
     });
 
@@ -479,7 +473,7 @@ describe("createChatTools", () => {
       );
       expect(result.nextCursor).not.toBeNull();
 
-      const budget = 350;
+      const budget = 460;
       const bounded = createChatTools(
         orgId,
         workspaceId,

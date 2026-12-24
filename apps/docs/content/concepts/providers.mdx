@@ -25,9 +25,9 @@ A Provider carries:
   proxy needs,
 - an optional **base URL** for self-hosted or proxied endpoints,
 - the list of **models** that have been enabled for use,
-- a default **task model** used for background jobs — naming a Chat and
-  summarising a long conversation — rather than full turns. It goes away in
-  5.0 along with its Job settings. Choose a fast, inexpensive model with a
+- a default **task model** used for background jobs — summarising a long
+  conversation — rather than full turns. It goes away in 5.0 along with its Job
+  settings. Choose a fast, inexpensive model with a
   large context window: a summary can send it most of a conversation. If it
   cannot take that much, the Chat's own model writes the summary instead. Give
   the task model's entry a **Context window**: a summary that would fill more
@@ -79,9 +79,9 @@ or test a Provider while duplicate names are present.
 A custom header's **value** can carry a placeholder, replaced on every request
 with a value from the work being done. The only one is `${SESSION_ID}`:
 
-| Placeholder     | Replaced with                                                                                                                                                                                                                                                                        |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `${SESSION_ID}` | The **Chat**'s id, for anything done in that Chat — its turns, the Sub-Agents they delegate to, its title, its Memories and its Transcript summary. For a headless **Trigger** run, that run's id instead, so a Chat keeps one session upstream and each Trigger run starts its own. |
+| Placeholder     | Replaced with                                                                                                                                                                                                                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `${SESSION_ID}` | The **Chat**'s id, for anything done in that Chat — its turns, the Sub-Agents they delegate to, its Memories and its Transcript summary. For a headless **Trigger** run, that run's id instead, so a Chat keeps one session upstream and each Trigger run starts its own. |
 
 A value may contain the placeholder more than once, and header _names_ are never
 substituted. A `$` not followed by `{` is sent as written. Any other
@@ -151,19 +151,19 @@ if you removed a model they named directly.
 ## Job settings
 
 <Callout type="warning">
-  **The Task Model and its Job settings go away in 5.0.** Chats are no longer
-  titled by a model, and the Agent's own model writes Transcript summaries — so
-  an Agent on an expensive model pays that model's price for them. Until then,
-  leaving the Task Model on **None** keeps Chats _Untitled_.
+  **The Task Model and its Job settings go away in 5.0.** The Agent's own model
+  writes Transcript summaries — so an Agent on an expensive model pays that
+  model's price for them. Until then, leaving the Task Model on **None** makes
+  Transcript summaries use the Chat's own model.
 </Callout>
 
 The **Task Model** and **Memory Extraction Model** are each chosen from
-the Provider's **Models** list, or set to **None**. With no task model, Chats
-stay _Untitled_. A Provider with no memory extraction model can't be chosen for
-memory extraction. **Settings**, beside each one, opens that model's Job
+the Provider's **Models** list, or set to **None**. With no task model,
+Transcript summaries use the Chat's own model. A Provider with no memory
+extraction model can't be chosen for memory extraction. **Settings**, beside each one, opens that model's Job
 settings: the Reasoning controls and sampling parameters sent with its
-background jobs. The task model's settings apply when it names a Chat
-and when it writes a Transcript summary. The memory extraction model's apply
+background jobs. The task model's settings apply when it writes a Transcript
+summary. The memory extraction model's apply
 when it pulls memories from a Chat. **Settings** is greyed out until a model is
 chosen.
 
@@ -183,13 +183,13 @@ A reasoning control you set stays saved when you switch to a model that
 doesn't offer it, and does nothing there. Switch back, and it applies again.
 
 <Callout type="warning">
-  **A self-hosted thinking model thinks through every Chat title too.** The task
-  model runs at its server's default, so a model that thinks by default spends a
-  long reasoning pass on a five-word title and on every Transcript summary,
-  where a long pass can use up the summary's room, so the summary is thrown away
-  and written again by the Chat's model. Turn **Thinking** off in the task
-  model's **Settings**. The control appears only once the model's Reasoning map
-  declares it — see [Declaring a Reasoning
+  **A self-hosted thinking model thinks through every Transcript summary too.**
+  The task model runs at its server's default, so a model that thinks by default
+  spends a long reasoning pass on every Transcript summary, where a long pass
+  can use up the summary's room, so the summary is thrown away and written again
+  by the Chat's model. Turn **Thinking** off in the task model's **Settings**.
+  The control appears only once the model's Reasoning map declares it — see
+  [Declaring a Reasoning
   map](/self-hosting/providers-and-auth#declaring-a-reasoning-map).
 </Callout>
 

@@ -67,10 +67,9 @@ These only appear once the Workspace exists, and each lists Providers available 
 that Workspace.
 
 - **Task Model Provider** — the Provider used for background jobs, such as
-  naming a Chat and summarising a long conversation. **It goes away in 5.0:**
-  Chats are no longer titled by a model, and the Agent's own model writes
-  Transcript summaries, so an Agent on an expensive model pays that model's
-  price for them. Leave it as **None (use chat provider)** and each Chat uses
+  summarising a long conversation. **It goes away in 5.0:** the Agent's own
+  model writes Transcript summaries, so an Agent on an expensive model pays that
+  model's price for them. Leave it as **None (use chat provider)** and each Chat uses
   its own Provider. Point it at something cheap and fast if your chat models
   are expensive.
 - **Memory Extraction Provider** — **this is the switch that turns Memory on.**

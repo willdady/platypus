@@ -53,7 +53,7 @@ export const startChatTurn = async (params: {
     onClaimed,
   } = params;
 
-  // why: idleness is the later of lastTurnAt and runHeartbeatAt; extraction and auto-titling bump updatedAt off-turn
+  // why: idleness is the later of lastTurnAt and runHeartbeatAt; extraction bumps updatedAt off-turn
   const existingChat = await db
     .select({
       memorySnapshot: chatTable.memorySnapshot,

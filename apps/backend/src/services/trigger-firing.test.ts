@@ -1,10 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { nanoid } from "nanoid";
-import {
-  chatSchema,
-  TRIGGER_NAME_MAX_LENGTH,
-  type ConcreteModelId,
-} from "@platypus/schemas";
+import { type ConcreteModelId } from "@platypus/schemas";
 import {
   cardEvent,
   resetMockDb,
@@ -1277,7 +1273,6 @@ describe("fireTrigger", () => {
             workspaceId: "ws-1",
             triggerRunId: runId,
             agentId: "agent-1",
-            title: "Test Trigger · 2026-08-30 12:30 UTC",
             status: "succeeded",
             activeLeafId: "msg-reply",
           }),
@@ -1310,19 +1305,6 @@ describe("fireTrigger", () => {
         expect(fake.tables.chat_message).toHaveLength(2);
       },
     );
-
-    it("titles the Chat from the longest Trigger name without clipping", async () => {
-      const name = "N".repeat(TRIGGER_NAME_MAX_LENGTH);
-      const trigger = makeTrigger({ name });
-      const fake = world(trigger);
-      driveWithReply("succeeded");
-
-      await fireTrigger(trigger, { kind: "cron" });
-
-      const title = (fake.tables.chat[0] as { title: string }).title;
-      expect(title).toBe(`${name} · 2026-08-30 12:30 UTC`);
-      expect(chatSchema.shape.title.safeParse(title).success).toBe(true);
-    });
 
     it("stores the Trigger user message using the Agent's resolved model budget rather than the 50,000 default", async () => {
       const trigger = eventTrigger();

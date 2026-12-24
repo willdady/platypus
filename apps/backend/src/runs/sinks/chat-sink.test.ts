@@ -14,17 +14,6 @@ vi.mock("../../storage/utils.ts", () => ({
   ),
 }));
 
-const { mockGenerateChatMetadata, mockStartEarlyChatTitle } = vi.hoisted(
-  () => ({
-    mockGenerateChatMetadata: vi.fn(),
-    mockStartEarlyChatTitle: vi.fn(),
-  }),
-);
-vi.mock("../../services/chat-metadata.ts", () => ({
-  generateChatMetadata: mockGenerateChatMetadata,
-  startEarlyChatTitle: mockStartEarlyChatTitle,
-}));
-
 const { mockAfterTurn } = vi.hoisted(() => ({ mockAfterTurn: vi.fn() }));
 vi.mock("../../services/chat-summary.ts", async (importOriginal) => {
   const actual =
@@ -67,7 +56,6 @@ const planWithAgent: ResolvedRunPlan = {
 const chatRow = (overrides: Row = {}): Row => ({
   id: "chat-1",
   workspaceId: "ws-1",
-  title: "Untitled",
   status: "succeeded",
   activeLeafId: "a0",
   ...overrides,
@@ -164,10 +152,6 @@ const runTurn = async (
 describe("ChatSink", () => {
   beforeEach(() => {
     resetMockDb();
-    mockGenerateChatMetadata.mockReset();
-    mockGenerateChatMetadata.mockResolvedValue(null);
-    mockStartEarlyChatTitle.mockReset();
-    mockStartEarlyChatTitle.mockResolvedValue(undefined);
   });
 
   describe("onStart", () => {
@@ -202,10 +186,10 @@ describe("ChatSink", () => {
 
       expect(rowOf(fake, "chat", "chat-1")).toMatchObject({
         workspaceId: "ws-1",
-        title: "Untitled",
         status: "running",
         activeLeafId: "u1",
       });
+      expect(rowOf(fake, "chat", "chat-1")).not.toHaveProperty("title");
       expect(rowOf(fake, "chat_message", "u1")?.parentId).toBeNull();
     });
 
@@ -907,148 +891,6 @@ describe("ChatSink", () => {
         activeLeafId: "a0",
       });
     });
-
-    it("does not attempt titling when no plan resolved", async () => {
-      seedChat();
-      const sink = submitSink();
-      await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
-      await sink.onFinish({
-        runId: "chat-1",
-        status: "failed",
-        messages: [],
-        stats: {},
-      });
-
-      expect(mockGenerateChatMetadata).not.toHaveBeenCalled();
-    });
-  });
-
-  describe("onResolved — early titling", () => {
-    it("starts an early attempt with the turn's provider and concrete model", async () => {
-      seedChat();
-      const sink = submitSink();
-      await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
-      await sink.onResolved({ runId: "chat-1", plan: planWithAgent });
-
-      expect(mockStartEarlyChatTitle).toHaveBeenCalledTimes(1);
-      expect(mockStartEarlyChatTitle).toHaveBeenCalledWith({
-        chatId: "chat-1",
-        workspaceId: "ws-1",
-        orgId: "org-1",
-        providerId: "p1",
-        modelId: "m1",
-      });
-    });
-
-    it("hands over the concrete model even when the Chat names it through an alias", async () => {
-      seedChat();
-      const sink = submitSink();
-      await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
-      await sink.onResolved({
-        runId: "chat-1",
-        plan: {
-          resolved: { ...planWithAgent.resolved, modelId: "alias:fast" },
-          resolvedModelId: "m1" as ConcreteModelId,
-        },
-      });
-
-      expect(mockStartEarlyChatTitle).toHaveBeenCalledWith(
-        expect.objectContaining({ modelId: "m1" }),
-      );
-    });
-
-    it("waits for the early attempt before its own end-of-run attempt", async () => {
-      seedChat();
-      let settle!: () => void;
-      mockStartEarlyChatTitle.mockReturnValueOnce(
-        new Promise<void>((resolve) => {
-          settle = resolve;
-        }),
-      );
-      const sink = submitSink();
-      await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
-      await sink.onResolved({ runId: "chat-1", plan: planWithAgent });
-
-      await sink.onFinish({
-        runId: "chat-1",
-        status: "succeeded",
-        messages: [u0, a0, u1],
-        stats: {},
-      });
-
-      expect(mockGenerateChatMetadata).not.toHaveBeenCalled();
-
-      settle();
-      await vi.waitFor(() =>
-        expect(mockGenerateChatMetadata).toHaveBeenCalledTimes(1),
-      );
-    });
-
-    it("still attempts a title at the end when the early attempt failed", async () => {
-      const fake = seedChat();
-      mockStartEarlyChatTitle.mockRejectedValueOnce(new Error("boom"));
-      const sink = submitSink();
-      await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
-      await sink.onResolved({ runId: "chat-1", plan: planWithAgent });
-
-      await expect(
-        sink.onFinish({
-          runId: "chat-1",
-          status: "succeeded",
-          messages: [u0, a0, u1],
-          stats: {},
-        }),
-      ).resolves.toBeUndefined();
-
-      await vi.waitFor(() =>
-        expect(mockGenerateChatMetadata).toHaveBeenCalledTimes(1),
-      );
-      expect(rowOf(fake, "chat", "chat-1")?.status).toBe("succeeded");
-    });
-  });
-
-  describe("onFinish — titling", () => {
-    it.each(["succeeded", "failed", "cancelled"] as const)(
-      "fires fire-and-forget titling with the plan provider for status=%s",
-      async (status) => {
-        seedChat();
-        const sink = submitSink();
-        await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
-        await sink.onResolved({ runId: "chat-1", plan: planWithAgent });
-        await sink.onFinish({
-          runId: "chat-1",
-          status,
-          messages: [u0, a0, u1],
-          stats: {},
-        });
-
-        expect(mockGenerateChatMetadata).toHaveBeenCalledTimes(1);
-        expect(mockGenerateChatMetadata).toHaveBeenCalledWith({
-          chatId: "chat-1",
-          workspaceId: "ws-1",
-          orgId: "org-1",
-          providerId: "p1",
-        });
-      },
-    );
-
-    it("does not block or fail run completion when titling rejects", async () => {
-      seedChat();
-      mockGenerateChatMetadata.mockRejectedValueOnce(new Error("boom"));
-      const sink = submitSink();
-      await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
-      await sink.onResolved({ runId: "chat-1", plan: planWithAgent });
-
-      await expect(
-        sink.onFinish({
-          runId: "chat-1",
-          status: "succeeded",
-          messages: [u0, a0, u1],
-          stats: {},
-        }),
-      ).resolves.toBeUndefined();
-      expect(mockGenerateChatMetadata).toHaveBeenCalledTimes(1);
-    });
   });
 
   describe("a turn's end, against a claim of the next turn", () => {
@@ -1311,9 +1153,6 @@ describe("ChatSink", () => {
 describe("ChatSink — a Trigger run's Chat", () => {
   beforeEach(() => {
     resetMockDb();
-    mockGenerateChatMetadata.mockReset();
-    mockStartEarlyChatTitle.mockReset();
-    mockStartEarlyChatTitle.mockResolvedValue(undefined);
     mockAfterTurn.mockReset();
   });
 
@@ -1331,7 +1170,6 @@ describe("ChatSink — a Trigger run's Chat", () => {
       newChat: {
         agentId: "a1",
         triggerRunId: "chat-1",
-        title: "Digest · 2026-11-07 09:00 UTC",
       },
     });
 
@@ -1343,7 +1181,6 @@ describe("ChatSink — a Trigger run's Chat", () => {
     expect(rowOf(fake, "chat", "chat-1")).toMatchObject({
       triggerRunId: "chat-1",
       agentId: "a1",
-      title: "Digest · 2026-11-07 09:00 UTC",
       status: "succeeded",
       activeLeafId: "r1",
     });
@@ -1356,8 +1193,6 @@ describe("ChatSink — a Trigger run's Chat", () => {
       role: "assistant",
       parentId: "m-user",
     });
-    expect(mockGenerateChatMetadata).not.toHaveBeenCalled();
-    expect(mockStartEarlyChatTitle).not.toHaveBeenCalled();
     expect(mockAfterTurn).not.toHaveBeenCalled();
   });
 });
@@ -1365,9 +1200,6 @@ describe("ChatSink — a Trigger run's Chat", () => {
 describe("ChatSink — a run stopped while onStart is still committing", () => {
   beforeEach(() => {
     resetMockDb();
-    mockGenerateChatMetadata.mockReset();
-    mockStartEarlyChatTitle.mockReset();
-    mockStartEarlyChatTitle.mockResolvedValue(undefined);
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-08-30T12:00:00.000Z"));
   });
@@ -1430,9 +1262,6 @@ describe("ChatSink — a run that lost its claim", () => {
 
   beforeEach(() => {
     resetMockDb();
-    mockGenerateChatMetadata.mockReset();
-    mockStartEarlyChatTitle.mockReset();
-    mockStartEarlyChatTitle.mockResolvedValue(undefined);
     mockAfterTurn.mockReset();
     vi.useFakeTimers();
     vi.setSystemTime(t0);
@@ -1478,7 +1307,6 @@ describe("ChatSink — a run that lost its claim", () => {
     expect(rowOf(fake, "chat_message", "r1")).toBeUndefined();
     expect(onEnding).not.toHaveBeenCalled();
     expect(onEnded).not.toHaveBeenCalled();
-    expect(mockGenerateChatMetadata).not.toHaveBeenCalled();
     expect(mockAfterTurn).not.toHaveBeenCalled();
     await b.onFinish({
       runId: "chat-1",

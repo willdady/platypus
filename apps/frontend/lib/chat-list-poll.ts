@@ -1,16 +1,11 @@
-import { UNTITLED_CHAT_TITLE, type ChatListItem } from "@platypus/schemas";
+import type { ChatListItem } from "@platypus/schemas";
 import type { Serialized } from "./api-write";
 
 export const CHAT_LIST_POLL_INTERVAL_MS = 3_000;
 
 export const MISSING_CHAT_WATCH_MS = 60_000;
 
-export const UNTITLED_CHAT_WATCH_MS = 60_000;
-
-export type ListedChat = Pick<
-  Serialized<ChatListItem>,
-  "id" | "status" | "title" | "updatedAt"
->;
+export type ListedChat = Pick<Serialized<ChatListItem>, "id" | "status">;
 
 export type WatchedChat = {
   id: string;
@@ -57,42 +52,33 @@ function watchedAfterFetch({
   return next;
 }
 
-function isAwaitingTitle(chat: ListedChat, now: number): boolean {
-  if (chat.title !== UNTITLED_CHAT_TITLE) return false;
-  const updatedAt = new Date(chat.updatedAt).getTime();
-  if (Number.isNaN(updatedAt)) return false;
-  return now - updatedAt <= UNTITLED_CHAT_WATCH_MS;
-}
-
 export function chatListPoll({
   watched,
   listed,
   activeChatId,
   now,
-  isSearching = false,
 }: {
   watched: WatchedChat[];
   listed: ListedChat[] | undefined;
   activeChatId: string | null;
   now: number;
-  isSearching?: boolean;
 }): { watched: WatchedChat[]; intervalMs: number } {
   const listedIds = new Set((listed ?? []).map((chat) => chat.id));
-  const nextWatched = isSearching
-    ? watched
-    : watchedAfterFetch({ watched, listedIds, activeChatId, now });
+  const nextWatched = watchedAfterFetch({
+    watched,
+    listedIds,
+    activeChatId,
+    now,
+  });
 
   if (!listed) return { watched: nextWatched, intervalMs: 0 };
 
   const pending =
     listed.some((chat) => chat.status === "running") ||
-    (!isSearching &&
-      nextWatched.some(
-        (entry) =>
-          !listedIds.has(entry.id) &&
-          now - entry.since <= MISSING_CHAT_WATCH_MS,
-      )) ||
-    listed.some((chat) => isAwaitingTitle(chat, now));
+    nextWatched.some(
+      (entry) =>
+        !listedIds.has(entry.id) && now - entry.since <= MISSING_CHAT_WATCH_MS,
+    );
 
   return {
     watched: nextWatched,

@@ -59,12 +59,12 @@ beforeEach(async () => {
       VALUES
         ('agent-ws', 'ws-1', null, 'p-1', 'Workspace Agent', 'Helps', 'm'),
         ('agent-shared', null, 'org-1', 'p-1', 'Shared Agent', 'Helps', 'm');
-    INSERT INTO "chat" ("id", "workspace_id", "title", "agent_id")
+    INSERT INTO "chat" ("id", "workspace_id", "agent_id")
       VALUES
-        ('chat-none', 'ws-1', 'No Agent', null),
-        ('chat-deleted', 'ws-1', 'Deleted Agent', 'gone'),
-        ('chat-ws', 'ws-1', 'Workspace Agent', 'agent-ws'),
-        ('chat-shared-detached', 'ws-1', 'Detached Shared Agent', 'agent-shared');
+        ('chat-none', 'ws-1', null),
+        ('chat-deleted', 'ws-1', 'gone'),
+        ('chat-ws', 'ws-1', 'agent-ws'),
+        ('chat-shared-detached', 'ws-1', 'agent-shared');
   `);
 });
 

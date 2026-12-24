@@ -52,9 +52,9 @@ beforeEach(async () => {
   await pg.exec(`
     DELETE FROM "a2a_task";
     DELETE FROM "chat";
-    INSERT INTO "chat" ("id", "workspace_id", "title", "status")
-      VALUES ('chat-1', 'ws-1', 'Running', 'running'),
-             ('chat-2', 'ws-1', 'Done', 'succeeded');
+    INSERT INTO "chat" ("id", "workspace_id", "status")
+      VALUES ('chat-1', 'ws-1', 'running'),
+             ('chat-2', 'ws-1', 'succeeded');
     INSERT INTO "chat_message" ("chat_id", "id", "parent_id", "role", "parts", "created_at", "deleted_at")
       VALUES ('chat-1', 'msg-1', NULL, 'user', '[]', now() - interval '3 minutes', NULL),
              ('chat-1', 'gone-1', 'msg-1', 'assistant', '[]', now() - interval '2 minutes', now()),

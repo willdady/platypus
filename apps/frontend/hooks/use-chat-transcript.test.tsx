@@ -76,6 +76,7 @@ function setup(
     error: state.error,
   });
   const onTurnFinish = vi.fn();
+  const onChatChanged = vi.fn();
 
   const rendered = renderHook(
     (current: ReturnType<typeof props>) =>
@@ -88,6 +89,7 @@ function setup(
         status: current.status,
         error: current.error,
         onTurnFinish,
+        onChatChanged,
       }),
     { initialProps: props() },
   );
@@ -98,6 +100,7 @@ function setup(
     state,
     setMessages,
     onTurnFinish,
+    onChatChanged,
     result: rendered.result,
     rerender,
     readLands(data: unknown) {
@@ -464,7 +467,7 @@ describe("applying a fetched snapshot", () => {
 });
 
 describe("writing to the server-owned Transcript", () => {
-  it("deletes on the server, then reads the row back", async () => {
+  it("deletes on the server, then reads the row and Chat list back", async () => {
     const h = setup({ messages: [message("u1", "q"), message("a1", "a")] });
 
     h.result.current.deleteMessage("u1");
@@ -473,6 +476,7 @@ describe("writing to the server-owned Transcript", () => {
     expect(writeAtMock).toHaveBeenCalledWith(`${CHAT_URL}/messages/u1`, {
       method: "DELETE",
     });
+    expect(h.onChatChanged).toHaveBeenCalledTimes(1);
     expect(h.setMessages).not.toHaveBeenCalled();
   });
 
@@ -491,6 +495,7 @@ describe("writing to the server-owned Transcript", () => {
       ),
     );
     expect(read.mutate).not.toHaveBeenCalled();
+    expect(h.onChatChanged).not.toHaveBeenCalled();
   });
 
   it("posts a /compact with its instruction, and sends no message", async () => {
@@ -674,10 +679,11 @@ describe("switching between Alternatives", () => {
       await waitFor(() => expect(onScreen(h)).toEqual(to.map((m) => m.id)));
       const [update, options] = read.mutate.mock.calls.at(-1)! as [
         (current: unknown) => unknown,
-        { revalidate: boolean },
+        { revalidate?: boolean } | undefined,
       ];
-      expect(options).toEqual({ revalidate: false });
+      expect(options?.revalidate).not.toBe(false);
       expect(update(row(from))).toEqual(row(to));
+      expect(h.onChatChanged).toHaveBeenCalledTimes(1);
 
       h.readLands(row(edited));
       expect(onScreen(h)).toEqual(edited.map((m) => m.id));
@@ -703,6 +709,7 @@ describe("switching between Alternatives", () => {
 
     expect(onScreen(h)).toEqual(["u1", "a1", "u2"]);
     expect(read.mutate).not.toHaveBeenCalled();
+    expect(h.onChatChanged).not.toHaveBeenCalled();
   });
 
   it("reverts and says so when the switch is refused", async () => {
@@ -723,6 +730,7 @@ describe("switching between Alternatives", () => {
     );
     expect(h.state.messages).toBe(edited);
     expect(read.mutate).not.toHaveBeenCalled();
+    expect(h.onChatChanged).not.toHaveBeenCalled();
   });
 
   it("sends a later switch only once the earlier one has answered, and ends on the later", async () => {

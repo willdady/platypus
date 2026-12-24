@@ -54,9 +54,9 @@ beforeEach(async () => {
     INSERT INTO "a2a_token" (${TOKEN_COLUMNS})
       VALUES ('tok-1', 'ep-1', 'Hermes', 'h1', now(), now() + interval '90 days'),
              ('tok-2', 'ep-1', 'Iris', 'h2', now(), now() + interval '90 days');
-    INSERT INTO "chat" ("id", "workspace_id", "title", "a2a_endpoint_id", "a2a_token_id", "a2a_client_name")
-      VALUES ('chat-1', 'ws-1', 'A2A', 'ep-1', 'tok-1', 'Hermes'),
-             ('chat-2', 'ws-1', 'A2A', 'ep-1', 'tok-1', 'Hermes');
+    INSERT INTO "chat" ("id", "workspace_id", "a2a_endpoint_id", "a2a_token_id", "a2a_client_name")
+      VALUES ('chat-1', 'ws-1', 'ep-1', 'tok-1', 'Hermes'),
+             ('chat-2', 'ws-1', 'ep-1', 'tok-1', 'Hermes');
     INSERT INTO "chat_message" ("chat_id", "id", "parent_id", "role", "parts")
       VALUES ('chat-1', 'msg-a', NULL, 'user', '[]'),
              ('chat-1', 'msg-b', NULL, 'user', '[]'),
@@ -250,8 +250,8 @@ describe("ListTasks on Postgres", () => {
   beforeEach(async () => {
     await pg.exec(`
       DELETE FROM "chat";
-      INSERT INTO "chat" ("id", "workspace_id", "title", "a2a_endpoint_id", "a2a_token_id", "a2a_client_name")
-        VALUES ('chat-1', 'ws-1', 'A2A', 'ep-1', 'tok-1', 'Hermes');
+      INSERT INTO "chat" ("id", "workspace_id", "a2a_endpoint_id", "a2a_token_id", "a2a_client_name")
+        VALUES ('chat-1', 'ws-1', 'ep-1', 'tok-1', 'Hermes');
       INSERT INTO "chat_message" ("chat_id", "id", "parent_id", "role", "parts")
         SELECT 'chat-1', 'msg-' || n, NULL, 'user', '[]' FROM generate_series(1, 7) AS n;
       INSERT INTO "a2a_task" ("id", "chat_id", "message_id", "endpoint_id", "token_id", "state", "status_at")

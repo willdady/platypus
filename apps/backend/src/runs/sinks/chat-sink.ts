@@ -10,10 +10,6 @@ import {
 import { ConflictError, isUniqueViolation } from "../../errors.ts";
 import { logger } from "../../logger.ts";
 import {
-  generateChatMetadata,
-  startEarlyChatTitle,
-} from "../../services/chat-metadata.ts";
-import {
   CHAT_BUSY_MESSAGE,
   stillAwaits,
 } from "../../services/chat-messages.ts";
@@ -62,7 +58,6 @@ export type ChatSinkParams = {
     | {
         agentId: string;
         triggerRunId: string;
-        title: string;
       };
   // why: the Agent is fixed before a reply exists, so a turn that fails before resolving still keeps it
   agentId?: string;
@@ -90,7 +85,6 @@ export class ChatSink implements RunSink {
   private readonly claimToken = randomUUID();
   private lost = false;
   private released = false;
-  private earlyTitle?: Promise<void>;
   private heartbeat?: ReturnType<typeof setInterval>;
 
   constructor(params: ChatSinkParams) {
@@ -157,7 +151,6 @@ export class ChatSink implements RunSink {
           await tx.insert(chatTable).values({
             id: ctx.runId,
             workspaceId,
-            title: "Untitled",
             createdAt: new Date(),
             ...this.params.newChat,
             ...(this.params.agentId ? { agentId: this.params.agentId } : {}),
@@ -302,7 +295,6 @@ export class ChatSink implements RunSink {
       });
     }, this.params.flushIntervalMs);
 
-    this.earlyTitle = this.startEarlyTitle();
     return Promise.resolve();
   }
 
@@ -356,10 +348,8 @@ export class ChatSink implements RunSink {
       }
       const written = outcome === "written";
 
-      if (this.plan && !this.keepsTriggerRun) {
-        this.generateMetadata();
-
-        if (written) this.scheduleTranscriptSummary();
+      if (written && this.plan && !this.keepsTriggerRun) {
+        this.scheduleTranscriptSummary();
       }
 
       this.params.onEnded?.(status);
@@ -408,47 +398,6 @@ export class ChatSink implements RunSink {
     return this.replyWritten || !this.leafBefore
       ? {}
       : { activeLeafId: this.leafBefore };
-  }
-
-  private generateMetadata(): void {
-    const providerId = this.plan?.resolved.providerId;
-    if (!providerId) return;
-
-    const { orgId, workspaceId } = this.params;
-    void (async () => {
-      await this.earlyTitle;
-      await generateChatMetadata({
-        chatId: this.runId,
-        workspaceId,
-        orgId,
-        providerId,
-      });
-    })().catch((error) => {
-      logger.error(
-        { error, chatId: this.runId, workspaceId },
-        "Error generating chat metadata",
-      );
-    });
-  }
-
-  private startEarlyTitle(): Promise<void> | undefined {
-    if (this.keepsTriggerRun) return undefined;
-    const plan = this.plan;
-    if (!plan) return undefined;
-
-    const { orgId, workspaceId } = this.params;
-    return startEarlyChatTitle({
-      chatId: this.runId,
-      workspaceId,
-      orgId,
-      providerId: plan.resolved.providerId,
-      modelId: plan.resolvedModelId,
-    }).catch((error) => {
-      logger.error(
-        { error, chatId: this.runId, workspaceId },
-        "Error starting early chat title",
-      );
-    });
   }
 
   private scheduleTranscriptSummary(): void {

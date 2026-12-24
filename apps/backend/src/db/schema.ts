@@ -239,11 +239,8 @@ export const chat = pgTable(
       .references(() => workspace.id, {
         onDelete: "cascade",
       }),
-    title: t.text("title").notNull(),
     activeLeafId: t.text("active_leaf_id"),
     status: t.text("status").$type<ChatStatus>().notNull().default("succeeded"),
-    isPinned: t.boolean("is_pinned").notNull().default(false),
-    titleFailures: t.integer("title_failures").notNull().default(0),
     // why: no FK; a dangling id is how the Chat shows its Agent is gone
     agentId: t.text("agent_id"),
 
@@ -280,9 +277,8 @@ export const chat = pgTable(
       "chat_status_allowed",
       sql`${t.status} in ('running', 'succeeded', 'failed', 'cancelled')`,
     ),
-    index("idx_chat_workspace_pinned_created").on(
+    index("idx_chat_workspace_created").on(
       t.workspaceId,
-      t.isPinned.desc().nullsFirst(),
       t.createdAt.desc().nullsFirst(),
     ),
     index("idx_chat_workspace_updated_at").on(t.workspaceId, t.updatedAt),

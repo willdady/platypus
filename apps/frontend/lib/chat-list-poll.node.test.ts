@@ -1,9 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { UNTITLED_CHAT_TITLE } from "@platypus/schemas";
 import {
   CHAT_LIST_POLL_INTERVAL_MS,
   MISSING_CHAT_WATCH_MS,
-  UNTITLED_CHAT_WATCH_MS,
   activeChatIdFromPathname,
   chatListPoll,
   type ListedChat,
@@ -16,8 +14,6 @@ function chat(over: Partial<ListedChat> = {}): ListedChat {
   return {
     id: "chat-1",
     status: "succeeded",
-    title: "A title",
-    updatedAt: new Date(NOW - 10 * 60_000).toISOString(),
     ...over,
   };
 }
@@ -137,13 +133,6 @@ describe("chatListPoll: what is being waited for", () => {
     expect(watched).toEqual([exhausted]);
     expect(intervalMs).toBe(0);
   });
-
-  it("carries watches untouched while a search filters the list", () => {
-    const watched: WatchedChat[] = [{ id: "c-1", since: NOW - 1_000 }];
-    expect(
-      poll({ watched, activeChatId: "c-2", isSearching: true }).watched,
-    ).toEqual(watched);
-  });
 });
 
 describe("chatListPoll: when to read the list again", () => {
@@ -175,50 +164,6 @@ describe("chatListPoll: when to read the list again", () => {
     expect(poll({ activeChatId: "c-1" }).intervalMs).toBe(
       CHAT_LIST_POLL_INTERVAL_MS,
     );
-  });
-
-  it("does not poll for a missing chat while a search filters the list", () => {
-    expect(
-      poll({
-        watched: [{ id: "c-1", since: NOW - 1_000 }],
-        activeChatId: "c-1",
-        isSearching: true,
-      }).intervalMs,
-    ).toBe(0);
-  });
-
-  it("polls while a freshly finished chat is still untitled", () => {
-    expect(
-      poll({
-        listed: [
-          chat({
-            title: UNTITLED_CHAT_TITLE,
-            updatedAt: new Date(NOW - 5_000).toISOString(),
-          }),
-        ],
-      }).intervalMs,
-    ).toBe(CHAT_LIST_POLL_INTERVAL_MS);
-  });
-
-  it("gives up on a title that never arrives", () => {
-    expect(
-      poll({
-        listed: [
-          chat({
-            title: UNTITLED_CHAT_TITLE,
-            updatedAt: new Date(NOW - UNTITLED_CHAT_WATCH_MS - 1).toISOString(),
-          }),
-        ],
-      }).intervalMs,
-    ).toBe(0);
-  });
-
-  it("tolerates an unparseable updatedAt", () => {
-    expect(
-      poll({
-        listed: [chat({ title: UNTITLED_CHAT_TITLE, updatedAt: "not a date" })],
-      }).intervalMs,
-    ).toBe(0);
   });
 
   it("stops once the awaited chat has arrived and settled", () => {

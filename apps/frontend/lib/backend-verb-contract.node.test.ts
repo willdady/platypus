@@ -132,7 +132,7 @@ describe("frontend verb table matches registered backend PATCH routes", () => {
 
   it("discovers the known PATCH surface", () => {
     // why: fail loudly if the extractor ever silently finds no routes
-    expect(routes.length).toBeGreaterThanOrEqual(8);
+    expect(routes.length).toBeGreaterThanOrEqual(7);
   });
 
   it("classifies every backend PATCH route as PATCH", () => {
