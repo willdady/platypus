@@ -151,9 +151,6 @@ export const composeInboundInputs = (
   );
 };
 
-const runChatTitle = (name: string, startedAt: Date): string =>
-  `${name} · ${startedAt.toISOString().slice(0, 16).replace("T", " ")} UTC`;
-
 const resolveModelBudget = async (
   providerId: string,
   modelReference: string,
@@ -304,7 +301,6 @@ const runTrigger = async (
       newChat: {
         agentId,
         triggerRunId: runId,
-        title: runChatTitle(trigger.name, new Date()),
       },
     }),
   );

@@ -264,14 +264,6 @@ export const CHAT_MAX_STEPS_MIN = 1;
 export const CHAT_MAX_STEPS_MAX = 50;
 
 /**
- * Placeholder title a chat is created with until it is titled. Load-bearing on
- * both sides: the backend only ever generates a title while the row still holds
- * this value (idempotent, first-wins), and the client only polls for a
- * generated title while it sees this value. Keep it here so both trees agree.
- */
-export const UNTITLED_CHAT_TITLE = "Untitled";
-
-/**
  * Bounds on the sampling parameters an Agent or a Chat can set. Temperature has
  * no ceiling because it varies by Provider. Exported so the Agent form and the
  * Chat settings inputs enforce the same numbers the API does.
@@ -348,16 +340,16 @@ export const jobSettingsSchema = z.object({
 export type JobSettings = z.infer<typeof jobSettingsSchema>;
 
 /**
- * Wide enough for a Trigger-run Chat's derived title: the longest Trigger name
- * plus ` · YYYY-MM-DD HH:MM UTC` (ADR-0044). Model-generated titles stay at 30
- * characters by their prompt.
+ * Wide enough for a Trigger-run Chat's derived label: the longest Trigger name
+ * plus ` · YYYY-MM-DD HH:MM UTC` (ADR-0044).
  */
-export const CHAT_TITLE_MAX_LENGTH = 128;
+export const CHAT_LABEL_MAX_LENGTH = 128;
 
 export const chatSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
-  title: z.string().min(3).max(CHAT_TITLE_MAX_LENGTH),
+  // Worked out from the Chat's date and the first User message, never stored.
+  label: z.string().min(1).max(CHAT_LABEL_MAX_LENGTH),
   // The Active path, as `GET /:chatId` returns it (ADR-0026). Typed, not
   // checked: the server writes every stored message, and the AI SDK's
   // `validateUIMessages` owns their part shapes, so a Zod restatement would
@@ -374,7 +366,6 @@ export const chatSchema = z.object({
   // product: nothing here is ever edited or deleted except with the Chat.
   summaries: z.array(transcriptSummarySchema).optional(),
   status: chatStatusSchema,
-  isPinned: z.boolean(),
   agentId: z.string().optional(),
   providerId: z.string().optional(),
   modelId: z.string().optional(),
@@ -585,22 +576,12 @@ export const chatCompactSchema = z.strictObject({
     .optional(),
 });
 
-export const chatUpdateSchema = strictRequest(
-  partialWithoutDefaults(
-    chatSchema.pick({
-      title: true,
-      isPinned: true,
-    }),
-  ),
-);
-
 export type ChatSubmitData = z.infer<typeof chatSubmitSchema>;
 
 export const chatListItemSchema = chatSchema.pick({
   id: true,
-  title: true,
+  label: true,
   status: true,
-  isPinned: true,
   agentId: true,
   providerId: true,
   modelId: true,

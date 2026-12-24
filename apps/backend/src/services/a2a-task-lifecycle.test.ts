@@ -84,8 +84,8 @@ beforeEach(async () => {
     DELETE FROM "a2a_push_config";
     DELETE FROM "a2a_task";
     DELETE FROM "chat";
-    INSERT INTO "chat" ("id", "workspace_id", "title", "status")
-      VALUES ('chat-1', 'ws-1', 'A2A', 'running');
+    INSERT INTO "chat" ("id", "workspace_id", "status")
+      VALUES ('chat-1', 'ws-1', 'running');
     INSERT INTO "chat_message" ("chat_id", "id", "parent_id", "role", "parts", "created_at")
       VALUES ('chat-1', 'msg-1', NULL, 'user', '[]', now() - interval '1 minute'),
              ('chat-1', 'reply-1', 'msg-1', 'assistant', '[{"type":"text","text":"Hi"}]', now());

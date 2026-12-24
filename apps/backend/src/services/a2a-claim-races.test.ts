@@ -92,8 +92,8 @@ beforeEach(async () => {
 
 const seedRunningTurn = () =>
   pg.exec(`
-    INSERT INTO "chat" ("id", "workspace_id", "agent_id", "title", "status", "active_leaf_id", "a2a_token_id", "a2a_endpoint_id", "last_turn_at", "run_heartbeat_at")
-      VALUES ('chat-1', 'ws-1', 'agent-1', 'Where is my order?', 'running', 'msg-a', 'tok-1', 'ep-1', now(), now());
+    INSERT INTO "chat" ("id", "workspace_id", "agent_id", "status", "active_leaf_id", "a2a_token_id", "a2a_endpoint_id", "last_turn_at", "run_heartbeat_at")
+      VALUES ('chat-1', 'ws-1', 'agent-1', 'running', 'msg-a', 'tok-1', 'ep-1', now(), now());
     INSERT INTO "chat_message" ("chat_id", "id", "parent_id", "role", "parts", "created_at")
       VALUES ('chat-1', 'msg-a', NULL, 'user', '[{"type":"text","text":"Where is my order?"}]', now());
     INSERT INTO "a2a_task" ("id", "chat_id", "message_id", "endpoint_id", "token_id", "state", "status_at")
@@ -102,8 +102,8 @@ const seedRunningTurn = () =>
 
 const seedIdleChat = () =>
   pg.exec(`
-    INSERT INTO "chat" ("id", "workspace_id", "agent_id", "title", "status", "active_leaf_id", "a2a_token_id", "a2a_endpoint_id", "last_turn_at", "run_heartbeat_at")
-      VALUES ('chat-1', 'ws-1', 'agent-1', 'Where is my order?', 'succeeded', NULL, 'tok-1', 'ep-1', now(), now());
+    INSERT INTO "chat" ("id", "workspace_id", "agent_id", "status", "active_leaf_id", "a2a_token_id", "a2a_endpoint_id", "last_turn_at", "run_heartbeat_at")
+      VALUES ('chat-1', 'ws-1', 'agent-1', 'succeeded', NULL, 'tok-1', 'ep-1', now(), now());
   `);
 
 const taskRows = async () => holder.db!.select().from(a2aTaskTable);

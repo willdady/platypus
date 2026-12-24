@@ -15,8 +15,8 @@ beforeAll(async () => {
       VALUES ('p1', 'ws-1', 'P', 'openai', 'k', 'm', 'm', '[]');
     INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
       VALUES ('agent-1', 'ws-1', 'p1', 'Helper', 'Helps', 'm');
-    INSERT INTO "chat" ("id", "workspace_id", "agent_id", "title")
-      VALUES ('chat-1', 'ws-1', 'agent-1', 'Hi');
+    INSERT INTO "chat" ("id", "workspace_id", "agent_id")
+      VALUES ('chat-1', 'ws-1', 'agent-1');
     INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config")
       VALUES ('t1', 'ws-1', 'agent-1', 'cron', 'Nightly', 'Go', '{}');
     INSERT INTO "trigger_run" ("id", "trigger_id") VALUES ('run-1', 't1');

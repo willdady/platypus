@@ -10,7 +10,6 @@ import type {
   attachmentCreateSchema,
   blueprintCreateSchema,
   blueprintUpdateSchema,
-  chatUpdateSchema,
   contextCreateSchema,
   contextUpdateSchema,
   invitationCreateSchema,
@@ -63,7 +62,6 @@ type EntityRequestSchemas = {
     create: typeof kanbanBoardCreateSchema;
     update: typeof kanbanBoardUpdateSchema;
   };
-  chat: { update: typeof chatUpdateSchema };
   invitations: { create: typeof invitationCreateSchema };
   mcps: { create: typeof mcpCreateSchema; update: typeof mcpUpdateSchema };
   members: { update: typeof organizationMemberUpdateSchema };
@@ -269,13 +267,9 @@ export async function detachResource(
   });
 }
 
-export function chatListEntity(params?: {
-  readonly limit?: number;
-  readonly search?: string;
-}): string {
+export function chatListEntity(params?: { readonly limit?: number }): string {
   const query = new URLSearchParams();
   if (params?.limit !== undefined) query.set("limit", String(params.limit));
-  if (params?.search) query.set("search", params.search);
   const suffix = query.toString();
   return suffix ? `chat?${suffix}` : "chat";
 }

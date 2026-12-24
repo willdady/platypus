@@ -1,17 +1,15 @@
 import { Hono } from "hono";
 import { validate } from "../validate.ts";
-import { z } from "zod";
 import { db } from "../index.ts";
 import { chat as chatTable } from "../db/schema.ts";
-import { ConflictError, NotFoundError, UpstreamError } from "../errors.ts";
+import { ConflictError, UpstreamError } from "../errors.ts";
 import {
   chatActiveLeafSchema,
   chatCompactSchema,
   chatSubmitSchema,
-  chatUpdateSchema,
   paginationQuerySchema,
 } from "@platypus/schemas";
-import { and, count, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, isNull } from "drizzle-orm";
 import { requireAuth } from "../middleware/authentication.ts";
 import {
   requireOrgAccess,
@@ -19,11 +17,7 @@ import {
   requireWorkspaceOwner,
   workspaceScopeOf,
 } from "../middleware/authorization.ts";
-import {
-  requireOwned,
-  updateOwned,
-  ownedWhere,
-} from "../services/workspace-resource.ts";
+import { requireOwned, ownedWhere } from "../services/workspace-resource.ts";
 import { requireWritableChat } from "../services/chat-write-guard.ts";
 import type { Variables } from "../server.ts";
 import { rewriteStorageUrls, deleteStoredPrefix } from "../storage/utils.ts";
@@ -47,6 +41,7 @@ import {
 } from "../services/chat-summary.ts";
 import { oneRow } from "../db/one-row.ts";
 import { isAffectedChat } from "../services/agentless-chats.ts";
+import { chatLabelForLoaded, loadChatLabels } from "../services/chat-label.ts";
 
 const servedMessages = (messages: StoredChatMessage[], origin: string) =>
   normalizeWebToolParts(
@@ -56,19 +51,22 @@ const servedMessages = (messages: StoredChatMessage[], origin: string) =>
     ),
   );
 
-const chatResponse = ({
-  memorySnapshot: _memorySnapshot,
-  lastTurnAt: _lastTurnAt,
-  runHeartbeatAt: _runHeartbeatAt,
-  runClaim: _runClaim,
-  memoryCursorId: _memoryCursorId,
-  activeLeafId: _activeLeafId,
-  a2aTokenId: _a2aTokenId,
-  a2aEndpointId: _a2aEndpointId,
-  a2aClientName: _a2aClientName,
-  triggerRunId: _triggerRunId,
-  ...response
-}: typeof chatTable.$inferSelect) => response;
+const chatResponse = (
+  {
+    memorySnapshot: _memorySnapshot,
+    lastTurnAt: _lastTurnAt,
+    runHeartbeatAt: _runHeartbeatAt,
+    runClaim: _runClaim,
+    memoryCursorId: _memoryCursorId,
+    activeLeafId: _activeLeafId,
+    a2aTokenId: _a2aTokenId,
+    a2aEndpointId: _a2aEndpointId,
+    a2aClientName: _a2aClientName,
+    triggerRunId: _triggerRunId,
+    ...response
+  }: typeof chatTable.$inferSelect,
+  label: string,
+) => ({ ...response, label });
 
 const refuseWhileRunning = (chat: Parameters<typeof chatRunIsLive>[0]) => {
   if (chatRunIsLive(chat)) {
@@ -83,32 +81,21 @@ chat.get(
   requireAuth,
   requireOrgAccess(),
   requireWorkspaceAccess,
-  validate(
-    "query",
-    paginationQuerySchema(100).extend({ search: z.string().optional() }),
-  ),
+  validate("query", paginationQuerySchema(100)),
   async (c) => {
     const { workspaceId } = workspaceScopeOf(c);
-    const { limit, offset, search } = c.req.valid("query");
-
-    const term = search?.trim().replace(/[\\%_]/g, "\\$&");
-    const pattern = `%${term}%`;
-    const searchFilter = term
-      ? sql`${chatTable.title} ILIKE ${pattern}`
-      : undefined;
+    const { limit, offset } = c.req.valid("query");
 
     const whereClause = and(
       eq(chatTable.workspaceId, workspaceId),
       isNull(chatTable.triggerRunId),
-      searchFilter,
     );
 
     const records = await db
       .select({
         id: chatTable.id,
-        title: chatTable.title,
         status: chatTable.status,
-        isPinned: chatTable.isPinned,
+        activeLeafId: chatTable.activeLeafId,
         agentId: chatTable.agentId,
         providerId: chatTable.providerId,
         modelId: chatTable.modelId,
@@ -118,9 +105,11 @@ chat.get(
       })
       .from(chatTable)
       .where(whereClause)
-      .orderBy(desc(chatTable.isPinned), desc(chatTable.createdAt))
+      .orderBy(desc(chatTable.createdAt))
       .limit(limit)
       .offset(offset);
+
+    const labels = await loadChatLabels(records);
 
     const { totalCount } = oneRow(
       await db
@@ -130,10 +119,13 @@ chat.get(
     );
 
     return c.json({
-      results: records.map(({ a2aClientName, ...record }) => ({
-        ...record,
-        ...(a2aClientName ? { a2aClientName } : {}),
-      })),
+      results: records.map(
+        ({ a2aClientName, activeLeafId: _activeLeafId, ...record }) => ({
+          ...record,
+          label: labels.get(record.id) ?? "",
+          ...(a2aClientName ? { a2aClientName } : {}),
+        }),
+      ),
       totalCount,
     });
   },
@@ -152,8 +144,9 @@ chat.get(
     const affectedByUpgrade = await isAffectedChat(db, chat.id);
     const { messages, tree } = await loadActivePath(chatId, chat.activeLeafId);
     const summaries = await loadChatSummaries(chatId);
+    const label = await chatLabelForLoaded({ chat, messages });
     return c.json({
-      ...chatResponse(chat),
+      ...chatResponse(chat, label),
       ...(affectedByUpgrade ? { affectedByUpgrade: true } : {}),
       ...(chat.a2aClientName ? { a2aClientName: chat.a2aClientName } : {}),
       messages: servedMessages(messages, backendBaseUrl()),
@@ -306,39 +299,6 @@ chat.put(
       messages: servedMessages(messages, backendBaseUrl()),
       tree,
     });
-  },
-);
-
-chat.patch(
-  "/:chatId",
-  requireAuth,
-  requireOrgAccess(),
-  requireWorkspaceAccess,
-  requireWorkspaceOwner,
-  validate("json", chatUpdateSchema),
-  async (c) => {
-    const chatId = c.req.param("chatId");
-    const { workspaceId } = workspaceScopeOf(c);
-    const { title, isPinned } = c.req.valid("json");
-
-    await requireWritableChat(db, { id: chatId, workspaceId });
-
-    const result = await updateOwned(
-      db,
-      "chat",
-      { id: chatId, workspaceId },
-      {
-        title,
-        isPinned,
-        updatedAt: new Date(),
-      },
-    );
-
-    if (!result) {
-      throw new NotFoundError("Chat not found");
-    }
-
-    return c.json(chatResponse(result));
   },
 );
 

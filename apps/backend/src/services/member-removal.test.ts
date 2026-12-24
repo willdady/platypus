@@ -155,8 +155,8 @@ describe("removeMember", () => {
 
   it("cancels a deleted Workspace's live Chat and Trigger runs and waits before cleaning up", async () => {
     await pg.exec(`
-      INSERT INTO "chat" ("id", "workspace_id", "title", "status", "run_heartbeat_at")
-        VALUES ('chat-live', 'ws-b', 'Live', 'running', now());
+      INSERT INTO "chat" ("id", "workspace_id", "status", "run_heartbeat_at")
+        VALUES ('chat-live', 'ws-b', 'running', now());
       INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "task_model_id", "memory_extraction_model_id", "modelIds")
         VALUES ('p-b', 'ws-b', 'P', 'openai', 'k', 'm', 'm', '[]');
       INSERT INTO "agent" ("id", "organization_id", "workspace_id", "provider_id", "name", "description", "model_id")

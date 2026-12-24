@@ -42,7 +42,6 @@ import {
   chatSchema,
   chatListItemSchema,
   triggerRunSchema,
-  chatUpdateSchema,
   agentCreateSchema,
   agentUpdateSchema,
   isValidChatMaxSteps,
@@ -2850,7 +2849,6 @@ describe("partial update schemas", () => {
   });
 
   it.each([
-    ["chat", chatUpdateSchema],
     ["trigger", triggerUpdateSchema],
     ["kanbanCard", kanbanCardUpdateSchema],
     ["kanbanCardComment", kanbanCardCommentUpdateSchema],
@@ -2967,28 +2965,16 @@ describe("unchecked payload fields (#1630)", () => {
   });
 });
 
-describe("chatUpdateSchema", () => {
-  it("accepts a lone field and returns only what was supplied", () => {
-    expect(chatUpdateSchema.parse({ isPinned: true })).toEqual({
-      isPinned: true,
-    });
+describe("Chat labels, with titles and pins gone", () => {
+  it("carries a computed label and no stored title or pin", () => {
+    expect(chatSchema.shape).toHaveProperty("label");
+    expect(chatSchema.shape).not.toHaveProperty("title");
+    expect(chatSchema.shape).not.toHaveProperty("isPinned");
+    expect(chatListItemSchema.shape).toHaveProperty("label");
+    expect(chatListItemSchema.shape).not.toHaveProperty("title");
+    expect(chatListItemSchema.shape).not.toHaveProperty("isPinned");
   });
 
-  it("accepts a title on its own", () => {
-    expect(chatUpdateSchema.parse({ title: "A new title" })).toEqual({
-      title: "A new title",
-    });
-  });
-
-  it("rejects the removed tags field", () => {
-    expect(
-      chatUpdateSchema.safeParse({ title: "A new title", tags: ["ops"] })
-        .success,
-    ).toBe(false);
-  });
-});
-
-describe("chat tags are gone (#1873)", () => {
   it("keeps tags out of the Chat read and list shapes", () => {
     expect(chatSchema.shape).not.toHaveProperty("tags");
     expect(chatListItemSchema.shape).not.toHaveProperty("tags");

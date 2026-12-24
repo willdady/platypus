@@ -41,7 +41,6 @@ import {
   nextTurnOccupancy,
   SANDBOX_TOOLSET_ID,
   type Sandbox,
-  UNTITLED_CHAT_TITLE,
   type PlatypusUIMessage,
 } from "@platypus/schemas";
 import { cn, joinUrl, optionalFetcher } from "@/lib/utils";
@@ -783,11 +782,7 @@ export function Chat({
         )}
       >
         {filesButton}
-        <h1 className="sr-only">
-          {chatData?.title && chatData.title !== UNTITLED_CHAT_TITLE
-            ? chatData.title
-            : "New chat"}
-        </h1>
+        <h1 className="sr-only">{chatData?.label ?? "New chat"}</h1>
         <Conversation
           className={cn(
             "overflow-y-hidden",

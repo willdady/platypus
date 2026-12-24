@@ -112,6 +112,20 @@ const stored = (
   ...extra,
 });
 
+const DEFAULT_CREATED_AT = new Date("2026-01-01T00:00:00.000Z");
+
+const withChatTimestamps = (rows: Store): Store =>
+  Object.hasOwn(rows, "chat")
+    ? {
+        ...rows,
+        chat: rows.chat.map((row) => ({
+          createdAt: DEFAULT_CREATED_AT,
+          updatedAt: DEFAULT_CREATED_AT,
+          ...row,
+        })),
+      }
+    : rows;
+
 const seedTenant = (rows: Store = {}, owner = "user-1") =>
   seedDb(
     {
@@ -119,7 +133,7 @@ const seedTenant = (rows: Store = {}, owner = "user-1") =>
         { id: "m1", userId: "user-1", organizationId: "org-1", role: "admin" },
       ],
       workspace: [{ id: "ws-1", organizationId: "org-1", ownerId: owner }],
-      ...rows,
+      ...withChatTimestamps(rows),
     },
     { unique: { chat: [{ name: "chat_pkey", columns: ["id"] }] } },
   );
@@ -149,21 +163,90 @@ describe("Chat Routes", () => {
   };
 
   describe("GET /", () => {
-    it("should list chats", async () => {
+    it("should list chats with their labels", async () => {
       mockSession();
       seedTenant({
         chat: [
-          { id: "chat-1", workspaceId, title: "Chat 1" },
-          { id: "chat-elsewhere", workspaceId: "ws-2", title: "Elsewhere" },
+          {
+            id: "chat-1",
+            workspaceId,
+            title: "Ignored",
+            activeLeafId: "u1",
+          },
+          { id: "chat-elsewhere", workspaceId: "ws-2", activeLeafId: "u1" },
+        ],
+        chat_message: [
+          {
+            chatId: "chat-1",
+            id: "u1",
+            parentId: null,
+            role: "user",
+            parts: [{ type: "text", text: "First line\nSecond line" }],
+            deletedAt: null,
+          },
         ],
       });
 
       const res = await app.request(baseUrl);
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({
-        results: [{ id: "chat-1", title: "Chat 1" }],
+        results: [
+          {
+            id: "chat-1",
+            label: "2026-01-01 · First line",
+            createdAt: DEFAULT_CREATED_AT.toISOString(),
+            updatedAt: DEFAULT_CREATED_AT.toISOString(),
+          },
+        ],
         totalCount: 1,
       });
+    });
+
+    it("labels file-only Chats by the first file name and empty Chats readably", async () => {
+      mockSession();
+      seedTenant({
+        chat: [
+          {
+            id: "chat-file",
+            workspaceId,
+            activeLeafId: "u1",
+            createdAt: new Date("2026-02-03T00:00:00.000Z"),
+          },
+          { id: "chat-empty", workspaceId, activeLeafId: null },
+        ],
+        chat_message: [
+          {
+            chatId: "chat-file",
+            id: "u1",
+            parentId: null,
+            role: "user",
+            parts: [
+              { type: "file", mediaType: "image/png", filename: "photo.png" },
+            ],
+            deletedAt: null,
+          },
+        ],
+      });
+
+      const res = await app.request(baseUrl);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        results: { id: string; label: string }[];
+      };
+      expect(body.results.find((c) => c.id === "chat-file")?.label).toBe(
+        "2026-02-03 · photo.png",
+      );
+      expect(body.results.find((c) => c.id === "chat-empty")?.label).toBe(
+        "2026-01-01 · New chat",
+      );
+    });
+
+    it("rejects title search now that Chats are not titled", async () => {
+      mockSession();
+      seedTenant();
+
+      const res = await app.request(`${baseUrl}?search=hello`);
+      expect(res.status).toBe(400);
     });
 
     it("rejects an unknown query key instead of silently ignoring it", async () => {
@@ -180,22 +263,27 @@ describe("Chat Routes", () => {
       mockSession();
       seedTenant({
         chat: [
-          { id: "chat-1", workspaceId, title: "Chat 1" },
-          { id: "chat-2", workspaceId, title: "Chat 2" },
-          { id: "chat-3", workspaceId, title: "Chat 3" },
+          { id: "chat-1", workspaceId },
+          { id: "chat-2", workspaceId },
+          { id: "chat-3", workspaceId },
         ],
       });
 
       const res = await app.request(baseUrl);
       expect(res.status).toBe(200);
-      expect(await res.json()).toEqual({
-        results: [
-          { id: "chat-1", title: "Chat 1" },
-          { id: "chat-2", title: "Chat 2" },
-          { id: "chat-3", title: "Chat 3" },
-        ],
-        totalCount: 3,
-      });
+      const body = (await res.json()) as {
+        results: { id: string; label: string }[];
+        totalCount: number;
+      };
+      expect(body.results.map((chat) => chat.id)).toEqual([
+        "chat-1",
+        "chat-2",
+        "chat-3",
+      ]);
+      expect(body.totalCount).toBe(3);
+      expect(
+        body.results.every((chat) => chat.label === "2026-01-01 · New chat"),
+      ).toBe(true);
     });
 
     const listChats = async (query: string) => {
@@ -205,55 +293,12 @@ describe("Chat Routes", () => {
       return { res, fake };
     };
 
-    it("escapes LIKE wildcards in the search term", async () => {
-      mockSession();
-      seedTenant({
-        chat: [
-          { id: "chat-1", workspaceId, title: "100%_done\\now" },
-          { id: "chat-2", workspaceId, title: "100xdone now" },
-        ],
-      });
-
-      const res = await app.request(
-        `${baseUrl}?search=${encodeURIComponent("100%_done\\now")}`,
-      );
-      expect(res.status).toBe(200);
-      const { results } = (await res.json()) as { results: Row[] };
-      expect(results.map((chat) => chat.id)).toEqual(["chat-1"]);
-    });
-
-    it("matches the title, not a term only a retired tag held", async () => {
-      mockSession();
-      seedTenant({
-        chat: [
-          {
-            id: "chat-1",
-            workspaceId,
-            title: "Centering a div",
-            tags: ["typescript"],
-          },
-          { id: "chat-2", workspaceId, title: "TypeScript tips" },
-        ],
-      });
-
-      const tagOnly = (await (
-        await app.request(`${baseUrl}?search=typescript`)
-      ).json()) as { results: Row[] };
-      expect(tagOnly.results.map((chat) => chat.id)).toEqual(["chat-2"]);
-
-      const byTitle = (await (
-        await app.request(`${baseUrl}?search=centering`)
-      ).json()) as { results: Row[] };
-      expect(byTitle.results.map((chat) => chat.id)).toEqual(["chat-1"]);
-    });
-
     it("defaults to the first 100 chats", async () => {
       mockSession();
       seedTenant({
         chat: Array.from({ length: 101 }, (_, index) => ({
           id: `chat-${index}`,
           workspaceId,
-          title: `Chat ${index}`,
           createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, index)),
         })),
       });
@@ -385,6 +430,36 @@ describe("Chat Routes", () => {
       expect(one).not.toHaveProperty("tags");
     });
 
+    it("keeps being labelled after its Trigger and run start", async () => {
+      mockSession();
+      seedTenant({
+        chat: [
+          {
+            id: "run-1",
+            workspaceId,
+            triggerRunId: "run-1",
+            activeLeafId: "u1",
+          },
+        ],
+        trigger: [{ id: "trig-1", name: "Nightly digest" }],
+        trigger_run: [
+          {
+            id: "run-1",
+            triggerId: "trig-1",
+            startedAt: new Date("2026-08-30T12:30:00.000Z"),
+          },
+        ],
+        chat_message: [stored("u1", null, "user", 1, { chatId: "run-1" })],
+      });
+
+      const res = await app.request(`${baseUrl}/run-1`);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        id: "run-1",
+        label: "Nightly digest · 2026-08-30 12:30 UTC",
+      });
+    });
+
     describe("read-only", () => {
       const runChat = () =>
         seedTenant({
@@ -457,7 +532,6 @@ describe("Chat Routes", () => {
           "an active-leaf switch",
           () => ask("/run-1/active-leaf", "PUT", { messageId: "u1" }),
         ],
-        ["a rename", () => ask("/run-1", "PATCH", { title: "Mine now" })],
         ["a Chat delete", () => ask("/run-1", "DELETE")],
       ])("refuses %s with 409 and changes nothing", async (_, request) => {
         mockSession();
@@ -470,7 +544,6 @@ describe("Chat Routes", () => {
           error: "A Trigger run's Chat is read-only",
         });
         expect(fake.tables.chat).toHaveLength(1);
-        expect(fake.tables.chat[0].title).toBe("Digest · 2026-11-07 09:00 UTC");
         expect(fake.tables.chat[0].activeLeafId).toBe("a1");
         expect(fake.tables.chat_message.map((row) => row.id)).toEqual([
           "u1",
@@ -531,7 +604,10 @@ describe("Chat Routes", () => {
 
       expect(res.status).toBe(200);
       const body = (await res.json()) as Record<string, unknown>;
-      expect(body).toMatchObject({ id: "chat-1", title: "Chat 1" });
+      expect(body).toMatchObject({
+        id: "chat-1",
+        label: "2026-01-01 · New chat",
+      });
       expect(body).not.toHaveProperty("tags");
       expect(body.messages).toEqual([
         {
@@ -1154,100 +1230,17 @@ describe("Chat Routes", () => {
     });
   });
 
-  describe("PUT /:chatId", () => {
-    it("should update chat", async () => {
+  describe("editing a Chat", () => {
+    it("no longer offers PATCH /:chatId", async () => {
       mockSession();
-      const fake = seedTenant({
-        chat: [
-          {
-            id: "chat-1",
-            workspaceId,
-            title: "Old Title",
-            triggerRunId: null,
-          },
-        ],
-      });
+      seedTenant({ chat: [{ id: "chat-1", workspaceId }] });
 
       const res = await app.request(`${baseUrl}/chat-1`, {
         method: "PATCH",
-        body: JSON.stringify({
-          title: "Updated Title",
-          isPinned: true,
-        }),
+        body: JSON.stringify({ title: "Updated Title", isPinned: true }),
         headers: { "Content-Type": "application/json" },
       });
-      expect(res.status).toBe(200);
-      expect(await res.json()).toMatchObject({
-        id: "chat-1",
-        title: "Updated Title",
-        isPinned: true,
-      });
-      expect(fake.tables.chat[0]).toMatchObject({
-        id: "chat-1",
-        title: "Updated Title",
-        isPinned: true,
-      });
-      expect(fake.queries.filter((query) => query.kind === "update")).toEqual([
-        { kind: "update", table: "chat" },
-      ]);
-    });
-
-    it("pins without touching the title", async () => {
-      mockSession();
-      const fake = seedTenant({
-        chat: [
-          {
-            id: "chat-1",
-            workspaceId,
-            triggerRunId: null,
-            isPinned: false,
-          },
-        ],
-      });
-
-      const res = await app.request(`${baseUrl}/chat-1`, {
-        method: "PATCH",
-        body: JSON.stringify({ isPinned: true }),
-        headers: { "Content-Type": "application/json" },
-      });
-      expect(res.status).toBe(200);
-      const body = (await res.json()) as Record<string, unknown>;
-      expect(body.isPinned).toBe(true);
-      expect(body).not.toHaveProperty("title");
-      expect(fake.tables.chat[0]).toMatchObject({
-        id: "chat-1",
-        isPinned: true,
-      });
-      expect(fake.tables.chat[0].title).toBeUndefined();
-    });
-
-    it("updates a chat with only a title", async () => {
-      mockSession();
-      const fake = seedTenant({
-        chat: [
-          {
-            id: "chat-1",
-            workspaceId,
-            title: "Old Title",
-            triggerRunId: null,
-          },
-        ],
-      });
-
-      const res = await app.request(`${baseUrl}/chat-1`, {
-        method: "PATCH",
-        body: JSON.stringify({ title: "A new title" }),
-        headers: { "Content-Type": "application/json" },
-      });
-      expect(res.status).toBe(200);
-      const body = (await res.json()) as Record<string, unknown>;
-      expect(body).toMatchObject({
-        id: "chat-1",
-        title: "A new title",
-      });
-      expect(body).not.toHaveProperty("isPinned");
-      expect(fake.tables.chat[0].title).toBe("A new title");
-      expect(fake.tables.chat[0]).not.toHaveProperty("tags");
+      expect(res.status).toBe(404);
     });
   });
 

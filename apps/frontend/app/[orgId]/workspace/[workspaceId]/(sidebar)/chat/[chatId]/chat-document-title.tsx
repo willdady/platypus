@@ -22,6 +22,6 @@ export function ChatDocumentTitle({
     fetcher: optionalFetcher,
   });
   const { data: workspace } = useWorkspace(orgId, workspaceId);
-  useDocumentTitle(chat?.title, workspace?.name);
+  useDocumentTitle(chat?.label, workspace?.name);
   return null;
 }

@@ -175,6 +175,7 @@ describe("createChatTools", () => {
       expect(chats.find((chat) => chat.id === "chat-trigger")).toMatchObject({
         triggerId: "trigger-1",
         triggerRunId: "run-1",
+        label: "Nightly · 2026-01-01 00:00 UTC",
       });
       expect(chats.find((chat) => chat.id === "chat-a2a")).toMatchObject({
         a2aClientName: "Acme client",
@@ -367,10 +368,11 @@ describe("createChatTools", () => {
 
       expect(result.chat).toMatchObject({
         id: "chat-1",
-        title: "Reading",
+        label: "2026-01-01 · u1",
         agentName: "Researcher",
         status: "succeeded",
       });
+      expect(result.chat).not.toHaveProperty("title");
       expect(result.nextCursor).toBeNull();
     });
 
@@ -498,7 +500,7 @@ describe("createChatTools", () => {
       );
       expect(result.nextCursor).not.toBeNull();
 
-      const budget = 350;
+      const budget = 460;
       const bounded = createChatTools(
         orgId,
         workspaceId,

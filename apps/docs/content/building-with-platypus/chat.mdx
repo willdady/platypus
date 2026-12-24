@@ -852,39 +852,27 @@ ask an Org Admin.
 On a phone, the rail and the sidebar give way to a menu button in the top bar,
 with a Home button beside it that returns to the Workspace home from anywhere in
 the Workspace. The menu's sheet holds the Organization and Workspace switcher,
-then **Boards**, **Artifacts** and **Workspace settings**, then **New chat**, the
-search box and the Chat list. Picking anything closes the sheet.
+then **Boards**, **Artifacts** and **Workspace settings**, then **New chat**
+and the Chat list. Picking anything closes the sheet.
 
-The sidebar shows your 100 most recent Chats, **Pinned** first. An older Chat
-drops off the list but isn't deleted — find it with search.
+The sidebar shows your 100 most recent Chats. An older Chat drops off the list
+but isn't deleted.
 
-The **Search chats...** box filters by title, so a Chat you renamed is easy to
-find again.
+Chats are grouped by when they were **created**: **Last 7 days**, then **Other**.
+Nothing created in the last week and the whole list sits under **Chats**
+instead. Grouping is by creation date, not last activity — a Chat you added to
+this morning stays under **Other** if you started it a fortnight ago.
 
-Beneath it, Chats are grouped by when they were **created**: **Pinned** first,
-then **Last 7 days**, then **Other**. Nothing created in the last week and the
-whole list sits under **Chats** instead. Grouping is by creation date, not last
-activity — a Chat you added to this morning stays under **Other** if you
-started it a fortnight ago.
+A Chat is labelled by its date and the first line of the first message you sent.
+If that message had no text, the label uses its first file's name; a Chat with
+neither still shows a readable label. Nothing generates, stores or edits a
+title, so a Chat's label follows its conversation and cannot be renamed. A
+Trigger run's Chat is labelled after its Trigger and when the run started.
 
-Each Chat's menu offers:
-
-- **Edit** — opens **Edit chat**, where you set the **Title**.
-- **Pin** / **Unpin** — moves it into or out of the **Pinned** group.
-- **Delete** — permanent, and it says so before doing it. While a reply is
-  still being written it is refused, in another tab too — wait for the reply
-  to finish, then delete.
-
-<Callout type="info">
-  A new Chat is called **Untitled** until Platypus names it from the
-  conversation. Naming starts as soon as you send, so the title can appear while
-  the reply is still being written — unless the reply runs on the same model
-  that names the Chat, and then it waits for the reply to finish. If Platypus
-  can't produce a usable title, the Chat stays **Untitled** and the next turn
-  tries again. After a few failed tries it stops, and the Chat stays
-  **Untitled** until you rename it. You don't have to wait — rename it whenever
-  you like and the automatic titling leaves your name alone.
-</Callout>
+There is no search in the Chat list, and Chats cannot be pinned. Each Chat's
+menu offers **Delete** — permanent, and it says so before doing it. While a
+reply is still being written it is refused, in another tab too — wait for the
+reply to finish, then delete.
 
 ## Getting around without the mouse
 
@@ -1025,8 +1013,7 @@ read-only: the input is replaced with a note saying only the Workspace Owner can
 send messages, and the per-message **Edit**, **Delete** and **Regenerate**
 actions and the arrows between Alternatives are not offered. They can read the
 whole conversation, including tool calls, and copy from it; they cannot change
-it or continue it. The sidebar offers them no **Pin**, **Edit** or **Delete** on
-it either.
+it or continue it. The sidebar offers them no **Delete** on it either.
 
 <Callout type="info">
   This includes an Org Admin and an Operator. Reaching a Workspace's Chats and

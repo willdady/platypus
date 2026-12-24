@@ -9,16 +9,13 @@ import {
   writeEntity,
   type Serialized,
 } from "@/lib/api-write";
-import { pinChat } from "@/lib/pin";
 import type { ChatListItem } from "@platypus/schemas";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import { canChangeChat } from "@/lib/authorization";
 import { useCanConfigureWorkspaceResource } from "@/hooks/use-can-configure-workspace-resource";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
-import { useEntityForm } from "@/hooks/use-entity-form";
 import { useDeleteFlow } from "@/hooks/use-delete-flow";
 import { useHasNoProviders } from "@/hooks/use-has-no-providers";
-import { useOptimisticRows } from "@/hooks/use-optimistic-rows";
 import {
   Sidebar,
   SidebarContent,
@@ -36,7 +33,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LoadingRegion } from "@/components/list-skeletons";
-import { ListError, ListState } from "@/components/list-state";
+import { ListError } from "@/components/list-state";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -48,32 +45,18 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { useState, useEffect, useRef } from "react";
+import { useState, useRef } from "react";
 import {
   BotMessageSquare,
   EllipsisVertical,
   Trash2,
-  Pencil,
-  Pin,
-  PinOff,
   ClockFading,
   CalendarDays,
   Loader2,
   Network,
 } from "lucide-react";
-import { SearchInput } from "@/components/search-input";
-import { FormTextField } from "@/components/form-text-field";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
   activeChatIdFromPathname,
@@ -101,23 +84,10 @@ export function AppSidebar() {
   const pathname = usePathname();
   const router = useRouter();
 
-  const [renameChatId, setRenameChatId] = useState<string | null>(null);
-  const pins = useOptimisticRows<Serialized<ChatListItem>>();
-
   const { mutate } = useSWRConfig();
 
   const activeChatId = activeChatIdFromPathname(pathname, orgId, workspaceId);
   const watchedChatsRef = useRef<WatchedChat[]>([]);
-
-  const [searchInput, setSearchInput] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearch(searchInput);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchInput]);
 
   const revalidateChatList = () =>
     mutate((key: unknown) =>
@@ -130,7 +100,7 @@ export function AppSidebar() {
     isLoading: isChatListLoading,
   } = useScopedSWR<{
     results: ChatListItem[];
-  }>(chatListEntity({ limit: 100, search: debouncedSearch }), scope, {
+  }>(chatListEntity({ limit: 100 }), scope, {
     // why: SWR arms this on every render and fetch, which is when the watched set changes
     refreshInterval: (latest) => {
       const { watched, intervalMs } = chatListPoll({
@@ -138,7 +108,6 @@ export function AppSidebar() {
         listed: latest?.results,
         activeChatId,
         now: Date.now(),
-        isSearching: debouncedSearch !== "",
       });
       watchedChatsRef.current = watched;
       return intervalMs;
@@ -151,13 +120,11 @@ export function AppSidebar() {
   const chatListScopeKey = `${orgId}/${workspaceId}`;
   const [settledChatList, setSettledChatList] = useState<{
     scopeKey: string;
-    search: string;
     data: { results: Serialized<ChatListItem>[] };
   } | null>(null);
   if (chatData && settledChatList?.data !== chatData) {
     setSettledChatList({
       scopeKey: chatListScopeKey,
-      search: debouncedSearch,
       data: chatData,
     });
   }
@@ -168,81 +135,38 @@ export function AppSidebar() {
       ? settledChatList
       : null;
 
-  const chats = pins.apply(shownChatList?.data.results ?? []);
-
-  const pinnedChats = chats.filter((chat) => chat.isPinned);
-  const regularChats = chats.filter((chat) => !chat.isPinned);
+  const chats = shownChatList?.data.results ?? [];
 
   const now = new Date();
   const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
 
-  const last7Days = regularChats.filter(
+  const last7Days = chats.filter(
     (chat) => new Date(chat.createdAt) >= sevenDaysAgo,
   );
-  const other = regularChats.filter(
-    (chat) => new Date(chat.createdAt) < sevenDaysAgo,
-  );
+  const other = chats.filter((chat) => new Date(chat.createdAt) < sevenDaysAgo);
 
   const hasRecent = last7Days.length > 0;
 
   const chatGroups = [
-    ...(pinnedChats.length > 0
-      ? [{ label: "Pinned", chats: pinnedChats, icon: Pin }]
-      : []),
     ...(hasRecent
       ? [{ label: "Last 7 days", chats: last7Days, icon: ClockFading }]
       : []),
     {
       label: hasRecent ? "Other" : "Chats",
-      chats: hasRecent ? other : regularChats,
+      chats: hasRecent ? other : chats,
       icon: CalendarDays,
     },
   ].filter((group) => group.chats.length > 0);
 
-  const {
-    formData: renameData,
-    setFormData: setRenameData,
-    validationErrors: renameValidationErrors,
-    setValidationErrors: setRenameValidationErrors,
-    isSubmitting: isRenaming,
-    setField: setRenameField,
-    submit: submitRename,
-  } = useEntityForm<{ title: string }>({
-    initialData: { title: "" },
-    guardUnsavedChanges: false,
-    entity: "chat",
-    scope,
-    id: renameChatId ?? undefined,
-    buildPayload: (data) => ({ title: data.title }),
-    conflictField: null,
-    invalidMessage: null,
-    onSuccess: async () => {
-      setRenameChatId(null);
-      // why: the list is read under query params the write's own keys do not cover
-      await revalidateChatList();
-    },
-  });
-
-  const chatDelete = useDeleteFlow<string>({
-    delete: (chatId) => writeEntity(backendUrl, "chat", scope, { id: chatId }),
+  const chatDelete = useDeleteFlow<Serialized<ChatListItem>>({
+    delete: (chat) => writeEntity(backendUrl, "chat", scope, { id: chat.id }),
     mutate: revalidateChatList,
-    onSuccess: (chatId) => {
-      if (pathname.startsWith(routes.chat.detail(chatId))) {
+    onSuccess: (chat) => {
+      if (pathname.startsWith(routes.chat.detail(chat.id))) {
         router.push(routes.chat.root);
       }
     },
   });
-
-  const handleTogglePin = (chat: Serialized<ChatListItem>) => {
-    const pinned = !chat.isPinned;
-    const data = { isPinned: pinned };
-    void pins.run(
-      chat.id,
-      data,
-      () => pinChat(backendUrl, scope, chat.id, pinned),
-      revalidateChatList,
-    );
-  };
 
   return (
     <>
@@ -289,15 +213,6 @@ export function AppSidebar() {
             </SidebarMenu>
           </SidebarHeader>
           <SidebarSeparator className="mx-0" />
-          <div className="p-2">
-            <SearchInput
-              placeholder="Search chats..."
-              aria-label="Search chats"
-              value={searchInput}
-              onValueChange={setSearchInput}
-              inputClassName="h-8"
-            />
-          </div>
           <div className="relative min-h-0 flex flex-col flex-1 overflow-hidden">
             <SidebarContent className="pb-16">
               {showChatListError && (
@@ -311,13 +226,6 @@ export function AppSidebar() {
               )}
               {!showChatListError && !shownChatList && isChatListLoading && (
                 <ChatHistorySkeleton />
-              )}
-              {chatGroups.length === 0 && shownChatList?.search && (
-                <div className="p-2">
-                  <ListState variant="empty">
-                    No chats match &ldquo;{shownChatList.search}&rdquo;
-                  </ListState>
-                </div>
               )}
               {chatGroups.map((group) => (
                 <SidebarGroup key={group.label}>
@@ -355,7 +263,7 @@ export function AppSidebar() {
                                     <title>{`Over A2A from ${chat.a2aClientName}`}</title>
                                   </Network>
                                 )}
-                                <p className="truncate">{chat.title}</p>
+                                <p className="truncate">{chat.label}</p>
                               </Link>
                             </SidebarMenuButton>
                             {canChange && (
@@ -363,7 +271,7 @@ export function AppSidebar() {
                                 <DropdownMenuTrigger asChild>
                                   <SidebarMenuAction
                                     className="text-muted-foreground"
-                                    aria-label={`Actions for ${chat.title}`}
+                                    aria-label={`Actions for ${chat.label}`}
                                   >
                                     <EllipsisVertical className="size-4" />
                                   </SidebarMenuAction>
@@ -374,34 +282,8 @@ export function AppSidebar() {
                                   align="start"
                                 >
                                   <DropdownMenuItem
-                                    onSelect={() => {
-                                      setRenameChatId(chat.id);
-                                      setRenameData({
-                                        title: chat.title,
-                                      });
-                                      setRenameValidationErrors({});
-                                    }}
-                                  >
-                                    <Pencil className="size-4" /> Edit
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem
-                                    onSelect={() => handleTogglePin(chat)}
-                                    disabled={pins.isPending(chat.id)}
-                                  >
-                                    {chat.isPinned ? (
-                                      <>
-                                        <PinOff className="size-4" /> Unpin
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Pin className="size-4" /> Pin
-                                      </>
-                                    )}
-                                  </DropdownMenuItem>
-                                  <DropdownMenuSeparator />
-                                  <DropdownMenuItem
                                     variant="destructive"
-                                    onSelect={() => chatDelete.request(chat.id)}
+                                    onSelect={() => chatDelete.request(chat)}
                                   >
                                     <Trash2 className="size-4" /> Delete
                                   </DropdownMenuItem>
@@ -421,57 +303,11 @@ export function AppSidebar() {
         </nav>
       </Sidebar>
 
-      <Dialog
-        open={!!renameChatId}
-        onOpenChange={(open) => !open && setRenameChatId(null)}
-      >
-        <DialogContent
-          onPointerDownOutside={(e) => {
-            if (isRenaming) {
-              e.preventDefault();
-            }
-          }}
-          onEscapeKeyDown={(e) => {
-            if (isRenaming) {
-              e.preventDefault();
-            }
-          }}
-          showCloseButton={false}
-        >
-          <DialogHeader>
-            <DialogTitle>Edit chat</DialogTitle>
-            <DialogDescription>Update the chat title.</DialogDescription>
-          </DialogHeader>
-          <div className="py-4 flex flex-col gap-4">
-            <FormTextField
-              label="Title"
-              name="title"
-              value={renameData.title}
-              onChange={(value) => setRenameField("title", value)}
-              placeholder="Chat title"
-              disabled={isRenaming}
-              error={renameValidationErrors.title}
-            />
-          </div>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setRenameChatId(null)}
-              disabled={isRenaming}
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={() => void submitRename()}
-              disabled={isRenaming || !renameData.title.trim()}
-            >
-              {isRenaming ? "Saving..." : "Save"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <DeleteConfirmDialog noun="chat" {...chatDelete.dialogProps} />
+      <DeleteConfirmDialog
+        noun="chat"
+        name={chatDelete.target?.label}
+        {...chatDelete.dialogProps}
+      />
     </>
   );
 }

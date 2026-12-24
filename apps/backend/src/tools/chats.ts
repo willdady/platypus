@@ -17,6 +17,7 @@ import {
   triggerRun as triggerRunTable,
 } from "../db/schema.ts";
 import { loadActivePath } from "../services/chat-messages.ts";
+import { chatLabelForLoaded, loadChatLabels } from "../services/chat-label.ts";
 import { fenceContextData, maxFittingCount } from "../services/context-text.ts";
 import { registerToolResultReshaper } from "../services/tool-result.ts";
 import { getStorage } from "../storage/index.ts";
@@ -43,7 +44,7 @@ type ChatAttribution = z.infer<typeof attributionSchema>;
 const chatSummarySchema = z
   .object({
     id: z.string(),
-    title: z.string(),
+    label: z.string(),
     createdAt: z.date(),
     lastTurnAt: z.date().nullable(),
     triggerId: z.string().optional(),
@@ -59,7 +60,7 @@ const listChatsOutputSchema = z.object({
 const transcriptHeaderSchema = z
   .object({
     id: z.string(),
-    title: z.string(),
+    label: z.string(),
     status: chatStatusSchema,
   })
   .extend(attributionSchema.shape);
@@ -315,7 +316,7 @@ export const createChatTools = (
       const rows = await db
         .select({
           id: chatTable.id,
-          title: chatTable.title,
+          activeLeafId: chatTable.activeLeafId,
           createdAt: chatTable.createdAt,
           lastTurnAt: chatTable.lastTurnAt,
           agentName: agentTable.name,
@@ -324,6 +325,8 @@ export const createChatTools = (
           triggerRunId: chatTable.triggerRunId,
           a2aClientName: chatTable.a2aClientName,
           triggerId: triggerTable.id,
+          triggerName: triggerTable.name,
+          triggerStartedAt: triggerRunTable.startedAt,
         })
         .from(chatTable)
         .leftJoin(agentTable, eq(agentTable.id, chatTable.agentId))
@@ -342,10 +345,25 @@ export const createChatTools = (
         .limit(pageSize)
         .offset(skip);
 
+      const labels = await loadChatLabels(
+        rows.map((row) => ({
+          id: row.id,
+          activeLeafId: row.activeLeafId,
+          createdAt: row.createdAt,
+          triggerLabel:
+            row.triggerRunId && row.triggerName
+              ? {
+                  triggerName: row.triggerName,
+                  startedAt: row.triggerStartedAt,
+                }
+              : null,
+        })),
+      );
+
       return listChatsOutputSchema.parse({
         chats: rows.map((row) => ({
           id: row.id,
-          title: row.title,
+          label: labels.get(row.id) ?? "",
           createdAt: row.createdAt,
           lastTurnAt: row.lastTurnAt,
           ...attributionOf(row),
@@ -372,10 +390,10 @@ export const createChatTools = (
       const [row] = await db
         .select({
           id: chatTable.id,
-          title: chatTable.title,
           status: chatTable.status,
           activeLeafId: chatTable.activeLeafId,
           triggerRunId: chatTable.triggerRunId,
+          createdAt: chatTable.createdAt,
           agentName: agentTable.name,
           providerName: providerTable.name,
           modelId: chatTable.modelId,
@@ -402,6 +420,7 @@ export const createChatTools = (
       }
 
       const { messages } = await loadActivePath(row.id, row.activeLeafId);
+      const label = await chatLabelForLoaded({ chat: row, messages });
       const chatPrefix = chatStorageKeyPrefix({
         orgId,
         workspaceId,
@@ -425,7 +444,7 @@ export const createChatTools = (
       const page: TranscriptMessage[] = [];
       const chat = {
         id: row.id,
-        title: row.title,
+        label,
         status: row.status,
         ...attributionOf(row),
       };
