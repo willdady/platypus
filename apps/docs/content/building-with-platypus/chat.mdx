@@ -606,11 +606,16 @@ saying that older messages were summarised for the assistant and stay readable
 above. This happens on its own, usually just
 after a reply finishes, so your next message is not delayed.
 
-The summary is written by the Chat's Agent's own model. If it fails — an error,
-an unknown model, an empty reply, or a reply cut off before it finished — the
-Chat continues without a summary for now; a context overflow retries once from
-an earlier anchor instead. Every summary uses the Agent's own model, including
-`/compact` and the one taken after a reply is refused as too long.
+The summary is written by the Chat's Agent's own model. When the Agent has
+**Thinking** turned off, the summary call sends that thinking-off setting;
+otherwise it sends none of the Agent's reasoning or sampling settings.
+
+An automatic summary that fails — an error, an unknown model, an empty reply, or
+a reply cut off before it finished — is left out for now and the Chat continues
+without one; a reply the vendor refused as too long retries once with a shorter
+stretch of the conversation instead. `/compact` uses the same model, but if it
+fails the Chat shows an error instead of continuing silently. The summary taken
+after a reply is refused as too long uses the same model too.
 
 **Click the line** to read the summary the assistant was given. Everything above
 it is still on screen, still copyable, still editable, and still there after a

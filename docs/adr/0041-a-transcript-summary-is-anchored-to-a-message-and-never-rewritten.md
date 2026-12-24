@@ -208,11 +208,6 @@ error is the only honest measurement, and the Chat's model remains the safe
 fallback. Where the task model resolves to the same Provider and model as the
 Chat, there is one model to try and no duplicate call.
 
-**Removed in 5.0 (#2497).** The task model is gone. Every pass uses the Agent's
-own model, with the same failure handling as before: an overflow retries once
-from an earlier anchor; any other failure or unusable reply proceeds without a
-summary.
-
 ## Notes
 
 - **`/compact` (#1111) takes a summary on demand.** It is the same pass, steered
@@ -251,3 +246,13 @@ clearable too: it can be large, and the model can call `loadSkill` again if it
 still needs the instructions. Restoring Skills after a summary keeps them in
 force across the summary itself. Rejected: keeping summaries off for undeclared
 windows, for the reason given in ADR-0018's amendment.
+
+## Amended by ADR-0059
+
+ADR-0059 removes the task model (#2497). The amendment above ("the task model
+writes the summary first") is withdrawn: every pass uses the Agent's own model.
+A context overflow still retries once from an earlier anchor; any other failure
+or unusable reply proceeds without a summary. Summaries send no Job settings:
+when, and only when, the Agent has Thinking explicitly turned off, they send the
+same thinking-off options a turn of that Agent would send; otherwise they send
+no reasoning or sampling settings.

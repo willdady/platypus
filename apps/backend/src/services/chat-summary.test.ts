@@ -17,6 +17,8 @@ vi.mock("../runs/agent-plan.ts", async (importOriginal) => {
 import { convertToModelMessages } from "ai";
 import { clearStaleToolResults } from "../runs/tool-result-clearing.ts";
 import type { PlatypusUIMessage } from "../types.ts";
+import type { ReasoningMap } from "@platypus/schemas";
+import { makeProviderRow } from "./provider-row.test-fixtures.ts";
 import {
   afterTurn,
   applyTranscriptSummary,
@@ -462,7 +464,7 @@ describe("lastOccupancyReading / projectedOccupancyOf", () => {
   });
 });
 
-const seedSummaryTable = () =>
+const seedSummaryTable = (agent: Record<string, unknown> = {}) =>
   seedDb({
     chat_summary: [],
     agent: [
@@ -472,9 +474,48 @@ const seedSummaryTable = () =>
         organizationId: null,
         providerId: "p1",
         modelId: "m1",
+        ...agent,
       },
     ],
   });
+
+const SUMMARY_REASONING: ReasoningMap = {
+  always: { preserve_thinking: true },
+  thinking: {
+    on: { enable_thinking: true },
+    off: { enable_thinking: false },
+  },
+  effort: { high: { reasoning_effort: "high" } },
+  budget: { field: "thinking_token_budget" },
+  default: { thinking: true, effort: "high" },
+};
+
+const thinkingProvider = () =>
+  makeProviderRow({
+    id: "p1",
+    workspaceId: "ws-1",
+    name: "local",
+    modelIds: [
+      { id: "m1", passthroughFileTypes: [], reasoning: SUMMARY_REASONING },
+    ],
+  });
+
+const expectSummaryCallSettings = (
+  call: Record<string, unknown>,
+  reasoningThinking: boolean | null,
+) => {
+  if (reasoningThinking === false) {
+    expect(call.providerOptions).toEqual({
+      local: { preserve_thinking: true, enable_thinking: false },
+    });
+  } else {
+    expect(call).not.toHaveProperty("providerOptions");
+    expect(call).not.toHaveProperty("reasoning");
+  }
+  expect(call).not.toHaveProperty("temperature");
+  expect(call).not.toHaveProperty("topP");
+  expect(call).not.toHaveProperty("thinkingBudget");
+};
 
 const withReading = (
   path: PlatypusUIMessage[],
@@ -737,6 +778,41 @@ describe("afterTurn", () => {
     });
   });
 
+  it.each([
+    ["off", false],
+    ["on", true],
+    ["unset", null],
+  ] as const)(
+    "gives an automatic summary only Thinking-off settings when the Agent's Thinking is %s",
+    async (_label, reasoningThinking) => {
+      const fake = seedSummaryTable({
+        reasoningThinking,
+        reasoningEffort: "high",
+        thinkingBudget: 512,
+        temperature: 0.9,
+        topP: 0.8,
+      });
+      mockResolveGenerationPlan.mockResolvedValue({
+        plan: { model: { id: "chat-model" } },
+        provider: thinkingProvider(),
+        resolvedModelId: "m1",
+      });
+
+      afterTurn({
+        chatId: "chat-1",
+        ...direct,
+        path: withReading(fiveTurns(), 8_100),
+        contextWindow: 10_000,
+      });
+
+      await vi.waitFor(() => expect(fake.tables.chat_summary).toHaveLength(1));
+      expectSummaryCallSettings(
+        mockGenerateText.mock.calls[0][0] as Record<string, unknown>,
+        reasoningThinking,
+      );
+    },
+  );
+
   it("does not retry on a non-overflow model error", async () => {
     const fake = seedSummaryTable();
     mockGenerateText.mockRejectedValueOnce(new Error("provider exploded"));
@@ -897,6 +973,43 @@ describe("compactTranscript", () => {
       model: { id: "chat-model" },
     });
   });
+
+  it.each([
+    ["off", false],
+    ["on", true],
+    ["unset", null],
+  ] as const)(
+    "gives /compact only Thinking-off settings when the Agent's Thinking is %s",
+    async (_label, reasoningThinking) => {
+      const fake = seedSummaryTable({
+        reasoningThinking,
+        reasoningEffort: "high",
+        thinkingBudget: 512,
+        temperature: 0.9,
+        topP: 0.8,
+      });
+      mockResolveGenerationPlan.mockResolvedValue({
+        plan: { model: { id: "chat-model" } },
+        provider: thinkingProvider(),
+        resolvedModelId: "m1",
+      });
+
+      const row = await compactTranscript({
+        chatId: "chat-compact-thinking",
+        orgId: "org-1",
+        workspaceId: "ws-1",
+        source: { agentId: "agent-1" },
+        path: fiveTurns(),
+      });
+
+      expect(row).toBeDefined();
+      expect(fake.tables.chat_summary).toHaveLength(1);
+      expectSummaryCallSettings(
+        mockGenerateText.mock.calls[0][0] as Record<string, unknown>,
+        reasoningThinking,
+      );
+    },
+  );
 
   it("stops waiting on a hung summary and lets a later manual compaction run", async () => {
     const fake = seedSummaryTable();

@@ -107,7 +107,7 @@ describe("takeTranscriptSummary", () => {
     const fake = seedSummaryTable();
     const row = await takeTranscriptSummary({
       chatId: "chat-1",
-      models: { chat: { model: summaryModel(), modelId: "openai:gpt" } },
+      model: { model: summaryModel(), modelId: "openai:gpt" },
       path: sixTurns(),
       triggeredFromOccupancy: 8_200,
       previousSummary: undefined,
@@ -145,11 +145,9 @@ describe("takeTranscriptSummary", () => {
     const prompts: PromptMessage[][] = [];
     const row = await takeTranscriptSummary({
       chatId: "chat-1",
-      models: {
-        chat: {
-          model: summaryModel(prompts, "The agent model summary."),
-          modelId: "agent-model",
-        },
+      model: {
+        model: summaryModel(prompts, "The agent model summary."),
+        modelId: "agent-model",
       },
       path: sixTurns(),
       triggeredFromOccupancy: 8_200,
@@ -166,7 +164,7 @@ describe("takeTranscriptSummary", () => {
     seedSummaryTable();
     const row = await takeTranscriptSummary({
       chatId: "chat-1",
-      models: { chat: { model: summaryModel(), modelId: "openai:gpt" } },
+      model: { model: summaryModel(), modelId: "openai:gpt" },
       path: sixTurns(),
       triggeredFromOccupancy: 8_200,
       previousSummary: undefined,
@@ -207,7 +205,7 @@ describe("takeTranscriptSummary", () => {
     };
     await takeTranscriptSummary({
       chatId: "chat-1",
-      models: { chat: { model: summaryModel(prompts), modelId: "openai:gpt" } },
+      model: { model: summaryModel(prompts), modelId: "openai:gpt" },
       path,
       triggeredFromOccupancy: 8_200,
       previousSummary: undefined,
@@ -231,7 +229,7 @@ describe("takeTranscriptSummary", () => {
     };
     await takeTranscriptSummary({
       chatId: "chat-1",
-      models: { chat: { model: summaryModel(prompts), modelId: "openai:gpt" } },
+      model: { model: summaryModel(prompts), modelId: "openai:gpt" },
       path: sixTurns(),
       triggeredFromOccupancy: 8_200,
       previousSummary: previous,
@@ -271,7 +269,7 @@ describe("takeTranscriptSummary", () => {
     });
     const row = await takeTranscriptSummary({
       chatId: "chat-1",
-      models: { chat: { model, modelId: "openai:gpt" } },
+      model: { model, modelId: "openai:gpt" },
       path: sixTurns(),
       triggeredFromOccupancy: 9_800,
       previousSummary: undefined,
@@ -297,7 +295,7 @@ describe("takeTranscriptSummary", () => {
     });
     const row = await takeTranscriptSummary({
       chatId: "chat-1",
-      models: { chat: { model, modelId: "openai:gpt" } },
+      model: { model, modelId: "openai:gpt" },
       path: sixTurns(),
       triggeredFromOccupancy: 9_800,
       previousSummary: undefined,
@@ -315,7 +313,7 @@ describe("takeTranscriptSummary", () => {
     await expect(
       takeTranscriptSummary({
         chatId: "chat-1",
-        models: { chat: { model, modelId: "openai:gpt" } },
+        model: { model, modelId: "openai:gpt" },
         path: sixTurns(),
         triggeredFromOccupancy: 8_200,
         previousSummary: undefined,
@@ -329,7 +327,7 @@ describe("takeTranscriptSummary", () => {
     const prompts: PromptMessage[][] = [];
     await takeTranscriptSummary({
       chatId: "chat-1",
-      models: { chat: { model: summaryModel(prompts), modelId: "openai:gpt" } },
+      model: { model: summaryModel(prompts), modelId: "openai:gpt" },
       path: sixTurns(),
       triggeredFromOccupancy: 8_200,
       previousSummary: undefined,
@@ -345,9 +343,7 @@ describe("takeTranscriptSummary", () => {
     await expect(
       takeTranscriptSummary({
         chatId: "chat-1",
-        models: {
-          chat: { model: summaryModel([], " "), modelId: "openai:gpt" },
-        },
+        model: { model: summaryModel([], " "), modelId: "openai:gpt" },
         path: sixTurns(),
         triggeredFromOccupancy: 8_200,
         previousSummary: undefined,
@@ -363,11 +359,9 @@ describe("takeTranscriptSummary", () => {
     await expect(
       takeTranscriptSummary({
         chatId: "chat-1",
-        models: {
-          chat: {
-            model: summaryModel([], "## Intent\nThe user wants to", "length"),
-            modelId: "openai:gpt",
-          },
+        model: {
+          model: summaryModel([], "## Intent\nThe user wants to", "length"),
+          modelId: "openai:gpt",
         },
         path: sixTurns(),
         triggeredFromOccupancy: 8_200,
@@ -388,29 +382,27 @@ describe("takeTranscriptSummary", () => {
       const calls: { system: string; maxOutputTokens?: number }[] = [];
       await takeTranscriptSummary({
         chatId: "chat-1",
-        models: {
-          chat: {
-            model: new MockLanguageModelV3({
-              doGenerate: (options) => {
-                const system = options.prompt.find(
-                  (message) => message.role === "system",
-                );
-                calls.push({
-                  system:
-                    typeof system?.content === "string" ? system.content : "",
-                  maxOutputTokens: options.maxOutputTokens,
-                });
-                return Promise.resolve({
-                  content: [{ type: "text" as const, text: "The summary." }],
-                  finishReason: { unified: "stop" as const, raw: "stop" },
-                  usage: USAGE,
-                  warnings: [],
-                });
-              },
-            }),
-            modelId: "openai:gpt",
-            ...(outputCeiling !== undefined ? { outputCeiling } : {}),
-          },
+        model: {
+          model: new MockLanguageModelV3({
+            doGenerate: (options) => {
+              const system = options.prompt.find(
+                (message) => message.role === "system",
+              );
+              calls.push({
+                system:
+                  typeof system?.content === "string" ? system.content : "",
+                maxOutputTokens: options.maxOutputTokens,
+              });
+              return Promise.resolve({
+                content: [{ type: "text" as const, text: "The summary." }],
+                finishReason: { unified: "stop" as const, raw: "stop" },
+                usage: USAGE,
+                warnings: [],
+              });
+            },
+          }),
+          modelId: "openai:gpt",
+          ...(outputCeiling !== undefined ? { outputCeiling } : {}),
         },
         path: sixTurns(),
         triggeredFromOccupancy: 8_200,
@@ -528,7 +520,7 @@ describe("takeTranscriptSummary", () => {
     const fake = seedSummaryTable();
     const row = await takeTranscriptSummary({
       chatId: "chat-1",
-      models: { chat: { model: summaryModel(), modelId: "openai:gpt" } },
+      model: { model: summaryModel(), modelId: "openai:gpt" },
       path: [user("u1"), assistant("a1"), user("u2"), assistant("a2")],
       triggeredFromOccupancy: 8_200,
       previousSummary: undefined,

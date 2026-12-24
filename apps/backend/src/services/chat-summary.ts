@@ -34,6 +34,10 @@ import {
 import { resolveScoped } from "./scoped-resource.ts";
 import { capModelToolResults } from "./tool-result.ts";
 import {
+  thinkingOffCallSettings,
+  type ReasoningCallSettings,
+} from "./reasoning.ts";
+import {
   resolveGenerationPlan,
   type GenerationSource,
 } from "../runs/agent-plan.ts";
@@ -82,6 +86,7 @@ type AgentRow = {
   seed?: number | null;
   presencePenalty?: number | null;
   frequencyPenalty?: number | null;
+  reasoningThinking?: boolean | null;
 };
 
 export const loadChatSummaries = async (
@@ -413,18 +418,14 @@ export const TRANSCRIPT_SUMMARY_REQUEST =
 export type TranscriptSummaryModel = {
   model: LanguageModel;
   modelId: string;
-  maxOutputTokens?: number;
   outputCeiling?: number;
   textBudgetChars?: number;
-};
-
-export type TranscriptSummaryModels = {
-  chat: TranscriptSummaryModel;
+  reasoningSettings?: ReasoningCallSettings;
 };
 
 export type TranscriptSummaryPassInput = {
   chatId: string;
-  models: TranscriptSummaryModels;
+  model: TranscriptSummaryModel;
   path: PlatypusUIMessage[];
   triggeredFromOccupancy: number;
   previousSummary: ChatSummaryRow | undefined;
@@ -440,7 +441,7 @@ export const takeTranscriptSummary = async (
 ): Promise<ChatSummaryRow | undefined> => {
   const {
     chatId,
-    models,
+    model,
     path,
     triggeredFromOccupancy,
     previousSummary,
@@ -450,8 +451,6 @@ export const takeTranscriptSummary = async (
     instruction,
     keptTurns = transcriptSummaryKeptTurns(readingSummaryId),
   } = input;
-
-  const { chat: chatModel } = models;
 
   let anchorIndex = summaryAnchorIndex(path, keptTurns);
   if (anchorIndex === undefined) return undefined;
@@ -477,7 +476,7 @@ export const takeTranscriptSummary = async (
 
   const outputCap = (entry: TranscriptSummaryModel): number =>
     Math.min(
-      entry.maxOutputTokens ?? TRANSCRIPT_SUMMARY_MAX_OUTPUT_TOKENS,
+      TRANSCRIPT_SUMMARY_MAX_OUTPUT_TOKENS,
       entry.outputCeiling ?? Infinity,
     );
 
@@ -508,6 +507,7 @@ export const takeTranscriptSummary = async (
           ...(await capModelToolResults(input.modelMessages, textBudgetChars)),
           { role: "user" as const, content: TRANSCRIPT_SUMMARY_REQUEST },
         ],
+        ...entry.reasoningSettings,
         maxOutputTokens: outputCap(entry),
         abortSignal: signal,
       });
@@ -569,7 +569,7 @@ export const takeTranscriptSummary = async (
     if (retry > 0) {
       summaryInput = await anchorInput(anchorIndex);
     }
-    const outcome = await attempt(chatModel, summaryInput);
+    const outcome = await attempt(model, summaryInput);
     if (outcome.kind === "row") return outcome.row;
     if (outcome.kind === "unusable") {
       logger.warn(
@@ -612,30 +612,33 @@ const clearedModelMessages = async (
 
 export type SummariserSource = { agentId: string };
 
-const resolveSummariserModels = async (
+const resolveSummariserModel = async (
   source: SummariserSource,
   orgId: string,
   workspaceId: string,
   sessionId: string,
   queries: TranscriptSummaryQueries,
-): Promise<TranscriptSummaryModels> => {
-  const generation: GenerationSource = {
-    agent: await mustGetAgent(source.agentId, orgId, workspaceId, queries),
-  };
-  const { plan, resolvedModelId } = await resolveGenerationPlan(
+): Promise<TranscriptSummaryModel> => {
+  const agent = await mustGetAgent(source.agentId, orgId, workspaceId, queries);
+  const generation: GenerationSource = { agent };
+  const { plan, provider, resolvedModelId } = await resolveGenerationPlan(
     generation,
     { orgId, workspaceId, sessionId },
     queries,
   );
+  const reasoningSettings = thinkingOffCallSettings(
+    provider,
+    resolvedModelId,
+    agent,
+  );
   return {
-    chat: {
-      model: plan.model,
-      modelId: resolvedModelId,
-      textBudgetChars: plan.textBudgetChars,
-      ...(plan.maxOutputTokens !== undefined
-        ? { outputCeiling: plan.maxOutputTokens }
-        : {}),
-    },
+    model: plan.model,
+    modelId: resolvedModelId,
+    textBudgetChars: plan.textBudgetChars,
+    ...(plan.maxOutputTokens !== undefined
+      ? { outputCeiling: plan.maxOutputTokens }
+      : {}),
+    ...(Object.keys(reasoningSettings).length > 0 ? { reasoningSettings } : {}),
   };
 };
 
@@ -703,7 +706,7 @@ export const registerTranscriptSummary = (
 
 const takeFromReading = (args: {
   chatId: string;
-  models: TranscriptSummaryModels;
+  model: TranscriptSummaryModel;
   path: PlatypusUIMessage[];
   summaries: readonly ChatSummaryRow[];
   triggeredFromOccupancy: number | undefined;
@@ -717,7 +720,7 @@ const takeFromReading = (args: {
   );
   return takeTranscriptSummary({
     chatId: args.chatId,
-    models: args.models,
+    model: args.model,
     path: args.path,
     triggeredFromOccupancy: args.triggeredFromOccupancy ?? 0,
     previousSummary: deepestPriorSummary(
@@ -740,6 +743,7 @@ export const beforeTurn = async (args: {
   model: LanguageModel;
   modelId: string;
   outputCeiling?: number;
+  reasoningSettings?: ReasoningCallSettings;
   readOnlyToolNames?: ReadonlySet<string>;
   signal?: AbortSignal;
 }): Promise<{
@@ -755,6 +759,7 @@ export const beforeTurn = async (args: {
     model,
     modelId,
     outputCeiling,
+    reasoningSettings,
     readOnlyToolNames,
     signal,
   } = args;
@@ -783,13 +788,14 @@ export const beforeTurn = async (args: {
       modelId,
       textBudgetChars,
       ...(outputCeiling !== undefined ? { outputCeiling } : {}),
+      ...(reasoningSettings !== undefined ? { reasoningSettings } : {}),
     };
     const summary = await registerTranscriptSummary(
       chatId,
       async (summarySignal) => {
         return takeFromReading({
           chatId,
-          models: { chat },
+          model: chat,
           path,
           summaries,
           triggeredFromOccupancy: reading?.projected,
@@ -864,7 +870,7 @@ export const afterTurn = (args: {
     ) {
       return undefined;
     }
-    const models = await resolveSummariserModels(
+    const model = await resolveSummariserModel(
       source,
       orgId,
       workspaceId,
@@ -873,7 +879,7 @@ export const afterTurn = (args: {
     );
     return takeFromReading({
       chatId,
-      models,
+      model,
       path,
       summaries,
       triggeredFromOccupancy: reading?.projected,
@@ -905,7 +911,7 @@ export const compactTranscript = async (args: {
   const claim = { ours: false };
   const start = async (summarySignal: AbortSignal) => {
     claim.ours = true;
-    const models = await resolveSummariserModels(
+    const model = await resolveSummariserModel(
       source,
       orgId,
       workspaceId,
@@ -914,7 +920,7 @@ export const compactTranscript = async (args: {
     );
     return takeTranscriptSummary({
       chatId,
-      models,
+      model,
       path,
       triggeredFromOccupancy: projectedOccupancyOf(path)?.projected ?? 0,
       previousSummary: deepestPriorSummary(

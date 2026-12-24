@@ -880,7 +880,7 @@ describe("Provider Test Schema", () => {
   });
 
   it("does not demand the save-only settings a half-filled form lacks", () => {
-    // Name, Web search and the task/memory/embedding models are not read by
+    // Name, Web search and the memory/embedding models are not read by
     // the probe, so requiring them would make a form that is not yet savable
     // untestable — exactly when a test is most useful.
     expect(providerTestSchema.safeParse(baseTest).success).toBe(true);

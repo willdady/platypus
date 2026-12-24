@@ -14,7 +14,7 @@ A scoped environment inside an Organization that contains Chats, Agents, MCPs, S
 A persisted conversation in a Workspace. Composed of its messages, which may hold **Alternatives**, and the configuration used to produce the assistant's replies. A **Trigger run**'s Transcript is one too, bound to its run, kept out of the Workspace's Chat list and read-only.
 
 **Chat turn**:
-A single round of running the model: given the prior messages and a Workspace + Agent selection, produce the assistant's next streamed response. Distinct from one-shot Provider executions like metadata generation.
+A single round of running the model: given the prior messages and a Workspace + Agent selection, produce the assistant's next streamed response. Distinct from one-shot Provider executions like memory extraction.
 _Avoid_: chat request, chat invocation, chat run.
 
 **Artifact**:
@@ -141,7 +141,7 @@ The tokens a **Chat turn** or run was billed for — the vendor's reported input
 _Avoid_: tokens used (ambiguous between this and **Context occupancy** — name which one), cost, spend, context usage.
 
 **Output ceiling**:
-The most a `(Provider, model)` pair may produce in a single reply, declared by an Org Admin on the Provider's **Model entry** and surfaced as **Max output tokens**. Unlike the **Context window** it is enforced: it is sent as the output limit on every **Chat turn** and delegated **Sub-Agent** run against that model. The Provider's own one-shot execution — memory extraction, which runs against its pointer-settings — does not carry it. A **Transcript summary** written by the Agent's own model is held to that model's ceiling. Optional; a model without one is sent no limit at all, leaving the vendor's own default in force, which on Bedrock is far below the model's real capability. Bounds a reply, never the conversation. A cutoff is recorded and told to the reader, not treated as a failure — except on a **Trigger run** cut before it wrote any answer, which ends _failed_ since nobody is watching to notice the empty reply.
+The most a `(Provider, model)` pair may produce in a single reply, declared by an Org Admin on the Provider's **Model entry** and surfaced as **Max output tokens**. Unlike the **Context window** it is enforced: it is sent as the output limit on every **Chat turn** and delegated **Sub-Agent** run against that model. Memory extraction, the Provider's own one-shot execution against its pointer-settings, is held to that model's ceiling too: any Job settings Thinking budget is added to the job's cap before the ceiling applies. A **Transcript summary** written by the Agent's own model is held to that model's ceiling. Optional; a model without one is sent no limit at all, leaving the vendor's own default in force, which on Bedrock is far below the model's real capability. Bounds a reply, never the conversation. A cutoff is recorded and told to the reader, not treated as a failure — except on a **Trigger run** cut before it wrote any answer, which ends _failed_ since nobody is watching to notice the empty reply.
 _Avoid_: max tokens, token limit, context window (that names the total capacity), output budget.
 
 **Reasoning controls**:
@@ -337,7 +337,7 @@ Making an independent, Workspace-owned copy of an Agent or a Trigger, with no li
 _Avoid_: duplicate, copy, fork.
 
 **Blueprint**:
-A named, Organization-scoped macro that, applied to a Workspace, both creates the Attachments for a chosen set of Shared resources (Tier 1) and sets the Workspace's pointer-settings — task/memory Providers and a default Context (Tier 2) — in one step. Run once at provisioning (or re-run on demand), never a live link. A Tier 2 Provider must also be one the Blueprint attaches. Editing a Blueprint affects only later applications; already-provisioned Workspaces are unchanged. The primary tool for provisioning a ready-to-use Workspace during onboarding.
+A named, Organization-scoped macro that, applied to a Workspace, both creates the Attachments for a chosen set of Shared resources (Tier 1) and sets the Workspace's pointer-settings — memory Providers and a default Context (Tier 2) — in one step. Run once at provisioning (or re-run on demand), never a live link. A Tier 2 Provider must also be one the Blueprint attaches. Editing a Blueprint affects only later applications; already-provisioned Workspaces are unchanged. The primary tool for provisioning a ready-to-use Workspace during onboarding.
 _Avoid_: template, policy, group.
 
 **Invitation**:
