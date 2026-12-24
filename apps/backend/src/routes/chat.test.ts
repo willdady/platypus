@@ -559,6 +559,72 @@ describe("Chat Routes", () => {
       expect(body).not.toHaveProperty("runHeartbeatAt");
       expect(body).not.toHaveProperty("a2aEndpointId");
     });
+
+    it("marks a Chat with no Agent as affected by the 5.0 upgrade", async () => {
+      mockSession();
+      seedTenant({
+        chat: [{ id: "chat-none", workspaceId, title: "No Agent" }],
+      });
+
+      const res = await app.request(`${baseUrl}/chat-none`);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ affectedByUpgrade: true });
+    });
+
+    it("marks a Chat whose Agent was deleted as affected", async () => {
+      mockSession();
+      seedTenant({
+        chat: [
+          { id: "chat-gone", workspaceId, title: "Deleted", agentId: "gone" },
+        ],
+      });
+
+      const res = await app.request(`${baseUrl}/chat-gone`);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ affectedByUpgrade: true });
+    });
+
+    it("does not mark a Chat whose Shared Agent is only detached from the Workspace", async () => {
+      mockSession();
+      seedTenant({
+        agent: [{ id: "shared", workspaceId: null, organizationId: "org-1" }],
+        chat: [
+          {
+            id: "chat-shared",
+            workspaceId,
+            title: "Shared",
+            agentId: "shared",
+          },
+        ],
+      });
+
+      const res = await app.request(`${baseUrl}/chat-shared`);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).not.toHaveProperty("affectedByUpgrade");
+    });
+
+    it("does not mark a Chat with an Agent that still exists", async () => {
+      mockSession();
+      seedTenant({
+        agent: [{ id: "agent-1", workspaceId }],
+        chat: [
+          {
+            id: "chat-agent",
+            workspaceId,
+            title: "Agent",
+            agentId: "agent-1",
+          },
+        ],
+      });
+
+      const res = await app.request(`${baseUrl}/chat-agent`);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).not.toHaveProperty("affectedByUpgrade");
+    });
   });
 
   describe("POST /", () => {

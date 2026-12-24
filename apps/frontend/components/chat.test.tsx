@@ -2666,3 +2666,47 @@ describe("Chat files panel", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe("Chat upgrade notice", () => {
+  it("shows to an Org Admin reading another User's Chat, above the read-only note", () => {
+    harness.auth = {
+      user: { id: "u2" },
+      ownsWorkspace: false,
+      isAuthLoading: false,
+    };
+    harness.data.set(`/chat/${CHAT_ID}`, {
+      status: "succeeded",
+      messages: [],
+      affectedByUpgrade: true,
+    });
+
+    renderChat();
+
+    expect(
+      screen.getByText(/This Chat is deleted on upgrading to 5.0/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Read-only mode/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Read the upgrade docs" }),
+    ).toHaveAttribute(
+      "href",
+      "https://docs.platypus.chat/self-hosting/upgrading#upgrading-to-50",
+    );
+  });
+
+  it("does not block sending", async () => {
+    harness.data.set(`/chat/${CHAT_ID}`, {
+      status: "succeeded",
+      messages: [],
+      affectedByUpgrade: true,
+    });
+    renderChat();
+
+    expect(
+      screen.getByText(/This Chat is deleted on upgrading to 5.0/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("submit"));
+
+    await waitFor(() => expect(harness.sendMessage).toHaveBeenCalledTimes(1));
+  });
+});
