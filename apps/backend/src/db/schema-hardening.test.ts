@@ -281,7 +281,7 @@ describe("an unrepairable Trigger config", () => {
 describe("a row a new constraint would refuse", () => {
   it.each([
     [
-      "a Chat status outside the set",
+      "a Session status outside the set",
       `UPDATE "chat" SET "status" = 'bogus' WHERE "id" = 'chat-1'`,
       /schema hardening: chat chat-1 has a status outside the allowed set/,
     ],

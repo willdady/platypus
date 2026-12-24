@@ -302,7 +302,7 @@ describe("processMemoryExtractionBatch", () => {
     expect(agentSessionRow("chat-1").memoryExtractionStatus).toBe("failed");
     expect(logger.error).toHaveBeenCalledWith(
       expect.objectContaining({ agentSessionId: "chat-1" }),
-      "Error processing session for memory extraction",
+      "Error processing Session for memory extraction",
     );
   });
 

@@ -543,7 +543,7 @@ describe("Session Routes", () => {
           "an active-leaf switch",
           () => ask("/run-1/active-leaf", "PUT", { messageId: "u1" }),
         ],
-        ["a Chat delete", () => ask("/run-1", "DELETE")],
+        ["a Session delete", () => ask("/run-1", "DELETE")],
       ])("refuses %s with 409 and changes nothing", async (_, request) => {
         mockSession();
         const fake = runAgentSession();
@@ -1528,7 +1528,7 @@ describe("Session Routes", () => {
             { a2aEndpointId: "ep-1", a2aClientName: "Hermes" },
             [{ id: "ep-1", workspaceId, includeMemories: true }],
           ],
-          ["a Chat started in the UI", {}, []],
+          ["a Session started in the UI", {}, []],
         ])("includes them in %s", async (_case, agentSession, endpoints) => {
           mockSession();
           seedA2aAgentSession(agentSession, endpoints);
@@ -2198,7 +2198,7 @@ describe("Session Routes", () => {
       });
 
       it.each([
-        ["a message the Chat does not hold", "nope", () => {}],
+        ["a message the Session does not hold", "nope", () => {}],
         [
           "a deleted message",
           "u2",

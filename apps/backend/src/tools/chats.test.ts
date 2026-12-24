@@ -668,7 +668,7 @@ describe("createAgentSessionTools", () => {
     });
 
     it.each([
-      ["another Chat", "storage://org-1/ws-1/chat-2/u1/0-aaaaaaaa.png"],
+      ["another Session", "storage://org-1/ws-1/chat-2/u1/0-aaaaaaaa.png"],
       ["another Organization", "storage://org-2/ws-9/chat-1/u1/0-aaaaaaaa.png"],
       ["an invalid key", "storage://org-1/ws-1/chat-1/../../../etc/passwd"],
     ])("never looks up a stored file under %s", async (_label, url) => {

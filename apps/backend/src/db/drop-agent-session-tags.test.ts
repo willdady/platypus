@@ -23,7 +23,7 @@ beforeAll(async () => {
 afterAll(() => pg.close());
 
 describe(MIGRATION, () => {
-  it("drops the session tags column", async () => {
+  it("drops the chat tags column", async () => {
     const { rows } = await pg.query<{ column_name: string }>(
       `SELECT "column_name" FROM information_schema.columns
          WHERE "table_name" = 'chat' AND "column_name" = 'tags'`,

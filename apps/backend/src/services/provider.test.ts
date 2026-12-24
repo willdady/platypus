@@ -482,7 +482,7 @@ describe("openProvider", () => {
     };
 
     it.each([
-      ["a Chat turn", "chat-42"],
+      ["a Turn", "chat-42"],
       ["a Trigger run", "run-abc"],
     ])(
       "replaces ${SESSION_ID} with the session id of %s",

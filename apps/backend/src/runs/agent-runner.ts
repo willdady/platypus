@@ -286,7 +286,7 @@ export class AgentRunner {
 
     logger.debug(
       { systemPrompt: turn.stream.system },
-      "System prompt for session",
+      "System prompt for Session",
     );
 
     const toolDurations = new Map<string, number>();

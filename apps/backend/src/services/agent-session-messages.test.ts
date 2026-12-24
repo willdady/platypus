@@ -268,7 +268,7 @@ describe("session messages", () => {
 
     it.each([
       [
-        "a message that is not in the Chat",
+        "a message that is not in the Session",
         (rows: Row[]) => rows,
         "nope",
         notAReply,
@@ -293,7 +293,7 @@ describe("session messages", () => {
         messageGone,
       ],
       [
-        "a reply that opens the Chat",
+        "a reply that opens the Session",
         () => [row("a0", null, "assistant", 1)],
         "a0",
         notYours,
@@ -397,7 +397,7 @@ describe("session messages", () => {
     it.each([
       ["a reply that is not the Active leaf", {}, "a1", BOTH],
       ["a user message", { activeLeafId: "u2" }, "u2", BOTH],
-      ["a message not in the Chat", {}, "nope", BOTH],
+      ["a message not in the Session", {}, "nope", BOTH],
       [
         "an unknown approval",
         {},

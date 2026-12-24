@@ -319,7 +319,7 @@ const processAgentSession = async (
   const updatedSummary = result.text.trim();
 
   if (!updatedSummary) {
-    logger.warn(`Empty summary returned for session ${agentSession.id}`);
+    logger.warn(`Empty summary returned for Session ${agentSession.id}`);
     await failPass();
     return;
   }
@@ -354,7 +354,7 @@ const processAgentSession = async (
       .where(eq(memoryDailySummaryTable.id, existingSummaryRow.id));
 
     logger.info(
-      `Updated daily summary for session ${agentSession.id} (date: ${todayDate})`,
+      `Updated daily summary for Session ${agentSession.id} (date: ${todayDate})`,
     );
   } else {
     await db.insert(memoryDailySummaryTable).values({
@@ -369,7 +369,7 @@ const processAgentSession = async (
     });
 
     logger.info(
-      `Created daily summary for session ${agentSession.id} (date: ${todayDate})`,
+      `Created daily summary for Session ${agentSession.id} (date: ${todayDate})`,
     );
   }
 
@@ -393,7 +393,7 @@ const processAgentSession = async (
   await completeAgentSessionExtraction(agentSession.id, readAt, cursor);
 
   logger.info(
-    `Memory summary extraction completed for session ${agentSession.id}`,
+    `Memory summary extraction completed for Session ${agentSession.id}`,
   );
 };
 
@@ -535,11 +535,11 @@ export const processMemoryExtractionBatch = async (
     const agentSessionsToProcess = await findAgentSessionsToProcess();
 
     if (agentSessionsToProcess.length === 0) {
-      logger.info("No sessions to process for memory extraction");
+      logger.info("No Sessions to process for memory extraction");
       return;
     }
 
-    logger.info(`Found ${agentSessionsToProcess.length} sessions to process`);
+    logger.info(`Found ${agentSessionsToProcess.length} Sessions to process`);
 
     for (const {
       agentSession,
@@ -549,13 +549,13 @@ export const processMemoryExtractionBatch = async (
     } of agentSessionsToProcess) {
       if (signal?.aborted) {
         logger.info(
-          "Memory extraction batch stopped for shutdown, before the next session",
+          "Memory extraction batch stopped for shutdown, before the next Session",
         );
         return;
       }
       if (Date.now() >= deadline) {
         logger.warn(
-          "Memory extraction batch hit its deadline, before the next session",
+          "Memory extraction batch hit its deadline, before the next Session",
         );
         return;
       }
@@ -577,7 +577,7 @@ export const processMemoryExtractionBatch = async (
       } catch (error) {
         logger.error(
           { error, agentSessionId: agentSession.id },
-          "Error processing session for memory extraction",
+          "Error processing Session for memory extraction",
         );
         await updateAgentSessionExtractionStatus(
           agentSession.id,

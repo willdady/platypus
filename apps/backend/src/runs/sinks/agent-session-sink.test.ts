@@ -274,7 +274,7 @@ describe("AgentSessionSink", () => {
     it.each([
       ["an existing Session", () => seedAgentSession()],
       [
-        "a new Chat another instance just created",
+        "a new Session another instance just created",
         () =>
           seedDb(
             { workspace, agent_session: [], agent_session_message: [] },

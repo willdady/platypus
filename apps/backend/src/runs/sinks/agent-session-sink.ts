@@ -544,7 +544,7 @@ export class AgentSessionSink implements RunSink {
       if (error instanceof LostClaimError) return "lost";
       logger.error(
         { error, agentSessionId: this.runId, workspaceId },
-        "Error upserting session record",
+        "Error upserting Session record",
       );
       return "failed";
     }
