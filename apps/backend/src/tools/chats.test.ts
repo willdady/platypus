@@ -33,9 +33,7 @@ const at = (minutes: number) => new Date(Date.UTC(2026, 0, 1, 0, minutes));
 const chatRow = (id: string, over: Row = {}): Row => ({
   id,
   workspaceId,
-  title: id,
   status: "succeeded",
-  isPinned: false,
   activeLeafId: null,
   agentId: null,
   providerId: null,
@@ -89,29 +87,24 @@ describe("createChatTools", () => {
       seedDb({
         chat: [
           chatRow("chat-agent", {
-            title: "Agent chat",
             agentId: "agent-1",
             lastTurnAt: at(4),
           }),
           chatRow("chat-adhoc", {
-            title: "Ad-hoc chat",
             providerId: "provider-1",
             modelId: "gpt-5",
             lastTurnAt: at(3),
           }),
           chatRow("chat-a2a", {
-            title: "A2A chat",
             a2aClientName: "Acme client",
             lastTurnAt: at(2),
           }),
           chatRow("chat-trigger", {
-            title: "Nightly digest",
             triggerRunId: "run-1",
             lastTurnAt: at(1),
           }),
           chatRow("chat-other-workspace", {
             workspaceId: "ws-2",
-            title: "Elsewhere",
             lastTurnAt: at(9),
           }),
         ],
@@ -286,7 +279,6 @@ describe("createChatTools", () => {
       seedDb({
         chat: [
           chatRow("chat-1", {
-            title: "Reading",
             agentId: "agent-1",
             activeLeafId: messages.at(-1)?.id ?? null,
             ...over,

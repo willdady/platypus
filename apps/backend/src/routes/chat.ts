@@ -41,7 +41,11 @@ import {
 } from "../services/chat-summary.ts";
 import { oneRow } from "../db/one-row.ts";
 import { isAffectedChat } from "../services/agentless-chats.ts";
-import { chatLabelForLoaded, loadChatLabels } from "../services/chat-label.ts";
+import {
+  chatLabelForLoaded,
+  chatLabelFromLookup,
+  loadChatLabels,
+} from "../services/chat-label.ts";
 
 const servedMessages = (messages: StoredChatMessage[], origin: string) =>
   normalizeWebToolParts(
@@ -122,7 +126,7 @@ chat.get(
       results: records.map(
         ({ a2aClientName, activeLeafId: _activeLeafId, ...record }) => ({
           ...record,
-          label: labels.get(record.id) ?? "",
+          label: chatLabelFromLookup(labels, record),
           ...(a2aClientName ? { a2aClientName } : {}),
         }),
       ),

@@ -17,7 +17,11 @@ import {
   triggerRun as triggerRunTable,
 } from "../db/schema.ts";
 import { loadActivePath } from "../services/chat-messages.ts";
-import { chatLabelForLoaded, loadChatLabels } from "../services/chat-label.ts";
+import {
+  chatLabelForLoaded,
+  chatLabelFromLookup,
+  loadChatLabels,
+} from "../services/chat-label.ts";
 import { fenceContextData, maxFittingCount } from "../services/context-text.ts";
 import { registerToolResultReshaper } from "../services/tool-result.ts";
 import { getStorage } from "../storage/index.ts";
@@ -363,7 +367,7 @@ export const createChatTools = (
       return listChatsOutputSchema.parse({
         chats: rows.map((row) => ({
           id: row.id,
-          label: labels.get(row.id) ?? "",
+          label: chatLabelFromLookup(labels, row),
           createdAt: row.createdAt,
           lastTurnAt: row.lastTurnAt,
           ...attributionOf(row),

@@ -1,12 +1,11 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../index.ts";
 import { chatMessage, trigger, triggerRun } from "../db/schema.ts";
-import type { PlatypusUIMessage } from "../types.ts";
 
 export const CHAT_LABEL_PREVIEW_MAX_LENGTH = 40;
 export const CHAT_LABEL_FALLBACK = "New chat";
 
-type ChatLabelMessage = Pick<PlatypusUIMessage, "role" | "parts">;
+type ChatLabelMessage = { role: string; parts: unknown };
 
 type ChatLabelPart = { type?: unknown; text?: unknown; filename?: unknown };
 
@@ -17,9 +16,9 @@ type TreeRow = {
   deletedAt: Date | null;
 };
 
-const partsOf = (message: ChatLabelMessage): ChatLabelPart[] =>
-  Array.isArray(message.parts)
-    ? (message.parts as unknown[]).filter(
+const parseParts = (parts: unknown): ChatLabelPart[] =>
+  Array.isArray(parts)
+    ? parts.filter(
         (part): part is ChatLabelPart =>
           typeof part === "object" && part !== null,
       )
@@ -31,8 +30,7 @@ const firstLine = (text: string): string | undefined => {
   return undefined;
 };
 
-const messagePreview = (message: ChatLabelMessage): string | undefined => {
-  const parts = partsOf(message);
+const messagePreview = (parts: ChatLabelPart[]): string | undefined => {
   for (const part of parts) {
     if (part.type === "text" && typeof part.text === "string") {
       const line = firstLine(part.text);
@@ -67,11 +65,7 @@ export const chatLabelFromParts = ({
   createdAt: Date;
   parts: unknown;
 }): string => {
-  const message: ChatLabelMessage = {
-    role: "user",
-    parts: parts as PlatypusUIMessage["parts"],
-  };
-  const preview = messagePreview(message);
+  const preview = messagePreview(parseParts(parts));
   return `${chatDateLabel(createdAt)} · ${cutPreview(preview ?? CHAT_LABEL_FALLBACK)}`;
 };
 
@@ -83,8 +77,7 @@ export const chatLabelFromMessages = ({
   messages: ChatLabelMessage[];
 }): string => {
   const firstUser = messages.find((message) => message.role === "user");
-  if (!firstUser) return chatLabelFromParts({ createdAt, parts: [] });
-  return chatLabelFromParts({ createdAt, parts: firstUser.parts });
+  return chatLabelFromParts({ createdAt, parts: firstUser?.parts });
 };
 
 export const triggerChatLabel = ({
@@ -102,6 +95,15 @@ export type ChatLabelSource = {
   createdAt: Date;
   triggerLabel?: { triggerName: string; startedAt?: Date | null } | null;
 };
+
+const triggerLabelOf = (
+  info: { triggerName: string; startedAt?: Date | null },
+  createdAt: Date,
+): string =>
+  triggerChatLabel({
+    triggerName: info.triggerName,
+    startedAt: info.startedAt ?? createdAt,
+  });
 
 const firstUserMessageId = (
   nodes: Map<string, TreeRow>,
@@ -133,13 +135,7 @@ export const loadChatLabels = async (
   const needsMessageLabel = chats.filter((chat) => !chat.triggerLabel);
   for (const chat of chats) {
     if (chat.triggerLabel) {
-      labels.set(
-        chat.id,
-        triggerChatLabel({
-          triggerName: chat.triggerLabel.triggerName,
-          startedAt: chat.triggerLabel.startedAt ?? chat.createdAt,
-        }),
-      );
+      labels.set(chat.id, triggerLabelOf(chat.triggerLabel, chat.createdAt));
     }
   }
   if (needsMessageLabel.length === 0) return labels;
@@ -176,7 +172,7 @@ export const loadChatLabels = async (
     if (id) firstIds.set(chat.id, id);
   }
 
-  const partsByPair = new Map<string, unknown>();
+  const partsByChat = new Map<string, Map<string, unknown>>();
   const wantedIds = [...new Set(firstIds.values())];
   if (wantedIds.length > 0) {
     const partRows = await db
@@ -193,18 +189,23 @@ export const loadChatLabels = async (
         ),
       );
     for (const row of partRows) {
-      partsByPair.set(`${row.chatId}:${row.id}`, row.parts);
+      let byId = partsByChat.get(row.chatId);
+      if (!byId) {
+        byId = new Map();
+        partsByChat.set(row.chatId, byId);
+      }
+      byId.set(row.id, row.parts);
     }
   }
 
   for (const chat of needsMessageLabel) {
     const id = firstIds.get(chat.id);
-    const parts = id ? partsByPair.get(`${chat.id}:${id}`) : undefined;
+    const parts = id ? partsByChat.get(chat.id)?.get(id) : undefined;
     labels.set(
       chat.id,
       chatLabelFromParts({
         createdAt: chat.createdAt,
-        parts: parts ?? [],
+        parts,
       }),
     );
   }
@@ -238,12 +239,14 @@ export const chatLabelForLoaded = async ({
 }): Promise<string> => {
   if (chat.triggerRunId) {
     const info = await triggerLabelForRun(chat.triggerRunId);
-    if (info) {
-      return triggerChatLabel({
-        triggerName: info.triggerName,
-        startedAt: info.startedAt ?? chat.createdAt,
-      });
-    }
+    if (info) return triggerLabelOf(info, chat.createdAt);
   }
   return chatLabelFromMessages({ createdAt: chat.createdAt, messages });
 };
+
+export const chatLabelFromLookup = (
+  labels: ReadonlyMap<string, string>,
+  chat: { id: string; createdAt: Date },
+): string =>
+  labels.get(chat.id) ??
+  chatLabelFromParts({ createdAt: chat.createdAt, parts: [] });
