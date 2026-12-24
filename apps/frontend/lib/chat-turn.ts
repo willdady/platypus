@@ -30,6 +30,9 @@ export const CHAT_THINKING_BUDGET_ERROR =
 export const CHAT_SELECTION_ERROR =
   "Please select a model or agent to start the chat";
 
+export const CHAT_AGENT_UNAVAILABLE_ERROR =
+  "This chat's Agent is no longer available in this Workspace, so nothing can be sent. Pick an Agent or a model to continue.";
+
 export type TurnRequest =
   { ok: true; body: Record<string, unknown> } | { ok: false; reason: string };
 

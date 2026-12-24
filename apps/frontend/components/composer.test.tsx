@@ -330,7 +330,7 @@ describe("Composer model picker — substituted selection", () => {
     renderWith({ missing: "agent", source: "chat" });
 
     expect(screen.getByRole("status")).toHaveTextContent(
-      "This chat's Agent is no longer available in this Workspace. Pick a model or Agent below to continue.",
+      "This chat's Agent is no longer available in this Workspace, so nothing can be sent. Pick an Agent or a model to continue.",
     );
   });
 
