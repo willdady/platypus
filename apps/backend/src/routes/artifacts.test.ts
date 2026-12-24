@@ -145,6 +145,7 @@ describe("Artifact Routes", () => {
       type: "markdown",
       createdByAgentId: "agent-1",
     });
+    expect(body.artifact).not.toHaveProperty("sourceChatId");
     expect(body.version).toMatchObject({
       version: 2,
       content: "Second",
@@ -362,6 +363,9 @@ describe("Artifact Routes", () => {
           createdByAgentId: "agent-1",
         }),
       );
+      for (const row of body.results) {
+        expect(row).not.toHaveProperty("sourceChatId");
+      }
     });
 
     it("includes each Artifact's latest version without its content", async () => {
@@ -555,6 +559,7 @@ describe("Artifact Routes", () => {
       expect(res.status).toBe(200);
       const body = (await res.json()) as { title: string };
       expect(body.title).toBe("Renamed");
+      expect(body).not.toHaveProperty("sourceChatId");
     });
 
     it("refuses a title over the limit, naming the rule", async () => {
@@ -637,15 +642,14 @@ describe("Artifact Routes", () => {
         id: string;
         title: string;
         type: string;
-        sourceChatId: string | null;
         createdByAgentId: string | null;
       };
       expect(body).toMatchObject({
         title: "Release notes",
         type: "markdown",
-        sourceChatId: null,
         createdByAgentId: null,
       });
+      expect(body).not.toHaveProperty("sourceChatId");
 
       expect(fake.tables.artifact).toEqual([
         expect.objectContaining({

@@ -44,8 +44,6 @@ import {
   triggerRunSchema,
   agentCreateSchema,
   agentUpdateSchema,
-  isValidChatMaxSteps,
-  isValidChatSampling,
   sandboxEnvSchema,
   SANDBOX_ENV_MAX_ENTRIES,
   SANDBOX_ENV_MAX_VALUE_BYTES,
@@ -595,8 +593,7 @@ describe("Chat Submit Schema", () => {
     trigger: "submit" as const,
     message: userMessage,
     parentId: null,
-    providerId: "p1",
-    modelId: "gpt-4",
+    agentId: "agent-1",
   };
   const { message: _, parentId: __, ...baseTurn } = baseSubmit;
 
@@ -678,108 +675,31 @@ describe("Chat Submit Schema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("should accept a maxSteps override on the turn", () => {
-    const result = chatSubmitSchema.safeParse({ ...baseSubmit, maxSteps: 25 });
-    expect(result.success).toBe(true);
-  });
-
-  // Issue #263 class of bug, guarded at the schema: a client that clears a
-  // field by sending an explicit `null` — rather than dropping the key, which
-  // silently keeps the column's previous value — is accepted here, and null
-  // means "unset".
-  it("should accept a null maxSteps as cleared", () => {
-    const result = chatSubmitSchema.safeParse({
-      ...baseSubmit,
-      maxSteps: null,
-    });
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data.maxSteps).toBeNull();
-    }
-  });
-
-  // A Direct turn has no no-progress detector, so this ceiling is its only
-  // backstop — bounded deliberately (unlike the Agent's unbounded field), and
-  // integer because it reaches `stepCountIs(n)`, where a fraction or a value
-  // below 1 can never equal a real step count.
-  it.each([0, -1, 2.5, 51])(
-    "should reject a chat maxSteps of %s",
-    (maxSteps) => {
-      const result = chatSubmitSchema.safeParse({ ...baseSubmit, maxSteps });
-      expect(result.success).toBe(false);
-    },
-  );
-});
-
-describe("isValidChatMaxSteps", () => {
-  // The predicate the Chat settings input and the send guard both decide from,
-  // so an inline error and a 400 can never disagree about the bound.
-  it.each([1, 10, 50])("accepts %s", (value) => {
-    expect(isValidChatMaxSteps(value)).toBe(true);
-  });
-
-  it.each([0, -1, 2.5, 51])("rejects %s", (value) => {
-    expect(isValidChatMaxSteps(value)).toBe(false);
-  });
-
-  // Unset is not an error — it means fall back to the Direct default.
-  it.each([null, undefined])("treats %s as valid", (value) => {
-    expect(isValidChatMaxSteps(value)).toBe(true);
-  });
-
-  it("agrees with the request schema it is derived from", () => {
-    const base = {
-      trigger: "submit" as const,
-      message: {
-        id: "u1",
-        role: "user",
-        parts: [{ type: "text", text: "hi" }],
-      },
-      parentId: null,
-      providerId: "p1",
-      modelId: "gpt-4",
-    };
-    for (const value of [0, 1, 50, 51]) {
-      expect(isValidChatMaxSteps(value)).toBe(
-        chatSubmitSchema.safeParse({ ...base, maxSteps: value }).success,
+  it("requires an Agent, saying an Agent is required", () => {
+    const { agentId: _, ...withoutAgent } = baseSubmit;
+    const result = chatSubmitSchema.safeParse(withoutAgent);
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues.map((issue) => issue.message)).toContain(
+        "An Agent is required to send a turn.",
       );
     }
   });
-});
 
-describe("isValidChatSampling", () => {
-  // Judged by `chatSchema` itself so the Chat settings inputs, the send guard
-  // and the request validator share one set of bounds (#1177).
-  it.each([
-    ["temperature", 0],
-    ["temperature", 5],
-    ["topP", 0],
-    ["topP", 1],
-    ["topK", 1],
-    ["topK", 40],
-    ["seed", -7],
-    ["presencePenalty", -2],
-    ["frequencyPenalty", 2],
-  ] as const)("accepts %s of %s", (field, value) => {
-    expect(isValidChatSampling(field, value)).toBe(true);
+  it("refuses a turn naming a Provider and model instead of an Agent", () => {
+    const { agentId: _, ...withoutAgent } = baseSubmit;
+    const result = chatSubmitSchema.safeParse({
+      ...withoutAgent,
+      providerId: "p1",
+      modelId: "gpt-4",
+    });
+    expect(result.success).toBe(false);
   });
 
-  it.each([
-    ["temperature", -1],
-    ["topP", -0.1],
-    ["topP", 1.5],
-    ["topK", 0],
-    ["topK", 2.5],
-    ["seed", 1.5],
-    ["presencePenalty", -3],
-    ["frequencyPenalty", 3],
-  ] as const)("rejects %s of %s", (field, value) => {
-    expect(isValidChatSampling(field, value)).toBe(false);
-  });
-
-  // Unset means the Provider or model default.
-  it("treats undefined as valid", () => {
-    expect(isValidChatSampling("topK", undefined)).toBe(true);
+  it("refuses per-Chat generation settings on a turn", () => {
+    expect(
+      chatSubmitSchema.safeParse({ ...baseSubmit, temperature: 0.7 }).success,
+    ).toBe(false);
   });
 });
 
@@ -2879,14 +2799,6 @@ describe("sampling parameter bounds (#1144)", () => {
   const schemas = {
     agentCreateSchema,
     agentUpdateSchema,
-    chat: chatSchema.pick({
-      temperature: true,
-      topP: true,
-      topK: true,
-      seed: true,
-      presencePenalty: true,
-      frequencyPenalty: true,
-    }),
   };
 
   for (const [name, schema] of Object.entries(schemas)) {
@@ -2902,18 +2814,6 @@ describe("sampling parameter bounds (#1144)", () => {
   it.each(cases)("Agent %s still accepts null", (field) => {
     const shape = agentUpdateSchema.shape as Record<string, z.ZodType>;
     expect(shape[field].safeParse(null).success).toBe(true);
-  });
-
-  it("rejects an out-of-range value on a Chat turn", () => {
-    const turn = {
-      agentId: "a1",
-      trigger: "regenerate-message",
-      messageId: "m1",
-    };
-    expect(chatSubmitSchema.safeParse({ ...turn, topP: 1 }).success).toBe(true);
-    expect(chatSubmitSchema.safeParse({ ...turn, topP: 1.5 }).success).toBe(
-      false,
-    );
   });
 });
 

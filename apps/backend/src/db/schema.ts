@@ -241,21 +241,8 @@ export const chat = pgTable(
       }),
     activeLeafId: t.text("active_leaf_id"),
     status: t.text("status").$type<ChatStatus>().notNull().default("succeeded"),
-    // why: no FK; a dangling id is how the Chat shows its Agent or Provider is gone
+    // why: no FK; a dangling id is how the Chat shows its Agent is gone
     agentId: t.text("agent_id"),
-    providerId: t.text("provider_id"),
-    modelId: t.text("model_id"),
-    instructions: t.text("instructions"),
-    temperature: t.real("temperature"),
-    topP: t.real("top_p"),
-    topK: t.real("top_k"),
-    seed: t.real("seed"),
-    presencePenalty: t.real("presence_penalty"),
-    frequencyPenalty: t.real("frequency_penalty"),
-    reasoningThinking: t.boolean("reasoning_thinking"),
-    reasoningEffort: t.text("reasoning_effort").$type<ReasoningEffort>(),
-    thinkingBudget: t.integer("thinking_budget"),
-    maxSteps: t.integer("max_steps"),
 
     lastMemoryProcessedAt: t.timestamp("last_memory_processed_at"),
     memoryExtractionStatus: t
@@ -298,7 +285,6 @@ export const chat = pgTable(
     index("idx_chat_running")
       .on(t.id)
       .where(sql`${t.status} = 'running'`),
-    index("idx_chat_provider_id").on(t.providerId),
     index("idx_chat_a2a_token_id").on(t.a2aTokenId),
     index("idx_chat_trigger_run_id").on(t.triggerRunId),
     check(

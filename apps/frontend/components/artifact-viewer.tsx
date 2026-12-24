@@ -7,14 +7,12 @@ import {
   CopyIcon,
   DownloadIcon,
   Maximize2Icon,
-  MessageSquareIcon,
   Minimize2Icon,
   XIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import { workspaceRoutes } from "@/lib/routes";
 import {
   Select,
   SelectContent,
@@ -95,7 +93,6 @@ export function ArtifactViewer({
   tab,
   onTabChange,
   onVersionChange,
-  showSourceChat = false,
   showCreator = false,
 }: {
   orgId: string;
@@ -106,8 +103,6 @@ export function ArtifactViewer({
   onClose?: () => void;
   fullScreen?: ArtifactFullScreen;
   className?: string;
-  // why: only the detail screen offers a way back to the Chat that made the Artifact
-  showSourceChat?: boolean;
   // why: only the detail screen names the creating Agent; the Chat panel stays as before
   showCreator?: boolean;
   // why: the parent owns the tab when it passes one, so the URL can carry it
@@ -229,16 +224,6 @@ export function ArtifactViewer({
         }
         actions={
           <>
-            {showSourceChat && artifact.sourceChatId ? (
-              <IconAction
-                label="Open source Chat"
-                href={workspaceRoutes(orgId, workspaceId).chat.detail(
-                  artifact.sourceChatId,
-                )}
-              >
-                <MessageSquareIcon />
-              </IconAction>
-            ) : null}
             <IconAction
               label="Copy Artifact source"
               onClick={() => void copyWithToast(current.content, "Copied")}

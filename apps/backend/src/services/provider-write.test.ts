@@ -427,7 +427,7 @@ describe("provider-write module", () => {
       const nextModels = [{ id: "gpt-4", passthroughFileTypes: [] }];
       vi.mocked(currentProviderModels).mockResolvedValueOnce(previousModels);
       vi.mocked(deMigrateOrphanedAliases).mockResolvedValueOnce([
-        { alias: "flagship", modelId: "gpt-4", agents: 2, chats: 1 },
+        { alias: "flagship", modelId: "gpt-4", agents: 2 },
       ]);
       const updated = { id: "p1" };
       mockDb.returning.mockResolvedValueOnce([updated]);
@@ -446,7 +446,7 @@ describe("provider-write module", () => {
         tx,
       );
       expect(result.aliasRepoints).toEqual([
-        { alias: "flagship", modelId: "gpt-4", agents: 2, chats: 1 },
+        { alias: "flagship", modelId: "gpt-4", agents: 2 },
       ]);
     });
 

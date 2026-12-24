@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { renderHook, act } from "@testing-library/react";
-import type { Agent, Chat, Provider } from "@platypus/schemas";
+import type { Agent, Chat } from "@platypus/schemas";
 import {
   useModelSelection,
   type ModelSelection,
@@ -15,20 +15,6 @@ import type { StoredSelection } from "@/lib/restore-selection";
 
 const WORKSPACE_ID = "w1";
 const STORAGE_KEY = `platypus:workspace:${WORKSPACE_ID}:lastSelection`;
-
-function provider(
-  over: Partial<Serialized<Provider>> = {},
-): Serialized<Provider> {
-  return {
-    id: "p1",
-    name: "Test",
-    modelIds: [
-      { id: "gpt-4", passthroughFileTypes: [] },
-      { id: "gpt-5", passthroughFileTypes: [] },
-    ],
-    ...over,
-  } as unknown as Serialized<Provider>;
-}
 
 function agent(over: Partial<Serialized<Agent>> = {}): Serialized<Agent> {
   return {
@@ -64,8 +50,7 @@ function renderTracked(initialProps: UseModelSelectionInput) {
 
 const base: UseModelSelectionInput = {
   chatData: undefined,
-  providers: [provider()],
-  agents: [agent()],
+  agents: [agent(), agent({ id: "a2", name: "Agent Two" })],
   isChatLoading: false,
   workspaceId: WORKSPACE_ID,
 };
@@ -74,49 +59,32 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-describe("useModelSelection — nothing paints before the ladder resolves", () => {
+describe("useModelSelection — restoring before painting", () => {
   it("resolves the stored Agent on the very first render", () => {
-    store({ type: "agent", id: "a1" });
+    store({ type: "agent", id: "a2" });
     const { renders, painted } = renderTracked(base);
 
     expect(renders[0].isResolved).toBe(true);
-    expect(painted()[0]).toEqual({
-      agentId: "a1",
-      modelId: "",
-      providerId: "",
-    });
+    expect(painted()[0]).toEqual({ agentId: "a2" });
   });
 
   it("reports unresolved rather than an empty selection while the chat row is in flight", () => {
-    store({ type: "agent", id: "a1" });
+    store({ type: "agent", id: "a2" });
     const { renders, painted, rerender } = renderTracked({
       ...base,
       isChatLoading: true,
     });
 
     expect(renders[0].isResolved).toBe(false);
-    expect(renders[0].selection).toEqual({
-      agentId: "",
-      modelId: "",
-      providerId: "",
-    });
+    expect(renders[0].selection).toEqual({ agentId: "" });
     expect(painted()).toEqual([]);
 
     rerender({ ...base, isChatLoading: false });
-    expect(painted()[0]).toEqual({
-      agentId: "a1",
-      modelId: "",
-      providerId: "",
-    });
+    expect(painted()[0]).toEqual({ agentId: "a2" });
   });
 
   it("stays unresolved while the Agent list is in flight for a chat row naming an Agent", () => {
-    store({ type: "agent", id: "a1" });
-    const chatData = {
-      agentId: "a2",
-      providerId: "p1",
-      modelId: "gpt-4",
-    } as Serialized<Chat>;
+    const chatData = { agentId: "a2" } as Serialized<Chat>;
     const { painted, rerender } = renderTracked({
       ...base,
       chatData,
@@ -126,42 +94,38 @@ describe("useModelSelection — nothing paints before the ladder resolves", () =
     expect(painted()).toEqual([]);
 
     rerender({ ...base, chatData, agents: [agent({ id: "a2" })] });
-    expect(painted()[0]).toEqual({
-      agentId: "a2",
-      modelId: "",
-      providerId: "",
-    });
+    expect(painted()[0]).toEqual({ agentId: "a2" });
   });
 
-  it("paints the chat row's selection, never the stored one, for an existing chat", () => {
+  it("paints the chat row's Agent, never the stored one, for an existing chat", () => {
     store({ type: "agent", id: "a1" });
     const { painted } = renderTracked({
       ...base,
-      chatData: { providerId: "p1", modelId: "gpt-5" } as Serialized<Chat>,
+      chatData: { agentId: "a2" } as Serialized<Chat>,
     });
 
-    expect(painted()[0]).toEqual({
-      agentId: "",
-      modelId: "gpt-5",
-      providerId: "p1",
-    });
-    expect(painted().every((s) => s.agentId === "")).toBe(true);
+    expect(painted()[0]).toEqual({ agentId: "a2" });
   });
 
-  it("lands on the first provider's first model on the first render with empty storage", () => {
-    const { renders, painted } = renderTracked(base);
+  it("opens a new Chat on the last-used Agent, or the first available one", () => {
+    store({ type: "agent", id: "a2" });
+    expect(renderTracked(base).painted()[0]).toEqual({ agentId: "a2" });
 
-    expect(renders[0].isResolved).toBe(true);
-    expect(painted()[0]).toEqual({
-      agentId: "",
-      modelId: "gpt-4",
-      providerId: "p1",
-    });
+    localStorage.clear();
+    expect(renderTracked(base).painted()[0]).toEqual({ agentId: "a1" });
   });
 
-  it("stays unresolved when there is no provider to fall back to", () => {
-    const { renders } = renderTracked({ ...base, providers: [] });
-    expect(renders[0].isResolved).toBe(false);
+  it("falls back to the first available Agent from a remembered bare model, without an error", () => {
+    store({ type: "provider", providerId: "p1", modelId: "gpt-4" });
+    const { painted } = renderTracked(base);
+
+    expect(painted()[0]).toEqual({ agentId: "a1" });
+  });
+
+  it("leaves a new Chat with no Agents empty", () => {
+    const { painted } = renderTracked({ ...base, agents: [] });
+
+    expect(painted()[0]).toEqual({ agentId: "" });
   });
 });
 
@@ -170,17 +134,11 @@ describe("useModelSelection — initialAgentId (?agentId=)", () => {
     store({ type: "agent", id: "a1" });
     const { renders, painted } = renderTracked({
       ...base,
-      agents: [agent(), agent({ id: "a2", name: "Agent Two" })],
       initialAgentId: "a2",
     });
 
     expect(renders[0].isResolved).toBe(true);
-    expect(painted()[0]).toEqual({
-      agentId: "a2",
-      modelId: "",
-      providerId: "",
-    });
-    expect(painted().every((s) => s.agentId === "a2")).toBe(true);
+    expect(painted()[0]).toEqual({ agentId: "a2" });
   });
 
   it("loses to an existing chat row's own Agent", () => {
@@ -188,176 +146,90 @@ describe("useModelSelection — initialAgentId (?agentId=)", () => {
       ...base,
       chatData: { agentId: "a1" } as Serialized<Chat>,
       initialAgentId: "a2",
-      agents: [agent(), agent({ id: "a2" })],
     });
 
-    expect(painted()[0]).toEqual({
-      agentId: "a1",
-      modelId: "",
-      providerId: "",
-    });
-  });
-});
-
-describe("useModelSelection — user choice", () => {
-  it("a chosen Agent replaces the restored provider/model and persists", () => {
-    const { result } = renderTracked(base);
-
-    act(() => result.current.handleModelChange(encodeAgentSelection("a1")));
-
-    expect(result.current.selection).toEqual({
-      agentId: "a1",
-      modelId: "",
-      providerId: "",
-    });
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY)!) as {
-      value: StoredSelection;
-    };
-    expect(stored.value).toEqual({
-      type: "agent",
-      id: "a1",
-    });
+    expect(painted()[0]).toEqual({ agentId: "a1" });
   });
 
-  it("keeps the user's choice when the chat row later names something else", () => {
-    const { result, rerender } = renderTracked(base);
-
-    act(() => result.current.handleModelChange(encodeAgentSelection("a1")));
-    rerender({
-      ...base,
-      chatData: { providerId: "p1", modelId: "gpt-5" } as Serialized<Chat>,
-    });
-
-    expect(result.current.selection.agentId).toBe("a1");
-  });
-});
-
-describe("useModelSelection — workspace and stale references", () => {
-  it("hands a `?agentId=` naming a deleted Agent back to the ladder", () => {
-    const { renders, painted } = renderTracked({
+  it("falls back when ?agentId= names a deleted Agent", () => {
+    const { painted } = renderTracked({
       ...base,
       initialAgentId: "gone",
     });
 
-    expect(renders[0].isResolved).toBe(true);
-    expect(painted()[0]).toEqual({
-      agentId: "",
-      modelId: "gpt-4",
-      providerId: "p1",
-    });
-  });
-
-  it("says why it substituted when the chat's Provider is gone", () => {
-    const { result } = renderTracked({
-      ...base,
-      chatData: { providerId: "gone", modelId: "gpt-4" } as Serialized<Chat>,
-    });
-
-    expect(result.current.selection).toEqual({
-      agentId: "",
-      modelId: "gpt-4",
-      providerId: "p1",
-    });
-    expect(result.current.substitution).toEqual({
-      missing: "provider",
-      source: "chat",
-    });
-  });
-
-  it("drops the substitution once the user picks for themselves", () => {
-    store({ type: "agent", id: "gone" });
-    const { result } = renderTracked(base);
-    expect(result.current.substitution).toEqual({
-      missing: "agent",
-      source: "lastUsed",
-    });
-
-    act(() => result.current.handleModelChange(encodeAgentSelection("a1")));
-
-    expect(result.current.substitution).toBeUndefined();
+    expect(painted()[0]).toEqual({ agentId: "a1" });
   });
 });
 
-describe("useModelSelection — only a pick is remembered", () => {
-  const storedAgent = () => ({ value: { type: "agent", id: "a1" } });
-
-  it("leaves a stored Agent untouched when a Provider-backed Chat is opened", () => {
-    store({ type: "agent", id: "a1" });
-    renderTracked({
-      ...base,
-      chatData: { providerId: "p1", modelId: "gpt-5" } as Serialized<Chat>,
-    });
-
-    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toMatchObject(
-      storedAgent(),
-    );
-  });
-
-  it("leaves the stored selection untouched when a new Chat falls back to the first Provider", () => {
-    store({ type: "agent", id: "gone" });
+describe("useModelSelection — user choice", () => {
+  it("a chosen Agent replaces the restored one and persists", () => {
     const { result } = renderTracked(base);
-    expect(result.current.selection.providerId).toBe("p1");
 
-    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toMatchObject({
-      value: { type: "agent", id: "gone" },
-    });
+    act(() => result.current.handleModelChange(encodeAgentSelection("a2")));
+
+    expect(result.current.selection).toEqual({ agentId: "a2" });
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY)!) as {
+      value: StoredSelection;
+    };
+    expect(stored.value).toEqual({ type: "agent", id: "a2" });
   });
 
-  it("leaves the stored selection untouched when a new Chat opens from `?agentId=`", () => {
-    store({ type: "agent", id: "a1" });
-    const { result } = renderTracked({
-      ...base,
-      agents: [agent(), agent({ id: "a2" })],
-      initialAgentId: "a2",
-    });
-    expect(result.current.selection.agentId).toBe("a2");
-
-    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toMatchObject(
-      storedAgent(),
-    );
-  });
-
-  it("opens the next new Chat on a Provider's model picked in this one", () => {
-    store({ type: "agent", id: "a1" });
-    const { result, unmount } = renderTracked(base);
+  it("ignores a bare Provider/model reference", () => {
+    const { result } = renderTracked(base);
 
     act(() =>
       result.current.handleModelChange(encodeProviderSelection("p1", "gpt-5")),
     );
-    unmount();
 
-    const next = renderTracked(base);
-    expect(next.result.current.selection).toEqual({
-      agentId: "",
-      modelId: "gpt-5",
-      providerId: "p1",
+    expect(result.current.selection).toEqual({ agentId: "a1" });
+  });
+
+  it("keeps the user's choice even if a chat row later appears", () => {
+    const { result, rerender } = renderTracked(base);
+
+    act(() => result.current.handleModelChange(encodeAgentSelection("a2")));
+    rerender({
+      ...base,
+      chatData: { agentId: "a1" } as Serialized<Chat>,
+    });
+
+    expect(result.current.selection).toEqual({ agentId: "a2" });
+  });
+
+  it("leaves the stored selection untouched when a new Chat opens from ?agentId=", () => {
+    store({ type: "agent", id: "a1" });
+    const { result } = renderTracked({
+      ...base,
+      initialAgentId: "a2",
+    });
+    expect(result.current.selection.agentId).toBe("a2");
+
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toMatchObject({
+      value: { type: "agent", id: "a1" },
     });
   });
 
-  it("restores a selection stored with an expiry that has passed", () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        value: { type: "agent", id: "a1" },
-        expiresAt: Date.now() - 1,
-      }),
-    );
+  it("opens the next new Chat on the Agent picked in this one", () => {
+    const { result, unmount } = renderTracked(base);
 
-    const { result } = renderTracked(base);
+    act(() => result.current.handleModelChange(encodeAgentSelection("a2")));
+    unmount();
 
-    expect(result.current.selection.agentId).toBe("a1");
+    expect(renderTracked(base).result.current.selection).toEqual({
+      agentId: "a2",
+    });
   });
 
   it("restores a pick however long ago it was made", () => {
     vi.useFakeTimers({ now: new Date("2026-01-01T00:00:00Z") });
     try {
       const { result, unmount } = renderTracked(base);
-      act(() => result.current.handleModelChange(encodeAgentSelection("a1")));
+      act(() => result.current.handleModelChange(encodeAgentSelection("a2")));
       unmount();
 
       vi.setSystemTime(new Date("2027-01-01T00:00:00Z"));
 
-      expect(renderTracked(base).result.current.selection.agentId).toBe("a1");
+      expect(renderTracked(base).result.current.selection.agentId).toBe("a2");
     } finally {
       vi.useRealTimers();
     }

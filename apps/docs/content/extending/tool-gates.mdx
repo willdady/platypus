@@ -33,7 +33,7 @@ Plugin's deploy-time block, and a signal. Read the exact shapes off
 | `toolDescription`                 | The description the model was given, when the tool has one.                                                             |
 | `args`                            | The arguments the model sent.                                                                                           |
 | `toolSetId`                       | The Tool set or MCP server the tool came from. Absent for the tools Platypus adds itself, such as Sub-Agent delegation. |
-| `orgId`, `workspaceId`, `agentId` | Where the call is made. `agentId` is absent in a Chat with no Agent.                                                    |
+| `orgId`, `workspaceId`, `agentId` | Where the call is made.                                                                                                 |
 | `attended`                        | `true` only in a top-level Chat turn someone is watching. Trigger runs, A2A calls and Sub-Agent runs are unattended.    |
 | `readOnlyHint`                    | `read-only` or `writes` when the tool declared which, `undeclared` when it didn't. Only MCP servers declare it today.   |
 

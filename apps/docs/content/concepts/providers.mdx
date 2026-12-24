@@ -39,9 +39,9 @@ A Provider carries:
 - and the [Job settings](#job-settings) sent with the task model and the memory
   extraction model.
 
-When you run a Chat turn, you either pick a Provider and one of its models
-directly, or you select an **[Agent](/concepts/agents)** that already points at a
-Provider and model for you.
+When you run a Chat turn, you select an
+**[Agent](/concepts/agents)** that already points at a Provider and model for
+you.
 
 ## Where Providers live
 
@@ -90,25 +90,25 @@ substituted. A `$` not followed by `{` is sent as written. Any other
 ## Model aliases
 
 A **Model alias** is a stable name a Provider gives one of its models — `fast`,
-or `flagship` — that an Agent or a Chat selects instead of the vendor's model
-id. Point the alias at a newer model and every Agent and Chat using it moves
-with it, on their next turn, with no edits to any of them.
+or `flagship` — that an Agent selects instead of the vendor's model id. Point
+the alias at a newer model and every Agent using it moves with it, on its next
+turn, with no edits to any of them.
 
 Whoever manages the Provider sets one in the **Alias** field of the model's
 **Add model** or **Edit model** dialog.
-From then on, that model appears in the Agent and Chat model pickers under its
-alias rather than its model id.
+From then on, that model appears in the Agent model picker under its alias
+rather than its model id.
 
 Alias names share one list with the model ids on the same Provider, so no alias
 may repeat another alias or any model id there — including in different casing.
-Repointing an alias takes effect immediately: the next turn of every Agent and
-Chat using it runs on the new model, and nothing pins an in-progress
+Repointing an alias takes effect immediately: the next turn of every Agent
+using it runs on the new model, and nothing pins an in-progress
 conversation to the model it started on.
 
 <Callout type="warning">
-  Aliases work on the **Agent and Chat model only**. A Provider's own **Task
-  Model**, **Memory Extraction Model** and **Embedding Model ID** name a real
-  model id and don't resolve aliases. The first two offer the model ids from the
+  Aliases work on the **Agent model only**. A Provider's own **Task Model**,
+  **Memory Extraction Model** and **Embedding Model ID** name a real model id
+  and don't resolve aliases. The first two offer the model ids from the
   **Models** list, never an alias. **Embedding Model ID** is typed: typing
   `flagship` there saves, is sent to the vendor as if it were a model id, and
   the job fails. Use the plug icon beside the field to test the id before you
@@ -125,11 +125,11 @@ creates use the alias and move with your repoints too.
 
 **Renaming an alias is not a rename.** An alias is only its name, so changing it
 removes the old name and creates a new one. Clearing or renaming an alias points
-every Agent and Chat that used it back at the concrete model id, so each keeps
-running on the same model as before, and the Provider form tells you how many
-moved. Delete the model itself at the same time and there is no id left to fall
-back to — those Agents and Chats fail their next turn, exactly as they would if
-you removed a model they named directly.
+every Agent that used it back at the concrete model id, so each keeps running on
+the same model as before, and the Provider form tells you how many Agent
+references moved. Delete the model itself at the same time and there is no id
+left to fall back to — those Agents fail their next turn, exactly as they would
+if you removed a model they named directly.
 
 ## Embedding settings
 
@@ -288,8 +288,8 @@ File part follows from that:
   and sent in the file's place, marked as extracted text. This is what makes
   File parts usable with local and proxied models.
 - **It's anything else** — the turn is refused before it runs, naming the file,
-  and nothing is saved to the Chat. You can remove the file or switch to a model
-  that accepts it.
+  and nothing is saved to the Chat. You can remove the file or use an Agent
+  whose model accepts it.
 
 <Callout type="info">
   Extracted text is **lossy**: tables, layout, and embedded images don't

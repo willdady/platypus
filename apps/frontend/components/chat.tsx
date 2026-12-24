@@ -19,7 +19,7 @@ import {
   DefaultChatTransport,
   lastAssistantMessageIsCompleteWithApprovalResponses,
 } from "ai";
-import { GlobeIcon, Info, PaperclipIcon, Settings2 } from "lucide-react";
+import { GlobeIcon, Info, PaperclipIcon } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import {
   useEffect,
@@ -58,7 +58,6 @@ import { Button } from "@/components/ui/button";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useResetOnChange } from "@/hooks/use-reset-on-change";
-import { useChatSettings } from "@/hooks/use-chat-settings";
 import { useModelSelection } from "@/hooks/use-model-selection";
 import { useChatTranscript } from "@/hooks/use-chat-transcript";
 import { prepareChatTurnRequest } from "@/lib/chat-transport";
@@ -84,6 +83,7 @@ import {
 } from "./context-meter";
 import { useMessageEditing } from "@/hooks/use-message-editing";
 import { useChatTurn } from "@/hooks/use-chat-turn";
+import { CHAT_AGENT_UNAVAILABLE_ERROR } from "@/lib/chat-turn";
 import { useMutation } from "@/hooks/use-mutation";
 import { Dialog, DialogTrigger } from "./ui/dialog";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
@@ -95,10 +95,8 @@ import {
 import { useCanConfigureWorkspaceResource } from "@/hooks/use-can-configure-workspace-resource";
 import { NoProvidersEmptyState } from "./no-providers-empty-state";
 import { FirstAgentForm } from "./first-agent-form";
-import { defaultAgentModel } from "@/lib/model-config";
 import { shouldOfferFirstAgent } from "@/lib/first-agent";
 import { AgentInfoDialog } from "./agent-info-dialog";
-import { ChatSettingsDialog } from "./chat-settings-dialog";
 import { ChatErrorDialog } from "./chat-error-dialog";
 import {
   Tooltip,
@@ -132,7 +130,6 @@ import { toast } from "sonner";
 import { copyWithToast } from "@/lib/clipboard";
 import { ChatComposer } from "./chat-composer";
 import { ChatUpgradeNotice } from "./chat-upgrade-notice";
-import { isChatAgentUnavailable } from "@/lib/restore-selection";
 import { chatLabel } from "@/lib/chat-label";
 import { ChatSkeleton } from "./chat-skeleton";
 import { ListError } from "./list-state";
@@ -391,24 +388,16 @@ export function Chat({
   });
   useStreamingFavicon(runMayBeLive(runBelief));
 
-  const { selection, isResolved, substitution, handleModelChange } =
-    useModelSelection({
-      chatData: chatData ?? undefined,
-      providers,
-      agents: agentsIfLoaded,
-      isChatLoading: isChatLoading && chatData === undefined,
-      workspaceId,
-      initialAgentId,
-    });
-  const { settings, updateSettings } = useChatSettings(
-    chatData ?? undefined,
-    selection.agentId,
-  );
+  const { selection, isResolved, handleModelChange } = useModelSelection({
+    chatData: chatData ?? undefined,
+    agents: agentsIfLoaded,
+    isChatLoading: isChatLoading && chatData === undefined,
+    workspaceId,
+    initialAgentId,
+  });
 
-  const [isSettingsDialogOpen, setIsSettingsDialogOpen] = useState(false);
   const [isAgentInfoDialogOpen, setIsAgentInfoDialogOpen] = useState(false);
   const [showErrorDialog, setShowErrorDialog] = useState(false);
-  const [chattingDirectly, setChattingDirectly] = useState(false);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
   const scheduleCopiedReset = useTimeout();
 
@@ -418,12 +407,24 @@ export function Chat({
     }
   });
 
-  const { agentId, modelId, providerId } = selection;
+  const { agentId } = selection;
 
   const selectedAgent = useMemo(
     () => (agentId ? (agents.find((a) => a.id === agentId) ?? null) : null),
     [agentId, agents],
   );
+
+  const chatHasNoAgent = Boolean(chatData) && !chatData?.agentId;
+  const chatAgentGone =
+    Boolean(chatData?.agentId) &&
+    agentsIfLoaded !== undefined &&
+    !agentsIfLoaded.some((agent) => agent.id === chatData?.agentId);
+  const chatReadOnlyReason = chatHasNoAgent
+    ? "This chat has no Agent, so it can't be continued."
+    : chatAgentGone
+      ? CHAT_AGENT_UNAVAILABLE_ERROR
+      : null;
+  const canInteract = canSendMessages && !chatReadOnlyReason;
 
   const agentSkills = useMemo(
     () => skillsForAgent(skills, selectedAgent ? selectedAgent.skillIds : []),
@@ -433,7 +434,7 @@ export function Chat({
   const resolvedModel = resolveModel({
     providers,
     agents,
-    selection: { agentId, modelId, providerId },
+    selection: { agentId },
   });
 
   const contextWindow = resolvedModel?.contextWindow;
@@ -449,12 +450,8 @@ export function Chat({
         : undefined;
   const modelSelection: ModelPickerConfig = {
     agents,
-    providers,
     agentId,
-    modelId,
-    providerId,
     isResolved,
-    substitution,
     onModelChange: handleModelChange,
     maxOutputTokens: resolvedModel?.maxOutputTokens,
   };
@@ -489,8 +486,6 @@ export function Chat({
 
   const turn = useChatTurn({
     selection,
-    agentUnavailable: isChatAgentUnavailable(substitution),
-    settings,
     search,
     runHeldElsewhere,
     chat: {
@@ -623,13 +618,7 @@ export function Chat({
     </HeaderActionsPortal>
   );
 
-  const upgradeNotice = (
-    <ChatUpgradeNotice
-      chatData={chatData}
-      agentId={agentId}
-      isResolved={isResolved}
-    />
-  );
+  const upgradeNotice = <ChatUpgradeNotice chatData={chatData} />;
 
   if (providersError && !providersData) {
     return (
@@ -686,7 +675,6 @@ export function Chat({
 
   const offerFirstAgent =
     chatData === null &&
-    !chattingDirectly &&
     shouldOfferFirstAgent({
       canCreate: canCreateAgents,
       isLoading: agentsLoading,
@@ -706,17 +694,6 @@ export function Chat({
             workspaceId={workspaceId}
             providers={providers}
           />
-          {defaultAgentModel(providers) && (
-            <div className="flex justify-center">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setChattingDirectly(true)}
-              >
-                Chat directly with a model
-              </Button>
-            </div>
-          )}
         </div>
       </ChatNotice>
     );
@@ -838,9 +815,9 @@ export function Chat({
                       message={message}
                       isLastMessage={messageIndex === messages.length - 1}
                       status={effectiveStatus}
-                      canSendMessages={canSendMessages}
+                      canSendMessages={canInteract}
                       editor={
-                        editing?.messageId === message.id ? (
+                        canInteract && editing?.messageId === message.id ? (
                           // why: remounted per message, or the editor keeps the last one's text and files
                           <MessageEditor
                             key={editing.messageId}
@@ -862,7 +839,7 @@ export function Chat({
                       onEditStart={handleMessageEditStart}
                       onMessageDelete={deleteMessage}
                       onRegenerate={
-                        isRegenerable(messageIndex)
+                        canInteract && isRegenerable(messageIndex)
                           ? turn.regenerate
                           : undefined
                       }
@@ -873,9 +850,9 @@ export function Chat({
                       staleToolCallIds={staleToolCallIds}
                       artifactScope={scope}
                       onOpenArtifact={openArtifactFromCard}
-                      canUploadToSandbox={canSendMessages && canUploadToSandbox}
+                      canUploadToSandbox={canInteract && canUploadToSandbox}
                       onApprovalResponse={
-                        canSendMessages &&
+                        canInteract &&
                         !turnInFlight &&
                         messageIndex === messages.length - 1
                           ? turn.respond
@@ -908,7 +885,7 @@ export function Chat({
                   {summarisingStatus ?? COMPACTING_STATUS}
                 </TurnStatus>
               )}
-              {canSendMessages ? (
+              {canInteract ? (
                 <ChatComposer
                   onSubmit={handleSubmit}
                   canUploadToSandbox={canUploadToSandbox}
@@ -970,29 +947,6 @@ export function Chat({
                           />
                         </Dialog>
                       )}
-                      {!agentId && (
-                        <Dialog
-                          open={isSettingsDialogOpen}
-                          onOpenChange={setIsSettingsDialogOpen}
-                        >
-                          <Tooltip delayDuration={1000}>
-                            <DialogTrigger asChild>
-                              <TooltipTrigger asChild>
-                                <PromptInputButton aria-label="Settings">
-                                  <Settings2 />
-                                </PromptInputButton>
-                              </TooltipTrigger>
-                            </DialogTrigger>
-                            <TooltipContent>Settings</TooltipContent>
-                          </Tooltip>
-                          <ChatSettingsDialog
-                            settings={settings}
-                            reasoning={resolvedModel?.reasoning}
-                            onChange={updateSettings}
-                            onClose={() => setIsSettingsDialogOpen(false)}
-                          />
-                        </Dialog>
-                      )}
                     </>
                   }
                   notice={
@@ -1043,8 +997,8 @@ export function Chat({
                   {upgradeNotice}
                   <div className="flex items-center justify-center py-4 px-6 border rounded-lg bg-muted/50">
                     <p className="text-sm text-muted-foreground">
-                      Read-only mode. Only the workspace owner can send
-                      messages.
+                      {chatReadOnlyReason ??
+                        "Read-only mode. Only the workspace owner can send messages."}
                     </p>
                   </div>
                 </>

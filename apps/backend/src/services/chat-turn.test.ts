@@ -65,6 +65,7 @@ const start = (includeMemories: boolean) =>
     chatId: "chat-1",
     request: {
       trigger: "submit",
+      agentId: "a1",
       message: { id: "m1", role: "user", parts: [] },
       parentId: null,
     },
@@ -91,6 +92,15 @@ describe("startChatTurn", () => {
     await start(false);
 
     expect(seen).toEqual({ kind: "chat", chatId: "chat-1" });
+  });
+
+  it("hands the turn's Agent to the sink before a reply resolves", async () => {
+    await start(false);
+
+    const { sink } = mockStream.mock.calls[0][0] as {
+      sink: { params: { agentId?: string } };
+    };
+    expect(sink.params.agentId).toBe("a1");
   });
 
   it("retrieves and pins Memories when included", async () => {
@@ -127,6 +137,7 @@ describe("startChatTurn", () => {
         status: "idle",
         updatedAt: new Date(),
         a2aEndpointId: null,
+        agentId: "a1",
       },
     ]);
     vi.mocked(formatSummariesForSystemPrompt).mockReturnValueOnce(
@@ -141,7 +152,9 @@ describe("startChatTurn", () => {
   });
 
   it("serves the Memory tools with Memories in a Chat started in the UI", async () => {
-    mockExistingChat.mockResolvedValueOnce([{ a2aEndpointId: null }]);
+    mockExistingChat.mockResolvedValueOnce([
+      { a2aEndpointId: null, agentId: "a1" },
+    ]);
 
     await start(true);
 
@@ -151,8 +164,25 @@ describe("startChatTurn", () => {
     });
   });
 
+  it("refuses a turn in a Chat whose stored Agent is unavailable, even with another Agent named", async () => {
+    mockExistingChat
+      .mockResolvedValueOnce([
+        {
+          a2aEndpointId: null,
+          triggerRunId: null,
+          agentId: "gone",
+        },
+      ])
+      .mockResolvedValueOnce([]);
+
+    await expect(start(true)).rejects.toThrow(
+      "This Chat's Agent is no longer available in this Workspace and cannot be continued",
+    );
+    expect(mockStream).not.toHaveBeenCalled();
+  });
+
   describe("in an A2A Chat", () => {
-    const a2aChat = { a2aEndpointId: "ep-1" };
+    const a2aChat = { a2aEndpointId: "ep-1", agentId: "a1" };
 
     it("leaves Memories and the Memory tools out when the endpoint does", async () => {
       mockExistingChat

@@ -255,18 +255,9 @@ export const chatStatusSchema = z.enum([
 export type ChatStatus = z.infer<typeof chatStatusSchema>;
 
 /**
- * Bounds on the per-chat Max steps setting (`chatSchema.maxSteps`). Exported
- * because the documentation contract test pins the numbers the
- * Operator-facing docs quote to these, and the Chat settings input enforces
- * the same pair.
- */
-export const CHAT_MAX_STEPS_MIN = 1;
-export const CHAT_MAX_STEPS_MAX = 50;
-
-/**
- * Bounds on the sampling parameters an Agent or a Chat can set. Temperature has
- * no ceiling because it varies by Provider. Exported so the Agent form and the
- * Chat settings inputs enforce the same numbers the API does.
+ * Bounds on the sampling parameters an Agent can set. Temperature has no
+ * ceiling because it varies by Provider. Exported so the Agent form enforces
+ * the same numbers the API does.
  */
 export const TEMPERATURE_MIN = 0;
 export const TOP_P_MIN = 0;
@@ -305,9 +296,9 @@ export type ReasoningEffort = (typeof REASONING_EFFORT_STEPS)[number];
 export const reasoningEffortSchema = z.enum(REASONING_EFFORT_STEPS);
 
 /**
- * The Reasoning controls an Agent or a Direct Chat turn carries (ADR-0040).
- * Nullable like the sampling fields, so a form clears one by writing `null`
- * (#263); null means "the model's default".
+ * The Reasoning controls an Agent carries (ADR-0040). Nullable like the
+ * sampling fields, so a form clears one by writing `null` (#263); null means
+ * "the model's default".
  */
 const reasoningFields = {
   reasoningThinking: z.boolean().nullable().optional(),
@@ -338,6 +329,8 @@ export const jobSettingsSchema = z.object({
 });
 
 export type JobSettings = z.infer<typeof jobSettingsSchema>;
+
+export type SamplingField = keyof typeof samplingFields;
 
 /**
  * Wide enough for a Trigger-run Chat's derived label: the longest Trigger name
@@ -374,33 +367,6 @@ export const chatSchema = z.object({
   summaries: z.array(transcriptSummarySchema).optional(),
   status: chatStatusSchema,
   agentId: z.string().optional(),
-  providerId: z.string().optional(),
-  modelId: z.string().optional(),
-  instructions: z.string().optional(),
-  temperature: samplingFields.temperature.optional(),
-  topP: samplingFields.topP.optional(),
-  topK: samplingFields.topK.optional(),
-  seed: samplingFields.seed.optional(),
-  presencePenalty: samplingFields.presencePenalty.optional(),
-  frequencyPenalty: samplingFields.frequencyPenalty.optional(),
-  ...reasoningFields,
-  // Per-chat step ceiling for Direct (no-Agent) turns (#539). Nullable like
-  // its six sampling neighbours rather than shaped like the Agent's own
-  // `maxSteps`, so a client that clears a field by sending an explicit null
-  // — as the Agent form does — cannot hit #263, where a dropped key leaves
-  // the column's previous value standing. A chat turn happens to clear by
-  // omission instead and survives it only because every turn rewrites all
-  // generation columns; accepting null keeps the seam honest either way.
-  // Bounded above because a Direct turn never meets the no-progress detector
-  // — this ceiling is its only backstop — while the Agent form's field is
-  // deliberately left unbounded by its author.
-  maxSteps: z
-    .number()
-    .int()
-    .min(CHAT_MAX_STEPS_MIN)
-    .max(CHAT_MAX_STEPS_MAX)
-    .nullable()
-    .optional(),
   // The name of the A2A token whose client started this Chat (ADR-0032),
   // kept after the token is deleted. Absent for a Chat started in the UI.
   a2aClientName: z.string().optional(),
@@ -414,58 +380,15 @@ export const chatSchema = z.object({
 
 export type Chat = z.infer<typeof chatSchema>;
 
-/**
- * Whether a per-chat Max steps value is one the turn endpoint will accept.
- *
- * Shared so the Chat settings input, the send guard and the request validator
- * all decide from `chatSchema.maxSteps` itself. Restating `int/min/max` in the
- * UI is how the field's inline error and its 400 drift apart. "Unset" (null or
- * undefined) is valid — it means fall back to the Direct default.
- */
-export const isValidChatMaxSteps = (
-  value: number | null | undefined,
-): boolean => chatSchema.shape.maxSteps.safeParse(value).success;
-
-/** Whether a Chat's Thinking budget is one the turn endpoint will accept. */
-export const isValidThinkingBudget = (
-  value: number | null | undefined,
-): boolean => chatSchema.shape.thinkingBudget.safeParse(value).success;
-
-export type ChatSamplingField = keyof typeof samplingFields;
-
-/**
- * Whether a Chat sampling value is one the turn endpoint will accept. Like
- * {@link isValidChatMaxSteps}, decided by `chatSchema` itself so the settings
- * inputs and the send guard cannot drift from the request validator. Unset
- * (undefined) is valid — it means the Provider or model default.
- */
-export const isValidChatSampling = (
-  field: ChatSamplingField,
-  value: number | undefined,
-): boolean => chatSchema.shape[field].safeParse(value).success;
-
 // The Chat is addressed in the path (`POST …/chat/:chatId/turns`), so the body
-// carries only the turn's generation settings and what it is doing.
-const chatTurnSchema = chatSchema
-  .pick({
-    instructions: true,
-    temperature: true,
-    topP: true,
-    topK: true,
-    seed: true,
-    presencePenalty: true,
-    frequencyPenalty: true,
-    reasoningThinking: true,
-    reasoningEffort: true,
-    thinkingBudget: true,
-    maxSteps: true,
-  })
-  .extend({
-    agentId: z.string().optional(),
-    providerId: z.string().optional(),
-    modelId: z.string().optional(),
-    search: z.boolean().optional(),
-  });
+// carries only the Agent the turn runs against and what it is doing.
+const AGENT_REQUIRED_MESSAGE = "An Agent is required to send a turn.";
+const chatTurnSchema = z.object({
+  agentId: z
+    .string({ error: AGENT_REQUIRED_MESSAGE })
+    .min(1, AGENT_REQUIRED_MESSAGE),
+  search: z.boolean().optional(),
+});
 
 /**
  * The most bytes a Sandbox file transfer moves, either way. Mirrors the plugin
@@ -508,57 +431,45 @@ export const formatFileSize = (bytes: number): string => {
  * metadata, which only the server writes. The backend also runs it through the
  * AI SDK's `validateUIMessages`, which knows each part's shape.
  */
-export const chatSubmitSchema = z
-  .discriminatedUnion("trigger", [
-    chatTurnSchema
-      .extend({
-        trigger: z.literal("submit"),
-        message: z.strictObject({
-          id: z.string().min(1),
-          role: z.literal("user"),
-          parts: z.array(
-            z.looseObject({
-              type: z.enum(["text", "file", "data-sandbox-upload"]),
-            }),
-          ),
-        }),
-        // Always stated, null for a Chat's first message: the server never
-        // guesses what a message follows.
-        parentId: z.string().nullable(),
-      })
-      .strict(),
-    chatTurnSchema
-      .extend({
-        trigger: z.literal("regenerate-message"),
-        messageId: z.string().min(1),
-      })
-      .strict(),
-    chatTurnSchema
-      .extend({
-        trigger: z.literal("respond-to-approvals"),
-        messageId: z.string().min(1),
-        responses: z
-          .array(
-            z.strictObject({
-              approvalId: z.string().min(1),
-              approved: z.boolean(),
-            }),
-          )
-          .min(1),
-      })
-      .strict(),
-  ])
-  .refine(
-    (data) => {
-      const hasAgent = Boolean(data.agentId);
-      const hasProviderModel = Boolean(data.providerId && data.modelId);
-      return hasAgent || hasProviderModel;
-    },
-    {
-      message: "Must provide either agentId or (providerId and modelId)",
-      path: ["agentId"],
-    },
-  );
+export const chatSubmitSchema = z.discriminatedUnion("trigger", [
+  chatTurnSchema
+    .extend({
+      trigger: z.literal("submit"),
+      message: z.strictObject({
+        id: z.string().min(1),
+        role: z.literal("user"),
+        parts: z.array(
+          z.looseObject({
+            type: z.enum(["text", "file", "data-sandbox-upload"]),
+          }),
+        ),
+      }),
+      // Always stated, null for a Chat's first message: the server never
+      // guesses what a message follows.
+      parentId: z.string().nullable(),
+    })
+    .strict(),
+  chatTurnSchema
+    .extend({
+      trigger: z.literal("regenerate-message"),
+      messageId: z.string().min(1),
+    })
+    .strict(),
+  chatTurnSchema
+    .extend({
+      trigger: z.literal("respond-to-approvals"),
+      messageId: z.string().min(1),
+      responses: z
+        .array(
+          z.strictObject({
+            approvalId: z.string().min(1),
+            approved: z.boolean(),
+          }),
+        )
+        .min(1),
+    })
+    .strict(),
+]);
 
 /**
  * A switch between Alternatives: the message to show, which the Active path
@@ -591,8 +502,6 @@ export const chatListItemSchema = chatSchema
     labelText: true,
     status: true,
     agentId: true,
-    providerId: true,
-    modelId: true,
     a2aClientName: true,
     createdAt: true,
     updatedAt: true,
@@ -615,28 +524,6 @@ export type ChatListItem = z.infer<typeof chatListItemSchema>;
  * reason to load.
  */
 export const DEFAULT_AGENT_MAX_STEPS = 15;
-
-/**
- * Default agentic step ceiling for a Direct (no-Agent) Chat turn — a bare
- * Provider+model selection with no `agent` row to declare its own `maxSteps`.
- *
- * Deliberately BELOW `DEFAULT_AGENT_MAX_STEPS`: a Direct chat is a
- * conversation, not a configured workflow, and — unlike an unattended run — it
- * is never guarded by the no-progress detector. The ceiling itself is the only
- * guard here, so do not raise it to match the Agent default. It is the value
- * the per-chat Max steps setting (#539) falls back to when left unset; do not
- * derive that setting's maximum from this constant, whose job is to bound the
- * conversation nobody has tuned.
- *
- * 10 rather than something smaller because the page-reader tool a Web-search
- * backend contributes is meant to be called repeatedly: it slices a long page
- * and tells the model to keep reading with a continuation index. A realistic
- * turn looks like search → read → continuation → continuation → answer — five
- * steps already, so a ceiling of 5 sits right on that boundary and would fail
- * in the same silent way as the bug this constant fixes. 10 leaves headroom
- * above it.
- */
-export const DEFAULT_DIRECT_MAX_STEPS = 10;
 
 // The bounds the Agent form's counters and `maxLength` attributes read.
 export const AGENT_NAME_MIN_LENGTH = 3;
@@ -1737,7 +1624,6 @@ export const aliasRepointSchema = z.object({
   /** The concrete id its references were rewritten to. */
   modelId: z.string(),
   agents: z.number().int().nonnegative(),
-  chats: z.number().int().nonnegative(),
 });
 
 export type AliasRepoint = z.infer<typeof aliasRepointSchema>;
@@ -5077,8 +4963,6 @@ export const artifactContentSchema = z
 export const artifactSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
-  /** The Chat that first produced the Artifact; null once that Chat is gone. */
-  sourceChatId: z.string().nullable().optional(),
   /** The Agent whose Tool call created the Artifact; null once that Agent is gone. */
   createdByAgentId: z.string().nullable().optional(),
   title: artifactTitleSchema,

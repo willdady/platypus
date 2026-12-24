@@ -760,7 +760,7 @@ export interface ToolGateCall {
   toolSetId?: string;
   orgId: string;
   workspaceId: string;
-  /** The Agent making the call. Absent for a Chat with no Agent. */
+  /** The Agent making the call. */
   agentId?: string;
   /**
    * Whether a User is watching this run: true only for a top-level Chat turn.

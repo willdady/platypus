@@ -683,7 +683,6 @@ describe("Provider Routes", () => {
             { id: "a3", providerId: "p9", modelId: "alias:flagship" },
             { id: "a4", providerId: "p1", modelId: "gpt-4" },
           ],
-          chat: [{ id: "c1", providerId: "p1", modelId: "alias:flagship" }],
         },
       });
 
@@ -692,9 +691,7 @@ describe("Provider Routes", () => {
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual(
         expect.objectContaining({
-          aliasRepoints: [
-            { alias: "flagship", modelId: "gpt-4", agents: 2, chats: 1 },
-          ],
+          aliasRepoints: [{ alias: "flagship", modelId: "gpt-4", agents: 2 }],
         }),
       );
       expect(fake.tables.agent.map((row) => row.modelId)).toEqual([

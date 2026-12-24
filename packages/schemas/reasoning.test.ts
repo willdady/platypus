@@ -93,7 +93,7 @@ describe("Reasoning map (#1521)", () => {
   });
 });
 
-describe("Reasoning controls on Agents and Chat turns (#1521)", () => {
+describe("Reasoning controls on Agents (#1521)", () => {
   const fields = {
     reasoningThinking: [[true, false], ["yes"]],
     reasoningEffort: [
@@ -119,20 +119,16 @@ describe("Reasoning controls on Agents and Chat turns (#1521)", () => {
     );
   }
 
-  it("a Chat turn carries the three fields", () => {
-    const parsed = chatSubmitSchema.parse({
-      providerId: "p1",
-      modelId: "m1",
-      trigger: "regenerate-message",
-      messageId: "m1",
-      reasoningThinking: true,
-      reasoningEffort: "high",
-      thinkingBudget: 2048,
-    });
-    expect(parsed).toMatchObject({
-      reasoningThinking: true,
-      reasoningEffort: "high",
-      thinkingBudget: 2048,
-    });
+  it("a Chat turn refuses per-Chat reasoning settings", () => {
+    expect(
+      chatSubmitSchema.safeParse({
+        agentId: "a1",
+        trigger: "regenerate-message",
+        messageId: "m1",
+        reasoningThinking: true,
+        reasoningEffort: "high",
+        thinkingBudget: 2048,
+      }).success,
+    ).toBe(false);
   });
 });

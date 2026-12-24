@@ -1,23 +1,21 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import type { Provider } from "@platypus/schemas";
 
 // why: the picker is stubbed — its own tests cover it; this proves the surface names it
 vi.mock("./model-selector-dialog", () => ({
-  ModelSelectorDialog: ({ modelId }: { modelId: string }) => (
-    <button type="button">{modelId || "Select model"}</button>
+  ModelSelectorDialog: ({ agentId }: { agentId: string }) => (
+    <button type="button">{agentId || "Select Agent"}</button>
   ),
 }));
 
 import { MessageEditor } from "./message-editor";
 import type { PromptInputMessage } from "./ai-elements/prompt-input";
 import {
+  composerAgent,
   reportPdf,
   installSpeechRecognition,
   uninstallSpeechRecognition,
 } from "@/test/chat-test-fixtures";
-import type { Serialized } from "@/lib/api-write";
-
 let recognition: ReturnType<typeof installSpeechRecognition>;
 
 beforeEach(() => {
@@ -27,12 +25,6 @@ beforeEach(() => {
 afterEach(() => {
   uninstallSpeechRecognition();
 });
-
-const provider = {
-  id: "p1",
-  name: "OpenRouter",
-  modelIds: [{ id: "m1", passthroughFileTypes: [] }],
-} as unknown as Serialized<Provider>;
 
 function renderEditor(
   overrides: Partial<React.ComponentProps<typeof MessageEditor>> = {},
@@ -44,11 +36,8 @@ function renderEditor(
       initialText="What does this say?"
       initialAttachments={[reportPdf]}
       modelSelection={{
-        agents: [],
-        providers: [provider],
-        agentId: "",
-        modelId: "m1",
-        providerId: "p1",
+        agents: [composerAgent],
+        agentId: "a1",
         isResolved: true,
         onModelChange: vi.fn(),
       }}
@@ -165,7 +154,7 @@ describe("MessageEditor", () => {
   it("carries the model picker and nothing that configures the Chat", () => {
     renderEditor();
 
-    expect(screen.getByRole("button", { name: "m1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "a1" })).toBeInTheDocument();
     for (const gone of ["Settings", "Search", "Agent info"]) {
       expect(
         screen.queryByRole("button", { name: gone }),

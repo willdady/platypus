@@ -14,7 +14,7 @@ A scoped environment inside an Organization that contains Chats, Agents, MCPs, S
 A persisted conversation in a Workspace. Composed of its messages, which may hold **Alternatives**, and the configuration used to produce the assistant's replies. A **Trigger run**'s Transcript is one too, bound to its run, kept out of the Workspace's Chat list and read-only.
 
 **Chat turn**:
-A single round of running the model: given the prior messages and a Workspace + Agent (or Provider + model) selection, produce the assistant's next streamed response. Distinct from one-shot Provider executions like metadata generation.
+A single round of running the model: given the prior messages and a Workspace + Agent selection, produce the assistant's next streamed response. Distinct from one-shot Provider executions like metadata generation.
 _Avoid_: chat request, chat invocation, chat run.
 
 **Artifact**:
@@ -44,7 +44,7 @@ _Avoid_: parsed text, converted file, OCR (Platypus does not OCR).
 The most text one **File part** may add to a **Chat turn**, per `(Provider, model)` and set by the Operator. A file whose text runs past it reaches the model as its first part only, with a notice telling the model it was cut. Reaching it is not a refusal: a natively ingested file, an image, or a file at or under the cap is sent whole. The cut is recomputed per turn and never stored on the File part; the reply the turn produced records each cut file with its included and total character counts, and the Chat renders that under the reply.
 
 **Agent**:
-A configurable preset that pins a Provider, model, Instructions, generation parameters, Tools, Skills, and Sub-Agents. Selecting an Agent on a Chat turn replaces direct Provider/model selection.
+A configurable preset that pins a Provider, model, Instructions, generation parameters, Tools, Skills, and Sub-Agents. A Chat turn runs against one Agent.
 
 **Fallback model**:
 An optional second Provider and model on an **Agent**, which may name one of that Provider's **Model aliases**. Only a **Trigger run** uses it (including a **Sub-Agent** run inside one, which uses the Sub-Agent's own fallback), and only when the primary Provider cannot serve the request: it is unreachable, times out, rate-limits, errors on its own side, or refuses the credentials. It is never used for a request the primary rejected as invalid. A run that switches stays on the fallback until it ends, and every new run tries the primary first. A Chat turn, A2A included, never uses it, because someone is there to retry or pick another model, and switching mid-conversation would throw away the prompt cache.
@@ -74,7 +74,7 @@ Running a resolved turn's model loop inside a registered run, through to a termi
 _Avoid_: driver, run executor, generation loop.
 
 **Instructions**:
-The free-text behaviour brief a User writes on an Agent — or on a Chat with no Agent. One input to the System prompt rather than the whole of it: it renders as the first fragment and cannot suppress the Platypus-owned fragments that follow.
+The free-text behaviour brief a User writes on an Agent. One input to the System prompt rather than the whole of it: it renders as the first fragment and cannot suppress the Platypus-owned fragments that follow.
 _Avoid_: system prompt (that names the composed artefact), prompt, persona.
 
 **System prompt**:
@@ -89,11 +89,11 @@ A token in a Provider's custom header value that is replaced, on every request t
 _Avoid_: header variable, header template, session header.
 
 **Model entry**:
-One model a Provider exposes, identified by the concrete model id sent to the vendor, with its optional **Model alias**, **Context window**, native file types, extracted-text cap, **Output ceiling** and **Reasoning map**. A Provider's model entries are the list Agents and Chats choose from.
+One model a Provider exposes, identified by the concrete model id sent to the vendor, with its optional **Model alias**, **Context window**, native file types, extracted-text cap, **Output ceiling** and **Reasoning map**. A Provider's model entries are the list Agents choose from.
 _Avoid_: model row, model config.
 
 **Model alias**:
-A stable name a Provider assigns to one of its enabled models, which an Agent or Chat may select in place of a concrete model id. Repointing the alias at a different model upgrades every Agent and Chat using it at once. Provider-scoped: an alias never spans Providers, and the Provider's own pointer-settings (`taskModelId`, `memoryExtractionModelId`, `embeddingModelId`) always name a concrete model, never an alias.
+A stable name a Provider assigns to one of its enabled models, which an Agent may select in place of a concrete model id. Repointing the alias at a different model upgrades every Agent using it at once. Provider-scoped: an alias never spans Providers, and the Provider's own pointer-settings (`taskModelId`, `memoryExtractionModelId`, `embeddingModelId`) always name a concrete model, never an alias.
 _Avoid_: model alias name, model shortcut.
 
 **Context window**:
@@ -145,11 +145,11 @@ The most a `(Provider, model)` pair may produce in a single reply, declared by a
 _Avoid_: max tokens, token limit, context window (that names the total capacity), output budget.
 
 **Reasoning controls**:
-The three settings that steer how much a reasoning model thinks before it answers: a **Thinking** switch, an **Effort** step and a **Thinking budget**. Carried on an Agent, on a **Chat turn** with no Agent, and on a Provider's **Job settings**, beside the sampling parameters and resolved the same way — an Agent's values apply wherever it runs, and a Chat with an Agent selected has none of its own (the rule in `.out-of-scope/per-chat-model-override.md`). Effort uses the AI SDK's fixed scale, `minimal · low · medium · high · xhigh · max`, so a step means the same thing on every model. Each control appears only where the selected model's **Reasoning map** declares it; a model with no map shows none and is sent nothing (ADR-0040).
+The three settings that steer how much a reasoning model thinks before it answers: a **Thinking** switch, an **Effort** step and a **Thinking budget**. Carried on an Agent and on a Provider's **Job settings**, beside the sampling parameters and resolved the same way — an Agent's values apply wherever it runs. Effort uses the AI SDK's fixed scale, `minimal · low · medium · high · xhigh · max`, so a step means the same thing on every model. Each control appears only where the selected model's **Reasoning map** declares it; a model with no map shows none and is sent nothing (ADR-0040).
 _Avoid_: reasoning settings, thinking mode, reasoning level.
 
 **Job settings**:
-The **Reasoning controls** and sampling parameters a Provider applies to one of its own background jobs: one block for the task model (**Transcript summaries**) and one for memory extraction. An empty field sends nothing; a set value beats the job's built-in default. Never layered with an Agent's or Chat's settings, and not sent when a **Transcript summary** falls back to the Chat's model (ADR-0045).
+The **Reasoning controls** and sampling parameters a Provider applies to one of its own background jobs: one block for the task model (**Transcript summaries**) and one for memory extraction. An empty field sends nothing; a set value beats the job's built-in default. Never layered with an Agent's settings, and not sent when a **Transcript summary** falls back to the Chat's model (ADR-0045).
 _Avoid_: task settings, advanced settings.
 
 **Reasoning map**:
@@ -161,7 +161,7 @@ The most reasoning tokens a model may spend on one reply before it is made to an
 _Avoid_: reasoning budget, thinking tokens, budget tokens.
 
 **Step ceiling**:
-The most model calls one turn's loop may make before it is stopped, counting every round trip a tool call costs rather than the size of any one reply. Set as an Agent's **Max steps**, defaulted where none is given; a **Chat turn** with no Agent runs under its own resolved value. Enforced as a stop condition, not an error: the run is recorded as succeeded because it did the work it was allowed to do. The last call it allows is an answer step: the model is told, in that request only, that the turn ends after it and that it must answer from what it has already gathered, naming anything it could not finish. That step counts inside the ceiling — a ceiling of one puts the instruction on the only call — so a turn still makes at most **Max steps** calls, and the instruction is never persisted or shown to later turns. Distinct from the **Output ceiling**: this one bounds the loop, that one bounds a single reply, and a "cut short" notice names which of the two it means.
+The most model calls one turn's loop may make before it is stopped, counting every round trip a tool call costs rather than the size of any one reply. Set as an Agent's **Max steps**, defaulted where none is given. Enforced as a stop condition, not an error: the run is recorded as succeeded because it did the work it was allowed to do. The last call it allows is an answer step: the model is told, in that request only, that the turn ends after it and that it must answer from what it has already gathered, naming anything it could not finish. That step counts inside the ceiling — a ceiling of one puts the instruction on the only call — so a turn still makes at most **Max steps** calls, and the instruction is never persisted or shown to later turns. Distinct from the **Output ceiling**: this one bounds the loop, that one bounds a single reply, and a "cut short" notice names which of the two it means.
 _Avoid_: max steps (that names the Agent field, not the concept), iteration cap, loop limit. "Step limit" is the User-facing wording — it is what the notices say and what the docs call it — and the code names the stop after it (`stoppedAtStepLimit`), mirroring the **Output ceiling**'s own `truncatedByTokenLimit`; prefer this term when writing about the mechanism.
 
 **Unavailable capability**:
@@ -359,8 +359,8 @@ _Avoid_: registration, self-registration.
 - A **Chat** is produced by a sequence of **Chat turns**.
 - A **Chat**'s messages form a tree: each message follows exactly one parent, or opens the Chat, and messages following the same parent — or all opening it — are **Alternatives**. Exactly one path through it is the **Active path**, and that path is the **Transcript**.
 - A **Chat turn** runs in two sequential phases: **Turn resolution** assembles what the turn needs, then the **Drive** runs the model loop. A slow turn is slow in one phase or the other, and they are attributed separately.
-- A **Chat turn** uses either an **Agent** or a direct **Provider** + model selection.
-- A **Chat turn** renders one **System prompt**, whose first fragment is the **Instructions** of the selected **Agent** — or of the **Chat** itself, where no Agent is selected.
+- A **Chat turn** uses an **Agent**.
+- A **Chat turn** renders one **System prompt**, whose first fragment is the **Instructions** of the selected **Agent**.
 - An **Agent** references one **Provider**, zero-or-more **Tool sets** (static or **MCP**-backed), zero-or-more **Skills**, and zero-or-more **Sub-Agents**.
 - A **Provider** belongs to either an **Organization** (shared) or a **Workspace** (private).
 - Each model a **Provider** exposes may declare a **Context window**. A **Chat turn** against that model yields a **Context occupancy**, measured from the tokens the vendor reports and meaningful only where a **Context window** was declared.

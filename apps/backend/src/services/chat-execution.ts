@@ -110,11 +110,11 @@ type OrganizationRow = typeof organizationTable.$inferSelect;
 
 type ChatContext = {
   provider: ProviderRow;
-  agent?: AgentRow;
+  agent: AgentRow;
   modelReference: string;
   resolvedModelId: ConcreteModelId;
   resolvedProviderId: string;
-  resolvedAgentId?: string;
+  resolvedAgentId: string;
   plan: Omit<RunPlan, "system" | "tools">;
   guardrails: string | null;
   fallback?: GenerationPlan;
@@ -514,15 +514,14 @@ export const prepareChatTurn = async (
 
     const stable: SystemPromptStableContext = {
       workspace: { id: workspaceId, context: workspace.context ?? undefined },
-      agent:
-        agent && !memoryTools
-          ? {
-              ...agent,
-              toolSetIds: agent.toolSetIds.filter(
-                (id) => id !== MEMORY_TOOLSET_ID,
-              ),
-            }
-          : (agent ?? null),
+      agent: !memoryTools
+        ? {
+            ...agent,
+            toolSetIds: agent.toolSetIds.filter(
+              (id) => id !== MEMORY_TOOLSET_ID,
+            ),
+          }
+        : agent,
       user: {
         id: user.id,
         name: user.name,
@@ -546,7 +545,6 @@ export const prepareChatTurn = async (
       subAgents,
       unavailableSubAgents,
       sandboxEnvKeys,
-      fallbackInstructions: request.instructions,
       runMode,
       a2aClientName,
       securityGuardrails: context.guardrails,
@@ -566,7 +564,7 @@ export const prepareChatTurn = async (
         orgId,
         workspaceId,
         permittedSkillIds,
-        agent?.toolSetIds.includes(SANDBOX_TOOLSET_ID) ?? false,
+        agent.toolSetIds.includes(SANDBOX_TOOLSET_ID),
       );
       tools[READ_SKILL_FILE_TOOL_NAME] = createReadSkillFileTool(
         orgId,
@@ -661,25 +659,6 @@ export const prepareChatTurn = async (
         agentId: context.resolvedAgentId,
         providerId: context.resolvedProviderId,
         modelId: context.modelReference,
-        // why: the user's own instructions, never the composite; it backs an editable box
-        instructions: agent ? undefined : request.instructions,
-        temperature: agent ? undefined : context.plan.temperature,
-        topP: agent ? undefined : context.plan.topP,
-        topK: agent ? undefined : context.plan.topK,
-        frequencyPenalty: agent ? undefined : context.plan.frequencyPenalty,
-        presencePenalty: agent ? undefined : context.plan.presencePenalty,
-        seed: agent ? undefined : context.plan.seed,
-        reasoningThinking: agent
-          ? undefined
-          : (request.reasoningThinking ?? undefined),
-        reasoningEffort: agent
-          ? undefined
-          : (request.reasoningEffort ?? undefined),
-        thinkingBudget: agent
-          ? undefined
-          : (request.thinkingBudget ?? undefined),
-        // why: the requested value, not the plan's resolved ceiling
-        maxSteps: agent ? undefined : (request.maxSteps ?? undefined),
       },
       resolvedModelId: context.resolvedModelId,
       searchUnavailable,
@@ -785,39 +764,15 @@ const resolveChatContext = async (
   sessionId: string,
   fallbackAllowed: boolean,
 ): Promise<ChatContext> => {
-  const { agentId, providerId, modelId } = data;
-
-  let resolvedAgentId: string | undefined;
-  let agent: AgentRow | undefined;
-  let source: GenerationSource;
-
-  if (agentId) {
-    resolvedAgentId = agentId;
-    const found = await queries.getAgent(agentId, orgId, workspaceId);
-    if (!found) throw new NotFoundError(`Agent '${agentId}' not found`);
-    agent = found;
-    source = { agent: found };
-  } else if (providerId && modelId) {
-    source = {
-      providerId,
-      modelId,
-      temperature: data.temperature,
-      topP: data.topP,
-      topK: data.topK,
-      seed: data.seed,
-      presencePenalty: data.presencePenalty,
-      frequencyPenalty: data.frequencyPenalty,
-      reasoningThinking: data.reasoningThinking,
-      reasoningEffort: data.reasoningEffort,
-      thinkingBudget: data.thinkingBudget,
-      maxSteps: data.maxSteps,
-    };
-  } else {
-    throw new ValidationError(
-      "Must provide either agentId or (providerId and modelId)",
-    );
+  const { agentId } = data;
+  if (!agentId) {
+    throw new ValidationError("An Agent is required to send a turn.");
   }
 
+  const agent = await queries.getAgent(agentId, orgId, workspaceId);
+  if (!agent) throw new NotFoundError(`Agent '${agentId}' not found`);
+
+  const source: GenerationSource = { agent };
   const { plan, provider, resolvedModelId, modelReference, guardrails } =
     await resolveGenerationPlan(
       source,
@@ -826,7 +781,7 @@ const resolveChatContext = async (
     );
 
   let fallback: GenerationPlan | undefined;
-  if (fallbackAllowed && agent) {
+  if (fallbackAllowed) {
     fallback = await resolveFallbackOrLog(
       agent,
       { orgId, workspaceId, sessionId },
@@ -841,7 +796,7 @@ const resolveChatContext = async (
     modelReference,
     resolvedModelId,
     resolvedProviderId: provider.id,
-    resolvedAgentId,
+    resolvedAgentId: agentId,
     plan,
     guardrails,
     ...(fallback ? { fallback } : {}),

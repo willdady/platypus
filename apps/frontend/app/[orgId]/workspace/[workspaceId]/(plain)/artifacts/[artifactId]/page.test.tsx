@@ -15,7 +15,7 @@ vi.mock("@/components/artifact-viewer", () => ({
 import ArtifactPage from "./page";
 
 describe("ArtifactPage", () => {
-  it("asks the viewer for the source Chat button", async () => {
+  it("passes the detail view's settings to the viewer without a source Chat button", async () => {
     const element = await ArtifactPage({
       params: Promise.resolve({
         orgId: "org1",
@@ -30,9 +30,9 @@ describe("ArtifactPage", () => {
         orgId: "org1",
         workspaceId: "ws1",
         artifactId: "a1",
-        showSourceChat: true,
         showCreator: true,
       }),
     );
+    expect(viewerProps.mock.calls[0][0]).not.toHaveProperty("showSourceChat");
   });
 });

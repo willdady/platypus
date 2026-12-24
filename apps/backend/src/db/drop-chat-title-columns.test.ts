@@ -5,7 +5,7 @@ import {
   migratedPglite,
 } from "./migrated-pglite.test-fixtures.ts";
 
-const MIGRATION = "0116_cute_miss_america";
+const MIGRATION = "0116_chat_agents_only_and_labels";
 
 let pg: PGlite;
 beforeAll(async () => {

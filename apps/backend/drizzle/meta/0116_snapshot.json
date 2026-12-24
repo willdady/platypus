@@ -1,5 +1,5 @@
 {
-  "id": "af2d7d21-8cc8-4bd6-a03e-ad4055571397",
+  "id": "bf5d2089-5eb0-4dfb-b093-26c410a8a594",
   "prevId": "1a6e9054-b700-4e48-82fd-acb0d25e0d81",
   "version": "7",
   "dialect": "postgresql",
@@ -1593,84 +1593,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "provider_id": {
-          "name": "provider_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "model_id": {
-          "name": "model_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "instructions": {
-          "name": "instructions",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "temperature": {
-          "name": "temperature",
-          "type": "real",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "top_p": {
-          "name": "top_p",
-          "type": "real",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "top_k": {
-          "name": "top_k",
-          "type": "real",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "seed": {
-          "name": "seed",
-          "type": "real",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "presence_penalty": {
-          "name": "presence_penalty",
-          "type": "real",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "frequency_penalty": {
-          "name": "frequency_penalty",
-          "type": "real",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reasoning_thinking": {
-          "name": "reasoning_thinking",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reasoning_effort": {
-          "name": "reasoning_effort",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "thinking_budget": {
-          "name": "thinking_budget",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "max_steps": {
-          "name": "max_steps",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "last_memory_processed_at": {
           "name": "last_memory_processed_at",
           "type": "timestamp",
@@ -1809,21 +1731,6 @@
           ],
           "isUnique": false,
           "where": "\"chat\".\"status\" = 'running'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "idx_chat_provider_id": {
-          "name": "idx_chat_provider_id",
-          "columns": [
-            {
-              "expression": "provider_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}

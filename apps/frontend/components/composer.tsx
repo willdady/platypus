@@ -10,7 +10,7 @@ import type {
   RefObject,
 } from "react";
 import type { FileUIPart, ChatStatus } from "ai";
-import type { Agent, Provider } from "@platypus/schemas";
+import type { Agent } from "@platypus/schemas";
 import {
   PromptInput,
   PromptInputActionAddAttachments,
@@ -34,22 +34,16 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { FileCompatibilityWarning } from "./file-compatibility-warning";
-import { SelectionSubstitutedNotice } from "./selection-substituted-notice";
-import type { SelectionSubstitution } from "@/lib/restore-selection";
 import { ModelSelectorDialog } from "./model-selector-dialog";
 import type { Serialized } from "@/lib/api-write";
 
 // why: bundled to reach ModelSelectorDialog, not threaded through every surface
 export type ModelPickerConfig = {
   agents: Serialized<Agent>[];
-  providers: Serialized<Provider>[];
   agentId: string;
-  modelId: string;
-  providerId: string;
   isResolved: boolean;
   onModelChange: (value: string) => void;
   maxOutputTokens?: number;
-  substitution?: SelectionSubstitution;
 };
 
 // why: ARIA travels as one bag, so the picker's set can't drift from a list here
@@ -114,7 +108,6 @@ export function Composer({
       <PromptInputAttachments className="w-full">
         {(attachment) => <PromptInputAttachment data={attachment} />}
       </PromptInputAttachments>
-      <SelectionSubstitutedNotice substitution={modelSelection.substitution} />
       <FileCompatibilityWarning
         passthroughFileTypes={passthroughFileTypes}
         canUploadToSandbox={canUploadToSandbox}
@@ -155,10 +148,7 @@ export function Composer({
           </Tooltip>
           <ComposerModelSelector
             agents={modelSelection.agents}
-            providers={modelSelection.providers}
             agentId={modelSelection.agentId}
-            modelId={modelSelection.modelId}
-            providerId={modelSelection.providerId}
             isResolved={modelSelection.isResolved}
             isOpen={isModelSelectorOpen}
             onOpenChange={setIsModelSelectorOpen}

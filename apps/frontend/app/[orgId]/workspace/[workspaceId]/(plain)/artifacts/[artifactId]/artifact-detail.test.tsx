@@ -66,7 +66,6 @@ const artifactId = "artifact-1";
 const artifact = {
   id: "artifact-1",
   workspaceId: "ws-1",
-  sourceChatId: "chat-1",
   title: "Release notes",
   type: "markdown",
   language: null,
@@ -187,6 +186,22 @@ describe("ArtifactDetail", () => {
       "href",
       "/org-1/workspace/ws-1/agents/agent-1",
     );
+  });
+
+  it("offers no source Chat link on the detail view", () => {
+    artifactHook.mockImplementation(() => ({
+      data: {
+        ...latest,
+        artifact: { ...artifact, sourceChatId: "chat-1" },
+      },
+      isLoading: false,
+    }));
+
+    renderDetail();
+
+    expect(
+      screen.queryByRole("link", { name: "Open source Chat" }),
+    ).not.toBeInTheDocument();
   });
 
   it("writes the Code tab to the URL and reloads on it, then back to Preview", () => {

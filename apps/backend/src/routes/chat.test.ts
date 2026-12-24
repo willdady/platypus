@@ -494,8 +494,7 @@ describe("Chat Routes", () => {
         trigger === "submit"
           ? {
               trigger,
-              providerId: "p1",
-              modelId: "m1",
+              agentId: "agent-1",
               message: {
                 id: "u2",
                 role: "user",
@@ -505,8 +504,7 @@ describe("Chat Routes", () => {
             }
           : {
               trigger,
-              providerId: "p1",
-              modelId: "m1",
+              agentId: "agent-1",
               messageId: "a1",
             };
 
@@ -521,8 +519,7 @@ describe("Chat Routes", () => {
           () =>
             ask("/run-1/turns", "POST", {
               trigger: "respond-to-approvals",
-              providerId: "p1",
-              modelId: "m1",
+              agentId: "agent-1",
               messageId: "a1",
               responses: [{ approvalId: "call-1", approved: true }],
             }),
@@ -708,9 +705,130 @@ describe("Chat Routes", () => {
   describe("POST /", () => {
     const validTurn = {
       stream: { model: {}, tools: {}, system: "", messages: [], maxSteps: 1 },
-      resolved: { providerId: "p1", modelId: "m1" },
+      resolved: { agentId: "agent-1", providerId: "p1", modelId: "m1" },
       dispose: vi.fn().mockResolvedValue(undefined),
     };
+
+    it("refuses a Chat whose stored Agent is unavailable, even when another Agent is named", async () => {
+      mockSession();
+      seedTenant({
+        chat: [{ id: "chat-gone", workspaceId, agentId: "gone" }],
+        agent: [
+          {
+            id: "agent-1",
+            workspaceId,
+            organizationId: null,
+            providerId: "p1",
+            modelId: "m1",
+          },
+        ],
+      });
+
+      const res = await app.request(`${baseUrl}/chat-gone/turns`, {
+        method: "POST",
+        body: JSON.stringify({
+          trigger: "submit",
+          agentId: "agent-1",
+          message: hello,
+          parentId: null,
+        }),
+        headers: { "Content-Type": "application/json" },
+      });
+
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({
+        error:
+          "This Chat's Agent is no longer available in this Workspace and cannot be continued",
+      });
+      expect(mockPrepareChatTurn).not.toHaveBeenCalled();
+    });
+
+    it("allows switching to another Agent while the Chat's stored Agent is available", async () => {
+      mockSession();
+      seedTenant({
+        chat: [{ id: "chat-switch", workspaceId, agentId: "agent-1" }],
+        agent: [
+          {
+            id: "agent-1",
+            workspaceId,
+            organizationId: null,
+            providerId: "p1",
+            modelId: "m1",
+          },
+          {
+            id: "agent-2",
+            workspaceId,
+            organizationId: null,
+            providerId: "p1",
+            modelId: "m1",
+          },
+        ],
+      });
+      mockPrepareChatTurn.mockResolvedValue(validTurn);
+
+      const res = await app.request(`${baseUrl}/chat-switch/turns`, {
+        method: "POST",
+        body: JSON.stringify({
+          trigger: "submit",
+          agentId: "agent-2",
+          message: hello,
+          parentId: null,
+        }),
+        headers: { "Content-Type": "application/json" },
+      });
+
+      expect(res.status).toBe(200);
+      expect(mockPrepareChatTurn.mock.calls[0]?.[0]).toMatchObject({
+        request: { agentId: "agent-2" },
+      });
+    });
+
+    it("refuses a turn without an Agent, saying an Agent is required", async () => {
+      mockSession();
+      seedTenant();
+
+      const res = await app.request(`${baseUrl}/chat-1/turns`, {
+        method: "POST",
+        body: JSON.stringify({
+          trigger: "submit",
+          providerId: "p1",
+          modelId: "m1",
+          message: hello,
+          parentId: null,
+        }),
+        headers: { "Content-Type": "application/json" },
+      });
+
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(await res.json())).toMatch(
+        /An Agent is required to send a turn/,
+      );
+      expect(mockPrepareChatTurn).not.toHaveBeenCalled();
+    });
+
+    it("refuses to continue a Chat with no Agent", async () => {
+      mockSession();
+      seedTenant({
+        chat: [{ id: "chat-null", workspaceId }],
+      });
+
+      const res = await app.request(`${baseUrl}/chat-null/turns`, {
+        method: "POST",
+        body: JSON.stringify({
+          trigger: "submit",
+          agentId: "agent-1",
+          message: hello,
+          parentId: null,
+        }),
+        headers: { "Content-Type": "application/json" },
+      });
+
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({
+        error: "This Chat has no Agent and cannot be continued",
+      });
+      expect(mockPrepareChatTurn).not.toHaveBeenCalled();
+    });
 
     it("should start a chat stream", async () => {
       mockSession({
@@ -725,8 +843,7 @@ describe("Chat Routes", () => {
         method: "POST",
         body: JSON.stringify({
           trigger: "submit",
-          providerId: "p1",
-          modelId: "m1",
+          agentId: "agent-1",
           message: hello,
           parentId: null,
         }),
@@ -772,8 +889,7 @@ describe("Chat Routes", () => {
         method: "POST",
         body: JSON.stringify({
           trigger: "submit",
-          providerId: "p1",
-          modelId: "bogus",
+          agentId: "agent-1",
           message: hello,
           parentId: null,
         }),
@@ -799,8 +915,7 @@ describe("Chat Routes", () => {
         method: "POST",
         body: JSON.stringify({
           trigger: "submit",
-          providerId: "p1",
-          modelId: "m1",
+          agentId: "agent-1",
           message: hello,
           parentId: null,
         }),
@@ -833,8 +948,7 @@ describe("Chat Routes", () => {
         method: "POST",
         body: JSON.stringify({
           trigger: "submit",
-          providerId: "p1",
-          modelId: "m1",
+          agentId: "agent-1",
           message: hello,
           parentId: null,
         }),
@@ -863,6 +977,7 @@ describe("Chat Routes", () => {
           {
             id: "chat-b",
             workspaceId,
+            agentId: "agent-1",
             memorySnapshot: "pinned-block",
             lastTurnAt: new Date(),
           },
@@ -880,8 +995,7 @@ describe("Chat Routes", () => {
         method: "POST",
         body: JSON.stringify({
           trigger: "submit",
-          providerId: "p1",
-          modelId: "m1",
+          agentId: "agent-1",
           message: hello,
           parentId: null,
         }),
@@ -1249,7 +1363,7 @@ describe("Chat Routes", () => {
   describe("the server-owned Transcript (ADR-0026)", () => {
     const validTurn = {
       stream: { model: {}, tools: {}, system: "", messages: [], maxSteps: 1 },
-      resolved: { providerId: "p1", modelId: "m1" },
+      resolved: { agentId: "agent-1", providerId: "p1", modelId: "m1" },
       dispose: vi.fn().mockResolvedValue(undefined),
     };
 
@@ -1278,8 +1392,7 @@ describe("Chat Routes", () => {
         method: "POST",
         body: JSON.stringify({
           trigger: "submit",
-          providerId: "p1",
-          modelId: "m1",
+          agentId: "agent-1",
           ...body,
         }),
         headers: { "Content-Type": "application/json" },
@@ -1310,7 +1423,7 @@ describe("Chat Routes", () => {
           {
             id: "chat-1",
             workspaceId,
-            title: "Chat",
+            agentId: "agent-1",
             activeLeafId: leaf,
             runHeartbeatAt: new Date(),
           },
@@ -1685,7 +1798,12 @@ describe("Chat Routes", () => {
         mockSession();
         seedTenant({
           chat: [
-            { id: "chat-1", workspaceId, title: "Chat", activeLeafId: "a1" },
+            {
+              id: "chat-1",
+              workspaceId,
+              activeLeafId: "a1",
+              agentId: "agent-1",
+            },
           ],
           chat_message: [
             stored("u1", null, "user", 1, {
@@ -1716,9 +1834,6 @@ describe("Chat Routes", () => {
         startsTurn();
 
         const res = await post({
-          providerId: undefined,
-          modelId: undefined,
-          agentId: "agent-1",
           trigger: "regenerate-message",
           messageId: "a1",
         });
@@ -1915,7 +2030,15 @@ describe("Chat Routes", () => {
 
       const seedCompactable = () => {
         const fake = seedChat();
-        Object.assign(fake.tables.chat[0], { providerId: "p1", modelId: "m1" });
+        fake.tables.agent = [
+          {
+            id: "agent-1",
+            workspaceId,
+            organizationId: null,
+            providerId: "p1",
+            modelId: "m1",
+          },
+        ];
         fake.tables.provider = [
           {
             id: "p1",
@@ -1974,6 +2097,15 @@ describe("Chat Routes", () => {
         expect(reloaded.summaries.map((s) => s.anchorId)).toEqual(["a2"]);
       });
 
+      it("409s a Chat with no Agent to continue", async () => {
+        mockSession();
+        const fake = seedCompactable();
+        fake.tables.chat[0].agentId = null;
+
+        expect((await compact()).status).toBe(409);
+        expect(fake.tables.chat_summary).toHaveLength(0);
+      });
+
       it("409s a Chat with no completed turn to summarise", async () => {
         mockSession();
         const fake = seedCompactable();
@@ -2028,7 +2160,6 @@ describe("Chat Routes", () => {
             {
               id: "chat-1",
               workspaceId,
-              title: "Chat",
               activeLeafId: "a2b",
               runHeartbeatAt: new Date(),
             },

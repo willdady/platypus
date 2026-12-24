@@ -96,10 +96,9 @@ describe("deMigrateOrphanedAliases", () => {
     expect(mockDb.update).not.toHaveBeenCalled();
   });
 
-  it("rewrites Agents and Chats back to the concrete id and counts each", async () => {
+  it("rewrites Agents back to the concrete id and counts them", async () => {
     mockDb.returning
       .mockResolvedValueOnce([{ id: "a1" }, { id: "a2" }, { id: "a3" }])
-      .mockResolvedValueOnce([{ id: "c1" }])
       .mockResolvedValueOnce([]);
 
     const report = await deMigrateOrphanedAliases(
@@ -109,9 +108,9 @@ describe("deMigrateOrphanedAliases", () => {
     );
 
     expect(report).toEqual([
-      { alias: "flagship", modelId: "gpt-4", agents: 3, chats: 1 },
+      { alias: "flagship", modelId: "gpt-4", agents: 3 },
     ]);
-    expect(mockDb.update).toHaveBeenCalledTimes(3);
+    expect(mockDb.update).toHaveBeenCalledTimes(2);
     expect(mockDb.set).toHaveBeenCalledWith(
       expect.objectContaining({ modelId: "gpt-4" }),
     );
@@ -119,7 +118,6 @@ describe("deMigrateOrphanedAliases", () => {
 
   it("rewrites a Fallback model that named the orphaned alias", async () => {
     mockDb.returning
-      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ id: "a1" }, { id: "a2" }]);
 
@@ -130,7 +128,7 @@ describe("deMigrateOrphanedAliases", () => {
     );
 
     expect(report).toEqual([
-      { alias: "flagship", modelId: "gpt-4", agents: 2, chats: 0 },
+      { alias: "flagship", modelId: "gpt-4", agents: 2 },
     ]);
     expect(mockDb.set).toHaveBeenCalledWith(
       expect.objectContaining({ fallbackModelId: "gpt-4" }),
@@ -147,7 +145,7 @@ describe("deMigrateOrphanedAliases", () => {
     );
 
     expect(report).toEqual([
-      { alias: "flagship", modelId: "gpt-4", agents: 0, chats: 0 },
+      { alias: "flagship", modelId: "gpt-4", agents: 0 },
     ]);
   });
 });

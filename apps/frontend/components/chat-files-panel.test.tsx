@@ -27,7 +27,6 @@ const {
       results: Array.from({ length: 50 }, (_, index) => ({
         id: `a${index + 1}`,
         workspaceId: "ws1",
-        sourceChatId: "chat-paged",
         title: `Artifact ${index + 1}`,
         type: "markdown",
         latestVersion: 1,
@@ -41,7 +40,6 @@ const {
       results: Array.from({ length: 60 }, (_, index) => ({
         id: `a${index + 1}`,
         workspaceId: "ws1",
-        sourceChatId: "chat-paged",
         title: `Artifact ${index + 1}`,
         type: "markdown",
         latestVersion: 1,
@@ -80,7 +78,6 @@ vi.mock("swr", () => ({
             {
               id: "a1",
               workspaceId: "ws1",
-              sourceChatId: "chat-1",
               title: "Release notes",
               type: "markdown",
               latestVersion: 3,

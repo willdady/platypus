@@ -32,7 +32,6 @@ function artifact(over: Record<string, unknown> = {}) {
   return {
     id: "a1",
     workspaceId: "ws1",
-    sourceChatId: "chat-1",
     title: "Release notes",
     type: "markdown",
     language: null,
@@ -254,9 +253,9 @@ describe("ArtifactsList", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("offers the source Chat only while that Chat still exists", async () => {
+  it("offers no Open source Chat action, even with a stored source Chat", async () => {
     mockScopedSWR(
-      { "/artifacts": list([artifact({ sourceChatId: null })]) },
+      { "/artifacts": list([artifact({ sourceChatId: "chat-1" })]) },
       { strict: true },
     );
     renderArtifacts();
@@ -266,17 +265,9 @@ describe("ArtifactsList", () => {
     expect(
       screen.queryByRole("menuitem", { name: "Open source Chat" }),
     ).not.toBeInTheDocument();
-  });
-
-  it("opens the source Chat from the menu", async () => {
-    mockScopedSWR({ "/artifacts": list([artifact()]) }, { strict: true });
-    renderArtifacts();
-
-    await openRowMenu("Release notes");
-
     expect(
-      screen.getByRole("menuitem", { name: "Open source Chat" }),
-    ).toHaveAttribute("href", "/org1/workspace/ws1/chat/chat-1");
+      screen.getByRole("menuitem", { name: "Download" }),
+    ).toBeInTheDocument();
   });
 
   it("renames through a dialog that saves the new title", async () => {
