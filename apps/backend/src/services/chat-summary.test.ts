@@ -1,16 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetMockDb, seedDb } from "../test-utils.ts";
 
-const {
-  mockGenerateText,
-  mockResolveGenerationPlan,
-  mockOpenProvider,
-  mockLanguageModel,
-} = vi.hoisted(() => ({
+const { mockGenerateText, mockResolveGenerationPlan } = vi.hoisted(() => ({
   mockGenerateText: vi.fn(),
   mockResolveGenerationPlan: vi.fn(),
-  mockOpenProvider: vi.fn(),
-  mockLanguageModel: vi.fn(),
 }));
 vi.mock("ai", async (importOriginal) => {
   const actual = await importOriginal<typeof import("ai")>();
@@ -20,16 +13,10 @@ vi.mock("../runs/agent-plan.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../runs/agent-plan.ts")>();
   return { ...actual, resolveGenerationPlan: mockResolveGenerationPlan };
 });
-vi.mock("./provider.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./provider.ts")>();
-  return { ...actual, openProvider: mockOpenProvider };
-});
 
-import { makeProviderRow } from "./provider-row.test-fixtures.ts";
 import { convertToModelMessages } from "ai";
 import { clearStaleToolResults } from "../runs/tool-result-clearing.ts";
 import type { PlatypusUIMessage } from "../types.ts";
-import type { JobSettings, ReasoningMap } from "@platypus/schemas";
 import {
   afterTurn,
   applyTranscriptSummary,
@@ -533,73 +520,6 @@ const stubPassIO = () => {
     provider: { id: "p1" },
     resolvedModelId: "m1",
   });
-  mockOpenProvider.mockReset();
-  mockLanguageModel.mockReset();
-  mockLanguageModel.mockImplementation((modelId: string) => ({ modelId }));
-  mockOpenProvider.mockReturnValue({ languageModel: mockLanguageModel });
-};
-
-const seedTaskModelProviders = (
-  over: {
-    taskModelProviderId?: string | null;
-    taskModelId?: string;
-    taskModelSettings?: JobSettings;
-    taskContextWindow?: number;
-    taskMaxOutputTokens?: number;
-    taskReasoning?: ReasoningMap;
-    agent?: boolean;
-  } = {},
-) => {
-  const chatProvider = makeProviderRow({
-    id: "p1",
-    workspaceId: "ws-1",
-    taskModelId: over.taskModelId ?? "task-model",
-    taskModelSettings: over.taskModelSettings ?? null,
-    ...(over.taskContextWindow !== undefined ||
-    over.taskMaxOutputTokens !== undefined ||
-    over.taskReasoning
-      ? {
-          modelIds: [
-            {
-              id: over.taskModelId ?? "task-model",
-              passthroughFileTypes: [],
-              ...(over.taskContextWindow !== undefined
-                ? { contextWindow: over.taskContextWindow }
-                : {}),
-              ...(over.taskMaxOutputTokens !== undefined
-                ? { maxOutputTokens: over.taskMaxOutputTokens }
-                : {}),
-              ...(over.taskReasoning ? { reasoning: over.taskReasoning } : {}),
-            },
-          ],
-        }
-      : {}),
-  });
-  const overrideProvider = makeProviderRow({
-    id: "p2",
-    workspaceId: "ws-1",
-    taskModelId: "override-task",
-  });
-  return seedDb({
-    chat_summary: [],
-    workspace: [
-      {
-        id: "ws-1",
-        organizationId: "org-1",
-        taskModelProviderId: over.taskModelProviderId ?? null,
-      },
-    ],
-    provider: [chatProvider, overrideProvider],
-    agent: [
-      {
-        id: "agent-1",
-        workspaceId: "ws-1",
-        organizationId: null,
-        providerId: "p1",
-        modelId: "m1",
-      },
-    ],
-  });
 };
 
 describe("beforeTurn", () => {
@@ -664,8 +584,8 @@ describe("beforeTurn", () => {
     expect(result.summaryId).toBe(fake.tables.chat_summary[0]?.id);
   });
 
-  it("writes the backstop summary with the workspace's task model", async () => {
-    const fake = seedTaskModelProviders();
+  it("writes the backstop summary with the turn's own model", async () => {
+    const fake = seedSummaryTable();
     const path = withReading(fiveTurns(), 9_600);
 
     const result = await beforeTurn({
@@ -675,54 +595,39 @@ describe("beforeTurn", () => {
       contextWindow: 10_000,
       model: { id: "chat-model" } as never,
       modelId: "m1",
-      taskModel: {
-        scope: { orgId: "org-1", workspaceId: "ws-1" },
-        providerId: "p1",
-      },
-    });
-
-    expect(result.backstopEngaged).toBe(true);
-    expect(fake.tables.chat_summary[0]).toMatchObject({
-      stats: { modelId: "task-model" },
-    });
-    expect(mockGenerateText).toHaveBeenCalledTimes(1);
-    expect(mockGenerateText.mock.calls[0][0]).toMatchObject({
-      model: { modelId: "task-model" },
-    });
-  });
-
-  it("falls back to the turn's own model when the task model fails", async () => {
-    const fake = seedTaskModelProviders();
-    const path = withReading(fiveTurns(), 9_600);
-    mockGenerateText.mockRejectedValueOnce(new Error("task model exploded"));
-
-    const result = await beforeTurn({
-      chatId: "chat-1",
-      path,
-      summaries: [],
-      contextWindow: 10_000,
-      model: { id: "chat-model" } as never,
-      modelId: "m1",
-      taskModel: {
-        scope: { orgId: "org-1", workspaceId: "ws-1" },
-        providerId: "p1",
-      },
     });
 
     expect(result.backstopEngaged).toBe(true);
     expect(fake.tables.chat_summary[0]).toMatchObject({
       stats: { modelId: "m1" },
     });
-    expect(mockGenerateText).toHaveBeenCalledTimes(2);
+    expect(mockGenerateText).toHaveBeenCalledTimes(1);
+    expect(mockGenerateText.mock.calls[0][0]).toMatchObject({
+      model: { id: "chat-model" },
+    });
   });
 
-  it("holds cap plus Thinking budget to the task entry's declared ceiling when it is the Chat's own model", async () => {
-    seedTaskModelProviders({
-      taskModelId: "m1",
-      taskModelSettings: { thinkingBudget: 2_048 },
-      taskReasoning: { budget: { field: "thinking_token_budget" } },
-      taskMaxOutputTokens: 4_096,
+  it("proceeds without a summary when the backstop model fails", async () => {
+    const fake = seedSummaryTable();
+    const path = withReading(fiveTurns(), 9_600);
+    mockGenerateText.mockRejectedValueOnce(new Error("model exploded"));
+
+    const result = await beforeTurn({
+      chatId: "chat-1",
+      path,
+      summaries: [],
+      contextWindow: 10_000,
+      model: { id: "chat-model" } as never,
+      modelId: "m1",
     });
+
+    expect(result.backstopEngaged).toBe(false);
+    expect(fake.tables.chat_summary).toHaveLength(0);
+    expect(mockGenerateText).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds the pass output cap to the turn model's declared ceiling", async () => {
+    seedSummaryTable();
 
     await beforeTurn({
       chatId: "chat-1",
@@ -731,10 +636,7 @@ describe("beforeTurn", () => {
       contextWindow: 10_000,
       model: { id: "chat-model" } as never,
       modelId: "m1",
-      taskModel: {
-        scope: { orgId: "org-1", workspaceId: "ws-1" },
-        providerId: "p1",
-      },
+      outputCeiling: 4_096,
     });
 
     expect(mockGenerateText).toHaveBeenCalledTimes(1);
@@ -815,47 +717,8 @@ describe("afterTurn", () => {
     );
   });
 
-  it("writes the after-turn summary with the task model first", async () => {
-    const fake = seedTaskModelProviders();
-
-    afterTurn({
-      chatId: "chat-1",
-      ...direct,
-      path: withReading(fiveTurns(), 8_100),
-      contextWindow: 10_000,
-    });
-
-    await vi.waitFor(() => expect(fake.tables.chat_summary).toHaveLength(1));
-    expect(fake.tables.chat_summary[0]).toMatchObject({
-      stats: { modelId: "task-model" },
-    });
-    expect(mockGenerateText).toHaveBeenCalledTimes(1);
-    expect(mockGenerateText.mock.calls[0][0]).toMatchObject({
-      model: { modelId: "task-model" },
-    });
-  });
-
-  it("takes the task model from the Workspace's task-model Provider override", async () => {
-    const fake = seedTaskModelProviders({ taskModelProviderId: "p2" });
-
-    afterTurn({
-      chatId: "chat-1",
-      ...direct,
-      path: withReading(fiveTurns(), 8_100),
-      contextWindow: 10_000,
-    });
-
-    await vi.waitFor(() => expect(fake.tables.chat_summary).toHaveLength(1));
-    expect(fake.tables.chat_summary[0]).toMatchObject({
-      stats: { modelId: "override-task" },
-    });
-    expect(mockGenerateText.mock.calls[0][0]).toMatchObject({
-      model: { modelId: "override-task" },
-    });
-  });
-
-  it("makes one call when the task model is the Chat's own Provider and model", async () => {
-    const fake = seedTaskModelProviders({ taskModelId: "m1" });
+  it("writes the after-turn summary with the Agent's own resolved model", async () => {
+    const fake = seedSummaryTable();
 
     afterTurn({
       chatId: "chat-1",
@@ -868,112 +731,14 @@ describe("afterTurn", () => {
     expect(fake.tables.chat_summary[0]).toMatchObject({
       stats: { modelId: "m1" },
     });
-    expect(mockOpenProvider).not.toHaveBeenCalled();
-    expect(mockGenerateText).toHaveBeenCalledTimes(1);
-  });
-
-  it("makes one call for an Agent Chat whose task model is the Agent's own", async () => {
-    const fake = seedTaskModelProviders({ taskModelId: "m1", agent: true });
-
-    afterTurn({
-      chatId: "chat-1",
-      orgId: "org-1",
-      workspaceId: "ws-1",
-      source: { agentId: "agent-1" },
-      path: withReading(fiveTurns(), 8_100),
-      contextWindow: 10_000,
-    });
-
-    await vi.waitFor(() => expect(fake.tables.chat_summary).toHaveLength(1));
-    expect(fake.tables.chat_summary[0]).toMatchObject({
-      stats: { modelId: "m1" },
-    });
-    expect(mockOpenProvider).not.toHaveBeenCalled();
-    expect(mockGenerateText).toHaveBeenCalledTimes(1);
-  });
-
-  it("sends the task block on the task call and none on the Chat-model fallback", async () => {
-    const fake = seedTaskModelProviders({
-      taskModelSettings: { temperature: 0.9 },
-    });
-    mockGenerateText.mockRejectedValueOnce(new Error("task model exploded"));
-
-    afterTurn({
-      chatId: "chat-1",
-      ...direct,
-      path: withReading(fiveTurns(), 8_100),
-      contextWindow: 10_000,
-    });
-
-    await vi.waitFor(() => expect(fake.tables.chat_summary).toHaveLength(1));
-    expect(mockGenerateText).toHaveBeenCalledTimes(2);
-    expect(mockGenerateText.mock.calls[0][0]).toMatchObject({
-      model: { modelId: "task-model" },
-      temperature: 0.9,
-    });
-    expect(mockGenerateText.mock.calls[1][0]).not.toHaveProperty("temperature");
-  });
-
-  it("applies the task block when the task model is the Chat's own model", async () => {
-    const fake = seedTaskModelProviders({
-      taskModelId: "m1",
-      taskModelSettings: { temperature: 0.2 },
-    });
-
-    afterTurn({
-      chatId: "chat-1",
-      ...direct,
-      path: withReading(fiveTurns(), 8_100),
-      contextWindow: 10_000,
-    });
-
-    await vi.waitFor(() => expect(fake.tables.chat_summary).toHaveLength(1));
-    expect(mockGenerateText).toHaveBeenCalledTimes(1);
-    expect(mockGenerateText.mock.calls[0][0]).toMatchObject({
-      model: { id: "chat-model" },
-      temperature: 0.2,
-    });
-  });
-
-  it("skips a task model whose declared window the input exceeds", async () => {
-    const fake = seedTaskModelProviders({ taskContextWindow: 100 });
-
-    afterTurn({
-      chatId: "chat-1",
-      ...direct,
-      path: withReading(fiveTurns(), 8_100),
-      contextWindow: 10_000,
-    });
-
-    await vi.waitFor(() => expect(fake.tables.chat_summary).toHaveLength(1));
     expect(mockGenerateText).toHaveBeenCalledTimes(1);
     expect(mockGenerateText.mock.calls[0][0]).toMatchObject({
       model: { id: "chat-model" },
     });
   });
 
-  it("tries a task model whose declared window the input fits", async () => {
-    const fake = seedTaskModelProviders({ taskContextWindow: 1_000_000 });
-
-    afterTurn({
-      chatId: "chat-1",
-      ...direct,
-      path: withReading(fiveTurns(), 8_100),
-      contextWindow: 10_000,
-    });
-
-    await vi.waitFor(() => expect(fake.tables.chat_summary).toHaveLength(1));
-    expect(mockGenerateText).toHaveBeenCalledTimes(1);
-    expect(mockGenerateText.mock.calls[0][0]).toMatchObject({
-      model: { modelId: "task-model" },
-    });
-  });
-
-  it("does not retry the Chat's own model plain when it is the task model", async () => {
-    const fake = seedTaskModelProviders({
-      taskModelId: "m1",
-      taskModelSettings: { temperature: 0.2 },
-    });
+  it("does not retry on a non-overflow model error", async () => {
+    const fake = seedSummaryTable();
     mockGenerateText.mockRejectedValueOnce(new Error("provider exploded"));
 
     afterTurn({
@@ -987,24 +752,6 @@ describe("afterTurn", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(mockGenerateText).toHaveBeenCalledTimes(1);
     expect(fake.tables.chat_summary).toHaveLength(0);
-  });
-
-  it("skips a blank Task Model ID rather than making a doomed call", async () => {
-    const fake = seedTaskModelProviders({ taskModelId: "" });
-
-    afterTurn({
-      chatId: "chat-1",
-      ...direct,
-      path: withReading(fiveTurns(), 8_100),
-      contextWindow: 10_000,
-    });
-
-    await vi.waitFor(() => expect(fake.tables.chat_summary).toHaveLength(1));
-    expect(fake.tables.chat_summary[0]).toMatchObject({
-      stats: { modelId: "m1" },
-    });
-    expect(mockOpenProvider).not.toHaveBeenCalled();
-    expect(mockGenerateText).toHaveBeenCalledTimes(1);
   });
 
   it("takes exactly one summary when the final occupancy crosses 0.8", async () => {
@@ -1131,8 +878,8 @@ describe("afterTurn", () => {
 describe("compactTranscript", () => {
   beforeEach(stubPassIO);
 
-  it("writes the /compact summary with the task model first", async () => {
-    const fake = seedTaskModelProviders();
+  it("writes the /compact summary with the Agent's own resolved model", async () => {
+    const fake = seedSummaryTable();
 
     const row = await compactTranscript({
       chatId: "chat-1",
@@ -1143,16 +890,16 @@ describe("compactTranscript", () => {
       instruction: "Keep the decisions.",
     });
 
-    expect(row?.stats?.modelId).toBe("task-model");
+    expect(row?.stats?.modelId).toBe("m1");
     expect(fake.tables.chat_summary).toHaveLength(1);
     expect(mockGenerateText).toHaveBeenCalledTimes(1);
     expect(mockGenerateText.mock.calls[0][0]).toMatchObject({
-      model: { modelId: "task-model" },
+      model: { id: "chat-model" },
     });
   });
 
   it("stops waiting on a hung summary and lets a later manual compaction run", async () => {
-    const fake = seedTaskModelProviders();
+    const fake = seedSummaryTable();
     vi.useFakeTimers();
     // why: the provider never responds, so the first pass is abandoned only by the deadline
     mockGenerateText.mockImplementationOnce(() => new Promise(() => {}));

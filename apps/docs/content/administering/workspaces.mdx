@@ -61,17 +61,11 @@ service is called, which team owns it, house terminology.
   context](/concepts/memory-and-context#three-different-things-are-called-context).
 </Callout>
 
-## The three Provider dropdowns
+## The two Provider dropdowns
 
 These only appear once the Workspace exists, and each lists Providers available to
 that Workspace.
 
-- **Task Model Provider** — the Provider used for background jobs, such as
-  summarising a long conversation. **It goes away in 5.0:** the Agent's own
-  model writes Transcript summaries, so an Agent on an expensive model pays that
-  model's price for them. Leave it as **None (use chat provider)** and each Chat uses
-  its own Provider. Point it at something cheap and fast if your chat models
-  are expensive.
 - **Memory Extraction Provider** — **this is the switch that turns Memory on.**
   Leave it **Disabled** and nothing new is extracted. Summaries already written
   stay in the prompt until they age out — see [Turning Memory

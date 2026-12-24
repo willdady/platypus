@@ -84,13 +84,20 @@ panel of the Chat that made it, and deleting that Chat keeps it. To list a
 Chat's Artifacts, a script can still pass the Chat's id in the `sourceChatId`
 query filter on the Artifact list.
 
-### The Task Model and Task Model Provider go away
+### The Task Model and Task Model Provider are gone
 
 Every Provider's **Task Model** and its Job settings, each Workspace's **Task
-Model Provider**, and the **Task model provider** on Blueprints go away in 5.0.
-Chats are no longer titled by a model: 5.0 labels a Chat by its date and the
-first line of its first message. The Agent's own model writes **Transcript
-summaries**, so an Agent on an expensive model pays that model's price for them.
+Model Provider**, and the **Task model provider** on Blueprints are gone. Chats
+are labelled by their date and the first line of their first message, never by a
+model.
+
+**Transcript summaries** are now written by the Agent's own model, so an Agent
+on an expensive model pays that model's price for them — both for the summary
+prompt's input tokens and for its output tokens. The Task Model Provider was
+often a cheaper model chosen for this work; that saving is gone. The summary's
+tokens are not counted in any reply's **Input** or **Output**; the expanded
+summary shows the model that wrote it and the tokens it used. If the cost
+matters, move the Agent to a cheaper model.
 
 ### Daily memory summaries are deleted
 

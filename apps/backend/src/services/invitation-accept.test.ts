@@ -41,8 +41,8 @@ describe("acceptInvitationForUser", () => {
     await pg.exec(`
       INSERT INTO "user" ("id", "name", "email", "email_verified", "created_at", "updated_at")
         VALUES ('u2', 'Sam', 'sam@example.com', true, now(), now());
-      INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "modelIds", "task_model_id", "memory_extraction_model_id", "embedding_model_id")
-        VALUES ('p-legacy', 'org-1', 'Claude', 'Anthropic', 'test-key', '[]', 'claude', 'claude', 'old-embedding');
+      INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "modelIds", "memory_extraction_model_id", "embedding_model_id")
+        VALUES ('p-legacy', 'org-1', 'Claude', 'Anthropic', 'test-key', '[]', 'claude', 'old-embedding');
       INSERT INTO "blueprint" ("id", "organization_id", "name", "memory_embedding_provider_id", "memory_extraction_provider_id", "context")
         VALUES ('bp-legacy', 'org-1', 'Legacy defaults', 'p-legacy', 'p-legacy', 'Welcome');
       INSERT INTO "blueprint_item" ("id", "blueprint_id", "resource_type", "resource_id")

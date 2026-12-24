@@ -12,7 +12,6 @@ import {
 } from "../db/schema.ts";
 
 const TIER2_FIELDS = [
-  "taskModelProviderId",
   "memoryExtractionProviderId",
   "memoryEmbeddingProviderId",
   "context",
@@ -36,7 +35,6 @@ export const applyBlueprintsToWorkspace = async (
   const blueprints = await exec
     .select({
       id: blueprintTable.id,
-      taskModelProviderId: blueprintTable.taskModelProviderId,
       memoryExtractionProviderId: blueprintTable.memoryExtractionProviderId,
       memoryEmbeddingProviderId: blueprintTable.memoryEmbeddingProviderId,
       context: blueprintTable.context,

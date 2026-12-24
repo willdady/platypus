@@ -51,7 +51,6 @@ function renderEditForm(
     apiKey: "sk-test",
     apiMode: "responses",
     modelIds,
-    taskModelId: "gpt-4o",
     memoryExtractionModelId: "gpt-4o",
     ...overrides,
   });
@@ -172,7 +171,7 @@ describe("ProviderForm form submission", () => {
     expect(savedProviderBody(fetchMock)).toMatchObject({ name: "Local" });
   });
 
-  it("creates a Provider with a model and its background model pointers", async () => {
+  it("creates a Provider with a model and its memory extraction pointer", async () => {
     const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
     render(<ProviderForm orgId="org1" />);
 
@@ -185,7 +184,6 @@ describe("ProviderForm form submission", () => {
     const dialog = openAddDialog();
     type(dialog, "Model ID", "gpt-4o");
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
-    await selectOption(screen.getByLabelText("Task Model"), "gpt-4o");
     await selectOption(
       screen.getByLabelText("Memory Extraction Model"),
       "gpt-4o",
@@ -193,17 +191,15 @@ describe("ProviderForm form submission", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(
-      expectSentBodyToMatchSchema(fetchMock, providerCreateSchema),
-    ).toMatchObject({
+    const body = expectSentBodyToMatchSchema(fetchMock, providerCreateSchema);
+    expect(body).toMatchObject({
       name: "Local",
       apiKey: "sk-test",
       modelIds: [{ id: "gpt-4o" }],
-      taskModelId: "gpt-4o",
       memoryExtractionModelId: "gpt-4o",
-      taskModelSettings: null,
       memoryExtractionModelSettings: null,
     });
+    expect(body).not.toHaveProperty("taskModelSettings");
   });
 });
 
@@ -227,8 +223,11 @@ describe("ProviderForm Job settings (ADR-0045)", () => {
       screen.getByText(/retired-model is not in this provider's model list/),
     ).toBeInTheDocument();
 
-    await selectOption(screen.getByLabelText("Task Model"), "gpt-4o-mini");
-    expect(screen.getByLabelText("Task Model")).toHaveTextContent(
+    await selectOption(
+      screen.getByLabelText("Memory Extraction Model"),
+      "gpt-4o-mini",
+    );
+    expect(screen.getByLabelText("Memory Extraction Model")).toHaveTextContent(
       "gpt-4o-mini",
     );
   });
@@ -250,33 +249,38 @@ describe("ProviderForm Job settings (ADR-0045)", () => {
 
   it("clears a chosen model back to None, saving an empty id", async () => {
     const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
-    renderEditForm(models, { taskModelId: "gpt-4o" });
+    renderEditForm(models, { memoryExtractionModelId: "gpt-4o" });
 
-    await selectOption(await screen.findByLabelText("Task Model"), "None");
+    await selectOption(
+      await screen.findByLabelText("Memory Extraction Model"),
+      "None",
+    );
     expect(
-      screen.getByRole("button", { name: "Task Model settings" }),
+      screen.getByRole("button", { name: "Memory Extraction Model settings" }),
     ).toBeDisabled();
     save();
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(savedProviderBody(fetchMock)).toMatchObject({ taskModelId: "" });
+    expect(savedProviderBody(fetchMock)).toMatchObject({
+      memoryExtractionModelId: "",
+    });
   });
 
   it("disables Settings until a model is chosen", () => {
     render(<ProviderForm orgId="org1" />);
     expect(
-      screen.getByRole("button", { name: "Task Model settings" }),
+      screen.getByRole("button", { name: "Memory Extraction Model settings" }),
     ).toBeDisabled();
   });
 
   it("saves the dialog's fields as the block, and loads them back", async () => {
     const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
     renderEditForm(models, {
-      taskModelSettings: { temperature: 0.2 },
+      memoryExtractionModelSettings: { temperature: 0.2 },
     });
-    await screen.findByLabelText("Task Model");
+    await screen.findByLabelText("Memory Extraction Model");
 
-    const dialog = openSettings("Task Model");
+    const dialog = openSettings("Memory Extraction Model");
     expect(
       screen.getByText(
         "Leave a field empty to send nothing and use the model's own default.",
@@ -289,32 +293,33 @@ describe("ProviderForm Job settings (ADR-0045)", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(savedProviderBody(fetchMock)).toMatchObject({
-      taskModelSettings: { temperature: 0.2, seed: 7 },
-      memoryExtractionModelSettings: null,
+      memoryExtractionModelSettings: { temperature: 0.2, seed: 7 },
     });
   });
 
   it("stores a block emptied in the dialog as no block", async () => {
     const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
-    renderEditForm(models, { taskModelSettings: { temperature: 0.2 } });
-    await screen.findByLabelText("Task Model");
+    renderEditForm(models, {
+      memoryExtractionModelSettings: { temperature: 0.2 },
+    });
+    await screen.findByLabelText("Memory Extraction Model");
 
-    const dialog = openSettings("Task Model");
+    const dialog = openSettings("Memory Extraction Model");
     type(dialog, "Temperature", "");
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     save();
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(savedProviderBody(fetchMock)).toMatchObject({
-      taskModelSettings: null,
+      memoryExtractionModelSettings: null,
     });
   });
 
   it("shows a validation error inline and keeps the dialog open", async () => {
     renderEditForm(models);
-    await screen.findByLabelText("Task Model");
+    await screen.findByLabelText("Memory Extraction Model");
 
-    const dialog = openSettings("Task Model");
+    const dialog = openSettings("Memory Extraction Model");
     type(dialog, "Top-p", "2");
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
@@ -339,20 +344,23 @@ describe("ProviderForm Job settings (ADR-0045)", () => {
       ],
       {
         apiMode: "chat",
-        taskModelId: "qwen",
-        memoryExtractionModelId: "plain",
+        memoryExtractionModelId: "qwen",
       },
     );
-    await screen.findByLabelText("Task Model");
+    await screen.findByLabelText("Memory Extraction Model");
 
-    const task = openSettings("Task Model");
-    expect(within(task).getByLabelText("Thinking")).toBeInTheDocument();
-    expect(within(task).queryByLabelText("Effort")).not.toBeInTheDocument();
-    fireEvent.click(within(task).getByRole("button", { name: "Cancel" }));
+    const qwen = openSettings("Memory Extraction Model");
+    expect(within(qwen).getByLabelText("Thinking")).toBeInTheDocument();
+    expect(within(qwen).queryByLabelText("Effort")).not.toBeInTheDocument();
+    fireEvent.click(within(qwen).getByRole("button", { name: "Cancel" }));
 
-    const memory = openSettings("Memory Extraction Model");
-    expect(within(memory).queryByLabelText("Thinking")).not.toBeInTheDocument();
-    expect(within(memory).getByLabelText("Temperature")).toBeInTheDocument();
+    await selectOption(
+      screen.getByLabelText("Memory Extraction Model"),
+      "plain",
+    );
+    const plain = openSettings("Memory Extraction Model");
+    expect(within(plain).queryByLabelText("Thinking")).not.toBeInTheDocument();
+    expect(within(plain).getByLabelText("Temperature")).toBeInTheDocument();
   });
 });
 
@@ -370,9 +378,6 @@ describe("ProviderForm save feedback", () => {
     const dialog = openAddDialog();
     type(dialog, "Model ID", "gpt-4o");
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
-    fireEvent.change(screen.getByLabelText("Task Model"), {
-      target: { value: "gpt-4o" },
-    });
     fireEvent.change(screen.getByLabelText("Memory Extraction Model"), {
       target: { value: "gpt-4o" },
     });
@@ -561,7 +566,6 @@ describe("ProviderForm model cards", () => {
       apiMode: "responses",
       scope: "organization",
       modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-      taskModelId: "gpt-4o",
       memoryExtractionModelId: "gpt-4o",
     });
     render(<ProviderForm orgId="org1" workspaceId="ws1" providerId="p1" />);
@@ -668,14 +672,14 @@ describe("ProviderForm model dialog", () => {
     ]);
   });
 
-  it("carries the task and memory pointers along when their model is renamed", async () => {
+  it("carries the memory pointer along when its model is renamed", async () => {
     const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
     renderEditForm(
       [
         { id: "gpt-4o", passthroughFileTypes: [] },
         { id: "o3", passthroughFileTypes: [] },
       ],
-      { taskModelId: "gpt-4o", memoryExtractionModelId: "o3" },
+      { memoryExtractionModelId: "gpt-4o" },
     );
 
     const dialog = openEditDialog("gpt-4o");
@@ -685,8 +689,7 @@ describe("ProviderForm model dialog", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(savedProviderBody(fetchMock)).toMatchObject({
-      taskModelId: "gpt-5",
-      memoryExtractionModelId: "o3",
+      memoryExtractionModelId: "gpt-5",
     });
   });
 
@@ -699,7 +702,6 @@ describe("ProviderForm model dialog", () => {
       apiKey: "sk-test",
       apiMode: "responses",
       modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-      taskModelId: "gpt-4o",
       memoryExtractionModelId: "gpt-4o",
     });
     render(<ProviderForm orgId="org1" providerId="p1" />);
@@ -991,7 +993,6 @@ describe("ProviderForm switching Providers", () => {
       baseUrl: "https://p1.example.com",
       apiMode: "responses",
       modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-      taskModelId: "gpt-4o",
       memoryExtractionModelId: "gpt-4o",
     });
     const { rerender } = render(<ProviderForm orgId="org1" providerId="p1" />);
@@ -1007,7 +1008,6 @@ describe("ProviderForm switching Providers", () => {
       baseUrl: "https://p2.example.com",
       apiMode: "responses",
       modelIds: [{ id: "claude-opus", passthroughFileTypes: [] }],
-      taskModelId: "claude-opus",
       memoryExtractionModelId: "claude-opus",
     });
     rerender(<ProviderForm orgId="org1" providerId="p2" />);
@@ -1028,7 +1028,6 @@ describe("ProviderForm switching Providers", () => {
       apiKey: "sk-p1",
       apiMode: "responses",
       modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-      taskModelId: "gpt-4o",
       memoryExtractionModelId: "gpt-4o",
     } as unknown as Provider;
     setData(provider);
@@ -1390,7 +1389,6 @@ describe("ProviderForm Web search selector", () => {
       apiKey: "sk-test",
       searchSource: "native",
       modelIds: [{ id: "qwen", passthroughFileTypes: [] }],
-      taskModelId: "qwen",
       memoryExtractionModelId: "qwen",
       ...overrides,
     });
@@ -1578,7 +1576,6 @@ describe("ProviderForm Test action", () => {
         searchSource: "native",
       }),
     );
-    expect(body).not.toHaveProperty("taskModelId");
     expect(body).not.toHaveProperty("memoryExtractionModelId");
   });
 
@@ -1753,7 +1750,6 @@ describe("ProviderForm Test action", () => {
       apiMode: "responses",
       scope: "workspace",
       modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-      taskModelId: "gpt-4o",
       memoryExtractionModelId: "gpt-4o",
     });
     render(<ProviderForm orgId="org1" workspaceId="ws1" providerId="p1" />);
@@ -1776,7 +1772,6 @@ describe("ProviderForm Test action", () => {
       apiMode: "responses",
       scope: "organization",
       modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-      taskModelId: "gpt-4o",
       memoryExtractionModelId: "gpt-4o",
     });
     render(<ProviderForm orgId="org1" providerId="p1" />);
@@ -1800,7 +1795,6 @@ describe("ProviderForm Test action", () => {
       apiMode: "responses",
       scope: "workspace",
       modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-      taskModelId: "gpt-4o",
       memoryExtractionModelId: "gpt-4o",
     });
     render(<ProviderForm orgId="org1" workspaceId="ws1" providerId="p1" />);
@@ -1859,7 +1853,6 @@ describe("ProviderForm embedding test action", () => {
         embeddingDimensions: 1536,
       }),
     );
-    expect(body).not.toHaveProperty("taskModelId");
   });
 
   it("tests the embedding model with an empty Models list", async () => {
@@ -1969,7 +1962,6 @@ describe("ProviderForm embedding test action", () => {
       apiMode: "responses",
       scope: "organization",
       modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-      taskModelId: "gpt-4o",
       memoryExtractionModelId: "gpt-4o",
       embeddingModelId: EMBEDDING,
       embeddingDimensions: 1536,
@@ -2040,50 +2032,29 @@ describe("ProviderForm model dialog Reasoning map", () => {
   });
 });
 
-describe("ProviderForm 5.0 deprecation notes", () => {
+describe("ProviderForm 5.0 notes", () => {
   it.each([
     ["Organization", {}],
     ["Workspace", { workspaceId: "ws1" }],
-  ])(
-    "says the Task Model and its Job settings go away in 5.0 on a %s Provider",
-    async (_scope, scopeProps) => {
-      setData({
-        id: "p1",
-        name: "OpenAI",
-        providerType: "OpenAI",
-        apiKey: "sk-test",
-        apiMode: "responses",
-        modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-        taskModelId: "gpt-4o",
-        memoryExtractionModelId: "gpt-4o",
-      });
-      render(<ProviderForm orgId="org1" providerId="p1" {...scopeProps} />, {
-        wrapper: UnsavedChangesProvider,
-      });
-
-      const taskModel = await screen.findByLabelText("Task Model");
-      expect(taskModel).toHaveAccessibleDescription(
-        /The Task Model and its Job settings go away in 5\.0/,
-      );
-      expect(taskModel).toHaveAccessibleDescription(
-        /Chats are no longer titled by a model/,
-      );
-    },
-  );
-
-  it("repeats the Task Model note in its Job settings dialog", async () => {
-    renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }]);
-
-    await screen.findByLabelText("Task Model");
-    fireEvent.click(
-      screen.getByRole("button", { name: "Task Model settings" }),
-    );
-    const dialog = screen.getByRole("dialog", {
-      name: "Task Model settings",
+  ])("offers no Task Model on a %s Provider", async (_scope, scopeProps) => {
+    setData({
+      id: "p1",
+      name: "OpenAI",
+      providerType: "OpenAI",
+      apiKey: "sk-test",
+      apiMode: "responses",
+      modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
+      memoryExtractionModelId: "gpt-4o",
     });
-    expect(dialog).toHaveAccessibleDescription(
-      /The Task Model and its Job settings go away in 5\.0/,
-    );
+    render(<ProviderForm orgId="org1" providerId="p1" {...scopeProps} />, {
+      wrapper: UnsavedChangesProvider,
+    });
+
+    await screen.findByLabelText("Memory Extraction Model");
+    expect(screen.queryByLabelText("Task Model")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Task Model settings" }),
+    ).not.toBeInTheDocument();
   });
 
   it("leaves the Memory Extraction Model and its Job settings without the note", async () => {

@@ -587,10 +587,6 @@ export const prepareChatTurn = async (
       model: context.plan.model,
       modelId: context.resolvedModelId,
       outputCeiling: context.plan.maxOutputTokens,
-      taskModel: {
-        scope: { orgId, workspaceId },
-        providerId: context.resolvedProviderId,
-      },
       readOnlyToolNames: session.readOnlyToolNames,
       signal,
     });

@@ -130,7 +130,6 @@ const baseProvider = makeProviderRow({
   apiKey: "sk-test",
   apiMode: "chat",
   searchSource: "native",
-  taskModelId: "gpt-4",
   memoryExtractionModelId: "gpt-4",
 });
 
@@ -178,7 +177,6 @@ const baseWorkspace = {
   ownerId: "user-1",
   name: "Test Workspace",
   context: null,
-  taskModelProviderId: null,
   memoryExtractionProviderId: null,
   memoryEmbeddingProviderId: null,
   maxDailySummaries: 30,

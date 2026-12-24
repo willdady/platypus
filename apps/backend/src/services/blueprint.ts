@@ -77,7 +77,6 @@ const requireTier2ProvidersAttached = (
     items.filter((i) => i.resourceType === "provider").map((i) => i.resourceId),
   );
   const unattached = [
-    fields.taskModelProviderId,
     fields.memoryExtractionProviderId,
     fields.memoryEmbeddingProviderId,
   ].filter((id): id is string => !!id && !attached.has(id));
@@ -102,7 +101,6 @@ const validateFields = async (
 const columnsOf = (fields: BlueprintFields) => ({
   name: fields.name,
   description: fields.description ?? null,
-  taskModelProviderId: fields.taskModelProviderId ?? null,
   memoryExtractionProviderId: fields.memoryExtractionProviderId ?? null,
   memoryEmbeddingProviderId: fields.memoryEmbeddingProviderId ?? null,
   context: fields.context ?? null,

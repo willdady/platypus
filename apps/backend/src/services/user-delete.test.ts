@@ -44,11 +44,11 @@ beforeEach(async () => {
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support'), ('ws-2', 'org-2', 'u1', 'Sales'),
              ('ws-3', 'org-1', 'u2', 'Kept');
-    INSERT INTO "provider" ("id", "organization_id", "workspace_id", "name", "provider_type", "api_key", "task_model_id", "memory_extraction_model_id", "modelIds")
-      VALUES ('shared-p', 'org-1', NULL, 'P', 'openai', 'k', 'm', 'm', '[]'),
-             ('ws-1-p', NULL, 'ws-1', 'P', 'openai', 'k', 'm', 'm', '[]'),
-             ('ws-2-p', NULL, 'ws-2', 'P', 'openai', 'k', 'm', 'm', '[]'),
-             ('ws-3-p', NULL, 'ws-3', 'P', 'openai', 'k', 'm', 'm', '[]');
+    INSERT INTO "provider" ("id", "organization_id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
+      VALUES ('shared-p', 'org-1', NULL, 'P', 'openai', 'k', 'm', '[]'),
+             ('ws-1-p', NULL, 'ws-1', 'P', 'openai', 'k', 'm', '[]'),
+             ('ws-2-p', NULL, 'ws-2', 'P', 'openai', 'k', 'm', '[]'),
+             ('ws-3-p', NULL, 'ws-3', 'P', 'openai', 'k', 'm', '[]');
     INSERT INTO "agent" ("id", "organization_id", "workspace_id", "provider_id", "name", "description", "model_id")
       VALUES ('ws-1-a', NULL, 'ws-1', 'ws-1-p', 'Own', 'Helps', 'm'),
              ('ws-1-shared', NULL, 'ws-1', 'shared-p', 'Shared', 'Helps', 'm'),

@@ -82,7 +82,7 @@ The single string Platypus composes per Chat turn and sends to the model, assemb
 _Avoid_: prompt, preamble, prompt template.
 
 **Provider**:
-A configured connection to an AI vendor (OpenAI, OpenRouter, Bedrock, Anthropic, Google, …). Carries credentials, base URL, the enabled `modelIds`, and a `taskModelId` for one-shot tasks. Lives at either Organization or Workspace scope.
+A configured connection to an AI vendor (OpenAI, OpenRouter, Bedrock, Anthropic, Google, …). Carries credentials, base URL, the enabled `modelIds`, and pointer-settings for memory extraction and embeddings. Lives at either Organization or Workspace scope.
 
 **Header placeholder**:
 A token in a Provider's custom header value that is replaced, on every request to the vendor, with a value from the work being done. The only one is `${SESSION_ID}`: the Chat's id for anything done within a Chat (its turns, Sub-Agents, Memories and **Transcript summary**), or the **Trigger run**'s id for a headless run — so a Chat keeps one session upstream, and each Trigger run starts its own. Every request has one, so the header is always sent.
@@ -93,7 +93,7 @@ One model a Provider exposes, identified by the concrete model id sent to the ve
 _Avoid_: model row, model config.
 
 **Model alias**:
-A stable name a Provider assigns to one of its enabled models, which an Agent may select in place of a concrete model id. Repointing the alias at a different model upgrades every Agent using it at once. Provider-scoped: an alias never spans Providers, and the Provider's own pointer-settings (`taskModelId`, `memoryExtractionModelId`, `embeddingModelId`) always name a concrete model, never an alias.
+A stable name a Provider assigns to one of its enabled models, which an Agent may select in place of a concrete model id. Repointing the alias at a different model upgrades every Agent using it at once. Provider-scoped: an alias never spans Providers, and the Provider's own pointer-settings (`memoryExtractionModelId`, `embeddingModelId`) always name a concrete model, never an alias.
 _Avoid_: model alias name, model shortcut.
 
 **Context window**:
@@ -113,7 +113,7 @@ The **Active path** of a **Chat**, held as its record and re-sent to the model i
 _Avoid_: history, conversation, message log, context (which already carries three other meanings).
 
 **Transcript summary**:
-A durable condensation of a **Chat**'s older **Transcript**, written by the Chat's own model and stored against the message that ends the stretch it covers, so a model call can receive it in place of those messages. The stored **Transcript** never changes and no message is written or removed: the summary is applied when a turn is sent, as a labelled leading part of the first message kept verbatim, and never as a message of its own or in the **System prompt**. Action that produces one: **compaction**. A summary is usable only while the stretch it covered is still exactly what the **Active path** holds — a Delete inside that range makes it unusable and the next one up, or none, is used instead. Taken after a turn finishes once **Projected occupancy** reaches the trigger, or before one starts at the backstop; models with no declared **Context window** use a character budget — except after a turn the vendor refused as too long, which takes one whatever the window — or on demand when the User sends `/compact`, which keeps no turn verbatim and needs no window; and only for **Chat turns** — a **Trigger run** keeps a Transcript but never takes a summary, and a **Sub-Agent** run has no Transcript to condense. Its divider's expanded panel shows the model that wrote the summary and the input and output tokens the pass used; those belong to no turn's **Token usage**.
+A durable condensation of a **Chat**'s older **Transcript**, written by the Agent's own model and stored against the message that ends the stretch it covers, so a model call can receive it in place of those messages. The stored **Transcript** never changes and no message is written or removed: the summary is applied when a turn is sent, as a labelled leading part of the first message kept verbatim, and never as a message of its own or in the **System prompt**. Action that produces one: **compaction**. A summary is usable only while the stretch it covered is still exactly what the **Active path** holds — a Delete inside that range makes it unusable and the next one up, or none, is used instead. Taken after a turn finishes once **Projected occupancy** reaches the trigger, or before one starts at the backstop; models with no declared **Context window** use a character budget — except after a turn the vendor refused as too long, which takes one whatever the window — or on demand when the User sends `/compact`, which keeps no turn verbatim and needs no window; and only for **Chat turns** — a **Trigger run** keeps a Transcript but never takes a summary, and a **Sub-Agent** run has no Transcript to condense. Its divider's expanded panel shows the model that wrote the summary and the input and output tokens the pass used; those belong to no turn's **Token usage**.
 _Avoid_: compaction (name the action, not the artifact), context summary, memory (that is the **Memory** feature), pruning, truncation.
 
 **Active path**:
@@ -141,7 +141,7 @@ The tokens a **Chat turn** or run was billed for — the vendor's reported input
 _Avoid_: tokens used (ambiguous between this and **Context occupancy** — name which one), cost, spend, context usage.
 
 **Output ceiling**:
-The most a `(Provider, model)` pair may produce in a single reply, declared by an Org Admin on the Provider's **Model entry** and surfaced as **Max output tokens**. Unlike the **Context window** it is enforced: it is sent as the output limit on every **Chat turn** and delegated **Sub-Agent** run against that model. The Provider's own one-shot executions — Chat metadata and memory extraction, which run against its pointer-settings — do not carry it. A **Transcript summary** written by the Chat's own model is held to that model's ceiling; any **Job settings** Thinking budget is added on top. Optional; a model without one is sent no limit at all, leaving the vendor's own default in force, which on Bedrock is far below the model's real capability. Bounds a reply, never the conversation. A cutoff is recorded and told to the reader, not treated as a failure — except on a **Trigger run** cut before it wrote any answer, which ends _failed_ since nobody is watching to notice the empty reply.
+The most a `(Provider, model)` pair may produce in a single reply, declared by an Org Admin on the Provider's **Model entry** and surfaced as **Max output tokens**. Unlike the **Context window** it is enforced: it is sent as the output limit on every **Chat turn** and delegated **Sub-Agent** run against that model. The Provider's own one-shot execution — memory extraction, which runs against its pointer-settings — does not carry it. A **Transcript summary** written by the Agent's own model is held to that model's ceiling. Optional; a model without one is sent no limit at all, leaving the vendor's own default in force, which on Bedrock is far below the model's real capability. Bounds a reply, never the conversation. A cutoff is recorded and told to the reader, not treated as a failure — except on a **Trigger run** cut before it wrote any answer, which ends _failed_ since nobody is watching to notice the empty reply.
 _Avoid_: max tokens, token limit, context window (that names the total capacity), output budget.
 
 **Reasoning controls**:
@@ -149,7 +149,7 @@ The three settings that steer how much a reasoning model thinks before it answer
 _Avoid_: reasoning settings, thinking mode, reasoning level.
 
 **Job settings**:
-The **Reasoning controls** and sampling parameters a Provider applies to one of its own background jobs: one block for the task model (**Transcript summaries**) and one for memory extraction. An empty field sends nothing; a set value beats the job's built-in default. Never layered with an Agent's settings, and not sent when a **Transcript summary** falls back to the Chat's model (ADR-0045).
+The **Reasoning controls** and sampling parameters a Provider applies when its **Memory Extraction Model** runs the memory extraction job. An empty field sends nothing; a set value beats the job's built-in default. Never layered with an Agent's settings (ADR-0045).
 _Avoid_: task settings, advanced settings.
 
 **Reasoning map**:

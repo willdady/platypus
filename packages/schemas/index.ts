@@ -184,7 +184,6 @@ export const workspaceSchema = z.object({
     .min(WORKSPACE_NAME_MIN_LENGTH)
     .max(WORKSPACE_NAME_MAX_LENGTH),
   context: z.string().max(CONTEXT_MAX_LENGTH).nullable().optional(),
-  taskModelProviderId: z.string().nullable().optional(),
   memoryExtractionProviderId: z.string().nullable().optional(),
   memoryEmbeddingProviderId: z.string().nullable().optional(),
   maxDailySummaries: z
@@ -220,7 +219,6 @@ export const workspaceUpdateSchema = strictRequest(
     .pick({
       name: true,
       context: true,
-      taskModelProviderId: true,
       memoryExtractionProviderId: true,
       memoryEmbeddingProviderId: true,
       maxDailySummaries: true,
@@ -313,7 +311,7 @@ export type ReasoningChoice = {
 };
 
 /**
- * The Job settings a Provider applies to one of its own background jobs
+ * The Job settings a Provider applies to its memory extraction job
  * (ADR-0045): an Agent's sampling parameters and Reasoning controls, without
  * Max steps. Nullable for the same reason as those (#263); an empty block
  * sends nothing.
@@ -1449,10 +1447,9 @@ const blueprintBaseSchema = z.object({
   // route; each must be an org-scoped resource in the same organization.
   items: z.array(blueprintItemSchema),
   // Tier 2 pointer-settings (ADR-0008) stamped onto the Workspace on apply.
-  // The three provider references must be org-scoped (Shared) — validated by
+  // The two provider references must be org-scoped (Shared) — validated by
   // the route. `context` is the default Workspace context text. All optional;
   // a null/omitted slot leaves the Workspace's existing value untouched.
-  taskModelProviderId: z.string().nullable().optional(),
   memoryExtractionProviderId: z.string().nullable().optional(),
   memoryEmbeddingProviderId: z.string().nullable().optional(),
   context: z.string().max(CONTEXT_MAX_LENGTH).nullable().optional(),
@@ -1468,7 +1465,6 @@ export const blueprintCreateSchema = strictRequest(
     name: true,
     description: true,
     items: true,
-    taskModelProviderId: true,
     memoryExtractionProviderId: true,
     memoryEmbeddingProviderId: true,
     context: true,
@@ -1880,8 +1876,8 @@ export const TRANSCRIPT_SUMMARY_KEEP_TURNS_WITH_SUMMARY = 1;
  * On a thinking model it counts the reasoning too, and a reply that reaches it
  * is a failed summary, not a stored one — so it leaves room for a long Chat's
  * summary after the model's thinking. A fixed constant, not derived from a
- * Context window; the task model's Job settings add their Thinking budget on
- * top, and the Chat's own model is held to its declared Max output tokens.
+ * Context window; the Agent's own model is held to its declared Max output
+ * tokens.
  */
 export const TRANSCRIPT_SUMMARY_MAX_OUTPUT_TOKENS = 8_192;
 
@@ -2495,16 +2491,14 @@ const providerBaseSchema = z.object({
   // Length-bounded against abuse; nullable so existing providers are unchanged.
   securityGuardrails: providerSecurityGuardrailsSchema.nullable().optional(),
   modelIds: modelIdsSchema,
-  // The three pointer-settings hold a concrete model id and never an alias —
+  // The pointer-settings hold a concrete model id and never an alias —
   // enforced on the FIELD, not in a `providerSchema.refine`, because
   // `providerCreateSchema` / `providerUpdateSchema` pick from
   // `providerRequestSchema` (derived from this base) and so never see
   // `providerSchema`'s refinements. The API routes validate with those schemas,
   // which is exactly where the guard has to bite.
-  taskModelId: pointerModelIdSchema,
   memoryExtractionModelId: pointerModelIdSchema,
-  // Job settings for each of the two pointers above (ADR-0045).
-  taskModelSettings: jobSettingsSchema.nullable().optional(),
+  // Job settings for the memory extraction pointer above (ADR-0045).
   memoryExtractionModelSettings: jobSettingsSchema.nullable().optional(),
   embeddingModelId: pointerModelIdSchema.nullable().optional(),
   embeddingDimensions: embeddingDimensionsSchema.nullable().optional(),
@@ -2817,7 +2811,6 @@ export const providerRecordSchema = providerBaseSchema.extend({
   organization: z.string().nullish(),
   project: z.string().nullish(),
   securityGuardrails: providerSecurityGuardrailsSchema.nullish(),
-  taskModelSettings: jobSettingsSchema.nullish(),
   memoryExtractionModelSettings: jobSettingsSchema.nullish(),
   embeddingModelId: pointerModelIdSchema.nullish(),
   embeddingDimensions: embeddingDimensionsSchema.nullish(),
@@ -3034,9 +3027,7 @@ const providerCreateRequestSchema = providerRequestSchema.pick({
   searchSource: true,
   securityGuardrails: true,
   modelIds: true,
-  taskModelId: true,
   memoryExtractionModelId: true,
-  taskModelSettings: true,
   memoryExtractionModelSettings: true,
   embeddingModelId: true,
   embeddingDimensions: true,

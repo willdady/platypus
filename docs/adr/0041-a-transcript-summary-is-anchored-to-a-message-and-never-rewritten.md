@@ -208,6 +208,11 @@ error is the only honest measurement, and the Chat's model remains the safe
 fallback. Where the task model resolves to the same Provider and model as the
 Chat, there is one model to try and no duplicate call.
 
+**Removed in 5.0 (#2497).** The task model is gone. Every pass uses the Agent's
+own model, with the same failure handling as before: an overflow retries once
+from an earlier anchor; any other failure or unusable reply proceeds without a
+summary.
+
 ## Notes
 
 - **`/compact` (#1111) takes a summary on demand.** It is the same pass, steered

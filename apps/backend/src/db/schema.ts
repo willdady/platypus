@@ -139,9 +139,7 @@ export const provider = pgTable(
     searchSource: t.text("search_source").notNull().default("native"),
     securityGuardrails: t.text("security_guardrails"),
     modelIds: t.jsonb().$type<ModelConfig[]>().notNull(),
-    taskModelId: t.text("task_model_id").notNull(),
     memoryExtractionModelId: t.text("memory_extraction_model_id").notNull(),
-    taskModelSettings: t.jsonb("task_model_settings").$type<JobSettings>(),
     memoryExtractionModelSettings: t
       .jsonb("memory_extraction_model_settings")
       .$type<JobSettings>(),
@@ -180,12 +178,6 @@ export const workspace = pgTable(
       }),
     name: t.text("name").notNull(),
     context: t.text("context"),
-    taskModelProviderId: t
-      .text("task_model_provider_id")
-      .references(() => provider.id, {
-        onDelete: "set null",
-      }),
-
     memoryExtractionProviderId: t
       .text("memory_extraction_provider_id")
       .references(() => provider.id, { onDelete: "set null" }),
@@ -219,7 +211,6 @@ export const workspace = pgTable(
   (t) => [
     index("idx_workspace_organization_id").on(t.organizationId),
     index("idx_workspace_owner_id").on(t.ownerId),
-    index("idx_workspace_task_model_provider_id").on(t.taskModelProviderId),
     index("idx_workspace_memory_extraction_provider_id").on(
       t.memoryExtractionProviderId,
     ),
@@ -583,9 +574,6 @@ export const blueprint = pgTable(
     name: t.text("name").notNull(),
     description: t.text("description"),
 
-    taskModelProviderId: t
-      .text("task_model_provider_id")
-      .references(() => provider.id, { onDelete: "set null" }),
     memoryExtractionProviderId: t
       .text("memory_extraction_provider_id")
       .references(() => provider.id, { onDelete: "set null" }),
@@ -599,7 +587,6 @@ export const blueprint = pgTable(
   }),
   (t) => [
     index("idx_blueprint_organization_id").on(t.organizationId),
-    index("idx_blueprint_task_model_provider_id").on(t.taskModelProviderId),
     index("idx_blueprint_memory_extraction_provider_id").on(
       t.memoryExtractionProviderId,
     ),

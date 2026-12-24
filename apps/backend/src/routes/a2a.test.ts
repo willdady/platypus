@@ -604,7 +604,6 @@ const seedConversation = (
           apiMode: "responses",
           searchSource: "native",
           modelIds: [{ id: "gpt-test", passthroughFileTypes: [] }],
-          taskModelId: "gpt-test",
           memoryExtractionModelId: "gpt-test",
         },
       ],

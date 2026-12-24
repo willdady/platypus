@@ -32,7 +32,6 @@ describe("Organization Blueprint Routes", () => {
     organizationId: orgId,
     name: "Starter kit",
     description: null,
-    taskModelProviderId: null,
     memoryExtractionProviderId: null,
     memoryEmbeddingProviderId: null,
     context: null,
@@ -204,18 +203,18 @@ describe("Organization Blueprint Routes", () => {
         json("POST", {
           name: "Starter kit",
           items: [{ resourceType: "provider", resourceId: "prov-1" }],
-          taskModelProviderId: "prov-1",
+          memoryExtractionProviderId: "prov-1",
           context: "Default context",
         }),
       );
 
       expect(res.status).toBe(201);
       const created = (await res.json()) as Row;
-      expect(created.taskModelProviderId).toBe("prov-1");
+      expect(created.memoryExtractionProviderId).toBe("prov-1");
       expect(created.context).toBe("Default context");
       expect(fake.tables.blueprint).toEqual([
         expect.objectContaining({
-          taskModelProviderId: "prov-1",
+          memoryExtractionProviderId: "prov-1",
           context: "Default context",
         }),
       ]);
@@ -457,7 +456,7 @@ describe("Organization Blueprint Routes", () => {
         json("PUT", {
           name: "Starter kit v2",
           items: [],
-          taskModelProviderId: "prov-1",
+          memoryExtractionProviderId: "prov-1",
         }),
       );
       expect(res.status).toBe(400);
@@ -598,8 +597,7 @@ describe("Organization Blueprint Routes", () => {
     ]);
     const tier2Blueprint = (over: Row = {}): Row =>
       blueprintRow({
-        taskModelProviderId: "prov-1",
-        memoryExtractionProviderId: null,
+        memoryExtractionProviderId: "prov-1",
         memoryEmbeddingProviderId: null,
         context: "Default context",
         ...over,
@@ -635,7 +633,7 @@ describe("Organization Blueprint Routes", () => {
       expect(fake.tables.workspace).toEqual([
         expect.objectContaining({
           id: "ws-1",
-          taskModelProviderId: "prov-1",
+          memoryExtractionProviderId: "prov-1",
           context: "Default context",
         }),
       ]);
@@ -682,7 +680,7 @@ describe("Organization Blueprint Routes", () => {
       const fake = world("admin", {
         blueprint: [
           tier2Blueprint({
-            taskModelProviderId: null,
+            memoryExtractionProviderId: null,
             context: null,
           }),
         ],
@@ -699,7 +697,9 @@ describe("Organization Blueprint Routes", () => {
       });
       expect(writes(fake)).toEqual([]);
       expect(fake.tables.workspace).toEqual([
-        expect.not.objectContaining({ taskModelProviderId: "prov-1" }),
+        expect.not.objectContaining({
+          memoryExtractionProviderId: "prov-1",
+        }),
       ]);
     });
 

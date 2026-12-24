@@ -18,7 +18,6 @@ const provider = (overrides: Partial<ProviderRow>): ProviderRow =>
     apiKey: "sk-test",
     region: "us-east-1",
     searchSource: "none",
-    taskModelId: "model-1",
     memoryExtractionModelId: "model-1",
     ...overrides,
   });

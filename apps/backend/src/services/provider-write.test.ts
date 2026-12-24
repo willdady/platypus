@@ -45,7 +45,6 @@ const baseFields = (): ProviderCreateFields => ({
   apiMode: "responses",
   searchSource: "native",
   modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
-  taskModelId: "gpt-4",
   memoryExtractionModelId: "gpt-4",
 });
 
@@ -119,10 +118,7 @@ describe("provider-write module", () => {
       ]);
     });
 
-    it.each([
-      ["taskModelId", "gpt-3.5"],
-      ["memoryExtractionModelId", "gpt-3.5"],
-    ] as const)(
+    it.each([["memoryExtractionModelId", "gpt-3.5"]] as const)(
       "rejects a %s that is not among the provider modelIds with the Test wording",
       async (field, modelId) => {
         await expect(
@@ -174,7 +170,6 @@ describe("provider-write module", () => {
         {
           id: "p1",
           workspaceId: "ws-1",
-          taskModelId: "gpt-4",
           memoryExtractionModelId: "gpt-4",
           modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
         },
@@ -205,7 +200,6 @@ describe("provider-write module", () => {
         {
           id: "p1",
           workspaceId: "ws-1",
-          taskModelId: "gpt-4",
           memoryExtractionModelId: "gpt-4",
           modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
         },
@@ -214,7 +208,10 @@ describe("provider-write module", () => {
       const update = updateProvider(
         { kind: "workspace", ctx: workspaceCtx },
         "p1",
-        { ...updateFields(), taskModelId: "gpt-3.5" },
+        {
+          ...updateFields(),
+          memoryExtractionModelId: "gpt-3.5",
+        },
       );
       await expect(update).rejects.toThrow(ValidationError);
       await expect(update).rejects.toThrow(
@@ -229,7 +226,6 @@ describe("provider-write module", () => {
         {
           id: "p1",
           workspaceId: "ws-1",
-          taskModelId: "gpt-4",
           memoryExtractionModelId: "gpt-4",
           modelIds: [
             { id: "gpt-4", passthroughFileTypes: [] },
@@ -244,7 +240,6 @@ describe("provider-write module", () => {
         {
           ...updateFields(),
           modelIds: [{ id: "gpt-3.5", passthroughFileTypes: [] }],
-          taskModelId: "gpt-4",
         },
       );
       await expect(update).rejects.toThrow(ValidationError);
@@ -258,7 +253,6 @@ describe("provider-write module", () => {
         {
           id: "p1",
           workspaceId: "ws-1",
-          taskModelId: "m",
           memoryExtractionModelId: "m",
           embeddingModelId: null,
           modelIds: [],
@@ -270,7 +264,6 @@ describe("provider-write module", () => {
         updateProvider({ kind: "workspace", ctx: workspaceCtx }, "p1", {
           ...updateFields(),
           modelIds: [],
-          taskModelId: "m",
           memoryExtractionModelId: "m",
         }),
       ).resolves.toBeDefined();
@@ -281,7 +274,6 @@ describe("provider-write module", () => {
         {
           id: "p1",
           workspaceId: "ws-1",
-          taskModelId: "gpt-4",
           memoryExtractionModelId: "gpt-4",
           modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
         },
@@ -301,7 +293,6 @@ describe("provider-write module", () => {
         {
           id: "p1",
           workspaceId: "ws-1",
-          taskModelId: "gpt-4",
           memoryExtractionModelId: "gpt-4",
           modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
         },
@@ -372,7 +363,6 @@ describe("provider-write module", () => {
           id: "p1",
           organizationId: "org-1",
           workspaceId: null,
-          taskModelId: "gpt-4",
           memoryExtractionModelId: "gpt-4",
           modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
         },
@@ -416,7 +406,6 @@ describe("provider-write module", () => {
         {
           id: "p1",
           workspaceId: "ws-1",
-          taskModelId: "gpt-4",
           memoryExtractionModelId: "gpt-4",
           modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
         },

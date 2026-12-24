@@ -24,7 +24,6 @@ const baseProvider = makeProviderRow({
   apiKey: "sk-test",
   apiMode: "chat",
   searchSource: "native",
-  taskModelId: "text-embedding-3-small",
   memoryExtractionModelId: "text-embedding-3-small",
 });
 

@@ -14,11 +14,11 @@ beforeEach(async () => {
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme'), ('org-2', 'Other');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support'), ('ws-2', 'org-2', 'u1', 'Sales');
-    INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "task_model_id", "memory_extraction_model_id", "modelIds")
-      VALUES ('shared-p', 'org-1', 'P', 'openai', 'k', 'm', 'm', '[]'),
-             ('other-p', 'org-2', 'P', 'openai', 'k', 'm', 'm', '[]');
-    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "task_model_id", "memory_extraction_model_id", "modelIds")
-      VALUES ('ws-p', 'ws-1', 'P', 'openai', 'k', 'm', 'm', '[]');
+    INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
+      VALUES ('shared-p', 'org-1', 'P', 'openai', 'k', 'm', '[]'),
+             ('other-p', 'org-2', 'P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
+      VALUES ('ws-p', 'ws-1', 'P', 'openai', 'k', 'm', '[]');
     INSERT INTO "agent" ("id", "organization_id", "workspace_id", "provider_id", "name", "description", "model_id")
       VALUES ('shared-a', 'org-1', NULL, 'shared-p', 'Shared', 'Helps', 'm'),
              ('ws-a', NULL, 'ws-1', 'shared-p', 'Local', 'Helps', 'm'),

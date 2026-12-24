@@ -48,7 +48,6 @@ type WorkspaceFormProps = {
 const RETRACTABLE_FIELDS = [
   "name",
   "context",
-  "taskModelProviderId",
   "memoryExtractionProviderId",
   "memoryEmbeddingProviderId",
   "maxDailySummaries",
@@ -57,7 +56,6 @@ const RETRACTABLE_FIELDS = [
 type WorkspaceFormData = {
   name: string;
   context: string;
-  taskModelProviderId: string | null;
   memoryExtractionProviderId: string | null;
   memoryEmbeddingProviderId: string | null;
   maxDailySummaries: number;
@@ -121,7 +119,6 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
     initialData: {
       name: "",
       context: "",
-      taskModelProviderId: null as string | null,
       memoryExtractionProviderId: null as string | null,
       memoryEmbeddingProviderId: null as string | null,
       maxDailySummaries: DEFAULT_WORKSPACE_MAX_DAILY_SUMMARIES,
@@ -135,7 +132,6 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
     fromRecord: (workspace) => ({
       name: workspace.name,
       context: workspace.context || "",
-      taskModelProviderId: workspace.taskModelProviderId || null,
       memoryExtractionProviderId: workspace.memoryExtractionProviderId || null,
       memoryEmbeddingProviderId: workspace.memoryEmbeddingProviderId || null,
       maxDailySummaries: workspace.maxDailySummaries,
@@ -147,7 +143,6 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
     buildPayload: (data) => ({
       name: data.name,
       context: data.context || null,
-      taskModelProviderId: data.taskModelProviderId,
       memoryExtractionProviderId: data.memoryExtractionProviderId,
       memoryEmbeddingProviderId: data.memoryEmbeddingProviderId,
       maxDailySummaries: data.maxDailySummaries,
@@ -213,28 +208,6 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
               maxLength={CONTEXT_MAX_LENGTH}
               error={validationErrors.context}
               description="Additional context about this workspace included in all chats in this workspace"
-            />
-
-            <ProviderPointerSelect
-              kind="task"
-              label="Task Model Provider"
-              noneLabel="None (use chat provider)"
-              description={
-                <>
-                  Provider to use for generating chat titles. If not set, each
-                  chat will use its own provider for metadata generation.{" "}
-                  <FieldWarning>
-                    Goes away in 5.0. From then, Chats are no longer titled by a
-                    model, and the Agent&apos;s own model writes Transcript
-                    summaries.
-                  </FieldWarning>
-                </>
-              }
-              value={formData.taskModelProviderId}
-              onChange={(value) => setField("taskModelProviderId", value)}
-              error={validationErrors.taskModelProviderId}
-              disabled={isSubmitting}
-              providers={providers}
             />
 
             <ProviderPointerSelect

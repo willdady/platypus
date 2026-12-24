@@ -140,20 +140,15 @@ describe("takeTranscriptSummary", () => {
     ).toEqual([]);
   });
 
-  it("tries the task model first and records the model that wrote the summary", async () => {
+  it("writes the summary with the one model it was given and records it", async () => {
     seedSummaryTable();
-    const taskPrompts: PromptMessage[][] = [];
-    const chatPrompts: PromptMessage[][] = [];
+    const prompts: PromptMessage[][] = [];
     const row = await takeTranscriptSummary({
       chatId: "chat-1",
       models: {
-        task: {
-          model: summaryModel(taskPrompts, "The task summary."),
-          modelId: "task-model",
-        },
         chat: {
-          model: summaryModel(chatPrompts, "The chat summary."),
-          modelId: "chat-model",
+          model: summaryModel(prompts, "The agent model summary."),
+          modelId: "agent-model",
         },
       },
       path: sixTurns(),
@@ -162,193 +157,9 @@ describe("takeTranscriptSummary", () => {
       readingSummaryId: undefined,
     });
 
-    expect(row?.text).toBe("The task summary.");
-    expect(row?.stats?.modelId).toBe("task-model");
-    expect(taskPrompts).toHaveLength(1);
-    expect(chatPrompts).toHaveLength(0);
-  });
-
-  it("skips a task model whose window leaves no room for input after its reply", async () => {
-    seedSummaryTable();
-    const taskPrompts: PromptMessage[][] = [];
-    const chatPrompts: PromptMessage[][] = [];
-    const row = await takeTranscriptSummary({
-      chatId: "chat-1",
-      models: {
-        task: {
-          model: summaryModel(taskPrompts, "The task summary."),
-          modelId: "task-model",
-          // why: under TRANSCRIPT_SUMMARY_MAX_OUTPUT_TOKENS, so the reply leaves no input budget
-          contextWindow: 8_000,
-        },
-        chat: {
-          model: summaryModel(chatPrompts, "The chat summary."),
-          modelId: "chat-model",
-        },
-      },
-      path: sixTurns(),
-      triggeredFromOccupancy: 8_200,
-      previousSummary: undefined,
-      readingSummaryId: undefined,
-    });
-
-    expect(row?.text).toBe("The chat summary.");
-    expect(row?.stats?.modelId).toBe("chat-model");
-    expect(taskPrompts).toHaveLength(0);
-    expect(chatPrompts).toHaveLength(1);
-  });
-
-  it("falls back to the Chat's model over the same range when the task model overflows", async () => {
-    seedSummaryTable();
-    const taskPrompts: PromptMessage[][] = [];
-    const chatPrompts: PromptMessage[][] = [];
-    const row = await takeTranscriptSummary({
-      chatId: "chat-1",
-      models: {
-        task: {
-          model: new MockLanguageModelV3({
-            doGenerate: (options) => {
-              taskPrompts.push(options.prompt as unknown as PromptMessage[]);
-              return Promise.reject(
-                new APICallError({
-                  message: "prompt is too long: context length exceeded",
-                  statusCode: 400,
-                  url: "https://example.test/v1",
-                  requestBodyValues: {},
-                }),
-              );
-            },
-          }),
-          modelId: "task-model",
-        },
-        chat: {
-          model: summaryModel(chatPrompts, "The chat summary."),
-          modelId: "chat-model",
-        },
-      },
-      path: sixTurns(),
-      triggeredFromOccupancy: 8_200,
-      previousSummary: undefined,
-      readingSummaryId: undefined,
-    });
-
-    expect(row?.text).toBe("The chat summary.");
-    expect(row?.stats?.modelId).toBe("chat-model");
-    expect(row?.anchorId).toBe("a2");
-    expect(taskPrompts).toHaveLength(1);
-    expect(chatPrompts).toHaveLength(1);
-    expect(promptText(chatPrompts[0] ?? [])).toBe(
-      promptText(taskPrompts[0] ?? []),
-    );
-  });
-
-  it("falls back to the Chat's model on a non-overflow task-model error", async () => {
-    seedSummaryTable();
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => logger);
-    const chatPrompts: PromptMessage[][] = [];
-    const row = await takeTranscriptSummary({
-      chatId: "chat-1",
-      models: {
-        task: {
-          model: new MockLanguageModelV3({
-            doGenerate: () =>
-              Promise.reject(
-                new APICallError({
-                  message: "model not found",
-                  statusCode: 404,
-                  url: "https://example.test/v1",
-                  requestBodyValues: {},
-                }),
-              ),
-          }),
-          modelId: "retired-task-model",
-        },
-        chat: {
-          model: summaryModel(chatPrompts, "The chat summary."),
-          modelId: "chat-model",
-        },
-      },
-      path: sixTurns(),
-      triggeredFromOccupancy: 8_200,
-      previousSummary: undefined,
-      readingSummaryId: undefined,
-    });
-
-    expect(row?.stats?.modelId).toBe("chat-model");
-    expect(chatPrompts).toHaveLength(1);
-    expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        modelId: "retired-task-model",
-        fallbackModelId: "chat-model",
-      }),
-      expect.stringContaining("falling back to the Chat's model"),
-    );
-  });
-
-  it("falls back to the Chat's model when the task model returns blank text", async () => {
-    seedSummaryTable();
-    const row = await takeTranscriptSummary({
-      chatId: "chat-1",
-      models: {
-        task: { model: summaryModel([], " "), modelId: "task-model" },
-        chat: {
-          model: summaryModel([], "The chat summary."),
-          modelId: "chat-model",
-        },
-      },
-      path: sixTurns(),
-      triggeredFromOccupancy: 8_200,
-      previousSummary: undefined,
-      readingSummaryId: undefined,
-    });
-
-    expect(row?.text).toBe("The chat summary.");
-    expect(row?.stats?.modelId).toBe("chat-model");
-  });
-
-  it("still retries the Chat's model once with an earlier anchor after a task-model failure", async () => {
-    const fake = seedSummaryTable();
-    let taskCalls = 0;
-    let chatCalls = 0;
-    const row = await takeTranscriptSummary({
-      chatId: "chat-1",
-      models: {
-        task: {
-          model: new MockLanguageModelV3({
-            doGenerate: () => {
-              taskCalls += 1;
-              return Promise.reject(new Error("task model unavailable"));
-            },
-          }),
-          modelId: "task-model",
-        },
-        chat: {
-          model: new MockLanguageModelV3({
-            doGenerate: () => {
-              chatCalls += 1;
-              return Promise.reject(
-                new APICallError({
-                  message: "maximum context length exceeded",
-                  statusCode: 400,
-                  url: "https://example.test/v1",
-                  requestBodyValues: {},
-                }),
-              );
-            },
-          }),
-          modelId: "chat-model",
-        },
-      },
-      path: sixTurns(),
-      triggeredFromOccupancy: 9_800,
-      previousSummary: undefined,
-      readingSummaryId: undefined,
-    });
-
-    expect(row).toBeUndefined();
-    expect(fake.tables.chat_summary).toHaveLength(0);
-    expect(taskCalls).toBe(1);
-    expect(chatCalls).toBe(2);
+    expect(row?.text).toBe("The agent model summary.");
+    expect(row?.stats?.modelId).toBe("agent-model");
+    expect(prompts).toHaveLength(1);
   });
 
   it("keeps one turn when the triggering reading was taken with a summary", async () => {
@@ -546,39 +357,6 @@ describe("takeTranscriptSummary", () => {
     expect(fake.tables.chat_summary).toHaveLength(0);
   });
 
-  it("falls back to the Chat's model when the task model's reply is cut off at the output cap", async () => {
-    const fake = seedSummaryTable();
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => logger);
-    const row = await takeTranscriptSummary({
-      chatId: "chat-1",
-      models: {
-        task: {
-          model: summaryModel([], "## Intent\nThe user wants to", "length"),
-          modelId: "task-model",
-        },
-        chat: {
-          model: summaryModel([], "The chat summary."),
-          modelId: "chat-model",
-        },
-      },
-      path: sixTurns(),
-      triggeredFromOccupancy: 8_200,
-      previousSummary: undefined,
-      readingSummaryId: undefined,
-    });
-
-    expect(row?.text).toBe("The chat summary.");
-    expect(row?.stats?.modelId).toBe("chat-model");
-    expect(fake.tables.chat_summary).toHaveLength(1);
-    expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        modelId: "task-model",
-        finishReason: "length",
-      }),
-      expect.stringContaining("cut off"),
-    );
-  });
-
   it("a Chat-model reply cut off at the output cap is a failed summary: no row, no throw", async () => {
     const fake = seedSummaryTable();
     const warn = vi.spyOn(logger, "warn").mockImplementation(() => logger);
@@ -734,7 +512,7 @@ describe("takeTranscriptSummary", () => {
       expect(plain.system).not.toContain("requester's instruction");
     });
 
-    it("sends the pass's own output cap when no Job settings raise it", async () => {
+    it("sends the pass's own output cap when the model declares none", async () => {
       const { maxOutputTokens } = await sentCall();
       expect(maxOutputTokens).toBe(TRANSCRIPT_SUMMARY_MAX_OUTPUT_TOKENS);
       expect(TRANSCRIPT_SUMMARY_MAX_OUTPUT_TOKENS).toBe(8_192);

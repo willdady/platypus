@@ -27,7 +27,6 @@ import { Badge } from "@/components/ui/badge";
 import { ListState } from "@/components/list-state";
 import { ModelEntryDialog } from "@/components/model-entry-dialog";
 import { JobModelField } from "@/components/job-model-field";
-import { FieldWarning } from "@/components/field-warning";
 import {
   Building,
   Check,
@@ -522,9 +521,7 @@ function ProviderForm({
       searchSource: SEARCH_SOURCE_NATIVE,
       securityGuardrails: "",
       modelIds: [],
-      taskModelId: "",
       memoryExtractionModelId: "",
-      taskModelSettings: null,
       memoryExtractionModelSettings: null,
       embeddingModelId: "",
       embeddingDimensions: "",
@@ -571,9 +568,7 @@ function ProviderForm({
           searchSource: provider.searchSource ?? SEARCH_SOURCE_NATIVE,
           securityGuardrails: provider.securityGuardrails ?? "",
           modelIds: provider.modelIds ? getModelConfigs(provider) : [],
-          taskModelId: provider.taskModelId,
           memoryExtractionModelId: provider.memoryExtractionModelId,
-          taskModelSettings: provider.taskModelSettings ?? null,
           memoryExtractionModelSettings:
             provider.memoryExtractionModelSettings ?? null,
           embeddingModelId: provider.embeddingModelId || "",
@@ -653,9 +648,7 @@ function ProviderForm({
       name: data.name,
       securityGuardrails: data.securityGuardrails || null,
       modelIds: data.modelIds,
-      taskModelId: data.taskModelId,
       memoryExtractionModelId: data.memoryExtractionModelId,
-      taskModelSettings: data.taskModelSettings ?? null,
       memoryExtractionModelSettings: data.memoryExtractionModelSettings ?? null,
       embeddingModelId: stripped.embeddingModelId ?? null,
       embeddingDimensions: stripped.embeddingDimensions ?? null,
@@ -771,7 +764,7 @@ function ProviderForm({
   };
 
   const setJobSettings = (
-    id: "taskModelSettings" | "memoryExtractionModelSettings",
+    id: "memoryExtractionModelSettings",
     value: JobSettings | null,
   ) => {
     beginEdit(id);
@@ -812,7 +805,6 @@ function ProviderForm({
         oldId !== undefined && pointer === oldId ? model.id : pointer;
       return {
         ...prev,
-        taskModelId: follow(prev.taskModelId),
         memoryExtractionModelId: follow(prev.memoryExtractionModelId),
         modelIds:
           modelDialog === "new"
@@ -1085,35 +1077,6 @@ function ProviderForm({
             </FieldDescription>
             {modelIdsError && <FieldError>{modelIdsError}</FieldError>}
           </Field>
-
-          <JobModelField
-            label="Task Model"
-            name="taskModelId"
-            value={formData.taskModelId}
-            settings={formData.taskModelSettings ?? null}
-            models={formData.modelIds}
-            provider={formData}
-            onChange={(value) => {
-              beginEdit("taskModelSettings");
-              handleSelectChange("taskModelId", value);
-            }}
-            onSettingsChange={(value) =>
-              setJobSettings("taskModelSettings", value)
-            }
-            disabled={isSubmitting}
-            readOnly={isReadOnly}
-            error={
-              validationErrors.taskModelId ?? validationErrors.taskModelSettings
-            }
-            description="Used for background jobs: naming Chats and summarising long conversations. Choose a fast, inexpensive model with a large context window. If it can't take a long conversation, the Chat's own model writes the summary instead."
-            notice={
-              <FieldWarning>
-                The Task Model and its Job settings go away in 5.0. Chats are no
-                longer titled by a model, and the Agent&apos;s own model writes
-                Transcript summaries.
-              </FieldWarning>
-            }
-          />
 
           <JobModelField
             label="Memory Extraction Model"

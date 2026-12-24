@@ -115,12 +115,11 @@ every turn fails no matter how correct the URL is.
 | `headers`            | Optional extra HTTP headers, as a map of header name to value, sent with every request to this Provider. On OpenRouter, setting any [app attribution](#openrouter-app-attribution) header here replaces all three defaults. |
 | `region`             | Required for Bedrock (AWS region).                                                                                                                                                                                          |
 | `modelIds`           | The models this Provider exposes for selection (at least one). Each entry is an object carrying that model's own settings — see [What each model entry holds](#what-each-model-entry-holds).                                |
-| `taskModelId`        | **Removed in 5.0.** The model used for background jobs (summarising a long conversation), not chat turns. Must be a real model id — a Model alias is rejected.                                                              |
 | `securityGuardrails` | Optional free-text security directives appended last in the system prompt for every run on this Provider.                                                                                                                   |
 
 A Provider also carries the models used for **Memory** (extraction and
-embeddings), so background memory features have a model to call. Like
-`taskModelId`, both name a real model id and reject a Model alias. The Provider
+embeddings), so background memory features have a model to call. Both name a
+real model id and reject a Model alias. The Provider
 form offers **Embedding Model ID** and **Embedding Dimensions** for OpenAI,
 OpenRouter, Bedrock, and Google. Choose one of those Providers with an
 embedding model configured when setting up semantic memory in a Workspace or
@@ -146,13 +145,11 @@ A custom **Base URL** for an individual **Bedrock** Provider always requires an
 has an unavailable built-in search selected, choose **None** or a plugin
 backend before saving or testing it.
 
-`taskModelSettings` and `memoryExtractionModelSettings` hold the optional [Job
-settings](/concepts/providers#job-settings) for the task model and the memory
-extraction model:
+`memoryExtractionModelSettings` holds the optional [Job
+settings](/concepts/providers#job-settings) for the memory extraction model:
 `reasoningThinking`, `reasoningEffort`, `thinkingBudget`, `temperature`, `seed`,
 `topP`, `topK`, `presencePenalty` and `frequencyPenalty`. Each field is
-optional, and `null` or an absent field sends nothing. `taskModelSettings` goes
-away with `taskModelId` in 5.0.
+optional, and `null` or an absent field sends nothing.
 
 ### Header placeholders
 
@@ -169,9 +166,9 @@ is rejected when the Provider is saved.
 
 <Callout type="info">
   The distinction between a **chat turn** (running the selected Agent/model to
-  reply to a user) and a **background Provider execution** (like summarising a
-  long conversation, which uses `taskModelId`) is part of the domain vocabulary
-  — see [Concepts](/concepts).
+  reply to a user) and a **background Provider execution** (like extracting
+  memories, which uses `memoryExtractionModelId`) is part of the domain
+  vocabulary — see [Concepts](/concepts).
 </Callout>
 
 ### OpenRouter app attribution
@@ -300,12 +297,12 @@ run is marked cut short at the model's output limit.
 Leave it empty and Platypus sends no ceiling at all, so whatever the vendor does
 by default applies. Set it to the model's published output maximum when you want
 long answers, or lower to hold replies (and spend) down. The same ceiling
-applies when that model runs as a Sub-Agent, and to a Provider's own background
-jobs: writing a Transcript summary and pulling out memories both ask for no
-more than it. Empty, those jobs send what they sent before.
+applies when that model runs as a Sub-Agent, writes a Transcript summary, or
+pulls out memories: none asks for more than it. Empty, those jobs send what they
+sent before.
 
-When a Chat's own model writes that Chat's Transcript summary, a summary cut off
-at the ceiling is thrown away. Set it too low and a long Chat stops condensing.
+When the Agent's own model writes a Transcript summary, a summary cut off at the
+ceiling is thrown away. Set it too low and a long Chat stops condensing.
 
 <Callout type="warning">
   **On Amazon Bedrock, empty is not "the model's maximum".** Bedrock applies a

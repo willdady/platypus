@@ -606,14 +606,11 @@ saying that older messages were summarised for the assistant and stay readable
 above. This happens on its own, usually just
 after a reply finishes, so your next message is not delayed.
 
-The summary is normally written by the **Task Model** of the Provider set as
-the Workspace's **Task Model Provider**, or of the Chat's own Provider where the
-Workspace sets none. If it cannot take the conversation — an error, an unknown model, an empty reply,
-a reply cut off before it finished, or a conversation over half the **Context
-window** declared on its model entry — the Chat's own model writes the summary
-instead, over the same messages.
-Every summary follows that order, including `/compact` and the one taken after
-a reply is refused as too long.
+The summary is written by the Chat's Agent's own model. If it fails — an error,
+an unknown model, an empty reply, or a reply cut off before it finished — the
+Chat continues without a summary for now; a context overflow retries once from
+an earlier anchor instead. Every summary uses the Agent's own model, including
+`/compact` and the one taken after a reply is refused as too long.
 
 **Click the line** to read the summary the assistant was given. Everything above
 it is still on screen, still copyable, still editable, and still there after a
