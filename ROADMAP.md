@@ -53,8 +53,8 @@ in [ADR-0059](docs/adr/0059-users-talk-to-agents-and-a-session-belongs-to-one-ag
 and the work is tracked under the
 [v5.0.0 milestone](https://github.com/willdady/platypus/milestone/2).
 
-- **Chats become Sessions.** Each belongs to one Agent for good. Starting a new one closes
-  the last, which stays readable in that Agent's history.
+- **Chats become Sessions.** Each belongs to one Agent for good. You can have several with
+  an Agent, and go back to any of them from that Agent's screen.
 - **Models are reached only through Agents.** Chatting directly to a Provider's model goes
   away, and creating a first Agent gets much quicker.
 - **Delegated work is visible.** A task handed to another Agent gets its own Session, which
