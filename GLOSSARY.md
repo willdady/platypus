@@ -44,7 +44,7 @@ _Avoid_: parsed text, converted file, OCR (Platypus does not OCR).
 The most text one **File part** may add to a **Chat turn**, per `(Provider, model)` and set by the Operator. A file whose text runs past it reaches the model as its first part only, with a notice telling the model it was cut. Reaching it is not a refusal: a natively ingested file, an image, or a file at or under the cap is sent whole. The cut is recomputed per turn and never stored on the File part; the reply the turn produced records each cut file with its included and total character counts, and the Chat renders that under the reply.
 
 **Agent**:
-A configurable preset that pins a Provider, model, Instructions, generation parameters, Tools, Skills, and Sub-Agents. Selecting an Agent on a Chat turn replaces direct Provider/model selection.
+A configurable preset that pins a Provider, model, Instructions, generation parameters, Tools, Skills, and Sub-Agents. A Chat turn runs against one Agent.
 
 **Fallback model**:
 An optional second Provider and model on an **Agent**, which may name one of that Provider's **Model aliases**. Only a **Trigger run** uses it (including a **Sub-Agent** run inside one, which uses the Sub-Agent's own fallback), and only when the primary Provider cannot serve the request: it is unreachable, times out, rate-limits, errors on its own side, or refuses the credentials. It is never used for a request the primary rejected as invalid. A run that switches stays on the fallback until it ends, and every new run tries the primary first. A Chat turn, A2A included, never uses it, because someone is there to retry or pick another model, and switching mid-conversation would throw away the prompt cache.
@@ -89,7 +89,7 @@ A token in a Provider's custom header value that is replaced, on every request t
 _Avoid_: header variable, header template, session header.
 
 **Model entry**:
-One model a Provider exposes, identified by the concrete model id sent to the vendor, with its optional **Model alias**, **Context window**, native file types, extracted-text cap, **Output ceiling** and **Reasoning map**. A Provider's model entries are the list Agents and Chats choose from.
+One model a Provider exposes, identified by the concrete model id sent to the vendor, with its optional **Model alias**, **Context window**, native file types, extracted-text cap, **Output ceiling** and **Reasoning map**. A Provider's model entries are the list Agents choose from.
 _Avoid_: model row, model config.
 
 **Model alias**:
