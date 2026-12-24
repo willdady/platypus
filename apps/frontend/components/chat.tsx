@@ -84,11 +84,15 @@ import { useMutation } from "@/hooks/use-mutation";
 import { Dialog, DialogTrigger } from "./ui/dialog";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import {
+  canCreateAgent,
   canManageOrgSharedResource,
   canSendChatMessages,
 } from "@/lib/authorization";
 import { useCanConfigureWorkspaceResource } from "@/hooks/use-can-configure-workspace-resource";
 import { NoProvidersEmptyState } from "./no-providers-empty-state";
+import { FirstAgentForm } from "./first-agent-form";
+import { defaultAgentModel } from "@/lib/model-config";
+import { shouldOfferFirstAgent } from "@/lib/first-agent";
 import { AgentInfoDialog } from "./agent-info-dialog";
 import { ChatSettingsDialog } from "./chat-settings-dialog";
 import { ChatErrorDialog } from "./chat-error-dialog";
@@ -196,6 +200,7 @@ export function Chat({
   const { actor, ownsWorkspace, isAuthLoading } = useAuth();
   const canConfigureProviders = useCanConfigureWorkspaceResource("provider");
   const canSendMessages = canSendChatMessages(ownsWorkspace);
+  const canCreateAgents = canCreateAgent(ownsWorkspace);
   const backendUrl = useBackendUrl();
   const scope = useMemo(() => ({ orgId, workspaceId }), [orgId, workspaceId]);
   const { mutate: mutateCache } = useSWRConfig();
@@ -269,6 +274,7 @@ export function Chat({
     data: agentsData,
     results: agents,
     error: agentsError,
+    isLoading: agentsLoading,
     mutate: mutateAgents,
   } = useScopedList<Agent>("agents", scope);
 
@@ -386,6 +392,7 @@ export function Chat({
   const [isSettingsDialogOpen, setIsSettingsDialogOpen] = useState(false);
   const [isAgentInfoDialogOpen, setIsAgentInfoDialogOpen] = useState(false);
   const [showErrorDialog, setShowErrorDialog] = useState(false);
+  const [chattingDirectly, setChattingDirectly] = useState(false);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
   const scheduleCopiedReset = useTimeout();
 
@@ -656,6 +663,44 @@ export function Chat({
           subject="agents"
           onRetry={() => void mutateAgents()}
         />
+      </ChatNotice>
+    );
+  }
+
+  const offerFirstAgent =
+    chatData === null &&
+    !chattingDirectly &&
+    shouldOfferFirstAgent({
+      canCreate: canCreateAgents,
+      isLoading: agentsLoading,
+      agentsData,
+      agents,
+      agentsError,
+      providersData,
+      providers,
+    });
+
+  if (offerFirstAgent) {
+    return (
+      <ChatNotice>
+        <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
+          <FirstAgentForm
+            orgId={orgId}
+            workspaceId={workspaceId}
+            providers={providers}
+          />
+          {defaultAgentModel(providers) && (
+            <div className="flex justify-center">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setChattingDirectly(true)}
+              >
+                Chat directly with a model
+              </Button>
+            </div>
+          )}
+        </div>
       </ChatNotice>
     );
   }
