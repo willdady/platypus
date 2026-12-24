@@ -58,10 +58,10 @@ the Agent and edit the copy.
 change, or one whose Agent was deleted. The upgrade deletes the Chat with its
 messages and Transcript summaries, and cannot be undone. The deleted Chats'
 stored files go too, including files attached to their messages and files
-uploaded to the Sandbox through them; the backend removes those files after it
-starts and keeps retrying until storage is reachable. Back up the database and
-stored files before upgrading, and keep anything you need from affected Chats
-while you are still on 4.x.
+uploaded to the Sandbox through them. The backend removes those files after it
+starts, and catches up if storage was unreachable at the time. Back up the
+database and stored files before upgrading, and keep anything you need from
+affected Chats while you are still on 4.x.
 
 A Shared Agent that still exists but is only detached from the Workspace still
 counts as the Chat's Agent, so that Chat is kept. A Trigger run whose Chat is

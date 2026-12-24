@@ -4,7 +4,8 @@ CREATE TABLE "stored_file_cleanup" (
 );--> statement-breakpoint
 -- Chats with no Agent, or whose Agent no longer exists, are deleted by the 5.0
 -- upgrade (#2495). A migration cannot reach stored files, so record each losing
--- Chat's prefix first; the backend removes those prefixes after startup.
+-- Chat's prefix first (organizationId/workspaceId/chatId/, as chatStorageKeyPrefix
+-- builds it); the backend removes those prefixes after startup.
 INSERT INTO "stored_file_cleanup" ("prefix")
 SELECT w."organization_id" || '/' || c."workspace_id" || '/' || c."id" || '/'
 FROM "chat" AS c

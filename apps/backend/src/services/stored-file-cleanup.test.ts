@@ -35,7 +35,7 @@ const failingStorage = (delegate: StorageBackend) => {
 let pg: PGlite;
 let dir: string;
 let storage: StorageBackend;
-let control: ReturnType<typeof failingStorage>;
+let storageFailure: ReturnType<typeof failingStorage>;
 let database: Executor;
 
 const deletedPrefixes = [
@@ -74,8 +74,8 @@ beforeEach(async () => {
       "image/png",
     );
   }
-  control = failingStorage(disk);
-  storage = control.storage;
+  storageFailure = failingStorage(disk);
+  storage = storageFailure.storage;
 });
 
 const remainingRows = async () =>
@@ -85,7 +85,7 @@ const remainingRows = async () =>
     )
   ).rows.map(({ prefix }) => prefix);
 
-const exists = async (prefix: string) =>
+const fileExists = async (prefix: string) =>
   (await storage.get(`${prefix}msg-1/0-file.png`)) !== null;
 
 describe("stored file cleanup", () => {
@@ -96,20 +96,20 @@ describe("stored file cleanup", () => {
 
     expect(await remainingRows()).toEqual([]);
     for (const prefix of deletedPrefixes)
-      expect(await exists(prefix)).toBe(false);
-    for (const prefix of untouched) expect(await exists(prefix)).toBe(true);
+      expect(await fileExists(prefix)).toBe(false);
+    for (const prefix of untouched) expect(await fileExists(prefix)).toBe(true);
   });
 
   it("keeps a failed prefix to retry, including across a restart, then clears it", async () => {
     const failed = "org-1/ws-1/chat-gone/";
-    control.failFor(failed);
+    storageFailure.failFor(failed);
 
     await expect(drainStoredFileCleanup({ database, storage })).resolves.toBe(
       deletedPrefixes.length - 1,
     );
 
     expect(await remainingRows()).toEqual([failed]);
-    expect(await exists(failed)).toBe(true);
+    expect(await fileExists(failed)).toBe(true);
 
     // why: a fresh backend builds a new storage object over the same durable queue
     const restarted = new DiskStorage(dir);
@@ -118,7 +118,7 @@ describe("stored file cleanup", () => {
     ).resolves.toBe(1);
 
     expect(await remainingRows()).toEqual([]);
-    expect(await exists(failed)).toBe(false);
+    expect(await fileExists(failed)).toBe(false);
   });
 
   it("is safe when several backend instances run cleanup at once", async () => {
@@ -131,7 +131,7 @@ describe("stored file cleanup", () => {
 
     expect(await remainingRows()).toEqual([]);
     for (const prefix of deletedPrefixes)
-      expect(await exists(prefix)).toBe(false);
-    for (const prefix of untouched) expect(await exists(prefix)).toBe(true);
+      expect(await fileExists(prefix)).toBe(false);
+    for (const prefix of untouched) expect(await fileExists(prefix)).toBe(true);
   });
 });
