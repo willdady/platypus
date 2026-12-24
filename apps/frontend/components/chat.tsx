@@ -92,6 +92,7 @@ import { useCanConfigureWorkspaceResource } from "@/hooks/use-can-configure-work
 import { NoProvidersEmptyState } from "./no-providers-empty-state";
 import { FirstAgentForm } from "./first-agent-form";
 import { defaultAgentModel } from "@/lib/model-config";
+import { shouldOfferFirstAgent } from "@/lib/first-agent";
 import { AgentInfoDialog } from "./agent-info-dialog";
 import { ChatSettingsDialog } from "./chat-settings-dialog";
 import { ChatErrorDialog } from "./chat-error-dialog";
@@ -659,12 +660,16 @@ export function Chat({
 
   const offerFirstAgent =
     chatData === null &&
-    canCreateAgents &&
     !chattingDirectly &&
-    !agentsLoading &&
-    !agentsError &&
-    Boolean(agentsData) &&
-    agents.length === 0;
+    shouldOfferFirstAgent({
+      canCreate: canCreateAgents,
+      isLoading: agentsLoading,
+      agentsData,
+      agents,
+      agentsError,
+      providersData,
+      providers,
+    });
 
   if (offerFirstAgent) {
     return (

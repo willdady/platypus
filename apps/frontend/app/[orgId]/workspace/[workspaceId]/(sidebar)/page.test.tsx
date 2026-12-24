@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
 import {
   authMock,
@@ -27,6 +27,10 @@ const workspaceRead = { "/workspaces/ws1": { data: WORKSPACE } };
 beforeEach(() => {
   resetListHarness();
   localStorage.clear();
+});
+
+afterEach(() => {
+  authState.ownsWorkspace = undefined;
 });
 
 describe("Workspace home", () => {
@@ -69,7 +73,6 @@ describe("Workspace home", () => {
 
     expect(screen.getByText("Create your first agent")).toBeInTheDocument();
     expect(screen.getByLabelText("Name")).toHaveValue("My Assistant");
-    authState.ownsWorkspace = undefined;
   });
 
   it("shows a failed providers read as an error with a retry, not as no providers", async () => {

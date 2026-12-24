@@ -6,16 +6,15 @@ import { SelectGroup, SelectItem, SelectLabel } from "@/components/ui/select";
 import type { Provider } from "@platypus/schemas";
 import type { Serialized } from "@/lib/api-write";
 import type { FormErrors } from "@/lib/form-errors";
-import { findModelOption, getModelOptions } from "@/lib/model-config";
+import {
+  findModelOption,
+  getModelOptions,
+  type AgentModelSelection,
+} from "@/lib/model-config";
 import {
   decodeSelectionReference,
   encodeProviderSelection,
 } from "@/lib/selection-reference";
-
-export type AgentModelSelection = {
-  providerId: string;
-  modelId: string;
-};
 
 export function AgentModelSelect({
   allowNone,

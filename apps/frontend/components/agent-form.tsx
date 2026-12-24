@@ -8,10 +8,7 @@ import {
 } from "@/components/ui/field";
 import { ExpandableTextarea } from "@/components/expandable-textarea";
 import { FormTextField } from "@/components/form-text-field";
-import {
-  AgentModelSelect,
-  type AgentModelSelection,
-} from "@/components/agent-model-select";
+import { AgentModelSelect } from "@/components/agent-model-select";
 import { FormSwitchField } from "@/components/form-switch-field";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { FormAdvancedSection } from "@/components/form-advanced-section";
@@ -51,7 +48,11 @@ import {
   type Serialized,
 } from "@/lib/api-write";
 import { toastGuidanceOrError } from "@/lib/apply-write-outcome";
-import { defaultAgentModel, findModelOption } from "@/lib/model-config";
+import {
+  defaultAgentModel,
+  findModelOption,
+  type AgentModelSelection,
+} from "@/lib/model-config";
 import { optionalFetcher } from "@/lib/utils";
 import { resolveModel } from "@/lib/resolve-model";
 import {

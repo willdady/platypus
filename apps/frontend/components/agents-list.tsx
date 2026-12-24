@@ -58,6 +58,7 @@ import { splitPinned } from "@/lib/pinned-agents";
 import { pickKeys, sortByName } from "@/lib/utils";
 import { FirstAgentForm } from "@/components/first-agent-form";
 import { ListFooter, ListPagination } from "@/components/list-pagination";
+import { shouldOfferFirstAgent } from "@/lib/first-agent";
 import {
   usePromoteShared,
   useSharedDetach,
@@ -182,14 +183,15 @@ export function AgentsList({
   const canPin = canPinAgent(ownsWorkspace);
   const canCreate = canCreateAgent(ownsWorkspace);
   const canClone = canCreate;
-  const offerFirstAgent =
-    canCreate &&
-    !isLoading &&
-    !agentsError &&
-    Boolean(agentsData) &&
-    allAgents.length === 0 &&
-    Boolean(providersData) &&
-    providers.length > 0;
+  const offerFirstAgent = shouldOfferFirstAgent({
+    canCreate,
+    isLoading,
+    agentsData,
+    agents: allAgents,
+    agentsError,
+    providersData,
+    providers,
+  });
 
   const getToolSetNames = (toolSetIds: string[]) => {
     if (toolSetIds.length === 0) return [];

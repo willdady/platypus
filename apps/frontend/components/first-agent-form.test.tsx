@@ -11,6 +11,7 @@ import {
   stubPendingSave,
   stubRejectedSave,
   swrMock,
+  toastSuccess,
 } from "@/test/form-test-harness";
 import {
   expectSentBodyToMatchSchema,
@@ -150,6 +151,7 @@ describe("FirstAgentForm submission", () => {
         "/org1/workspace/ws1/chat?agentId=agent-1",
       ),
     );
+    expect(toastSuccess).toHaveBeenCalledWith("Agent created");
   });
 
   it("creates one Agent on a double click", async () => {

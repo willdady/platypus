@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSWRConfig } from "swr";
+import { toast } from "sonner";
 import type { AgentResponse, Provider } from "@platypus/schemas";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -15,18 +16,22 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { FormTextField } from "@/components/form-text-field";
-import {
-  AgentModelSelect,
-  type AgentModelSelection,
-} from "@/components/agent-model-select";
+import { AgentModelSelect } from "@/components/agent-model-select";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import { useMutation } from "@/hooks/use-mutation";
 import { useResetOnChange } from "@/hooks/use-reset-on-change";
 import { applyWriteOutcome } from "@/lib/apply-write-outcome";
-import { writeEntity, type Serialized } from "@/lib/api-write";
+import {
+  matchesCollection,
+  writeEntity,
+  type Serialized,
+} from "@/lib/api-write";
 import { canCreateAgent } from "@/lib/authorization";
 import { retractExactKeys, type FormErrors } from "@/lib/form-errors";
-import { defaultAgentModel } from "@/lib/model-config";
+import {
+  defaultAgentModel,
+  type AgentModelSelection,
+} from "@/lib/model-config";
 import { workspaceRoutes } from "@/lib/routes";
 
 const DEFAULT_NAME = "My Assistant";
@@ -55,14 +60,21 @@ export function FirstAgentForm({
   const [error, setError] = useState<string | null>(null);
 
   useResetOnChange(
-    `${defaultModel?.providerId ?? ""}:${defaultModel?.modelId ?? ""}:${selection.providerId}:${selection.modelId}`,
+    `${defaultModel?.providerId ?? ""}:${defaultModel?.modelId ?? ""}`,
     () => {
       if (!selection.modelId && defaultModel) setSelection(defaultModel);
     },
   );
 
   const { run: create, pending } = useMutation(async () => {
-    if (!backendUrl || !selection.providerId || !selection.modelId) return;
+    if (!selection.providerId || !selection.modelId) {
+      setError("Choose a model before creating an agent.");
+      return;
+    }
+    if (!backendUrl) {
+      setError("Couldn't reach the server. Try again.");
+      return;
+    }
     setError(null);
     setFieldErrors({});
     const outcome = await writeEntity<"agents", AgentResponse>(
@@ -89,7 +101,20 @@ export function FirstAgentForm({
         if (!shown) setError(message);
       },
       onError: (message) => setError(message),
-      onSuccess: (agent) => {
+      onSuccess: async (agent) => {
+        toast.success("Agent created");
+        // why: wait for the list to include the Agent, or the Chat would offer the form again
+        await Promise.resolve(
+          mutate(
+            (key) =>
+              matchesCollection(key, backendUrl, "agents", {
+                orgId,
+                workspaceId,
+              }),
+            undefined,
+            { revalidate: true },
+          ),
+        ).catch(() => undefined);
         router.push(
           workspaceRoutes(orgId, workspaceId).chat.forAgent(agent.id),
         );
