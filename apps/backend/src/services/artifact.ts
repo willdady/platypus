@@ -38,10 +38,14 @@ export type CreateArtifactInput = {
   language?: string;
   content: string;
   sourceChatId?: string | null;
+  createdByAgentId?: string | null;
   author: ArtifactAuthor;
 };
 
-export type RewriteArtifactInput = Omit<CreateArtifactInput, "sourceChatId">;
+export type RewriteArtifactInput = Omit<
+  CreateArtifactInput,
+  "sourceChatId" | "createdByAgentId"
+>;
 
 export function assertArtifactTitle(title: string): void {
   if (!artifactTitleSchema.safeParse(title).success) {
@@ -80,6 +84,7 @@ export async function createArtifact(
           id: nanoid(),
           workspaceId: scope.workspaceId,
           sourceChatId: input.sourceChatId ?? null,
+          createdByAgentId: input.createdByAgentId ?? null,
           title: input.title,
           type: input.type,
           language: input.type === "code" ? (input.language ?? null) : null,
@@ -124,6 +129,7 @@ export async function createUploadedArtifact(
     ...input,
     author: "user",
     sourceChatId: null,
+    createdByAgentId: null,
   });
 }
 

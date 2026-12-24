@@ -384,6 +384,9 @@ export const artifact = pgTable(
     sourceChatId: t
       .text("source_chat_id")
       .references(() => chat.id, { onDelete: "set null" }),
+    createdByAgentId: t
+      .text("created_by_agent_id")
+      .references(() => agent.id, { onDelete: "set null" }),
     title: t.text("title").notNull(),
     type: t.text("type").$type<ArtifactType>().notNull(),
     language: t.text("language"),
@@ -393,6 +396,7 @@ export const artifact = pgTable(
   (t) => [
     index("idx_artifact_workspace_id").on(t.workspaceId),
     index("idx_artifact_source_chat_id").on(t.sourceChatId),
+    index("idx_artifact_created_by_agent_id").on(t.createdByAgentId),
     index("idx_artifact_workspace_updated_at").on(
       t.workspaceId,
       t.updatedAt.desc(),

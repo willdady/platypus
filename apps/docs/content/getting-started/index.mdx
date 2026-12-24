@@ -162,29 +162,32 @@ and its Provider are saved together, and you land on the Workspace home.
   key that reaches many vendors and is a quick way to try Platypus.
 </Callout>
 
-### Create an Agent
+### Create an Agent and open a Chat
 
-From the Workspace home's **Agents** section, click **Create agent**.
+With your Provider configured and no Agents yet, the Workspace home's **Agents**
+section shows a short first-Agent form instead of an empty list. **Name** is
+already filled in and **Model** is already selected. Change either if you like,
+then click **Create agent**. Platypus creates an ordinary Agent with default
+settings and opens a new Chat with it selected, ready for your first message.
 
-- **Name** — what to call the agent.
-- **Model** — pick one of the models you enabled on your Provider (the dropdown
-  groups models under each Provider).
-- **Instructions** _(optional)_ — how the assistant should behave, e.g. _"You are
-  a concise, helpful assistant."_ Platypus composes the system prompt around
-  this; see [The system prompt](/concepts/system-prompt).
+To set Instructions, Tools or Skills from the start, click **Open the full agent
+form** instead.
 
-Click **Save**. An **Agent** pins a Provider, model, and Instructions (and,
-later, Tools, Skills, and Sub-Agents) into a reusable preset.
+The new Chat page offers the same form while the Workspace has no Agents. Click
+**Chat directly with a model** there to skip it and pick a Provider and model by
+hand. An **Agent** pins a Provider, model, and Instructions (and, later, Tools,
+Skills, and Sub-Agents) into a reusable preset.
 
 ### Start a Chat and send a message
 
-On your Agent's card, click **New chat**. (From any other Chat, pick the Agent
-in the model selector, or pick a Provider + model directly.)
-
-Type a message in the input box and press **Enter**. The assistant's reply
-streams back token by token — that's a **Chat turn** running end to end:
+Type a message in the Chat that just opened and press **Enter**. The assistant's
+reply streams back token by token — that's a **Chat turn** running end to end:
 resolving your Agent's Provider and model, rendering its system prompt, and
 streaming the model's response.
+
+On an Agent's card, click **New chat** to open another Chat with it. (From any
+other Chat, pick the Agent in the model selector, or pick a Provider + model
+directly.)
 
 </Steps>
 

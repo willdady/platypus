@@ -2666,3 +2666,171 @@ describe("Chat files panel", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe("Chat upgrade notice", () => {
+  it("shows to an Org Admin reading another User's Chat, above the read-only note", () => {
+    harness.auth = {
+      user: { id: "u2" },
+      ownsWorkspace: false,
+      isAuthLoading: false,
+    };
+    harness.data.set(`/chat/${CHAT_ID}`, {
+      status: "succeeded",
+      messages: [],
+      affectedByUpgrade: true,
+    });
+
+    renderChat();
+
+    expect(
+      screen.getByText(/This Chat is deleted on upgrading to 5.0/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Read-only mode/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Read the upgrade docs" }),
+    ).toHaveAttribute(
+      "href",
+      "https://docs.platypus.chat/self-hosting/upgrading#upgrading-to-50",
+    );
+  });
+
+  it("does not flash for a Chat with an Agent while the Chat or Agents load", () => {
+    const AGENTS_KEY = "http://test/organizations/org1/workspaces/ws1/agents";
+    harness.responses.set(AGENTS_KEY, {
+      data: undefined,
+      isLoading: true,
+      mutate: harness.agentsMutate,
+    });
+    harness.data.set(`/chat/${CHAT_ID}`, {
+      status: "succeeded",
+      messages: [],
+      agentId: "a1",
+    });
+
+    const view = renderChat();
+    expect(
+      screen.queryByText(/This Chat is deleted on upgrading to 5.0/),
+    ).not.toBeInTheDocument();
+
+    harness.responses.set(CHAT_KEY, {
+      data: undefined,
+      isLoading: true,
+      mutate: harness.chatMutate,
+    });
+    view.rerender(chatView());
+    expect(
+      screen.queryByText(/This Chat is deleted on upgrading to 5.0/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not block sending", async () => {
+    harness.data.set(`/chat/${CHAT_ID}`, {
+      status: "succeeded",
+      messages: [],
+      affectedByUpgrade: true,
+    });
+    renderChat();
+
+    expect(
+      screen.getByText(/This Chat is deleted on upgrading to 5.0/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("submit"));
+
+    await waitFor(() => expect(harness.sendMessage).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("a new Chat with no Agents", () => {
+  const AGENTS_KEY = "http://test/organizations/org1/workspaces/ws1/agents";
+
+  function renderNewChat() {
+    harness.data.set(`/chat/${CHAT_ID}`, null);
+    harness.data.set("/agents", { results: [] });
+    return renderChat();
+  }
+
+  it("offers the first-Agent form and lets the User chat with a model instead", () => {
+    renderNewChat();
+
+    expect(screen.getByText("Create your first agent")).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveValue("My Assistant");
+    expect(screen.getByRole("combobox", { name: "Model" })).toHaveTextContent(
+      "m1",
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Chat directly with a model" }),
+    );
+
+    expect(
+      screen.queryByText("Create your first agent"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText("What would you like to know?"),
+    ).toBeInTheDocument();
+  });
+
+  it("stays away when an Agent is available", () => {
+    harness.data.set(`/chat/${CHAT_ID}`, null);
+    harness.data.set("/agents", { results: searchAgents });
+
+    renderChat();
+
+    expect(
+      screen.queryByText("Create your first agent"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText("What would you like to know?"),
+    ).toBeInTheDocument();
+  });
+
+  it("stays away while the Agents read is loading", () => {
+    harness.responses.set(AGENTS_KEY, {
+      data: undefined,
+      isLoading: true,
+      mutate: harness.agentsMutate,
+    });
+    renderNewChat();
+
+    expect(
+      screen.queryByText("Create your first agent"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("stays away for a User who cannot create Agents", () => {
+    harness.auth = {
+      ...harness.auth,
+      ownsWorkspace: false,
+    };
+    renderNewChat();
+
+    expect(
+      screen.queryByText("Create your first agent"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(/Read-only mode/)).toBeInTheDocument();
+  });
+
+  it("offers no direct-chat button when no Provider lists a model", () => {
+    harness.data.set("/providers", {
+      results: [{ ...provider, modelIds: [] }],
+    });
+    renderNewChat();
+
+    expect(screen.getByText("No model available")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Create agent" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Chat directly with a model" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not offer the form when there is no Provider", () => {
+    harness.data.set("/providers", { results: [] });
+    renderNewChat();
+
+    expect(
+      screen.queryByText("Create your first agent"),
+    ).not.toBeInTheDocument();
+  });
+});
