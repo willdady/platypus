@@ -123,6 +123,7 @@ import { ChatReconnectingNotice } from "./chat-reconnecting-notice";
 import { toast } from "sonner";
 import { copyWithToast } from "@/lib/clipboard";
 import { ChatComposer } from "./chat-composer";
+import { ChatUpgradeNotice } from "./chat-upgrade-notice";
 import { ChatSkeleton } from "./chat-skeleton";
 import { ListError } from "./list-state";
 import type { ModelPickerConfig } from "./composer";
@@ -598,6 +599,14 @@ export function Chat({
     </HeaderActionsPortal>
   );
 
+  const upgradeNotice = (
+    <ChatUpgradeNotice
+      chatData={chatData}
+      agentId={agentId}
+      isResolved={isResolved}
+    />
+  );
+
   if (providersError && !providersData) {
     return (
       <ChatNotice>
@@ -927,10 +936,12 @@ export function Chat({
                     </>
                   }
                   notice={
-                    contextWindow == null &&
-                    resolvedModel && (
-                      <ContextWindowHint href={contextWindowHref} />
-                    )
+                    <>
+                      {upgradeNotice}
+                      {contextWindow == null && resolvedModel && (
+                        <ContextWindowHint href={contextWindowHref} />
+                      )}
+                    </>
                   }
                   footerContent={
                     <AnimatePresence initial={false}>
@@ -968,11 +979,15 @@ export function Chat({
                   }
                 />
               ) : (
-                <div className="flex items-center justify-center py-4 px-6 border rounded-lg bg-muted/50">
-                  <p className="text-sm text-muted-foreground">
-                    Read-only mode. Only the workspace owner can send messages.
-                  </p>
-                </div>
+                <>
+                  {upgradeNotice}
+                  <div className="flex items-center justify-center py-4 px-6 border rounded-lg bg-muted/50">
+                    <p className="text-sm text-muted-foreground">
+                      Read-only mode. Only the workspace owner can send
+                      messages.
+                    </p>
+                  </div>
+                </>
               )}
             </div>
           </div>

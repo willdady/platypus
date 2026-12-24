@@ -43,6 +43,23 @@ Two more things worth doing every time:
 - **Bump both images together.** The backend and frontend are released as a pair
   and are only tested against each other.
 
+## Upgrading to 5.0
+
+**5.0 deletes every Chat that has no Agent** — one started on a Provider and
+model directly, or one whose Agent was deleted. A Shared Agent that still
+exists but is only detached from the Workspace still counts as the Chat's
+Agent, so that Chat is kept. The upgrade deletes a deleted Chat's stored files
+too, including files attached to its messages and files uploaded to the
+Sandbox through it. Artifacts are kept.
+
+**Every Chat also loses its title**, including titles you typed. 5.0 labels a
+Chat by its date and the first line of its first message instead.
+
+To keep a Chat that would be deleted, open it on 4.x, pick an Agent from its
+model picker and send a message so the Chat records that Agent. For a Chat you
+will let go, copy out anything you want to keep and download its saved files
+before upgrading. There is no export for Chats.
+
 ## Coming from 4.10
 
 ### Provider settings the Provider type cannot use are refused

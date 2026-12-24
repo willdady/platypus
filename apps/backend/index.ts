@@ -30,6 +30,7 @@ import { validateInboundTriggerSettings } from "./src/services/inbound-trigger.t
 import { validateA2aSettings } from "./src/services/a2a-call.ts";
 import { env } from "./src/env.ts";
 import { getStorage } from "./src/storage/index.ts";
+import { warnAboutAffectedChats } from "./src/services/agentless-chats.ts";
 
 const { PORT } = env();
 
@@ -79,6 +80,8 @@ const main = async () => {
   }
   setLoadedPlugins(loadedPlugins);
   logger.info(`Loaded ${loadedPlugins.plugins.length} plugin(s)`);
+
+  await warnAboutAffectedChats();
 
   const server = serve({
     fetch: app.fetch,
