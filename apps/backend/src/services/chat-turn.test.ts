@@ -65,6 +65,7 @@ const start = (includeMemories: boolean) =>
     chatId: "chat-1",
     request: {
       trigger: "submit",
+      agentId: "a1",
       message: { id: "m1", role: "user", parts: [] },
       parentId: null,
     },
@@ -127,6 +128,7 @@ describe("startChatTurn", () => {
         status: "idle",
         updatedAt: new Date(),
         a2aEndpointId: null,
+        agentId: "a1",
       },
     ]);
     vi.mocked(formatSummariesForSystemPrompt).mockReturnValueOnce(
@@ -141,7 +143,9 @@ describe("startChatTurn", () => {
   });
 
   it("serves the Memory tools with Memories in a Chat started in the UI", async () => {
-    mockExistingChat.mockResolvedValueOnce([{ a2aEndpointId: null }]);
+    mockExistingChat.mockResolvedValueOnce([
+      { a2aEndpointId: null, agentId: "a1" },
+    ]);
 
     await start(true);
 
@@ -152,7 +156,7 @@ describe("startChatTurn", () => {
   });
 
   describe("in an A2A Chat", () => {
-    const a2aChat = { a2aEndpointId: "ep-1" };
+    const a2aChat = { a2aEndpointId: "ep-1", agentId: "a1" };
 
     it("leaves Memories and the Memory tools out when the endpoint does", async () => {
       mockExistingChat

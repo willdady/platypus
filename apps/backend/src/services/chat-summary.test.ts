@@ -475,7 +475,19 @@ describe("lastOccupancyReading / projectedOccupancyOf", () => {
   });
 });
 
-const seedSummaryTable = () => seedDb({ chat_summary: [] });
+const seedSummaryTable = () =>
+  seedDb({
+    chat_summary: [],
+    agent: [
+      {
+        id: "agent-1",
+        workspaceId: "ws-1",
+        organizationId: null,
+        providerId: "p1",
+        modelId: "m1",
+      },
+    ],
+  });
 
 const withReading = (
   path: PlatypusUIMessage[],
@@ -578,17 +590,15 @@ const seedTaskModelProviders = (
       },
     ],
     provider: [chatProvider, overrideProvider],
-    agent: over.agent
-      ? [
-          {
-            id: "agent-1",
-            workspaceId: "ws-1",
-            organizationId: null,
-            providerId: "p1",
-            modelId: "m1",
-          },
-        ]
-      : [],
+    agent: [
+      {
+        id: "agent-1",
+        workspaceId: "ws-1",
+        organizationId: null,
+        providerId: "p1",
+        modelId: "m1",
+      },
+    ],
   });
 };
 
@@ -784,7 +794,7 @@ describe("afterTurn", () => {
   const direct = {
     orgId: "org-1",
     workspaceId: "ws-1",
-    source: { providerId: "p1", modelId: "m1" },
+    source: { agentId: "agent-1" },
   } as const;
 
   it("resolves the summariser with the Chat's session id", async () => {
@@ -1128,7 +1138,7 @@ describe("compactTranscript", () => {
       chatId: "chat-1",
       orgId: "org-1",
       workspaceId: "ws-1",
-      source: { providerId: "p1", modelId: "m1" },
+      source: { agentId: "agent-1" },
       path: fiveTurns(),
       instruction: "Keep the decisions.",
     });
@@ -1151,7 +1161,7 @@ describe("compactTranscript", () => {
       chatId: "chat-compact-hang",
       orgId: "org-1",
       workspaceId: "ws-1",
-      source: { providerId: "p1", modelId: "m1" },
+      source: { agentId: "agent-1" },
       path: fiveTurns(),
     });
 
@@ -1163,7 +1173,7 @@ describe("compactTranscript", () => {
       chatId: "chat-compact-hang",
       orgId: "org-1",
       workspaceId: "ws-1",
-      source: { providerId: "p1", modelId: "m1" },
+      source: { agentId: "agent-1" },
       path: fiveTurns(),
     });
 

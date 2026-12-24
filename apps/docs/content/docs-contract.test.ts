@@ -42,7 +42,6 @@ import {
   artifactSchema,
   chatSchema,
   invitationRedemptionRegisterSchema,
-  DEFAULT_DIRECT_MAX_STEPS,
   inboundTriggerInputSchema,
   DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
   kanbanBoardSchema,
@@ -1722,20 +1721,6 @@ const LIMIT_CLAIMS: LimitClaim[] = [
     anchor: "`contextWindow`",
     source: "packages/schemas/index.ts (modelConfigSchema.contextWindow)",
     expected: numberField(modelConfigSchema, "contextWindow"),
-  },
-  {
-    doc: "building-with-platypus/chat.mdx",
-    anchor: "**Max steps** caps how many steps",
-    source: "packages/schemas/index.ts (chatSchema.maxSteps)",
-    expected: numberField(chatSchema, "maxSteps"),
-  },
-  {
-    // Its own paragraph, not the bound's: a block states one limit, and the
-    // range above would be the number read from a shared one.
-    doc: "building-with-platypus/chat.mdx",
-    anchor: "Leave it empty and a default of",
-    source: "packages/schemas/index.ts (DEFAULT_DIRECT_MAX_STEPS)",
-    expected: { max: DEFAULT_DIRECT_MAX_STEPS },
   },
   {
     doc: "building-with-platypus/triggers.mdx",

@@ -55,8 +55,7 @@ configuration used to produce the assistant's replies. Every back-and-forth you
 have lives in a Chat, and Chats persist so you can return to them later.
 
 Each round of the conversation — you send a message, the assistant streams a
-reply — is a **Chat turn**. A turn runs against either an **Agent** or a direct
-**Provider** + model choice.
+reply — is a **Chat turn**. A turn runs against an **Agent**.
 
 A Chat turn runs on the server, so it keeps going if you close the tab.
 [Chat](/building-with-platypus/chat) covers that and the rest of the screen.
@@ -66,8 +65,7 @@ A Chat turn runs on the server, so it keeps going if you close the tab.
 An **Agent** is a reusable preset for how the assistant should behave. Instead of
 picking a model and writing instructions every time, you configure an Agent
 once — its **Provider** and model, its **Instructions**, its tools, its
-**Skills**, and any **Sub-Agents** — and then select it on a Chat. Selecting an
-Agent replaces choosing a Provider and model by hand.
+**Skills**, and any **Sub-Agents** — and then select it on a Chat.
 
 The [Agents & Sub-Agents](/concepts/agents) page goes deeper.
 

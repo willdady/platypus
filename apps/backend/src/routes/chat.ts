@@ -110,8 +110,6 @@ chat.get(
         status: chatTable.status,
         isPinned: chatTable.isPinned,
         agentId: chatTable.agentId,
-        providerId: chatTable.providerId,
-        modelId: chatTable.modelId,
         a2aClientName: chatTable.a2aClientName,
         createdAt: chatTable.createdAt,
         updatedAt: chatTable.updatedAt,
@@ -259,13 +257,12 @@ chat.post(
     const row = await requireWritableChat(db, { id: chatId, workspaceId });
     refuseWhileRunning(row);
 
+    if (!row.agentId) {
+      throw new ConflictError("This Chat has no Agent and cannot be continued");
+    }
+
     const { messages } = await loadActivePath(chatId, row.activeLeafId);
-    const source = row.agentId
-      ? { agentId: row.agentId }
-      : row.providerId && row.modelId
-        ? { providerId: row.providerId, modelId: row.modelId }
-        : undefined;
-    if (!source || summaryAnchorIndex(messages, 0) === undefined) {
+    if (summaryAnchorIndex(messages, 0) === undefined) {
       throw new ConflictError("There is no completed turn to compact yet");
     }
 
@@ -273,7 +270,7 @@ chat.post(
       chatId,
       orgId,
       workspaceId,
-      source,
+      source: { agentId: row.agentId },
       path: messages,
       instruction,
     });

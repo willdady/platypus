@@ -8,57 +8,31 @@ import { Callout } from "nextra/components";
 # Chat
 
 A **Chat** is a saved conversation. You type, the assistant replies, and each
-round is a **Chat turn** running against either an **Agent** or a Provider and
-model you pick directly.
+round is a **Chat turn** running against an **Agent**.
 
 Most of the screen explains itself. This page covers the parts that don't.
 
 ## Choosing what answers you
 
-Click the model selector in the prompt input. Under **Agents** are the Agents in
-your Workspace, with any you've pinned in a **Pinned** group above them; under each Provider's name are its enabled models. Picking an
-Agent replaces picking a Provider and model — the Agent already carries both,
-plus its Instructions, tools and Skills.
+Click the Agent selector in the prompt input. It lists only the Agents in your
+Workspace, with any you've pinned in a **Pinned** group above the rest. An
+Agent carries its Provider and model, Instructions, tools and Skills, so
+selecting one is the whole choice.
 
-A model may be listed under a [Model
-alias](/concepts/providers#model-aliases) — a stable name like `fast` — rather
-than its vendor model id. Pick it and your Chat follows whatever model the alias
-points at, including after an Org Admin repoints it.
+A Chat reopens on the Agent it last used. A new Chat opens on the Agent you last
+picked in this Workspace in this browser, however long ago, and opening an
+existing Chat does not change it. Before your first pick, or in another browser,
+a new Chat opens on the first available Agent. A remembered choice of a bare
+model falls back to an Agent without an error. In a Workspace with no Agents, a
+new Chat offers to
+[create your first one](/building-with-platypus/agents#create-an-agent)
+instead, or asks for a Provider when there is none.
 
-When more than one Provider offers a model with the same name, the model
-selector button shows the Provider's name after the model's, so you can tell
-which one your next message goes to.
-
-A Chat reopens on the Agent or model it last used. A new Chat opens on the one
-you last picked in this Workspace in this browser, however long ago, and opening
-an existing Chat does not change it. Before your first pick, or in another
-browser, a new Chat opens on the first model of the first Provider listed, and
-nothing says so. In a Workspace with no Agents, a new Chat offers to [create
-your first one](/building-with-platypus/agents#create-an-agent) instead; click
-**Chat directly with a model** to skip it. If the Agent, Provider or model it
-would reopen on is no longer available, the Chat switches to another model and
-an amber notice above the
-message box says which one went missing. The picker shows what it switched to.
-Pick anything there and the notice goes away.
-
-When it is an existing Chat's Agent that is gone, nothing can be sent until you
-pick an Agent or a model. That covers new messages, edits, regenerated replies
-and Tool approvals. What you have typed and attached stays in the message box.
-To carry on with the model the picker already shows, pick it there.
-
-A Chat with no Agent — started on a Provider and model directly, or one whose
-Agent was deleted — also shows a notice above the message box saying it is
-deleted on upgrading to 5.0, with a link to
-[Upgrading](/self-hosting/upgrading#upgrading-to-50). A new Chat shows it while
-a model is selected directly and drops it as soon as you pick an Agent. The
-notice does not block sending, and it cannot be dismissed.
-
-<Callout type="warning">
-  **Carrying on with a model drops the Chat's Agent.** If the Chat's Shared
-  Agent was only detached from the Workspace, 5.0 keeps the Chat as long as it
-  still names an Agent. Have the Agent attached again and reopen the Chat, or
-  pick another Agent. If you pick a model and send, 5.0 deletes the Chat.
-</Callout>
+An existing Chat with no Agent — one from before this change — or whose Agent
+is no longer available in this Workspace can still be read and deleted, but it
+cannot be continued. It has no message box, and a notice says why. A Chat with
+no Agent also says it is deleted on upgrading to 5.0, with a link to
+[Upgrading](/self-hosting/upgrading#upgrading-to-50).
 
 With an Agent selected, an info button — tooltip **Agent info** — opens
 **Agent information**, which shows what that Agent is bringing to the
@@ -113,9 +87,6 @@ of the text, and the resubmitted turn loads the Skill again.
   clearing what you have written.
 </Callout>
 
-With a Provider and model picked directly rather than an Agent, the list offers
-only `/compact`, and only once the Chat has a reply — Skills belong to an Agent.
-
 ## Attaching files
 
 Open the plus button beside the input — tooltip **Add attachments** — and choose
@@ -133,8 +104,8 @@ What the model receives depends on what it can read. A type it ingests natively
 goes through byte-for-byte. A text or code file is inlined and labelled with its
 filename. A PDF or DOCX the model can't take natively has its text extracted and
 sent in the file's place. Anything else gets an amber notice naming the file as
-soon as you attach it — remove it or switch to a model that accepts it, or the
-turn is refused.
+soon as you attach it — remove it, or switch to an Agent whose model accepts it,
+or the turn is refused.
 
 A file over **20 MiB** reaches the model only on the turn you first send it.
 On later turns, including a regenerated reply, the model is told the file is
@@ -163,10 +134,10 @@ notice, and a refusal after **Send** each point at it: remove the file, choose
 **+ → Upload to Sandbox**, and ask the Agent to read it there.
 
 <Callout type="warning">
-  A warning appears above the input when the model you have selected can't read
-  an attached type natively. It is telling you the model will read a text
-  rendering of the document rather than the document — tables, layout and images
-  won't survive. If fidelity matters, switch to a model that reads the format
+  A warning appears above the input when your Agent's model can't read an
+  attached type natively. It is telling you the model will read a text rendering
+  of the document rather than the document — tables, layout and images won't
+  survive. If fidelity matters, switch to an Agent whose model reads the format
   natively rather than ignoring the warning.
 </Callout>
 
@@ -202,8 +173,7 @@ is never cut, and a file at or under the cap carries no line.
 To put a file in the Workspace's [Sandbox](/concepts/sandboxes) rather than in
 front of the model, choose **+ → Upload to Sandbox** beside the input. The
 item is there only when the Workspace has a Sandbox whose backend accepts
-uploads and the selected Agent has the Sandbox Tool set. A Provider and model
-picked directly never offers it.
+uploads and the selected Agent has the Sandbox Tool set.
 
 Each file becomes a chip marked **Sandbox**, beside any attached files. Nothing
 is uploaded until you send, and removing a chip uploads nothing. A file over
@@ -223,7 +193,7 @@ shows as a chip marked **Sandbox**, with the file's path and size. It has no
 download link; download the file from the [files
 panel](#finding-every-file-in-a-chat).
 
-While a Sandbox chip is in the input, the model selector is locked, with the
+While a Sandbox chip is in the input, the Agent selector is locked, with the
 reason **Remove Sandbox uploads to switch Agent**. Another Agent might not have
 the Sandbox Tool set. Remove the chips to switch.
 
@@ -304,14 +274,13 @@ when:
   covers **Bedrock**, and **OpenAI** with **API Mode** set to **Chat
   Completions**, since vendor search runs on the Responses API only (so an
   OpenAI-compatible server — vLLM, Ollama, LiteLLM — has none);
-- nothing has resolved yet, because no Agent or model is selected.
+- nothing has resolved yet, because no Agent is selected.
 
 <Callout type="warning">
-  The toggle turns itself off the moment you switch to an Agent, Provider, or
-  model that can't search — the new endpoint may not support it, so it starts
-  off. Switching between two selections that both search leaves the toggle as
-  you set it, whether you're changing Agent or picking a Provider and model
-  directly; it never turns itself back on.
+  The toggle turns itself off the moment you switch to an Agent whose Provider
+  can't search — the new endpoint may not support it, so it starts off.
+  Switching between two Agents whose Providers both search leaves the toggle as
+  you set it; it never turns itself back on.
 </Callout>
 
 Search is a Provider setting, not a tool you grant. An Agent that should be able
@@ -495,7 +464,7 @@ The ceiling itself is **Max output tokens** on the Provider's model, which an
 Org Admin sets — see
 [Capping a single reply](/self-hosting/providers-and-auth#capping-a-single-reply)
 if replies keep stopping short of what the model can write. Where one is set,
-holding the pointer over the model picker shows **Max reply length** ahead of
+holding the pointer over the Agent picker shows **Max reply length** ahead of
 time, so you don't have to hit the limit once to learn it exists.
 
 <Callout type="warning">
@@ -526,13 +495,11 @@ reload the Chat.
 
 The two markers name different limits. Output limit means the model ran out
 of room to write the reply it was writing; step limit means it ran out of
-steps before the work was done. For a Chat that uses an Agent, the number of
-steps is that Agent's **Max steps** — see
-[Tune generation](/building-with-platypus/agents#tune-generation). For a Chat
-that picks a Provider and model directly, it is **Max steps** in Chat settings,
-described below. Raising that number gives the next turn more room; asking for
-less in one message, so fewer tool calls are needed, is the other way to stay
-under it.
+steps before the work was done. The number of steps is the Agent's **Max
+steps** — see
+[Tune generation](/building-with-platypus/agents#tune-generation). Raising that
+number gives the next turn more room; asking for less in one message, so fewer
+tool calls are needed, is the other way to stay under it.
 
 ## How full the conversation is
 
@@ -558,7 +525,7 @@ message to add to it.
 When the meter is filling up, you still have the three hands-on options: prune
 the Chat by hand (see [editing and deleting
 messages](#fixing-a-conversation-instead-of-restarting-it)), start a new Chat, or
-switch to a model with a bigger window. A Chat that keeps going also gets help
+use an Agent whose model has a bigger window. A Chat that keeps going also gets help
 on its own — see [When a long conversation is
 condensed](#when-a-long-conversation-is-condensed).
 
@@ -738,8 +705,8 @@ If the Chat refuses again, what is left after condensing still does not fit.
 The newest turns are sent in full, so a Chat with only a few turns and no
 summary yet cannot condense at all — usually one very long message or attachment
 is
-filling the window. Start a new Chat with less in it, or switch to a model with
-a bigger window.
+filling the window. Start a new Chat with less in it, or use an Agent whose
+model has a bigger window.
 
 <Callout type="info">
   **A single oversized tool result does not end the turn.** When the result a
@@ -785,17 +752,17 @@ messages in this Chat — see [Sharing a Chat](#sharing-a-chat). **Copy** stays.
 **Edit** reopens the message in a prompt input holding everything it carried:
 the text, selected so typing replaces it, and the files attached to it. It works
 like the one at the bottom of the screen — attach more files, remove the ones
-that are there, dictate into it, pick a different model.
+that are there, dictate into it, pick a different Agent.
 
 On a full-width screen **Enter** saves and **Shift+Enter** adds a line; on a
 narrow one Enter adds a line and the send button saves, the same as the input
 below. **Escape** cancels, and so does the **✕** beside the send button.
 
-The box carries a model picker, and it is the picker that matters: an edit
-re-runs on whatever this Chat is set to **now**, not on the model that answered
-the first time. Change the picker earlier in the session and the edit goes to
-the new selection. Read the picker in the box before saving, and change it there
-if that isn't what you want — it changes the Chat's selection too.
+The box carries an Agent picker, and it is the picker that matters: an edit
+re-runs on whichever Agent this Chat is set to **now**, not on the Agent that
+answered the first time. Change the picker earlier in the session and the edit
+goes to the new selection. Read the picker in the box before saving, and change
+it there if that isn't what you want — it changes the Chat's selection too.
 
 <Callout type="warning">
   **A file you remove while editing is gone from the resubmitted message.** The
@@ -902,7 +869,7 @@ it to load them again without closing the palette.
 
 While a reply is being written, press **Escape** to stop it. It does what the
 stop button does, including when the input reads **Run in progress…**. An
-Escape that closes a menu, a dialog, the model picker or the message editor
+Escape that closes a menu, a dialog, the Agent picker or the message editor
 closes only that, and leaves the reply running.
 
 ## Losing the connection mid-run
@@ -949,54 +916,13 @@ untouched.
   message; one sent sooner is refused.
 </Callout>
 
-## Per-Chat settings, and when they exist
+## Trying another model
 
-When you have picked a Provider and model directly, or nothing yet, a sliders
-button — tooltip
-**Settings** — opens **Chat settings**: an **Instructions** box, and under
-**Advanced settings** the sampling parameters — **Temperature**, **Seed**,
-**Top-p**, **Top-k**, **Presence Penalty** and **Frequency Penalty** — plus
-**Max steps**, and the [Reasoning
-controls](/building-with-platypus/agents#reasoning-controls) **Thinking**,
-**Effort** and **Thinking budget** where the selected model offers them. They
-are saved on this Chat and apply to every turn in it.
-
-Think of it as the Agent form for a conversation you didn't build an Agent for.
-Platypus still composes the full system prompt around your Instructions, adding
-Workspace and user context, Memories and your Provider's guardrails, exactly as
-it does for an Agent.
-
-**Max steps** caps how many steps a tool-using turn may run before it stops —
-the same ceiling an Agent's **Max steps** sets, tuned for this conversation. It
-takes a whole number from 1-50 steps.
-
-Leave it empty and a default of 10 steps applies. A research-shaped turn that
-keeps reading long pages through a Web-search backend is the usual reason to
-raise it.
-
-The sampling parameters take the same ranges as an Agent's — see
-[Tune generation](/building-with-platypus/agents#tune-generation). Leave one
-empty to use the Provider or model default. A value outside its range shows an
-error under the field, and until you fix it the Chat refuses to send, save an
-edit, or **Regenerate**.
-
-<Callout type="warning">
-  **A Chat can refuse a message even though you never opened its settings.** A
-  value saved before the current ranges applied stays on the Chat, and every
-  send fails, naming the field and the range it must be in. Open **Chat
-  settings** — the field is marked — and correct or clear it.
-</Callout>
-
-<Callout type="warning">
-  **With an Agent selected there is no settings button.** A Chat does not
-  override an Agent's Instructions, sampling parameters or Reasoning controls
-  for one conversation — the Agent's own settings win, including its **Max
-  steps**. The info button shows its Instructions, **Max Steps** and sampling
-  parameters, and **Edit agent** there opens the Agent. If you want different
-  behaviour, edit the Agent, or copy it and edit the copy. Looking for the
-  **Settings** button on an Agent-backed Chat and concluding it's a bug is the
-  usual confusion here.
-</Callout>
+A Chat has no generation settings of its own; its Agent carries the Provider and
+model, Instructions, sampling parameters, Reasoning controls and **Max steps**.
+To try another model or setting, **Clone** the Agent and edit the copy, then
+start a new Chat with it. See
+[Agents](/building-with-platypus/agents#tune-generation).
 
 ## Telling Agents your timezone
 

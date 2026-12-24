@@ -856,7 +856,6 @@ function ProviderForm({
     for (const repoint of repoints as AliasRepoint[]) {
       const moved = [
         repoint.agents > 0 ? count(repoint.agents, "Agent") : null,
-        repoint.chats > 0 ? count(repoint.chats, "Chat") : null,
       ].filter(Boolean);
       if (moved.length === 0) continue;
       toast.info(

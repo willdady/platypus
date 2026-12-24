@@ -459,10 +459,7 @@ export class ChatSink implements RunSink {
       path: this.latestMessages,
       contextWindow: plan.contextWindow,
       textBudgetChars: plan.textBudgetChars,
-      source:
-        resolved.agentId !== undefined
-          ? { agentId: resolved.agentId }
-          : { providerId: resolved.providerId, modelId: resolved.modelId },
+      source: { agentId: resolved.agentId },
       readOnlyToolNames: plan.readOnlyToolNames,
     });
   }
@@ -542,20 +539,7 @@ export class ChatSink implements RunSink {
 
     const dbValues = {
       status: args.status,
-      agentId: resolved.agentId ?? null,
-      providerId: resolved.agentId ? null : resolved.providerId,
-      modelId: resolved.agentId ? null : resolved.modelId,
-      instructions: resolved.instructions ?? null,
-      temperature: resolved.temperature ?? null,
-      topP: resolved.topP ?? null,
-      topK: resolved.topK ?? null,
-      seed: resolved.seed ?? null,
-      presencePenalty: resolved.presencePenalty ?? null,
-      frequencyPenalty: resolved.frequencyPenalty ?? null,
-      reasoningThinking: resolved.reasoningThinking ?? null,
-      reasoningEffort: resolved.reasoningEffort ?? null,
-      thinkingBudget: resolved.thinkingBudget ?? null,
-      maxSteps: resolved.maxSteps ?? null,
+      agentId: resolved.agentId,
       ...(reply
         ? { activeLeafId: reply.id }
         : args.ending

@@ -45,21 +45,29 @@ Two more things worth doing every time:
 
 ## Upgrading to 5.0
 
-**5.0 deletes every Chat that has no Agent** — one started on a Provider and
-model directly, or one whose Agent was deleted. A Shared Agent that still
-exists but is only detached from the Workspace still counts as the Chat's Agent,
-so that Chat is kept. Sending in it is blocked until its Owner picks an Agent or
-a model. Picking a model drops the Agent from the Chat, and 5.0 then deletes it,
-so attach the Agent again or pick another one.
-The upgrade deletes a deleted Chat's stored files
-too, including files attached to its messages and files uploaded to the
-Sandbox through it. Artifacts are kept.
+**Chats are no longer run against a bare model.** A Chat turn runs only against
+an Agent, and the composer offers Agents only. A turn sent to
+`POST …/chat/<chat-id>/turns` must carry an `agentId`; a request that names a
+`providerId` and `modelId` instead is refused with a `400` saying an Agent is
+required. The per-Chat model settings are gone too — their dialog, their fields
+in the API and their stored columns — so set Instructions, sampling parameters,
+Reasoning controls and **Max steps** on the Agent. To try another model, clone
+the Agent and edit the copy.
+
+**5.0 deletes every Chat that has no Agent** — one from before this change, or
+one whose Agent was deleted. A Shared Agent that still exists but is only
+detached from the Workspace still counts as the Chat's Agent, so that Chat is
+kept. Until the upgrade, an existing Chat with no Agent or whose Agent is gone
+can still be read and deleted, but it cannot be continued: it has no message box
+and says why. The upgrade deletes a deleted Chat's stored files too, including
+files attached to its messages and files uploaded to the Sandbox through it.
+Artifacts are kept.
 
 **Every Chat also loses its title**, including titles you typed. 5.0 labels a
 Chat by its date and the first line of its first message instead.
 
 To keep a Chat that would be deleted, open it on 4.x, pick an Agent from its
-model picker and send a message so the Chat records that Agent. For a Chat you
+Agent picker and send a message so the Chat records that Agent. For a Chat you
 will let go, copy out anything you want to keep and download its saved files
 before upgrading. There is no export for Chats.
 
@@ -293,8 +301,8 @@ custom client — must now send exactly the fields each endpoint accepts:
 - A Provider's `modelIds` holds model objects only, such as
   `{"id": "gpt-4"}`. A bare string entry is a `400`.
 - Partial updates use `PATCH`; full replacements keep `PUT`. The endpoints
-  that changed from `PUT` to `PATCH` are Chat settings, Triggers, Kanban cards
-  and comments, Webhooks, and A2A endpoints.
+  that changed from `PUT` to `PATCH` are Chats, Triggers, Kanban cards and
+  comments, Webhooks, and A2A endpoints.
 - Removing a member now requires a `workspaces` array. Send `[]` when the
   member owns none.
 - MCP connection testing of a stored server is addressed by its id, as

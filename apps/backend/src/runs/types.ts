@@ -3,7 +3,6 @@ import type {
   CachedInputTokens,
   CappedFilePart,
   ConcreteModelId,
-  ReasoningEffort,
   ModelSwitch,
   ModelUsage,
   TranscriptSummaryRow,
@@ -21,21 +20,8 @@ import type {
 export type RunId = string;
 
 export type ChatTurnRequest = {
-  agentId?: string;
-  providerId?: string;
-  modelId?: string;
+  agentId: string;
   search?: boolean;
-  instructions?: string;
-  temperature?: number;
-  topP?: number;
-  topK?: number;
-  seed?: number;
-  presencePenalty?: number;
-  frequencyPenalty?: number;
-  reasoningThinking?: boolean | null;
-  reasoningEffort?: ReasoningEffort | null;
-  thinkingBudget?: number | null;
-  maxSteps?: number | null;
 };
 
 export type ParentRunContext = {
@@ -90,20 +76,9 @@ export type TurnFacts = {
 };
 
 export type ResolvedGeneration = {
-  agentId?: string;
+  agentId: string;
   providerId: string;
   modelId: string;
-  instructions?: string;
-  temperature?: number;
-  topP?: number;
-  topK?: number;
-  frequencyPenalty?: number;
-  presencePenalty?: number;
-  seed?: number;
-  reasoningThinking?: boolean;
-  reasoningEffort?: ReasoningEffort;
-  thinkingBudget?: number;
-  maxSteps?: number;
 };
 
 export type ResolvedRunPlan = {

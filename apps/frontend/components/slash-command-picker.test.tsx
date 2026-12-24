@@ -5,8 +5,8 @@ import type { Skill } from "@platypus/schemas";
 import { Composer } from "./composer";
 import { SlashCommandPicker } from "./slash-command-picker";
 import { useSlashCommands } from "@/hooks/use-slash-commands";
-import { composerProvider } from "@/test/chat-test-fixtures";
 import type { Serialized } from "@/lib/api-write";
+import { composerAgent } from "@/test/chat-test-fixtures";
 
 function skill(
   name: string,
@@ -47,11 +47,8 @@ function renderPicker({
           onSubmit={onSubmit}
           passthroughFileTypes={[]}
           modelSelection={{
-            agents: [],
-            providers: [composerProvider],
-            agentId: "",
-            modelId: "gpt-4o",
-            providerId: composerProvider.id,
+            agents: [composerAgent],
+            agentId: "a1",
             isResolved: true,
             onModelChange: vi.fn(),
           }}

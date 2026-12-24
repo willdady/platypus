@@ -5,20 +5,9 @@ import {
   ChatUpgradeNotice,
 } from "./chat-upgrade-notice";
 
-const base = {
-  chatData: null,
-  agentId: "",
-  isResolved: true,
-};
-
 describe("ChatUpgradeNotice", () => {
   it("shows for an existing Chat with no Agent", () => {
-    render(
-      <ChatUpgradeNotice
-        {...base}
-        chatData={{ agentId: undefined, affectedByUpgrade: true }}
-      />,
-    );
+    render(<ChatUpgradeNotice chatData={{ affectedByUpgrade: true }} />);
 
     const notice = screen.getByRole("status");
     expect(notice).toHaveTextContent(
@@ -33,12 +22,7 @@ describe("ChatUpgradeNotice", () => {
   });
 
   it("shows for an existing Chat whose Agent was deleted", () => {
-    render(
-      <ChatUpgradeNotice
-        {...base}
-        chatData={{ agentId: "gone", affectedByUpgrade: true }}
-      />,
-    );
+    render(<ChatUpgradeNotice chatData={{ affectedByUpgrade: true }} />);
 
     expect(
       screen.getByText(/This Chat is deleted on upgrading to 5.0/),
@@ -46,64 +30,27 @@ describe("ChatUpgradeNotice", () => {
   });
 
   it("does not show for a Chat whose Shared Agent is only detached", () => {
-    render(<ChatUpgradeNotice {...base} chatData={{ agentId: "shared" }} />);
+    render(<ChatUpgradeNotice chatData={{}} />);
 
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
-  it("does not show for a Chat with an Agent, nor while Chat or Agents load", () => {
-    const view = render(
-      <ChatUpgradeNotice {...base} chatData={undefined} agentId="" />,
-    );
+  it("does not show for a Chat with an Agent, nor before the Chat loads", () => {
+    const view = render(<ChatUpgradeNotice chatData={undefined} />);
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
 
-    view.rerender(
-      <ChatUpgradeNotice
-        {...base}
-        chatData={{ agentId: "a1" }}
-        agentId="a1"
-        isResolved={false}
-      />,
-    );
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
-
-    view.rerender(
-      <ChatUpgradeNotice
-        {...base}
-        chatData={{ agentId: "a1" }}
-        agentId="a1"
-        isResolved
-      />,
-    );
+    view.rerender(<ChatUpgradeNotice chatData={{}} />);
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
-  it("shows for a new unsent Chat on a direct model, then drops when an Agent is picked", () => {
-    const view = render(
-      <ChatUpgradeNotice {...base} chatData={null} isResolved={false} />,
-    );
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  it("does not show for a new unsent Chat", () => {
+    render(<ChatUpgradeNotice chatData={null} />);
 
-    view.rerender(
-      <ChatUpgradeNotice {...base} chatData={null} agentId="" isResolved />,
-    );
-    expect(
-      screen.getByText(/This Chat is deleted on upgrading to 5.0/),
-    ).toBeInTheDocument();
-
-    view.rerender(
-      <ChatUpgradeNotice {...base} chatData={null} agentId="a1" isResolved />,
-    );
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
   it("cannot be dismissed", () => {
-    render(
-      <ChatUpgradeNotice
-        {...base}
-        chatData={{ agentId: undefined, affectedByUpgrade: true }}
-      />,
-    );
+    render(<ChatUpgradeNotice chatData={{ affectedByUpgrade: true }} />);
 
     expect(
       screen.queryByRole("button", { name: /dismiss|close/i }),

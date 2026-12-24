@@ -1,58 +1,27 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
-import type { Agent, Provider } from "@platypus/schemas";
+import type { Agent } from "@platypus/schemas";
 import { ModelSelectorDialog } from "./model-selector-dialog";
 import type { Serialized } from "@/lib/api-write";
 
-function countingProvider() {
-  let reads = 0;
-  const provider = {
-    id: "p1",
-    name: "Test",
-    get modelIds() {
-      reads += 1;
-      return [{ id: "gpt-4o", passthroughFileTypes: [] }];
-    },
-  } as unknown as Serialized<Provider>;
-  return { provider, reads: () => reads };
+function agent(id: string, name: string, isPinned = false): Serialized<Agent> {
+  return { id, name, isPinned } as unknown as Serialized<Agent>;
 }
 
-function dialog(
-  providers: Serialized<Provider>[],
-  agents: Serialized<Agent>[] = [],
-) {
+function dialog(agents: Serialized<Agent>[], agentId = "", isOpen = true) {
   return (
     <ModelSelectorDialog
       agents={agents}
-      providers={providers}
-      agentId=""
-      modelId=""
-      providerId=""
+      agentId={agentId}
       isResolved
-      isOpen
+      isOpen={isOpen}
       onOpenChange={vi.fn()}
       onModelChange={vi.fn()}
     />
   );
 }
 
-describe("ModelSelectorDialog model options", () => {
-  it("normalises each provider's models once across re-renders", () => {
-    const { provider, reads } = countingProvider();
-    const providers = [provider];
-    const view = render(dialog(providers));
-    expect(reads()).toBe(1);
-
-    view.rerender(dialog(providers));
-
-    expect(reads()).toBe(1);
-  });
-});
-
 describe("ModelSelectorDialog agent groups", () => {
-  const agent = (id: string, name: string, isPinned: boolean) =>
-    ({ id, name, isPinned }) as unknown as Serialized<Agent>;
-
   const namesIn = (group: string) =>
     within(screen.getByRole("group", { name: group }))
       .getAllByRole("option")
@@ -60,14 +29,11 @@ describe("ModelSelectorDialog agent groups", () => {
 
   it("shows pinned agents in a Pinned group above the Agents group", () => {
     render(
-      dialog(
-        [],
-        [
-          agent("a1", "Triage", false),
-          agent("a2", "Writer", true),
-          agent("a3", "Coder", false),
-        ],
-      ),
+      dialog([
+        agent("a1", "Triage"),
+        agent("a2", "Writer", true),
+        agent("a3", "Coder"),
+      ]),
     );
 
     expect(namesIn("Pinned")).toEqual(["Writer"]);
@@ -80,81 +46,34 @@ describe("ModelSelectorDialog agent groups", () => {
   });
 
   it("shows only the Agents group when nothing is pinned", () => {
-    render(dialog([], [agent("a1", "Triage", false)]));
+    render(dialog([agent("a1", "Triage")]));
 
     expect(
       screen.queryByRole("group", { name: "Pinned" }),
     ).not.toBeInTheDocument();
     expect(namesIn("Agents")).toEqual(["Triage"]);
   });
+
+  it("offers Agents and no bare models", () => {
+    render(dialog([agent("a1", "Triage"), agent("a2", "Writer", true)]));
+
+    expect(
+      screen.queryByRole("group", { name: /Provider|model/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+  });
 });
 
 describe("ModelSelectorDialog trigger label", () => {
-  const provider = (id: string, name: string, models: string[]) =>
-    ({
-      id,
-      name,
-      modelIds: models.map((model) => ({
-        id: model,
-        passthroughFileTypes: [],
-      })),
-    }) as unknown as Serialized<Provider>;
+  it("shows the selected Agent's name", () => {
+    render(dialog([agent("a1", "Writer")], "a1", false));
 
-  const triggerFor = (
-    providers: Serialized<Provider>[],
-    providerId: string,
-    agents: Serialized<Agent>[] = [],
-  ) =>
-    render(
-      <ModelSelectorDialog
-        agents={agents}
-        providers={providers}
-        agentId={agents[0]?.id ?? ""}
-        modelId="glm-flash"
-        providerId={providerId}
-        isResolved
-        isOpen={false}
-        onOpenChange={vi.fn()}
-        onModelChange={vi.fn()}
-      />,
-    );
-
-  it("names the Provider when another Provider offers the same label", () => {
-    triggerFor(
-      [
-        provider("p1", "OpenRouter", ["glm-flash"]),
-        provider("p2", "OpenRouter (Completions API)", ["glm-flash", "x"]),
-      ],
-      "p2",
-    );
-
-    expect(screen.getByRole("button")).toHaveTextContent(
-      /^glm-flash · OpenRouter \(Completions API\)$/,
-    );
+    expect(screen.getByRole("button", { name: /Writer/ })).toBeInTheDocument();
   });
 
-  it("shows the label alone when no other Provider offers it", () => {
-    triggerFor(
-      [
-        provider("p1", "OpenRouter", ["glm-flash"]),
-        provider("p2", "Other", ["x"]),
-      ],
-      "p1",
-    );
+  it("shows a neutral label when no Agent is selected", () => {
+    render(dialog([agent("a1", "Writer")], "", false));
 
-    expect(screen.getByRole("button")).toHaveTextContent(/^glm-flash$/);
-  });
-
-  it("shows only the Agent's name when an Agent is selected", () => {
-    triggerFor(
-      [
-        provider("p1", "OpenRouter", ["glm-flash"]),
-        provider("p2", "OpenRouter (Completions API)", ["glm-flash"]),
-      ],
-      "p2",
-      [{ id: "a1", name: "Writer" } as unknown as Serialized<Agent>],
-    );
-
-    expect(screen.getByRole("button")).toHaveTextContent(/^Writer$/);
+    expect(screen.getByText("Select Agent")).toBeInTheDocument();
   });
 });

@@ -688,8 +688,7 @@ const clearedModelMessages = async (
     (toolName) => readOnlyToolNames?.has(toolName) ?? false,
   );
 
-export type SummariserSource =
-  { agentId: string } | { providerId: string; modelId: string };
+export type SummariserSource = { agentId: string };
 
 const resolveSummariserModels = async (
   source: SummariserSource,
@@ -698,17 +697,9 @@ const resolveSummariserModels = async (
   sessionId: string,
   queries: TranscriptSummaryQueries,
 ): Promise<TranscriptSummaryModels> => {
-  const generation: GenerationSource =
-    "agentId" in source
-      ? {
-          agent: await mustGetAgent(
-            source.agentId,
-            orgId,
-            workspaceId,
-            queries,
-          ),
-        }
-      : { providerId: source.providerId, modelId: source.modelId };
+  const generation: GenerationSource = {
+    agent: await mustGetAgent(source.agentId, orgId, workspaceId, queries),
+  };
   const { plan, provider, resolvedModelId } = await resolveGenerationPlan(
     generation,
     { orgId, workspaceId, sessionId },

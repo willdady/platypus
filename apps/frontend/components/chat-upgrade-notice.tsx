@@ -5,23 +5,17 @@ export const CHAT_UPGRADE_DOCS_URL =
   "https://docs.platypus.chat/self-hosting/upgrading#upgrading-to-50";
 
 type ChatUpgradeNoticeInput = {
-  chatData: Pick<Chat, "agentId" | "affectedByUpgrade"> | null | undefined;
-  agentId: string;
-  isResolved: boolean;
+  chatData: Pick<Chat, "affectedByUpgrade"> | null | undefined;
 };
 
 export function chatUpgradeNoticeShown({
   chatData,
-  agentId,
-  isResolved,
 }: ChatUpgradeNoticeInput): boolean {
-  if (chatData === undefined) return false;
-  if (chatData === null) return isResolved && !agentId;
-  return chatData.affectedByUpgrade === true;
+  return chatData?.affectedByUpgrade === true;
 }
 
-export function ChatUpgradeNotice(props: ChatUpgradeNoticeInput) {
-  if (!chatUpgradeNoticeShown(props)) return null;
+export function ChatUpgradeNotice({ chatData }: ChatUpgradeNoticeInput) {
+  if (!chatUpgradeNoticeShown({ chatData })) return null;
 
   return (
     <ComposerNotice tone="info" className={COMPOSER_NOTICE_SLOT}>

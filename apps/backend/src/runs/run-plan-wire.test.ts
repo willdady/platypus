@@ -323,7 +323,7 @@ describe("Reasoning map wire shape", () => {
         modelIds: [{ id: "m", passthroughFileTypes: [], reasoning }],
       });
       const { plan } = await resolveGenerationPlan(
-        { providerId: "p1", modelId: "m", ...choice },
+        { agent: { providerId: "p1", modelId: "m", ...choice } },
         { orgId: "org-1", workspaceId: "ws-1", sessionId: "chat-1" },
         { getProvider: () => Promise.resolve(provider) },
       );
@@ -493,7 +493,7 @@ describe("Reasoning map wire shape", () => {
       ],
     });
     const { plan } = await resolveGenerationPlan(
-      { providerId: "p1", modelId: "m" },
+      { agent: { providerId: "p1", modelId: "m" } },
       { orgId: "org-1", workspaceId: "ws-1", sessionId: "chat-1" },
       { getProvider: () => Promise.resolve(provider) },
     );
@@ -557,7 +557,7 @@ describe("native Reasoning wire shape", () => {
         modelIds: [{ id: vendor.modelId, passthroughFileTypes: [] }],
       });
       const { plan } = await resolveGenerationPlan(
-        { providerId: "p1", modelId: vendor.modelId, ...choice },
+        { agent: { providerId: "p1", modelId: vendor.modelId, ...choice } },
         { orgId: "org-1", workspaceId: "ws-1", sessionId: "chat-1" },
         { getProvider: () => Promise.resolve(provider) },
       );
@@ -684,7 +684,7 @@ describe("native Reasoning wire shape", () => {
       modelIds: [{ id: "m", passthroughFileTypes: [] }],
     });
     const { plan } = await resolveGenerationPlan(
-      { providerId: "p1", modelId: "m", reasoningEffort: "high" },
+      { agent: { providerId: "p1", modelId: "m", reasoningEffort: "high" } },
       { orgId: "org-1", workspaceId: "ws-1", sessionId: "chat-1" },
       { getProvider: () => Promise.resolve(provider) },
     );

@@ -38,8 +38,6 @@ const chatRow = (id: string, over: Row = {}): Row => ({
   isPinned: false,
   activeLeafId: null,
   agentId: null,
-  providerId: null,
-  modelId: null,
   a2aClientName: null,
   triggerRunId: null,
   createdAt: at(0),
@@ -95,8 +93,6 @@ describe("createChatTools", () => {
           }),
           chatRow("chat-adhoc", {
             title: "Ad-hoc chat",
-            providerId: "provider-1",
-            modelId: "gpt-5",
             lastTurnAt: at(3),
           }),
           chatRow("chat-a2a", {
@@ -116,7 +112,6 @@ describe("createChatTools", () => {
           }),
         ],
         agent: [{ id: "agent-1", name: "Researcher" }],
-        provider: [{ id: "provider-1", name: "OpenAI" }],
         trigger_run: [{ id: "run-1", triggerId: "trigger-1" }],
         trigger: [{ id: "trigger-1", name: "Nightly" }],
       });
@@ -150,17 +145,13 @@ describe("createChatTools", () => {
       ]);
     });
 
-    it("names an Agent, or the Provider and model for an ad-hoc Chat", async () => {
+    it("names an Agent, and leaves a Chat with no Agent unattributed", async () => {
       seedChats();
 
       const { chats } = await callOkTool(createTools().listChats, {});
 
       expect(chats.find((chat) => chat.id === "chat-agent")).toMatchObject({
         agentName: "Researcher",
-      });
-      expect(chats.find((chat) => chat.id === "chat-adhoc")).toMatchObject({
-        providerName: "OpenAI",
-        modelId: "gpt-5",
       });
       expect(chats.find((chat) => chat.id === "chat-adhoc")).not.toHaveProperty(
         "agentName",
@@ -293,7 +284,6 @@ describe("createChatTools", () => {
           chatRow("chat-other-workspace", { workspaceId: "ws-2" }),
         ],
         agent: [{ id: "agent-1", name: "Researcher" }],
-        provider: [{ id: "provider-1", name: "OpenAI" }],
         chat_message: messages,
       });
 
@@ -374,24 +364,15 @@ describe("createChatTools", () => {
       expect(result.nextCursor).toBeNull();
     });
 
-    it("names the Provider and model for an ad-hoc Chat", async () => {
-      seedChat(
-        {
-          agentId: null,
-          providerId: "provider-1",
-          modelId: "gpt-5",
-        },
-        [messageRow("chat-1", "u1", null, "user", 1)],
-      );
+    it("names no Agent for a Chat with none", async () => {
+      seedChat({ agentId: null }, [
+        messageRow("chat-1", "u1", null, "user", 1),
+      ]);
 
       const result = await callOkTool(createTools().readTranscript, {
         chatId: "chat-1",
       });
 
-      expect(result.chat).toMatchObject({
-        providerName: "OpenAI",
-        modelId: "gpt-5",
-      });
       expect(result.chat).not.toHaveProperty("agentName");
     });
 

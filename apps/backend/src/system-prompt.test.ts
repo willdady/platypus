@@ -75,13 +75,7 @@ describe("renderSystemPrompt — instructions", () => {
     expect(renderSystemPrompt(ctx)).toMatch(/^You are a researcher\./);
   });
 
-  it("falls back to fallbackInstructions when agent is null", () => {
-    const ctx = baseCtx();
-    ctx.fallbackInstructions = "Be concise.";
-    expect(renderSystemPrompt(ctx)).toMatch(/^Be concise\./);
-  });
-
-  it("uses the default when neither agent nor fallback provides instructions", () => {
+  it("uses the default when no Agent provides instructions", () => {
     expect(renderSystemPrompt(baseCtx())).toMatch(
       /^You are a helpful AI assistant\./,
     );

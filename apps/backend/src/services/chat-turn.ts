@@ -1,5 +1,6 @@
 import type { ChatSubmitData } from "@platypus/schemas";
 import { eq } from "drizzle-orm";
+import { ConflictError } from "../errors.ts";
 import { db } from "../index.ts";
 import {
   a2aEndpoint as a2aEndpointTable,
@@ -58,12 +59,16 @@ export const startChatTurn = async (params: {
       a2aEndpointId: chatTable.a2aEndpointId,
       activeLeafId: chatTable.activeLeafId,
       triggerRunId: chatTable.triggerRunId,
+      agentId: chatTable.agentId,
     })
     .from(chatTable)
     .where(ownedWhere("chat", { id: chatId, workspaceId: scope.workspaceId }))
     .limit(1);
 
   refuseTriggerRunChat(existingChat[0]);
+  if (existingChat[0] && !existingChat[0].agentId) {
+    throw new ConflictError("This Chat has no Agent and cannot be continued");
+  }
 
   const turn = await resolveTurn({
     chatId,

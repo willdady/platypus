@@ -5,19 +5,18 @@ import {
   TOP_K_MIN,
   TOP_P_MAX,
   TOP_P_MIN,
-  type Chat,
-  type ChatSamplingField,
+  type SamplingField,
 } from "@platypus/schemas";
 import { FieldGroup } from "@/components/ui/field";
 import { FormTextField } from "@/components/form-text-field";
 import { cn } from "@/lib/utils";
 
-type SamplingValue = Partial<Pick<Chat, ChatSamplingField>>;
+type SamplingValue = Partial<Record<SamplingField, number | undefined>>;
 
-type SamplingErrors = Partial<Record<ChatSamplingField, string | null>>;
+type SamplingErrors = Partial<Record<SamplingField, string | null>>;
 
 const FIELDS: ReadonlyArray<{
-  field: ChatSamplingField;
+  field: SamplingField;
   label: string;
   parse: (value: string) => number;
   min?: number;

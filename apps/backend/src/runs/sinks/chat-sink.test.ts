@@ -60,30 +60,6 @@ const planWithAgent: ResolvedRunPlan = {
     agentId: "a1",
     providerId: "p1",
     modelId: "m1",
-    instructions: undefined,
-    temperature: undefined,
-    topP: undefined,
-    topK: undefined,
-    seed: undefined,
-    presencePenalty: undefined,
-    frequencyPenalty: undefined,
-  },
-  resolvedModelId: "m1" as ConcreteModelId,
-};
-
-const planAdhoc: ResolvedRunPlan = {
-  resolved: {
-    agentId: undefined,
-    providerId: "p1",
-    modelId: "m1",
-    instructions: "raw instructions",
-    temperature: 0.7,
-    topP: 0.9,
-    topK: 5,
-    seed: 42,
-    presencePenalty: 0.1,
-    frequencyPenalty: 0.2,
-    maxSteps: 25,
   },
   resolvedModelId: "m1" as ConcreteModelId,
 };
@@ -814,7 +790,7 @@ describe("ChatSink", () => {
   });
 
   describe("onFinish — agent path", () => {
-    it("writes status=succeeded with agentId and per-call generation fields nulled", async () => {
+    it("writes status=succeeded with the Agent", async () => {
       const fake = seedChat();
 
       await runTurn(submitSink(), [u0, a0, u1], [u0, a0, u1, reply("r1")]);
@@ -822,15 +798,6 @@ describe("ChatSink", () => {
       expect(rowOf(fake, "chat", "chat-1")).toMatchObject({
         status: "succeeded",
         agentId: "a1",
-        providerId: null,
-        modelId: null,
-        instructions: null,
-        temperature: null,
-        topP: null,
-        seed: null,
-        presencePenalty: null,
-        frequencyPenalty: null,
-        maxSteps: null,
       });
     });
 
@@ -883,46 +850,6 @@ describe("ChatSink", () => {
 
       expect(rowOf(fake, "chat", "chat-1")?.status).toBe("failed");
       expect(rowOf(fake, "chat_message", "r1")).toBeUndefined();
-    });
-  });
-
-  describe("onFinish — adhoc path", () => {
-    it("persists provider/model and the resolved generation config", async () => {
-      const fake = seedChat();
-
-      await runTurn(submitSink(), [u0, a0, u1], [u0, a0, u1], planAdhoc);
-
-      expect(rowOf(fake, "chat", "chat-1")).toMatchObject({
-        agentId: null,
-        providerId: "p1",
-        modelId: "m1",
-        instructions: "raw instructions",
-        temperature: 0.7,
-        topP: 0.9,
-        topK: 5,
-        seed: 42,
-        presencePenalty: 0.1,
-        frequencyPenalty: 0.2,
-        maxSteps: 25,
-      });
-    });
-
-    it("writes maxSteps null when the direct turn carries none", async () => {
-      const fake = seedDb({
-        workspace,
-        chat: [chatRow({ maxSteps: 10 })],
-        chat_message: [
-          storedRow("u0", null, "user"),
-          storedRow("a0", "u0", "assistant"),
-        ],
-      });
-
-      await runTurn(submitSink(), [u0, a0, u1], [u0, a0, u1], {
-        ...planAdhoc,
-        resolved: { ...planAdhoc.resolved, maxSteps: undefined },
-      });
-
-      expect(rowOf(fake, "chat", "chat-1")?.maxSteps).toBeNull();
     });
   });
 
@@ -1314,20 +1241,6 @@ describe("ChatSink", () => {
       expect(args.path.map((message) => message.id)).toEqual(
         final.map((message) => message.id),
       );
-    });
-
-    it("hands a Direct turn's Provider + model reference", async () => {
-      seedChat();
-      await runWith({ ...planAdhoc, contextWindow: 10_000 }, [
-        u0,
-        a0,
-        u1,
-        withReading(8_100),
-      ]);
-
-      expect(mockAfterTurn.mock.calls[0][0]).toMatchObject({
-        source: { providerId: "p1", modelId: "m1" },
-      });
     });
 
     it("does not schedule when no plan resolved", async () => {
