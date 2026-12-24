@@ -1,11 +1,12 @@
 ---
 status: accepted-pending-implementation
-implemented-by: the v5.0.0 milestone (https://github.com/willdady/platypus/milestone/2); its issues are not written yet
+implemented-by: the v5.0.0 milestone (https://github.com/willdady/platypus/milestone/2)
 ---
 
 # Users talk to Agents, and a Session belongs to one Agent
 
-> **In the code today.** None of this is built. A User starts **Chats**, picks an
+> **In the code today.** Only the groundwork is built: an Artifact records the
+> Agent that made it (#2487). A User starts **Chats**, picks an
 > Agent or a bare Provider and model for each, can change that choice partway
 > through, and finds old Chats in a sidebar list. A **Sub-Agent** run is stored
 > only inside the parent message's tool part.

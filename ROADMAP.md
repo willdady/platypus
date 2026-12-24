@@ -63,8 +63,8 @@ and the work is tracked under the
   a Workspace share what they know about you, which you can see and edit. See
   [ADR-0060](docs/adr/0060-an-agent-remembers-by-session-recap-and-shares-user-facts.md).
 
-> **This is a breaking release.** Upgrading will delete Chats that have no Agent. A 4.x
-> release will warn about it first.
+> **This is a breaking release.** Upgrading will delete Chats that have no Agent.
+> Platypus warns about it from 4.13.0.
 
 > **Coordinate first.** If you're planning a PR that touches Chats, the sidebar, Memory or
 > Sub-Agents, open a discussion before you start.
