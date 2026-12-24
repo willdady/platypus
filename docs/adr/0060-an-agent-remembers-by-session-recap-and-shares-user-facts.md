@@ -5,6 +5,13 @@ implemented-by: the v5.0.0 milestone (https://github.com/willdady/platypus/miles
 
 # An Agent remembers by Session recap, and Agents share User facts
 
+> **Update (2026-12-25): Sessions no longer close.** ADR-0059 now lets a User
+> continue any Session. Where this ADR says a recap is written when a Session
+> closes, read: when the User starts a new Session with the same Agent. The
+> hour-of-quiet rule is unchanged, and a Session continued later is recapped again.
+> An Agent's last five recaps are those of its five most recently active Sessions
+> with the User, leaving out the current one.
+
 > **In the code today.** None of this is built. **Memory** is one merged summary
 > per User, per Workspace, per day, with no record of the Chat or Agent a detail
 > came from. The last two days go into every Agent's System prompt, searching

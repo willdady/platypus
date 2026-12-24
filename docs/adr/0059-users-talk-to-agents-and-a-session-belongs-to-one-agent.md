@@ -5,6 +5,22 @@ implemented-by: the v5.0.0 milestone (https://github.com/willdady/platypus/miles
 
 # Users talk to Agents, and a Session belongs to one Agent
 
+> **Update (2026-12-25): Sessions can be continued.** After
+> [feedback on #2490](https://github.com/willdady/platypus/issues/2490), the rule
+> of one live Session per Agent is dropped, before any of it was built. It would
+> have stopped a User talking to an Agent busy with a long task.
+>
+> - A User can have any number of Sessions with an Agent and continue any of them. There is no closed state. **New session** starts another and changes nothing else.
+> - Opening an Agent shows its most recently active Session. A switcher on the Agent's screen reaches the recent ones, and History lists them all.
+> - On upgrade, Chats that have an Agent become Sessions that can be continued.
+> - An Agent can be hidden, which moves it to a collapsed section of the sidebar. It works as before, unlike an archived one.
+>
+> This reverses the rejection of resuming a Session below. Parallel conversations
+> are acceptable when they sit under their Agent, and a recap is rewritten when a
+> Session moves on (ADR-0060). The rest stands: the sidebar lists Agents and never
+> Sessions, every Session belongs to one Agent for good, and there is no
+> conversation without an Agent.
+
 > **In the code today.** The 4.x groundwork is built: an Artifact records the
 > Agent that made it (#2487), a Workspace with a Provider and no Agents offers a
 > quick first Agent (#2488), and Chats with no Agent warn they will be deleted
