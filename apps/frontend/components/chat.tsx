@@ -599,6 +599,14 @@ export function Chat({
     </HeaderActionsPortal>
   );
 
+  const upgradeNotice = (
+    <ChatUpgradeNotice
+      chatData={chatData}
+      agentId={agentId}
+      isResolved={isResolved}
+    />
+  );
+
   if (providersError && !providersData) {
     return (
       <ChatNotice>
@@ -929,11 +937,7 @@ export function Chat({
                   }
                   notice={
                     <>
-                      <ChatUpgradeNotice
-                        chatData={chatData}
-                        agentId={agentId}
-                        isResolved={isResolved}
-                      />
+                      {upgradeNotice}
                       {contextWindow == null && resolvedModel && (
                         <ContextWindowHint href={contextWindowHref} />
                       )}
@@ -976,11 +980,7 @@ export function Chat({
                 />
               ) : (
                 <>
-                  <ChatUpgradeNotice
-                    chatData={chatData}
-                    agentId={agentId}
-                    isResolved={isResolved}
-                  />
+                  {upgradeNotice}
                   <div className="flex items-center justify-center py-4 px-6 border rounded-lg bg-muted/50">
                     <p className="text-sm text-muted-foreground">
                       Read-only mode. Only the workspace owner can send

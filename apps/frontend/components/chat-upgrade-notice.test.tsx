@@ -46,12 +46,7 @@ describe("ChatUpgradeNotice", () => {
   });
 
   it("does not show for a Chat whose Shared Agent is only detached", () => {
-    render(
-      <ChatUpgradeNotice
-        {...base}
-        chatData={{ agentId: "shared", affectedByUpgrade: false }}
-      />,
-    );
+    render(<ChatUpgradeNotice {...base} chatData={{ agentId: "shared" }} />);
 
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
@@ -65,7 +60,7 @@ describe("ChatUpgradeNotice", () => {
     view.rerender(
       <ChatUpgradeNotice
         {...base}
-        chatData={{ agentId: "a1", affectedByUpgrade: false }}
+        chatData={{ agentId: "a1" }}
         agentId="a1"
         isResolved={false}
       />,
@@ -75,7 +70,7 @@ describe("ChatUpgradeNotice", () => {
     view.rerender(
       <ChatUpgradeNotice
         {...base}
-        chatData={{ agentId: "a1", affectedByUpgrade: false }}
+        chatData={{ agentId: "a1" }}
         agentId="a1"
         isResolved
       />,

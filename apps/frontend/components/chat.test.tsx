@@ -2694,6 +2694,35 @@ describe("Chat upgrade notice", () => {
     );
   });
 
+  it("does not flash for a Chat with an Agent while the Chat or Agents load", () => {
+    const AGENTS_KEY = "http://test/organizations/org1/workspaces/ws1/agents";
+    harness.responses.set(AGENTS_KEY, {
+      data: undefined,
+      isLoading: true,
+      mutate: harness.agentsMutate,
+    });
+    harness.data.set(`/chat/${CHAT_ID}`, {
+      status: "succeeded",
+      messages: [],
+      agentId: "a1",
+    });
+
+    const view = renderChat();
+    expect(
+      screen.queryByText(/This Chat is deleted on upgrading to 5.0/),
+    ).not.toBeInTheDocument();
+
+    harness.responses.set(CHAT_KEY, {
+      data: undefined,
+      isLoading: true,
+      mutate: harness.chatMutate,
+    });
+    view.rerender(chatView());
+    expect(
+      screen.queryByText(/This Chat is deleted on upgrading to 5.0/),
+    ).not.toBeInTheDocument();
+  });
+
   it("does not block sending", async () => {
     harness.data.set(`/chat/${CHAT_ID}`, {
       status: "succeeded",

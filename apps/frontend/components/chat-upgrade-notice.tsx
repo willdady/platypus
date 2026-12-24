@@ -17,7 +17,7 @@ export function chatUpgradeNoticeShown({
 }: ChatUpgradeNoticeInput): boolean {
   if (chatData === undefined) return false;
   if (chatData === null) return isResolved && !agentId;
-  return chatData.affectedByUpgrade ?? !chatData.agentId;
+  return chatData.affectedByUpgrade === true;
 }
 
 export function ChatUpgradeNotice(props: ChatUpgradeNoticeInput) {
