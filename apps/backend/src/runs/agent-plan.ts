@@ -14,7 +14,6 @@ import { reasoningCallSettings } from "../services/reasoning.ts";
 import {
   aliasNameFromReference,
   DEFAULT_AGENT_MAX_STEPS,
-  DEFAULT_DIRECT_MAX_STEPS,
 } from "@platypus/schemas";
 import type { ConcreteModelId } from "@platypus/schemas";
 import type { ProviderRow } from "../services/provider-write.ts";
@@ -27,13 +26,7 @@ type GenerationAgentSource = {
   maxSteps?: number | null;
 } & SamplingSource;
 
-export type GenerationSource =
-  | { agent: GenerationAgentSource }
-  | ({
-      providerId: string;
-      modelId: string;
-      maxSteps?: number | null;
-    } & SamplingSource);
+export type GenerationSource = { agent: GenerationAgentSource };
 
 export type GenerationPlanScope = ScopeContext & {
   sessionId: string;
@@ -70,16 +63,10 @@ export const resolveGenerationPlan = async (
   scope: GenerationPlanScope,
   queries: GenerationPlanQueries,
 ): Promise<GenerationPlan> => {
-  const providerId =
-    "agent" in source ? source.agent.providerId : source.providerId;
-  const modelReference =
-    "agent" in source ? source.agent.modelId : source.modelId;
-  const maxSteps =
-    "agent" in source
-      ? (source.agent.maxSteps ?? DEFAULT_AGENT_MAX_STEPS)
-      : (source.maxSteps ?? DEFAULT_DIRECT_MAX_STEPS);
-  const samplingSource: SamplingSource =
-    "agent" in source ? source.agent : source;
+  const providerId = source.agent.providerId;
+  const modelReference = source.agent.modelId;
+  const maxSteps = source.agent.maxSteps ?? DEFAULT_AGENT_MAX_STEPS;
+  const samplingSource: SamplingSource = source.agent;
 
   const provider = await queries.getProvider(
     providerId,

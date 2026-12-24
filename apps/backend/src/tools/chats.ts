@@ -12,7 +12,6 @@ import { db } from "../index.ts";
 import {
   agent as agentTable,
   chat as chatTable,
-  provider as providerTable,
   trigger as triggerTable,
   triggerRun as triggerRunTable,
 } from "../db/schema.ts";
@@ -34,8 +33,6 @@ const TRANSCRIPT_BUDGET_ERROR = {
 
 const attributionSchema = z.object({
   agentName: z.string().optional(),
-  providerName: z.string().optional(),
-  modelId: z.string().optional(),
 });
 
 type ChatAttribution = z.infer<typeof attributionSchema>;
@@ -274,17 +271,8 @@ const transcriptPart = async (
   return null;
 };
 
-const attributionOf = (row: {
-  agentName: string | null;
-  providerName: string | null;
-  modelId: string | null;
-}): ChatAttribution =>
-  row.agentName
-    ? { agentName: row.agentName }
-    : {
-        ...(row.providerName ? { providerName: row.providerName } : {}),
-        ...(row.modelId ? { modelId: row.modelId } : {}),
-      };
+const attributionOf = (row: { agentName: string | null }): ChatAttribution =>
+  row.agentName ? { agentName: row.agentName } : {};
 
 export const createChatTools = (
   orgId: string,
@@ -319,15 +307,12 @@ export const createChatTools = (
           createdAt: chatTable.createdAt,
           lastTurnAt: chatTable.lastTurnAt,
           agentName: agentTable.name,
-          providerName: providerTable.name,
-          modelId: chatTable.modelId,
           triggerRunId: chatTable.triggerRunId,
           a2aClientName: chatTable.a2aClientName,
           triggerId: triggerTable.id,
         })
         .from(chatTable)
         .leftJoin(agentTable, eq(agentTable.id, chatTable.agentId))
-        .leftJoin(providerTable, eq(providerTable.id, chatTable.providerId))
         .leftJoin(
           triggerRunTable,
           eq(triggerRunTable.id, chatTable.triggerRunId),
@@ -377,12 +362,9 @@ export const createChatTools = (
           activeLeafId: chatTable.activeLeafId,
           triggerRunId: chatTable.triggerRunId,
           agentName: agentTable.name,
-          providerName: providerTable.name,
-          modelId: chatTable.modelId,
         })
         .from(chatTable)
         .leftJoin(agentTable, eq(agentTable.id, chatTable.agentId))
-        .leftJoin(providerTable, eq(providerTable.id, chatTable.providerId))
         .where(
           and(eq(chatTable.id, chatId), eq(chatTable.workspaceId, workspaceId)),
         )

@@ -7,40 +7,18 @@ import {
   stubRejectedSave,
   toastError,
 } from "@/test/test-utils";
-import type { ChatSettings } from "@/hooks/use-chat-settings";
 import type { ModelSelection } from "@/hooks/use-model-selection";
-import {
-  CHAT_AGENT_UNAVAILABLE_ERROR,
-  CHAT_MAX_STEPS_ERROR,
-  CHAT_SELECTION_ERROR,
-} from "@/lib/chat-turn";
+import { CHAT_SELECTION_ERROR } from "@/lib/chat-turn";
 import { reportPdf } from "@/test/chat-test-fixtures";
 import { useChatTurn } from "./use-chat-turn";
 
-const settings: ChatSettings = {
-  instructions: "",
-  temperature: undefined,
-  topP: undefined,
-  topK: undefined,
-  seed: undefined,
-  presencePenalty: undefined,
-  frequencyPenalty: undefined,
-  reasoningThinking: undefined,
-  reasoningEffort: undefined,
-  thinkingBudget: undefined,
-  maxSteps: 10,
-};
-const direct: ModelSelection = { agentId: "", providerId: "p1", modelId: "m1" };
+const agent: ModelSelection = { agentId: "a1" };
 
 function harness({
-  selection = direct,
-  agentUnavailable = false,
-  maxSteps = settings.maxSteps,
+  selection = agent,
   runHeldElsewhere = false,
 }: {
   selection?: ModelSelection;
-  agentUnavailable?: boolean;
-  maxSteps?: number;
   runHeldElsewhere?: boolean;
 } = {}) {
   const calls: string[] = [];
@@ -57,8 +35,6 @@ function harness({
   const { result } = renderHook(() =>
     useChatTurn<UIMessage>({
       selection,
-      agentUnavailable,
-      settings: { ...settings, maxSteps },
       search: false,
       runHeldElsewhere,
       chat,
@@ -72,10 +48,7 @@ function harness({
 }
 
 const body = {
-  providerId: "p1",
-  modelId: "m1",
-  ...settings,
-  instructions: undefined,
+  agentId: "a1",
   search: false,
 };
 const edit = { text: "Rewritten", files: [] };
@@ -92,39 +65,13 @@ beforeEach(() => resetSharedSpies());
 
 describe("useChatTurn refusing a turn", () => {
   it.each(starts)(
-    "%s refuses an out-of-range Direct Max steps and touches nothing",
+    "%s refuses with no Agent and touches nothing",
     (_, start) => {
-      const h = harness({ maxSteps: 51 });
-
-      expect(start(h.turn)).toBe(false);
-
-      expect(toastError).toHaveBeenCalledWith(CHAT_MAX_STEPS_ERROR);
-      expect(h.calls).toEqual([]);
-    },
-  );
-
-  it.each(starts)(
-    "%s refuses with no Agent and no model and touches nothing",
-    (_, start) => {
-      const h = harness({
-        selection: { agentId: "", providerId: "", modelId: "" },
-      });
+      const h = harness({ selection: { agentId: "" } });
 
       expect(start(h.turn)).toBe(false);
 
       expect(toastError).toHaveBeenCalledWith(CHAT_SELECTION_ERROR);
-      expect(h.calls).toEqual([]);
-    },
-  );
-
-  it.each(starts)(
-    "%s refuses while the Chat's own Agent is unavailable and touches nothing",
-    (_, start) => {
-      const h = harness({ agentUnavailable: true });
-
-      expect(start(h.turn)).toBe(false);
-
-      expect(toastError).toHaveBeenCalledWith(CHAT_AGENT_UNAVAILABLE_ERROR);
       expect(h.calls).toEqual([]);
     },
   );
@@ -238,16 +185,13 @@ describe("useChatTurn starting a turn", () => {
     });
   });
 
-  it("sends an Agent turn as the Agent alone", () => {
-    const h = harness({
-      selection: { agentId: "a1", providerId: "", modelId: "" },
-      maxSteps: 51,
-    });
+  it("sends a chosen Agent turn as the Agent and search alone", () => {
+    const h = harness({ selection: { agentId: "a2" } });
 
     h.turn.regenerate("a1");
 
     expect(h.regenerate).toHaveBeenCalledWith({
-      body: { agentId: "a1", search: false },
+      body: { agentId: "a2", search: false },
       messageId: "a1",
     });
   });

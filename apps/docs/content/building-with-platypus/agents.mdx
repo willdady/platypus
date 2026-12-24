@@ -28,7 +28,6 @@ The form stays away when the Workspace already has any Agent, including an
 attached Shared Agent, while the Agent list is loading, or for a User who cannot
 create Agents there. With no Provider, Platypus asks for one first. If no
 Provider lists a model, the form says so and offers no button that would fail.
-On the new Chat page, click **Chat directly with a model** to skip the form.
 
 <Steps>
 
@@ -112,19 +111,16 @@ Edit or delete it from **Organization settings**, or
 [clone it](#clone-an-agent) into an Agent of your own.
 
 <Callout type="info">
-  Selecting an Agent on a Chat replaces choosing a Provider and model by hand —
-  the Agent already carries those choices.
+  Selecting an Agent on a Chat is the whole choice — the Agent already carries
+  its Provider and model, Instructions, tools and Skills.
 </Callout>
 
 <Callout type="warning">
-  **An Agent's settings are the Agent's, and a Chat cannot override them.** The
-  **Chat settings** dialog — with its own Instructions and sampling parameters —
-  only exists on a Chat where you picked a Provider and model directly. Select
-  an Agent and the button is gone, because everything it would edit lives on the
-  Agent. To try a different temperature or a different prompt for one
-  conversation, either use a direct Provider and model, or **Clone** the Agent
-  and edit the copy. See
-  [Chat](/building-with-platypus/chat#per-chat-settings-and-when-they-exist).
+  **An Agent's settings are the Agent's, and a Chat cannot override them.**
+  There is no per-Chat settings dialog: everything a Chat uses lives on the
+  Agent. To try a different model, temperature or prompt, **Clone** the Agent
+  and edit the copy, then start a Chat with it. See [Trying another
+  model](/building-with-platypus/chat#trying-another-model).
 </Callout>
 
 ## Tune generation
@@ -440,7 +436,7 @@ paged. The **Pinned** group is always shown in full, on every page.
 Pinned Agents lead in three places:
 
 - the **Agents** section of the Workspace home, under **Pinned**;
-- the model picker in the Chat composer, under **Pinned**;
+- the Agent picker in the Chat composer, under **Pinned**;
 - the command menu (**⌘K**), under **Pinned agents**.
 
 <Callout type="info">

@@ -28,8 +28,8 @@ export function reasoningControlsFor(
 
 export type ModelSelectionInput = {
   agentId?: string;
-  modelId: string;
-  providerId: string;
+  modelId?: string;
+  providerId?: string;
 };
 
 export type ResolvedModel = {

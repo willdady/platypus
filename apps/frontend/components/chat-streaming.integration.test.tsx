@@ -16,6 +16,12 @@ import { Chat } from "./chat";
 
 vi.mock("@/components/auth-provider", () => authMock);
 
+vi.mock("next/navigation", () => ({
+  useParams: () => ({ orgId: "org1", workspaceId: "ws1" }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 const BASE = "http://test/organizations/org1/workspaces/ws1";
 const CHAT_ID = "chat-1";
 
@@ -57,7 +63,19 @@ function sseResponse() {
 
 const reads: Record<string, unknown> = {
   [`${BASE}/providers`]: { results: [provider] },
-  [`${BASE}/agents`]: { results: [] },
+  [`${BASE}/agents`]: {
+    results: [
+      {
+        id: "a1",
+        name: "Writer",
+        providerId: "p1",
+        modelId: "m1",
+        toolSetIds: [],
+        skillIds: [],
+        subAgentIds: [],
+      },
+    ],
+  },
   [`${BASE}/tools`]: { results: [] },
   [`${BASE}/skills`]: { results: [] },
 };
@@ -88,11 +106,6 @@ describe("Chat streaming", () => {
     );
 
     const user = setupUser();
-    await user.click(
-      await screen.findByRole("button", {
-        name: "Chat directly with a model",
-      }),
-    );
     const input = await screen.findByPlaceholderText(
       "What would you like to know?",
     );
@@ -114,8 +127,7 @@ describe("Chat streaming", () => {
     expect(body).toMatchObject({
       trigger: "submit",
       parentId: null,
-      providerId: "p1",
-      modelId: "m1",
+      agentId: "a1",
       search: false,
       message: {
         role: "user",

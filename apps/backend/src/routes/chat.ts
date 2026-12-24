@@ -24,7 +24,10 @@ import {
   updateOwned,
   ownedWhere,
 } from "../services/workspace-resource.ts";
-import { requireWritableChat } from "../services/chat-write-guard.ts";
+import {
+  requireChatAgent,
+  requireWritableChat,
+} from "../services/chat-write-guard.ts";
 import type { Variables } from "../server.ts";
 import { rewriteStorageUrls, deleteStoredPrefix } from "../storage/utils.ts";
 import { chatStorageKeyPrefix } from "../storage/keys.ts";
@@ -110,8 +113,6 @@ chat.get(
         status: chatTable.status,
         isPinned: chatTable.isPinned,
         agentId: chatTable.agentId,
-        providerId: chatTable.providerId,
-        modelId: chatTable.modelId,
         a2aClientName: chatTable.a2aClientName,
         createdAt: chatTable.createdAt,
         updatedAt: chatTable.updatedAt,
@@ -259,13 +260,10 @@ chat.post(
     const row = await requireWritableChat(db, { id: chatId, workspaceId });
     refuseWhileRunning(row);
 
+    const agentId = requireChatAgent(row);
+
     const { messages } = await loadActivePath(chatId, row.activeLeafId);
-    const source = row.agentId
-      ? { agentId: row.agentId }
-      : row.providerId && row.modelId
-        ? { providerId: row.providerId, modelId: row.modelId }
-        : undefined;
-    if (!source || summaryAnchorIndex(messages, 0) === undefined) {
+    if (summaryAnchorIndex(messages, 0) === undefined) {
       throw new ConflictError("There is no completed turn to compact yet");
     }
 
@@ -273,7 +271,7 @@ chat.post(
       chatId,
       orgId,
       workspaceId,
-      source,
+      source: { agentId },
       path: messages,
       instruction,
     });

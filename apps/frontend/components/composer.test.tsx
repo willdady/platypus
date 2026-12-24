@@ -7,14 +7,14 @@ import {
   fireEvent,
   waitFor,
 } from "@testing-library/react";
-import { Composer, type ModelPickerConfig } from "./composer";
+import { Composer } from "./composer";
 import {
   PromptInputSpeechButton,
   type PromptInputMessage,
 } from "./ai-elements/prompt-input";
 import { toast } from "sonner";
 import {
-  composerProvider,
+  composerAgent,
   installSpeechRecognition,
   uninstallSpeechRecognition,
   setSecureContext,
@@ -40,7 +40,6 @@ function renderComposer({
   const Harness = () => {
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const [value, setValue] = useState("");
-    const [modelId, setModelId] = useState("");
 
     return (
       <Composer
@@ -48,16 +47,10 @@ function renderComposer({
         canUploadToSandbox={canUploadToSandbox}
         passthroughFileTypes={[]}
         modelSelection={{
-          agents: [],
-          providers: [composerProvider],
+          agents: [composerAgent],
           agentId: "",
-          modelId,
-          providerId: modelId ? composerProvider.id : "",
           isResolved: true,
-          onModelChange: (v) => {
-            onModelChange(v);
-            setModelId("gpt-4o");
-          },
+          onModelChange,
         }}
         textarea={{
           ref: textareaRef,
@@ -76,14 +69,14 @@ function renderComposer({
   return {
     onModelChange,
     textarea: screen.getByRole("textbox", { name: "Message" }),
-    trigger: screen.getByRole("button", { name: "Select model" }),
+    trigger: screen.getByRole("button", { name: "Select Agent" }),
     mic: screen.getByRole("button", { name: "Microphone" }),
   };
 }
 
 function openPicker(trigger: HTMLElement) {
   fireEvent.click(trigger);
-  return screen.getByRole("option", { name: "gpt-4o" });
+  return screen.getByRole("option", { name: /Writer/ });
 }
 
 function recordFocus() {
@@ -115,7 +108,7 @@ describe("Composer model picker focus", () => {
 
     fireEvent.click(openPicker(trigger));
 
-    expect(onModelChange).toHaveBeenCalledWith("provider:provider-1:gpt-4o");
+    expect(onModelChange).toHaveBeenCalledWith("agent:a1");
     await waitFor(() => expect(textarea).toHaveFocus());
   });
 
@@ -162,12 +155,12 @@ describe("Composer model picker focus", () => {
     fireEvent.mouseUp(trigger);
     fireEvent.click(trigger);
 
-    const item = screen.getByText("gpt-4o");
+    const item = screen.getByText("Writer");
     fireEvent.mouseDown(item);
     fireEvent.mouseUp(item);
     fireEvent.click(item);
 
-    expect(onModelChange).toHaveBeenCalledWith("provider:provider-1:gpt-4o");
+    expect(onModelChange).toHaveBeenCalledWith("agent:a1");
     await waitFor(() => expect(textarea).toHaveFocus());
   });
 });
@@ -261,11 +254,8 @@ describe("Composer model picker — unsettled selection", () => {
         onSubmit={vi.fn()}
         passthroughFileTypes={[]}
         modelSelection={{
-          agents: [],
-          providers: [composerProvider],
+          agents: [composerAgent],
           agentId: "",
-          modelId: "",
-          providerId: "",
           isResolved,
           onModelChange: vi.fn(),
         }}
@@ -284,68 +274,17 @@ describe("Composer model picker — unsettled selection", () => {
   it("shows no selection label until the selection resolves", () => {
     renderPicker(false);
 
-    expect(screen.queryByText("Select model")).not.toBeInTheDocument();
+    expect(screen.queryByText("Select Agent")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Loading selection")).toBeInTheDocument();
   });
 
   it("labels the trigger once the selection has resolved", () => {
     renderPicker(true);
 
-    expect(screen.getByText("Select model")).toBeInTheDocument();
+    expect(screen.getByText("Select Agent")).toBeInTheDocument();
     expect(
       screen.queryByLabelText("Loading selection"),
     ).not.toBeInTheDocument();
-  });
-});
-
-describe("Composer model picker — substituted selection", () => {
-  const renderWith = (substitution?: ModelPickerConfig["substitution"]) => {
-    render(
-      <Composer
-        onSubmit={vi.fn()}
-        passthroughFileTypes={[]}
-        modelSelection={{
-          agents: [],
-          providers: [composerProvider],
-          agentId: "",
-          modelId: "gpt-4o",
-          providerId: composerProvider.id,
-          isResolved: true,
-          substitution,
-          onModelChange: vi.fn(),
-        }}
-        textarea={{
-          ref: { current: null },
-          value: "",
-          onChange: vi.fn(),
-          placeholder: "Ask anything",
-        }}
-        onTranscriptionChange={vi.fn()}
-        submit={<button type="submit">Send</button>}
-      />,
-    );
-  };
-
-  it("says the chat's own Agent is unavailable, since it may only be detached", () => {
-    renderWith({ missing: "agent", source: "chat" });
-
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "This chat's Agent is no longer available in this Workspace, so nothing can be sent. Pick an Agent or a model to continue.",
-    );
-  });
-
-  it("says the last-used model was removed for a new chat", () => {
-    renderWith({ missing: "model", source: "lastUsed" });
-
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "The model you last used was removed from its Provider. Pick a model or Agent below to continue.",
-    );
-  });
-
-  it("says nothing when the selection is the one asked for", () => {
-    renderWith(undefined);
-
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 });
 
@@ -409,7 +348,7 @@ describe("Composer Sandbox uploads", () => {
 
     pickForSandbox(csv());
 
-    const picker = () => screen.getByRole("button", { name: "Select model" });
+    const picker = () => screen.getByRole("button", { name: "Select Agent" });
     expect(picker()).toBeDisabled();
     fireEvent.click(
       screen.getByRole("button", { name: "Remove Sandbox upload" }),

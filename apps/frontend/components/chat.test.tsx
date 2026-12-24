@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { memo } from "react";
 import {
-  act,
   render,
   screen,
   fireEvent,
@@ -122,8 +121,33 @@ vi.mock("swr", () => ({
       const match = [...harness.data.entries()].find(([suffix]) =>
         key.endsWith(suffix),
       );
+      let data = match ? match[1] : undefined;
+      if (!match && key.endsWith("/agents")) {
+        data = {
+          results: [
+            {
+              id: "a1",
+              name: "Agent",
+              providerId: "p1",
+              modelId: "m1",
+              toolSetIds: [],
+              skillIds: [],
+              subAgentIds: [],
+            },
+          ],
+        };
+      }
+      if (
+        match &&
+        data &&
+        typeof data === "object" &&
+        key.includes("/chat/") &&
+        !("agentId" in data)
+      ) {
+        data = { ...(data as Record<string, unknown>), agentId: "a1" };
+      }
       response = {
-        data: match ? match[1] : undefined,
+        data,
         isLoading: false,
         mutate: key.includes("/chat/")
           ? harness.chatMutate
@@ -275,6 +299,7 @@ vi.mock("./chat-message", () => ({
   ChatMessage: memo(function ChatMessageStub({
     message,
     status,
+    canSendMessages = true,
     editor,
     onEditStart,
     onMessageDelete,
@@ -288,6 +313,7 @@ vi.mock("./chat-message", () => ({
   }: {
     message: PlatypusUIMessage;
     status: string;
+    canSendMessages?: boolean;
     editor?: React.ReactNode;
     onEditStart: (messageId: string) => void;
     onMessageDelete: (messageId: string) => void;
@@ -311,24 +337,28 @@ vi.mock("./chat-message", () => ({
       <div>
         {editor ?? (
           <>
-            <button type="button" onClick={() => onEditStart(message.id)}>
-              Edit {message.id}
-            </button>
-            <button type="button" onClick={() => onMessageDelete(message.id)}>
-              Delete {message.id}
-            </button>
+            {canSendMessages && (
+              <button type="button" onClick={() => onEditStart(message.id)}>
+                Edit {message.id}
+              </button>
+            )}
+            {canSendMessages && (
+              <button type="button" onClick={() => onMessageDelete(message.id)}>
+                Delete {message.id}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onCopyMessage(`text of ${message.id}`, message.id)}
             >
               Copy {message.id}
             </button>
-            {onRegenerate && (
+            {canSendMessages && onRegenerate && (
               <button type="button" onClick={() => onRegenerate(message.id)}>
                 Regenerate {message.id}
               </button>
             )}
-            {onApprovalResponse && (
+            {canSendMessages && onApprovalResponse && (
               <button
                 type="button"
                 onClick={() => onApprovalResponse("ap1", true)}
@@ -498,9 +528,6 @@ vi.mock("./agent-info-dialog", () => ({
   ),
 }));
 
-vi.mock("./chat-settings-dialog", () => ({
-  ChatSettingsDialog: () => null,
-}));
 vi.mock("./chat-error-dialog", () => ({
   ChatErrorDialog: ({
     isOpen,
@@ -523,14 +550,6 @@ import { Chat } from "./chat";
 import { HeaderActionsProvider, HeaderActionsSlot } from "./header-actions";
 import { prepareChatTurnRequest } from "@/lib/chat-transport";
 import { optionalFetcher } from "@/lib/utils";
-import {
-  CHAT_AGENT_UNAVAILABLE_ERROR,
-  CHAT_MAX_STEPS_ERROR,
-} from "@/lib/chat-turn";
-import {
-  encodeAgentSelection,
-  encodeProviderSelection,
-} from "@/lib/selection-reference";
 
 const CHAT_ID = "chat-1";
 const STREAMING_TOOL_CALL_ID = "call-1";
@@ -970,7 +989,9 @@ describe("a Transcript summary", () => {
   });
 
   const renderWith = (summaries: unknown[], messages = turns()) => {
-    harness.data.set("/agents", { results: [] });
+    harness.data.set("/agents", {
+      results: [agentOn("a1", "p1", "m1")],
+    });
     harness.data.set(`/chat/${CHAT_ID}`, {
       status: "succeeded",
       messages,
@@ -1066,14 +1087,21 @@ describe("a Transcript summary", () => {
 });
 
 describe("composer tool row", () => {
-  it("names the chat settings button in a Chat with no Agent", () => {
+  it("offers no Chat settings dialog and no message box in a Chat with no Agent", () => {
     harness.data.set("/providers", { results: [searchProvider] });
     harness.data.set("/agents", { results: [] });
+    harness.data.set(`/chat/${CHAT_ID}`, {
+      status: "succeeded",
+      messages: [],
+      agentId: undefined,
+    });
     render(chatView());
 
     expect(
-      screen.getByRole("button", { name: "Settings" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("button", { name: "Settings" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.getByText(/no Agent/)).toBeInTheDocument();
   });
 });
 
@@ -1624,7 +1652,7 @@ describe("editing a message", () => {
 
     expect(harness.sendMessage).toHaveBeenCalledWith(
       { text: "What does this say? (edited)", files: [reportPdf] },
-      turnOptions(expect.objectContaining({ providerId: "p1" })),
+      turnOptions(expect.objectContaining({ agentId: "a1" })),
     );
   });
 
@@ -1689,25 +1717,12 @@ describe("starting a turn", () => {
   const directRow = (maxSteps: number) => ({
     id: CHAT_ID,
     status: "succeeded",
-    providerId: "p1",
-    modelId: "m1",
+    agentId: "a1",
     maxSteps,
     messages: [],
   });
 
-  it("refuses a Regenerate with an out-of-range Max steps", () => {
-    harness.data.set(`/chat/${CHAT_ID}`, directRow(51));
-    harness.turn.messages = [message("u1", "q"), message("a1", "a")];
-    renderChat();
-
-    fireEvent.click(screen.getByRole("button", { name: "Regenerate a1" }));
-
-    expect(harness.toastError).toHaveBeenCalledWith(CHAT_MAX_STEPS_ERROR);
-    expect(harness.regenerate).not.toHaveBeenCalled();
-    expect(harness.chatMutate).not.toHaveBeenCalled();
-  });
-
-  it("regenerates with the turn's body and refreshes the row", () => {
+  it("regenerates with the Agent turn's body and refreshes the row", () => {
     harness.data.set(`/chat/${CHAT_ID}`, directRow(10));
     harness.turn.messages = [message("u1", "q"), message("a1", "a")];
     renderChat();
@@ -1715,9 +1730,7 @@ describe("starting a turn", () => {
     fireEvent.click(screen.getByRole("button", { name: "Regenerate a1" }));
 
     expect(harness.regenerate).toHaveBeenCalledWith({
-      ...turnOptions(
-        expect.objectContaining({ providerId: "p1", maxSteps: 10 }),
-      ),
+      ...turnOptions(expect.objectContaining({ agentId: "a1" })),
       messageId: "a1",
     });
     expect(harness.chatMutate).toHaveBeenCalledTimes(1);
@@ -1749,12 +1762,7 @@ describe("starting a turn", () => {
     expect(harness.addToolApprovalResponse).toHaveBeenCalledWith({
       id: "ap1",
       approved: true,
-      options: turnOptions(
-        expect.objectContaining({
-          providerId: "p1",
-          maxSteps: 10,
-        }),
-      ),
+      options: turnOptions(expect.objectContaining({ agentId: "a1" })),
     });
     expect(harness.chatOptions!.sendAutomaticallyWhen).toBe(
       lastAssistantMessageIsCompleteWithApprovalResponses,
@@ -1855,7 +1863,7 @@ describe("starting a turn", () => {
     await waitFor(() => expect(harness.sendMessage).toHaveBeenCalled());
     expect(harness.sendMessage).toHaveBeenCalledWith(
       { text: "Hello", files: [] },
-      turnOptions(expect.objectContaining({ providerId: "p1" })),
+      turnOptions(expect.objectContaining({ agentId: "a1" })),
     );
     expect(harness.chatMutate).toHaveBeenCalledTimes(1);
   });
@@ -2780,45 +2788,46 @@ describe("a Chat whose Agent is not available", () => {
   it.each([
     ["another Agent is attached", [otherAgent]],
     ["it was the only Agent", []],
-  ])("refuses to send and says why when %s", async (_, agents) => {
+  ])("is read-only with no message box when %s", async (_, agents) => {
     openChat(agents);
-    expect(screen.getByText(CHAT_AGENT_UNAVAILABLE_ERROR)).toBeInTheDocument();
 
-    const box = screen.getByRole("textbox");
-    fireEvent.change(box, { target: { value: "Hello" } });
-    fireEvent.click(screen.getByTestId("submit"));
-
-    await waitFor(() =>
-      expect(harness.toastError).toHaveBeenCalledWith(
-        CHAT_AGENT_UNAVAILABLE_ERROR,
-      ),
-    );
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Agent is no longer available in this workspace/),
+    ).toBeInTheDocument();
     expect(harness.sendMessage).not.toHaveBeenCalled();
-    expect(box).toHaveValue("Hello");
   });
 
-  it.each([
-    [
-      "the substitute model",
-      encodeProviderSelection("p1", "m1"),
-      { providerId: "p1", modelId: "m1" },
-    ],
-    ["another Agent", encodeAgentSelection("other"), { agentId: "other" }],
-  ])("sends once the Owner picks %s", async (_, value, body) => {
-    openChat([otherAgent]);
+  it("is read-only for Edit, Delete, Regenerate and Tool approvals", () => {
+    const messages = [
+      message("u1", "q"),
+      message("a1", "a"),
+      { ...message("u2", "q"), metadata: undefined },
+    ];
+    harness.data.set("/agents", { results: [otherAgent] });
+    harness.data.set(`/chat/${CHAT_ID}`, {
+      status: "succeeded",
+      messages,
+      agentId: "detached",
+    });
+    harness.turn.messages = messages;
 
-    act(() => pickSelection.current(value));
+    renderChat();
+
     expect(
-      screen.queryByText(CHAT_AGENT_UNAVAILABLE_ERROR),
+      screen.queryByRole("button", { name: "Edit u1" }),
     ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("submit"));
-
-    await waitFor(() =>
-      expect(harness.sendMessage).toHaveBeenCalledWith(
-        expect.anything(),
-        turnOptions(expect.objectContaining(body)),
-      ),
-    );
+    expect(
+      screen.queryByRole("button", { name: "Delete u1" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Regenerate a1" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Approve a1" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy u1" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
   it("sends as before while the Chat's Agent is available", async () => {
@@ -2834,18 +2843,69 @@ describe("a Chat whose Agent is not available", () => {
     );
   });
 
-  it("does not block a new Chat whose last-used Agent is gone", async () => {
+  it("opens a new Chat on an available Agent when the last-used one is gone", async () => {
     harness.data.set("/agents", { results: [otherAgent] });
     localStorage.setItem(
       "platypus:workspace:ws1:lastSelection",
       JSON.stringify({ value: { type: "agent", id: "detached" } }),
     );
     renderChat();
-    expect(screen.getByText(/The Agent you last used/)).toBeInTheDocument();
+    expect(screen.queryByText(/no longer available/)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("submit"));
 
-    await waitFor(() => expect(harness.sendMessage).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(harness.sendMessage).toHaveBeenCalledWith(
+        expect.anything(),
+        turnOptions(expect.objectContaining({ agentId: "other" })),
+      ),
+    );
+  });
+
+  it("opens a new Chat on an Agent when a bare model was remembered", async () => {
+    harness.data.set("/agents", { results: [otherAgent] });
+    localStorage.setItem(
+      "platypus:workspace:ws1:lastSelection",
+      JSON.stringify({
+        value: { type: "provider", providerId: "p1", modelId: "m1" },
+      }),
+    );
+    renderChat();
+    expect(
+      screen.queryByText(/no longer available|removed from/),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("submit"));
+
+    await waitFor(() =>
+      expect(harness.sendMessage).toHaveBeenCalledWith(
+        expect.anything(),
+        turnOptions(expect.objectContaining({ agentId: "other" })),
+      ),
+    );
+  });
+});
+
+describe("a Chat with no Agent", () => {
+  it("is read-only, says why, and keeps the upgrade notice", () => {
+    const messages = [message("u1", "hi")];
+    harness.turn.messages = messages;
+    harness.data.set(`/chat/${CHAT_ID}`, {
+      status: "succeeded",
+      messages,
+      agentId: undefined,
+      affectedByUpgrade: true,
+    });
+
+    renderChat();
+
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/This chat has no Agent, so it can't be continued/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/This Chat is deleted on upgrading to 5.0/),
+    ).toBeInTheDocument();
   });
 });
 
@@ -2858,7 +2918,7 @@ describe("a new Chat with no Agents", () => {
     return renderChat();
   }
 
-  it("offers the first-Agent form and lets the User chat with a model instead", () => {
+  it("offers the first-Agent form and no direct-model shortcut", () => {
     renderNewChat();
 
     expect(screen.getByText("Create your first agent")).toBeInTheDocument();
@@ -2866,17 +2926,12 @@ describe("a new Chat with no Agents", () => {
     expect(screen.getByRole("combobox", { name: "Model" })).toHaveTextContent(
       "m1",
     );
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Chat directly with a model" }),
-    );
-
     expect(
-      screen.queryByText("Create your first agent"),
+      screen.queryByRole("button", { name: /Chat directly with a model/i }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByPlaceholderText("What would you like to know?"),
-    ).toBeInTheDocument();
+      screen.queryByRole("textbox", { name: "Message" }),
+    ).not.toBeInTheDocument();
   });
 
   it("stays away when an Agent is available", () => {
@@ -2919,7 +2974,7 @@ describe("a new Chat with no Agents", () => {
     expect(screen.getByText(/Read-only mode/)).toBeInTheDocument();
   });
 
-  it("offers no direct-chat button when no Provider lists a model", () => {
+  it("offers no Create agent button when no Provider lists a model", () => {
     harness.data.set("/providers", {
       results: [{ ...provider, modelIds: [] }],
     });

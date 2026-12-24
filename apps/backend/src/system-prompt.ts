@@ -29,7 +29,6 @@ export type SystemPromptStableContext = {
   subAgents: Array<{ name: string; description?: string | null }>;
   unavailableSubAgents?: Array<{ id: string; name?: string; reason?: string }>;
   sandboxEnvKeys?: string[];
-  fallbackInstructions?: string;
   securityGuardrails?: string | null;
   organizationIdentityContext?: string | null;
   runMode: "interactive" | "headless";
@@ -39,7 +38,7 @@ export type SystemPromptStableContext = {
 type Fragment = (ctx: SystemPromptStableContext) => string | null;
 
 const instructionsFragment: Fragment = (ctx) => {
-  const instructions = ctx.agent?.instructions ?? ctx.fallbackInstructions;
+  const instructions = ctx.agent?.instructions;
   // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- blank instructions fall back to the default
   return instructions?.trim() || "You are a helpful AI assistant.";
 };

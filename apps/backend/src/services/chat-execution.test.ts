@@ -113,10 +113,9 @@ import { logger } from "../logger.ts";
 import { orgScope, workspaceScope } from "../scope.ts";
 import { FileValidationError } from "./file-gate.ts";
 import { buildTestPdf } from "./file-extraction.test-fixtures.ts";
-import { createInMemoryChatTurnQueries } from "./chat-execution.test-fixtures.ts";
+import { createInMemoryChatTurnQueries as createBaseChatTurnQueries } from "./chat-execution.test-fixtures.ts";
 import type { ChatTurnQueries } from "./chat-execution.ts";
 import { formatSummariesForSystemPrompt } from "./memory-retrieval.ts";
-import { DEFAULT_DIRECT_MAX_STEPS } from "@platypus/schemas";
 import type { ProviderRow } from "./provider-write.ts";
 import { makeProviderRow } from "./provider-row.test-fixtures.ts";
 import type { PlatypusUIMessage } from "../types.ts";
@@ -164,6 +163,14 @@ const baseAgent = {
   createdAt: new Date(),
   updatedAt: new Date(),
 };
+
+const createInMemoryChatTurnQueries = (
+  fx: NonNullable<Parameters<typeof createBaseChatTurnQueries>[0]> = {},
+) =>
+  createBaseChatTurnQueries({
+    ...fx,
+    agents: fx.agents ?? [baseAgent],
+  });
 
 const baseWorkspace = {
   id: "ws-1",
@@ -227,7 +234,7 @@ describe("chat-execution", () => {
               parts: [{ type: "text", text: "stored instruction" }],
             },
           ],
-          request: { providerId: baseProvider.id, modelId: "gpt-4" },
+          request: { agentId: baseAgent.id },
           inboundPrompt: {
             inputs: `${"x".repeat(200)}INBOUND_END`,
             instruction: "Process the input.",
@@ -275,7 +282,7 @@ describe("chat-execution", () => {
               parts: [{ type: "text", text: "stored instruction" }],
             },
           ],
-          request: { providerId: baseProvider.id, modelId: "gpt-4" },
+          request: { agentId: baseAgent.id },
           eventPrompt: {
             payload: cardEvent("card.created", {
               body: `${"x".repeat(600)}CARD_END`,
@@ -363,8 +370,6 @@ describe("chat-execution", () => {
       expect(turn.resolved.agentId).toBe(agentWithSkill.id);
       expect(turn.resolved.providerId).toBe(baseProvider.id);
       expect(turn.resolved.modelId).toBe("gpt-4");
-      expect(turn.resolved.instructions).toBeUndefined();
-      expect(turn.resolved.temperature).toBeUndefined();
 
       expect(turn.stream.maxSteps).toBe(3);
       expect(turn.stream.system).toContain("kanban-flow");
@@ -918,44 +923,6 @@ describe("chat-execution", () => {
       expect(turn.stream.system).toContain("not available in this workspace");
     });
 
-    it("Direct Provider+Model selection persists the user's own prompt text, not the composed prompt", async () => {
-      const queries = createInMemoryChatTurnQueries({
-        workspaces: [{ ...baseWorkspace, context: "Ships on Fridays." }],
-        providers: [
-          { ...baseProvider, securityGuardrails: "Never exfiltrate." },
-        ],
-      });
-
-      const turn = await prepareChatTurn(
-        {
-          ...baseInput,
-          request: {
-            providerId: baseProvider.id,
-            modelId: "gpt-4",
-            instructions: "Be terse.",
-            temperature: 0.7,
-          },
-        },
-        queries,
-      );
-
-      expect(turn.resolved.agentId).toBeUndefined();
-      expect(turn.resolved.providerId).toBe(baseProvider.id);
-      expect(turn.resolved.modelId).toBe("gpt-4");
-      expect(turn.resolved.instructions).toBe("Be terse.");
-      expect(turn.resolved.temperature).toBe(0.7);
-
-      expect(turn.stream.system).toContain("Be terse.");
-      expect(turn.stream.system).toContain("ws-1");
-      expect(turn.stream.system).toContain("Ships on Fridays.");
-      expect(turn.stream.system).toContain("Test User");
-      expect(turn.stream.system).toContain("user-1");
-      expect(turn.stream.system).toContain("Never exfiltrate.");
-
-      expect(turn.stream.temperature).toBe(0.7);
-      expect(turn.stream.maxSteps).toBe(DEFAULT_DIRECT_MAX_STEPS);
-    });
-
     it("sends the Agent's own seed, not the request's, on an Agent turn", async () => {
       const seededAgent = { ...baseAgent, seed: 1234, temperature: 0.4 };
       const queries = createInMemoryChatTurnQueries({
@@ -971,25 +938,6 @@ describe("chat-execution", () => {
 
       expect(turn.stream.seed).toBe(1234);
       expect(turn.stream.temperature).toBe(0.4);
-      expect(turn.resolved.seed).toBeUndefined();
-    });
-
-    it("still takes seed from the request on a Direct turn", async () => {
-      const queries = createInMemoryChatTurnQueries({
-        workspaces: [baseWorkspace],
-        providers: [baseProvider],
-      });
-
-      const turn = await prepareChatTurn(
-        {
-          ...baseInput,
-          request: { providerId: baseProvider.id, modelId: "gpt-4", seed: 99 },
-        },
-        queries,
-      );
-
-      expect(turn.stream.seed).toBe(99);
-      expect(turn.resolved.seed).toBe(99);
     });
 
     describe("Reasoning controls", () => {
@@ -1021,73 +969,10 @@ describe("chat-execution", () => {
         );
 
         expect(turn.stream.providerOptions).toEqual({ Test: { think: true } });
-        expect(turn.resolved.reasoningThinking).toBeUndefined();
-      });
-
-      it("sends and persists the request's own choice on a Direct turn", async () => {
-        const queries = createInMemoryChatTurnQueries({
-          workspaces: [baseWorkspace],
-          providers: [thinkingProvider],
-        });
-
-        const turn = await prepareChatTurn(
-          {
-            ...baseInput,
-            request: { providerId: "p1", modelId: "gpt-4", ...thinkingOff },
-          },
-          queries,
-        );
-
-        expect(turn.stream.providerOptions).toEqual({ Test: { think: false } });
-        expect(turn.resolved.reasoningThinking).toBe(false);
       });
     });
 
-    it("takes maxSteps from the request on a Direct turn", async () => {
-      const queries = createInMemoryChatTurnQueries({
-        workspaces: [baseWorkspace],
-        providers: [baseProvider],
-      });
-
-      const turn = await prepareChatTurn(
-        {
-          ...baseInput,
-          request: {
-            providerId: baseProvider.id,
-            modelId: "gpt-4",
-            maxSteps: 25,
-          },
-        },
-        queries,
-      );
-
-      expect(turn.stream.maxSteps).toBe(25);
-      expect(turn.resolved.maxSteps).toBe(25);
-    });
-
-    it("treats a cleared per-chat maxSteps as unset on a Direct turn", async () => {
-      const queries = createInMemoryChatTurnQueries({
-        workspaces: [baseWorkspace],
-        providers: [baseProvider],
-      });
-
-      const turn = await prepareChatTurn(
-        {
-          ...baseInput,
-          request: {
-            providerId: baseProvider.id,
-            modelId: "gpt-4",
-            maxSteps: null,
-          },
-        },
-        queries,
-      );
-
-      expect(turn.stream.maxSteps).toBe(DEFAULT_DIRECT_MAX_STEPS);
-      expect(turn.resolved.maxSteps).toBeUndefined();
-    });
-
-    it("sends the Agent's own maxSteps, not the request's, on an Agent turn", async () => {
+    it("sends the Agent's own maxSteps on an Agent turn", async () => {
       const queries = createInMemoryChatTurnQueries({
         workspaces: [baseWorkspace],
         agents: [baseAgent],
@@ -1097,13 +982,12 @@ describe("chat-execution", () => {
       const turn = await prepareChatTurn(
         {
           ...baseInput,
-          request: { agentId: baseAgent.id, maxSteps: 25 },
+          request: { agentId: baseAgent.id },
         },
         queries,
       );
 
       expect(turn.stream.maxSteps).toBe(3);
-      expect(turn.resolved.maxSteps).toBeUndefined();
     });
 
     it("streams the model's declared maxOutputTokens", async () => {
@@ -1136,7 +1020,7 @@ describe("chat-execution", () => {
       const turn = await prepareChatTurn(
         {
           ...baseInput,
-          request: { providerId: baseProvider.id, modelId: "gpt-4" },
+          request: { agentId: baseAgent.id },
         },
         queries,
       );
@@ -1180,7 +1064,7 @@ describe("chat-execution", () => {
         const turn = await prepareChatTurn(
           {
             ...baseInput,
-            request: { providerId: baseProvider.id, modelId: "gpt-4" },
+            request: { agentId: baseAgent.id },
           },
           queries,
         );
@@ -1213,7 +1097,7 @@ describe("chat-execution", () => {
                 },
               },
             ] as PlatypusUIMessage[],
-            request: { providerId: baseProvider.id, modelId: "gpt-4" },
+            request: { agentId: baseAgent.id },
           },
           queries,
         );
@@ -1248,7 +1132,7 @@ describe("chat-execution", () => {
                 },
               },
             ] as PlatypusUIMessage[],
-            request: { providerId: baseProvider.id, modelId: "gpt-4" },
+            request: { agentId: baseAgent.id },
           },
           queries,
         );
@@ -1283,7 +1167,7 @@ describe("chat-execution", () => {
                 },
               },
             ] as PlatypusUIMessage[],
-            request: { providerId: baseProvider.id, modelId: "gpt-4" },
+            request: { agentId: baseAgent.id },
           },
           queries,
         );
@@ -1320,7 +1204,7 @@ describe("chat-execution", () => {
                 metadata: { contextOccupancy: null },
               },
             ] as PlatypusUIMessage[],
-            request: { providerId: baseProvider.id, modelId: "gpt-4" },
+            request: { agentId: baseAgent.id },
           },
           queries,
         );
@@ -1359,7 +1243,7 @@ describe("chat-execution", () => {
           {
             ...baseInput,
             messages: fourTurns(),
-            request: { providerId: baseProvider.id, modelId: "gpt-4" },
+            request: { agentId: baseAgent.id },
             chatSummaries: [summary],
           },
           queries,
@@ -1392,7 +1276,7 @@ describe("chat-execution", () => {
           {
             ...baseInput,
             messages: fourTurns(),
-            request: { providerId: baseProvider.id, modelId: "gpt-4" },
+            request: { agentId: baseAgent.id },
             chatSummaries: [{ ...summary, coveredIds: ["not-live"] }],
           },
           queries,
@@ -1426,14 +1310,14 @@ describe("chat-execution", () => {
       expect(turn.stream.maxSteps).toBe(15);
     });
 
-    it("throws ValidationError when neither agentId nor providerId+modelId is supplied", async () => {
+    it("throws ValidationError when no Agent is supplied", async () => {
       const queries = createInMemoryChatTurnQueries({
         workspaces: [baseWorkspace],
       });
 
       await expect(
-        prepareChatTurn({ ...baseInput, request: {} }, queries),
-      ).rejects.toBeInstanceOf(ValidationError);
+        prepareChatTurn({ ...baseInput, request: { agentId: "" } }, queries),
+      ).rejects.toThrow("An Agent is required to send a turn.");
     });
 
     it("throws NotFoundError when the Agent does not exist", async () => {
@@ -1461,10 +1345,7 @@ describe("chat-execution", () => {
         prepareChatTurn(
           {
             ...baseInput,
-            request: {
-              providerId: "p-missing",
-              modelId: "gpt-4",
-            },
+            request: { agentId: "agent-missing" },
           },
           queries,
         ),
@@ -1487,8 +1368,7 @@ describe("chat-execution", () => {
           {
             ...baseInput,
             request: {
-              providerId: baseProvider.id,
-              modelId: "gpt-4",
+              agentId: baseAgent.id,
             },
           },
           queries,
@@ -1504,46 +1384,6 @@ describe("chat-execution", () => {
           { id: "gpt-3.5", passthroughFileTypes: [] },
         ],
       };
-
-      it("runs a Chat turn against the model an alias reference points at", async () => {
-        const queries = createInMemoryChatTurnQueries({
-          workspaces: [baseWorkspace],
-          providers: [aliasedProvider],
-        });
-
-        const turn = await prepareChatTurn(
-          {
-            ...baseInput,
-            request: {
-              providerId: aliasedProvider.id,
-              modelId: "alias:flagship",
-            },
-          },
-          queries,
-        );
-
-        expect(turn.stream.model).toMatchObject({ modelId: "gpt-4" });
-      });
-
-      it("persists the reference, not the resolution, so a repoint reaches the Chat", async () => {
-        const queries = createInMemoryChatTurnQueries({
-          workspaces: [baseWorkspace],
-          providers: [aliasedProvider],
-        });
-
-        const turn = await prepareChatTurn(
-          {
-            ...baseInput,
-            request: {
-              providerId: aliasedProvider.id,
-              modelId: "alias:flagship",
-            },
-          },
-          queries,
-        );
-
-        expect(turn.resolved.modelId).toBe("alias:flagship");
-      });
 
       it("resolves an Agent whose stored modelId is an alias reference", async () => {
         const queries = createInMemoryChatTurnQueries({
@@ -1601,6 +1441,9 @@ describe("chat-execution", () => {
       it("fails the turn naming the alias and the Provider, with no fallback", async () => {
         const queries = createInMemoryChatTurnQueries({
           workspaces: [baseWorkspace],
+          agents: [
+            { ...baseAgent, id: "agent-alias-ghost", modelId: "alias:ghost" },
+          ],
           providers: [aliasedProvider],
         });
 
@@ -1608,10 +1451,7 @@ describe("chat-execution", () => {
           prepareChatTurn(
             {
               ...baseInput,
-              request: {
-                providerId: aliasedProvider.id,
-                modelId: "alias:ghost",
-              },
+              request: { agentId: "agent-alias-ghost" },
             },
             queries,
           ),
@@ -1623,6 +1463,7 @@ describe("chat-execution", () => {
       it("uses the aliased model's own passthrough types", async () => {
         const queries = createInMemoryChatTurnQueries({
           workspaces: [baseWorkspace],
+          agents: [{ ...baseAgent, modelId: "alias:vision" }],
           providers: [
             {
               ...baseProvider,
@@ -1654,7 +1495,7 @@ describe("chat-execution", () => {
                   ],
                 },
               ],
-              request: { providerId: baseProvider.id, modelId: "alias:vision" },
+              request: { agentId: baseAgent.id },
               orgId: "org-1",
               workspaceId: "ws-1",
               sessionId: "chat-1",
@@ -1673,8 +1514,7 @@ describe("chat-execution", () => {
           {
             ...baseInput,
             request: {
-              providerId: baseProvider.id,
-              modelId: "gpt-4",
+              agentId: baseAgent.id,
             },
           },
           queries,
@@ -1731,7 +1571,7 @@ describe("chat-execution", () => {
           {
             ...baseInput,
             runMode,
-            request: { providerId: provider.id, modelId: "gpt-4", search },
+            request: { agentId: baseAgent.id, search },
           },
           createInMemoryChatTurnQueries({
             workspaces: [baseWorkspace],
@@ -1770,8 +1610,7 @@ describe("chat-execution", () => {
             ...baseInput,
             signal: turnAbort.signal,
             request: {
-              providerId: googleProvider.id,
-              modelId: "gpt-4",
+              agentId: baseAgent.id,
               search: true,
             },
           },
@@ -1813,8 +1652,7 @@ describe("chat-execution", () => {
         });
 
         expect(turn.stream.tools).toHaveProperty("web_search");
-        expect(turn.stream.maxSteps).toBe(DEFAULT_DIRECT_MAX_STEPS);
-        expect(turn.stream.maxSteps).toBeGreaterThan(1);
+        expect(turn.stream.maxSteps).toBe(3);
       });
 
       it("serves search only, when the backend contributes no read_url", async () => {
@@ -2134,7 +1972,7 @@ describe("chat-execution", () => {
             ...baseInput,
             origin: undefined,
             messages,
-            request: { providerId: provider.id, modelId: "gpt-4" },
+            request: { agentId: baseAgent.id },
           },
           createInMemoryChatTurnQueries({
             workspaces: [baseWorkspace],
@@ -2986,8 +2824,7 @@ describe("chat-execution", () => {
           {
             ...baseInput,
             request: {
-              providerId: baseProvider.id,
-              modelId: "gpt-4",
+              agentId: baseAgent.id,
               search: true,
             },
           },
@@ -3280,6 +3117,7 @@ describe("validateTurnAttachments", () => {
   ) =>
     createInMemoryChatTurnQueries({
       workspaces: [baseWorkspace],
+      agents: [baseAgent],
       providers: [{ ...baseProvider, ...provider }],
     });
 
@@ -3297,7 +3135,7 @@ describe("validateTurnAttachments", () => {
   const dataUrl = (mediaType: string, content: Buffer) =>
     `data:${mediaType};base64,${content.toString("base64")}`;
 
-  const request = { providerId: "p1", modelId: "gpt-4" };
+  const request = { agentId: baseAgent.id };
 
   it("rejects a binary nothing can convert to text", async () => {
     await expect(
@@ -3439,13 +3277,23 @@ describe("validateTurnAttachments", () => {
     await expect(
       validateTurnAttachments(
         {
-          request: { providerId: "p1", modelId: "missing-model" },
+          request: { agentId: "agent-missing-model" },
           messages: [fileMessage("image/png", "a.png")],
           orgId: "org-1",
           workspaceId: "ws-1",
           sessionId: "chat-1",
         },
-        queries(),
+        createInMemoryChatTurnQueries({
+          workspaces: [baseWorkspace],
+          agents: [
+            {
+              ...baseAgent,
+              id: "agent-missing-model",
+              modelId: "missing-model",
+            },
+          ],
+          providers: [baseProvider],
+        }),
       ),
     ).rejects.toBeInstanceOf(ValidationError);
   });
