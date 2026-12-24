@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useState } from "react";
-import type { ArtifactType } from "@platypus/schemas";
+import type { Agent, ArtifactType } from "@platypus/schemas";
 import {
   CopyIcon,
   DownloadIcon,
@@ -35,6 +35,8 @@ import {
 import { ArtifactMarkdown, fencedCode } from "./artifact-markdown";
 import { ArtifactPreviewFrame } from "./artifact-preview-frame";
 import { IconAction } from "./icon-action";
+import { ArtifactCreatedBy } from "./artifact-created-by";
+import { useScopedList } from "@/hooks/use-scoped-list";
 import { isFramedArtifactType } from "@/lib/artifact-frame";
 import { ListError, ListState } from "./list-state";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -94,6 +96,7 @@ export function ArtifactViewer({
   onTabChange,
   onVersionChange,
   showSourceChat = false,
+  showCreator = false,
 }: {
   orgId: string;
   workspaceId: string;
@@ -105,6 +108,8 @@ export function ArtifactViewer({
   className?: string;
   // why: only the detail screen offers a way back to the Chat that made the Artifact
   showSourceChat?: boolean;
+  // why: only the detail screen names the creating Agent; the Chat panel stays as before
+  showCreator?: boolean;
   // why: the parent owns the tab when it passes one, so the URL can carry it
   tab?: ArtifactTab;
   onTabChange?: (tab: ArtifactTab) => void;
@@ -133,6 +138,15 @@ export function ArtifactViewer({
     selected,
   );
   const { data: versions } = useArtifactVersions(scope, artifactId);
+  const createdByAgentId = data?.artifact.createdByAgentId;
+  const { results: agents } = useScopedList<Agent>(
+    "agents",
+    showCreator && createdByAgentId ? scope : null,
+  );
+  const createdByAgent =
+    showCreator && createdByAgentId
+      ? agents.find((agent) => agent.id === createdByAgentId)
+      : undefined;
 
   if (error && isArtifactDeleted(error)) {
     return (
@@ -206,6 +220,11 @@ export function ArtifactViewer({
               </span>
             )}
             {!isLatest && <Badge variant="outline">Read-only</Badge>}
+            <ArtifactCreatedBy
+              agent={createdByAgent}
+              orgId={orgId}
+              workspaceId={workspaceId}
+            />
           </span>
         }
         actions={

@@ -102,13 +102,19 @@ button and pick **Artifacts** in the sheet. The list is newest change first. Use
 the search box to find one by title, or the type filter to see only Markdown,
 Code, Mermaid, HTML or SVG.
 
-Each card shows the Artifact's title, its type and when it last changed. Click
-a card to open it full page at its own address, which you can bookmark or
+Each card shows the Artifact's title, its type and when it last changed. When an
+Agent created it, the card also says **Created by** with that Agent's name and
+links to the Agent. An uploaded Artifact, or one whose Agent has been deleted,
+shows no creator.
+
+Click a card to open it full page at its own address, which you can bookmark or
 share with someone who can open the Workspace. The page uses the same viewer
 as the Chat panel, with **Preview**, **Code** and the copy and download buttons.
 When the Artifact came from a Chat, an **Open source Chat** button sits beside
 them and jumps to that Chat; it is absent once the source Chat is deleted, and
-for an uploaded Artifact.
+for an uploaded Artifact. The page also shows **Created by** with the Agent's
+name when there is one; if that Agent is not available in this Workspace, no
+broken link is shown.
 
 The card's ⋮ menu offers:
 
@@ -140,6 +146,8 @@ A file over **512 KB**, or one that is not plain text — an image, a zip,
 another binary — is refused with the reason and nothing is saved. Files are not
 truncated to fit, and only one file is uploaded at a time.
 
+An uploaded Artifact is written by you and shows no **Created by** Agent.
+
 **Upload** is the Workspace Owner's, like **Rename** and **Delete**. After an
 upload you land on the new Artifact's own page, where you can read or download
 it. Rename it from its card's ⋮ menu on the Artifacts page. An uploaded HTML or SVG file is contained by the same frame as one
@@ -147,9 +155,11 @@ an Agent wrote — see
 [How HTML and SVG are contained](/building-with-platypus/artifacts#how-html-and-svg-are-contained).
 
 <Callout type="info">
-  An Artifact records the Chat it came from. If you delete that Chat, the
-  Artifact is kept and simply has no source Chat to point back to. Deleting the
-  Workspace deletes its Artifacts.
+  An Artifact records both the Chat it came from and the Agent that created it.
+  If you delete that Chat, the Artifact is kept and simply has no source Chat to
+  point back to. If you delete that Agent, the Artifact is kept and its
+  **Created by** disappears. A later rewrite or edit by another Agent or by you
+  never changes who created it. Deleting the Workspace deletes its Artifacts.
 </Callout>
 
 ## Asking for a change
@@ -223,7 +233,9 @@ never contacts a third-party host on its own.
 
 Every change to an Artifact's content is a new version, and nothing an Agent or
 you wrote is lost. A rename changes the title and writes no version. Creating one writes the first version — attributed to the Agent when
-its Tool made it and to you when you uploaded it. A targeted update adds one
+its Tool made it and to you when you uploaded it. The Artifact also remembers
+the Agent whose Tool call created it, even when another Agent or you change it
+later. A targeted update adds one
 version for the whole call, however many replacements it carried; a rewrite
 adds one version with the whole content.
 

@@ -94,8 +94,8 @@ export const plugin: PlatypusPlugin = {
         category: "Productivity",
         description:
           "Create, change, read and list standalone, versioned content — documents, code, Mermaid diagrams, HTML pages and SVG images — in this workspace",
-        tools: ({ workspaceId, sessionId }) =>
-          createArtifactTools(workspaceId, sessionId),
+        tools: ({ workspaceId, agentId, sessionId }) =>
+          createArtifactTools(workspaceId, sessionId, agentId),
       },
       {
         id: "memory",

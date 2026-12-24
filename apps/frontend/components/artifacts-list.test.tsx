@@ -72,6 +72,46 @@ describe("ArtifactsList", () => {
     );
   });
 
+  it("shows Created by linking to the available Agent", () => {
+    mockScopedSWR(
+      {
+        "/artifacts": list([artifact({ createdByAgentId: "agent-1" })]),
+        "/agents": [{ id: "agent-1", name: "Helper" }],
+      },
+      { strict: true },
+    );
+    renderArtifacts();
+
+    expect(screen.getByText(/Created by/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Helper" })).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/agents/agent-1",
+    );
+  });
+
+  it("shows no Created by when the Agent is unavailable in this Workspace", () => {
+    mockScopedSWR(
+      {
+        "/artifacts": list([artifact({ createdByAgentId: "agent-gone" })]),
+        "/agents": [],
+      },
+      { strict: true },
+    );
+    renderArtifacts();
+
+    expect(screen.queryByText(/Created by/)).not.toBeInTheDocument();
+  });
+
+  it("shows no Created by when the Artifact has no creator", () => {
+    mockScopedSWR(
+      { "/artifacts": list([artifact({ createdByAgentId: null })]) },
+      { strict: true },
+    );
+    renderArtifacts();
+
+    expect(screen.queryByText(/Created by/)).not.toBeInTheDocument();
+  });
+
   it("explains how Artifacts get made when there are none", () => {
     mockScopedSWR({ "/artifacts": list([]) }, { strict: true });
     renderArtifacts();
