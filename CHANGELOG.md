@@ -1,5 +1,25 @@
 # Changelog
 
+## [4.13.0](https://github.com/willdady/platypus/compare/v4.12.0...v4.13.0) (2026-12-24)
+
+
+### Features
+
+* **artifacts:** show which Agent created an Artifact ([#2510](https://github.com/willdady/platypus/issues/2510)) ([4c573bd](https://github.com/willdady/platypus/commit/4c573bd56f920e2e50e99b72d03a41a7f4a71a2d))
+* **frontend:** create a first Agent in one click ([#2512](https://github.com/willdady/platypus/issues/2512)) ([0225425](https://github.com/willdady/platypus/commit/0225425fa493b9d900c4f64adad908a8297024e9))
+* **frontend:** make the chat tray and files panel Download buttons icon-only with a tooltip ([#2478](https://github.com/willdady/platypus/issues/2478)) ([8868b80](https://github.com/willdady/platypus/commit/8868b805e84883d2378aaec749dbb2cb1d920686))
+* **frontend:** mark the Task model and daily Memory settings as going away in 5.0 ([#2513](https://github.com/willdady/platypus/issues/2513)) ([1dec697](https://github.com/willdady/platypus/commit/1dec697180c8ae10607f51c1177dc8f5cdb36650))
+* warn that 5.0 deletes Chats with no Agent ([#2511](https://github.com/willdady/platypus/issues/2511)) ([8e6c3f6](https://github.com/willdady/platypus/commit/8e6c3f672dadc238456ac49414a6ef80c269a177))
+
+
+### Bug Fixes
+
+* **backend:** close SSH client when workspace-root setup fails ([#2472](https://github.com/willdady/platypus/issues/2472)) ([2d249ce](https://github.com/willdady/platypus/commit/2d249ce50b198cec632a0bcd91288329f9692e63))
+* correct 5.0 upgrade notices, Agent label guidance and the building docs ([#2514](https://github.com/willdady/platypus/issues/2514)) ([b9c3160](https://github.com/willdady/platypus/commit/b9c3160f6fc583a5d63e5f837de8ba65431942b6))
+* **forms:** declare pre-save checks in useEntityForm so refusals toast ([#2474](https://github.com/willdady/platypus/issues/2474)) ([448cc96](https://github.com/willdady/platypus/commit/448cc9679d1a370e9fa7aeacb97724c45b351609)), refs [#2462](https://github.com/willdady/platypus/issues/2462)
+* **frontend:** don't let a Chat silently lose an unavailable Agent on send ([#2517](https://github.com/willdady/platypus/issues/2517)) ([bd23955](https://github.com/willdady/platypus/commit/bd23955b115dd86fdfba26cbcee5a4de25daeee0))
+* **sandbox:** don't advertise sandbox tools that failed to resolve ([#2473](https://github.com/willdady/platypus/issues/2473)) ([d89bee3](https://github.com/willdady/platypus/commit/d89bee3ad6ed1bb7f6015b0ce131a9bcad2875b5))
+
 ## [4.12.0](https://github.com/willdady/platypus/compare/v4.11.0...v4.12.0) (2026-12-20)
 
 
