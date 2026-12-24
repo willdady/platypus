@@ -1112,3 +1112,49 @@ describe("AgentForm sandbox toolset availability hint", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe("AgentForm 5.0 deprecation notes", () => {
+  const memoryToolSet = {
+    id: "memory",
+    name: "Memory",
+    category: "Memory",
+    description: "Look up memories from past conversations",
+  } as unknown as ToolSet;
+
+  beforeEach(() => {
+    resetFormHarness();
+    registerSwrData();
+  });
+
+  it("says the Memory Tool set goes away in 5.0 on a Workspace Agent", () => {
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={[memoryToolSet]}
+        agents={[]}
+      />,
+    );
+
+    const memory = screen.getByRole("switch", { name: "Memory" });
+    expect(memory).toHaveAccessibleDescription(
+      /The Memory Tool set goes away in 5\.0\. Agents will recall their own past conversations wherever Memory is on, without this Tool set/,
+    );
+  });
+
+  it("says the Memory Tool set goes away in 5.0 on a Shared Agent", () => {
+    render(
+      <AgentForm
+        orgId="org1"
+        toolSets={[memoryToolSet]}
+        agents={[]}
+        orgScoped
+      />,
+    );
+
+    const memory = screen.getByRole("switch", { name: "Memory" });
+    expect(memory).toHaveAccessibleDescription(
+      /The Memory Tool set goes away in 5\.0/,
+    );
+  });
+});

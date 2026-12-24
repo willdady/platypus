@@ -115,7 +115,7 @@ every turn fails no matter how correct the URL is.
 | `headers`            | Optional extra HTTP headers, as a map of header name to value, sent with every request to this Provider. On OpenRouter, setting any [app attribution](#openrouter-app-attribution) header here replaces all three defaults. |
 | `region`             | Required for Bedrock (AWS region).                                                                                                                                                                                          |
 | `modelIds`           | The models this Provider exposes for selection (at least one). Each entry is an object carrying that model's own settings — see [What each model entry holds](#what-each-model-entry-holds).                                |
-| `taskModelId`        | The model used for background jobs (generating a chat title and summarising a long conversation), not chat turns. Must be a real model id — a Model alias is rejected.                                                      |
+| `taskModelId`        | **Removed in 5.0.** The model used for background jobs (generating a chat title and summarising a long conversation), not chat turns. Must be a real model id — a Model alias is rejected.                                  |
 | `securityGuardrails` | Optional free-text security directives appended last in the system prompt for every run on this Provider.                                                                                                                   |
 
 A Provider also carries the models used for **Memory** (extraction and
@@ -146,12 +146,12 @@ A custom **Base URL** for an individual **Bedrock** Provider always requires an
 has an unavailable built-in search selected, choose **None** or a plugin
 backend before saving or testing it.
 
-`taskModelSettings` and `memoryExtractionModelSettings` hold the optional [Job
-settings](/concepts/providers#job-settings) for the task model and the memory
-extraction model: `reasoningThinking`, `reasoningEffort`, `thinkingBudget`,
-`temperature`, `seed`, `topP`, `topK`, `presencePenalty` and
-`frequencyPenalty`. Each field is optional, and `null` or an absent field sends
-nothing.
+`taskModelSettings` goes away with `taskModelId` in 5.0.
+`memoryExtractionModelSettings` holds the optional [Job
+settings](/concepts/providers#job-settings) for the memory extraction model:
+`reasoningThinking`, `reasoningEffort`, `thinkingBudget`, `temperature`, `seed`,
+`topP`, `topK`, `presencePenalty` and `frequencyPenalty`. Each field is
+optional, and `null` or an absent field sends nothing.
 
 ### Header placeholders
 

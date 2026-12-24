@@ -3,6 +3,7 @@
 import { FieldGroup, FieldSet } from "@/components/ui/field";
 import { FormTextField } from "@/components/form-text-field";
 import { FormSwitchField } from "@/components/form-switch-field";
+import { FieldWarning } from "@/components/field-warning";
 import { ProviderPointerSelect } from "@/components/provider-pointer-select";
 import { ExpandableTextarea } from "@/components/expandable-textarea";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -426,7 +427,17 @@ function BlueprintForm({
             disableWhenEmpty
             error={validationErrors.taskModelProviderId}
             providers={attachedProviders}
-            description="Provider used for generating chat titles. Attach a provider under Shared resources to enable this."
+            description={
+              <>
+                Provider used for generating chat titles. Attach a provider
+                under Shared resources to enable this.{" "}
+                <FieldWarning>
+                  Goes away in 5.0. From then, Chats are no longer titled by a
+                  model, and the Agent&apos;s own model writes Transcript
+                  summaries.
+                </FieldWarning>
+              </>
+            }
           />
 
           <ProviderPointerSelect

@@ -27,6 +27,7 @@ import { Badge } from "@/components/ui/badge";
 import { ListState } from "@/components/list-state";
 import { ModelEntryDialog } from "@/components/model-entry-dialog";
 import { JobModelField } from "@/components/job-model-field";
+import { FieldWarning } from "@/components/field-warning";
 import {
   Building,
   Check,
@@ -1106,6 +1107,13 @@ function ProviderForm({
               validationErrors.taskModelId ?? validationErrors.taskModelSettings
             }
             description="Used for background jobs: naming Chats and summarising long conversations. Choose a fast, inexpensive model with a large context window. If it can't take a long conversation, the Chat's own model writes the summary instead."
+            notice={
+              <FieldWarning>
+                The Task Model and its Job settings go away in 5.0. Chats are no
+                longer titled by a model, and the Agent&apos;s own model writes
+                Transcript summaries.
+              </FieldWarning>
+            }
           />
 
           <JobModelField

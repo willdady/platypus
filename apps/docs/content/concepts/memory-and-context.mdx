@@ -17,6 +17,13 @@ It's kept per person, per **Workspace**, and it is folded into the
 [system prompt](/concepts/system-prompt) automatically — you don't put it in the
 Agent's Instructions yourself.
 
+<Callout type="warning">
+  **5.0 deletes daily Memory summaries.** Upgrading does not convert them;
+  Memory is built afresh from recent conversations. Every Agent can recall its
+  own past conversations wherever Memory is on, so the **Memory** Tool set goes
+  away and there is no Tool set to grant.
+</Callout>
+
 **Why you'd use it:** so the assistant doesn't start from scratch every time.
 With Memory, an Agent can carry forward what it learned about your preferences,
 your projects, and earlier conversations — without you repeating yourself.

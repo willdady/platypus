@@ -3,6 +3,7 @@
 import { FieldGroup, FieldSet } from "@/components/ui/field";
 import { FormTextField } from "@/components/form-text-field";
 import { FormSwitchField } from "@/components/form-switch-field";
+import { FieldWarning } from "@/components/field-warning";
 import { ProviderPointerSelect } from "@/components/provider-pointer-select";
 import { ExpandableTextarea } from "@/components/expandable-textarea";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
@@ -218,7 +219,17 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
               kind="task"
               label="Task Model Provider"
               noneLabel="None (use chat provider)"
-              description="Provider to use for generating chat titles. If not set, each chat will use its own provider for metadata generation."
+              description={
+                <>
+                  Provider to use for generating chat titles. If not set, each
+                  chat will use its own provider for metadata generation.{" "}
+                  <FieldWarning>
+                    Goes away in 5.0. From then, Chats are no longer titled by a
+                    model, and the Agent&apos;s own model writes Transcript
+                    summaries.
+                  </FieldWarning>
+                </>
+              }
               value={formData.taskModelProviderId}
               onChange={(value) => setField("taskModelProviderId", value)}
               error={validationErrors.taskModelProviderId}
@@ -271,7 +282,17 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
               }}
               disabled={isSubmitting}
               error={validationErrors.maxDailySummaries}
-              description="Maximum number of daily memory summaries to retain (7-365, default 90 days)."
+              description={
+                <>
+                  Maximum number of daily memory summaries to retain (7-365,
+                  default 90 days).{" "}
+                  <FieldWarning>
+                    Goes away in 5.0. Daily summaries are deleted on upgrading
+                    and are not converted; Memory is then built afresh from
+                    recent conversations.
+                  </FieldWarning>
+                </>
+              }
             />
 
             {canManageDelegation && (

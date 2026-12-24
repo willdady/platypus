@@ -20,6 +20,7 @@ import { logger } from "../logger.ts";
 import {
   DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
   MAX_PLUGIN_TOOL_NAME_LENGTH,
+  MEMORY_TOOLSET_ID,
   namespaceToolName,
   SANDBOX_TOOLSET_ID,
   TOOL_NAME_PATTERN,
@@ -282,9 +283,7 @@ export const CORE_PLUGIN_CONTEXT: PluginConfigContext = {
   logger: logger.child({ plugin: CORE_BUILTIN_OWNER }),
 };
 
-export const MEMORY_TOOLSET_ID = "memory";
-
-export { SANDBOX_TOOLSET_ID };
+export { MEMORY_TOOLSET_ID, SANDBOX_TOOLSET_ID };
 
 const modelFileReading = async (
   agentId: string,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Settings2, TriangleAlert } from "lucide-react";
 import {
   jobSettingsSchema,
@@ -58,6 +58,7 @@ export function JobModelField({
   label,
   name,
   description,
+  notice,
   value,
   settings,
   models,
@@ -71,6 +72,7 @@ export function JobModelField({
   label: string;
   name: string;
   description: string;
+  notice?: ReactNode;
   value: string;
   settings: JobSettings | null;
   models: ModelConfigView[];
@@ -134,12 +136,14 @@ export function JobModelField({
       <FieldDescription id={ids.descriptionId}>
         {stale && <TriangleAlert className="mr-1 inline size-3.5" />}
         {help}
+        {notice && <> {notice}</>}
       </FieldDescription>
       {error && <FieldError id={ids.errorId}>{error}</FieldError>}
       {settingsOpen && (
         <JobSettingsDialog
           title={`${label} settings`}
           modelId={value}
+          notice={notice}
           map={reasoningControlsFor(provider, entry)}
           settings={settings}
           readOnly={readOnly}
@@ -157,6 +161,7 @@ export function JobModelField({
 function JobSettingsDialog({
   title,
   modelId,
+  notice,
   map,
   settings,
   readOnly,
@@ -165,6 +170,7 @@ function JobSettingsDialog({
 }: {
   title: string;
   modelId: string;
+  notice?: ReactNode;
   map: ReturnType<typeof reasoningControlsFor>;
   settings: JobSettings | null;
   readOnly?: boolean;
@@ -210,6 +216,7 @@ function JobSettingsDialog({
             Leave a field empty to send nothing and use the model&apos;s own
             default.
           </p>
+          {notice && <FieldDescription>{notice}</FieldDescription>}
           {hasReasoningControls(map) && (
             <FieldSet>
               <FieldLegend variant="label">Reasoning</FieldLegend>

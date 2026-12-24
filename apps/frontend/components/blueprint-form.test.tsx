@@ -340,3 +340,39 @@ describe("BlueprintForm Tier 2 provider slots", () => {
     expect(screen.queryByText("Provider unavailable")).not.toBeInTheDocument();
   });
 });
+
+describe("BlueprintForm 5.0 deprecation notes", () => {
+  beforeEach(() => {
+    resetFormHarness();
+    setDataFor("/organizations/org1/providers", {
+      results: [{ id: "p1", name: "OpenAI" }],
+    });
+    setDataFor("/organizations/org1/agents", { results: [] });
+    setDataFor("/organizations/org1/skills", { results: [] });
+    setDataFor("/organizations/org1/mcps", { results: [] });
+  });
+
+  it("says Task model provider goes away in 5.0", async () => {
+    render(<BlueprintForm orgId="org1" />);
+
+    const taskProvider = await screen.findByRole("combobox", {
+      name: "Task model provider",
+    });
+    expect(taskProvider).toHaveAccessibleDescription(
+      /Goes away in 5\.0\. From then, Chats are no longer titled by a model/,
+    );
+  });
+
+  it("leaves the Memory extraction and embedding providers without the note", async () => {
+    render(<BlueprintForm orgId="org1" />);
+
+    expect(
+      await screen.findByRole("combobox", {
+        name: "Memory extraction provider",
+      }),
+    ).not.toHaveAccessibleDescription(/5\.0/);
+    expect(
+      screen.getByRole("combobox", { name: "Memory embedding provider" }),
+    ).not.toHaveAccessibleDescription(/5\.0/);
+  });
+});

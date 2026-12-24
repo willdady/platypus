@@ -43,6 +43,27 @@ Two more things worth doing every time:
 - **Bump both images together.** The backend and frontend are released as a pair
   and are only tested against each other.
 
+## Upgrading to 5.0
+
+### The Task Model and Task Model Provider go away
+
+Every Provider's **Task Model** and its Job settings, each Workspace's **Task
+Model Provider**, and the **Task model provider** on Blueprints go away in 5.0.
+Chats are no longer titled by a model: 5.0 labels a Chat by its date and the
+first line of its first message. The Agent's own model writes **Transcript
+summaries**, so an Agent on an expensive model pays that model's price for them.
+
+### Daily memory summaries are deleted
+
+Upgrading deletes every daily memory summary in every Workspace, and they are
+not converted. Memory is built afresh from recent conversations. Every Agent can
+recall its own past conversations wherever Memory is on, so the **Memory** Tool
+set goes away and there is no Tool set to grant. **Memory Summary Retention**
+goes too.
+
+**Memory Extraction Model**, its Job settings, and the Workspace's **Memory
+Extraction Provider** and **Memory Embedding Provider** stay.
+
 ## Coming from 4.10
 
 ### Provider settings the Provider type cannot use are refused
