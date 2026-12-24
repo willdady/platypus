@@ -68,7 +68,7 @@ rest, and keyword search still finds them meanwhile.
 
 - **Upgrading drops daily summaries.** The job then builds Memory from at most five Sessions per Agent, active in the last 30 days. Memories of Chats already deleted are lost.
 - **The Workspace's limit on daily summaries goes.**
-- **The memory extraction model becomes optional on a Provider.** A Provider without one still cannot be chosen for a Workspace's Memory.
+- **The memory extraction model stays optional on a Provider,** as it is today. A Provider without one still cannot be chosen for a Workspace's Memory.
 - **Turning Memory off stops reading and writing it but keeps what is stored.** The Memory page stays, with a way to delete everything. Org Admins can view that page, and only the Workspace Owner can change it.
 - **A Workspace transfer always deletes User facts,** because they describe the previous Owner. Recaps follow their Sessions. This will narrow ADR-0035, which moves all Memories when history is kept.
 - **A Shared Agent's Memory never crosses Workspaces.**
