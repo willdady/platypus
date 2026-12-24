@@ -641,8 +641,7 @@ after a reply finishes, so your next message is not delayed.
 
 The summary is normally written by the **Task Model** of the Provider set as
 the Workspace's **Task Model Provider**, or of the Chat's own Provider where the
-Workspace sets none. That is the same fast, inexpensive model that names Chats.
-If it cannot take the conversation — an error, an unknown model, an empty reply,
+Workspace sets none. If it cannot take the conversation — an error, an unknown model, an empty reply,
 a reply cut off before it finished, or a conversation over half the **Context
 window** declared on its model entry — the Chat's own model writes the summary
 instead, over the same messages.
@@ -863,8 +862,9 @@ Nothing created in the last week and the whole list sits under **Chats**
 instead. Grouping is by creation date, not last activity — a Chat you added to
 this morning stays under **Other** if you started it a fortnight ago.
 
-A Chat is labelled by its date and the first line of the first message you sent.
-If that message had no text, the label uses its first file's name; a Chat with
+A Chat is labelled by its date, in your own time zone and locale, and the first
+line of the first message you sent. If that message had no text, the label uses
+its first file's name; a Chat with
 neither still shows a readable label. Nothing generates, stores or edits a
 title, so a Chat's label follows its conversation and cannot be renamed. A
 Trigger run's Chat is labelled after its Trigger and when the run started.
