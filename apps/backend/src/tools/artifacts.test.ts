@@ -234,6 +234,29 @@ describe("createArtifactTools", () => {
     },
   );
 
+  it("records the creating Agent for a Trigger run or A2A session", async () => {
+    for (const sourceChatId of ["trigger-run-1", "a2a-chat-1"]) {
+      const turnTools = createArtifactTools(
+        workspaceId,
+        sourceChatId,
+        "agent-1",
+      );
+      const created = (await callOkTool(turnTools.createArtifact, {
+        title: "Made outside a Chat",
+        type: "markdown",
+        content: "Done",
+      })) as CreatedArtifact;
+
+      expect(artifacts()).toContainEqual(
+        expect.objectContaining({
+          id: created.id,
+          sourceChatId,
+          createdByAgentId: "agent-1",
+        }),
+      );
+    }
+  });
+
   it("records and lists the parent Chat for an Artifact created in a Sub-Agent session", async () => {
     const toolSetId = "test.sub-agent-artifacts";
     registerToolSet(

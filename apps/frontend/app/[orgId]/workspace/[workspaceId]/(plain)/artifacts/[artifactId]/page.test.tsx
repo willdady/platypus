@@ -31,6 +31,7 @@ describe("ArtifactPage", () => {
         workspaceId: "ws1",
         artifactId: "a1",
         showSourceChat: true,
+        showCreator: true,
       }),
     );
   });

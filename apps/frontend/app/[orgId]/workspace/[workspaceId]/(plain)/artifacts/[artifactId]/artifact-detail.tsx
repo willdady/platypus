@@ -31,6 +31,7 @@ export function ArtifactDetail({
       workspaceId={workspaceId}
       artifactId={artifactId}
       showSourceChat
+      showCreator
       version={version}
       tab={tab}
       onTabChange={(next) => replaceSearchParam(ARTIFACT_TAB_PARAM, next)}

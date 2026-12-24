@@ -1,8 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Download, FileText, MessageSquare, Pencil } from "lucide-react";
-import type { Agent, Artifact, ArtifactList, ArtifactType } from "@platypus/schemas";
+import type {
+  Agent,
+  Artifact,
+  ArtifactList,
+  ArtifactType,
+} from "@platypus/schemas";
 import { artifactTypeSchema } from "@platypus/schemas";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
@@ -145,6 +151,8 @@ export function ArtifactsList({
     name: row.title,
     description: `Updated ${formatRelativeTime(row.updatedAt)}`,
   }));
+  const creatorOf = (card: ArtifactCard) =>
+    card.createdByAgentId ? agentsById.get(card.createdByAgentId) : undefined;
 
   return (
     <>
@@ -200,21 +208,29 @@ export function ArtifactsList({
             />
           )
         }
-        href={(card) => routes.artifacts.detail(card.id)}
         badges={(card) => (
           <Badge variant="secondary">{artifactTypeLabel(card.type)}</Badge>
         )}
-        meta={(card) => (
-          <ArtifactCreatedBy
-            agent={
-              card.createdByAgentId
-                ? agentsById.get(card.createdByAgentId)
-                : undefined
-            }
-            orgId={orgId}
-            workspaceId={workspaceId}
-            className="mt-1"
-          />
+        wrap={(card, renderCard) => (
+          <div className="relative h-full">
+            {renderCard({
+              className:
+                "[&_[data-slot=item-actions]]:relative [&_[data-slot=item-actions]]:z-10",
+              meta: (
+                <ArtifactCreatedBy
+                  agent={creatorOf(card)}
+                  orgId={orgId}
+                  workspaceId={workspaceId}
+                  className="relative z-10 mt-1 h-4"
+                />
+              ),
+            })}
+            <Link
+              href={routes.artifacts.detail(card.id)}
+              aria-label={card.name}
+              className="absolute inset-0 z-0 rounded-md"
+            />
+          </div>
         )}
         menu={(card) => (
           <RowActionsMenu
@@ -252,6 +268,7 @@ export function ArtifactsList({
             }
           />
         )}
+        aria-label="Artifacts"
       />
 
       {hasRows ? (

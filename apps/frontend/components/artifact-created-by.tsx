@@ -19,10 +19,16 @@ export function ArtifactCreatedBy({
 }) {
   if (!agent) return null;
   return (
-    <span className={cn("text-muted-foreground text-xs", className)}>
+    <span
+      className={cn(
+        "inline-block max-w-full truncate align-bottom text-muted-foreground text-xs",
+        className,
+      )}
+    >
       Created by{" "}
       <Link
         href={workspaceRoutes(orgId, workspaceId).agents.detail(agent.id)}
+        title={agent.name}
         className="text-foreground hover:underline"
       >
         {agent.name}

@@ -158,7 +158,7 @@ describe("ArtifactViewer", () => {
       results: [{ id: "agent-1", name: "Helper" }],
     });
 
-    renderViewer();
+    renderViewer({ showCreator: true });
 
     expect(screen.getByText(/Created by/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Helper" })).toHaveAttribute(
@@ -176,15 +176,33 @@ describe("ArtifactViewer", () => {
       isLoading: false,
     });
 
-    renderViewer();
+    renderViewer({ showCreator: true });
 
     expect(screen.queryByText(/Created by/)).not.toBeInTheDocument();
   });
 
   it("shows no Created by when the Artifact has no creator", () => {
+    renderViewer({ showCreator: true });
+
+    expect(screen.queryByText(/Created by/)).not.toBeInTheDocument();
+  });
+
+  it("leaves Created by off the Chat panel", () => {
+    artifactHook.mockReturnValue({
+      data: {
+        ...markdown,
+        artifact: { ...markdown.artifact, createdByAgentId: "agent-1" },
+      },
+      isLoading: false,
+    });
+    scopedList.mockReturnValue({
+      results: [{ id: "agent-1", name: "Helper" }],
+    });
+
     renderViewer();
 
     expect(screen.queryByText(/Created by/)).not.toBeInTheDocument();
+    expect(scopedList).toHaveBeenCalledOnce();
   });
 
   it("shows the title, type and version with the rendered preview", () => {

@@ -96,6 +96,7 @@ export function ArtifactViewer({
   onTabChange,
   onVersionChange,
   showSourceChat = false,
+  showCreator = false,
 }: {
   orgId: string;
   workspaceId: string;
@@ -107,6 +108,8 @@ export function ArtifactViewer({
   className?: string;
   // why: only the detail screen offers a way back to the Chat that made the Artifact
   showSourceChat?: boolean;
+  // why: only the detail screen names the creating Agent; the Chat panel stays as before
+  showCreator?: boolean;
   // why: the parent owns the tab when it passes one, so the URL can carry it
   tab?: ArtifactTab;
   onTabChange?: (tab: ArtifactTab) => void;
@@ -138,11 +141,12 @@ export function ArtifactViewer({
   const createdByAgentId = data?.artifact.createdByAgentId;
   const { results: agents } = useScopedList<Agent>(
     "agents",
-    createdByAgentId ? scope : null,
+    showCreator && createdByAgentId ? scope : null,
   );
-  const createdByAgent = createdByAgentId
-    ? agents.find((agent) => agent.id === createdByAgentId)
-    : undefined;
+  const createdByAgent =
+    showCreator && createdByAgentId
+      ? agents.find((agent) => agent.id === createdByAgentId)
+      : undefined;
 
   if (error && isArtifactDeleted(error)) {
     return (
