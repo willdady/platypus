@@ -2039,3 +2039,67 @@ describe("ProviderForm model dialog Reasoning map", () => {
     );
   });
 });
+
+describe("ProviderForm 5.0 deprecation notes", () => {
+  it.each([
+    ["Organization", {}],
+    ["Workspace", { workspaceId: "ws1" }],
+  ])(
+    "says the Task Model and its Job settings go away in 5.0 on a %s Provider",
+    async (_scope, scopeProps) => {
+      setData({
+        id: "p1",
+        name: "OpenAI",
+        providerType: "OpenAI",
+        apiKey: "sk-test",
+        apiMode: "responses",
+        modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
+        taskModelId: "gpt-4o",
+        memoryExtractionModelId: "gpt-4o",
+      });
+      render(<ProviderForm orgId="org1" providerId="p1" {...scopeProps} />, {
+        wrapper: UnsavedChangesProvider,
+      });
+
+      const taskModel = await screen.findByLabelText("Task Model");
+      expect(taskModel).toHaveAccessibleDescription(
+        /The Task Model and its Job settings go away in 5\.0/,
+      );
+      expect(taskModel).toHaveAccessibleDescription(
+        /Chats are no longer titled by a model/,
+      );
+    },
+  );
+
+  it("repeats the Task Model note in its Job settings dialog", async () => {
+    renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }]);
+
+    await screen.findByLabelText("Task Model");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Task Model settings" }),
+    );
+    const dialog = screen.getByRole("dialog", {
+      name: "Task Model settings",
+    });
+    expect(dialog).toHaveTextContent(
+      /The Task Model and its Job settings go away in 5\.0/,
+    );
+  });
+
+  it("leaves the Memory Extraction Model and its Job settings without the note", async () => {
+    renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }], {
+      memoryExtractionModelId: "gpt-4o",
+    });
+
+    const memory = await screen.findByLabelText("Memory Extraction Model");
+    expect(memory).not.toHaveAccessibleDescription(/5\.0/);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Memory Extraction Model settings" }),
+    );
+    const dialog = screen.getByRole("dialog", {
+      name: "Memory Extraction Model settings",
+    });
+    expect(dialog).not.toHaveTextContent(/5\.0/);
+  });
+});

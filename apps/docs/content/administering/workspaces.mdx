@@ -67,9 +67,12 @@ These only appear once the Workspace exists, and each lists Providers available 
 that Workspace.
 
 - **Task Model Provider** — the Provider used for background jobs, such as
-  naming a Chat and summarising a long conversation. Leave it as **None (use
-  chat provider)** and each Chat uses its own. Point it at something cheap and
-  fast if your chat models are expensive.
+  naming a Chat and summarising a long conversation. **It goes away in 5.0:**
+  Chats are no longer titled by a model, and the Agent's own model writes
+  Transcript summaries, so an Agent on an expensive model pays that model's
+  price for them. Leave it as **None (use chat provider)** and each Chat uses
+  its own Provider. Point it at something cheap and fast if your chat models
+  are expensive.
 - **Memory Extraction Provider** — **this is the switch that turns Memory on.**
   Leave it **Disabled** and nothing new is extracted. Summaries already written
   stay in the prompt until they age out — see [Turning Memory
@@ -86,6 +89,14 @@ that Workspace.
 </Callout>
 
 ## Memory Summary Retention
+
+<Callout type="warning">
+  **Memory Summary Retention goes away in 5.0.** Upgrading deletes every daily
+  memory summary and does not convert them; Memory is then built afresh from
+  recent conversations. Every Agent can recall its own past conversations
+  wherever Memory is on, so the **Memory** Tool set also goes away and there is
+  no Tool set to grant.
+</Callout>
 
 How many daily memory summaries to keep for each member, from **7** to **365**,
 defaulting to **90**. The oldest past that number are deleted the next time

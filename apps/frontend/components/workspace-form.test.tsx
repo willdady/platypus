@@ -256,3 +256,42 @@ describe("WorkspaceForm save", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe("WorkspaceForm 5.0 deprecation notes", () => {
+  beforeEach(() => {
+    resetFormHarness();
+    setDataFor(WORKSPACE_KEY, RESEARCH);
+    setDataFor(`${WORKSPACE_KEY}/providers`, { results: [] });
+  });
+
+  it("says Task Model Provider goes away in 5.0", () => {
+    renderForm();
+
+    const taskProvider = screen.getByRole("combobox", {
+      name: "Task Model Provider",
+    });
+    expect(taskProvider).toHaveAccessibleDescription(
+      /Goes away in 5\.0\. From then, Chats are no longer titled by a model/,
+    );
+  });
+
+  it("says Memory Summary Retention goes away and daily summaries are not converted", () => {
+    renderForm();
+
+    const retention = screen.getByLabelText("Memory Summary Retention");
+    expect(retention).toHaveAccessibleDescription(
+      /Goes away in 5\.0\. Daily summaries are deleted on upgrading and are not converted; Memory is then built afresh from recent conversations/,
+    );
+  });
+
+  it("leaves the Memory Extraction and Embedding Providers without the note", () => {
+    renderForm();
+
+    expect(
+      screen.getByRole("combobox", { name: "Memory Extraction Provider" }),
+    ).not.toHaveAccessibleDescription(/5\.0/);
+    expect(
+      screen.getByRole("combobox", { name: "Memory Embedding Provider" }),
+    ).not.toHaveAccessibleDescription(/5\.0/);
+  });
+});

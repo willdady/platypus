@@ -35,6 +35,7 @@ import {
   type Agent,
   type AgentResponse,
   type Provider,
+  MEMORY_TOOLSET_ID,
   SANDBOX_TOOLSET_ID,
   type Sandbox,
   type Skill,
@@ -682,8 +683,17 @@ function AgentForm({
                           name={toolSet.id}
                           label={toolSet.name}
                           description={
-                            toolSet.id === SANDBOX_TOOLSET_ID &&
-                            workspaceHasNoSandbox ? (
+                            toolSet.id === MEMORY_TOOLSET_ID ? (
+                              <>
+                                {toolSet.description}
+                                <FieldWarning className="mt-1">
+                                  The Memory Tool set goes away in 5.0. Agents
+                                  will recall their own past conversations
+                                  wherever Memory is on, without this Tool set.
+                                </FieldWarning>
+                              </>
+                            ) : toolSet.id === SANDBOX_TOOLSET_ID &&
+                              workspaceHasNoSandbox ? (
                               <>
                                 {toolSet.description}
                                 <FieldWarning className="mt-1">
