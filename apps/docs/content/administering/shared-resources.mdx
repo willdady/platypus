@@ -101,7 +101,8 @@ a Shared Provider's model — but not change it. A Shared card offers them no
 edit: **Edit in org settings** and **Detach** are yours alone. On a Shared
 Agent their three-dot menu offers **Pin** and **Clone**. **Clone** makes a
 Workspace Agent of their own, leaving out any Skill, Sub-Agent or Tool set not
-attached to their Workspace.
+attached to their Workspace. The clone is refused if the Agent's Provider, or
+its Fallback model's Provider, isn't attached there.
 
 <Callout type="warning">
   A Shared resource **cannot be deleted while it is attached** anywhere, or

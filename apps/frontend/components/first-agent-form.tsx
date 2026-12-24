@@ -104,15 +104,13 @@ export function FirstAgentForm({
       onSuccess: async (agent) => {
         toast.success("Agent created");
         // why: wait for the list to include the Agent, or the Chat would offer the form again
+        // why: no data argument, since passing undefined empties the cache and returns before the refetch
         await Promise.resolve(
-          mutate(
-            (key) =>
-              matchesCollection(key, backendUrl, "agents", {
-                orgId,
-                workspaceId,
-              }),
-            undefined,
-            { revalidate: true },
+          mutate((key) =>
+            matchesCollection(key, backendUrl, "agents", {
+              orgId,
+              workspaceId,
+            }),
           ),
         ).catch(() => undefined);
         router.push(

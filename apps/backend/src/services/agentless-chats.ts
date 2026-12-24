@@ -1,4 +1,4 @@
-import { count, eq, sql } from "drizzle-orm";
+import { and, count, eq, isNull } from "drizzle-orm";
 import { db, type Executor } from "../index.ts";
 import { agent as agentTable, chat as chatTable } from "../db/schema.ts";
 import { logger } from "../logger.ts";
@@ -6,31 +6,28 @@ import { logger } from "../logger.ts";
 export const AGENTLESS_CHATS_UPGRADE_DOCS_URL =
   "https://docs.platypus.chat/self-hosting/upgrading#upgrading-to-50";
 
-// why: affected means no Agent or an Agent row gone; a detached Shared Agent still exists
-export const affectedChatCondition = sql`(${chatTable.agentId} is null or not exists (select 1 from ${agentTable} where ${agentTable.id} = ${chatTable.agentId}))`;
-
+// why: the one definition of an affected Chat, no Agent row behind it; a detached Shared Agent's row still exists
 export const countAffectedChats = async (
   database: Executor = db,
+  chatId?: string,
 ): Promise<number> => {
   const [row] = await database
     .select({ value: count() })
     .from(chatTable)
-    .where(affectedChatCondition);
+    .leftJoin(agentTable, eq(agentTable.id, chatTable.agentId))
+    .where(
+      and(
+        isNull(agentTable.id),
+        chatId === undefined ? undefined : eq(chatTable.id, chatId),
+      ),
+    );
   return Number(row?.value ?? 0);
 };
 
 export const isAffectedChat = async (
   database: Executor,
-  chat: { agentId: string | null },
-): Promise<boolean> => {
-  if (!chat.agentId) return true;
-  const [existing] = await database
-    .select({ id: agentTable.id })
-    .from(agentTable)
-    .where(eq(agentTable.id, chat.agentId))
-    .limit(1);
-  return !existing;
-};
+  chatId: string,
+): Promise<boolean> => (await countAffectedChats(database, chatId)) > 0;
 
 export const warnAboutAffectedChats = async (
   database: Executor = db,

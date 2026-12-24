@@ -15,8 +15,8 @@ back to you on it.
 <Callout type="warning">
   **Only the Workspace Owner can change a Board.** Anyone else who can open the
   Workspace, Org Admins included, sees the same controls, but every change to a
-  Board, its columns or its cards is refused with "Only the workspace owner can
-  perform this action". They can read the Board and comment on cards.
+  Board, its columns or its cards is refused. They can read the Board and
+  comment on cards.
 </Callout>
 
 ## Create a Board
@@ -38,8 +38,9 @@ anywhere in the Workspace too, under **Go to → Boards**, beside **Home** and
 - **Name** — what to call the Board (1–100 characters, unique within the
   Workspace).
 - **Description** _(optional)_ — up to 500 characters.
-- **Labels** _(optional)_ — add colour-coded labels (each has a name and a colour
-  from a fixed palette) that you can later apply to cards. Use **Add label** for
+- **Labels** _(optional)_ — add colour-coded labels (each has a name of up to 50
+  characters and a colour from a fixed palette) that you can later apply to
+  cards. Use **Add label** for
   each, and the delete button to remove one.
 
 Save to create the Board. It starts with three columns — **To Do**,
@@ -83,7 +84,7 @@ use it by name.
 The Board view scrolls horizontally across its **columns**. From here you:
 
 - **Add columns** with the dashed **Add column** button at the end of the row.
-  Column names must be unique on the Board.
+  Column names can be up to 100 characters and must be unique on the Board.
   A column's three-dot menu holds four items: **Edit** (which is where you
   rename it), **Move column left**, **Move column right**, and **Delete**.
   **Delete** refuses a column that still holds cards — move or
@@ -99,7 +100,8 @@ The Board view scrolls horizontally across its **columns**. From here you:
 
 Click a card, or press Enter on it, to open its detail dialog, where you can edit:
 
-- The title and description, after you click **Edit card** (the pencil). The
+- The title (up to 200 characters) and description, after you click **Edit
+  card** (the pencil). The
   description supports Markdown.
 - **Column** (shown when the Board has more than one), **Labels** (shown when
   the Board has labels), and **Priority** (None, Low, Medium, High, Urgent).
@@ -150,13 +152,12 @@ set lets an Agent:
   An Agent is held to the same rules as a person editing the card. It can only
   assign someone who can work in this Workspace: a member of the Organization,
   or an Agent available here. A due date must be an ISO 8601 date (`2026-12-10`)
-  or datetime (`2026-12-10T09:00:00.000Z`); `null` clears it. Labels are
-  stricter than they look. A new card with a label the Board doesn't have is
-  refused, but an edit or bulk edit drops the unknown label and reports success,
-  so the Agent believes it applied it. Tell it to read the Board's labels first
-  and use their ids, rather than inventing one. Comments are the exception the
-  other way: you can edit or delete only your own comments, but an Agent can
-  edit or delete any comment on a card, yours included.
+  or datetime (`2026-12-10T09:00:00.000Z`); `null` clears it. A card created or
+  edited with a label the Board doesn't have is refused, and one unknown label
+  fails a whole bulk edit. Tell the Agent to read the Board's labels first and
+  use their ids, rather than inventing one. Comments are the exception the other
+  way: you can edit or delete only your own comments, but an Agent can edit or
+  delete any comment on a card, yours included.
 </Callout>
 
 The Board's own structure is a separate grant. **Kanban Boards**, in the same

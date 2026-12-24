@@ -216,7 +216,7 @@ pending or running is never pruned.
 The `TRIGGER_BREAKER_MAX_RUNS` ceiling applies to the whole deployment, not to
 each backend process. With several processes, concurrent Event Trigger firings
 can go over it by up to one run per process firing together; Inbound Triggers
-stay exact. The per-process event fold is covered in the [Triggers
+stay exact. How a burst of events folds into one run is covered in the [Triggers
 guide](/building-with-platypus/triggers).
 
 Each value must be a positive integer; a malformed setting fails the backend at

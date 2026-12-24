@@ -24,7 +24,7 @@ has loaded. If something below isn't there, your Operator hasn't enabled it — 
 | **Identifiers**      | Utilities     | Generate unique ids — UUIDs, or short nanoids — for naming records and resources in external systems.                                                                                                  | Always                             |
 | **Kanban Cards**     | Kanban        | Read a Board's columns and card summaries, a card's details and history, and create, edit, move, copy, bulk-edit and delete cards and their comments.                                                  | Always                             |
 | **Kanban Boards**    | Kanban        | List and read Boards, and **create, rename, relabel and delete** them, and add, rename, reorder and delete their columns.                                                                              | Always                             |
-| **Triggers**         | Automation    | List and read Triggers, and **create, edit and delete** them — including scheduling new unattended runs.                                                                                               | Always                             |
+| **Triggers**         | Automation    | List and read Triggers, and **create, edit and delete** Cron and Event ones — including scheduling new unattended runs.                                                                                | Always                             |
 | **Agent Discovery**  | Productivity  | Read-only: list the Agents, Tool sets and Providers in the Workspace, and read one Agent's configuration.                                                                                              | Always                             |
 | **Chats**            | Productivity  | Read-only: list the Workspace's Chats, newest activity first, and read one Chat's Transcript a page at a time — including a Trigger run's — so an Agent can learn from past conversations.             | Always                             |
 | **Agent Management** | Productivity  | **Create, update and delete Agents** in the Workspace.                                                                                                                                                 | Always                             |
@@ -43,7 +43,8 @@ has loaded. If something below isn't there, your Operator hasn't enabled it — 
   Agents you didn't ask for, rewrite the Instructions of ones you did, delete a
   Skill, schedule unattended runs, and delete a Board or a column along with
   every card in it — all from a model's decision inside a Chat turn, with no
-  confirmation step.
+  confirmation step unless your Operator has enabled a [Tool
+  gate](/building-with-platypus/chat#approving-a-tool-call).
 
 Grant them to an Agent whose job is genuinely to build things. Don't grant them
 to a general-purpose assistant because they looked harmless in a list.
@@ -54,8 +55,9 @@ to a general-purpose assistant because they looked harmless in a list.
 an Agent granted Kanban Cards can delete or bulk-edit cards — but none of them
 changes your Agents, Skills, Triggers or Boards.
 
-**Agent Discovery** is the safe half of the same idea: it reads the same
-information and changes nothing. If an Agent needs to answer "what Agents exist
+**Agent Discovery** is the safe half of Agent Management: it reads Agents, Tool
+sets and Providers, and changes nothing. If an Agent needs to answer "what
+Agents exist
 here?", that is the one to grant.
 
 ## Two need something switched on elsewhere
@@ -66,8 +68,9 @@ switch isn't on the Agent form, ask your Operator — see
 [Configuration → Plugins](/self-hosting/configuration#plugins).
 
 **Sandbox** is different again: the switch is there, but in a Workspace with no
-Sandbox configured it resolves to **no tools** at all. The Agent has no
-shell that turn — it doesn't error, and nothing tells you why. Sandbox setup is
+Sandbox configured it resolves to **no tools** at all. The Agent has no shell
+that turn, and the Workspace's Agent form shows a warning under the switch.
+Sandbox setup is
 an Org Admin task; see
 [Sandbox infrastructure](/self-hosting/sandbox).
 

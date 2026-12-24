@@ -52,11 +52,8 @@ const ASSIGNEES_DESCRIPTION = `Card assignee - ${ASSIGNEES_FIELD_DESCRIPTION}`;
 
 const LABELS_ON_BOARD = "only labels on the card's board apply";
 
-// why: create refuses an unknown label id, while update and bulk edit drop it
-const CREATE_LABEL_RULES =
+const LABEL_RULES =
   "Label IDs must be labels on the card's board; an unknown ID fails the call";
-const EDIT_LABEL_RULES =
-  "Only label IDs on the card's board are applied; unknown IDs are dropped without error";
 
 const CARD_FIELD_DESCRIPTIONS = {
   body: "The card body/description",
@@ -143,7 +140,7 @@ export function createKanbanTools(
   const createCardTool = tool({
     description:
       "Create a new card at the end of a column. Requires columnId, title and " +
-      `label; every other field is optional. ${CREATE_LABEL_RULES}; ${ASSIGNEE_RULES}.`,
+      `label; every other field is optional. ${LABEL_RULES}; ${ASSIGNEE_RULES}.`,
     inputSchema: z.object({
       label: z.string().describe("The card title (for display purposes)"),
       columnId: z.string().describe("The column to create the card in"),
@@ -161,7 +158,7 @@ export function createKanbanTools(
   const updateCardTool = tool({
     description:
       "Update an existing card. Only the fields provided are changed; omitted " +
-      `fields are left as they are. ${EDIT_LABEL_RULES}; ${ASSIGNEE_RULES}. ` +
+      `fields are left as they are. ${LABEL_RULES}; ${ASSIGNEE_RULES}. ` +
       "bodyDiff replacements apply in order, and " +
       "each replaces only the first occurrence of its search string.",
     inputSchema: z
@@ -349,7 +346,7 @@ export function createKanbanTools(
   const bulkEditCards = tool({
     description:
       "Update identical property values across multiple cards in a single operation. Only provided fields are applied — omitted fields are left unchanged. labelIds replaces existing labels; addLabelIds/removeLabelIds add or remove labels and are mutually exclusive with labelIds. " +
-      `${EDIT_LABEL_RULES}; ${ASSIGNEE_RULES}. When columnId is provided, cards are appended to ` +
+      `${LABEL_RULES}; ${ASSIGNEE_RULES}. When columnId is provided, cards are appended to ` +
       "the end of that column in the order they appear in cardIds. Returns " +
       "per-card results with a summary.",
     inputSchema: z

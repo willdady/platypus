@@ -127,7 +127,8 @@ changed field.
 
 The control applies to `card.updated` alone. To act on a column change,
 subscribe the Trigger to `card.moved` **without** `card.updated`. A move sends
-both events back to back, so a Trigger on both receives `card.updated` (with
+both events back to back, so a Trigger on both, with no fields picked in that
+control, receives `card.updated` (with
 `changedFields: ["columnId"]`) and never sees `previousColumnId`.
 
 <Callout type="info">
@@ -196,7 +197,8 @@ The copy takes the original's type, Agent, description, instruction, schedule,
 events or inputs, and settings. It takes none of the original's runs, and:
 
 - **It starts disabled**, whatever the original's state, so it never fires next
-  to the original. Change what you need, then switch on **Enabled** and save.
+  to the original. Change what you need, then switch on **Enabled** and save, or
+  choose **Enable** in its card's three-dot menu.
 - **An Inbound copy has no token.** Its card shows **No token**, and a call to
   it is refused. Click **Issue token** on its page, and give the token to the
   calling system.
@@ -208,15 +210,15 @@ events or inputs, and settings. It takes none of the original's runs, and:
 
 When a Trigger fires, Platypus runs its Agent against the **instruction** as a
 background job — there's no live Chat window. The run is captured as a
-**trigger run** record: it starts as _Running_ (an Inbound run is _Pending_
-first, from the moment its call is accepted), accrues stats (steps, tool calls,
+**trigger run** record: it starts as _Running_ (an Inbound or One-off run is
+_Pending_ first), accrues stats (steps, tool calls,
 token counts, how full the Context window got), and ends _Success_, _Failed_ or
 _Cancelled_. A _Failed_ run also posts a
 [Notification](/building-with-platypus/notifications#when-a-trigger-run-fails)
-to the Workspace bell, naming the Trigger and the reason. An Inbound run still
-_Pending_ after five minutes lost its server before it could start; it is marked
-_Failed_, so the next call for that record starts a new run instead of being
-handed the stuck one.
+to the Workspace bell, naming the Trigger and the reason. A run still _Pending_
+after five minutes lost its server before it could start, and is marked
+_Failed_. For an Inbound Trigger, the next call for that record then starts a
+new run instead of being handed the stuck one.
 
 - **Scheduled (cron) runs** are checked about once a minute. When a due
   Trigger's run starts, its next run time is set from the cadence straight away,
@@ -241,7 +243,9 @@ handed the stuck one.
   the run receives only the **last** event of the burst. For `card.updated`,
   `changedFields` lists every field changed across the burst. The pending event
   and its window are stored durably, so a burst coalesces into one run whichever
-  backend instance receives each event, and survives a restart.
+  backend instance receives each event, and survives a restart. If the window
+  closed more than 10 minutes before recovery, the event is logged as dropped
+  instead of run.
 - **No-progress runs stop early.** Because no one is watching a Trigger run,
   Platypus ends it if the Agent stops making progress: it calls the same tool
   with the same arguments and gets the same result three times during the run,
@@ -252,17 +256,6 @@ handed the stuck one.
   runs and Sub-Agents. The top-level Chat turn is not.)
 - Older run records are pruned automatically, keeping at least the newest **Max
   Runs to Keep** non-suppressed runs.
-
-<Callout type="info">
-  **A burst folds into one run across backend processes.** The pending event is
-  kept in the shared outbox, so events for one Trigger and record received on
-  different backend instances within the window coalesce into one run. A
-  pending event recovered after a restart still fires once; if its window
-  closed more than 10 minutes before recovery, it is logged as dropped instead.
-
-Bursts from an Agent's own writes fold into one run as well.
-
-</Callout>
 
 ### The run's Transcript
 
@@ -734,7 +727,7 @@ The **in** figure already includes any tokens the Provider served from its
 cache, which are billed at a fraction of the uncached rate, so where one exists
 a cache icon next to it explains how much of the input was read from cache (and
 how much was written to it). The figure itself never drops the cached tokens;
-it is absent for a Provider that reports no cache detail.
+the icon is absent for a Provider that reports no cache detail.
 
 <Callout type="info">
   Anything an Agent does in a run uses that Agent's own tools — so a Trigger
@@ -782,12 +775,15 @@ Operator can search, whose `reason` says why — see [the inbound call
 log](/reference/backend-configuration#the-inbound-call-log).
 
 A Trigger runs as its Workspace Owner, so none of the Workspace's Triggers runs
-while a Super Admin has banned the Owner. A scheduled or event Trigger whose
-time comes then records no run, and its schedule moves on as if it had run. An
+while a Super Admin has banned the Owner. A recurring scheduled Trigger or an
+Event Trigger that comes due then records no run, and a schedule moves on as if
+it had run. A One-off Trigger that comes due is spent: its run is recorded
+_Failed_, and it doesn't fire again when the ban ends. Clone it to run it. An
 Inbound call is refused with a `404`, and a call accepted just before the ban
 ends its run _Failed_. A ban switches nothing off: a ban with an expiry stops
-counting once it runs out, and the Triggers act again without being switched
-back on. A Super Admin who owns a Workspace keeps its Triggers running without
+counting once it runs out, and the other Triggers act again without being
+switched back on. A Super Admin who owns a Workspace keeps its Triggers running
+without
 being a member of the Organization, but not while banned.
 
 A member who owns Workspaces can't be removed from the Organization until each

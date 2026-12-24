@@ -56,7 +56,7 @@ Card to open the Artifact in a panel beside the Chat. The panel has two tabs:
 
 - **Preview** shows the rendered Artifact for Markdown, Code and Mermaid, and
   runs HTML and SVG inside a frame.
-- **Code** shows the source for every type, highlighted for its language.
+- **Code** shows the source for every type, highlighted except for Mermaid.
 
 Once the reply finishes, the Card leaves the reply body and the Artifact appears
 as one row in the tray under it, beside any files the Agent offered for download.
@@ -81,12 +81,13 @@ so it is still there after a reload.
 
 You do not have to wait for the Agent to finish. The Card appears as soon as
 the tool call starts, and clicking it opens the panel with the content growing
-as it is written. The title and type appear as soon as the Agent has written
+as it is written. The Card for a targeted change opens once the change is saved.
+The title and type appear as soon as the Agent has written
 them. HTML and SVG are shown as source while the Agent is still writing them.
 When the call completes, the panel shows the saved version, and a call that
 fails or is not approved leaves nothing saved — the panel says so rather than
-presenting the half-written content as an Artifact. Such a call stays in the
-reply as a Tool call row, with the reason it wrote nothing.
+presenting the half-written content as an Artifact. Such a call's Card stays in
+the reply, with the reason under it when there is one.
 
 The copy button puts the source on your clipboard. The download button saves it as a file
 named after the title, with an extension taken from the type — `.md`, `.html`,

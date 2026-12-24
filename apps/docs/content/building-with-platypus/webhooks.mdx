@@ -392,8 +392,8 @@ model](/building-with-platypus/agents#add-a-fallback-model) adds
 }
 ```
 
-The field is omitted entirely on a run that never switched, so a consumer
-written before it existed is unaffected. A `trigger_run.succeeded` from a Cron
+The field is omitted entirely on a run that never switched. A
+`trigger_run.succeeded` from a Cron
 Trigger:
 
 ```json
@@ -480,8 +480,9 @@ The Agent's output is never sent — no final answer, no stats, no event data.
 Read those in [run history](/building-with-platypus/triggers#review-run-history).
 
 When the server is stopped cleanly, it cancels the runs it is holding, so they
-end `cancelled`; the `trigger_run.cancelled` event is usually lost as the process
-exits. A run that was still going when the server crashed is failed by the
+end `cancelled`. A `trigger_run.cancelled` event that isn't delivered before the
+process exits is sent once the server is back. A run that was still going when
+the server crashed is failed by the
 recovery sweep — within about two minutes when its linked Chat stops
 sending its heartbeat, otherwise once it is a little older than the run timeout — with an
 `errorMessage` saying the server restarted, and sends `trigger_run.failed` then — not
@@ -490,7 +491,7 @@ running sends nothing.
 
 <Callout type="info">
   A `trigger_run.*` event is written with the run's final status, in the same
-  transaction, so a server restart no longer loses it or the failed-run
+  transaction, so a server restart doesn't lose it or the failed-run
   Notification: the recovery sweep delivers anything still owed once the server
   is back. Delivery is retried with backoff for up to 24 hours; after that it is
   recorded as dropped and never sent. An Inbound caller can still [poll the
@@ -509,9 +510,9 @@ Every delivery includes:
 | `X-Webhook-Timestamp` | ISO 8601 timestamp, identical to the body's `timestamp`. |
 
 Any **Custom Headers** you configured on the Webhook are sent alongside these.
-A header you add under **Custom Headers** with the same name as one of these
-replaces Platypus's header, including `Content-Type`. Don't reuse
-`Content-Type`, `X-Webhook-Signature` or `X-Webhook-Timestamp`.
+Don't add a custom header named `Content-Type`, `X-Webhook-Signature` or
+`X-Webhook-Timestamp`, in any capitalisation: it replaces or corrupts the value
+Platypus sends, and signature checks fail.
 
 ## Verifying the signature
 

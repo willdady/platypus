@@ -10,7 +10,9 @@ const MISSING_LABEL: Record<SelectionSubstitution["missing"], string> = {
 function sentence({ missing, source }: SelectionSubstitution) {
   const label = MISSING_LABEL[missing];
   const gone =
-    missing === "model" ? "was removed from its Provider" : "was deleted";
+    missing === "model"
+      ? "was removed from its Provider"
+      : "is no longer available in this Workspace";
   const subject =
     source === "chat" ? `This chat's ${label}` : `The ${label} you last used`;
   return `${subject} ${gone}. Pick a model or Agent below to continue.`;
