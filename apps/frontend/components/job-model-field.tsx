@@ -205,6 +205,7 @@ function JobSettingsDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
             For {modelId}. Nothing is stored until you save the provider.
+            {notice && <> {notice}</>}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -216,7 +217,6 @@ function JobSettingsDialog({
             Leave a field empty to send nothing and use the model&apos;s own
             default.
           </p>
-          {notice && <FieldDescription>{notice}</FieldDescription>}
           {hasReasoningControls(map) && (
             <FieldSet>
               <FieldLegend variant="label">Reasoning</FieldLegend>

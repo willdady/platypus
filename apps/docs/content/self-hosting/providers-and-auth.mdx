@@ -146,12 +146,13 @@ A custom **Base URL** for an individual **Bedrock** Provider always requires an
 has an unavailable built-in search selected, choose **None** or a plugin
 backend before saving or testing it.
 
-`taskModelSettings` goes away with `taskModelId` in 5.0.
-`memoryExtractionModelSettings` holds the optional [Job
-settings](/concepts/providers#job-settings) for the memory extraction model:
+`taskModelSettings` and `memoryExtractionModelSettings` hold the optional [Job
+settings](/concepts/providers#job-settings) for the task model and the memory
+extraction model:
 `reasoningThinking`, `reasoningEffort`, `thinkingBudget`, `temperature`, `seed`,
 `topP`, `topK`, `presencePenalty` and `frequencyPenalty`. Each field is
-optional, and `null` or an absent field sends nothing.
+optional, and `null` or an absent field sends nothing. `taskModelSettings` goes
+away with `taskModelId` in 5.0.
 
 ### Header placeholders
 
@@ -287,8 +288,7 @@ can't run Memory extraction — pick one with room for both.
   what lets Platypus condense a long Chat and stop sending older tool results
   before the vendor refuses the turn — see [How full the conversation
   is](/building-with-platypus/chat#how-full-the-conversation-is). Leave it
-  undeclared and none of that help engages: the Chat is sent in full until the
-  vendor refuses it.
+  undeclared and Platypus works from a text budget instead, with no meter.
 </Callout>
 
 #### Capping a single reply

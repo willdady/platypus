@@ -149,7 +149,7 @@ chat.get(
     const { workspaceId } = workspaceScopeOf(c);
 
     const chat = await requireOwned(db, "chat", { id: chatId, workspaceId });
-    const affectedByUpgrade = await isAffectedChat(db, chat);
+    const affectedByUpgrade = await isAffectedChat(db, chat.id);
     const { messages, tree } = await loadActivePath(chatId, chat.activeLeafId);
     const summaries = await loadChatSummaries(chatId);
     return c.json({

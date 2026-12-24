@@ -5,6 +5,7 @@ import type { Serialized } from "@/lib/api-write";
 import {
   authMock,
   authState,
+  configuredMutate,
   push,
   resetFormHarness,
   stubAcceptedSave,
@@ -152,6 +153,29 @@ describe("FirstAgentForm submission", () => {
       ),
     );
     expect(toastSuccess).toHaveBeenCalledWith("Agent created");
+  });
+
+  it("waits for the Agent list to refetch before opening the Chat, without emptying it", async () => {
+    let refetched!: () => void;
+    configuredMutate.mockReturnValue(
+      new Promise<void>((resolve) => {
+        refetched = resolve;
+      }),
+    );
+    stubAcceptedSave({ id: "agent-1" });
+    renderForm();
+
+    fireEvent.click(createButton());
+
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalled());
+    expect(push).not.toHaveBeenCalled();
+    // why: a second argument, even undefined, overwrites the cached list
+    for (const call of configuredMutate.mock.calls) {
+      expect(call).toHaveLength(1);
+    }
+
+    refetched();
+    await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
   });
 
   it("creates one Agent on a double click", async () => {

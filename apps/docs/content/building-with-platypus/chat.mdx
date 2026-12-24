@@ -33,8 +33,11 @@ A Chat reopens on the Agent or model it last used. A new Chat opens on the one
 you last picked in this Workspace in this browser, however long ago, and opening
 an existing Chat does not change it. Before your first pick, or in another
 browser, a new Chat opens on the first model of the first Provider listed, and
-nothing says so. If the Agent, Provider or model it would reopen on has since
-been deleted, the Chat switches to another model and an amber notice above the
+nothing says so. In a Workspace with no Agents, a new Chat offers to [create
+your first one](/building-with-platypus/agents#create-an-agent) instead; click
+**Chat directly with a model** to skip it. If the Agent, Provider or model it
+would reopen on is no longer available, the Chat switches to another model and
+an amber notice above the
 message box says which one went missing. The picker shows what it switched to.
 Pick anything there and the notice goes away.
 
@@ -42,9 +45,15 @@ A Chat with no Agent — started on a Provider and model directly, or one whose
 Agent was deleted — also shows a notice above the message box saying it is
 deleted on upgrading to 5.0, with a link to
 [Upgrading](/self-hosting/upgrading#upgrading-to-50). A new Chat shows it while
-a model is selected directly and drops it as soon as you pick an Agent. A Chat
-whose Shared Agent is only detached from the Workspace keeps that Agent and
-shows no notice. The notice does not block sending, and it cannot be dismissed.
+a model is selected directly and drops it as soon as you pick an Agent. The
+notice does not block sending, and it cannot be dismissed.
+
+<Callout type="warning">
+  **Sending on a substitute model drops the Chat's Agent.** A Chat whose Shared
+  Agent was detached from the Workspace opens on another model, with the amber
+  notice. 5.0 keeps that Chat only while it still names the Agent. Have the
+  Agent attached again, or pick another Agent, before you send.
+</Callout>
 
 With an Agent selected, an info button — tooltip **Agent info** — opens
 **Agent information**, which shows what that Agent is bringing to the
@@ -57,9 +66,9 @@ An Agent decides for itself when to reach for one of its
 [Skills](/building-with-platypus/skills). You can also ask for one by name.
 
 Type `/` as the first character of an empty input and a list of the selected
-Agent's Skills opens above it, after the built-in
-[`/compact`](#condensing-a-conversation-yourself) command once the Chat has a
-reply. Keep typing to narrow it, **↑** and **↓** to move
+Agent's Skills opens above it. Once the Chat has a reply, the list includes the
+built-in [`/compact`](#condensing-a-conversation-yourself) command. Keep typing
+to narrow it, **↑** and **↓** to move
 through it, **Tab** or **Enter** to take the one highlighted — or click it. The
 name lands in the box with the cursor after it, so you carry straight on with
 the rest of the message:
@@ -197,8 +206,8 @@ is uploaded until you send, and removing a chip uploads nothing. A file over
 usual way; only the menu item uploads to the Sandbox.
 
 When you send, each file lands in the Sandbox's root directory under its own
-name, and then your message goes. Until then the send button shows as busy,
-and pressing it again only tells you the upload is still running. If a file already exists at that path, you're
+name, and then your message goes. Until then the send button shows as busy. If a
+file already exists at that path, you're
 asked whether to overwrite it. Cancel, or hit any other upload error, and
 nothing is sent: your text and chips stay so you can try again, and a file that
 already landed isn't uploaded twice.
@@ -206,7 +215,8 @@ already landed isn't uploaded twice.
 The model is told each file's path and size, never its contents. The
 Agent reads the file with its Sandbox tools. In the conversation the upload
 shows as a chip marked **Sandbox**, with the file's path and size. It has no
-download link. To get a file back out, ask the Agent for it as a download.
+download link; download the file from the [files
+panel](#finding-every-file-in-a-chat).
 
 While a Sandbox chip is in the input, the model selector is locked, with the
 reason **Remove Sandbox uploads to switch Agent**. Another Agent might not have
@@ -243,7 +253,7 @@ Artifact's latest version, an attached file, an offered file or a Sandbox
 upload. Hover over it or tab to it to see its **Download** label. When the
 Agent offers the same Sandbox path more than once, only the latest offer is
 listed, because a download serves whatever the path holds now. On a narrow
-screen the panel opens full-screen.
+screen the panel covers the Chat.
 
 ## Code in replies
 
@@ -315,7 +325,8 @@ message](#rewriting-a-message), and it writes into that message rather than into
 the one below.
 
 Transcription is the browser's own speech recognition, so which browsers offer
-it varies. Where it can't run, the button still answers a press — an unsupported
+it varies. It listens for US English, whatever language your browser uses. Where
+it can't run, the button still answers a press — an unsupported
 browser, a blocked microphone, a device with no speech service — instead of
 going quiet.
 
@@ -356,7 +367,8 @@ shortened result, so you read the same note the model did.
 Tool calls and the model's thinking that follow one another are grouped into a
 single collapsed row, even when there is only one. While the reply is still
 working on them, the row shows a playful verb; once the reply moves on or
-finishes, it lists the names of the Tools that ran, with **Error** if any of
+finishes, it names the first two Tools that ran and counts the rest, with
+**Error** if any of
 them failed. A group holding only thinking reads **Thought for N seconds**, or
 **Thought for a few seconds** when the reply was loaded from history. Click the
 group to see each thought and call as its own row; in a group with calls, each
@@ -385,9 +397,10 @@ number on the page and the first one to look at on a slow turn.
 
 <Callout type="warning">
   **A row with no time is not a Tool that took no time.** A Tool that really
-  was instant reads `<1ms`; a blank means there is no measurement at all. Two
+  was instant reads `<1ms`; a blank means there is no measurement at all. Some
   rows are blank by nature: a search the Provider ran inside its own service,
-  and the **Loading skill** row, which has nothing to open. A blank never means
+  and the **Loading skill** and **Reading skill file** rows, which have nothing
+  to open. A blank never means
   "still running" — the status
   is what tells you that.
 </Callout>
@@ -550,8 +563,9 @@ condensed](#when-a-long-conversation-is-condensed).
   meter updates when the model receives the condensed conversation.
 </Callout>
 
-No meter at all is normal once a model is selected, and means one of two
-things: the Chat has no reply yet, or the Provider does not report token usage.
+No meter at all is normal once a model is selected, and means one of three
+things: the Chat has no reply yet, the Provider does not report token usage, or
+the model has no **Context window** declared.
 Without a reading, Platypus would rather show nothing than a number you cannot
 interpret.
 
@@ -653,19 +667,14 @@ Three things follow from that, and all are worth knowing:
   the summary after that drops it and keeps only the instructions, constraints
   and preferences it set. A request that is still open stays quoted in full,
   shortened only if it is very long.
-- **The line marks roughly where the Chat started growing.** The newest few
-  turns are always sent in full, so the summary sits a few turns back rather
-  than at the very top of the last exchange.
+- **The line marks roughly where the Chat started growing.** The first summary
+  leaves the newest few turns in full, so it sits a few turns back. Once a
+  summary is in place, later ones leave only the last turn in full.
 
 The meter beside the input shows **—** for a moment when a summary has just been
 taken: the number it was showing described the conversation _before_ the
 summary, so it would be misleading. The next reply reports a fresh reading and
 the meter comes back.
-
-Nothing here happens on its own for a model with no **Context window**
-declared: Platypus has no size to work against, so such a Chat is sent in full
-until the vendor refuses it, unless you condense it yourself. Once the vendor
-does refuse it, the Chat condenses anyway — see below.
 
 <Callout type="warning">
   **Deleting a message above the line can make the Chat larger for one turn.**
@@ -721,8 +730,9 @@ condensed](#when-a-long-conversation-is-condensed) appears where it starts.
 </Callout>
 
 If the Chat refuses again, what is left after condensing still does not fit.
-The newest few turns are always sent in full, so a Chat with only a few turns
-cannot condense at all — usually one very long message or attachment is
+The newest turns are sent in full, so a Chat with only a few turns and no
+summary yet cannot condense at all — usually one very long message or attachment
+is
 filling the window. Start a new Chat with less in it, or switch to a model with
 a bigger window.
 
@@ -936,7 +946,8 @@ untouched.
 
 ## Per-Chat settings, and when they exist
 
-When you have picked a Provider and model directly, or nothing yet, a gear button — tooltip
+When you have picked a Provider and model directly, or nothing yet, a sliders
+button — tooltip
 **Settings** — opens **Chat settings**: an **Instructions** box, and under
 **Advanced settings** the sampling parameters — **Temperature**, **Seed**,
 **Top-p**, **Top-k**, **Presence Penalty** and **Frequency Penalty** — plus
@@ -977,8 +988,9 @@ edit, or **Regenerate**.
   for one conversation — the Agent's own settings win, including its **Max
   steps**. The info button shows its Instructions, **Max Steps** and sampling
   parameters, and **Edit agent** there opens the Agent. If you want different
-  behaviour, edit the Agent, or copy it and edit the copy. Looking for the gear
-  on an Agent-backed Chat and concluding it's a bug is the usual confusion here.
+  behaviour, edit the Agent, or copy it and edit the copy. Looking for the
+  **Settings** button on an Agent-backed Chat and concluding it's a bug is the
+  usual confusion here.
 </Callout>
 
 ## Telling Agents your timezone

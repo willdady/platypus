@@ -73,23 +73,15 @@ describe("agentless Chats", () => {
     await expect(countAffectedChats()).resolves.toBe(2);
   });
 
-  it("keeps a Chat whose Shared Agent is only detached from the Workspace", async () => {
+  it.each([
+    ["chat-none", true],
+    ["chat-deleted", true],
+    ["chat-ws", false],
+    ["chat-shared-detached", false],
+  ])("tells whether one Chat is affected: %s", async (chatId, affected) => {
     await expect(
-      isAffectedChat(holder.db! as unknown as Executor, {
-        agentId: "agent-shared",
-      }),
-    ).resolves.toBe(false);
-    await expect(
-      isAffectedChat(holder.db! as unknown as Executor, {
-        agentId: "agent-ws",
-      }),
-    ).resolves.toBe(false);
-    await expect(
-      isAffectedChat(holder.db! as unknown as Executor, { agentId: "gone" }),
-    ).resolves.toBe(true);
-    await expect(
-      isAffectedChat(holder.db! as unknown as Executor, { agentId: null }),
-    ).resolves.toBe(true);
+      isAffectedChat(holder.db! as unknown as Executor, chatId),
+    ).resolves.toBe(affected);
   });
 
   it("logs one startup warning with the count and a docs pointer", async () => {

@@ -2081,7 +2081,7 @@ describe("ProviderForm 5.0 deprecation notes", () => {
     const dialog = screen.getByRole("dialog", {
       name: "Task Model settings",
     });
-    expect(dialog).toHaveTextContent(
+    expect(dialog).toHaveAccessibleDescription(
       /The Task Model and its Job settings go away in 5\.0/,
     );
   });

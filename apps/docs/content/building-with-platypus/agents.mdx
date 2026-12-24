@@ -83,9 +83,12 @@ dropdown, or leave it at **None**. A Trigger run switches to it when the primary
 Provider cannot serve the request — it is unreachable, it times out, it
 rate-limits, it returns a server error, or it refuses the credentials — and
 stays on it for every remaining step of that run. Every new run tries the
-primary first.
+primary first. A Sub-Agent called during a Trigger run switches to its own
+Fallback model the same way.
 
-A Chat turn never uses it. Someone is there to retry or pick another model, and
+A Chat turn never uses it, and neither does a call through an [A2A
+endpoint](/building-with-platypus/a2a-endpoints). In a Chat, someone is there to
+retry or pick another model, and
 switching mid-conversation would throw away the prompt cache and bill the
 context again. Leaving the field at **None** changes nothing about how an Agent
 runs.
@@ -103,8 +106,9 @@ button then reads **Update**.
 
 </Steps>
 
-A Shared Agent, badged **Organization** in the list, opens read-only in a
-Workspace. Edit or delete it from **Organization settings**, or
+A Shared Agent, badged **Organization** in the list, is read-only in a
+Workspace. To see its settings, select it on a Chat and open **Agent info**.
+Edit or delete it from **Organization settings**, or
 [clone it](#clone-an-agent) into an Agent of your own.
 
 <Callout type="info">
@@ -412,6 +416,11 @@ Cloning a Shared Agent is how you get a version of it you can change.
   here; those don't run here anyway, so the clone leaves them out. Before you
   confirm, the Clone dialog says how many of each it leaves out. To keep one,
   ask an Org Admin to attach it to this Workspace, then add it to the clone.
+
+Its Provider, and its Fallback model's Provider if it has one, must be available
+in this Workspace, or the clone is refused. Ask an Org Admin to attach them
+first.
+
 </Callout>
 
 ## Pin an Agent

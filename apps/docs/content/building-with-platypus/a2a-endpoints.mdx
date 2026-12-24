@@ -394,16 +394,16 @@ registered.
   receiving URL refuses with a non-2xx response, or the network policy blocks,
   is not retried. Once a Task has ended, a config can't be pointed at a
   different URL: registering its `id` with a new `url` is refused.
-- **Delivery uses the current push config.** Deleting the config, or changing
-  its URL, `token` or `authentication` while a push is queued, drops that queued
-  push without sending it; Platypus never sends with a stored copy of your
+- **Delivery uses the current push config.** Deleting the config while a push is
+  queued drops that push. Changing its `token` or `authentication` sends it with
+  the new values instead; Platypus never sends with a stored copy of your
   credentials.
 - **Up to 5 URLs per Task.** Registering a URL that is already on the Task,
   without naming its `id`, replaces it rather than adding a second. So does
   registering an `id` the Task already has, even when two registrations of it
   arrive at once.
-- **At most 5 pushes per Task**, counting pushes to URLs you have since
-  deleted and retries of an interrupted delivery.
+- **At most 5 pushes per Task**, counting pushes to URLs you have since deleted.
+  An attempt that never got an answer doesn't count.
 - **Credentials aren't read back.** `GetTaskPushNotificationConfig` and
   `ListTaskPushNotificationConfigs` return the `authentication` scheme, but
   never its credentials or the `token`. Keep your own copy.

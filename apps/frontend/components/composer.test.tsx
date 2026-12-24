@@ -326,11 +326,11 @@ describe("Composer model picker — substituted selection", () => {
     );
   };
 
-  it("says the chat's own Agent was deleted", () => {
+  it("says the chat's own Agent is unavailable, since it may only be detached", () => {
     renderWith({ missing: "agent", source: "chat" });
 
     expect(screen.getByRole("status")).toHaveTextContent(
-      "This chat's Agent was deleted. Pick a model or Agent below to continue.",
+      "This chat's Agent is no longer available in this Workspace. Pick a model or Agent below to continue.",
     );
   });
 
