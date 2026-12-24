@@ -59,8 +59,9 @@ and the work is tracked under the
   away, and creating a first Agent gets much quicker.
 - **Delegated work is visible.** A task handed to another Agent gets its own Session, which
   you can open, watch and stop.
-- **Memory follows the Agent.** We want each Agent to recall its own past Sessions. This
-  part is still being designed.
+- **Memory follows the Agent.** Each Agent recalls its own past Sessions, and all Agents in
+  a Workspace share what they know about you, which you can see and edit. See
+  [ADR-0060](docs/adr/0060-an-agent-remembers-by-session-recap-and-shares-user-facts.md).
 
 > **This is a breaking release.** Upgrading will delete Chats that have no Agent. A 4.x
 > release will warn about it first.
