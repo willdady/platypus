@@ -64,6 +64,8 @@ export type ChatSinkParams = {
         triggerRunId: string;
         title: string;
       };
+  // why: the Agent is fixed before a reply exists, so a turn that fails before resolving still keeps it
+  agentId?: string;
   onEnded?: (status: RunStatus) => void;
   onEnding?: (tx: Tx, status: RunStatus) => Promise<unknown>;
   onClaimed?: (tx: Tx) => Promise<void>;
@@ -158,6 +160,7 @@ export class ChatSink implements RunSink {
             title: "Untitled",
             createdAt: new Date(),
             ...this.params.newChat,
+            ...(this.params.agentId ? { agentId: this.params.agentId } : {}),
             ...running,
           });
         } catch (error) {

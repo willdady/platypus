@@ -1,6 +1,7 @@
 import type { ChatSubmitData } from "@platypus/schemas";
 import { eq } from "drizzle-orm";
 import { ConflictError } from "../errors.ts";
+import { resolveScoped } from "./scoped-resource.ts";
 import { db } from "../index.ts";
 import {
   a2aEndpoint as a2aEndpointTable,
@@ -25,7 +26,11 @@ import { currentTurnId, isA2aChat } from "./a2a-task-state.ts";
 import { endTurnIn, turnEnded } from "./a2a-task-lifecycle.ts";
 import { chatRunIsLive } from "../runs/chat-run-heartbeat.ts";
 import { withRunSource } from "../event-causation.ts";
-import { refuseTriggerRunChat } from "./chat-write-guard.ts";
+import {
+  CHAT_AGENT_UNAVAILABLE_MESSAGE,
+  refuseTriggerRunChat,
+  requireChatAgent,
+} from "./chat-write-guard.ts";
 
 export const startChatTurn = async (params: {
   scope: WorkspaceScope;
@@ -65,9 +70,19 @@ export const startChatTurn = async (params: {
     .where(ownedWhere("chat", { id: chatId, workspaceId: scope.workspaceId }))
     .limit(1);
 
-  refuseTriggerRunChat(existingChat[0]);
-  if (existingChat[0] && !existingChat[0].agentId) {
-    throw new ConflictError("This Chat has no Agent and cannot be continued");
+  const existing = existingChat[0];
+  refuseTriggerRunChat(existing);
+  if (existing) {
+    const storedAgentId = requireChatAgent(existing);
+    if (storedAgentId !== request.agentId) {
+      const storedAgent = await resolveScoped(db, "agent", storedAgentId, {
+        orgId: scope.orgId,
+        workspaceId: scope.workspaceId,
+      });
+      if (!storedAgent) {
+        throw new ConflictError(CHAT_AGENT_UNAVAILABLE_MESSAGE);
+      }
+    }
   }
 
   const turn = await resolveTurn({
@@ -143,6 +158,7 @@ export const startChatTurn = async (params: {
     parentId: turn.parentId,
     answered: turn.answered,
     newChat,
+    agentId: request.agentId,
     turnId,
     onClaimed,
     onRelease,

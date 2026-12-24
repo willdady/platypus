@@ -24,7 +24,10 @@ import {
   updateOwned,
   ownedWhere,
 } from "../services/workspace-resource.ts";
-import { requireWritableChat } from "../services/chat-write-guard.ts";
+import {
+  requireChatAgent,
+  requireWritableChat,
+} from "../services/chat-write-guard.ts";
 import type { Variables } from "../server.ts";
 import { rewriteStorageUrls, deleteStoredPrefix } from "../storage/utils.ts";
 import { chatStorageKeyPrefix } from "../storage/keys.ts";
@@ -257,9 +260,7 @@ chat.post(
     const row = await requireWritableChat(db, { id: chatId, workspaceId });
     refuseWhileRunning(row);
 
-    if (!row.agentId) {
-      throw new ConflictError("This Chat has no Agent and cannot be continued");
-    }
+    const agentId = requireChatAgent(row);
 
     const { messages } = await loadActivePath(chatId, row.activeLeafId);
     if (summaryAnchorIndex(messages, 0) === undefined) {
@@ -270,7 +271,7 @@ chat.post(
       chatId,
       orgId,
       workspaceId,
-      source: { agentId: row.agentId },
+      source: { agentId },
       path: messages,
       instruction,
     });

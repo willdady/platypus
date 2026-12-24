@@ -209,6 +209,24 @@ describe("ChatSink", () => {
       expect(rowOf(fake, "chat_message", "u1")?.parentId).toBeNull();
     });
 
+    it("stores the Agent on a new Chat even when the turn fails before resolving", async () => {
+      const fake = seedDb({ workspace });
+
+      const sink = submitSink({ parentId: null, agentId: "a1" });
+      await sink.onStart({ runId: "chat-1", messages: [u1] });
+      await sink.onFinish({
+        runId: "chat-1",
+        status: "failed",
+        messages: [u1],
+        stats: {},
+      });
+
+      expect(rowOf(fake, "chat", "chat-1")).toMatchObject({
+        agentId: "a1",
+        status: "failed",
+      });
+    });
+
     it("writes no message and moves the leaf to the reply's message on a regenerate", async () => {
       const fake = seedChat();
 

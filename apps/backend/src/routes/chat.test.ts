@@ -631,6 +631,82 @@ describe("Chat Routes", () => {
       dispose: vi.fn().mockResolvedValue(undefined),
     };
 
+    it("refuses a Chat whose stored Agent is unavailable, even when another Agent is named", async () => {
+      mockSession();
+      seedTenant({
+        chat: [{ id: "chat-gone", workspaceId, title: "Old", agentId: "gone" }],
+        agent: [
+          {
+            id: "agent-1",
+            workspaceId,
+            organizationId: null,
+            providerId: "p1",
+            modelId: "m1",
+          },
+        ],
+      });
+
+      const res = await app.request(`${baseUrl}/chat-gone/turns`, {
+        method: "POST",
+        body: JSON.stringify({
+          trigger: "submit",
+          agentId: "agent-1",
+          message: hello,
+          parentId: null,
+        }),
+        headers: { "Content-Type": "application/json" },
+      });
+
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({
+        error:
+          "This Chat's Agent is no longer available in this Workspace and cannot be continued",
+      });
+      expect(mockPrepareChatTurn).not.toHaveBeenCalled();
+    });
+
+    it("allows switching to another Agent while the Chat's stored Agent is available", async () => {
+      mockSession();
+      seedTenant({
+        chat: [
+          { id: "chat-switch", workspaceId, title: "Chat", agentId: "agent-1" },
+        ],
+        agent: [
+          {
+            id: "agent-1",
+            workspaceId,
+            organizationId: null,
+            providerId: "p1",
+            modelId: "m1",
+          },
+          {
+            id: "agent-2",
+            workspaceId,
+            organizationId: null,
+            providerId: "p1",
+            modelId: "m1",
+          },
+        ],
+      });
+      mockPrepareChatTurn.mockResolvedValue(validTurn);
+
+      const res = await app.request(`${baseUrl}/chat-switch/turns`, {
+        method: "POST",
+        body: JSON.stringify({
+          trigger: "submit",
+          agentId: "agent-2",
+          message: hello,
+          parentId: null,
+        }),
+        headers: { "Content-Type": "application/json" },
+      });
+
+      expect(res.status).toBe(200);
+      expect(mockPrepareChatTurn.mock.calls[0]?.[0]).toMatchObject({
+        request: { agentId: "agent-2" },
+      });
+    });
+
     it("refuses a turn without an Agent, saying an Agent is required", async () => {
       mockSession();
       seedTenant();

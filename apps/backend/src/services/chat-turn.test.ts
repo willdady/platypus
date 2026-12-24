@@ -94,6 +94,15 @@ describe("startChatTurn", () => {
     expect(seen).toEqual({ kind: "chat", chatId: "chat-1" });
   });
 
+  it("hands the turn's Agent to the sink before a reply resolves", async () => {
+    await start(false);
+
+    const { sink } = mockStream.mock.calls[0][0] as {
+      sink: { params: { agentId?: string } };
+    };
+    expect(sink.params.agentId).toBe("a1");
+  });
+
   it("retrieves and pins Memories when included", async () => {
     await start(true);
 
@@ -153,6 +162,23 @@ describe("startChatTurn", () => {
       includeMemories: true,
       memoryTools: true,
     });
+  });
+
+  it("refuses a turn in a Chat whose stored Agent is unavailable, even with another Agent named", async () => {
+    mockExistingChat
+      .mockResolvedValueOnce([
+        {
+          a2aEndpointId: null,
+          triggerRunId: null,
+          agentId: "gone",
+        },
+      ])
+      .mockResolvedValueOnce([]);
+
+    await expect(start(true)).rejects.toThrow(
+      "This Chat's Agent is no longer available in this Workspace and cannot be continued",
+    );
+    expect(mockStream).not.toHaveBeenCalled();
   });
 
   describe("in an A2A Chat", () => {

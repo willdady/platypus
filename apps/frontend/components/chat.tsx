@@ -79,6 +79,7 @@ import {
 } from "./context-meter";
 import { useMessageEditing } from "@/hooks/use-message-editing";
 import { useChatTurn } from "@/hooks/use-chat-turn";
+import { CHAT_AGENT_UNAVAILABLE_ERROR } from "@/lib/chat-turn";
 import { useMutation } from "@/hooks/use-mutation";
 import { Dialog, DialogTrigger } from "./ui/dialog";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
@@ -406,8 +407,9 @@ export function Chat({
   const chatReadOnlyReason = chatHasNoAgent
     ? "This chat has no Agent, so it can't be continued."
     : chatAgentGone
-      ? "This chat's Agent is no longer available in this workspace, so it can't be continued."
+      ? CHAT_AGENT_UNAVAILABLE_ERROR
       : null;
+  const canInteract = canSendMessages && !chatReadOnlyReason;
 
   const agentSkills = useMemo(
     () => skillsForAgent(skills, selectedAgent ? selectedAgent.skillIds : []),
@@ -800,9 +802,9 @@ export function Chat({
                       message={message}
                       isLastMessage={messageIndex === messages.length - 1}
                       status={effectiveStatus}
-                      canSendMessages={canSendMessages}
+                      canSendMessages={canInteract}
                       editor={
-                        editing?.messageId === message.id ? (
+                        canInteract && editing?.messageId === message.id ? (
                           // why: remounted per message, or the editor keeps the last one's text and files
                           <MessageEditor
                             key={editing.messageId}
@@ -824,7 +826,7 @@ export function Chat({
                       onEditStart={handleMessageEditStart}
                       onMessageDelete={deleteMessage}
                       onRegenerate={
-                        isRegenerable(messageIndex)
+                        canInteract && isRegenerable(messageIndex)
                           ? turn.regenerate
                           : undefined
                       }
@@ -835,9 +837,9 @@ export function Chat({
                       staleToolCallIds={staleToolCallIds}
                       artifactScope={scope}
                       onOpenArtifact={openArtifactFromCard}
-                      canUploadToSandbox={canSendMessages && canUploadToSandbox}
+                      canUploadToSandbox={canInteract && canUploadToSandbox}
                       onApprovalResponse={
-                        canSendMessages &&
+                        canInteract &&
                         !turnInFlight &&
                         messageIndex === messages.length - 1
                           ? turn.respond
@@ -870,7 +872,7 @@ export function Chat({
                   {summarisingStatus ?? COMPACTING_STATUS}
                 </TurnStatus>
               )}
-              {canSendMessages && !chatReadOnlyReason ? (
+              {canInteract ? (
                 <ChatComposer
                   onSubmit={handleSubmit}
                   canUploadToSandbox={canUploadToSandbox}

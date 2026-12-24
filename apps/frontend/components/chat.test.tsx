@@ -299,6 +299,7 @@ vi.mock("./chat-message", () => ({
   ChatMessage: memo(function ChatMessageStub({
     message,
     status,
+    canSendMessages = true,
     editor,
     onEditStart,
     onMessageDelete,
@@ -312,6 +313,7 @@ vi.mock("./chat-message", () => ({
   }: {
     message: PlatypusUIMessage;
     status: string;
+    canSendMessages?: boolean;
     editor?: React.ReactNode;
     onEditStart: (messageId: string) => void;
     onMessageDelete: (messageId: string) => void;
@@ -335,24 +337,28 @@ vi.mock("./chat-message", () => ({
       <div>
         {editor ?? (
           <>
-            <button type="button" onClick={() => onEditStart(message.id)}>
-              Edit {message.id}
-            </button>
-            <button type="button" onClick={() => onMessageDelete(message.id)}>
-              Delete {message.id}
-            </button>
+            {canSendMessages && (
+              <button type="button" onClick={() => onEditStart(message.id)}>
+                Edit {message.id}
+              </button>
+            )}
+            {canSendMessages && (
+              <button type="button" onClick={() => onMessageDelete(message.id)}>
+                Delete {message.id}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onCopyMessage(`text of ${message.id}`, message.id)}
             >
               Copy {message.id}
             </button>
-            {onRegenerate && (
+            {canSendMessages && onRegenerate && (
               <button type="button" onClick={() => onRegenerate(message.id)}>
                 Regenerate {message.id}
               </button>
             )}
-            {onApprovalResponse && (
+            {canSendMessages && onApprovalResponse && (
               <button
                 type="button"
                 onClick={() => onApprovalResponse("ap1", true)}
@@ -2793,6 +2799,38 @@ describe("a Chat whose Agent is not available", () => {
       screen.getByText(/Agent is no longer available in this workspace/),
     ).toBeInTheDocument();
     expect(harness.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("is read-only for Edit, Delete, Regenerate and Tool approvals", () => {
+    const messages = [
+      message("u1", "q"),
+      message("a1", "a"),
+      { ...message("u2", "q"), metadata: undefined },
+    ];
+    harness.data.set("/agents", { results: [otherAgent] });
+    harness.data.set(`/chat/${CHAT_ID}`, {
+      status: "succeeded",
+      messages,
+      agentId: "detached",
+    });
+    harness.turn.messages = messages;
+
+    renderChat();
+
+    expect(
+      screen.queryByRole("button", { name: "Edit u1" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Delete u1" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Regenerate a1" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Approve a1" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy u1" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
   it("sends as before while the Chat's Agent is available", async () => {
