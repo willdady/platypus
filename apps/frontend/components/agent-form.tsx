@@ -8,7 +8,10 @@ import {
 } from "@/components/ui/field";
 import { ExpandableTextarea } from "@/components/expandable-textarea";
 import { FormTextField } from "@/components/form-text-field";
-import { FormSelectField } from "@/components/form-select-field";
+import {
+  AgentModelSelect,
+  type AgentModelSelection,
+} from "@/components/agent-model-select";
 import { FormSwitchField } from "@/components/form-switch-field";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { FormAdvancedSection } from "@/components/form-advanced-section";
@@ -19,20 +22,13 @@ import { ListState } from "@/components/list-state";
 import { defaultFilter } from "cmdk";
 import { FormFooterButtons } from "@/components/form-footer-buttons";
 import { AgentFormSkeleton } from "@/components/agent-form-skeleton";
-import {
-  useState,
-  useEffect,
-  useRef,
-  useCallback,
-  type ReactNode,
-} from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useResetOnChange } from "@/hooks/use-reset-on-change";
 import { useEntityDelete, useEntityForm } from "@/hooks/use-entity-form";
 import Link from "next/link";
 import { ImageIcon, Camera, X, Building } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { SelectGroup, SelectItem, SelectLabel } from "@/components/ui/select";
 import {
   AGENT_DESCRIPTION_MAX_LENGTH,
   AGENT_INPUT_PLACEHOLDER_MAX_LENGTH,
@@ -55,8 +51,7 @@ import {
   type Serialized,
 } from "@/lib/api-write";
 import { toastGuidanceOrError } from "@/lib/apply-write-outcome";
-import type { FormErrors } from "@/lib/form-errors";
-import { findModelOption, getModelOptions } from "@/lib/model-config";
+import { defaultAgentModel, findModelOption } from "@/lib/model-config";
 import { optionalFetcher } from "@/lib/utils";
 import { resolveModel } from "@/lib/resolve-model";
 import {
@@ -65,10 +60,6 @@ import {
   type ReasoningValue,
 } from "@/components/reasoning-controls";
 import { SamplingControls } from "@/components/sampling-controls";
-import {
-  decodeSelectionReference,
-  encodeProviderSelection,
-} from "@/lib/selection-reference";
 import { ModelCapabilityNotice } from "@/components/model-capability-notice";
 import { FieldWarning } from "@/components/field-warning";
 import { toast } from "sonner";
@@ -122,84 +113,6 @@ type AgentFormData = {
   presencePenalty?: number;
   frequencyPenalty?: number;
 } & ReasoningValue;
-
-type AgentModelSelection = {
-  providerId: string;
-  modelId: string;
-};
-
-function AgentModelSelect({
-  allowNone,
-  label,
-  modelFieldId,
-  providerFieldId,
-  selection,
-  providers,
-  errors,
-  description,
-  disabled,
-  onChange,
-}: {
-  allowNone: boolean;
-  label: string;
-  modelFieldId: "modelId" | "fallbackModelId";
-  providerFieldId: "providerId" | "fallbackProviderId";
-  selection: AgentModelSelection;
-  providers: Serialized<Provider>[];
-  errors: FormErrors;
-  description?: ReactNode;
-  disabled?: boolean;
-  onChange: (selection: AgentModelSelection | null) => void;
-}) {
-  const selectedProvider = providers.find((p) => p.id === selection.providerId);
-  const option =
-    selectedProvider && selection.modelId
-      ? findModelOption(selectedProvider, selection.modelId)
-      : undefined;
-  const value = option
-    ? encodeProviderSelection(selection.providerId, option.value)
-    : allowNone
-      ? "none"
-      : "";
-
-  return (
-    <FormSelectField
-      label={label}
-      name={modelFieldId}
-      value={value}
-      onValueChange={(next) => {
-        const decoded = decodeSelectionReference(next);
-        onChange(
-          decoded?.type === "provider"
-            ? {
-                providerId: decoded.providerId,
-                modelId: decoded.modelReference,
-              }
-            : null,
-        );
-      }}
-      error={errors[modelFieldId] || errors[providerFieldId]}
-      description={description}
-      placeholder={allowNone ? "None" : "Select a model"}
-      disabled={disabled}
-    >
-      {allowNone && <SelectItem value="none">None</SelectItem>}
-      {providers.map((provider) => (
-        <SelectGroup key={provider.id}>
-          <SelectLabel>{provider.name}</SelectLabel>
-          {getModelOptions(provider).map((model) => (
-            <SelectItem
-              key={encodeProviderSelection(provider.id, model.value)}
-              value={encodeProviderSelection(provider.id, model.value)}
-            >
-              {model.label}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      ))}
-    </FormSelectField>
-  );
-}
 
 function AgentForm({
   classNames,
@@ -425,16 +338,17 @@ function AgentForm({
   useResetOnChange(
     `${providers.length}:${formData.modelId ?? ""}:${formData.providerId ?? ""}:${agentId ?? ""}`,
     () => {
+      const defaultModel = defaultAgentModel(providers);
       if (
-        providers.length > 0 &&
+        defaultModel &&
         !formData.modelId &&
         !formData.providerId &&
         !agentId
       ) {
         seedFormData((prevData) => ({
           ...prevData,
-          modelId: getModelOptions(providers[0])[0]?.value,
-          providerId: providers[0].id,
+          providerId: defaultModel.providerId,
+          modelId: defaultModel.modelId,
         }));
       }
     },

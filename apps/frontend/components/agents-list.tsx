@@ -32,6 +32,7 @@ import {
   AGENT_NAME_MAX_LENGTH,
   type Agent,
   type AgentResponse,
+  type Provider,
   type ToolSet,
   type Skill,
 } from "@platypus/schemas";
@@ -55,6 +56,7 @@ import { pinAgent } from "@/lib/pin";
 import { parseCloneBody } from "@/lib/parse-write-body";
 import { splitPinned } from "@/lib/pinned-agents";
 import { pickKeys, sortByName } from "@/lib/utils";
+import { FirstAgentForm } from "@/components/first-agent-form";
 import { ListFooter, ListPagination } from "@/components/list-pagination";
 import {
   usePromoteShared,
@@ -135,6 +137,11 @@ export function AgentsList({
     mutate: mutateToolSets,
   } = useScopedList<ToolSet>("tools", scope);
 
+  const { results: providers, data: providersData } = useScopedList<Provider>(
+    "providers",
+    scope,
+  );
+
   const {
     results: skills,
     error: skillsError,
@@ -173,7 +180,16 @@ export function AgentsList({
 
   const canManageShared = canManageSharedResource(actor, workspaceId);
   const canPin = canPinAgent(ownsWorkspace);
-  const canClone = canCreateAgent(ownsWorkspace);
+  const canCreate = canCreateAgent(ownsWorkspace);
+  const canClone = canCreate;
+  const offerFirstAgent =
+    canCreate &&
+    !isLoading &&
+    !agentsError &&
+    Boolean(agentsData) &&
+    allAgents.length === 0 &&
+    Boolean(providersData) &&
+    providers.length > 0;
 
   const getToolSetNames = (toolSetIds: string[]) => {
     if (toolSetIds.length === 0) return [];
@@ -401,12 +417,20 @@ export function AgentsList({
           </>
         }
         empty={
-          <EmptyCard
-            icon={<Bot />}
-            title="No agents yet"
-            description="Create an agent to start chatting with it in this workspace."
-            action={actions}
-          />
+          offerFirstAgent ? (
+            <FirstAgentForm
+              orgId={orgId}
+              workspaceId={workspaceId}
+              providers={providers}
+            />
+          ) : (
+            <EmptyCard
+              icon={<Bot />}
+              title="No agents yet"
+              description="Create an agent to start chatting with it in this workspace."
+              action={actions}
+            />
+          )
         }
         aria-label="Agents"
         wrap={(agent, card) => card({ className: "items-stretch" })}

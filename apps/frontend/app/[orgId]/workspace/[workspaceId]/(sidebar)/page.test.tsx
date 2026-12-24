@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
 import {
   authMock,
+  authState,
   mockScopedSWR,
   mutate,
   navigationMock,
@@ -49,6 +50,26 @@ describe("Workspace home", () => {
     await renderList(<Workspace />);
 
     expect(screen.getByText("No providers configured")).toBeInTheDocument();
+  });
+
+  it("offers the first-Agent form when a Provider is configured and there are no Agents", async () => {
+    authState.ownsWorkspace = true;
+    mockScopedSWR({
+      "/providers": [
+        {
+          id: "p1",
+          name: "OpenAI",
+          modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
+        },
+      ],
+      "/agents": [],
+      ...workspaceRead,
+    });
+    await renderList(<Workspace />);
+
+    expect(screen.getByText("Create your first agent")).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveValue("My Assistant");
+    authState.ownsWorkspace = undefined;
   });
 
   it("shows a failed providers read as an error with a retry, not as no providers", async () => {
