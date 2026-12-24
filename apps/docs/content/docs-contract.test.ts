@@ -40,7 +40,6 @@ import {
   a2aTokenSchema,
   agentSchema,
   artifactSchema,
-  chatSchema,
   invitationRedemptionRegisterSchema,
   inboundTriggerInputSchema,
   DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
