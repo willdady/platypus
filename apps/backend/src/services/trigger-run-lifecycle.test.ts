@@ -70,7 +70,7 @@ const seededWorld = (
     workspace: [{ id: "ws-1", organizationId: "org-1" }],
     trigger_run: rows.runs ?? [],
     trigger_run_event: rows.events ?? [],
-    chat: rows.chats ?? [],
+    agent_session: rows.chats ?? [],
   });
 
 const end = (over: Partial<EndTriggerRunInput> = {}) =>

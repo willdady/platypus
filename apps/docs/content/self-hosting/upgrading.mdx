@@ -115,6 +115,21 @@ goes too.
 **Memory Extraction Model**, its Job settings, and the Workspace's **Memory
 Extraction Provider** and **Memory Embedding Provider** stay.
 
+### Chats are stored under new names
+
+The database's tables and columns for Chats have new names. Update any script or
+database tool that queries them directly:
+
+| Before                                                         | After                     |
+| -------------------------------------------------------------- | ------------------------- |
+| table `chat`                                                   | `agent_session`           |
+| table `chat_message`                                           | `agent_session_message`   |
+| table `chat_summary`                                           | `agent_session_summary`   |
+| column `chat_id` on `chat_message`, `chat_summary`, `a2a_task` | `agent_session_id`        |
+| column `source_chat_id` on `artifact`, `notification`          | `source_agent_session_id` |
+
+Indexes and constraints are renamed to match.
+
 ## Coming from 4.10
 
 ### Provider settings the Provider type cannot use are refused

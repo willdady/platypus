@@ -5,13 +5,14 @@ import { DrizzleQueryError } from "drizzle-orm/errors";
 
 export type Row = Record<string, unknown>;
 
-export type ColumnRef = { table: string; name: string };
+export type ColumnRef = { table: string; name: string; key?: string };
 
 export type Condition = SQL | SQL.Aliased | undefined | null;
 
 type Resolve = (ref: ColumnRef) => unknown;
 
 const TABLE_NAME = Symbol.for("drizzle:Name");
+const COLUMNS = Symbol.for("drizzle:Columns");
 
 const tableNameOf = (table: unknown): string => {
   const name = (table as Record<symbol, unknown> | null)?.[TABLE_NAME];
@@ -35,9 +36,23 @@ const isColumn = (value: unknown): boolean => {
 const toCamel = (name: string) =>
   name.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 
+const keyOf = (column: unknown): string | undefined => {
+  const col = column as { table?: Record<symbol, Record<string, unknown>> };
+  const columns = col.table?.[COLUMNS];
+  if (!columns) return undefined;
+  for (const [key, value] of Object.entries(columns)) {
+    if (value === column) return key;
+  }
+  return undefined;
+};
+
 const refOf = (column: unknown): ColumnRef => {
   const col = column as { name: string; table: object };
-  return { table: tableNameOf(col.table), name: col.name };
+  return {
+    table: tableNameOf(col.table),
+    name: col.name,
+    key: keyOf(column),
+  };
 };
 
 type SqlToken =
@@ -540,8 +555,10 @@ const sqlValueOf = (value: unknown, resolve: Resolve): unknown => {
 
 const flatResolver =
   (row: Row): Resolve =>
-  (ref) =>
-    ref.name in row ? row[ref.name] : row[toCamel(ref.name)];
+  (ref) => {
+    if (ref.key !== undefined && ref.key in row) return row[ref.key];
+    return ref.name in row ? row[ref.name] : row[toCamel(ref.name)];
+  };
 
 const joinedResolver =
   (row: Row): Resolve =>

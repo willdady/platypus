@@ -130,7 +130,7 @@ describe("Org A2A gate routes", () => {
         tokenExpiresAt: new Date(Date.now() + 60_000_000),
       },
     ];
-    fake.tables.chat = [
+    fake.tables.agent_session = [
       {
         id: "chat-1",
         workspaceId: "ws-1",
@@ -157,7 +157,7 @@ describe("Org A2A gate routes", () => {
     const before = structuredClone({
       endpoints: fake.tables.a2a_endpoint,
       tokens: fake.tables.a2a_token.map(({ id }) => id),
-      chats: fake.tables.chat,
+      chats: fake.tables.agent_session,
       tasks: fake.tables.a2a_task,
     });
     const call = async (method: string, params: unknown) => {
@@ -209,7 +209,7 @@ describe("Org A2A gate routes", () => {
     expect({
       endpoints: fake.tables.a2a_endpoint,
       tokens: fake.tables.a2a_token.map(({ id }) => id),
-      chats: fake.tables.chat,
+      chats: fake.tables.agent_session,
       tasks: fake.tables.a2a_task,
     }).toEqual(before);
 

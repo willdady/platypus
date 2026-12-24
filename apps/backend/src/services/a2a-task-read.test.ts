@@ -51,20 +51,20 @@ afterAll(() => pg.close());
 beforeEach(async () => {
   await pg.exec(`
     DELETE FROM "a2a_task";
-    DELETE FROM "chat";
-    INSERT INTO "chat" ("id", "workspace_id", "status")
+    DELETE FROM "agent_session";
+    INSERT INTO "agent_session" ("id", "workspace_id", "status")
       VALUES ('chat-1', 'ws-1', 'running'),
              ('chat-2', 'ws-1', 'succeeded');
-    INSERT INTO "chat_message" ("chat_id", "id", "parent_id", "role", "parts", "created_at", "deleted_at")
+    INSERT INTO "agent_session_message" ("agent_session_id", "id", "parent_id", "role", "parts", "created_at", "deleted_at")
       VALUES ('chat-1', 'msg-1', NULL, 'user', '[]', now() - interval '3 minutes', NULL),
              ('chat-1', 'gone-1', 'msg-1', 'assistant', '[]', now() - interval '2 minutes', now()),
              ('chat-1', 'reply-1', 'msg-1', 'assistant', '[]', now() - interval '1 minute', NULL),
              ('chat-1', 'later-1', 'msg-1', 'assistant', '[]', now(), NULL),
              ('chat-2', 'msg-2', NULL, 'user', '[]', now(), NULL),
              ('chat-2', 'reply-2', 'msg-2', 'assistant', '[{"type":"text","text":"Done"}]', now(), NULL);
-    UPDATE "chat" SET "active_leaf_id" = 'reply-1' WHERE "id" = 'chat-1';
-    UPDATE "chat" SET "active_leaf_id" = 'reply-2' WHERE "id" = 'chat-2';
-    INSERT INTO "a2a_task" ("id", "chat_id", "message_id", "endpoint_id", "token_id", "state", "reply_id", "status_at")
+    UPDATE "agent_session" SET "active_leaf_id" = 'reply-1' WHERE "id" = 'chat-1';
+    UPDATE "agent_session" SET "active_leaf_id" = 'reply-2' WHERE "id" = 'chat-2';
+    INSERT INTO "a2a_task" ("id", "agent_session_id", "message_id", "endpoint_id", "token_id", "state", "reply_id", "status_at")
       VALUES ('task-1', 'chat-1', 'msg-1', 'ep-1', 'tok-1', NULL, NULL, now() - interval '1 minute'),
              ('task-2', 'chat-2', 'msg-2', 'ep-1', 'tok-1', 'completed', 'reply-2', now());
   `);
@@ -96,7 +96,7 @@ describe("readTaskRows", () => {
 describe("listA2aTasks", () => {
   it("joins a reply's non-empty text parts with blank lines, skipping empty parts", async () => {
     await pg.exec(
-      `UPDATE "chat_message" SET "parts" = '[{"type":"text","text":"First"},{"type":"text","text":""},{"type":"text","text":"Second"}]' WHERE "id" = 'reply-2'`,
+      `UPDATE "agent_session_message" SET "parts" = '[{"type":"text","text":"First"},{"type":"text","text":""},{"type":"text","text":"Second"}]' WHERE "id" = 'reply-2'`,
     );
 
     const page = await listA2aTasks(caller, {

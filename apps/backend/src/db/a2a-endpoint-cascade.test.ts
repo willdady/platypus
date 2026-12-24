@@ -41,26 +41,28 @@ describe("A2A endpoint foreign keys", () => {
         VALUES ('ep-2', 'ws-1', 'agent-1', 'Desk', 'Desk');
       INSERT INTO "a2a_token" ("id", "endpoint_id", "name", "token_hash", "token_created_at", "token_expires_at")
         VALUES ('tok-2', 'ep-2', 'Rovo', 'h2', now(), now() + interval '90 days');
-      INSERT INTO "chat" ("id", "workspace_id", "agent_id", "a2a_token_id", "a2a_client_name", "a2a_endpoint_id")
+      INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "a2a_token_id", "a2a_client_name", "a2a_endpoint_id")
         VALUES ('chat-2', 'ws-1', 'agent-1', 'tok-2', 'Rovo', 'ep-2');
-      INSERT INTO "chat_message" ("chat_id", "id", "role", "parts")
+      INSERT INTO "agent_session_message" ("agent_session_id", "id", "role", "parts")
         VALUES ('chat-2', 'msg-a', 'user', '[]');
-      INSERT INTO "a2a_task" ("id", "chat_id", "message_id", "endpoint_id", "token_id", "state")
+      INSERT INTO "a2a_task" ("id", "agent_session_id", "message_id", "endpoint_id", "token_id", "state")
         VALUES ('task-2', 'chat-2', 'msg-a', 'ep-2', 'tok-2', 'completed');
     `);
     await pg.exec(`DELETE FROM "a2a_endpoint" WHERE "id" = 'ep-2'`);
 
     const chats = await pg.query(
-      `SELECT "a2a_endpoint_id", "a2a_token_id", "a2a_client_name" FROM "chat" WHERE "id" = 'chat-2'`,
+      `SELECT "a2a_endpoint_id", "a2a_token_id", "a2a_client_name" FROM "agent_session" WHERE "id" = 'chat-2'`,
     );
     expect(chats.rows).toEqual([
       { a2a_endpoint_id: "ep-2", a2a_token_id: null, a2a_client_name: "Rovo" },
     ]);
     const tasks = await pg.query(
-      `SELECT "chat_id", "state" FROM "a2a_task" WHERE "id" = 'task-2'`,
+      `SELECT "agent_session_id", "state" FROM "a2a_task" WHERE "id" = 'task-2'`,
     );
-    expect(tasks.rows).toEqual([{ chat_id: "chat-2", state: "completed" }]);
-    expect(await count("chat_message")).toBe(1);
+    expect(tasks.rows).toEqual([
+      { agent_session_id: "chat-2", state: "completed" },
+    ]);
+    expect(await count("agent_session_message")).toBe(1);
   });
 
   it("delete an Agent's endpoints and their tokens with the Agent", async () => {

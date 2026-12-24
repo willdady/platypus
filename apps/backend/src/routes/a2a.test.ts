@@ -669,10 +669,10 @@ const seedConversation = (
     },
     {
       unique: {
-        chat: [{ name: "chat_pkey", columns: ["id"] }],
+        agent_session: [{ name: "agent_session_pkey", columns: ["id"] }],
         a2a_task: [
           {
-            name: "idx_a2a_task_chat_id_message_id",
+            name: "idx_a2a_task_agent_session_id_message_id",
             columns: ["chatId", "messageId"],
           },
         ],
@@ -810,7 +810,7 @@ const message = (
 
 const seedMovedOn = (rows: Record<string, Row[]> = {}) =>
   seedConversation({
-    chat: [
+    agent_session: [
       {
         id: "chat-1",
         workspaceId: "ws-1",
@@ -822,7 +822,7 @@ const seedMovedOn = (rows: Record<string, Row[]> = {}) =>
         a2aEndpointId: "ep-1",
       },
     ],
-    chat_message: [
+    agent_session_message: [
       message("msg-a", null, "user", "Where is my order?"),
       message("reply-a", "msg-a", "assistant", "On its way"),
       message("msg-b", "reply-a", "user", "When?"),
@@ -877,7 +877,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
 
     expect(res.status).toBe(401);
     expect(rows("a2a_token")[0].lastRejectedAt).toBeInstanceOf(Date);
-    expect(rows("chat")).toHaveLength(0);
+    expect(rows("agent_session")).toHaveLength(0);
     expect(model.prompts).toHaveLength(0);
   });
 
@@ -965,7 +965,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
         ]);
       }
       expect((await card(endpointId)).status).toBe(404);
-      expect(rows("chat")).toHaveLength(0);
+      expect(rows("agent_session")).toHaveLength(0);
       expect(model.prompts).toHaveLength(0);
     },
   );
@@ -1043,7 +1043,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       });
 
       expect(res.body.error.code).toBe(-32602);
-      expect(rows("chat")).toHaveLength(0);
+      expect(rows("agent_session")).toHaveLength(0);
       expect(rows("a2a_task")).toHaveLength(0);
       expect(model.prompts).toHaveLength(0);
     },
@@ -1061,7 +1061,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       configuration: { historyLength: -1 },
     });
     expect(sent.body.error.code).toBe(-32602);
-    expect(rows("chat")).toHaveLength(0);
+    expect(rows("agent_session")).toHaveLength(0);
 
     const task = (await send({ messageId: "msg-b" })).body.result.task;
     const got = await rpc("GetTask", { id: task.id, historyLength: -1 });
@@ -1121,7 +1121,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
     expect(task.artifacts![0].parts).toEqual([
       { text: "Hello from Helper", mediaType: "text/plain" },
     ]);
-    const [chat] = rows("chat");
+    const [chat] = rows("agent_session");
     expect(task.contextId).toBe(chat.id);
     expect(chat).toMatchObject({
       workspaceId: "ws-1",
@@ -1130,7 +1130,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       a2aClientName: "Telegram via Hermes",
       status: "succeeded",
     });
-    expect(rows("chat_message")[0]).toMatchObject({
+    expect(rows("agent_session_message")[0]).toMatchObject({
       id: "msg-a",
       role: "user",
       parts: [
@@ -1156,7 +1156,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
     const handedToAgent = async (parts: unknown[]) => {
       const res = await send({ messageId: "msg-a", parts });
       expect(res.body.result.task.status.state).toBe("TASK_STATE_COMPLETED");
-      const [stored] = rows("chat_message");
+      const [stored] = rows("agent_session_message");
       expect(stored.id).toBe("msg-a");
       return stored.parts as { type: string; text: string }[];
     };
@@ -1205,7 +1205,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
         code: -32005,
         message: "Only text and data parts are supported",
       });
-      expect(rows("chat_message")).toHaveLength(0);
+      expect(rows("agent_session_message")).toHaveLength(0);
       expect(model.prompts).toHaveLength(0);
     });
 
@@ -1262,7 +1262,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       const res = await send(message);
 
       expect(res.body.error.code).toBe(-32602);
-      expect(rows("chat")).toHaveLength(0);
+      expect(rows("agent_session")).toHaveLength(0);
       expect(rows("a2a_task")).toHaveLength(0);
       expect(model.prompts).toHaveLength(0);
     },
@@ -1355,7 +1355,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       await send({ messageId: "msg-a" });
 
       expect(JSON.stringify(model.prompts[0])).not.toContain("Lisbon");
-      expect(rows("chat")[0].memorySnapshot ?? null).toBeNull();
+      expect(rows("agent_session")[0].memorySnapshot ?? null).toBeNull();
     });
 
     it.each([
@@ -1397,7 +1397,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
 
         await processMemoryExtractionBatch();
 
-        expect(rows("chat")[0].memoryExtractionStatus).toBe(status);
+        expect(rows("agent_session")[0].memoryExtractionStatus).toBe(status);
       },
     );
 
@@ -1406,11 +1406,11 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       await send({ messageId: "msg-a" });
       tables.a2a_endpoint = tables.a2a_endpoint.filter((e) => e.id !== "ep-1");
       tables.a2a_token = tables.a2a_token.filter((t) => t.id !== "tok-1");
-      rows("chat")[0].a2aTokenId = null;
+      rows("agent_session")[0].a2aTokenId = null;
 
       await processMemoryExtractionBatch();
 
-      expect(rows("chat")[0].memoryExtractionStatus).toBeUndefined();
+      expect(rows("agent_session")[0].memoryExtractionStatus).toBeUndefined();
     });
   });
 
@@ -1518,7 +1518,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       expect(Date.now() - started).toBeGreaterThanOrEqual(30_000);
       expect(Date.now() - started).toBeLessThan(33_000);
       expect(body.result.task.status.state).toBe("TASK_STATE_WORKING");
-      expect(rows("chat")[0]).toMatchObject({ status: "running" });
+      expect(rows("agent_session")[0]).toMatchObject({ status: "running" });
       expect(await stateOf(body.result.task.id)).toBe("TASK_STATE_WORKING");
       const canceled = await rpc("CancelTask", { id: body.result.task.id });
       expect(canceled.body.result.status.state).toBe("TASK_STATE_CANCELED");
@@ -1567,14 +1567,16 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
     expect(retry.body.result.task.id).toBe(first.body.result.task.id);
     expect(retryInContext.body.result.task.id).toBe(first.body.result.task.id);
     expect(model.prompts).toHaveLength(1);
-    expect(rows("chat")).toHaveLength(1);
+    expect(rows("agent_session")).toHaveLength(1);
   });
 
   it("continues the Chat a contextId names, after its active leaf", async () => {
     seedConversation();
     const first = await send({ messageId: "msg-a" });
     const contextId = first.body.result.task.contextId;
-    const reply = rows("chat_message").find((m) => m.role === "assistant")!;
+    const reply = rows("agent_session_message").find(
+      (m) => m.role === "assistant",
+    )!;
 
     model.reply = "Second answer";
     const second = await send({ messageId: "msg-b", contextId });
@@ -1584,16 +1586,20 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
     expect(second.body.result.task.artifacts![0].parts[0].text).toBe(
       "Second answer",
     );
-    expect(rows("chat_message").find((m) => m.id === "msg-b")).toMatchObject({
+    expect(
+      rows("agent_session_message").find((m) => m.id === "msg-b"),
+    ).toMatchObject({
       parentId: reply.id,
     });
-    expect(rows("chat")).toHaveLength(1);
+    expect(rows("agent_session")).toHaveLength(1);
   });
 
   it("continues after the Owner's own turn in the client's Chat, and leaves the client's Tasks as they were", async () => {
     seedConversation();
     const first = (await send({ messageId: "msg-a" })).body.result.task;
-    const reply = rows("chat_message").find((m) => m.role === "assistant")!;
+    const reply = rows("agent_session_message").find(
+      (m) => m.role === "assistant",
+    )!;
 
     model.reply = "Answered by the Owner's turn";
     const response = await startChatTurn({
@@ -1619,12 +1625,12 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
     });
     await response.text();
     await vi.waitFor(() =>
-      expect(rows("chat")[0]).toMatchObject({ status: "succeeded" }),
+      expect(rows("agent_session")[0]).toMatchObject({ status: "succeeded" }),
     );
-    const ownerReply = rows("chat_message").find(
+    const ownerReply = rows("agent_session_message").find(
       (m) => m.parentId === "owner-msg",
     )!;
-    expect(rows("chat")[0].activeLeafId).toBe(ownerReply.id);
+    expect(rows("agent_session")[0].activeLeafId).toBe(ownerReply.id);
 
     model.reply = "Second answer";
     const next = await send({ messageId: "msg-b", contextId: first.contextId });
@@ -1634,7 +1640,9 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       status: { state: "TASK_STATE_COMPLETED" },
       artifacts: [{ parts: [{ text: "Second answer" }] }],
     });
-    expect(rows("chat_message").find((m) => m.id === "msg-b")).toMatchObject({
+    expect(
+      rows("agent_session_message").find((m) => m.id === "msg-b"),
+    ).toMatchObject({
       parentId: ownerReply.id,
     });
     expect(rows("a2a_task").map((t) => t.messageId)).toEqual([
@@ -1655,25 +1663,27 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
     "opens a Chat of its own for a contextId naming a Chat in %s",
     async (_case, chat) => {
       seedConversation({
-        chat: [{ id: "chat-x", title: "Theirs", status: "succeeded", ...chat }],
+        agent_session: [
+          { id: "chat-x", title: "Theirs", status: "succeeded", ...chat },
+        ],
       });
 
       const res = await send({ messageId: "msg-a", contextId: "chat-x" });
 
       expect(res.body.result.task.contextId).toBe("chat-x");
-      expect(rows("chat").map((c) => c.id)).toEqual([
+      expect(rows("agent_session").map((c) => c.id)).toEqual([
         "chat-x",
         a2aContextChatId("tok-1", "chat-x"),
       ]);
       expect(
-        rows("chat_message").filter((m) => m.chatId === "chat-x"),
+        rows("agent_session_message").filter((m) => m.chatId === "chat-x"),
       ).toHaveLength(0);
     },
   );
 
   describe("a contextId the client minted", () => {
     const chatOfContext = () =>
-      rows("chat").find((c) => c.id === mintedChatId)!;
+      rows("agent_session").find((c) => c.id === mintedChatId)!;
     const mintedChatId = a2aContextChatId("tok-1", "ctx-0123456789abcdef");
 
     it("opens a new Chat with its first message, and its Task carries it unchanged", async () => {
@@ -1689,7 +1699,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
         contextId: "ctx-0123456789abcdef",
         status: { state: "TASK_STATE_COMPLETED" },
       });
-      expect(rows("chat")).toHaveLength(1);
+      expect(rows("agent_session")).toHaveLength(1);
       expect(chatOfContext()).toMatchObject({
         agentId: "agent-1",
         a2aTokenId: "tok-1",
@@ -1704,7 +1714,9 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       seedConversation();
       const contextId = "ctx-0123456789abcdef";
       const first = await send({ messageId: "msg-a", contextId });
-      const reply = rows("chat_message").find((m) => m.role === "assistant")!;
+      const reply = rows("agent_session_message").find(
+        (m) => m.role === "assistant",
+      )!;
 
       model.reply = "Second answer";
       const second = await send({ messageId: "msg-b", contextId });
@@ -1714,8 +1726,10 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
         artifacts: [{ parts: [{ text: "Second answer" }] }],
       });
       expect(second.body.result.task.id).not.toBe(first.body.result.task.id);
-      expect(rows("chat")).toHaveLength(1);
-      expect(rows("chat_message").find((m) => m.id === "msg-b")).toMatchObject({
+      expect(rows("agent_session")).toHaveLength(1);
+      expect(
+        rows("agent_session_message").find((m) => m.id === "msg-b"),
+      ).toMatchObject({
         chatId: mintedChatId,
         parentId: reply.id,
       });
@@ -1730,7 +1744,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
 
       expect(retry.body.result.task.id).toBe(first.body.result.task.id);
       expect(model.prompts).toHaveLength(1);
-      expect(rows("chat")).toHaveLength(1);
+      expect(rows("agent_session")).toHaveLength(1);
     });
 
     it("opens a separate Chat for each token minting the same string", async () => {
@@ -1750,7 +1764,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       );
 
       expect(other.body.result.task.contextId).toBe("shared");
-      expect(rows("chat").map((c) => c.id)).toEqual([
+      expect(rows("agent_session").map((c) => c.id)).toEqual([
         a2aContextChatId("tok-1", "shared"),
         a2aContextChatId("tok-3", "shared"),
       ]);
@@ -1800,7 +1814,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       });
 
       expect(res.body.error.code).toBe(-32602);
-      expect(rows("chat")).toHaveLength(0);
+      expect(rows("agent_session")).toHaveLength(0);
       expect(model.prompts).toHaveLength(0);
     });
   });
@@ -1892,7 +1906,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
 
   it("refuses a message while the Owner's UI turn runs in the token's Chat, naming no Task", async () => {
     seedConversation({
-      chat: [
+      agent_session: [
         {
           id: "chat-1",
           workspaceId: "ws-1",
@@ -1903,7 +1917,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
           a2aTokenId: "tok-1",
         },
       ],
-      chat_message: [
+      agent_session_message: [
         {
           chatId: "chat-1",
           id: "owner-msg",
@@ -1976,7 +1990,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       send({ messageId: "msg-a" }),
     ]);
 
-    expect(rows("chat")).toHaveLength(1);
+    expect(rows("agent_session")).toHaveLength(1);
     expect(rows("a2a_task")).toHaveLength(1);
     expect(model.prompts).toHaveLength(1);
     const [task] = rows("a2a_task");
@@ -1994,7 +2008,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       send({ messageId: "msg-b", contextId }),
     ]);
 
-    expect(rows("chat")).toHaveLength(1);
+    expect(rows("agent_session")).toHaveLength(1);
     const tasks = rows("a2a_task").filter((t) => t.messageId === "msg-b");
     expect(tasks).toHaveLength(1);
     expect(model.prompts).toHaveLength(2);
@@ -2017,7 +2031,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
 
   it("refuses a message while a turn with no Task runs, making no Task", async () => {
     seedConversation({
-      chat: [
+      agent_session: [
         {
           id: "chat-1",
           workspaceId: "ws-1",
@@ -2029,7 +2043,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
           a2aEndpointId: "ep-1",
         },
       ],
-      chat_message: [
+      agent_session_message: [
         {
           chatId: "chat-1",
           id: "msg-a",
@@ -2065,7 +2079,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
 
     const seedOrphan = () =>
       seedConversation({
-        chat: [
+        agent_session: [
           {
             id: "chat-1",
             workspaceId: "ws-1",
@@ -2080,7 +2094,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
             updatedAt: t0,
           },
         ],
-        chat_message: [
+        agent_session_message: [
           {
             chatId: "chat-1",
             id: "msg-a",
@@ -2135,12 +2149,12 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       seedOrphan();
       vi.setSystemTime(at(45));
       await recoverStuckChats();
-      expect(rows("chat")[0]).toMatchObject({ status: "running" });
+      expect(rows("agent_session")[0]).toMatchObject({ status: "running" });
 
       vi.setSystemTime(at(61));
       await recoverStuckChats();
 
-      expect(rows("chat")[0]).toMatchObject({ status: "failed" });
+      expect(rows("agent_session")[0]).toMatchObject({ status: "failed" });
       await vi.waitFor(() =>
         expect(rows("a2a_task")[0]).toMatchObject({ state: "failed" }),
       );
@@ -2165,8 +2179,8 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
 
     expect(res.body.error.code).toBe(-32603);
     expect(model.prompts).toHaveLength(0);
-    expect(rows("chat")).toHaveLength(0);
-    expect(rows("chat_message")).toHaveLength(0);
+    expect(rows("agent_session")).toHaveLength(0);
+    expect(rows("agent_session_message")).toHaveLength(0);
     failing = false;
     const retry = await send({ messageId: "msg-a" });
     expect(retry.body.result.task.status.state).toBe("TASK_STATE_COMPLETED");
@@ -2201,8 +2215,8 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       code: -32005,
       message: "Only text and data parts are supported",
     });
-    expect(rows("chat")).toHaveLength(0);
-    expect(rows("chat_message")).toHaveLength(0);
+    expect(rows("agent_session")).toHaveLength(0);
+    expect(rows("agent_session_message")).toHaveLength(0);
     expect(rows("a2a_task")).toHaveLength(0);
     expect(model.prompts).toHaveLength(0);
   });
@@ -2218,9 +2232,9 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       await vi.waitFor(async () =>
         expect(await stateOf(task.id)).toBe("TASK_STATE_CANCELED"),
       );
-      expect(rows("chat_message").some((m) => m.role === "assistant")).toBe(
-        true,
-      );
+      expect(
+        rows("agent_session_message").some((m) => m.role === "assistant"),
+      ).toBe(true);
       await moveOn(task.contextId);
 
       expect(await stateOf(task.id)).toBe("TASK_STATE_CANCELED");
@@ -2234,9 +2248,9 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       await vi.waitFor(async () =>
         expect(await stateOf(task.id)).toBe("TASK_STATE_FAILED"),
       );
-      expect(rows("chat_message").some((m) => m.role === "assistant")).toBe(
-        true,
-      );
+      expect(
+        rows("agent_session_message").some((m) => m.role === "assistant"),
+      ).toBe(true);
       await moveOn(task.contextId);
 
       expect(await stateOf(task.id)).toBe("TASK_STATE_FAILED");
@@ -2244,7 +2258,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
 
     it("keeps the end of a Task made just as its run ended", async () => {
       seedConversation({
-        chat: [
+        agent_session: [
           {
             id: "chat-1",
             workspaceId: "ws-1",
@@ -2255,7 +2269,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
             a2aTokenId: "tok-1",
           },
         ],
-        chat_message: [
+        agent_session_message: [
           {
             chatId: "chat-1",
             id: "msg-a",
@@ -2298,7 +2312,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
     it("reads failed after the stuck-Chat sweep, once the Chat has moved on", async () => {
       const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
       seedConversation({
-        chat: [
+        agent_session: [
           {
             id: "chat-1",
             workspaceId: "ws-1",
@@ -2312,7 +2326,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
             updatedAt: hourAgo,
           },
         ],
-        chat_message: [
+        agent_session_message: [
           {
             chatId: "chat-1",
             id: "msg-a",
@@ -2369,7 +2383,9 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       seedConversation();
       rows("a2a_endpoint")[0].search = search;
       const task = (await send({ messageId: "msg-a" })).body.result.task;
-      const reply = rows("chat_message").find((m) => m.role === "assistant")!;
+      const reply = rows("agent_session_message").find(
+        (m) => m.role === "assistant",
+      )!;
       return { task, reply };
     };
 
@@ -2385,13 +2401,13 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
 
     it("keeps the reply it ended with when the Owner regenerates it", async () => {
       const { task, reply } = await complete();
-      rows("chat_message").push({
+      rows("agent_session_message").push({
         ...reply,
         id: "reply-regenerated",
         parts: [{ type: "text", text: "Regenerated" }],
         createdAt: new Date(Date.now() + 1000),
       });
-      rows("chat")[0].activeLeafId = "reply-regenerated";
+      rows("agent_session")[0].activeLeafId = "reply-regenerated";
 
       expect(await artifactsOf(task.id)).toEqual(["Hello from Helper"]);
 
@@ -2478,13 +2494,13 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
     it("keeps its own reply's stop reason when the Owner regenerates it", async () => {
       const { task, reply } = await complete();
       reply.metadata = { stoppedAtStepLimit: true };
-      rows("chat_message").push({
+      rows("agent_session_message").push({
         ...reply,
         id: "reply-regenerated",
         metadata: { truncatedByTokenLimit: true },
         createdAt: new Date(Date.now() + 1000),
       });
-      rows("chat")[0].activeLeafId = "reply-regenerated";
+      rows("agent_session")[0].activeLeafId = "reply-regenerated";
 
       const read = (await rpc("GetTask", { id: task.id })).body.result;
       expect(read.metadata).toEqual({ stopReason: "max_steps" });
@@ -2534,7 +2550,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
 
     it("records a moved-on Task with no reply as failed", async () => {
       seedMovedOn();
-      rows("chat_message").find((m) => m.id === "reply-a")!.deletedAt =
+      rows("agent_session_message").find((m) => m.id === "reply-a")!.deletedAt =
         HOUR_AGO;
 
       expect(await stateOf("task-1")).toBe("TASK_STATE_FAILED");
@@ -2597,7 +2613,7 @@ describe("POST /a2a/:endpointId — ListTasks", () => {
           ...LIVE,
         },
       ],
-      chat: tasks.map((task) => ({
+      agent_session: tasks.map((task) => ({
         id: `chat-${task.id}`,
         workspaceId: "ws-1",
         agentId: "agent-1",
@@ -2605,7 +2621,7 @@ describe("POST /a2a/:endpointId — ListTasks", () => {
         status: "idle",
         activeLeafId: `reply-${task.id}`,
       })),
-      chat_message: tasks.flatMap((task) => [
+      agent_session_message: tasks.flatMap((task) => [
         {
           chatId: `chat-${task.id}`,
           id: `msg-${task.id}`,
@@ -2737,13 +2753,13 @@ describe("POST /a2a/:endpointId — ListTasks", () => {
       { id: "c", minute: 3 },
       { id: "d", minute: 4, state: "failed" },
     ]);
-    rows("chat_message").find((m) => m.id === "reply-d")!.metadata = {
+    rows("agent_session_message").find((m) => m.id === "reply-d")!.metadata = {
       stoppedAtStepLimit: true,
     };
-    rows("chat_message").find((m) => m.id === "reply-a")!.metadata = {
+    rows("agent_session_message").find((m) => m.id === "reply-a")!.metadata = {
       stoppedAtStepLimit: true,
     };
-    rows("chat_message").find((m) => m.id === "reply-b")!.metadata = {
+    rows("agent_session_message").find((m) => m.id === "reply-b")!.metadata = {
       truncatedByTokenLimit: true,
     };
 
@@ -2892,14 +2908,14 @@ describe("POST /a2a/:endpointId — ListTasks", () => {
 
       expect(queries.length).toBeLessThanOrEqual(4);
       expect(
-        queries.filter((q) => q.table === "chat_message").length,
+        queries.filter((q) => q.table === "agent_session_message").length,
       ).toBeLessThanOrEqual(1);
     });
 
     it("filters a moved-on Task in a running Chat by the end it derives", async () => {
       seedTasks([{ id: "a", minute: 1 }]);
       for (const task of rows("a2a_task")) task.state = null;
-      Object.assign(rows("chat")[0], {
+      Object.assign(rows("agent_session")[0], {
         status: "running",
         activeLeafId: "msg-later",
       });
@@ -2914,7 +2930,7 @@ describe("POST /a2a/:endpointId — ListTasks", () => {
         Array.from({ length: 40 }, (_, i) => ({ id: `u${i}`, minute: i })),
       );
       for (const task of rows("a2a_task")) task.state = null;
-      for (const chat of rows("chat")) chat.status = "succeeded";
+      for (const chat of rows("agent_session")) chat.status = "succeeded";
 
       const queries = await queriesOf(seeded, async () => {
         const page = await listA2aTasks(caller, { pageSize: 1 } as never);
@@ -2977,7 +2993,7 @@ describe("POST /a2a/:endpointId — ListTasks", () => {
 
 const seedRunElsewhere = () =>
   seedConversation({
-    chat: [
+    agent_session: [
       {
         id: "chat-1",
         workspaceId: "ws-1",
@@ -2987,7 +3003,7 @@ const seedRunElsewhere = () =>
         activeLeafId: "msg-a",
       },
     ],
-    chat_message: [
+    agent_session_message: [
       {
         chatId: "chat-1",
         id: "msg-a",
@@ -3040,7 +3056,7 @@ describe("POST /a2a/:endpointId — CancelTask", () => {
       turnId: "msg-a",
     });
     await vi.waitFor(() =>
-      expect(rows("chat")[0]).toMatchObject({ status: "cancelled" }),
+      expect(rows("agent_session")[0]).toMatchObject({ status: "cancelled" }),
     );
     expect(await stateOf(task.id)).toBe("TASK_STATE_CANCELED");
   });
@@ -3068,11 +3084,11 @@ describe("POST /a2a/:endpointId — CancelTask", () => {
     vi.mocked(cancelRun).mockImplementationOnce(() => Promise.resolve());
 
     await rpc("CancelTask", { id: task.id });
-    expect(rows("chat")[0]).toMatchObject({ status: "running" });
+    expect(rows("agent_session")[0]).toMatchObject({ status: "running" });
     await stopCanceledA2aRuns();
 
     await vi.waitFor(() =>
-      expect(rows("chat")[0]).toMatchObject({ status: "cancelled" }),
+      expect(rows("agent_session")[0]).toMatchObject({ status: "cancelled" }),
     );
     expect(await stateOf(task.id)).toBe("TASK_STATE_CANCELED");
   });
@@ -3082,7 +3098,7 @@ describe("POST /a2a/:endpointId — CancelTask", () => {
     const first = await startMidReply();
     await rpc("CancelTask", { id: first.id });
     await vi.waitFor(() =>
-      expect(rows("chat")[0]).toMatchObject({ status: "cancelled" }),
+      expect(rows("agent_session")[0]).toMatchObject({ status: "cancelled" }),
     );
     const next = await send(
       { messageId: "msg-b", contextId: first.contextId },
@@ -3092,7 +3108,7 @@ describe("POST /a2a/:endpointId — CancelTask", () => {
 
     await stopCanceledA2aRuns();
 
-    expect(rows("chat")[0]).toMatchObject({ status: "running" });
+    expect(rows("agent_session")[0]).toMatchObject({ status: "running" });
     expect(await stateOf(next.body.result.task.id)).toMatch(
       /SUBMITTED|WORKING/,
     );
@@ -3129,7 +3145,7 @@ describe("POST /a2a/:endpointId — CancelTask", () => {
       handle.transaction = transaction;
       finish();
       await vi.waitFor(() =>
-        expect(rows("chat")[0]).toMatchObject({ status: "succeeded" }),
+        expect(rows("agent_session")[0]).toMatchObject({ status: "succeeded" }),
       );
       return transaction(callback);
     };
@@ -3163,7 +3179,7 @@ describe("POST /a2a/:endpointId — CancelTask", () => {
       handle.transaction = transaction;
       finish();
       await vi.waitFor(() =>
-        expect(rows("chat")[0]).toMatchObject({ status: "succeeded" }),
+        expect(rows("agent_session")[0]).toMatchObject({ status: "succeeded" }),
       );
       model.holdMidReply = new Promise(() => {});
       next = (
@@ -3180,7 +3196,7 @@ describe("POST /a2a/:endpointId — CancelTask", () => {
 
     expect(res.body.error.code).toBe(-32002);
     expect(cancelRun).not.toHaveBeenCalled();
-    expect(rows("chat")[0]).toMatchObject({ status: "running" });
+    expect(rows("agent_session")[0]).toMatchObject({ status: "running" });
     expect(await stateOf(first.id)).toBe("TASK_STATE_COMPLETED");
     expect(await stateOf(next!.id)).toMatch(/SUBMITTED|WORKING/);
   });
@@ -3188,7 +3204,7 @@ describe("POST /a2a/:endpointId — CancelTask", () => {
   it("never stops a later turn's run for a cancel stamped ahead by another instance's clock", async () => {
     const ahead = new Date(Date.now() + 60_000);
     seedConversation({
-      chat: [
+      agent_session: [
         {
           id: "chat-1",
           workspaceId: "ws-1",
@@ -3200,7 +3216,9 @@ describe("POST /a2a/:endpointId — CancelTask", () => {
           a2aEndpointId: "ep-1",
         },
       ],
-      chat_message: [message("msg-a", null, "user", "Where is my order?")],
+      agent_session_message: [
+        message("msg-a", null, "user", "Where is my order?"),
+      ],
       a2a_task: [
         {
           id: "task-1",
@@ -3227,7 +3245,7 @@ describe("POST /a2a/:endpointId — CancelTask", () => {
 
     await stopCanceledA2aRuns();
 
-    expect(rows("chat")[0]).toMatchObject({ status: "running" });
+    expect(rows("agent_session")[0]).toMatchObject({ status: "running" });
     expect(await stateOf(next.id)).toMatch(/SUBMITTED|WORKING/);
   });
 
@@ -3241,7 +3259,7 @@ describe("POST /a2a/:endpointId — CancelTask", () => {
     await stopCanceledA2aRuns();
 
     await vi.waitFor(() =>
-      expect(rows("chat")[0]).toMatchObject({ status: "cancelled" }),
+      expect(rows("agent_session")[0]).toMatchObject({ status: "cancelled" }),
     );
     expect(await stateOf(task.id)).toBe("TASK_STATE_CANCELED");
   });
@@ -3251,13 +3269,15 @@ describe("POST /a2a/:endpointId — CancelTask", () => {
     const task = await startMidReply();
     await rpc("CancelTask", { id: task.id });
     await vi.waitFor(() =>
-      expect(rows("chat")[0]).toMatchObject({ status: "cancelled" }),
+      expect(rows("agent_session")[0]).toMatchObject({ status: "cancelled" }),
     );
     expect(rows("a2a_task")[0]).toMatchObject({
       state: "canceled",
       canceledAt: null,
     });
-    const reply = rows("chat_message").find((m) => m.role === "assistant")!;
+    const reply = rows("agent_session_message").find(
+      (m) => m.role === "assistant",
+    )!;
 
     model.holdMidReply = new Promise(() => {});
     await startChatTurn({
@@ -3280,10 +3300,10 @@ describe("POST /a2a/:endpointId — CancelTask", () => {
 
     await stopCanceledA2aRuns();
 
-    expect(rows("chat")[0]).toMatchObject({ status: "running" });
+    expect(rows("agent_session")[0]).toMatchObject({ status: "running" });
     await cancelRun(task.contextId);
     await vi.waitFor(() =>
-      expect(rows("chat")[0]).toMatchObject({ status: "cancelled" }),
+      expect(rows("agent_session")[0]).toMatchObject({ status: "cancelled" }),
     );
   });
 
@@ -3296,7 +3316,7 @@ describe("POST /a2a/:endpointId — CancelTask", () => {
       approval: { id: "ap1", requestReason: "Looks risky." },
     };
     seedConversation({
-      chat: [
+      agent_session: [
         {
           id: "chat-1",
           workspaceId: "ws-1",
@@ -3308,7 +3328,7 @@ describe("POST /a2a/:endpointId — CancelTask", () => {
           a2aEndpointId: "ep-1",
         },
       ],
-      chat_message: [
+      agent_session_message: [
         message("msg-a", null, "user", "Where is my order?"),
         {
           ...message("reply-a", "msg-a", "assistant", "Hello"),
@@ -3355,7 +3375,7 @@ describe("POST /a2a/:endpointId — CancelTask", () => {
     expect(res.body.result.status.state).toBe("TASK_STATE_CANCELED");
     expect(cancelRun).toHaveBeenCalledWith("chat-1", { turnId: "msg-a" });
     await vi.waitFor(() =>
-      expect(rows("chat")[0]).toMatchObject({ status: "cancelled" }),
+      expect(rows("agent_session")[0]).toMatchObject({ status: "cancelled" }),
     );
     expect(rows("a2a_task")[0]).toMatchObject({
       state: "canceled",
@@ -3385,7 +3405,7 @@ describe("POST /a2a/:endpointId — CancelTask", () => {
 
     expect(res.body.error.code).toBe(-32001);
     expect(cancelRun).not.toHaveBeenCalled();
-    expect(rows("chat")[0]).toMatchObject({ status: "running" });
+    expect(rows("agent_session")[0]).toMatchObject({ status: "running" });
     await rpc("CancelTask", { id: task.id });
   });
 
@@ -3403,13 +3423,13 @@ describe("POST /a2a/:endpointId — CancelTask", () => {
       expect.objectContaining({ taskId: task.id }),
       "Sending an A2A cancel failed",
     );
-    expect(rows("chat")[0]).toMatchObject({ status: "running" });
+    expect(rows("agent_session")[0]).toMatchObject({ status: "running" });
     expect(await stateOf(task.id)).toBe("TASK_STATE_CANCELED");
 
     await stopCanceledA2aRuns();
 
     await vi.waitFor(() =>
-      expect(rows("chat")[0]).toMatchObject({ status: "cancelled" }),
+      expect(rows("agent_session")[0]).toMatchObject({ status: "cancelled" }),
     );
   });
 
@@ -3446,12 +3466,12 @@ describe("POST /a2a/:endpointId — CancelTask", () => {
         expect.anything(),
         "Sweeping revoked A2A runs failed",
       );
-      expect(rows("chat")[0]).toMatchObject({ status: "running" });
+      expect(rows("agent_session")[0]).toMatchObject({ status: "running" });
 
       await vi.advanceTimersByTimeAsync(5_000);
 
       await vi.waitFor(() =>
-        expect(rows("chat")[0]).toMatchObject({ status: "cancelled" }),
+        expect(rows("agent_session")[0]).toMatchObject({ status: "cancelled" }),
       );
       expect(await stateOf(task.id)).toBe("TASK_STATE_CANCELED");
     });
@@ -3465,7 +3485,7 @@ describe("POST /a2a/:endpointId — CancelTask", () => {
       await vi.advanceTimersByTimeAsync(5_000);
 
       await vi.waitFor(() =>
-        expect(rows("chat")[0]).toMatchObject({ status: "cancelled" }),
+        expect(rows("agent_session")[0]).toMatchObject({ status: "cancelled" }),
       );
       expect(rows("a2a_task")[0]).toMatchObject({ state: "canceled" });
     });
@@ -3732,7 +3752,7 @@ describe("POST /a2a/:endpointId — push notifications", () => {
   it("pushes a Task whose run died with its instance, without holding up the sweep", async () => {
     const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
     seedConversation({
-      chat: [
+      agent_session: [
         {
           id: "chat-1",
           workspaceId: "ws-1",
@@ -3745,7 +3765,7 @@ describe("POST /a2a/:endpointId — push notifications", () => {
           updatedAt: hourAgo,
         },
       ],
-      chat_message: [
+      agent_session_message: [
         {
           chatId: "chat-1",
           id: "msg-a",
@@ -3909,7 +3929,7 @@ describe("POST /a2a/:endpointId — push notifications", () => {
         state: "failed",
         statusAt: new Date(),
       });
-      rows("chat")[0].status = "running";
+      rows("agent_session")[0].status = "running";
 
       await sweepMissedEnds();
 
@@ -3919,7 +3939,7 @@ describe("POST /a2a/:endpointId — push notifications", () => {
 
     it("is not swept while its run is still going", async () => {
       seedMovedOn({ a2a_push_config: [pendingConfig()] });
-      Object.assign(rows("chat")[0], {
+      Object.assign(rows("agent_session")[0], {
         status: "running",
         activeLeafId: "msg-a",
       });
@@ -4281,7 +4301,7 @@ describe("POST /a2a/:endpointId — the load cap", () => {
     expect(res.status).toBe(429);
     expect(res.headers.get("Retry-After")).toBe("30");
     expect(await res.json()).toEqual({ error: "Too Many Requests" });
-    expect(rows("chat")).toHaveLength(1);
+    expect(rows("agent_session")).toHaveLength(1);
     expect(rows("a2a_task")).toHaveLength(1);
     expect(model.prompts).toHaveLength(1);
     expect(rows("a2a_token")[0].lastRejectedAt).toBeNull();
@@ -4356,7 +4376,7 @@ describe("POST /a2a/:endpointId — the load cap", () => {
 
   it("frees the slot when the turn is refused before it runs", async () => {
     seedConversation({
-      chat: [
+      agent_session: [
         {
           id: "chat-1",
           workspaceId: "ws-1",
@@ -4468,7 +4488,7 @@ describe("POST /a2a/:endpointId — the body cap", () => {
 
       expect(res.status).toBe(413);
       expect(await res.json()).toEqual({ error: "Payload Too Large" });
-      expect(rows("chat")).toEqual([]);
+      expect(rows("agent_session")).toEqual([]);
       expect(rows("a2a_task")).toEqual([]);
       expect(model.prompts).toEqual([]);
       expect(rows("a2a_token")[0].lastUsedAt).toBeNull();
@@ -4872,7 +4892,7 @@ describe("the A2A call log", () => {
         error: { code: -32600, message: "Invalid Request" },
       });
       expect(model.prompts).toHaveLength(0);
-      expect(rows("chat")).toHaveLength(0);
+      expect(rows("agent_session")).toHaveLength(0);
       expect(callLogLines()).toEqual([
         line({
           ...ids,
@@ -4897,7 +4917,7 @@ describe("the A2A call log", () => {
       expect(res.status).toBe(204);
       expect(await res.text()).toBe("");
       expect(model.prompts).toHaveLength(0);
-      expect(rows("chat")).toHaveLength(0);
+      expect(rows("agent_session")).toHaveLength(0);
       expect(rows("a2a_task")).toHaveLength(0);
       expect(callLogLines()).toEqual([
         line({
@@ -4948,7 +4968,7 @@ describe("the A2A call log", () => {
 
   it("logs a message refused while the Chat is busy, with the Task it names", async () => {
     seedConversation({
-      chat: [
+      agent_session: [
         {
           id: "chat-1",
           workspaceId: "ws-1",
@@ -4959,7 +4979,7 @@ describe("the A2A call log", () => {
           a2aTokenId: "tok-1",
         },
       ],
-      chat_message: [
+      agent_session_message: [
         {
           chatId: "chat-1",
           id: "client-msg",
@@ -5050,14 +5070,14 @@ describe("the A2A call log", () => {
         tokenId: "tok-1",
         method: "SendStreamingMessage",
         taskId: rows("a2a_task")[0].id,
-        chatId: rows("chat")[0].id,
+        chatId: rows("agent_session")[0].id,
       }),
     ]);
   });
 
   it("logs an internal error without its detail", async () => {
     seedConversation({
-      chat: [
+      agent_session: [
         {
           id: "chat-1",
           workspaceId: "ws-1",
@@ -5067,7 +5087,7 @@ describe("the A2A call log", () => {
           activeLeafId: "reply-1",
         },
       ],
-      chat_message: [
+      agent_session_message: [
         {
           chatId: "chat-1",
           id: "reply-1",
@@ -5182,7 +5202,7 @@ describe("POST /a2a/:endpointId — streaming", () => {
     expect(res.headers.get("content-type")).toContain("text/event-stream");
     const events = await eventsOf(res);
     const task = events[0].task!;
-    expect(task.contextId).toBe(rows("chat")[0].id);
+    expect(task.contextId).toBe(rows("agent_session")[0].id);
     expect(task.status.state).toMatch(/SUBMITTED|WORKING/);
 
     const updates = artifactUpdates(events);
@@ -5296,7 +5316,7 @@ describe("POST /a2a/:endpointId — streaming", () => {
     expect(events.at(-1)!.statusUpdate).toMatchObject({
       status: { state: "TASK_STATE_COMPLETED" },
     });
-    expect(rows("chat_message")[0]).toMatchObject({
+    expect(rows("agent_session_message")[0]).toMatchObject({
       id: "msg-a",
       parts: [
         {
@@ -5339,7 +5359,7 @@ describe("POST /a2a/:endpointId — streaming", () => {
     expect(res.headers.get("content-type")).toContain("application/json");
     const body = (await res.json()) as RpcBody;
     expect(body.error.code).toBe(-32005);
-    expect(rows("chat")).toHaveLength(0);
+    expect(rows("agent_session")).toHaveLength(0);
   });
 
   it("answers a retried messageId with its Task, without a second run", async () => {
@@ -5474,7 +5494,7 @@ describe("POST /a2a/:endpointId — streaming", () => {
 
   it("follows a Task from the database alone, with no notification of it", async () => {
     seedConversation({
-      chat: [
+      agent_session: [
         {
           id: "chat-1",
           workspaceId: "ws-1",
@@ -5484,7 +5504,7 @@ describe("POST /a2a/:endpointId — streaming", () => {
           activeLeafId: "msg-a",
         },
       ],
-      chat_message: [
+      agent_session_message: [
         {
           chatId: "chat-1",
           id: "msg-a",
@@ -5510,7 +5530,7 @@ describe("POST /a2a/:endpointId — streaming", () => {
 
     const events = await withFakeTimers(async () => {
       const res = await open("SubscribeToTask", { id: "task-1" });
-      rows("chat_message").push({
+      rows("agent_session_message").push({
         chatId: "chat-1",
         id: "reply-1",
         parentId: "msg-a",
@@ -5519,7 +5539,7 @@ describe("POST /a2a/:endpointId — streaming", () => {
         deletedAt: null,
         createdAt: new Date(),
       });
-      Object.assign(rows("chat")[0], {
+      Object.assign(rows("agent_session")[0], {
         status: "succeeded",
         activeLeafId: "reply-1",
       });
@@ -5572,7 +5592,7 @@ describe("POST /a2a/:endpointId — streaming", () => {
       taskId: "task-1",
       status: { state: "TASK_STATE_CANCELED" },
     });
-    expect(rows("chat")[0]).toMatchObject({ status: "running" });
+    expect(rows("agent_session")[0]).toMatchObject({ status: "running" });
   });
 
   it("refuses to subscribe to a Task that has ended", async () => {
@@ -5609,7 +5629,7 @@ describe("POST /a2a/:endpointId — streaming", () => {
     const events = await withFakeTimers(async () => {
       const res = await open("SubscribeToTask", { id: "task-1" });
 
-      rows("chat_message").push({
+      rows("agent_session_message").push({
         chatId: "chat-1",
         id: "reply-1",
         parentId: "msg-a",
@@ -5618,11 +5638,11 @@ describe("POST /a2a/:endpointId — streaming", () => {
         deletedAt: null,
         createdAt: new Date(),
       });
-      rows("chat")[0].activeLeafId = "reply-1";
+      rows("agent_session")[0].activeLeafId = "reply-1";
       const reading = eventsOf(res);
       await vi.advanceTimersByTimeAsync(a2aFallbackPollMs());
-      Object.assign(rows("chat")[0], { status: "succeeded" });
-      rows("chat_message").at(-1)!.parts = [
+      Object.assign(rows("agent_session")[0], { status: "succeeded" });
+      rows("agent_session_message").at(-1)!.parts = [
         { type: "text", text: "On its way" },
       ];
       await vi.advanceTimersByTimeAsync(a2aFallbackPollMs());
@@ -5691,7 +5711,7 @@ describe("POST /a2a/:endpointId — streaming", () => {
       id: null,
       error: { code: -32700, message: "Parse error" },
     });
-    expect(rows("chat")).toHaveLength(0);
+    expect(rows("agent_session")).toHaveLength(0);
     expect(model.prompts).toHaveLength(0);
   });
 
@@ -5721,7 +5741,7 @@ describe("POST /a2a/:endpointId — a token reaches only what it started", () =>
   const OTHER_TOKEN = "pa2a_other-client";
 
   const seedTwoClients = (chats: Row[] = [], messages: Row[] = []) => {
-    seedConversation({ chat: chats, chat_message: messages });
+    seedConversation({ agent_session: chats, agent_session_message: messages });
     tables.a2a_token.push({
       id: "tok-3",
       endpointId: "ep-1",
@@ -5782,7 +5802,9 @@ describe("POST /a2a/:endpointId — a token reaches only what it started", () =>
 
       expect(res.body.result.task.contextId).toBe("chat-x");
       const own = a2aContextChatId("tok-1", "chat-x");
-      expect(rows("chat_message").map((m) => [m.chatId, m.id])).toEqual([
+      expect(
+        rows("agent_session_message").map((m) => [m.chatId, m.id]),
+      ).toEqual([
         ["chat-x", "chat-x-msg"],
         [own, "msg-a"],
         [own, expect.any(String)],
@@ -5863,7 +5885,7 @@ describe("POST /a2a/:endpointId — a token reaches only what it started", () =>
       expect(res.body.error.code).toBe(-32001);
       expect(JSON.stringify(res.body)).not.toContain("client-secret");
       expect(cancelRun).not.toHaveBeenCalled();
-      expect(rows("chat")[0]).toMatchObject({ status: "running" });
+      expect(rows("agent_session")[0]).toMatchObject({ status: "running" });
       expect(rows("a2a_task")).toHaveLength(1);
       expect(rows("a2a_task")[0].state ?? null).toBeNull();
       expect(rows("a2a_task")[0].canceledAt ?? null).toBeNull();
@@ -5924,7 +5946,7 @@ describe("POST /a2a/:endpointId — a token reaches only what it started", () =>
     const sent = await send({ messageId: "msg-a" });
     const { id, contextId } = sent.body.result.task;
     tables.a2a_token = tables.a2a_token.filter((t) => t.id !== "tok-1");
-    rows("chat")[0].a2aTokenId = null;
+    rows("agent_session")[0].a2aTokenId = null;
     rows("a2a_task")[0].tokenId = null;
 
     expect((await rpc("GetTask", { id })).status).toBe(401);
@@ -5937,7 +5959,7 @@ describe("POST /a2a/:endpointId — a token reaches only what it started", () =>
     );
     expect(other.body.result.task.contextId).toBe(contextId);
     expect(
-      rows("chat_message").filter((m) => m.chatId === contextId),
+      rows("agent_session_message").filter((m) => m.chatId === contextId),
     ).toHaveLength(2);
   });
 });
@@ -6003,7 +6025,8 @@ describe("POST /a2a/:endpointId — cutting off access stops running work", () =
       );
 
   const taskRow = (id: string) => rows("a2a_task").find((t) => t.id === id)!;
-  const chatRow = (id: string) => rows("chat").find((c) => c.id === id)!;
+  const chatRow = (id: string) =>
+    rows("agent_session").find((c) => c.id === id)!;
 
   describe.each([
     [
@@ -6200,7 +6223,7 @@ describe("POST /a2a/:endpointId — the follower cap", () => {
 
   const seedFollowable = () =>
     seedConversation({
-      chat: [
+      agent_session: [
         {
           id: "chat-1",
           workspaceId: "ws-1",
@@ -6222,7 +6245,7 @@ describe("POST /a2a/:endpointId — the follower cap", () => {
           a2aEndpointId: "ep-2",
         },
       ],
-      chat_message: [
+      agent_session_message: [
         {
           chatId: "chat-1",
           id: "msg-a",
@@ -6265,7 +6288,7 @@ describe("POST /a2a/:endpointId — the follower cap", () => {
     });
 
   const endTask1 = () => {
-    rows("chat_message").push({
+    rows("agent_session_message").push({
       chatId: "chat-1",
       id: "reply-1",
       parentId: "msg-a",
@@ -6275,7 +6298,7 @@ describe("POST /a2a/:endpointId — the follower cap", () => {
       createdAt: new Date(),
     });
     Object.assign(
-      rows("chat").find((c) => c.id === "chat-1")!,
+      rows("agent_session").find((c) => c.id === "chat-1")!,
       { status: "succeeded", activeLeafId: "reply-1" },
     );
   };
@@ -6548,9 +6571,9 @@ describe("a Chat turn outside A2A", () => {
     });
     await response.text();
     await vi.waitFor(() =>
-      expect(rows("chat").find((chat) => chat.id === "ui-chat")?.status).toBe(
-        "succeeded",
-      ),
+      expect(
+        rows("agent_session").find((chat) => chat.id === "ui-chat")?.status,
+      ).toBe("succeeded"),
     );
     await new Promise((resolve) => setTimeout(resolve, 20));
 

@@ -83,14 +83,14 @@ beforeEach(async () => {
     DELETE FROM "outbox";
     DELETE FROM "a2a_push_config";
     DELETE FROM "a2a_task";
-    DELETE FROM "chat";
-    INSERT INTO "chat" ("id", "workspace_id", "status")
+    DELETE FROM "agent_session";
+    INSERT INTO "agent_session" ("id", "workspace_id", "status")
       VALUES ('chat-1', 'ws-1', 'running');
-    INSERT INTO "chat_message" ("chat_id", "id", "parent_id", "role", "parts", "created_at")
+    INSERT INTO "agent_session_message" ("agent_session_id", "id", "parent_id", "role", "parts", "created_at")
       VALUES ('chat-1', 'msg-1', NULL, 'user', '[]', now() - interval '1 minute'),
              ('chat-1', 'reply-1', 'msg-1', 'assistant', '[{"type":"text","text":"Hi"}]', now());
-    UPDATE "chat" SET "active_leaf_id" = 'reply-1' WHERE "id" = 'chat-1';
-    INSERT INTO "a2a_task" ("id", "chat_id", "message_id", "endpoint_id", "token_id", "state", "reply_id", "status_at")
+    UPDATE "agent_session" SET "active_leaf_id" = 'reply-1' WHERE "id" = 'chat-1';
+    INSERT INTO "a2a_task" ("id", "agent_session_id", "message_id", "endpoint_id", "token_id", "state", "reply_id", "status_at")
       VALUES ('task-1', 'chat-1', 'msg-1', 'ep-1', 'tok-1', NULL, NULL, now());
     INSERT INTO "a2a_push_config" ("id", "task_id", "url")
       VALUES ('cfg-1', 'task-1', '${HOOK}');
@@ -114,7 +114,7 @@ const taskRow = async () => {
 const endRun = (status: "succeeded" | "failed" | "cancelled") =>
   db().transaction(async (tx) => {
     await tx.execute(
-      sql`UPDATE "chat" SET "status" = ${status} WHERE "id" = 'chat-1'`,
+      sql`UPDATE "agent_session" SET "status" = ${status} WHERE "id" = 'chat-1'`,
     );
     return endTurnIn(tx as unknown as Tx, "chat-1", "msg-1", status);
   });
@@ -222,7 +222,7 @@ describe("cancelTask", () => {
 
   it("after the run's end, though no end is recorded, claims nothing", async () => {
     const task = await taskRow();
-    await pg.exec(`UPDATE "chat" SET "status" = 'succeeded'`);
+    await pg.exec(`UPDATE "agent_session" SET "status" = 'succeeded'`);
 
     expect(await cancelTask(task)).toBeUndefined();
     await pushesLanded();
@@ -234,7 +234,7 @@ describe("cancelTask", () => {
 
 describe("turnEnded", () => {
   it("records a dead run's turn failed, and pushes it", async () => {
-    await pg.exec(`UPDATE "chat" SET "status" = 'failed'`);
+    await pg.exec(`UPDATE "agent_session" SET "status" = 'failed'`);
     await turnEnded({ chatId: "chat-1", turnId: "msg-1", status: "failed" });
     await pushesLanded();
 
@@ -243,7 +243,7 @@ describe("turnEnded", () => {
   });
 
   it("records an orphaned Chat's current turn failed, and pushes it", async () => {
-    await pg.exec(`UPDATE "chat" SET "status" = 'failed'`);
+    await pg.exec(`UPDATE "agent_session" SET "status" = 'failed'`);
     await turnEnded({ chatId: "chat-1", status: "failed" });
     await pushesLanded();
 
@@ -254,10 +254,10 @@ describe("turnEnded", () => {
   it("ends only the recovered turn's Task when a newer turn owns the Chat", async () => {
     // why: recovery pinned the stale turn (msg-1); a new turn msg-2 has since been claimed
     await pg.exec(`
-      INSERT INTO "chat_message" ("chat_id", "id", "parent_id", "role", "parts", "created_at")
+      INSERT INTO "agent_session_message" ("agent_session_id", "id", "parent_id", "role", "parts", "created_at")
         VALUES ('chat-1', 'msg-2', NULL, 'user', '[]', now());
-      UPDATE "chat" SET "active_leaf_id" = 'msg-2' WHERE "id" = 'chat-1';
-      INSERT INTO "a2a_task" ("id", "chat_id", "message_id", "endpoint_id", "token_id", "state", "status_at")
+      UPDATE "agent_session" SET "active_leaf_id" = 'msg-2' WHERE "id" = 'chat-1';
+      INSERT INTO "a2a_task" ("id", "agent_session_id", "message_id", "endpoint_id", "token_id", "state", "status_at")
         VALUES ('task-2', 'chat-1', 'msg-2', 'ep-1', 'tok-1', NULL, now());
     `);
 
@@ -282,10 +282,10 @@ describe("turnEnded", () => {
 
   it("does not re-read the current turn when recovery's pinned leaf cannot resolve", async () => {
     await pg.exec(`
-      INSERT INTO "chat_message" ("chat_id", "id", "parent_id", "role", "parts", "created_at")
+      INSERT INTO "agent_session_message" ("agent_session_id", "id", "parent_id", "role", "parts", "created_at")
         VALUES ('chat-1', 'msg-2', NULL, 'user', '[]', now());
-      UPDATE "chat" SET "active_leaf_id" = 'msg-2' WHERE "id" = 'chat-1';
-      INSERT INTO "a2a_task" ("id", "chat_id", "message_id", "endpoint_id", "token_id", "state", "status_at")
+      UPDATE "agent_session" SET "active_leaf_id" = 'msg-2' WHERE "id" = 'chat-1';
+      INSERT INTO "a2a_task" ("id", "agent_session_id", "message_id", "endpoint_id", "token_id", "state", "status_at")
         VALUES ('task-2', 'chat-1', 'msg-2', 'ep-1', 'tok-1', NULL, now());
     `);
 
@@ -320,7 +320,7 @@ describe("turnEnded", () => {
 
 describe("readTask", () => {
   it("records an end it reads before anyone recorded it, and pushes it", async () => {
-    await pg.exec(`UPDATE "chat" SET "status" = 'succeeded'`);
+    await pg.exec(`UPDATE "agent_session" SET "status" = 'succeeded'`);
 
     const read = await readTask(await taskRow());
     await pushesLanded();
@@ -337,11 +337,11 @@ describe("readTask", () => {
   });
 
   it("keeps the end it recorded after the reply is regenerated", async () => {
-    await pg.exec(`UPDATE "chat" SET "status" = 'succeeded'`);
+    await pg.exec(`UPDATE "agent_session" SET "status" = 'succeeded'`);
     const first = await readTask(await taskRow());
     await pg.exec(`
-      UPDATE "chat_message" SET "deleted_at" = now() WHERE "id" = 'reply-1';
-      UPDATE "chat" SET "status" = 'failed', "active_leaf_id" = 'msg-1';
+      UPDATE "agent_session_message" SET "deleted_at" = now() WHERE "id" = 'reply-1';
+      UPDATE "agent_session" SET "status" = 'failed', "active_leaf_id" = 'msg-1';
     `);
 
     const again = await readTask(await taskRow());
@@ -355,8 +355,8 @@ describe("readTask", () => {
 
   it("would read a different end had nothing recorded the first", async () => {
     await pg.exec(`
-      UPDATE "chat_message" SET "deleted_at" = now() WHERE "id" = 'reply-1';
-      UPDATE "chat" SET "status" = 'failed', "active_leaf_id" = 'msg-1';
+      UPDATE "agent_session_message" SET "deleted_at" = now() WHERE "id" = 'reply-1';
+      UPDATE "agent_session" SET "status" = 'failed', "active_leaf_id" = 'msg-1';
     `);
 
     const read = await readTask(await taskRow());
@@ -380,7 +380,7 @@ describe("sweepMissedEnds", () => {
   });
 
   it("records and pushes an end no one recorded once its Chat stops", async () => {
-    await pg.exec(`UPDATE "chat" SET "status" = 'cancelled'`);
+    await pg.exec(`UPDATE "agent_session" SET "status" = 'cancelled'`);
 
     await sweepMissedEnds();
     await pushesLanded();
@@ -392,7 +392,7 @@ describe("sweepMissedEnds", () => {
   it("records an end no one recorded for a Task with no push config", async () => {
     await pg.exec(`
       DELETE FROM "a2a_push_config";
-      UPDATE "chat" SET "status" = 'succeeded'
+      UPDATE "agent_session" SET "status" = 'succeeded'
     `);
 
     await sweepMissedEnds();
@@ -536,7 +536,7 @@ describe("sweepMissedEnds", () => {
     await pg.exec(
       `UPDATE "a2a_push_config" SET "token" = 'tok-secret', "authentication" = '{"scheme":"Bearer","credentials":"cred-secret"}'::jsonb`,
     );
-    await pg.exec(`UPDATE "chat" SET "status" = 'succeeded'`);
+    await pg.exec(`UPDATE "agent_session" SET "status" = 'succeeded'`);
     await endRun("succeeded");
     clearOutboxTimers();
 
@@ -547,7 +547,7 @@ describe("sweepMissedEnds", () => {
   });
 
   it("stops a push queued for a deleted push config", async () => {
-    await pg.exec(`UPDATE "chat" SET "status" = 'succeeded'`);
+    await pg.exec(`UPDATE "agent_session" SET "status" = 'succeeded'`);
     await endRun("succeeded");
     clearOutboxTimers();
     await pg.exec(`DELETE FROM "a2a_push_config"`);
@@ -559,7 +559,7 @@ describe("sweepMissedEnds", () => {
   });
 
   it("stops a push queued for a push config whose URL changed", async () => {
-    await pg.exec(`UPDATE "chat" SET "status" = 'succeeded'`);
+    await pg.exec(`UPDATE "agent_session" SET "status" = 'succeeded'`);
     await endRun("succeeded");
     clearOutboxTimers();
     await pg.exec(

@@ -466,7 +466,7 @@ describe("lastOccupancyReading / projectedOccupancyOf", () => {
 
 const seedSummaryTable = (agent: Record<string, unknown> = {}) =>
   seedDb({
-    chat_summary: [],
+    agent_session_summary: [],
     agent: [
       {
         id: "agent-1",
@@ -599,7 +599,7 @@ describe("beforeTurn", () => {
       modelId: "m1",
     });
 
-    const row = fake.tables.chat_summary[0];
+    const row = fake.tables.agent_session_summary[0];
     expect(row).toMatchObject({ anchorId: "a1", chatId: "chat-1" });
     expect(result.summaryId).toBe(row.id);
     expect(result.backstopEngaged).toBe(true);
@@ -622,7 +622,7 @@ describe("beforeTurn", () => {
     });
 
     expect(result.backstopEngaged).toBe(true);
-    expect(result.summaryId).toBe(fake.tables.chat_summary[0]?.id);
+    expect(result.summaryId).toBe(fake.tables.agent_session_summary[0]?.id);
   });
 
   it("writes the backstop summary with the turn's own model", async () => {
@@ -639,7 +639,7 @@ describe("beforeTurn", () => {
     });
 
     expect(result.backstopEngaged).toBe(true);
-    expect(fake.tables.chat_summary[0]).toMatchObject({
+    expect(fake.tables.agent_session_summary[0]).toMatchObject({
       stats: { modelId: "m1" },
     });
     expect(mockGenerateText).toHaveBeenCalledTimes(1);
@@ -663,7 +663,7 @@ describe("beforeTurn", () => {
     });
 
     expect(result.backstopEngaged).toBe(false);
-    expect(fake.tables.chat_summary).toHaveLength(0);
+    expect(fake.tables.agent_session_summary).toHaveLength(0);
     expect(mockGenerateText).toHaveBeenCalledTimes(1);
   });
 
@@ -705,7 +705,7 @@ describe("beforeTurn", () => {
       fiveTurns().map((message) => message.id),
     );
     expect(mockGenerateText).not.toHaveBeenCalled();
-    expect(fake.tables.chat_summary).toHaveLength(0);
+    expect(fake.tables.agent_session_summary).toHaveLength(0);
   });
 
   it("does not take when a usable summary already covers the wall", async () => {
@@ -768,8 +768,10 @@ describe("afterTurn", () => {
       contextWindow: 10_000,
     });
 
-    await vi.waitFor(() => expect(fake.tables.chat_summary).toHaveLength(1));
-    expect(fake.tables.chat_summary[0]).toMatchObject({
+    await vi.waitFor(() =>
+      expect(fake.tables.agent_session_summary).toHaveLength(1),
+    );
+    expect(fake.tables.agent_session_summary[0]).toMatchObject({
       stats: { modelId: "m1" },
     });
     expect(mockGenerateText).toHaveBeenCalledTimes(1);
@@ -805,7 +807,9 @@ describe("afterTurn", () => {
         contextWindow: 10_000,
       });
 
-      await vi.waitFor(() => expect(fake.tables.chat_summary).toHaveLength(1));
+      await vi.waitFor(() =>
+        expect(fake.tables.agent_session_summary).toHaveLength(1),
+      );
       expectSummaryCallSettings(
         mockGenerateText.mock.calls[0][0] as Record<string, unknown>,
         reasoningThinking,
@@ -827,7 +831,7 @@ describe("afterTurn", () => {
     await vi.waitFor(() => expect(mockGenerateText).toHaveBeenCalledTimes(1));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(mockGenerateText).toHaveBeenCalledTimes(1);
-    expect(fake.tables.chat_summary).toHaveLength(0);
+    expect(fake.tables.agent_session_summary).toHaveLength(0);
   });
 
   it("takes exactly one summary when the final occupancy crosses 0.8", async () => {
@@ -840,8 +844,10 @@ describe("afterTurn", () => {
       contextWindow: 10_000,
     });
 
-    await vi.waitFor(() => expect(fake.tables.chat_summary).toHaveLength(1));
-    expect(fake.tables.chat_summary[0]).toMatchObject({
+    await vi.waitFor(() =>
+      expect(fake.tables.agent_session_summary).toHaveLength(1),
+    );
+    expect(fake.tables.agent_session_summary[0]).toMatchObject({
       chatId: "chat-1",
       anchorId: "a1",
       coveredIds: ["u1", "a1"],
@@ -859,7 +865,7 @@ describe("afterTurn", () => {
       contextWindow: 10_000,
     });
 
-    expect(fake.tables.chat_summary).toHaveLength(0);
+    expect(fake.tables.agent_session_summary).toHaveLength(0);
   });
 
   it("takes nothing for a model with no declared Context window", () => {
@@ -871,7 +877,7 @@ describe("afterTurn", () => {
       path: withReading(fiveTurns(), 99_000),
     });
 
-    expect(fake.tables.chat_summary).toHaveLength(0);
+    expect(fake.tables.agent_session_summary).toHaveLength(0);
   });
 
   it("keeps one turn when the triggering reading was taken with a summary", async () => {
@@ -884,8 +890,12 @@ describe("afterTurn", () => {
       contextWindow: 10_000,
     });
 
-    await vi.waitFor(() => expect(fake.tables.chat_summary).toHaveLength(1));
-    expect(fake.tables.chat_summary[0]).toMatchObject({ anchorId: "a4" });
+    await vi.waitFor(() =>
+      expect(fake.tables.agent_session_summary).toHaveLength(1),
+    );
+    expect(fake.tables.agent_session_summary[0]).toMatchObject({
+      anchorId: "a4",
+    });
   });
 
   it("takes a summary after a turn that overflowed, with no window or reading", async () => {
@@ -897,8 +907,12 @@ describe("afterTurn", () => {
       path: overflowing(fiveTurns()),
     });
 
-    await vi.waitFor(() => expect(fake.tables.chat_summary).toHaveLength(1));
-    expect(fake.tables.chat_summary[0]).toMatchObject({ anchorId: "a1" });
+    await vi.waitFor(() =>
+      expect(fake.tables.agent_session_summary).toHaveLength(1),
+    );
+    expect(fake.tables.agent_session_summary[0]).toMatchObject({
+      anchorId: "a1",
+    });
   });
 
   it("shrinks from the summary the overflowed reply ran with", async () => {
@@ -910,8 +924,12 @@ describe("afterTurn", () => {
       path: overflowing(fiveTurns(), "sum-old"),
     });
 
-    await vi.waitFor(() => expect(fake.tables.chat_summary).toHaveLength(1));
-    expect(fake.tables.chat_summary[0]).toMatchObject({ anchorId: "a4" });
+    await vi.waitFor(() =>
+      expect(fake.tables.agent_session_summary).toHaveLength(1),
+    );
+    expect(fake.tables.agent_session_summary[0]).toMatchObject({
+      anchorId: "a4",
+    });
   });
 
   it("never throws when the pass fails: it logs and writes nothing", async () => {
@@ -930,7 +948,7 @@ describe("afterTurn", () => {
     await vi.waitFor(() =>
       expect(mockResolveGenerationPlan).toHaveBeenCalled(),
     );
-    expect(fake.tables.chat_summary).toHaveLength(0);
+    expect(fake.tables.agent_session_summary).toHaveLength(0);
   });
 
   it("never throws when the model call fails: it logs and writes nothing", async () => {
@@ -947,7 +965,7 @@ describe("afterTurn", () => {
     ).not.toThrow();
 
     await vi.waitFor(() => expect(mockGenerateText).toHaveBeenCalled());
-    expect(fake.tables.chat_summary).toHaveLength(0);
+    expect(fake.tables.agent_session_summary).toHaveLength(0);
   });
 });
 
@@ -967,7 +985,7 @@ describe("compactTranscript", () => {
     });
 
     expect(row?.stats?.modelId).toBe("m1");
-    expect(fake.tables.chat_summary).toHaveLength(1);
+    expect(fake.tables.agent_session_summary).toHaveLength(1);
     expect(mockGenerateText).toHaveBeenCalledTimes(1);
     expect(mockGenerateText.mock.calls[0][0]).toMatchObject({
       model: { id: "chat-model" },
@@ -1003,7 +1021,7 @@ describe("compactTranscript", () => {
       });
 
       expect(row).toBeDefined();
-      expect(fake.tables.chat_summary).toHaveLength(1);
+      expect(fake.tables.agent_session_summary).toHaveLength(1);
       expectSummaryCallSettings(
         mockGenerateText.mock.calls[0][0] as Record<string, unknown>,
         reasoningThinking,
@@ -1038,7 +1056,7 @@ describe("compactTranscript", () => {
     });
 
     expect(row).toBeDefined();
-    expect(fake.tables.chat_summary).toHaveLength(1);
+    expect(fake.tables.agent_session_summary).toHaveLength(1);
   });
 });
 

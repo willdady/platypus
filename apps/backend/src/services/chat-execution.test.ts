@@ -1314,7 +1314,7 @@ describe("chat-execution", () => {
 
     describe("pre-turn summary backstop Thinking", () => {
       beforeEach(() => {
-        seedDb({ chat_summary: [] });
+        seedDb({ agent_session_summary: [] });
       });
 
       const fiveTurnsWithReading = (): PlatypusUIMessage[] => {

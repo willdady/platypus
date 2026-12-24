@@ -12,7 +12,7 @@ import { z } from "zod";
  * `stats` carries the model and token counts the divider shows as the
  * summary's cost (issue #1733).
  *
- * Absent here deliberately: the summary is never a `chat_message`. It renders
+ * Absent here deliberately: the summary is never an `agent_session_message`. It renders
  * as a divider between the coverage and the kept tail, and its `stats` appear
  * only there, in the divider's expanded panel — they belong to no turn's Token
  * usage.

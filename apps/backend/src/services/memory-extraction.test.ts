@@ -75,14 +75,16 @@ const seedWithMessages = (
     {
       ...store,
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a table no test seeded or wrote is absent
-      chat: (store.chat ?? []).map(({ messages, ...chat }) => ({
-        ...chat,
-        activeLeafId: (messages as Message[]).length
-          ? `${chat.id as string}:${(messages as Message[]).length - 1}`
-          : null,
-      })),
+      agent_session: (store.agent_session ?? []).map(
+        ({ messages, ...chat }) => ({
+          ...chat,
+          activeLeafId: (messages as Message[]).length
+            ? `${chat.id as string}:${(messages as Message[]).length - 1}`
+            : null,
+        }),
+      ),
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a table no test seeded or wrote is absent
-      chat_message: (store.chat ?? []).flatMap((chat) =>
+      agent_session_message: (store.agent_session ?? []).flatMap((chat) =>
         (chat.messages as Message[]).map((message, index) =>
           messageRow(chat.id as string, message, index),
         ),
@@ -110,7 +112,7 @@ describe("processMemoryExtractionBatch", () => {
   let fake: FakeDb;
 
   const chatRow = (id: string) => {
-    const row = fake.tables.chat.find((c) => c.id === id);
+    const row = fake.tables.agent_session.find((c) => c.id === id);
     if (!row) throw new Error(`Chat '${id}' was not seeded`);
     return row;
   };
@@ -129,7 +131,7 @@ describe("processMemoryExtractionBatch", () => {
       {
         workspace: [makeWorkspace(overrides.workspace)],
         provider: overrides.providers ?? [makeProvider()],
-        chat: [makeChat(overrides.chat)],
+        agent_session: [makeChat(overrides.chat)],
       },
       options,
     );
@@ -174,7 +176,7 @@ describe("processMemoryExtractionBatch", () => {
     fake = seedWithMessages({
       workspace: [makeWorkspace()],
       provider: [makeProvider()],
-      chat: [makeChat({ memoryCursorId: "chat-1:1" })],
+      agent_session: [makeChat({ memoryCursorId: "chat-1:1" })],
     });
     chatRow("chat-1").activeLeafId = "chat-1:0";
 
@@ -212,7 +214,7 @@ describe("processMemoryExtractionBatch", () => {
     fake = seedWithMessages({
       workspace: [makeWorkspace()],
       provider: [makeProvider()],
-      chat: [makeChat()],
+      agent_session: [makeChat()],
       memory_daily_summary: [
         {
           id: "existing-1",
@@ -279,11 +281,11 @@ describe("processMemoryExtractionBatch", () => {
       {
         workspace: [makeWorkspace()],
         provider: [makeProvider()],
-        chat: [makeChat()],
+        agent_session: [makeChat()],
       },
       {
         onQuery: (query) => {
-          if (query.table === "chat_message") {
+          if (query.table === "agent_session_message") {
             throw dbError("08006", "db hiccup");
           }
         },
@@ -336,7 +338,7 @@ describe("processMemoryExtractionBatch", () => {
     fake = seedWithMessages({
       workspace: [makeWorkspace({ memoryEmbeddingProviderId: "p-embed" })],
       provider: [extractionProvider, embeddingProvider],
-      chat: [makeChat()],
+      agent_session: [makeChat()],
     });
     mockGenerateEmbedding.mockResolvedValue([0.1, 0.2, 0.3]);
 
@@ -443,13 +445,14 @@ describe("processMemoryExtractionBatch chat selection", () => {
     fake = seedWithMessages({
       workspace: [makeWorkspace()],
       provider: [makeProvider()],
-      chat: chats.map((c) =>
+      agent_session: chats.map((c) =>
         makeChat({ status: "succeeded", lastTurnAt: null, ...c }),
       ),
     });
   };
 
-  const chatRow = (id: string) => fake.tables.chat.find((c) => c.id === id)!;
+  const chatRow = (id: string) =>
+    fake.tables.agent_session.find((c) => c.id === id)!;
 
   const run = async () => {
     mockGenerateText.mockClear();
@@ -722,7 +725,7 @@ describe("processMemoryExtractionBatch chat selection", () => {
     seedChats(chat("busy"));
     const [, , question, reply] = messagesFor("busy", 2);
     mockGenerateText.mockImplementationOnce(() => {
-      fake.tables.chat_message.push(
+      fake.tables.agent_session_message.push(
         messageRow("busy", question, 2),
         messageRow("busy", reply, 3),
       );
@@ -746,7 +749,7 @@ describe("processMemoryExtractionBatch chat selection", () => {
         memoryCursorId: "alt:3",
       }),
     );
-    fake.tables.chat_message.push(
+    fake.tables.agent_session_message.push(
       { ...messageRow("alt", exchange[0], 4), parentId: "alt:1" },
       messageRow("alt", exchange[1], 5),
     );
@@ -765,7 +768,7 @@ describe("processMemoryExtractionBatch chat selection", () => {
         memoryCursorId: "del:3",
       }),
     );
-    fake.tables.chat_message[3].deletedAt = new Date();
+    fake.tables.agent_session_message[3].deletedAt = new Date();
 
     expect(await run()).toEqual(["del"]);
     expect(section("context")).toBe(
@@ -910,16 +913,16 @@ describe("processMemoryExtractionBatch chat selection", () => {
 
   it("reads the Active path only, leaving Alternatives and deleted messages out", async () => {
     seedChats(chat("tree"));
-    fake.tables.chat_message.push({
+    fake.tables.agent_session_message.push({
       ...messageRow("tree", exchange[0], 9),
       parentId: null,
       parts: [{ type: "text", text: "the edited-away question" }],
     });
-    fake.tables.chat_message[0].parts = [
+    fake.tables.agent_session_message[0].parts = [
       { type: "text", text: "chat:tree" },
       { type: "text", text: " kept" },
     ];
-    fake.tables.chat_message.push({
+    fake.tables.agent_session_message.push({
       ...messageRow("tree", exchange[0], 2),
       parentId: "tree:1",
       parts: [{ type: "text", text: "the deleted question" }],
@@ -960,7 +963,7 @@ describe("processMemoryExtractionBatch provider visibility", () => {
       workspace: [makeWorkspace()],
       provider: [shared()],
       attachment: [attached("p-extract")],
-      chat: [makeChat()],
+      agent_session: [makeChat()],
     });
 
     await processMemoryExtractionBatch();
@@ -972,14 +975,14 @@ describe("processMemoryExtractionBatch provider visibility", () => {
     const fake = seedWithMessages({
       workspace: [makeWorkspace()],
       provider: [shared()],
-      chat: [makeChat()],
+      agent_session: [makeChat()],
     });
 
     await processMemoryExtractionBatch();
 
     expect(mockOpenProvider).not.toHaveBeenCalled();
     expect(mockGenerateText).not.toHaveBeenCalled();
-    expect(fake.tables.chat[0].memoryExtractionStatus).toBe("pending");
+    expect(fake.tables.agent_session[0].memoryExtractionStatus).toBe("pending");
   });
 
   it("extracts without embeddings when the Shared embedding Provider is detached", async () => {
@@ -989,7 +992,7 @@ describe("processMemoryExtractionBatch provider visibility", () => {
         makeProvider(),
         shared({ id: "p-embed", embeddingModelId: "text-embedding-3-small" }),
       ],
-      chat: [makeChat()],
+      agent_session: [makeChat()],
     });
 
     await processMemoryExtractionBatch();
@@ -1011,7 +1014,9 @@ describe("processMemoryExtractionBatch provider visibility", () => {
         provider: ids.map((id) =>
           makeProvider({ id: `p-${id}`, workspaceId: id }),
         ),
-        chat: ids.map((id) => makeChat({ id: `chat-${id}`, workspaceId: id })),
+        agent_session: ids.map((id) =>
+          makeChat({ id: `chat-${id}`, workspaceId: id }),
+        ),
       });
 
       mockGenerateText.mockClear();
@@ -1047,7 +1052,7 @@ describe("processMemoryExtractionBatch provider visibility", () => {
           resourceId: "p-shared",
         },
       ],
-      chat: [
+      agent_session: [
         makeChat({ id: "chat-mine", workspaceId: "ws-1" }),
         makeChat({ id: "chat-shared", workspaceId: "ws-2" }),
         makeChat({ id: "chat-detached", workspaceId: "ws-3" }),
@@ -1058,7 +1063,7 @@ describe("processMemoryExtractionBatch provider visibility", () => {
 
     expect(mockGenerateText).toHaveBeenCalledTimes(2);
     expect(
-      fake.tables.chat.find((chat) => chat.id === "chat-detached")
+      fake.tables.agent_session.find((chat) => chat.id === "chat-detached")
         ?.memoryExtractionStatus,
     ).toBe("pending");
   });

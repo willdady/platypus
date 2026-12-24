@@ -56,7 +56,7 @@ const sixTurns = (): PlatypusUIMessage[] => [
   assistant("a6"),
 ];
 
-const seedSummaryTable = () => seedDb({ chat_summary: [] });
+const seedSummaryTable = () => seedDb({ agent_session_summary: [] });
 
 afterEach(() => {
   vi.useRealTimers();
@@ -101,7 +101,7 @@ describe("takeTranscriptSummary", () => {
     resetMockDb();
   });
 
-  it("writes exactly one chat_summary row and no chat_message row", async () => {
+  it("writes exactly one agent_session_summary row and no agent_session_message row", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-02-01T00:00:00Z"));
     const fake = seedSummaryTable();
@@ -128,11 +128,11 @@ describe("takeTranscriptSummary", () => {
     });
     expect(row?.id).toMatch(/^sum_/);
     expect(row?.createdAt).toEqual(new Date("2026-02-01T00:00:00Z"));
-    expect(fake.tables.chat_summary).toHaveLength(1);
+    expect(fake.tables.agent_session_summary).toHaveLength(1);
     expect(
       fake.queries.filter(
         (query) =>
-          query.table === "chat_message" &&
+          query.table === "agent_session_message" &&
           (query.kind === "insert" ||
             query.kind === "update" ||
             query.kind === "delete"),
@@ -302,7 +302,7 @@ describe("takeTranscriptSummary", () => {
       readingSummaryId: undefined,
     });
     expect(row).toBeUndefined();
-    expect(fake.tables.chat_summary).toHaveLength(0);
+    expect(fake.tables.agent_session_summary).toHaveLength(0);
   });
 
   it("a thrown model error is never fatal: logged, no row", async () => {
@@ -350,7 +350,7 @@ describe("takeTranscriptSummary", () => {
         readingSummaryId: undefined,
       }),
     ).resolves.toBeUndefined();
-    expect(fake.tables.chat_summary).toHaveLength(0);
+    expect(fake.tables.agent_session_summary).toHaveLength(0);
   });
 
   it("a Chat-model reply cut off at the output cap is a failed summary: no row, no throw", async () => {
@@ -369,7 +369,7 @@ describe("takeTranscriptSummary", () => {
         readingSummaryId: undefined,
       }),
     ).resolves.toBeUndefined();
-    expect(fake.tables.chat_summary).toHaveLength(0);
+    expect(fake.tables.agent_session_summary).toHaveLength(0);
     expect(warn).toHaveBeenCalledWith(
       expect.objectContaining({ finishReason: "length" }),
       expect.stringContaining("cut off"),
@@ -527,7 +527,7 @@ describe("takeTranscriptSummary", () => {
       readingSummaryId: undefined,
     });
     expect(row).toBeUndefined();
-    expect(fake.tables.chat_summary).toHaveLength(0);
+    expect(fake.tables.agent_session_summary).toHaveLength(0);
   });
 });
 
