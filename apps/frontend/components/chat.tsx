@@ -128,6 +128,7 @@ import { toast } from "sonner";
 import { copyWithToast } from "@/lib/clipboard";
 import { ChatComposer } from "./chat-composer";
 import { ChatUpgradeNotice } from "./chat-upgrade-notice";
+import { isChatAgentUnavailable } from "@/lib/restore-selection";
 import { ChatSkeleton } from "./chat-skeleton";
 import { ListError } from "./list-state";
 import type { ModelPickerConfig } from "./composer";
@@ -473,6 +474,7 @@ export function Chat({
 
   const turn = useChatTurn({
     selection,
+    agentUnavailable: isChatAgentUnavailable(substitution),
     settings,
     search,
     runHeldElsewhere,

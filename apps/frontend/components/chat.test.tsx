@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { memo } from "react";
 import {
+  act,
   render,
   screen,
   fireEvent,
@@ -81,6 +82,10 @@ const { harness } = vi.hoisted(() => ({
         },
   },
 }));
+
+const pickSelection = vi.hoisted(
+  (): { current: (value: string) => void } => ({ current: () => {} }),
+);
 
 const chatMessageRendered = vi.hoisted(() =>
   vi.fn<(messageId: string) => void>(),
@@ -475,7 +480,16 @@ vi.mock("./file-compatibility-warning", () => ({
 vi.mock("./no-providers-empty-state", () => ({
   NoProvidersEmptyState: () => null,
 }));
-vi.mock("./model-selector-dialog", () => ({ ModelSelectorDialog: () => null }));
+vi.mock("./model-selector-dialog", () => ({
+  ModelSelectorDialog: ({
+    onModelChange,
+  }: {
+    onModelChange: (value: string) => void;
+  }) => {
+    pickSelection.current = onModelChange;
+    return null;
+  },
+}));
 vi.mock("./agent-info-dialog", () => ({
   AgentInfoDialog: ({ onClose }: { onClose: () => void }) => (
     <button type="button" onClick={onClose}>
@@ -509,7 +523,14 @@ import { Chat } from "./chat";
 import { HeaderActionsProvider, HeaderActionsSlot } from "./header-actions";
 import { prepareChatTurnRequest } from "@/lib/chat-transport";
 import { optionalFetcher } from "@/lib/utils";
-import { CHAT_MAX_STEPS_ERROR } from "@/lib/chat-turn";
+import {
+  CHAT_AGENT_UNAVAILABLE_ERROR,
+  CHAT_MAX_STEPS_ERROR,
+} from "@/lib/chat-turn";
+import {
+  encodeAgentSelection,
+  encodeProviderSelection,
+} from "@/lib/selection-reference";
 
 const CHAT_ID = "chat-1";
 const STREAMING_TOOL_CALL_ID = "call-1";
@@ -2734,6 +2755,97 @@ describe("Chat upgrade notice", () => {
     expect(
       screen.getByText(/This Chat is deleted on upgrading to 5.0/),
     ).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("submit"));
+
+    await waitFor(() => expect(harness.sendMessage).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("a Chat whose Agent is not available", () => {
+  const otherAgent = {
+    id: "other",
+    name: "Other",
+    providerId: "p1",
+    modelId: "m1",
+    toolSetIds: [],
+    skillIds: [],
+  };
+  const openChat = (agents: unknown[]) => {
+    harness.data.set("/agents", { results: agents });
+    harness.data.set(`/chat/${CHAT_ID}`, {
+      status: "succeeded",
+      messages: [],
+      agentId: "detached",
+    });
+    return renderChat();
+  };
+
+  it.each([
+    ["another Agent is attached", [otherAgent]],
+    ["it was the only Agent", []],
+  ])("refuses to send and says why when %s", async (_, agents) => {
+    openChat(agents);
+    expect(screen.getByText(CHAT_AGENT_UNAVAILABLE_ERROR)).toBeInTheDocument();
+
+    const box = screen.getByRole("textbox");
+    fireEvent.change(box, { target: { value: "Hello" } });
+    fireEvent.click(screen.getByTestId("submit"));
+
+    await waitFor(() =>
+      expect(harness.toastError).toHaveBeenCalledWith(
+        CHAT_AGENT_UNAVAILABLE_ERROR,
+      ),
+    );
+    expect(harness.sendMessage).not.toHaveBeenCalled();
+    expect(box).toHaveValue("Hello");
+  });
+
+  it.each([
+    [
+      "the substitute model",
+      encodeProviderSelection("p1", "m1"),
+      { providerId: "p1", modelId: "m1" },
+    ],
+    ["another Agent", encodeAgentSelection("other"), { agentId: "other" }],
+  ])("sends once the Owner picks %s", async (_, value, body) => {
+    openChat([otherAgent]);
+
+    act(() => pickSelection.current(value));
+    expect(
+      screen.queryByText(CHAT_AGENT_UNAVAILABLE_ERROR),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("submit"));
+
+    await waitFor(() =>
+      expect(harness.sendMessage).toHaveBeenCalledWith(
+        expect.anything(),
+        turnOptions(expect.objectContaining(body)),
+      ),
+    );
+  });
+
+  it("sends as before while the Chat's Agent is available", async () => {
+    openChat([{ ...otherAgent, id: "detached" }]);
+
+    fireEvent.click(screen.getByTestId("submit"));
+
+    await waitFor(() =>
+      expect(harness.sendMessage).toHaveBeenCalledWith(
+        expect.anything(),
+        turnOptions(expect.objectContaining({ agentId: "detached" })),
+      ),
+    );
+  });
+
+  it("does not block a new Chat whose last-used Agent is gone", async () => {
+    harness.data.set("/agents", { results: [otherAgent] });
+    localStorage.setItem(
+      "platypus:workspace:ws1:lastSelection",
+      JSON.stringify({ value: { type: "agent", id: "detached" } }),
+    );
+    renderChat();
+    expect(screen.getByText(/The Agent you last used/)).toBeInTheDocument();
+
     fireEvent.click(screen.getByTestId("submit"));
 
     await waitFor(() => expect(harness.sendMessage).toHaveBeenCalledTimes(1));

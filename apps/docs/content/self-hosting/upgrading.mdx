@@ -48,8 +48,9 @@ Two more things worth doing every time:
 **5.0 deletes every Chat that has no Agent** — one started on a Provider and
 model directly, or one whose Agent was deleted. A Shared Agent that still
 exists but is only detached from the Workspace still counts as the Chat's Agent,
-so that Chat is kept, unless someone sends a message on the substitute model it
-opens on. That drops the Agent from the Chat, so attach the Agent again first.
+so that Chat is kept. Sending in it is blocked until its Owner picks an Agent or
+a model. Picking a model drops the Agent from the Chat, and 5.0 then deletes it,
+so attach the Agent again or pick another one.
 The upgrade deletes a deleted Chat's stored files
 too, including files attached to its messages and files uploaded to the
 Sandbox through it. Artifacts are kept.

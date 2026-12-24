@@ -6,7 +6,11 @@ import type { PromptInputMessage } from "@/components/ai-elements/prompt-input";
 import type { ChatSettings } from "@/hooks/use-chat-settings";
 import type { ModelSelection } from "@/hooks/use-model-selection";
 import { writeAt, scopedPath, type Scope } from "@/lib/api-write";
-import { turnRequest } from "@/lib/chat-turn";
+import {
+  CHAT_AGENT_UNAVAILABLE_ERROR,
+  turnRequest,
+  type TurnRequest,
+} from "@/lib/chat-turn";
 import { ATTACHMENTS_ONLY_TEXT } from "@/lib/message-parts";
 import { joinUrl } from "@/lib/utils";
 
@@ -43,6 +47,7 @@ function outgoing({ text, files, sandboxUploads }: TurnMessage): Outgoing {
 
 export type UseChatTurnInput<T extends UIMessage> = {
   selection: ModelSelection;
+  agentUnavailable: boolean;
   settings: ChatSettings;
   search: boolean;
   runHeldElsewhere: boolean;
@@ -65,6 +70,7 @@ export type UseChatTurnInput<T extends UIMessage> = {
 
 export function useChatTurn<T extends UIMessage>({
   selection,
+  agentUnavailable,
   settings,
   search,
   runHeldElsewhere,
@@ -80,9 +86,13 @@ export function useChatTurn<T extends UIMessage>({
   scope,
   chatId,
 }: UseChatTurnInput<T>) {
-  const request = useMemo(
-    () => turnRequest({ selection, settings, search }),
-    [selection, settings, search],
+  // why: a turn on the substitute model drops the Agent from the Chat, so the User must choose it
+  const request = useMemo<TurnRequest>(
+    () =>
+      agentUnavailable
+        ? { ok: false, reason: CHAT_AGENT_UNAVAILABLE_ERROR }
+        : turnRequest({ selection, settings, search }),
+    [agentUnavailable, selection, settings, search],
   );
 
   const start = useCallback(

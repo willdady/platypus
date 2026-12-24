@@ -9,7 +9,11 @@ import {
 } from "@/test/test-utils";
 import type { ChatSettings } from "@/hooks/use-chat-settings";
 import type { ModelSelection } from "@/hooks/use-model-selection";
-import { CHAT_MAX_STEPS_ERROR, CHAT_SELECTION_ERROR } from "@/lib/chat-turn";
+import {
+  CHAT_AGENT_UNAVAILABLE_ERROR,
+  CHAT_MAX_STEPS_ERROR,
+  CHAT_SELECTION_ERROR,
+} from "@/lib/chat-turn";
 import { reportPdf } from "@/test/chat-test-fixtures";
 import { useChatTurn } from "./use-chat-turn";
 
@@ -30,10 +34,12 @@ const direct: ModelSelection = { agentId: "", providerId: "p1", modelId: "m1" };
 
 function harness({
   selection = direct,
+  agentUnavailable = false,
   maxSteps = settings.maxSteps,
   runHeldElsewhere = false,
 }: {
   selection?: ModelSelection;
+  agentUnavailable?: boolean;
   maxSteps?: number;
   runHeldElsewhere?: boolean;
 } = {}) {
@@ -51,6 +57,7 @@ function harness({
   const { result } = renderHook(() =>
     useChatTurn<UIMessage>({
       selection,
+      agentUnavailable,
       settings: { ...settings, maxSteps },
       search: false,
       runHeldElsewhere,
@@ -106,6 +113,18 @@ describe("useChatTurn refusing a turn", () => {
       expect(start(h.turn)).toBe(false);
 
       expect(toastError).toHaveBeenCalledWith(CHAT_SELECTION_ERROR);
+      expect(h.calls).toEqual([]);
+    },
+  );
+
+  it.each(starts)(
+    "%s refuses while the Chat's own Agent is unavailable and touches nothing",
+    (_, start) => {
+      const h = harness({ agentUnavailable: true });
+
+      expect(start(h.turn)).toBe(false);
+
+      expect(toastError).toHaveBeenCalledWith(CHAT_AGENT_UNAVAILABLE_ERROR);
       expect(h.calls).toEqual([]);
     },
   );

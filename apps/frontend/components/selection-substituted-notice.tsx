@@ -1,5 +1,9 @@
 import { COMPOSER_NOTICE_SLOT, ComposerNotice } from "./composer-notice";
-import type { SelectionSubstitution } from "@/lib/restore-selection";
+import { CHAT_AGENT_UNAVAILABLE_ERROR } from "@/lib/chat-turn";
+import {
+  isChatAgentUnavailable,
+  type SelectionSubstitution,
+} from "@/lib/restore-selection";
 
 const MISSING_LABEL: Record<SelectionSubstitution["missing"], string> = {
   agent: "Agent",
@@ -7,7 +11,9 @@ const MISSING_LABEL: Record<SelectionSubstitution["missing"], string> = {
   model: "model",
 };
 
-function sentence({ missing, source }: SelectionSubstitution) {
+function sentence(substitution: SelectionSubstitution) {
+  if (isChatAgentUnavailable(substitution)) return CHAT_AGENT_UNAVAILABLE_ERROR;
+  const { missing, source } = substitution;
   const label = MISSING_LABEL[missing];
   const gone =
     missing === "model"

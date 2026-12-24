@@ -18,6 +18,12 @@ export type SelectionSubstitution = {
   source: "chat" | "lastUsed";
 };
 
+export function isChatAgentUnavailable(
+  substitution: SelectionSubstitution | undefined,
+): boolean {
+  return substitution?.missing === "agent" && substitution.source === "chat";
+}
+
 export type RestoredSelection = {
   agentId: string;
   modelId: string;

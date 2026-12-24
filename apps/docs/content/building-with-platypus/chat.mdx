@@ -41,6 +41,11 @@ an amber notice above the
 message box says which one went missing. The picker shows what it switched to.
 Pick anything there and the notice goes away.
 
+When it is an existing Chat's Agent that is gone, nothing can be sent until you
+pick an Agent or a model. That covers new messages, edits, regenerated replies
+and Tool approvals. What you have typed and attached stays in the message box.
+To carry on with the model the picker already shows, pick it there.
+
 A Chat with no Agent — started on a Provider and model directly, or one whose
 Agent was deleted — also shows a notice above the message box saying it is
 deleted on upgrading to 5.0, with a link to
@@ -49,10 +54,10 @@ a model is selected directly and drops it as soon as you pick an Agent. The
 notice does not block sending, and it cannot be dismissed.
 
 <Callout type="warning">
-  **Sending on a substitute model drops the Chat's Agent.** A Chat whose Shared
-  Agent was detached from the Workspace opens on another model, with the amber
-  notice. 5.0 keeps that Chat only while it still names the Agent. Have the
-  Agent attached again, or pick another Agent, before you send.
+  **Carrying on with a model drops the Chat's Agent.** If the Chat's Shared
+  Agent was only detached from the Workspace, 5.0 keeps the Chat as long as it
+  still names an Agent. Have the Agent attached again and reopen the Chat, or
+  pick another Agent. If you pick a model and send, 5.0 deletes the Chat.
 </Callout>
 
 With an Agent selected, an info button — tooltip **Agent info** — opens
