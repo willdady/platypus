@@ -20,6 +20,7 @@ import { NotFoundError } from "../errors.ts";
 import { SANDBOX_TOOLSET_ID } from "../tools/index.ts";
 import { registerSandboxBackend } from "../sandbox/index.ts";
 import type { SandboxBackend } from "../sandbox/types.ts";
+import { loadPlugins } from "../plugins/loader.ts";
 
 // why: lets the seeded ws-1 Sandbox resolve its tools without a real backend; construction never calls the methods
 registerSandboxBackend({
@@ -170,6 +171,17 @@ describe("prepareTurn on the Drizzle-backed queries", () => {
     await expect(turnFor(id)).rejects.toThrow(
       new NotFoundError(`Agent '${id}' not found`),
     );
+  });
+
+  it("gives an Agent stored with the chats tool set id its Tools", async () => {
+    await loadPlugins({ pluginNames: ["@platypus/tools-platform"] });
+    world([agent("caller", ws1, { toolSetIds: ["chats"] })]);
+
+    const turn = await turnFor("caller");
+
+    expect(turn.stream.tools).toHaveProperty("listChats");
+    expect(turn.stream.tools).toHaveProperty("readTranscript");
+    await turn.dispose();
   });
 
   it("assembles the prompt from this Workspace's visible Skills, Contexts and Sandbox keys only", async () => {
