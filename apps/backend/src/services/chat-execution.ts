@@ -63,6 +63,7 @@ import {
 import type { WithCoreRegistrar } from "../tools/closers.ts";
 import type { Tool } from "ai";
 import { logger } from "../logger.ts";
+import { thinkingOffCallSettings } from "./reasoning.ts";
 import { inlineFileUrls } from "../storage/utils.ts";
 import {
   maxExtractedTextCharsForModel,
@@ -577,6 +578,11 @@ export const prepareChatTurn = async (
       ? wrapToolsWithActivity(tools, onActivity)
       : tools;
 
+    const summaryReasoning = thinkingOffCallSettings(
+      provider,
+      resolvedModelId,
+      agent,
+    );
     // why: summary applied before file inlining, so files it covers are not fetched
     const summaryRead = await beforeTurn({
       chatId: run?.runId,
@@ -587,10 +593,9 @@ export const prepareChatTurn = async (
       model: context.plan.model,
       modelId: context.resolvedModelId,
       outputCeiling: context.plan.maxOutputTokens,
-      taskModel: {
-        scope: { orgId, workspaceId },
-        providerId: context.resolvedProviderId,
-      },
+      ...(Object.keys(summaryReasoning).length > 0
+        ? { reasoningSettings: summaryReasoning }
+        : {}),
       readOnlyToolNames: session.readOnlyToolNames,
       signal,
     });

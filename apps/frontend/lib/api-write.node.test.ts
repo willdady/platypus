@@ -30,7 +30,6 @@ const providerBody = {
   apiMode: "chat" as const,
   searchSource: "none",
   modelIds: [{ id: "gpt-4o" }],
-  taskModelId: "gpt-4o",
   memoryExtractionModelId: "gpt-4o",
 };
 

@@ -711,7 +711,6 @@ describe("Provider Create Schema", () => {
     apiMode: "responses" as const,
     searchSource: SEARCH_SOURCE_NATIVE,
     modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
-    taskModelId: "gpt-4",
     memoryExtractionModelId: "gpt-4",
   };
 
@@ -881,7 +880,7 @@ describe("Provider Test Schema", () => {
   });
 
   it("does not demand the save-only settings a half-filled form lacks", () => {
-    // Name, Web search and the task/memory/embedding models are not read by
+    // Name, Web search and the memory/embedding models are not read by
     // the probe, so requiring them would make a form that is not yet savable
     // untestable — exactly when a test is most useful.
     expect(providerTestSchema.safeParse(baseTest).success).toBe(true);
@@ -915,8 +914,10 @@ describe("Provider Test Schema", () => {
     ).toBe(false);
     // A save-only field is not part of a test's request.
     expect(
-      providerTestSchema.safeParse({ ...baseTest, taskModelId: "gpt-4" })
-        .success,
+      providerTestSchema.safeParse({
+        ...baseTest,
+        memoryExtractionModelId: "gpt-4",
+      }).success,
     ).toBe(false);
   });
 
@@ -1004,7 +1005,6 @@ describe("Bedrock region rule on Provider requests", () => {
     apiMode,
     searchSource: "none",
     modelIds,
-    taskModelId: modelIds[0].id,
     memoryExtractionModelId: modelIds[0].id,
   };
 
@@ -1012,7 +1012,6 @@ describe("Bedrock region rule on Provider requests", () => {
   const {
     name: _name,
     searchSource: _searchSource,
-    taskModelId: _taskModelId,
     memoryExtractionModelId: _memoryExtractionModelId,
     ...regionlessBedrockTest
   } = regionlessBedrock;
@@ -1330,7 +1329,6 @@ describe("Provider Schema", () => {
     apiMode: "responses" as const,
     searchSource: SEARCH_SOURCE_NATIVE,
     modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
-    taskModelId: "gpt-4",
     memoryExtractionModelId: "gpt-4",
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -1377,7 +1375,6 @@ describe("Scoped response schemas", () => {
     searchSource: "native",
     securityGuardrails: null,
     modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
-    taskModelId: "gpt-4",
     memoryExtractionModelId: "gpt-4",
     embeddingModelId: null,
     embeddingDimensions: null,
@@ -1560,7 +1557,6 @@ describe("Provider modelIds (per-model config)", () => {
     apiKey: "sk-test",
     apiMode: "responses" as const,
     searchSource: SEARCH_SOURCE_NATIVE,
-    taskModelId: "gpt-4",
     memoryExtractionModelId: "gpt-4",
   };
 
@@ -2054,7 +2050,6 @@ describe("Model aliases (modelIds)", () => {
     apiKey: "sk-test",
     apiMode: "responses" as const,
     searchSource: SEARCH_SOURCE_NATIVE,
-    taskModelId: "gpt-4",
     memoryExtractionModelId: "gpt-4",
   };
 
@@ -2126,7 +2121,6 @@ describe("Provider pointer-settings reject alias references", () => {
     apiMode: "responses" as const,
     searchSource: SEARCH_SOURCE_NATIVE,
     modelIds: [{ id: "gpt-4", alias: "flagship" }],
-    taskModelId: "gpt-4",
     memoryExtractionModelId: "gpt-4",
   };
 
@@ -2138,7 +2132,6 @@ describe("Provider pointer-settings reject alias references", () => {
   });
 
   for (const field of [
-    "taskModelId",
     "memoryExtractionModelId",
     "embeddingModelId",
   ] as const) {
@@ -2162,8 +2155,10 @@ describe("Provider pointer-settings reject alias references", () => {
 
   it("rejects a differently-cased alias prefix too — the guard is not the parser", () => {
     expect(
-      providerCreateSchema.safeParse({ ...base, taskModelId: "Alias:flagship" })
-        .success,
+      providerCreateSchema.safeParse({
+        ...base,
+        memoryExtractionModelId: "Alias:flagship",
+      }).success,
     ).toBe(false);
   });
 
@@ -2904,7 +2899,6 @@ describe("#2346 write-path format shapes", () => {
     apiMode: "responses" as const,
     searchSource: SEARCH_SOURCE_NATIVE,
     modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
-    taskModelId: "gpt-4",
     memoryExtractionModelId: "gpt-4",
   };
 

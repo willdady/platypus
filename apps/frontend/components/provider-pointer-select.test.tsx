@@ -10,7 +10,6 @@ const providers = [
     id: "p-openai",
     name: "OpenAI",
     providerType: "OpenAI",
-    taskModelId: "gpt-4o",
     memoryExtractionModelId: "",
     embeddingModelId: null,
   },
@@ -18,7 +17,6 @@ const providers = [
     id: "p-anthropic",
     name: "Anthropic",
     providerType: "Anthropic",
-    taskModelId: "claude-3",
     memoryExtractionModelId: "claude-haiku",
     embeddingModelId: "old-embedding",
   },
@@ -26,7 +24,6 @@ const providers = [
     id: "p-voyage",
     name: "Voyage",
     providerType: "OpenAI",
-    taskModelId: "",
     memoryExtractionModelId: "",
     embeddingModelId: "voyage-3",
   },
@@ -37,7 +34,7 @@ function renderSelect(
 ) {
   return render(
     <ProviderPointerSelect
-      kind="task"
+      kind="memoryExtraction"
       label="Provider"
       noneLabel="Disabled"
       value={null}
@@ -57,7 +54,6 @@ async function openOptions() {
 
 describe("ProviderPointerSelect", () => {
   it.each([
-    ["task", ["Disabled", "OpenAI (gpt-4o)", "Anthropic (claude-3)", "Voyage"]],
     ["memoryExtraction", ["Disabled", "Anthropic (claude-haiku)"]],
     ["embedding", ["Disabled", "Voyage (voyage-3)"]],
   ] as const)(
@@ -78,32 +74,37 @@ describe("ProviderPointerSelect", () => {
   });
 
   it("maps a picked provider to its id and the none option to null", async () => {
-    const onChange = vi.fn();
-    renderSelect({ value: "p-openai", onChange });
-
+    const cleared = vi.fn();
+    const { unmount } = renderSelect({
+      value: "p-anthropic",
+      onChange: cleared,
+    });
     await selectOption(
       screen.getByRole("combobox", { name: "Provider" }),
       "Disabled",
     );
-    expect(onChange).toHaveBeenLastCalledWith(null);
+    expect(cleared).toHaveBeenLastCalledWith(null);
+    unmount();
 
+    const picked = vi.fn();
+    renderSelect({ value: null, onChange: picked });
     await selectOption(
       screen.getByRole("combobox", { name: "Provider" }),
-      "Anthropic (claude-3)",
+      "Anthropic (claude-haiku)",
     );
-    expect(onChange).toHaveBeenLastCalledWith("p-anthropic");
+    expect(picked).toHaveBeenLastCalledWith("p-anthropic");
   });
 
   it("describes the control with its description and error", () => {
     renderSelect({
-      description: "The Provider used for titles.",
+      description: "The Provider used for memories.",
       error: "Provider is required",
     });
 
     const control = screen.getByRole("combobox", { name: "Provider" });
     expect(control).toHaveAttribute("aria-invalid", "true");
     expect(control).toHaveAccessibleDescription(
-      "The Provider used for titles. Provider is required",
+      "The Provider used for memories. Provider is required",
     );
   });
 

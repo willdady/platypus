@@ -93,7 +93,6 @@ const world = (agents: Row[] = []) =>
         apiMode: "chat",
         searchSource: "native",
         modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
-        taskModelId: "gpt-4",
         memoryExtractionModelId: "gpt-4",
       },
     ],

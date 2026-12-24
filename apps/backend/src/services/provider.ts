@@ -145,7 +145,7 @@ export const openProvider = (
                     }
                   : headers,
               includeUsage: true,
-              // why: without it the SDK sends json_object, which lets a small task model answer {} for a title; servers without json_schema ignore it
+              // why: without it the SDK sends json_object; servers without json_schema ignore it
               supportsStructuredOutputs: providerHasStructuredOutputs(
                 provider.providerType,
               ),

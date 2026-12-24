@@ -72,7 +72,6 @@ export async function createProvider(
 
   // why: embeddingModelId is free text (form input + embedding Test probe), not a model-list member
   const unlisted = firstUnlistedProviderPointer(data, [
-    data.taskModelId,
     data.memoryExtractionModelId,
   ]);
   if (unlisted) {
@@ -154,7 +153,7 @@ export async function updateProvider(
       where = orgScopedWhere("provider", providerId, scope.orgId);
     }
 
-    // why: an unchanged pointer is exempt only while modelIds is unchanged; shrinking the list must re-validate both pointers (#2346)
+    // why: an unchanged pointer is exempt only while modelIds is unchanged; shrinking the list must re-validate the pointer (#2346)
     const nextModelIds = data.modelIds.map((model) => model.id).sort();
     const prevModelIds = existing.modelIds.map((model) => model.id).sort();
     const modelListChanged =
@@ -162,11 +161,8 @@ export async function updateProvider(
       nextModelIds.some((id, index) => id !== prevModelIds[index]);
 
     const pointersToCheck = modelListChanged
-      ? [data.taskModelId, data.memoryExtractionModelId]
+      ? [data.memoryExtractionModelId]
       : [
-          data.taskModelId !== existing.taskModelId
-            ? data.taskModelId
-            : undefined,
           data.memoryExtractionModelId !== existing.memoryExtractionModelId
             ? data.memoryExtractionModelId
             : undefined,

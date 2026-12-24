@@ -26,7 +26,6 @@ const provider = (over: Partial<ProviderRow>): ProviderRow =>
     apiMode: "chat",
     searchSource: "native",
     modelIds: [{ id: "m", passthroughFileTypes: [] }],
-    taskModelId: "m",
     memoryExtractionModelId: "m",
     ...over,
   });

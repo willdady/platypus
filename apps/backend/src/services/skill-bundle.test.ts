@@ -161,8 +161,8 @@ beforeEach(async () => {
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name") VALUES
       ('ws-1', 'org-1', 'u-1', 'Support');
-    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "task_model_id", "memory_extraction_model_id", "modelIds") VALUES
-      ('p-1', 'ws-1', 'P', 'openai', 'k', 'm', 'm', '[]');
+    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds") VALUES
+      ('p-1', 'ws-1', 'P', 'openai', 'k', 'm', '[]');
   `);
   sandboxState.files.clear();
   sandboxState.executable.clear();

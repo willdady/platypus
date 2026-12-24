@@ -115,7 +115,6 @@ try {
       baseUrl: stubUrl,
       apiMode: "chat",
       modelIds: [MODEL],
-      taskModelId: MODEL,
       memoryExtractionModelId: MODEL,
     },
   });

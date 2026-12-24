@@ -7,9 +7,9 @@ import {
   type ModelMessage,
 } from "ai";
 import { randomUUID } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { db } from "../index.ts";
-import { chatSummary, workspace as workspaceTable } from "../db/schema.ts";
+import { chatSummary } from "../db/schema.ts";
 import { clearStaleToolResults } from "../runs/tool-result-clearing.ts";
 import { LOAD_SKILL_TOOL_NAME } from "../tools/turn-tool-names.ts";
 import {
@@ -24,7 +24,6 @@ import {
   type ContextOccupancyReading,
 } from "@platypus/schemas";
 import type { PlatypusUIMessage } from "../types.ts";
-import type { ScopeContext } from "../scope.ts";
 import { logger } from "../logger.ts";
 import { isContextOverflowError } from "./context-overflow.ts";
 import {
@@ -33,20 +32,11 @@ import {
   fallbackContextBudgetChars,
 } from "./context-text.ts";
 import { resolveScoped } from "./scoped-resource.ts";
-import { openProvider } from "./provider.ts";
-import {
-  contextWindowForModel,
-  maxExtractedTextCharsForModel,
-  pointerSettingModelId,
-} from "./model-capability.ts";
 import { capModelToolResults } from "./tool-result.ts";
-import { jobCallSettings, jobMaxOutputTokens } from "./reasoning.ts";
-import { jobInputBudgetChars } from "./job-input-budget.ts";
 import {
-  isChatsOwnModel,
-  resolveTaskModelProvider,
-  type TaskModelWorkspace,
-} from "./task-model.ts";
+  thinkingOffCallSettings,
+  type ReasoningCallSettings,
+} from "./reasoning.ts";
 import {
   resolveGenerationPlan,
   type GenerationSource,
@@ -67,10 +57,6 @@ type TranscriptSummaryQueries = {
     orgId: string,
     workspaceId: string,
   ): Promise<ProviderRow | null>;
-  getWorkspace(
-    orgId: string,
-    workspaceId: string,
-  ): Promise<TaskModelWorkspace | null>;
 };
 
 import type { ProviderRow } from "./provider-write.ts";
@@ -88,19 +74,6 @@ const drizzleTranscriptSummaryQueries: TranscriptSummaryQueries = {
       null
     );
   },
-  async getWorkspace(orgId, workspaceId) {
-    const [row] = await db
-      .select({ taskModelProviderId: workspaceTable.taskModelProviderId })
-      .from(workspaceTable)
-      .where(
-        and(
-          eq(workspaceTable.id, workspaceId),
-          eq(workspaceTable.organizationId, orgId),
-        ),
-      )
-      .limit(1);
-    return row ?? null;
-  },
 };
 
 type AgentRow = {
@@ -113,6 +86,7 @@ type AgentRow = {
   seed?: number | null;
   presencePenalty?: number | null;
   frequencyPenalty?: number | null;
+  reasoningThinking?: boolean | null;
 };
 
 export const loadChatSummaries = async (
@@ -444,21 +418,14 @@ export const TRANSCRIPT_SUMMARY_REQUEST =
 export type TranscriptSummaryModel = {
   model: LanguageModel;
   modelId: string;
-  settings?: ReturnType<typeof jobCallSettings>;
-  maxOutputTokens?: number;
   outputCeiling?: number;
-  contextWindow?: number;
   textBudgetChars?: number;
-};
-
-export type TranscriptSummaryModels = {
-  chat: TranscriptSummaryModel;
-  task?: TranscriptSummaryModel;
+  reasoningSettings?: ReasoningCallSettings;
 };
 
 export type TranscriptSummaryPassInput = {
   chatId: string;
-  models: TranscriptSummaryModels;
+  model: TranscriptSummaryModel;
   path: PlatypusUIMessage[];
   triggeredFromOccupancy: number;
   previousSummary: ChatSummaryRow | undefined;
@@ -474,7 +441,7 @@ export const takeTranscriptSummary = async (
 ): Promise<ChatSummaryRow | undefined> => {
   const {
     chatId,
-    models,
+    model,
     path,
     triggeredFromOccupancy,
     previousSummary,
@@ -484,8 +451,6 @@ export const takeTranscriptSummary = async (
     instruction,
     keptTurns = transcriptSummaryKeptTurns(readingSummaryId),
   } = input;
-
-  const { chat: chatModel, task: taskModel } = models;
 
   let anchorIndex = summaryAnchorIndex(path, keptTurns);
   if (anchorIndex === undefined) return undefined;
@@ -511,7 +476,7 @@ export const takeTranscriptSummary = async (
 
   const outputCap = (entry: TranscriptSummaryModel): number =>
     Math.min(
-      entry.maxOutputTokens ?? TRANSCRIPT_SUMMARY_MAX_OUTPUT_TOKENS,
+      TRANSCRIPT_SUMMARY_MAX_OUTPUT_TOKENS,
       entry.outputCeiling ?? Infinity,
     );
 
@@ -542,7 +507,7 @@ export const takeTranscriptSummary = async (
           ...(await capModelToolResults(input.modelMessages, textBudgetChars)),
           { role: "user" as const, content: TRANSCRIPT_SUMMARY_REQUEST },
         ],
-        ...entry.settings,
+        ...entry.reasoningSettings,
         maxOutputTokens: outputCap(entry),
         abortSignal: signal,
       });
@@ -598,56 +563,13 @@ export const takeTranscriptSummary = async (
     }
   };
 
-  // why: chars ÷ 4 over-counts, so a misjudged input falls to the Chat's model, never lost
-  const fitsDeclaredWindow = (
-    entry: TranscriptSummaryModel,
-    input: SummaryInput,
-  ): boolean =>
-    entry.contextWindow === undefined ||
-    TRANSCRIPT_SUMMARY_PROMPT(instruction).length +
-      (input.priorText?.length ?? 0) +
-      JSON.stringify(input.modelMessages).length +
-      TRANSCRIPT_SUMMARY_REQUEST.length <=
-      jobInputBudgetChars(entry.contextWindow, outputCap(entry));
-
   let summaryInput = await anchorInput(anchorIndex);
-
-  // why: a server may silently truncate an overlong prompt; no error would trigger fallback
-  if (taskModel && !fitsDeclaredWindow(taskModel, summaryInput)) {
-    logger.info(
-      {
-        chatId,
-        modelId: taskModel.modelId,
-        contextWindow: taskModel.contextWindow,
-        maxOutputTokens: outputCap(taskModel),
-        fallbackModelId: chatModel.modelId,
-      },
-      "Transcript summary skipped the task model: the input exceeds its declared context window",
-    );
-  } else if (taskModel) {
-    const outcome = await attempt(taskModel, summaryInput);
-    if (outcome.kind === "row") return outcome.row;
-    if (outcome.kind === "storage-error") return undefined;
-    logger.warn(
-      {
-        chatId,
-        modelId: taskModel.modelId,
-        fallbackModelId: chatModel.modelId,
-        ...(outcome.kind === "error"
-          ? { error: outcome.error }
-          : { finishReason: outcome.finishReason }),
-      },
-      outcome.kind === "unusable"
-        ? "Transcript summary task model came back blank or cut off; falling back to the Chat's model"
-        : "Transcript summary task model failed; falling back to the Chat's model",
-    );
-  }
 
   for (let retry = 0; retry < 2; retry += 1) {
     if (retry > 0) {
       summaryInput = await anchorInput(anchorIndex);
     }
-    const outcome = await attempt(chatModel, summaryInput);
+    const outcome = await attempt(model, summaryInput);
     if (outcome.kind === "row") return outcome.row;
     if (outcome.kind === "unusable") {
       logger.warn(
@@ -690,126 +612,34 @@ const clearedModelMessages = async (
 
 export type SummariserSource = { agentId: string };
 
-const resolveSummariserModels = async (
+const resolveSummariserModel = async (
   source: SummariserSource,
   orgId: string,
   workspaceId: string,
   sessionId: string,
   queries: TranscriptSummaryQueries,
-): Promise<TranscriptSummaryModels> => {
-  const generation: GenerationSource = {
-    agent: await mustGetAgent(source.agentId, orgId, workspaceId, queries),
-  };
+): Promise<TranscriptSummaryModel> => {
+  const agent = await mustGetAgent(source.agentId, orgId, workspaceId, queries);
+  const generation: GenerationSource = { agent };
   const { plan, provider, resolvedModelId } = await resolveGenerationPlan(
     generation,
     { orgId, workspaceId, sessionId },
     queries,
   );
-  return withTaskSummariserModel({
-    orgId,
-    workspaceId,
-    chat: {
-      model: plan.model,
-      modelId: resolvedModelId,
-      textBudgetChars: plan.textBudgetChars,
-      ...(plan.maxOutputTokens !== undefined
-        ? { outputCeiling: plan.maxOutputTokens }
-        : {}),
-    },
-    chatProviderId: provider.id,
-    sessionId,
-    queries,
-  });
-};
-
-const withTaskSummariserModel = async (args: {
-  orgId: string;
-  workspaceId: string;
-  chat: TranscriptSummaryModel;
-  chatProviderId: string;
-  sessionId: string;
-  queries: TranscriptSummaryQueries;
-}): Promise<TranscriptSummaryModels> => {
-  const { orgId, workspaceId, chat, chatProviderId, sessionId, queries } = args;
-  try {
-    const workspace = await queries.getWorkspace(orgId, workspaceId);
-    const taskProvider = await resolveTaskModelProvider(
-      {
-        workspace,
-        fallbackProviderId: chatProviderId,
-        orgId,
-        workspaceId,
-      },
-      queries,
-    );
-    if (!taskProvider.provider) {
-      logger.warn(
-        {
-          orgId,
-          workspaceId,
-          providerId: taskProvider.providerId,
-          fromTaskModelOverride: taskProvider.fromOverride,
-        },
-        "Transcript summary task model skipped: provider is not visible in this workspace",
-      );
-      return { chat };
-    }
-    const taskModelId = taskProvider.provider.taskModelId;
-    if (taskModelId.trim() === "") return { chat };
-    const settings = jobCallSettings(
-      taskProvider.provider,
-      pointerSettingModelId(taskModelId),
-      taskProvider.provider.taskModelSettings,
-    );
-    const isChatModel = isChatsOwnModel(
-      { providerId: taskProvider.provider.id, modelId: taskModelId },
-      { providerId: chatProviderId, modelId: chat.modelId },
-    );
-    const maxOutputTokens = jobMaxOutputTokens(
-      taskProvider.provider,
-      pointerSettingModelId(taskModelId),
-      taskProvider.provider.taskModelSettings,
-      TRANSCRIPT_SUMMARY_MAX_OUTPUT_TOKENS,
-    );
-    if (isChatModel) {
-      return {
-        chat: {
-          model: chat.model,
-          modelId: chat.modelId,
-          textBudgetChars: chat.textBudgetChars,
-          settings,
-          maxOutputTokens,
-        },
-      };
-    }
-    const contextWindow = contextWindowForModel(
-      taskProvider.provider,
-      pointerSettingModelId(taskModelId),
-    );
-    const textBudgetChars = maxExtractedTextCharsForModel(
-      taskProvider.provider,
-      pointerSettingModelId(taskModelId),
-    );
-    return {
-      task: {
-        model: openProvider(taskProvider.provider, { sessionId }).languageModel(
-          pointerSettingModelId(taskModelId),
-        ),
-        modelId: taskModelId,
-        settings,
-        maxOutputTokens,
-        textBudgetChars,
-        ...(contextWindow !== undefined ? { contextWindow } : {}),
-      },
-      chat,
-    };
-  } catch (error) {
-    logger.warn(
-      { error, orgId, workspaceId },
-      "Transcript summary task model unavailable; using the Chat's model",
-    );
-    return { chat };
-  }
+  const reasoningSettings = thinkingOffCallSettings(
+    provider,
+    resolvedModelId,
+    agent,
+  );
+  return {
+    model: plan.model,
+    modelId: resolvedModelId,
+    textBudgetChars: plan.textBudgetChars,
+    ...(plan.maxOutputTokens !== undefined
+      ? { outputCeiling: plan.maxOutputTokens }
+      : {}),
+    ...(Object.keys(reasoningSettings).length > 0 ? { reasoningSettings } : {}),
+  };
 };
 
 const mustGetAgent = async (
@@ -876,7 +706,7 @@ export const registerTranscriptSummary = (
 
 const takeFromReading = (args: {
   chatId: string;
-  models: TranscriptSummaryModels;
+  model: TranscriptSummaryModel;
   path: PlatypusUIMessage[];
   summaries: readonly ChatSummaryRow[];
   triggeredFromOccupancy: number | undefined;
@@ -890,7 +720,7 @@ const takeFromReading = (args: {
   );
   return takeTranscriptSummary({
     chatId: args.chatId,
-    models: args.models,
+    model: args.model,
     path: args.path,
     triggeredFromOccupancy: args.triggeredFromOccupancy ?? 0,
     previousSummary: deepestPriorSummary(
@@ -913,10 +743,7 @@ export const beforeTurn = async (args: {
   model: LanguageModel;
   modelId: string;
   outputCeiling?: number;
-  taskModel?: {
-    scope: ScopeContext;
-    providerId: string;
-  };
+  reasoningSettings?: ReasoningCallSettings;
   readOnlyToolNames?: ReadonlySet<string>;
   signal?: AbortSignal;
 }): Promise<{
@@ -932,7 +759,7 @@ export const beforeTurn = async (args: {
     model,
     modelId,
     outputCeiling,
-    taskModel,
+    reasoningSettings,
     readOnlyToolNames,
     signal,
   } = args;
@@ -961,24 +788,14 @@ export const beforeTurn = async (args: {
       modelId,
       textBudgetChars,
       ...(outputCeiling !== undefined ? { outputCeiling } : {}),
+      ...(reasoningSettings !== undefined ? { reasoningSettings } : {}),
     };
     const summary = await registerTranscriptSummary(
       chatId,
       async (summarySignal) => {
-        const models =
-          taskModel === undefined
-            ? { chat }
-            : await withTaskSummariserModel({
-                orgId: taskModel.scope.orgId,
-                workspaceId: taskModel.scope.workspaceId,
-                chat,
-                chatProviderId: taskModel.providerId,
-                sessionId: chatId,
-                queries: drizzleTranscriptSummaryQueries,
-              });
         return takeFromReading({
           chatId,
-          models,
+          model: chat,
           path,
           summaries,
           triggeredFromOccupancy: reading?.projected,
@@ -1053,7 +870,7 @@ export const afterTurn = (args: {
     ) {
       return undefined;
     }
-    const models = await resolveSummariserModels(
+    const model = await resolveSummariserModel(
       source,
       orgId,
       workspaceId,
@@ -1062,7 +879,7 @@ export const afterTurn = (args: {
     );
     return takeFromReading({
       chatId,
-      models,
+      model,
       path,
       summaries,
       triggeredFromOccupancy: reading?.projected,
@@ -1094,7 +911,7 @@ export const compactTranscript = async (args: {
   const claim = { ours: false };
   const start = async (summarySignal: AbortSignal) => {
     claim.ours = true;
-    const models = await resolveSummariserModels(
+    const model = await resolveSummariserModel(
       source,
       orgId,
       workspaceId,
@@ -1103,7 +920,7 @@ export const compactTranscript = async (args: {
     );
     return takeTranscriptSummary({
       chatId,
-      models,
+      model,
       path,
       triggeredFromOccupancy: projectedOccupancyOf(path)?.projected ?? 0,
       previousSummary: deepestPriorSummary(

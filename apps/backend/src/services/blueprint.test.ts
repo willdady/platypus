@@ -27,7 +27,12 @@ describe("Blueprint service", () => {
         { id: "ws-agent", organizationId: null, workspaceId: "ws-1" },
       ],
       provider: [
-        { id: "shared-provider", organizationId: orgId, workspaceId: null },
+        {
+          id: "shared-provider",
+          organizationId: orgId,
+          workspaceId: null,
+          memoryExtractionModelId: "extract",
+        },
         {
           id: "legacy-provider",
           organizationId: orgId,
@@ -75,7 +80,7 @@ describe("Blueprint service", () => {
     await expect(
       createBlueprint(
         orgId,
-        fields({ taskModelProviderId: "shared-provider" }),
+        fields({ memoryExtractionProviderId: "shared-provider" }),
       ),
     ).rejects.toThrow(
       new ValidationError(
@@ -90,10 +95,10 @@ describe("Blueprint service", () => {
       orgId,
       fields({
         items: [{ resourceType: "provider", resourceId: "shared-provider" }],
-        taskModelProviderId: "shared-provider",
+        memoryExtractionProviderId: "shared-provider",
       }),
     );
-    expect(created.taskModelProviderId).toBe("shared-provider");
+    expect(created.memoryExtractionProviderId).toBe("shared-provider");
   });
 
   it("rejects a legacy Anthropic embedding provider when creating or updating a Blueprint", async () => {

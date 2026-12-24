@@ -3,7 +3,6 @@
 import { FieldGroup, FieldSet } from "@/components/ui/field";
 import { FormTextField } from "@/components/form-text-field";
 import { FormSwitchField } from "@/components/form-switch-field";
-import { FieldWarning } from "@/components/field-warning";
 import { ProviderPointerSelect } from "@/components/provider-pointer-select";
 import { ExpandableTextarea } from "@/components/expandable-textarea";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -206,7 +205,6 @@ const RETRACTABLE_FIELDS = [
   "name",
   "description",
   "context",
-  "taskModelProviderId",
   "memoryExtractionProviderId",
   "memoryEmbeddingProviderId",
 ] as const;
@@ -215,7 +213,6 @@ const INITIAL_DATA = {
   name: "",
   description: "",
   context: "",
-  taskModelProviderId: null as string | null,
   memoryExtractionProviderId: null as string | null,
   memoryEmbeddingProviderId: null as string | null,
 };
@@ -258,7 +255,6 @@ function BlueprintForm({
       name: blueprint.name,
       description: blueprint.description ?? "",
       context: blueprint.context ?? "",
-      taskModelProviderId: blueprint.taskModelProviderId ?? null,
       memoryExtractionProviderId: blueprint.memoryExtractionProviderId ?? null,
       memoryEmbeddingProviderId: blueprint.memoryEmbeddingProviderId ?? null,
     }),
@@ -284,7 +280,6 @@ function BlueprintForm({
         description: data.description || undefined,
         items,
         context: data.context || null,
-        taskModelProviderId: data.taskModelProviderId,
         memoryExtractionProviderId: data.memoryExtractionProviderId,
         memoryEmbeddingProviderId: data.memoryEmbeddingProviderId,
       };
@@ -317,8 +312,6 @@ function BlueprintForm({
     if (type === "provider" && !on) {
       setFormData((prev) => ({
         ...prev,
-        taskModelProviderId:
-          prev.taskModelProviderId === id ? null : prev.taskModelProviderId,
         memoryExtractionProviderId:
           prev.memoryExtractionProviderId === id
             ? null
@@ -415,29 +408,6 @@ function BlueprintForm({
             maxLength={CONTEXT_MAX_LENGTH}
             error={validationErrors.context}
             description="Additional context included in all chats in the workspace."
-          />
-
-          <ProviderPointerSelect
-            kind="task"
-            label="Task model provider"
-            noneLabel="Leave unset"
-            value={formData.taskModelProviderId}
-            onChange={(value) => setField("taskModelProviderId", value)}
-            disabled={isSubmitting}
-            disableWhenEmpty
-            error={validationErrors.taskModelProviderId}
-            providers={attachedProviders}
-            description={
-              <>
-                Provider used for generating chat titles. Attach a provider
-                under Shared resources to enable this.{" "}
-                <FieldWarning>
-                  Goes away in 5.0. From then, Chats are no longer titled by a
-                  model, and the Agent&apos;s own model writes Transcript
-                  summaries.
-                </FieldWarning>
-              </>
-            }
           />
 
           <ProviderPointerSelect

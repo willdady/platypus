@@ -1984,7 +1984,6 @@ describe("Chat Routes", () => {
             apiMode: "chat",
             searchSource: "native",
             modelIds: [{ id: "m1", passthroughFileTypes: [] }],
-            taskModelId: "m1",
             memoryExtractionModelId: "m1",
           },
         ];

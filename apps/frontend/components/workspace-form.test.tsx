@@ -108,7 +108,6 @@ describe("WorkspaceForm provider selects", () => {
           id: "p1",
           name: "OpenRouter",
           providerType: "OpenRouter",
-          taskModelId: "openai/gpt-4o-mini",
           memoryExtractionModelId: "openai/gpt-4o",
           embeddingModelId: "openai/text-embedding-3-small",
         },
@@ -132,25 +131,9 @@ describe("WorkspaceForm provider selects", () => {
     ).toHaveTextContent("Disabled");
   });
 
-  it("names a provider without a model id for the slot on its own, with no brackets", async () => {
-    setDataFor(`${WORKSPACE_KEY}/providers`, {
-      results: [{ id: "p1", name: "OpenRouter", taskModelId: "" }],
-    });
-    renderForm();
-
-    await selectOption(
-      screen.getByRole("combobox", { name: "Task Model Provider" }),
-      "OpenRouter",
-    );
-
-    expect(
-      screen.getByRole("combobox", { name: "Task Model Provider" }),
-    ).toHaveTextContent(/^OpenRouter$/);
-  });
-
   it("retracts a rejected provider's error when the pointer changes", async () => {
     stubRejectedSave([
-      { path: ["taskModelProviderId"], message: "Provider unavailable" },
+      { path: ["memoryExtractionProviderId"], message: "Provider unavailable" },
     ]);
     renderForm();
 
@@ -160,8 +143,8 @@ describe("WorkspaceForm provider selects", () => {
     expect(save).toBeDisabled();
 
     await selectOption(
-      screen.getByRole("combobox", { name: "Task Model Provider" }),
-      "OpenRouter (openai/gpt-4o-mini)",
+      screen.getByRole("combobox", { name: "Memory Extraction Provider" }),
+      "OpenRouter (openai/gpt-4o)",
     );
 
     expect(screen.queryByText("Provider unavailable")).not.toBeInTheDocument();
@@ -206,7 +189,6 @@ describe("WorkspaceForm save", () => {
     ).toEqual({
       name: "Research",
       context: null,
-      taskModelProviderId: null,
       memoryExtractionProviderId: null,
       memoryEmbeddingProviderId: null,
       maxDailySummaries: 90,
@@ -264,15 +246,12 @@ describe("WorkspaceForm 5.0 deprecation notes", () => {
     setDataFor(`${WORKSPACE_KEY}/providers`, { results: [] });
   });
 
-  it("says Task Model Provider goes away in 5.0", () => {
+  it("offers no Task Model Provider", () => {
     renderForm();
 
-    const taskProvider = screen.getByRole("combobox", {
-      name: "Task Model Provider",
-    });
-    expect(taskProvider).toHaveAccessibleDescription(
-      /Goes away in 5\.0\. From then, Chats are no longer titled by a model/,
-    );
+    expect(
+      screen.queryByRole("combobox", { name: "Task Model Provider" }),
+    ).not.toBeInTheDocument();
   });
 
   it("says Memory Summary Retention goes away and daily summaries are not converted", () => {

@@ -80,16 +80,14 @@ To undo one, use **Detach** inside the Workspace, or untick the Workspace in
 
 An Attachment governs more than what shows up in a list. A Workspace reaches a
 Shared resource only where one exists, background work included: a Trigger can
-run an attached Shared Agent, and a Workspace summarises its chats, and extracts
-its memories, with a Shared Provider only while that Provider is attached.
+run an attached Shared Agent, and a Workspace extracts its memories with a
+Shared Provider only while that Provider is attached.
 
 <Callout type="warning">
-  Detaching a Shared Provider that a Workspace's **Task Model Provider** points
-  at is the trap. Nothing reports an error — Transcript summaries fall back to
-  the Chat's own model, because the Workspace can no longer see the Provider
-  doing the summarising. Attach the Provider again, or pick another **Task Model
-  Provider**, and summarising resumes. **Memory Extraction Provider** fails the
-  same quiet way: memories simply stop being extracted.
+  Detaching a Shared Provider that a Workspace's **Memory Extraction Provider**
+  points at fails quietly: memories simply stop being extracted. Attach the
+  Provider again, or pick another **Memory Extraction Provider**, and extraction
+  resumes.
 </Callout>
 
 ## What a Workspace Owner sees
@@ -121,8 +119,8 @@ Applying one attaches everything in it at once.
 
 **Organization settings → Blueprints**. Give it a name and tick the Shared
 resources it should attach. Under **Workspace settings**, optionally set a
-**Default context** and the task and memory Providers. A Provider is offered there
-only once you've ticked it under **Shared resources** — a Blueprint can't point a
+**Default context** and the memory Providers. A Provider is offered there only
+once you've ticked it under **Shared resources** — a Blueprint can't point a
 Workspace at a Provider it doesn't also attach.
 
 ### Apply it

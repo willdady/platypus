@@ -10,7 +10,6 @@ import {
 } from "@/lib/provider-model-label";
 
 const POINTER_FIELD = {
-  task: "taskModelProviderId",
   memoryExtraction: "memoryExtractionProviderId",
   embedding: "memoryEmbeddingProviderId",
 } as const satisfies Record<ProviderModelRole, string>;
@@ -19,9 +18,7 @@ function providersForPointerKind(
   providers: Serialized<Provider>[],
   kind: ProviderModelRole,
 ): Serialized<Provider>[] {
-  return kind === "task"
-    ? providers
-    : providers.filter((provider) => providerHasModelFor(provider, kind));
+  return providers.filter((provider) => providerHasModelFor(provider, kind));
 }
 
 export type ProviderPointerSelectProps = {

@@ -1,7 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type { ToolSetContext } from "@platypuschat/plugin-sdk";
 import type { Mock } from "vitest";
-import { cardEvent, makePluginContext } from "../test-utils.ts";
+import {
+  cardEvent,
+  makePluginContext,
+  resetMockDb,
+  seedDb,
+} from "../test-utils.ts";
 
 type NativeSearchTool = Mock<() => { _nativeSearch: true }>;
 
@@ -81,6 +86,14 @@ vi.mock("@ai-sdk/mcp", () => ({
   auth: vi.fn(),
 }));
 
+const { mockGenerateText } = vi.hoisted(() => ({
+  mockGenerateText: vi.fn(),
+}));
+vi.mock("ai", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("ai")>();
+  return { ...actual, generateText: mockGenerateText };
+});
+
 const { mockInlineFileUrls } = vi.hoisted(() => ({
   mockInlineFileUrls: vi.fn(),
 }));
@@ -130,7 +143,6 @@ const baseProvider = makeProviderRow({
   apiKey: "sk-test",
   apiMode: "chat",
   searchSource: "native",
-  taskModelId: "gpt-4",
   memoryExtractionModelId: "gpt-4",
 });
 
@@ -178,7 +190,6 @@ const baseWorkspace = {
   ownerId: "user-1",
   name: "Test Workspace",
   context: null,
-  taskModelProviderId: null,
   memoryExtractionProviderId: null,
   memoryEmbeddingProviderId: null,
   maxDailySummaries: 30,
@@ -208,6 +219,13 @@ const baseInput = {
 describe("chat-execution", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetMockDb();
+    mockGenerateText.mockReset();
+    mockGenerateText.mockResolvedValue({
+      text: "The summary.",
+      finishReason: "stop",
+      usage: { inputTokens: 10, outputTokens: 5 },
+    });
   });
 
   describe("prepareChatTurn", () => {
@@ -1292,6 +1310,130 @@ describe("chat-execution", () => {
         ]);
         expect(turn.stream).not.toHaveProperty("summaryId");
       });
+    });
+
+    describe("pre-turn summary backstop Thinking", () => {
+      beforeEach(() => {
+        seedDb({ chat_summary: [] });
+      });
+
+      const fiveTurnsWithReading = (): PlatypusUIMessage[] => {
+        const pairs = [1, 2, 3, 4, 5].map((n) => [
+          {
+            id: `u${n}`,
+            role: "user" as const,
+            parts: [{ type: "text" as const, text: `u${n}` }],
+          },
+          {
+            id: `a${n}`,
+            role: "assistant" as const,
+            parts: [{ type: "text" as const, text: `a${n}` }],
+            ...(n === 5
+              ? {
+                  metadata: {
+                    contextOccupancy: {
+                      inputTokens: 9_600,
+                      outputTokens: 100,
+                    },
+                  },
+                }
+              : {}),
+          },
+        ]);
+        return pairs.flat();
+      };
+
+      const thinkingProvider = makeProviderRow({
+        ...baseProvider,
+        name: "local",
+        modelIds: [
+          {
+            id: "gpt-4",
+            passthroughFileTypes: [],
+            contextWindow: 10_000,
+            reasoning: {
+              always: { preserve_thinking: true },
+              thinking: {
+                on: { enable_thinking: true },
+                off: { enable_thinking: false },
+              },
+              effort: { high: { reasoning_effort: "high" } },
+              budget: { field: "thinking_token_budget" },
+              default: { thinking: true, effort: "high" },
+            },
+          },
+        ],
+      });
+
+      const backstopRun = {
+        runId: "chat-1",
+        scope: workspaceScope(
+          orgScope(
+            {
+              principal: {
+                kind: "user" as const,
+                userId: "user-1",
+                name: "Test User",
+              },
+            },
+            "org-1",
+          ),
+          "ws-1",
+          true,
+        ),
+        setDelegateUsage: () => undefined,
+      };
+
+      it.each([
+        ["off", false],
+        ["on", true],
+        ["unset", null],
+      ] as const)(
+        "gives the pre-turn backstop summary only Thinking-off settings when the Agent's Thinking is %s",
+        async (_label, reasoningThinking) => {
+          const agent = {
+            ...baseAgent,
+            reasoningThinking,
+            reasoningEffort: "high" as const,
+            thinkingBudget: 512,
+            temperature: 0.9,
+            topP: 0.8,
+          };
+          const queries = createInMemoryChatTurnQueries({
+            workspaces: [baseWorkspace],
+            agents: [agent],
+            providers: [thinkingProvider],
+          });
+
+          const turn = await prepareChatTurn(
+            {
+              ...baseInput,
+              messages: fiveTurnsWithReading(),
+              request: { agentId: agent.id },
+              run: backstopRun,
+            },
+            queries,
+          );
+
+          expect(turn.summaryBackstop).toBe(true);
+          expect(mockGenerateText).toHaveBeenCalledTimes(1);
+          const call = mockGenerateText.mock.calls[0][0] as Record<
+            string,
+            unknown
+          >;
+          if (reasoningThinking === false) {
+            expect(call.providerOptions).toEqual({
+              local: { preserve_thinking: true, enable_thinking: false },
+            });
+          } else {
+            expect(call).not.toHaveProperty("providerOptions");
+            expect(call).not.toHaveProperty("reasoning");
+          }
+          expect(call).not.toHaveProperty("temperature");
+          expect(call).not.toHaveProperty("topP");
+          expect(call).not.toHaveProperty("thinkingBudget");
+        },
+      );
     });
 
     it("Agent without an explicit maxSteps falls back to the default (15), not 1", async () => {

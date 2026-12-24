@@ -110,7 +110,6 @@ describe("BlueprintForm save feedback", () => {
       description: null,
       context: null,
       items: [],
-      taskModelProviderId: null,
       memoryExtractionProviderId: null,
       memoryEmbeddingProviderId: null,
     });
@@ -131,7 +130,6 @@ describe("BlueprintForm save feedback", () => {
       description: null,
       context: null,
       items: [],
-      taskModelProviderId: null,
       memoryExtractionProviderId: null,
       memoryEmbeddingProviderId: null,
     });
@@ -234,26 +232,32 @@ describe("BlueprintForm Tier 2 provider slots", () => {
   beforeEach(() => {
     resetFormHarness();
     setDataFor("/organizations/org1/providers", {
-      results: [{ id: "p1", name: "OpenAI" }],
+      results: [
+        {
+          id: "p1",
+          name: "OpenAI",
+          memoryExtractionModelId: "gpt-4o",
+        },
+      ],
     });
     setDataFor("/organizations/org1/agents", {
       results: [{ id: "a1", name: "Helper" }],
     });
   });
 
-  const taskModelSelect = () =>
-    screen.getByRole("combobox", { name: "Task model provider" });
+  const extractionSelect = () =>
+    screen.getByRole("combobox", { name: "Memory extraction provider" });
 
   const attachProviderAndPickIt = async () => {
     render(<BlueprintForm orgId="org1" />);
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "Starter" },
     });
-    expect(taskModelSelect()).toBeDisabled();
+    expect(extractionSelect()).toBeDisabled();
 
     fireEvent.click(screen.getByRole("switch", { name: "OpenAI" }));
-    await selectOption(taskModelSelect(), "OpenAI");
-    expect(taskModelSelect()).toHaveTextContent(/^OpenAI$/);
+    await selectOption(extractionSelect(), "OpenAI (gpt-4o)");
+    expect(extractionSelect()).toHaveTextContent(/^OpenAI \(gpt-4o\)$/);
   };
 
   const save = () =>
@@ -268,19 +272,18 @@ describe("BlueprintForm Tier 2 provider slots", () => {
     await waitFor(() =>
       expect(push).toHaveBeenCalledWith("/org1/settings/blueprints"),
     );
-    expect(
-      expectSentBodyToMatchSchema(fetchMock, blueprintCreateSchema),
-    ).toEqual({
+    const body = expectSentBodyToMatchSchema(fetchMock, blueprintCreateSchema);
+    expect(body).toEqual({
       name: "Starter",
       items: [
         { resourceType: "provider", resourceId: "p1" },
         { resourceType: "agent", resourceId: "a1" },
       ],
       context: null,
-      taskModelProviderId: "p1",
-      memoryExtractionProviderId: null,
+      memoryExtractionProviderId: "p1",
       memoryEmbeddingProviderId: null,
     });
+    expect(body).not.toHaveProperty("taskModelProviderId");
   });
 
   it("clears a slot when its Provider is detached", async () => {
@@ -288,7 +291,7 @@ describe("BlueprintForm Tier 2 provider slots", () => {
     await attachProviderAndPickIt();
 
     fireEvent.click(screen.getByRole("switch", { name: "OpenAI" }));
-    expect(taskModelSelect()).toBeDisabled();
+    expect(extractionSelect()).toBeDisabled();
     save();
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
@@ -296,7 +299,7 @@ describe("BlueprintForm Tier 2 provider slots", () => {
       expectSentBodyToMatchSchema(fetchMock, blueprintCreateSchema),
     ).toMatchObject({
       items: [],
-      taskModelProviderId: null,
+      memoryExtractionProviderId: null,
     });
   });
 
@@ -306,7 +309,6 @@ describe("BlueprintForm Tier 2 provider slots", () => {
         {
           id: "p1",
           name: "OpenAI",
-          taskModelId: "gpt-4o-mini",
           memoryExtractionModelId: "gpt-4o",
         },
       ],
@@ -324,7 +326,7 @@ describe("BlueprintForm Tier 2 provider slots", () => {
 
   it("retracts a rejected provider's error when the pointer changes", async () => {
     stubRejectedSave([
-      { path: ["taskModelProviderId"], message: "Provider unavailable" },
+      { path: ["memoryExtractionProviderId"], message: "Provider unavailable" },
     ]);
     render(<BlueprintForm orgId="org1" />);
     fireEvent.change(screen.getByLabelText("Name"), {
@@ -335,13 +337,13 @@ describe("BlueprintForm Tier 2 provider slots", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Provider unavailable")).toBeInTheDocument();
 
-    await selectOption(taskModelSelect(), "OpenAI");
+    await selectOption(extractionSelect(), "OpenAI (gpt-4o)");
 
     expect(screen.queryByText("Provider unavailable")).not.toBeInTheDocument();
   });
 });
 
-describe("BlueprintForm 5.0 deprecation notes", () => {
+describe("BlueprintForm 5.0 notes", () => {
   beforeEach(() => {
     resetFormHarness();
     setDataFor("/organizations/org1/providers", {
@@ -352,15 +354,13 @@ describe("BlueprintForm 5.0 deprecation notes", () => {
     setDataFor("/organizations/org1/mcps", { results: [] });
   });
 
-  it("says Task model provider goes away in 5.0", async () => {
+  it("offers no Task model provider", async () => {
     render(<BlueprintForm orgId="org1" />);
 
-    const taskProvider = await screen.findByRole("combobox", {
-      name: "Task model provider",
-    });
-    expect(taskProvider).toHaveAccessibleDescription(
-      /Goes away in 5\.0\. From then, Chats are no longer titled by a model/,
-    );
+    await screen.findByRole("combobox", { name: "Memory extraction provider" });
+    expect(
+      screen.queryByRole("combobox", { name: "Task model provider" }),
+    ).not.toBeInTheDocument();
   });
 
   it("leaves the Memory extraction and embedding providers without the note", async () => {

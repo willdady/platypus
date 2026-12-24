@@ -106,7 +106,6 @@ describe("Provider Routes", () => {
     apiMode: "responses",
     searchSource: "native",
     modelIds: [{ id: "gpt-4" }],
-    taskModelId: "gpt-4",
     memoryExtractionModelId: "gpt-4",
     createdAt: new Date("2026-01-01T00:00:00.000Z"),
     updatedAt: new Date("2026-01-01T00:00:00.000Z"),
@@ -123,7 +122,6 @@ describe("Provider Routes", () => {
     apiMode: "responses",
     searchSource: "native",
     modelIds: [{ id: "gpt-4" }],
-    taskModelId: "gpt-4",
     memoryExtractionModelId: "gpt-4",
     createdAt: new Date("2026-01-01T00:00:00.000Z"),
     updatedAt: new Date("2026-01-01T00:00:00.000Z"),
@@ -146,7 +144,6 @@ describe("Provider Routes", () => {
       apiMode: "responses" as const,
       searchSource: "native",
       modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
-      taskModelId: "gpt-4",
       memoryExtractionModelId: "gpt-4",
     };
 
@@ -189,7 +186,6 @@ describe("Provider Routes", () => {
         region: "us-east-1",
         searchSource: "none",
         modelIds: [{ id: modelId, passthroughFileTypes: [] }],
-        taskModelId: modelId,
         memoryExtractionModelId: modelId,
       });
 
@@ -218,7 +214,6 @@ describe("Provider Routes", () => {
         region: "us-east-1",
         searchSource: "none",
         modelIds: [{ id: modelId, passthroughFileTypes: [] }],
-        taskModelId: modelId,
         memoryExtractionModelId: modelId,
       });
 
@@ -232,25 +227,24 @@ describe("Provider Routes", () => {
       );
     });
 
-    it("stores and returns both Job settings blocks (ADR-0045)", async () => {
+    it("stores and returns the memory extraction Job settings block (ADR-0045)", async () => {
       mockSession();
       fake = world({ rows: { provider: [] } });
-      const taskModelSettings = { reasoningThinking: false, temperature: 0.2 };
-      const memoryExtractionModelSettings = { reasoningEffort: "low", seed: 7 };
+      const memoryExtractionModelSettings = {
+        reasoningEffort: "low",
+        seed: 7,
+      };
 
       const res = await post({
         ...createBody,
-        taskModelSettings,
         memoryExtractionModelSettings,
       });
 
       expect(res.status).toBe(201);
       expect(await res.json()).toMatchObject({
-        taskModelSettings,
         memoryExtractionModelSettings,
       });
       expect(fake.tables.provider[0]).toMatchObject({
-        taskModelSettings,
         memoryExtractionModelSettings,
       });
     });
@@ -260,21 +254,30 @@ describe("Provider Routes", () => {
       ["a Top-p above one", { topP: 2 }],
       ["an Effort step off the scale", { reasoningEffort: "extreme" }],
       ["a zero Thinking budget", { thinkingBudget: 0 }],
-    ])("rejects Job settings with %s", async (_, taskModelSettings) => {
-      mockSession();
-      fake = world({ rows: { provider: [] } });
+    ])(
+      "rejects Job settings with %s",
+      async (_, memoryExtractionModelSettings) => {
+        mockSession();
+        fake = world({ rows: { provider: [] } });
 
-      const res = await post({ ...createBody, taskModelSettings });
+        const res = await post({
+          ...createBody,
+          memoryExtractionModelSettings,
+        });
 
-      expect(res.status).toBe(400);
-      expect(fake.tables.provider).toHaveLength(0);
-    });
+        expect(res.status).toBe(400);
+        expect(fake.tables.provider).toHaveLength(0);
+      },
+    );
 
     it("rejects a pointer model id that is not in the provider modelIds with the Test wording", async () => {
       mockSession();
       fake = world({ rows: { provider: [] } });
 
-      const res = await post({ ...createBody, taskModelId: "gpt-3.5" });
+      const res = await post({
+        ...createBody,
+        memoryExtractionModelId: "gpt-3.5",
+      });
 
       expect(res.status).toBe(400);
       expect(await res.json()).toMatchObject({
@@ -292,6 +295,19 @@ describe("Provider Routes", () => {
         workspaceId: "ws-2",
         organizationId: orgId,
       });
+
+      expect(res.status).toBe(400);
+      expect(fake.tables.provider).toHaveLength(0);
+    });
+
+    it.each([
+      ["taskModelId", "gpt-4"],
+      ["taskModelSettings", { temperature: 0.2 }],
+    ])("rejects the removed %s field", async (field, value) => {
+      mockSession();
+      fake = world({ rows: { provider: [] } });
+
+      const res = await post({ ...createBody, [field]: value });
 
       expect(res.status).toBe(400);
       expect(fake.tables.provider).toHaveLength(0);
@@ -535,7 +551,6 @@ describe("Provider Routes", () => {
       apiMode: "responses" as const,
       searchSource: "native",
       modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
-      taskModelId: "gpt-4",
       memoryExtractionModelId: "gpt-4",
     };
 
@@ -566,6 +581,19 @@ describe("Provider Routes", () => {
       expect(fake.tables.provider[0]).toMatchObject({ name: "Renamed" });
     });
 
+    it.each([
+      ["taskModelId", "gpt-4"],
+      ["taskModelSettings", { temperature: 0.2 }],
+    ])("rejects the removed %s field", async (field, value) => {
+      mockSession();
+      fake = world({ rows: { provider: [workspaceProvider()] } });
+
+      const res = await put("p1", { ...updateBody, [field]: value });
+
+      expect(res.status).toBe(400);
+      expect(fake.tables.provider[0]).toMatchObject({ name: "WS OpenAI" });
+    });
+
     it("rejects clearing the key on a Bedrock Provider when ambient credentials are off", async () => {
       mockSession();
       fake = world({
@@ -589,7 +617,6 @@ describe("Provider Routes", () => {
         region: "us-east-1",
         searchSource: "none",
         modelIds: [{ id: modelId, passthroughFileTypes: [] }],
-        taskModelId: modelId,
         memoryExtractionModelId: modelId,
       });
 
@@ -631,7 +658,6 @@ describe("Provider Routes", () => {
         region: "us-east-1",
         searchSource: "none",
         modelIds: [{ id: modelId, passthroughFileTypes: [] }],
-        taskModelId: modelId,
         memoryExtractionModelId: modelId,
       });
 
@@ -648,7 +674,6 @@ describe("Provider Routes", () => {
         rows: {
           provider: [
             workspaceProvider({
-              taskModelSettings: { temperature: 0.2 },
               memoryExtractionModelSettings: { seed: 1 },
             }),
           ],
@@ -657,13 +682,21 @@ describe("Provider Routes", () => {
 
       const res = await put("p1", {
         ...updateBody,
-        taskModelSettings: { topK: 40 },
-        memoryExtractionModelSettings: null,
+        memoryExtractionModelSettings: { topK: 40 },
       });
 
       expect(res.status).toBe(200);
       expect(fake.tables.provider[0]).toMatchObject({
-        taskModelSettings: { topK: 40 },
+        memoryExtractionModelSettings: { topK: 40 },
+      });
+
+      const cleared = await put("p1", {
+        ...updateBody,
+        memoryExtractionModelSettings: null,
+      });
+
+      expect(cleared.status).toBe(200);
+      expect(fake.tables.provider[0]).toMatchObject({
         memoryExtractionModelSettings: null,
       });
     });

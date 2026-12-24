@@ -46,10 +46,10 @@ beforeEach(async () => {
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support');
-    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "task_model_id", "memory_extraction_model_id", "embedding_model_id", "embedding_dimensions", "modelIds")
+    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "embedding_model_id", "embedding_dimensions", "modelIds")
       VALUES
-        ('p1', 'ws-1', 'Primary', 'OpenAI', 'k', 'm', 'm', 'embed-small', 3, '[]'),
-        ('p2', 'ws-1', 'Secondary', 'OpenAI', 'k', 'm', 'm', NULL, NULL, '[]');
+        ('p1', 'ws-1', 'Primary', 'OpenAI', 'k', 'm', 'embed-small', 3, '[]'),
+        ('p2', 'ws-1', 'Secondary', 'OpenAI', 'k', 'm', NULL, NULL, '[]');
     UPDATE "workspace" SET "memory_embedding_provider_id" = 'p1' WHERE "id" = 'ws-1';
     INSERT INTO "memory_daily_summary" ("id", "user_id", "workspace_id", "summary_date", "summary", "embedding")
       VALUES ('s1', 'u1', 'ws-1', '2026-10-01', 'Talked about orders', '{0.1,0.2,0.3}');
@@ -84,7 +84,6 @@ describe("updateProvider", () => {
         apiMode: "responses",
         searchSource: "native",
         modelIds: [],
-        taskModelId: "m",
         memoryExtractionModelId: "m",
         embeddingModelId: "embed-large",
       }),
@@ -105,7 +104,6 @@ describe("updateProvider", () => {
         apiMode: "responses",
         searchSource: "native",
         modelIds: [],
-        taskModelId: "m",
         memoryExtractionModelId: "m",
       }),
     ).rejects.toThrow(

@@ -254,7 +254,6 @@ describe("User Invitation Routes", () => {
           {
             id: "bp-1",
             organizationId: "org-1",
-            taskModelProviderId: "prov-A",
             memoryExtractionProviderId: null,
             memoryEmbeddingProviderId: null,
             context: "ctx-1",
@@ -262,7 +261,6 @@ describe("User Invitation Routes", () => {
           {
             id: "bp-2",
             organizationId: "org-1",
-            taskModelProviderId: "prov-B",
             memoryExtractionProviderId: null,
             memoryEmbeddingProviderId: null,
             context: null,
@@ -307,7 +305,6 @@ describe("User Invitation Routes", () => {
       ]);
 
       expect(provisioned).toMatchObject({
-        taskModelProviderId: "prov-B",
         context: "ctx-1",
       });
     });

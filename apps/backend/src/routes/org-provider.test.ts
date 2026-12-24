@@ -55,7 +55,6 @@ describe("Organization Provider Routes", () => {
     apiMode: "responses",
     searchSource: "native",
     modelIds: [{ id: "gpt-4" }],
-    taskModelId: "gpt-4",
     memoryExtractionModelId: "gpt-4",
     createdAt: new Date("2026-01-01T00:00:00.000Z"),
     updatedAt: new Date("2026-01-01T00:00:00.000Z"),
@@ -107,7 +106,6 @@ describe("Organization Provider Routes", () => {
       apiMode: "responses" as const,
       searchSource: "native",
       modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
-      taskModelId: "gpt-4",
       memoryExtractionModelId: "gpt-4",
     };
 
@@ -237,7 +235,6 @@ describe("Organization Provider Routes", () => {
       apiMode: "responses" as const,
       searchSource: "native",
       modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
-      taskModelId: "gpt-4",
       memoryExtractionModelId: "gpt-4",
     };
 

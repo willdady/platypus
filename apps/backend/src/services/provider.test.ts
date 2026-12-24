@@ -101,7 +101,6 @@ const baseProvider = makeProviderRow({
   apiKey: "sk-test",
   apiMode: "chat",
   searchSource: "native",
-  taskModelId: "gpt-4",
   memoryExtractionModelId: "gpt-4",
 });
 
