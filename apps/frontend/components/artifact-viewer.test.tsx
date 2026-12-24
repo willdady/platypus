@@ -69,7 +69,6 @@ const markdown = {
   artifact: {
     id: "artifact-1",
     workspaceId: "ws-1",
-    sourceChatId: "chat-1",
     title: "Release notes",
     type: "markdown",
     language: null,
@@ -658,29 +657,15 @@ describe("ArtifactViewer", () => {
     expect(screen.getByText("Read-only")).toBeInTheDocument();
   });
 
-  it("links to the source Chat from the detail screen, left of Copy", () => {
-    renderViewer({ showSourceChat: true });
-
-    const link = screen.getByRole("link", { name: "Open source Chat" });
-    expect(link).toHaveAttribute("href", "/org-1/workspace/ws-1/chat/chat-1");
-    expect(link.innerHTML).toContain("lucide-message-square");
-    const copy = screen.getByRole("button", {
-      name: "Copy Artifact source",
-    });
-    expect(
-      link.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-  });
-
-  it("omits the source Chat button without a source Chat", () => {
+  it("offers no source Chat link, even for an Artifact with a stored source Chat", () => {
     artifactHook.mockReturnValue({
       data: {
         ...markdown,
-        artifact: { ...markdown.artifact, sourceChatId: null },
+        artifact: { ...markdown.artifact, sourceChatId: "chat-1" },
       },
       isLoading: false,
     });
-    renderViewer({ showSourceChat: true });
+    renderViewer({ showCreator: true });
 
     expect(
       screen.queryByRole("link", { name: "Open source Chat" }),
@@ -693,19 +678,10 @@ describe("ArtifactViewer", () => {
     ).toBeInTheDocument();
   });
 
-  it("offers no source Chat button in the Chat side panel, where the panel owns the viewer", () => {
+  it("shows a tooltip matching each icon button's accessible name on focus", () => {
     renderViewer();
 
-    expect(
-      screen.queryByRole("link", { name: "Open source Chat" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("shows a tooltip matching each icon button's accessible name on focus", () => {
-    renderViewer({ showSourceChat: true });
-
     for (const [name, role] of [
-      ["Open source Chat", "link"],
       ["Copy Artifact source", "button"],
       ["Download Artifact", "button"],
     ] as const) {

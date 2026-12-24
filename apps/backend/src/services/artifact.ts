@@ -23,6 +23,15 @@ type ArtifactExecutor = ArtifactDatabase | Tx;
 
 export type ArtifactScope = { workspaceId: string };
 
+type ArtifactRow = typeof artifactTable.$inferSelect;
+type PublicArtifact = Omit<ArtifactRow, "sourceChatId">;
+
+// why: the source Chat is kept in the database for filtering and lookups, not sent to clients
+const withoutSourceChat = ({
+  sourceChatId: _sourceChatId,
+  ...artifact
+}: ArtifactRow): PublicArtifact => artifact;
+
 export const scopedArtifact = (artifactId: string, scope: ArtifactScope) =>
   and(
     eq(artifactTable.id, artifactId),
@@ -108,7 +117,7 @@ export async function createArtifact(
         .returning(),
     );
 
-    return { artifact, version };
+    return { artifact: withoutSourceChat(artifact), version };
   });
 }
 
@@ -151,7 +160,7 @@ async function findArtifact(
     : await runner.select().from(artifactTable).where(scoped).limit(1);
 
   if (!artifact) throw new NotFoundError("Artifact not found");
-  return artifact;
+  return withoutSourceChat(artifact);
 }
 
 async function latestVersion(tx: Tx, artifactId: string) {
@@ -165,13 +174,12 @@ async function latestVersion(tx: Tx, artifactId: string) {
   return version;
 }
 
-type ArtifactRow = typeof artifactTable.$inferSelect;
 type ArtifactVersionRow = typeof artifactVersionTable.$inferSelect;
 type ArtifactPatch = Partial<{ title: string; language: string | null }>;
 
 async function appendVersion(
   tx: Tx,
-  artifact: ArtifactRow,
+  artifact: PublicArtifact,
   latest: ArtifactVersionRow,
   content: string,
   author: ArtifactAuthor,
@@ -200,7 +208,7 @@ async function appendVersion(
       .returning(),
   );
 
-  return { artifact: updated, version };
+  return { artifact: withoutSourceChat(updated), version };
 }
 
 export async function rewriteArtifact(
@@ -403,7 +411,7 @@ export async function listArtifacts(
     if (latestVersion === undefined) {
       throw new Error(`Artifact ${artifact.id} has no versions`);
     }
-    return { ...artifact, latestVersion };
+    return { ...withoutSourceChat(artifact), latestVersion };
   });
 
   const { totalCount } = oneRow(
@@ -431,7 +439,7 @@ export async function renameArtifact(
     .returning();
 
   if (!artifact) throw new NotFoundError("Artifact not found");
-  return artifact;
+  return withoutSourceChat(artifact);
 }
 
 export async function deleteArtifact(
