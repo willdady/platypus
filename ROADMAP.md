@@ -45,6 +45,29 @@ Where an item is a good contribution opportunity, it says so.
 
 ## Now
 
+### Agent-first Platypus — 5.0
+
+Making Agents, not Chats, the thing people talk to. The sidebar becomes a list of
+Agents, and opening one takes you straight to your conversation with it. The design is
+in [ADR-0059](docs/adr/0059-users-talk-to-agents-and-a-session-belongs-to-one-agent.md),
+and the work is tracked under the
+[v5.0.0 milestone](https://github.com/willdady/platypus/milestone/2).
+
+- **Chats become Sessions.** Each belongs to one Agent for good. Starting a new one closes
+  the last, which stays readable in that Agent's history.
+- **Models are reached only through Agents.** Chatting directly to a Provider's model goes
+  away, and creating a first Agent gets much quicker.
+- **Delegated work is visible.** A task handed to another Agent gets its own Session, which
+  you can open, watch and stop.
+- **Memory follows the Agent.** We want each Agent to recall its own past Sessions. This
+  part is still being designed.
+
+> **This is a breaking release.** Upgrading will delete Chats that have no Agent. A 4.x
+> release will warn about it first.
+
+> **Coordinate first.** If you're planning a PR that touches Chats, the sidebar, Memory or
+> Sub-Agents, open a discussion before you start.
+
 ### Additional Sandbox backends
 
 The Sandbox interface is pluggable. Three backends ship today: **Docker**
@@ -123,6 +146,12 @@ streaming or by push notification, not by holding a request open. See the
 The first hosted sandbox-as-a-service backend.
 
 ## Later / Exploring
+
+### Background delegation
+
+Today an Agent waits for its Sub-Agent to finish before it can reply to you. We want an
+Agent to hand work off, keep talking, and pick up the result when it's ready. This follows
+5.0, and is discussed in [#1109](https://github.com/willdady/platypus/issues/1109).
 
 ### Deterministic, code-driven workflows
 

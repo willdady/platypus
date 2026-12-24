@@ -1,0 +1,54 @@
+---
+status: accepted-pending-implementation
+implemented-by: the v5.0.0 milestone (https://github.com/willdady/platypus/milestone/2); its issues are not written yet
+---
+
+# Users talk to Agents, and a Session belongs to one Agent
+
+> **In the code today.** None of this is built. A User starts **Chats**, picks an
+> Agent or a bare Provider and model for each, can change that choice partway
+> through, and finds old Chats in a sidebar list. A **Sub-Agent** run is stored
+> only inside the parent message's tool part.
+
+A Chat list asks the User to manage conversations they rarely come back to, and
+makes the Agent a setting on a Chat rather than the thing they talk to. From 5.0
+the Agent comes first: the sidebar lists Agents, opening one opens its live
+conversation, and a model is reachable only through an Agent. The conversation
+stays as the record underneath, renamed from Chat to **Session**, and each
+Session belongs to one Agent for good. This was decided on the maintainer's own
+use and on how comparable products work, not on usage data, which a self-hosted
+project does not have.
+
+## The rules
+
+- **One live Session per Agent for the User in a Workspace.** Starting a new one closes the last. A closed Session can be read and deleted, never continued. Sessions opened by a Trigger run, an A2A client or a delegation are separate and do not count towards the one.
+- **No switching Agent.** To involve another Agent, the User opens it or the current Agent delegates. A switch changes the Instructions, tools and often the model, which discards the Provider's cached prefix (ADR-0020).
+- **Each delegated task gets its own Session on the target Agent.** It never touches that Agent's live Session with the User. The User can open it, watch it work and stop it, but not reply: a redirected task would hand the parent an answer to a question it did not ask.
+- **A delegated Agent runs with its Skills.** Delegation stays one level deep.
+- **An Agent recalls only its own Sessions.** It can also read the Sessions of work it delegated. Reading any others takes the Chats Tool set, granted per Agent as now.
+- **An A2A client's Session is read-only to the Owner,** as a Trigger run's Chat already is (ADR-0046). Today the Owner can continue one from the app; the client keeps continuing it over A2A.
+- **Agents are archived, not deleted,** so their Sessions stay reachable.
+
+## Considered Options
+
+- **Keep Chats and only group them by Agent.** Rejected: the User still manages a list, and a Chat with no Agent has nowhere to go.
+- **One endless Session per Agent, never closed.** Rejected: unrelated topics share one Transcript, and every turn re-sends it. Compaction limits the size but not the mixing.
+- **Let the User resume a closed Session.** Rejected: it brings back parallel conversations to manage, and a Session's final summary could go stale.
+- **Close a Session automatically after a time.** Rejected: it discards context the User may still want. Platypus keeps compacting, and suggests a new Session on return to a long one.
+- **Deliver delegated work into the target Agent's live Session.** Rejected: it mixes another Agent's task into the User's conversation, and collides with a turn already running there.
+- **Keep model-only Chats as readable orphans.** Rejected: they would hold private content with no Agent to find or delete them under.
+
+## Consequences
+
+- **The name is `agent_session` in the database and `AgentSession` in code.** Better Auth already owns a `session` table. "Session" is the word in the docs and glossary. The rename lands on its own, with no behaviour change.
+- **Upgrading to 5.0 deletes Chats that have no Agent,** including those whose Agent was deleted, along with their stored files, which a database migration cannot reach. A 4.x release warns first. Other Chats become closed Sessions of the Agent they last used.
+- **Generated titles go.** History labels a Session by its date and the first line of the User's first message.
+- **The task model goes,** with its Job settings and the Workspace's task model Provider. Titles were one of its two uses; **Transcript summaries**, the other, use the Agent's own model, which is already their fallback. This will narrow ADR-0045 to memory extraction. The cost is that an Agent on an expensive model pays that model's price for its summaries.
+- **An Artifact names the Agent that made it** and no longer links to its source conversation. The source reference stays for the backend's own lookups.
+- **Creating an Agent becomes the first step for a new User,** so it has to be nearly free of friction once a Provider exists.
+- **Alternatives stay** in the live Session.
+
+## Not decided here
+
+- **How Sessions are remembered.** The intent is a summary per Session, private to its Agent, plus User facts shared across the Workspace, replacing daily summaries. That needs its own design and ADR.
+- **Background delegation** ([#1109](https://github.com/willdady/platypus/issues/1109)). A parent still waits for its delegate in 5.0.
