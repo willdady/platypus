@@ -2562,7 +2562,6 @@ describe("Chat files panel", () => {
         {
           id: "a1",
           workspaceId: "ws1",
-          sourceChatId: "chat-1",
           title: "Release notes",
           type: "markdown",
           latestVersion: 3,
@@ -2611,7 +2610,6 @@ describe("Chat files panel", () => {
         {
           id: "a1",
           workspaceId: "ws1",
-          sourceChatId: "chat-1",
           title: "Release notes",
           type: "markdown",
           latestVersion: 3,
@@ -2648,7 +2646,6 @@ describe("Chat files panel", () => {
         {
           id: "a1",
           workspaceId: "ws1",
-          sourceChatId: "chat-1",
           title: "Release notes",
           type: "markdown",
           latestVersion: 3,

@@ -63,6 +63,16 @@ model picker and send a message so the Chat records that Agent. For a Chat you
 will let go, copy out anything you want to keep and download its saved files
 before upgrading. There is no export for Chats.
 
+### Artifacts no longer link to their Chat
+
+**Open source Chat** is gone from the Artifacts list and detail page, and the
+Artifact list and detail responses no longer carry `sourceChatId`. **Created
+by** and its link to the Agent stay. The Chat that made an Artifact is still
+recorded in the database: a Chat's files panel still lists the Artifacts made
+in it, and deleting the Chat keeps its Artifacts. A script that read
+`sourceChatId` from an Artifact response should keep the Chat reference on its
+own side instead.
+
 ### The Task Model and Task Model Provider go away
 
 Every Provider's **Task Model** and its Job settings, each Workspace's **Task

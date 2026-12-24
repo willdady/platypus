@@ -30,7 +30,6 @@ export function ArtifactDetail({
       orgId={orgId}
       workspaceId={workspaceId}
       artifactId={artifactId}
-      showSourceChat
       showCreator
       version={version}
       tab={tab}

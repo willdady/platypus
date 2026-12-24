@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Download, FileText, MessageSquare, Pencil } from "lucide-react";
+import { Download, FileText, Pencil } from "lucide-react";
 import type {
   Agent,
   Artifact,
@@ -251,15 +251,6 @@ export function ArtifactsList({
                 onSelect: () => void download.run(card),
                 disabled: download.pending,
               },
-              ...(card.sourceChatId
-                ? [
-                    {
-                      label: "Open source Chat",
-                      icon: <MessageSquare />,
-                      href: routes.chat.detail(card.sourceChatId),
-                    },
-                  ]
-                : []),
             ]}
             remove={
               canManage

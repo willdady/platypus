@@ -40,11 +40,17 @@ const readers = [
 ] as const;
 const owner = [...readers, requireWorkspaceOwner] as const;
 
+function withoutSourceChat<T extends { sourceChatId: unknown }>(row: T) {
+  const { sourceChatId: _sourceChatId, ...artifact } = row;
+  return artifact;
+}
+
 function withViewerSettings(
   read: Awaited<ReturnType<typeof getArtifactWithVersion>>,
 ) {
   return {
     ...read,
+    artifact: withoutSourceChat(read.artifact),
     scriptOrigins: env().ARTIFACT_SCRIPT_ORIGINS,
     storageBaseUrl: storagePublicBaseUrl(),
   };
@@ -58,15 +64,16 @@ artifacts.get(
     const { workspaceId } = workspaceScopeOf(c);
     const { limit, offset, search, type, sourceChatId } = c.req.valid("query");
 
-    return respond(
-      c,
-      artifactListSchema,
-      await listArtifacts(
-        db,
-        { workspaceId },
-        { limit, offset, search, type, sourceChatId },
-      ),
+    const listed = await listArtifacts(
+      db,
+      { workspaceId },
+      { limit, offset, search, type, sourceChatId },
     );
+
+    return respond(c, artifactListSchema, {
+      results: listed.results.map(withoutSourceChat),
+      totalCount: listed.totalCount,
+    });
   },
 );
 
@@ -83,7 +90,7 @@ artifacts.post(
       c.req.valid("json"),
     );
 
-    return respond(c, artifactSchema, artifact, 201);
+    return respond(c, artifactSchema, withoutSourceChat(artifact), 201);
   },
 );
 
@@ -133,11 +140,13 @@ artifacts.patch(
     return respond(
       c,
       artifactSchema,
-      await renameArtifact(
-        db,
-        { workspaceId },
-        c.req.param("artifactId"),
-        title,
+      withoutSourceChat(
+        await renameArtifact(
+          db,
+          { workspaceId },
+          c.req.param("artifactId"),
+          title,
+        ),
       ),
     );
   },
