@@ -36,6 +36,7 @@ export type UseChatTranscriptInput = {
   status: TurnStatus;
   error: Error | undefined;
   onTurnFinish?: () => void;
+  onChatChanged?: () => void;
 };
 
 type SwitchRun = { before: PlatypusUIMessage[]; next?: string };
@@ -49,6 +50,7 @@ export function useChatTranscript({
   status,
   error,
   onTurnFinish,
+  onChatChanged,
 }: UseChatTranscriptInput) {
   const [turnEstablished, setTurnEstablished] = useState(false);
   useResetOnChange(status, () => {
@@ -236,11 +238,13 @@ export function useChatTranscript({
       void writeAt(`${chatUrl}/messages/${messageId}`, {
         method: "DELETE",
       }).then((outcome) => {
-        if (outcome.outcome === "success") refreshChat();
-        else toast.error(outcome.message);
+        if (outcome.outcome === "success") {
+          refreshChat();
+          onChatChanged?.();
+        } else toast.error(outcome.message);
       });
     },
-    [chatUrl, refreshChat],
+    [chatUrl, onChatChanged, refreshChat],
   );
 
   const switchAlternative = useCallback(
@@ -286,14 +290,14 @@ export function useChatTranscript({
         setMessages(landed);
         void mutateChat(
           (current) => current && { ...current, messages: landed, tree },
-          { revalidate: false },
         );
+        onChatChanged?.();
       } else {
         setMessages(run.before);
         toast.error(outcome.message);
       }
     },
-    [chatUrl, mutateChat, setMessages],
+    [chatUrl, mutateChat, onChatChanged, setMessages],
   );
 
   const compact = useCallback(

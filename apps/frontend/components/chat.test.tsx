@@ -2501,6 +2501,17 @@ describe("Chat files panel", () => {
       false,
     );
     expect(matches("http://test/ws1/chat/chat-1")).toBe(false);
+    const matchesList = harness.cacheMutate.mock.calls[1]?.[0] as (
+      key: unknown,
+    ) => boolean;
+    expect(
+      matchesList(
+        "http://test/organizations/org1/workspaces/ws1/chat?limit=100",
+      ),
+    ).toBe(true);
+    expect(
+      matchesList("http://test/organizations/org1/workspaces/ws1/chat/chat-1"),
+    ).toBe(false);
   });
 
   it("opens the panel for a Workspace member who is not the Owner", () => {

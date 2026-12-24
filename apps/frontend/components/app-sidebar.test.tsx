@@ -41,6 +41,11 @@ vi.mock("@/hooks/use-scoped-swr", () => ({
     reads.get(`${scope?.workspaceId ?? ""}|${entity}`) ?? LOADING,
 }));
 
+vi.mock("@/lib/format-date", () => ({
+  formatDate: () => "4 Mar 2026",
+  formatDateTime: () => "4 Mar 2026, 8:00 am",
+}));
+
 import { AppSidebar } from "./app-sidebar";
 import { chatListEntity, scopedUrl } from "@/lib/api-write";
 
@@ -266,6 +271,23 @@ describe("AppSidebar chat history", () => {
     expect(screen.getByText("2026-01-01 · File chat")).toBeInTheDocument();
     expect(screen.getByText("2026-01-02 · First line")).toBeInTheDocument();
     expect(screen.queryByText("Pinned")).not.toBeInTheDocument();
+  });
+
+  it("renders a normal label's date in the viewer's locale and time zone", () => {
+    seedHeader();
+    setRead("ws1", CHAT_LIST, {
+      results: [
+        chat("c1", "2026-03-03 · First line", {
+          createdAt: "2026-03-03T21:00:00.000Z",
+        }),
+      ],
+    });
+    renderSidebar();
+
+    expect(screen.getByText("4 Mar 2026 · First line")).toBeInTheDocument();
+    expect(
+      screen.queryByText("2026-03-03 · First line"),
+    ).not.toBeInTheDocument();
   });
 
   it("marks an A2A Chat with an icon naming its client", () => {

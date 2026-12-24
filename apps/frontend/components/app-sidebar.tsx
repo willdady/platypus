@@ -10,6 +10,7 @@ import {
   type Serialized,
 } from "@/lib/api-write";
 import type { ChatListItem } from "@platypus/schemas";
+import { chatLabel } from "@/lib/chat-label";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import { canChangeChat } from "@/lib/authorization";
 import { useCanConfigureWorkspaceResource } from "@/hooks/use-can-configure-workspace-resource";
@@ -235,64 +236,67 @@ export function AppSidebar() {
                   </SidebarGroupLabel>
                   <SidebarGroupContent>
                     <SidebarMenu>
-                      {group.chats.map((chat) => (
-                        <SidebarMenuItem key={chat.id}>
-                          <div className="flex items-center justify-between w-full">
-                            <SidebarMenuButton
-                              asChild
-                              isActive={pathname.startsWith(
-                                routes.chat.detail(chat.id),
-                              )}
-                            >
-                              <Link
-                                href={routes.chat.detail(chat.id)}
-                                onClick={closeSheet}
+                      {group.chats.map((chat) => {
+                        const label = chatLabel(chat);
+                        return (
+                          <SidebarMenuItem key={chat.id}>
+                            <div className="flex items-center justify-between w-full">
+                              <SidebarMenuButton
+                                asChild
+                                isActive={pathname.startsWith(
+                                  routes.chat.detail(chat.id),
+                                )}
                               >
-                                {chat.status === "running" && (
-                                  <Loader2
-                                    className="size-3 shrink-0 animate-spin text-muted-foreground"
-                                    aria-label="Run in progress"
-                                  />
-                                )}
-                                {chat.a2aClientName && (
-                                  <Network
-                                    className="size-3 shrink-0 text-muted-foreground"
-                                    role="img"
-                                    aria-label={`Over A2A from ${chat.a2aClientName}`}
-                                  >
-                                    <title>{`Over A2A from ${chat.a2aClientName}`}</title>
-                                  </Network>
-                                )}
-                                <p className="truncate">{chat.label}</p>
-                              </Link>
-                            </SidebarMenuButton>
-                            {canChange && (
-                              <DropdownMenu modal={false}>
-                                <DropdownMenuTrigger asChild>
-                                  <SidebarMenuAction
-                                    className="text-muted-foreground"
-                                    aria-label={`Actions for ${chat.label}`}
-                                  >
-                                    <EllipsisVertical className="size-4" />
-                                  </SidebarMenuAction>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent
-                                  className="max-w-3xs"
-                                  side="right"
-                                  align="start"
+                                <Link
+                                  href={routes.chat.detail(chat.id)}
+                                  onClick={closeSheet}
                                 >
-                                  <DropdownMenuItem
-                                    variant="destructive"
-                                    onSelect={() => chatDelete.request(chat)}
+                                  {chat.status === "running" && (
+                                    <Loader2
+                                      className="size-3 shrink-0 animate-spin text-muted-foreground"
+                                      aria-label="Run in progress"
+                                    />
+                                  )}
+                                  {chat.a2aClientName && (
+                                    <Network
+                                      className="size-3 shrink-0 text-muted-foreground"
+                                      role="img"
+                                      aria-label={`Over A2A from ${chat.a2aClientName}`}
+                                    >
+                                      <title>{`Over A2A from ${chat.a2aClientName}`}</title>
+                                    </Network>
+                                  )}
+                                  <p className="truncate">{label}</p>
+                                </Link>
+                              </SidebarMenuButton>
+                              {canChange && (
+                                <DropdownMenu modal={false}>
+                                  <DropdownMenuTrigger asChild>
+                                    <SidebarMenuAction
+                                      className="text-muted-foreground"
+                                      aria-label={`Actions for ${label}`}
+                                    >
+                                      <EllipsisVertical className="size-4" />
+                                    </SidebarMenuAction>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent
+                                    className="max-w-3xs"
+                                    side="right"
+                                    align="start"
                                   >
-                                    <Trash2 className="size-4" /> Delete
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-                            )}
-                          </div>
-                        </SidebarMenuItem>
-                      ))}
+                                    <DropdownMenuItem
+                                      variant="destructive"
+                                      onSelect={() => chatDelete.request(chat)}
+                                    >
+                                      <Trash2 className="size-4" /> Delete
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              )}
+                            </div>
+                          </SidebarMenuItem>
+                        );
+                      })}
                     </SidebarMenu>
                   </SidebarGroupContent>
                 </SidebarGroup>
@@ -305,7 +309,7 @@ export function AppSidebar() {
 
       <DeleteConfirmDialog
         noun="chat"
-        name={chatDelete.target?.label}
+        name={chatDelete.target ? chatLabel(chatDelete.target) : undefined}
         {...chatDelete.dialogProps}
       />
     </>

@@ -5,6 +5,7 @@ import type { Chat } from "@platypus/schemas";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { useWorkspace } from "@/hooks/use-workspace";
 import { useDocumentTitle } from "@/hooks/use-document-title";
+import { chatLabel } from "@/lib/chat-label";
 import { optionalFetcher } from "@/lib/utils";
 
 // why: a server await would suspend every navigation into a Chat, flashing a skeleton
@@ -22,6 +23,6 @@ export function ChatDocumentTitle({
     fetcher: optionalFetcher,
   });
   const { data: workspace } = useWorkspace(orgId, workspaceId);
-  useDocumentTitle(chat?.label, workspace?.name);
+  useDocumentTitle(chat ? chatLabel(chat) : undefined, workspace?.name);
   return null;
 }
