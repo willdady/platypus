@@ -53,12 +53,21 @@ const untouched = [
 beforeAll(async () => {
   pg = await migratedPglite();
   database = drizzle(pg) as unknown as Executor;
+  await pg.exec(`
+    INSERT INTO "user" ("id", "name", "email", "email_verified", "created_at", "updated_at")
+      VALUES ('u1', 'Jane', 'jane@example.com', true, now(), now());
+    INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
+    INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
+      VALUES ('ws-1', 'org-1', 'u1', 'Support'),
+             ('ws-2', 'org-1', 'u1', 'Support');
+  `);
 }, 60_000);
 
 afterAll(() => pg.close());
 
 beforeEach(async () => {
-  await pg.exec(`DELETE FROM "stored_file_cleanup"`);
+  await pg.exec(`DELETE FROM "chat";
+  DELETE FROM "stored_file_cleanup"`);
   for (const prefix of deletedPrefixes) {
     await pg.query(`INSERT INTO "stored_file_cleanup" ("prefix") VALUES ($1)`, [
       prefix,
@@ -119,6 +128,37 @@ describe("stored file cleanup", () => {
 
     expect(await remainingRows()).toEqual([]);
     expect(await fileExists(failed)).toBe(false);
+  });
+
+  it("drops a queued prefix without deleting files when that Chat exists again", async () => {
+    await pg.exec(
+      `INSERT INTO "chat" ("id", "workspace_id") VALUES ('chat-gone', 'ws-1')`,
+    );
+
+    await expect(drainStoredFileCleanup({ database, storage })).resolves.toBe(
+      deletedPrefixes.length,
+    );
+
+    expect(await remainingRows()).toEqual([]);
+    expect(await fileExists("org-1/ws-1/chat-gone/")).toBe(true);
+    for (const prefix of deletedPrefixes.filter(
+      (prefix) => prefix !== "org-1/ws-1/chat-gone/",
+    )) {
+      expect(await fileExists(prefix)).toBe(false);
+    }
+  });
+
+  it("still deletes the prefix when a Chat with the same id is in another Workspace", async () => {
+    await pg.exec(
+      `INSERT INTO "chat" ("id", "workspace_id") VALUES ('chat-gone', 'ws-2')`,
+    );
+
+    await expect(drainStoredFileCleanup({ database, storage })).resolves.toBe(
+      deletedPrefixes.length,
+    );
+
+    expect(await remainingRows()).toEqual([]);
+    expect(await fileExists("org-1/ws-1/chat-gone/")).toBe(false);
   });
 
   it("is safe when several backend instances run cleanup at once", async () => {

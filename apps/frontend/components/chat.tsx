@@ -988,14 +988,12 @@ export function Chat({
                   }
                 />
               ) : (
-                <>
-                  <div className="flex items-center justify-center py-4 px-6 border rounded-lg bg-muted/50">
-                    <p className="text-sm text-muted-foreground">
-                      {chatReadOnlyReason ??
-                        "Read-only mode. Only the workspace owner can send messages."}
-                    </p>
-                  </div>
-                </>
+                <div className="flex items-center justify-center py-4 px-6 border rounded-lg bg-muted/50">
+                  <p className="text-sm text-muted-foreground">
+                    {chatReadOnlyReason ??
+                      "Read-only mode. Only the workspace owner can send messages."}
+                  </p>
+                </div>
               )}
             </div>
           </div>

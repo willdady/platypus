@@ -1,18 +1,38 @@
-import { asc, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt } from "drizzle-orm";
 import { db, type Executor } from "../index.ts";
-import { storedFileCleanup as storedFileCleanupTable } from "../db/schema.ts";
+import {
+  chat as chatTable,
+  storedFileCleanup as storedFileCleanupTable,
+} from "../db/schema.ts";
 import { getStorage } from "../storage/index.ts";
 import type { StorageBackend } from "../storage/types.ts";
 import { logger } from "../logger.ts";
 
 const BATCH_SIZE = 100;
 
-export type StoredFileCleanupOptions = {
+type StoredFileCleanupOptions = {
   database?: Executor;
   storage?: StorageBackend;
 };
 
 // why: deleting a prefix is idempotent, so a row stays until its storage delete succeeds
+const chatInPrefix = (
+  prefix: string,
+): { workspaceId: string; chatId: string } | null => {
+  const parts = prefix.split("/");
+  const [organizationId, workspaceId, chatId, trailing] = parts;
+  if (
+    parts.length !== 4 ||
+    trailing !== "" ||
+    !organizationId ||
+    !workspaceId ||
+    !chatId
+  ) {
+    return null;
+  }
+  return { workspaceId, chatId };
+};
+
 export async function drainStoredFileCleanup({
   database = db,
   storage = getStorage(),
@@ -36,6 +56,28 @@ export async function drainStoredFileCleanup({
     cursor = last.prefix;
 
     for (const { prefix } of pending) {
+      const scope = chatInPrefix(prefix);
+      const liveChat =
+        scope === null
+          ? []
+          : await database
+              .select({ id: chatTable.id })
+              .from(chatTable)
+              .where(
+                and(
+                  eq(chatTable.workspaceId, scope.workspaceId),
+                  eq(chatTable.id, scope.chatId),
+                ),
+              )
+              .limit(1);
+      if (liveChat.length > 0) {
+        await database
+          .delete(storedFileCleanupTable)
+          .where(eq(storedFileCleanupTable.prefix, prefix));
+        cleaned += 1;
+        continue;
+      }
+
       try {
         await storage.deletePrefix(prefix);
       } catch (error) {
