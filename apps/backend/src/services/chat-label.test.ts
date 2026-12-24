@@ -114,4 +114,109 @@ describe("chat labels", () => {
     ]);
     expect(labels.get("chat-1")).toBe("2026-03-04 · Edited first message");
   });
+
+  it("follows the live Alternative of the first message on the Active path", async () => {
+    resetMockDb();
+    const labelRows = {
+      chat_message: [
+        {
+          chatId: "chat-1",
+          id: "old-first",
+          parentId: null,
+          role: "user",
+          parts: [{ type: "text", text: "Original first line" }],
+          deletedAt: null,
+        },
+        {
+          chatId: "chat-1",
+          id: "old-reply",
+          parentId: "old-first",
+          role: "assistant",
+          parts: [{ type: "text", text: "Old reply" }],
+          deletedAt: null,
+        },
+        {
+          chatId: "chat-1",
+          id: "new-first",
+          parentId: null,
+          role: "user",
+          parts: [{ type: "text", text: "Edited first line" }],
+          deletedAt: null,
+        },
+        {
+          chatId: "chat-1",
+          id: "new-reply",
+          parentId: "new-first",
+          role: "assistant",
+          parts: [{ type: "text", text: "New reply" }],
+          deletedAt: null,
+        },
+      ],
+    };
+
+    seedDb({
+      chat: [{ id: "chat-1", activeLeafId: "new-reply", createdAt }],
+      ...labelRows,
+    });
+    const edited = await loadChatLabels([
+      { id: "chat-1", activeLeafId: "new-reply", createdAt },
+    ]);
+    expect(edited.get("chat-1")).toBe("2026-03-04 · Edited first line");
+
+    resetMockDb();
+    seedDb({
+      chat: [{ id: "chat-1", activeLeafId: "old-reply", createdAt }],
+      ...labelRows,
+    });
+    const original = await loadChatLabels([
+      { id: "chat-1", activeLeafId: "old-reply", createdAt },
+    ]);
+    expect(original.get("chat-1")).toBe("2026-03-04 · Original first line");
+  });
+
+  it("uses the next User message when the first message on the Active path is deleted", async () => {
+    resetMockDb();
+    seedDb({
+      chat: [{ id: "chat-1", activeLeafId: "reply-2", createdAt }],
+      chat_message: [
+        {
+          chatId: "chat-1",
+          id: "first",
+          parentId: null,
+          role: "user",
+          parts: [{ type: "text", text: "Deleted first line" }],
+          deletedAt: new Date(),
+        },
+        {
+          chatId: "chat-1",
+          id: "reply-1",
+          parentId: "first",
+          role: "assistant",
+          parts: [{ type: "text", text: "Reply one" }],
+          deletedAt: null,
+        },
+        {
+          chatId: "chat-1",
+          id: "second",
+          parentId: "reply-1",
+          role: "user",
+          parts: [{ type: "text", text: "Second question" }],
+          deletedAt: null,
+        },
+        {
+          chatId: "chat-1",
+          id: "reply-2",
+          parentId: "second",
+          role: "assistant",
+          parts: [{ type: "text", text: "Reply two" }],
+          deletedAt: null,
+        },
+      ],
+    });
+
+    const labels = await loadChatLabels([
+      { id: "chat-1", activeLeafId: "reply-2", createdAt },
+    ]);
+    expect(labels.get("chat-1")).toBe("2026-03-04 · Second question");
+  });
 });

@@ -1,6 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../index.ts";
 import { chatMessage, trigger, triggerRun } from "../db/schema.ts";
+import { activePathOf } from "./chat-messages.ts";
 
 export const CHAT_LABEL_PREVIEW_MAX_LENGTH = 40;
 export const CHAT_LABEL_FALLBACK = "New chat";
@@ -108,24 +109,10 @@ const triggerLabelOf = (
 const firstUserMessageId = (
   nodes: Map<string, TreeRow>,
   activeLeafId: string | null,
-): string | undefined => {
-  if (!activeLeafId) return undefined;
-  const path: string[] = [];
-  const seen = new Set<string>();
-  for (
-    let node = nodes.get(activeLeafId);
-    node && !seen.has(node.id);
-    node = node.parentId ? nodes.get(node.parentId) : undefined
-  ) {
-    seen.add(node.id);
-    if (!node.deletedAt) path.push(node.id);
-  }
-  path.reverse();
-  for (const id of path) {
-    if (nodes.get(id)?.role === "user") return id;
-  }
-  return undefined;
-};
+): string | undefined =>
+  activePathOf([...nodes.values()], activeLeafId).find(
+    (node) => node.role === "user",
+  )?.id;
 
 // why: reads only the tree structure and the first User message's parts, never whole Transcripts
 export const loadChatLabels = async (
