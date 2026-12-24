@@ -300,6 +300,19 @@ describe("Provider Routes", () => {
       expect(fake.tables.provider).toHaveLength(0);
     });
 
+    it.each([
+      ["taskModelId", "gpt-4"],
+      ["taskModelSettings", { temperature: 0.2 }],
+    ])("rejects the removed %s field", async (field, value) => {
+      mockSession();
+      fake = world({ rows: { provider: [] } });
+
+      const res = await post({ ...createBody, [field]: value });
+
+      expect(res.status).toBe(400);
+      expect(fake.tables.provider).toHaveLength(0);
+    });
+
     it("should return 409 if provider name already exists in workspace", async () => {
       mockSession();
       fake = world({
@@ -566,6 +579,19 @@ describe("Provider Routes", () => {
         }),
       );
       expect(fake.tables.provider[0]).toMatchObject({ name: "Renamed" });
+    });
+
+    it.each([
+      ["taskModelId", "gpt-4"],
+      ["taskModelSettings", { temperature: 0.2 }],
+    ])("rejects the removed %s field", async (field, value) => {
+      mockSession();
+      fake = world({ rows: { provider: [workspaceProvider()] } });
+
+      const res = await put("p1", { ...updateBody, [field]: value });
+
+      expect(res.status).toBe(400);
+      expect(fake.tables.provider[0]).toMatchObject({ name: "WS OpenAI" });
     });
 
     it("rejects clearing the key on a Bedrock Provider when ambient credentials are off", async () => {

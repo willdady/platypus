@@ -543,6 +543,16 @@ describe("Workspace Routes", () => {
       ]);
     });
 
+    it("rejects the removed Task Model Provider field", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world();
+
+      const res = await put({ taskModelProviderId: "provider-1" });
+
+      expect(res.status).toBe(400);
+      expect(fake.tables.workspace[0]).toEqual(ws1());
+    });
+
     it("strips delegation flags from a non-admin owner's update", async () => {
       mockSession({ id: "user-1", role: "user" });
       const fake = world();

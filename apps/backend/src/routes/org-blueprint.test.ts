@@ -194,6 +194,23 @@ describe("Organization Blueprint Routes", () => {
       expect(writes(fake)).toEqual([]);
     });
 
+    it("rejects the removed Task Model Provider field", async () => {
+      mockSession();
+      const fake = world("admin", { blueprint: [] });
+
+      const res = await app.request(
+        baseUrl,
+        json("POST", {
+          ...body,
+          taskModelProviderId: "prov-1",
+        }),
+      );
+
+      expect(res.status).toBe(400);
+      expect(fake.tables.blueprint).toEqual([]);
+      expect(writes(fake)).toEqual([]);
+    });
+
     it("persists Tier 2 settings when the provider is also an attached item", async () => {
       mockSession();
       const fake = world("admin");

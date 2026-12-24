@@ -122,8 +122,18 @@ describe("applyBlueprintsToWorkspace", () => {
 
   it("skips a missing blueprint id without throwing", async () => {
     mockDb.where
-      .mockResolvedValueOnce([{ id: "bp-1", ...tier2({ context: "ctx-a" }) }])
-      .mockResolvedValueOnce([]);
+      .mockResolvedValueOnce([
+        { id: "bp-1", ...tier2({ memoryExtractionProviderId: "prov-A" }) },
+      ])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: "prov-A",
+          providerType: "OpenAI",
+          memoryExtractionModelId: "extract",
+          embeddingModelId: null,
+        },
+      ]);
 
     const result = await applyBlueprintsToWorkspace(asDb(mockDb), scope, [
       "bp-1",
@@ -132,7 +142,7 @@ describe("applyBlueprintsToWorkspace", () => {
 
     expect(result).toEqual({ attached: 0, skipped: 0, total: 0 });
     const set = mockDb.set.mock.calls.at(-1)?.[0];
-    expect(set).toMatchObject({ context: "ctx-a" });
+    expect(set).toMatchObject({ memoryExtractionProviderId: "prov-A" });
   });
 
   it("logs and skips an unsupported embedding Provider without updating the Workspace", async () => {

@@ -2,7 +2,7 @@
 status: accepted
 ---
 
-# Job settings live on the Provider, per pointer
+# Job settings live on the Provider beside memory extraction
 
 A Provider's memory extraction job calls the model directly and sent no
 Reasoning controls or sampling parameters, so a thinking model always thought
