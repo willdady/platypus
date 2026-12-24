@@ -127,7 +127,7 @@ export const describeSdkError = (error: unknown): string => {
 
 export const formatStreamError = (error: unknown): string => {
   if (error === TOOL_RESULT_TOO_LARGE) return error;
-  logger.error({ error }, "Chat stream error");
+  logger.error({ error }, "Session stream error");
   return describeSdkError(error);
 };
 

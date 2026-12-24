@@ -185,7 +185,7 @@ const seed = () =>
         a2a_task: [
           {
             name: "idx_a2a_task_agent_session_id_message_id",
-            columns: ["chatId", "messageId"],
+            columns: ["agentSessionId", "messageId"],
           },
         ],
       },

@@ -106,10 +106,10 @@ vi.mock("../storage/utils.ts", async () => {
 });
 
 import {
-  prepareChatTurn,
+  prepareTurn,
   validateTurnAttachments,
   resolveSearchMode,
-} from "./chat-execution.ts";
+} from "./turn-execution.ts";
 import {
   wrapToolsWithActivity,
   type ToolActivityEvent,
@@ -126,8 +126,8 @@ import { logger } from "../logger.ts";
 import { orgScope, workspaceScope } from "../scope.ts";
 import { FileValidationError } from "./file-gate.ts";
 import { buildTestPdf } from "./file-extraction.test-fixtures.ts";
-import { createInMemoryChatTurnQueries as createBaseChatTurnQueries } from "./chat-execution.test-fixtures.ts";
-import type { ChatTurnQueries } from "./chat-execution.ts";
+import { createInMemoryTurnQueries as createBaseTurnQueries } from "./turn-execution.test-fixtures.ts";
+import type { TurnQueries } from "./turn-execution.ts";
 import { formatSummariesForSystemPrompt } from "./memory-retrieval.ts";
 import type { ProviderRow } from "./provider-write.ts";
 import { makeProviderRow } from "./provider-row.test-fixtures.ts";
@@ -176,10 +176,10 @@ const baseAgent = {
   updatedAt: new Date(),
 };
 
-const createInMemoryChatTurnQueries = (
-  fx: NonNullable<Parameters<typeof createBaseChatTurnQueries>[0]> = {},
+const createInMemoryTurnQueries = (
+  fx: NonNullable<Parameters<typeof createBaseTurnQueries>[0]> = {},
 ) =>
-  createBaseChatTurnQueries({
+  createBaseTurnQueries({
     ...fx,
     agents: fx.agents ?? [baseAgent],
   });
@@ -216,7 +216,7 @@ const baseInput = {
   memoryTools: true,
 };
 
-describe("chat-execution", () => {
+describe("session-execution", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetMockDb();
@@ -228,7 +228,7 @@ describe("chat-execution", () => {
     });
   });
 
-  describe("prepareChatTurn", () => {
+  describe("prepareTurn", () => {
     it("uses the resolved model budget for Inbound Trigger inputs", async () => {
       const providers = [
         {
@@ -242,7 +242,7 @@ describe("chat-execution", () => {
           ],
         },
       ];
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         {
           ...baseInput,
           messages: [
@@ -258,7 +258,7 @@ describe("chat-execution", () => {
             instruction: "Process the input.",
           },
         },
-        createInMemoryChatTurnQueries({
+        createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
           providers,
         }),
@@ -290,7 +290,7 @@ describe("chat-execution", () => {
           ],
         },
       ];
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         {
           ...baseInput,
           messages: [
@@ -309,7 +309,7 @@ describe("chat-execution", () => {
           },
           memorySnapshot: `${"m".repeat(600)}MEMORY_END`,
         },
-        createInMemoryChatTurnQueries({
+        createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
           providers,
         }),
@@ -341,13 +341,13 @@ describe("chat-execution", () => {
         apiMode: "responses" as const,
         headers: { "x-session": "sess-${SESSION_ID}" },
       };
-      const queries = createInMemoryChatTurnQueries({
+      const queries = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [baseAgent],
         providers: [provider],
       });
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         {
           ...baseInput,
           sessionId: "chat-42",
@@ -366,7 +366,7 @@ describe("chat-execution", () => {
 
     it("Agent selection produces resolved IDs and a system prompt that surfaces the Agent's Skills", async () => {
       const agentWithSkill = { ...baseAgent, skillIds: ["skill-1"] };
-      const queries = createInMemoryChatTurnQueries({
+      const queries = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [agentWithSkill],
         providers: [baseProvider],
@@ -380,7 +380,7 @@ describe("chat-execution", () => {
         ],
       });
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         { ...baseInput, request: { agentId: agentWithSkill.id } },
         queries,
       );
@@ -413,13 +413,13 @@ describe("chat-execution", () => {
       };
       const memoryB = { ...memoryA, summary: "Prefers tea." };
 
-      const queriesLiveB = createInMemoryChatTurnQueries({
+      const queriesLiveB = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [baseAgent],
         providers: [baseProvider],
         memories: [memoryB],
       });
-      const queriesLiveA = createInMemoryChatTurnQueries({
+      const queriesLiveA = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [baseAgent],
         providers: [baseProvider],
@@ -428,7 +428,7 @@ describe("chat-execution", () => {
 
       const pinned = formatSummariesForSystemPrompt([memoryA]);
 
-      const turnA = await prepareChatTurn(
+      const turnA = await prepareTurn(
         {
           ...baseInput,
           request: { agentId: baseAgent.id },
@@ -436,7 +436,7 @@ describe("chat-execution", () => {
         },
         queriesLiveB,
       );
-      const turnB = await prepareChatTurn(
+      const turnB = await prepareTurn(
         {
           ...baseInput,
           request: { agentId: baseAgent.id },
@@ -465,24 +465,24 @@ describe("chat-execution", () => {
         updatedAt: day,
       };
       const memoryB = { ...memoryA, summary: "Prefers tea." };
-      const queriesA = createInMemoryChatTurnQueries({
+      const queriesA = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [baseAgent],
         providers: [baseProvider],
         memories: [memoryA],
       });
-      const queriesB = createInMemoryChatTurnQueries({
+      const queriesB = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [baseAgent],
         providers: [baseProvider],
         memories: [memoryB],
       });
 
-      const turnA = await prepareChatTurn(
+      const turnA = await prepareTurn(
         { ...baseInput, request: { agentId: baseAgent.id } },
         queriesA,
       );
-      const turnB = await prepareChatTurn(
+      const turnB = await prepareTurn(
         { ...baseInput, request: { agentId: baseAgent.id } },
         queriesB,
       );
@@ -495,7 +495,7 @@ describe("chat-execution", () => {
     it("anchors a headless run's retrieval window to the caller's reference date, not a clock read (ADR-0020)", async () => {
       const referenceDate = new Date("2026-05-03T12:00:00Z");
       const seen: Date[] = [];
-      const queries = createInMemoryChatTurnQueries({
+      const queries = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [baseAgent],
         providers: [baseProvider],
@@ -508,7 +508,7 @@ describe("chat-execution", () => {
         },
       };
 
-      const turnA = await prepareChatTurn(
+      const turnA = await prepareTurn(
         {
           ...baseInput,
           request: { agentId: baseAgent.id },
@@ -516,7 +516,7 @@ describe("chat-execution", () => {
         },
         recording,
       );
-      const turnB = await prepareChatTurn(
+      const turnB = await prepareTurn(
         {
           ...baseInput,
           request: { agentId: baseAgent.id },
@@ -546,7 +546,7 @@ describe("chat-execution", () => {
     };
 
     const recordingMemoryQueries = () => {
-      const queries = createInMemoryChatTurnQueries({
+      const queries = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [baseAgent],
         providers: [baseProvider],
@@ -568,7 +568,7 @@ describe("chat-execution", () => {
     it("a run with memory injection off composes no <memories> block and issues no retrieval", async () => {
       const { queries, retrievedFor } = recordingMemoryQueries();
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         {
           ...baseInput,
           request: { agentId: baseAgent.id },
@@ -586,7 +586,7 @@ describe("chat-execution", () => {
     it("(control) the same run with memory injection left on retrieves and composes the block", async () => {
       const { queries, retrievedFor } = recordingMemoryQueries();
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         {
           ...baseInput,
           request: { agentId: baseAgent.id },
@@ -604,7 +604,7 @@ describe("chat-execution", () => {
     it("the flag beats a pin: off composes no block even where a snapshot was supplied", async () => {
       const { queries, retrievedFor } = recordingMemoryQueries();
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         {
           ...baseInput,
           request: { agentId: baseAgent.id },
@@ -623,7 +623,7 @@ describe("chat-execution", () => {
     it("a pin is still consumed verbatim when the flag is left alone", async () => {
       const { queries, retrievedFor } = recordingMemoryQueries();
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         {
           ...baseInput,
           request: { agentId: baseAgent.id },
@@ -647,7 +647,7 @@ describe("chat-execution", () => {
         description: "An organization-shared skill",
       };
 
-      const attached = createInMemoryChatTurnQueries({
+      const attached = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [agentWithSkill],
         providers: [baseProvider],
@@ -661,7 +661,7 @@ describe("chat-execution", () => {
         ],
       });
 
-      const attachedTurn = await prepareChatTurn(
+      const attachedTurn = await prepareTurn(
         {
           ...baseInput,
           request: { agentId: agentWithSkill.id },
@@ -671,14 +671,14 @@ describe("chat-execution", () => {
       expect(attachedTurn.stream.system).toContain("shared-skill");
       expect(attachedTurn.stream.tools).toHaveProperty("loadSkill");
 
-      const detached = createInMemoryChatTurnQueries({
+      const detached = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [agentWithSkill],
         providers: [baseProvider],
         skills: [orgSkill],
       });
 
-      const detachedTurn = await prepareChatTurn(
+      const detachedTurn = await prepareTurn(
         {
           ...baseInput,
           request: { agentId: agentWithSkill.id },
@@ -691,12 +691,12 @@ describe("chat-execution", () => {
 
     it("hides user-invocable-only Skills from the catalogue but keeps loadSkill registered", async () => {
       const agentWithSkill = { ...baseAgent, skillIds: ["human-only"] };
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         {
           ...baseInput,
           request: { agentId: agentWithSkill.id },
         },
-        createInMemoryChatTurnQueries({
+        createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
           agents: [agentWithSkill],
           providers: [baseProvider],
@@ -733,7 +733,7 @@ describe("chat-execution", () => {
         providerId: "p-org",
       };
 
-      const attached = createInMemoryChatTurnQueries({
+      const attached = createInMemoryTurnQueries({
         workspaces: [borrowingWorkspace],
         agents: [sharedAgent],
         providers: [orgProvider],
@@ -751,7 +751,7 @@ describe("chat-execution", () => {
         ],
       });
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         {
           ...baseInput,
           workspaceId: "ws-2",
@@ -762,13 +762,13 @@ describe("chat-execution", () => {
       expect(turn.resolved.agentId).toBe("shared-agent");
       expect(turn.resolved.providerId).toBe("p-org");
 
-      const detached = createInMemoryChatTurnQueries({
+      const detached = createInMemoryTurnQueries({
         workspaces: [borrowingWorkspace],
         agents: [sharedAgent],
         providers: [orgProvider],
       });
       await expect(
-        prepareChatTurn(
+        prepareTurn(
           {
             ...baseInput,
             workspaceId: "ws-2",
@@ -799,7 +799,7 @@ describe("chat-execution", () => {
         subAgentIds: ["sub-ws", "sub-org"],
       };
 
-      const queries = createInMemoryChatTurnQueries({
+      const queries = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [parent, workspaceSubAgent, orgSubAgent],
         providers: [baseProvider],
@@ -808,7 +808,7 @@ describe("chat-execution", () => {
         ],
       });
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         { ...baseInput, request: { agentId: parent.id } },
         queries,
       );
@@ -819,7 +819,7 @@ describe("chat-execution", () => {
       expect(turn.stream.system).not.toContain("## Unavailable Sub-Agents");
     });
 
-    it("resolves a delegated sub-agent's Provider headers with the parent Chat's session id", async () => {
+    it("resolves a delegated sub-agent's Provider headers with the parent Session's session id", async () => {
       const subProvider = {
         ...baseProvider,
         id: "p-sub",
@@ -835,13 +835,13 @@ describe("chat-execution", () => {
       };
       const parent = { ...baseAgent, subAgentIds: ["sub-plan"] };
 
-      const queries = createInMemoryChatTurnQueries({
+      const queries = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [parent, subAgent],
         providers: [baseProvider, subProvider],
       });
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         {
           ...baseInput,
           sessionId: "chat-42",
@@ -871,7 +871,7 @@ describe("chat-execution", () => {
       };
       const parent = { ...baseAgent, subAgentIds: ["sub-mcp"] };
 
-      const queries = createInMemoryChatTurnQueries({
+      const queries = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [parent, subAgent],
         providers: [baseProvider],
@@ -886,7 +886,7 @@ describe("chat-execution", () => {
       });
       const getMcp = vi.spyOn(queries, "getMcp");
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         { ...baseInput, request: { agentId: parent.id } },
         queries,
       );
@@ -918,13 +918,13 @@ describe("chat-execution", () => {
         subAgentIds: ["sub-foreign", "sub-detached"],
       };
 
-      const queries = createInMemoryChatTurnQueries({
+      const queries = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [parent, foreignSubAgent, detachedSharedSubAgent],
         providers: [baseProvider],
       });
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         { ...baseInput, request: { agentId: parent.id } },
         queries,
       );
@@ -943,13 +943,13 @@ describe("chat-execution", () => {
 
     it("sends the Agent's own seed, not the request's, on an Agent turn", async () => {
       const seededAgent = { ...baseAgent, seed: 1234, temperature: 0.4 };
-      const queries = createInMemoryChatTurnQueries({
+      const queries = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [seededAgent],
         providers: [baseProvider],
       });
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         { ...baseInput, request: { agentId: seededAgent.id } },
         queries,
       );
@@ -975,13 +975,13 @@ describe("chat-execution", () => {
 
       it("sends the Agent's choice on an Agent turn, never the request's", async () => {
         const agent = { ...baseAgent, reasoningThinking: true };
-        const queries = createInMemoryChatTurnQueries({
+        const queries = createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
           agents: [agent],
           providers: [thinkingProvider],
         });
 
-        const turn = await prepareChatTurn(
+        const turn = await prepareTurn(
           { ...baseInput, request: { agentId: agent.id, ...thinkingOff } },
           queries,
         );
@@ -991,13 +991,13 @@ describe("chat-execution", () => {
     });
 
     it("sends the Agent's own maxSteps on an Agent turn", async () => {
-      const queries = createInMemoryChatTurnQueries({
+      const queries = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [baseAgent],
         providers: [baseProvider],
       });
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         {
           ...baseInput,
           request: { agentId: baseAgent.id },
@@ -1015,13 +1015,13 @@ describe("chat-execution", () => {
           { id: "gpt-4", passthroughFileTypes: [], maxOutputTokens: 64000 },
         ],
       };
-      const queries = createInMemoryChatTurnQueries({
+      const queries = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [baseAgent],
         providers: [cappedProvider],
       });
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         { ...baseInput, request: { agentId: baseAgent.id } },
         queries,
       );
@@ -1030,12 +1030,12 @@ describe("chat-execution", () => {
     });
 
     it("leaves maxOutputTokens undefined when the model declares none", async () => {
-      const queries = createInMemoryChatTurnQueries({
+      const queries = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         providers: [baseProvider],
       });
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         {
           ...baseInput,
           request: { agentId: baseAgent.id },
@@ -1058,13 +1058,13 @@ describe("chat-execution", () => {
           },
         ],
       };
-      const queries = createInMemoryChatTurnQueries({
+      const queries = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [{ ...baseAgent, modelId: "alias:flagship" }],
         providers: [aliasProvider],
       });
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         { ...baseInput, request: { agentId: baseAgent.id } },
         queries,
       );
@@ -1073,13 +1073,13 @@ describe("chat-execution", () => {
     });
 
     describe("initialOccupancy", () => {
-      it("is absent on a Chat's first turn (no prior assistant message)", async () => {
-        const queries = createInMemoryChatTurnQueries({
+      it("is absent on a Session's first turn (no prior assistant message)", async () => {
+        const queries = createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
           providers: [baseProvider],
         });
 
-        const turn = await prepareChatTurn(
+        const turn = await prepareTurn(
           {
             ...baseInput,
             request: { agentId: baseAgent.id },
@@ -1092,12 +1092,12 @@ describe("chat-execution", () => {
       });
 
       it("sums the last assistant message's input and output tokens", async () => {
-        const queries = createInMemoryChatTurnQueries({
+        const queries = createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
           providers: [baseProvider],
         });
 
-        const turn = await prepareChatTurn(
+        const turn = await prepareTurn(
           {
             ...baseInput,
             messages: [
@@ -1124,12 +1124,12 @@ describe("chat-execution", () => {
       });
 
       it("reads the LAST assistant message's reading, not an earlier one", async () => {
-        const queries = createInMemoryChatTurnQueries({
+        const queries = createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
           providers: [baseProvider],
         });
 
-        const turn = await prepareChatTurn(
+        const turn = await prepareTurn(
           {
             ...baseInput,
             messages: [
@@ -1159,12 +1159,12 @@ describe("chat-execution", () => {
       });
 
       it("records every reading on the Active path for the sticky gate", async () => {
-        const queries = createInMemoryChatTurnQueries({
+        const queries = createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
           providers: [baseProvider],
         });
 
-        const turn = await prepareChatTurn(
+        const turn = await prepareTurn(
           {
             ...baseInput,
             messages: [
@@ -1198,12 +1198,12 @@ describe("chat-execution", () => {
       });
 
       it("treats a null (erased, stale) reading as unknown, same as absent", async () => {
-        const queries = createInMemoryChatTurnQueries({
+        const queries = createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
           providers: [baseProvider],
         });
 
-        const turn = await prepareChatTurn(
+        const turn = await prepareTurn(
           {
             ...baseInput,
             messages: [
@@ -1243,7 +1243,7 @@ describe("chat-execution", () => {
 
       const summary = {
         id: "sum-1",
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
         anchorId: "a1",
         coveredIds: ["u1", "a1"],
         text: "Condensed earlier transcript.",
@@ -1252,17 +1252,17 @@ describe("chat-execution", () => {
       };
 
       it("sends the summary as a leading text part of the first kept user message", async () => {
-        const queries = createInMemoryChatTurnQueries({
+        const queries = createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
           providers: [baseProvider],
         });
 
-        const turn = await prepareChatTurn(
+        const turn = await prepareTurn(
           {
             ...baseInput,
             messages: fourTurns(),
             request: { agentId: baseAgent.id },
-            chatSummaries: [summary],
+            agentSessionSummaries: [summary],
           },
           queries,
         );
@@ -1285,17 +1285,17 @@ describe("chat-execution", () => {
       });
 
       it("sends the path untouched, and no summary id, when none is usable", async () => {
-        const queries = createInMemoryChatTurnQueries({
+        const queries = createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
           providers: [baseProvider],
         });
 
-        const turn = await prepareChatTurn(
+        const turn = await prepareTurn(
           {
             ...baseInput,
             messages: fourTurns(),
             request: { agentId: baseAgent.id },
-            chatSummaries: [{ ...summary, coveredIds: ["not-live"] }],
+            agentSessionSummaries: [{ ...summary, coveredIds: ["not-live"] }],
           },
           queries,
         );
@@ -1399,13 +1399,13 @@ describe("chat-execution", () => {
             temperature: 0.9,
             topP: 0.8,
           };
-          const queries = createInMemoryChatTurnQueries({
+          const queries = createInMemoryTurnQueries({
             workspaces: [baseWorkspace],
             agents: [agent],
             providers: [thinkingProvider],
           });
 
-          const turn = await prepareChatTurn(
+          const turn = await prepareTurn(
             {
               ...baseInput,
               messages: fiveTurnsWithReading(),
@@ -1438,13 +1438,13 @@ describe("chat-execution", () => {
 
     it("Agent without an explicit maxSteps falls back to the default (15), not 1", async () => {
       const agentNoMaxSteps = { ...baseAgent, maxSteps: null };
-      const queries = createInMemoryChatTurnQueries({
+      const queries = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [agentNoMaxSteps],
         providers: [baseProvider],
       });
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         { ...baseInput, request: { agentId: agentNoMaxSteps.id } },
         queries,
       );
@@ -1453,22 +1453,22 @@ describe("chat-execution", () => {
     });
 
     it("throws ValidationError when no Agent is supplied", async () => {
-      const queries = createInMemoryChatTurnQueries({
+      const queries = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
       });
 
       await expect(
-        prepareChatTurn({ ...baseInput, request: { agentId: "" } }, queries),
+        prepareTurn({ ...baseInput, request: { agentId: "" } }, queries),
       ).rejects.toThrow("An Agent is required to send a turn.");
     });
 
     it("throws NotFoundError when the Agent does not exist", async () => {
-      const queries = createInMemoryChatTurnQueries({
+      const queries = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
       });
 
       await expect(
-        prepareChatTurn(
+        prepareTurn(
           {
             ...baseInput,
             request: { agentId: "agent-missing" },
@@ -1479,12 +1479,12 @@ describe("chat-execution", () => {
     });
 
     it("throws NotFoundError when the Provider does not exist", async () => {
-      const queries = createInMemoryChatTurnQueries({
+      const queries = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
       });
 
       await expect(
-        prepareChatTurn(
+        prepareTurn(
           {
             ...baseInput,
             request: { agentId: "agent-missing" },
@@ -1495,7 +1495,7 @@ describe("chat-execution", () => {
     });
 
     it("throws ValidationError when the model id is not enabled on the Provider", async () => {
-      const queries = createInMemoryChatTurnQueries({
+      const queries = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         providers: [
           {
@@ -1506,7 +1506,7 @@ describe("chat-execution", () => {
       });
 
       await expect(
-        prepareChatTurn(
+        prepareTurn(
           {
             ...baseInput,
             request: {
@@ -1528,13 +1528,13 @@ describe("chat-execution", () => {
       };
 
       it("resolves an Agent whose stored modelId is an alias reference", async () => {
-        const queries = createInMemoryChatTurnQueries({
+        const queries = createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
           agents: [{ ...baseAgent, modelId: "alias:flagship" }],
           providers: [aliasedProvider],
         });
 
-        const turn = await prepareChatTurn(
+        const turn = await prepareTurn(
           { ...baseInput, request: { agentId: baseAgent.id } },
           queries,
         );
@@ -1551,13 +1551,13 @@ describe("chat-execution", () => {
             { id: "gpt-3.5", passthroughFileTypes: [], alias: "flagship" },
           ],
         };
-        const queries = createInMemoryChatTurnQueries({
+        const queries = createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
           agents: [agent],
           providers: [repointed],
         });
 
-        const turn = await prepareChatTurn(
+        const turn = await prepareTurn(
           { ...baseInput, request: { agentId: agent.id } },
           queries,
         );
@@ -1566,13 +1566,13 @@ describe("chat-execution", () => {
       });
 
       it("keeps resolving a bare id once its entry gains an alias — no migration", async () => {
-        const queries = createInMemoryChatTurnQueries({
+        const queries = createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
           agents: [{ ...baseAgent, modelId: "gpt-4" }],
           providers: [aliasedProvider],
         });
 
-        const turn = await prepareChatTurn(
+        const turn = await prepareTurn(
           { ...baseInput, request: { agentId: baseAgent.id } },
           queries,
         );
@@ -1581,7 +1581,7 @@ describe("chat-execution", () => {
       });
 
       it("fails the turn naming the alias and the Provider, with no fallback", async () => {
-        const queries = createInMemoryChatTurnQueries({
+        const queries = createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
           agents: [
             { ...baseAgent, id: "agent-alias-ghost", modelId: "alias:ghost" },
@@ -1590,7 +1590,7 @@ describe("chat-execution", () => {
         });
 
         await expect(
-          prepareChatTurn(
+          prepareTurn(
             {
               ...baseInput,
               request: { agentId: "agent-alias-ghost" },
@@ -1603,7 +1603,7 @@ describe("chat-execution", () => {
       });
 
       it("uses the aliased model's own passthrough types", async () => {
-        const queries = createInMemoryChatTurnQueries({
+        const queries = createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
           agents: [{ ...baseAgent, modelId: "alias:vision" }],
           providers: [
@@ -1649,10 +1649,10 @@ describe("chat-execution", () => {
     });
 
     it("throws NotFoundError when the Workspace does not exist", async () => {
-      const queries = createInMemoryChatTurnQueries({});
+      const queries = createInMemoryTurnQueries({});
 
       await expect(
-        prepareChatTurn(
+        prepareTurn(
           {
             ...baseInput,
             request: {
@@ -1709,13 +1709,13 @@ describe("chat-execution", () => {
         search: boolean | undefined = true,
         runMode: "interactive" | "headless" = "interactive",
       ) =>
-        prepareChatTurn(
+        prepareTurn(
           {
             ...baseInput,
             runMode,
             request: { agentId: baseAgent.id, search },
           },
-          createInMemoryChatTurnQueries({
+          createInMemoryTurnQueries({
             workspaces: [baseWorkspace],
             providers: [provider],
           }),
@@ -1747,7 +1747,7 @@ describe("chat-execution", () => {
         const turnAbort = new AbortController();
         turnAbort.abort();
 
-        const turn = await prepareChatTurn(
+        const turn = await prepareTurn(
           {
             ...baseInput,
             signal: turnAbort.signal,
@@ -1756,7 +1756,7 @@ describe("chat-execution", () => {
               search: true,
             },
           },
-          createInMemoryChatTurnQueries({
+          createInMemoryTurnQueries({
             workspaces: [baseWorkspace],
             providers: [{ ...googleProvider, searchSource: "searx" }],
           }),
@@ -1834,7 +1834,7 @@ describe("chat-execution", () => {
         warn.mockRestore();
       });
 
-      it("gives an OpenAI-compatible chat endpoint search it can honour, not the dead native tool", async () => {
+      it("gives an OpenAI-compatible session endpoint search it can honour, not the dead native tool", async () => {
         const backend = register();
 
         const turn = await turnFor({ ...baseProvider, searchSource: backend });
@@ -2109,14 +2109,14 @@ describe("chat-execution", () => {
         provider: ProviderRow,
         messages: PlatypusUIMessage[],
       ) =>
-        prepareChatTurn(
+        prepareTurn(
           {
             ...baseInput,
             origin: undefined,
             messages,
             request: { agentId: baseAgent.id },
           },
-          createInMemoryChatTurnQueries({
+          createInMemoryTurnQueries({
             workspaces: [baseWorkspace],
             providers: [provider],
           }),
@@ -2266,14 +2266,14 @@ describe("chat-execution", () => {
         ...baseAgent,
         toolSetIds: [toolSetId, workingId],
       };
-      const queries = createInMemoryChatTurnQueries({
+      const queries = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [agentWithToolSets],
         providers: [baseProvider],
       });
       const getMcp = vi.spyOn(queries, "getMcp");
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         { ...baseInput, request: { agentId: agentWithToolSets.id } },
         queries,
       );
@@ -2306,13 +2306,13 @@ describe("chat-execution", () => {
       const run = new AbortController();
       run.abort(new Error("cancelled"));
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         {
           ...baseInput,
           request: { agentId: agent.id },
           signal: run.signal,
         },
-        createInMemoryChatTurnQueries({
+        createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
           agents: [agent],
           providers: [baseProvider],
@@ -2351,9 +2351,9 @@ describe("chat-execution", () => {
       registerMemoryToolSet();
       const agent = { ...baseAgent, toolSetIds: ["memory"] };
       const turn = () =>
-        prepareChatTurn(
+        prepareTurn(
           { ...baseInput, request: { agentId: agent.id } },
-          createInMemoryChatTurnQueries({
+          createInMemoryTurnQueries({
             workspaces: [baseWorkspace],
             agents: [agent],
             providers: [baseProvider],
@@ -2379,9 +2379,9 @@ describe("chat-execution", () => {
       }) => {
         registerMemoryToolSet();
         const agent = { ...baseAgent, toolSetIds: ["memory"] };
-        return prepareChatTurn(
+        return prepareTurn(
           { ...baseInput, request: { agentId: agent.id }, ...input },
-          createInMemoryChatTurnQueries({
+          createInMemoryTurnQueries({
             workspaces: [baseWorkspace],
             agents: [agent],
             providers: [baseProvider],
@@ -2441,9 +2441,9 @@ describe("chat-execution", () => {
         );
       }
       const agent = { ...baseAgent, toolSetIds: ["test.sandbox-1608"] };
-      return prepareChatTurn(
+      return prepareTurn(
         { ...baseInput, request: { agentId: agent.id }, ...input },
-        createInMemoryChatTurnQueries({
+        createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
           agents: [agent],
           providers: [baseProvider],
@@ -2451,7 +2451,7 @@ describe("chat-execution", () => {
       );
     };
 
-    it("is offered on an interactive Chat turn", async () => {
+    it("is offered on an interactive Session turn", async () => {
       const turn = await downloadTurn({ runMode: "interactive" });
 
       expect(turn.stream.tools).toHaveProperty("fsDownload");
@@ -2498,9 +2498,9 @@ describe("chat-execution", () => {
         }),
       );
       const agent = { ...baseAgent, toolSetIds: [toolSetId] };
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         { ...baseInput, request: { agentId: agent.id }, ...input },
-        createInMemoryChatTurnQueries({
+        createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
           agents: [agent],
           providers: [baseProvider],
@@ -2594,12 +2594,12 @@ describe("chat-execution", () => {
         read_url: stub("the plugin's own reader"),
       });
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         {
           ...baseInput,
           request: { agentId: agent.id, search: true },
         },
-        createInMemoryChatTurnQueries({
+        createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
           agents: [agent],
           providers: [provider],
@@ -2628,9 +2628,9 @@ describe("chat-execution", () => {
       };
       const parent = { ...agent, subAgentIds: [subAgent.id] };
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         { ...baseInput, request: { agentId: parent.id } },
-        createInMemoryChatTurnQueries({
+        createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
           agents: [parent, subAgent],
           providers: [baseProvider],
@@ -2647,9 +2647,9 @@ describe("chat-execution", () => {
       });
       const withSkill = { ...agent, skillIds: ["skill-664"] };
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         { ...baseInput, request: { agentId: withSkill.id } },
-        createInMemoryChatTurnQueries({
+        createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
           agents: [withSkill],
           providers: [baseProvider],
@@ -2699,7 +2699,7 @@ describe("chat-execution", () => {
 
     const agentWithMcp = { ...baseAgent, toolSetIds: ["mcp-1"] };
 
-    it("resolves an org-scoped (Shared) MCP at Chat-turn time", async () => {
+    it("resolves an org-scoped (Shared) MCP at Session-turn time", async () => {
       mockCreateMCPClient.mockResolvedValueOnce({
         listTools: vi.fn().mockResolvedValue({ tools: [{ name: "mcpTool" }] }),
         toolsFromDefinitions: vi
@@ -2709,7 +2709,7 @@ describe("chat-execution", () => {
       });
 
       const orgMcp = { ...baseMcp, organizationId: "org-1" };
-      const queries = createInMemoryChatTurnQueries({
+      const queries = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [agentWithMcp],
         providers: [baseProvider],
@@ -2723,7 +2723,7 @@ describe("chat-execution", () => {
         ],
       });
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         { ...baseInput, request: { agentId: agentWithMcp.id } },
         queries,
       );
@@ -2743,14 +2743,14 @@ describe("chat-execution", () => {
         close: vi.fn().mockResolvedValue(undefined),
       });
 
-      const queries = createInMemoryChatTurnQueries({
+      const queries = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [agentWithMcp],
         providers: [baseProvider],
         mcps: [{ ...baseMcp, workspaceId: baseWorkspace.id }],
       });
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         { ...baseInput, request: { agentId: agentWithMcp.id } },
         queries,
       );
@@ -2765,14 +2765,14 @@ describe("chat-execution", () => {
       // why: no MCP client mocked; an unconsumed once-value survives clearAllMocks into the next test
 
       const orgMcp = { ...baseMcp, organizationId: "org-1" };
-      const queries = createInMemoryChatTurnQueries({
+      const queries = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [agentWithMcp],
         providers: [baseProvider],
         mcps: [orgMcp],
       });
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         { ...baseInput, request: { agentId: agentWithMcp.id } },
         queries,
       );
@@ -2787,7 +2787,7 @@ describe("chat-execution", () => {
       );
 
       const orgMcp = { ...baseMcp, organizationId: "org-1" };
-      const queries = createInMemoryChatTurnQueries({
+      const queries = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [agentWithMcp],
         providers: [baseProvider],
@@ -2801,7 +2801,7 @@ describe("chat-execution", () => {
         ],
       });
 
-      const turn = await prepareChatTurn(
+      const turn = await prepareTurn(
         { ...baseInput, request: { agentId: agentWithMcp.id } },
         queries,
       );
@@ -2856,10 +2856,8 @@ describe("chat-execution", () => {
       return close;
     };
 
-    const queriesWith = (
-      overrides: Partial<ChatTurnQueries>,
-    ): ChatTurnQueries => ({
-      ...createInMemoryChatTurnQueries({
+    const queriesWith = (overrides: Partial<TurnQueries>): TurnQueries => ({
+      ...createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [agentWithMcp],
         providers: [baseProvider],
@@ -2868,8 +2866,8 @@ describe("chat-execution", () => {
       ...overrides,
     });
 
-    const turnWith = (queries: ChatTurnQueries) =>
-      prepareChatTurn(
+    const turnWith = (queries: TurnQueries) =>
+      prepareTurn(
         {
           ...baseInput,
           request: { agentId: agentWithMcp.id },
@@ -2962,7 +2960,7 @@ describe("chat-execution", () => {
       const boom = new Error("sandbox lookup failed");
 
       await expect(
-        prepareChatTurn(
+        prepareTurn(
           {
             ...baseInput,
             request: {
@@ -2971,7 +2969,7 @@ describe("chat-execution", () => {
             },
           },
           {
-            ...createInMemoryChatTurnQueries({
+            ...createInMemoryTurnQueries({
               workspaces: [baseWorkspace],
               providers: [{ ...baseProvider, searchSource: backend }],
             }),
@@ -3257,7 +3255,7 @@ describe("validateTurnAttachments", () => {
       modelIds: [{ id: "gpt-4", passthroughFileTypes: ["image/*"] }],
     },
   ) =>
-    createInMemoryChatTurnQueries({
+    createInMemoryTurnQueries({
       workspaces: [baseWorkspace],
       agents: [baseAgent],
       providers: [{ ...baseProvider, ...provider }],
@@ -3294,7 +3292,7 @@ describe("validateTurnAttachments", () => {
     ).rejects.toBeInstanceOf(FileValidationError);
   });
 
-  it("allows a text-based PDF the chat-completions model can't ingest natively (extracted later)", async () => {
+  it("allows a text-based PDF the session-completions model can't ingest natively (extracted later)", async () => {
     await expect(
       validateTurnAttachments(
         {
@@ -3392,7 +3390,7 @@ describe("validateTurnAttachments", () => {
           workspaceId: "ws-1",
           sessionId: "chat-1",
         },
-        createInMemoryChatTurnQueries({ workspaces: [baseWorkspace] }),
+        createInMemoryTurnQueries({ workspaces: [baseWorkspace] }),
       ),
     ).rejects.toBeInstanceOf(NotFoundError);
   });
@@ -3407,7 +3405,7 @@ describe("validateTurnAttachments", () => {
           workspaceId: "ws-1",
           sessionId: "chat-1",
         },
-        createInMemoryChatTurnQueries({
+        createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
           providers: [],
         }),
@@ -3425,7 +3423,7 @@ describe("validateTurnAttachments", () => {
           workspaceId: "ws-1",
           sessionId: "chat-1",
         },
-        createInMemoryChatTurnQueries({
+        createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
           agents: [
             {

@@ -151,7 +151,7 @@ describe("the migrated schema", () => {
 
   afterAll(() => migrated.close());
 
-  it("has no table, column, index or constraint name containing chat", async () => {
+  it("has no table, column, index or constraint name containing session", async () => {
     const names = async (sql: string) =>
       (await migrated.query<{ name: string }>(sql)).rows.map((r) => r.name);
 

@@ -15,9 +15,11 @@ vi.mock("../../storage/utils.ts", () => ({
 }));
 
 const { mockAfterTurn } = vi.hoisted(() => ({ mockAfterTurn: vi.fn() }));
-vi.mock("../../services/chat-summary.ts", async (importOriginal) => {
+vi.mock("../../services/agent-session-summary.ts", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../../services/chat-summary.ts")>();
+    await importOriginal<
+      typeof import("../../services/agent-session-summary.ts")
+    >();
   return {
     ...actual,
     afterTurn: mockAfterTurn,
@@ -25,10 +27,13 @@ vi.mock("../../services/chat-summary.ts", async (importOriginal) => {
 });
 
 import { TaskState } from "@a2a-js/sdk";
-import { ChatSink, type ChatSinkParams } from "./chat-sink.ts";
+import {
+  AgentSessionSink,
+  type AgentSessionSinkParams,
+} from "./agent-session-sink.ts";
 import { ABORT_GRACE_MS } from "../run-lifecycle.ts";
 import { RunRegistry, runRegistry } from "../run-registry.ts";
-import { recoverStuckChats } from "../../jobs/scheduler.ts";
+import { recoverStuckAgentSessions } from "../../jobs/scheduler.ts";
 import {
   beginRun,
   gateTransactions,
@@ -53,7 +58,7 @@ const planWithAgent: ResolvedRunPlan = {
   resolvedModelId: "m1" as ConcreteModelId,
 };
 
-const chatRow = (overrides: Row = {}): Row => ({
+const agentSessionRow = (overrides: Row = {}): Row => ({
   id: "chat-1",
   workspaceId: "ws-1",
   status: "succeeded",
@@ -67,7 +72,7 @@ const storedRow = (
   role: "user" | "assistant",
   overrides: Row = {},
 ): Row => ({
-  chatId: "chat-1",
+  agentSessionId: "chat-1",
   id,
   parentId,
   role,
@@ -79,22 +84,22 @@ const storedRow = (
 
 const workspace = [{ id: "ws-1", ownerId: "owner-1" }];
 
-const chatPkey = {
+const agentSessionPkey = {
   unique: { agent_session: [{ name: "agent_session_pkey", columns: ["id"] }] },
 };
 
-const seedChat = (rows: Row[] = []) =>
+const seedAgentSession = (rows: Row[] = []) =>
   seedDb(
     {
       workspace,
-      agent_session: [chatRow()],
+      agent_session: [agentSessionRow()],
       agent_session_message: [
         storedRow("u0", null, "user"),
         storedRow("a0", "u0", "assistant"),
         ...rows,
       ],
     },
-    chatPkey,
+    agentSessionPkey,
   );
 
 const u0: PlatypusUIMessage = {
@@ -121,8 +126,8 @@ const reply = (text: string, id = "r1"): PlatypusUIMessage => ({
   parts: [{ type: "text", text }],
 });
 
-const submitSink = (overrides: Partial<ChatSinkParams> = {}) =>
-  new ChatSink({
+const submitSink = (overrides: Partial<AgentSessionSinkParams> = {}) =>
+  new AgentSessionSink({
     orgId: "org-1",
     workspaceId: "ws-1",
     ownerId: "owner-1",
@@ -136,7 +141,7 @@ const rowOf = (fake: ReturnType<typeof seedDb>, table: string, id: string) =>
   fake.tables[table]?.find((row) => row.id === id);
 
 const runTurn = async (
-  sink: ChatSink,
+  sink: AgentSessionSink,
   start: PlatypusUIMessage[],
   final: PlatypusUIMessage[],
   plan: ResolvedRunPlan = planWithAgent,
@@ -151,14 +156,14 @@ const runTurn = async (
   });
 };
 
-describe("ChatSink", () => {
+describe("AgentSessionSink", () => {
   beforeEach(() => {
     resetMockDb();
   });
 
   describe("onStart", () => {
-    it("flips an existing Chat to running and adds the message under its parent", async () => {
-      const fake = seedChat();
+    it("flips an existing Session to running and adds the message under its parent", async () => {
+      const fake = seedAgentSession();
 
       await submitSink().onStart({ runId: "chat-1", messages: [u0, a0, u1] });
 
@@ -167,7 +172,7 @@ describe("ChatSink", () => {
         activeLeafId: "u1",
       });
       expect(rowOf(fake, "agent_session_message", "u1")).toMatchObject({
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
         parentId: "a0",
         role: "user",
         parts: [
@@ -178,7 +183,7 @@ describe("ChatSink", () => {
       expect(fake.tables.agent_session_message).toHaveLength(3);
     });
 
-    it("creates a new Chat with its first message", async () => {
+    it("creates a new Session with its first message", async () => {
       const fake = seedDb({ workspace });
 
       await submitSink({ parentId: null }).onStart({
@@ -197,7 +202,7 @@ describe("ChatSink", () => {
       expect(rowOf(fake, "agent_session_message", "u1")?.parentId).toBeNull();
     });
 
-    it("stores the Agent on a new Chat even when the turn fails before resolving", async () => {
+    it("stores the Agent on a new Session even when the turn fails before resolving", async () => {
       const fake = seedDb({ workspace });
 
       const sink = submitSink({ parentId: null, agentId: "a1" });
@@ -216,7 +221,7 @@ describe("ChatSink", () => {
     });
 
     it("writes no message and moves the leaf to the reply's message on a regenerate", async () => {
-      const fake = seedChat();
+      const fake = seedAgentSession();
 
       await submitSink({ message: undefined, parentId: "u0" }).onStart({
         runId: "chat-1",
@@ -230,10 +235,13 @@ describe("ChatSink", () => {
       expect(fake.tables.agent_session_message).toHaveLength(2);
     });
 
-    it("fails, writing no message, on a Chat id another Workspace holds", async () => {
+    it("fails, writing no message, on a Session id another Workspace holds", async () => {
       const fake = seedDb(
-        { workspace, agent_session: [chatRow({ workspaceId: "ws-other" })] },
-        chatPkey,
+        {
+          workspace,
+          agent_session: [agentSessionRow({ workspaceId: "ws-other" })],
+        },
+        agentSessionPkey,
       );
 
       await expect(
@@ -249,7 +257,7 @@ describe("ChatSink", () => {
     it("refuses, writing nothing, once the Workspace has a new Owner", async () => {
       const fake = seedDb(
         { workspace: [{ id: "ws-1", ownerId: "owner-2" }], agent_session: [] },
-        chatPkey,
+        agentSessionPkey,
       );
 
       await expect(
@@ -264,13 +272,13 @@ describe("ChatSink", () => {
     });
 
     it.each([
-      ["an existing Chat", () => seedChat()],
+      ["an existing Session", () => seedAgentSession()],
       [
         "a new Chat another instance just created",
         () =>
           seedDb(
             { workspace, agent_session: [], agent_session_message: [] },
-            chatPkey,
+            agentSessionPkey,
           ),
       ],
     ])(
@@ -320,7 +328,7 @@ describe("ChatSink", () => {
       submitSink({ message: undefined, parentId: "a0", answered: [answered] });
 
     it("writes the answers with the claim", async () => {
-      const fake = seedChat();
+      const fake = seedAgentSession();
       rowOf(fake, "agent_session_message", "a0")!.parts = waitingParts;
 
       await resumeSink().onStart({ runId: "chat-1", messages: [u0, answered] });
@@ -332,7 +340,7 @@ describe("ChatSink", () => {
     });
 
     it("refuses a resume whose approvals another turn has answered", async () => {
-      const fake = seedChat();
+      const fake = seedAgentSession();
       const already = [call("output-available", { approved: true })];
       rowOf(fake, "agent_session_message", "a0")!.parts = already;
 
@@ -348,7 +356,7 @@ describe("ChatSink", () => {
     });
 
     it("leaves a reply another turn has answered when a new message moves on", async () => {
-      const fake = seedChat();
+      const fake = seedAgentSession();
       const already = [call("output-available", { approved: true })];
       rowOf(fake, "agent_session_message", "a0")!.parts = already;
 
@@ -378,7 +386,7 @@ describe("ChatSink", () => {
     });
 
     it("stamps the claim, then every 15 seconds until the run ends", async () => {
-      const fake = seedChat();
+      const fake = seedAgentSession();
       const sink = submitSink();
 
       await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
@@ -408,8 +416,8 @@ describe("ChatSink", () => {
       );
     });
 
-    it("takes a Chat whose run's heartbeat is a minute old", async () => {
-      const fake = seedChat();
+    it("takes a Session whose run's heartbeat is a minute old", async () => {
+      const fake = seedAgentSession();
       Object.assign(rowOf(fake, "agent_session", "chat-1")!, {
         status: "running",
         runHeartbeatAt: t0,
@@ -425,8 +433,8 @@ describe("ChatSink", () => {
       });
     });
 
-    it("refuses a Chat whose run's heartbeat is fresh", async () => {
-      const fake = seedChat();
+    it("refuses a Session whose run's heartbeat is fresh", async () => {
+      const fake = seedAgentSession();
       Object.assign(rowOf(fake, "agent_session", "chat-1")!, {
         status: "running",
         runHeartbeatAt: t0,
@@ -450,7 +458,7 @@ describe("ChatSink", () => {
     });
 
     it("coalesces rapid bumps into a single flush of the reply", async () => {
-      const fake = seedChat();
+      const fake = seedAgentSession();
       const sink = submitSink({ flushIntervalMs: 100 });
       await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
       await sink.onResolved({ runId: "chat-1", plan: planWithAgent });
@@ -481,7 +489,7 @@ describe("ChatSink", () => {
     });
 
     it("writes the reply at once on the run's first output", async () => {
-      const fake = seedChat();
+      const fake = seedAgentSession();
       const sink = submitSink({ flushIntervalMs: 5_000 });
       await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
       await sink.onResolved({ runId: "chat-1", plan: planWithAgent });
@@ -503,7 +511,7 @@ describe("ChatSink", () => {
     });
 
     it("keeps the scheduler's cadence for progress after the first output", async () => {
-      const fake = seedChat();
+      const fake = seedAgentSession();
       const sink = submitSink({ flushIntervalMs: 100 });
       await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
       await sink.onResolved({ runId: "chat-1", plan: planWithAgent });
@@ -526,7 +534,7 @@ describe("ChatSink", () => {
     });
 
     it("dispose cancels pending flush in onFinish (no extra writes)", async () => {
-      const fake = seedChat();
+      const fake = seedAgentSession();
       const sink = submitSink({ flushIntervalMs: 1000 });
       await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
       await sink.onResolved({ runId: "chat-1", plan: planWithAgent });
@@ -556,7 +564,7 @@ describe("ChatSink", () => {
 
     it("reuses a stored data-URL file's storage URL on later flushes", async () => {
       vi.mocked(extractFiles).mockClear();
-      seedChat();
+      seedAgentSession();
       const sink = submitSink({ flushIntervalMs: 100, message: undefined });
       await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
       await sink.onResolved({ runId: "chat-1", plan: planWithAgent });
@@ -613,7 +621,7 @@ describe("ChatSink", () => {
 
   describe("the rows a turn writes", () => {
     it("stores the message and reply without NUL, lone surrogates as U+FFFD", async () => {
-      const fake = seedChat();
+      const fake = seedAgentSession();
       const message: PlatypusUIMessage = {
         id: "u1",
         role: "user",
@@ -655,7 +663,7 @@ describe("ChatSink", () => {
     });
 
     it("never rewrites a row from history", async () => {
-      const fake = seedChat();
+      const fake = seedAgentSession();
       const rewritten = {
         ...a0,
         parts: [{ type: "text" as const, text: "!" }],
@@ -675,7 +683,7 @@ describe("ChatSink", () => {
     it("writes a /skill turn as two rows: the message and the seeded reply", async () => {
       vi.useFakeTimers();
       try {
-        const fake = seedChat();
+        const fake = seedAgentSession();
         const loadSkill = {
           type: "tool-loadSkill",
           toolCallId: "call-1",
@@ -736,7 +744,7 @@ describe("ChatSink", () => {
     });
 
     it("hangs a regenerated reply beside the old one", async () => {
-      const fake = seedChat();
+      const fake = seedAgentSession();
 
       await runTurn(
         submitSink({ message: undefined, parentId: "u0" }),
@@ -755,7 +763,7 @@ describe("ChatSink", () => {
     });
 
     it("writes no reply for a turn that ended before one began", async () => {
-      const fake = seedChat();
+      const fake = seedAgentSession();
 
       await runTurn(submitSink(), [u0, a0, u1], [u0, a0, u1]);
 
@@ -764,7 +772,7 @@ describe("ChatSink", () => {
     });
 
     it("puts the leaf back on a regenerate that ended before a reply began", async () => {
-      const fake = seedChat();
+      const fake = seedAgentSession();
 
       await runTurn(
         submitSink({ message: undefined, parentId: "u0" }),
@@ -778,7 +786,7 @@ describe("ChatSink", () => {
 
     it("does not bring back a reply deleted since the last write", async () => {
       const deletedAt = new Date("2026-01-01T00:00:00Z");
-      const fake = seedChat([
+      const fake = seedAgentSession([
         storedRow("u1", "a0", "user"),
         storedRow("r1", "u1", "assistant", { deletedAt }),
       ]);
@@ -799,8 +807,8 @@ describe("ChatSink", () => {
       });
     });
 
-    it("does not recreate a Chat deleted mid-run", async () => {
-      const fake = seedChat();
+    it("does not recreate a Session deleted mid-run", async () => {
+      const fake = seedAgentSession();
       const sink = submitSink();
       await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
       await sink.onResolved({ runId: "chat-1", plan: planWithAgent });
@@ -819,7 +827,7 @@ describe("ChatSink", () => {
 
   describe("onFinish — agent path", () => {
     it("writes status=succeeded with the Agent", async () => {
-      const fake = seedChat();
+      const fake = seedAgentSession();
 
       await runTurn(submitSink(), [u0, a0, u1], [u0, a0, u1, reply("r1")]);
 
@@ -830,7 +838,7 @@ describe("ChatSink", () => {
     });
 
     it("persists per-turn message metadata on the reply's row", async () => {
-      const fake = seedChat();
+      const fake = seedAgentSession();
       const cappedFileParts = [
         { label: "notes.txt", includedChars: 20, totalChars: 40 },
       ];
@@ -849,7 +857,7 @@ describe("ChatSink", () => {
     });
 
     it("writes status=cancelled when the run was cancelled", async () => {
-      const fake = seedChat();
+      const fake = seedAgentSession();
       const sink = submitSink();
       await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
       await sink.onResolved({ runId: "chat-1", plan: planWithAgent });
@@ -864,7 +872,7 @@ describe("ChatSink", () => {
     });
 
     it("still writes the terminal status when storing the reply's files fails", async () => {
-      const fake = seedChat();
+      const fake = seedAgentSession();
       const sink = submitSink();
       await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
       await sink.onResolved({ runId: "chat-1", plan: planWithAgent });
@@ -883,7 +891,7 @@ describe("ChatSink", () => {
 
   describe("onFinish — no plan (resolution failed)", () => {
     it("updates only the status, keeping the stored message", async () => {
-      const fake = seedChat();
+      const fake = seedAgentSession();
       const sink = submitSink();
       await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
       await sink.onFinish({
@@ -902,7 +910,7 @@ describe("ChatSink", () => {
     });
 
     it("puts the leaf back on a regenerate", async () => {
-      const fake = seedChat();
+      const fake = seedAgentSession();
       const sink = submitSink({ message: undefined, parentId: "u0" });
       await sink.onStart({ runId: "chat-1", messages: [u0] });
       await sink.onFinish({
@@ -923,7 +931,7 @@ describe("ChatSink", () => {
     const insertTask = (id: string, messageId: string) => async (tx: Tx) => {
       await tx.insert(a2aTask).values({
         id,
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
         messageId,
         endpointId: "ep-1",
         tokenId: "tok-1",
@@ -935,7 +943,7 @@ describe("ChatSink", () => {
     };
 
     const endTask =
-      (messageId: string): ChatSinkParams["onEnding"] =>
+      (messageId: string): AgentSessionSinkParams["onEnding"] =>
       (tx, status) =>
         endTurnIn(tx, "chat-1", messageId, status);
 
@@ -965,7 +973,7 @@ describe("ChatSink", () => {
     };
 
     it("never reads the next turn's Task failed when a regenerate that wrote no reply ends", async () => {
-      const fake = seedChat();
+      const fake = seedAgentSession();
       const regenerate = submitSink({
         message: undefined,
         parentId: "u0",
@@ -1005,7 +1013,7 @@ describe("ChatSink", () => {
     });
 
     it("never reads a canceled turn's Task completed for the reply it began", async () => {
-      const fake = seedChat();
+      const fake = seedAgentSession();
       fake.tables.a2a_task = [];
       const canceled = submitSink({
         onClaimed: insertTask("task-1", "u1"),
@@ -1048,8 +1056,8 @@ describe("ChatSink", () => {
       });
     });
 
-    it("still ends the Chat when the turn's end cannot be recorded", async () => {
-      const fake = seedChat();
+    it("still ends the Session when the turn's end cannot be recorded", async () => {
+      const fake = seedAgentSession();
       const sink = submitSink({
         onEnding: () => Promise.reject(new Error("db down")),
       });
@@ -1103,14 +1111,14 @@ describe("ChatSink", () => {
       contextWindow: 10_000,
     };
 
-    it("hands the finished path, window and the Chat's own Agent source to afterTurn", async () => {
-      seedChat();
+    it("hands the finished path, window and the Session's own Agent source to afterTurn", async () => {
+      seedAgentSession();
       const final = [u0, a0, u1, withReading(8_100)];
       await runWith(windowed, final);
 
       expect(mockAfterTurn).toHaveBeenCalledTimes(1);
       const args = mockAfterTurn.mock.calls[0][0] as {
-        chatId: string;
+        agentSessionId: string;
         orgId: string;
         workspaceId: string;
         path: PlatypusUIMessage[];
@@ -1118,7 +1126,7 @@ describe("ChatSink", () => {
         source: unknown;
       };
       expect(args).toMatchObject({
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
         orgId: "org-1",
         workspaceId: "ws-1",
         contextWindow: 10_000,
@@ -1130,7 +1138,7 @@ describe("ChatSink", () => {
     });
 
     it("does not schedule when no plan resolved", async () => {
-      seedChat();
+      seedAgentSession();
       const sink = submitSink();
       await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
       await sink.onFinish({
@@ -1144,7 +1152,7 @@ describe("ChatSink", () => {
     });
 
     it("schedules after a cancelled turn that stored its reply", async () => {
-      seedChat();
+      seedAgentSession();
       const sink = submitSink();
       await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
       await sink.onResolved({ runId: "chat-1", plan: windowed });
@@ -1159,7 +1167,7 @@ describe("ChatSink", () => {
     });
 
     it("does not schedule when the reply could not be stored", async () => {
-      seedChat();
+      seedAgentSession();
       const sink = submitSink();
       await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
       await sink.onResolved({ runId: "chat-1", plan: windowed });
@@ -1176,7 +1184,7 @@ describe("ChatSink", () => {
   });
 });
 
-describe("ChatSink — a Trigger run's Chat", () => {
+describe("AgentSessionSink — a Trigger run's Session", () => {
   beforeEach(() => {
     resetMockDb();
     mockAfterTurn.mockReset();
@@ -1188,12 +1196,12 @@ describe("ChatSink — a Trigger run's Chat", () => {
     parts: [{ type: "text", text: "Summarise the board" }],
   };
 
-  it("creates the Chat bound to its run with the run's messages, and never titles or summarises it", async () => {
-    const fake = seedDb({ workspace }, chatPkey);
+  it("creates the Session bound to its run with the run's messages, and never titles or summarises it", async () => {
+    const fake = seedDb({ workspace }, agentSessionPkey);
     const sink = submitSink({
       message: instruction,
       parentId: null,
-      newChat: {
+      newAgentSession: {
         agentId: "a1",
         triggerRunId: "chat-1",
       },
@@ -1223,7 +1231,7 @@ describe("ChatSink — a Trigger run's Chat", () => {
   });
 });
 
-describe("ChatSink — a run stopped while onStart is still committing", () => {
+describe("AgentSessionSink — a run stopped while onStart is still committing", () => {
   beforeEach(() => {
     resetMockDb();
     vi.useFakeTimers();
@@ -1234,8 +1242,8 @@ describe("ChatSink — a run stopped while onStart is still committing", () => {
     vi.useRealTimers();
   });
 
-  it("finishes the Chat once the claim lands, and the next turn is accepted", async () => {
-    const fake = seedChat();
+  it("finishes the Session once the claim lands, and the next turn is accepted", async () => {
+    const fake = seedAgentSession();
     const gate = gateTransactions(fake);
     const registry = new RunRegistry();
     const sink = submitSink();
@@ -1277,7 +1285,7 @@ describe("ChatSink — a run stopped while onStart is still committing", () => {
   });
 });
 
-describe("ChatSink — a run that lost its claim", () => {
+describe("AgentSessionSink — a run that lost its claim", () => {
   const t0 = new Date("2026-08-30T12:00:00.000Z");
   const at = (seconds: number) => new Date(t0.getTime() + seconds * 1000);
   const u2: PlatypusUIMessage = {
@@ -1297,7 +1305,7 @@ describe("ChatSink — a run that lost its claim", () => {
     vi.useRealTimers();
   });
 
-  const startA = async (overrides: Partial<ChatSinkParams> = {}) => {
+  const startA = async (overrides: Partial<AgentSessionSinkParams> = {}) => {
     const onEnding = vi.fn(() => Promise.resolve());
     const onEnded = vi.fn();
     const a = submitSink({ onEnding, onEnded, ...overrides });
@@ -1312,8 +1320,8 @@ describe("ChatSink — a run that lost its claim", () => {
     vi.setSystemTime(at(61));
   };
 
-  it("writes nothing and reports no end after another run claims the Chat", async () => {
-    const fake = seedChat();
+  it("writes nothing and reports no end after another run claims the Session", async () => {
+    const fake = seedAgentSession();
     const { a, onEnding, onEnded } = await startA();
     pauseA(fake);
     const b = submitSink({ message: u2, parentId: "a0" });
@@ -1343,7 +1351,7 @@ describe("ChatSink — a run that lost its claim", () => {
   });
 
   it("releases held resources exactly once when the claim is lost, without reporting an end", async () => {
-    const fake = seedChat();
+    const fake = seedAgentSession();
     const onEnding = vi.fn(() => Promise.resolve());
     const onEnded = vi.fn();
     const onRelease = vi.fn();
@@ -1374,7 +1382,7 @@ describe("ChatSink — a run that lost its claim", () => {
   });
 
   it("leaves the new run's heartbeat alone", async () => {
-    const fake = seedChat();
+    const fake = seedAgentSession();
     const { a } = await startA();
     pauseA(fake);
     // why: B's claim written by hand, so no beat of B's lands beside A's
@@ -1396,11 +1404,11 @@ describe("ChatSink — a run that lost its claim", () => {
     });
   });
 
-  it("keeps a Chat recovery failed, and reports no end", async () => {
-    const fake = seedChat();
+  it("keeps a Session recovery failed, and reports no end", async () => {
+    const fake = seedAgentSession();
     const { a, onEnding, onEnded } = await startA();
     pauseA(fake);
-    await recoverStuckChats();
+    await recoverStuckAgentSessions();
     expect(rowOf(fake, "agent_session", "chat-1")?.status).toBe("failed");
 
     await a.onProgress({
@@ -1427,12 +1435,12 @@ describe("ChatSink — a run that lost its claim", () => {
   });
 
   it("aborts its own run when a write finds the claim gone", async () => {
-    const fake = seedChat();
+    const fake = seedAgentSession();
     const handle = runRegistry.register("chat-1");
     try {
       const { a } = await startA();
       pauseA(fake);
-      await recoverStuckChats();
+      await recoverStuckAgentSessions();
 
       await a.onOutput({
         runId: "chat-1",
@@ -1446,13 +1454,13 @@ describe("ChatSink — a run that lost its claim", () => {
   });
 
   it("does not abort a newer turn under the same run id when the stale turn loses its claim", async () => {
-    const fake = seedChat();
+    const fake = seedAgentSession();
     // why: the registry entry now belongs to the next turn (u2), while sink A was turn u1
     const handle = runRegistry.register("chat-1", { turnId: "u2" });
     try {
       const { a } = await startA({ turnId: "u1" });
       pauseA(fake);
-      await recoverStuckChats();
+      await recoverStuckAgentSessions();
 
       await a.onOutput({
         runId: "chat-1",
@@ -1465,11 +1473,11 @@ describe("ChatSink — a run that lost its claim", () => {
     }
   });
 
-  it("lets a new turn take a Chat recovery failed, and its writes land", async () => {
-    const fake = seedChat();
+  it("lets a new turn take a Session recovery failed, and its writes land", async () => {
+    const fake = seedAgentSession();
     await startA();
     pauseA(fake);
-    await recoverStuckChats();
+    await recoverStuckAgentSessions();
 
     const b = submitSink({ message: u2, parentId: "a0" });
     await runTurn(b, [u0, a0, u2], [u0, a0, u2, reply("from B", "r2")]);

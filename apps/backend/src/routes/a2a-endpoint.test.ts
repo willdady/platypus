@@ -624,7 +624,7 @@ describe("A2A endpoint routes", () => {
       expect(await call("ep-1", ROVO)).toEqual(answered);
     });
 
-    it("answers a deleted endpoint's URL as an unknown one, keeping its Chats", async () => {
+    it("answers a deleted endpoint's URL as an unknown one, keeping its Sessions", async () => {
       const fake = seedClients();
       fake.tables.agent_session = [
         {

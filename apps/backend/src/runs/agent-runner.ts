@@ -5,11 +5,11 @@ import {
 } from "ai";
 import type { InferUIMessageChunk, ModelMessage } from "ai";
 import {
-  drizzleChatTurnQueries,
-  prepareChatTurn,
+  drizzleTurnQueries,
+  prepareTurn,
   validateTurnAttachments,
-  type ChatTurn,
-} from "../services/chat-execution.ts";
+  type Turn,
+} from "../services/turn-execution.ts";
 import type { ToolActivityEvent } from "../services/tool-activity.ts";
 import { ConflictError } from "../errors.ts";
 import { toError } from "../utils/error-message.ts";
@@ -19,7 +19,7 @@ import { actorUserId, type WorkspaceScope } from "../scope.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import type { RunTimeouts } from "./run-registry.ts";
 import { startRun, type RunLifecycle } from "./run-lifecycle.ts";
-import { driveChat, driveOnce } from "./drive.ts";
+import { driveAgentSession, driveOnce } from "./drive.ts";
 import { RunEventRecorder } from "./run-events.ts";
 import { withStreamKeepalive } from "./stream-keepalive.ts";
 import { hasOutput, holdFirstOutput } from "./first-output.ts";
@@ -103,9 +103,9 @@ export class AgentRunner {
     signal: AbortSignal,
     setDelegateUsage: ParentRunContext["setDelegateUsage"],
     fallbackAllowed: boolean,
-  ): Promise<ChatTurn> {
+  ): Promise<Turn> {
     const { runId, ...turnRequest } = input;
-    return prepareChatTurn(
+    return prepareTurn(
       {
         ...turnRequest,
         orgId: scope.orgId,
@@ -122,7 +122,7 @@ export class AgentRunner {
         run: { runId, scope, timeouts, setDelegateUsage },
         signal,
       },
-      drizzleChatTurnQueries,
+      drizzleTurnQueries,
     );
   }
 
@@ -138,7 +138,7 @@ export class AgentRunner {
   }): Promise<{
     state: RunState;
     run: ReturnType<typeof startRun>;
-    turn: ChatTurn;
+    turn: Turn;
     modelMessages: ModelMessage[];
     progressStats: { current: RunStats };
     facts: TurnFacts;
@@ -154,7 +154,7 @@ export class AgentRunner {
         workspaceId: scope.workspaceId,
         sessionId: input.runId,
       },
-      drizzleChatTurnQueries,
+      drizzleTurnQueries,
     );
 
     const state: RunState = {
@@ -286,7 +286,7 @@ export class AgentRunner {
 
     logger.debug(
       { systemPrompt: turn.stream.system },
-      "System prompt for chat",
+      "System prompt for session",
     );
 
     const toolDurations = new Map<string, number>();
@@ -295,7 +295,7 @@ export class AgentRunner {
       run,
       "Run failed before its drive took over",
       () =>
-        driveChat({
+        driveAgentSession({
           plan: turn.stream,
           modelMessages,
           run,
@@ -360,7 +360,10 @@ export class AgentRunner {
         await drive.done;
       }
     })().catch((err) =>
-      logger.error({ err, runId: input.runId }, "Chat drive background error"),
+      logger.error(
+        { err, runId: input.runId },
+        "Session drive background error",
+      ),
     );
 
     // why: client branch only; the persisted reply must never carry the wait's status row

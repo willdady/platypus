@@ -50,13 +50,13 @@ describe("messagesHaveFileParts", () => {
 });
 
 describe("assertFilePartsSupported", () => {
-  const chatPassthrough = ["image/*"];
+  const passthroughTypes = ["image/*"];
 
   const gateError = async (
     messages: PlatypusUIMessage[],
   ): Promise<FileValidationError | null> => {
     try {
-      await assertFilePartsSupported(messages, chatPassthrough);
+      await assertFilePartsSupported(messages, passthroughTypes);
       return null;
     } catch (e) {
       return e as FileValidationError;
@@ -231,7 +231,7 @@ describe("assertFilePartsSupported", () => {
 });
 
 describe("normalizeFileParts", () => {
-  const chatPassthrough = ["image/*"];
+  const passthroughTypes = ["image/*"];
   const nativePdfPassthrough = ["image/*", PDF_TYPE];
 
   it("leaves natively-supported files untouched", async () => {
@@ -242,7 +242,7 @@ describe("normalizeFileParts", () => {
     ];
     const { messages: out } = await normalizeFileParts(
       input,
-      chatPassthrough,
+      passthroughTypes,
       cap,
     );
     expect(out[0].parts[0]).toEqual(input[0].parts[0]);
@@ -260,7 +260,7 @@ describe("normalizeFileParts", () => {
           },
         ]),
       ],
-      chatPassthrough,
+      passthroughTypes,
       cap,
     );
     const part = out[0].parts[0] as { type: string; text: string };
@@ -281,7 +281,7 @@ describe("normalizeFileParts", () => {
           },
         ]),
       ],
-      chatPassthrough,
+      passthroughTypes,
       cap,
     );
     const part = out[0].parts[0] as { type: string; text: string };
@@ -303,7 +303,7 @@ describe("normalizeFileParts", () => {
           },
         ]),
       ],
-      chatPassthrough,
+      passthroughTypes,
       { maxExtractedTextChars: expected.length },
     );
     const part = out[0].parts[0] as { type: string; text: string };
@@ -322,7 +322,7 @@ describe("normalizeFileParts", () => {
           },
         ]),
       ],
-      chatPassthrough,
+      passthroughTypes,
       { maxExtractedTextChars: 5 },
     );
     const part = out[0].parts[0] as { type: string; text: string };
@@ -346,7 +346,7 @@ describe("normalizeFileParts", () => {
           },
         ]),
       ],
-      chatPassthrough,
+      passthroughTypes,
       { maxExtractedTextChars: budget },
     );
     const part = out[0].parts[0] as { type: string; text: string };
@@ -369,7 +369,7 @@ describe("normalizeFileParts", () => {
           },
         ]),
       ],
-      chatPassthrough,
+      passthroughTypes,
       { maxExtractedTextChars: budget },
     );
     const kept = Number(
@@ -390,7 +390,7 @@ describe("normalizeFileParts", () => {
           },
         ]),
       ],
-      chatPassthrough,
+      passthroughTypes,
       { maxExtractedTextChars: budget },
     );
     const part = out[0].parts[0] as { type: string; text: string };
@@ -414,7 +414,7 @@ describe("normalizeFileParts", () => {
           },
         ]),
       ],
-      chatPassthrough,
+      passthroughTypes,
       { maxExtractedTextChars: budget },
     );
     const kept = Number(
@@ -434,7 +434,7 @@ describe("normalizeFileParts", () => {
           },
         ]),
       ],
-      chatPassthrough,
+      passthroughTypes,
       { maxExtractedTextChars: budget },
     );
     const part = out[0].parts[0] as { type: string; text: string };
@@ -457,7 +457,7 @@ describe("normalizeFileParts", () => {
           },
         ]),
       ],
-      chatPassthrough,
+      passthroughTypes,
       { maxExtractedTextChars: budget },
     );
     const part = out[0].parts[0] as { type: string; text: string };
@@ -480,7 +480,7 @@ describe("normalizeFileParts", () => {
           },
         ]),
       ],
-      chatPassthrough,
+      passthroughTypes,
       cap,
     );
     const part = out[0].parts[0] as { type: string; text: string };
@@ -501,7 +501,7 @@ describe("normalizeFileParts", () => {
           },
         ]),
       ],
-      chatPassthrough,
+      passthroughTypes,
       cap,
     );
     const part = out[0].parts[0] as { type: string; text: string };
@@ -544,7 +544,7 @@ describe("normalizeFileParts", () => {
           },
         ]),
       ],
-      chatPassthrough,
+      passthroughTypes,
       { maxExtractedTextChars: 120 },
     );
     const part = out[0].parts[0] as { type: string; text: string };
@@ -568,7 +568,7 @@ describe("normalizeFileParts", () => {
           },
         ]),
       ],
-      chatPassthrough,
+      passthroughTypes,
       { maxExtractedTextChars: budget },
     );
     const ticksPart = ticksOut[0].parts[0] as { text: string };
@@ -586,7 +586,7 @@ describe("normalizeFileParts", () => {
           },
         ]),
       ],
-      chatPassthrough,
+      passthroughTypes,
       { maxExtractedTextChars: budget },
     );
     const mixedPart = mixedOut[0].parts[0] as { text: string };
@@ -606,7 +606,7 @@ describe("normalizeFileParts", () => {
           },
         ]),
       ],
-      chatPassthrough,
+      passthroughTypes,
       cap,
     );
     const part = out[0].parts[0] as { type: string; text: string };
@@ -630,7 +630,7 @@ describe("normalizeFileParts", () => {
           },
         ]),
       ],
-      chatPassthrough,
+      passthroughTypes,
       cap,
     );
     const part = out[0].parts[0] as { type: string; text: string };
@@ -650,7 +650,7 @@ describe("normalizeFileParts", () => {
           },
         ]),
       ],
-      chatPassthrough,
+      passthroughTypes,
       cap,
     );
     const part = out[0].parts[0] as { type: string; text: string };
@@ -671,7 +671,7 @@ describe("normalizeFileParts", () => {
           },
         ]),
       ],
-      chatPassthrough,
+      passthroughTypes,
       cap,
     );
     const part = out[0].parts[0] as { type: string; text: string };
@@ -692,7 +692,7 @@ describe("normalizeFileParts", () => {
           },
         ]),
       ],
-      chatPassthrough,
+      passthroughTypes,
       cap,
     );
     const part = out[0].parts[0] as { type: string; text: string };
@@ -712,7 +712,7 @@ describe("normalizeFileParts", () => {
           },
         ]),
       ],
-      chatPassthrough,
+      passthroughTypes,
       cap,
     );
     const part = out[0].parts[0] as { type: string; text: string };
@@ -734,7 +734,7 @@ describe("normalizeFileParts", () => {
     ];
     const { messages: out } = await normalizeFileParts(
       input,
-      chatPassthrough,
+      passthroughTypes,
       cap,
     );
     expect(out[0].parts[0]).toEqual(input[0].parts[0]);

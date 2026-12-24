@@ -21,17 +21,17 @@ import {
 import { db } from "../index.ts";
 import {
   a2aTask as a2aTaskTable,
-  chat as chatTable,
-  chatMessage,
+  agentSession as agentSessionTable,
+  agentSessionMessage,
 } from "../db/schema.ts";
 import {
   ConflictError,
   isUniqueViolation,
   ValidationError,
 } from "../errors.ts";
-import { CHAT_BUSY_MESSAGE } from "../runs/sinks/chat-sink.ts";
+import { AGENT_SESSION_BUSY_MESSAGE } from "../runs/sinks/agent-session-sink.ts";
 import { workspaceScopeForA2a } from "../scope.ts";
-import { startChatTurn } from "./chat-turn.ts";
+import { startTurn } from "./turn-start.ts";
 import { callerDataBlock } from "./caller-data.ts";
 import type { LiveA2aEndpoint } from "./a2a-endpoint.ts";
 import {
@@ -69,7 +69,7 @@ import {
   acquireA2aRunSlot,
 } from "./a2a-call.ts";
 import { callerIsLive } from "./a2a-liveness.ts";
-import { chatRunIsLive } from "../runs/chat-run-heartbeat.ts";
+import { agentSessionRunIsLive } from "../runs/agent-session-run-heartbeat.ts";
 import { oneRow } from "../db/one-row.ts";
 
 export type A2aCaller = {
@@ -79,14 +79,20 @@ export type A2aCaller = {
   signal?: AbortSignal;
 };
 
-// why: fixed for good; a new namespace re-keys every A2A Chat and breaks retries
-const A2A_CHAT_NAMESPACE = "0b6f4d2e-6a43-4d8e-9c1a-3f0e2b7d5a91";
+// why: fixed for good; a new namespace re-keys every A2A Session and breaks retries
+const A2A_AGENT_SESSION_NAMESPACE = "0b6f4d2e-6a43-4d8e-9c1a-3f0e2b7d5a91";
 
-export const a2aChatId = (tokenId: string, messageId: string): string =>
-  uuidv5(JSON.stringify([tokenId, messageId]), A2A_CHAT_NAMESPACE);
+export const a2aAgentSessionId = (tokenId: string, messageId: string): string =>
+  uuidv5(JSON.stringify([tokenId, messageId]), A2A_AGENT_SESSION_NAMESPACE);
 
-export const a2aContextChatId = (tokenId: string, contextId: string): string =>
-  uuidv5(JSON.stringify([tokenId, "context", contextId]), A2A_CHAT_NAMESPACE);
+export const a2aContextAgentSessionId = (
+  tokenId: string,
+  contextId: string,
+): string =>
+  uuidv5(
+    JSON.stringify([tokenId, "context", contextId]),
+    A2A_AGENT_SESSION_NAMESPACE,
+  );
 
 export const MAX_CONTEXT_ID_LENGTH = 128;
 
@@ -129,12 +135,12 @@ const findTask = async (where: ReturnType<typeof and>) => {
   return row;
 };
 
-type TurnContext = { chatId: string; contextId: string | null };
+type TurnContext = { agentSessionId: string; contextId: string | null };
 
 const insertTask = async (
   executor: Executor,
   caller: A2aCaller,
-  { chatId, contextId }: TurnContext,
+  { agentSessionId, contextId }: TurnContext,
   messageId: string,
 ): Promise<TaskRow> => {
   const now = new Date();
@@ -143,7 +149,7 @@ const insertTask = async (
       .insert(a2aTaskTable)
       .values({
         id: randomUUID(),
-        chatId,
+        agentSessionId,
         contextId,
         messageId,
         endpointId: caller.endpoint.id,
@@ -162,7 +168,7 @@ const taskFor = async (
   messageId: string,
 ): Promise<TaskRow> => {
   const where = and(
-    eq(a2aTaskTable.chatId, context.chatId),
+    eq(a2aTaskTable.agentSessionId, context.agentSessionId),
     eq(a2aTaskTable.messageId, messageId),
   );
   const existing = await findTask(where);
@@ -177,12 +183,12 @@ const taskFor = async (
   }
 };
 
-export class A2aChatBusyError extends UnsupportedOperationError {
+export class A2aAgentSessionBusyError extends UnsupportedOperationError {
   readonly taskId?: string;
 
   constructor(taskId?: string) {
     super({
-      message: CHAT_BUSY_MESSAGE,
+      message: AGENT_SESSION_BUSY_MESSAGE,
       metadata: taskId ? { taskId } : undefined,
     });
     this.name = "UnsupportedOperationError";
@@ -190,19 +196,19 @@ export class A2aChatBusyError extends UnsupportedOperationError {
   }
 }
 
-const busyError = async (caller: A2aCaller, chatId: string) => {
-  const turnId = await currentTurnId(chatId);
+const busyError = async (caller: A2aCaller, agentSessionId: string) => {
+  const turnId = await currentTurnId(agentSessionId);
   const task = turnId
     ? await findTask(
         and(
-          eq(a2aTaskTable.chatId, chatId),
+          eq(a2aTaskTable.agentSessionId, agentSessionId),
           eq(a2aTaskTable.messageId, turnId),
           eq(a2aTaskTable.tokenId, caller.token.id),
         ),
       )
     : undefined;
   if (task) await readTask(task);
-  return new A2aChatBusyError(task?.id);
+  return new A2aAgentSessionBusyError(task?.id);
 };
 
 export const takeFollowerSlot = (caller: A2aCaller): (() => void) => {
@@ -241,7 +247,7 @@ const waitForTask = async (
   return readTaskAfresh(task);
 };
 
-const startTurn = async (
+const startA2aTurn = async (
   caller: A2aCaller,
   params: SendMessageRequest,
 ): Promise<StartedTurn> => {
@@ -270,7 +276,7 @@ const startTurn = async (
       throw new RequestMalformedError("The contextId is not the Task's");
     }
     if (!isTerminal(await readTask(task))) {
-      throw new A2aChatBusyError(task.id);
+      throw new A2aAgentSessionBusyError(task.id);
     }
     throw new UnsupportedOperationError(
       "The Task has ended. Send with its contextId, and no taskId, to continue",
@@ -290,38 +296,39 @@ const startTurn = async (
   let context: TurnContext;
   let parentId: string | null = null;
   if (contextId) {
-    const mintedChatId = a2aContextChatId(token.id, contextId);
-    const chats = await db
+    const mintedAgentSessionId = a2aContextAgentSessionId(token.id, contextId);
+    const agentSessions = await db
       .select({
-        id: chatTable.id,
-        leafId: chatTable.activeLeafId,
-        status: chatTable.status,
-        runHeartbeatAt: chatTable.runHeartbeatAt,
-        lastTurnAt: chatTable.lastTurnAt,
-        updatedAt: chatTable.updatedAt,
+        id: agentSessionTable.id,
+        leafId: agentSessionTable.activeLeafId,
+        status: agentSessionTable.status,
+        runHeartbeatAt: agentSessionTable.runHeartbeatAt,
+        lastTurnAt: agentSessionTable.lastTurnAt,
+        updatedAt: agentSessionTable.updatedAt,
       })
-      .from(chatTable)
+      .from(agentSessionTable)
       .where(
         and(
-          inArray(chatTable.id, [contextId, mintedChatId]),
-          eq(chatTable.workspaceId, endpoint.workspaceId),
-          eq(chatTable.agentId, endpoint.agentId),
-          eq(chatTable.a2aTokenId, token.id),
+          inArray(agentSessionTable.id, [contextId, mintedAgentSessionId]),
+          eq(agentSessionTable.workspaceId, endpoint.workspaceId),
+          eq(agentSessionTable.agentId, endpoint.agentId),
+          eq(agentSessionTable.a2aTokenId, token.id),
         ),
       );
-    const chat = chats.find((row) => row.id === contextId) ?? chats[0];
+    const agentSession =
+      agentSessions.find((row) => row.id === contextId) ?? agentSessions[0];
     context =
-      chat?.id === contextId
-        ? { chatId: contextId, contextId: null }
-        : { chatId: mintedChatId, contextId };
-    if (chat) {
+      agentSession?.id === contextId
+        ? { agentSessionId: contextId, contextId: null }
+        : { agentSessionId: mintedAgentSessionId, contextId };
+    if (agentSession) {
       const [sent] = await db
-        .select({ id: chatMessage.id })
-        .from(chatMessage)
+        .select({ id: agentSessionMessage.id })
+        .from(agentSessionMessage)
         .where(
           and(
-            eq(chatMessage.chatId, chat.id),
-            eq(chatMessage.id, message.messageId),
+            eq(agentSessionMessage.agentSessionId, agentSession.id),
+            eq(agentSessionMessage.id, message.messageId),
           ),
         )
         .limit(1);
@@ -330,18 +337,22 @@ const startTurn = async (
           task: await withPush(await taskFor(caller, context, sent.id)),
         };
       }
-      if (chatRunIsLive(chat)) throw await busyError(caller, chat.id);
-      parentId = chat.leafId;
+      if (agentSessionRunIsLive(agentSession))
+        throw await busyError(caller, agentSession.id);
+      parentId = agentSession.leafId;
     }
   } else {
     const [opened] = await db
-      .select({ chatId: chatMessage.chatId })
-      .from(chatMessage)
-      .innerJoin(chatTable, eq(chatTable.id, chatMessage.chatId))
+      .select({ agentSessionId: agentSessionMessage.agentSessionId })
+      .from(agentSessionMessage)
+      .innerJoin(
+        agentSessionTable,
+        eq(agentSessionTable.id, agentSessionMessage.agentSessionId),
+      )
       .where(
         and(
-          eq(chatTable.a2aTokenId, token.id),
-          eq(chatMessage.id, message.messageId),
+          eq(agentSessionTable.a2aTokenId, token.id),
+          eq(agentSessionMessage.id, message.messageId),
         ),
       )
       .limit(1);
@@ -350,19 +361,19 @@ const startTurn = async (
         task: await withPush(
           await taskFor(
             caller,
-            { chatId: opened.chatId, contextId: null },
+            { agentSessionId: opened.agentSessionId, contextId: null },
             message.messageId,
           ),
         ),
       };
     }
     context = {
-      chatId: a2aChatId(token.id, message.messageId),
+      agentSessionId: a2aAgentSessionId(token.id, message.messageId),
       contextId: null,
     };
   }
 
-  const { chatId } = context;
+  const { agentSessionId } = context;
   const scope = workspaceScopeForA2a({
     endpointId: endpoint.id,
     tokenId: token.id,
@@ -375,12 +386,12 @@ const startTurn = async (
   const release = acquireA2aRunSlot();
   if (!release) throw new A2aAtCapacityError();
   let run: ReadableStream<Uint8Array> | undefined;
-  // why: made with the claim, so no call sees the Chat running without its Task
+  // why: made with the claim, so no call sees the Session running without its Task
   let task: TaskRow | undefined;
   try {
-    const response = await startChatTurn({
+    const response = await startTurn({
       scope,
-      chatId,
+      agentSessionId,
       request: {
         trigger: "submit",
         agentId: endpoint.agentId,
@@ -390,7 +401,7 @@ const startTurn = async (
       },
       includeMemories: endpoint.includeMemories,
       origin: caller.origin,
-      newChat: {
+      newAgentSession: {
         agentId: endpoint.agentId,
         a2aTokenId: token.id,
         a2aClientName: token.name,
@@ -407,13 +418,13 @@ const startTurn = async (
     if (error instanceof ConflictError) {
       const started = await findTask(
         and(
-          eq(a2aTaskTable.chatId, chatId),
+          eq(a2aTaskTable.agentSessionId, agentSessionId),
           eq(a2aTaskTable.messageId, message.messageId),
           eq(a2aTaskTable.tokenId, token.id),
         ),
       );
       if (started) return { task: await withPush(started) };
-      throw await busyError(caller, chatId);
+      throw await busyError(caller, agentSessionId);
     }
     if (error instanceof ValidationError) {
       throw new RequestMalformedError(error.message);
@@ -438,7 +449,7 @@ type StartedTurn = { task: TaskRow; events?: A2aTaskSubscription };
 
 const startingTurns = new Map<string, Promise<unknown>>();
 
-export const startA2aTurn = async (
+export const serializeStartA2aTurn = async (
   caller: A2aCaller,
   params: SendMessageRequest,
 ): Promise<StartedTurn> => {
@@ -455,7 +466,7 @@ export const startA2aTurn = async (
   ) {
     await starting.catch(() => undefined);
   }
-  const started = startTurn(caller, params);
+  const started = startA2aTurn(caller, params);
   startingTurns.set(key, started);
   try {
     return await started;
@@ -469,7 +480,7 @@ export const sendA2aMessage = async (
   params: SendMessageRequest,
 ): Promise<Task> => {
   const deadline = Date.now() + A2A_BLOCKING_WAIT_MS;
-  const { task, events: started } = await startA2aTurn(caller, params);
+  const { task, events: started } = await serializeStartA2aTurn(caller, params);
   if (params.configuration?.returnImmediately) {
     started?.close();
     return readTask(task);
@@ -543,7 +554,7 @@ const readPageToken = (caller: A2aCaller, token: string): TaskRowCursor => {
 const invalidPageToken = () =>
   new RequestMalformedError("pageToken is not a valid page token");
 
-// why: only a running Chat can hold a Task with no recorded end that still matches a status, so this reads a Chat's live turns, not the token's backlog
+// why: only a running Session can hold a Task with no recorded end that still matches a status, so this reads a Session's live turns, not the token's backlog
 const derivedTaskIds = async (
   caller: A2aCaller,
   status: TaskState,
@@ -552,7 +563,7 @@ const derivedTaskIds = async (
     and(
       eq(a2aTaskTable.tokenId, caller.token.id),
       isNull(a2aTaskTable.state),
-      eq(chatTable.status, "running"),
+      eq(agentSessionTable.status, "running"),
     ),
   );
   return readings.flatMap((reading) =>

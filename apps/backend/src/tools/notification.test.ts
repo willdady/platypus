@@ -86,11 +86,17 @@ describe("createNotificationTools", () => {
   });
 
   it.each([
-    { kind: "chat", chatId: "chat-1" },
-    { kind: "triggerRun", triggerRunId: "run-1" },
+    [
+      { kind: "agentSession", agentSessionId: "chat-1" },
+      { kind: "chat", chatId: "chat-1" },
+    ],
+    [
+      { kind: "triggerRun", triggerRunId: "run-1" },
+      { kind: "triggerRun", triggerRunId: "run-1" },
+    ],
   ] as const)(
-    "createNotification records the ambient $kind, from a Sub-Agent too",
-    async (source) => {
+    "createNotification records the ambient source, from a Sub-Agent too",
+    async (source, dispatchedSource) => {
       const result: unknown = await withRunSource(source, () =>
         withChildCausation("sub-agent", () =>
           callTool(tools.createNotification, { body: "hi" }),
@@ -98,7 +104,7 @@ describe("createNotificationTools", () => {
       );
 
       expect(result).not.toHaveProperty("source");
-      expect(dispatched()).toMatchObject({ source });
+      expect(dispatched()).toMatchObject({ source: dispatchedSource });
     },
   );
 
@@ -117,7 +123,7 @@ describe("createNotificationTools", () => {
 
   describe("updateNotification", () => {
     it("updates and dispatches, keeping its source", async () => {
-      db.tables.notification[0].sourceChatId = "chat-1";
+      db.tables.notification[0].sourceAgentSessionId = "chat-1";
       const result: unknown = await withRunSource(
         { kind: "triggerRun", triggerRunId: "run-2" },
         () =>

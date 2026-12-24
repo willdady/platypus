@@ -34,8 +34,8 @@ import {
   transcriptSummaryDueAfterTurn,
   transcriptSummaryKeptTurns,
   TRANSCRIPT_SUMMARY_TIMEOUT_MS,
-  type ChatSummaryRow,
-} from "./chat-summary.ts";
+  type AgentSessionSummaryRow,
+} from "./agent-session-summary.ts";
 
 const user = (id: string, text = id): PlatypusUIMessage => ({
   id,
@@ -76,11 +76,11 @@ const fiveTurns = (): PlatypusUIMessage[] => [
 ];
 
 const summaryRow = (
-  over: Partial<ChatSummaryRow> &
-    Pick<ChatSummaryRow, "anchorId" | "coveredIds">,
-): ChatSummaryRow => ({
+  over: Partial<AgentSessionSummaryRow> &
+    Pick<AgentSessionSummaryRow, "anchorId" | "coveredIds">,
+): AgentSessionSummaryRow => ({
   id: over.anchorId + "-sum",
-  chatId: "chat-1",
+  agentSessionId: "chat-1",
   text: `summary to ${over.anchorId}`,
   stats: null,
   createdAt: new Date("2026-01-01T00:00:00Z"),
@@ -304,7 +304,7 @@ describe("the trigger and the backstop", () => {
     const base = {
       projectedOccupancy: 9_600 as number | undefined,
       contextWindow: 10_000 as number | undefined,
-      summaries: [] as ChatSummaryRow[],
+      summaries: [] as AgentSessionSummaryRow[],
       path,
     };
 
@@ -591,7 +591,7 @@ describe("beforeTurn", () => {
     const path = withReading(fiveTurns(), 9_600);
 
     const result = await beforeTurn({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       path,
       summaries: [],
       contextWindow: 10_000,
@@ -600,7 +600,7 @@ describe("beforeTurn", () => {
     });
 
     const row = fake.tables.agent_session_summary[0];
-    expect(row).toMatchObject({ anchorId: "a1", chatId: "chat-1" });
+    expect(row).toMatchObject({ anchorId: "a1", agentSessionId: "chat-1" });
     expect(result.summaryId).toBe(row.id);
     expect(result.backstopEngaged).toBe(true);
     expect(result.messages[0].id).toBe("u2");
@@ -613,7 +613,7 @@ describe("beforeTurn", () => {
     path[0] = { ...start, parts: [{ type: "text", text: "x".repeat(2_000) }] };
 
     const result = await beforeTurn({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       path,
       summaries: [],
       textBudgetChars: 256,
@@ -630,7 +630,7 @@ describe("beforeTurn", () => {
     const path = withReading(fiveTurns(), 9_600);
 
     const result = await beforeTurn({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       path,
       summaries: [],
       contextWindow: 10_000,
@@ -654,7 +654,7 @@ describe("beforeTurn", () => {
     mockGenerateText.mockRejectedValueOnce(new Error("model exploded"));
 
     const result = await beforeTurn({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       path,
       summaries: [],
       contextWindow: 10_000,
@@ -671,7 +671,7 @@ describe("beforeTurn", () => {
     seedSummaryTable();
 
     await beforeTurn({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       path: withReading(fiveTurns(), 9_600),
       summaries: [],
       contextWindow: 10_000,
@@ -687,7 +687,7 @@ describe("beforeTurn", () => {
     });
   });
 
-  it("applies only, never takes, without a chatId (a Trigger run)", async () => {
+  it("applies only, never takes, without a agentSessionId (a Trigger run)", async () => {
     const fake = seedSummaryTable();
     const path = withReading(fiveTurns(), 9_600);
 
@@ -717,7 +717,7 @@ describe("beforeTurn", () => {
     const path = withReading(fiveTurns(), 9_600);
 
     const result = await beforeTurn({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       path,
       summaries: [summary],
       contextWindow: 10_000,
@@ -740,11 +740,11 @@ describe("afterTurn", () => {
     source: { agentId: "agent-1" },
   } as const;
 
-  it("resolves the summariser with the Chat's session id", async () => {
+  it("resolves the summariser with the Session's session id", async () => {
     seedSummaryTable();
 
     afterTurn({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       ...direct,
       path: overflowing(fiveTurns()),
     });
@@ -762,7 +762,7 @@ describe("afterTurn", () => {
     const fake = seedSummaryTable();
 
     afterTurn({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       ...direct,
       path: withReading(fiveTurns(), 8_100),
       contextWindow: 10_000,
@@ -801,7 +801,7 @@ describe("afterTurn", () => {
       });
 
       afterTurn({
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
         ...direct,
         path: withReading(fiveTurns(), 8_100),
         contextWindow: 10_000,
@@ -822,7 +822,7 @@ describe("afterTurn", () => {
     mockGenerateText.mockRejectedValueOnce(new Error("provider exploded"));
 
     afterTurn({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       ...direct,
       path: withReading(fiveTurns(), 8_100),
       contextWindow: 10_000,
@@ -838,7 +838,7 @@ describe("afterTurn", () => {
     const fake = seedSummaryTable();
 
     afterTurn({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       ...direct,
       path: withReading(fiveTurns(), 8_100),
       contextWindow: 10_000,
@@ -848,7 +848,7 @@ describe("afterTurn", () => {
       expect(fake.tables.agent_session_summary).toHaveLength(1),
     );
     expect(fake.tables.agent_session_summary[0]).toMatchObject({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       anchorId: "a1",
       coveredIds: ["u1", "a1"],
       text: "The summary.",
@@ -859,7 +859,7 @@ describe("afterTurn", () => {
     const fake = seedSummaryTable();
 
     afterTurn({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       ...direct,
       path: withReading(fiveTurns(), 7_000),
       contextWindow: 10_000,
@@ -872,7 +872,7 @@ describe("afterTurn", () => {
     const fake = seedSummaryTable();
 
     afterTurn({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       ...direct,
       path: withReading(fiveTurns(), 99_000),
     });
@@ -884,7 +884,7 @@ describe("afterTurn", () => {
     const fake = seedSummaryTable();
 
     afterTurn({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       ...direct,
       path: withReading(fiveTurns(), 8_100, "sum-old"),
       contextWindow: 10_000,
@@ -902,7 +902,7 @@ describe("afterTurn", () => {
     const fake = seedSummaryTable();
 
     afterTurn({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       ...direct,
       path: overflowing(fiveTurns()),
     });
@@ -919,7 +919,7 @@ describe("afterTurn", () => {
     const fake = seedSummaryTable();
 
     afterTurn({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       ...direct,
       path: overflowing(fiveTurns(), "sum-old"),
     });
@@ -938,7 +938,7 @@ describe("afterTurn", () => {
 
     expect(() =>
       afterTurn({
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
         ...direct,
         path: withReading(fiveTurns(), 8_100),
         contextWindow: 10_000,
@@ -957,7 +957,7 @@ describe("afterTurn", () => {
 
     expect(() =>
       afterTurn({
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
         ...direct,
         path: withReading(fiveTurns(), 8_100),
         contextWindow: 10_000,
@@ -976,7 +976,7 @@ describe("compactTranscript", () => {
     const fake = seedSummaryTable();
 
     const row = await compactTranscript({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       orgId: "org-1",
       workspaceId: "ws-1",
       source: { agentId: "agent-1" },
@@ -1013,7 +1013,7 @@ describe("compactTranscript", () => {
       });
 
       const row = await compactTranscript({
-        chatId: "chat-compact-thinking",
+        agentSessionId: "chat-compact-thinking",
         orgId: "org-1",
         workspaceId: "ws-1",
         source: { agentId: "agent-1" },
@@ -1036,7 +1036,7 @@ describe("compactTranscript", () => {
     mockGenerateText.mockImplementationOnce(() => new Promise(() => {}));
 
     const hung = compactTranscript({
-      chatId: "chat-compact-hang",
+      agentSessionId: "chat-compact-hang",
       orgId: "org-1",
       workspaceId: "ws-1",
       source: { agentId: "agent-1" },
@@ -1048,7 +1048,7 @@ describe("compactTranscript", () => {
 
     vi.useRealTimers();
     const row = await compactTranscript({
-      chatId: "chat-compact-hang",
+      agentSessionId: "chat-compact-hang",
       orgId: "org-1",
       workspaceId: "ws-1",
       source: { agentId: "agent-1" },
@@ -1067,17 +1067,17 @@ describe("registerTranscriptSummary deadline", () => {
 
   it("evicts a hung entry at the deadline so a later summary starts fresh", async () => {
     vi.useFakeTimers();
-    const chatId = "chat-hung-summary";
+    const agentSessionId = "chat-hung-summary";
     const hungStart = vi.fn(
-      () => new Promise<ChatSummaryRow | undefined>(() => {}),
+      () => new Promise<AgentSessionSummaryRow | undefined>(() => {}),
     );
-    const first = registerTranscriptSummary(chatId, hungStart);
+    const first = registerTranscriptSummary(agentSessionId, hungStart);
 
     await vi.advanceTimersByTimeAsync(TRANSCRIPT_SUMMARY_TIMEOUT_MS);
     await expect(first).resolves.toBeUndefined();
 
     const secondStart = vi.fn(() => Promise.resolve(undefined));
-    await registerTranscriptSummary(chatId, secondStart);
+    await registerTranscriptSummary(agentSessionId, secondStart);
     expect(secondStart).toHaveBeenCalledTimes(1);
   });
 
@@ -1088,7 +1088,7 @@ describe("registerTranscriptSummary deadline", () => {
       "chat-abort-summary",
       (nextSignal) => {
         signal = nextSignal;
-        return new Promise<ChatSummaryRow | undefined>(() => {});
+        return new Promise<AgentSessionSummaryRow | undefined>(() => {});
       },
     );
 

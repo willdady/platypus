@@ -16,8 +16,8 @@ import { RequestMalformedError, TaskNotFoundError } from "@a2a-js/sdk/errors";
 import { db, type Tx } from "../index.ts";
 import {
   a2aTask as a2aTaskTable,
-  chat as chatTable,
-  chatMessage,
+  agentSession as agentSessionTable,
+  agentSessionMessage,
   type A2aTaskEndState,
 } from "../db/schema.ts";
 import type { RunStatus } from "../runs/types.ts";
@@ -34,13 +34,16 @@ import type { A2aCaller } from "./a2a-task.ts";
 export type TaskRow = typeof a2aTaskTable.$inferSelect;
 
 export const taskContextId = (
-  task: Pick<TaskRow, "chatId" | "contextId">,
-): string => task.contextId ?? task.chatId;
+  task: Pick<TaskRow, "agentSessionId" | "contextId">,
+): string => task.contextId ?? task.agentSessionId;
 
 export const isTaskContext = (contextId: string): SQL | undefined =>
   or(
     eq(a2aTaskTable.contextId, contextId),
-    and(isNull(a2aTaskTable.contextId), eq(a2aTaskTable.chatId, contextId)),
+    and(
+      isNull(a2aTaskTable.contextId),
+      eq(a2aTaskTable.agentSessionId, contextId),
+    ),
   );
 
 export type Executor = typeof db | Tx;
@@ -63,56 +66,64 @@ export const endStateOf = (state: TaskState): A2aTaskEndState | undefined =>
   );
 
 export const firstReply = async (
-  chatId: string,
+  agentSessionId: string,
   messageId: string,
   executor: Executor = db,
 ): Promise<string | undefined> => {
   const [reply] = await executor
-    .select({ id: chatMessage.id })
-    .from(chatMessage)
+    .select({ id: agentSessionMessage.id })
+    .from(agentSessionMessage)
     .where(
       and(
-        eq(chatMessage.chatId, chatId),
-        eq(chatMessage.parentId, messageId),
-        eq(chatMessage.role, "assistant"),
-        isNull(chatMessage.deletedAt),
+        eq(agentSessionMessage.agentSessionId, agentSessionId),
+        eq(agentSessionMessage.parentId, messageId),
+        eq(agentSessionMessage.role, "assistant"),
+        isNull(agentSessionMessage.deletedAt),
       ),
     )
-    .orderBy(asc(chatMessage.createdAt))
+    .orderBy(asc(agentSessionMessage.createdAt))
     .limit(1);
   return reply?.id;
 };
 
-export const isA2aChat = (
-  chat: { a2aEndpointId?: string | null } | undefined,
-): boolean => !!chat?.a2aEndpointId;
+export const isA2aAgentSession = (
+  agentSession: { a2aEndpointId?: string | null } | undefined,
+): boolean => !!agentSession?.a2aEndpointId;
 
 // why: a leaf is an assistant reply, whose turn is its parent user message; a user leaf is the turn itself
 export const turnIdForLeaf = async (
   executor: Executor,
-  chatId: string,
+  agentSessionId: string,
   leafId: string,
 ): Promise<string | undefined> => {
   const [leaf] = await executor
-    .select({ role: chatMessage.role, parentId: chatMessage.parentId })
-    .from(chatMessage)
-    .where(and(eq(chatMessage.chatId, chatId), eq(chatMessage.id, leafId)))
+    .select({
+      role: agentSessionMessage.role,
+      parentId: agentSessionMessage.parentId,
+    })
+    .from(agentSessionMessage)
+    .where(
+      and(
+        eq(agentSessionMessage.agentSessionId, agentSessionId),
+        eq(agentSessionMessage.id, leafId),
+      ),
+    )
     .limit(1);
   if (!leaf) return undefined;
   return leaf.role === "assistant" ? (leaf.parentId ?? undefined) : leafId;
 };
 
 export const currentTurnId = async (
-  chatId: string,
+  agentSessionId: string,
   executor: Executor = db,
 ): Promise<string | undefined> => {
-  const [chat] = await executor
-    .select({ leafId: chatTable.activeLeafId })
-    .from(chatTable)
-    .where(eq(chatTable.id, chatId))
+  const [agentSession] = await executor
+    .select({ leafId: agentSessionTable.activeLeafId })
+    .from(agentSessionTable)
+    .where(eq(agentSessionTable.id, agentSessionId))
     .limit(1);
-  if (!chat?.leafId) return undefined;
-  return turnIdForLeaf(executor, chatId, chat.leafId);
+  if (!agentSession?.leafId) return undefined;
+  return turnIdForLeaf(executor, agentSessionId, agentSession.leafId);
 };
 
 export const findTokenTask = async (
@@ -151,7 +162,7 @@ export type TaskStatus = {
 };
 
 export type TaskReading = TaskRow & {
-  chatStatus: ChatStatus | null;
+  agentSessionStatus: ChatStatus | null;
   leafId: string | null;
   firstReplyId: string | null;
 };
@@ -161,29 +172,32 @@ export type TaskRowCursor = { at: Date; id: string };
 // why: the same first-reply rule as firstReply; change them together
 const taskReadingQuery = (where: SQL | undefined) => {
   const reply = db
-    .select({ id: chatMessage.id })
-    .from(chatMessage)
+    .select({ id: agentSessionMessage.id })
+    .from(agentSessionMessage)
     .where(
       and(
         isNull(a2aTaskTable.state),
-        eq(chatMessage.chatId, a2aTaskTable.chatId),
-        eq(chatMessage.parentId, a2aTaskTable.messageId),
-        eq(chatMessage.role, "assistant"),
-        isNull(chatMessage.deletedAt),
+        eq(agentSessionMessage.agentSessionId, a2aTaskTable.agentSessionId),
+        eq(agentSessionMessage.parentId, a2aTaskTable.messageId),
+        eq(agentSessionMessage.role, "assistant"),
+        isNull(agentSessionMessage.deletedAt),
       ),
     )
-    .orderBy(asc(chatMessage.createdAt))
+    .orderBy(asc(agentSessionMessage.createdAt))
     .limit(1)
     .as("first_reply");
   return db
     .select({
       ...getTableColumns(a2aTaskTable),
-      chatStatus: chatTable.status,
-      leafId: chatTable.activeLeafId,
+      agentSessionStatus: agentSessionTable.status,
+      leafId: agentSessionTable.activeLeafId,
       firstReplyId: reply.id,
     })
     .from(a2aTaskTable)
-    .leftJoin(chatTable, eq(chatTable.id, a2aTaskTable.chatId))
+    .leftJoin(
+      agentSessionTable,
+      eq(agentSessionTable.id, a2aTaskTable.agentSessionId),
+    )
     .leftJoinLateral(reply, sql`true`)
     .where(where);
 };
@@ -236,7 +250,7 @@ export const deriveStatus = (task: TaskReading): DerivedStatus => {
     task.leafId === task.messageId ||
     (replyId !== undefined && task.leafId === replyId);
   if (!isThisTurn) return { unrecordedEnd: replyId ? "completed" : "failed" };
-  if (task.chatStatus === "running") {
+  if (task.agentSessionStatus === "running") {
     return {
       status: {
         state: replyId
@@ -249,7 +263,9 @@ export const deriveStatus = (task: TaskReading): DerivedStatus => {
   }
   return {
     unrecordedEnd:
-      (task.chatStatus ? END_OF_RUN[task.chatStatus] : undefined) ?? "failed",
+      (task.agentSessionStatus
+        ? END_OF_RUN[task.agentSessionStatus]
+        : undefined) ?? "failed",
   };
 };
 
@@ -294,45 +310,48 @@ const STOP_REASON_TEXT: Record<StopReason, string> = {
 };
 
 export const recordedReplies = async (
-  tasks: { id: string; chatId: string; status: TaskStatus }[],
+  tasks: { id: string; agentSessionId: string; status: TaskStatus }[],
   { withText }: { withText: boolean },
 ): Promise<Map<string, RecordedReply>> => {
-  const completed = tasks.flatMap(({ id, chatId, status }) =>
+  const completed = tasks.flatMap(({ id, agentSessionId, status }) =>
     status.state === TaskState.TASK_STATE_COMPLETED && status.replyId
-      ? [{ id, chatId, replyId: status.replyId }]
+      ? [{ id, agentSessionId, replyId: status.replyId }]
       : [],
   );
   if (!completed.length) return new Map();
   const columns = {
-    chatId: chatMessage.chatId,
-    id: chatMessage.id,
-    metadata: chatMessage.metadata,
+    agentSessionId: agentSessionMessage.agentSessionId,
+    id: agentSessionMessage.id,
+    metadata: agentSessionMessage.metadata,
   };
   const replies: {
-    chatId: string;
+    agentSessionId: string;
     id: string;
     metadata: unknown;
     parts?: unknown;
   }[] = await db
-    .select(withText ? { ...columns, parts: chatMessage.parts } : columns)
-    .from(chatMessage)
+    .select(
+      withText ? { ...columns, parts: agentSessionMessage.parts } : columns,
+    )
+    .from(agentSessionMessage)
     .where(
       and(
         or(
           ...completed.map((task) =>
             and(
-              eq(chatMessage.chatId, task.chatId),
-              eq(chatMessage.id, task.replyId),
+              eq(agentSessionMessage.agentSessionId, task.agentSessionId),
+              eq(agentSessionMessage.id, task.replyId),
             ),
           ),
         ),
-        isNull(chatMessage.deletedAt),
+        isNull(agentSessionMessage.deletedAt),
       ),
     );
   const read = new Map<string, RecordedReply>();
   for (const task of completed) {
     const reply = replies.find(
-      (row) => row.chatId === task.chatId && row.id === task.replyId,
+      (row) =>
+        row.agentSessionId === task.agentSessionId && row.id === task.replyId,
     );
     if (!reply) continue;
     read.set(task.id, {
@@ -379,13 +398,14 @@ export const toTask = (
     history: [],
     metadata: Object.keys(metadata).length ? metadata : undefined,
   };
-  chatIds.set(result, task.chatId);
+  agentSessionIds.set(result, task.agentSessionId);
   return result;
 };
 
-const chatIds = new WeakMap<Task, string>();
+const agentSessionIds = new WeakMap<Task, string>();
 
-export const chatIdOf = (task: Task): string | undefined => chatIds.get(task);
+export const agentSessionIdOf = (task: Task): string | undefined =>
+  agentSessionIds.get(task);
 
 export const readWithStatus = async (
   task: TaskRow,
@@ -404,7 +424,7 @@ export const readingOf = async (task: TaskRow): Promise<TaskReading> => {
 
 export const bareReading = (task: TaskRow): TaskReading => ({
   ...task,
-  chatStatus: null,
+  agentSessionStatus: null,
   leafId: null,
   firstReplyId: null,
 });

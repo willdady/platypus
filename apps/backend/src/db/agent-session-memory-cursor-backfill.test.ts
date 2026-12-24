@@ -16,14 +16,14 @@ afterAll(() => db.close());
 const T = (minutes: number) =>
   new Date(Date.UTC(2026, 8, 1, 12, minutes)).toISOString();
 
-type Chat = {
+type AgentSession = {
   id: string;
   status: string;
   processedAt: string | null;
   turnAt: string | null;
 };
 
-const migrate = async (chats: Chat[]) => {
+const migrate = async (agentSessions: AgentSession[]) => {
   await db.exec(`
     DROP SCHEMA public CASCADE;
     CREATE SCHEMA public;
@@ -40,17 +40,19 @@ const migrate = async (chats: Chat[]) => {
       PRIMARY KEY ("chat_id", "id")
     );
   `);
-  for (const chat of chats) {
+  for (const agentSession of agentSessions) {
     await db.query(`INSERT INTO "chat" VALUES ($1, NULL, $2, $3, $4)`, [
-      chat.id,
-      chat.status,
-      chat.processedAt,
-      chat.turnAt,
+      agentSession.id,
+      agentSession.status,
+      agentSession.processedAt,
+      agentSession.turnAt,
     ]);
-    await db.query(`INSERT INTO "chat_message" VALUES ($1, 'leaf')`, [chat.id]);
+    await db.query(`INSERT INTO "chat_message" VALUES ($1, 'leaf')`, [
+      agentSession.id,
+    ]);
     await db.query(
       `UPDATE "chat" SET "active_leaf_id" = 'leaf' WHERE "id" = $1`,
-      [chat.id],
+      [agentSession.id],
     );
   }
   for (const statement of migration.split("--> statement-breakpoint")) {
@@ -63,7 +65,7 @@ const migrate = async (chats: Chat[]) => {
 };
 
 describe("0074 memory cursor backfill", () => {
-  it("starts a caught-up Chat at its leaf and every other Chat at null", async () => {
+  it("starts a caught-up Session at its leaf and every other Session at null", async () => {
     expect(
       await migrate([
         {

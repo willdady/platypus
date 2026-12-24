@@ -71,12 +71,12 @@ beforeEach(async () => {
 });
 
 describe("readTaskRows", () => {
-  it("reads a running Task with its Chat and its turn's first reply still there", async () => {
+  it("reads a running Task with its Session and its turn's first reply still there", async () => {
     const [task] = await readTaskRows(eq(a2aTaskTable.id, "task-1"));
 
     expect(task).toMatchObject({
       id: "task-1",
-      chatStatus: "running",
+      agentSessionStatus: "running",
       leafId: "reply-1",
       firstReplyId: "reply-1",
     });

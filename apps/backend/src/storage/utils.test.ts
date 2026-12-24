@@ -54,7 +54,11 @@ async function countPngFiles(root: string): Promise<number> {
   return all.filter((f) => String(f).endsWith(".png")).length;
 }
 
-const CONTEXT = { orgId: "org-1", workspaceId: "ws-1", chatId: "chat-1" };
+const CONTEXT = {
+  orgId: "org-1",
+  workspaceId: "ws-1",
+  agentSessionId: "chat-1",
+};
 
 describe("Storage Utils", () => {
   const storage = useTempDiskStorage();
@@ -99,7 +103,7 @@ describe("Storage Utils", () => {
       async (_label, dataUrl, keyPattern, content) => {
         const [result] = await extractFiles(
           [createMessageWithFile("msg-1", dataUrl)],
-          { orgId: "org-1", workspaceId: "ws-1", chatId: "chat-1" },
+          { orgId: "org-1", workspaceId: "ws-1", agentSessionId: "chat-1" },
         );
 
         const url = (result.parts[1] as FileUIPart).url;
@@ -213,7 +217,11 @@ describe("Storage Utils", () => {
 
   describe("inlineFileUrls", () => {
     const backendOrigin = "http://localhost:4000";
-    const chat = { orgId: "org-1", workspaceId: "ws-1", chatId: "chat-1" };
+    const agentSession = {
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      agentSessionId: "chat-1",
+    };
 
     it("should inline storage:// URLs as data URLs", async () => {
       const dataUrl = createPngDataUrl();
@@ -223,7 +231,11 @@ describe("Storage Utils", () => {
 
       const storedMessages = await extractFiles(messages, CONTEXT);
 
-      const inlined = await inlineFileUrls(storedMessages, backendOrigin, chat);
+      const inlined = await inlineFileUrls(
+        storedMessages,
+        backendOrigin,
+        agentSession,
+      );
 
       const filePart = inlined[0].parts[1];
       expect((filePart as FileUIPart).url).toMatch(/^data:image\/png;base64,/);
@@ -239,7 +251,11 @@ describe("Storage Utils", () => {
 
       const httpMessages = rewriteStorageUrls(storedMessages, backendOrigin);
 
-      const inlined = await inlineFileUrls(httpMessages, backendOrigin, chat);
+      const inlined = await inlineFileUrls(
+        httpMessages,
+        backendOrigin,
+        agentSession,
+      );
 
       const filePart = inlined[0].parts[1];
       expect((filePart as FileUIPart).url).toMatch(/^data:image\/png;base64,/);
@@ -251,7 +267,11 @@ describe("Storage Utils", () => {
         createMessageWithFile("msg-1", dataUrl),
       ];
 
-      const inlined = await inlineFileUrls(messages, backendOrigin, chat);
+      const inlined = await inlineFileUrls(
+        messages,
+        backendOrigin,
+        agentSession,
+      );
 
       const filePart = inlined[0].parts[1];
       expect((filePart as FileUIPart).url).toBe(dataUrl);
@@ -263,7 +283,11 @@ describe("Storage Utils", () => {
         createMessageWithFile("msg-1", externalUrl),
       ];
 
-      const inlined = await inlineFileUrls(messages, backendOrigin, chat);
+      const inlined = await inlineFileUrls(
+        messages,
+        backendOrigin,
+        agentSession,
+      );
 
       const filePart = inlined[0].parts[1];
       expect((filePart as FileUIPart).url).toBe(externalUrl);
@@ -274,7 +298,11 @@ describe("Storage Utils", () => {
         { id: "msg-1", role: "user", parts: [] },
       ];
 
-      const inlined = await inlineFileUrls(messages, backendOrigin, chat);
+      const inlined = await inlineFileUrls(
+        messages,
+        backendOrigin,
+        agentSession,
+      );
       expect(inlined).toHaveLength(1);
       expect(inlined[0].parts).toHaveLength(0);
     });
@@ -289,7 +317,11 @@ describe("Storage Utils", () => {
         },
       ];
 
-      const inlined = await inlineFileUrls(messages, backendOrigin, chat);
+      const inlined = await inlineFileUrls(
+        messages,
+        backendOrigin,
+        agentSession,
+      );
 
       const filePart = inlined[0].parts[0];
       expect((filePart as FileUIPart).url).toBe(storageUrl);
@@ -315,7 +347,11 @@ describe("Storage Utils", () => {
       it("should leave a file over the cap un-inlined and warn", async () => {
         await storeOfSize(MAX_INLINE_FILE_BYTES + 1);
 
-        const inlined = await inlineFileUrls(messages, backendOrigin, chat);
+        const inlined = await inlineFileUrls(
+          messages,
+          backendOrigin,
+          agentSession,
+        );
 
         expect((inlined[0].parts[0] as FileUIPart).url).toBe(
           `storage://${key}`,
@@ -329,7 +365,11 @@ describe("Storage Utils", () => {
       it("should inline a file exactly at the cap", async () => {
         await storeOfSize(MAX_INLINE_FILE_BYTES);
 
-        const inlined = await inlineFileUrls(messages, backendOrigin, chat);
+        const inlined = await inlineFileUrls(
+          messages,
+          backendOrigin,
+          agentSession,
+        );
 
         expect((inlined[0].parts[0] as FileUIPart).url).toMatch(
           /^data:image\/png;base64,/,
@@ -354,7 +394,11 @@ describe("Storage Utils", () => {
         },
       ];
 
-      const inlined = await inlineFileUrls(messages, backendOrigin, chat);
+      const inlined = await inlineFileUrls(
+        messages,
+        backendOrigin,
+        agentSession,
+      );
 
       const filePart = inlined[0].parts[0] as FileUIPart;
       expect(filePart.url).toBe(traversalUrl);
@@ -382,7 +426,11 @@ describe("Storage Utils", () => {
         },
       ];
 
-      const inlined = await inlineFileUrls(messages, backendOrigin, chat);
+      const inlined = await inlineFileUrls(
+        messages,
+        backendOrigin,
+        agentSession,
+      );
 
       expect((inlined[0].parts[0] as FileUIPart).url).toBe(traversalUrl);
     });
@@ -400,7 +448,7 @@ describe("Storage Utils", () => {
       const stored = await extractFiles(messages, {
         orgId: "org-1",
         workspaceId: "ws-1",
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
       });
       const key = canonicalStorageKeyFromUrl(
         (stored[0].parts[0] as FileUIPart).url,
@@ -416,16 +464,16 @@ describe("Storage Utils", () => {
           },
         ],
         backendOrigin,
-        chat,
+        agentSession,
       );
 
       expect((inlined[0].parts[0] as FileUIPart).url).toBe(foreignUrl);
     });
 
-    it("should not inline a file stored for another Chat", async () => {
+    it("should not inline a file stored for another Session", async () => {
       const [stored] = await extractFiles(
         [createMessageWithFile("msg-1", createPngDataUrl())],
-        { orgId: "org-2", workspaceId: "ws-2", chatId: "chat-2" },
+        { orgId: "org-2", workspaceId: "ws-2", agentSessionId: "chat-2" },
       );
       const storedUrl = (stored.parts[1] as FileUIPart).url;
       const servedUrl = (
@@ -442,7 +490,7 @@ describe("Storage Utils", () => {
             },
           ],
           backendOrigin,
-          chat,
+          agentSession,
         );
 
         expect((inlined[0].parts[0] as FileUIPart).url).toBe(url);
@@ -452,7 +500,11 @@ describe("Storage Utils", () => {
 
   describe("inlineFileUrls - images over the model cap", () => {
     const backendOrigin = "http://localhost:4000";
-    const chat = { orgId: "org-1", workspaceId: "ws-1", chatId: "chat-1" };
+    const agentSession = {
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      agentSessionId: "chat-1",
+    };
 
     const storeImage = async (
       bytes: Buffer,
@@ -503,7 +555,11 @@ describe("Storage Utils", () => {
       const bytes = await tinyPng();
       const { message } = await storeImage(bytes, "image/png");
 
-      const inlined = await inlineFileUrls([message], backendOrigin, chat);
+      const inlined = await inlineFileUrls(
+        [message],
+        backendOrigin,
+        agentSession,
+      );
 
       expect(inlinedBytes(inlined[0]).equals(bytes)).toBe(true);
       expect(await storedFiles()).toHaveLength(1);
@@ -513,7 +569,11 @@ describe("Storage Utils", () => {
       const bytes = await oversizedJpeg();
       const { key, message } = await storeImage(bytes, "image/jpeg");
 
-      const inlined = await inlineFileUrls([message], backendOrigin, chat);
+      const inlined = await inlineFileUrls(
+        [message],
+        backendOrigin,
+        agentSession,
+      );
 
       const sent = inlinedBytes(inlined[0]);
       const meta = await sharp(sent).metadata();
@@ -531,7 +591,11 @@ describe("Storage Utils", () => {
       const bytes = await bigPng();
       const { message } = await storeImage(bytes, "image/png");
 
-      const inlined = await inlineFileUrls([message], backendOrigin, chat);
+      const inlined = await inlineFileUrls(
+        [message],
+        backendOrigin,
+        agentSession,
+      );
 
       const sent = inlinedBytes(inlined[0]);
       expect(base64Length(sent.length)).toBeLessThanOrEqual(
@@ -543,7 +607,11 @@ describe("Storage Utils", () => {
       const bytes = await transparentPng();
       const { message } = await storeImage(bytes, "image/png");
 
-      const inlined = await inlineFileUrls([message], backendOrigin, chat);
+      const inlined = await inlineFileUrls(
+        [message],
+        backendOrigin,
+        agentSession,
+      );
 
       const url = (inlined[0].parts[0] as FileUIPart).url;
       expect(url).toMatch(/^data:image\/png;base64,/);
@@ -555,21 +623,25 @@ describe("Storage Utils", () => {
     it("reuses the stored variant on a later turn", async () => {
       const bytes = await oversizedJpeg();
       const { key, message } = await storeImage(bytes, "image/jpeg");
-      await inlineFileUrls([message], backendOrigin, chat);
+      await inlineFileUrls([message], backendOrigin, agentSession);
 
       const variant = (await storedFiles()).find((file) => file !== key);
       expect(variant).toBeDefined();
       const replacement = await tinyPng();
       await fs.writeFile(path.join(storage.dir, variant!), replacement);
 
-      const inlined = await inlineFileUrls([message], backendOrigin, chat);
+      const inlined = await inlineFileUrls(
+        [message],
+        backendOrigin,
+        agentSession,
+      );
 
       expect(inlinedBytes(inlined[0]).equals(replacement)).toBe(true);
     });
 
-    it("deletes the variant with the Chat's files", async () => {
+    it("deletes the variant with the Session's files", async () => {
       const { message } = await storeImage(await oversizedJpeg(), "image/jpeg");
-      await inlineFileUrls([message], backendOrigin, chat);
+      await inlineFileUrls([message], backendOrigin, agentSession);
       expect(await storedFiles()).toHaveLength(2);
 
       await deleteStoredPrefix("org-1/ws-1/chat-1/");
@@ -581,7 +653,11 @@ describe("Storage Utils", () => {
       const bytes = await oversizedAnimatedGif();
       const { message } = await storeImage(bytes, "image/gif", "loop.gif");
 
-      const inlined = await inlineFileUrls([message], backendOrigin, chat);
+      const inlined = await inlineFileUrls(
+        [message],
+        backendOrigin,
+        agentSession,
+      );
 
       expect(inlinedBytes(inlined[0]).equals(bytes)).toBe(true);
     });
@@ -590,7 +666,11 @@ describe("Storage Utils", () => {
       const bytes = Buffer.from("not really an image");
       const { message } = await storeImage(bytes, "image/png", "broken.png");
 
-      const inlined = await inlineFileUrls([message], backendOrigin, chat);
+      const inlined = await inlineFileUrls(
+        [message],
+        backendOrigin,
+        agentSession,
+      );
 
       expect(inlinedBytes(inlined[0]).equals(bytes)).toBe(true);
     });
@@ -612,7 +692,7 @@ describe("Storage Utils", () => {
       const processed = await extractFiles(messages, {
         orgId: "org-1",
         workspaceId: "ws-1",
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
       });
 
       expect((processed[0].parts[0] as FileUIPart).url).toBe(htmlDataUrl);
@@ -638,7 +718,7 @@ describe("Storage Utils", () => {
       const processed = await extractFiles(messages, {
         orgId: "org-1",
         workspaceId: "ws-1",
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
       });
 
       expect((processed[0].parts[0] as FileUIPart).url).toMatch(
@@ -669,7 +749,7 @@ describe("Storage Utils", () => {
       const processed = await extractFiles(messages, {
         orgId: "org-1",
         workspaceId: "ws-1",
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
       });
 
       expect((processed[0].parts[0] as FileUIPart).url).toMatch(
@@ -679,7 +759,7 @@ describe("Storage Utils", () => {
   });
 
   describe("extractFiles - untrusted message id", () => {
-    it("should not store a file under a key escaping its chat prefix", async () => {
+    it("should not store a file under a key escaping its session prefix", async () => {
       const messages: PlatypusUIMessage[] = [
         {
           id: "../../pwned",
@@ -693,7 +773,7 @@ describe("Storage Utils", () => {
       const processed = await extractFiles(messages, {
         orgId: "org-1",
         workspaceId: "ws-1",
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
       });
 
       expect((processed[0].parts[0] as FileUIPart).url).toBe(
@@ -716,7 +796,7 @@ describe("Storage Utils", () => {
       const processed = await extractFiles(messages, {
         orgId: "org-1",
         workspaceId: "ws-1",
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
       });
 
       expect((processed[0].parts[0] as FileUIPart).url).toMatch(

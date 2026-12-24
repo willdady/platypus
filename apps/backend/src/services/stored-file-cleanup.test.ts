@@ -98,7 +98,7 @@ const fileExists = async (prefix: string) =>
   (await storage.get(`${prefix}msg-1/0-file.png`)) !== null;
 
 describe("stored file cleanup", () => {
-  it("removes every deleted Chat's files and rows without touching any other Chat", async () => {
+  it("removes every deleted Session's files and rows without touching any other Session", async () => {
     await expect(drainStoredFileCleanup({ database, storage })).resolves.toBe(
       deletedPrefixes.length,
     );
@@ -130,7 +130,7 @@ describe("stored file cleanup", () => {
     expect(await fileExists(failed)).toBe(false);
   });
 
-  it("drops a queued prefix without deleting files when that Chat exists again", async () => {
+  it("drops a queued prefix without deleting files when that Session exists again", async () => {
     await pg.exec(
       `INSERT INTO "agent_session" ("id", "workspace_id") VALUES ('chat-gone', 'ws-1')`,
     );
@@ -148,7 +148,7 @@ describe("stored file cleanup", () => {
     }
   });
 
-  it("still deletes the prefix when a Chat with the same id is in another Workspace", async () => {
+  it("still deletes the prefix when a Session with the same id is in another Workspace", async () => {
     await pg.exec(
       `INSERT INTO "agent_session" ("id", "workspace_id") VALUES ('chat-gone', 'ws-2')`,
     );

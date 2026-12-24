@@ -153,7 +153,7 @@ describe("removeMember", () => {
     ]);
   });
 
-  it("cancels a deleted Workspace's live Chat and Trigger runs and waits before cleaning up", async () => {
+  it("cancels a deleted Workspace's live Session and Trigger runs and waits before cleaning up", async () => {
     await pg.exec(`
       INSERT INTO "agent_session" ("id", "workspace_id", "status", "run_heartbeat_at")
         VALUES ('chat-live', 'ws-b', 'running', now());

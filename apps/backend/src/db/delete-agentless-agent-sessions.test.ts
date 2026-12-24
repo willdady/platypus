@@ -58,14 +58,14 @@ beforeAll(async () => {
 afterAll(() => pg.close());
 
 describe(MIGRATION, () => {
-  it("deletes Chats with no Agent or a deleted Agent, keeping the rest", async () => {
+  it("deletes Sessions with no Agent or a deleted Agent, keeping the rest", async () => {
     expect(await ids(`SELECT "id" FROM "chat" ORDER BY "id"`)).toEqual([
       "chat-kept",
       "chat-shared",
     ]);
   });
 
-  it("deletes the messages and summaries of every deleted Chat", async () => {
+  it("deletes the messages and summaries of every deleted Session", async () => {
     expect(await ids(`SELECT "id" FROM "chat_message" ORDER BY "id"`)).toEqual([
       "msg-kept",
     ]);
@@ -74,7 +74,7 @@ describe(MIGRATION, () => {
     ]);
   });
 
-  it("keeps a Trigger run whose Chat is deleted, without its Transcript", async () => {
+  it("keeps a Trigger run whose Session is deleted, without its Transcript", async () => {
     expect(await ids(`SELECT "id" FROM "trigger_run" ORDER BY "id"`)).toEqual([
       "run-1",
     ]);
@@ -84,7 +84,7 @@ describe(MIGRATION, () => {
     expect(transcripts.rows).toEqual([]);
   });
 
-  it("keeps Artifacts and Notifications from deleted Chats, clearing their source", async () => {
+  it("keeps Artifacts and Notifications from deleted Sessions, clearing their source", async () => {
     const artifacts = await pg.query<{
       id: string;
       source_chat_id: string | null;
@@ -104,7 +104,7 @@ describe(MIGRATION, () => {
     ]);
   });
 
-  it("records only the deleted Chats' storage prefixes for cleanup", async () => {
+  it("records only the deleted Sessions' storage prefixes for cleanup", async () => {
     const { rows } = await pg.query<{ prefix: string }>(
       `SELECT "prefix" FROM "stored_file_cleanup" ORDER BY "prefix"`,
     );

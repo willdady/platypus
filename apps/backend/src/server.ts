@@ -6,7 +6,7 @@ import { db } from "./index.ts";
 import { auth } from "./auth.ts";
 import { authBaseUrl } from "./base-urls.ts";
 import { requireInvitationToSignUp } from "./sign-up.ts";
-import { chat } from "./routes/chat.ts";
+import { agentSession } from "./routes/agent-session.ts";
 import { files } from "./routes/files.ts";
 import { organization } from "./routes/organization.ts";
 import { workspace } from "./routes/workspace.ts";
@@ -80,7 +80,7 @@ app.use(
   }),
 );
 
-// why: a long Chat is megabytes of JSON; only JSON, so event streams (Chat turns, A2A) are never buffered
+// why: a long Session is megabytes of JSON; only JSON, so event streams (Session turns, A2A) are never buffered
 export const compressJson = compress({
   contentTypeFilter: /^application\/json/,
 });
@@ -129,7 +129,7 @@ app.route("/files", files);
 app.route("/organizations", organization);
 app.route("/organizations/:orgId/workspaces", workspace);
 app.route("/organizations/:orgId/workspaces/:workspaceId/agents", agent);
-app.route("/organizations/:orgId/workspaces/:workspaceId/chat", chat);
+app.route("/organizations/:orgId/workspaces/:workspaceId/chat", agentSession);
 app.route("/organizations/:orgId/workspaces/:workspaceId/mcps", mcp);
 app.route("/organizations/:orgId/workspaces/:workspaceId/sandbox", sandbox);
 app.route("/organizations/:orgId/workspaces/:workspaceId/skills", skill);

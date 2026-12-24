@@ -130,6 +130,16 @@ database tool that queries them directly:
 
 Indexes and constraints are renamed to match.
 
+The backend's logs also use the Session names. Any log search or alert that
+matches these fields needs updating:
+
+| Before            | After                     |
+| ----------------- | ------------------------- |
+| `chatId`          | `agentSessionId`          |
+| `chatStaleCutoff` | `agentSessionStaleCutoff` |
+
+Log messages that mentioned a Chat now say Session.
+
 ## Coming from 4.10
 
 ### Provider settings the Provider type cannot use are refused

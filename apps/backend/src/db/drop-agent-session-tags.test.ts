@@ -23,7 +23,7 @@ beforeAll(async () => {
 afterAll(() => pg.close());
 
 describe(MIGRATION, () => {
-  it("drops the chat tags column", async () => {
+  it("drops the session tags column", async () => {
     const { rows } = await pg.query<{ column_name: string }>(
       `SELECT "column_name" FROM information_schema.columns
          WHERE "table_name" = 'chat' AND "column_name" = 'tags'`,
@@ -31,7 +31,7 @@ describe(MIGRATION, () => {
     expect(rows).toEqual([]);
   });
 
-  it("keeps the Chat row and its title", async () => {
+  it("keeps the Session row and its title", async () => {
     const { rows } = await pg.query<{ id: string; title: string }>(
       `SELECT "id", "title" FROM "chat" WHERE "id" = 'chat-1'`,
     );

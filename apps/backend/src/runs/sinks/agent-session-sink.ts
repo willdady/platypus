@@ -3,27 +3,27 @@ import { and, eq, ne, or } from "drizzle-orm";
 import { db, type Tx } from "../../index.ts";
 import { transactionWithExecutor } from "../../db/executor-context.ts";
 import {
-  chat as chatTable,
-  chatMessage,
+  agentSession as agentSessionTable,
+  agentSessionMessage,
   workspace as workspaceTable,
 } from "../../db/schema.ts";
 import { ConflictError, isUniqueViolation } from "../../errors.ts";
 import { logger } from "../../logger.ts";
 import {
-  CHAT_BUSY_MESSAGE,
+  AGENT_SESSION_BUSY_MESSAGE,
   stillAwaits,
-} from "../../services/chat-messages.ts";
-import { afterTurn } from "../../services/chat-summary.ts";
+} from "../../services/agent-session-messages.ts";
+import { afterTurn } from "../../services/agent-session-summary.ts";
 import { extractFiles } from "../../storage/utils.ts";
 import { storable } from "../../utils/storable.ts";
 import type { PlatypusUIMessage } from "../../types.ts";
 import { FlushScheduler } from "../flush-scheduler.ts";
 import { runRegistry } from "../run-registry.ts";
 import {
-  chatRunStale,
+  agentSessionRunStale,
   RUN_HEARTBEAT_INTERVAL_MS,
   runHeartbeatCutoff,
-} from "../chat-run-heartbeat.ts";
+} from "../agent-session-run-heartbeat.ts";
 import type {
   ResolvedRunPlan,
   RunId,
@@ -35,20 +35,20 @@ import type {
 // why: rolls back the write it is thrown in, the reply message with it
 class LostClaimError extends Error {}
 
-// why: "failed" is a database error, handled as before; "lost" means another run holds the Chat
+// why: "failed" is a database error, handled as before; "lost" means another run holds the Session
 type WriteOutcome = "written" | "failed" | "lost";
 
 // why: re-exported so existing importers keep using the sink module as the busy-message source
-export { CHAT_BUSY_MESSAGE };
+export { AGENT_SESSION_BUSY_MESSAGE };
 
-export type ChatSinkParams = {
+export type AgentSessionSinkParams = {
   orgId: string;
   workspaceId: string;
   ownerId: string;
   message?: PlatypusUIMessage;
   parentId: string | null;
   answered?: PlatypusUIMessage[];
-  newChat?:
+  newAgentSession?:
     | {
         agentId: string;
         a2aTokenId: string;
@@ -71,12 +71,12 @@ export type ChatSinkParams = {
   flushIntervalMs?: number;
 };
 
-export class ChatSink implements RunSink {
+export class AgentSessionSink implements RunSink {
   private plan?: ResolvedRunPlan;
   private latestMessages: PlatypusUIMessage[] = [];
   private flusher?: FlushScheduler;
   private runId = "";
-  private readonly params: ChatSinkParams;
+  private readonly params: AgentSessionSinkParams;
   private readonly answeredId: string | null;
   private leafBefore?: string | null;
   private replyWritten = false;
@@ -87,7 +87,7 @@ export class ChatSink implements RunSink {
   private released = false;
   private heartbeat?: ReturnType<typeof setInterval>;
 
-  constructor(params: ChatSinkParams) {
+  constructor(params: AgentSessionSinkParams) {
     this.params = params;
     this.answeredId = params.message?.id ?? params.parentId;
   }
@@ -128,43 +128,43 @@ export class ChatSink implements RunSink {
         updatedAt: now,
       };
       const updated = await tx
-        .update(chatTable)
+        .update(agentSessionTable)
         .set(running)
         .where(
           and(
-            eq(chatTable.id, ctx.runId),
-            eq(chatTable.workspaceId, workspaceId),
+            eq(agentSessionTable.id, ctx.runId),
+            eq(agentSessionTable.workspaceId, workspaceId),
             or(
-              ne(chatTable.status, "running"),
-              chatRunStale(runHeartbeatCutoff(now.getTime())),
+              ne(agentSessionTable.status, "running"),
+              agentSessionRunStale(runHeartbeatCutoff(now.getTime())),
             ),
           ),
         )
         .returning({
-          id: chatTable.id,
-          activeLeafId: chatTable.activeLeafId,
+          id: agentSessionTable.id,
+          activeLeafId: agentSessionTable.activeLeafId,
         });
       if (!message) this.leafBefore = updated[0]?.activeLeafId;
 
       if (updated.length === 0) {
         try {
-          await tx.insert(chatTable).values({
+          await tx.insert(agentSessionTable).values({
             id: ctx.runId,
             workspaceId,
             createdAt: new Date(),
-            ...this.params.newChat,
+            ...this.params.newAgentSession,
             ...(this.params.agentId ? { agentId: this.params.agentId } : {}),
             ...running,
           });
         } catch (error) {
           if (!isUniqueViolation(error)) throw error;
-          throw new ConflictError(CHAT_BUSY_MESSAGE);
+          throw new ConflictError(AGENT_SESSION_BUSY_MESSAGE);
         }
       }
 
       if (message) {
-        await tx.insert(chatMessage).values({
-          chatId: ctx.runId,
+        await tx.insert(agentSessionMessage).values({
+          agentSessionId: ctx.runId,
           id: message.id,
           parentId,
           role: "user",
@@ -174,12 +174,12 @@ export class ChatSink implements RunSink {
 
       for (const answered of this.params.answered ?? []) {
         const [stored] = await tx
-          .select({ parts: chatMessage.parts })
-          .from(chatMessage)
+          .select({ parts: agentSessionMessage.parts })
+          .from(agentSessionMessage)
           .where(
             and(
-              eq(chatMessage.chatId, ctx.runId),
-              eq(chatMessage.id, answered.id),
+              eq(agentSessionMessage.agentSessionId, ctx.runId),
+              eq(agentSessionMessage.id, answered.id),
             ),
           );
         if (!stored || !stillAwaits(stored.parts, answered)) {
@@ -191,24 +191,24 @@ export class ChatSink implements RunSink {
           continue;
         }
         await tx
-          .update(chatMessage)
+          .update(agentSessionMessage)
           .set({ parts: storable(answered.parts) })
           .where(
             and(
-              eq(chatMessage.chatId, ctx.runId),
-              eq(chatMessage.id, answered.id),
+              eq(agentSessionMessage.agentSessionId, ctx.runId),
+              eq(agentSessionMessage.id, answered.id),
             ),
           );
       }
 
       // why: the turn holds the claim it just set in this transaction, so the leaf needs no second fence
       await tx
-        .update(chatTable)
+        .update(agentSessionTable)
         .set({ activeLeafId: this.answeredId })
         .where(
           and(
-            eq(chatTable.id, ctx.runId),
-            eq(chatTable.workspaceId, workspaceId),
+            eq(agentSessionTable.id, ctx.runId),
+            eq(agentSessionTable.workspaceId, workspaceId),
           ),
         );
 
@@ -229,14 +229,14 @@ export class ChatSink implements RunSink {
   private async beat(): Promise<void> {
     try {
       const beaten = await db
-        .update(chatTable)
+        .update(agentSessionTable)
         .set({ runHeartbeatAt: new Date() })
         .where(this.holdsClaim())
-        .returning({ id: chatTable.id });
+        .returning({ id: agentSessionTable.id });
       if (beaten.length === 0) this.loseClaim();
     } catch (error) {
       logger.error(
-        { error, chatId: this.runId },
+        { error, agentSessionId: this.runId },
         "Error writing the run heartbeat",
       );
     }
@@ -244,35 +244,35 @@ export class ChatSink implements RunSink {
 
   private holdsClaim() {
     return and(
-      eq(chatTable.id, this.runId),
-      eq(chatTable.workspaceId, this.params.workspaceId),
-      eq(chatTable.runClaim, this.claimToken),
+      eq(agentSessionTable.id, this.runId),
+      eq(agentSessionTable.workspaceId, this.params.workspaceId),
+      eq(agentSessionTable.runClaim, this.claimToken),
     );
   }
 
-  private async updateHeldChat(
+  private async updateHeldAgentSession(
     tx: Tx,
-    values: Partial<typeof chatTable.$inferInsert>,
+    values: Partial<typeof agentSessionTable.$inferInsert>,
   ): Promise<void> {
     const updated = await tx
-      .update(chatTable)
+      .update(agentSessionTable)
       .set(values)
       .where(this.holdsClaim())
-      .returning({ id: chatTable.id });
+      .returning({ id: agentSessionTable.id });
     if (updated.length === 0) {
       this.loseClaim();
       throw new LostClaimError();
     }
   }
 
-  // why: another run, or recovery, holds the Chat now; anything this run writes would overwrite it
+  // why: another run, or recovery, holds the Session now; anything this run writes would overwrite it
   private loseClaim(): void {
     if (this.lost) return;
     this.lost = true;
     clearInterval(this.heartbeat);
     logger.warn(
-      { chatId: this.runId },
-      "Run lost its Chat's claim; stopping it without writing",
+      { agentSessionId: this.runId },
+      "Run lost its Session's claim; stopping it without writing",
     );
     runRegistry.cancel(this.runId, { turnId: this.params.turnId });
     this.releaseHeld();
@@ -359,12 +359,15 @@ export class ChatSink implements RunSink {
   }
 
   private get keepsTriggerRun(): boolean {
-    return !!this.params.newChat && "triggerRunId" in this.params.newChat;
+    return (
+      !!this.params.newAgentSession &&
+      "triggerRunId" in this.params.newAgentSession
+    );
   }
 
   private async writeStatus(status: RunStatus): Promise<"ended" | "lost"> {
     const write = async (tx: Tx, recordEnd: boolean) => {
-      await this.updateHeldChat(tx, {
+      await this.updateHeldAgentSession(tx, {
         status,
         ...this.restoredLeaf(),
         updatedAt: new Date(),
@@ -377,7 +380,7 @@ export class ChatSink implements RunSink {
     } catch (error) {
       if (error instanceof LostClaimError) return "lost";
       logger.error(
-        { error, chatId: this.runId },
+        { error, agentSessionId: this.runId },
         "Error writing terminal status",
       );
     }
@@ -387,7 +390,7 @@ export class ChatSink implements RunSink {
     } catch (error) {
       if (error instanceof LostClaimError) return "lost";
       logger.error(
-        { error, chatId: this.runId },
+        { error, agentSessionId: this.runId },
         "Error writing terminal status",
       );
     }
@@ -405,7 +408,7 @@ export class ChatSink implements RunSink {
     if (!plan) return;
     const { resolved } = plan;
     afterTurn({
-      chatId: this.runId,
+      agentSessionId: this.runId,
       orgId: this.params.orgId,
       workspaceId: this.params.workspaceId,
       path: this.latestMessages,
@@ -427,7 +430,7 @@ export class ChatSink implements RunSink {
     const [stored] = await extractFiles([reusable], {
       orgId,
       workspaceId,
-      chatId: this.runId,
+      agentSessionId: this.runId,
     });
     if (!stored) throw new Error("extractFiles returned no message");
     this.rememberStoredFileUrls(message, stored);
@@ -485,7 +488,10 @@ export class ChatSink implements RunSink {
       reply =
         last?.role === "assistant" ? await this.storeFiles(last) : undefined;
     } catch (error) {
-      logger.error({ error, chatId: this.runId }, "Error extracting files");
+      logger.error(
+        { error, agentSessionId: this.runId },
+        "Error extracting files",
+      );
       return "failed";
     }
 
@@ -508,18 +514,18 @@ export class ChatSink implements RunSink {
             metadata: reply.metadata ?? null,
           });
           const updated = await tx
-            .update(chatMessage)
+            .update(agentSessionMessage)
             .set(content)
             .where(
               and(
-                eq(chatMessage.chatId, this.runId),
-                eq(chatMessage.id, reply.id),
+                eq(agentSessionMessage.agentSessionId, this.runId),
+                eq(agentSessionMessage.id, reply.id),
               ),
             )
-            .returning({ id: chatMessage.id });
+            .returning({ id: agentSessionMessage.id });
           if (updated.length === 0) {
-            await tx.insert(chatMessage).values({
-              chatId: this.runId,
+            await tx.insert(agentSessionMessage).values({
+              agentSessionId: this.runId,
               id: reply.id,
               parentId: this.answeredId,
               role: "assistant",
@@ -528,7 +534,7 @@ export class ChatSink implements RunSink {
           }
         }
 
-        await this.updateHeldChat(tx, dbValues);
+        await this.updateHeldAgentSession(tx, dbValues);
 
         if (args.ending) await this.params.onEnding?.(tx, args.status);
       });
@@ -537,8 +543,8 @@ export class ChatSink implements RunSink {
     } catch (error) {
       if (error instanceof LostClaimError) return "lost";
       logger.error(
-        { error, chatId: this.runId, workspaceId },
-        "Error upserting chat record",
+        { error, agentSessionId: this.runId, workspaceId },
+        "Error upserting session record",
       );
       return "failed";
     }

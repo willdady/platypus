@@ -7,7 +7,7 @@ import type {
 import { MockLanguageModelV3 } from "ai/test";
 import { z } from "zod";
 import { startRun } from "./run-lifecycle.ts";
-import { driveChat, driveDelegate, driveOnce } from "./drive.ts";
+import { driveAgentSession, driveDelegate, driveOnce } from "./drive.ts";
 import { CONTEXT_OVERFLOW_MESSAGE } from "./stream-error.ts";
 import { TOOL_RESULT_TOO_LARGE } from "./context-overflow-recovery.ts";
 import type { RunStatus } from "./types.ts";
@@ -115,9 +115,9 @@ const toolResultsOf = (prompt: LanguageModelV3CallOptions["prompt"]) =>
     .flatMap((message) => message.content)
     .filter((part) => part.type === "tool-result");
 
-const runChat = async (model: MockLanguageModelV3) => {
+const runAgentSession = async (model: MockLanguageModelV3) => {
   const { run, outcome } = startRecordedRun();
-  const drive = driveChat({
+  const drive = driveAgentSession({
     plan: planOf(model),
     run,
     modelMessages: [{ role: "user", content: "read the big thing" }],
@@ -136,7 +136,7 @@ describe("an overflow right after a tool step (R3)", () => {
   it("replaces the step's tool results with the tool error and retries the call once", async () => {
     const { model, prompts } = scriptedModel("tool", "overflow", "text");
 
-    const { result } = await runChat(model);
+    const { result } = await runAgentSession(model);
 
     expect(prompts).toHaveLength(3);
     expect(toolResultsOf(prompts[1])[0]?.output).toMatchObject({
@@ -153,7 +153,7 @@ describe("an overflow right after a tool step (R3)", () => {
   it("stores the tool error as that call's result, so the Transcript re-sends it", async () => {
     const { model } = scriptedModel("tool", "overflow", "text");
 
-    const { result, chunks } = await runChat(model);
+    const { result, chunks } = await runAgentSession(model);
 
     const reply = result.messages?.at(-1);
     const toolPart = reply?.parts.find(
@@ -181,7 +181,7 @@ describe("an overflow right after a tool step (R3)", () => {
       "text",
     );
 
-    await runChat(model);
+    await runAgentSession(model);
 
     expect(prompts).toHaveLength(4);
     const results = toolResultsOf(prompts[3]);
@@ -194,7 +194,7 @@ describe("an overflow right after a tool step (R3)", () => {
   it("ends with the actionable message when the retried call overflows too — never a second retry", async () => {
     const { model, prompts } = scriptedModel("tool", "overflow", "overflow");
 
-    const { chunks } = await runChat(model);
+    const { chunks } = await runAgentSession(model);
 
     expect(prompts).toHaveLength(3);
     expect(chunks).toContainEqual({
@@ -213,7 +213,7 @@ it("takes no second retry when the SDK's backoff re-sends the replaced step", as
     "text",
   );
 
-  const { chunks } = await runChat(model);
+  const { chunks } = await runAgentSession(model);
 
   expect(prompts).toHaveLength(4);
   expect(chunks).toContainEqual({
@@ -223,10 +223,10 @@ it("takes no second retry when the SDK's backoff re-sends the replaced step", as
 }, 15_000);
 
 describe("an overflow with no tool step before it (R1)", () => {
-  it("tells the Chat's User the conversation is too long, without retrying", async () => {
+  it("tells the Session's User the conversation is too long, without retrying", async () => {
     const { model, prompts } = scriptedModel("overflow");
 
-    const { chunks } = await runChat(model);
+    const { chunks } = await runAgentSession(model);
 
     expect(prompts).toHaveLength(1);
     expect(chunks).toContainEqual({
@@ -235,10 +235,10 @@ describe("an overflow with no tool step before it (R1)", () => {
     });
   });
 
-  it("marks the Chat's reply as overflowed, so the next turn summarises first", async () => {
+  it("marks the Session's reply as overflowed, so the next turn summarises first", async () => {
     const { model } = scriptedModel("tool", "overflow", "overflow");
 
-    const { result } = await runChat(model);
+    const { result } = await runAgentSession(model);
 
     const reply = result.messages?.at(-1) ?? result.latest;
     expect(reply?.metadata?.contextOverflow).toBe(true);
@@ -257,7 +257,7 @@ describe("an overflow with no tool step before it (R1)", () => {
         ),
     });
 
-    const { result } = await runChat(model);
+    const { result } = await runAgentSession(model);
 
     const reply = result.messages?.at(-1) ?? result.latest;
     expect(reply?.metadata?.contextOverflow).toBeUndefined();

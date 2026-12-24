@@ -14,7 +14,7 @@ import { nanoid } from "nanoid";
 import { db } from "../index.ts";
 import {
   a2aTask as a2aTaskTable,
-  chat as chatTable,
+  agentSession as agentSessionTable,
   trigger as triggerTable,
   triggerRun as triggerRunTable,
   workspace as workspaceTable,
@@ -41,9 +41,9 @@ import {
 import { logger } from "../logger.ts";
 import { ADVISORY_LOCK_IDS, withAdvisoryLock } from "../db/advisory-lock.ts";
 import {
-  chatRunStale,
+  agentSessionRunStale,
   runHeartbeatCutoff,
-} from "../runs/chat-run-heartbeat.ts";
+} from "../runs/agent-session-run-heartbeat.ts";
 import { triggerPerRunTimeoutMs } from "../runs/trigger-timeouts.ts";
 import { sweepMissedEnds, turnEnded } from "../services/a2a-task-lifecycle.ts";
 import { sweepOutbox } from "../services/outbox.ts";
@@ -233,7 +233,7 @@ export async function recoverStuckTriggers(): Promise<void> {
   await failAbandonedTriggerRuns({
     runningCutoff: stuckTriggerCutoff(),
     pendingCutoff: stuckPendingTriggerCutoff(),
-    chatStaleCutoff: runHeartbeatCutoff(),
+    agentSessionStaleCutoff: runHeartbeatCutoff(),
   });
 }
 
@@ -306,55 +306,62 @@ export async function reapFiredOneOffTriggers(): Promise<void> {
   );
 }
 
-export async function recoverStuckChats(): Promise<void> {
+export async function recoverStuckAgentSessions(): Promise<void> {
   const cutoff = runHeartbeatCutoff();
 
   const orphaned = await db
-    .update(chatTable)
+    .update(agentSessionTable)
     .set({ status: "failed", runClaim: null, updatedAt: new Date() })
-    .where(and(eq(chatTable.status, "running"), chatRunStale(cutoff)))
+    .where(
+      and(
+        eq(agentSessionTable.status, "running"),
+        agentSessionRunStale(cutoff),
+      ),
+    )
     .returning({
-      id: chatTable.id,
-      // why: pin the recovered turn's leaf now; a new turn may claim the Chat before the end is written
-      activeLeafId: chatTable.activeLeafId,
+      id: agentSessionTable.id,
+      // why: pin the recovered turn's leaf now; a new turn may claim the Session before the end is written
+      activeLeafId: agentSessionTable.activeLeafId,
     });
 
   if (orphaned.length === 0) return;
 
   logger.warn(
     { count: orphaned.length, cutoff: cutoff.toISOString() },
-    "Marked orphaned Chats as failed (their run's heartbeat went stale)",
+    "Marked orphaned Sessions as failed (their run's heartbeat went stale)",
   );
   const tasks = await db
-    .select({ chatId: a2aTaskTable.chatId })
+    .select({ agentSessionId: a2aTaskTable.agentSessionId })
     .from(a2aTaskTable)
     .where(
       inArray(
-        a2aTaskTable.chatId,
+        a2aTaskTable.agentSessionId,
         orphaned.map(({ id }) => id),
       ),
     );
   const leafById = new Map(
     orphaned.map(({ id, activeLeafId }) => [id, activeLeafId]),
   );
-  for (const chatId of new Set(tasks.map((task) => task.chatId))) {
+  for (const agentSessionId of new Set(
+    tasks.map((task) => task.agentSessionId),
+  )) {
     let turnId: string | null;
     try {
-      const leafId = leafById.get(chatId);
+      const leafId = leafById.get(agentSessionId);
       // why: null (not undefined) makes turnEnded honor the pin instead of re-reading a newer current leaf
       turnId = leafId
-        ? ((await turnIdForLeaf(db, chatId, leafId)) ?? null)
+        ? ((await turnIdForLeaf(db, agentSessionId, leafId)) ?? null)
         : null;
     } catch (error) {
-      // why: one Chat's leaf lookup must not abort the rest of recovery; the missed-end sweep derives it later
+      // why: one Session's leaf lookup must not abort the rest of recovery; the missed-end sweep derives it later
       logger.error(
-        { chatId, error: errorMessage(error) },
-        "Failed to resolve an orphaned Chat's recovered turn",
+        { agentSessionId, error: errorMessage(error) },
+        "Failed to resolve an orphaned Session's recovered turn",
       );
       continue;
     }
     // why: the A2A webhook push can be slow; keep it off the scheduler tick as the baseline fire-and-forget did
-    void turnEnded({ chatId, turnId, status: "failed" });
+    void turnEnded({ agentSessionId, turnId, status: "failed" });
   }
 }
 
@@ -405,9 +412,9 @@ export function startScheduler(): () => void {
           logger.error({ error }, "One-off Trigger reap failed");
         }
         try {
-          await recoverStuckChats();
+          await recoverStuckAgentSessions();
         } catch (error) {
-          logger.error({ error }, "Chat recovery sweep failed");
+          logger.error({ error }, "Session recovery sweep failed");
         }
         // why: due Triggers fire before any delivery sweep, and the sweep runs in the background so it never holds the lock
         try {

@@ -69,14 +69,14 @@ describe("looksBinary", () => {
 });
 
 describe("classifyFilePart", () => {
-  const chatPassthrough = ["image/*"];
+  const passthroughTypes = ["image/*"];
   const nativePassthrough = ["image/*", "application/pdf"];
 
   it("passes through a file whose media type the model accepts natively", () => {
     expect(
       classifyFilePart(
         { mediaType: "image/png", filename: "a.png" },
-        chatPassthrough,
+        passthroughTypes,
       ),
     ).toBe("passthrough");
     expect(
@@ -91,7 +91,7 @@ describe("classifyFilePart", () => {
     expect(
       classifyFilePart(
         { mediaType: "application/octet-stream", filename: "notes.md" },
-        chatPassthrough,
+        passthroughTypes,
       ),
     ).toBe("text");
   });
@@ -100,7 +100,7 @@ describe("classifyFilePart", () => {
     expect(
       classifyFilePart(
         { mediaType: "application/pdf", filename: "report.pdf" },
-        chatPassthrough,
+        passthroughTypes,
       ),
     ).toBe("extract");
   });
@@ -109,7 +109,7 @@ describe("classifyFilePart", () => {
     expect(
       classifyFilePart(
         { mediaType: "application/zip", filename: "bundle.zip" },
-        chatPassthrough,
+        passthroughTypes,
       ),
     ).toBe("reject");
   });
@@ -118,7 +118,7 @@ describe("classifyFilePart", () => {
     expect(
       classifyFilePart(
         { mediaType: "application/octet-stream", filename: "notes.md" },
-        chatPassthrough,
+        passthroughTypes,
         new Uint8Array([0, 1, 2]),
       ),
     ).toBe("reject");
@@ -128,7 +128,7 @@ describe("classifyFilePart", () => {
     expect(
       classifyFilePart(
         { mediaType: "image/png", filename: "a.png" },
-        chatPassthrough,
+        passthroughTypes,
         new Uint8Array([0, 1, 2]),
       ),
     ).toBe("passthrough");

@@ -24,11 +24,11 @@ type ArtifactExecutor = ArtifactDatabase | Tx;
 export type ArtifactScope = { workspaceId: string };
 
 type ArtifactRow = typeof artifactTable.$inferSelect;
-type PublicArtifact = Omit<ArtifactRow, "sourceChatId">;
+type PublicArtifact = Omit<ArtifactRow, "sourceAgentSessionId">;
 
-// why: the source Chat is kept in the database for filtering and lookups, not sent to clients
-const withoutSourceChat = ({
-  sourceChatId: _sourceChatId,
+// why: the source Session is kept in the database for filtering and lookups, not sent to clients
+const withoutSourceAgentSession = ({
+  sourceAgentSessionId: _sourceAgentSessionId,
   ...artifact
 }: ArtifactRow): PublicArtifact => artifact;
 
@@ -46,14 +46,14 @@ export type CreateArtifactInput = {
   type: ArtifactType;
   language?: string;
   content: string;
-  sourceChatId?: string | null;
+  sourceAgentSessionId?: string | null;
   createdByAgentId?: string | null;
   author: ArtifactAuthor;
 };
 
 export type RewriteArtifactInput = Omit<
   CreateArtifactInput,
-  "sourceChatId" | "createdByAgentId"
+  "sourceAgentSessionId" | "createdByAgentId"
 >;
 
 export function assertArtifactTitle(title: string): void {
@@ -92,7 +92,7 @@ export async function createArtifact(
         .values({
           id: nanoid(),
           workspaceId: scope.workspaceId,
-          sourceChatId: input.sourceChatId ?? null,
+          sourceAgentSessionId: input.sourceAgentSessionId ?? null,
           createdByAgentId: input.createdByAgentId ?? null,
           title: input.title,
           type: input.type,
@@ -117,7 +117,7 @@ export async function createArtifact(
         .returning(),
     );
 
-    return { artifact: withoutSourceChat(artifact), version };
+    return { artifact: withoutSourceAgentSession(artifact), version };
   });
 }
 
@@ -137,7 +137,7 @@ export async function createUploadedArtifact(
   return await createArtifact(database, scope, {
     ...input,
     author: "user",
-    sourceChatId: null,
+    sourceAgentSessionId: null,
     createdByAgentId: null,
   });
 }
@@ -160,7 +160,7 @@ async function findArtifact(
     : await runner.select().from(artifactTable).where(scoped).limit(1);
 
   if (!artifact) throw new NotFoundError("Artifact not found");
-  return withoutSourceChat(artifact);
+  return withoutSourceAgentSession(artifact);
 }
 
 async function latestVersion(tx: Tx, artifactId: string) {
@@ -208,7 +208,7 @@ async function appendVersion(
       .returning(),
   );
 
-  return { artifact: withoutSourceChat(updated), version };
+  return { artifact: withoutSourceAgentSession(updated), version };
 }
 
 export async function rewriteArtifact(
@@ -362,7 +362,7 @@ export type ListArtifactsQuery = {
   offset: number;
   search?: string;
   type?: ArtifactType;
-  sourceChatId?: string;
+  sourceAgentSessionId?: string;
 };
 
 export async function listArtifacts(
@@ -375,8 +375,8 @@ export async function listArtifacts(
     eq(artifactTable.workspaceId, scope.workspaceId),
     term ? sql`${artifactTable.title} ILIKE ${`%${term}%`}` : undefined,
     query.type ? eq(artifactTable.type, query.type) : undefined,
-    query.sourceChatId
-      ? eq(artifactTable.sourceChatId, query.sourceChatId)
+    query.sourceAgentSessionId
+      ? eq(artifactTable.sourceAgentSessionId, query.sourceAgentSessionId)
       : undefined,
   );
 
@@ -411,7 +411,7 @@ export async function listArtifacts(
     if (latestVersion === undefined) {
       throw new Error(`Artifact ${artifact.id} has no versions`);
     }
-    return { ...withoutSourceChat(artifact), latestVersion };
+    return { ...withoutSourceAgentSession(artifact), latestVersion };
   });
 
   const { totalCount } = oneRow(
@@ -439,7 +439,7 @@ export async function renameArtifact(
     .returning();
 
   if (!artifact) throw new NotFoundError("Artifact not found");
-  return withoutSourceChat(artifact);
+  return withoutSourceAgentSession(artifact);
 }
 
 export async function deleteArtifact(

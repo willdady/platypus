@@ -7,7 +7,7 @@ type MetadataPart = {
 };
 
 const {
-  mockPrepareChatTurn,
+  mockPrepareTurn,
   mockValidateTurnAttachments,
   mockStreamText,
   mockToUIMessageStream,
@@ -43,7 +43,7 @@ const {
     }
   }
   return {
-    mockPrepareChatTurn: vi.fn(),
+    mockPrepareTurn: vi.fn(),
     mockValidateTurnAttachments: vi.fn(),
     mockStreamText: vi.fn(),
     mockToUIMessageStream: vi.fn((_uiOpts: never) => {
@@ -80,9 +80,9 @@ const {
   };
 });
 
-vi.mock("../services/chat-execution.ts", () => ({
-  drizzleChatTurnQueries: {},
-  prepareChatTurn: mockPrepareChatTurn,
+vi.mock("../services/turn-execution.ts", () => ({
+  drizzleTurnQueries: {},
+  prepareTurn: mockPrepareTurn,
   validateTurnAttachments: mockValidateTurnAttachments,
 }));
 
@@ -303,7 +303,7 @@ describe("finish reason instrumentation", () => {
   ])(
     "logs the unified (%s) and the raw (%s) finish reason for a step",
     async (finishReason, rawFinishReason) => {
-      mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+      mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
       mockStreamText.mockImplementationOnce(
         (args: { onStepEnd: (s: unknown) => void }) => {
           args.onStepEnd({
@@ -328,7 +328,7 @@ describe("finish reason instrumentation", () => {
   );
 
   it("warns when a step stops at the output token limit", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     mockStreamText.mockImplementationOnce(
       (args: { onStepEnd: (s: unknown) => void }) => {
         args.onStepEnd({
@@ -355,7 +355,7 @@ describe("finish reason instrumentation", () => {
   });
 
   it("flags the stats when an unattended run stopped at the output limit", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     mockStreamText.mockReturnValueOnce(
       streamResultOf({
         ...fakeGenerateResult,
@@ -379,7 +379,7 @@ describe("finish reason instrumentation", () => {
   });
 
   it("leaves a cleanly finished unattended run's stats unflagged", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     mockStreamText.mockReturnValueOnce(
       streamResultOf({
         ...fakeGenerateResult,
@@ -401,7 +401,7 @@ describe("finish reason instrumentation", () => {
   });
 
   it("hands the sink the unattended run's reply after its user message", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     mockStreamText.mockReturnValueOnce(streamResultOf(fakeGenerateResult));
     const queue = new streamHarness.AsyncQueue();
     streamHarness.queue = queue;
@@ -431,7 +431,7 @@ describe("finish reason instrumentation", () => {
   });
 
   it("records the finish reasons on the unattended completion log", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     mockStreamText.mockReturnValueOnce(
       streamResultOf({
         ...fakeGenerateResult,
@@ -482,7 +482,7 @@ describe("rejected tool input instrumentation", () => {
   });
 
   const generateWithStep = async (content: unknown[]) => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     mockStreamText.mockImplementationOnce(
       (args: { onStepEnd: (s: unknown) => void }) => {
         args.onStepEnd(stepWith(content));
@@ -546,7 +546,7 @@ describe("rejected tool input instrumentation", () => {
   });
 
   it("records the same payload on the streaming path", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     streamHarness.queue = new streamHarness.AsyncQueue();
     mockStreamText.mockImplementation(
       (opts: { onStepEnd: (step: unknown) => void }) => {
@@ -606,7 +606,7 @@ describe("AgentRunner.generate", () => {
   });
 
   it("hands the sink a Run event recorder for this run at start", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     mockStreamText.mockReturnValueOnce(streamResultOf(fakeGenerateResult));
 
     const sink = new RecordingSink();
@@ -626,7 +626,7 @@ describe("AgentRunner.generate", () => {
   });
 
   it("hands the sink the final assistant text at finish", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     mockStreamText.mockReturnValueOnce(
       streamResultOf({ ...fakeGenerateResult, text: "The conclusion." }),
     );
@@ -648,7 +648,7 @@ describe("AgentRunner.generate", () => {
 
   it("runs the full lifecycle on success and disposes the turn", async () => {
     const dispose = vi.fn().mockResolvedValue(undefined);
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn({ dispose }));
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn({ dispose }));
     mockStreamText.mockReturnValueOnce(streamResultOf(fakeGenerateResult));
 
     const sink = new RecordingSink();
@@ -671,7 +671,7 @@ describe("AgentRunner.generate", () => {
   });
 
   it("records Context occupancy from the final step, not the sum across steps", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     const steps = [
       { toolCalls: [], usage: { inputTokens: 1_000, outputTokens: 40 } },
       { toolCalls: [], usage: { inputTokens: 3_500, outputTokens: 60 } },
@@ -706,7 +706,7 @@ describe("AgentRunner.generate", () => {
   });
 
   it("clears the interim occupancy when a step reports no usage", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     const progressed: Array<number | undefined> = [];
     mockStreamText.mockImplementationOnce(
       ({ onStepEnd }: { onStepEnd: (s: unknown) => void }) => {
@@ -741,7 +741,7 @@ describe("AgentRunner.generate", () => {
   });
 
   it("records no occupancy when the Provider reports no usage", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     mockStreamText.mockReturnValueOnce(
       streamResultOf({
         text: "ok",
@@ -761,8 +761,8 @@ describe("AgentRunner.generate", () => {
     expect(result.stats.contextOccupancy).toBeUndefined();
   });
 
-  it("invariant: reaches onFinish even when prepareChatTurn throws", async () => {
-    mockPrepareChatTurn.mockRejectedValueOnce(new Error("Agent not found"));
+  it("invariant: reaches onFinish even when prepareTurn throws", async () => {
+    mockPrepareTurn.mockRejectedValueOnce(new Error("Agent not found"));
 
     const sink = new RecordingSink();
     await expect(
@@ -786,7 +786,7 @@ describe("AgentRunner.generate", () => {
 
   it("invariant: reaches onFinish and disposes the turn when generateText throws", async () => {
     const dispose = vi.fn().mockResolvedValue(undefined);
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn({ dispose }));
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn({ dispose }));
     mockStreamText.mockImplementationOnce(() => {
       throw new Error("Model error");
     });
@@ -847,7 +847,7 @@ describe("AgentRunner.generate", () => {
   ] as const)(
     "resolves %s's turn for the right user and run mode",
     async (_label, principal, user, runMode) => {
-      mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+      mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
       mockStreamText.mockReturnValueOnce(streamResultOf(fakeGenerateResult));
 
       await runner.generate({
@@ -857,7 +857,7 @@ describe("AgentRunner.generate", () => {
         options: { frontendUrl: "http://localhost:3000" },
       });
 
-      expect(mockPrepareChatTurn).toHaveBeenCalledWith(
+      expect(mockPrepareTurn).toHaveBeenCalledWith(
         expect.objectContaining({
           user,
           runMode,
@@ -869,7 +869,7 @@ describe("AgentRunner.generate", () => {
   );
 
   it("still returns the answer when the sink fails to record the run", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     mockStreamText.mockImplementationOnce(
       ({ onStepEnd }: { onStepEnd: (s: unknown) => void }) => {
         onStepEnd({ toolCalls: [], usage: {} });
@@ -894,8 +894,8 @@ describe("AgentRunner.generate", () => {
     );
   });
 
-  it("forwards the resolved plan from prepareChatTurn to onResolved", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+  it("forwards the resolved plan from prepareTurn to onResolved", async () => {
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     mockStreamText.mockReturnValueOnce(streamResultOf(fakeGenerateResult));
 
     const sink = new RecordingSink();
@@ -915,7 +915,7 @@ describe("AgentRunner.generate", () => {
     const unloadedToolSets = [
       { toolSetId: "mcp-1", name: "Jira", reason: "unreachable" as const },
     ];
-    mockPrepareChatTurn.mockResolvedValueOnce({
+    mockPrepareTurn.mockResolvedValueOnce({
       ...fakeTurn(),
       unloadedToolSets,
     });
@@ -950,7 +950,7 @@ describe("AgentRunner.generate", () => {
   };
 
   it("enables no-progress detection and records a no_progress failure when it trips", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     let capturedStopWhen: unknown[] = [];
     mockStreamText.mockImplementation(
       ({ stopWhen }: { stopWhen: Array<(o: unknown) => unknown> }) => {
@@ -982,7 +982,7 @@ describe("AgentRunner.generate", () => {
   });
 
   it("does not abort when a repeated call's result changes (no trip)", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     mockStreamText.mockImplementation(
       ({ stopWhen }: { stopWhen: Array<(o: unknown) => unknown> }) => {
         const mk = (cards: number) => ({
@@ -1050,8 +1050,8 @@ describe("AgentRunner.stream — failure paths", () => {
     expect(runRegistry.has("s-bad-file")).toBe(false);
   });
 
-  it("invariant: reaches onFinish when prepareChatTurn throws", async () => {
-    mockPrepareChatTurn.mockRejectedValueOnce(new Error("Workspace missing"));
+  it("invariant: reaches onFinish when prepareTurn throws", async () => {
+    mockPrepareTurn.mockRejectedValueOnce(new Error("Workspace missing"));
 
     const sink = new RecordingSink();
     await expect(
@@ -1089,12 +1089,12 @@ describe("AgentRunner — duplicate submission for a live run", () => {
   afterEach(() => {
     runRegistry.unregister("chat-live");
     runRegistry.unregister("chat-start-throws");
-    mockPrepareChatTurn.mockReset();
+    mockPrepareTurn.mockReset();
     mockStreamText.mockReset();
   });
 
   const liveRun = async (sink: RecordingSink) => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     streamHarness.queue = new streamHarness.AsyncQueue();
     primeStreamText();
     await runner.stream({
@@ -1160,7 +1160,7 @@ describe("AgentRunner — duplicate submission for a live run", () => {
   });
 
   it("releases the claim when the start hook throws", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     const sink = new RecordingSink();
     sink.onStart = () => Promise.reject(new Error("row write failed"));
 
@@ -1210,7 +1210,7 @@ describe("a throw after the run adopts its turn", () => {
 
   afterEach(() => {
     runRegistry.unregister("chat-post-adoption");
-    mockPrepareChatTurn.mockReset();
+    mockPrepareTurn.mockReset();
     mockStreamText.mockReset();
     vi.mocked(convertToModelMessages).mockReset().mockResolvedValue([]);
   });
@@ -1225,7 +1225,7 @@ describe("a throw after the run adopts its turn", () => {
 
   it("finishes the run failed with the conversion error and releases the claim", async () => {
     const dispose = vi.fn().mockResolvedValue(undefined);
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn({ dispose }));
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn({ dispose }));
     vi.mocked(convertToModelMessages).mockRejectedValueOnce(
       new Error("malformed stored part"),
     );
@@ -1256,7 +1256,7 @@ describe("a throw after the run adopts its turn", () => {
 
   it("finishes the run failed with the resolved hook's error", async () => {
     const dispose = vi.fn().mockResolvedValue(undefined);
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn({ dispose }));
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn({ dispose }));
     const sink = new RecordingSink();
     sink.onResolved = () => Promise.reject(new Error("plan write failed"));
 
@@ -1281,7 +1281,7 @@ describe("a throw after the run adopts its turn", () => {
 
   it("finishes the run failed when the model call throws before the drive takes over", async () => {
     const dispose = vi.fn().mockResolvedValue(undefined);
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn({ dispose }));
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn({ dispose }));
     mockStreamText.mockImplementationOnce(() => {
       throw new Error("bad model args");
     });
@@ -1309,8 +1309,8 @@ describe("a throw after the run adopts its turn", () => {
     expect(dispose).toHaveBeenCalledTimes(1);
   });
 
-  it("lets an immediate retry into the same Chat run rather than answering 409", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+  it("lets an immediate retry into the same Session run rather than answering 409", async () => {
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     vi.mocked(convertToModelMessages).mockRejectedValueOnce(
       new Error("malformed stored part"),
     );
@@ -1323,7 +1323,7 @@ describe("a throw after the run adopts its turn", () => {
       }),
     ).rejects.toThrow("malformed stored part");
 
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     mockStreamText.mockReturnValueOnce(streamResultOf(fakeGenerateResult));
     const retry = new RecordingSink();
     const result = await runner.generate({
@@ -1346,7 +1346,7 @@ describe("AgentRunner.cancel", () => {
   });
 
   it("cancels an in-flight generate run with status=cancelled", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     mockStreamText.mockImplementation(hangingUntilAbort);
 
     const sink = new RecordingSink();
@@ -1378,7 +1378,7 @@ describe("AgentRunner.cancel", () => {
       seenAtDispose.push(sink.names());
       return Promise.resolve();
     });
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn({ dispose }));
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn({ dispose }));
     mockStreamText.mockImplementation(hangingUntilAbort);
 
     const inFlight = runner.generate({
@@ -1404,7 +1404,7 @@ describe("AgentRunner.cancel", () => {
   });
 
   it("per-run timeout produces onFinish with status=failed and TimeoutError", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     mockStreamText.mockImplementation(hangingUntilAbort);
 
     const sink = new RecordingSink();
@@ -1429,7 +1429,7 @@ describe("AgentRunner.cancel", () => {
   });
 
   it("unregisters the run after generate succeeds", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     mockStreamText.mockReturnValueOnce(streamResultOf(fakeGenerateResult));
 
     const sink = new RecordingSink();
@@ -1499,7 +1499,7 @@ describe("a run stopped while its sink is starting", () => {
   afterEach(() => {
     runRegistry.unregister("start-abort");
     runRegistry.unregister("start-abort-rejects");
-    mockPrepareChatTurn.mockReset();
+    mockPrepareTurn.mockReset();
     mockStreamText.mockReset();
     vi.useRealTimers();
   });
@@ -1521,7 +1521,7 @@ describe("a run stopped while its sink is starting", () => {
   };
 
   const startRunToSink = (sink: RunSink, runId: string) => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     mockStreamText.mockReturnValueOnce(streamResultOf(fakeGenerateResult));
     const inFlight = runner.generate({
       scope,
@@ -1590,7 +1590,7 @@ describe("a turn that resolves after its run has already terminated", () => {
   });
 
   const slowPrepare = (dispose: () => Promise<void>) =>
-    mockPrepareChatTurn.mockImplementationOnce(async () => {
+    mockPrepareTurn.mockImplementationOnce(async () => {
       await new Promise((r) => setTimeout(r, 60));
       return fakeTurn({ dispose });
     });
@@ -1709,7 +1709,7 @@ describe("a turn that resolves after its run has already terminated", () => {
   });
 
   it("records a cancel that made the turn's resolution throw as cancelled", async () => {
-    mockPrepareChatTurn.mockImplementationOnce(async () => {
+    mockPrepareTurn.mockImplementationOnce(async () => {
       await new Promise((r) => setTimeout(r, 60));
       throw new Error("aborted");
     });
@@ -1745,7 +1745,7 @@ describe("AgentRunner.stream — success & interruption", () => {
   });
 
   it("tells the sink of the run's first output once, with the reply so far", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     const queue = new streamHarness.AsyncQueue();
     streamHarness.queue = queue;
     primeStreamText();
@@ -1790,7 +1790,7 @@ describe("AgentRunner.stream — success & interruption", () => {
   });
 
   it("feeds growing snapshots to onProgress so a throttled flush persists mid-step text", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     const queue = new streamHarness.AsyncQueue();
     streamHarness.queue = queue;
     primeStreamText();
@@ -1837,7 +1837,7 @@ describe("AgentRunner.stream — success & interruption", () => {
 
   it("runs the full lifecycle on success and persists the final messages", async () => {
     const dispose = vi.fn().mockResolvedValue(undefined);
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn({ dispose }));
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn({ dispose }));
     const queue = new streamHarness.AsyncQueue();
     streamHarness.queue = queue;
     primeStreamText();
@@ -1882,7 +1882,7 @@ describe("AgentRunner.stream — success & interruption", () => {
   });
 
   it("replaces a trailing assistant message the stream continues rather than appending beside it", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     const queue = new streamHarness.AsyncQueue();
     streamHarness.queue = queue;
     primeStreamText();
@@ -1938,7 +1938,7 @@ describe("AgentRunner.stream — success & interruption", () => {
   });
 
   it("still appends a snapshot that opened a message of its own", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     const queue = new streamHarness.AsyncQueue();
     streamHarness.queue = queue;
     primeStreamText();
@@ -1976,7 +1976,7 @@ describe("AgentRunner.stream — success & interruption", () => {
   });
 
   it("persists each tool call's execution time on the finished messages", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     const queue = new streamHarness.AsyncQueue();
     streamHarness.queue = queue;
     primeStreamText();
@@ -2042,7 +2042,7 @@ describe("AgentRunner.stream — success & interruption", () => {
       });
       await tick();
     });
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn({ dispose }));
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn({ dispose }));
     primeStreamText();
 
     const sink = new RecordingSink();
@@ -2091,7 +2091,7 @@ describe("AgentRunner.stream — success & interruption", () => {
   });
 
   it("interactive stream runs are NOT subject to no-progress detection", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     const queue = new streamHarness.AsyncQueue();
     streamHarness.queue = queue;
     let capturedStopWhen: unknown[] = [];
@@ -2127,7 +2127,7 @@ describe("AgentRunner.stream — success & interruption", () => {
   });
 
   it("finalises as cancelled with the partial messages when cancelled mid-stream", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     const queue = new streamHarness.AsyncQueue();
     streamHarness.queue = queue;
     primeStreamText();
@@ -2162,7 +2162,7 @@ describe("AgentRunner.stream — success & interruption", () => {
   });
 
   it("finalises a cancelled run with the drive's final messages and stats", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     const queue = new streamHarness.AsyncQueue();
     streamHarness.queue = queue;
     primeStreamText();
@@ -2216,7 +2216,7 @@ describe("AgentRunner.stream — success & interruption", () => {
   });
 
   it("finalises as failed with a TimeoutError and the partial messages on per-run timeout", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     const queue = new streamHarness.AsyncQueue();
     streamHarness.queue = queue;
     primeStreamText();
@@ -2269,7 +2269,7 @@ describe("AgentRunner.stream — message metadata", () => {
   });
 
   const startStream = async (turn: ReturnType<typeof fakeTurn>) => {
-    mockPrepareChatTurn.mockResolvedValueOnce(turn);
+    mockPrepareTurn.mockResolvedValueOnce(turn);
     const queue = new streamHarness.AsyncQueue();
     streamHarness.queue = queue;
     primeStreamText();
@@ -2396,7 +2396,7 @@ describe("model output ceiling", () => {
   };
 
   it("passes the declared ceiling to the unattended streaming call", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(turnWithCeiling(64000));
+    mockPrepareTurn.mockResolvedValueOnce(turnWithCeiling(64000));
     mockStreamText.mockReturnValueOnce(streamResultOf(fakeGenerateResult));
 
     await runner.generate({
@@ -2412,7 +2412,7 @@ describe("model output ceiling", () => {
   });
 
   it("passes the declared ceiling to the streaming call", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(turnWithCeiling(32000));
+    mockPrepareTurn.mockResolvedValueOnce(turnWithCeiling(32000));
     streamHarness.queue = new streamHarness.AsyncQueue();
     primeStreamText();
 
@@ -2429,7 +2429,7 @@ describe("model output ceiling", () => {
   });
 
   it("sends no ceiling when the model declares none", async () => {
-    mockPrepareChatTurn.mockResolvedValueOnce(turnWithCeiling(undefined));
+    mockPrepareTurn.mockResolvedValueOnce(turnWithCeiling(undefined));
     mockStreamText.mockReturnValueOnce(streamResultOf(fakeGenerateResult));
 
     await runner.generate({
@@ -2465,9 +2465,9 @@ describe("dangling tool calls in the Transcript", () => {
   ];
 
   it("converts the Transcript with incomplete tool calls ignored and Sandbox uploads as notes", async () => {
-    mockPrepareChatTurn.mockReset();
+    mockPrepareTurn.mockReset();
     mockStreamText.mockReset();
-    mockPrepareChatTurn.mockResolvedValueOnce(fakeTurn());
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     mockStreamText.mockReturnValueOnce(streamResultOf(fakeGenerateResult));
 
     await new AgentRunner().generate({

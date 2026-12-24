@@ -13,7 +13,7 @@ import { transactionWithExecutor } from "../db/executor-context.ts";
 import {
   a2aPushConfig as a2aPushConfigTable,
   a2aTask as a2aTaskTable,
-  chat as chatTable,
+  agentSession as agentSessionTable,
   type A2aTaskEndState,
 } from "../db/schema.ts";
 import { logger } from "../logger.ts";
@@ -41,7 +41,7 @@ import { enqueueA2aPushes, sweepOutbox } from "./outbox.ts";
 
 const writeEnd = async (
   executor: Executor,
-  chatId: string,
+  agentSessionId: string,
   messageId: string,
   state: A2aTaskEndState,
   options: { clearCanceledAt: boolean },
@@ -53,18 +53,19 @@ const writeEnd = async (
       .set({ canceledAt: null })
       .where(
         and(
-          eq(a2aTaskTable.chatId, chatId),
+          eq(a2aTaskTable.agentSessionId, agentSessionId),
           eq(a2aTaskTable.messageId, messageId),
         ),
       );
   }
-  const replyId = (await firstReply(chatId, messageId, executor)) ?? null;
+  const replyId =
+    (await firstReply(agentSessionId, messageId, executor)) ?? null;
   const [recorded] = await executor
     .update(a2aTaskTable)
     .set({ state, replyId, statusAt: new Date() })
     .where(
       and(
-        eq(a2aTaskTable.chatId, chatId),
+        eq(a2aTaskTable.agentSessionId, agentSessionId),
         eq(a2aTaskTable.messageId, messageId),
         isNull(a2aTaskTable.state),
       ),
@@ -75,24 +76,24 @@ const writeEnd = async (
 };
 
 const recordEnd = async (
-  chatId: string,
+  agentSessionId: string,
   messageId: string,
   state: A2aTaskEndState,
   options: { clearCanceledAt: boolean },
 ): Promise<TaskRow | undefined> =>
   transactionWithExecutor(db, (tx) =>
-    writeEnd(tx, chatId, messageId, state, options),
+    writeEnd(tx, agentSessionId, messageId, state, options),
   );
 
 export const endTurnIn = async (
   tx: Tx,
-  chatId: string,
+  agentSessionId: string,
   turnId: string,
   status: RunStatus,
 ): Promise<TaskRow | undefined> => {
   const state = END_OF_RUN[status];
   return state
-    ? writeEnd(tx, chatId, turnId, state, { clearCanceledAt: true })
+    ? writeEnd(tx, agentSessionId, turnId, state, { clearCanceledAt: true })
     : undefined;
 };
 
@@ -100,7 +101,7 @@ const settle = async (
   task: TaskRow,
   state: A2aTaskEndState,
 ): Promise<TaskStatus> => {
-  const recorded = await recordEnd(task.chatId, task.messageId, state, {
+  const recorded = await recordEnd(task.agentSessionId, task.messageId, state, {
     clearCanceledAt: true,
   });
   if (recorded) return recordedStatus({ ...recorded, state });
@@ -133,12 +134,17 @@ export const readTaskAfresh = async (task: TaskRow): Promise<Task> =>
 
 // why: the stream's authoritative terminal write never landed inside the poll window, so record failed to make the Task row and every reader agree, then return that authoritative Task. The fallback must not clear a concurrent cancel's canceledAt marker.
 export const failStalledTask = async (task: TaskRow): Promise<Task> => {
-  const claimed = await recordEnd(task.chatId, task.messageId, "failed", {
-    clearCanceledAt: false,
-  });
+  const claimed = await recordEnd(
+    task.agentSessionId,
+    task.messageId,
+    "failed",
+    {
+      clearCanceledAt: false,
+    },
+  );
   // why: a Task settled as failed can no longer be canceled, so stop its turn's run rather than let it keep spending under a terminal Task
   if (claimed) {
-    await cancelRun(task.chatId, { turnId: task.messageId }).catch(
+    await cancelRun(task.agentSessionId, { turnId: task.messageId }).catch(
       (error: unknown) =>
         logger.error(
           { error, taskId: task.id },
@@ -164,7 +170,9 @@ const pushEnd = async (task: TaskRow): Promise<void> => {
   await pushRecordedEnd(task);
 };
 
-const pushOwedInChat = async (chatId: string): Promise<void> => {
+const pushOwedInAgentSession = async (
+  agentSessionId: string,
+): Promise<void> => {
   try {
     const tasks: TaskRow[] = await db
       .selectDistinct(getTableColumns(a2aTaskTable))
@@ -173,44 +181,50 @@ const pushOwedInChat = async (chatId: string): Promise<void> => {
         a2aPushConfigTable,
         eq(a2aPushConfigTable.taskId, a2aTaskTable.id),
       )
-      .where(and(eq(a2aTaskTable.chatId, chatId), pushPending()));
+      .where(
+        and(eq(a2aTaskTable.agentSessionId, agentSessionId), pushPending()),
+      );
     await Promise.all(tasks.map(pushEnd));
   } catch (error) {
-    logger.error({ error, chatId }, "A2A push notification failed");
+    logger.error({ error, agentSessionId }, "A2A push notification failed");
   }
 };
 
 export const turnEnded = async ({
-  chatId,
+  agentSessionId,
   turnId,
   status,
 }: {
-  chatId: string;
+  agentSessionId: string;
   turnId?: string | null;
   status: RunStatus;
 }): Promise<void> => {
   try {
     // why: an explicit null is a pinned recovery that could not resolve its leaf; never re-read the current turn and fail a newer Task
-    const turn = turnId === undefined ? await currentTurnId(chatId) : turnId;
+    const turn =
+      turnId === undefined ? await currentTurnId(agentSessionId) : turnId;
     const state = END_OF_RUN[status];
     if (turn && state)
-      await recordEnd(chatId, turn, state, { clearCanceledAt: true });
+      await recordEnd(agentSessionId, turn, state, { clearCanceledAt: true });
   } catch (error) {
-    logger.error({ error, chatId }, "Recording an A2A Task's end failed");
+    logger.error(
+      { error, agentSessionId },
+      "Recording an A2A Task's end failed",
+    );
   }
-  await pushOwedInChat(chatId);
+  await pushOwedInAgentSession(agentSessionId);
 };
 
 const MISSED_SWEEP_LIMIT = 100;
 
-// why: a Task whose Chat row is gone has stopped too, and derives the end a null Chat status gives
-const chatStopped = () =>
-  or(isNull(chatTable.status), ne(chatTable.status, "running"));
+// why: a Task whose Session row is gone has stopped too, and derives the end a null Session status gives
+const agentSessionStopped = () =>
+  or(isNull(agentSessionTable.status), ne(agentSessionTable.status, "running"));
 
-// why: a crash can lose a run's end; record it here once its Chat stops, so no reader derives it
+// why: a crash can lose a run's end; record it here once its Session stops, so no reader derives it
 const recordMissedEnds = async (): Promise<void> => {
   const tasks = await readTaskRows(
-    and(isNull(a2aTaskTable.state), chatStopped()),
+    and(isNull(a2aTaskTable.state), agentSessionStopped()),
     { limit: MISSED_SWEEP_LIMIT },
   );
   for (const task of tasks) await statusOf(task);
@@ -224,12 +238,15 @@ const pushMissedEnds = async (): Promise<void> => {
       a2aPushConfigTable,
       eq(a2aPushConfigTable.taskId, a2aTaskTable.id),
     )
-    .innerJoin(chatTable, eq(chatTable.id, a2aTaskTable.chatId))
+    .innerJoin(
+      agentSessionTable,
+      eq(agentSessionTable.id, a2aTaskTable.agentSessionId),
+    )
     .where(
       and(
         pushPending(),
         pushLeaseExpired(),
-        or(isNotNull(a2aTaskTable.state), chatStopped()),
+        or(isNotNull(a2aTaskTable.state), agentSessionStopped()),
       ),
     )
     .limit(MISSED_SWEEP_LIMIT);
@@ -261,14 +278,14 @@ export const cancelTask = async (
 
   const canceledAt = new Date();
   const claimed = await transactionWithExecutor(db, async (tx) => {
-    // why: Chat row locked first, so a run's terminal write lands wholly before or after the claim
-    const [chat] = await tx
-      .select({ status: chatTable.status })
-      .from(chatTable)
-      .where(eq(chatTable.id, task.chatId))
+    // why: Session row locked first, so a run's terminal write lands wholly before or after the claim
+    const [agentSession] = await tx
+      .select({ status: agentSessionTable.status })
+      .from(agentSessionTable)
+      .where(eq(agentSessionTable.id, task.agentSessionId))
       .for("update");
-    if (chat?.status !== "running") return undefined;
-    if ((await currentTurnId(task.chatId, tx)) !== task.messageId) {
+    if (agentSession?.status !== "running") return undefined;
+    if ((await currentTurnId(task.agentSessionId, tx)) !== task.messageId) {
       return undefined;
     }
     const [row] = await tx
@@ -282,10 +299,10 @@ export const cancelTask = async (
   if (!claimed) return undefined;
 
   // why: the cancel names the turn it claimed, so no run of a later turn is stopped
-  await cancelRun(task.chatId, { turnId: task.messageId }).catch(
+  await cancelRun(task.agentSessionId, { turnId: task.messageId }).catch(
     (error: unknown) =>
       logger.error({ error, taskId: task.id }, "Sending an A2A cancel failed"),
   );
-  void pushOwedInChat(task.chatId);
+  void pushOwedInAgentSession(task.agentSessionId);
   return claimed;
 };

@@ -1,18 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { resetMockDb, seedDb } from "../test-utils.ts";
 import {
-  CHAT_LABEL_PREVIEW_MAX_LENGTH,
-  chatLabelFromMessages,
-  chatLabelFromParts,
-  loadChatLabels,
-  triggerChatLabel,
-} from "./chat-label.ts";
+  AGENT_SESSION_LABEL_PREVIEW_MAX_LENGTH,
+  agentSessionLabelFromMessages,
+  agentSessionLabelFromParts,
+  loadAgentSessionLabels,
+  triggerAgentSessionLabel,
+} from "./agent-session-label.ts";
 
 const createdAt = new Date("2026-03-04T12:34:56.000Z");
 
-describe("chat labels", () => {
+describe("session labels", () => {
   it("uses the date and the first line of the first user message", () => {
-    const label = chatLabelFromMessages({
+    const label = agentSessionLabelFromMessages({
       createdAt,
       messages: [
         { role: "assistant", parts: [{ type: "text", text: "Welcome" }] },
@@ -28,21 +28,21 @@ describe("chat labels", () => {
 
   it("cuts a long first line to a sensible length", () => {
     const long = "word ".repeat(100);
-    const label = chatLabelFromParts({
+    const label = agentSessionLabelFromParts({
       createdAt,
       parts: [{ type: "text", text: long }],
     });
     expect(label).toBe(
       `2026-03-04 · ${long
         .trim()
-        .slice(0, CHAT_LABEL_PREVIEW_MAX_LENGTH - 1)
+        .slice(0, AGENT_SESSION_LABEL_PREVIEW_MAX_LENGTH - 1)
         .trimEnd()}…`,
     );
   });
 
   it("uses the first file's name when the message has no text", () => {
     expect(
-      chatLabelFromParts({
+      agentSessionLabelFromParts({
         createdAt,
         parts: [
           { type: "text", text: " \n " },
@@ -53,18 +53,18 @@ describe("chat labels", () => {
     ).toBe("2026-03-04 · report.pdf");
   });
 
-  it("stays readable for a Chat with neither text nor files", () => {
-    expect(chatLabelFromParts({ createdAt, parts: [] })).toBe(
+  it("stays readable for a Session with neither text nor files", () => {
+    expect(agentSessionLabelFromParts({ createdAt, parts: [] })).toBe(
       "2026-03-04 · New chat",
     );
-    expect(chatLabelFromMessages({ createdAt, messages: [] })).toBe(
+    expect(agentSessionLabelFromMessages({ createdAt, messages: [] })).toBe(
       "2026-03-04 · New chat",
     );
   });
 
-  it("names a Trigger run's Chat after its Trigger and start time", () => {
+  it("names a Trigger run's Session after its Trigger and start time", () => {
     expect(
-      triggerChatLabel({
+      triggerAgentSessionLabel({
         triggerName: "Nightly digest",
         startedAt: new Date("2026-08-30T12:30:00.000Z"),
       }),
@@ -83,7 +83,7 @@ describe("chat labels", () => {
       ],
       agent_session_message: [
         {
-          chatId: "chat-1",
+          agentSessionId: "chat-1",
           id: "old-user",
           parentId: null,
           role: "user",
@@ -91,7 +91,7 @@ describe("chat labels", () => {
           deletedAt: new Date(),
         },
         {
-          chatId: "chat-1",
+          agentSessionId: "chat-1",
           id: "new-user",
           parentId: null,
           role: "user",
@@ -99,7 +99,7 @@ describe("chat labels", () => {
           deletedAt: null,
         },
         {
-          chatId: "chat-1",
+          agentSessionId: "chat-1",
           id: "reply-new",
           parentId: "new-user",
           role: "assistant",
@@ -109,7 +109,7 @@ describe("chat labels", () => {
       ],
     });
 
-    const labels = await loadChatLabels([
+    const labels = await loadAgentSessionLabels([
       { id: "chat-1", activeLeafId: "reply-new", createdAt },
     ]);
     expect(labels.get("chat-1")).toEqual({
@@ -123,7 +123,7 @@ describe("chat labels", () => {
     const labelRows = {
       agent_session_message: [
         {
-          chatId: "chat-1",
+          agentSessionId: "chat-1",
           id: "old-first",
           parentId: null,
           role: "user",
@@ -131,7 +131,7 @@ describe("chat labels", () => {
           deletedAt: null,
         },
         {
-          chatId: "chat-1",
+          agentSessionId: "chat-1",
           id: "old-reply",
           parentId: "old-first",
           role: "assistant",
@@ -139,7 +139,7 @@ describe("chat labels", () => {
           deletedAt: null,
         },
         {
-          chatId: "chat-1",
+          agentSessionId: "chat-1",
           id: "new-first",
           parentId: null,
           role: "user",
@@ -147,7 +147,7 @@ describe("chat labels", () => {
           deletedAt: null,
         },
         {
-          chatId: "chat-1",
+          agentSessionId: "chat-1",
           id: "new-reply",
           parentId: "new-first",
           role: "assistant",
@@ -161,7 +161,7 @@ describe("chat labels", () => {
       agent_session: [{ id: "chat-1", activeLeafId: "new-reply", createdAt }],
       ...labelRows,
     });
-    const edited = await loadChatLabels([
+    const edited = await loadAgentSessionLabels([
       { id: "chat-1", activeLeafId: "new-reply", createdAt },
     ]);
     expect(edited.get("chat-1")).toEqual({
@@ -174,7 +174,7 @@ describe("chat labels", () => {
       agent_session: [{ id: "chat-1", activeLeafId: "old-reply", createdAt }],
       ...labelRows,
     });
-    const original = await loadChatLabels([
+    const original = await loadAgentSessionLabels([
       { id: "chat-1", activeLeafId: "old-reply", createdAt },
     ]);
     expect(original.get("chat-1")).toEqual({
@@ -189,7 +189,7 @@ describe("chat labels", () => {
       agent_session: [{ id: "chat-1", activeLeafId: "reply-2", createdAt }],
       agent_session_message: [
         {
-          chatId: "chat-1",
+          agentSessionId: "chat-1",
           id: "first",
           parentId: null,
           role: "user",
@@ -197,7 +197,7 @@ describe("chat labels", () => {
           deletedAt: new Date(),
         },
         {
-          chatId: "chat-1",
+          agentSessionId: "chat-1",
           id: "reply-1",
           parentId: "first",
           role: "assistant",
@@ -205,7 +205,7 @@ describe("chat labels", () => {
           deletedAt: null,
         },
         {
-          chatId: "chat-1",
+          agentSessionId: "chat-1",
           id: "second",
           parentId: "reply-1",
           role: "user",
@@ -213,7 +213,7 @@ describe("chat labels", () => {
           deletedAt: null,
         },
         {
-          chatId: "chat-1",
+          agentSessionId: "chat-1",
           id: "reply-2",
           parentId: "second",
           role: "assistant",
@@ -223,7 +223,7 @@ describe("chat labels", () => {
       ],
     });
 
-    const labels = await loadChatLabels([
+    const labels = await loadAgentSessionLabels([
       { id: "chat-1", activeLeafId: "reply-2", createdAt },
     ]);
     expect(labels.get("chat-1")).toEqual({

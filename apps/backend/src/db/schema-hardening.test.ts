@@ -52,7 +52,7 @@ describe("the 0100 backfill", () => {
   });
 
   // why: stops at 0100, before 0104 drops chat.tags
-  it("gives Chat tags an empty array", async () => {
+  it("gives Session tags an empty array", async () => {
     expect(await rows(`SELECT "tags" FROM "chat" ORDER BY "id"`)).toEqual([
       { tags: [] },
       { tags: [] },

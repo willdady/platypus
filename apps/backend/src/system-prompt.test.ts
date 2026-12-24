@@ -201,7 +201,7 @@ describe("renderSystemPrompt — User timezone", () => {
     return ctx;
   };
 
-  it("states it as the current user's timezone in an interactive Chat", () => {
+  it("states it as the current user's timezone in an interactive Session", () => {
     expect(renderSystemPrompt(withTimezone("interactive"))).toContain(
       'The current user\'s timezone is "Australia/Melbourne".',
     );

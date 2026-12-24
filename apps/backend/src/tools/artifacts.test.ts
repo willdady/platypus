@@ -14,7 +14,7 @@ import { openToolSession } from "./tool-session.ts";
 import { listArtifacts } from "../services/artifact.ts";
 
 const workspaceId = "ws-1";
-const chatId = "chat-1";
+const agentSessionId = "chat-1";
 
 const day = (n: number) => new Date(Date.UTC(2026, 0, n));
 
@@ -29,7 +29,7 @@ type ReadArtifact = {
 type ArtifactRow = {
   id: string;
   workspaceId: string;
-  sourceChatId: string | null;
+  sourceAgentSessionId: string | null;
   createdByAgentId?: string | null;
   title: string;
   type: string;
@@ -52,7 +52,7 @@ describe("createArtifactTools", () => {
     vi.clearAllMocks();
     resetMockDb();
     fake = seedDb({ artifact: [], artifact_version: [] });
-    tools = createArtifactTools(workspaceId, chatId, "agent-1");
+    tools = createArtifactTools(workspaceId, agentSessionId, "agent-1");
   });
 
   afterEach(() => {
@@ -82,7 +82,7 @@ describe("createArtifactTools", () => {
         {
           id: "artifact-1",
           workspaceId,
-          sourceChatId: chatId,
+          sourceAgentSessionId: agentSessionId,
           createdByAgentId,
           title,
           type,
@@ -93,7 +93,7 @@ describe("createArtifactTools", () => {
         {
           id: "artifact-theirs",
           workspaceId: "ws-2",
-          sourceChatId: "chat-2",
+          sourceAgentSessionId: "chat-2",
           createdByAgentId: null,
           title: "Theirs",
           type: "markdown",
@@ -163,7 +163,7 @@ describe("createArtifactTools", () => {
   it("says no external origins are allowed when the list is empty", () => {
     vi.stubEnv("ARTIFACT_SCRIPT_ORIGINS", "");
 
-    const turnTools = createArtifactTools(workspaceId, chatId);
+    const turnTools = createArtifactTools(workspaceId, agentSessionId);
 
     expect(turnTools.createArtifact.description).toMatch(
       /no external origins are approved/i,
@@ -187,7 +187,7 @@ describe("createArtifactTools", () => {
       expect.objectContaining({
         id: result.id,
         workspaceId,
-        sourceChatId: chatId,
+        sourceAgentSessionId: agentSessionId,
         createdByAgentId: "agent-1",
         title: "Release notes",
         type: "markdown",
@@ -206,7 +206,7 @@ describe("createArtifactTools", () => {
   });
 
   it("records no creator when there is no Agent", async () => {
-    const noAgentTools = createArtifactTools(workspaceId, chatId);
+    const noAgentTools = createArtifactTools(workspaceId, agentSessionId);
 
     const result = (await callOkTool(noAgentTools.createArtifact, {
       title: "Notes",
@@ -220,9 +220,9 @@ describe("createArtifactTools", () => {
   });
 
   it.each(["trigger-run-1", "chat-1"])(
-    "records the invoking session %s as the source Chat",
-    async (sourceChatId) => {
-      const turnTools = createArtifactTools(workspaceId, sourceChatId);
+    "records the invoking session %s as the source Session",
+    async (sourceAgentSessionId) => {
+      const turnTools = createArtifactTools(workspaceId, sourceAgentSessionId);
 
       await callOkTool(turnTools.createArtifact, {
         title: "Nightly report",
@@ -230,15 +230,15 @@ describe("createArtifactTools", () => {
         content: "Done",
       });
 
-      expect(artifacts()[0].sourceChatId).toBe(sourceChatId);
+      expect(artifacts()[0].sourceAgentSessionId).toBe(sourceAgentSessionId);
     },
   );
 
   it("records the creating Agent for a Trigger run or A2A session", async () => {
-    for (const sourceChatId of ["trigger-run-1", "a2a-chat-1"]) {
+    for (const sourceAgentSessionId of ["trigger-run-1", "a2a-chat-1"]) {
       const turnTools = createArtifactTools(
         workspaceId,
-        sourceChatId,
+        sourceAgentSessionId,
         "agent-1",
       );
       const created = (await callOkTool(turnTools.createArtifact, {
@@ -250,14 +250,14 @@ describe("createArtifactTools", () => {
       expect(artifacts()).toContainEqual(
         expect.objectContaining({
           id: created.id,
-          sourceChatId,
+          sourceAgentSessionId,
           createdByAgentId: "agent-1",
         }),
       );
     }
   });
 
-  it("records and lists the parent Chat for an Artifact created in a Sub-Agent session", async () => {
+  it("records and lists the parent Session for an Artifact created in a Sub-Agent session", async () => {
     const toolSetId = "test.sub-agent-artifacts";
     registerToolSet(
       toolSetId,
@@ -282,7 +282,7 @@ describe("createArtifactTools", () => {
         userId: "user-1",
         frontendUrl: "http://localhost:3000",
         timezone: "UTC",
-        sessionId: chatId,
+        sessionId: agentSessionId,
       },
       undefined,
       {
@@ -307,7 +307,7 @@ describe("createArtifactTools", () => {
       expect(artifacts()).toContainEqual(
         expect.objectContaining({
           id: created.id,
-          sourceChatId: chatId,
+          sourceAgentSessionId: agentSessionId,
           createdByAgentId: "sub-agent-1",
         }),
       );
@@ -315,15 +315,15 @@ describe("createArtifactTools", () => {
       const listed = await listArtifacts(
         database,
         { workspaceId },
-        { limit: 20, offset: 0, sourceChatId: chatId },
+        { limit: 20, offset: 0, sourceAgentSessionId: agentSessionId },
       );
       expect(listed.results.map(({ id }) => id)).toEqual([created.id]);
-      const otherChat = await listArtifacts(
+      const otherAgentSession = await listArtifacts(
         database,
         { workspaceId },
-        { limit: 20, offset: 0, sourceChatId: "chat-other" },
+        { limit: 20, offset: 0, sourceAgentSessionId: "chat-other" },
       );
-      expect(otherChat.results).toEqual([]);
+      expect(otherAgentSession.results).toEqual([]);
     } finally {
       await parent.dispose();
     }
@@ -613,7 +613,7 @@ describe("createArtifactTools", () => {
           {
             id: "artifact-1",
             workspaceId,
-            sourceChatId: chatId,
+            sourceAgentSessionId: agentSessionId,
             title: "Notes",
             type: "markdown",
             language: null,
@@ -754,7 +754,7 @@ describe("createArtifactTools", () => {
           {
             id: "a-alpha",
             workspaceId,
-            sourceChatId: null,
+            sourceAgentSessionId: null,
             title: "Alpha guide",
             type: "markdown",
             language: null,
@@ -764,7 +764,7 @@ describe("createArtifactTools", () => {
           {
             id: "a-beta",
             workspaceId,
-            sourceChatId: null,
+            sourceAgentSessionId: null,
             title: "Beta parser",
             type: "code",
             language: "ts",
@@ -774,7 +774,7 @@ describe("createArtifactTools", () => {
           {
             id: "a-gamma",
             workspaceId,
-            sourceChatId: null,
+            sourceAgentSessionId: null,
             title: "Gamma diagram",
             type: "mermaid",
             language: null,
@@ -784,7 +784,7 @@ describe("createArtifactTools", () => {
           {
             id: "a-secret",
             workspaceId: "ws-2",
-            sourceChatId: null,
+            sourceAgentSessionId: null,
             title: "Alpha secret",
             type: "markdown",
             language: null,

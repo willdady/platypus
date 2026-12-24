@@ -12,7 +12,7 @@ import { errorMessage } from "../utils/error-message.ts";
 import { agentRunner } from "../runs/agent-runner.ts";
 import { frontendBaseUrl } from "../base-urls.ts";
 import { TriggerSink } from "../runs/sinks/trigger-sink.ts";
-import { ChatSink } from "../runs/sinks/chat-sink.ts";
+import { AgentSessionSink } from "../runs/sinks/agent-session-sink.ts";
 import { compositeSink } from "../runs/sinks/composite-sink.ts";
 import { callerDataBlock } from "./caller-data.ts";
 import {
@@ -290,15 +290,15 @@ const runTrigger = async (
         onRunRecorded: hooks?.onRunRecorded,
         onRunCommitted: hooks?.onRunCommitted,
       });
-  // why: run sink first; the Chat row references the run row
+  // why: run sink first; the Session row references the run row
   const sink = compositeSink(
     runSink,
-    new ChatSink({
+    new AgentSessionSink({
       orgId: workspace.organizationId,
       ...owner,
       message: messages[0],
       parentId: null,
-      newChat: {
+      newAgentSession: {
         agentId,
         triggerRunId: runId,
       },

@@ -13,7 +13,7 @@ import type {
   ToolResultVerdict,
 } from "@platypuschat/plugin-sdk";
 import { startRun } from "./run-lifecycle.ts";
-import { driveChat, driveDelegate, driveOnce } from "./drive.ts";
+import { driveAgentSession, driveDelegate, driveOnce } from "./drive.ts";
 import type { RunPlan } from "./run-plan.ts";
 import { TEST_USAGE_MODEL } from "./run-plan.test-fixtures.ts";
 import { RunEventRecorder } from "./run-events.ts";
@@ -260,13 +260,13 @@ describe("a Tool gate's deny", () => {
     expect(result.output.reason).toContain("Deletes data.");
   });
 
-  it("stops the call in a Chat turn and shows the reason on the tool card", async () => {
+  it("stops the call in a Session turn and shows the reason on the tool card", async () => {
     gate("no-wipe", () => ({ verdict: "deny", reason: "Deletes data." }));
     const { model } = callThenAnswer();
     const executed: string[] = [];
     const { run } = startRecordedRun();
 
-    const drive = driveChat({
+    const drive = driveAgentSession({
       plan: planWith(model, executed, { ...SCOPE, attended: true }),
       modelMessages: [{ role: "user", content: "go" }],
       run,
@@ -451,7 +451,7 @@ describe("failing closed", () => {
   });
 });
 
-const drain = async (drive: ReturnType<typeof driveChat>) => {
+const drain = async (drive: ReturnType<typeof driveAgentSession>) => {
   void (async () => {
     for await (const _ of drive.response);
   })();
@@ -518,7 +518,7 @@ const threeCallsThenAnswer = () => {
   return { model, prompts };
 };
 
-describe("a Tool gate's ask in an attended Chat turn", () => {
+describe("a Tool gate's ask in an attended Session turn", () => {
   const ATTENDED = { ...SCOPE, attended: true };
 
   it("stops the turn after the step and asks the User, with the gate's reason", async () => {
@@ -533,7 +533,7 @@ describe("a Tool gate's ask in an attended Chat turn", () => {
     const { run, outcome } = startRecordedRun();
 
     const { messages } = await drain(
-      driveChat({
+      driveAgentSession({
         plan: planWith(model, executed, ATTENDED),
         modelMessages: [{ role: "user", content: "go" }],
         run,
@@ -560,7 +560,7 @@ describe("a Tool gate's ask in an attended Chat turn", () => {
     const first = callThenAnswer();
     const executed: string[] = [];
     const stopped = await drain(
-      driveChat({
+      driveAgentSession({
         plan: planWith(first.model, executed, ATTENDED),
         modelMessages: [{ role: "user", content: "go" }],
         run: startRecordedRun().run,
@@ -596,7 +596,7 @@ describe("a Tool gate's ask in an attended Chat turn", () => {
       },
     });
     const resumed = await drain(
-      driveChat({
+      driveAgentSession({
         plan: planWith(second, executed, ATTENDED),
         modelMessages: await convertToModelMessages([user, answered]),
         originalMessages: [user, answered],
@@ -670,7 +670,7 @@ describe("a User's approval", () => {
     });
     const executed: string[] = [];
     const stopped = await drain(
-      driveChat({
+      driveAgentSession({
         plan: planWith(callThenAnswer().model, executed, ATTENDED),
         modelMessages: [{ role: "user", content: "go" }],
         run: startRecordedRun().run,
@@ -696,7 +696,7 @@ describe("a User's approval", () => {
       parts: [{ type: "text", text: "go" }],
     };
     const resumed = await drain(
-      driveChat({
+      driveAgentSession({
         plan: planWith(scripted(resumedSteps), executed, ATTENDED),
         modelMessages: await convertToModelMessages([user, answered]),
         originalMessages: [user, answered],
@@ -728,7 +728,7 @@ describe("a User's approval", () => {
     ];
 
     await drain(
-      driveChat({
+      driveAgentSession({
         plan: planWith(
           scripted([toolCallStep("tc1", { path: "/other" }), answerStep]),
           executed,
@@ -963,7 +963,7 @@ describe("a Tool gate's result stage", () => {
     });
   });
 
-  it("withholds a denied result from the stored Chat message and the stream", async () => {
+  it("withholds a denied result from the stored Session message and the stream", async () => {
     resultGate("screener", () => ({
       verdict: "deny",
       reason: "Contains a prompt injection.",
@@ -972,7 +972,7 @@ describe("a Tool gate's result stage", () => {
     const executed: string[] = [];
     const { run } = startRecordedRun();
 
-    const drive = driveChat({
+    const drive = driveAgentSession({
       plan: planWith(model, executed, { ...SCOPE, attended: true }),
       modelMessages: [{ role: "user", content: "go" }],
       run,
@@ -1043,7 +1043,7 @@ describe("a Tool gate's result stage", () => {
       subAgent: "Researcher",
       task: "Find the answer.",
     });
-    const drive = driveChat({
+    const drive = driveAgentSession({
       plan: {
         model,
         usageModel: TEST_USAGE_MODEL,
@@ -1133,7 +1133,7 @@ describe("a Tool gate's result stage", () => {
       subAgent: "Researcher",
       task: "Find the answer.",
     });
-    const drive = driveChat({
+    const drive = driveAgentSession({
       plan: {
         model,
         usageModel: TEST_USAGE_MODEL,

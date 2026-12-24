@@ -981,7 +981,7 @@ describe("trigger module", () => {
       expect(fake.tables.trigger).toHaveLength(1);
     });
 
-    it("deletes the stored files under each run Chat's prefix", async () => {
+    it("deletes the stored files under each run Session's prefix", async () => {
       world({
         trigger: [triggerRow()],
         trigger_run: [

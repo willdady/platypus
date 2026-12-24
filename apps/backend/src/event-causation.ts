@@ -38,7 +38,7 @@ export function withOriginatingTrigger<T>(
 }
 
 export type RunSource =
-  | { kind: "chat"; chatId: string }
+  | { kind: "agentSession"; agentSessionId: string }
   | { kind: "triggerRun"; triggerRunId: string };
 
 const runSourceStorage = new AsyncLocalStorage<RunSource>();

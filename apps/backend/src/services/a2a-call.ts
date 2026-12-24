@@ -238,7 +238,7 @@ export type A2aCallLogEntry = {
   outcome: A2aCallOutcome;
   reason?: A2aRejectReason;
   taskId?: string;
-  chatId?: string;
+  agentSessionId?: string;
 };
 
 export const A2A_CALL_LOG_MESSAGE = "A2A call";
@@ -254,7 +254,7 @@ export const logA2aCall = (entry: A2aCallLogEntry): void => {
       outcome: entry.outcome,
       reason: entry.reason ?? null,
       taskId: entry.taskId ?? null,
-      chatId: entry.chatId ?? null,
+      agentSessionId: entry.agentSessionId ?? null,
     },
     A2A_CALL_LOG_MESSAGE,
   );

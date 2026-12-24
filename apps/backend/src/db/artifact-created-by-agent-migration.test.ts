@@ -47,7 +47,7 @@ describe(MIGRATION, () => {
     await applyMigration(pg, MIGRATION);
   }, 120_000);
 
-  it("fills existing Artifacts from their source Chat's Agent where it still exists", async () => {
+  it("fills existing Artifacts from their source Session's Agent where it still exists", async () => {
     expect(await creatorRows(pg)).toEqual([
       { id: "a-gone-agent", created_by_agent_id: null },
       { id: "a-no-agent", created_by_agent_id: null },

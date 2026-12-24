@@ -15,7 +15,7 @@ vi.mock("./memory-retrieval.ts", async (importActual) => ({
   retrieveRecentSummaries: mockRetrieveRecentSummaries,
 }));
 
-import { drizzleChatTurnQueries, prepareChatTurn } from "./chat-execution.ts";
+import { drizzleTurnQueries, prepareTurn } from "./turn-execution.ts";
 import { NotFoundError } from "../errors.ts";
 import { SANDBOX_TOOLSET_ID } from "../tools/index.ts";
 import { registerSandboxBackend } from "../sandbox/index.ts";
@@ -137,7 +137,7 @@ const world = (agents: Row[] = []) =>
   });
 
 const turnFor = (agentId: string, overrides: Record<string, unknown> = {}) =>
-  prepareChatTurn(
+  prepareTurn(
     {
       orgId: "org-1",
       workspaceId: "ws-1",
@@ -154,10 +154,10 @@ const turnFor = (agentId: string, overrides: Record<string, unknown> = {}) =>
       memoryTools: true,
       ...overrides,
     },
-    drizzleChatTurnQueries,
+    drizzleTurnQueries,
   );
 
-describe("prepareChatTurn on the Drizzle-backed queries", () => {
+describe("prepareTurn on the Drizzle-backed queries", () => {
   beforeEach(() => {
     resetMockDb();
   });

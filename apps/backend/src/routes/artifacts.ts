@@ -64,7 +64,7 @@ artifacts.get(
       await listArtifacts(
         db,
         { workspaceId },
-        { limit, offset, search, type, sourceChatId },
+        { limit, offset, search, type, sourceAgentSessionId: sourceChatId },
       ),
     );
   },

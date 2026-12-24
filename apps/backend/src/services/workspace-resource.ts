@@ -1,7 +1,7 @@
 import { and, eq, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
-  chat as chatTable,
+  agentSession as agentSessionTable,
   trigger as triggerTable,
   webhook as webhookTable,
   notification as notificationTable,
@@ -14,10 +14,15 @@ import { NotFoundError } from "../errors.ts";
 type Database = typeof db | Tx;
 
 export type WorkspaceResourceType =
-  "chat" | "trigger" | "webhook" | "a2aEndpoint" | "notification" | "sandbox";
+  | "agentSession"
+  | "trigger"
+  | "webhook"
+  | "a2aEndpoint"
+  | "notification"
+  | "sandbox";
 
 type WorkspaceTable =
-  | typeof chatTable
+  | typeof agentSessionTable
   | typeof triggerTable
   | typeof webhookTable
   | typeof a2aEndpointTable
@@ -25,7 +30,7 @@ type WorkspaceTable =
   | typeof sandboxTable;
 
 type RowOf = {
-  chat: typeof chatTable.$inferSelect;
+  agentSession: typeof agentSessionTable.$inferSelect;
   trigger: typeof triggerTable.$inferSelect;
   webhook: typeof webhookTable.$inferSelect;
   a2aEndpoint: typeof a2aEndpointTable.$inferSelect;
@@ -36,7 +41,7 @@ type RowOf = {
 type WorkspaceScope = { workspaceId: string };
 
 type ScopeOf = {
-  chat: WorkspaceScope;
+  agentSession: WorkspaceScope;
   trigger: WorkspaceScope;
   webhook: WorkspaceScope;
   a2aEndpoint: WorkspaceScope;
@@ -58,10 +63,10 @@ type RegistryEntry = {
 };
 
 const REGISTRY: Record<WorkspaceResourceType, RegistryEntry> = {
-  chat: {
-    table: chatTable,
+  agentSession: {
+    table: agentSessionTable,
     label: "Chat",
-    scope: { column: chatTable.workspaceId, param: "workspaceId" },
+    scope: { column: agentSessionTable.workspaceId, param: "workspaceId" },
   },
   trigger: {
     table: triggerTable,

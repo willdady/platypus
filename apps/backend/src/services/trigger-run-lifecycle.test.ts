@@ -57,7 +57,7 @@ const runRow = (fake: { tables: Record<string, Row[]> }, id = "run-1") =>
   fake.tables.trigger_run.find((run) => run.id === id);
 
 const seededWorld = (
-  rows: { runs?: Row[]; events?: Row[]; chats?: Row[] } = {},
+  rows: { runs?: Row[]; events?: Row[]; agentSessions?: Row[] } = {},
 ) =>
   seedDb({
     trigger: [
@@ -70,7 +70,7 @@ const seededWorld = (
     workspace: [{ id: "ws-1", organizationId: "org-1" }],
     trigger_run: rows.runs ?? [],
     trigger_run_event: rows.events ?? [],
-    agent_session: rows.chats ?? [],
+    agent_session: rows.agentSessions ?? [],
   });
 
 const end = (over: Partial<EndTriggerRunInput> = {}) =>
@@ -714,7 +714,7 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     expect(runRow(fake, "run-running")).toMatchObject({
@@ -747,7 +747,7 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: new Date("2026-01-01T09:00:00Z"),
       pendingCutoff: new Date("2026-01-01T10:30:00Z"),
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     expect(runRow(fake, "run-pending")?.status).toBe("failed");
@@ -770,7 +770,7 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
     await end({ status: "succeeded" });
 
@@ -800,15 +800,15 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     expect(fake.queries.filter((q) => q.kind === "update")).toHaveLength(1);
     expect(mockAnnounce).not.toHaveBeenCalled();
   });
 
-  it("protects a recent run when its Chat just failed in the sink finish window", async () => {
-    // why: the sink writes Chat failed before the run ends, so a fresh terminal Chat must not be reclaimed.
+  it("protects a recent run when its Session just failed in the sink finish window", async () => {
+    // why: the sink writes Session failed before the run ends, so a fresh terminal Session must not be reclaimed.
     const fake = seededWorld({
       runs: [
         {
@@ -818,7 +818,7 @@ describe("failAbandonedTriggerRuns", () => {
           startedAt: recent,
         },
       ],
-      chats: [
+      agentSessions: [
         {
           id: "chat-1",
           triggerRunId: "run-chat-failed-fresh",
@@ -839,7 +839,7 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     expect(runRow(fake, "run-chat-failed-fresh")?.status).toBe("running");
@@ -849,7 +849,7 @@ describe("failAbandonedTriggerRuns", () => {
     expect(mockAnnounce).not.toHaveBeenCalled();
   });
 
-  it("reclaims a recent run whose failed Chat heartbeat is stale and closes its events", async () => {
+  it("reclaims a recent run whose failed Session heartbeat is stale and closes its events", async () => {
     const fake = seededWorld({
       runs: [
         {
@@ -859,7 +859,7 @@ describe("failAbandonedTriggerRuns", () => {
           startedAt: recent,
         },
       ],
-      chats: [
+      agentSessions: [
         {
           id: "chat-1",
           triggerRunId: "run-chat-failed-stale",
@@ -880,7 +880,7 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     expect(runRow(fake, "run-chat-failed-stale")).toMatchObject({
@@ -898,7 +898,7 @@ describe("failAbandonedTriggerRuns", () => {
     ]);
   });
 
-  it("fails a recent running run whose Chat heartbeat went stale and closes its events", async () => {
+  it("fails a recent running run whose Session heartbeat went stale and closes its events", async () => {
     const fake = seededWorld({
       runs: [
         {
@@ -908,7 +908,7 @@ describe("failAbandonedTriggerRuns", () => {
           startedAt: recent,
         },
       ],
-      chats: [
+      agentSessions: [
         {
           id: "chat-1",
           triggerRunId: "run-chat-stale",
@@ -924,7 +924,7 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     expect(runRow(fake, "run-chat-stale")).toMatchObject({ status: "failed" });
@@ -937,7 +937,7 @@ describe("failAbandonedTriggerRuns", () => {
     ]);
   });
 
-  it("leaves a recent running run alone when its Chat is live", async () => {
+  it("leaves a recent running run alone when its Session is live", async () => {
     const fake = seededWorld({
       runs: [
         {
@@ -947,7 +947,7 @@ describe("failAbandonedTriggerRuns", () => {
           startedAt: recent,
         },
       ],
-      chats: [
+      agentSessions: [
         {
           id: "chat-1",
           triggerRunId: "run-chat-live",
@@ -960,14 +960,14 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     expect(runRow(fake, "run-chat-live")?.status).toBe("running");
     expect(mockAnnounce).not.toHaveBeenCalled();
   });
 
-  it("leaves a recent run alone when its Chat already succeeded during the finish window", async () => {
+  it("leaves a recent run alone when its Session already succeeded during the finish window", async () => {
     const fake = seededWorld({
       runs: [
         {
@@ -977,7 +977,7 @@ describe("failAbandonedTriggerRuns", () => {
           startedAt: recent,
         },
       ],
-      chats: [
+      agentSessions: [
         {
           id: "chat-1",
           triggerRunId: "run-finishing",
@@ -998,7 +998,7 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     expect(runRow(fake, "run-finishing")?.status).toBe("running");
@@ -1008,7 +1008,7 @@ describe("failAbandonedTriggerRuns", () => {
     expect(mockAnnounce).not.toHaveBeenCalled();
   });
 
-  it("reclaims a running run whose succeeded Chat went stale after a crash between sinks", async () => {
+  it("reclaims a running run whose succeeded Session went stale after a crash between sinks", async () => {
     const fake = seededWorld({
       runs: [
         {
@@ -1018,7 +1018,7 @@ describe("failAbandonedTriggerRuns", () => {
           startedAt: recent,
         },
       ],
-      chats: [
+      agentSessions: [
         {
           id: "chat-1",
           triggerRunId: "run-succeeded-stale",
@@ -1039,7 +1039,7 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     expect(runRow(fake, "run-succeeded-stale")).toMatchObject({
@@ -1058,7 +1058,7 @@ describe("failAbandonedTriggerRuns", () => {
     ]);
   });
 
-  it("leaves a recent run alone when its Chat was cancelled", async () => {
+  it("leaves a recent run alone when its Session was cancelled", async () => {
     const fake = seededWorld({
       runs: [
         {
@@ -1068,7 +1068,7 @@ describe("failAbandonedTriggerRuns", () => {
           startedAt: recent,
         },
       ],
-      chats: [
+      agentSessions: [
         {
           id: "chat-1",
           triggerRunId: "run-cancelled-chat",
@@ -1081,14 +1081,14 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     expect(runRow(fake, "run-cancelled-chat")?.status).toBe("running");
     expect(mockAnnounce).not.toHaveBeenCalled();
   });
 
-  it("reclaims a running run whose cancelled Chat went stale", async () => {
+  it("reclaims a running run whose cancelled Session went stale", async () => {
     const fake = seededWorld({
       runs: [
         {
@@ -1098,7 +1098,7 @@ describe("failAbandonedTriggerRuns", () => {
           startedAt: recent,
         },
       ],
-      chats: [
+      agentSessions: [
         {
           id: "chat-1",
           triggerRunId: "run-cancelled-stale",
@@ -1111,7 +1111,7 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     expect(runRow(fake, "run-cancelled-stale")?.status).toBe("failed");
@@ -1123,7 +1123,7 @@ describe("failAbandonedTriggerRuns", () => {
     ]);
   });
 
-  it("leaves a recent run alone when it has no linked Chat", async () => {
+  it("leaves a recent run alone when it has no linked Session", async () => {
     const fake = seededWorld({
       runs: [
         {
@@ -1138,7 +1138,7 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     expect(runRow(fake, "run-no-chat")?.status).toBe("running");
@@ -1535,7 +1535,7 @@ describe("retainTriggerRuns", () => {
     });
   });
 
-  it("deletes the stored files under each pruned run Chat's prefix", async () => {
+  it("deletes the stored files under each pruned run Session's prefix", async () => {
     stubRetention({
       newest: [{ id: "newest" }],
       suppressed: [],

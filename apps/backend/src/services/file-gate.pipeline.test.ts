@@ -18,7 +18,11 @@ const DOCX_TYPE =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 const origin = "http://localhost:4000";
-const chat = { orgId: "org-1", workspaceId: "ws-1", chatId: "chat-1" };
+const agentSession = {
+  orgId: "org-1",
+  workspaceId: "ws-1",
+  agentSessionId: "chat-1",
+};
 
 const attachment = (
   filename: string,
@@ -49,11 +53,11 @@ describe("attachment pipeline (gate → store → inline → normalize)", () => 
 
   const roundTrip = async (message: PlatypusUIMessage) => {
     await assertFilePartsSupported([message], ["image/*"]);
-    const stored = await extractFiles([message], chat);
+    const stored = await extractFiles([message], agentSession);
     expect((stored[0].parts[1] as unknown as { url: string }).url).toMatch(
       /^storage:\/\//,
     );
-    const inlined = await inlineFileUrls(stored, origin, chat);
+    const inlined = await inlineFileUrls(stored, origin, agentSession);
     const {
       messages: [normalized],
     } = await normalizeFileParts(inlined, ["image/*"], cap);
@@ -83,10 +87,10 @@ describe("attachment pipeline (gate → store → inline → normalize)", () => 
       Buffer.from("abcdefghij".repeat(20), "utf8"),
     );
     await assertFilePartsSupported([message], ["image/*"]);
-    const stored = await extractFiles([message], chat);
+    const stored = await extractFiles([message], agentSession);
 
     const normalizeAt = async (maxExtractedTextChars: number) => {
-      const inlined = await inlineFileUrls(stored, origin, chat);
+      const inlined = await inlineFileUrls(stored, origin, agentSession);
       return normalizeFileParts(inlined, ["image/*"], {
         maxExtractedTextChars,
       });
@@ -119,7 +123,7 @@ describe("attachment pipeline (gate → store → inline → normalize)", () => 
       maxExtractedTextChars = DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
     ) => {
       await assertFilePartsSupported([message], ["image/*"]);
-      const stored = await extractFiles([message], chat);
+      const stored = await extractFiles([message], agentSession);
       const served = rewriteStorageUrls(stored, origin);
       expect((served[0].parts[1] as unknown as { url: string }).url).toBe(
         `${publicUrl}/${(stored[0].parts[1] as unknown as { url: string }).url.slice("storage://".length)}`,
@@ -127,7 +131,7 @@ describe("attachment pipeline (gate → store → inline → normalize)", () => 
 
       const results: PlatypusUIMessage[] = [];
       for (let turn = 0; turn < turns; turn++) {
-        const inlined = await inlineFileUrls(served, origin, chat);
+        const inlined = await inlineFileUrls(served, origin, agentSession);
         const {
           messages: [normalized],
         } = await normalizeFileParts(inlined, ["image/*"], {

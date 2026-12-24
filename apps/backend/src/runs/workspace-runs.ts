@@ -2,11 +2,14 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db, type Executor } from "../index.ts";
 import {
   a2aTask as a2aTaskTable,
-  chat as chatTable,
+  agentSession as agentSessionTable,
   trigger as triggerTable,
   triggerRun as triggerRunTable,
 } from "../db/schema.ts";
-import { chatRunIsLive, runHeartbeatCutoff } from "./chat-run-heartbeat.ts";
+import {
+  agentSessionRunIsLive,
+  runHeartbeatCutoff,
+} from "./agent-session-run-heartbeat.ts";
 import { cancelRun, type CancelRunOptions } from "./run-cancel.ts";
 import { runRegistry } from "./run-registry.ts";
 
@@ -16,19 +19,24 @@ const CANCEL_RETRY_MS = 1_000;
 const pause = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
-type ChatHeartbeat = Parameters<typeof chatRunIsLive>[0];
+type AgentSessionHeartbeat = Parameters<typeof agentSessionRunIsLive>[0];
 
-const chatStillLive = (chat: ChatHeartbeat, now: number): boolean =>
-  chatRunIsLive(chat, now) ||
+const agentSessionStillLive = (
+  agentSession: AgentSessionHeartbeat,
+  now: number,
+): boolean =>
+  agentSessionRunIsLive(agentSession, now) ||
   // why: a terminal write can land before the run unregisters; keep waiting for its heartbeat to age out
-  (chat.status !== "running" && chat.runHeartbeatAt >= runHeartbeatCutoff(now));
+  (agentSession.status !== "running" &&
+    agentSession.runHeartbeatAt >= runHeartbeatCutoff(now));
 
 const runStillLive = (
   runId: string,
-  chat: ChatHeartbeat | null,
+  agentSession: AgentSessionHeartbeat | null,
   now: number,
 ): boolean =>
-  runRegistry.has(runId) || (chat !== null && chatStillLive(chat, now));
+  runRegistry.has(runId) ||
+  (agentSession !== null && agentSessionStillLive(agentSession, now));
 
 const liveWorkspaceRuns = async (
   executor: Executor,
@@ -38,42 +46,42 @@ const liveWorkspaceRuns = async (
   if (workspaceIds.length === 0) return live;
   const now = Date.now();
 
-  const runningChats = await executor
+  const runningAgentSessions = await executor
     .select({
-      id: chatTable.id,
-      status: chatTable.status,
-      runHeartbeatAt: chatTable.runHeartbeatAt,
+      id: agentSessionTable.id,
+      status: agentSessionTable.status,
+      runHeartbeatAt: agentSessionTable.runHeartbeatAt,
     })
-    .from(chatTable)
+    .from(agentSessionTable)
     .where(
       and(
-        inArray(chatTable.workspaceId, workspaceIds),
-        eq(chatTable.status, "running"),
+        inArray(agentSessionTable.workspaceId, workspaceIds),
+        eq(agentSessionTable.status, "running"),
       ),
     );
-  const liveChatIds = new Set<string>();
-  for (const chat of runningChats) {
-    if (runStillLive(chat.id, chat, now)) {
-      liveChatIds.add(chat.id);
-      live.set(chat.id, {});
+  const liveAgentSessionIds = new Set<string>();
+  for (const agentSession of runningAgentSessions) {
+    if (runStillLive(agentSession.id, agentSession, now)) {
+      liveAgentSessionIds.add(agentSession.id);
+      live.set(agentSession.id, {});
     }
   }
 
-  if (liveChatIds.size > 0) {
+  if (liveAgentSessionIds.size > 0) {
     const tasks = await executor
       .select({
-        chatId: a2aTaskTable.chatId,
+        agentSessionId: a2aTaskTable.agentSessionId,
         messageId: a2aTaskTable.messageId,
       })
       .from(a2aTaskTable)
       .where(
         and(
-          inArray(a2aTaskTable.chatId, [...liveChatIds]),
+          inArray(a2aTaskTable.agentSessionId, [...liveAgentSessionIds]),
           isNull(a2aTaskTable.state),
         ),
       );
     for (const task of tasks) {
-      live.set(task.chatId, { turnId: task.messageId });
+      live.set(task.agentSessionId, { turnId: task.messageId });
     }
   }
 
@@ -81,13 +89,16 @@ const liveWorkspaceRuns = async (
     .select({
       id: triggerRunTable.id,
       startedAt: triggerRunTable.startedAt,
-      chatId: chatTable.id,
-      status: chatTable.status,
-      runHeartbeatAt: chatTable.runHeartbeatAt,
+      agentSessionId: agentSessionTable.id,
+      status: agentSessionTable.status,
+      runHeartbeatAt: agentSessionTable.runHeartbeatAt,
     })
     .from(triggerRunTable)
     .innerJoin(triggerTable, eq(triggerTable.id, triggerRunTable.triggerId))
-    .leftJoin(chatTable, eq(chatTable.triggerRunId, triggerRunTable.id))
+    .leftJoin(
+      agentSessionTable,
+      eq(agentSessionTable.triggerRunId, triggerRunTable.id),
+    )
     .where(
       and(
         inArray(triggerTable.workspaceId, workspaceIds),
@@ -95,12 +106,15 @@ const liveWorkspaceRuns = async (
       ),
     );
   for (const run of runningTriggerRuns) {
-    const chat =
-      run.chatId !== null && run.status !== null && run.runHeartbeatAt !== null
+    const agentSession =
+      run.agentSessionId !== null &&
+      run.status !== null &&
+      run.runHeartbeatAt !== null
         ? { status: run.status, runHeartbeatAt: run.runHeartbeatAt }
         : null;
-    const noChatYet = chat === null && run.startedAt >= runHeartbeatCutoff(now);
-    if (runStillLive(run.id, chat, now) || noChatYet) {
+    const noAgentSessionYet =
+      agentSession === null && run.startedAt >= runHeartbeatCutoff(now);
+    if (runStillLive(run.id, agentSession, now) || noAgentSessionYet) {
       if (!live.has(run.id)) live.set(run.id, {});
     }
   }

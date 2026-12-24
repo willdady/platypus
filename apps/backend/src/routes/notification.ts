@@ -12,7 +12,6 @@ import {
   markAllRead,
   deleteNotification,
   listWorkspaceNotifications,
-  notificationSource,
   unreadNotificationCount,
 } from "../services/notification.ts";
 import { NotFoundError } from "../errors.ts";
@@ -51,7 +50,15 @@ notification.get(
         agentId: r.agentId,
         title: r.title,
         body: r.body,
-        source: notificationSource(r),
+        // why: the API source shape stays unchanged until the API rename
+        source: r.sourceAgentSessionId
+          ? { kind: "chat" as const, chatId: r.sourceAgentSessionId }
+          : r.sourceTriggerRunId
+            ? {
+                kind: "triggerRun" as const,
+                triggerRunId: r.sourceTriggerRunId,
+              }
+            : null,
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
         agentName: r.agentName,

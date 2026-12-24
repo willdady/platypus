@@ -9,7 +9,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { desc, eq } from "drizzle-orm";
 import { db } from "../index.ts";
-import { chatSummary } from "../db/schema.ts";
+import { agentSessionSummary } from "../db/schema.ts";
 import { clearStaleToolResults } from "../runs/tool-result-clearing.ts";
 import { LOAD_SKILL_TOOL_NAME } from "../tools/turn-tool-names.ts";
 import {
@@ -43,9 +43,9 @@ import {
 } from "../runs/agent-plan.ts";
 import { DeadlineExceededError, withDeadline } from "../utils/abort-race.ts";
 
-export type ChatSummaryRow = typeof chatSummary.$inferSelect;
+export type AgentSessionSummaryRow = typeof agentSessionSummary.$inferSelect;
 
-// why: structural, not imported; chat-execution.ts imports this module
+// why: structural, not imported; turn-execution.ts imports this module
 type TranscriptSummaryQueries = {
   getAgent(
     id: string,
@@ -89,20 +89,20 @@ type AgentRow = {
   reasoningThinking?: boolean | null;
 };
 
-export const loadChatSummaries = async (
-  chatId: string,
-): Promise<ChatSummaryRow[]> =>
+export const loadAgentSessionSummaries = async (
+  agentSessionId: string,
+): Promise<AgentSessionSummaryRow[]> =>
   db
     .select()
-    .from(chatSummary)
-    .where(eq(chatSummary.chatId, chatId))
-    .orderBy(desc(chatSummary.createdAt))
+    .from(agentSessionSummary)
+    .where(eq(agentSessionSummary.agentSessionId, agentSessionId))
+    .orderBy(desc(agentSessionSummary.createdAt))
     .limit(50);
 
 export const SUMMARY_PART_LABEL = "[Summary of the earlier conversation]";
 
 export const isSummaryUsable = (
-  summary: Pick<ChatSummaryRow, "anchorId" | "coveredIds">,
+  summary: Pick<AgentSessionSummaryRow, "anchorId" | "coveredIds">,
   path: PlatypusUIMessage[],
 ): boolean => {
   const anchorIndex = path.findIndex(
@@ -176,9 +176,12 @@ const withSummary = (
 
 export const applyTranscriptSummary = (
   path: PlatypusUIMessage[],
-  summaries: readonly ChatSummaryRow[],
+  summaries: readonly AgentSessionSummaryRow[],
   textBudgetChars = DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
-): { messages: PlatypusUIMessage[]; summary: ChatSummaryRow | undefined } => {
+): {
+  messages: PlatypusUIMessage[];
+  summary: AgentSessionSummaryRow | undefined;
+} => {
   const index = new Map(path.map((message, i) => [message.id, i]));
   const usable = summaries
     .filter((summary) => index.has(summary.anchorId))
@@ -277,9 +280,9 @@ const overflowedReply = (
 export const transcriptSummaryBackstopDue = (args: {
   projectedOccupancy: number | undefined;
   contextWindow: number | undefined;
-  usableSummary: ChatSummaryRow | undefined;
+  usableSummary: AgentSessionSummaryRow | undefined;
   readingSummaryId: string | undefined;
-  summaries: readonly ChatSummaryRow[];
+  summaries: readonly AgentSessionSummaryRow[];
   path: PlatypusUIMessage[];
 }): boolean => {
   const {
@@ -333,9 +336,9 @@ export const summaryAnchorIndex = (
 
 const deepestPriorSummary = (
   path: PlatypusUIMessage[],
-  summaries: readonly ChatSummaryRow[],
+  summaries: readonly AgentSessionSummaryRow[],
   anchorIndex: number,
-): ChatSummaryRow | undefined => {
+): AgentSessionSummaryRow | undefined => {
   const index = new Map(path.map((message, i) => [message.id, i]));
   const onPath = summaries
     .filter((summary) => {
@@ -351,7 +354,7 @@ const deepestPriorSummary = (
 };
 
 const incrementalInput = (
-  previousSummary: ChatSummaryRow | undefined,
+  previousSummary: AgentSessionSummaryRow | undefined,
   path: PlatypusUIMessage[],
   newAnchorIndex: number,
 ): { priorText?: string; messages: PlatypusUIMessage[] } => {
@@ -424,11 +427,11 @@ export type TranscriptSummaryModel = {
 };
 
 export type TranscriptSummaryPassInput = {
-  chatId: string;
+  agentSessionId: string;
   model: TranscriptSummaryModel;
   path: PlatypusUIMessage[];
   triggeredFromOccupancy: number;
-  previousSummary: ChatSummaryRow | undefined;
+  previousSummary: AgentSessionSummaryRow | undefined;
   readingSummaryId: string | undefined;
   readOnlyToolNames?: ReadonlySet<string>;
   signal?: AbortSignal;
@@ -438,9 +441,9 @@ export type TranscriptSummaryPassInput = {
 
 export const takeTranscriptSummary = async (
   input: TranscriptSummaryPassInput,
-): Promise<ChatSummaryRow | undefined> => {
+): Promise<AgentSessionSummaryRow | undefined> => {
   const {
-    chatId,
+    agentSessionId,
     model,
     path,
     triggeredFromOccupancy,
@@ -484,7 +487,7 @@ export const takeTranscriptSummary = async (
     entry: TranscriptSummaryModel,
     input: SummaryInput,
   ): Promise<
-    | { kind: "row"; row: ChatSummaryRow }
+    | { kind: "row"; row: AgentSessionSummaryRow }
     | { kind: "unusable"; finishReason: FinishReason }
     | { kind: "error"; error: unknown }
     | { kind: "storage-error" }
@@ -524,9 +527,9 @@ export const takeTranscriptSummary = async (
         };
       }
       const anchorId = anchor.id;
-      const row: ChatSummaryRow = {
+      const row: AgentSessionSummaryRow = {
         id: defaultSummaryId(),
-        chatId,
+        agentSessionId,
         anchorId,
         coveredIds: path
           .slice(0, input.anchorIndex + 1)
@@ -541,14 +544,17 @@ export const takeTranscriptSummary = async (
         createdAt: new Date(),
       };
       try {
-        await db.insert(chatSummary).values(row);
+        await db.insert(agentSessionSummary).values(row);
       } catch (error) {
-        logger.error({ error, chatId }, "Error storing a transcript summary");
+        logger.error(
+          { error, agentSessionId },
+          "Error storing a transcript summary",
+        );
         return { kind: "storage-error" };
       }
       logger.info(
         {
-          chatId,
+          agentSessionId,
           anchorId,
           modelId: entry.modelId,
           inputTokens: result.usage.inputTokens,
@@ -573,7 +579,7 @@ export const takeTranscriptSummary = async (
     if (outcome.kind === "row") return outcome.row;
     if (outcome.kind === "unusable") {
       logger.warn(
-        { chatId, finishReason: outcome.finishReason },
+        { agentSessionId, finishReason: outcome.finishReason },
         "Transcript summary came back blank or cut off; proceeding without one",
       );
       return undefined;
@@ -584,13 +590,13 @@ export const takeTranscriptSummary = async (
       if (earlier === undefined || earlier >= anchorIndex) break;
       anchorIndex = earlier;
       logger.warn(
-        { chatId, error: outcome.error },
+        { agentSessionId, error: outcome.error },
         "Transcript summary call overflowed; retrying with an earlier anchor",
       );
       continue;
     }
     logger.warn(
-      { chatId, error: outcome.error },
+      { agentSessionId, error: outcome.error },
       "Transcript summary failed; proceeding without one",
     );
     return undefined;
@@ -657,24 +663,24 @@ const mustGetAgent = async (
   return agent;
 };
 
-// why: a summary call is bounded even when the provider never responds, so a hung Chat cannot pin its summary slot
+// why: a summary call is bounded even when the provider never responds, so a hung Session cannot pin its summary slot
 export const TRANSCRIPT_SUMMARY_TIMEOUT_MS = 3 * 60_000;
 
 const inFlightSummaries = new Map<
   string,
-  Promise<ChatSummaryRow | undefined>
+  Promise<AgentSessionSummaryRow | undefined>
 >();
 
 export const registerTranscriptSummary = (
-  chatId: string,
-  start: (signal: AbortSignal) => Promise<ChatSummaryRow | undefined>,
-): Promise<ChatSummaryRow | undefined> => {
-  const existing = inFlightSummaries.get(chatId);
+  agentSessionId: string,
+  start: (signal: AbortSignal) => Promise<AgentSessionSummaryRow | undefined>,
+): Promise<AgentSessionSummaryRow | undefined> => {
+  const existing = inFlightSummaries.get(agentSessionId);
   if (existing) return existing;
 
-  const pass = Promise.withResolvers<ChatSummaryRow | undefined>();
+  const pass = Promise.withResolvers<AgentSessionSummaryRow | undefined>();
   // why: registered before start runs, so a caller reached from start's synchronous part joins this pass instead of starting a second one
-  inFlightSummaries.set(chatId, pass.promise);
+  inFlightSummaries.set(agentSessionId, pass.promise);
 
   // why: the shared deadline aborts a hung provider call; a timeout resolves undefined and the finally evicts the entry so a later pass starts fresh
   const bounded = withDeadline(
@@ -683,7 +689,7 @@ export const registerTranscriptSummary = (
   ).catch((error: unknown) => {
     if (error instanceof DeadlineExceededError) {
       logger.warn(
-        { chatId },
+        { agentSessionId },
         "Transcript summary timed out; evicting its in-flight entry",
       );
       return undefined;
@@ -692,8 +698,8 @@ export const registerTranscriptSummary = (
   });
   void bounded
     .finally(() => {
-      if (inFlightSummaries.get(chatId) === pass.promise) {
-        inFlightSummaries.delete(chatId);
+      if (inFlightSummaries.get(agentSessionId) === pass.promise) {
+        inFlightSummaries.delete(agentSessionId);
       }
     })
     .then(
@@ -705,21 +711,21 @@ export const registerTranscriptSummary = (
 };
 
 const takeFromReading = (args: {
-  chatId: string;
+  agentSessionId: string;
   model: TranscriptSummaryModel;
   path: PlatypusUIMessage[];
-  summaries: readonly ChatSummaryRow[];
+  summaries: readonly AgentSessionSummaryRow[];
   triggeredFromOccupancy: number | undefined;
   readingSummaryId: string | undefined;
   readOnlyToolNames?: ReadonlySet<string>;
   signal?: AbortSignal;
-}): Promise<ChatSummaryRow | undefined> => {
+}): Promise<AgentSessionSummaryRow | undefined> => {
   const anchorIndex = summaryAnchorIndex(
     args.path,
     transcriptSummaryKeptTurns(args.readingSummaryId),
   );
   return takeTranscriptSummary({
-    chatId: args.chatId,
+    agentSessionId: args.agentSessionId,
     model: args.model,
     path: args.path,
     triggeredFromOccupancy: args.triggeredFromOccupancy ?? 0,
@@ -735,9 +741,9 @@ const takeFromReading = (args: {
 };
 
 export const beforeTurn = async (args: {
-  chatId?: string;
+  agentSessionId?: string;
   path: PlatypusUIMessage[];
-  summaries: ChatSummaryRow[];
+  summaries: AgentSessionSummaryRow[];
   contextWindow?: number;
   textBudgetChars?: number;
   model: LanguageModel;
@@ -752,7 +758,7 @@ export const beforeTurn = async (args: {
   backstopEngaged: boolean;
 }> => {
   const {
-    chatId,
+    agentSessionId,
     path,
     contextWindow,
     textBudgetChars = DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
@@ -769,7 +775,7 @@ export const beforeTurn = async (args: {
   let backstopEngaged = false;
 
   if (
-    chatId !== undefined &&
+    agentSessionId !== undefined &&
     transcriptSummaryBackstopDue({
       projectedOccupancy:
         contextWindow === undefined
@@ -783,7 +789,7 @@ export const beforeTurn = async (args: {
       path,
     })
   ) {
-    const chat: TranscriptSummaryModel = {
+    const summaryModel: TranscriptSummaryModel = {
       model,
       modelId,
       textBudgetChars,
@@ -791,11 +797,11 @@ export const beforeTurn = async (args: {
       ...(reasoningSettings !== undefined ? { reasoningSettings } : {}),
     };
     const summary = await registerTranscriptSummary(
-      chatId,
+      agentSessionId,
       async (summarySignal) => {
         return takeFromReading({
-          chatId,
-          model: chat,
+          agentSessionId,
+          model: summaryModel,
           path,
           summaries,
           triggeredFromOccupancy: reading?.projected,
@@ -808,7 +814,7 @@ export const beforeTurn = async (args: {
       },
     );
     if (summary !== undefined) {
-      summaries = await loadChatSummaries(chatId);
+      summaries = await loadAgentSessionSummaries(agentSessionId);
       summaryRead = applyTranscriptSummary(path, summaries, textBudgetChars);
       backstopEngaged = summaryRead.summary !== undefined;
     }
@@ -822,7 +828,7 @@ export const beforeTurn = async (args: {
 };
 
 export const afterTurn = (args: {
-  chatId: string;
+  agentSessionId: string;
   orgId: string;
   workspaceId: string;
   path: PlatypusUIMessage[];
@@ -832,7 +838,7 @@ export const afterTurn = (args: {
   readOnlyToolNames?: ReadonlySet<string>;
 }): void => {
   const {
-    chatId,
+    agentSessionId,
     orgId,
     workspaceId,
     path,
@@ -858,8 +864,8 @@ export const afterTurn = (args: {
     ? overflowed.summaryId
     : reading?.summaryId;
 
-  void registerTranscriptSummary(chatId, async (summarySignal) => {
-    const summaries = await loadChatSummaries(chatId);
+  void registerTranscriptSummary(agentSessionId, async (summarySignal) => {
+    const summaries = await loadAgentSessionSummaries(agentSessionId);
     const current = overFallbackBudget
       ? applyTranscriptSummary(path, summaries, textBudgetChars)
       : undefined;
@@ -874,11 +880,11 @@ export const afterTurn = (args: {
       source,
       orgId,
       workspaceId,
-      chatId,
+      agentSessionId,
       drizzleTranscriptSummaryQueries,
     );
     return takeFromReading({
-      chatId,
+      agentSessionId,
       model,
       path,
       summaries,
@@ -889,21 +895,22 @@ export const afterTurn = (args: {
     });
   }).catch((error) => {
     logger.error(
-      { error, chatId },
+      { error, agentSessionId },
       "After-turn transcript summary failed; the next turn's finish retries",
     );
   });
 };
 
 export const compactTranscript = async (args: {
-  chatId: string;
+  agentSessionId: string;
   orgId: string;
   workspaceId: string;
   source: SummariserSource;
   path: PlatypusUIMessage[];
   instruction?: string;
-}): Promise<ChatSummaryRow | undefined> => {
-  const { chatId, orgId, workspaceId, source, path, instruction } = args;
+}): Promise<AgentSessionSummaryRow | undefined> => {
+  const { agentSessionId, orgId, workspaceId, source, path, instruction } =
+    args;
   const anchorIndex = summaryAnchorIndex(path, 0);
   if (anchorIndex === undefined) return undefined;
 
@@ -915,17 +922,17 @@ export const compactTranscript = async (args: {
       source,
       orgId,
       workspaceId,
-      chatId,
+      agentSessionId,
       drizzleTranscriptSummaryQueries,
     );
     return takeTranscriptSummary({
-      chatId,
+      agentSessionId,
       model,
       path,
       triggeredFromOccupancy: projectedOccupancyOf(path)?.projected ?? 0,
       previousSummary: deepestPriorSummary(
         path,
-        await loadChatSummaries(chatId),
+        await loadAgentSessionSummaries(agentSessionId),
         anchorIndex,
       ),
       readingSummaryId: undefined,
@@ -935,8 +942,8 @@ export const compactTranscript = async (args: {
     });
   };
   // why: start runs synchronously to its first await, so claim is settled on return
-  const first = registerTranscriptSummary(chatId, start);
+  const first = registerTranscriptSummary(agentSessionId, start);
   if (claim.ours) return first;
   await first.catch(() => undefined);
-  return registerTranscriptSummary(chatId, start);
+  return registerTranscriptSummary(agentSessionId, start);
 };

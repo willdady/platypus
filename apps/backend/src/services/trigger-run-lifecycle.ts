@@ -15,7 +15,7 @@ import { nanoid } from "nanoid";
 import { db, type Executor, type Tx } from "../index.ts";
 import { oneRow } from "../db/one-row.ts";
 import {
-  chat as chatTable,
+  agentSession as agentSessionTable,
   trigger as triggerTable,
   triggerRun as triggerRunTable,
   triggerRunEvent as triggerRunEventTable,
@@ -24,7 +24,7 @@ import {
 import { logger } from "../logger.ts";
 import { errorMessage } from "../utils/error-message.ts";
 import { transactionWithExecutor } from "../db/executor-context.ts";
-import { chatRunStale } from "../runs/chat-run-heartbeat.ts";
+import { agentSessionRunStale } from "../runs/agent-session-run-heartbeat.ts";
 import {
   deleteTriggerRunFiles,
   deleteTriggerRunFilesForTrigger,
@@ -327,20 +327,20 @@ const ABANDONED_RUN_MESSAGE = "Server restarted during execution";
 export const failAbandonedTriggerRuns = async ({
   runningCutoff,
   pendingCutoff,
-  chatStaleCutoff,
+  agentSessionStaleCutoff,
 }: {
   runningCutoff: Date;
   pendingCutoff: Date;
-  chatStaleCutoff: Date;
+  agentSessionStaleCutoff: Date;
 }): Promise<void> => {
-  // why: a Chat in any state is dead only once its heartbeat is stale, protecting the fresh sink finish window and covering the Chat/run write crash gap once stale.
-  const deadChat = db
-    .select({ id: chatTable.triggerRunId })
-    .from(chatTable)
+  // why: a Session in any state is dead only once its heartbeat is stale, protecting the fresh sink finish window and covering the Session/run write crash gap once stale.
+  const deadAgentSession = db
+    .select({ id: agentSessionTable.triggerRunId })
+    .from(agentSessionTable)
     .where(
       and(
-        eq(chatTable.triggerRunId, triggerRunTable.id),
-        chatRunStale(chatStaleCutoff),
+        eq(agentSessionTable.triggerRunId, triggerRunTable.id),
+        agentSessionRunStale(agentSessionStaleCutoff),
       ),
     );
 
@@ -364,7 +364,7 @@ export const failAbandonedTriggerRuns = async ({
             eq(triggerRunTable.status, "pending"),
             lt(triggerRunTable.startedAt, pendingCutoff),
           ),
-          and(eq(triggerRunTable.status, "running"), exists(deadChat)),
+          and(eq(triggerRunTable.status, "running"), exists(deadAgentSession)),
         ),
       )
       .returning(endedTriggerRunColumns);
@@ -395,9 +395,9 @@ export const failAbandonedTriggerRuns = async ({
       count: abandoned.length,
       runningCutoff: runningCutoff.toISOString(),
       pendingCutoff: pendingCutoff.toISOString(),
-      chatStaleCutoff: chatStaleCutoff.toISOString(),
+      agentSessionStaleCutoff: agentSessionStaleCutoff.toISOString(),
     },
-    "Marked orphaned trigger runs as failed (age cutoff or stale Chat heartbeat)",
+    "Marked orphaned trigger runs as failed (age cutoff or stale Session heartbeat)",
   );
 };
 

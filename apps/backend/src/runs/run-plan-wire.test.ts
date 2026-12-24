@@ -163,8 +163,10 @@ describe("prompt cache wire shape", () => {
     })("anthropic/claude-3.5-sonnet");
     const result = await runOne(model, "hello");
 
-    const chat = captured.find((c) => c.url.includes("chat/completions"));
-    expect(chat?.body.cache_control).toEqual({ type: "ephemeral" });
+    const agentSession = captured.find((c) =>
+      c.url.includes("chat/completions"),
+    );
+    expect(agentSession?.body.cache_control).toEqual({ type: "ephemeral" });
     expect(result.warnings ?? []).toEqual([]);
   });
 
@@ -674,7 +676,7 @@ describe("native Reasoning wire shape", () => {
     expect(body.cache_control).toEqual({ type: "ephemeral" });
   });
 
-  it("an OpenAI chat-mode model with no map still sends nothing", async () => {
+  it("an OpenAI session-mode model with no map still sends nothing", async () => {
     const provider = makeProviderRow({
       id: "p1",
       organizationId: "org-1",

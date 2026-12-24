@@ -779,7 +779,7 @@ describe("Workspace Routes", () => {
         }
       });
 
-      it("cancels a live Chat run, waits for it to stop, then clears everything it wrote", async () => {
+      it("cancels a live Session run, waits for it to stop, then clears everything it wrote", async () => {
         mockSession({ id: "user-1", role: "user" });
         const fake = seed();
         fake.tables.agent_session = [
@@ -857,7 +857,7 @@ describe("Workspace Routes", () => {
         expect(fake.tables.workspace.map((row) => row.id)).toEqual(["ws-10"]);
       });
 
-      it("cancels a live A2A Task by its Chat turn and waits for it to stop", async () => {
+      it("cancels a live A2A Task by its Session turn and waits for it to stop", async () => {
         mockSession({ id: "user-1", role: "user" });
         const fake = seed();
         fake.tables.agent_session = [
@@ -872,7 +872,7 @@ describe("Workspace Routes", () => {
         fake.tables.a2a_task = [
           {
             id: "task-1",
-            chatId: "chat-a2a",
+            agentSessionId: "chat-a2a",
             messageId: "msg-a",
             state: null,
           },
@@ -901,7 +901,7 @@ describe("Workspace Routes", () => {
         expect(fake.tables.workspace.map((row) => row.id)).toEqual(["ws-10"]);
       });
 
-      it("does not cancel a Chat run whose heartbeat has gone stale", async () => {
+      it("does not cancel a Session run whose heartbeat has gone stale", async () => {
         mockSession({ id: "user-1", role: "user" });
         const fake = seed();
         fake.tables.agent_session = [
@@ -924,7 +924,7 @@ describe("Workspace Routes", () => {
         expect(fake.tables.workspace.map((row) => row.id)).toEqual(["ws-10"]);
       });
 
-      it("does not wait for a Trigger run that never started a Chat", async () => {
+      it("does not wait for a Trigger run that never started a Session", async () => {
         mockSession({ id: "user-1", role: "user" });
         const fake = seed();
         fake.tables.trigger = [{ id: "t-1", workspaceId: "ws-1" }];

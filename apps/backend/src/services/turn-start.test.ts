@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockStream, mockExistingChat } = vi.hoisted(() => ({
+const { mockStream, mockExistingAgentSession } = vi.hoisted(() => ({
   mockStream: vi.fn(),
-  mockExistingChat: vi.fn(),
+  mockExistingAgentSession: vi.fn(),
 }));
 
 vi.mock("../index.ts", () => ({
@@ -10,8 +10,8 @@ vi.mock("../index.ts", () => ({
     select: vi.fn(() => ({
       from: vi.fn(() => ({
         where: vi.fn(() => ({
-          limit: mockExistingChat,
-          orderBy: vi.fn(() => ({ limit: mockExistingChat })),
+          limit: mockExistingAgentSession,
+          orderBy: vi.fn(() => ({ limit: mockExistingAgentSession })),
         })),
       })),
     })),
@@ -20,7 +20,7 @@ vi.mock("../index.ts", () => ({
 vi.mock("../runs/agent-runner.ts", () => ({
   agentRunner: { stream: mockStream },
 }));
-vi.mock("./chat-messages.ts", () => ({
+vi.mock("./agent-session-messages.ts", () => ({
   resolveTurn: vi.fn(() =>
     Promise.resolve({
       messages: [{ id: "m1", role: "user", parts: [] }],
@@ -40,7 +40,7 @@ vi.mock("./memory-retrieval.ts", async (importOriginal) => ({
   formatSummariesForSystemPrompt: vi.fn(() => "fresh-block"),
 }));
 
-import { startChatTurn } from "./chat-turn.ts";
+import { startTurn } from "./turn-start.ts";
 import {
   retrieveRecentSummaries,
   formatSummariesForSystemPrompt,
@@ -60,9 +60,9 @@ const scope: WorkspaceScope = {
 };
 
 const start = (includeMemories: boolean) =>
-  startChatTurn({
+  startTurn({
     scope,
-    chatId: "chat-1",
+    agentSessionId: "chat-1",
     request: {
       trigger: "submit",
       agentId: "a1",
@@ -73,15 +73,15 @@ const start = (includeMemories: boolean) =>
     origin: "http://x",
   });
 
-describe("startChatTurn", () => {
+describe("startTurn", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     // why: reset, not cleared, so a lookup a test queued and never reached goes too
-    mockExistingChat.mockReset().mockResolvedValue([]);
+    mockExistingAgentSession.mockReset().mockResolvedValue([]);
     mockStream.mockResolvedValue(new Response("ok"));
   });
 
-  it("runs the turn with its Chat as the ambient run source", async () => {
+  it("runs the turn with its Session as the ambient run source", async () => {
     let seen: unknown;
     mockStream.mockImplementationOnce(async () => {
       await Promise.resolve();
@@ -91,7 +91,7 @@ describe("startChatTurn", () => {
 
     await start(false);
 
-    expect(seen).toEqual({ kind: "chat", chatId: "chat-1" });
+    expect(seen).toEqual({ kind: "agentSession", agentSessionId: "chat-1" });
   });
 
   it("hands the turn's Agent to the sink before a reply resolves", async () => {
@@ -129,7 +129,7 @@ describe("startChatTurn", () => {
 
   it("keeps the pinned block when a long previous turn ended recently, even after the day's summary is rewritten", async () => {
     const now = Date.now();
-    mockExistingChat.mockResolvedValueOnce([
+    mockExistingAgentSession.mockResolvedValueOnce([
       {
         memorySnapshot: "pinned-block",
         lastTurnAt: new Date(now - 66 * 60 * 1000),
@@ -151,8 +151,8 @@ describe("startChatTurn", () => {
     expect(formatSummariesForSystemPrompt).not.toHaveBeenCalled();
   });
 
-  it("serves the Memory tools with Memories in a Chat started in the UI", async () => {
-    mockExistingChat.mockResolvedValueOnce([
+  it("serves the Memory tools with Memories in a Session started in the UI", async () => {
+    mockExistingAgentSession.mockResolvedValueOnce([
       { a2aEndpointId: null, agentId: "a1" },
     ]);
 
@@ -164,8 +164,8 @@ describe("startChatTurn", () => {
     });
   });
 
-  it("refuses a turn in a Chat whose stored Agent is unavailable, even with another Agent named", async () => {
-    mockExistingChat
+  it("refuses a turn in a Session whose stored Agent is unavailable, even with another Agent named", async () => {
+    mockExistingAgentSession
       .mockResolvedValueOnce([
         {
           a2aEndpointId: null,
@@ -181,12 +181,12 @@ describe("startChatTurn", () => {
     expect(mockStream).not.toHaveBeenCalled();
   });
 
-  describe("in an A2A Chat", () => {
-    const a2aChat = { a2aEndpointId: "ep-1", agentId: "a1" };
+  describe("in an A2A Session", () => {
+    const a2aAgentSession = { a2aEndpointId: "ep-1", agentId: "a1" };
 
     it("leaves Memories and the Memory tools out when the endpoint does", async () => {
-      mockExistingChat
-        .mockResolvedValueOnce([a2aChat])
+      mockExistingAgentSession
+        .mockResolvedValueOnce([a2aAgentSession])
         .mockResolvedValueOnce([{ includeMemories: false }]);
 
       await start(true);
@@ -200,8 +200,8 @@ describe("startChatTurn", () => {
     });
 
     it("includes them when the endpoint does", async () => {
-      mockExistingChat
-        .mockResolvedValueOnce([a2aChat])
+      mockExistingAgentSession
+        .mockResolvedValueOnce([a2aAgentSession])
         .mockResolvedValueOnce([{ includeMemories: true }]);
 
       await start(true);
@@ -213,9 +213,9 @@ describe("startChatTurn", () => {
       });
     });
 
-    it("leaves them out of a Chat whose endpoint was deleted", async () => {
-      mockExistingChat
-        .mockResolvedValueOnce([a2aChat])
+    it("leaves them out of a Session whose endpoint was deleted", async () => {
+      mockExistingAgentSession
+        .mockResolvedValueOnce([a2aAgentSession])
         .mockResolvedValueOnce([]);
 
       await start(true);

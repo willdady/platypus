@@ -76,19 +76,21 @@ import {
 } from "./file-gate.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import { listScopedByIds, resolveScoped } from "./scoped-resource.ts";
-import { beforeTurn } from "./chat-summary.ts";
+import {
+  beforeTurn,
+  type AgentSessionSummaryRow,
+} from "./agent-session-summary.ts";
 import {
   wrapToolsWithActivity,
   type ToolActivityEvent,
 } from "./tool-activity.ts";
 import type {
   ParentRunContext,
-  ChatTurnRequest,
+  TurnRequest,
   FallbackTurn,
   ResolvedGeneration,
-  TurnRequest,
+  TurnInput,
 } from "../runs/types.ts";
-import type { TranscriptSummaryRow } from "@platypus/schemas";
 import {
   resolveFallbackGeneration,
   resolveGenerationPlan,
@@ -109,7 +111,7 @@ type AgentRow = typeof agentTable.$inferSelect;
 type WorkspaceRow = typeof workspaceTable.$inferSelect;
 type OrganizationRow = typeof organizationTable.$inferSelect;
 
-type ChatContext = {
+type TurnContext = {
   provider: ProviderRow;
   agent: AgentRow;
   modelReference: string;
@@ -121,7 +123,7 @@ type ChatContext = {
   fallback?: GenerationPlan;
 };
 
-export type ChatTurn = {
+export type Turn = {
   stream: RunPlan & { messages: PlatypusUIMessage[] };
   resolved: ResolvedGeneration;
   resolvedModelId: ConcreteModelId;
@@ -138,12 +140,12 @@ const initialOccupancyFrom = (
   readings: readonly (ContextOccupancyReading | null)[],
 ): number | undefined => nextTurnOccupancy(readings.at(-1));
 
-export type PrepareChatTurnInput = TurnRequest & {
+export type PrepareTurnInput = TurnInput & {
   orgId: string;
   workspaceId: string;
   user: { id: string; name: string };
   sessionId: string;
-  chatSummaries?: TranscriptSummaryRow[];
+  agentSessionSummaries?: AgentSessionSummaryRow[];
   origin?: string;
   frontendUrl: string;
   runMode: "interactive" | "headless";
@@ -154,7 +156,7 @@ export type PrepareChatTurnInput = TurnRequest & {
   fallbackAllowed?: boolean;
 };
 
-export type ChatTurnQueries = ToolSessionQueries & {
+export type TurnQueries = ToolSessionQueries & {
   getWorkspace(id: string): Promise<WorkspaceRow | null>;
   getOrganization(id: string): Promise<OrganizationRow | null>;
   getAgent(
@@ -193,7 +195,7 @@ export type ChatTurnQueries = ToolSessionQueries & {
   getSandboxEnvKeys(workspaceId: string): Promise<string[]>;
 };
 
-export const drizzleChatTurnQueries: ChatTurnQueries = {
+export const drizzleTurnQueries: TurnQueries = {
   async getWorkspace(id) {
     const rows = await db
       .select()
@@ -377,17 +379,17 @@ const resolveSearchTools = async (
   return registration.buildTurnTools(turnCtx, signal);
 };
 
-export const prepareChatTurn = async (
-  input: PrepareChatTurnInput,
-  queries: ChatTurnQueries,
-): Promise<ChatTurn> => {
+export const prepareTurn = async (
+  input: PrepareTurnInput,
+  queries: TurnQueries,
+): Promise<Turn> => {
   const {
     orgId,
     workspaceId,
     user,
     request,
     messages,
-    chatSummaries,
+    agentSessionSummaries,
     origin,
     frontendUrl,
     runMode,
@@ -409,7 +411,7 @@ export const prepareChatTurn = async (
     queries.getUserTimezone(user.id),
   ]);
 
-  const context = await resolveChatContext(
+  const context = await resolveTurnContext(
     queries,
     request,
     orgId,
@@ -585,9 +587,9 @@ export const prepareChatTurn = async (
     );
     // why: summary applied before file inlining, so files it covers are not fetched
     const summaryRead = await beforeTurn({
-      chatId: run?.runId,
+      agentSessionId: run?.runId,
       path: messages,
-      summaries: chatSummaries ?? [],
+      summaries: agentSessionSummaries ?? [],
       contextWindow: context.plan.contextWindow,
       textBudgetChars,
       model: context.plan.model,
@@ -632,8 +634,8 @@ export const prepareChatTurn = async (
           ? await inlineFileUrls(messagesToSend, origin, {
               orgId,
               workspaceId,
-              // why: a Chat run's id is its Chat's id, the prefix ChatSink stored files under
-              chatId: run.runId,
+              // why: a Session run's id is its Session's id, the prefix AgentSessionSink stored files under
+              agentSessionId: run.runId,
             })
           : messagesToSend,
         passthroughFileTypes,
@@ -689,18 +691,18 @@ export const prepareChatTurn = async (
 };
 
 export const validateTurnAttachments = async (
-  args: Pick<TurnRequest, "request" | "messages"> & {
+  args: Pick<TurnInput, "request" | "messages"> & {
     orgId: string;
     workspaceId: string;
     sessionId: string;
   },
-  queries: ChatTurnQueries,
+  queries: TurnQueries,
 ): Promise<void> => {
   if (!messagesHaveFileParts(args.messages)) return;
 
   let passthroughFileTypes: string[] = [];
   try {
-    const context = await resolveChatContext(
+    const context = await resolveTurnContext(
       queries,
       args.request,
       args.orgId,
@@ -727,7 +729,7 @@ export const validateTurnAttachments = async (
 };
 
 const resolveMemories = async (
-  queries: ChatTurnQueries,
+  queries: TurnQueries,
   userId: string,
   workspaceId: string,
   memorySnapshot: string | undefined,
@@ -742,7 +744,7 @@ const resolveMemories = async (
 const resolveFallbackOrLog = async (
   agent: FallbackAgentSource & { id: string },
   scope: { orgId: string; workspaceId: string; sessionId: string },
-  queries: ChatTurnQueries,
+  queries: TurnQueries,
   message: string,
 ): Promise<GenerationPlan | undefined> => {
   try {
@@ -761,14 +763,14 @@ const resolveFallbackOrLog = async (
   }
 };
 
-const resolveChatContext = async (
-  queries: ChatTurnQueries,
-  data: ChatTurnRequest,
+const resolveTurnContext = async (
+  queries: TurnQueries,
+  data: TurnRequest,
   orgId: string,
   workspaceId: string,
   sessionId: string,
   fallbackAllowed: boolean,
-): Promise<ChatContext> => {
+): Promise<TurnContext> => {
   const { agentId } = data;
   if (!agentId) {
     throw new ValidationError("An Agent is required to send a turn.");
@@ -809,7 +811,7 @@ const resolveChatContext = async (
 };
 
 const loadSkills = async (
-  queries: ChatTurnQueries,
+  queries: TurnQueries,
   agent: AgentRow | undefined,
   orgId: string,
   workspaceId: string,
@@ -827,7 +829,7 @@ const UNRESOLVED_SUB_AGENT_REASON =
   "not available in this workspace — it may have been deleted, or it is a shared agent that is not attached here";
 
 const loadSubAgents = async (
-  queries: ChatTurnQueries,
+  queries: TurnQueries,
   agent: AgentRow | undefined,
   scope: ToolSessionScope,
   session: Promise<ToolSession>,

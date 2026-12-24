@@ -136,7 +136,7 @@ describe("provider-write module", () => {
       },
     );
 
-    it("accepts the chat pointers when each is listed in modelIds", async () => {
+    it("accepts the session pointers when each is listed in modelIds", async () => {
       mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
       await expect(
         createProvider(
