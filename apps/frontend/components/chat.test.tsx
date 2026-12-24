@@ -2704,79 +2704,6 @@ describe("Chat files panel", () => {
   });
 });
 
-describe("Chat upgrade notice", () => {
-  it("shows to an Org Admin reading another User's Chat, above the read-only note", () => {
-    harness.auth = {
-      user: { id: "u2" },
-      ownsWorkspace: false,
-      isAuthLoading: false,
-    };
-    harness.data.set(`/chat/${CHAT_ID}`, {
-      status: "succeeded",
-      messages: [],
-      affectedByUpgrade: true,
-    });
-
-    renderChat();
-
-    expect(
-      screen.getByText(/This Chat is deleted on upgrading to 5.0/),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Read-only mode/)).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Read the upgrade docs" }),
-    ).toHaveAttribute(
-      "href",
-      "https://docs.platypus.chat/self-hosting/upgrading#upgrading-to-50",
-    );
-  });
-
-  it("does not flash for a Chat with an Agent while the Chat or Agents load", () => {
-    const AGENTS_KEY = "http://test/organizations/org1/workspaces/ws1/agents";
-    harness.responses.set(AGENTS_KEY, {
-      data: undefined,
-      isLoading: true,
-      mutate: harness.agentsMutate,
-    });
-    harness.data.set(`/chat/${CHAT_ID}`, {
-      status: "succeeded",
-      messages: [],
-      agentId: "a1",
-    });
-
-    const view = renderChat();
-    expect(
-      screen.queryByText(/This Chat is deleted on upgrading to 5.0/),
-    ).not.toBeInTheDocument();
-
-    harness.responses.set(CHAT_KEY, {
-      data: undefined,
-      isLoading: true,
-      mutate: harness.chatMutate,
-    });
-    view.rerender(chatView());
-    expect(
-      screen.queryByText(/This Chat is deleted on upgrading to 5.0/),
-    ).not.toBeInTheDocument();
-  });
-
-  it("does not block sending", async () => {
-    harness.data.set(`/chat/${CHAT_ID}`, {
-      status: "succeeded",
-      messages: [],
-      affectedByUpgrade: true,
-    });
-    renderChat();
-
-    expect(
-      screen.getByText(/This Chat is deleted on upgrading to 5.0/),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("submit"));
-
-    await waitFor(() => expect(harness.sendMessage).toHaveBeenCalledTimes(1));
-  });
-});
-
 describe("a Chat whose Agent is not available", () => {
   const otherAgent = {
     id: "other",
@@ -2898,14 +2825,13 @@ describe("a Chat whose Agent is not available", () => {
 });
 
 describe("a Chat with no Agent", () => {
-  it("is read-only, says why, and keeps the upgrade notice", () => {
+  it("is read-only and says why", () => {
     const messages = [message("u1", "hi")];
     harness.turn.messages = messages;
     harness.data.set(`/chat/${CHAT_ID}`, {
       status: "succeeded",
       messages,
       agentId: undefined,
-      affectedByUpgrade: true,
     });
 
     renderChat();
@@ -2913,9 +2839,6 @@ describe("a Chat with no Agent", () => {
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(
       screen.getByText(/This chat has no Agent, so it can't be continued/),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/This Chat is deleted on upgrading to 5.0/),
     ).toBeInTheDocument();
   });
 });
