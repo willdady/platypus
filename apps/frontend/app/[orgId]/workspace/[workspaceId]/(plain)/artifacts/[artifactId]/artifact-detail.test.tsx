@@ -3,7 +3,8 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { formatDateTime } from "@/lib/format-date";
 import { selectOption } from "@/test/test-utils";
 
-const { artifactHook, versionsHook } = vi.hoisted(() => ({
+const { artifactHook, versionsHook, scopedList } = vi.hoisted(() => ({
+  scopedList: vi.fn(() => ({ results: [] as unknown[] })),
   artifactHook:
     vi.fn<
       (
@@ -32,6 +33,9 @@ vi.mock("@/hooks/use-artifact", async (importOriginal) => {
   };
 });
 vi.mock("@/lib/clipboard", () => ({ copyWithToast: vi.fn(async () => true) }));
+vi.mock("@/hooks/use-scoped-list", () => ({
+  useScopedList: () => scopedList(),
+}));
 vi.mock("@/components/auth-provider", () => ({
   useAuth: () => ({ user: { id: "u1" }, isPending: false }),
   useBackendUrl: () => "http://test",
@@ -145,6 +149,8 @@ function pickVersionOne() {
 
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
+  scopedList.mockReset();
+  scopedList.mockReturnValue({ results: [] });
   artifactHook.mockReset();
   artifactHook.mockImplementation(
     (_scope: unknown, _id: string, version?: number) => ({
@@ -162,6 +168,27 @@ afterEach(() => {
 });
 
 describe("ArtifactDetail", () => {
+  it("shows the creating Agent on the detail view", () => {
+    artifactHook.mockImplementation(() => ({
+      data: {
+        ...latest,
+        artifact: { ...artifact, createdByAgentId: "agent-1" },
+      },
+      isLoading: false,
+    }));
+    scopedList.mockReturnValue({
+      results: [{ id: "agent-1", name: "Helper" }],
+    });
+
+    renderDetail();
+
+    expect(screen.getByText(/Created by/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Helper" })).toHaveAttribute(
+      "href",
+      "/org-1/workspace/ws-1/agents/agent-1",
+    );
+  });
+
   it("writes the Code tab to the URL and reloads on it, then back to Preview", () => {
     const first = renderDetail();
 

@@ -60,6 +60,7 @@ describe("Artifact Routes", () => {
           id: artifactId,
           workspaceId,
           sourceChatId: "chat-1",
+          createdByAgentId: "agent-1",
           title: "Plan",
           type: "markdown",
           language: null,
@@ -130,13 +131,19 @@ describe("Artifact Routes", () => {
 
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      artifact: { id: string; title: string; type: string };
+      artifact: {
+        id: string;
+        title: string;
+        type: string;
+        createdByAgentId: string | null;
+      };
       version: { version: number; content: string; author: string };
     };
     expect(body.artifact).toMatchObject({
       id: artifactId,
       title: "Plan",
       type: "markdown",
+      createdByAgentId: "agent-1",
     });
     expect(body.version).toMatchObject({
       version: 2,
@@ -260,6 +267,7 @@ describe("Artifact Routes", () => {
             id: "script",
             workspaceId,
             sourceChatId: "chat-1",
+            createdByAgentId: "agent-1",
             title: "Deploy script",
             type: "code",
             language: "bash",
@@ -348,6 +356,12 @@ describe("Artifact Routes", () => {
         "older-plan",
       ]);
       expect(body.totalCount).toBe(3);
+      expect(body.results).toContainEqual(
+        expect.objectContaining({
+          id: "script",
+          createdByAgentId: "agent-1",
+        }),
+      );
     });
 
     it("includes each Artifact's latest version without its content", async () => {
@@ -624,11 +638,13 @@ describe("Artifact Routes", () => {
         title: string;
         type: string;
         sourceChatId: string | null;
+        createdByAgentId: string | null;
       };
       expect(body).toMatchObject({
         title: "Release notes",
         type: "markdown",
         sourceChatId: null,
+        createdByAgentId: null,
       });
 
       expect(fake.tables.artifact).toEqual([
@@ -636,6 +652,7 @@ describe("Artifact Routes", () => {
           id: body.id,
           workspaceId,
           sourceChatId: null,
+          createdByAgentId: null,
           title: "Release notes",
           type: "markdown",
           language: null,

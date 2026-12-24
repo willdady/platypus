@@ -3,7 +3,8 @@ import type { ComponentProps } from "react";
 import { act, render, screen, fireEvent } from "@testing-library/react";
 import { formatDateTime } from "@/lib/format-date";
 
-const { artifactHook, versionsHook, copy } = vi.hoisted(() => ({
+const { artifactHook, versionsHook, copy, scopedList } = vi.hoisted(() => ({
+  scopedList: vi.fn(() => ({ results: [] as unknown[] })),
   artifactHook:
     vi.fn<
       (
@@ -35,6 +36,9 @@ vi.mock("@/hooks/use-artifact", async (importOriginal) => {
   };
 });
 vi.mock("@/lib/clipboard", () => ({ copyWithToast: copy }));
+vi.mock("@/hooks/use-scoped-list", () => ({
+  useScopedList: () => scopedList(),
+}));
 vi.mock("@/components/auth-provider", () => ({
   useAuth: () => ({ user: { id: "u1" }, isPending: false }),
   useBackendUrl: () => "http://test",
@@ -128,6 +132,8 @@ function renderViewer(
 }
 
 beforeEach(() => {
+  scopedList.mockReset();
+  scopedList.mockReturnValue({ results: [] });
   artifactHook.mockReset();
   artifactHook.mockReturnValue({ data: markdown, isLoading: false });
   versionsHook.mockReset();
@@ -140,6 +146,47 @@ afterEach(() => {
 });
 
 describe("ArtifactViewer", () => {
+  it("shows Created by linking to the available Agent", () => {
+    artifactHook.mockReturnValue({
+      data: {
+        ...markdown,
+        artifact: { ...markdown.artifact, createdByAgentId: "agent-1" },
+      },
+      isLoading: false,
+    });
+    scopedList.mockReturnValue({
+      results: [{ id: "agent-1", name: "Helper" }],
+    });
+
+    renderViewer();
+
+    expect(screen.getByText(/Created by/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Helper" })).toHaveAttribute(
+      "href",
+      "/org-1/workspace/ws-1/agents/agent-1",
+    );
+  });
+
+  it("shows no Created by when the Agent is unavailable in this Workspace", () => {
+    artifactHook.mockReturnValue({
+      data: {
+        ...markdown,
+        artifact: { ...markdown.artifact, createdByAgentId: "agent-gone" },
+      },
+      isLoading: false,
+    });
+
+    renderViewer();
+
+    expect(screen.queryByText(/Created by/)).not.toBeInTheDocument();
+  });
+
+  it("shows no Created by when the Artifact has no creator", () => {
+    renderViewer();
+
+    expect(screen.queryByText(/Created by/)).not.toBeInTheDocument();
+  });
+
   it("shows the title, type and version with the rendered preview", () => {
     renderViewer();
 

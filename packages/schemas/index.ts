@@ -5082,6 +5082,8 @@ export const artifactSchema = z.object({
   workspaceId: z.string(),
   /** The Chat that first produced the Artifact; null once that Chat is gone. */
   sourceChatId: z.string().nullable().optional(),
+  /** The Agent whose Tool call created the Artifact; null once that Agent is gone. */
+  createdByAgentId: z.string().nullable().optional(),
   title: artifactTitleSchema,
   type: artifactTypeSchema,
   /** Set for `code` Artifacts only; null for every other type. */

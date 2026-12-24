@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useState } from "react";
-import type { ArtifactType } from "@platypus/schemas";
+import type { Agent, ArtifactType } from "@platypus/schemas";
 import {
   CopyIcon,
   DownloadIcon,
@@ -35,6 +35,8 @@ import {
 import { ArtifactMarkdown, fencedCode } from "./artifact-markdown";
 import { ArtifactPreviewFrame } from "./artifact-preview-frame";
 import { IconAction } from "./icon-action";
+import { ArtifactCreatedBy } from "./artifact-created-by";
+import { useScopedList } from "@/hooks/use-scoped-list";
 import { isFramedArtifactType } from "@/lib/artifact-frame";
 import { ListError, ListState } from "./list-state";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -133,6 +135,14 @@ export function ArtifactViewer({
     selected,
   );
   const { data: versions } = useArtifactVersions(scope, artifactId);
+  const createdByAgentId = data?.artifact.createdByAgentId;
+  const { results: agents } = useScopedList<Agent>(
+    "agents",
+    createdByAgentId ? scope : null,
+  );
+  const createdByAgent = createdByAgentId
+    ? agents.find((agent) => agent.id === createdByAgentId)
+    : undefined;
 
   if (error && isArtifactDeleted(error)) {
     return (
@@ -206,6 +216,11 @@ export function ArtifactViewer({
               </span>
             )}
             {!isLatest && <Badge variant="outline">Read-only</Badge>}
+            <ArtifactCreatedBy
+              agent={createdByAgent}
+              orgId={orgId}
+              workspaceId={workspaceId}
+            />
           </span>
         }
         actions={

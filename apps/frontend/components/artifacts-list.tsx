@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Download, FileText, MessageSquare, Pencil } from "lucide-react";
-import type { Artifact, ArtifactList, ArtifactType } from "@platypus/schemas";
+import type { Agent, Artifact, ArtifactList, ArtifactType } from "@platypus/schemas";
 import { artifactTypeSchema } from "@platypus/schemas";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
@@ -31,6 +31,7 @@ import { useDeleteFlow } from "@/hooks/use-delete-flow";
 import { useListParams, useSearchParamInput } from "@/hooks/use-list-params";
 import { useMutation } from "@/hooks/use-mutation";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
+import { useScopedList } from "@/hooks/use-scoped-list";
 import { readArtifact } from "@/hooks/use-artifact";
 import { writeEntity, type Serialized } from "@/lib/api-write";
 import { artifactTypeLabel } from "@/lib/artifact-file";
@@ -40,6 +41,7 @@ import { workspaceRoutes } from "@/lib/routes";
 import { ALL } from "@/lib/search-params";
 import { ArtifactRenameDialog } from "./artifact-rename-dialog";
 import { ArtifactUploadButton } from "./artifact-upload";
+import { ArtifactCreatedBy } from "./artifact-created-by";
 
 const PAGE_SIZE = 20;
 const QUERY_PARAM = "artifactQuery";
@@ -105,6 +107,11 @@ export function ArtifactsList({
   const rows = data?.results ?? [];
   const totalCount = data?.totalCount ?? 0;
   const pageWindow = serverPage(rows, bounds.page, bounds.pageCount, PAGE_SIZE);
+  const { results: agents } = useScopedList<Agent>(
+    "agents",
+    rows.some((row) => row.createdByAgentId) ? scope : null,
+  );
+  const agentsById = new Map(agents.map((agent) => [agent.id, agent]));
 
   const isFiltered = term !== "" || type !== undefined;
   const hasRows = totalCount > 0;
@@ -196,6 +203,18 @@ export function ArtifactsList({
         href={(card) => routes.artifacts.detail(card.id)}
         badges={(card) => (
           <Badge variant="secondary">{artifactTypeLabel(card.type)}</Badge>
+        )}
+        meta={(card) => (
+          <ArtifactCreatedBy
+            agent={
+              card.createdByAgentId
+                ? agentsById.get(card.createdByAgentId)
+                : undefined
+            }
+            orgId={orgId}
+            workspaceId={workspaceId}
+            className="mt-1"
+          />
         )}
         menu={(card) => (
           <RowActionsMenu

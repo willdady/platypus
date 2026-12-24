@@ -30,6 +30,7 @@ type ArtifactRow = {
   id: string;
   workspaceId: string;
   sourceChatId: string | null;
+  createdByAgentId?: string | null;
   title: string;
   type: string;
   language: string | null;
@@ -51,7 +52,7 @@ describe("createArtifactTools", () => {
     vi.clearAllMocks();
     resetMockDb();
     fake = seedDb({ artifact: [], artifact_version: [] });
-    tools = createArtifactTools(workspaceId, chatId);
+    tools = createArtifactTools(workspaceId, chatId, "agent-1");
   });
 
   afterEach(() => {
@@ -68,11 +69,13 @@ describe("createArtifactTools", () => {
     title = "Notes",
     author = "agent",
     type = "markdown",
+    createdByAgentId = "creator-1",
   }: {
     content?: string;
     title?: string;
     author?: string;
     type?: string;
+    createdByAgentId?: string | null;
   } = {}) => {
     fake = seedDb({
       artifact: [
@@ -80,6 +83,7 @@ describe("createArtifactTools", () => {
           id: "artifact-1",
           workspaceId,
           sourceChatId: chatId,
+          createdByAgentId,
           title,
           type,
           language: type === "code" ? "ts" : null,
@@ -90,6 +94,7 @@ describe("createArtifactTools", () => {
           id: "artifact-theirs",
           workspaceId: "ws-2",
           sourceChatId: "chat-2",
+          createdByAgentId: null,
           title: "Theirs",
           type: "markdown",
           language: null,
@@ -183,6 +188,7 @@ describe("createArtifactTools", () => {
         id: result.id,
         workspaceId,
         sourceChatId: chatId,
+        createdByAgentId: "agent-1",
         title: "Release notes",
         type: "markdown",
         language: null,
@@ -197,6 +203,20 @@ describe("createArtifactTools", () => {
         author: "agent",
       }),
     ]);
+  });
+
+  it("records no creator when there is no Agent", async () => {
+    const noAgentTools = createArtifactTools(workspaceId, chatId);
+
+    const result = (await callOkTool(noAgentTools.createArtifact, {
+      title: "Notes",
+      type: "markdown",
+      content: "Body",
+    })) as CreatedArtifact;
+
+    expect(artifacts()).toContainEqual(
+      expect.objectContaining({ id: result.id, createdByAgentId: null }),
+    );
   });
 
   it.each(["trigger-run-1", "chat-1"])(
@@ -226,8 +246,8 @@ describe("createArtifactTools", () => {
           name: toolSetId,
           category: "Test",
           description: "Artifacts in a nested session",
-          tools: ({ workspaceId: id, sessionId }) =>
-            createArtifactTools(id, sessionId),
+          tools: ({ workspaceId: id, sessionId, agentId }) =>
+            createArtifactTools(id, sessionId, agentId),
         },
         plugin: makePluginContext(),
       }),
@@ -262,7 +282,11 @@ describe("createArtifactTools", () => {
       })) as CreatedArtifact;
 
       expect(artifacts()).toContainEqual(
-        expect.objectContaining({ id: created.id, sourceChatId: chatId }),
+        expect.objectContaining({
+          id: created.id,
+          sourceChatId: chatId,
+          createdByAgentId: "sub-agent-1",
+        }),
       );
       const database = fake.handle as Parameters<typeof listArtifacts>[0];
       const listed = await listArtifacts(
@@ -379,6 +403,7 @@ describe("createArtifactTools", () => {
         id: "artifact-1",
         title: "Notes, revised",
         type: "markdown",
+        createdByAgentId: "creator-1",
       });
       expect(artifacts()[0].updatedAt.getTime()).toBeGreaterThan(
         day(1).getTime(),
@@ -465,6 +490,7 @@ describe("createArtifactTools", () => {
         content: "# Notes\n\nHello there.\n\nNew line.",
         author: "agent",
       });
+      expect(artifacts()[0].createdByAgentId).toBe("creator-1");
     });
 
     it("applies each edit to the text the previous one produced", async () => {
