@@ -388,6 +388,16 @@ describe("AgentsList pinning", () => {
 });
 
 describe("AgentsList empty state", () => {
+  afterEach(() => {
+    authState.ownsWorkspace = undefined;
+  });
+
+  const provider = {
+    id: "p1",
+    name: "OpenAI",
+    modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
+  };
+
   it("shows the empty state when the workspace has no agents", async () => {
     await renderAgents([]);
 
@@ -396,6 +406,73 @@ describe("AgentsList empty state", () => {
       "href",
       expect.stringContaining("/agents/create"),
     );
+  });
+
+  it("offers the first-Agent form when a Provider exists and the Workspace Owner has no Agents", async () => {
+    authState.ownsWorkspace = true;
+    mockScopedSWR({ "/agents": [], "/providers": [provider] });
+
+    await renderList(<AgentsList orgId="org1" workspaceId="ws1" />);
+
+    expect(screen.getByText("Create your first agent")).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveValue("My Assistant");
+    expect(screen.queryByText("No agents yet")).not.toBeInTheDocument();
+  });
+
+  it("does not show the form when a Shared Agent is attached", async () => {
+    authState.ownsWorkspace = true;
+    mockScopedSWR({
+      "/agents": [orgAgent],
+      "/providers": [provider],
+    });
+
+    await renderList(<AgentsList orgId="org1" workspaceId="ws1" />);
+
+    expect(screen.getByText("Shared Agent")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Create your first agent"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not show the form while Agents are loading", async () => {
+    authState.ownsWorkspace = true;
+    mockScopedSWR({
+      "/agents": { isLoading: true },
+      "/providers": [provider],
+    });
+
+    await renderList(<AgentsList orgId="org1" workspaceId="ws1" />);
+
+    expect(
+      screen.getByRole("status", { name: "Loading agents" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Create your first agent"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not show the form to a User who cannot create Agents", async () => {
+    authState.ownsWorkspace = false;
+    mockScopedSWR({ "/agents": [], "/providers": [provider] });
+
+    await renderList(<AgentsList orgId="org1" workspaceId="ws1" />);
+
+    expect(screen.getByText("No agents yet")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Create your first agent"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not show the form when the workspace has no Provider", async () => {
+    authState.ownsWorkspace = true;
+    mockScopedSWR({ "/agents": [], "/providers": [] });
+
+    await renderList(<AgentsList orgId="org1" workspaceId="ws1" />);
+
+    expect(screen.getByText("No agents yet")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Create your first agent"),
+    ).not.toBeInTheDocument();
   });
 });
 

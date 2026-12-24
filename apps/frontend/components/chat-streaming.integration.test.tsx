@@ -88,6 +88,11 @@ describe("Chat streaming", () => {
     );
 
     const user = setupUser();
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Chat directly with a model",
+      }),
+    );
     const input = await screen.findByPlaceholderText(
       "What would you like to know?",
     );

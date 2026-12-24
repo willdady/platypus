@@ -15,11 +15,27 @@ build.
 
 ## Create an Agent
 
+When the Workspace has a Provider and no Agents yet, the Workspace home's
+**Agents** section and the new Chat page show a short **Create your first
+agent** form instead of an empty list. **Name** comes prefilled and **Model**
+comes preselected. Change either, then click **Create agent**: Platypus creates
+an ordinary Agent with default settings and opens a new Chat with it selected.
+Its **Description** starts with a short default, which you can change later in
+the full form. Click **Open the full agent form** to set Instructions, Tools or
+Skills from the start.
+
+The form stays away when the Workspace already has any Agent, including an
+attached Shared Agent, while the Agent list is loading, or for a User who cannot
+create Agents there. With no Provider, Platypus asks for one first. If no
+Provider lists a model, the form says so and offers no button that would fail.
+On the new Chat page, click **Chat directly with a model** to skip the form.
+
 <Steps>
 
 ### Open the Agent form
 
-On the Workspace home, click **Create agent** under **Agents**.
+On the Workspace home, click **Create agent** under **Agents** — or **Open the
+full agent form** if the first-Agent form is showing.
 
 ### Name and describe it
 

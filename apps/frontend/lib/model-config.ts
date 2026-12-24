@@ -41,6 +41,21 @@ export type ModelOption = {
   label: string;
 };
 
+export type AgentModelSelection = {
+  providerId: string;
+  modelId: string;
+};
+
+export function defaultAgentModel(
+  providers: ReadonlyArray<Pick<Provider, "id" | "modelIds">>,
+): AgentModelSelection | null {
+  for (const provider of providers) {
+    const first = getModelOptions(provider)[0];
+    if (first) return { providerId: provider.id, modelId: first.value };
+  }
+  return null;
+}
+
 export function getModelOptions(
   provider: Pick<Provider, "modelIds">,
 ): ModelOption[] {
