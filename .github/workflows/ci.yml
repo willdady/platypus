@@ -15,7 +15,7 @@ name: CI
 # loudly on main so the next person is not debugging someone else's merge.
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/v5.0]
   push:
     branches: [main]
 

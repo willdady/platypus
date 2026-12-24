@@ -5,7 +5,7 @@ name: Install Script
 # the real published images and brings up the whole stack.
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/v5.0]
     paths:
       - "apps/website/public/install.sh"
       - ".github/workflows/install-script.yml"
