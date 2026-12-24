@@ -112,7 +112,10 @@ describe("chat labels", () => {
     const labels = await loadChatLabels([
       { id: "chat-1", activeLeafId: "reply-new", createdAt },
     ]);
-    expect(labels.get("chat-1")).toBe("2026-03-04 · Edited first message");
+    expect(labels.get("chat-1")).toEqual({
+      labelText: "Edited first message",
+      label: "2026-03-04 · Edited first message",
+    });
   });
 
   it("follows the live Alternative of the first message on the Active path", async () => {
@@ -161,7 +164,10 @@ describe("chat labels", () => {
     const edited = await loadChatLabels([
       { id: "chat-1", activeLeafId: "new-reply", createdAt },
     ]);
-    expect(edited.get("chat-1")).toBe("2026-03-04 · Edited first line");
+    expect(edited.get("chat-1")).toEqual({
+      labelText: "Edited first line",
+      label: "2026-03-04 · Edited first line",
+    });
 
     resetMockDb();
     seedDb({
@@ -171,7 +177,10 @@ describe("chat labels", () => {
     const original = await loadChatLabels([
       { id: "chat-1", activeLeafId: "old-reply", createdAt },
     ]);
-    expect(original.get("chat-1")).toBe("2026-03-04 · Original first line");
+    expect(original.get("chat-1")).toEqual({
+      labelText: "Original first line",
+      label: "2026-03-04 · Original first line",
+    });
   });
 
   it("uses the next User message when the first message on the Active path is deleted", async () => {
@@ -217,6 +226,9 @@ describe("chat labels", () => {
     const labels = await loadChatLabels([
       { id: "chat-1", activeLeafId: "reply-2", createdAt },
     ]);
-    expect(labels.get("chat-1")).toBe("2026-03-04 · Second question");
+    expect(labels.get("chat-1")).toEqual({
+      labelText: "Second question",
+      label: "2026-03-04 · Second question",
+    });
   });
 });

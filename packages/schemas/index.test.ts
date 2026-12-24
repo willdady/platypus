@@ -2966,11 +2966,13 @@ describe("unchecked payload fields (#1630)", () => {
 });
 
 describe("Chat labels, with titles and pins gone", () => {
-  it("carries a computed label and no stored title or pin", () => {
+  it("carries computed label text and no stored title or pin", () => {
+    expect(chatSchema.shape).toHaveProperty("labelText");
     expect(chatSchema.shape).toHaveProperty("label");
     expect(chatSchema.shape).not.toHaveProperty("title");
     expect(chatSchema.shape).not.toHaveProperty("isPinned");
-    expect(chatListItemSchema.shape).toHaveProperty("label");
+    expect(chatListItemSchema.shape).toHaveProperty("labelText");
+    expect(chatListItemSchema.shape).not.toHaveProperty("label");
     expect(chatListItemSchema.shape).not.toHaveProperty("title");
     expect(chatListItemSchema.shape).not.toHaveProperty("isPinned");
   });

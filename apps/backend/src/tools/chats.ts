@@ -367,7 +367,7 @@ export const createChatTools = (
       return listChatsOutputSchema.parse({
         chats: rows.map((row) => ({
           id: row.id,
-          label: chatLabelFromLookup(labels, row),
+          label: chatLabelFromLookup(labels, row).label,
           createdAt: row.createdAt,
           lastTurnAt: row.lastTurnAt,
           ...attributionOf(row),
@@ -425,6 +425,12 @@ export const createChatTools = (
 
       const { messages } = await loadActivePath(row.id, row.activeLeafId);
       const label = await chatLabelForLoaded({ chat: row, messages });
+      const chat = {
+        id: row.id,
+        label: label.label,
+        status: row.status,
+        ...attributionOf(row),
+      };
       const chatPrefix = chatStorageKeyPrefix({
         orgId,
         workspaceId,
@@ -446,12 +452,6 @@ export const createChatTools = (
       }
 
       const page: TranscriptMessage[] = [];
-      const chat = {
-        id: row.id,
-        label,
-        status: row.status,
-        ...attributionOf(row),
-      };
       let bytes = 0;
       let chars = 0;
       let nextCursor: string | null = null;

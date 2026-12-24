@@ -7,7 +7,7 @@ const CREATED_AT = new Date("2026-03-03T21:00:00.000Z");
 describe("chatLabel", () => {
   it("formats the date in the viewer's time zone and locale", () => {
     const chat = {
-      label: "2026-03-03 · First line",
+      labelText: "First line",
       createdAt: CREATED_AT.toISOString(),
     };
 
@@ -38,9 +38,9 @@ describe("chatLabel", () => {
     ).toBe("Nightly digest · 2026-03-03 21:00 UTC");
   });
 
-  it("leaves an unparseable date's label alone", () => {
+  it("returns just the text when the date is unparseable", () => {
     expect(
-      chatLabel({ label: "2026-03-03 · First line", createdAt: "not a date" }),
-    ).toBe("2026-03-03 · First line");
+      chatLabel({ labelText: "First line", createdAt: "not a date" }),
+    ).toBe("First line");
   });
 });

@@ -14,14 +14,9 @@ export function formatDate(
   });
 }
 
-export function formatDateTime(
-  value: DateInput,
-  locale?: string,
-  options?: DateFormatOptions,
-): string {
+export function formatDateTime(value: DateInput, locale?: string): string {
   return new Date(value).toLocaleString(locale, {
     dateStyle: "medium",
     timeStyle: "short",
-    ...options,
   });
 }

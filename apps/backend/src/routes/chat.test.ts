@@ -193,7 +193,7 @@ describe("Chat Routes", () => {
         results: [
           {
             id: "chat-1",
-            label: "2026-01-01 · First line",
+            labelText: "First line",
             createdAt: DEFAULT_CREATED_AT.toISOString(),
             updatedAt: DEFAULT_CREATED_AT.toISOString(),
           },
@@ -231,13 +231,13 @@ describe("Chat Routes", () => {
       const res = await app.request(baseUrl);
       expect(res.status).toBe(200);
       const body = (await res.json()) as {
-        results: { id: string; label: string }[];
+        results: { id: string; labelText: string }[];
       };
-      expect(body.results.find((c) => c.id === "chat-file")?.label).toBe(
-        "2026-02-03 · photo.png",
+      expect(body.results.find((c) => c.id === "chat-file")?.labelText).toBe(
+        "photo.png",
       );
-      expect(body.results.find((c) => c.id === "chat-empty")?.label).toBe(
-        "2026-01-01 · New chat",
+      expect(body.results.find((c) => c.id === "chat-empty")?.labelText).toBe(
+        "New chat",
       );
     });
 
@@ -272,7 +272,7 @@ describe("Chat Routes", () => {
       const res = await app.request(baseUrl);
       expect(res.status).toBe(200);
       const body = (await res.json()) as {
-        results: { id: string; label: string }[];
+        results: { id: string; labelText: string; label?: string }[];
         totalCount: number;
       };
       expect(body.results.map((chat) => chat.id)).toEqual([
@@ -281,9 +281,10 @@ describe("Chat Routes", () => {
         "chat-3",
       ]);
       expect(body.totalCount).toBe(3);
-      expect(
-        body.results.every((chat) => chat.label === "2026-01-01 · New chat"),
-      ).toBe(true);
+      expect(body.results.every((chat) => chat.labelText === "New chat")).toBe(
+        true,
+      );
+      expect(body.results.every((chat) => chat.label === undefined)).toBe(true);
     });
 
     const listChats = async (query: string) => {
@@ -606,8 +607,9 @@ describe("Chat Routes", () => {
       const body = (await res.json()) as Record<string, unknown>;
       expect(body).toMatchObject({
         id: "chat-1",
-        label: "2026-01-01 · New chat",
+        labelText: "New chat",
       });
+      expect(body).not.toHaveProperty("label");
       expect(body).not.toHaveProperty("tags");
       expect(body.messages).toEqual([
         {

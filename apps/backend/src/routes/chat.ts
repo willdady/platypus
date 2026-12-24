@@ -43,8 +43,9 @@ import { oneRow } from "../db/one-row.ts";
 import { isAffectedChat } from "../services/agentless-chats.ts";
 import {
   chatLabelForLoaded,
-  chatLabelFromLookup,
+  chatLabelTextFromLookup,
   loadChatLabels,
+  type ChatLabelEntry,
 } from "../services/chat-label.ts";
 
 const servedMessages = (messages: StoredChatMessage[], origin: string) =>
@@ -69,8 +70,13 @@ const chatResponse = (
     triggerRunId: _triggerRunId,
     ...response
   }: typeof chatTable.$inferSelect,
-  label: string,
-) => ({ ...response, label });
+  label: ChatLabelEntry,
+) => ({
+  ...response,
+  ...(label.labelText !== undefined
+    ? { labelText: label.labelText }
+    : { label: label.label }),
+});
 
 const refuseWhileRunning = (chat: Parameters<typeof chatRunIsLive>[0]) => {
   if (chatRunIsLive(chat)) {
@@ -126,7 +132,7 @@ chat.get(
       results: records.map(
         ({ a2aClientName, activeLeafId: _activeLeafId, ...record }) => ({
           ...record,
-          label: chatLabelFromLookup(labels, record),
+          labelText: chatLabelTextFromLookup(labels, record),
           ...(a2aClientName ? { a2aClientName } : {}),
         }),
       ),

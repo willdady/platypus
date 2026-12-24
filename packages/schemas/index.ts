@@ -345,11 +345,18 @@ export type JobSettings = z.infer<typeof jobSettingsSchema>;
  */
 export const CHAT_LABEL_MAX_LENGTH = 128;
 
+/** The most characters of a normal Chat's first-line preview. */
+export const CHAT_LABEL_TEXT_MAX_LENGTH = 40;
+
+const chatLabelTextSchema = z.string().min(1).max(CHAT_LABEL_TEXT_MAX_LENGTH);
+
 export const chatSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
-  // Worked out from the Chat's date and the first User message, never stored.
-  label: z.string().min(1).max(CHAT_LABEL_MAX_LENGTH),
+  // Normal Chats: the text the browser shows after formatting the date locally.
+  labelText: chatLabelTextSchema.optional(),
+  // Trigger-run Chats: the Trigger's name and the run's UTC start time, complete.
+  label: z.string().min(1).max(CHAT_LABEL_MAX_LENGTH).optional(),
   // The Active path, as `GET /:chatId` returns it (ADR-0026). Typed, not
   // checked: the server writes every stored message, and the AI SDK's
   // `validateUIMessages` owns their part shapes, so a Zod restatement would
@@ -578,17 +585,19 @@ export const chatCompactSchema = z.strictObject({
 
 export type ChatSubmitData = z.infer<typeof chatSubmitSchema>;
 
-export const chatListItemSchema = chatSchema.pick({
-  id: true,
-  label: true,
-  status: true,
-  agentId: true,
-  providerId: true,
-  modelId: true,
-  a2aClientName: true,
-  createdAt: true,
-  updatedAt: true,
-});
+export const chatListItemSchema = chatSchema
+  .pick({
+    id: true,
+    labelText: true,
+    status: true,
+    agentId: true,
+    providerId: true,
+    modelId: true,
+    a2aClientName: true,
+    createdAt: true,
+    updatedAt: true,
+  })
+  .extend({ labelText: chatLabelTextSchema });
 
 export type ChatListItem = z.infer<typeof chatListItemSchema>;
 

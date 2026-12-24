@@ -60,15 +60,23 @@ function setRead(
   reads.set(`${workspaceId}|${entity}`, { data, isLoading: false, error });
 }
 
-function chat(id: string, label: string, over: Record<string, unknown> = {}) {
+function chat(
+  id: string,
+  labelText: string,
+  over: Record<string, unknown> = {},
+) {
   return {
     id,
-    label,
+    labelText,
     status: "succeeded",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    createdAt: "2026-03-04T00:00:00.000Z",
+    updatedAt: "2026-03-04T00:00:00.000Z",
     ...over,
   };
+}
+
+function shown(labelText: string) {
+  return `4 Mar 2026 · ${labelText}`;
 }
 
 function seedHeader() {
@@ -190,7 +198,7 @@ describe("AppSidebar chat history", () => {
     ).toBeInTheDocument();
 
     setRead("ws1", CHAT_LIST, {
-      results: [chat("c1", "2026-01-01 · First chat")],
+      results: [chat("c1", "First chat")],
     });
     rerender(
       <SidebarProvider>
@@ -201,7 +209,7 @@ describe("AppSidebar chat history", () => {
     expect(
       screen.queryByRole("status", { name: "Loading chats" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText("2026-01-01 · First chat")).toBeInTheDocument();
+    expect(screen.getByText(shown("First chat"))).toBeInTheDocument();
   });
 
   it("shows ListError with a retry when the first load fails", () => {
@@ -245,7 +253,7 @@ describe("AppSidebar chat history", () => {
     const data = { results: [chat("c1", "First chat")] };
     setRead("ws1", CHAT_LIST, data);
     const { rerender } = renderSidebar();
-    expect(screen.getByText("First chat")).toBeInTheDocument();
+    expect(screen.getByText(shown("First chat"))).toBeInTheDocument();
 
     setRead("ws1", CHAT_LIST, data, new Error("500"));
     rerender(
@@ -254,22 +262,19 @@ describe("AppSidebar chat history", () => {
       </SidebarProvider>,
     );
 
-    expect(screen.getByText("First chat")).toBeInTheDocument();
+    expect(screen.getByText(shown("First chat"))).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("shows each Chat's label from the API", () => {
     seedHeader();
     setRead("ws1", CHAT_LIST, {
-      results: [
-        chat("c1", "2026-01-01 · File chat"),
-        chat("c2", "2026-01-02 · First line"),
-      ],
+      results: [chat("c1", "File chat"), chat("c2", "First line")],
     });
     renderSidebar();
 
-    expect(screen.getByText("2026-01-01 · File chat")).toBeInTheDocument();
-    expect(screen.getByText("2026-01-02 · First line")).toBeInTheDocument();
+    expect(screen.getByText(shown("File chat"))).toBeInTheDocument();
+    expect(screen.getByText(shown("First line"))).toBeInTheDocument();
     expect(screen.queryByText("Pinned")).not.toBeInTheDocument();
   });
 
@@ -277,7 +282,7 @@ describe("AppSidebar chat history", () => {
     seedHeader();
     setRead("ws1", CHAT_LIST, {
       results: [
-        chat("c1", "2026-03-03 · First line", {
+        chat("c1", "First line", {
           createdAt: "2026-03-03T21:00:00.000Z",
         }),
       ],
@@ -288,6 +293,7 @@ describe("AppSidebar chat history", () => {
     expect(
       screen.queryByText("2026-03-03 · First line"),
     ).not.toBeInTheDocument();
+    expect(screen.queryByText("First line")).not.toBeInTheDocument();
   });
 
   it("marks an A2A Chat with an icon naming its client", () => {
@@ -307,7 +313,7 @@ describe("AppSidebar chat history", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", {
-        name: "Over A2A from Telegram via Hermes Order question",
+        name: `Over A2A from Telegram via Hermes ${shown("Order question")}`,
       }),
     ).toBeInTheDocument();
   });
@@ -316,7 +322,7 @@ describe("AppSidebar chat history", () => {
     seedHeader();
     setRead("ws1", CHAT_LIST, { results: [chat("c1", "Alpha chat")] });
     const { rerender } = renderSidebar();
-    expect(screen.getByText("Alpha chat")).toBeInTheDocument();
+    expect(screen.getByText(shown("Alpha chat"))).toBeInTheDocument();
 
     params.workspaceId = "ws2";
     rerender(
@@ -325,7 +331,7 @@ describe("AppSidebar chat history", () => {
       </SidebarProvider>,
     );
 
-    expect(screen.queryByText("Alpha chat")).not.toBeInTheDocument();
+    expect(screen.queryByText(shown("Alpha chat"))).not.toBeInTheDocument();
     expect(
       screen.getByRole("status", { name: "Loading chats" }),
     ).toBeInTheDocument();
@@ -419,13 +425,13 @@ describe("AppSidebar mobile sheet", () => {
       within(sheet).queryByRole("searchbox", { name: "Search chats" }),
     ).not.toBeInTheDocument();
     expect(
-      within(sheet).getByRole("link", { name: "First chat" }),
+      within(sheet).getByRole("link", { name: shown("First chat") }),
     ).toBeInTheDocument();
   });
 
   it.each([
     ["a Workspace row", "Boards"],
-    ["a Chat", "First chat"],
+    ["a Chat", shown("First chat")],
   ])("closes the sheet when %s is picked", async (_, name) => {
     setRead("ws1", "providers", { results: [{ id: "p1" }] });
     setRead("ws1", CHAT_LIST, { results: [chat("c1", "First chat")] });
@@ -460,7 +466,7 @@ describe("AppSidebar chat actions", () => {
     });
     renderSidebar();
 
-    const menu = openChatMenu("First chat");
+    const menu = openChatMenu(shown("First chat"));
     expect(
       within(menu)
         .getAllByRole("menuitem")
@@ -474,19 +480,19 @@ describe("AppSidebar chat actions", () => {
   it("names the Chat's label in the delete confirmation", async () => {
     seedHeader();
     setRead("ws1", CHAT_LIST, {
-      results: [chat("c1", "2026-01-01 · First chat")],
+      results: [chat("c1", "First chat")],
     });
     renderSidebar();
 
     fireEvent.click(
-      within(openChatMenu("2026-01-01 · First chat")).getByRole("menuitem", {
+      within(openChatMenu(shown("First chat"))).getByRole("menuitem", {
         name: "Delete",
       }),
     );
     const dialog = screen.getByRole("dialog");
     expect(
       within(dialog).getByText(
-        'Are you sure you want to delete "2026-01-01 · First chat"? This action cannot be undone.',
+        `Are you sure you want to delete "${shown("First chat")}"? This action cannot be undone.`,
       ),
     ).toBeInTheDocument();
   });
@@ -501,7 +507,7 @@ describe("AppSidebar chat actions", () => {
     renderSidebar();
 
     fireEvent.click(
-      within(openChatMenu("First chat")).getByRole("menuitem", {
+      within(openChatMenu(shown("First chat"))).getByRole("menuitem", {
         name: "Delete",
       }),
     );
@@ -523,7 +529,7 @@ describe("AppSidebar chat actions", () => {
 
     for (const label of ["First chat", "Second chat"]) {
       expect(
-        screen.queryByRole("button", { name: `Actions for ${label}` }),
+        screen.queryByRole("button", { name: `Actions for ${shown(label)}` }),
       ).not.toBeInTheDocument();
     }
   });
@@ -542,7 +548,7 @@ describe("AppSidebar chat actions", () => {
       "/org1/workspace/ws1/chat",
     );
     expect(
-      screen.getByRole("link", { name: "First chat" }),
+      screen.getByRole("link", { name: shown("First chat") }),
     ).toBeInTheDocument();
   });
 });
