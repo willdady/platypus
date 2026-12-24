@@ -15,7 +15,6 @@ type StoredFileCleanupOptions = {
   storage?: StorageBackend;
 };
 
-// why: deleting a prefix is idempotent, so a row stays until its storage delete succeeds
 const chatInPrefix = (
   prefix: string,
 ): { workspaceId: string; chatId: string } | null => {
@@ -33,6 +32,7 @@ const chatInPrefix = (
   return { workspaceId, chatId };
 };
 
+// why: deleting a prefix is idempotent, so a row stays until its storage delete succeeds
 export async function drainStoredFileCleanup({
   database = db,
   storage = getStorage(),
