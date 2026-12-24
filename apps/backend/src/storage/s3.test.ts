@@ -385,6 +385,38 @@ describe("S3Storage", () => {
       expect(batches[1]).toEqual(keys(1000, 3));
     });
 
+    it("finishes every page then throws when DeleteObjects reports failed objects", async () => {
+      sendMock
+        .mockResolvedValueOnce({
+          Contents: keys(0, 2),
+          IsTruncated: true,
+          NextContinuationToken: "page-2",
+        })
+        .mockResolvedValueOnce({
+          Errors: [
+            {
+              Key: "o/w/c/m/0",
+              Code: "InternalError",
+              Message: "try again",
+            },
+          ],
+        })
+        .mockResolvedValueOnce({ Contents: keys(2, 1), IsTruncated: false })
+        .mockResolvedValueOnce({});
+      const storage = new S3Storage();
+
+      await expect(storage.deletePrefix("o/w/")).rejects.toThrow(
+        /Failed to delete 1 S3 object/,
+      );
+      const cmds = sendMock.mock.calls.map((call) => call[0] as MockCommand);
+      expect(cmds.map((cmd) => cmd._type)).toEqual([
+        "ListObjectsV2Command",
+        "DeleteObjectsCommand",
+        "ListObjectsV2Command",
+        "DeleteObjectsCommand",
+      ]);
+    });
+
     it("sends no delete for an empty listing", async () => {
       sendMock.mockResolvedValueOnce({ IsTruncated: false });
       const storage = new S3Storage();

@@ -346,6 +346,12 @@ export const chatSummary = pgTable(
   ],
 );
 
+// why: the upgrade that deleted a Chat cannot reach storage, so the prefix waits here until the backend removes it
+export const storedFileCleanup = pgTable("stored_file_cleanup", (t) => ({
+  prefix: t.text("prefix").primaryKey(),
+  createdAt: t.timestamp("created_at").notNull().defaultNow(),
+}));
+
 export const artifact = pgTable(
   "artifact",
   (t) => ({

@@ -5,7 +5,7 @@ import {
   migratedPglite,
 } from "./migrated-pglite.test-fixtures.ts";
 
-const MIGRATION = "0117_remove_task_model";
+const MIGRATION = "0118_remove_task_model";
 
 let pg: PGlite;
 beforeAll(async () => {

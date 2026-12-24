@@ -161,6 +161,7 @@ export class S3Storage implements StorageBackend {
 
     let continuationToken: string | undefined;
     let count = 0;
+    let failed = 0;
     do {
       const page = await this.client.send(
         new ListObjectsV2Command({
@@ -182,6 +183,7 @@ export class S3Storage implements StorageBackend {
           }),
         );
         for (const error of result.Errors ?? []) {
+          failed += 1;
           logger.error(
             { key: error.Key, code: error.Code, message: error.Message },
             "Failed to delete object from S3",
@@ -196,5 +198,10 @@ export class S3Storage implements StorageBackend {
     } while (continuationToken);
 
     logger.debug({ prefix, count }, "Prefix deleted from S3");
+    if (failed > 0) {
+      throw new Error(
+        `Failed to delete ${failed} S3 object${failed === 1 ? "" : "s"} under ${prefix}`,
+      );
+    }
   }
 }

@@ -30,7 +30,7 @@ import { validateInboundTriggerSettings } from "./src/services/inbound-trigger.t
 import { validateA2aSettings } from "./src/services/a2a-call.ts";
 import { env } from "./src/env.ts";
 import { getStorage } from "./src/storage/index.ts";
-import { warnAboutAffectedChats } from "./src/services/agentless-chats.ts";
+import { startStoredFileCleanup } from "./src/jobs/stored-file-cleanup.ts";
 
 const { PORT } = env();
 
@@ -81,16 +81,17 @@ const main = async () => {
   setLoadedPlugins(loadedPlugins);
   logger.info(`Loaded ${loadedPlugins.plugins.length} plugin(s)`);
 
-  await warnAboutAffectedChats();
-
   const server = serve({
     fetch: app.fetch,
     port: PORT,
   });
   const httpServer = server as import("node:http").Server;
 
+  const stopStoredFileCleanup = startStoredFileCleanup();
+
   installShutdownHandlers({
     stopBackground: () => {
+      stopStoredFileCleanup();
       stopMemoryScheduler();
       stopScheduler();
       stopNotificationListener();

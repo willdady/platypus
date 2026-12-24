@@ -368,10 +368,6 @@ export const chatSchema = z.object({
   // The name of the A2A token whose client started this Chat (ADR-0032),
   // kept after the token is deleted. Absent for a Chat started in the UI.
   a2aClientName: z.string().optional(),
-  // Whether upgrading to 5.0 deletes this Chat: it has no Agent, or its Agent
-  // no longer exists. A Shared Agent only detached from the Workspace still
-  // exists, so it does not make the Chat affected.
-  affectedByUpgrade: z.boolean().optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });

@@ -129,7 +129,6 @@ import { ChatReconnectingNotice } from "./chat-reconnecting-notice";
 import { toast } from "sonner";
 import { copyWithToast } from "@/lib/clipboard";
 import { ChatComposer } from "./chat-composer";
-import { ChatUpgradeNotice } from "./chat-upgrade-notice";
 import { chatLabel } from "@/lib/chat-label";
 import { ChatSkeleton } from "./chat-skeleton";
 import { ListError } from "./list-state";
@@ -618,8 +617,6 @@ export function Chat({
     </HeaderActionsPortal>
   );
 
-  const upgradeNotice = <ChatUpgradeNotice chatData={chatData} />;
-
   if (providersError && !providersData) {
     return (
       <ChatNotice>
@@ -950,12 +947,10 @@ export function Chat({
                     </>
                   }
                   notice={
-                    <>
-                      {upgradeNotice}
-                      {contextWindow == null && resolvedModel && (
-                        <ContextWindowHint href={contextWindowHref} />
-                      )}
-                    </>
+                    contextWindow == null &&
+                    resolvedModel && (
+                      <ContextWindowHint href={contextWindowHref} />
+                    )
                   }
                   footerContent={
                     <AnimatePresence initial={false}>
@@ -993,15 +988,12 @@ export function Chat({
                   }
                 />
               ) : (
-                <>
-                  {upgradeNotice}
-                  <div className="flex items-center justify-center py-4 px-6 border rounded-lg bg-muted/50">
-                    <p className="text-sm text-muted-foreground">
-                      {chatReadOnlyReason ??
-                        "Read-only mode. Only the workspace owner can send messages."}
-                    </p>
-                  </div>
-                </>
+                <div className="flex items-center justify-center py-4 px-6 border rounded-lg bg-muted/50">
+                  <p className="text-sm text-muted-foreground">
+                    {chatReadOnlyReason ??
+                      "Read-only mode. Only the workspace owner can send messages."}
+                  </p>
+                </div>
               )}
             </div>
           </div>

@@ -824,8 +824,15 @@
     {
       "idx": 117,
       "version": "7",
-      "when": 1798147504340,
-      "tag": "0117_remove_task_model",
+      "when": 1798147473054,
+      "tag": "0117_delete_agentless_chats",
+      "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1798149757667,
+      "tag": "0118_remove_task_model",
       "breakpoints": true
     }
   ]
