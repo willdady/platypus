@@ -83,9 +83,9 @@ const { harness } = vi.hoisted(() => ({
   },
 }));
 
-const pickSelection = vi.hoisted(
-  (): { current: (value: string) => void } => ({ current: () => {} }),
-);
+const pickSelection = vi.hoisted((): { current: (value: string) => void } => ({
+  current: () => {},
+}));
 
 const chatMessageRendered = vi.hoisted(() =>
   vi.fn<(messageId: string) => void>(),
