@@ -115,6 +115,18 @@ describe("AgentSessionsEntry with a cached old list", () => {
     );
   });
 
+  it("opens the first Session started since the cached list was empty", async () => {
+    const sessions = await renderWithFresh(oldList([]));
+
+    expect(replace).not.toHaveBeenCalled();
+    sessions.resolve(json(oldList(["first"])));
+
+    await waitFor(() => expect(replace).toHaveBeenCalled());
+    expect(replace.mock.calls).toEqual([
+      ["/org1/workspace/ws1/sessions/first"],
+    ]);
+  });
+
   it("waits for the fresh list and opens the newer Session instead of the cached older one", async () => {
     const sessions = await renderWithFresh(oldList(["old"]));
 

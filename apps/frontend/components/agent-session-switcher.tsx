@@ -164,7 +164,7 @@ export function AgentSessionSwitcher({
               aria-hidden="true"
             />
           ) : (
-            <MessageSquare className="size-4 md:hidden" aria-hidden="true" />
+            <MessageSquare className="size-4 lg:hidden" aria-hidden="true" />
           )}
           <span className="hidden lg:inline">Sessions</span>
         </Button>
