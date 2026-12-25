@@ -918,6 +918,35 @@ describe("Session Routes", () => {
     });
   });
 
+  it("returns lastActiveAt from the last turn, or creation time before any turn", async () => {
+    mockSession();
+    const lastTurnAt = new Date("2026-02-02T00:00:00.000Z");
+    const createdAt = new Date("2026-01-03T00:00:00.000Z");
+    seedTenant({
+      agent_session: [
+        {
+          id: "chat-turned",
+          workspaceId,
+          createdAt: new Date("2026-01-01T00:00:00.000Z"),
+          lastTurnAt,
+        },
+        { id: "chat-new", workspaceId, createdAt, lastTurnAt: null },
+      ],
+    });
+
+    const turned = await app.request(`${baseUrl}/chat-turned`);
+    expect(turned.status).toBe(200);
+    expect(await turned.json()).toMatchObject({
+      lastActiveAt: lastTurnAt.toISOString(),
+    });
+
+    const fresh = await app.request(`${baseUrl}/chat-new`);
+    expect(fresh.status).toBe(200);
+    expect(await fresh.json()).toMatchObject({
+      lastActiveAt: createdAt.toISOString(),
+    });
+  });
+
   describe("POST /", () => {
     const validTurn = {
       stream: { model: {}, tools: {}, system: "", messages: [], maxSteps: 1 },

@@ -44,6 +44,7 @@ import {
   loadAgentSessionSummaries,
   summaryAnchorIndex,
 } from "../services/agent-session-summary.ts";
+import { lastActiveAtOf } from "../services/agent-session-activity.ts";
 import { oneRow } from "../db/one-row.ts";
 import {
   agentSessionLabelForLoaded,
@@ -64,7 +65,10 @@ const servedMessages = (
   );
 
 const agentSessionResponse = (
-  {
+  agentSession: typeof agentSessionTable.$inferSelect,
+  label: AgentSessionLabelEntry,
+) => {
+  const {
     memorySnapshot: _memorySnapshot,
     lastTurnAt: _lastTurnAt,
     runHeartbeatAt: _runHeartbeatAt,
@@ -76,17 +80,18 @@ const agentSessionResponse = (
     a2aClientName: _a2aClientName,
     triggerRunId: _triggerRunId,
     ...response
-  }: typeof agentSessionTable.$inferSelect,
-  label: AgentSessionLabelEntry,
-) => ({
-  ...response,
-  ...(isA2aAgentSession({ a2aEndpointId })
-    ? { readOnlyReason: "a2a_client" as const }
-    : {}),
-  ...(label.labelText !== undefined
-    ? { labelText: label.labelText }
-    : { label: label.label }),
-});
+  } = agentSession;
+  return {
+    ...response,
+    lastActiveAt: lastActiveAtOf(agentSession),
+    ...(isA2aAgentSession({ a2aEndpointId })
+      ? { readOnlyReason: "a2a_client" as const }
+      : {}),
+    ...(label.labelText !== undefined
+      ? { labelText: label.labelText }
+      : { label: label.label }),
+  };
+};
 
 const refuseWhileRunning = (
   agentSession: Parameters<typeof agentSessionRunIsLive>[0],

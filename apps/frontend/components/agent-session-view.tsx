@@ -127,6 +127,8 @@ import {
 import { HeaderActionsPortal } from "./header-actions";
 import { MessageEditor } from "./message-editor";
 import { AgentSessionReconnectingNotice } from "./agent-session-reconnecting-notice";
+import { LongSessionNotice } from "./long-session-notice";
+import { useLongSessionNotice } from "@/hooks/use-long-session-notice";
 import { toast } from "sonner";
 import { copyWithToast } from "@/lib/clipboard";
 import { AgentSessionComposer } from "./agent-session-composer";
@@ -547,11 +549,31 @@ export function AgentSessionView({
     agentSessionId,
   });
 
+  const { show: showLongSessionNotice, markMessageSent } = useLongSessionNotice(
+    {
+      agentSessionId,
+      agentSessionData,
+      messages,
+      isRunning: turnInFlight,
+      isOwner: ownsWorkspace,
+      agentAvailable: Boolean(agentId && selectedAgent),
+      contextWindow,
+      maxExtractedTextChars: resolvedModel?.maxExtractedTextChars,
+    },
+  );
+
   const { resendEdited } = turn;
   const resendEdit = useCallback(
-    (truncateAt: number, message: PromptInputMessage) =>
-      resendEdited(truncateAt, message, parentOf.get(messages[truncateAt]?.id)),
-    [parentOf, messages, resendEdited],
+    (truncateAt: number, message: PromptInputMessage) => {
+      const started = resendEdited(
+        truncateAt,
+        message,
+        parentOf.get(messages[truncateAt]?.id),
+      );
+      if (started) markMessageSent();
+      return started;
+    },
+    [markMessageSent, parentOf, messages, resendEdited],
   );
 
   const {
@@ -834,6 +856,7 @@ export function AgentSessionView({
     if (!turn.send({ ...message, sandboxUploads: uploads })) {
       throw new Error("The turn did not start");
     }
+    markMessageSent();
   };
 
   return (
@@ -1060,10 +1083,19 @@ export function AgentSessionView({
                     </>
                   }
                   notice={
-                    contextWindow == null &&
-                    resolvedModel && (
-                      <ContextWindowHint href={contextWindowHref} />
-                    )
+                    <>
+                      {showLongSessionNotice && agentId && (
+                        <LongSessionNotice
+                          href={workspaceRoutes(
+                            orgId,
+                            workspaceId,
+                          ).sessions.forAgent(agentId)}
+                        />
+                      )}
+                      {contextWindow == null && resolvedModel && (
+                        <ContextWindowHint href={contextWindowHref} />
+                      )}
+                    </>
                   }
                   footerContent={
                     <AnimatePresence initial={false}>

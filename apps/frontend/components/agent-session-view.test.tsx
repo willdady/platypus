@@ -1380,6 +1380,27 @@ describe("Upload to Sandbox", () => {
     expect(submit).toHaveAttribute("data-status", "ready");
   });
 
+  it("refuses a message with no Sandbox files while an upload is still running", async () => {
+    const { fetchMock, resolve } = stubPendingSave();
+    harness.sandboxFiles = [new File(["a,b"], "a.csv")];
+    renderOn();
+    const submit = screen.getByTestId("submit");
+
+    fireEvent.click(submit);
+    await waitFor(() =>
+      expect(submit).toHaveAttribute("data-status", "submitted"),
+    );
+
+    harness.sandboxFiles = [];
+    fireEvent.click(submit);
+    await waitFor(() => expect(harness.toastInfo).toHaveBeenCalled());
+    expect(harness.sendMessage).not.toHaveBeenCalled();
+
+    resolve();
+    await waitFor(() => expect(harness.sendMessage).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves Escape alone while uploads run", async () => {
     const { fetchMock } = stubPendingSave();
     harness.sandboxFiles = [new File(["a,b"], "a.csv")];
@@ -3511,6 +3532,182 @@ describe("the New session header action", () => {
           initialAgentId={nextAgentId ?? undefined}
         />
       </HeaderActionsProvider>,
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "New session" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("textbox")).toBeInTheDocument();
+    expect(harness.sendMessage).not.toHaveBeenCalled();
+    expect(harness.agentSessionMutate).not.toHaveBeenCalled();
+    expect(harness.cacheMutate).not.toHaveBeenCalled();
+  });
+});
+
+describe("suggesting a new Session on return to a long one", () => {
+  const HOUR_MS = 60 * 60 * 1000;
+  const noticeText = /This is a long session, and continuing resends all of it/;
+
+  const longMessages = (inputTokens = 500): PlatypusUIMessage[] => [
+    message("u1", "Hello"),
+    {
+      ...message("a1", "Reply"),
+      metadata: { contextOccupancy: { inputTokens, outputTokens: 0 } },
+    },
+  ];
+
+  function renderLongSession({
+    ageMs = HOUR_MS,
+    messages = longMessages(),
+    session = {},
+    ownsWorkspace = true,
+  }: {
+    ageMs?: number;
+    messages?: PlatypusUIMessage[];
+    session?: Record<string, unknown>;
+    ownsWorkspace?: boolean;
+  } = {}) {
+    harness.auth = { ...harness.auth, ownsWorkspace };
+    harness.turn.messages = messages;
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages,
+      agentId: "a1",
+      lastActiveAt: new Date(Date.now() - ageMs).toISOString(),
+      ...session,
+    });
+    return renderAgentSession();
+  }
+
+  const noticeLink = () => {
+    const notice = screen
+      .getAllByRole("status")
+      .find((status) => within(status).queryByText(noticeText));
+    expect(notice).toBeDefined();
+    return within(notice!).getByRole("link", { name: "New session" });
+  };
+
+  it("shows at 60 minutes and links to a new Session for the same Agent", () => {
+    renderLongSession();
+
+    expect(screen.getByText(noticeText)).toBeInTheDocument();
+    expect(noticeLink()).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/sessions?agentId=a1",
+    );
+  });
+
+  it("does not show at 59 minutes", () => {
+    renderLongSession({ ageMs: HOUR_MS - 60_000 });
+
+    expect(screen.queryByText(noticeText)).not.toBeInTheDocument();
+  });
+
+  it("does not show in a short Session", () => {
+    renderLongSession({ messages: longMessages(499) });
+
+    expect(screen.queryByText(noticeText)).not.toBeInTheDocument();
+  });
+
+  it("does not show while the Session is running", () => {
+    renderLongSession({ session: { status: "running" } });
+
+    expect(screen.queryByText(noticeText)).not.toBeInTheDocument();
+  });
+
+  it("does not show in a read-only Session", () => {
+    renderLongSession({
+      session: { readOnlyReason: "a2a_client", a2aClientName: "Hermes" },
+    });
+
+    expect(screen.queryByText(noticeText)).not.toBeInTheDocument();
+  });
+
+  it("does not show in an empty Session", () => {
+    renderLongSession({ messages: [] });
+
+    expect(screen.queryByText(noticeText)).not.toBeInTheDocument();
+  });
+
+  it("does not show for an Org Admin", () => {
+    renderLongSession({ ownsWorkspace: false });
+
+    expect(screen.queryByText(noticeText)).not.toBeInTheDocument();
+  });
+
+  it("goes as soon as a message is sent, with no extra step", async () => {
+    renderLongSession();
+    expect(screen.getByText(noticeText)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("submit"));
+
+    await waitFor(() => expect(harness.sendMessage).toHaveBeenCalled());
+    expect(screen.queryByText(noticeText)).not.toBeInTheDocument();
+  });
+
+  it("stays hidden after a regenerated reply ends before lastActiveAt refreshes", () => {
+    const view = renderLongSession();
+    expect(screen.getByText(noticeText)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate a1" }));
+    expect(harness.regenerate).toHaveBeenCalled();
+
+    harness.turn.status = "streaming";
+    view.rerender(agentSessionView());
+    harness.turn.status = "ready";
+    view.rerender(agentSessionView());
+
+    expect(screen.queryByText(noticeText)).not.toBeInTheDocument();
+  });
+
+  it("checks again when the tab becomes visible, without a timer", () => {
+    vi.useFakeTimers({ now: new Date("2026-03-10T12:00:00Z") });
+    try {
+      const messages = longMessages();
+      harness.turn.messages = messages;
+      harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+        status: "succeeded",
+        messages,
+        agentId: "a1",
+        lastActiveAt: new Date("2026-03-10T11:01:00Z").toISOString(),
+      });
+      renderAgentSession();
+      expect(screen.queryByText(noticeText)).not.toBeInTheDocument();
+
+      vi.setSystemTime(new Date("2026-03-10T12:01:00Z"));
+      expect(screen.queryByText(noticeText)).not.toBeInTheDocument();
+
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(screen.getByText(noticeText)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("opens an empty screen for the same Agent and leaves the old Session unchanged", () => {
+    const first = renderLongSession();
+    const href = noticeLink().getAttribute("href")!;
+    const url = new URL(href, "http://localhost");
+    expect(url.pathname).toBe("/org1/workspace/ws1/sessions");
+    const nextAgentId = url.searchParams.get("agentId");
+    expect(nextAgentId).toBe("a1");
+    first.unmount();
+
+    harness.turn.messages = [];
+    harness.sendMessage.mockClear();
+    harness.agentSessionMutate.mockClear();
+    harness.cacheMutate.mockClear();
+    const nextId = "new-session-2";
+    harness.data.set(`/sessions/${nextId}`, null);
+    render(
+      <AgentSessionView
+        orgId="org1"
+        workspaceId="ws1"
+        agentSessionId={nextId}
+        initialAgentId={nextAgentId ?? undefined}
+      />,
     );
 
     expect(
