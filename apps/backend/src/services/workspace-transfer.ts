@@ -148,6 +148,7 @@ export const applyWorkspaceTransfer = async (
       ownerId: newOwnerId,
       providerSelfManagement: false,
       mcpSelfManagement: false,
+      memoryNoteDismissed: false,
       updatedAt: now,
     })
     .where(eq(workspaceTable.id, workspaceId));

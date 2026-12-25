@@ -5,7 +5,7 @@ import {
   migratedPglite,
 } from "./migrated-pglite.test-fixtures.ts";
 
-const MIGRATION = "0127_narrow_psylocke";
+const MIGRATION = "0128_worried_wrecker";
 
 let pg: PGlite;
 

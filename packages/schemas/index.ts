@@ -184,6 +184,10 @@ export const workspaceSchema = z.object({
   context: z.string().max(CONTEXT_MAX_LENGTH).nullable().optional(),
   memoryExtractionProviderId: z.string().nullable().optional(),
   memoryEmbeddingProviderId: z.string().nullable().optional(),
+  // Whether the shortcut note shown to the Owner and Org Admins in new
+  // Sessions with Memory off has been dismissed for this Workspace. A transfer
+  // clears it so the new Owner sees it again.
+  memoryNoteDismissed: z.boolean().optional(),
   // Per-workspace delegation flags (ADR-0006). Settable only by an org admin
   // (enforced in the workspace route); when true the owner may self-manage the
   // respective resource.
@@ -213,6 +217,7 @@ export const workspaceUpdateSchema = strictRequest(
     context: true,
     memoryExtractionProviderId: true,
     memoryEmbeddingProviderId: true,
+    memoryNoteDismissed: true,
     providerSelfManagement: true,
     mcpSelfManagement: true,
     inboundTriggersAllowed: true,
@@ -3266,6 +3271,16 @@ export const sandboxCreateSchema = strictRequest(
   }),
 );
 
+// How a Workspace turns Memory on during creation: through the Provider the
+// same request creates, or through one of the Shared Providers it attaches.
+export const workspaceMemoryCreateSchema = z.discriminatedUnion("source", [
+  z.strictObject({ source: z.literal("new") }),
+  z.strictObject({
+    source: z.literal("shared"),
+    providerId: z.string().min(1),
+  }),
+]);
+
 // Declared after the Provider and Sandbox schemas it nests.
 export const workspaceCreateSchemaFor = (
   options: ProviderCapabilityOptions = {},
@@ -3286,9 +3301,31 @@ export const workspaceCreateSchemaFor = (
         provider: providerCreateSchemaFor(options).optional(),
         // Shared Providers of this Organization to attach (ADR-0007).
         sharedProviderIds: z.array(z.string()).optional(),
+        // Turn Memory on as part of creation, using the Provider above or one
+        // of the Shared Providers attached above.
+        memory: workspaceMemoryCreateSchema.optional(),
         sandbox: sandboxCreateSchema.omit({ workspaceId: true }).optional(),
       }),
-  );
+  ).superRefine((data, ctx) => {
+    if (!data.memory) return;
+    if (data.memory.source === "new" && !data.provider) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["memory"],
+        message: "Creating Memory requires creating a Provider",
+      });
+    }
+    if (
+      data.memory.source === "shared" &&
+      !data.sharedProviderIds?.includes(data.memory.providerId)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["memory", "providerId"],
+        message: "Memory provider must be one of sharedProviderIds",
+      });
+    }
+  });
 
 export const workspaceCreateSchema = workspaceCreateSchemaFor();
 

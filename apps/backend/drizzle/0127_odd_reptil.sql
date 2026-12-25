@@ -1,0 +1,1 @@
+ALTER TABLE "workspace" ADD COLUMN "memory_note_dismissed" boolean DEFAULT false NOT NULL;

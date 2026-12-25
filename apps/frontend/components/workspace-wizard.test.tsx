@@ -141,6 +141,7 @@ describe("WorkspaceWizard", () => {
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Shared provider" }));
     fireEvent.click(screen.getByRole("switch", { name: "Shared OpenAI" }));
     click("Next");
+    click("Next");
     expect(fetchMock).not.toHaveBeenCalled();
 
     click("Save");
@@ -175,6 +176,7 @@ describe("WorkspaceWizard", () => {
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Shared provider" }));
     fireEvent.click(screen.getByRole("switch", { name: "Shared OpenAI" }));
     click("Next");
+    click("Next");
 
     fireEvent.click(
       screen.getByRole("switch", { name: "Configure a sandbox" }),
@@ -194,6 +196,202 @@ describe("WorkspaceWizard", () => {
       backend: "docker",
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("steps from Provider to Memory and then to Sandbox, leaving Memory off by default", () => {
+    render(<WorkspaceWizard orgId="org1" />);
+    fillWorkspaceStep();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Shared provider" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Shared OpenAI" }));
+    click("Next");
+
+    expect(screen.getByRole("listitem", { current: "step" })).toHaveTextContent(
+      "Memory",
+    );
+    expect(
+      screen.getByRole("switch", { name: "Turn on Memory" }),
+    ).not.toBeChecked();
+
+    click("Next");
+
+    expect(screen.getByRole("listitem", { current: "step" })).toHaveTextContent(
+      "Sandbox",
+    );
+  });
+
+  it("turns Memory on with a chosen Shared Provider, defaulting to the first that can serve Memory", async () => {
+    setDataFor("/organizations/org1/providers", {
+      results: [
+        {
+          id: "shared-bare",
+          name: "Shared Bare",
+          providerType: "OpenAI",
+          memoryExtractionModelId: "",
+        },
+        {
+          id: "shared-a",
+          name: "Shared A",
+          providerType: "OpenAI",
+          memoryExtractionModelId: "gpt-4o",
+        },
+        {
+          id: "shared-b",
+          name: "Shared B",
+          providerType: "OpenAI",
+          memoryExtractionModelId: "gpt-4o-mini",
+        },
+      ],
+    });
+    const fetchMock = stubAcceptedSave({ id: "ws9" });
+    renderWizard();
+    fillWorkspaceStep();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Shared provider" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Shared Bare" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Shared A" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Shared B" }));
+    click("Next");
+
+    expect(
+      screen.queryByRole("combobox", { name: "Memory Extraction Provider" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("switch", { name: "Turn on Memory" }));
+
+    const select = screen.getByRole("combobox", {
+      name: "Memory Extraction Provider",
+    });
+    expect(select).toHaveTextContent("Shared A");
+    await selectOption(select, "Shared B");
+    click("Next");
+    click("Save");
+
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith("/org1/workspace/ws9"),
+    );
+    expect(
+      expectSentBodyToMatchSchema(fetchMock, workspaceCreateSchema),
+    ).toMatchObject({
+      sharedProviderIds: ["shared-bare", "shared-a", "shared-b"],
+      memory: { source: "shared", providerId: "shared-b" },
+    });
+  });
+
+  it("disables the Memory switch and says why when no chosen Shared Provider can serve Memory", () => {
+    setDataFor("/organizations/org1/providers", {
+      results: [
+        {
+          id: "shared-bare",
+          name: "Shared Bare",
+          providerType: "OpenAI",
+          memoryExtractionModelId: "",
+        },
+      ],
+    });
+    render(<WorkspaceWizard orgId="org1" />);
+    fillWorkspaceStep();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Shared provider" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Shared Bare" }));
+    click("Next");
+
+    const toggle = screen.getByRole("switch", { name: "Turn on Memory" });
+    expect(toggle).toBeDisabled();
+    expect(
+      screen.getByText(
+        /None of the chosen shared providers has a Memory Extraction Model/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+  });
+
+  async function fillNewProvider({ memoryModel }: { memoryModel: boolean }) {
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "New provider" }));
+    fireEvent.change(screen.getAllByLabelText("Name").at(-1)!, {
+      target: { value: "Local" },
+    });
+    fireEvent.change(screen.getByLabelText("API Key"), {
+      target: { value: "sk-test" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add model" }));
+    const dialog = screen.getByRole("dialog", { name: "Add model" });
+    fireEvent.change(within(dialog).getByLabelText("Model ID"), {
+      target: { value: "gpt-4o" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+    if (memoryModel) {
+      await selectOption(
+        screen.getByLabelText("Memory Extraction Model"),
+        "gpt-4o",
+      );
+    }
+  }
+
+  it("turns Memory on with a Provider created in the same wizard", async () => {
+    const fetchMock = stubAcceptedSave({ id: "ws9" });
+    render(<WorkspaceWizard orgId="org1" />);
+    fillWorkspaceStep();
+    await fillNewProvider({ memoryModel: true });
+    click("Next");
+
+    fireEvent.click(screen.getByRole("switch", { name: "Turn on Memory" }));
+    click("Next");
+    click("Save");
+
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith("/org1/workspace/ws9"),
+    );
+    const body = expectSentBodyToMatchSchema(fetchMock, workspaceCreateSchema);
+    expect(body.memory).toEqual({ source: "new" });
+    expect(body).toHaveProperty("provider");
+  });
+
+  it("disables the Memory switch and says why when the new Provider has no Memory Extraction Model", async () => {
+    render(<WorkspaceWizard orgId="org1" />);
+    fillWorkspaceStep();
+    await fillNewProvider({ memoryModel: false });
+    click("Next");
+
+    expect(
+      screen.getByRole("switch", { name: "Turn on Memory" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByText(/provider you chose has no Memory Extraction Model/),
+    ).toBeInTheDocument();
+  });
+
+  it("turns the Memory switch off when the Provider changes so Memory is no longer possible", () => {
+    setDataFor("/organizations/org1/providers", {
+      results: [
+        {
+          id: "shared-a",
+          name: "Shared A",
+          providerType: "OpenAI",
+          memoryExtractionModelId: "gpt-4o",
+        },
+        {
+          id: "shared-bare",
+          name: "Shared Bare",
+          providerType: "OpenAI",
+          memoryExtractionModelId: "",
+        },
+      ],
+    });
+    render(<WorkspaceWizard orgId="org1" />);
+    fillWorkspaceStep();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Shared provider" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Shared A" }));
+    click("Next");
+    fireEvent.click(screen.getByRole("switch", { name: "Turn on Memory" }));
+
+    click("Back");
+    fireEvent.click(screen.getByRole("switch", { name: "Shared A" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Shared Bare" }));
+    click("Next");
+
+    expect(
+      screen.getByRole("switch", { name: "Turn on Memory" }),
+    ).not.toBeChecked();
+    expect(
+      screen.getByRole("switch", { name: "Turn on Memory" }),
+    ).toBeDisabled();
   });
 
   it("keeps what was entered when going back", () => {
@@ -273,6 +471,7 @@ describe("WorkspaceWizard secondary reads", () => {
     fillWorkspaceStep();
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Shared provider" }));
     fireEvent.click(screen.getByRole("switch", { name: "Shared OpenAI" }));
+    click("Next");
     click("Next");
   }
 

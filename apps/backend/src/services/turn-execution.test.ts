@@ -188,6 +188,7 @@ const baseWorkspace = {
   context: null,
   memoryExtractionProviderId: null,
   memoryEmbeddingProviderId: null,
+  memoryNoteDismissed: false,
   providerSelfManagement: false,
   mcpSelfManagement: false,
   inboundTriggersAllowed: false,

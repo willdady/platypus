@@ -1,5 +1,5 @@
 {
-  "id": "69600c4f-74db-4c54-8151-c44e0aac9e6b",
+  "id": "27f0f7b0-8c54-47e2-97ef-0f92e5ca96aa",
   "prevId": "2f8e3691-4bfb-40e0-9c1b-2bacbf298a7a",
   "version": "7",
   "dialect": "postgresql",
@@ -955,25 +955,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "memory_attempts": {
-          "name": "memory_attempts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "memory_claim": {
-          "name": "memory_claim",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "memory_claimed_at": {
-          "name": "memory_claimed_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
         "memory_snapshot": {
           "name": "memory_snapshot",
           "type": "text",
@@ -1371,65 +1352,6 @@
           ]
         }
       },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.agent_session_recap": {
-      "name": "agent_session_recap",
-      "schema": "",
-      "columns": {
-        "agent_session_id": {
-          "name": "agent_session_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "recap": {
-          "name": "recap",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "covered_messages": {
-          "name": "covered_messages",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "agent_session_recap_agent_session_id_agent_session_id_fk": {
-          "name": "agent_session_recap_agent_session_id_agent_session_id_fk",
-          "tableFrom": "agent_session_recap",
-          "tableTo": "agent_session",
-          "columnsFrom": [
-            "agent_session_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -6300,6 +6222,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "memory_note_dismissed": {
+          "name": "memory_note_dismissed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "provider_self_management": {
           "name": "provider_self_management",

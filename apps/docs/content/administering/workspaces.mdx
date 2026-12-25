@@ -18,7 +18,7 @@ button.
 
 **Add workspace**, from the Organization page or the Workspace switcher in the
 top bar of any Workspace screen. On a phone, open the top bar's menu button and
-it is at the top of the sheet. Only an Org Admin can create one. It takes three
+it is at the top of the sheet. Only an Org Admin can create one. It takes four
 steps, and **Back** keeps what you entered; nothing is created until **Save** on
 the last one.
 
@@ -31,7 +31,16 @@ the last one.
    **Shared provider**, or switch to **New provider** and fill in one scoped to
    this Workspace. The step opens on **Shared provider** when the Organization
    has any, and on **New provider** when it has none.
-3. **Sandbox** — optional. Turn on **Configure a sandbox** to set one up now,
+3. **Memory** — **Turn on Memory** is off by default, and **Next** works either
+   way. Turning it on extracts memories from conversations in the background
+   using the Provider you chose. With **New provider**, the switch is only
+   available when that Provider has a **Memory Extraction Model**; if it does
+   not, go back and add one. With **Shared provider**, turning the switch on
+   shows a select of the chosen Shared Providers that have a **Memory Extraction
+   Model**, with the first selected; if none has one, the switch is unavailable
+   and says why. Going back and changing the Provider so it can no longer serve
+   Memory turns the switch off.
+4. **Sandbox** — optional. Turn on **Configure a sandbox** to set one up now,
    or leave it off and add one later from the Workspace's settings. The switch
    is unavailable when the deployment has no Sandbox backend installed.
 
@@ -141,6 +150,7 @@ Every transfer, whichever you pick:
 - clears MCP sign-ins and bearer tokens on this Workspace's own MCP servers,
   and the environment the owner set on its Sandbox;
 - switches off **Owner-managed providers** and **Owner-managed MCP servers**;
+- shows the Memory-off note again in new Sessions by clearing its dismissal;
 - stops any Session, Trigger run or A2A task running in it, and cancels Inbound
   Trigger calls still waiting to run;
 - takes the Workspace away from the old owner at once — an old owner who is an

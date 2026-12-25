@@ -265,6 +265,171 @@ describe("Workspace Routes", () => {
       ]);
     });
 
+    const memorySharedProviders = {
+      provider: [
+        {
+          id: "shared-memory",
+          organizationId: "org-1",
+          workspaceId: null,
+          name: "Shared Memory",
+          providerType: "OpenAI",
+          memoryExtractionModelId: "gpt-5",
+          embeddingModelId: "text-embedding-3-small",
+        },
+        {
+          id: "shared-bare",
+          organizationId: "org-1",
+          workspaceId: null,
+          name: "Shared Bare",
+          providerType: "OpenAI",
+          memoryExtractionModelId: "",
+          embeddingModelId: null,
+        },
+      ],
+    };
+
+    it("turns Memory on with the Provider created in the same request", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({ role: "admin", rows: sharedProviders });
+
+      const res = await post({
+        name: "Remembering",
+        provider: {
+          ...provider,
+          embeddingModelId: "text-embedding-3-small",
+        },
+        memory: { source: "new" },
+      });
+
+      expect(res.status).toBe(201);
+      const createdProvider = fake.tables.provider.at(-1)!;
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(body).toMatchObject({
+        memoryExtractionProviderId: createdProvider.id,
+        memoryEmbeddingProviderId: createdProvider.id,
+      });
+      expect(fake.tables.workspace.at(-1)).toMatchObject({
+        memoryExtractionProviderId: createdProvider.id,
+        memoryEmbeddingProviderId: createdProvider.id,
+      });
+    });
+
+    it("leaves the embedding Provider unset when the new Provider has no embedding model", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({ role: "admin", rows: sharedProviders });
+
+      const res = await post({
+        name: "Remembering",
+        provider,
+        memory: { source: "new" },
+      });
+
+      expect(res.status).toBe(201);
+      const createdProvider = fake.tables.provider.at(-1)!;
+      expect(await res.json()).toMatchObject({
+        memoryExtractionProviderId: createdProvider.id,
+        memoryEmbeddingProviderId: null,
+      });
+    });
+
+    it("turns Memory on with a chosen Shared Provider", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({ role: "admin", rows: memorySharedProviders });
+
+      const res = await post({
+        name: "Remembering",
+        sharedProviderIds: ["shared-memory", "shared-bare"],
+        memory: { source: "shared", providerId: "shared-memory" },
+      });
+
+      expect(res.status).toBe(201);
+      expect(await res.json()).toMatchObject({
+        memoryExtractionProviderId: "shared-memory",
+        memoryEmbeddingProviderId: "shared-memory",
+      });
+      expect(fake.tables.workspace.at(-1)).toMatchObject({
+        memoryExtractionProviderId: "shared-memory",
+        memoryEmbeddingProviderId: "shared-memory",
+      });
+    });
+
+    it("refuses Memory from a new Provider when the request creates none, writing nothing", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({ role: "admin", rows: memorySharedProviders });
+
+      const res = await post({
+        name: "Remembering",
+        memory: { source: "new" },
+      });
+
+      expect(res.status).toBe(400);
+      expect(fake.queries.some((query) => query.kind === "insert")).toBe(false);
+      expect(fake.tables.workspace).toHaveLength(2);
+    });
+
+    it("refuses Memory from a Shared Provider that is not attached, writing nothing", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({ role: "admin", rows: memorySharedProviders });
+
+      const res = await post({
+        name: "Remembering",
+        sharedProviderIds: ["shared-bare"],
+        memory: { source: "shared", providerId: "shared-memory" },
+      });
+
+      expect(res.status).toBe(400);
+      expect(fake.queries.some((query) => query.kind === "insert")).toBe(false);
+      expect(fake.tables.workspace).toHaveLength(2);
+    });
+
+    it("refuses Memory from the new Provider when it has no Memory Extraction Model, writing nothing", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      let insertedProviderId = "";
+      const fake = world({
+        role: "admin",
+        rows: sharedProviders,
+        db: {
+          onInsert: (table, row) => {
+            if (table === "provider") insertedProviderId = String(row.id);
+          },
+        },
+      });
+
+      const res = await post({
+        name: "Remembering",
+        provider: { ...provider, memoryExtractionModelId: "" },
+        memory: { source: "new" },
+      });
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: `Invalid memory provider settings: memoryExtractionProviderId ${insertedProviderId} does not have a memory extraction model configured`,
+      });
+      expect(fake.tables.workspace).toHaveLength(2);
+      expect(fake.tables.provider).toHaveLength(2);
+    });
+
+    it("refuses Memory from a Shared Provider with no Memory Extraction Model, writing nothing", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({ role: "admin", rows: memorySharedProviders });
+
+      const res = await post({
+        name: "Remembering",
+        sharedProviderIds: ["shared-bare"],
+        memory: { source: "shared", providerId: "shared-bare" },
+      });
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error:
+          "Invalid memory provider settings: memoryExtractionProviderId shared-bare does not have a memory extraction model configured",
+      });
+      expect(fake.tables.workspace).toHaveLength(2);
+      expect(fake.tables.provider).toHaveLength(2);
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a table no test seeded or wrote is absent
+      expect(fake.tables.attachment ?? []).toEqual([]);
+    });
+
     it("keeps the provisioned Provider's memory extraction Job settings", async () => {
       mockSession({ id: "user-1", role: "user" });
       const fake = world({ role: "admin", rows: sharedProviders });
@@ -525,6 +690,59 @@ describe("Workspace Routes", () => {
       memoryExtractionModelId: "model-x",
       embeddingModelId: "embed-x",
     };
+
+    it("lets the owner dismiss the Memory note", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world();
+
+      const res = await put({ memoryNoteDismissed: true });
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ memoryNoteDismissed: true });
+      expect(fake.tables.workspace[0]).toMatchObject({
+        memoryNoteDismissed: true,
+      });
+      expect(fake.tables.workspace[1]).not.toHaveProperty(
+        "memoryNoteDismissed",
+        true,
+      );
+    });
+
+    it("dismisses the Memory note without changing other settings", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({
+        role: "admin",
+        workspace: {
+          context: "Keep me",
+          memoryExtractionProviderId: "provider-1",
+          memoryEmbeddingProviderId: "provider-1",
+          providerSelfManagement: true,
+          mcpSelfManagement: true,
+          inboundTriggersAllowed: true,
+        },
+      });
+
+      const res = await put({
+        context: undefined,
+        memoryExtractionProviderId: undefined,
+        memoryEmbeddingProviderId: undefined,
+        providerSelfManagement: undefined,
+        mcpSelfManagement: undefined,
+        inboundTriggersAllowed: undefined,
+        memoryNoteDismissed: true,
+      });
+
+      expect(res.status).toBe(200);
+      expect(fake.tables.workspace[0]).toMatchObject({
+        context: "Keep me",
+        memoryExtractionProviderId: "provider-1",
+        memoryEmbeddingProviderId: "provider-1",
+        memoryNoteDismissed: true,
+        providerSelfManagement: true,
+        mcpSelfManagement: true,
+        inboundTriggersAllowed: true,
+      });
+    });
 
     it("should update workspace if owner", async () => {
       mockSession({ id: "user-1", role: "user" });

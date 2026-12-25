@@ -3,6 +3,7 @@ import {
   type Actor,
   canAccessOrganization,
   canAccessWorkspace,
+  canChangeWorkspaceMemory,
   canConfigureSandbox,
   canConfigureWorkspaceResource,
   canCreateWorkspace,
@@ -137,6 +138,17 @@ describe.each([
 
   it("a plain Org member is refused", () => {
     expect(fn("org-member")).toBe(false);
+  });
+});
+
+describe("canChangeWorkspaceMemory", () => {
+  it.each([
+    ["operator", true],
+    ["org-admin", true],
+    ["workspace-owner", true],
+    ["org-member", false],
+  ] as const)("%s: allowed=%s", (actor, allowed) => {
+    expect(canChangeWorkspaceMemory(actor)).toBe(allowed);
   });
 });
 
