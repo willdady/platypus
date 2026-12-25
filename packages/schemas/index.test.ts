@@ -675,15 +675,15 @@ describe("Turn Submit Schema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("requires an Agent, saying an Agent is required", () => {
+  it("accepts a turn with no Agent, for a Session that already has one", () => {
     const { agentId: _, ...withoutAgent } = baseSubmit;
-    const result = turnSubmitSchema.safeParse(withoutAgent);
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues.map((issue) => issue.message)).toContain(
-        "An Agent is required to send a turn.",
-      );
-    }
+    expect(turnSubmitSchema.safeParse(withoutAgent).success).toBe(true);
+  });
+
+  it("refuses an empty Agent id", () => {
+    expect(
+      turnSubmitSchema.safeParse({ ...baseSubmit, agentId: "" }).success,
+    ).toBe(false);
   });
 
   it("refuses a turn naming a Provider and model instead of an Agent", () => {

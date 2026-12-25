@@ -382,11 +382,9 @@ export type AgentSession = z.infer<typeof agentSessionSchema>;
 
 // The Session is addressed in the path (`POST …/sessions/:agentSessionId/turns`), so the body
 // carries only the Agent the turn runs against and what it is doing.
-const AGENT_REQUIRED_MESSAGE = "An Agent is required to send a turn.";
+export const AGENT_REQUIRED_MESSAGE = "An Agent is required to send a turn.";
 const turnInputSchema = z.object({
-  agentId: z
-    .string({ error: AGENT_REQUIRED_MESSAGE })
-    .min(1, AGENT_REQUIRED_MESSAGE),
+  agentId: z.string().min(1, AGENT_REQUIRED_MESSAGE).optional(),
   search: z.boolean().optional(),
 });
 

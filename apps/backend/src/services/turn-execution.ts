@@ -42,6 +42,7 @@ import {
   type MemorySummary,
 } from "./memory-retrieval.ts";
 import {
+  AGENT_REQUIRED_MESSAGE,
   nextTurnOccupancy,
   occupancyReadingsOf,
   providerHasNativeSearch,
@@ -747,7 +748,7 @@ const resolveTurnContext = async (
 ): Promise<TurnContext> => {
   const { agentId } = data;
   if (!agentId) {
-    throw new ValidationError("An Agent is required to send a turn.");
+    throw new ValidationError(AGENT_REQUIRED_MESSAGE);
   }
 
   const agent = await queries.getAgent(agentId, orgId, workspaceId);

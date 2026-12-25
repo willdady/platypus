@@ -202,6 +202,26 @@ describe("AgentSessionSink", () => {
       expect(rowOf(fake, "agent_session_message", "u1")?.parentId).toBeNull();
     });
 
+    it("refuses to claim an existing Session belonging to another Agent", async () => {
+      const fake = seedDb(
+        {
+          workspace,
+          agent_session: [agentSessionRow({ agentId: "a1" })],
+          agent_session_message: [storedRow("u0", null, "user")],
+        },
+        agentSessionPkey,
+      );
+
+      await expect(
+        submitSink({ agentId: "a2", parentId: "u0" }).onStart({
+          runId: "chat-1",
+          messages: [u1],
+        }),
+      ).rejects.toThrow(ConflictError);
+      expect(rowOf(fake, "agent_session", "chat-1")?.agentId).toBe("a1");
+      expect(fake.tables.agent_session_message).toHaveLength(1);
+    });
+
     it("stores the Agent on a new Session even when the turn fails before resolving", async () => {
       const fake = seedDb({ workspace });
 
@@ -484,7 +504,6 @@ describe("AgentSessionSink", () => {
       expect(rowOf(fake, "agent_session", "chat-1")).toMatchObject({
         status: "running",
         activeLeafId: "r1",
-        agentId: "a1",
       });
     });
 
@@ -826,10 +845,20 @@ describe("AgentSessionSink", () => {
   });
 
   describe("onFinish — agent path", () => {
-    it("writes status=succeeded with the Agent", async () => {
-      const fake = seedAgentSession();
+    it("writes status=succeeded without changing an existing Session's Agent", async () => {
+      const fake = seedDb(
+        {
+          workspace,
+          agent_session: [agentSessionRow({ agentId: "a1" })],
+        },
+        agentSessionPkey,
+      );
 
-      await runTurn(submitSink(), [u0, a0, u1], [u0, a0, u1, reply("r1")]);
+      await runTurn(
+        submitSink({ agentId: "a1" }),
+        [u0, a0, u1],
+        [u0, a0, u1, reply("r1")],
+      );
 
       expect(rowOf(fake, "agent_session", "chat-1")).toMatchObject({
         status: "succeeded",

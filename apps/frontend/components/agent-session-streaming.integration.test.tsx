@@ -108,6 +108,7 @@ describe("Session streaming", () => {
           orgId="org1"
           workspaceId="ws1"
           agentSessionId={AGENT_SESSION_ID}
+          initialAgentId="a1"
         />
       </SWRConfig>,
     );

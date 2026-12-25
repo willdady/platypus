@@ -1,20 +1,28 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockStream, mockExistingAgentSession } = vi.hoisted(() => ({
-  mockStream: vi.fn(),
-  mockExistingAgentSession: vi.fn(),
-}));
+const { mockStream, mockExistingAgentSession, mockAgentLookup } = vi.hoisted(
+  () => ({
+    mockStream: vi.fn(),
+    mockExistingAgentSession: vi.fn(),
+    mockAgentLookup: vi.fn(),
+  }),
+);
 
 vi.mock("../index.ts", () => ({
   db: {
-    select: vi.fn(() => ({
-      from: vi.fn(() => ({
-        where: vi.fn(() => ({
-          limit: mockExistingAgentSession,
-          orderBy: vi.fn(() => ({ limit: mockExistingAgentSession })),
+    select: vi.fn((selection?: unknown) => {
+      return {
+        from: vi.fn(() => ({
+          where: vi.fn(() => ({
+            limit:
+              selection === undefined
+                ? mockAgentLookup
+                : mockExistingAgentSession,
+            orderBy: vi.fn(() => ({ limit: mockExistingAgentSession })),
+          })),
         })),
-      })),
-    })),
+      };
+    }),
   },
 }));
 vi.mock("../runs/agent-runner.ts", () => ({
@@ -80,6 +88,9 @@ describe("startTurn", () => {
     vi.clearAllMocks();
     // why: reset, not cleared, so a lookup a test queued and never reached goes too
     mockExistingAgentSession.mockReset().mockResolvedValue([]);
+    mockAgentLookup
+      .mockReset()
+      .mockResolvedValue([{ id: "a1", workspaceId: "w1" }]);
     mockStream.mockResolvedValue(new Response("ok"));
   });
 
@@ -166,20 +177,99 @@ describe("startTurn", () => {
     });
   });
 
-  it("refuses a turn in a Session whose stored Agent is unavailable, even with another Agent named", async () => {
-    mockExistingAgentSession
-      .mockResolvedValueOnce([
-        {
-          a2aEndpointId: null,
-          triggerRunId: null,
-          agentId: "gone",
-        },
-      ])
-      .mockResolvedValueOnce([]);
+  it("refuses a turn in a Session whose stored Agent is unavailable", async () => {
+    mockExistingAgentSession.mockResolvedValueOnce([
+      {
+        a2aEndpointId: null,
+        triggerRunId: null,
+        agentId: "gone",
+      },
+    ]);
+    mockAgentLookup.mockResolvedValueOnce([]);
 
-    await expect(start(true)).rejects.toThrow(
+    await expect(
+      startTurn({
+        scope,
+        agentSessionId: "chat-1",
+        request: {
+          trigger: "submit",
+          message: { id: "m1", role: "user", parts: [] },
+          parentId: null,
+        },
+        includeMemories: false,
+        origin: "http://x",
+        caller: "owner",
+      }),
+    ).rejects.toThrow(
       "This Session's Agent is no longer available in this Workspace and cannot be continued",
     );
+    expect(mockStream).not.toHaveBeenCalled();
+  });
+
+  it("refuses a turn naming a different Agent than the Session's", async () => {
+    mockExistingAgentSession.mockResolvedValueOnce([
+      { a2aEndpointId: null, triggerRunId: null, agentId: "a1" },
+    ]);
+
+    await expect(
+      startTurn({
+        scope,
+        agentSessionId: "chat-1",
+        request: {
+          trigger: "submit",
+          agentId: "a2",
+          message: { id: "m1", role: "user", parts: [] },
+          parentId: null,
+        },
+        includeMemories: false,
+        origin: "http://x",
+        caller: "owner",
+      }),
+    ).rejects.toThrow("This Session belongs to another Agent");
+    expect(mockStream).not.toHaveBeenCalled();
+  });
+
+  it("runs a turn in an existing Session on its own Agent when the request omits one", async () => {
+    mockExistingAgentSession.mockResolvedValueOnce([
+      { a2aEndpointId: null, triggerRunId: null, agentId: "a1" },
+    ]);
+
+    await startTurn({
+      scope,
+      agentSessionId: "chat-1",
+      request: {
+        trigger: "submit",
+        message: { id: "m1", role: "user", parts: [] },
+        parentId: null,
+      },
+      includeMemories: false,
+      origin: "http://x",
+      caller: "owner",
+    });
+
+    const { sink, input } = mockStream.mock.calls[0][0] as {
+      sink: { params: { agentId?: string } };
+      input: RunInput;
+    };
+    expect(sink.params.agentId).toBe("a1");
+    expect(input.request.agentId).toBe("a1");
+  });
+
+  it("refuses a new Session's first turn without an Agent", async () => {
+    await expect(
+      startTurn({
+        scope,
+        agentSessionId: "chat-1",
+        request: {
+          trigger: "submit",
+          message: { id: "m1", role: "user", parts: [] },
+          parentId: null,
+        },
+        includeMemories: false,
+        origin: "http://x",
+        caller: "owner",
+      }),
+    ).rejects.toThrow("An Agent is required to send a turn.");
     expect(mockStream).not.toHaveBeenCalled();
   });
 

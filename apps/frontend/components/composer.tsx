@@ -34,6 +34,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { FileCompatibilityWarning } from "./file-compatibility-warning";
+import { AgentAvatar } from "./agent-avatar";
 import { ModelSelectorDialog } from "./model-selector-dialog";
 import type { Serialized } from "@/lib/api-write";
 
@@ -44,6 +45,8 @@ export type ModelPickerConfig = {
   isResolved: boolean;
   onModelChange: (value: string) => void;
   maxOutputTokens?: number;
+  // why: a stored Session keeps its Agent; its name shows in place of the picker
+  agentLocked?: boolean;
 };
 
 // why: ARIA travels as one bag, so the picker's set can't drift from a list here
@@ -146,26 +149,50 @@ export function Composer({
             </TooltipTrigger>
             <TooltipContent>Microphone</TooltipContent>
           </Tooltip>
-          <ComposerModelSelector
-            agents={modelSelection.agents}
-            agentId={modelSelection.agentId}
-            isResolved={modelSelection.isResolved}
-            isOpen={isModelSelectorOpen}
-            onOpenChange={setIsModelSelectorOpen}
-            // why: take the close focus, or mobile flaps the keyboard twice
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              textareaRef.current?.focus();
-            }}
-            onModelChange={modelSelection.onModelChange}
-            maxOutputTokens={modelSelection.maxOutputTokens}
-          />
+          {modelSelection.agentLocked ? (
+            <ComposerAgentName
+              agents={modelSelection.agents}
+              agentId={modelSelection.agentId}
+            />
+          ) : (
+            <ComposerModelSelector
+              agents={modelSelection.agents}
+              agentId={modelSelection.agentId}
+              isResolved={modelSelection.isResolved}
+              isOpen={isModelSelectorOpen}
+              onOpenChange={setIsModelSelectorOpen}
+              // why: take the close focus, or mobile flaps the keyboard twice
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                textareaRef.current?.focus();
+              }}
+              onModelChange={modelSelection.onModelChange}
+              maxOutputTokens={modelSelection.maxOutputTokens}
+            />
+          )}
           {tools}
         </PromptInputTools>
         {footerContent}
         {submit}
       </PromptInputFooter>
     </PromptInput>
+  );
+}
+
+function ComposerAgentName({
+  agents,
+  agentId,
+}: {
+  agents: Serialized<Agent>[];
+  agentId: string;
+}) {
+  const agent = agents.find((candidate) => candidate.id === agentId);
+  if (!agent) return null;
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1.5 px-1 text-sm font-medium">
+      <AgentAvatar agent={agent} className="size-4" />
+      <span className="truncate">{agent.name}</span>
+    </span>
   );
 }
 
