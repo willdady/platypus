@@ -38,6 +38,23 @@ describe("agentSessionLabel", () => {
     ).toBe("Nightly digest · 2026-03-03 21:00 UTC");
   });
 
+  it("prefers the last-active date to the creation date", () => {
+    const lastActiveAt = new Date("2026-04-05T12:00:00.000Z");
+    expect(
+      agentSessionLabel(
+        {
+          labelText: "photo.png",
+          createdAt: CREATED_AT.toISOString(),
+          lastActiveAt: lastActiveAt.toISOString(),
+        },
+        "en-AU",
+        { timeZone: "UTC" },
+      ),
+    ).toBe(
+      `${formatDate(lastActiveAt, "en-AU", { timeZone: "UTC" })} · photo.png`,
+    );
+  });
+
   it("returns just the text when the date is unparseable", () => {
     expect(
       agentSessionLabel({ labelText: "First line", createdAt: "not a date" }),

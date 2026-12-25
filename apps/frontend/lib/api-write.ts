@@ -268,10 +268,18 @@ export async function detachResource(
 }
 
 export function agentSessionListEntity(params?: {
+  readonly agentId?: string;
+  readonly kind?: "interactive" | "a2a";
+  readonly status?: "running";
   readonly limit?: number;
+  readonly offset?: number;
 }): string {
   const query = new URLSearchParams();
+  if (params?.agentId) query.set("agentId", params.agentId);
+  if (params?.kind) query.set("kind", params.kind);
+  if (params?.status) query.set("status", params.status);
   if (params?.limit !== undefined) query.set("limit", String(params.limit));
+  if (params?.offset !== undefined) query.set("offset", String(params.offset));
   const suffix = query.toString();
   return suffix ? `sessions?${suffix}` : "sessions";
 }
@@ -297,6 +305,19 @@ export function matchesCollection(
   scope: Scope,
 ): boolean {
   return matchesUrlKey(key, scopedUrl(backendUrl, entity, scope));
+}
+
+// why: list queries share the collection's URL with a query string, but item keys add a slash
+export function matchesCollectionList(
+  key: unknown,
+  backendUrl: string,
+  entity: string,
+  scope: Scope,
+): boolean {
+  const base = scopedUrl(backendUrl, entity, scope);
+  return (
+    typeof key === "string" && (key === base || key.startsWith(`${base}?`))
+  );
 }
 
 export function errorMessage(body: unknown): string | undefined {

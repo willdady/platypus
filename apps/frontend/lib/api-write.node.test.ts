@@ -9,6 +9,7 @@ import {
   agentSessionListEntity,
   triggerListEntity,
   matchesCollection,
+  matchesCollectionList,
   organizationEntity,
   type Serialized,
 } from "./api-write";
@@ -265,6 +266,20 @@ describe("the query-parameterized key builders", () => {
     expect(limited).toContain("limit=100");
   });
 
+  it("builds the Session list's filtered key with every supplied filter", () => {
+    expect(
+      agentSessionListEntity({
+        agentId: "a1",
+        kind: "interactive",
+        status: "running",
+        limit: 100,
+        offset: 20,
+      }),
+    ).toBe(
+      "sessions?agentId=a1&kind=interactive&status=running&limit=100&offset=20",
+    );
+  });
+
   it("makes the parameterless trigger list key a prefix of its includeFired variant", () => {
     const scope = { orgId: "org1", workspaceId: "ws1" };
     const prefix = scopedUrl(BACKEND_URL, triggerListEntity(), scope);
@@ -307,6 +322,35 @@ describe("the query-parameterized key builders", () => {
       ),
     ).toBe(false);
     expect(matchesCollection(null, BACKEND_URL, "triggers", scope)).toBe(false);
+  });
+
+  it("matches list keys with or without a query string, never an item key", () => {
+    const scope = { orgId: "org1", workspaceId: "ws1" };
+    const base =
+      "http://localhost:4000/organizations/org1/workspaces/ws1/sessions";
+
+    expect(matchesCollectionList(base, BACKEND_URL, "sessions", scope)).toBe(
+      true,
+    );
+    expect(
+      matchesCollectionList(
+        `${base}?agentId=a1&kind=interactive`,
+        BACKEND_URL,
+        "sessions",
+        scope,
+      ),
+    ).toBe(true);
+    expect(
+      matchesCollectionList(`${base}/s1`, BACKEND_URL, "sessions", scope),
+    ).toBe(false);
+    expect(
+      matchesCollectionList(
+        "http://localhost:4000/organizations/org1/workspaces/ws1/agents",
+        BACKEND_URL,
+        "sessions",
+        scope,
+      ),
+    ).toBe(false);
   });
 
   it("spells the attachments key the same for every surface that asks", () => {

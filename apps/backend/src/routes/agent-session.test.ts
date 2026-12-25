@@ -210,6 +210,7 @@ describe("Session Routes", () => {
             labelText: "First line",
             createdAt: DEFAULT_CREATED_AT.toISOString(),
             updatedAt: DEFAULT_CREATED_AT.toISOString(),
+            lastActiveAt: DEFAULT_CREATED_AT.toISOString(),
           },
         ],
         totalCount: 1,
@@ -254,6 +255,244 @@ describe("Session Routes", () => {
         "New session",
       );
     });
+
+    it("orders by last activity, falling back to creation time, then id", async () => {
+      mockSession();
+      seedTenant({
+        agent_session: [
+          {
+            id: "chat-tie-b",
+            workspaceId,
+            lastTurnAt: new Date("2026-02-01T00:00:00.000Z"),
+          },
+          {
+            id: "chat-tie-a",
+            workspaceId,
+            lastTurnAt: new Date("2026-02-01T00:00:00.000Z"),
+          },
+          {
+            id: "chat-no-turn",
+            workspaceId,
+            createdAt: new Date("2026-03-01T00:00:00.000Z"),
+            lastTurnAt: null,
+          },
+          {
+            id: "chat-old-turn",
+            workspaceId,
+            createdAt: new Date("2026-01-01T00:00:00.000Z"),
+            lastTurnAt: new Date("2026-01-20T00:00:00.000Z"),
+          },
+        ],
+      });
+
+      const res = await app.request(baseUrl);
+
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        results: { id: string; lastActiveAt: string }[];
+      };
+      expect(body.results.map((row) => row.id)).toEqual([
+        "chat-no-turn",
+        "chat-tie-a",
+        "chat-tie-b",
+        "chat-old-turn",
+      ]);
+      expect(
+        body.results.find((row) => row.id === "chat-no-turn")?.lastActiveAt,
+      ).toBe("2026-03-01T00:00:00.000Z");
+      expect(
+        body.results.find((row) => row.id === "chat-tie-a")?.lastActiveAt,
+      ).toBe("2026-02-01T00:00:00.000Z");
+    });
+
+    it("filters by Agent, kind and running status alone and together, and never lists Trigger runs", async () => {
+      mockSession();
+      seedTenant({
+        agent_session: [
+          {
+            id: "int-ok-a1",
+            workspaceId,
+            agentId: "agent-1",
+            status: "succeeded",
+            lastTurnAt: new Date("2026-03-01T00:00:00.000Z"),
+          },
+          {
+            id: "int-run-a1",
+            workspaceId,
+            agentId: "agent-1",
+            status: "running",
+            lastTurnAt: new Date("2026-02-01T00:00:00.000Z"),
+          },
+          {
+            id: "int-run-a2",
+            workspaceId,
+            agentId: "agent-2",
+            status: "running",
+            lastTurnAt: new Date("2026-01-05T00:00:00.000Z"),
+          },
+          {
+            id: "a2a-run-a1",
+            workspaceId,
+            agentId: "agent-1",
+            status: "running",
+            a2aEndpointId: "ep-1",
+            a2aClientName: "Hermes",
+            lastTurnAt: new Date("2026-01-20T00:00:00.000Z"),
+          },
+          {
+            id: "a2a-ok-a1",
+            workspaceId,
+            agentId: "agent-1",
+            status: "succeeded",
+            a2aEndpointId: "ep-1",
+            lastTurnAt: new Date("2026-01-10T00:00:00.000Z"),
+          },
+          {
+            id: "trigger-a1",
+            workspaceId,
+            agentId: "agent-1",
+            status: "running",
+            triggerRunId: "tr-1",
+            lastTurnAt: new Date("2026-01-02T00:00:00.000Z"),
+          },
+        ],
+      });
+
+      const list = async (query: string) => {
+        const res = await app.request(`${baseUrl}?${query}`);
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as {
+          results: Row[];
+          totalCount: number;
+        };
+        return body;
+      };
+
+      const byAgent = await list("agentId=agent-1");
+      expect(byAgent.results.map((row) => row.id)).toEqual([
+        "int-ok-a1",
+        "int-run-a1",
+        "a2a-run-a1",
+        "a2a-ok-a1",
+      ]);
+      expect(byAgent.totalCount).toBe(4);
+      expect(
+        byAgent.results.find((row) => row.id === "a2a-ok-a1"),
+      ).toHaveProperty("a2aClientName", null);
+      expect(
+        byAgent.results.find((row) => row.id === "int-ok-a1"),
+      ).not.toHaveProperty("a2aClientName");
+
+      const interactive = await list("kind=interactive");
+      expect(interactive.results.map((row) => row.id)).toEqual([
+        "int-ok-a1",
+        "int-run-a1",
+        "int-run-a2",
+      ]);
+      expect(interactive.totalCount).toBe(3);
+
+      const a2a = await list("kind=a2a");
+      expect(a2a.results.map((row) => row.id)).toEqual([
+        "a2a-run-a1",
+        "a2a-ok-a1",
+      ]);
+      expect(a2a.totalCount).toBe(2);
+
+      const running = await list("status=running");
+      expect(running.results.map((row) => row.id)).toEqual([
+        "int-run-a1",
+        "a2a-run-a1",
+        "int-run-a2",
+      ]);
+      expect(running.totalCount).toBe(3);
+
+      const together = await list(
+        "agentId=agent-1&kind=interactive&status=running",
+      );
+      expect(together.results.map((row) => row.id)).toEqual(["int-run-a1"]);
+      expect(together.totalCount).toBe(1);
+
+      const agentA2a = await list("agentId=agent-1&kind=a2a");
+      expect(agentA2a.results.map((row) => row.id)).toEqual([
+        "a2a-run-a1",
+        "a2a-ok-a1",
+      ]);
+      expect(agentA2a.totalCount).toBe(2);
+
+      const agentRunning = await list("agentId=agent-1&status=running");
+      expect(agentRunning.results.map((row) => row.id)).toEqual([
+        "int-run-a1",
+        "a2a-run-a1",
+      ]);
+      expect(agentRunning.totalCount).toBe(2);
+    });
+
+    it("answers an unknown Agent with an empty list, not a 404", async () => {
+      mockSession();
+      seedTenant({
+        agent_session: [{ id: "chat-1", workspaceId, agentId: "agent-1" }],
+      });
+
+      const res = await app.request(`${baseUrl}?agentId=no-such-agent`);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ results: [], totalCount: 0 });
+    });
+
+    it("lists only this Workspace's Sessions for a Shared Agent used in two Workspaces", async () => {
+      mockSession();
+      seedDb({
+        organization_member: [
+          {
+            id: "m1",
+            userId: "user-1",
+            organizationId: "org-1",
+            role: "admin",
+          },
+        ],
+        workspace: [
+          { id: "ws-1", organizationId: "org-1", ownerId: "user-1" },
+          { id: "ws-2", organizationId: "org-1", ownerId: "user-1" },
+        ],
+        agent_session: [
+          {
+            id: "shared-in-ws1",
+            workspaceId: "ws-1",
+            agentId: "shared-agent",
+            createdAt: DEFAULT_CREATED_AT,
+            updatedAt: DEFAULT_CREATED_AT,
+          },
+          {
+            id: "shared-in-ws2",
+            workspaceId: "ws-2",
+            agentId: "shared-agent",
+            createdAt: DEFAULT_CREATED_AT,
+            updatedAt: DEFAULT_CREATED_AT,
+          },
+        ],
+      });
+
+      const res = await app.request(`${baseUrl}?agentId=shared-agent`);
+
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        results: { id: string }[];
+        totalCount: number;
+      };
+      expect(body.results.map((row) => row.id)).toEqual(["shared-in-ws1"]);
+      expect(body.totalCount).toBe(1);
+    });
+
+    it.each(["kind=trigger", "status=succeeded"])(
+      "rejects an unsupported %s with a 400",
+      async (query) => {
+        const { res, fake } = await listAgentSessions(query);
+        expect(res.status).toBe(400);
+        expect(
+          fake.queries.some((record) => record.table === "agent_session"),
+        ).toBe(false);
+      },
+    );
 
     it("rejects title search now that Sessions are not titled", async () => {
       mockSession();
@@ -1639,6 +1878,40 @@ describe("Session Routes", () => {
         message: "Session deleted",
       });
       expect(fake.tables.agent_session).toEqual([]);
+    });
+
+    it("lets an Org Admin list Sessions but not delete them", async () => {
+      mockSession({ id: "admin-1" });
+      const fake = seedTenant(
+        {
+          organization_member: [
+            {
+              id: "m1",
+              userId: "admin-1",
+              organizationId: "org-1",
+              role: "admin",
+            },
+          ],
+          agent_session: [{ id: "chat-1", workspaceId, agentId: "agent-1" }],
+        },
+        "user-2",
+      );
+
+      const list = await app.request(`${baseUrl}?agentId=agent-1`);
+      expect(list.status).toBe(200);
+      const body = (await list.json()) as { results: { id: string }[] };
+      expect(body.results.map((row) => row.id)).toEqual(["chat-1"]);
+
+      const remove = await app.request(`${baseUrl}/chat-1`, {
+        method: "DELETE",
+      });
+      expect(remove.status).toBe(403);
+      expect(await remove.json()).toEqual({
+        error: "Only the workspace owner can perform this action",
+      });
+      expect(fake.tables.agent_session.map((row) => row.id)).toEqual([
+        "chat-1",
+      ]);
     });
 
     it("409s while a run is in flight, leaving the Session in place", async () => {

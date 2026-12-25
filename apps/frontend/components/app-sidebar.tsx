@@ -6,11 +6,15 @@ import { useSWRConfig } from "swr";
 import {
   agentSessionListEntity,
   matchesCollection,
-  writeEntity,
   type Serialized,
 } from "@/lib/api-write";
 import type { AgentSessionListItem } from "@platypus/schemas";
 import { agentSessionLabel } from "@/lib/agent-session-label";
+import { a2aClientOf } from "@/lib/agent-session-a2a";
+import {
+  AGENT_SESSION_DELETE_CONSEQUENCE,
+  deleteAgentSession,
+} from "@/lib/agent-session-delete";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import { canChangeAgentSession } from "@/lib/authorization";
 import { useCanConfigureWorkspaceResource } from "@/hooks/use-can-configure-workspace-resource";
@@ -36,6 +40,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { LoadingRegion } from "@/components/list-skeletons";
 import { ListError } from "@/components/list-state";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
+import { A2aClientIcon } from "@/components/a2a-client-icon";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -56,7 +61,6 @@ import {
   ClockFading,
   CalendarDays,
   Loader2,
-  Network,
 } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
@@ -148,11 +152,13 @@ export function AppSidebar() {
   const now = new Date();
   const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
 
+  const activityOf = (agentSession: Serialized<AgentSessionListItem>) =>
+    new Date(agentSession.lastActiveAt);
   const last7Days = agentSessions.filter(
-    (agentSession) => new Date(agentSession.createdAt) >= sevenDaysAgo,
+    (agentSession) => activityOf(agentSession) >= sevenDaysAgo,
   );
   const other = agentSessions.filter(
-    (agentSession) => new Date(agentSession.createdAt) < sevenDaysAgo,
+    (agentSession) => activityOf(agentSession) < sevenDaysAgo,
   );
 
   const hasRecent = last7Days.length > 0;
@@ -176,11 +182,15 @@ export function AppSidebar() {
 
   const agentSessionDelete = useDeleteFlow<Serialized<AgentSessionListItem>>({
     delete: (agentSession) =>
-      writeEntity(backendUrl, "sessions", scope, { id: agentSession.id }),
+      deleteAgentSession(backendUrl, scope, agentSession.id),
     mutate: revalidateAgentSessionList,
     onSuccess: (agentSession) => {
       if (pathname.startsWith(routes.sessions.detail(agentSession.id))) {
-        router.push(routes.sessions.root);
+        router.push(
+          agentSession.agentId
+            ? routes.sessions.forAgent(agentSession.agentId)
+            : routes.sessions.root,
+        );
       }
     },
   });
@@ -254,6 +264,7 @@ export function AppSidebar() {
                     <SidebarMenu>
                       {group.agentSessions.map((agentSession) => {
                         const label = agentSessionLabel(agentSession);
+                        const a2aClient = a2aClientOf(agentSession);
                         return (
                           <SidebarMenuItem key={agentSession.id}>
                             <div className="flex items-center justify-between w-full">
@@ -273,14 +284,8 @@ export function AppSidebar() {
                                       aria-label="Run in progress"
                                     />
                                   )}
-                                  {agentSession.a2aClientName && (
-                                    <Network
-                                      className="size-3 shrink-0 text-muted-foreground"
-                                      role="img"
-                                      aria-label={`Over A2A from ${agentSession.a2aClientName}`}
-                                    >
-                                      <title>{`Over A2A from ${agentSession.a2aClientName}`}</title>
-                                    </Network>
+                                  {a2aClient && (
+                                    <A2aClientIcon client={a2aClient} />
                                   )}
                                   <p className="truncate">{label}</p>
                                 </Link>
@@ -332,6 +337,7 @@ export function AppSidebar() {
             ? agentSessionLabel(agentSessionDelete.target)
             : undefined
         }
+        consequence={AGENT_SESSION_DELETE_CONSEQUENCE}
         {...agentSessionDelete.dialogProps}
       />
     </>

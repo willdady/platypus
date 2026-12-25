@@ -573,12 +573,31 @@ const joinedResolver =
 
 type OrderMarker = {
   op: "asc" | "desc";
-  column: ColumnRef;
+  value: (resolve: Resolve) => unknown;
   nulls?: "first" | "last";
 };
 
+const directionOf = (
+  text: string,
+): { op: "asc" | "desc"; nulls?: "first" | "last" } | null => {
+  const match = /^\s*(?:(asc)|(desc))?(?:\s+nulls\s+(first|last))?\s*$/i.exec(
+    text,
+  );
+  if (!match || text.trim() === "") return null;
+  const groups = match.slice(1) as (string | undefined)[];
+  return {
+    op: groups[1] ? "desc" : "asc",
+    ...(groups[2]
+      ? { nulls: groups[2].toLowerCase() as "first" | "last" }
+      : {}),
+  };
+};
+
 const orderMarkerOf = (value: unknown): OrderMarker => {
-  if (isColumn(value)) return { op: "asc", column: refOf(value) };
+  if (isColumn(value)) {
+    const column = refOf(value);
+    return { op: "asc", value: (resolve) => resolve(column) };
+  }
   if (value instanceof SQL.Aliased) return orderMarkerOf(value.sql);
   if (!(value instanceof SQL)) {
     throw new Error(
@@ -586,33 +605,69 @@ const orderMarkerOf = (value: unknown): OrderMarker => {
     );
   }
   const tokens = tokensOf(value);
-  const column: SqlToken | undefined = tokens.find(
-    (token) => token.kind === "column",
-  );
-  const text = tokens
-    .filter((token) => token.kind === "text")
-    .map((token) => token.text)
-    .join(" ");
-  const match = /^\s*(?:(asc)|(desc))?(?:\s+nulls\s+(first|last))?\s*$/i.exec(
-    text,
+  const columns = tokens.filter(
+    (token): token is Extract<SqlToken, { kind: "column" }> =>
+      token.kind === "column",
   );
   if (
-    !match ||
-    text.trim() === "" ||
-    !column ||
     tokens.some((token) => token.kind !== "text" && token.kind !== "column")
   ) {
     throw new Error(
       `fake db cannot interpret this order fragment: \`${sourceOf(tokens)}\``,
     );
   }
-  const groups = match.slice(1) as (string | undefined)[];
+  const text = tokens
+    .filter((token) => token.kind === "text")
+    .map((token) => token.text)
+    .join(" ");
+  // why: a coalesce order ranks rows by the first non-null column in it
+  if (
+    columns.length > 0 &&
+    sourceOf(tokens).trim().toLowerCase().startsWith("coalesce(")
+  ) {
+    const shape = sourceOf(tokens).replace(/\s+/g, " ").trim();
+    const match =
+      /^coalesce\(\s*\?(?:\s*,\s*\?)*\s*\)(?:\s+(asc|desc))?(?:\s+nulls\s+(first|last))?$/i.exec(
+        shape,
+      );
+    if (!match) {
+      throw new Error(
+        `fake db cannot interpret this order fragment: \`${sourceOf(tokens)}\``,
+      );
+    }
+    const nulls = match[2]
+      ? (match[2].toLowerCase() as "first" | "last")
+      : undefined;
+    const direction = match[1]
+      ? (match[1].toLowerCase() as "asc" | "desc")
+      : undefined;
+    return {
+      op: direction === "desc" ? "desc" : "asc",
+      value: (resolve) => {
+        for (const column of columns) {
+          const resolved = resolve(column.column);
+          if (resolved != null) return resolved;
+        }
+        return null;
+      },
+      ...(nulls ? { nulls } : {}),
+    };
+  }
+  if (text.trim() === "" || columns.length !== 1) {
+    throw new Error(
+      `fake db cannot interpret this order fragment: \`${sourceOf(tokens)}\``,
+    );
+  }
+  const direction = directionOf(text);
+  if (!direction) {
+    throw new Error(
+      `fake db cannot interpret this order fragment: \`${sourceOf(tokens)}\``,
+    );
+  }
+  const column = columns[0].column;
   return {
-    op: groups[1] ? "desc" : "asc",
-    column: column.column,
-    ...(groups[2]
-      ? { nulls: groups[2].toLowerCase() as "first" | "last" }
-      : {}),
+    ...direction,
+    value: (resolve) => resolve(column),
   };
 };
 
@@ -865,12 +920,12 @@ export const createFakeDb = (
           satisfies(resolverFor(row), condition),
         );
 
-        for (const { column, op, nulls } of [...order].reverse()) {
+        for (const { value, op, nulls } of [...order].reverse()) {
           matched = matched.slice().sort((a, b) => {
             const valueOf = (v: unknown): unknown =>
               v instanceof Date ? v.getTime() : v;
-            const leftValue = valueOf(resolverFor(a)(column));
-            const rightValue = valueOf(resolverFor(b)(column));
+            const leftValue = valueOf(value(resolverFor(a)));
+            const rightValue = valueOf(value(resolverFor(b)));
             const leftNull = leftValue == null;
             const rightNull = rightValue == null;
             if (nulls === "last") {

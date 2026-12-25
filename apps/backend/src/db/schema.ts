@@ -272,6 +272,7 @@ export const agentSession = pgTable(
       "agent_session_status_allowed",
       sql`${t.status} in ('running', 'succeeded', 'failed', 'cancelled')`,
     ),
+    index("idx_agent_session_agent_id").on(t.agentId, t.workspaceId),
     index("idx_agent_session_workspace_created").on(
       t.workspaceId,
       t.createdAt.desc().nullsFirst(),

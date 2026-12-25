@@ -840,25 +840,64 @@ the Workspace. The menu's sheet holds the Organization and Workspace switcher,
 then **Boards**, **Artifacts** and **Workspace settings**, then **New session**
 and the Session list. Picking anything closes the sheet.
 
-The sidebar shows your 100 most recent Sessions. An older Session drops off the list
-but isn't deleted.
+The sidebar shows your 100 most recently active Sessions. An older Session
+drops off the list but isn't deleted.
 
-Sessions are grouped by when they were **created**: **Last 7 days**, then **Other**.
-Nothing created in the last week and the whole list sits under **Sessions**
-instead. Grouping is by creation date, not last activity — a Session you added to
-this morning stays under **Other** if you started it a fortnight ago.
+Sessions are grouped by when they were last active: **Last 7 days**, then
+**Other** with the rest. When nothing was active in the last week, the whole list
+sits under **Sessions** instead. A Session you return to this morning moves to
+**Last 7 days**, however old it is.
 
-A Session is labelled by its date, in your own time zone and locale, and the first
-line of the first message you sent. If that message had no text, the label uses
-its first file's name; a Session with
-neither still shows a readable label. Nothing generates, stores or edits a
-title, so a Session's label follows its conversation and cannot be renamed. A
-Trigger run's Session is labelled after its Trigger and when the run started.
+A Session is labelled by the date it was last active, or the date it was created
+if it has had no turn, in your own time zone and locale, and the first line of
+the first message you sent. If that message had no text, the label uses its first
+file's name; a Session with neither still shows a readable label. Nothing
+generates, stores or edits a title, so a Session's label follows its
+conversation and cannot be renamed. A Trigger run's Session is labelled after
+its Trigger and when the run started.
 
-There is no search in the Session list, and Sessions cannot be pinned. Each Session's
-menu offers **Delete** — permanent, and it says so before doing it. While a
-reply is still being written it is refused, in another tab too — wait for the
-reply to finish, then delete.
+There is no search in the Session list, and Sessions cannot be pinned.
+
+### Switching Sessions
+
+The **Sessions** menu in a Session's top bar moves between your Sessions with
+that Agent. Its first entry is the current Session, marked as current — an empty
+new Session reads **New session**. Under **Replying now** are the Agent's other
+Sessions with a reply still running, and **Recent** holds up to five of the most
+recently active beyond those. **History** sits last and opens the Agent's History
+page. A heading with nothing under it is left out.
+
+The menu shows interactive Sessions only. On an A2A Session the first entry is
+that Session, and the other groups hold only your own Sessions with the Agent.
+The **Sessions** button shows a spinner while another Session is replying. The
+menu keeps itself up to date while a reply runs, and refreshes when a turn starts
+or ends in this tab.
+
+### History
+
+**History** lives at the Agent's History page — from the Agent's **Sessions**
+menu, choose **History** — and lists every Session you have with that Agent, both
+your own and those A2A clients had with it, most recently active first. It pages
+through them 20 at a time.
+
+Each entry opens its Session and reads as the date it was last active followed by
+the Session's label. An A2A Session also shows a network icon and the client's
+name, or **A2A client** when none was recorded. An Agent with no Sessions yet
+shows **No sessions yet**. An Agent that isn't in this Workspace shows a
+not-found page.
+
+### Deleting a Session
+
+Deleting is permanent, and the confirmation says **Its files are deleted too.
+Artifacts it created are kept.** The Workspace Owner can delete from a History
+entry's ⋮ menu, from the ⋮ menu in an open Session's top bar, and from the
+Session list in the sidebar. Anyone else who can reach the Session sees no
+delete action; an Org Admin can read History but cannot delete from it.
+
+A Session with a reply still being written can't be deleted, in another tab
+either — the dialog shows that it is busy. Wait for the reply to finish, then
+delete. Deleting the open Session takes you to that Agent's Sessions. Deleting
+the last entry on a History page shows the previous page.
 
 ## Getting around without the mouse
 

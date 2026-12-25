@@ -48,12 +48,7 @@ import { cn, joinUrl, optionalFetcher } from "@/lib/utils";
 import { orgRoutes, workspaceRoutes } from "@/lib/routes";
 import { agentSessionColumnClass } from "@/lib/artifact-panel-split";
 import { isTurnInFlight, runMayBeLive } from "@/lib/turn-recovery";
-import {
-  agentSessionListEntity,
-  matchesCollection,
-  scopedPath,
-  scopedUrl,
-} from "@/lib/api-write";
+import { matchesCollectionList, scopedPath, scopedUrl } from "@/lib/api-write";
 import { useSandboxUploads } from "@/hooks/use-sandbox-uploads";
 import { Button } from "@/components/ui/button";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
@@ -127,6 +122,8 @@ import {
 import { HeaderActionsPortal } from "./header-actions";
 import { MessageEditor } from "./message-editor";
 import { AgentSessionReconnectingNotice } from "./agent-session-reconnecting-notice";
+import { AgentSessionSwitcher } from "./agent-session-switcher";
+import { AgentSessionDeleteMenu } from "./agent-session-delete-menu";
 import { LongSessionNotice } from "./long-session-notice";
 import { useLongSessionNotice } from "@/hooks/use-long-session-notice";
 import { toast } from "sonner";
@@ -220,12 +217,7 @@ export function AgentSessionView({
   }, [mutateCache, agentSessionId]);
   const refreshAgentSessionList = useCallback(() => {
     void mutateCache((key) =>
-      matchesCollection(
-        key,
-        backendUrl,
-        agentSessionListEntity({ limit: 100 }),
-        scope,
-      ),
+      matchesCollectionList(key, backendUrl || "", "sessions", scope),
     ).catch(() => {});
   }, [mutateCache, backendUrl, scope]);
   const refreshAgentSessionAfterTurn = useCallback(() => {
@@ -694,8 +686,15 @@ export function AgentSessionView({
     (agentSessionData === null && agentsLoading);
   const newSessionDisabled = (
     <HeaderActionsPortal>
-      <Button variant="ghost" size="sm" className="h-7" disabled>
-        <BotMessageSquare /> New session
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-7 w-8 p-0! md:w-auto md:p-2.5!"
+        disabled
+        aria-label="New session"
+      >
+        <BotMessageSquare />
+        <span className="hidden md:inline">New session</span>
       </Button>
     </HeaderActionsPortal>
   );
@@ -707,17 +706,56 @@ export function AgentSessionView({
         newSessionDisabled
       ) : (
         <HeaderActionsPortal>
-          <Button asChild variant="ghost" size="sm" className="h-7">
+          <Button
+            asChild
+            variant="ghost"
+            size="sm"
+            className="h-7 w-8 p-0! md:w-auto md:p-2.5!"
+          >
             <Link
               href={workspaceRoutes(orgId, workspaceId).sessions.forAgent(
                 agentId,
               )}
+              aria-label="New session"
             >
-              <BotMessageSquare /> New session
+              <BotMessageSquare />
+              <span className="hidden md:inline">New session</span>
             </Link>
           </Button>
         </HeaderActionsPortal>
       )
+    ) : null;
+  const switcherAgentId = agentSessionData?.agentId ?? agentId;
+  const switcherButton = (
+    <HeaderActionsPortal>
+      <AgentSessionSwitcher
+        orgId={orgId}
+        workspaceId={workspaceId}
+        agentId={switcherAgentId}
+        currentSession={{
+          id: agentSessionId,
+          label: agentSessionData
+            ? agentSessionLabel(agentSessionData)
+            : "New session",
+          isA2A: agentSessionData?.readOnlyReason === "a2a_client",
+          a2aClientName: agentSessionData?.a2aClientName,
+        }}
+        turnInFlight={turnInFlight}
+        disabled={newSessionLoading}
+      />
+    </HeaderActionsPortal>
+  );
+  const deleteSessionButton =
+    ownsWorkspace && agentSessionData ? (
+      <HeaderActionsPortal>
+        <AgentSessionDeleteMenu
+          orgId={orgId}
+          workspaceId={workspaceId}
+          agentSessionId={agentSessionId}
+          label={agentSessionLabel(agentSessionData)}
+          agentId={agentSessionData.agentId}
+        />
+      </HeaderActionsPortal>
     ) : null;
 
   const showSessionNotFound =
@@ -748,6 +786,7 @@ export function AgentSessionView({
     return (
       <>
         {filesButton}
+        {switcherButton}
         {newSessionButton}
         <AgentSessionSkeleton
           transcript={isTranscriptPending || messages.length > 0}
@@ -769,6 +808,7 @@ export function AgentSessionView({
     return (
       <>
         {filesButton}
+        {switcherButton}
         {newSessionButton}
         <AgentSessionSkeleton transcript readOnly={!canSendMessages} />
       </>
@@ -779,6 +819,7 @@ export function AgentSessionView({
     return (
       <>
         {filesButton}
+        {switcherButton}
         {newSessionButton}
         <AgentSessionSkeleton transcript={false} readOnly={!canSendMessages} />
       </>
@@ -902,7 +943,9 @@ export function AgentSessionView({
         )}
       >
         {filesButton}
+        {switcherButton}
         {newSessionButton}
+        {deleteSessionButton}
         <h1 className="sr-only">
           {agentSessionData
             ? agentSessionLabel(agentSessionData)

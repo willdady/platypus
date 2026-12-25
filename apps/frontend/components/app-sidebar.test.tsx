@@ -71,6 +71,7 @@ function agentSession(
     status: "succeeded",
     createdAt: "2026-03-04T00:00:00.000Z",
     updatedAt: "2026-03-04T00:00:00.000Z",
+    lastActiveAt: "2026-03-04T00:00:00.000Z",
     ...over,
   };
 }
@@ -287,6 +288,7 @@ describe("AppSidebar Session history", () => {
       results: [
         agentSession("c1", "First line", {
           createdAt: "2026-03-03T21:00:00.000Z",
+          lastActiveAt: "2026-03-03T21:00:00.000Z",
         }),
       ],
     });
@@ -506,7 +508,7 @@ describe("AppSidebar Session actions", () => {
     const dialog = screen.getByRole("dialog");
     expect(
       within(dialog).getByText(
-        `Are you sure you want to delete "${shown("First session")}"? This action cannot be undone.`,
+        `Are you sure you want to delete "${shown("First session")}"? Its files are deleted too. Artifacts it created are kept. This action cannot be undone.`,
       ),
     ).toBeInTheDocument();
   });
