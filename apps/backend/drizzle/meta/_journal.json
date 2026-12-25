@@ -883,6 +883,13 @@
       "when": 1798241100003,
       "tag": "0125_handy_madelyne_pryor",
       "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1798241867959,
+      "tag": "0126_wise_shadow_king",
+      "breakpoints": true
     }
   ]
 }

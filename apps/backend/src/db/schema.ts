@@ -246,6 +246,9 @@ export const agentSession = pgTable(
       .text("memory_extraction_status")
       .default("pending"),
     memoryCursorId: t.text("memory_cursor_id"),
+    memoryAttempts: t.integer("memory_attempts").notNull().default(0),
+    memoryClaim: t.text("memory_claim"),
+    memoryClaimedAt: t.timestamp("memory_claimed_at"),
 
     memorySnapshot: t.text("memory_snapshot"),
 
@@ -375,6 +378,20 @@ export const agentSessionSummary = pgTable(
     }).onDelete("cascade"),
   ],
 );
+
+export const agentSessionRecap = pgTable("agent_session_recap", (t) => ({
+  agentSessionId: t
+    .text("agent_session_id")
+    .primaryKey()
+    .references((): AnyPgColumn => agentSession.id, { onDelete: "cascade" }),
+  recap: t.text("recap").notNull(),
+  coveredMessages: t
+    .jsonb("covered_messages")
+    .$type<{ id: string; chars: number }[]>()
+    .notNull(),
+  createdAt: t.timestamp("created_at").notNull().defaultNow(),
+  updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}));
 
 // why: the upgrade that deleted a Session cannot reach storage, so the prefix waits here until the backend removes it
 export const storedFileCleanup = pgTable("stored_file_cleanup", (t) => ({

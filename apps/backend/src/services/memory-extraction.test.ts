@@ -1,357 +1,1108 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { dbError, resetMockDb, seedDb, type FakeDb } from "../test-utils.ts";
-import type { FakeDbOptions } from "../fake-db.ts";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  afterEach,
+  vi,
+} from "vitest";
+import type { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
+import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
+import { mockLogger } from "../test-setup.ts";
 
-const { mockGenerateText, mockOpenProvider, mockGenerateEmbedding } =
-  vi.hoisted(() => ({
-    mockGenerateText: vi.fn(),
-    mockOpenProvider: vi.fn(),
-    mockGenerateEmbedding: vi.fn(),
-  }));
+const { holder, mockGenerateText, mockOpenProvider } = vi.hoisted(() => ({
+  holder: { db: undefined as ReturnType<typeof drizzle> | undefined },
+  mockGenerateText: vi.fn(),
+  mockOpenProvider: vi.fn(),
+}));
+
+vi.mock("../index.ts", () => ({
+  get db() {
+    return holder.db!;
+  },
+}));
 
 vi.mock("ai", () => ({ generateText: mockGenerateText }));
+
 vi.mock("./provider.ts", async (importActual) => ({
   ...(await importActual<typeof import("./provider.ts")>()),
   openProvider: mockOpenProvider,
 }));
-vi.mock("./embedding.ts", () => ({ generateEmbedding: mockGenerateEmbedding }));
 
-import {
-  BATCH_DEADLINE_MS,
-  processMemoryExtractionBatch,
-  SUMMARY_TIMEOUT_MS,
-} from "./memory-extraction.ts";
-import { logger } from "../logger.ts";
+const { processMemoryExtractionBatch, BATCH_DEADLINE_MS, SUMMARY_TIMEOUT_MS } =
+  await import("./memory-extraction.ts");
 
-const makeWorkspace = (overrides: Record<string, unknown> = {}) => ({
-  id: "ws-1",
-  organizationId: "org-1",
-  ownerId: "u1",
-  memoryExtractionProviderId: "p-extract",
-  memoryEmbeddingProviderId: null,
-  ...overrides,
+const T0 = new Date("2026-09-01T12:00:00.000Z");
+const minutes = (n: number) => new Date(T0.getTime() + n * 60_000);
+
+const QUIET = minutes(-60);
+const OLDER = minutes(-120);
+const OLDEST = minutes(-180);
+
+let pg: PGlite;
+
+beforeAll(async () => {
+  pg = await migratedPglite();
+  holder.db = drizzle(pg);
+  await pg.exec(`
+    INSERT INTO "user" ("id", "name", "email", "email_verified", "created_at", "updated_at")
+      VALUES ('u1', 'Jane', 'jane@example.com', true, now(), now());
+    INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
+    INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
+      VALUES ('ws-1', 'org-1', 'u1', 'Support');
+    INSERT INTO "provider"
+      ("id", "workspace_id", "organization_id", "name", "provider_type", "api_key",
+       "api_mode", "search_source", "modelIds", "memory_extraction_model_id")
+      VALUES ('p-extract', 'ws-1', NULL, 'Extract', 'OpenAI', 'sk-test',
+              'responses', 'native', '[]', 'gpt-4o-mini');
+    UPDATE "workspace"
+      SET "memory_extraction_provider_id" = 'p-extract'
+      WHERE "id" = 'ws-1';
+    INSERT INTO "agent"
+      ("id", "workspace_id", "provider_id", "name", "description", "model_id")
+      VALUES ('agent-1', 'ws-1', 'p-extract', 'Agent', 'Helps', 'gpt-4o-mini');
+  `);
+}, 60_000);
+
+afterAll(() => pg.close());
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(T0);
+  mockOpenProvider.mockReturnValue({
+    languageModel: vi.fn(() => ({ id: "model" })),
+  });
+  mockGenerateText.mockResolvedValue({ text: "Updated recap" });
+  await pg.exec(`
+    DELETE FROM "agent_session";
+    DELETE FROM "agent_session_recap";
+    DELETE FROM "agent_session_message";
+    DELETE FROM "trigger_run";
+    DELETE FROM "trigger";
+    DELETE FROM "a2a_endpoint";
+    DELETE FROM "attachment";
+    UPDATE "workspace"
+      SET "memory_extraction_provider_id" = 'p-extract'
+      WHERE "id" = 'ws-1';
+    DELETE FROM "provider" WHERE "id" <> 'p-extract';
+    UPDATE "provider"
+      SET "organization_id" = NULL,
+          "workspace_id" = 'ws-1',
+          "modelIds" = '[]'::jsonb,
+          "memory_extraction_model_settings" = NULL,
+          "memory_extraction_model_id" = 'gpt-4o-mini',
+          "api_mode" = 'responses'
+      WHERE "id" = 'p-extract';
+  `);
 });
 
-type Message = { role: string; parts: { type: string; text: string }[] };
-
-const exchange: Message[] = [
-  { role: "user", parts: [{ type: "text", text: "hi" }] },
-  { role: "assistant", parts: [{ type: "text", text: "hello" }] },
-];
-
-const makeAgentSession = (overrides: Record<string, unknown> = {}) => ({
-  id: "chat-1",
-  workspaceId: "ws-1",
-  memoryExtractionStatus: "pending",
-  lastMemoryProcessedAt: null,
-  updatedAt: new Date(),
-  messages: exchange,
-  ...overrides,
+afterEach(() => {
+  vi.useRealTimers();
 });
 
-const messageRow = (
-  agentSessionId: string,
-  message: Message,
-  index: number,
-) => ({
-  agentSessionId,
-  id: `${agentSessionId}:${index}`,
-  parentId: index > 0 ? `${agentSessionId}:${index - 1}` : null,
-  role: message.role,
-  parts: message.parts,
-  metadata: null,
-  deletedAt: null,
-  createdAt: new Date(index),
-});
+type SeedMessage = {
+  id: string;
+  role: "user" | "assistant";
+  text?: string;
+  parts?: unknown;
+  parentId?: string | null;
+  excluded?: boolean;
+  deletedAt?: Date | null;
+  createdAt?: Date;
+};
 
-const seedWithMessages = (
-  store: Record<string, Record<string, unknown>[]>,
-  options: FakeDbOptions = {},
-) =>
-  seedDb(
+const defaultMessages = (sessionId: string, exchanges = 1): SeedMessage[] =>
+  Array.from({ length: exchanges }, (_, i) => [
     {
-      ...store,
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a table no test seeded or wrote is absent
-      agent_session: (store.agent_session ?? []).map(
-        ({ messages, ...agentSession }) => ({
-          ...agentSession,
-          activeLeafId: (messages as Message[]).length
-            ? `${agentSession.id as string}:${(messages as Message[]).length - 1}`
-            : null,
-        }),
-      ),
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a table no test seeded or wrote is absent
-      agent_session_message: (store.agent_session ?? []).flatMap(
-        (agentSession) =>
-          (agentSession.messages as Message[]).map((message, index) =>
-            messageRow(agentSession.id as string, message, index),
-          ),
-      ),
+      id: `${sessionId}:${2 * i}`,
+      role: "user" as const,
+      text: `session:${sessionId} q${i}`,
     },
-    options,
+    {
+      id: `${sessionId}:${2 * i + 1}`,
+      role: "assistant" as const,
+      text: `a${i}`,
+    },
+  ]).flat();
+
+const insertMessages = async (sessionId: string, messages: SeedMessage[]) => {
+  let previousId: string | null = null;
+  for (const message of messages) {
+    await pg.query(
+      `INSERT INTO "agent_session_message"
+         ("agent_session_id", "id", "parent_id", "role", "parts", "created_at",
+          "memory_excluded", "deleted_at")
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8)`,
+      [
+        sessionId,
+        message.id,
+        message.parentId === undefined ? previousId : message.parentId,
+        message.role,
+        JSON.stringify(
+          message.parts ?? [{ type: "text", text: message.text ?? "" }],
+        ),
+        message.createdAt ?? OLDEST,
+        message.excluded ?? false,
+        message.deletedAt ?? null,
+      ],
+    );
+    previousId = message.id;
+  }
+};
+
+type SessionSeed = {
+  id?: string;
+  workspaceId?: string;
+  agentId?: string;
+  status?: string;
+  lastTurnAt?: Date | null;
+  runHeartbeatAt?: Date;
+  createdAt?: Date;
+  updatedAt?: Date;
+  memoryExtractionStatus?: string | null;
+  lastMemoryProcessedAt?: Date | null;
+  memoryCursorId?: string | null;
+  memoryAttempts?: number;
+  memoryClaim?: string | null;
+  memoryClaimedAt?: Date | null;
+  triggerRunId?: string | null;
+  a2aEndpointId?: string | null;
+  runClaim?: string | null;
+  activeLeafId?: string | null;
+};
+
+const seedConversation = async (
+  session: SessionSeed = {},
+  seededMessages?: SeedMessage[],
+) => {
+  const id = session.id ?? "s1";
+  await pg.query(
+    `INSERT INTO "agent_session"
+       ("id", "workspace_id", "agent_id", "status", "trigger_run_id", "a2a_endpoint_id",
+        "last_turn_at", "run_heartbeat_at", "created_at", "updated_at",
+        "memory_extraction_status", "last_memory_processed_at", "memory_attempts",
+        "memory_claim", "memory_claimed_at", "run_claim")
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+    [
+      id,
+      session.workspaceId ?? "ws-1",
+      session.agentId ?? "agent-1",
+      session.status ?? "succeeded",
+      session.triggerRunId ?? null,
+      session.a2aEndpointId ?? null,
+      session.lastTurnAt === undefined ? QUIET : session.lastTurnAt,
+      session.runHeartbeatAt ?? OLDER,
+      session.createdAt ?? OLDEST,
+      session.updatedAt ?? OLDEST,
+      session.memoryExtractionStatus ?? "pending",
+      session.lastMemoryProcessedAt ?? null,
+      session.memoryAttempts ?? 0,
+      session.memoryClaim ?? null,
+      session.memoryClaimedAt ?? null,
+      session.runClaim ?? null,
+    ],
+  );
+  const messages = seededMessages ?? defaultMessages(id);
+  await insertMessages(id, messages);
+  const activeLeafId =
+    session.activeLeafId === undefined
+      ? (messages.at(-1)?.id ?? null)
+      : session.activeLeafId;
+  await pg.query(
+    `UPDATE "agent_session"
+     SET "active_leaf_id" = $2, "memory_cursor_id" = $3
+     WHERE "id" = $1`,
+    [id, activeLeafId, session.memoryCursorId ?? null],
+  );
+  return id;
+};
+
+const seedRecap = async (
+  sessionId: string,
+  recap: string,
+  coveredMessages: { id: string; chars: number }[],
+) => {
+  await pg.query(
+    `INSERT INTO "agent_session_recap"
+       ("agent_session_id", "recap", "covered_messages")
+     VALUES ($1, $2, $3::jsonb)`,
+    [sessionId, recap, JSON.stringify(coveredMessages)],
+  );
+};
+
+const sessionRow = async (id = "s1") =>
+  (
+    await pg.query<Record<string, unknown>>(
+      `SELECT * FROM "agent_session" WHERE "id" = $1`,
+      [id],
+    )
+  ).rows[0];
+
+const recapRow = async (id = "s1") =>
+  (
+    await pg.query<{
+      agent_session_id: string;
+      recap: string;
+      covered_messages: { id: string; chars: number }[];
+    }>(
+      `SELECT "agent_session_id", "recap", "covered_messages"
+       FROM "agent_session_recap" WHERE "agent_session_id" = $1`,
+      [id],
+    )
+  ).rows[0];
+
+const prompts = () =>
+  mockGenerateText.mock.calls.map(
+    ([options]) => (options as { prompt: string }).prompt,
   );
 
-const makeProvider = (overrides: Record<string, unknown> = {}) => ({
-  id: "p-extract",
-  organizationId: null,
-  workspaceId: "ws-1",
-  providerType: "OpenAI",
-  apiKey: "sk-test",
-  memoryExtractionModelId: "gpt-4o-mini",
-  embeddingModelId: null,
-  modelIds: [],
-  ...overrides,
-});
+const section = (tag: string, call = 0) => {
+  const prompt = prompts().at(call);
+  if (prompt === undefined) throw new Error(`No model call ${call}`);
+  const match = new RegExp(`<${tag}>\\n([\\s\\S]*?)\\n</${tag}>`).exec(prompt);
+  if (!match) throw new Error(`Prompt has no <${tag}> section`);
+  return match[1];
+};
+
+const run = async () => {
+  await processMemoryExtractionBatch();
+  return prompts();
+};
+
+const coveredFor = (sessionId: string, messages: SeedMessage[]) =>
+  messages.map((message) => ({
+    id: message.id,
+    chars: (message.text ?? "").length,
+  }));
+
+const padded = (messages: SeedMessage[], length: number): SeedMessage[] =>
+  messages.map((message) => ({
+    ...message,
+    text: (message.text ?? "").padEnd(length, "x"),
+  }));
+
+const setProvider = async (
+  modelIds: unknown[],
+  settings: Record<string, unknown> | null = null,
+  apiMode = "responses",
+) => {
+  await pg.query(
+    `UPDATE "provider"
+     SET "modelIds" = $1::jsonb, "memory_extraction_model_settings" = $2::jsonb,
+         "api_mode" = $3
+     WHERE "id" = 'p-extract'`,
+    [
+      JSON.stringify(modelIds),
+      settings === null ? null : JSON.stringify(settings),
+      apiMode,
+    ],
+  );
+};
 
 describe("processMemoryExtractionBatch", () => {
-  const T0 = new Date("2026-09-01T12:00:00.000Z");
-  const TODAY = "2026-09-01";
+  it("writes a recap for a Session quiet for an hour and not for its 59-minute neighbour", async () => {
+    await seedConversation({ id: "quiet", lastTurnAt: QUIET });
+    await seedConversation({ id: "active", lastTurnAt: minutes(-59) });
 
-  let fake: FakeDb;
+    await run();
 
-  const agentSessionRow = (id: string) => {
-    const row = fake.tables.agent_session.find((c) => c.id === id);
-    if (!row) throw new Error(`Session '${id}' was not seeded`);
-    return row;
-  };
+    expect(prompts()).toHaveLength(1);
+    expect(section("new-messages")).toContain("session:quiet q0");
+    expect(prompts()[0]).not.toContain("session:active");
+    expect(await recapRow("quiet")).toMatchObject({
+      agent_session_id: "quiet",
+      recap: "Updated recap",
+      covered_messages: coveredFor("quiet", defaultMessages("quiet")),
+    });
+    expect(await recapRow("active")).toBeUndefined();
+    expect(await sessionRow("quiet")).toMatchObject({
+      memory_extraction_status: "completed",
+      memory_attempts: 0,
+      memory_claim: null,
+      memory_claimed_at: null,
+      memory_cursor_id: "quiet:1",
+      last_memory_processed_at: expect.any(Date) as unknown,
+    });
+    expect(await sessionRow("active")).toMatchObject({
+      memory_extraction_status: "pending",
+    });
+  });
 
-  const summaryRows = () => fake.tables.memory_daily_summary;
+  it("measures quiet from the later of last activity and the run heartbeat", async () => {
+    await seedConversation({
+      id: "heartbeat",
+      lastTurnAt: OLDER,
+      runHeartbeatAt: minutes(-5),
+    });
+    await seedConversation({
+      id: "no-turn",
+      lastTurnAt: null,
+      createdAt: OLDEST,
+      runHeartbeatAt: OLDER,
+    });
 
-  const seedExtracting = (
-    overrides: {
-      workspace?: Record<string, unknown>;
-      providers?: Record<string, unknown>[];
-      agentSession?: Record<string, unknown>;
-    } = {},
-    options: FakeDbOptions = {},
-  ) =>
-    seedWithMessages(
+    await run();
+
+    expect(prompts()).toHaveLength(1);
+    expect(section("new-messages")).toContain("session:no-turn q0");
+    expect(await recapRow("heartbeat")).toBeUndefined();
+    expect(await recapRow("no-turn")).toBeDefined();
+  });
+
+  it("leaves a Session whose recap is unchanged alone on the next run", async () => {
+    await seedConversation();
+    await run();
+    expect(prompts()).toHaveLength(1);
+    const first = await recapRow();
+
+    mockGenerateText.mockClear();
+    vi.setSystemTime(minutes(60));
+    await run();
+
+    expect(prompts()).toHaveLength(0);
+    expect(await recapRow()).toEqual(first);
+  });
+
+  it("folds only a continued Session's new messages into its previous recap", async () => {
+    await seedConversation();
+    mockGenerateText.mockResolvedValueOnce({ text: "First recap" });
+    await run();
+
+    const turnAt = minutes(10);
+    vi.setSystemTime(turnAt);
+    const added: SeedMessage[] = [
       {
-        workspace: [makeWorkspace(overrides.workspace)],
-        provider: overrides.providers ?? [makeProvider()],
-        agent_session: [makeAgentSession(overrides.agentSession)],
+        id: "s1:2",
+        role: "user",
+        parentId: "s1:1",
+        text: "session:s1 q1",
+        createdAt: turnAt,
       },
-      options,
+      {
+        id: "s1:3",
+        role: "assistant",
+        text: "a1",
+        createdAt: turnAt,
+      },
+    ];
+    await insertMessages("s1", added);
+    await pg.query(
+      `UPDATE "agent_session"
+       SET "last_turn_at" = $1, "active_leaf_id" = 's1:3'
+       WHERE "id" = 's1'`,
+      [turnAt],
     );
 
-  beforeEach(() => {
-    resetMockDb();
-    vi.clearAllMocks();
-    vi.useFakeTimers({ toFake: ["Date"] });
+    mockGenerateText.mockClear();
+    mockGenerateText.mockResolvedValueOnce({ text: "Second recap" });
+    vi.setSystemTime(minutes(80));
+    await run();
+
+    expect(prompts()).toHaveLength(1);
+    expect(section("existing-recap")).toBe("First recap");
+    expect(section("new-messages")).toBe(
+      "user: session:s1 q1\n\nassistant: a1",
+    );
+    expect(prompts()[0]).not.toContain("session:s1 q0");
+    expect(await recapRow()).toMatchObject({
+      recap: "Second recap",
+      covered_messages: [
+        ...coveredFor("s1", defaultMessages("s1")),
+        ...coveredFor("s1", added),
+      ],
+    });
+  });
+
+  it("rebuilds from the start when a message already read was edited", async () => {
+    await seedConversation();
+    mockGenerateText.mockResolvedValueOnce({ text: "Old recap" });
+    await run();
+
+    const editedAt = minutes(10);
+    vi.setSystemTime(editedAt);
+    await pg.query(
+      `UPDATE "agent_session_message"
+       SET "parts" = $1::jsonb
+       WHERE "agent_session_id" = 's1' AND "id" = 's1:1'`,
+      [JSON.stringify([{ type: "text", text: "a0 was edited longer" }])],
+    );
+    await pg.query(
+      `UPDATE "agent_session"
+       SET "last_turn_at" = $1
+       WHERE "id" = 's1'`,
+      [editedAt],
+    );
+
+    mockGenerateText.mockClear();
+    mockGenerateText.mockResolvedValueOnce({ text: "Rebuilt recap" });
+    vi.setSystemTime(minutes(80));
+    await run();
+
+    expect(section("existing-recap")).toBe("No recap yet.");
+    expect(section("new-messages")).toBe(
+      "user: session:s1 q0\n\nassistant: a0 was edited longer",
+    );
+    expect(prompts()[0]).not.toContain("Old recap");
+    expect(await recapRow()).toMatchObject({ recap: "Rebuilt recap" });
+  });
+
+  it("rebuilds without a message deleted after it was read", async () => {
+    const messages = defaultMessages("s1", 2);
+    await seedConversation({}, messages);
+    mockGenerateText.mockResolvedValueOnce({ text: "Old recap" });
+    await run();
+
+    const deletedAt = minutes(60);
+    await pg.query(
+      `UPDATE "agent_session_message"
+       SET "deleted_at" = $1
+       WHERE "agent_session_id" = 's1' AND "id" = 's1:2'`,
+      [deletedAt],
+    );
+
+    mockGenerateText.mockClear();
+    mockGenerateText.mockResolvedValueOnce({ text: "Rebuilt recap" });
+    vi.setSystemTime(minutes(120));
+    await run();
+
+    expect(section("existing-recap")).toBe("No recap yet.");
+    expect(section("new-messages")).toBe(
+      "user: session:s1 q0\n\nassistant: a0\n\nassistant: a1",
+    );
+    expect(prompts()[0]).not.toContain("session:s1 q1");
+    expect(prompts()[0]).not.toContain("Old recap");
+    expect(await recapRow()).toMatchObject({ recap: "Rebuilt recap" });
+  });
+
+  it("rebuilds from the new Active path when switching away from what was read", async () => {
+    await seedConversation();
+    mockGenerateText.mockResolvedValueOnce({ text: "Old recap" });
+    await run();
+
+    const switchedAt = minutes(10);
+    await insertMessages("s1", [
+      {
+        id: "s1:alt-q",
+        role: "user",
+        parentId: null,
+        text: "session:s1 alternative question",
+        createdAt: switchedAt,
+      },
+      {
+        id: "s1:alt-a",
+        role: "assistant",
+        parentId: "s1:alt-q",
+        text: "alternative reply",
+        createdAt: switchedAt,
+      },
+    ]);
+    await pg.query(
+      `UPDATE "agent_session"
+       SET "last_turn_at" = $1, "active_leaf_id" = 's1:alt-a'
+       WHERE "id" = 's1'`,
+      [switchedAt],
+    );
+
+    mockGenerateText.mockClear();
+    mockGenerateText.mockResolvedValueOnce({ text: "Rebuilt recap" });
+    vi.setSystemTime(minutes(80));
+    await run();
+
+    expect(section("existing-recap")).toBe("No recap yet.");
+    expect(section("new-messages")).toBe(
+      "user: session:s1 alternative question\n\nassistant: alternative reply",
+    );
+    expect(prompts()[0]).not.toContain("session:s1 q0");
+    expect(prompts()[0]).not.toContain("Old recap");
+    expect(await recapRow()).toMatchObject({
+      recap: "Rebuilt recap",
+      covered_messages: [
+        { id: "s1:alt-q", chars: "session:s1 alternative question".length },
+        { id: "s1:alt-a", chars: "alternative reply".length },
+      ],
+    });
+  });
+
+  it("rebuilds when an already read message's text grew, as after an approval", async () => {
+    await seedConversation();
+    mockGenerateText.mockResolvedValueOnce({ text: "Old recap" });
+    await run();
+
+    const approvalAt = minutes(10);
+    vi.setSystemTime(approvalAt);
+    const grownText = "a0 approved and the tool returned a longer result";
+    await pg.query(
+      `UPDATE "agent_session_message"
+       SET "parts" = $1::jsonb
+       WHERE "agent_session_id" = 's1' AND "id" = 's1:1'`,
+      [JSON.stringify([{ type: "text", text: grownText }])],
+    );
+    await pg.query(
+      `UPDATE "agent_session"
+       SET "last_turn_at" = $1
+       WHERE "id" = 's1'`,
+      [approvalAt],
+    );
+
+    mockGenerateText.mockClear();
+    mockGenerateText.mockResolvedValueOnce({ text: "Rebuilt recap" });
+    vi.setSystemTime(minutes(80));
+    await run();
+
+    expect(section("existing-recap")).toBe("No recap yet.");
+    expect(section("new-messages")).toBe(
+      `user: session:s1 q0\n\nassistant: ${grownText}`,
+    );
+    expect(await recapRow()).toMatchObject({ recap: "Rebuilt recap" });
+  });
+
+  it("writes no recap and removes an existing one when the Agent never replied with text", async () => {
+    await seedConversation({}, [
+      { id: "s1:0", role: "user", text: "session:s1 q0" },
+    ]);
+    await seedRecap("s1", "Stale recap", [
+      { id: "s1:0", chars: "session:s1 q0".length },
+    ]);
+
+    await run();
+
+    expect(prompts()).toHaveLength(0);
+    expect(await recapRow()).toBeUndefined();
+    expect(await sessionRow()).toMatchObject({
+      memory_extraction_status: "completed",
+      memory_attempts: 0,
+      memory_claim: null,
+      memory_cursor_id: "s1:0",
+    });
+  });
+
+  it("writes no recap when the only reply has no text part", async () => {
+    await seedConversation({}, [
+      { id: "s1:0", role: "user", text: "question" },
+      {
+        id: "s1:1",
+        role: "assistant",
+        parts: [{ type: "tool-result", output: "ok" }],
+      },
+    ]);
+
+    await run();
+
+    expect(prompts()).toHaveLength(0);
+    expect(await recapRow()).toBeUndefined();
+    expect((await sessionRow()).memory_extraction_status).toBe("completed");
+  });
+
+  it("keeps excluded messages out of every model call and covered list", async () => {
+    await seedConversation({}, [
+      {
+        id: "s1:0",
+        role: "user",
+        text: "EXCLUDED QUESTION",
+        excluded: true,
+      },
+      { id: "s1:1", role: "assistant", text: "visible reply" },
+      {
+        id: "s1:2",
+        role: "user",
+        text: "EXCLUDED FOLLOW UP",
+        excluded: true,
+      },
+    ]);
+
+    await run();
+
+    expect(section("new-messages")).toBe("assistant: visible reply");
+    expect(prompts()[0]).not.toContain("EXCLUDED QUESTION");
+    expect(prompts()[0]).not.toContain("EXCLUDED FOLLOW UP");
+    expect((await recapRow()).covered_messages).toEqual([
+      { id: "s1:1", chars: "visible reply".length },
+    ]);
+  });
+
+  it("completes without a recap and without a model call when every message is excluded", async () => {
+    await seedConversation({}, [
+      {
+        id: "s1:0",
+        role: "user",
+        text: "question",
+        excluded: true,
+      },
+      {
+        id: "s1:1",
+        role: "assistant",
+        text: "reply",
+        excluded: true,
+      },
+    ]);
+    await seedRecap("s1", "Stale recap", [
+      { id: "s1:0", chars: "question".length },
+    ]);
+
+    await run();
+
+    expect(prompts()).toHaveLength(0);
+    expect(await recapRow()).toBeUndefined();
+    expect((await sessionRow()).memory_extraction_status).toBe("completed");
+  });
+
+  it("reads a long Session in several calls, sending each message once", async () => {
+    await setProvider([
+      { id: "gpt-4o-mini", passthroughFileTypes: [], contextWindow: 16_384 },
+    ]);
+    const messages = padded(
+      Array.from({ length: 12 }, (_, i) => ({
+        id: `s1:${i}`,
+        role: i % 2 === 0 ? ("user" as const) : ("assistant" as const),
+        text: `m${i} `,
+      })),
+      3_000,
+    );
+    await seedConversation({}, messages);
+    let calls = 0;
+    mockGenerateText.mockImplementation(() => {
+      calls++;
+      return Promise.resolve({ text: `Recap part ${calls}` });
+    });
+
+    await run();
+
+    expect(prompts().length).toBeGreaterThan(1);
+    const reads: string[] = [];
+    for (let call = 0; call < prompts().length; call++) {
+      const chunk = section("new-messages", call);
+      reads.push(...chunk.split("\n\n"));
+      if (call > 0) {
+        expect(section("existing-recap", call)).toBe(`Recap part ${call}`);
+      }
+      expect(prompts()[call]).not.toContain("m12");
+    }
+    expect(reads.map((line) => /m(\d+)/.exec(line)![1])).toEqual(
+      messages.map((_, i) => String(i)),
+    );
+    expect(new Set(reads).size).toBe(reads.length);
+    const row = await recapRow();
+    expect(row.recap).toBe(`Recap part ${prompts().length}`);
+    expect(row.covered_messages).toEqual(
+      messages.map((message) => ({
+        id: message.id,
+        chars: (message.text ?? "").length,
+      })),
+    );
+    expect(await sessionRow()).toMatchObject({
+      memory_extraction_status: "completed",
+      memory_attempts: 0,
+      memory_claim: null,
+    });
+  });
+
+  it("truncates a single message larger than the whole budget and moves past it", async () => {
+    await setProvider([
+      { id: "gpt-4o-mini", passthroughFileTypes: [], contextWindow: 16_384 },
+    ]);
+    await seedConversation({}, [
+      { id: "s1:0", role: "user", text: "q0".padEnd(40_000, "x") },
+      { id: "s1:1", role: "assistant", text: "a0" },
+    ]);
+
+    await run();
+
+    expect(prompts()).toHaveLength(2);
+    expect(section("new-messages", 0)).toMatch(/^user: q0x+ \[truncated\]$/);
+    expect(prompts()[0].length).toBeLessThanOrEqual(32_768);
+    expect(section("new-messages", 1)).toBe("assistant: a0");
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ agentSessionId: "s1", messageId: "s1:0" }),
+      expect.stringContaining("truncated"),
+    );
+    expect((await recapRow()).covered_messages).toEqual([
+      { id: "s1:0", chars: 40_000 },
+      { id: "s1:1", chars: 2 },
+    ]);
+  });
+
+  it("fails without a model call when the Context window leaves no input room", async () => {
+    await setProvider([
+      { id: "gpt-4o-mini", passthroughFileTypes: [], contextWindow: 8_000 },
+    ]);
+    await seedConversation();
+
+    await run();
+
+    expect(prompts()).toHaveLength(0);
+    expect(await recapRow()).toBeUndefined();
+    expect(await sessionRow()).toMatchObject({
+      memory_extraction_status: "failed",
+      memory_cursor_id: "s1:1",
+    });
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        agentSessionId: "s1",
+        contextWindow: 8_000,
+      }),
+      expect.stringContaining("context window"),
+    );
+  });
+
+  it.each([
+    ["empty", "   "],
+    ["over 6,000 characters", "x".repeat(6_001)],
+  ])("fails an attempt when the model replies with %s", async (_case, text) => {
+    await seedConversation();
+    mockGenerateText.mockResolvedValueOnce({ text });
+
+    await run();
+
+    expect(await recapRow()).toBeUndefined();
+    expect(await sessionRow()).toMatchObject({
+      memory_extraction_status: "failed",
+      memory_attempts: 1,
+      memory_claim: null,
+      memory_claimed_at: null,
+    });
+  });
+
+  it("stops after three failed attempts until the Session changes, then gets three more", async () => {
+    await seedConversation();
+    mockGenerateText.mockRejectedValue(new Error("LLM down"));
+
+    await run();
+    expect((await sessionRow()).memory_attempts).toBe(1);
+    expect((await sessionRow()).memory_extraction_status).toBe("failed");
+
+    mockGenerateText.mockClear();
+    vi.setSystemTime(minutes(30));
+    await run();
+    expect(prompts()).toHaveLength(0);
+
+    vi.setSystemTime(minutes(61));
+    await run();
+    expect((await sessionRow()).memory_attempts).toBe(2);
+
+    vi.setSystemTime(minutes(122));
+    await run();
+    expect((await sessionRow()).memory_attempts).toBe(3);
+
+    mockGenerateText.mockClear();
+    vi.setSystemTime(minutes(300));
+    await run();
+    expect(prompts()).toHaveLength(0);
+    expect((await sessionRow()).memory_attempts).toBe(3);
+
+    const changedAt = minutes(300);
+    await insertMessages("s1", [
+      {
+        id: "s1:2",
+        role: "user",
+        parentId: "s1:1",
+        text: "new question",
+        createdAt: changedAt,
+      },
+      {
+        id: "s1:3",
+        role: "assistant",
+        text: "new reply",
+        createdAt: changedAt,
+      },
+    ]);
+    await pg.query(
+      `UPDATE "agent_session"
+       SET "last_turn_at" = $1, "active_leaf_id" = 's1:3'
+       WHERE "id" = 's1'`,
+      [changedAt],
+    );
+
+    mockGenerateText.mockClear();
+    vi.setSystemTime(minutes(361));
+    await run();
+    expect(prompts()).toHaveLength(1);
+    expect((await sessionRow()).memory_attempts).toBe(1);
+
+    vi.setSystemTime(minutes(422));
+    await run();
+    expect((await sessionRow()).memory_attempts).toBe(2);
+
+    vi.setSystemTime(minutes(483));
+    await run();
+    expect((await sessionRow()).memory_attempts).toBe(3);
+    expect(prompts()).toHaveLength(3);
+  });
+
+  it("fails a Session whose model call outruns its deadline, and moves on to the next", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     vi.setSystemTime(T0);
-    mockOpenProvider.mockReturnValue({
-      languageModel: vi.fn(() => ({ id: "model" })),
-    });
-    mockGenerateText.mockResolvedValue({ text: "Updated summary" });
-    mockGenerateEmbedding.mockResolvedValue([0.1]);
-  });
+    await seedConversation({ id: "hung", lastTurnAt: minutes(-60) });
+    await seedConversation({ id: "next", lastTurnAt: minutes(-70) });
+    mockGenerateText.mockImplementationOnce(() => new Promise(() => {}));
 
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+    const batch = run();
+    await vi.advanceTimersByTimeAsync(SUMMARY_TIMEOUT_MS);
+    await batch;
 
-  it("ignores a workspace with memory extraction turned off", async () => {
-    fake = seedExtracting({ workspace: { memoryExtractionProviderId: null } });
-
-    await processMemoryExtractionBatch();
-
-    expect(mockGenerateText).not.toHaveBeenCalled();
-    expect(agentSessionRow("chat-1").lastMemoryProcessedAt).toBeNull();
-  });
-
-  it("returns early when there are no sessions to process", async () => {
-    seedWithMessages({
-      workspace: [makeWorkspace()],
-      provider: [makeProvider()],
-    });
-
-    await processMemoryExtractionBatch();
-
-    expect(mockGenerateText).not.toHaveBeenCalled();
-  });
-
-  it("completes a session without a model call when its cursor already covers the active path", async () => {
-    fake = seedWithMessages({
-      workspace: [makeWorkspace()],
-      provider: [makeProvider()],
-      agent_session: [makeAgentSession({ memoryCursorId: "chat-1:1" })],
-    });
-    agentSessionRow("chat-1").activeLeafId = "chat-1:0";
-
-    await processMemoryExtractionBatch();
-
-    expect(mockGenerateText).not.toHaveBeenCalled();
-    expect(agentSessionRow("chat-1")).toMatchObject({
-      memoryExtractionStatus: "completed",
-      memoryCursorId: "chat-1:0",
-    });
-  });
-
-  it("calls the model and inserts a new daily summary when none exists", async () => {
-    fake = seedExtracting();
-
-    await processMemoryExtractionBatch();
-
-    expect(mockGenerateText).toHaveBeenCalledTimes(1);
-    expect(summaryRows()).toEqual([
-      expect.objectContaining({
-        userId: "u1",
-        workspaceId: "ws-1",
-        summaryDate: TODAY,
-        summary: "Updated summary",
-        embedding: null,
-      }),
-    ]);
-    expect(agentSessionRow("chat-1")).toMatchObject({
-      memoryExtractionStatus: "completed",
-      memoryCursorId: "chat-1:1",
-    });
-  });
-
-  it("updates today's existing summary instead of adding another", async () => {
-    fake = seedWithMessages({
-      workspace: [makeWorkspace()],
-      provider: [makeProvider()],
-      agent_session: [makeAgentSession()],
-      memory_daily_summary: [
-        {
-          id: "existing-1",
-          userId: "u1",
-          workspaceId: "ws-1",
-          summaryDate: TODAY,
-          summary: "Old summary",
-          embedding: null,
-        },
-      ],
-    });
-
-    await processMemoryExtractionBatch();
-
-    expect(summaryRows()).toEqual([
-      expect.objectContaining({
-        id: "existing-1",
-        summary: "Updated summary",
-        embedding: null,
-        updatedAt: expect.any(Date) as unknown,
-      }),
-    ]);
-  });
-
-  it("saves the summary without an embedding when embedding generation fails", async () => {
-    fake = seedExtracting({
-      workspace: { memoryEmbeddingProviderId: "p-embed" },
-      providers: [
-        makeProvider(),
-        makeProvider({ id: "p-embed", embeddingModelId: "embed-model" }),
-      ],
-    });
-    mockGenerateEmbedding.mockRejectedValueOnce(new Error("embed down"));
-
-    await processMemoryExtractionBatch();
-
-    expect(summaryRows()).toEqual([
-      expect.objectContaining({ summary: "Updated summary", embedding: null }),
-    ]);
-    expect(logger.error).toHaveBeenCalledWith(
-      expect.objectContaining({ agentSessionId: "chat-1" }),
-      "Failed to generate embedding for daily summary: embed down",
+    expect(prompts()).toHaveLength(2);
+    expect((await sessionRow("hung")).memory_extraction_status).toBe("failed");
+    expect((await sessionRow("next")).memory_extraction_status).toBe(
+      "completed",
     );
-    expect(agentSessionRow("chat-1").memoryExtractionStatus).toBe("completed");
+    const [first] = mockGenerateText.mock.calls[0] as [
+      { abortSignal: AbortSignal; maxOutputTokens: number; maxRetries: number },
+    ];
+    expect(first.abortSignal.aborted).toBe(true);
+    expect(first.maxOutputTokens).toBeGreaterThan(0);
+    expect(first.maxRetries).toBe(1);
   });
 
-  it("marks the session failed when reading its messages throws", async () => {
-    fake = seedWithMessages(
-      {
-        workspace: [makeWorkspace()],
-        provider: [makeProvider()],
-        agent_session: [makeAgentSession()],
-      },
-      {
-        onQuery: (query) => {
-          if (query.table === "agent_session_message") {
-            throw dbError("08006", "db hiccup");
-          }
-        },
-      },
+  it("stops before the next Session once the batch passes its deadline", async () => {
+    await seedConversation({ id: "slow" });
+    await seedConversation({ id: "left" });
+    mockGenerateText.mockImplementationOnce(() => {
+      vi.setSystemTime(new Date(T0.getTime() + BATCH_DEADLINE_MS));
+      return Promise.resolve({ text: "Updated recap" });
+    });
+
+    await run();
+
+    expect(prompts()).toHaveLength(1);
+    expect((await sessionRow("slow")).memory_extraction_status).toBe(
+      "completed",
     );
+    expect((await sessionRow("left")).memory_extraction_status).toBe("pending");
+  });
+
+  it("does not let a second process take a live claim while a new turn arrives", async () => {
+    await seedConversation();
+    let release!: (value: { text: string }) => void;
+    const hanging = new Promise<{ text: string }>((resolve) => {
+      release = resolve;
+    });
+    mockGenerateText.mockImplementationOnce(() => hanging);
+
+    const first = processMemoryExtractionBatch();
+    await vi.waitFor(() => expect(mockGenerateText).toHaveBeenCalledTimes(1));
+
+    const turnAt = T0;
+    await insertMessages("s1", [
+      {
+        id: "s1:2",
+        role: "user",
+        parentId: "s1:1",
+        text: "session:s1 q1",
+        createdAt: turnAt,
+      },
+      { id: "s1:3", role: "assistant", text: "a1", createdAt: turnAt },
+    ]);
+    await pg.query(
+      `UPDATE "agent_session"
+       SET "last_turn_at" = $1, "active_leaf_id" = 's1:3'
+       WHERE "id" = 's1'`,
+      [turnAt],
+    );
+
+    await processMemoryExtractionBatch();
+    expect(prompts()).toHaveLength(1);
+    expect((await sessionRow()).memory_claim).not.toBeNull();
+
+    release({ text: "First recap" });
+    await first;
+
+    expect((await recapRow()).recap).toBe("First recap");
+    expect(prompts()[0]).not.toContain("session:s1 q1");
+
+    mockGenerateText.mockClear();
+    mockGenerateText.mockResolvedValueOnce({ text: "Second recap" });
+    vi.setSystemTime(minutes(61));
+    await run();
+
+    expect(prompts()).toHaveLength(1);
+    expect(section("existing-recap")).toBe("First recap");
+    expect(section("new-messages")).toBe(
+      "user: session:s1 q1\n\nassistant: a1",
+    );
+    expect((await recapRow()).recap).toBe("Second recap");
+  });
+
+  it("leaves a claim under 10 minutes old alone", async () => {
+    await seedConversation({
+      status: "succeeded",
+      memoryExtractionStatus: "processing",
+      memoryClaim: "live-claim",
+      memoryClaimedAt: minutes(-5),
+      memoryCursorId: "s1:0",
+    });
+
+    await run();
+
+    expect(prompts()).toHaveLength(0);
+    expect(await recapRow()).toBeUndefined();
+    expect(await sessionRow()).toMatchObject({
+      memory_extraction_status: "processing",
+      memory_claim: "live-claim",
+    });
+  });
+
+  it("takes over a claim over 10 minutes old", async () => {
+    await seedConversation({
+      memoryExtractionStatus: "processing",
+      memoryClaim: "stale-claim",
+      memoryClaimedAt: minutes(-11),
+      lastMemoryProcessedAt: OLDER,
+      memoryCursorId: "s1:0",
+    });
+
+    await run();
+
+    expect(prompts()).toHaveLength(1);
+    expect(await recapRow()).toMatchObject({ recap: "Updated recap" });
+    expect(await sessionRow()).toMatchObject({
+      memory_extraction_status: "completed",
+      memory_attempts: 0,
+      memory_claim: null,
+      memory_claimed_at: null,
+    });
+  });
+
+  it("writes nothing without an error when the Session is deleted mid-recap", async () => {
+    await seedConversation();
+    mockGenerateText.mockImplementationOnce(async () => {
+      await pg.query(`DELETE FROM "agent_session" WHERE "id" = 's1'`);
+      return { text: "Updated recap" };
+    });
 
     await expect(processMemoryExtractionBatch()).resolves.toBeUndefined();
 
-    expect(agentSessionRow("chat-1").memoryExtractionStatus).toBe("failed");
-    expect(logger.error).toHaveBeenCalledWith(
-      expect.objectContaining({ agentSessionId: "chat-1" }),
+    expect(await sessionRow()).toBeUndefined();
+    expect(await recapRow()).toBeUndefined();
+    expect(mockLogger.error).not.toHaveBeenCalledWith(
+      expect.anything(),
       "Error processing Session for memory extraction",
     );
   });
 
-  it("logs and rethrows when the batch itself fails", async () => {
-    const boom = dbError("08006", "db down");
-    seedWithMessages(
-      { workspace: [makeWorkspace()] },
-      {
-        onQuery: (query) => {
-          if (query.table === "workspace") throw boom;
-        },
-      },
-    );
+  it("does not change a Session's updatedAt, status or place in the Session list", async () => {
+    await seedConversation({
+      id: "s1",
+      updatedAt: OLDEST,
+      lastTurnAt: QUIET,
+      status: "succeeded",
+      runClaim: null,
+    });
+    await seedConversation({
+      id: "s2",
+      updatedAt: OLDER,
+      lastTurnAt: OLDER,
+      createdAt: OLDEST,
+    });
+    const listOrder = async () =>
+      (
+        await pg.query<{ id: string }>(
+          `SELECT "id" FROM "agent_session"
+           ORDER BY COALESCE("last_turn_at", "created_at") DESC, "id" ASC`,
+        )
+      ).rows.map((row) => row.id);
+    const beforeOrder = await listOrder();
+    const before = await sessionRow("s1");
 
-    await expect(processMemoryExtractionBatch()).rejects.toBe(boom);
-    expect(logger.error).toHaveBeenCalledWith(
-      { error: boom },
-      "Error in memory extraction batch",
-    );
+    await run();
+
+    const after = await sessionRow("s1");
+    expect(after).toMatchObject({
+      updated_at: before.updated_at,
+      last_turn_at: before.last_turn_at,
+      status: before.status,
+      run_claim: before.run_claim,
+    });
+    expect(await listOrder()).toEqual(beforeOrder);
+    expect(await recapRow("s1")).toBeDefined();
   });
 
-  it("marks the session as failed when the LLM call throws", async () => {
-    fake = seedExtracting();
-    mockGenerateText.mockRejectedValueOnce(new Error("LLM down"));
+  it("skips a Session that is running", async () => {
+    await seedConversation({ status: "running" });
 
-    await processMemoryExtractionBatch();
+    await run();
 
-    expect(summaryRows()).toEqual([]);
-    expect(agentSessionRow("chat-1").memoryExtractionStatus).toBe("failed");
+    expect(prompts()).toHaveLength(0);
+    expect((await sessionRow()).memory_extraction_status).toBe("pending");
   });
 
-  it("generates an embedding when an embedding provider is configured", async () => {
-    const extractionProvider = makeProvider();
-    const embeddingProvider = makeProvider({
-      id: "p-embed",
-      embeddingModelId: "text-embedding-3-small",
-    });
-    fake = seedWithMessages({
-      workspace: [makeWorkspace({ memoryEmbeddingProviderId: "p-embed" })],
-      provider: [extractionProvider, embeddingProvider],
-      agent_session: [makeAgentSession()],
-    });
-    mockGenerateEmbedding.mockResolvedValue([0.1, 0.2, 0.3]);
+  it("recaps Trigger runs and A2A Sessions only when extractMemories is on", async () => {
+    await pg.exec(`
+      INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config", "extract_memories")
+        VALUES ('t-on', 'ws-1', 'agent-1', 'cron', 'On', 'Go', '{}', true),
+               ('t-off', 'ws-1', 'agent-1', 'cron', 'Off', 'Go', '{}', false);
+      INSERT INTO "trigger_run" ("id", "trigger_id", "status")
+        VALUES ('run-on', 't-on', 'success'), ('run-off', 't-off', 'success');
+      INSERT INTO "a2a_endpoint"
+        ("id", "workspace_id", "agent_id", "name", "description", "extract_memories")
+        VALUES ('ep-on', 'ws-1', 'agent-1', 'On', 'Helps', true),
+               ('ep-off', 'ws-1', 'agent-1', 'Off', 'Helps', false);
+    `);
+    await seedConversation({ id: "ui" });
+    await seedConversation({ id: "trigger-on", triggerRunId: "run-on" });
+    await seedConversation({ id: "trigger-off", triggerRunId: "run-off" });
+    await seedConversation({ id: "a2a-on", a2aEndpointId: "ep-on" });
+    await seedConversation({ id: "a2a-off", a2aEndpointId: "ep-off" });
+    await seedConversation({ id: "a2a-deleted", a2aEndpointId: "ep-gone" });
 
-    await processMemoryExtractionBatch();
+    await run();
 
-    expect(mockGenerateEmbedding).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "p-embed" }),
-      "text-embedding-3-small",
-      "Updated summary",
-      "chat-1",
+    const recapped = prompts().map(
+      (prompt) => /session:(\S+) q0/.exec(prompt)?.[1],
     );
-    expect(mockOpenProvider).toHaveBeenCalledWith(extractionProvider, {
-      sessionId: "chat-1",
-    });
-    expect(summaryRows()).toEqual([
-      expect.objectContaining({ embedding: [0.1, 0.2, 0.3] }),
+    expect(recapped.sort()).toEqual(["a2a-on", "trigger-on", "ui"]);
+    expect(await recapRow("trigger-off")).toBeUndefined();
+    expect(await recapRow("a2a-off")).toBeUndefined();
+    expect(await recapRow("a2a-deleted")).toBeUndefined();
+  });
+
+  it("takes the most recently active Sessions first", async () => {
+    await seedConversation({ id: "older", lastTurnAt: minutes(-120) });
+    await seedConversation({ id: "newer", lastTurnAt: minutes(-70) });
+
+    await run();
+
+    expect(
+      prompts().map((prompt) => /session:(\S+) q0/.exec(prompt)?.[1]),
+    ).toEqual(["newer", "older"]);
+  });
+
+  it("logs no conversation or recap text", async () => {
+    await seedConversation({}, [
+      { id: "s1:0", role: "user", text: "SECRET USER WORDS" },
+      { id: "s1:1", role: "assistant", text: "SECRET REPLY WORDS" },
     ]);
+    mockGenerateText.mockResolvedValueOnce({ text: "SECRET RECAP WORDS" });
+
+    await run();
+
+    const logged = JSON.stringify([
+      ...mockLogger.info.mock.calls,
+      ...mockLogger.debug.mock.calls,
+      ...mockLogger.warn.mock.calls,
+      ...mockLogger.error.mock.calls,
+      ...mockLogger.fatal.mock.calls,
+    ]);
+    expect(logged).not.toContain("SECRET USER WORDS");
+    expect(logged).not.toContain("SECRET REPLY WORDS");
+    expect(logged).not.toContain("SECRET RECAP WORDS");
   });
 
-  describe("Job settings (ADR-0045)", () => {
-    const extractWith = async (provider: Record<string, unknown>) => {
-      seedExtracting({ providers: [makeProvider(provider)] });
-      await processMemoryExtractionBatch();
-      expect(mockGenerateText).toHaveBeenCalledTimes(1);
-      const [options] = mockGenerateText.mock.calls[0] as [
-        Record<string, unknown>,
-      ];
-      return options;
-    };
+  it("does nothing when Memory is off in the Workspace", async () => {
+    await pg.exec(
+      `UPDATE "workspace" SET "memory_extraction_provider_id" = NULL WHERE "id" = 'ws-1'`,
+    );
+    await seedConversation();
 
+    await run();
+
+    expect(prompts()).toHaveLength(0);
+    expect(await recapRow()).toBeUndefined();
+  });
+
+  describe("Job settings", () => {
     const thinkingModel = {
       name: "local",
       apiMode: "chat",
@@ -371,9 +1122,27 @@ describe("processMemoryExtractionBatch", () => {
       ],
     };
 
+    const extractWith = async (provider: Record<string, unknown>) => {
+      await setProvider(
+        (provider.modelIds as unknown[] | undefined) ?? thinkingModel.modelIds,
+        (provider.memoryExtractionModelSettings as Record<
+          string,
+          unknown
+        > | null) ?? null,
+        (provider.apiMode as string | undefined) ?? "responses",
+      );
+      await seedConversation();
+      await run();
+      expect(prompts()).toHaveLength(1);
+      const [options] = mockGenerateText.mock.calls[0] as [
+        Record<string, unknown>,
+      ];
+      return options;
+    };
+
     it("sends only the built-in default with no Job settings, even on a mapped model", async () => {
       const options = await extractWith({
-        ...thinkingModel,
+        modelIds: thinkingModel.modelIds,
         memoryExtractionModelSettings: null,
       });
       expect(options.temperature).toBe(0.3);
@@ -390,11 +1159,12 @@ describe("processMemoryExtractionBatch", () => {
 
     it("puts Thinking off on the wire for a model with a Reasoning map", async () => {
       const options = await extractWith({
-        ...thinkingModel,
+        modelIds: thinkingModel.modelIds,
         memoryExtractionModelSettings: { reasoningThinking: false },
+        apiMode: "chat",
       });
       expect(options.providerOptions).toEqual({
-        local: {
+        Extract: {
           chat_template_kwargs: {
             preserve_thinking: true,
             enable_thinking: false,
@@ -416,736 +1186,51 @@ describe("processMemoryExtractionBatch", () => {
       expect(options.maxOutputTokens).toBe(4_096);
     });
   });
-});
 
-describe("processMemoryExtractionBatch session selection", () => {
-  const T0 = new Date("2026-09-01T12:00:00.000Z");
-  const minutes = (n: number) => new Date(T0.getTime() + n * 60 * 1000);
-
-  let fake: FakeDb;
-
-  const seedAgentSessions = (...agentSessions: Record<string, unknown>[]) => {
-    fake = seedWithMessages({
-      workspace: [makeWorkspace()],
-      provider: [makeProvider()],
-      agent_session: agentSessions.map((c) =>
-        makeAgentSession({ status: "succeeded", lastTurnAt: null, ...c }),
-      ),
-    });
-  };
-
-  const agentSessionRow = (id: string) =>
-    fake.tables.agent_session.find((c) => c.id === id)!;
-
-  const run = async () => {
-    mockGenerateText.mockClear();
-    await processMemoryExtractionBatch();
-    return mockGenerateText.mock.calls.map(([options]) => {
-      const { prompt } = options as { prompt: string };
-      return /session:(\S+)/.exec(prompt)?.[1];
-    });
-  };
-
-  const messagesFor = (id: string, exchanges = 1): Message[] =>
-    Array.from({ length: exchanges }, (_, i): Message[] => [
-      { role: "user", parts: [{ type: "text", text: `session:${id} q${i}` }] },
-      { role: "assistant", parts: [{ type: "text", text: `a${i}` }] },
-    ]).flat();
-
-  const agentSession = (
-    id: string,
-    overrides: Record<string, unknown> = {},
-  ) => ({
-    id,
-    messages: messagesFor(id),
-    ...overrides,
-  });
-
-  const section = (tag: string, n = 0) => {
-    const { prompt } = mockGenerateText.mock.calls[n][0] as { prompt: string };
-    return new RegExp(`<${tag}>\\n([\\s\\S]*?)\\n</${tag}>`).exec(prompt)![1];
-  };
-
-  const padded = (messages: Message[], length: number): Message[] =>
-    messages.map((m) => ({
-      ...m,
-      parts: m.parts.map((p) => ({ ...p, text: p.text.padEnd(length, "x") })),
-    }));
-
-  const declareWindow = (contextWindow: number) => {
-    fake.tables.provider[0].modelIds = [
-      { id: "gpt-4o-mini", passthroughFileTypes: [], contextWindow },
-    ];
-  };
-
-  beforeEach(() => {
-    resetMockDb();
-    vi.clearAllMocks();
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(T0);
-    mockOpenProvider.mockReturnValue({
-      languageModel: vi.fn(() => ({ id: "model" })),
-    });
-    mockGenerateText.mockResolvedValue({ text: "Updated summary" });
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it("selects a Session that has never been read", async () => {
-    seedAgentSessions(agentSession("new"));
-
-    expect(await run()).toEqual(["new"]);
-    expect(agentSessionRow("new")).toMatchObject({
-      memoryExtractionStatus: "completed",
-      memoryCursorId: "new:1",
-      lastMemoryProcessedAt: T0,
-    });
-  });
-
-  it("selects a Session whose leaf has moved past its cursor", async () => {
-    seedAgentSessions(
-      agentSession("stale", {
-        messages: messagesFor("stale", 2),
-        memoryExtractionStatus: "completed",
-        memoryCursorId: "stale:1",
-      }),
-    );
-
-    expect(await run()).toEqual(["stale"]);
-  });
-
-  it("skips a Session whose leaf is its cursor, however recent its last turn", async () => {
-    seedAgentSessions(
-      agentSession("fresh", {
-        memoryExtractionStatus: "completed",
-        memoryCursorId: "fresh:1",
-        lastMemoryProcessedAt: minutes(-30),
-        lastTurnAt: minutes(-10),
-      }),
-      agentSession("empty", { messages: [] }),
-    );
-
-    expect(await run()).toEqual([]);
-    expect(agentSessionRow("fresh")).toMatchObject({
-      memoryExtractionStatus: "completed",
-      lastMemoryProcessedAt: minutes(-30),
-    });
-    expect(agentSessionRow("empty").lastMemoryProcessedAt).toBeNull();
-  });
-
-  it("reads an A2A Session only while its endpoint extracts memories", async () => {
-    seedAgentSessions(
-      agentSession("ui"),
-      agentSession("extracting", { a2aEndpointId: "ep-on" }),
-      agentSession("not-extracting", { a2aEndpointId: "ep-off" }),
-      agentSession("endpoint-deleted", { a2aEndpointId: "ep-gone" }),
-    );
-    fake.tables.a2a_endpoint = [
-      { id: "ep-on", extractMemories: true },
-      { id: "ep-off", extractMemories: false },
-    ];
-
-    expect((await run()).sort()).toEqual(["extracting", "ui"]);
-  });
-
-  it("reads a Trigger run's Session only while its Trigger extracts memories", async () => {
-    seedAgentSessions(
-      agentSession("ui"),
-      agentSession("extracting", { triggerRunId: "run-on" }),
-      agentSession("not-extracting", { triggerRunId: "run-off" }),
-    );
-    fake.tables.trigger_run = [
-      { id: "run-on", triggerId: "t-on" },
-      { id: "run-off", triggerId: "t-off" },
-    ];
-    fake.tables.trigger = [
-      { id: "t-on", extractMemories: true },
-      { id: "t-off", extractMemories: false },
-    ];
-
-    expect((await run()).sort()).toEqual(["extracting", "ui"]);
-  });
-
-  it("skips a Session that is mid-turn", async () => {
-    seedAgentSessions(
-      agentSession("never-read", { status: "running" }),
-      agentSession("new-turn", {
-        status: "running",
-        messages: messagesFor("new-turn", 2),
-        memoryExtractionStatus: "completed",
-        memoryCursorId: "new-turn:1",
-      }),
-    );
-
-    expect(await run()).toEqual([]);
-  });
-
-  it("keeps the one-hour backoff for a failed Session", async () => {
-    seedAgentSessions(
-      agentSession("recent-fail", {
-        memoryExtractionStatus: "failed",
-        lastMemoryProcessedAt: minutes(-30),
-      }),
-      agentSession("old-fail", {
-        memoryExtractionStatus: "failed",
-        lastMemoryProcessedAt: minutes(-61),
-      }),
-      agentSession("old-fail-caught-up", {
-        memoryExtractionStatus: "failed",
-        memoryCursorId: "old-fail-caught-up:1",
-        lastMemoryProcessedAt: minutes(-61),
-      }),
-    );
-
-    expect(await run()).toEqual(["old-fail"]);
-    for (const id of ["recent-fail", "old-fail-caught-up"]) {
-      expect(agentSessionRow(id).memoryExtractionStatus).toBe("failed");
-    }
-    expect(agentSessionRow("old-fail-caught-up").lastMemoryProcessedAt).toEqual(
-      minutes(-61),
-    );
-  });
-
-  it("leaves the cursor where it was when the pass fails", async () => {
-    seedAgentSessions(
-      agentSession("flaky", {
-        messages: messagesFor("flaky", 2),
-        memoryCursorId: "flaky:1",
-      }),
-    );
-    mockGenerateText.mockRejectedValueOnce(new Error("LLM down"));
-
-    expect(await run()).toEqual(["flaky"]);
-    expect(agentSessionRow("flaky")).toMatchObject({
-      memoryExtractionStatus: "failed",
-      memoryCursorId: "flaky:1",
-    });
-
-    vi.setSystemTime(minutes(61));
-    expect(await run()).toEqual(["flaky"]);
-    expect(section("new-messages")).toBe(
-      "user: session:flaky q1\n\nassistant: a1",
-    );
-  });
-
-  it("fails a Session whose model call outruns its deadline, and moves on to the next", async () => {
-    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
-    vi.setSystemTime(T0);
-    seedAgentSessions(agentSession("hung"), agentSession("next"));
-    mockGenerateText.mockImplementationOnce(() => new Promise(() => {}));
-
-    const batch = run();
-    await vi.advanceTimersByTimeAsync(SUMMARY_TIMEOUT_MS);
-    expect(await batch).toEqual(["hung", "next"]);
-    expect(agentSessionRow("hung").memoryExtractionStatus).toBe("failed");
-    expect(agentSessionRow("next").memoryExtractionStatus).toBe("completed");
-    const [first] = mockGenerateText.mock.calls[0] as [
-      { abortSignal: AbortSignal; maxOutputTokens: number; maxRetries: number },
-    ];
-    expect(first.abortSignal.aborted).toBe(true);
-    expect(first.maxOutputTokens).toBeGreaterThan(0);
-    expect(first.maxRetries).toBe(1);
-  });
-
-  it("fails a pass whose reply has no text, leaving the cursor", async () => {
-    seedAgentSessions(
-      agentSession("blank", {
-        messages: messagesFor("blank", 2),
-        memoryCursorId: "blank:1",
-      }),
-    );
-    mockGenerateText.mockResolvedValueOnce({ text: "  " });
-
-    expect(await run()).toEqual(["blank"]);
-    expect(agentSessionRow("blank")).toMatchObject({
-      memoryExtractionStatus: "failed",
-      memoryCursorId: "blank:1",
-    });
-  });
-
-  it("stops before the next Session once the batch passes its deadline", async () => {
-    seedAgentSessions(agentSession("slow"), agentSession("left"));
-    mockGenerateText.mockImplementationOnce(() => {
-      vi.setSystemTime(new Date(T0.getTime() + BATCH_DEADLINE_MS));
-      return Promise.resolve({ text: "Updated summary" });
-    });
-
-    expect(await run()).toEqual(["slow"]);
-    expect(agentSessionRow("slow").memoryExtractionStatus).toBe("completed");
-    expect(agentSessionRow("left").memoryExtractionStatus).toBe("pending");
-  });
-
-  it("fails a pass the model answers with nothing, leaving the cursor", async () => {
-    seedAgentSessions(
-      agentSession("mute", {
-        messages: messagesFor("mute", 2),
-        memoryCursorId: "mute:1",
-      }),
-    );
-    mockGenerateText.mockResolvedValueOnce({ text: "  " });
-
-    expect(await run()).toEqual(["mute"]);
-    expect(agentSessionRow("mute")).toMatchObject({
-      memoryExtractionStatus: "failed",
-      memoryCursorId: "mute:1",
-    });
-  });
-
-  it("sends only a new turn as new, with what came before as context", async () => {
-    seedAgentSessions(
-      agentSession("long", {
-        messages: messagesFor("long", 2),
-        memoryCursorId: "long:1",
-      }),
-    );
-
-    expect(await run()).toEqual(["long"]);
-    expect(section("new-messages")).toBe(
-      "user: session:long q1\n\nassistant: a1",
-    );
-    expect(section("context")).toBe("user: session:long q0\n\nassistant: a0");
-    expect(agentSessionRow("long").memoryCursorId).toBe("long:3");
-  });
-
-  it("counts a turn that lands during the pass as new on the next one", async () => {
-    seedAgentSessions(agentSession("busy"));
-    const [, , question, reply] = messagesFor("busy", 2);
-    mockGenerateText.mockImplementationOnce(() => {
-      fake.tables.agent_session_message.push(
-        messageRow("busy", question, 2),
-        messageRow("busy", reply, 3),
+  describe("provider visibility", () => {
+    const sharedProvider = async () => {
+      await pg.exec(`
+        INSERT INTO "provider"
+          ("id", "workspace_id", "organization_id", "name", "provider_type", "api_key",
+           "api_mode", "search_source", "modelIds", "memory_extraction_model_id")
+          VALUES ('p-shared', NULL, 'org-1', 'Shared', 'OpenAI', 'sk-shared',
+                  'responses', 'native', '[]', 'gpt-4o-mini');
+      `);
+    };
+    const attachShared = async () => {
+      await pg.exec(`
+        INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+          VALUES ('att-1', 'ws-1', 'provider', 'p-shared');
+      `);
+    };
+    const useShared = async () => {
+      await pg.exec(
+        `UPDATE "workspace" SET "memory_extraction_provider_id" = 'p-shared' WHERE "id" = 'ws-1'`,
       );
-      agentSessionRow("busy").activeLeafId = "busy:3";
-      return Promise.resolve({ text: "Updated summary" });
-    });
-
-    expect(await run()).toEqual(["busy"]);
-    expect(section("new-messages")).toBe(
-      "user: session:busy q0\n\nassistant: a0",
-    );
-    expect(agentSessionRow("busy").memoryCursorId).toBe("busy:1");
-
-    expect(await run()).toEqual(["busy"]);
-    expect(section("new-messages")).toBe(
-      "user: session:busy q1\n\nassistant: a1",
-    );
-    expect(agentSessionRow("busy").memoryCursorId).toBe("busy:3");
-  });
-
-  it("treats what follows the deepest shared message as new after a move to another Alternative", async () => {
-    seedAgentSessions(
-      agentSession("alt", {
-        messages: messagesFor("alt", 2),
-        memoryCursorId: "alt:3",
-      }),
-    );
-    fake.tables.agent_session_message.push(
-      { ...messageRow("alt", exchange[0], 4), parentId: "alt:1" },
-      messageRow("alt", exchange[1], 5),
-    );
-    agentSessionRow("alt").activeLeafId = "alt:5";
-
-    expect(await run()).toEqual(["alt"]);
-    expect(section("context")).toBe("user: session:alt q0\n\nassistant: a0");
-    expect(section("new-messages")).toBe("user: hi\n\nassistant: hello");
-    expect(agentSessionRow("alt").memoryCursorId).toBe("alt:5");
-  });
-
-  it("walks back from a deleted cursor to the deepest message still on the Active path", async () => {
-    seedAgentSessions(
-      agentSession("del", {
-        messages: messagesFor("del", 3),
-        memoryCursorId: "del:3",
-      }),
-    );
-    fake.tables.agent_session_message[3].deletedAt = new Date();
-
-    expect(await run()).toEqual(["del"]);
-    expect(section("context")).toBe(
-      "user: session:del q0\n\nassistant: a0\n\nuser: session:del q1",
-    );
-    expect(section("new-messages")).toBe(
-      "user: session:del q2\n\nassistant: a2",
-    );
-  });
-
-  it("moves the cursor to the leaf without a model call when nothing is new", async () => {
-    seedAgentSessions(
-      agentSession("back", {
-        messages: messagesFor("back", 2),
-        memoryCursorId: "back:3",
-      }),
-    );
-    agentSessionRow("back").activeLeafId = "back:1";
-
-    expect(await run()).toEqual([]);
-    expect(agentSessionRow("back")).toMatchObject({
-      memoryExtractionStatus: "completed",
-      memoryCursorId: "back:1",
-    });
-    expect(await run()).toEqual([]);
-  });
-
-  it("keeps context within a quarter of the budget, and the prompt within the budget", async () => {
-    seedAgentSessions(
-      agentSession("big", {
-        messages: padded(messagesFor("big", 10), 1_000),
-        memoryCursorId: "big:17",
-      }),
-    );
-    declareWindow(16_384);
-
-    expect(await run()).toEqual(["big"]);
-    const { prompt } = mockGenerateText.mock.calls[0][0] as { prompt: string };
-    expect(prompt.length).toBeLessThanOrEqual(32_768);
-    const context = section("context");
-    expect(context.length).toBeLessThanOrEqual(8_192);
-    expect(context.length).toBeGreaterThan(7_000);
-    expect(context).toMatch(/assistant: a8x+$/);
-    expect(section("new-messages")).toMatch(
-      /^user: session:big q9x+\n\nassistant: a9x+$/,
-    );
-  });
-
-  it("makes no model call when the window leaves no room for input after the reply", async () => {
-    seedAgentSessions(
-      agentSession("tight", {
-        messages: messagesFor("tight", 2),
-        memoryCursorId: "tight:1",
-      }),
-    );
-    const warn = vi.spyOn(logger, "warn");
-    declareWindow(8_000);
-
-    expect(await run()).toEqual([]);
-    expect(agentSessionRow("tight")).toMatchObject({
-      memoryExtractionStatus: "failed",
-      memoryCursorId: "tight:1",
-    });
-    expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        agentSessionId: "tight",
-        contextWindow: 8_000,
-      }),
-      expect.stringContaining("context window"),
-    );
-  });
-
-  it("sizes the input by the room the reply leaves when that is the smaller share", async () => {
-    seedAgentSessions(
-      agentSession("reply", {
-        messages: padded(messagesFor("reply", 6), 2_000),
-      }),
-    );
-    declareWindow(12_288);
-
-    expect(await run()).toEqual(["reply"]);
-    const { prompt } = mockGenerateText.mock.calls[0][0] as { prompt: string };
-    expect(prompt.length).toBeLessThanOrEqual(16_384);
-  });
-
-  it("budgets 32k tokens when the model declares no context window", async () => {
-    seedAgentSessions(
-      agentSession("wide", {
-        messages: padded(messagesFor("wide", 2), 60_000),
-      }),
-    );
-
-    expect(await run()).toEqual(["wide"]);
-    const { prompt } = mockGenerateText.mock.calls[0][0] as { prompt: string };
-    expect(prompt.length).toBeLessThanOrEqual(128_000);
-    expect(agentSessionRow("wide").memoryCursorId).toBe("wide:1");
-  });
-
-  it("extracts new messages larger than the budget over several ticks, one chunk each", async () => {
-    seedAgentSessions(
-      agentSession("chunk", {
-        messages: padded(messagesFor("chunk", 6), 4_000),
-      }),
-    );
-    declareWindow(16_384);
-
-    const extracted: string[] = [];
-    let ticks = 0;
-    while (ticks < 20 && (await run()).length) {
-      ticks++;
-      for (const line of section("new-messages").split("\n\n")) {
-        extracted.push(/[qa]\d+/.exec(line)![0]);
-      }
-      expect(agentSessionRow("chunk").memoryCursorId).toBe(
-        `chunk:${extracted.length - 1}`,
-      );
-    }
-
-    expect(ticks).toBeGreaterThan(1);
-    expect(ticks).toBeLessThan(20);
-    expect(extracted).toEqual(
-      [0, 1, 2, 3, 4, 5].flatMap((i) => [`q${i}`, `a${i}`]),
-    );
-  });
-
-  it("cuts a message larger than the whole budget, marked and logged, and moves past it", async () => {
-    seedAgentSessions(
-      agentSession("cut", {
-        messages: [
-          ...padded(messagesFor("cut").slice(0, 1), 40_000),
-          ...messagesFor("cut").slice(1),
-        ],
-      }),
-    );
-    declareWindow(16_384);
-
-    expect(await run()).toEqual(["cut"]);
-    const { prompt } = mockGenerateText.mock.calls[0][0] as { prompt: string };
-    expect(prompt.length).toBeLessThanOrEqual(32_768);
-    expect(section("new-messages")).toMatch(
-      /^user: session:cut q0x+ \[truncated\]$/,
-    );
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.objectContaining({ agentSessionId: "cut", messageId: "cut:0" }),
-      expect.stringContaining("truncated"),
-    );
-    expect(agentSessionRow("cut").memoryCursorId).toBe("cut:0");
-
-    await run();
-    expect(section("new-messages")).toBe("assistant: a0");
-    expect(agentSessionRow("cut").memoryCursorId).toBe("cut:1");
-  });
-
-  it("reads the Active path only, leaving Alternatives and deleted messages out", async () => {
-    seedAgentSessions(agentSession("tree"));
-    fake.tables.agent_session_message.push({
-      ...messageRow("tree", exchange[0], 9),
-      parentId: null,
-      parts: [{ type: "text", text: "the edited-away question" }],
-    });
-    fake.tables.agent_session_message[0].parts = [
-      { type: "text", text: "session:tree" },
-      { type: "text", text: " kept" },
-    ];
-    fake.tables.agent_session_message.push({
-      ...messageRow("tree", exchange[0], 2),
-      parentId: "tree:1",
-      parts: [{ type: "text", text: "the deleted question" }],
-      deletedAt: new Date(),
-    });
-
-    expect(await run()).toEqual(["tree"]);
-    const { prompt } = mockGenerateText.mock.calls[0][0] as { prompt: string };
-    expect(prompt).toContain("session:tree kept");
-    expect(prompt).not.toContain("edited-away");
-    expect(prompt).not.toContain("deleted question");
-  });
-
-  it("makes no model call when every message is excluded", async () => {
-    seedAgentSessions(agentSession("excluded"));
-    for (const message of fake.tables.agent_session_message) {
-      message.memoryExcluded = true;
-    }
-
-    expect(await run()).toEqual([]);
-    expect(mockGenerateText).not.toHaveBeenCalled();
-    expect(agentSessionRow("excluded")).toMatchObject({
-      memoryExtractionStatus: "completed",
-      memoryCursorId: "excluded:1",
-    });
-  });
-
-  it("reads a new message while leaving excluded messages out of context and new input", async () => {
-    seedAgentSessions(
-      agentSession("partial", {
-        messages: [
-          {
-            role: "user",
-            parts: [{ type: "text", text: "session:partial old question" }],
-          },
-          {
-            role: "assistant",
-            parts: [{ type: "text", text: "old reply" }],
-          },
-          {
-            role: "user",
-            parts: [{ type: "text", text: "session:partial new question" }],
-          },
-          {
-            role: "assistant",
-            parts: [{ type: "text", text: "new reply" }],
-          },
-        ],
-        memoryExtractionStatus: "completed",
-        memoryCursorId: "partial:1",
-      }),
-    );
-    for (const index of [0, 1]) {
-      fake.tables.agent_session_message[index].memoryExcluded = true;
-    }
-
-    expect(await run()).toEqual(["partial"]);
-    const { prompt } = mockGenerateText.mock.calls[0][0] as { prompt: string };
-    expect(prompt).not.toContain("old question");
-    expect(prompt).not.toContain("old reply");
-    expect(section("context")).toBe("");
-    expect(section("new-messages")).toBe(
-      "user: session:partial new question\n\nassistant: new reply",
-    );
-    expect(agentSessionRow("partial").memoryCursorId).toBe("partial:3");
-  });
-
-  it("skips an excluded message sitting before a new one", async () => {
-    seedAgentSessions(
-      agentSession("gap", {
-        messages: [
-          {
-            role: "user",
-            parts: [{ type: "text", text: "session:gap excluded turn" }],
-          },
-          {
-            role: "user",
-            parts: [{ type: "text", text: "session:gap new turn" }],
-          },
-        ],
-      }),
-    );
-    fake.tables.agent_session_message[0].memoryExcluded = true;
-
-    expect(await run()).toEqual(["gap"]);
-    const { prompt } = mockGenerateText.mock.calls[0][0] as { prompt: string };
-    expect(prompt).not.toContain("excluded turn");
-    expect(section("new-messages")).toBe("user: session:gap new turn");
-  });
-});
-
-describe("processMemoryExtractionBatch provider visibility", () => {
-  const shared = (overrides: Record<string, unknown> = {}) =>
-    makeProvider({ organizationId: "org-1", workspaceId: null, ...overrides });
-
-  const attached = (resourceId: string) => ({
-    id: `att-${resourceId}`,
-    workspaceId: "ws-1",
-    resourceType: "provider",
-    resourceId,
-  });
-
-  beforeEach(() => {
-    resetMockDb();
-    vi.clearAllMocks();
-    mockOpenProvider.mockReturnValue({
-      languageModel: vi.fn(() => ({ id: "model" })),
-    });
-    mockGenerateText.mockResolvedValue({ text: "Updated summary" });
-    mockGenerateEmbedding.mockResolvedValue([0.1]);
-  });
-
-  it("extracts with a Shared Provider attached to the Workspace", async () => {
-    seedWithMessages({
-      workspace: [makeWorkspace()],
-      provider: [shared()],
-      attachment: [attached("p-extract")],
-      agent_session: [makeAgentSession()],
-    });
-
-    await processMemoryExtractionBatch();
-
-    expect(mockGenerateText).toHaveBeenCalledTimes(1);
-  });
-
-  it("skips a Workspace whose Shared extraction Provider is detached", async () => {
-    const fake = seedWithMessages({
-      workspace: [makeWorkspace()],
-      provider: [shared()],
-      agent_session: [makeAgentSession()],
-    });
-
-    await processMemoryExtractionBatch();
-
-    expect(mockOpenProvider).not.toHaveBeenCalled();
-    expect(mockGenerateText).not.toHaveBeenCalled();
-    expect(fake.tables.agent_session[0].memoryExtractionStatus).toBe("pending");
-  });
-
-  it("extracts without embeddings when the Shared embedding Provider is detached", async () => {
-    seedWithMessages({
-      workspace: [makeWorkspace({ memoryEmbeddingProviderId: "p-embed" })],
-      provider: [
-        makeProvider(),
-        shared({ id: "p-embed", embeddingModelId: "text-embedding-3-small" }),
-      ],
-      agent_session: [makeAgentSession()],
-    });
-
-    await processMemoryExtractionBatch();
-
-    expect(mockGenerateText).toHaveBeenCalledTimes(1);
-    expect(mockGenerateEmbedding).not.toHaveBeenCalled();
-  });
-
-  it("resolves every Workspace's Providers in a fixed number of queries", async () => {
-    const extractWith = async (workspaceCount: number) => {
-      const ids = Array.from(
-        { length: workspaceCount },
-        (_, index) => `ws-${index + 1}`,
-      );
-      const fake = seedWithMessages({
-        workspace: ids.map((id) =>
-          makeWorkspace({ id, memoryExtractionProviderId: `p-${id}` }),
-        ),
-        provider: ids.map((id) =>
-          makeProvider({ id: `p-${id}`, workspaceId: id }),
-        ),
-        agent_session: ids.map((id) =>
-          makeAgentSession({ id: `chat-${id}`, workspaceId: id }),
-        ),
-      });
-
-      mockGenerateText.mockClear();
-      await processMemoryExtractionBatch();
-
-      expect(mockGenerateText).toHaveBeenCalledTimes(workspaceCount);
-      return fake.queries.filter(
-        (query) => query.table === "provider" || query.table === "attachment",
-      ).length;
     };
 
-    expect(await extractWith(1)).toBe(2);
-    expect(await extractWith(3)).toBe(2);
-  });
+    it("extracts with a Shared Provider attached to the Workspace", async () => {
+      await sharedProvider();
+      await attachShared();
+      await useShared();
+      await seedConversation();
 
-  it("resolves each Workspace's Provider visibility independently", async () => {
-    const fake = seedWithMessages({
-      workspace: [
-        makeWorkspace({ id: "ws-1", memoryExtractionProviderId: "p-mine" }),
-        makeWorkspace({ id: "ws-2", memoryExtractionProviderId: "p-shared" }),
-        makeWorkspace({ id: "ws-3", memoryExtractionProviderId: "p-detached" }),
-      ],
-      provider: [
-        makeProvider({ id: "p-mine", workspaceId: "ws-1" }),
-        shared({ id: "p-shared" }),
-        shared({ id: "p-detached" }),
-      ],
-      attachment: [
-        {
-          id: "att-p-shared",
-          workspaceId: "ws-2",
-          resourceType: "provider",
-          resourceId: "p-shared",
-        },
-      ],
-      agent_session: [
-        makeAgentSession({ id: "chat-mine", workspaceId: "ws-1" }),
-        makeAgentSession({ id: "chat-shared", workspaceId: "ws-2" }),
-        makeAgentSession({ id: "chat-detached", workspaceId: "ws-3" }),
-      ],
+      await run();
+
+      expect(prompts()).toHaveLength(1);
+      expect(await recapRow()).toBeDefined();
     });
 
-    await processMemoryExtractionBatch();
+    it("skips a Workspace whose Shared extraction Provider is detached", async () => {
+      await sharedProvider();
+      await useShared();
+      await seedConversation();
 
-    expect(mockGenerateText).toHaveBeenCalledTimes(2);
-    expect(
-      fake.tables.agent_session.find(
-        (agentSession) => agentSession.id === "chat-detached",
-      )?.memoryExtractionStatus,
-    ).toBe("pending");
+      await run();
+
+      expect(mockOpenProvider).not.toHaveBeenCalled();
+      expect(prompts()).toHaveLength(0);
+      expect((await sessionRow()).memory_extraction_status).toBe("pending");
+    });
   });
 });

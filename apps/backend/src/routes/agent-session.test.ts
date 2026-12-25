@@ -1109,6 +1109,11 @@ describe("Session Routes", () => {
             title: "Session 1",
             activeLeafId: "a1",
             memoryCursorId: "a1",
+            memoryExtractionStatus: "completed",
+            lastMemoryProcessedAt: new Date(),
+            memoryAttempts: 2,
+            memoryClaim: "claim-token",
+            memoryClaimedAt: new Date(),
             memorySnapshot: "pinned",
             lastTurnAt: new Date(),
             runHeartbeatAt: new Date(),
@@ -1164,6 +1169,11 @@ describe("Session Routes", () => {
       ]);
       expect(body).not.toHaveProperty("activeLeafId");
       expect(body).not.toHaveProperty("memoryCursorId");
+      expect(body).not.toHaveProperty("memoryExtractionStatus");
+      expect(body).not.toHaveProperty("lastMemoryProcessedAt");
+      expect(body).not.toHaveProperty("memoryAttempts");
+      expect(body).not.toHaveProperty("memoryClaim");
+      expect(body).not.toHaveProperty("memoryClaimedAt");
       expect(body).not.toHaveProperty("memorySnapshot");
       expect(body).not.toHaveProperty("lastTurnAt");
       expect(body).not.toHaveProperty("runHeartbeatAt");

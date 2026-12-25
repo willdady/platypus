@@ -151,7 +151,6 @@ import { createNotification } from "../services/notification.ts";
 import { hashBearerToken } from "../services/bearer-token.ts";
 import { A2A_MAX_STREAMS_PER_TOKEN } from "../services/a2a-call.ts";
 import { mockLogger } from "../test-setup.ts";
-import { processMemoryExtractionBatch } from "../services/memory-extraction.ts";
 import { cancelRun } from "../runs/run-cancel.ts";
 import {
   stopCanceledA2aRuns,
@@ -1389,33 +1388,6 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       expect(JSON.stringify(model.prompts[0])).toContain(
         "Olive is planning a trip to Lisbon",
       );
-    });
-
-    it.each([
-      ["skips", false, undefined],
-      ["extracts", true, "failed"],
-    ])(
-      "%s the endpoint's Sessions in memory extraction when extractMemories is %s",
-      async (_case, extractMemories, status) => {
-        seedMemories({ includeMemories: false, extractMemories });
-        await send({ messageId: "msg-a" });
-
-        await processMemoryExtractionBatch();
-
-        expect(rows("agent_session")[0].memoryExtractionStatus).toBe(status);
-      },
-    );
-
-    it("keeps skipping the endpoint's Sessions once the endpoint is deleted", async () => {
-      seedMemories({ includeMemories: false, extractMemories: false });
-      await send({ messageId: "msg-a" });
-      tables.a2a_endpoint = tables.a2a_endpoint.filter((e) => e.id !== "ep-1");
-      tables.a2a_token = tables.a2a_token.filter((t) => t.id !== "tok-1");
-      rows("agent_session")[0].a2aTokenId = null;
-
-      await processMemoryExtractionBatch();
-
-      expect(rows("agent_session")[0].memoryExtractionStatus).toBeUndefined();
     });
   });
 
