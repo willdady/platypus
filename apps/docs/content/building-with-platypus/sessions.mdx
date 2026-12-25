@@ -16,24 +16,16 @@ Most of the screen explains itself. This page covers the parts that don't.
 
 The sidebar lists your Workspace's Agents, not its Sessions. Pick an Agent to
 open it: Platypus opens its most recently active Session, or an empty one ready
-for your first message when it has none yet. Pinned Agents come first under
-**Pinned**, then the ones you've used recently, then the rest by name under
-**Agents**. **Filter agents** narrows the list by any part of the name. An Agent
-that is replying in any of its Sessions shows a spinner beside its name.
+for your first message when it has none yet.
 
 Every Session belongs to one Agent, chosen when you open it, and never changed.
 You can start as many Sessions with an Agent as you like, and continue any of
-them later. There is no Agent picker in the message box and nothing is remembered
-in the browser: the Agent comes from the one you opened.
+them later.
 
 The Session header shows the Agent's avatar and name, its **Sessions** menu,
 **New session**, and a **Settings** link. **Settings** opens the Agent's own
 settings page for a Workspace Agent, or Organization settings for a Shared
 Agent when you can edit it there.
-
-A Workspace with no Agents shows **No agents yet** in the sidebar, with a
-**Create your first agent** link for the Workspace Owner. A Workspace with no
-Provider asks for one there instead.
 
 A Session whose Agent is no longer available in this Workspace can still be read
 and deleted, but it cannot be continued. It has no message box, and a notice
@@ -469,8 +461,8 @@ The ceiling itself is **Max output tokens** on the Provider's model, which an
 Org Admin sets — see
 [Capping a single reply](/self-hosting/providers-and-auth#capping-a-single-reply)
 if replies keep stopping short of what the model can write. A model's **Max
-output tokens** is shown on the Provider's model list, so you can see it before
-you send.
+output tokens** is shown on its card in the Provider's settings, so you can see
+it before you send.
 
 <Callout type="warning">
   **Nothing resumes a cut-short reply.** **Regenerate** re-runs the whole turn
@@ -820,7 +812,8 @@ latest Session, or an empty one if it has none. **New session** in the Session
 header starts another Session with the same Agent and leaves this one as it is.
 Only the Workspace Owner sees it. It is disabled while the current screen has no
 messages, stays available while a reply is running, and is hidden when the
-Session's Agent is no longer available or on an A2A Session. A Workspace with a
+Session's Agent is no longer available or on an A2A or Trigger run's Session. A
+Workspace with a
 [Provider](/concepts/providers) and no Agents shows **No agents yet** in the
 sidebar, with **Create your first agent** for the Owner; with no Provider, the
 sidebar asks for one.
@@ -853,8 +846,6 @@ file's name; a Session with neither still shows a readable label. Nothing
 generates, stores or edits a title, so a Session's label follows its
 conversation and cannot be renamed. A Trigger run's Session is labelled after
 its Trigger and when the run started.
-
-Sessions cannot be pinned; Agents are pinned instead.
 
 ### Switching Sessions
 

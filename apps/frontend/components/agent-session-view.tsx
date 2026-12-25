@@ -454,15 +454,18 @@ export function AgentSessionView({
     agentsIfLoaded !== undefined &&
     !agentsIfLoaded.some((agent) => agent.id === agentSessionData?.agentId);
   const a2aClientReadOnly = agentSessionData?.readOnlyReason === "a2a_client";
+  const triggerRunReadOnly = agentSessionData?.readOnlyReason === "trigger_run";
   const agentSessionReadOnlyReason = a2aClientReadOnly
     ? agentSessionData?.a2aClientName
       ? `This session belongs to ${agentSessionData.a2aClientName}, an A2A client. Only it can add messages.`
       : "This session belongs to an A2A client. Only it can add messages."
-    : agentSessionHasNoAgent
-      ? "This session has no Agent, so it can't be continued."
-      : agentSessionAgentGone
-        ? TURN_AGENT_UNAVAILABLE_ERROR
-        : null;
+    : triggerRunReadOnly
+      ? "This session belongs to a Trigger run, so it can't be changed here."
+      : agentSessionHasNoAgent
+        ? "This session has no Agent, so it can't be continued."
+        : agentSessionAgentGone
+          ? TURN_AGENT_UNAVAILABLE_ERROR
+          : null;
   const canInteract = canSendMessages && !agentSessionReadOnlyReason;
 
   const agentSkills = useMemo(
@@ -512,12 +515,17 @@ export function AgentSessionView({
   }, [isAgentInfoDialogOpen, mutateAgents]);
 
   const turnInFlight = isTurnInFlight(effectiveStatus);
-  const wasTurnInFlight = useRef(turnInFlight);
+  const previousTurnStatus = useRef(effectiveStatus);
   useEffect(() => {
-    if (wasTurnInFlight.current === turnInFlight) return;
-    wasTurnInFlight.current = turnInFlight;
-    refreshAgentList();
-  }, [turnInFlight, refreshAgentList]);
+    const previous = previousTurnStatus.current;
+    previousTurnStatus.current = effectiveStatus;
+    if (previous === effectiveStatus) return;
+    const startedOrEnded =
+      isTurnInFlight(previous) !== isTurnInFlight(effectiveStatus);
+    const submittedToStreaming =
+      previous === "submitted" && effectiveStatus === "streaming";
+    if (startedOrEnded || submittedToStreaming) refreshAgentList();
+  }, [effectiveStatus, refreshAgentList]);
   const composerStatus = sandboxUploads.uploading
     ? "submitted"
     : effectiveStatus;
@@ -657,7 +665,7 @@ export function AgentSessionView({
     <Button
       variant="ghost"
       size="sm"
-      className="size-7 p-0! aria-pressed:bg-accent aria-pressed:text-accent-foreground dark:aria-pressed:hover:bg-accent sm:w-auto sm:px-2.5!"
+      className="size-7 p-0! aria-pressed:bg-accent aria-pressed:text-accent-foreground dark:aria-pressed:hover:bg-accent lg:w-auto lg:px-2.5!"
       aria-pressed={filesListShown}
       aria-label={`Files in this session, ${shownFilesCount} items`}
       onClick={() => {
@@ -671,7 +679,7 @@ export function AgentSessionView({
       }}
     >
       <PaperclipIcon />
-      <span className="hidden sm:inline">{shownFilesCount}</span>
+      <span className="hidden lg:inline">{shownFilesCount}</span>
     </Button>
   );
 
@@ -685,16 +693,18 @@ export function AgentSessionView({
     <Button
       variant="ghost"
       size="sm"
-      className="size-7 p-0! md:w-auto md:p-2.5!"
+      className="size-7 p-0! lg:w-auto lg:p-2.5!"
       disabled
       aria-label="New session"
     >
       <BotMessageSquare />
-      <span className="hidden md:inline">New session</span>
+      <span className="hidden lg:inline">New session</span>
     </Button>
   );
   const newSessionButton =
-    !canSendMessages || a2aClientReadOnly ? null : newSessionLoading ? (
+    !canSendMessages ||
+    a2aClientReadOnly ||
+    triggerRunReadOnly ? null : newSessionLoading ? (
       newSessionDisabled
     ) : agentId && selectedAgent ? (
       messages.length === 0 ? (
@@ -704,7 +714,7 @@ export function AgentSessionView({
           asChild
           variant="ghost"
           size="sm"
-          className="size-7 p-0! md:w-auto md:p-2.5!"
+          className="size-7 p-0! lg:w-auto lg:p-2.5!"
         >
           <Link
             href={workspaceRoutes(orgId, workspaceId).sessions.forAgent(
@@ -713,7 +723,7 @@ export function AgentSessionView({
             aria-label="New session"
           >
             <BotMessageSquare />
-            <span className="hidden md:inline">New session</span>
+            <span className="hidden lg:inline">New session</span>
           </Link>
         </Button>
       )
@@ -737,7 +747,7 @@ export function AgentSessionView({
     />
   );
   const deleteSessionButton =
-    ownsWorkspace && agentSessionData ? (
+    ownsWorkspace && agentSessionData && !triggerRunReadOnly ? (
       <AgentSessionDeleteMenu
         orgId={orgId}
         workspaceId={workspaceId}
@@ -759,8 +769,9 @@ export function AgentSessionView({
       <AgentAvatar
         agent={selectedAgent}
         className="size-4 shrink-0 sm:size-5"
+        decorative
       />
-      <span className="max-w-18 truncate text-xs font-medium sm:max-w-32 sm:text-sm">
+      <span className="max-w-18 truncate text-xs font-medium md:max-w-16 lg:max-w-20 sm:text-sm xl:max-w-32">
         {selectedAgent.name}
       </span>
     </div>
@@ -770,17 +781,17 @@ export function AgentSessionView({
       asChild
       variant="ghost"
       size="sm"
-      className="size-7 p-0! sm:w-auto sm:px-2.5!"
+      className="size-7 p-0! xl:w-auto xl:px-2.5!"
     >
       <Link href={settingsHref} aria-label="Settings">
         <Settings className="size-4" />
-        <span className="hidden sm:inline">Settings</span>
+        <span className="hidden xl:inline">Settings</span>
       </Link>
     </Button>
   ) : null;
   const headerActions = (
     <HeaderActionsPortal>
-      <div className="flex min-w-0 items-center gap-0.5 sm:gap-1.5">
+      <div className="flex min-w-0 items-center gap-0.5 xl:gap-1.5">
         {agentHeader}
         {settingsButton}
         {switcherButton}

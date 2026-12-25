@@ -54,7 +54,7 @@ describe("useModelSelection — resolving before painting", () => {
     expect(painted()).toEqual([]);
 
     rerender({ ...base, isAgentSessionLoading: false });
-    expect(painted()[0]).toEqual({ agentId: "a1" });
+    expect(painted()[0]).toEqual({ agentId: "" });
   });
 
   it("stays unresolved while the Agent list is in flight for a Session row naming an Agent", () => {
@@ -80,8 +80,8 @@ describe("useModelSelection — resolving before painting", () => {
     expect(painted()[0]).toEqual({ agentId: "a2" });
   });
 
-  it("opens a new Session on the first available Agent when none is named", () => {
-    expect(renderTracked(base).painted()[0]).toEqual({ agentId: "a1" });
+  it("leaves a new Session empty when no Agent is named", () => {
+    expect(renderTracked(base).painted()[0]).toEqual({ agentId: "" });
   });
 
   it("leaves a new Session with no Agents empty", () => {
@@ -112,12 +112,12 @@ describe("useModelSelection — initialAgentId (?agentId=)", () => {
     expect(painted()[0]).toEqual({ agentId: "a1" });
   });
 
-  it("falls back when ?agentId= names a deleted Agent", () => {
+  it("leaves the Session empty when ?agentId= names a deleted Agent", () => {
     const { painted } = renderTracked({
       ...base,
       initialAgentId: "gone",
     });
 
-    expect(painted()[0]).toEqual({ agentId: "a1" });
+    expect(painted()[0]).toEqual({ agentId: "" });
   });
 });

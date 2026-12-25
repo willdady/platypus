@@ -1790,6 +1790,13 @@ describe("editing a message", () => {
   });
 
   const openEditOn = (id: string) => {
+    if (!harness.data.has(`/sessions/${AGENT_SESSION_ID}`)) {
+      harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+        status: "succeeded",
+        messages: [],
+        agentId: "a1",
+      });
+    }
     renderAgentSession();
     fireEvent.click(screen.getByRole("button", { name: `Edit ${id}` }));
   };
@@ -2997,7 +3004,7 @@ describe("a Session whose Agent is not available", () => {
     );
   });
 
-  it("ignores a remembered Agent in the browser", async () => {
+  it("chooses no Agent when none was opened, even with a remembered one in the browser", async () => {
     harness.data.set("/agents", { results: [otherAgent] });
     localStorage.setItem(
       "platypus:workspace:ws1:lastSelection",
@@ -3008,11 +3015,46 @@ describe("a Session whose Agent is not available", () => {
     fireEvent.click(screen.getByTestId("submit"));
 
     await waitFor(() =>
-      expect(harness.sendMessage).toHaveBeenCalledWith(
-        expect.anything(),
-        turnOptions(expect.objectContaining({ agentId: "other" })),
+      expect(harness.toastError).toHaveBeenCalledWith(
+        "Please select an Agent to start the session",
       ),
     );
+    expect(harness.sendMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe("a Trigger run's Session", () => {
+  it("is read-only with no New session or Delete", () => {
+    const messages = [message("u1", "q"), message("a1", "a")];
+    harness.turn.messages = messages;
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages,
+      agentId: "a1",
+      readOnlyReason: "trigger_run",
+    });
+
+    renderAgentSession();
+
+    expect(
+      screen.getByText(
+        "This session belongs to a Trigger run, so it can't be changed here.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "New session" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "New session" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^Actions for/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Edit u1" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy u1" })).toBeInTheDocument();
   });
 });
 
@@ -3325,7 +3367,7 @@ describe("Session addresses", () => {
       response({ status: "succeeded", messages: [], agentId: "as" }),
     );
     view.rerender(withHeader());
-    expect(screen.getByRole("img", { name: "as avatar" })).toBeInTheDocument();
+    expect(screen.getByText("as")).toBeInTheDocument();
 
     harness.responses.set(AGENT_SESSION_KEY, response(null));
     view.rerender(withHeader());
@@ -3356,7 +3398,6 @@ describe("Session addresses", () => {
     );
 
     expect(screen.getByText("as")).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "as avatar" })).toBeInTheDocument();
   });
 });
 
@@ -3565,7 +3606,7 @@ describe("the Session header", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("refreshes the Agents list when a turn starts and ends in this tab", () => {
+  it("refreshes the Agents list when a turn starts, starts streaming and ends in this tab", () => {
     harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
       status: "succeeded",
       messages: [],
@@ -3584,6 +3625,11 @@ describe("the Session header", () => {
           : false,
       );
 
+    harness.turn.status = "submitted";
+    view.rerender(agentSessionView());
+    expect(refreshedAgents()).toBe(true);
+
+    harness.cacheMutate.mockClear();
     harness.turn.status = "streaming";
     view.rerender(agentSessionView());
     expect(refreshedAgents()).toBe(true);

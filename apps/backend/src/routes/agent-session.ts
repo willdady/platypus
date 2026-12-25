@@ -81,7 +81,7 @@ const agentSessionResponse = (
     a2aTokenId: _a2aTokenId,
     a2aEndpointId,
     a2aClientName,
-    triggerRunId: _triggerRunId,
+    triggerRunId,
     ...response
   } = agentSession;
   return {
@@ -92,7 +92,9 @@ const agentSessionResponse = (
           readOnlyReason: "a2a_client" as const,
           a2aClientName: a2aClientName ?? null,
         }
-      : {}),
+      : triggerRunId
+        ? { readOnlyReason: "trigger_run" as const }
+        : {}),
     ...(label.labelText !== undefined
       ? { labelText: label.labelText }
       : { label: label.label }),

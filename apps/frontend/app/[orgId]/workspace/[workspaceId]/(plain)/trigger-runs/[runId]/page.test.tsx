@@ -229,17 +229,20 @@ describe("TriggerRunDetailPage", () => {
     );
   });
 
-  it("offers no View session for a suppressed run, which never started", async () => {
-    state.responses = [{ run: run({ status: "suppressed" }), events: [] }];
+  it.each(["suppressed", "pending"] as const)(
+    "offers no View session for a %s run, which has no Session yet",
+    async (status) => {
+      state.responses = [{ run: run({ status }), events: [] }];
 
-    await renderPage();
-    await poll();
-    await openDropdownMenu();
+      await renderPage();
+      await poll();
+      await openDropdownMenu();
 
-    expect(
-      screen.queryByRole("menuitem", { name: "View session" }),
-    ).not.toBeInTheDocument();
-  });
+      expect(
+        screen.queryByRole("menuitem", { name: "View session" }),
+      ).not.toBeInTheDocument();
+    },
+  );
 
   it("polls incrementally from below its oldest running event, and folds the patch in", async () => {
     state.responses = [

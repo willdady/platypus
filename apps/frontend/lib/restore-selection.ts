@@ -22,5 +22,5 @@ export function resolveRestoredSelection({
     return { agentId: initialAgentId };
   }
 
-  return { agentId: agents[0]?.id ?? "" };
+  return { agentId: "" };
 }

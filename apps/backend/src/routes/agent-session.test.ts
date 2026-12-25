@@ -945,7 +945,10 @@ describe("Session Routes", () => {
 
       expect(res.status).toBe(200);
       const one = (await res.json()) as Row;
-      expect(one).toMatchObject({ id: "run-1" });
+      expect(one).toMatchObject({
+        id: "run-1",
+        readOnlyReason: "trigger_run",
+      });
       expect(one).not.toHaveProperty("triggerRunId");
       expect(one).not.toHaveProperty("tags");
     });

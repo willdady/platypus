@@ -141,6 +141,20 @@ describe("TriggerRunRow", () => {
       );
     });
 
+    it("offers no View session for a pending run", async () => {
+      render(
+        <TriggerRunRow
+          run={run({ status: "pending" })}
+          orgId="org-1"
+          workspaceId="ws-1"
+          linkToDetail={false}
+        />,
+      );
+      await openDropdownMenu();
+
+      expect(menuItems()).not.toContain("View session");
+    });
+
     it("does not open the run when the menu is opened or used", async () => {
       const onRowClick = vi.fn();
       render(

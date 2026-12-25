@@ -49,14 +49,14 @@ describe("resolveRestoredSelection", () => {
     ).toEqual({ agentId: "a2" });
   });
 
-  it("falls back to the first available Agent when the requested one is gone", () => {
+  it("leaves a new Session empty when the requested Agent is gone", () => {
     expect(
       resolveRestoredSelection({
         agentSessionData: undefined,
         agents: [agent(), agent({ id: "a2" })],
         initialAgentId: "gone",
       }),
-    ).toEqual({ agentId: "a1" });
+    ).toEqual({ agentId: "" });
   });
 
   it("leaves a new Session with no Agents empty", () => {

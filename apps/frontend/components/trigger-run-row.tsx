@@ -167,7 +167,7 @@ export function TriggerRunRow({
   const toolCallCount =
     stats?.toolCalls.reduce((sum, tc) => sum + tc.count, 0) ?? 0;
   const sessionHref =
-    !linkToDetail && run.status !== "suppressed"
+    !linkToDetail && run.status !== "suppressed" && run.status !== "pending"
       ? routes.sessions.detail(run.id)
       : undefined;
 

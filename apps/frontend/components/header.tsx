@@ -17,9 +17,9 @@ export function Header({
   scope,
 }: HeaderProps) {
   return (
-    <header className="flex shrink-0 flex-wrap items-center justify-between gap-y-1 p-2">
+    <header className="flex shrink-0 flex-wrap items-center justify-between gap-y-1 p-2 md:flex-nowrap">
       <div className="flex min-w-0 items-center gap-2">{leftContent}</div>
-      <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+      <div className="flex shrink-0 items-center gap-1 xl:gap-2">
         {rightContent}
         <NotificationsDropdown
           orgId={scope?.orgId}

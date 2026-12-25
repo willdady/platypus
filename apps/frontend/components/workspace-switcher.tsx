@@ -65,7 +65,7 @@ export function WorkspaceSwitcher({
       <Button
         variant="ghost"
         size="sm"
-        className="h-7 min-w-0 max-w-[min(24rem,50vw)] gap-1 px-2 font-normal"
+        className="h-7 w-full min-w-0 max-w-[min(24rem,50vw)] gap-1 px-2 font-normal"
       >
         {orgLoading ? (
           <Skeleton

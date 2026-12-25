@@ -153,7 +153,7 @@ export function AgentSessionSwitcher({
         <Button
           variant="ghost"
           size="sm"
-          className="size-7 p-0! md:w-auto md:p-2.5!"
+          className="size-7 p-0! lg:w-auto lg:p-2.5!"
           aria-label="Sessions"
           disabled={disabled}
         >
@@ -166,7 +166,7 @@ export function AgentSessionSwitcher({
           ) : (
             <MessageSquare className="size-4 md:hidden" aria-hidden="true" />
           )}
-          <span className="hidden md:inline">Sessions</span>
+          <span className="hidden lg:inline">Sessions</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent

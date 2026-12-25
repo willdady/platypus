@@ -373,8 +373,9 @@ export const agentSessionSchema = z.object({
   // null for an A2A Session whose client name was never recorded.
   a2aClientName: z.string().nullable().optional(),
   // Why the Session cannot be changed from the app (ADR-0059), left out when
-  // it can. `a2a_client` means it belongs to the A2A client that started it.
-  readOnlyReason: z.enum(["a2a_client"]).optional(),
+  // it can. `a2a_client` means it belongs to the A2A client that started it;
+  // `trigger_run` means it belongs to a Trigger run.
+  readOnlyReason: z.enum(["a2a_client", "trigger_run"]).optional(),
   lastActiveAt: z.date(),
   createdAt: z.date(),
   updatedAt: z.date(),

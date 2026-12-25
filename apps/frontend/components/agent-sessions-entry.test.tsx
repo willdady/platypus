@@ -16,18 +16,31 @@ const { reads, requested, replace, authState } = vi.hoisted(() => ({
   authState: { ownsWorkspace: true },
 }));
 
-vi.mock("@/hooks/use-scoped-swr", () => ({
-  useScopedSWR: (entity: string) => {
-    requested.push(entity);
-    const read = reads.get(entity);
-    return {
-      data: read?.data,
-      error: read?.error,
-      isLoading: read?.isLoading ?? false,
-      mutate: read?.mutate ?? vi.fn(),
-    };
-  },
-}));
+vi.mock("@/hooks/use-scoped-swr", async () => {
+  const { useEffect } = await import("react");
+  return {
+    useScopedSWR: (
+      entity: string,
+      _scope: unknown,
+      config?: { onSuccess?: (data: unknown, key: string) => void },
+    ) => {
+      requested.push(entity);
+      const read = reads.get(entity);
+      const data = read?.data;
+      const error = read?.error;
+      const onSuccess = config?.onSuccess;
+      useEffect(() => {
+        if (data !== undefined && !error) onSuccess?.(data, entity);
+      }, [entity, data, error, onSuccess]);
+      return {
+        data,
+        error,
+        isLoading: read?.isLoading ?? false,
+        mutate: read?.mutate ?? vi.fn(),
+      };
+    },
+  };
+});
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace }),
@@ -106,13 +119,13 @@ describe("AgentSessionsEntry", () => {
     expect(requested.some((entity) => entity.includes("kind=a2a"))).toBe(false);
   });
 
-  it("shows No sessions yet with a History link to an Org Admin who does not own the Workspace", () => {
+  it("shows No sessions yet with a History link to an Org Admin who does not own the Workspace", async () => {
     authState.ownsWorkspace = false;
     seedAgent();
     setRead(SESSIONS_KEY, { data: { results: [], totalCount: 0 } });
     renderEntry();
 
-    expect(screen.getByText("No sessions yet")).toBeInTheDocument();
+    expect(await screen.findByText("No sessions yet")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "History" })).toHaveAttribute(
       "href",
       "/org1/workspace/ws1/agents/a1/history",
@@ -120,11 +133,11 @@ describe("AgentSessionsEntry", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
-  it("shows the not-found page when the Agent is not in this Workspace", () => {
+  it("shows the not-found page when the Agent is not in this Workspace", async () => {
     setRead(AGENT_KEY, { data: null });
     setRead(SESSIONS_KEY, { data: { results: [], totalCount: 0 } });
     renderEntry();
 
-    expect(screen.getByText("Agent not found")).toBeInTheDocument();
+    expect(await screen.findByText("Agent not found")).toBeInTheDocument();
   });
 });

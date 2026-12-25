@@ -1,7 +1,10 @@
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { db } from "../index.ts";
 import { agentSession as agentSessionTable } from "../db/schema.ts";
-import { runHeartbeatCutoff } from "../runs/agent-session-run-heartbeat.ts";
+import {
+  agentSessionRunStale,
+  runHeartbeatCutoff,
+} from "../runs/agent-session-run-heartbeat.ts";
 
 export type AgentWorkspaceActivity = {
   lastActiveAt: Date | null;
@@ -15,8 +18,11 @@ export const agentWorkspaceActivity = async (
   const rows = await db
     .select({
       agentId: agentSessionTable.agentId,
-      lastActiveAt: sql<Date | null>`max(case when ${agentSessionTable.triggerRunId} is null and ${agentSessionTable.a2aEndpointId} is null then coalesce(${agentSessionTable.lastTurnAt}, ${agentSessionTable.createdAt}) else null end)`,
-      running: sql<number>`max(case when ${agentSessionTable.status} = ${"running"} and ${agentSessionTable.runHeartbeatAt} >= ${cutoff} then 1 else 0 end)`,
+      lastActiveAt:
+        sql<Date | null>`max(case when ${agentSessionTable.triggerRunId} is null and ${agentSessionTable.a2aEndpointId} is null then coalesce(${agentSessionTable.lastTurnAt}, ${agentSessionTable.createdAt}) else null end)`.mapWith(
+          agentSessionTable.lastTurnAt,
+        ),
+      running: sql<number>`max(case when ${agentSessionTable.status} = ${"running"} and not(${agentSessionRunStale(cutoff)}) then 1 else 0 end)`,
     })
     .from(agentSessionTable)
     .where(
@@ -31,7 +37,7 @@ export const agentWorkspaceActivity = async (
   for (const row of rows) {
     if (!row.agentId) continue;
     activity.set(row.agentId, {
-      lastActiveAt: row.lastActiveAt ?? null,
+      lastActiveAt: row.lastActiveAt,
       isRunning: Number(row.running) === 1,
     });
   }
