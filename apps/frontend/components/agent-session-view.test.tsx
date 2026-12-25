@@ -1380,6 +1380,27 @@ describe("Upload to Sandbox", () => {
     expect(submit).toHaveAttribute("data-status", "ready");
   });
 
+  it("refuses a message with no Sandbox files while an upload is still running", async () => {
+    const { fetchMock, resolve } = stubPendingSave();
+    harness.sandboxFiles = [new File(["a,b"], "a.csv")];
+    renderOn();
+    const submit = screen.getByTestId("submit");
+
+    fireEvent.click(submit);
+    await waitFor(() =>
+      expect(submit).toHaveAttribute("data-status", "submitted"),
+    );
+
+    harness.sandboxFiles = [];
+    fireEvent.click(submit);
+    await waitFor(() => expect(harness.toastInfo).toHaveBeenCalled());
+    expect(harness.sendMessage).not.toHaveBeenCalled();
+
+    resolve();
+    await waitFor(() => expect(harness.sendMessage).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves Escape alone while uploads run", async () => {
     const { fetchMock } = stubPendingSave();
     harness.sandboxFiles = [new File(["a,b"], "a.csv")];
@@ -3621,6 +3642,21 @@ describe("suggesting a new Session on return to a long one", () => {
     fireEvent.click(screen.getByTestId("submit"));
 
     await waitFor(() => expect(harness.sendMessage).toHaveBeenCalled());
+    expect(screen.queryByText(noticeText)).not.toBeInTheDocument();
+  });
+
+  it("stays hidden after a regenerated reply ends before lastActiveAt refreshes", () => {
+    const view = renderLongSession();
+    expect(screen.getByText(noticeText)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate a1" }));
+    expect(harness.regenerate).toHaveBeenCalled();
+
+    harness.turn.status = "streaming";
+    view.rerender(agentSessionView());
+    harness.turn.status = "ready";
+    view.rerender(agentSessionView());
+
     expect(screen.queryByText(noticeText)).not.toBeInTheDocument();
   });
 

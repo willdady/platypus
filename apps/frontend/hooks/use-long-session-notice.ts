@@ -32,6 +32,13 @@ export function useLongSessionNotice({
     agentSessionId: string;
     at: number;
   } | null>(null);
+  const [ran, setRan] = useState<{
+    agentSessionId: string;
+    at: number;
+  } | null>(null);
+  useResetOnChange(`${agentSessionId}:${isRunning}`, () => {
+    if (isRunning) setRan({ agentSessionId, at: Date.now() });
+  });
 
   useEffect(() => {
     const onVisibilityChange = () => {
@@ -46,15 +53,39 @@ export function useLongSessionNotice({
     setSent({ agentSessionId, at: Date.now() });
   }, [agentSessionId]);
 
+  const lastActiveAt = agentSessionData?.lastActiveAt;
+  const lastActiveMs =
+    lastActiveAt == null ? NaN : new Date(lastActiveAt).getTime();
+  const sentAt = sent?.agentSessionId === agentSessionId ? sent.at : undefined;
+  const ranAtForSession =
+    ran?.agentSessionId === agentSessionId ? ran.at : undefined;
+  const lastActivityMs = Math.max(
+    lastActiveMs,
+    sentAt ?? Number.NEGATIVE_INFINITY,
+    ranAtForSession ?? Number.NEGATIVE_INFINITY,
+  );
+  const eligible =
+    agentSessionData != null &&
+    agentSessionData.readOnlyReason === undefined &&
+    agentSessionData.status !== "running" &&
+    !isRunning &&
+    isOwner &&
+    agentAvailable &&
+    Number.isFinite(lastActivityMs) &&
+    checkedAt - lastActivityMs >= LONG_SESSION_QUIET_MS;
+
   const isLong = useMemo(
     () =>
-      isLongAgentSession({
-        messages,
-        summaries: agentSessionData?.summaries,
-        contextWindow,
-        maxExtractedTextChars,
-      }),
+      eligible
+        ? isLongAgentSession({
+            messages,
+            summaries: agentSessionData?.summaries,
+            contextWindow,
+            maxExtractedTextChars,
+          })
+        : false,
     [
+      eligible,
       messages,
       agentSessionData?.summaries,
       contextWindow,
@@ -62,26 +93,5 @@ export function useLongSessionNotice({
     ],
   );
 
-  const stored = agentSessionData != null;
-  const lastActiveAt = stored ? agentSessionData.lastActiveAt : undefined;
-  const lastActiveMs =
-    lastActiveAt === undefined ? NaN : new Date(lastActiveAt).getTime();
-  const sentAt = sent?.agentSessionId === agentSessionId ? sent.at : undefined;
-  const lastActivityMs = Math.max(
-    lastActiveMs,
-    sentAt ?? Number.NEGATIVE_INFINITY,
-  );
-
-  const show =
-    stored &&
-    agentSessionData.readOnlyReason === undefined &&
-    agentSessionData.status !== "running" &&
-    !isRunning &&
-    isOwner &&
-    agentAvailable &&
-    isLong &&
-    Number.isFinite(lastActivityMs) &&
-    checkedAt - lastActivityMs >= LONG_SESSION_QUIET_MS;
-
-  return { show, markMessageSent };
+  return { show: eligible && isLong, markMessageSent };
 }

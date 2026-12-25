@@ -852,9 +852,7 @@ export function AgentSessionView({
     if (!message.text && !message.files?.length && !sandboxFiles.length) {
       return;
     }
-    const uploads = sandboxFiles.length
-      ? await sandboxUploads.upload(sandboxFiles)
-      : [];
+    const uploads = await sandboxUploads.upload(sandboxFiles);
     if (!turn.send({ ...message, sandboxUploads: uploads })) {
       throw new Error("The turn did not start");
     }
