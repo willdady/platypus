@@ -280,15 +280,7 @@ when:
 - it is set to the vendor's built-in search, but the Provider has none — which
   covers **Bedrock**, and **OpenAI** with **API Mode** set to **Chat
   Completions**, since vendor search runs on the Responses API only (so an
-  OpenAI-compatible server — vLLM, Ollama, LiteLLM — has none);
-- on a new Session, no Agent has been chosen yet.
-
-<Callout type="warning">
-  On a new Session, the toggle turns itself off the moment you choose an Agent
-  whose Provider can't search — the new endpoint may not support it, so it
-  starts off. Choosing between two Agents whose Providers both search leaves the
-  toggle as you set it; it never turns itself back on.
-</Callout>
+  OpenAI-compatible server — vLLM, Ollama, LiteLLM — has none).
 
 Search is a Provider setting, not a tool you grant. An Agent that should be able
 to read specific pages at any time wants the **Web Fetch** Tool set — see [Tool
@@ -542,11 +534,10 @@ condensed](#when-a-long-conversation-is-condensed).
   The meter updates when the model receives the condensed conversation.
 </Callout>
 
-No meter at all is normal once a model is selected, and means one of three
-things: the Session has no reply yet, the Provider does not report token usage, or
-the model has no **Context window** declared.
-Without a reading, Platypus would rather show nothing than a number you cannot
-interpret.
+No meter at all is normal, and means one of three things: the Session has no
+reply yet, the Provider does not report token usage, or the model has no
+**Context window** declared. Without a reading, Platypus would rather show
+nothing than a number you cannot interpret.
 
 Where nobody has declared a **Context window** for the model, a notice explains
 that long Sessions use a text budget. If you can edit that Provider, select **Add a Context
@@ -554,8 +545,6 @@ window in Provider settings** to open its settings and declare the window on
 the model entry — see [Declaring a Context
 window](/self-hosting/providers-and-auth#declaring-a-context-window). If you
 cannot, the notice asks you to contact an Org Admin instead.
-Switching model switches the meter with it, since the window belongs to the
-model.
 
 ## Freeing up space during a long tool-using turn
 
@@ -592,9 +581,10 @@ clearing stays on under the same rule. The four most recent writes keep what
 they wrote. A write that failed always keeps it, so the model can fix and retry
 it.
 
-Clearing leaves the stored result in the message, where you can expand it
-after a reload. With a declared window, older results and write content that
-were cleared carry a **Not sent to model** badge.
+Clearing leaves the stored result in the message, where you can expand it after
+a reload. With a declared window, older results and write content that were
+cleared carry a **Not sent to model** badge. MCP, Skill and Sub-Agent results
+don't show it.
 
 <Callout type="info">
   Each result has a per-model text cap. Oversized results include a truncation
@@ -687,7 +677,7 @@ refused while a reply is still running. Not happy with a summary? Send
 `/compact` again, with a sharper instruction: the newest summary is the one
 used.
 
-If neither model returns a complete summary, an error appears, nothing is
+If the model returns no complete summary, an error appears, nothing is
 condensed, and your `/compact` stays in the input to send again.
 
 ## When a Session says it is too long for the model
@@ -766,8 +756,7 @@ On a full-width screen **Enter** saves and **Shift+Enter** adds a line; on a
 narrow one Enter adds a line and the send button saves, the same as the input
 below. **Escape** cancels, and so does the **✕** beside the send button.
 
-The box shows the Session's Agent's avatar and name. An edit re-runs on that
-same Agent, because the Session never changes Agent.
+An edit re-runs on that same Agent, because the Session never changes Agent.
 
 <Callout type="warning">
   **A file you remove while editing is gone from the resubmitted message.** The
@@ -1008,7 +997,7 @@ pinning or delete.
 
 - **[Tool sets](/building-with-platypus/tool-sets)** — what the built-in tool
   sets let an Agent do while you watch.
-- **[Agents & Sub-Agents](/building-with-platypus/agents)** — turn a Session's
-  settings into a reusable Agent.
+- **[Agents & Sub-Agents](/building-with-platypus/agents)** — set the model,
+  Instructions and tools a Session runs with.
 - **[Memory & context](/concepts/memory-and-context)** — why the assistant knows
   things you didn't say in this Session.

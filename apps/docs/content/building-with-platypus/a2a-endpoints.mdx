@@ -235,10 +235,9 @@ learns one out of your Sessions.
   the first copy is still starting, as it does when a client retries on a
   timeout.
 - **One run at a time.** A message sent while the Session still has a run going
-  is refused with an "unsupported operation" error. When the run has a Task, its
-  id is in the error's metadata, as `error.data[0].metadata.taskId`, and the
-  client can follow that Task. A run without one has no `taskId`. Either way,
-  the client sends again once the run ends.
+  is refused with an "unsupported operation" error. The running Task's id is in
+  the error's metadata, as `error.data[0].metadata.taskId`, so the client can
+  follow that Task and send again once it ends.
 - **A Task takes no further messages.** A message that names a `taskId` is
   refused, whether the Task is still running or has ended. To continue the
   conversation, the client sends the Task's `contextId` and no `taskId`.
@@ -440,8 +439,7 @@ Both are **off** by default, because whoever holds a token may not be you.
 **Include Memories** applies from the endpoint's next run, in its existing
 Sessions as well as new ones. Turning **Extract Memories** on applies to the
 endpoint's existing Sessions too, not only new ones. A Session started on an endpoint
-you later delete stays out of your Memories, and its turns read as **Include
-Memories** off.
+you later delete stays out of your Memories.
 
 ## Deleting
 
@@ -455,8 +453,9 @@ Memories** off.
 - Archiving the Agent keeps its endpoints and their tokens, but they stop
   answering straight away; see [Agent archived](#agent-archived).
 - Detaching a Shared Agent from the Workspace deletes the Workspace's endpoints
-  for it, and their tokens. Its Sessions stay in the Workspace and become
-  read-only until an Org Admin attaches the Agent again.
+  for it, and their tokens. Its Sessions stay in the Workspace. If an Org
+  Admin attaches the Agent again you can continue your own, but the clients' stay
+  read-only and each client needs a new endpoint and token.
 - Transferring the Workspace to a new Owner deletes every token on its
   endpoints and stops their clients' work at once.
 - Running Tasks on an endpoint deleted with a detached Shared Agent, whose Agent
