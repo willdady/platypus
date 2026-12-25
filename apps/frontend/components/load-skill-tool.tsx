@@ -4,6 +4,7 @@ import { SparklesIcon } from "lucide-react";
 import type { ToolUIPart } from "ai";
 import { type CustomUITools } from "@platypus/schemas";
 import {
+  ClearedResultBadge,
   ToolStatus,
   toolRowClassName,
   toolRowIconSlotClassName,
@@ -22,9 +23,11 @@ type ReadSkillFileToolPart = Extract<
 function SkillToolRow({
   toolPart,
   label,
+  cleared,
 }: {
   toolPart: LoadSkillToolPart | ReadSkillFileToolPart;
   label: string;
+  cleared?: boolean;
 }) {
   const output: unknown = toolPart.output;
   const errorText =
@@ -40,6 +43,9 @@ function SkillToolRow({
           <SparklesIcon className="size-4" />
         </span>
         <span className="min-w-0 truncate">{label}</span>
+        {cleared && !errorText && toolPart.state === "output-available" && (
+          <ClearedResultBadge />
+        )}
         <ToolStatus state={errorText ? "output-error" : toolPart.state} />
       </div>
       {errorText && (
@@ -49,10 +55,17 @@ function SkillToolRow({
   );
 }
 
-export function LoadSkillTool({ toolPart }: { toolPart: LoadSkillToolPart }) {
+export function LoadSkillTool({
+  toolPart,
+  cleared,
+}: {
+  toolPart: LoadSkillToolPart;
+  cleared?: boolean;
+}) {
   return (
     <SkillToolRow
       toolPart={toolPart}
+      cleared={cleared}
       label={`Loading skill${toolPart.input?.name ? `: ${toolPart.input.name}` : ""}`}
     />
   );
@@ -60,12 +73,15 @@ export function LoadSkillTool({ toolPart }: { toolPart: LoadSkillToolPart }) {
 
 export function ReadSkillFileTool({
   toolPart,
+  cleared,
 }: {
   toolPart: ReadSkillFileToolPart;
+  cleared?: boolean;
 }) {
   return (
     <SkillToolRow
       toolPart={toolPart}
+      cleared={cleared}
       label={`Reading skill file${toolPart.input?.name && toolPart.input.path ? `: ${toolPart.input.name}/${toolPart.input.path}` : ""}`}
     />
   );

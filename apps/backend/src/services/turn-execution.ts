@@ -837,7 +837,7 @@ const loadSkills = async (
 };
 
 const UNRESOLVED_SUB_AGENT_REASON =
-  "not available in this workspace — it may have been deleted, or it is a shared agent that is not attached here";
+  "not available in this workspace — it is a shared agent that is not attached here";
 
 const loadSubAgents = async (
   queries: TurnQueries,

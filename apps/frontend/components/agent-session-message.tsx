@@ -478,13 +478,22 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
         part={toolPart}
         messageMetadata={message.metadata}
         title={toolPart.toolName}
+        cleared={staleToolCallIds?.has(toolPart.toolCallId)}
       />
     )),
     partRenderer(isLoadSkillPart, (part, i) => (
-      <LoadSkillTool key={`${message.id}-${i}`} toolPart={part} />
+      <LoadSkillTool
+        key={`${message.id}-${i}`}
+        toolPart={part}
+        cleared={staleToolCallIds?.has(part.toolCallId)}
+      />
     )),
     partRenderer(isReadSkillFilePart, (part, i) => (
-      <ReadSkillFileTool key={`${message.id}-${i}`} toolPart={part} />
+      <ReadSkillFileTool
+        key={`${message.id}-${i}`}
+        toolPart={part}
+        cleared={staleToolCallIds?.has(part.toolCallId)}
+      />
     )),
     partRenderer(isWebToolPart, (part, i) => (
       <WebToolCard
@@ -507,6 +516,7 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
         key={`${message.id}-${i}`}
         toolPart={part}
         messageMetadata={message.metadata}
+        cleared={staleToolCallIds?.has(part.toolCallId)}
       />
     )),
     partRenderer(isGenericToolPart, (toolPart, i) => {

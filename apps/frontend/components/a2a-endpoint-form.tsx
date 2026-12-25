@@ -221,7 +221,7 @@ function A2aEndpointForm({
           <FormSwitchField
             name="extractMemories"
             label="Extract Memories"
-            description="Let this endpoint's sessions feed your memories, including turns you add to them yourself. Leave off if anyone other than you holds a token."
+            description="Let this endpoint's sessions feed your memories. Leave off if anyone other than you holds a token."
             checked={formData.extractMemories}
             onCheckedChange={(checked) => setField("extractMemories", checked)}
             disabled={isSubmitting || readOnly}

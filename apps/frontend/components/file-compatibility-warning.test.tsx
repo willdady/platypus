@@ -139,7 +139,7 @@ describe("FileCompatibilityWarning Sandbox hints", () => {
     );
 
     expect(screen.getByRole("status")).toHaveTextContent(
-      "The selected model can't read bundle.zip. Remove it or switch to a model that accepts it. This is a capability limit, not a security filter.",
+      "The selected model can't read bundle.zip. Remove it or use an Agent whose model accepts it. This is a capability limit, not a security filter.",
     );
     expect(screen.getByRole("status")).not.toHaveTextContent(
       "Upload to Sandbox",

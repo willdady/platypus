@@ -86,8 +86,8 @@ export function FileCompatibilityWarning({
       {blocked.length > 0 && (
         <ComposerNotice tone="warning">
           The selected model can&apos;t read <FilenameList files={blocked} />.
-          Remove {blocked.length === 1 ? "it" : "them"} or switch to a model
-          that accepts {blocked.length === 1 ? "it" : "them"}. This is a
+          Remove {blocked.length === 1 ? "it" : "them"} or use an Agent whose
+          model accepts {blocked.length === 1 ? "it" : "them"}. This is a
           capability limit, not a security filter.
           {canUploadToSandbox && (
             <SandboxHint>lets the Agent read it there.</SandboxHint>

@@ -46,8 +46,8 @@ const rejectionSentence = (
   switch (reason) {
     case "unsupported":
       return one
-        ? `This model can't read the attached file "${list}". Remove it, or switch to a model that accepts it.`
-        : `This model can't read these attached files: ${list}. Remove them, or switch to a model that accepts them.`;
+        ? `This model can't read the attached file "${list}". Remove it, or use an Agent whose model accepts it.`
+        : `This model can't read these attached files: ${list}. Remove them, or use an Agent whose model accepts them.`;
     case "animated":
       return imageRefusalSentence("animated", files);
     case "unextractable":

@@ -19,7 +19,6 @@ type MessageEditorProps = {
   onCancel: () => void;
 };
 
-// why: the model picker stays — an edit re-runs on live composer state, not the old turn
 export function MessageEditor({
   initialText,
   initialAttachments,

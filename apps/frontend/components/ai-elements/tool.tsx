@@ -282,7 +282,7 @@ export function ClearedResultBadge() {
       </TooltipTrigger>
       <TooltipContent>
         This was left out of the last model call to free up space in the context
-        window. It is still here — expand to read it.
+        window. It is still saved in this session.
       </TooltipContent>
     </Tooltip>
   );

@@ -96,6 +96,49 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+describe("cleared tool results", () => {
+  const rows = [
+    {
+      type: "dynamic-tool",
+      toolName: "search_docs",
+      input: {},
+      output: "found",
+    },
+    {
+      type: "tool-loadSkill",
+      input: { name: "notes" },
+      output: { name: "notes", content: "..." },
+    },
+    {
+      type: "tool-readSkillFile",
+      input: { name: "notes", path: "a.md" },
+      output: { content: "..." },
+    },
+    {
+      type: "tool-delegate",
+      input: { subAgent: "Researcher", task: "Look" },
+      output: { entries: [], text: "Done" },
+    },
+  ];
+
+  it.each(rows)("badges a cleared $type row", (row) => {
+    const message = {
+      id: "m1",
+      role: "assistant",
+      parts: [{ ...row, toolCallId: "call-1", state: "output-available" }],
+    } as unknown as PlatypusUIMessage;
+
+    const { unmount } = renderMessage(message, {
+      staleToolCallIds: new Set(["call-1"]),
+    });
+    expect(screen.getByText("Not sent to model")).toBeInTheDocument();
+    unmount();
+
+    renderMessage(message, { staleToolCallIds: new Set() });
+    expect(screen.queryByText("Not sent to model")).not.toBeInTheDocument();
+  });
+});
+
 describe("AgentSessionMessage agent attribution", () => {
   it("renders the agent avatar when the message is attributed to an agent", () => {
     renderMessage(assistantMessage({ agentId: "agent-1" }));
