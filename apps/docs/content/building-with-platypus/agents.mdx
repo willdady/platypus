@@ -451,6 +451,33 @@ Pinned Agents lead in three places:
   unpinned.
 </Callout>
 
+## Hide an Agent
+
+A hidden Agent moves out of the sidebar's main list into a collapsed **Hidden**
+section below it. Hiding only tidies the sidebar: unlike an archived Agent, a
+hidden Agent still works everywhere. It runs in its Sessions, Trigger runs,
+delegation and A2A endpoints, and it stays in Agent pickers, the command menu
+and the Agents on the Workspace home.
+
+On a row in the main list, open the **⋮** menu and click **Hide**. The row moves
+into **Hidden**, which starts collapsed on every page load. Expand **Hidden** to
+see its Agents, sorted by name, and open a row's **⋮** menu to **Unhide** it or
+**Pin** it. Pinning a hidden Agent also unhides it; hiding a pinned Agent clears
+its pin. The **Hidden** section is absent when no Agent is hidden.
+
+While **Filter agents** has text, **Hidden** is shown expanded with its matches,
+or left out when it has none. If every Agent is hidden, the main list reads
+**All agents are hidden**.
+
+<Callout type="info">
+  A hidden mark belongs to the Workspace, not to you. Only the Workspace Owner
+  can hide or unhide, and everyone who opens the Workspace sees the same
+  **Hidden** section. A Shared Agent hidden here is not hidden in any other
+  Workspace it's attached to. Detach it and the mark goes too: attach it again
+  and it comes back unhidden. Archiving keeps the mark, so a restored Agent is
+  hidden again.
+</Callout>
+
 ## Archive and restore an Agent
 
 An Agent is never deleted from its own menu. **Archive** leaves it out of the
@@ -469,16 +496,18 @@ used until restored, that its Sessions are kept, and lists the [A2A
 endpoints](/building-with-platypus/a2a-endpoints#agent-archived) that stop
 answering until then.
 
-Archived Agents sit in a collapsed **Archived** section at the bottom of the
-sidebar, and at the bottom of **Organization settings → Agents** for Shared
-Agents. The section is absent when nothing is archived, and starts collapsed on
+Archived Agents sit in a collapsed **Archived** section at the very bottom of
+the sidebar, below **Hidden**, and at the bottom of **Organization settings →
+Agents** for Shared Agents. They never appear under **Hidden** and do not count
+towards **All agents are hidden**. The section is absent when nothing is archived, and starts collapsed on
 every page load. A sidebar row opens the Agent's History. The Workspace Owner
 can **Restore** a Workspace Agent from the row's ⋮ menu; an Org Admin restores a
 Shared Agent from the Organization's list.
 
 While archived, an Agent can't be used: opening, editing, changing its avatar,
-pinning, promoting, attaching it or creating a [Sub-Agent](#compose-sub-agents)
-or A2A endpoint link to an Agent that isn't there, and starting a new Session
+pinning, hiding or unhiding, promoting, attaching it or creating a
+[Sub-Agent](#compose-sub-agents) or A2A endpoint link to an Agent that isn't
+there, and starting a new Session
 with it is refused like an unknown Agent. Its existing Sessions can still be
 read, stopped and deleted, but every other change is refused. A Session of an
 archived Agent shows **Archived** beside its name with no **New session** or
@@ -486,8 +515,8 @@ archived Agent shows **Archived** beside its name with no **New session** or
 continue this session.** Someone who cannot restore it, such as an Org Admin
 who does not own the Workspace, sees only **This agent is archived.**
 
-Restoring brings back the Agent's settings, avatar, pins, Sub-Agent links, A2A
-endpoints and their tokens. The links stay in a parent Agent's **Sub-Agents**
+Restoring brings back the Agent's settings, avatar, pins, hidden mark,
+Sub-Agent links, A2A endpoints and their tokens. The links stay in a parent Agent's **Sub-Agents**
 while their target is archived, and editing the parent keeps them. An archived
 Sub-Agent is left out of a Turn silently rather than reported as unavailable,
 and a delegation already running when it is archived finishes. While archived,

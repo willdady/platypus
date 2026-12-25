@@ -52,7 +52,7 @@ describe("archived Agents on the migrated schema", () => {
     await seedOrg("org-ws");
 
     const db = drizzle(pg);
-    await db.transaction((tx) => deleteWorkspaceRows(tx, "org-ws-ws"));
+    await db.transaction((tx) => deleteWorkspaceRows(tx as never, "org-ws-ws"));
 
     expect(
       await count("agent", `WHERE "organization_id" IS NULL`),
@@ -75,7 +75,7 @@ describe("archived Agents on the migrated schema", () => {
 
     const db = drizzle(pg);
     await db.transaction((tx) =>
-      deleteOrganizationRows(tx, "org-del"),
+      deleteOrganizationRows(tx as never, "org-del"),
     );
 
     expect(

@@ -39,8 +39,15 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import {
   ChevronRight,
   EllipsisVertical,
+  Eye,
+  EyeOff,
   Loader2,
   Pin,
   PinOff,
@@ -56,8 +63,9 @@ import {
 import { activeAgentIdFromPath } from "@/lib/active-agent";
 import { splitPinned } from "@/lib/pinned-agents";
 import { pinAgent } from "@/lib/pin";
+import { hideAgent } from "@/lib/hide";
 import { workspaceRoutes } from "@/lib/routes";
-import { optionalFetcher } from "@/lib/utils";
+import { optionalFetcher, sortByName } from "@/lib/utils";
 import { WorkspaceSheetNavigation } from "@/components/workspace-sheet-navigation";
 import type { Serialized } from "@/lib/api-write";
 import { useState } from "react";
@@ -98,21 +106,7 @@ export function AppSidebar() {
   const searchParams = useSearchParams();
   const backendUrl = useBackendUrl();
   const { ownsWorkspace } = useAuth();
-  const [archivedOpen, setArchivedOpen] = useState(false);
-  const [restoringId, setRestoringId] = useState<string | null>(null);
-  const restoreArchived = async (agent: ArchivedAgent) => {
-    if (!backendUrl) return;
-    setRestoringId(agent.id);
-    const outcome = await restoreAgent(backendUrl, scope, agent.id);
-    if (outcome.outcome === "success") {
-      await Promise.all([mutateAgents(), mutateArchived()]);
-    } else {
-      toast.error(outcome.message);
-    }
-    setRestoringId(null);
-  };
-
-  const canPin = canPinAgent(ownsWorkspace);
+  const canManageMarks = canPinAgent(ownsWorkspace);
   const isMobile = useIsMobile();
   const { setOpenMobile } = useSidebar();
   const closeSheet = () => setOpenMobile(false);
@@ -162,23 +156,68 @@ export function AppSidebar() {
   const filterQuery =
     filterState.scopeKey === scopeKey ? filterState.query : "";
 
-  const pins = useOptimisticRows<SidebarAgent>();
+  const [hiddenState, setHiddenState] = useState({
+    scopeKey,
+    open: false,
+  });
+  const hiddenOpen =
+    hiddenState.scopeKey === scopeKey ? hiddenState.open : false;
+  const [archivedState, setArchivedState] = useState({
+    scopeKey,
+    open: false,
+  });
+  const archivedOpen =
+    archivedState.scopeKey === scopeKey ? archivedState.open : false;
+  const [restoringId, setRestoringId] = useState<string | null>(null);
+  const restoreArchived = async (agent: ArchivedAgent) => {
+    if (!backendUrl) return;
+    setRestoringId(agent.id);
+    const outcome = await restoreAgent(backendUrl, scope, agent.id);
+    if (outcome.outcome === "success") {
+      await Promise.all([mutateAgents(), mutateArchived()]);
+    } else {
+      toast.error(outcome.message);
+    }
+    setRestoringId(null);
+  };
+
+  const marks = useOptimisticRows<SidebarAgent>();
   const togglePin = (agent: SidebarAgent) => {
     if (!backendUrl) return;
     const pinned = !agent.isPinned;
-    void pins.run(
+    void marks.run(
       agent.id,
-      { isPinned: pinned },
+      pinned ? { isPinned: true, isHidden: false } : { isPinned: false },
       () => pinAgent(backendUrl, scope, agent.id, pinned),
+      mutateAgents,
+    );
+  };
+  const toggleHidden = (agent: SidebarAgent) => {
+    if (!backendUrl) return;
+    const hidden = !agent.isHidden;
+    void marks.run(
+      agent.id,
+      hidden ? { isHidden: true, isPinned: false } : { isHidden: false },
+      () => hideAgent(backendUrl, scope, agent.id, hidden),
       mutateAgents,
     );
   };
 
   const showError = Boolean(agentsError && !agentsData);
-  const agents = sortAgentsForSidebar(pins.apply(agentsData?.results ?? []));
+  const agents = marks.apply(agentsData?.results ?? []);
   const visibleAgents = filterAgentsByName(agents, filterQuery);
+  const hiddenAgents = sortByName(
+    visibleAgents.filter((agent) => agent.isHidden),
+  );
+  const mainAgents = sortAgentsForSidebar(
+    visibleAgents.filter((agent) => !agent.isHidden),
+  );
   const { pinned: pinnedAgents, unpinned: unpinnedAgents } =
-    splitPinned(visibleAgents);
+    splitPinned(mainAgents);
+  const allAgentsHidden =
+    agents.length > 0 && agents.every((agent) => agent.isHidden);
+  const hasFilter = filterQuery.trim().length > 0;
+  const hiddenExpanded = hasFilter || hiddenOpen;
 
   const renderArchivedAgent = (agent: ArchivedAgent) => {
     const active = agent.id === activeAgentId;
@@ -244,7 +283,7 @@ export function AppSidebar() {
             )}
           </Link>
         </SidebarMenuButton>
-        {canPin && (
+        {canManageMarks && (
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <SidebarMenuAction
@@ -259,17 +298,45 @@ export function AppSidebar() {
               side="right"
               align="start"
             >
-              <DropdownMenuItem
-                disabled={pins.isPending(agent.id)}
-                onSelect={() => togglePin(agent)}
-              >
-                {agent.isPinned ? (
-                  <PinOff className="size-4" />
-                ) : (
-                  <Pin className="size-4" />
-                )}
-                {agent.isPinned ? "Unpin" : "Pin"}
-              </DropdownMenuItem>
+              {agent.isHidden ? (
+                <>
+                  <DropdownMenuItem
+                    disabled={marks.isPending(agent.id)}
+                    onSelect={() => toggleHidden(agent)}
+                  >
+                    <Eye className="size-4" />
+                    Unhide
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={marks.isPending(agent.id)}
+                    onSelect={() => togglePin(agent)}
+                  >
+                    <Pin className="size-4" />
+                    Pin
+                  </DropdownMenuItem>
+                </>
+              ) : (
+                <>
+                  <DropdownMenuItem
+                    disabled={marks.isPending(agent.id)}
+                    onSelect={() => togglePin(agent)}
+                  >
+                    {agent.isPinned ? (
+                      <PinOff className="size-4" />
+                    ) : (
+                      <Pin className="size-4" />
+                    )}
+                    {agent.isPinned ? "Unpin" : "Pin"}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={marks.isPending(agent.id)}
+                    onSelect={() => toggleHidden(agent)}
+                  >
+                    <EyeOff className="size-4" />
+                    Hide
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         )}
@@ -343,53 +410,83 @@ export function AppSidebar() {
               </div>
             ) : (
               <>
-                {pinnedAgents.length > 0 && (
-                  <SidebarGroup role="group" aria-label="Pinned">
-                    <SidebarGroupLabel>Pinned</SidebarGroupLabel>
-                    <SidebarGroupContent>
-                      <SidebarMenu>{pinnedAgents.map(renderAgent)}</SidebarMenu>
-                    </SidebarGroupContent>
-                  </SidebarGroup>
+                {allAgentsHidden ? (
+                  <div className="p-2">
+                    <ListState variant="empty">All agents are hidden</ListState>
+                  </div>
+                ) : (
+                  <>
+                    {pinnedAgents.length > 0 && (
+                      <SidebarGroup role="group" aria-label="Pinned">
+                        <SidebarGroupLabel>Pinned</SidebarGroupLabel>
+                        <SidebarGroupContent>
+                          <SidebarMenu>
+                            {pinnedAgents.map(renderAgent)}
+                          </SidebarMenu>
+                        </SidebarGroupContent>
+                      </SidebarGroup>
+                    )}
+                    {unpinnedAgents.length > 0 && (
+                      <SidebarGroup role="group" aria-label="Agents">
+                        <SidebarGroupLabel>Agents</SidebarGroupLabel>
+                        <SidebarGroupContent>
+                          <SidebarMenu>
+                            {unpinnedAgents.map(renderAgent)}
+                          </SidebarMenu>
+                        </SidebarGroupContent>
+                      </SidebarGroup>
+                    )}
+                  </>
                 )}
-                {unpinnedAgents.length > 0 && (
-                  <SidebarGroup role="group" aria-label="Agents">
-                    <SidebarGroupLabel>Agents</SidebarGroupLabel>
-                    <SidebarGroupContent>
-                      <SidebarMenu>
-                        {unpinnedAgents.map(renderAgent)}
-                      </SidebarMenu>
-                    </SidebarGroupContent>
-                  </SidebarGroup>
+                {hiddenAgents.length > 0 && (
+                  <Collapsible
+                    open={hiddenExpanded}
+                    onOpenChange={(open) => {
+                      if (!hasFilter) setHiddenState({ scopeKey, open });
+                    }}
+                  >
+                    <SidebarGroup role="group" aria-label="Hidden">
+                      <SidebarGroupLabel asChild>
+                        <CollapsibleTrigger className="group w-full">
+                          <ChevronRight className="size-4 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-90" />
+                          <span>Hidden</span>
+                        </CollapsibleTrigger>
+                      </SidebarGroupLabel>
+                      <CollapsibleContent>
+                        <SidebarGroupContent>
+                          <SidebarMenu>
+                            {hiddenAgents.map(renderAgent)}
+                          </SidebarMenu>
+                        </SidebarGroupContent>
+                      </CollapsibleContent>
+                    </SidebarGroup>
+                  </Collapsible>
                 )}
               </>
             )}
             {archivedAgents.length > 0 && (
-              <SidebarGroup role="group" aria-label="Archived">
-                <SidebarGroupLabel asChild>
-                  <button
-                    type="button"
-                    aria-expanded={archivedOpen}
-                    onClick={() => setArchivedOpen((open) => !open)}
-                    className="w-full justify-between rounded-md outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-                  >
-                    <span>Archived</span>
-                    <ChevronRight
-                      className={
-                        archivedOpen
-                          ? "size-4 rotate-90 transition-transform"
-                          : "size-4 transition-transform"
-                      }
-                    />
-                  </button>
-                </SidebarGroupLabel>
-                {archivedOpen && (
-                  <SidebarGroupContent>
-                    <SidebarMenu>
-                      {archivedAgents.map(renderArchivedAgent)}
-                    </SidebarMenu>
-                  </SidebarGroupContent>
-                )}
-              </SidebarGroup>
+              <Collapsible
+                open={archivedOpen}
+                onOpenChange={(open) =>
+                  setArchivedState({ scopeKey, open })
+                }
+              >
+                <SidebarGroup role="group" aria-label="Archived">
+                  <SidebarGroupLabel asChild>
+                    <CollapsibleTrigger className="group w-full">
+                      <ChevronRight className="size-4 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-90" />
+                      <span>Archived</span>
+                    </CollapsibleTrigger>
+                  </SidebarGroupLabel>
+                  <CollapsibleContent>
+                    <SidebarGroupContent>
+                      <SidebarMenu>
+                        {archivedAgents.map(renderArchivedAgent)}
+                      </SidebarMenu>
+                    </SidebarGroupContent>
+                  </CollapsibleContent>
+                </SidebarGroup>
+              </Collapsible>
             )}
           </SidebarContent>
           <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-sidebar to-transparent" />

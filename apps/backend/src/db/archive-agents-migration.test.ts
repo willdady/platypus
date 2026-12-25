@@ -5,7 +5,7 @@ import {
   migratedPglite,
 } from "./migrated-pglite.test-fixtures.ts";
 
-const MIGRATION = "0122_damp_pandemic";
+const MIGRATION = "0123_careless_hiroim";
 
 let pg: PGlite;
 

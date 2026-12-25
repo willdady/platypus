@@ -77,6 +77,7 @@ type SidebarAgent = {
   name: string;
   avatarUrl?: string;
   isPinned?: boolean;
+  isHidden?: boolean;
   lastActiveAt?: string | null;
   isRunning?: boolean;
 };
@@ -493,6 +494,326 @@ describe("AppSidebar pinning", () => {
   });
 });
 
+describe("AppSidebar hidden Agents", () => {
+  beforeEach(() => {
+    vi.useRealTimers();
+  });
+
+  const hiddenButton = (group: HTMLElement) =>
+    within(group).getByRole("button", { name: "Hidden" });
+
+  it("keeps the Hidden section last and collapsed on load, then expands and announces it", () => {
+    setRead("agents", {
+      results: [
+        agent("a1", "Alpha"),
+        agent("h2", "Zeta", { isHidden: true }),
+        agent("h1", "Beta", { isHidden: true }),
+      ],
+    });
+    renderSidebar();
+
+    const agentsGroup = screen.getByRole("group", { name: "Agents" });
+    const hiddenGroup = screen.getByRole("group", { name: "Hidden" });
+    expect(
+      agentsGroup.compareDocumentPosition(hiddenGroup) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    const toggle = hiddenButton(hiddenGroup);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("link", { name: "Beta" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(
+      within(hiddenGroup)
+        .getAllByRole("link")
+        .map((link) => link.textContent?.trim()),
+    ).toEqual(["Beta", "Zeta"]);
+  });
+
+  it("starts collapsed even when the open Agent is hidden", () => {
+    state.pathname = "/org1/workspace/ws1/agents/h1/sessions";
+    setRead("agents", {
+      results: [agent("a1", "Alpha"), agent("h1", "Beta", { isHidden: true })],
+    });
+    renderSidebar();
+
+    const hiddenGroup = screen.getByRole("group", { name: "Hidden" });
+    expect(hiddenButton(hiddenGroup)).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("link", { name: "Beta" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("leaves out the Hidden section when no Agent is hidden", () => {
+    setRead("agents", {
+      results: [agent("a1", "Alpha")],
+    });
+    renderSidebar();
+
+    expect(
+      screen.queryByRole("group", { name: "Hidden" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("expands the Hidden section with its matches while filtering, and collapses it again when cleared", () => {
+    setRead("agents", {
+      results: [
+        agent("a1", "Alpha"),
+        agent("h1", "Beta", { isHidden: true }),
+        agent("h2", "Gamma", { isHidden: true }),
+      ],
+    });
+    renderSidebar();
+
+    const input = screen.getByRole("searchbox", { name: "Filter agents" });
+    fireEvent.change(input, { target: { value: "bet" } });
+
+    const hiddenGroup = screen.getByRole("group", { name: "Hidden" });
+    expect(hiddenButton(hiddenGroup)).toHaveAttribute("aria-expanded", "true");
+    expect(
+      within(hiddenGroup).getByRole("link", { name: "Beta" }),
+    ).toBeInTheDocument();
+    expect(within(hiddenGroup).queryByText("Gamma")).not.toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: "" } });
+
+    const collapsed = screen.getByRole("group", { name: "Hidden" });
+    expect(hiddenButton(collapsed)).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("link", { name: "Beta" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("leaves out a Hidden section with no matches while another list matches", () => {
+    setRead("agents", {
+      results: [agent("a1", "Alpha"), agent("h1", "Beta", { isHidden: true })],
+    });
+    renderSidebar();
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Filter agents" }), {
+      target: { value: "alp" },
+    });
+
+    expect(screen.getByRole("link", { name: "Alpha" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "Hidden" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows No agents match only when neither list matches", () => {
+    setRead("agents", {
+      results: [agent("a1", "Alpha"), agent("h1", "Beta", { isHidden: true })],
+    });
+    renderSidebar();
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Filter agents" }), {
+      target: { value: "zzz" },
+    });
+
+    expect(screen.getByText("No agents match")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "Hidden" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says All agents are hidden instead of the first-Agent message", () => {
+    setRead("agents", {
+      results: [agent("h1", "Beta", { isHidden: true })],
+    });
+    renderSidebar();
+
+    expect(screen.getByText("All agents are hidden")).toBeInTheDocument();
+    expect(screen.queryByText("No agents yet")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Create your first agent" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Hidden" })).toBeInTheDocument();
+  });
+
+  it("shows the Hidden section and its rows to an Org Admin, with no row menus", () => {
+    state.auth = {
+      actor: "org-admin",
+      ownsWorkspace: false,
+      workspaceDelegation: null,
+    };
+    setRead("agents", {
+      results: [agent("a1", "Alpha"), agent("h1", "Beta", { isHidden: true })],
+    });
+    renderSidebar();
+
+    fireEvent.click(
+      hiddenButton(screen.getByRole("group", { name: "Hidden" })),
+    );
+
+    expect(screen.getByRole("link", { name: "Beta" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Actions for Alpha" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Actions for Beta" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers Hide on every main-list row, pinned or not", () => {
+    setRead("agents", {
+      results: [
+        agent("a1", "Alpha"),
+        agent("p1", "Pinned", { isPinned: true }),
+      ],
+    });
+    renderSidebar();
+
+    const alphaMenu = openAgentMenu("Alpha");
+    expect(
+      within(alphaMenu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent?.trim()),
+    ).toEqual(["Pin", "Hide"]);
+    fireEvent.keyDown(alphaMenu, { key: "Escape" });
+    expect(
+      within(openAgentMenu("Pinned"))
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent?.trim()),
+    ).toEqual(["Unpin", "Hide"]);
+  });
+
+  it("hides an Agent optimistically through the hidden sub-resource", async () => {
+    let resolveFetch!: (response: Response) => void;
+    const fetchMock = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    setRead("agents", {
+      results: [agent("a1", "Alpha"), agent("a2", "Beta")],
+    });
+    renderSidebar();
+
+    const menu = openAgentMenu("Beta");
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Hide" }));
+
+    expect(
+      screen.queryByRole("link", { name: "Beta" }),
+    ).not.toBeInTheDocument();
+    const hiddenGroup = screen.getByRole("group", { name: "Hidden" });
+    expect(hiddenButton(hiddenGroup)).toHaveAttribute("aria-expanded", "false");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://test/organizations/org1/workspaces/ws1/agents/a2/hidden",
+      expect.objectContaining({ method: "PUT" }),
+    );
+
+    resolveFetch(new Response(JSON.stringify({}), { status: 200 }));
+    await waitFor(() => expect(state.mutateAgents).toHaveBeenCalled());
+  });
+
+  it("offers Unhide and Pin in the Hidden section, and unhides optimistically", async () => {
+    let resolveFetch!: (response: Response) => void;
+    const fetchMock = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    setRead("agents", {
+      results: [agent("a1", "Alpha"), agent("h1", "Beta", { isHidden: true })],
+    });
+    renderSidebar();
+
+    fireEvent.click(
+      hiddenButton(screen.getByRole("group", { name: "Hidden" })),
+    );
+    const menu = openAgentMenu("Beta");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent?.trim()),
+    ).toEqual(["Unhide", "Pin"]);
+
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Unhide" }));
+
+    expect(screen.getByRole("link", { name: "Beta" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "Hidden" }),
+    ).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://test/organizations/org1/workspaces/ws1/agents/h1/hidden",
+      expect.objectContaining({ method: "DELETE" }),
+    );
+
+    resolveFetch(new Response(JSON.stringify({}), { status: 200 }));
+    await waitFor(() => expect(state.mutateAgents).toHaveBeenCalled());
+  });
+
+  it("pins a hidden Agent from the Hidden section and removes the Hidden mark", async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({}), { status: 200 })),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    setRead("agents", {
+      results: [agent("a1", "Alpha"), agent("h1", "Beta", { isHidden: true })],
+    });
+    renderSidebar();
+
+    fireEvent.click(
+      hiddenButton(screen.getByRole("group", { name: "Hidden" })),
+    );
+    fireEvent.click(
+      within(openAgentMenu("Beta")).getByRole("menuitem", { name: "Pin" }),
+    );
+
+    expect(
+      within(screen.getByRole("group", { name: "Pinned" })).getByRole("link", {
+        name: "Beta",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "Hidden" }),
+    ).not.toBeInTheDocument();
+    await waitFor(() => expect(state.mutateAgents).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://test/organizations/org1/workspaces/ws1/agents/h1/pin",
+      expect.objectContaining({ method: "PUT" }),
+    );
+  });
+});
+
+describe("AppSidebar Hidden section keyboard access", () => {
+  beforeEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("expands and collapses with the keyboard, announcing its state", async () => {
+    setRead("agents", {
+      results: [agent("a1", "Alpha"), agent("h1", "Beta", { isHidden: true })],
+    });
+    renderSidebar();
+    const user = setupUser();
+    const toggle = within(
+      screen.getByRole("group", { name: "Hidden" }),
+    ).getByRole("button", { name: "Hidden" });
+
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    toggle.focus();
+    await user.keyboard("{Enter}");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("link", { name: "Beta" })).toBeInTheDocument();
+
+    await user.keyboard(" ");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("link", { name: "Beta" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("AppSidebar Archived section", () => {
   beforeEach(() => {
     vi.useRealTimers();
@@ -514,12 +835,31 @@ describe("AppSidebar Archived section", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("starts collapsed, lists archived Agents at the bottom and links each to History", async () => {
-    setRead("agents", { results: [agent("a1", "Research")] });
+  it("starts collapsed, sits below Hidden and links each row to History", () => {
+    setRead("agents", {
+      results: [
+        agent("a1", "Research"),
+        agent("h1", "Hidden One", { isHidden: true }),
+      ],
+    });
     setRead("agents?archived=true", { results: [archived] });
     renderSidebar();
 
-    const toggle = screen.getByRole("button", { name: "Archived" });
+    const agentsGroup = screen.getByRole("group", { name: "Agents" });
+    const hiddenGroup = screen.getByRole("group", { name: "Hidden" });
+    const archivedGroup = screen.getByRole("group", { name: "Archived" });
+    expect(
+      agentsGroup.compareDocumentPosition(hiddenGroup) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      hiddenGroup.compareDocumentPosition(archivedGroup) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    const toggle = within(archivedGroup).getByRole("button", {
+      name: "Archived",
+    });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByText("Old Agent")).not.toBeInTheDocument();
 
@@ -529,6 +869,40 @@ describe("AppSidebar Archived section", () => {
       "href",
       "/org1/workspace/ws1/agents/old1/history",
     );
+  });
+
+  it("never lists an archived Agent under Hidden or counts it as all hidden", () => {
+    setRead("agents", {
+      results: [
+        agent("a1", "Alpha"),
+        agent("h1", "Hidden One", { isHidden: true }),
+      ],
+    });
+    setRead("agents?archived=true", { results: [archived] });
+    renderSidebar();
+
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Hidden" })).getByRole(
+        "button",
+        { name: "Hidden" },
+      ),
+    );
+    const hiddenGroup = screen.getByRole("group", { name: "Hidden" });
+    expect(within(hiddenGroup).getByText("Hidden One")).toBeInTheDocument();
+    expect(within(hiddenGroup).queryByText("Old Agent")).not.toBeInTheDocument();
+    expect(screen.queryByText("All agents are hidden")).not.toBeInTheDocument();
+  });
+
+  it("shows only the archived section and no all-hidden line when every active Agent is archived away", () => {
+    setRead("agents", { results: [] });
+    setRead("agents?archived=true", { results: [archived] });
+    renderSidebar();
+
+    expect(screen.getByRole("group", { name: "Archived" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "Hidden" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("All agents are hidden")).not.toBeInTheDocument();
   });
 
   it("lets the Owner restore an archived Agent from its row menu", async () => {
@@ -597,5 +971,29 @@ describe("AppSidebar mobile sheet", () => {
 
     await setupUser().keyboard("{Enter}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("shows the Hidden section in the phone sheet and expands it", async () => {
+    setRead("providers", { results: [{ id: "p1" }] });
+    setRead("agents", {
+      results: [
+        agent("a1", "Research"),
+        agent("h1", "Beta", { isHidden: true }),
+      ],
+    });
+    renderSidebar();
+
+    fireEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
+    const sheet = await screen.findByRole("dialog");
+    const nav = within(sheet).getByRole("navigation", { name: "Agents" });
+    const hiddenGroup = within(nav).getByRole("group", { name: "Hidden" });
+    const toggle = within(hiddenGroup).getByRole("button", { name: "Hidden" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    await setupUser().click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(
+      within(hiddenGroup).getByRole("link", { name: "Beta" }),
+    ).toHaveAttribute("href", "/org1/workspace/ws1/agents/h1/sessions");
   });
 });

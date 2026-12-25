@@ -346,6 +346,57 @@ describe("Agent archive API", () => {
       expect(body.results.find((a) => a.id === "agent-1")?.isPinned).toBe(true);
     });
 
+    it("keeps an Agent's hidden mark through archive and restore, and 404s hiding or unhiding it while archived", async () => {
+      mockSession();
+      const fake = world({
+        rows: {
+          workspace_agent_hidden: [
+            { workspaceId, agentId: "agent-1", createdAt: new Date() },
+          ],
+        },
+      });
+
+      expect((await request("PUT", `${wsBase}/agent-1/hidden`)).status).toBe(
+        200,
+      );
+      expect(
+        (await request("DELETE", `${wsBase}/agent-1/hidden`)).status,
+      ).toBe(200);
+      fake.tables.workspace_agent_hidden = [
+        { workspaceId, agentId: "agent-1", createdAt: new Date() },
+      ];
+
+      expect((await request("PUT", `${wsBase}/agent-1/archive`)).status).toBe(
+        200,
+      );
+      const archivedList = (await (
+        await request("GET", `${wsBase}?archived=true`)
+      ).json()) as { results: Row[] };
+      expect(archivedList.results.map((a) => a.id)).toContain("agent-1");
+      expect(archivedList.results.find((a) => a.id === "agent-1")).not.toHaveProperty(
+        "isHidden",
+      );
+      expect(fake.tables.workspace_agent_hidden).toHaveLength(1);
+
+      expect((await request("PUT", `${wsBase}/agent-1/hidden`)).status).toBe(
+        404,
+      );
+      expect(
+        (await request("DELETE", `${wsBase}/agent-1/hidden`)).status,
+      ).toBe(404);
+
+      expect(
+        (await request("DELETE", `${wsBase}/agent-1/archive`)).status,
+      ).toBe(200);
+      expect(fake.tables.workspace_agent_hidden).toHaveLength(1);
+      const active = (await (await request("GET", wsBase)).json()) as {
+        results: Row[];
+      };
+      expect(
+        active.results.find((a) => a.id === "agent-1")?.isHidden,
+      ).toBe(true);
+    });
+
     it("refuses archive and restore to anyone but the Workspace Owner, including an Org Admin", async () => {
       for (const role of ["member", "admin"] as const) {
         mockSession();
@@ -511,7 +562,7 @@ describe("Agent archive API", () => {
         const fake = world({
           role: "admin",
           rows: {
-            ...row.rows,
+            ...(row.rows as Store),
             agent: [sharedRow()],
             trigger: [
               { id: "t1", workspaceId, agentId: "shared-1", name: "Digest" },

@@ -143,6 +143,31 @@ describe("trigger module", () => {
       });
     });
 
+    it("rejects an archived Agent and writes nothing", async () => {
+      const fake = world({
+        agent: [
+          {
+            id: "agent-archived",
+            workspaceId: "ws-1",
+            organizationId: null,
+            archivedAt: "2026-01-01",
+          },
+        ],
+      });
+
+      await expect(
+        createTrigger(
+          ctx,
+          { ...cronFields(), agentId: "agent-archived" },
+          asTool,
+        ),
+      ).rejects.toThrow(
+        new ValidationError("Agent not found in this workspace"),
+      );
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a table no test seeded or wrote is absent
+      expect(fake.tables.trigger ?? []).toHaveLength(0);
+    });
+
     it("accepts a Shared agent attached to this workspace", async () => {
       const fake = world();
 

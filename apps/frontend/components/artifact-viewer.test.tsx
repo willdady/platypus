@@ -4,7 +4,9 @@ import { act, render, screen, fireEvent } from "@testing-library/react";
 import { formatDateTime } from "@/lib/format-date";
 
 const { artifactHook, versionsHook, copy, scopedList } = vi.hoisted(() => ({
-  scopedList: vi.fn(() => ({ results: [] as unknown[] })),
+  scopedList: vi.fn(
+    (_entity?: unknown, _scope?: unknown) => ({ results: [] as unknown[] }),
+  ),
   artifactHook:
     vi.fn<
       (
@@ -37,7 +39,8 @@ vi.mock("@/hooks/use-artifact", async (importOriginal) => {
 });
 vi.mock("@/lib/clipboard", () => ({ copyWithToast: copy }));
 vi.mock("@/hooks/use-scoped-list", () => ({
-  useScopedList: (...args: unknown[]) => scopedList(...args),
+  useScopedList: (entity?: unknown, scope?: unknown) =>
+    scopedList(entity, scope),
 }));
 vi.mock("@/components/auth-provider", () => ({
   useAuth: () => ({ user: { id: "u1" }, isPending: false }),
@@ -182,7 +185,7 @@ describe("ArtifactViewer", () => {
       },
       isLoading: false,
     });
-    scopedList.mockImplementation((entity: string) =>
+    scopedList.mockImplementation((entity?: unknown) =>
       entity === "agents?archived=true"
         ? { results: [{ id: "agent-old", name: "Old Helper" }] }
         : { results: [] },

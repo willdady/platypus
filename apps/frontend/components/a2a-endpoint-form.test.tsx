@@ -98,6 +98,23 @@ describe("A2aEndpointForm", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("keeps a hidden Agent in the Agent picker", async () => {
+    setDataFor("/agents", {
+      results: [
+        {
+          id: "agent-1",
+          name: "Hidden Helper",
+          description: "Internal",
+          isHidden: true,
+        },
+      ],
+    });
+    render(<A2aEndpointForm orgId="org1" workspaceId="ws1" />);
+
+    await selectAgent("Hidden Helper");
+    expect(screen.getByLabelText("Name")).toHaveValue("Hidden Helper");
+  });
+
   it("fills the name and description from the agent picked", async () => {
     render(<A2aEndpointForm orgId="org1" workspaceId="ws1" />);
 

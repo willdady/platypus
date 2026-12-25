@@ -1,5 +1,5 @@
 {
-  "id": "fe927d28-ee0a-45b6-8c0f-57a59a18d2a4",
+  "id": "3492ffb2-56ce-460c-ab2e-89f2e17f2212",
   "prevId": "c5ec20a2-a583-49f8-8e16-049785d0d136",
   "version": "7",
   "dialect": "postgresql",
@@ -744,12 +744,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "archived_at": {
-          "name": "archived_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp",
@@ -934,7 +928,7 @@
           "name": "agent_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "last_memory_processed_at": {
           "name": "last_memory_processed_at",
@@ -1137,19 +1131,6 @@
           "tableTo": "workspace",
           "columnsFrom": [
             "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "agent_session_agent_id_agent_id_fk": {
-          "name": "agent_session_agent_id_agent_id_fk",
-          "tableFrom": "agent_session",
-          "tableTo": "agent",
-          "columnsFrom": [
-            "agent_id"
           ],
           "columnsTo": [
             "id"
@@ -6270,6 +6251,89 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.workspace_agent_hidden": {
+      "name": "workspace_agent_hidden",
+      "schema": "",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agent_id": {
+          "name": "agent_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "idx_workspace_agent_hidden_agent_id": {
+          "name": "idx_workspace_agent_hidden_agent_id",
+          "columns": [
+            {
+              "expression": "agent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "workspace_agent_hidden_workspace_id_workspace_id_fk": {
+          "name": "workspace_agent_hidden_workspace_id_workspace_id_fk",
+          "tableFrom": "workspace_agent_hidden",
+          "tableTo": "workspace",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "workspace_agent_hidden_agent_id_agent_id_fk": {
+          "name": "workspace_agent_hidden_agent_id_agent_id_fk",
+          "tableFrom": "workspace_agent_hidden",
+          "tableTo": "agent",
+          "columnsFrom": [
+            "agent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "workspace_agent_hidden_workspace_id_agent_id_pk": {
+          "name": "workspace_agent_hidden_workspace_id_agent_id_pk",
+          "columns": [
+            "workspace_id",
+            "agent_id"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
