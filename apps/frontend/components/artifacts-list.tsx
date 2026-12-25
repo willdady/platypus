@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Download, FileText, Pencil } from "lucide-react";
 import type {
   Agent,
+  ArchivedAgent,
   Artifact,
   ArtifactList,
   ArtifactType,
@@ -40,6 +41,8 @@ import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { readArtifact } from "@/hooks/use-artifact";
 import { writeEntity, type Serialized } from "@/lib/api-write";
+import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
+import { resolveArtifactCreator } from "@/lib/artifact-creator";
 import { artifactTypeLabel } from "@/lib/artifact-file";
 import { downloadArtifact } from "@/lib/artifact-download";
 import { formatRelativeTime } from "@/lib/relative-time";
@@ -113,11 +116,15 @@ export function ArtifactsList({
   const rows = data?.results ?? [];
   const totalCount = data?.totalCount ?? 0;
   const pageWindow = serverPage(rows, bounds.page, bounds.pageCount, PAGE_SIZE);
+  const hasCreator = rows.some((row) => row.createdByAgentId);
   const { results: agents } = useScopedList<Agent>(
     "agents",
-    rows.some((row) => row.createdByAgentId) ? scope : null,
+    hasCreator ? scope : null,
   );
-  const agentsById = new Map(agents.map((agent) => [agent.id, agent]));
+  const { results: archivedAgents } = useScopedList<ArchivedAgent>(
+    ARCHIVED_AGENTS_ENTITY,
+    hasCreator ? scope : null,
+  );
 
   const isFiltered = term !== "" || type !== undefined;
   const hasRows = totalCount > 0;
@@ -152,7 +159,14 @@ export function ArtifactsList({
     description: `Updated ${formatRelativeTime(row.updatedAt)}`,
   }));
   const creatorOf = (card: ArtifactCard) =>
-    card.createdByAgentId ? agentsById.get(card.createdByAgentId) : undefined;
+    resolveArtifactCreator({
+      createdByAgentId: card.createdByAgentId,
+      createdByAgentName: card.createdByAgentName,
+      activeAgents: agents,
+      archivedAgents,
+      orgId,
+      workspaceId,
+    });
 
   return (
     <>
@@ -218,9 +232,8 @@ export function ArtifactsList({
                 "[&_[data-slot=item-actions]]:relative [&_[data-slot=item-actions]]:z-10",
               meta: (
                 <ArtifactCreatedBy
-                  agent={creatorOf(card)}
-                  orgId={orgId}
-                  workspaceId={workspaceId}
+                  name={creatorOf(card)?.name}
+                  href={creatorOf(card)?.href}
                   className="relative z-10 mt-1 h-4"
                 />
               ),

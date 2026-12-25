@@ -18,9 +18,11 @@ import {
 import { agentWorkspaceActivity } from "../services/agent-workspace-activity.ts";
 import type { Variables } from "../server.ts";
 import {
+  archiveAgent as archiveAgentRow,
   createAgent as createAgentRow,
+  listArchivedAgents,
   updateAgent as updateAgentRow,
-  deleteAgent as deleteAgentRow,
+  restoreAgent as restoreAgentRow,
   setAgentAvatar,
   clearAgentAvatar,
   validatePrimaryPair,
@@ -61,8 +63,14 @@ agent.get(
   requireWorkspaceAccess,
   async (c) => {
     const baseUrl = backendBaseUrl();
-
     const ctx = workspaceScopeOf(c);
+
+    if (c.req.query("archived") === "true") {
+      return c.json({
+        results: await listArchivedAgents({ kind: "workspace", ctx }, baseUrl),
+      });
+    }
+
     const [scoped, pinned, hidden, activity] = await Promise.all([
       listScoped(db, "agent", ctx),
       pinnedAgentIds(ctx.workspaceId),
@@ -202,18 +210,33 @@ agent.delete(
   },
 );
 
-agent.delete(
-  "/:agentId",
+agent.put(
+  "/:agentId/archive",
   requireAuth,
   requireOrgAccess(),
   requireWorkspaceAccess,
+  requireWorkspaceOwner,
   async (c) => {
-    const agentId = c.req.param("agentId");
-    const scope = workspaceScopeOf(c);
+    await archiveAgentRow(
+      { kind: "workspace", ctx: workspaceScopeOf(c) },
+      c.req.param("agentId"),
+    );
+    return c.json({ message: "Agent archived" });
+  },
+);
 
-    await deleteAgentRow({ kind: "workspace", ctx: scope }, agentId);
-
-    return c.json({ message: "Agent deleted" });
+agent.delete(
+  "/:agentId/archive",
+  requireAuth,
+  requireOrgAccess(),
+  requireWorkspaceAccess,
+  requireWorkspaceOwner,
+  async (c) => {
+    await restoreAgentRow(
+      { kind: "workspace", ctx: workspaceScopeOf(c) },
+      c.req.param("agentId"),
+    );
+    return c.json({ message: "Agent restored" });
   },
 );
 

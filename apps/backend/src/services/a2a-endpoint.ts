@@ -79,10 +79,11 @@ export const listA2aEndpoints = async (
       ),
     )
     .as("live_tokens");
-  return db
+  const rows = await db
     .select({
       ...getTableColumns(a2aEndpointTable),
       agentName: agentTable.name,
+      agentArchivedAt: agentTable.archivedAt,
       liveTokenCount: live.count,
     })
     .from(a2aEndpointTable)
@@ -90,6 +91,10 @@ export const listA2aEndpoints = async (
     .leftJoinLateral(live, sql`true`)
     .where(eq(a2aEndpointTable.workspaceId, workspaceId))
     .orderBy(asc(a2aEndpointTable.createdAt));
+  return rows.map(({ agentArchivedAt, ...row }) => ({
+    ...row,
+    agentArchived: agentArchivedAt != null,
+  }));
 };
 
 export const getA2aEndpoint = async (workspaceId: string, id: string) => {
@@ -206,7 +211,7 @@ export type LiveA2aEndpoint = A2aEndpointRow & {
 
 type A2aEndpointNotLive = Extract<
   A2aRejectReason,
-  "unknown_endpoint" | "disabled" | "gate" | "owner_left"
+  "unknown_endpoint" | "disabled" | "agent_archived" | "gate" | "owner_left"
 >;
 
 export type A2aEndpointLookup = (
@@ -228,6 +233,7 @@ export const lookupA2aEndpoint = async (
       a2aAllowed: workspaceTable.a2aAllowed,
       a2aGate: organizationTable.a2aGate,
       owner: ownerStandingColumns,
+      agentArchivedAt: agentTable.archivedAt,
     })
     .from(a2aEndpointTable)
     .innerJoin(
@@ -238,6 +244,7 @@ export const lookupA2aEndpoint = async (
       organizationTable,
       eq(organizationTable.id, workspaceTable.organizationId),
     )
+    .innerJoin(agentTable, eq(agentTable.id, a2aEndpointTable.agentId))
     .innerJoin(userTable, eq(userTable.id, workspaceTable.ownerId))
     .leftJoin(organizationMember, ownerMembershipJoin())
     .where(eq(a2aEndpointTable.id, endpointId))
@@ -249,6 +256,7 @@ export const lookupA2aEndpoint = async (
     organizationId: row.organizationId,
     workspaceId: row.endpoint.workspaceId,
   });
+  if (row.agentArchivedAt != null) return notLive("agent_archived");
   if (!row.endpoint.enabled) return notLive("disabled");
   if (!gateAdmits(row.a2aGate, row.a2aAllowed)) {
     return notLive("gate");
@@ -315,6 +323,7 @@ export const listOrgA2aEndpoints = async (
         enabled: a2aEndpointTable.enabled,
         agentId: agentTable.id,
         agentName: agentTable.name,
+        agentArchivedAt: agentTable.archivedAt,
         workspaceId: workspaceTable.id,
         workspaceName: workspaceTable.name,
         ownerId: userTable.id,
@@ -350,8 +359,9 @@ export const listOrgA2aEndpoints = async (
     listed.push(toPublicToken(token));
     byEndpoint.set(token.endpointId, listed);
   }
-  return endpoints.map((endpoint) => ({
+  return endpoints.map(({ agentArchivedAt, ...endpoint }) => ({
     ...endpoint,
+    agentArchived: agentArchivedAt != null,
     tokens: byEndpoint.get(endpoint.id) ?? [],
   }));
 };

@@ -57,8 +57,8 @@ describe("Trigger-run Session foreign key", () => {
     );
     await expect(
       pg.exec(`
-        INSERT INTO "agent_session" ("id", "workspace_id", "trigger_run_id", "a2a_endpoint_id")
-          VALUES ('c2', 'ws-1', 'r2', 'ep-1');
+        INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "trigger_run_id", "a2a_endpoint_id")
+          VALUES ('c2', 'ws-1', 'agent-1', 'r2', 'ep-1');
       `),
     ).rejects.toThrow(/agent_session_one_binding/);
   });

@@ -148,8 +148,8 @@ beforeAll(async () => {
       VALUES ('ep-1', 'ws-1', 'agent-1', 'Helper', 'Helps');
     INSERT INTO "a2a_token" ("id", "endpoint_id", "name", "token_hash", "token_created_at", "token_expires_at")
       VALUES ('tok-1', 'ep-1', 'Client', 'h', now(), now() + interval '30 days');
-    INSERT INTO "agent_session" ("id", "workspace_id", "status")
-      VALUES ('chat-1', 'ws-1', 'running');
+    INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "status")
+      VALUES ('chat-1', 'ws-1', 'agent-1', 'running');
     INSERT INTO "agent_session_message" ("agent_session_id", "id", "parent_id", "role", "parts", "created_at")
       VALUES ('chat-1', 'msg-a', NULL, 'user', '[]', now()),
              ('chat-1', 'msg-b', NULL, 'user', '[]', now());

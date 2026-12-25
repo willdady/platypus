@@ -126,6 +126,32 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("AgentSessionHistory archived Agent", () => {
+  it("names and avatars the archived Agent from the archived list, with an Archived badge", () => {
+    setRead(AGENT_KEY, { data: null });
+    setRead("agents?archived=true", {
+      data: {
+        results: [{ id: "a1", name: "Retired", reason: "archived" }],
+      },
+    });
+    setRead(sessionsKey(), {
+      data: { results: [session("c1", "Old line")], totalCount: 1 },
+    });
+    renderHistory();
+
+    expect(screen.queryByText("Agent not found")).not.toBeInTheDocument();
+    expect(screen.getByText("Retired")).toBeInTheDocument();
+    expect(screen.getByText("Archived")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Old line/ })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /New session/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Settings" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("AgentSessionHistory list", () => {
   it("shows History with the Agent's avatar and name and links each entry to its Session", () => {
     seedAgent();

@@ -39,6 +39,7 @@ import {
 import type {
   Provider,
   AgentResponse,
+  ArchivedAgent,
   ToolSet,
   Skill,
   ArtifactList,
@@ -58,6 +59,8 @@ import { isTurnInFlight, runMayBeLive } from "@/lib/turn-recovery";
 import { matchesCollectionList, scopedPath, scopedUrl } from "@/lib/api-write";
 import { useSandboxUploads } from "@/hooks/use-sandbox-uploads";
 import { Button } from "@/components/ui/button";
+import { ArchivedBadge } from "@/components/archived-badge";
+import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useResetOnChange } from "@/hooks/use-reset-on-change";
@@ -307,6 +310,11 @@ export function AgentSessionView({
     mutate: mutateAgents,
   } = useScopedList<AgentResponse>("agents", scope);
 
+  const { results: archivedAgents } = useScopedList<ArchivedAgent>(
+    ARCHIVED_AGENTS_ENTITY,
+    scope,
+  );
+
   const agentsIfLoaded = agentsData?.results;
 
   const { results: toolSets } = useScopedList<ToolSet>("tools", scope);
@@ -446,6 +454,18 @@ export function AgentSessionView({
     () => (agentId ? (agents.find((a) => a.id === agentId) ?? null) : null),
     [agentId, agents],
   );
+  const archivedSelectedAgent = useMemo(
+    () =>
+      !selectedAgent && agentId
+        ? (archivedAgents.find((a) => a.id === agentId) ?? null)
+        : null,
+    [agentId, archivedAgents, selectedAgent],
+  );
+  const displayAgent = selectedAgent ?? archivedSelectedAgent;
+  const agentArchivedReadOnly =
+    agentSessionData?.readOnlyReason === "agent_archived";
+  const agentIsArchived =
+    Boolean(archivedSelectedAgent) || agentArchivedReadOnly;
 
   const agentSessionHasNoAgent =
     Boolean(agentSessionData) && !agentSessionData?.agentId;
@@ -461,11 +481,15 @@ export function AgentSessionView({
       : "This session belongs to an A2A client. Only it can add messages."
     : triggerRunReadOnly
       ? "This session belongs to a Trigger run, so it can't be changed here."
-      : agentSessionHasNoAgent
-        ? "This session has no Agent, so it can't be continued."
-        : agentSessionAgentGone
-          ? TURN_AGENT_UNAVAILABLE_ERROR
-          : null;
+      : agentArchivedReadOnly
+        ? ownsWorkspace
+          ? "This agent is archived. Restore it to continue this session."
+          : "This agent is archived."
+        : agentSessionHasNoAgent
+          ? "This session has no Agent, so it can't be continued."
+          : agentSessionAgentGone
+            ? TURN_AGENT_UNAVAILABLE_ERROR
+            : null;
   const canInteract = canSendMessages && !agentSessionReadOnlyReason;
 
   const agentSkills = useMemo(
@@ -704,7 +728,8 @@ export function AgentSessionView({
   const newSessionButton =
     !canSendMessages ||
     a2aClientReadOnly ||
-    triggerRunReadOnly ? null : newSessionLoading ? (
+    triggerRunReadOnly ||
+    agentIsArchived ? null : newSessionLoading ? (
       newSessionDisabled
     ) : agentId && selectedAgent ? (
       messages.length === 0 ? (
@@ -764,31 +789,33 @@ export function AgentSessionView({
         : undefined
       : workspaceRoutes(orgId, workspaceId).agents.detail(selectedAgent.id)
     : undefined;
-  const agentHeader = selectedAgent ? (
+  const agentHeader = displayAgent ? (
     <div className="flex min-w-0 items-center gap-1 sm:gap-1.5">
       <AgentAvatar
-        agent={selectedAgent}
+        agent={displayAgent}
         className="size-4 shrink-0 sm:size-5"
         decorative
       />
       <span className="max-w-18 truncate text-xs font-medium md:max-w-16 lg:max-w-20 sm:text-sm xl:max-w-32">
-        {selectedAgent.name}
+        {displayAgent.name}
       </span>
+      {agentIsArchived && <ArchivedBadge />}
     </div>
   ) : null;
-  const settingsButton = settingsHref ? (
-    <Button
-      asChild
-      variant="ghost"
-      size="sm"
-      className="size-7 p-0! xl:w-auto xl:px-2.5!"
-    >
-      <Link href={settingsHref} aria-label="Settings">
-        <Settings className="size-4" />
-        <span className="hidden xl:inline">Settings</span>
-      </Link>
-    </Button>
-  ) : null;
+  const settingsButton =
+    settingsHref && !agentIsArchived ? (
+      <Button
+        asChild
+        variant="ghost"
+        size="sm"
+        className="size-7 p-0! xl:w-auto xl:px-2.5!"
+      >
+        <Link href={settingsHref} aria-label="Settings">
+          <Settings className="size-4" />
+          <span className="hidden xl:inline">Settings</span>
+        </Link>
+      </Button>
+    ) : null;
   const headerActions = (
     <HeaderActionsPortal>
       <div className="flex min-w-0 items-center gap-0.5 xl:gap-1.5">

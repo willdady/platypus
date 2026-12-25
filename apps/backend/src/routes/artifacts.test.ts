@@ -153,6 +153,58 @@ describe("Artifact Routes", () => {
     });
   });
 
+  it("joins the creating Agent's name, or null when there is no Agent", async () => {
+    const fake = world();
+    fake.tables.agent = [
+      {
+        id: "agent-1",
+        workspaceId,
+        organizationId: null,
+        name: "Helper",
+      },
+    ];
+    mockSession();
+
+    const read = await app.request(`${baseUrl}/${artifactId}`);
+    expect(read.status).toBe(200);
+    expect((await read.json()) as unknown).toMatchObject({
+      artifact: { createdByAgentName: "Helper" },
+    });
+
+    const list = await app.request(baseUrl);
+    expect(list.status).toBe(200);
+    expect((await list.json()) as unknown).toMatchObject({
+      results: [{ id: artifactId, createdByAgentName: "Helper" }],
+    });
+
+    fake.tables.artifact.push({
+      id: "artifact-no-agent",
+      workspaceId,
+      sourceAgentSessionId: null,
+      createdByAgentId: null,
+      title: "No creator",
+      type: "markdown",
+      language: null,
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+    });
+    fake.tables.artifact_version.push({
+      id: "v-no-agent",
+      artifactId: "artifact-no-agent",
+      version: 1,
+      content: "Body",
+      author: "user",
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    });
+    const listed = (await (await app.request(baseUrl)).json()) as {
+      results: { id: string; createdByAgentName: string | null }[];
+    };
+    expect(
+      listed.results.find((a) => a.id === "artifact-no-agent")
+        ?.createdByAgentName,
+    ).toBeNull();
+  });
+
   it("reads a named version", async () => {
     world();
     mockSession();

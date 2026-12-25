@@ -255,6 +255,7 @@ const seed = ({
   ownerIsMember = true,
   ownerRole = "user",
   owner = {},
+  agent = {},
   tokens = [],
 }: {
   endpoint?: Row;
@@ -263,6 +264,7 @@ const seed = ({
   ownerIsMember?: boolean;
   ownerRole?: string;
   owner?: Row;
+  agent?: Row;
   tokens?: Row[];
 } = {}) =>
   seedDb({
@@ -296,6 +298,7 @@ const seed = ({
         toolSetIds: ["crm"],
         skillIds: ["refunds"],
         subAgentIds: [],
+        ...agent,
       },
     ],
     a2a_endpoint: [
@@ -420,6 +423,7 @@ describe("GET /a2a/:endpointId/.well-known/agent-card.json", () => {
       { owner: { banned: true, banExpires: new Date(Date.now() + 60_000) } },
       "ep-1",
     ],
+    ["the Agent is archived", { agent: { archivedAt: "2026-01-01" } }, "ep-1"],
   ] as const)("is the same 404 when %s", async (_case, options, id) => {
     seed(options);
 
@@ -909,6 +913,18 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: "Not Found" });
+  });
+
+  it("is the card's 404 when its Agent is archived, starting nothing", async () => {
+    const { tables } = seedConversation();
+    tables.agent[0].archivedAt = "2026-01-01";
+
+    const res = await send({ messageId: "msg-archived" });
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "Not Found" });
+    expect(rows("agent_session")).toHaveLength(0);
+    expect(model.prompts).toHaveLength(0);
   });
 
   it.each([

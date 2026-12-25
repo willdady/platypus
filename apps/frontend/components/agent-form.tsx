@@ -12,7 +12,6 @@ import { AgentModelSelect } from "@/components/agent-model-select";
 import { FormSwitchField } from "@/components/form-switch-field";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { FormAdvancedSection } from "@/components/form-advanced-section";
-import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { DetailFormState } from "@/components/detail-form-state";
 import { SearchInput } from "@/components/search-input";
 import { ListState } from "@/components/list-state";
@@ -22,7 +21,7 @@ import { AgentFormSkeleton } from "@/components/agent-form-skeleton";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useResetOnChange } from "@/hooks/use-reset-on-change";
-import { useEntityDelete, useEntityForm } from "@/hooks/use-entity-form";
+import { useEntityForm } from "@/hooks/use-entity-form";
 import Link from "next/link";
 import { ImageIcon, Camera, X, Building } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -326,15 +325,6 @@ function AgentForm({
 
       router.push(doneHref);
     },
-  });
-
-  const { dialogProps, openDeleteDialog } = useEntityDelete<Agent>({
-    entity: "agents",
-    scope,
-    id: agentId,
-    successMessage: "Agent deleted",
-    onSuccess: () => router.push(doneHref),
-    guidanceOnForbidden: true,
   });
 
   useResetOnChange(
@@ -831,12 +821,7 @@ function AgentForm({
         submitText={agentId ? "Update" : "Save"}
         pending={isSubmitting}
         submitDisabled={isSubmitting || readOnly || !canSubmit}
-        deleteVisible={!!agentId && !isOrgScoped}
-        deleteDisabled={isSubmitting}
-        onDelete={openDeleteDialog}
       />
-
-      <DeleteConfirmDialog noun="agent" {...dialogProps} />
     </form>
   );
 

@@ -108,9 +108,8 @@ button then reads **Update**.
 A Shared Agent, badged **Organization** in the list, is read-only in a
 Workspace. Open it from the sidebar to talk to it; **Agent info** shows what it
 brings to the conversation. If you can edit it there, **Settings** in a Session's
-header opens it in **Organization settings**. Edit or delete it from
-**Organization settings**, or [clone it](#clone-an-agent) into an Agent of your
-own.
+header opens it in **Organization settings**. Edit it from **Organization
+settings**, or [clone it](#clone-an-agent) into an Agent of your own.
 
 <Callout type="info">
   Opening an Agent is the whole choice — the Agent already carries its Provider
@@ -479,16 +478,53 @@ or left out when it has none. If every Agent is hidden, the main list reads
   hidden again.
 </Callout>
 
-## Delete an Agent
+## Archive and restore an Agent
 
-Choose **Delete** from the Agent's three-dot menu on the Workspace home, or open
-the Agent and click **Delete**. Deleting an Agent that a Trigger still runs
-is refused, naming each Trigger — delete those Triggers or switch them to
-another Agent first. A deleted Agent is also removed from every other Agent's
-**Sub-Agents** card, and its [A2A endpoints](/building-with-platypus/a2a-endpoints#deleting)
-are deleted with it, tokens included — any outside client calling them stops
-working, with no warning. Every [Notification](/building-with-platypus/notifications)
-the Agent posted is deleted too.
+An Agent is never deleted from its own menu. **Archive** leaves it out of the
+sidebar, the Agents list, pickers and the command menu while keeping its
+configuration and its Sessions. The **Workspace Owner** archives a Workspace
+Agent from **Archive** in its card's ⋮ menu on the Workspace home; an **Org
+Admin** archives a Shared Agent from **Organization settings → Agents**. A Shared
+Agent has to be detached from every Workspace and removed from every Blueprint
+first.
+
+Archiving is refused with a message while a Trigger still uses the Agent, naming
+each Trigger to delete or switch, or while the Agent is replying in any Session,
+including an A2A Session or a Trigger run. Stop it or wait until it finishes,
+then archive it. The confirmation says the Agent leaves the sidebar and can't be
+used until restored, that its Sessions are kept, and lists the [A2A
+endpoints](/building-with-platypus/a2a-endpoints#agent-archived) that stop
+answering until then.
+
+Archived Agents sit in a collapsed **Archived** section at the very bottom of
+the sidebar, below **Hidden**, and at the bottom of **Organization settings →
+Agents** for Shared Agents. They never appear under **Hidden** and do not count
+towards **All agents are hidden**. The section is absent when nothing is archived, and starts collapsed on
+every page load. A sidebar row opens the Agent's History. The Workspace Owner
+can **Restore** a Workspace Agent from the row's ⋮ menu; an Org Admin restores a
+Shared Agent from the Organization's list.
+
+While archived, an Agent can't be opened, edited or have its avatar changed.
+It can't be pinned, hidden or unhidden, or promoted. Attaching it, adding it as
+a [Sub-Agent](#compose-sub-agents), or linking an A2A endpoint to it is refused
+like an unknown Agent. Starting a new Session with it is refused the same way.
+Its existing Sessions can still be read, stopped and deleted, but every other
+change is refused. A Session of an archived Agent shows **Archived** beside its
+name with no **New session** or **Settings**, and its notice says **This agent
+is archived. Restore it to continue this session.** Someone who cannot restore
+it, such as an Org Admin who does not own the Workspace, sees only **This agent
+is archived.**
+
+Restoring brings back the Agent's settings, avatar, pins, hidden mark,
+Sub-Agent links, A2A endpoints and their tokens. The links stay in a parent Agent's **Sub-Agents**
+while their target is archived, and editing the parent keeps them. An archived
+Sub-Agent is left out of a Turn silently rather than reported as unavailable,
+and a delegation already running when it is archived finishes. While archived,
+an Agent still counts as using its **Provider**, so deleting the Provider is
+refused and names it as `(archived)`. An [A2A
+endpoint](/building-with-platypus/a2a-endpoints#agent-archived) whose Agent is
+archived stays in the list badged **Agent archived** and answers as a disabled
+endpoint until the Agent is restored.
 
 ## Where to next
 

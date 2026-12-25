@@ -60,6 +60,10 @@ beforeAll(async () => {
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support'),
              ('ws-2', 'org-1', 'u1', 'Support');
+    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
+      VALUES ('p1', 'ws-1', 'P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
+      VALUES ('agent-1', 'ws-1', 'p1', 'Helper', 'Helps', 'm');
   `);
 }, 60_000);
 
@@ -132,7 +136,7 @@ describe("stored file cleanup", () => {
 
   it("drops a queued prefix without deleting files when that Session exists again", async () => {
     await pg.exec(
-      `INSERT INTO "agent_session" ("id", "workspace_id") VALUES ('chat-gone', 'ws-1')`,
+      `INSERT INTO "agent_session" ("id", "workspace_id", "agent_id") VALUES ('chat-gone', 'ws-1', 'agent-1')`,
     );
 
     await expect(drainStoredFileCleanup({ database, storage })).resolves.toBe(
@@ -150,7 +154,7 @@ describe("stored file cleanup", () => {
 
   it("still deletes the prefix when a Session with the same id is in another Workspace", async () => {
     await pg.exec(
-      `INSERT INTO "agent_session" ("id", "workspace_id") VALUES ('chat-gone', 'ws-2')`,
+      `INSERT INTO "agent_session" ("id", "workspace_id", "agent_id") VALUES ('chat-gone', 'ws-2', 'agent-1')`,
     );
 
     await expect(drainStoredFileCleanup({ database, storage })).resolves.toBe(

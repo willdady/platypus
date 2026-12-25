@@ -2,8 +2,11 @@
 
 import Link from "next/link";
 import { useParams, usePathname, useSearchParams } from "next/navigation";
-import type { Agent, AgentSession } from "@platypus/schemas";
+import type { Agent, AgentSession, ArchivedAgent } from "@platypus/schemas";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
+import { useScopedList } from "@/hooks/use-scoped-list";
+import { useRestoreArchivedAgent } from "@/hooks/use-restore-archived-agent";
+import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
 import { canPinAgent } from "@/lib/authorization";
 import { useCanConfigureWorkspaceResource } from "@/hooks/use-can-configure-workspace-resource";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
@@ -48,6 +51,7 @@ import {
   Loader2,
   Pin,
   PinOff,
+  RotateCcw,
 } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { activeAgentSessionIdFromPathname } from "@/lib/agent-session-list-poll";
@@ -119,6 +123,8 @@ export function AppSidebar() {
     refreshInterval: (latest) => agentListPollIntervalMs(latest?.results ?? []),
   });
 
+  const { results: archivedAgents, mutate: mutateArchived } =
+    useScopedList<ArchivedAgent>(ARCHIVED_AGENTS_ENTITY, scope);
   const activeSessionId = activeAgentSessionIdFromPathname(
     pathname,
     orgId,
@@ -155,6 +161,14 @@ export function AppSidebar() {
   });
   const hiddenOpen =
     hiddenState.scopeKey === scopeKey ? hiddenState.open : false;
+  const [archivedState, setArchivedState] = useState({
+    scopeKey,
+    open: false,
+  });
+  const archivedOpen =
+    archivedState.scopeKey === scopeKey ? archivedState.open : false;
+  const { restoringId, restore: restoreArchived } =
+    useRestoreArchivedAgent(scope);
 
   const marks = useOptimisticRows<SidebarAgent>();
   const togglePin = (agent: SidebarAgent) => {
@@ -193,6 +207,53 @@ export function AppSidebar() {
     agents.length > 0 && agents.every((agent) => agent.isHidden);
   const hasFilter = filterQuery.trim().length > 0;
   const hiddenExpanded = hasFilter || hiddenOpen;
+
+  const renderArchivedAgent = (agent: ArchivedAgent) => {
+    const active = agent.id === activeAgentId;
+    return (
+      <SidebarMenuItem key={agent.id}>
+        <SidebarMenuButton asChild isActive={active}>
+          <Link
+            href={routes.agents.history(agent.id)}
+            onClick={closeSheet}
+            aria-current={active ? "page" : undefined}
+          >
+            <AgentAvatar agent={agent} className="size-4 shrink-0" decorative />
+            <span className="min-w-0 flex-1 truncate">{agent.name}</span>
+          </Link>
+        </SidebarMenuButton>
+        {ownsWorkspace && (
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <SidebarMenuAction
+                className="text-muted-foreground"
+                aria-label={`Actions for ${agent.name}`}
+              >
+                <EllipsisVertical className="size-4" />
+              </SidebarMenuAction>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              className="max-w-3xs"
+              side="right"
+              align="start"
+            >
+              <DropdownMenuItem
+                disabled={restoringId === agent.id}
+                onSelect={() =>
+                  void restoreArchived(agent, async () => {
+                    await Promise.all([mutateAgents(), mutateArchived()]);
+                  })
+                }
+              >
+                <RotateCcw className="size-4" />
+                Restore
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </SidebarMenuItem>
+    );
+  };
 
   const renderAgent = (agent: SidebarAgent) => {
     const active = agent.id === activeAgentId;
@@ -395,6 +456,28 @@ export function AppSidebar() {
                   </Collapsible>
                 )}
               </>
+            )}
+            {archivedAgents.length > 0 && (
+              <Collapsible
+                open={archivedOpen}
+                onOpenChange={(open) => setArchivedState({ scopeKey, open })}
+              >
+                <SidebarGroup role="group" aria-label="Archived">
+                  <SidebarGroupLabel asChild>
+                    <CollapsibleTrigger className="group w-full">
+                      <ChevronRight className="size-4 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-90" />
+                      <span>Archived</span>
+                    </CollapsibleTrigger>
+                  </SidebarGroupLabel>
+                  <CollapsibleContent>
+                    <SidebarGroupContent>
+                      <SidebarMenu>
+                        {archivedAgents.map(renderArchivedAgent)}
+                      </SidebarMenu>
+                    </SidebarGroupContent>
+                  </CollapsibleContent>
+                </SidebarGroup>
+              </Collapsible>
             )}
           </SidebarContent>
           <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-sidebar to-transparent" />

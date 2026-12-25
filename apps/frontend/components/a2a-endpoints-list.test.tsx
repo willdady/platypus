@@ -34,6 +34,7 @@ const ENDPOINT = {
   agentName: "Helper",
   name: "Acme helpdesk",
   enabled: false,
+  agentArchived: false,
   liveTokenCount: 1,
 };
 
@@ -56,6 +57,16 @@ describe("A2aEndpointsList", () => {
     expect(
       screen.getByRole("link", { name: /Add A2A endpoint/ }),
     ).toBeInTheDocument();
+  });
+
+  it("says Agent archived when the endpoint's Agent is archived", async () => {
+    mockScopedSWR(
+      { "/a2a-endpoints": [{ ...ENDPOINT, agentArchived: true }] },
+      { strict: true },
+    );
+    await renderList(<A2aEndpointsList orgId="org1" workspaceId="ws1" />);
+
+    expect(screen.getByText("Agent archived")).toBeInTheDocument();
   });
 
   it("flags an endpoint with no live tokens, beside Disabled", async () => {

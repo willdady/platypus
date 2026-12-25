@@ -140,7 +140,7 @@ describe("@platypus/tools-platform — loaded into the core registry", () => {
       "agent-management",
     )!.buildTurnTools(ctx, undefined, () => {});
     expect(Object.keys(managementTools).sort()).toEqual(
-      ["createAgent", "deleteAgent", "updateAgent"].sort(),
+      ["archiveAgent", "createAgent", "updateAgent"].sort(),
     );
   });
 });

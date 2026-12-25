@@ -167,6 +167,7 @@ const baseAgent = {
   description: "Test agent",
   inputPlaceholder: null,
   avatarKey: null,
+  archivedAt: null,
   createdAt: new Date(),
   updatedAt: new Date(),
 };
@@ -909,6 +910,65 @@ describe("session-execution", () => {
       expect(turn.stream.system).toContain("`sub-foreign`");
       expect(turn.stream.system).toContain("`sub-detached`");
       expect(turn.stream.system).toContain("not available in this workspace");
+    });
+
+    it("still reports an archived Sub-Agent from outside this Workspace as unavailable", async () => {
+      const archivedElsewhere = {
+        ...baseAgent,
+        id: "sub-archived-elsewhere",
+        name: "Archived Elsewhere",
+        description: "Was archived in another workspace.",
+        workspaceId: "ws-other",
+        archivedAt: new Date("2026-01-01"),
+      };
+      const parent = {
+        ...baseAgent,
+        subAgentIds: ["sub-archived-elsewhere"],
+      };
+      const queries = createInMemoryTurnQueries({
+        workspaces: [baseWorkspace],
+        agents: [parent, archivedElsewhere],
+        providers: [baseProvider],
+      });
+
+      const turn = await prepareTurn(
+        { ...baseInput, request: { agentId: parent.id } },
+        queries,
+      );
+
+      expect(turn.stream.system).toContain("## Unavailable Sub-Agents");
+      expect(turn.stream.system).toContain("`sub-archived-elsewhere`");
+      await turn.dispose();
+    });
+
+    it("leaves an archived Sub-Agent out silently, with no unavailable report", async () => {
+      const archivedSubAgent = {
+        ...baseAgent,
+        id: "sub-archived",
+        name: "Archived Agent",
+        description: "Was archived.",
+        archivedAt: new Date("2026-01-01"),
+      };
+      const parent = {
+        ...baseAgent,
+        subAgentIds: ["sub-archived"],
+      };
+      const queries = createInMemoryTurnQueries({
+        workspaces: [baseWorkspace],
+        agents: [parent, archivedSubAgent],
+        providers: [baseProvider],
+      });
+
+      const turn = await prepareTurn(
+        { ...baseInput, request: { agentId: parent.id } },
+        queries,
+      );
+
+      expect(turn.stream.tools).not.toHaveProperty("delegate");
+      expect(turn.stream.system).not.toContain("Archived Agent");
+      expect(turn.stream.system).not.toContain("sub-archived");
+      expect(turn.stream.system).not.toContain("## Unavailable Sub-Agents");
+      await turn.dispose();
     });
 
     it("sends the Agent's own seed, not the request's, on an Agent turn", async () => {

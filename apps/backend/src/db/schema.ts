@@ -236,8 +236,11 @@ export const agentSession = pgTable(
       .$type<AgentSessionStatus>()
       .notNull()
       .default("succeeded"),
-    // why: no FK; a dangling id is how the Session shows its Agent is gone
-    agentId: t.text("agent_id"),
+    // why: the foreign key cascades when the Agent or its Workspace goes, and an archived Agent keeps its Sessions
+    agentId: t
+      .text("agent_id")
+      .notNull()
+      .references(() => agent.id, { onDelete: "cascade" }),
 
     lastMemoryProcessedAt: t.timestamp("last_memory_processed_at"),
     memoryExtractionStatus: t
@@ -473,6 +476,7 @@ export const agent = pgTable(
       .default([]),
     inputPlaceholder: t.text("input_placeholder"),
     avatarKey: t.text("avatar_key"),
+    archivedAt: t.timestamp("archived_at"),
     createdAt: t.timestamp("created_at").notNull().defaultNow(),
     updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
   }),

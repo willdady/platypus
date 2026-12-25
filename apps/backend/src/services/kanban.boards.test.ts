@@ -595,6 +595,32 @@ describe("kanban module — Boards and Columns", () => {
       ]);
     });
 
+    it("keeps an archived Agent's name on a card already assigned to it", async () => {
+      const seeded = rows();
+      seeded.agent = [
+        {
+          id: "agent-1",
+          name: "Archived Bot",
+          avatarKey: null,
+          archivedAt: "2026-01-01",
+        },
+      ];
+      const { database } = seed(seeded);
+
+      const state = await resolveBoardState(
+        database,
+        await getBoardState(database, scope, "board-a"),
+        "http://api.test",
+      );
+
+      expect(
+        state.columns[0].cards.find((card) => card.id === "card-2")
+          ?.resolvedAssignees,
+      ).toEqual([
+        { type: "agent", id: "agent-1", name: "Archived Bot", image: null },
+      ]);
+    });
+
     it("resolves names, assignees and comment counts, from this Board only", async () => {
       const { database } = seed(rows());
 

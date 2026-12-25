@@ -1,15 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, isNull, ne, or } from "drizzle-orm";
+import { and, eq, ne, or } from "drizzle-orm";
 import { db, type Tx } from "../../index.ts";
 import {
   transactionWithFollowUp,
   type FollowUpTx,
 } from "../../db/transaction.ts";
 import {
+  agent as agentTable,
   agentSession as agentSessionTable,
   agentSessionMessage,
   workspace as workspaceTable,
 } from "../../db/schema.ts";
+import { resolveScoped } from "../../services/scoped-resource.ts";
 import { ConflictError, isUniqueViolation } from "../../errors.ts";
 import { logger } from "../../logger.ts";
 import {
@@ -105,6 +107,9 @@ export class AgentSessionSink implements RunSink {
     const { workspaceId, parentId } = this.params;
     const message =
       this.params.message && (await this.storeFiles(this.params.message));
+    const turnAgentId =
+      this.params.agentId ?? this.params.newAgentSession?.agentId;
+    if (!turnAgentId) throw new ConflictError("Agent not found");
 
     await db.transaction(async (tx) => {
       // why: a Workspace transfer waits on this lock, so a turn is cancelled by it or sees the new Owner
@@ -121,6 +126,17 @@ export class AgentSessionSink implements RunSink {
       if (!owned) {
         throw new ConflictError("This Workspace has been transferred");
       }
+      // why: archive takes FOR UPDATE on the Agent, so the claim either sees it archived or blocks the archive
+      await tx
+        .select({ id: agentTable.id })
+        .from(agentTable)
+        .where(eq(agentTable.id, turnAgentId))
+        .for("share");
+      const found = await resolveScoped(tx, "agent", turnAgentId, {
+        orgId: this.params.orgId,
+        workspaceId,
+      });
+      if (!found) throw new ConflictError("Agent not found");
       const now = new Date();
       const running = {
         status: "running" as const,
@@ -130,8 +146,6 @@ export class AgentSessionSink implements RunSink {
         runClaim: this.claimToken,
         updatedAt: now,
       };
-      const turnAgentId =
-        this.params.agentId ?? this.params.newAgentSession?.agentId;
       const updated = await tx
         .update(agentSessionTable)
         .set(running)
@@ -139,9 +153,7 @@ export class AgentSessionSink implements RunSink {
           and(
             eq(agentSessionTable.id, ctx.runId),
             eq(agentSessionTable.workspaceId, workspaceId),
-            turnAgentId
-              ? eq(agentSessionTable.agentId, turnAgentId)
-              : isNull(agentSessionTable.agentId),
+            eq(agentSessionTable.agentId, turnAgentId),
             or(
               ne(agentSessionTable.status, "running"),
               agentSessionRunStale(runHeartbeatCutoff(now.getTime())),
@@ -161,7 +173,7 @@ export class AgentSessionSink implements RunSink {
             workspaceId,
             createdAt: new Date(),
             ...this.params.newAgentSession,
-            ...(this.params.agentId ? { agentId: this.params.agentId } : {}),
+            agentId: turnAgentId,
             ...running,
           });
         } catch (error) {

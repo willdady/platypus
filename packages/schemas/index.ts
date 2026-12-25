@@ -374,8 +374,11 @@ export const agentSessionSchema = z.object({
   a2aClientName: z.string().nullable().optional(),
   // Why the Session cannot be changed from the app (ADR-0059), left out when
   // it can. `a2a_client` means it belongs to the A2A client that started it;
-  // `trigger_run` means it belongs to a Trigger run.
-  readOnlyReason: z.enum(["a2a_client", "trigger_run"]).optional(),
+  // `trigger_run` means it belongs to a Trigger run; `agent_archived` means its
+  // Agent is archived.
+  readOnlyReason: z
+    .enum(["a2a_client", "trigger_run", "agent_archived"])
+    .optional(),
   lastActiveAt: z.date(),
   createdAt: z.date(),
   updatedAt: z.date(),
@@ -691,6 +694,19 @@ export const agentResponseSchema = agentBaseSchema.extend({
 });
 
 export type AgentResponse = z.infer<typeof agentResponseSchema>;
+
+/**
+ * An archived Agent as the archived list returns it: enough to show the row
+ * and open its History, and nothing else.
+ */
+export const archivedAgentSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  avatarUrl: z.string().optional(),
+  reason: z.literal("archived"),
+});
+
+export type ArchivedAgent = z.infer<typeof archivedAgentSchema>;
 
 export const agentCreateSchema = strictRequest(
   agentBaseSchema.pick({
@@ -4655,6 +4671,8 @@ export type A2aToken = z.infer<typeof a2aTokenSchema>;
 /** A row of a Workspace's endpoint list: the endpoint, its Agent's name and its live token count. */
 export const a2aEndpointListItemSchema = a2aEndpointSchema.extend({
   agentName: z.string(),
+  /** Whether the endpoint's Agent is archived, so the endpoint answers nothing. */
+  agentArchived: z.boolean(),
   /** Its tokens that have not expired; `0` means no client can call it. */
   liveTokenCount: z.number().int().nonnegative(),
 });
@@ -4677,6 +4695,7 @@ export const orgA2aEndpointSchema = a2aEndpointSchema
   })
   .extend({
     agentName: z.string(),
+    agentArchived: z.boolean(),
     workspaceName: z.string(),
     ownerId: z.string(),
     ownerName: z.string(),
@@ -5010,6 +5029,8 @@ export const artifactSchema = z.object({
   workspaceId: z.string(),
   /** The Agent whose Tool call created the Artifact; null once that Agent is gone. */
   createdByAgentId: z.string().nullable().optional(),
+  /** The creating Agent's name, joined by id; null when there is no Agent. */
+  createdByAgentName: z.string().nullable().optional(),
   title: artifactTitleSchema,
   type: artifactTypeSchema,
   /** Set for `code` Artifacts only; null for every other type. */

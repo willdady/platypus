@@ -10,6 +10,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ArchivedBadge } from "@/components/archived-badge";
 import { DisabledBadge } from "@/components/disabled-badge";
 import { EmptyCard } from "@/components/empty-card";
 import { Network } from "lucide-react";
@@ -91,6 +92,9 @@ export function OrgA2aEndpointsList({ orgId }: { orgId: string }) {
                       <div className="flex items-center gap-2">
                         <span className="font-medium">{endpoint.name}</span>
                         {!endpoint.enabled && <DisabledBadge />}
+                        {endpoint.agentArchived && (
+                          <ArchivedBadge label="Agent archived" />
+                        )}
                       </div>
                       <span className="text-xs text-muted-foreground">
                         Agent: {endpoint.agentName}

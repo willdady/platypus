@@ -11,6 +11,7 @@ import {
   type ArtifactType,
 } from "@platypus/schemas";
 import {
+  agent as agentTable,
   artifact as artifactTable,
   artifactVersion as artifactVersionTable,
 } from "../db/schema.ts";
@@ -24,13 +25,45 @@ type ArtifactExecutor = ArtifactDatabase | Tx;
 export type ArtifactScope = { workspaceId: string };
 
 type ArtifactRow = typeof artifactTable.$inferSelect;
-type PublicArtifact = Omit<ArtifactRow, "sourceAgentSessionId">;
+type PublicArtifact = Omit<ArtifactRow, "sourceAgentSessionId"> & {
+  createdByAgentName: string | null;
+};
+
+const creatorNames = async (
+  database: ArtifactExecutor,
+  ids: (string | null | undefined)[],
+): Promise<Map<string, string>> => {
+  const wanted = [...new Set(ids.filter((id): id is string => !!id))];
+  if (wanted.length === 0) return new Map();
+  const rows = await database
+    .select({ id: agentTable.id, name: agentTable.name })
+    .from(agentTable)
+    .where(inArray(agentTable.id, wanted));
+  return new Map(rows.map((row) => [row.id, row.name]));
+};
+
+const toPublicArtifact = (
+  artifact: ArtifactRow,
+  names: Map<string, string>,
+): PublicArtifact => {
+  const { sourceAgentSessionId: _sourceAgentSessionId, ...rest } = artifact;
+  return {
+    ...rest,
+    createdByAgentName: rest.createdByAgentId
+      ? (names.get(rest.createdByAgentId) ?? null)
+      : null,
+  };
+};
 
 // why: the source Session is kept in the database for filtering and lookups, not sent to clients
-const withoutSourceAgentSession = ({
-  sourceAgentSessionId: _sourceAgentSessionId,
-  ...artifact
-}: ArtifactRow): PublicArtifact => artifact;
+const loadPublicArtifact = async (
+  database: ArtifactExecutor,
+  artifact: ArtifactRow,
+): Promise<PublicArtifact> =>
+  toPublicArtifact(
+    artifact,
+    await creatorNames(database, [artifact.createdByAgentId]),
+  );
 
 export const scopedArtifact = (artifactId: string, scope: ArtifactScope) =>
   and(
@@ -117,7 +150,10 @@ export async function createArtifact(
         .returning(),
     );
 
-    return { artifact: withoutSourceAgentSession(artifact), version };
+    return {
+      artifact: await loadPublicArtifact(tx, artifact),
+      version,
+    };
   });
 }
 
@@ -160,7 +196,7 @@ async function findArtifact(
     : await runner.select().from(artifactTable).where(scoped).limit(1);
 
   if (!artifact) throw new NotFoundError("Artifact not found");
-  return withoutSourceAgentSession(artifact);
+  return await loadPublicArtifact(runner, artifact);
 }
 
 async function latestVersion(tx: Tx, artifactId: string) {
@@ -208,7 +244,10 @@ async function appendVersion(
       .returning(),
   );
 
-  return { artifact: withoutSourceAgentSession(updated), version };
+  return {
+    artifact: await loadPublicArtifact(tx, updated),
+    version,
+  };
 }
 
 export async function rewriteArtifact(
@@ -406,12 +445,16 @@ export async function listArtifacts(
   const latestByArtifact = new Map(
     versions.map((version) => [version.artifactId, version.latestVersion]),
   );
+  const names = await creatorNames(
+    database,
+    artifacts.map((artifact) => artifact.createdByAgentId),
+  );
   const results = artifacts.map((artifact) => {
     const latestVersion = latestByArtifact.get(artifact.id);
     if (latestVersion === undefined) {
       throw new Error(`Artifact ${artifact.id} has no versions`);
     }
-    return { ...withoutSourceAgentSession(artifact), latestVersion };
+    return { ...toPublicArtifact(artifact, names), latestVersion };
   });
 
   const { totalCount } = oneRow(
@@ -439,7 +482,7 @@ export async function renameArtifact(
     .returning();
 
   if (!artifact) throw new NotFoundError("Artifact not found");
-  return withoutSourceAgentSession(artifact);
+  return await loadPublicArtifact(database, artifact);
 }
 
 export async function deleteArtifact(

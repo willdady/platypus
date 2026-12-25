@@ -924,50 +924,14 @@ describe("Agent Routes", () => {
   });
 
   describe("DELETE /:agentId", () => {
-    const rows = {
-      agent: [
-        workspaceAgent({ avatarKey: "avatar-1" }),
-        sharedAgent(),
-        sharedAgent({ id: "shared-2", name: "Unattached" }),
-        workspaceAgent({
-          id: "agent-2",
-          name: "Elsewhere",
-          workspaceId: "ws-2",
-          subAgentIds: ["agent-1", "shared-1"],
-        }),
-      ],
-      attachment: [attachedHere("shared-1")],
-    };
-
-    const remove = (id: string) =>
-      app.request(`${baseUrl}/${id}`, { method: "DELETE" });
-
-    it("should delete a workspace agent, its avatar, and references to it", async () => {
+    it("is removed", async () => {
       mockSession();
-      const fake = world({ rows });
+      const fake = world({ rows: { agent: [workspaceAgent()] } });
 
-      const res = await remove("agent-1");
+      const res = await app.request(`${baseUrl}/agent-1`, { method: "DELETE" });
 
-      expect(res.status).toBe(200);
-      expect(await res.json()).toEqual({ message: "Agent deleted" });
-      expect(agentOf(fake, "agent-1")).toBeUndefined();
-      expect(agentOf(fake, "agent-2")?.subAgentIds).toEqual(["shared-1"]);
-      expect(deleteAvatar).toHaveBeenCalledWith("avatar-1");
-    });
-
-    it.each([
-      ["a shared agent not attached here", "shared-2", 404],
-      ["an attached shared agent (locked)", "shared-1", 403],
-      ["another workspace's agent", "agent-2", 404],
-    ])("refuses %s", async (_label, id, status) => {
-      mockSession();
-      const fake = world({ role: "admin", rows });
-
-      const res = await remove(id);
-
-      expect(res.status).toBe(status);
-      expect(fake.tables.agent).toHaveLength(4);
-      expect(deleteAvatar).not.toHaveBeenCalled();
+      expect(res.status).toBe(404);
+      expect(agentOf(fake, "agent-1")).toBeDefined();
     });
   });
 

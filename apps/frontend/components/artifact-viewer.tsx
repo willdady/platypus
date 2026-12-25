@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useState } from "react";
-import type { Agent, ArtifactType } from "@platypus/schemas";
+import type { Agent, ArchivedAgent, ArtifactType } from "@platypus/schemas";
 import {
   CopyIcon,
   DownloadIcon,
@@ -25,6 +25,8 @@ import { formatDateTime } from "@/lib/format-date";
 import { artifactTypeLabel } from "@/lib/artifact-file";
 import { downloadArtifactContent } from "@/lib/artifact-download";
 import { cn } from "@/lib/utils";
+import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
+import { resolveArtifactCreator } from "@/lib/artifact-creator";
 import {
   isArtifactDeleted,
   useArtifact,
@@ -138,10 +140,21 @@ export function ArtifactViewer({
     "agents",
     showCreator && createdByAgentId ? scope : null,
   );
-  const createdByAgent =
-    showCreator && createdByAgentId
-      ? agents.find((agent) => agent.id === createdByAgentId)
-      : undefined;
+  const { results: archivedAgents } = useScopedList<ArchivedAgent>(
+    ARCHIVED_AGENTS_ENTITY,
+    showCreator && createdByAgentId ? scope : null,
+  );
+  const createdBy =
+    showCreator && data
+      ? resolveArtifactCreator({
+          createdByAgentId: data.artifact.createdByAgentId,
+          createdByAgentName: data.artifact.createdByAgentName,
+          activeAgents: agents,
+          archivedAgents,
+          orgId,
+          workspaceId,
+        })
+      : null;
 
   if (error && isArtifactDeleted(error)) {
     return (
@@ -215,11 +228,7 @@ export function ArtifactViewer({
               </span>
             )}
             {!isLatest && <Badge variant="outline">Read-only</Badge>}
-            <ArtifactCreatedBy
-              agent={createdByAgent}
-              orgId={orgId}
-              workspaceId={workspaceId}
-            />
+            <ArtifactCreatedBy name={createdBy?.name} href={createdBy?.href} />
           </span>
         }
         actions={

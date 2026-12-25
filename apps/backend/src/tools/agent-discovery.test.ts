@@ -163,6 +163,22 @@ describe("createAgentDiscoveryTools", () => {
     ]);
   });
 
+  it("leaves an archived Agent out of listAgents and getAgent", async () => {
+    seedDb({
+      agent: [
+        row("agent-mine", mine),
+        row("agent-archived", mine, { archivedAt: "2026-01-01" }),
+      ],
+    });
+
+    expect((await callTool(tools.listAgents, {})) as { id: string }[]).toEqual([
+      expect.objectContaining({ id: "agent-mine" }),
+    ]);
+    expect(
+      await callTool(tools.getAgent, { agentId: "agent-archived", label: "A" }),
+    ).toEqual({ error: "Agent not found" });
+  });
+
   describe("getAgent", () => {
     beforeEach(() => {
       seedDb(seedScoped("agent", () => ({ avatarKey: "agents/a.png" })));
