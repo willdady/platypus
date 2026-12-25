@@ -41,6 +41,7 @@ vi.mock("./memory-retrieval.ts", async (importOriginal) => ({
 }));
 
 import { startTurn } from "./turn-start.ts";
+import { ConflictError } from "../errors.ts";
 import {
   retrieveRecentSummaries,
   formatSummariesForSystemPrompt,
@@ -188,9 +189,7 @@ describe("startTurn", () => {
     it("refuses the Owner before writing", async () => {
       mockExistingAgentSession.mockResolvedValueOnce([a2aAgentSession]);
 
-      await expect(start(true)).rejects.toThrow(
-        "This Session belongs to an A2A client and can't be changed here",
-      );
+      await expect(start(true)).rejects.toThrow(ConflictError);
       expect(mockStream).not.toHaveBeenCalled();
     });
 

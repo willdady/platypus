@@ -14,6 +14,8 @@ export const AGENT_SESSION_NO_AGENT_MESSAGE =
 export const AGENT_SESSION_AGENT_UNAVAILABLE_MESSAGE =
   "This Session's Agent is no longer available in this Workspace and cannot be continued";
 
+export type AgentSessionCaller = "owner" | "a2a";
+
 export const refuseTriggerRunAgentSession = (
   agentSession: { triggerRunId: string | null } | undefined,
 ): void => {
@@ -26,6 +28,17 @@ export const refuseA2aAgentSession = (
 ): void => {
   if (isA2aAgentSession(agentSession))
     throw new ConflictError(A2A_AGENT_SESSION_READ_ONLY_MESSAGE);
+};
+
+export const refuseUnwritableAgentSession = (
+  agentSession: {
+    triggerRunId: string | null;
+    a2aEndpointId?: string | null;
+  },
+  caller: AgentSessionCaller,
+): void => {
+  refuseTriggerRunAgentSession(agentSession);
+  if (caller === "owner") refuseA2aAgentSession(agentSession);
 };
 
 export const requireAgentSessionAgent = (agentSession: {
@@ -41,8 +54,7 @@ export const requireWritableAgentSession = async (
   ref: { id: string; workspaceId: string },
 ) => {
   const agentSession = await requireOwned(database, "agentSession", ref);
-  refuseTriggerRunAgentSession(agentSession);
-  refuseA2aAgentSession(agentSession);
+  refuseUnwritableAgentSession(agentSession, "owner");
   return agentSession;
 };
 
