@@ -1,6 +1,5 @@
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import type { db } from "../index.ts";
 import {
   agent as agentTable,
   notification as notificationTable,
@@ -10,9 +9,12 @@ import { ownedWhere, resolveOwned } from "./workspace-resource.ts";
 import { dispatchEvent } from "./event-dispatch.ts";
 import { currentRunSource } from "../event-causation.ts";
 import { oneRow } from "../db/one-row.ts";
-import { transactionWithFollowUp, type FollowUpTx } from "../db/transaction.ts";
+import {
+  transactionWithFollowUp,
+  type Database,
+  type FollowUpTx,
+} from "../db/transaction.ts";
 
-type Database = typeof db;
 type NotificationContext = {
   orgId: string;
   workspaceId: string;
@@ -42,11 +44,6 @@ const toRecord = ({
   ...rest,
   source: notificationSource({ sourceAgentSessionId, sourceTriggerRunId }),
 });
-
-const inTransaction = async <T>(
-  database: Database | FollowUpTx,
-  work: (transaction: FollowUpTx) => Promise<T>,
-): Promise<T> => transactionWithFollowUp(database, work);
 
 const agentOwnedWhere = (ctx: NotificationContext, id: string) =>
   and(
@@ -80,7 +77,7 @@ export const createNotification = async (
   data: { title?: string; body: string },
 ) => {
   const source = currentRunSource();
-  return inTransaction(database, async (transaction) => {
+  return transactionWithFollowUp(database, async (transaction) => {
     const rows = await transaction
       .insert(notificationTable)
       .values({
@@ -131,7 +128,7 @@ export const updateNotification = async (
   id: string,
   data: { title?: string; body?: string },
 ) => {
-  return inTransaction(database, async (transaction) => {
+  return transactionWithFollowUp(database, async (transaction) => {
     const rows = await transaction
       .update(notificationTable)
       .set({
@@ -159,7 +156,7 @@ export const deleteNotification = async (
   ctx: NotificationContext,
   id: string,
 ) => {
-  return inTransaction(database, async (transaction) => {
+  return transactionWithFollowUp(database, async (transaction) => {
     if (ctx.agentId) {
       const existing = await transaction
         .select({ id: notificationTable.id })
@@ -187,7 +184,7 @@ export const markRead = async (
   notificationId: string,
   userId: string,
 ) => {
-  return inTransaction(database, async (transaction) => {
+  return transactionWithFollowUp(database, async (transaction) => {
     const owned = await resolveOwned(transaction, "notification", {
       id: notificationId,
       workspaceId: ctx.workspaceId,
@@ -210,7 +207,7 @@ export const markAllRead = async (
   ctx: { orgId: string; workspaceId: string },
   userId: string,
 ) => {
-  await inTransaction(database, async (transaction) => {
+  await transactionWithFollowUp(database, async (transaction) => {
     const inserted = await transaction
       .insert(notificationReadTable)
       .select(

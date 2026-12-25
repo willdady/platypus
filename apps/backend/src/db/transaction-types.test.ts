@@ -55,6 +55,8 @@ const typeChecks = async () => {
   await enqueueA2aPushes(plainTransaction, a2aTask);
   // @ts-expect-error a plain Tx cannot debounce an event Trigger
   await debounceTriggerExecution(plainTransaction, debounceInput);
+  // @ts-expect-error the database handle cannot debounce an event Trigger
+  await debounceTriggerExecution(plainDatabase, debounceInput);
   // @ts-expect-error a plain Tx cannot dispatch events
   await dispatchEvent(plainTransaction, orgId, workspaceId, eventPayload);
   await dispatchWebhookEvent(
@@ -97,7 +99,7 @@ const typeChecks = async () => {
 void typeChecks;
 
 describe("follow-up transaction types", () => {
-  it("rejects a plain transaction handle wherever follow-up work is queued", () => {
-    expect(true).toBe(true);
+  it("has compile-time assertions enforced by typecheck", () => {
+    expect(typeof typeChecks).toBe("function");
   });
 });

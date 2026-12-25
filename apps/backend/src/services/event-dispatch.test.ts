@@ -52,23 +52,17 @@ import {
 import { withCausation, withOriginatingTrigger } from "../event-causation.ts";
 import { clearPendingTriggers, DEBOUNCE_MS } from "./event-trigger-debounce.ts";
 import { clearOutboxTimers, sweepOutbox } from "./outbox.ts";
-import { transactionWithFollowUp, type FollowUpTx } from "../db/transaction.ts";
+import { inFollowUpTransaction } from "../db/transaction.test-fixtures.ts";
 
 let pg: PGlite;
 const db = () => holder.db!;
-
-const withFollowUp = <T>(work: (tx: FollowUpTx) => Promise<T>) =>
-  transactionWithFollowUp(
-    db() as unknown as Parameters<typeof transactionWithFollowUp>[0],
-    work,
-  );
 
 const dispatchEvent = (
   orgId: string,
   workspaceId: string,
   payload: EventTriggerEventPayload,
 ) =>
-  withFollowUp((tx) =>
+  inFollowUpTransaction((tx) =>
     dispatchEventInTransaction(tx, orgId, workspaceId, payload),
   );
 
@@ -77,7 +71,7 @@ const dispatchWebhookEvent = (
   workspaceId: string,
   payload: Parameters<typeof dispatchWebhookEventInTransaction>[3],
 ) =>
-  withFollowUp((tx) =>
+  inFollowUpTransaction((tx) =>
     dispatchWebhookEventInTransaction(tx, orgId, workspaceId, payload),
   );
 
@@ -982,7 +976,7 @@ describe("event-dispatch", () => {
       await seedWebhook();
       let wrote = false;
       await expect(
-        withFollowUp(async (tx) => {
+        inFollowUpTransaction(async (tx) => {
           await dispatchEventInTransaction(
             tx,
             "org-1",

@@ -29,7 +29,6 @@ import { isBanned } from "./owner-membership.ts";
 import {
   cancelPendingTriggerRuns,
   triggerRunsEnded,
-  type EndedTriggerRun,
 } from "./trigger-run-lifecycle.ts";
 import { transactionWithFollowUp, type FollowUpTx } from "../db/transaction.ts";
 
@@ -45,7 +44,6 @@ export type TransferAftermath = {
   orgId: string;
   workspaceId: string;
   runIds: string[];
-  endedTriggerRuns: EndedTriggerRun[];
   endpointIds: string[];
   clearedAgentSessionIds: string[];
 };
@@ -222,7 +220,6 @@ export const applyWorkspaceTransfer = async (
     orgId,
     workspaceId,
     runIds: [...runningAgentSessions, ...runningRuns].map(({ id }) => id),
-    endedTriggerRuns,
     endpointIds: endpoints.map(({ id }) => id),
     clearedAgentSessionIds,
   };

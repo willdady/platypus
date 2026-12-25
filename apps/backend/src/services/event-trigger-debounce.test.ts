@@ -44,6 +44,7 @@ import {
 } from "./event-trigger-debounce.ts";
 import { retryDelayMs, sweepOutbox } from "./outbox.ts";
 import { endTriggerRun } from "./trigger-run-lifecycle.ts";
+import { inFollowUpTransaction } from "../db/transaction.test-fixtures.ts";
 import { currentEventRunHooks } from "./event-run-hooks.ts";
 
 let pg: PGlite;
@@ -62,9 +63,8 @@ const eventContext = (
 const queue = (
   over: { key?: string; context?: ReturnType<typeof eventContext> } = {},
 ) =>
-  debounceTriggerExecution(
-    db() as unknown as Parameters<typeof debounceTriggerExecution>[0],
-    {
+  inFollowUpTransaction((transaction) =>
+    debounceTriggerExecution(transaction, {
       key: over.key ?? "trigger-1:card-1",
       trigger: { id: "trigger-1", agentId: "agent-1" },
       orgId: "org-1",
@@ -73,7 +73,7 @@ const queue = (
       event: "card.updated",
       causingAgents: [],
       originatingTriggerId: undefined,
-    },
+    }),
   );
 
 const outboxRows = () => db().select().from(outboxTable);
@@ -360,6 +360,40 @@ describe("event-trigger-debounce", () => {
 
     expect(mockFireTrigger).toHaveBeenCalledTimes(1);
     expect(await outboxRows()).toHaveLength(0);
+  });
+
+  it("does not fire the event again while the run's end and prune are still pending", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const now = new Date("2026-01-01T12:00:00.000Z");
+    vi.setSystemTime(now);
+
+    await queue();
+    clearPendingTriggers();
+    const endPending = Promise.withResolvers<void>();
+    mockFireTrigger.mockImplementationOnce(async () => {
+      const hooks = currentEventRunHooks();
+      await db().transaction(async (tx) => {
+        await tx.insert(triggerRunTable).values({
+          id: "run-slow",
+          triggerId: "trigger-1",
+          status: "running",
+          runClaim: "claim-slow",
+          startedAt: new Date(),
+        });
+        await hooks?.onRunRecorded?.(tx as unknown as Tx);
+      });
+      hooks?.onRunCommitted?.();
+      await endPending.promise;
+      return "ran";
+    });
+
+    const due = new Date(now.getTime() + DEBOUNCE_MS);
+    await sweepOutbox(due);
+    await sweepOutbox(new Date(due.getTime() + retryDelayMs(1)));
+
+    expect(mockFireTrigger).toHaveBeenCalledTimes(1);
+    expect(await outboxRows()).toHaveLength(0);
+    endPending.resolve();
   });
 
   it("keeps an event due when the run-record transaction rolls back after settling", async () => {

@@ -3,12 +3,7 @@ import { nanoid } from "nanoid";
 import { webhookEventChangedFields } from "@platypus/schemas";
 import { outbox as outboxTable } from "../db/schema.ts";
 import { logger } from "../logger.ts";
-import {
-  afterCommit,
-  transactionWithFollowUp,
-  type Database,
-  type FollowUpTx,
-} from "../db/transaction.ts";
+import { afterCommit, type FollowUpTx } from "../db/transaction.ts";
 import type { EventContext } from "./trigger-firing.ts";
 import {
   clearOutboxTimers,
@@ -57,13 +52,17 @@ export type DebounceTriggerInput = {
 };
 
 export async function debounceTriggerExecution(
-  database: Database | FollowUpTx,
+  transaction: FollowUpTx,
   input: DebounceTriggerInput,
 ): Promise<{ coalesced: boolean; eventsFolded: number }> {
   const { key, trigger, eventContext, event } = input;
-  return transactionWithFollowUp(database, (transaction) =>
-    queuePending(transaction, { key, trigger, eventContext, event, input }),
-  );
+  return queuePending(transaction, {
+    key,
+    trigger,
+    eventContext,
+    event,
+    input,
+  });
 }
 
 async function queuePending(

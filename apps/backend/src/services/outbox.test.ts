@@ -43,7 +43,7 @@ import {
   WEBHOOK_MAX_AGE_MS,
 } from "./outbox.ts";
 import { endTriggerRun } from "./trigger-run-lifecycle.ts";
-import { transactionWithFollowUp } from "../db/transaction.ts";
+import { inFollowUpTransaction } from "../db/transaction.test-fixtures.ts";
 
 let pg: PGlite;
 const db = () => holder.db!;
@@ -53,9 +53,8 @@ const dispatchWebhookEvent = (
   workspaceId: string,
   payload: Parameters<typeof dispatchWebhookEventInTransaction>[3],
 ) =>
-  transactionWithFollowUp(
-    db() as unknown as Parameters<typeof transactionWithFollowUp>[0],
-    (tx) => dispatchWebhookEventInTransaction(tx, orgId, workspaceId, payload),
+  inFollowUpTransaction((tx) =>
+    dispatchWebhookEventInTransaction(tx, orgId, workspaceId, payload),
   );
 
 beforeAll(async () => {
