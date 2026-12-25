@@ -938,6 +938,83 @@ describe("processMemoryExtractionBatch session selection", () => {
     expect(prompt).not.toContain("edited-away");
     expect(prompt).not.toContain("deleted question");
   });
+
+  it("makes no model call when every message is excluded", async () => {
+    seedAgentSessions(agentSession("excluded"));
+    for (const message of fake.tables.agent_session_message) {
+      message.memoryExcluded = true;
+    }
+
+    expect(await run()).toEqual([]);
+    expect(mockGenerateText).not.toHaveBeenCalled();
+    expect(agentSessionRow("excluded")).toMatchObject({
+      memoryExtractionStatus: "completed",
+      memoryCursorId: "excluded:1",
+    });
+  });
+
+  it("reads a new message while leaving excluded messages out of context and new input", async () => {
+    seedAgentSessions(
+      agentSession("partial", {
+        messages: [
+          {
+            role: "user",
+            parts: [{ type: "text", text: "session:partial old question" }],
+          },
+          {
+            role: "assistant",
+            parts: [{ type: "text", text: "old reply" }],
+          },
+          {
+            role: "user",
+            parts: [{ type: "text", text: "session:partial new question" }],
+          },
+          {
+            role: "assistant",
+            parts: [{ type: "text", text: "new reply" }],
+          },
+        ],
+        memoryExtractionStatus: "completed",
+        memoryCursorId: "partial:1",
+      }),
+    );
+    for (const index of [0, 1]) {
+      fake.tables.agent_session_message[index].memoryExcluded = true;
+    }
+
+    expect(await run()).toEqual(["partial"]);
+    const { prompt } = mockGenerateText.mock.calls[0][0] as { prompt: string };
+    expect(prompt).not.toContain("old question");
+    expect(prompt).not.toContain("old reply");
+    expect(section("context")).toBe("");
+    expect(section("new-messages")).toBe(
+      "user: session:partial new question\n\nassistant: new reply",
+    );
+    expect(agentSessionRow("partial").memoryCursorId).toBe("partial:3");
+  });
+
+  it("skips an excluded message sitting before a new one", async () => {
+    seedAgentSessions(
+      agentSession("gap", {
+        messages: [
+          {
+            role: "user",
+            parts: [{ type: "text", text: "session:gap excluded turn" }],
+          },
+          {
+            role: "user",
+            parts: [{ type: "text", text: "session:gap new turn" }],
+          },
+        ],
+      }),
+    );
+    fake.tables.agent_session_message[0].memoryExcluded = true;
+
+    expect(await run()).toEqual(["gap"]);
+    const { prompt } = mockGenerateText.mock.calls[0][0] as { prompt: string };
+    expect(prompt).not.toContain("excluded turn");
+    expect(section("new-messages")).toBe("user: session:gap new turn");
+  });
 });
 
 describe("processMemoryExtractionBatch provider visibility", () => {

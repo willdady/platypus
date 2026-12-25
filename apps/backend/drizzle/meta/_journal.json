@@ -880,8 +880,15 @@
     {
       "idx": 125,
       "version": "7",
-      "when": 1798241186534,
-      "tag": "0125_special_newton_destine",
+      "when": 1798241100003,
+      "tag": "0125_handy_madelyne_pryor",
+      "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1798241742428,
+      "tag": "0126_broken_swordsman",
       "breakpoints": true
     }
   ]

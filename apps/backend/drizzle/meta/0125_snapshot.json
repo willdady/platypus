@@ -1,5 +1,5 @@
 {
-  "id": "423fc5cd-cfd9-4032-b72a-1db2d2c64d5e",
+  "id": "2890e737-cb62-45cf-a9de-087be166d7f2",
   "prevId": "7a679718-08dd-46bc-ab64-8e692116bb81",
   "version": "7",
   "dialect": "postgresql",
@@ -1274,6 +1274,13 @@
           "type": "timestamp",
           "primaryKey": false,
           "notNull": false
+        },
+        "memory_excluded": {
+          "name": "memory_excluded",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",
@@ -6095,13 +6102,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "memory_note_dismissed": {
-          "name": "memory_note_dismissed",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "provider_self_management": {
           "name": "provider_self_management",

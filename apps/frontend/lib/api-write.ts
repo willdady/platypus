@@ -28,6 +28,8 @@ import type {
   skillUpdateSchema,
   triggerCreateSchema,
   triggerUpdateSchema,
+  userFactCreateSchema,
+  userFactUpdateSchema,
   webhookCreateSchema,
   webhookUpdateSchema,
   workspaceCreateSchema,
@@ -85,6 +87,10 @@ type EntityRequestSchemas = {
   triggers: {
     create: typeof triggerCreateSchema;
     update: typeof triggerUpdateSchema;
+  };
+  "user-facts": {
+    create: typeof userFactCreateSchema;
+    update: typeof userFactUpdateSchema;
   };
   "users/me/contexts": {
     create: typeof contextCreateSchema;

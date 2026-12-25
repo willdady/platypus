@@ -51,6 +51,9 @@ export const ORGANIZATION_IDENTITY_CONTEXT_MAX_LENGTH = 4000;
 // Every free-text Workspace context field (Workspace, Blueprint, Workspace
 // context).
 export const CONTEXT_MAX_LENGTH = 1000;
+// User facts: one short statement, and how many a Workspace may hold.
+export const USER_FACT_TEXT_MAX_LENGTH = 500;
+export const USER_FACT_MAX_PER_WORKSPACE = 100;
 
 // Organization
 
@@ -3531,6 +3534,44 @@ export const contextCreateSchema = strictRequest(
 export const contextUpdateSchema = strictRequest(
   contextSchema.pick({
     content: true,
+  }),
+);
+
+// User fact
+
+export const userFactAuthorSchema = z.enum(["user", "agent", "job"]);
+export type UserFactAuthor = z.infer<typeof userFactAuthorSchema>;
+
+export const userFactTextSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(USER_FACT_TEXT_MAX_LENGTH);
+
+export const userFactSchema = z.object({
+  id: z.string(),
+  workspaceId: z.string(),
+  text: userFactTextSchema,
+  author: userFactAuthorSchema,
+  agentSessionId: z.string().nullable(),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+});
+export type UserFact = z.infer<typeof userFactSchema>;
+
+export const userFactListSchema = z.object({
+  results: z.array(userFactSchema),
+});
+export type UserFactList = z.infer<typeof userFactListSchema>;
+
+export const userFactCreateSchema = strictRequest(
+  z.object({
+    text: userFactTextSchema,
+  }),
+);
+export const userFactUpdateSchema = strictRequest(
+  z.object({
+    text: userFactTextSchema,
   }),
 );
 

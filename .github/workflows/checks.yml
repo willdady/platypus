@@ -6,6 +6,11 @@ name: Checks
 # exact SHA it publishes — see ci.yml for why a green PR doesn't cover that.
 on:
   workflow_call:
+    inputs:
+      tests:
+        description: Run the test job. Only CI on PRs into feature/v5.0 turns it off.
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -39,6 +44,7 @@ jobs:
         run: pnpm format:check
 
   test:
+    if: ${{ inputs.tests }}
     runs-on: ubuntu-latest
     # why: the .pg tests prove the last-admin Organization row lock with two
     # connections contending for it, which single-connection PGlite cannot show

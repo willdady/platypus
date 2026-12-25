@@ -85,14 +85,49 @@ its Trigger has **Extract Memories** on. Of a message's
 Alternatives, only the one on screen is read — but anything extracted before
 you switched away from it stays remembered.
 
+When Memory is turned on, it reads at most **five** old Sessions per Agent in
+that Workspace, counting only the User's own Sessions active in the last **30
+days**. Older Sessions, and every Trigger run or A2A Session that existed at
+that moment, are left out. A message sent afterwards is read as normal.
+
 <Callout type="warning">
-  There is no screen for viewing, editing, or deleting Memories, and deleting a
-  Session does not remove what was already extracted from it. Asking the
-  assistant to forget something only changes today's summary. Short of deleting
-  the Workspace, or transferring it with **Keep history** off, there is no way
-  to delete summaries. Treat anything you say in a Workspace with Memory on as
-  something it may keep.
+  There is no screen for viewing, editing, or deleting the daily summaries
+  Memory writes, and deleting a Session does not remove what was already
+  extracted from it. Asking the assistant to forget something only changes
+  today's summary. Short of deleting the Workspace, or transferring it with
+  **Keep history** off, there is no way to delete summaries. Treat anything you
+  say in a Workspace with Memory on as something it may keep. **User facts** are
+  different: view, add, edit and delete them on the **Memory** page below.
 </Callout>
+
+## User facts and the Memory page
+
+A **User fact** is one short statement about you or your ongoing work, kept in
+one Workspace. Each fact holds **1-500 characters**; text is trimmed, and
+anything longer is refused rather than shortened.
+
+A Workspace holds up to **100 facts**, whoever wrote them.
+
+Open **Memory** in the Workspace navigation, between **Artifacts** and
+**Workspace settings**. Each fact shows its text as plain text, who wrote it —
+**You**, **An Agent** or **Background job** — when it last changed, and a link
+to the Session that produced it when there is one. When someone other than the
+Workspace Owner opens the page, **You** reads **Workspace Owner** instead. The
+page shows the count, such as "12 of 100".
+
+The Workspace Owner can add, edit and delete facts. Editing a fact written by an
+Agent or background job makes the Owner its author. Deleting one asks for
+confirmation. An Org Admin who does not own the Workspace can view the page but
+gets no add, edit or delete controls.
+
+When the Workspace has no **Memory Extraction Provider**, the page says Memory is
+off and links to **Workspace settings**. Stored facts still show and can still
+be changed. A Workspace transfer deletes every User fact, whether or not history
+is kept, because they describe the previous Owner. Deleting a Session keeps its
+facts and clears the link to it.
+
+Agents are not given User facts yet, and nothing creates them automatically;
+the **Memory** page is where they are added and kept for now.
 
 ## Context
 

@@ -76,6 +76,9 @@ beforeEach(async () => {
       ('chat-run', 'ws-1', 'agent-1', 'running'),
       ('chat-done', 'ws-1', 'agent-1', 'succeeded'),
       ('chat-2', 'ws-2', 'agent-2', 'running');
+    INSERT INTO "user_fact" ("id", "workspace_id", "text", "author", "agent_session_id") VALUES
+      ('fact-1', 'ws-1', 'Talked about invoices', 'user', 'chat-done'),
+      ('fact-2', 'ws-2', 'Elsewhere', 'agent', null);
     INSERT INTO "memory_daily_summary" ("id", "user_id", "workspace_id", "summary_date", "summary") VALUES
       ('mem-1', 'u-old', 'ws-1', '2026-10-01', 'Talked about invoices'),
       ('mem-2', 'u-old', 'ws-2', '2026-10-01', 'Elsewhere');
@@ -357,10 +360,20 @@ describe("transferWorkspace, whatever the history choice", () => {
     )) as { agent_id: null; body: string }[];
     expect(notice.body).toContain("Ada transferred this Workspace to you");
     expect(notice.body).toContain("Sessions and Memories came with it");
+    expect(notice.body).toContain("User facts were deleted");
     expect(notice.body).toContain("Trigger is switched off");
     expect(notice.body).toContain("token was revoked");
     expect(notice.body).toContain("authorizing again");
   });
+
+  it.each([true, false])(
+    "with keepHistory %s, deletes the Workspace's User facts",
+    async (keepHistory) => {
+      await transfer("u-new", keepHistory);
+
+      expect(await ids("user_fact")).toEqual(["fact-2"]);
+    },
+  );
 });
 
 describe("transferWorkspace, keeping history", () => {
@@ -409,6 +422,7 @@ describe("transferWorkspace, clearing history", () => {
     expect(notice.body).toContain(
       "Sessions, Memories and Notifications were cleared",
     );
+    expect(notice.body).toContain("User facts were deleted");
     expect(deleteStoredPrefix.mock.calls.map(([p]) => p).sort()).toEqual([
       "org-1/ws-1/chat-done/",
       "org-1/ws-1/chat-run/",

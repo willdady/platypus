@@ -17,6 +17,7 @@ import type { provider as providerTable } from "../db/schema.ts";
 import {
   a2aEndpoint as a2aEndpointTable,
   agentSession as agentSessionTable,
+  agentSessionMessage as agentSessionMessageTable,
   memoryDailySummary as memoryDailySummaryTable,
   trigger as triggerTable,
   triggerRun as triggerRunTable,
@@ -165,7 +166,22 @@ const processAgentSession = async (
       readCount = messages.findLastIndex((m) => readIds.has(m.id)) + 1;
     }
   }
-  const fresh = messages.slice(readCount);
+  const excludedIds = new Set(
+    (
+      await db
+        .select({ id: agentSessionMessageTable.id })
+        .from(agentSessionMessageTable)
+        .where(
+          and(
+            eq(agentSessionMessageTable.agentSessionId, agentSession.id),
+            eq(agentSessionMessageTable.memoryExcluded, true),
+          ),
+        )
+    ).map((row) => row.id),
+  );
+  const fresh = messages
+    .slice(readCount)
+    .filter((message) => !excludedIds.has(message.id));
   const [oldestFresh] = fresh;
   if (!oldestFresh) {
     await completeAgentSessionExtraction(
@@ -249,6 +265,7 @@ const processAgentSession = async (
 
   const contextLines = messages
     .slice(0, readCount)
+    .filter((message) => !excludedIds.has(message.id))
     .map(formatMessage)
     .reverse();
   const contextText = contextLines

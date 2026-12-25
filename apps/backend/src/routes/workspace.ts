@@ -38,6 +38,7 @@ import {
 } from "../services/workspace-delete.ts";
 import { transferWorkspace } from "../services/workspace-transfer.ts";
 import { requireMemoryProviderCapable } from "../services/memory-provider-validation.ts";
+import { applyMemoryLimitOnEnable } from "../services/memory-session-limit.ts";
 import { oneRow } from "../db/one-row.ts";
 import { workspaceCreateRequestSchema } from "../services/provider-schemas.ts";
 
@@ -238,14 +239,21 @@ workspace.put(
 
     await requireMemoryProviderCapable(data, scope);
 
-    const record = await db
-      .update(workspaceTable)
-      .set({
-        ...data,
-        updatedAt: new Date(),
-      })
-      .where(eq(workspaceTable.id, workspaceId))
-      .returning();
+    const record = await db.transaction(async (tx) => {
+      await applyMemoryLimitOnEnable(
+        tx,
+        workspaceId,
+        data.memoryExtractionProviderId,
+      );
+      return tx
+        .update(workspaceTable)
+        .set({
+          ...data,
+          updatedAt: new Date(),
+        })
+        .where(eq(workspaceTable.id, workspaceId))
+        .returning();
+    });
 
     if (record.length === 0) {
       return c.json({ error: "Workspace not found" }, 404);

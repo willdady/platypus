@@ -29,3 +29,7 @@ A Workspace still has exactly one Owner, but the Owner can now change. An Org Ad
 ## Update (2026-11-01): Dashboards removed
 
 Dashboards were removed in 4.0.0 (#1430), so "keeps Boards, Sandbox files and Dashboards" under **History** now reads "keeps Boards and Sandbox files". The rule is unchanged: work products and setup survive a cleared history.
+
+## Update (2026-12-26): User facts
+
+ADR-0060 narrows the **History** rule above: a Workspace transfer always deletes every **User fact**, whether or not history is kept, because they describe the previous Owner. The rest of the history choice is unchanged.
