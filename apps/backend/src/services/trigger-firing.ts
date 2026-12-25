@@ -269,8 +269,6 @@ const runTrigger = async (
     runId,
     request: { agentId, search: trigger.search },
     messages,
-    eventPrompt,
-    inboundPrompt,
     memoriesReferenceDate: new Date(),
     includeMemories: trigger.includeMemories,
     memoryTools: true,

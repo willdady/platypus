@@ -12,10 +12,6 @@ import type { WorkspaceScope } from "../scope.ts";
 import type { RunTimeouts } from "./run-registry.ts";
 import type { RunEventRecorder } from "./run-events.ts";
 import type { GenerationField, RunPlan } from "./run-plan.ts";
-import type {
-  EventTriggerPrompt,
-  InboundTriggerPrompt,
-} from "../services/event-trigger-prompt.ts";
 
 export type RunId = string;
 
@@ -53,8 +49,6 @@ export type RunStats = {
 export type TurnInput = {
   request: TurnRequest;
   messages: PlatypusUIMessage[];
-  eventPrompt?: EventTriggerPrompt;
-  inboundPrompt?: InboundTriggerPrompt;
   agentSessionSummaries?: AgentSessionSummaryRow[];
   memorySnapshot?: string;
   memoriesReferenceDate: Date;
