@@ -2123,7 +2123,7 @@ describe("loading", () => {
     "http://test/organizations/org1/workspaces/ws1/providers";
   const AGENTS_KEY = "http://test/organizations/org1/workspaces/ws1/agents";
   const loadingSkeleton = () =>
-    screen.queryByRole("status", { name: "Loading chat" });
+    screen.queryByRole("status", { name: "Loading session" });
   const composer = () =>
     screen.queryByPlaceholderText("What would you like to know?");
   const rowInFlight = () =>
@@ -2279,7 +2279,7 @@ describe("loading", () => {
 
       expect(
         within(
-          screen.getByRole("status", { name: "Loading chat" }),
+          screen.getByRole("status", { name: "Loading session" }),
         ).getByTestId("composer-skeleton"),
       ).toBeInTheDocument();
       expect(composer()).not.toBeInTheDocument();
@@ -2494,10 +2494,10 @@ describe("Session files panel", () => {
     renderAgentSession();
 
     const control = screen.getByRole("button", {
-      name: /Files in this chat, \d+ items/,
+      name: /Files in this session, \d+ items/,
     });
     expect(control).toHaveTextContent("9");
-    expect(control).toHaveAccessibleName("Files in this chat, 9 items");
+    expect(control).toHaveAccessibleName("Files in this session, 9 items");
   });
 
   it("holds the last Session's count across a Session switch in the same Workspace", () => {
@@ -2505,7 +2505,7 @@ describe("Session files panel", () => {
     const first = renderAgentSessionAt("ws1", AGENT_SESSION_ID);
     expect(
       within(screen.getByTestId("agent-session-top-bar")).getByRole("button", {
-        name: "Files in this chat, 7 items",
+        name: "Files in this session, 7 items",
       }),
     ).toBeInTheDocument();
     first.unmount();
@@ -2514,7 +2514,7 @@ describe("Session files panel", () => {
 
     expect(
       within(screen.getByTestId("agent-session-top-bar")).getByRole("button", {
-        name: "Files in this chat, 7 items",
+        name: "Files in this session, 7 items",
       }),
     ).toBeInTheDocument();
   });
@@ -2524,7 +2524,7 @@ describe("Session files panel", () => {
     const view = renderAgentSessionAt("ws1", AGENT_SESSION_ID);
     expect(
       within(screen.getByTestId("agent-session-top-bar")).getByRole("button", {
-        name: "Files in this chat, 7 items",
+        name: "Files in this session, 7 items",
       }),
     ).toBeInTheDocument();
 
@@ -2532,7 +2532,7 @@ describe("Session files panel", () => {
 
     expect(
       within(screen.getByTestId("agent-session-top-bar")).getByRole("button", {
-        name: "Files in this chat, 0 items",
+        name: "Files in this session, 0 items",
       }),
     ).toBeInTheDocument();
   });
@@ -2547,13 +2547,13 @@ describe("Session files panel", () => {
 
     expect(
       within(screen.getByTestId("agent-session-top-bar")).getByRole("button", {
-        name: "Files in this chat, 0 items",
+        name: "Files in this session, 0 items",
       }),
     ).toBeInTheDocument();
     for (const column of screen.getAllByTestId("agent-session-column")) {
       expect(
         within(column).queryByRole("button", {
-          name: /Files in this chat/,
+          name: /Files in this session/,
         }),
       ).not.toBeInTheDocument();
     }
@@ -2612,11 +2612,11 @@ describe("Session files panel", () => {
     renderAgentSession();
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Files in this chat, \d+ items/ }),
+      screen.getByRole("button", { name: /Files in this session, \d+ items/ }),
     );
 
     expect(
-      screen.getByRole("heading", { name: "Files in this chat" }),
+      screen.getByRole("heading", { name: "Files in this session" }),
     ).toBeInTheDocument();
   });
 
@@ -2628,15 +2628,15 @@ describe("Session files panel", () => {
     renderAgentSession();
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Files in this chat, \d+ items/ }),
+      screen.getByRole("button", { name: /Files in this session, \d+ items/ }),
     );
 
     expect(
-      screen.getByRole("heading", { name: "Files in this chat" }),
+      screen.getByRole("heading", { name: "Files in this session" }),
     ).toBeInTheDocument();
     expect(screen.getByText("No files yet.")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /Files in this chat, \d+ items/ }),
+      screen.getByRole("button", { name: /Files in this session, \d+ items/ }),
     ).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -2646,7 +2646,7 @@ describe("Session files panel", () => {
     renderAgentSession();
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Files in this chat, \d+ items/ }),
+      screen.getByRole("button", { name: /Files in this session, \d+ items/ }),
     );
 
     const columns = screen.getAllByTestId("agent-session-column");
@@ -2681,14 +2681,14 @@ describe("Session files panel", () => {
     renderAgentSession();
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Files in this chat, \d+ items/ }),
+      screen.getByRole("button", { name: /Files in this session, \d+ items/ }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
 
     expect(screen.getByText("Artifact panel a1 v3")).toBeInTheDocument();
     expect(window.location.search).toBe("?files=1&artifact=a1%3A3");
     expect(
-      screen.getByRole("button", { name: /Files in this chat, \d+ items/ }),
+      screen.getByRole("button", { name: /Files in this session, \d+ items/ }),
     ).toHaveAttribute("aria-pressed", "false");
 
     expect(
@@ -2700,7 +2700,7 @@ describe("Session files panel", () => {
 
     expect(window.location.search).toBe("");
     expect(
-      screen.queryByRole("list", { name: "Made in this chat" }),
+      screen.queryByRole("list", { name: "Made in this session" }),
     ).not.toBeInTheDocument();
   });
 
@@ -2724,17 +2724,17 @@ describe("Session files panel", () => {
 
     const first = renderAgentSession();
     expect(
-      screen.getByRole("list", { name: "Made in this chat" }),
+      screen.getByRole("list", { name: "Made in this session" }),
     ).toBeInTheDocument();
 
     first.unmount();
     renderAgentSession();
     expect(
-      screen.getByRole("list", { name: "Made in this chat" }),
+      screen.getByRole("list", { name: "Made in this session" }),
     ).toBeInTheDocument();
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Files in this chat, \d+ items/ }),
+      screen.getByRole("button", { name: /Files in this session, \d+ items/ }),
     );
 
     expect(window.location.search).toBe("");
@@ -2764,7 +2764,7 @@ describe("Session files panel", () => {
     });
     renderAgentSession();
     const paperclip = () =>
-      screen.getByRole("button", { name: /Files in this chat, \d+ items/ });
+      screen.getByRole("button", { name: /Files in this session, \d+ items/ });
 
     fireEvent.click(paperclip());
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
@@ -2774,13 +2774,13 @@ describe("Session files panel", () => {
 
     expect(screen.queryByText("Artifact panel a1 v3")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("list", { name: "Made in this chat" }),
+      screen.getByRole("list", { name: "Made in this session" }),
     ).toBeInTheDocument();
 
     fireEvent.click(paperclip());
     fireEvent.animationEnd(screen.getByRole("complementary"));
     expect(
-      screen.queryByRole("list", { name: "Made in this chat" }),
+      screen.queryByRole("list", { name: "Made in this session" }),
     ).not.toBeInTheDocument();
   });
 });
@@ -2919,7 +2919,7 @@ describe("a Session with no Agent", () => {
 
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(
-      screen.getByText(/This chat has no Agent, so it can't be continued/),
+      screen.getByText(/This session has no Agent, so it can't be continued/),
     ).toBeInTheDocument();
   });
 });
@@ -2942,7 +2942,7 @@ describe("a new Session with no Agents", () => {
       "m1",
     );
     expect(
-      screen.queryByRole("button", { name: /Chat directly with a model/i }),
+      screen.queryByRole("button", { name: /Talk directly with a model/i }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("textbox", { name: "Message" }),
@@ -3000,7 +3000,7 @@ describe("a new Session with no Agents", () => {
       screen.queryByRole("button", { name: "Create agent" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Chat directly with a model" }),
+      screen.queryByRole("button", { name: "Talk directly with a model" }),
     ).not.toBeInTheDocument();
   });
 

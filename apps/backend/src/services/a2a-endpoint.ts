@@ -275,7 +275,7 @@ const endpointSkill = (endpoint: A2aEndpointRow) => ({
   id: endpoint.id,
   name: endpoint.name,
   description: endpoint.description,
-  tags: ["chat"],
+  tags: ["session"],
 });
 
 export const publicAgentCard = (endpoint: A2aEndpointRow) => ({
@@ -391,7 +391,7 @@ export const revokeOrgA2aEndpoint = async (
     orgId,
     endpoint,
     "A2A endpoint revoked",
-    `An Organization Admin revoked the A2A endpoint "${endpoint.name}", so its URL and every one of its tokens are refused. Its Chats are kept. If clients should reach this agent again, create a new endpoint and give them its URL and new tokens.`,
+    `An Organization Admin revoked the A2A endpoint "${endpoint.name}", so its URL and every one of its tokens are refused. Its Sessions are kept. If clients should reach this agent again, create a new endpoint and give them its URL and new tokens.`,
   );
   logger.info(
     { endpointId, organizationId: orgId, workspaceId: endpoint.workspaceId },

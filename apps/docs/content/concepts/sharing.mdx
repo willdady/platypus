@@ -47,7 +47,7 @@ can't be promoted or attached. Yet a Shared Agent can be granted the **Sandbox**
 Tool set, and it works in every Workspace it's attached to.
 
 That's because the Sandbox Tool set doesn't resolve to a fixed Sandbox. It
-rebinds at **Chat-turn time** to the Sandbox of the Workspace the turn is running
+rebinds at **Turn time** to the Sandbox of the Workspace the turn is running
 in. One Shared "build and test" Agent therefore runs against each Workspace's own
 Sandbox — the Agent is shared, the execution environment is not, and no
 Workspace's files are reachable from another's.
@@ -62,7 +62,7 @@ required](/concepts/sandboxes#two-switches-both-required).
 A Shared resource doesn't automatically appear in every Workspace. An
 **Attachment** is the explicit link that makes a Shared resource show up inside a
 particular Workspace. No Attachment, and the resource isn't in that Workspace's
-lists and nothing in the Workspace can use it — Chats, Triggers, Transcript
+lists and nothing in the Workspace can use it — Sessions, Triggers, Transcript
 summaries and memory extraction included.
 
 This keeps sharing deliberate: an Org Admin attaches exactly the Shared resources

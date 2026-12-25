@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { AgentSessionView } from "@/components/agent-session-view";
 import { AgentSessionDocumentTitle } from "./agent-session-document-title";
 
-export const metadata: Metadata = { title: "Chat" };
+export const metadata: Metadata = { title: "Session" };
 
 async function AgentSessionWithIdPage({
   params,

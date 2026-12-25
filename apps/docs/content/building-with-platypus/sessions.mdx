@@ -1,14 +1,14 @@
 ---
-title: Chat
+title: Sessions
 description: The screen you use every day — invoking a Skill by name, attaching files, web search, voice input, editing messages, organising a long history, and what happens when you lose the connection mid-run.
 ---
 
 import { Callout } from "nextra/components";
 
-# Chat
+# Sessions
 
-A **Chat** is a saved conversation. You type, the assistant replies, and each
-round is a **Chat turn** running against an **Agent**.
+A **Session** is a saved conversation. You type, the assistant replies, and each
+round is a **Turn** running against an **Agent**.
 
 Most of the screen explains itself. This page covers the parts that don't.
 
@@ -19,16 +19,16 @@ Workspace, with any you've pinned in a **Pinned** group above the rest. An
 Agent carries its Provider and model, Instructions, tools and Skills, so
 selecting one is the whole choice.
 
-A Chat reopens on the Agent it last used. A new Chat opens on the Agent you last
+A Session reopens on the Agent it last used. A new Session opens on the Agent you last
 picked in this Workspace in this browser, however long ago, and opening an
-existing Chat does not change it. Before your first pick, or in another browser,
-a new Chat opens on the first available Agent. A remembered choice of a bare
+existing Session does not change it. Before your first pick, or in another browser,
+a new Session opens on the first available Agent. A remembered choice of a bare
 model falls back to an Agent without an error. In a Workspace with no Agents, a
-new Chat offers to
+new Session offers to
 [create your first one](/building-with-platypus/agents#create-an-agent)
 instead, or asks for a Provider when there is none.
 
-A Chat whose Agent is no longer available in this Workspace can still be read
+A Session whose Agent is no longer available in this Workspace can still be read
 and deleted, but it cannot be continued. It has no message box, and a notice
 says why.
 
@@ -43,7 +43,7 @@ An Agent decides for itself when to reach for one of its
 [Skills](/building-with-platypus/skills). You can also ask for one by name.
 
 Type `/` as the first character of an empty input and a list of the selected
-Agent's Skills opens above it. Once the Chat has a reply, the list includes the
+Agent's Skills opens above it. Once the Session has a reply, the list includes the
 built-in [`/compact`](#condensing-a-conversation-yourself) command. Keep typing
 to narrow it, **↑** and **↓** to move
 through it, **Tab** or **Enter** to take the one highlighted — or click it. The
@@ -57,7 +57,7 @@ the rest of the message:
 Each row shows the Skill's name and its **Argument hint** where the author wrote
 one. The list is every Skill attached to the Agent,
 including any marked **User-invocable only** — that setting hides a Skill from
-the model, not from you. `/compact` joins the list once the Chat has a reply,
+the model, not from you. `/compact` joins the list once the Session has a reply,
 so before then an Agent with no Skills opens no list at all.
 
 Send it and the Skill's instructions are loaded before the Agent starts writing.
@@ -115,7 +115,7 @@ fits, as JPEG unless the image is a PNG that still fits as a PNG, which keeps
 its transparency. A PNG that has to become a JPEG gets a white background. An
 image already inside both limits goes through untouched, and the file you
 attached is never changed or replaced: the reduced copy exists only for the
-model and is reused on later turns of the same Chat. An animated image over the
+model and is reused on later turns of the same Session. An animated image over the
 cap is refused with a notice naming it when you send it, before the message is
 stored, because sending one frame would lose the animation. Images the Agent
 views from the
@@ -157,7 +157,7 @@ whose cap fits the file carries no line, and **Regenerate** runs the check
 again. Like the other lines under a reply, Platypus records it with the message,
 so it survives a reload.
 
-Where the Chat offers **Upload to Sandbox** — see
+Where the Session offers **Upload to Sandbox** — see
 [Uploading to the Sandbox](#uploading-to-the-sandbox) — the line points at it:
 in the Sandbox the Agent reads the file with code rather than as text in the
 prompt.
@@ -189,7 +189,7 @@ The model is told each file's path and size, never its contents. The
 Agent reads the file with its Sandbox tools. In the conversation the upload
 shows as a chip marked **Sandbox**, with the file's path and size. It has no
 download link; download the file from the [files
-panel](#finding-every-file-in-a-chat).
+panel](#finding-every-file-in-a-session).
 
 While a Sandbox chip is in the input, the Agent selector is locked, with the
 reason **Remove Sandbox uploads to switch Agent**. Another Agent might not have
@@ -199,10 +199,10 @@ Editing or regenerating a message never uploads again. The chip records what
 was uploaded when the message was sent; if the file has changed since, the
 Agent finds that out when it reads it.
 
-## Finding every file in a Chat
+## Finding every file in a Session
 
 The paperclip button in the top bar, left of the notifications bell, shows
-how many files and Artifacts the Chat holds. Click it to open a panel listing
+how many files and Artifacts the Session holds. Click it to open a panel listing
 them, so you don't have to scroll back through the transcript to find an
 attachment or an Artifact made early on. If an Artifact is open, the button
 takes you back to the list.
@@ -213,11 +213,11 @@ The panel has two groups:
   to the Sandbox. Sandbox uploads show their path and size. Their
   download icon saves what the path holds now, which may have changed since
   you uploaded it.
-- **Made in this chat** — Artifacts the Agent created, and files it offered
+- **Made in this session** — Artifacts the Agent created, and files it offered
   for download. A file you uploaded that the Agent offers back unchanged is
   listed only under Uploaded. Artifacts come from the Workspace's Artifacts
   list, so the panel also includes ones a Sub-Agent created and ones made in
-  another Alternative of the Chat, not just the replies you're looking at.
+  another Alternative of the Session, not just the replies you're looking at.
 
 **Open** on an Artifact shows it in the panel, and closing the Artifact
 returns to the list. The paperclip is highlighted while the list is
@@ -226,12 +226,12 @@ Artifact's latest version, an attached file, an offered file or a Sandbox
 upload. Hover over it or tab to it to see its **Download** label. When the
 Agent offers the same Sandbox path more than once, only the latest offer is
 listed, because a download serves whatever the path holds now. On a narrow
-screen the panel covers the Chat.
+screen the panel covers the Session.
 
 ## Code in replies
 
 Code blocks in a reply are syntax-highlighted. The language label on the block
-picks the colours; a block with no label, or a language the Chat doesn't
+picks the colours; a block with no label, or a language the Session doesn't
 recognise, shows as plain text. The first block in a language you haven't seen
 yet in a session can take a moment to colour while its highlighting loads.
 
@@ -313,12 +313,12 @@ going quiet.
 
 ## Diagrams
 
-When a reply contains a code block marked `mermaid`, the Chat draws it as a
+When a reply contains a code block marked `mermaid`, the Session draws it as a
 diagram instead of showing the text. Ask the assistant for a flowchart,
 sequence diagram or similar and it appears inline, with buttons to copy,
 download and view it fullscreen, and zoom controls on the diagram itself.
 
-If the diagram's syntax is invalid, the Chat shows the parse error in place of
+If the diagram's syntax is invalid, the Session shows the parse error in place of
 the diagram. Expand **Show Code** to see the source, or ask the assistant to fix
 it.
 
@@ -333,7 +333,7 @@ while the Tool is still running. A long name is cut short on a narrow screen —
 hover over it for the whole name.
 
 A very large result is cut short before the model sees it, and ends with a
-note marking it truncated and saying how long it was. The Chat keeps the
+note marking it truncated and saying how long it was. The Session keeps the
 shortened result, so you read the same note the model did.
 
 Tool calls and the model's thinking that follow one another are grouped into a
@@ -390,7 +390,7 @@ you decided: an approved call runs, without the gate being asked again, and a
 denied one shows **Denied** and is reported to the model as a call you refused.
 The reply's time and tokens count both halves.
 
-The buttons appear only on the last reply in the Chat, while nothing is
+The buttons appear only on the last reply in the Session, while nothing is
 running. On an older reply the card shows **Approval Requested** and cannot be
 answered.
 
@@ -401,7 +401,7 @@ answered.
   Alternative instead.
 </Callout>
 
-A gate asks only in a Chat. In a Trigger run, an A2A call or a Sub-Agent run
+A gate asks only in a Session. In a Trigger run, an A2A call or a Sub-Agent run
 there is no one to ask, so a call a gate wants approved is stopped there.
 
 ## Where a reply's time and tokens went
@@ -456,7 +456,7 @@ line appears under the message reading "Response cut short at the model's
 output limit."
 
 Everything above the marker is a real answer; there is no more of it. The marker
-is stored with the message, so it is still there when you reload the Chat.
+is stored with the message, so it is still there when you reload the Session.
 
 The ceiling itself is **Max output tokens** on the Provider's model, which an
 Org Admin sets — see
@@ -489,7 +489,7 @@ without an answer — often with a Tool row and nothing after it — and a muted
 appears under the message reading
 "Response cut short at the step limit. Raise Max steps to let it finish." Like
 the marker above, it is stored with the message and is still there when you
-reload the Chat.
+reload the Session.
 
 The two markers name different limits. Output limit means the model ran out
 of room to write the reply it was writing; step limit means it ran out of
@@ -503,7 +503,7 @@ tool calls are needed, is the other way to stay under it.
 
 A further limit sits alongside the two above, and it is not the same as either:
 as well as a ceiling on what a model can write, there is a ceiling on what it
-can be sent. A Chat sends the whole conversation every turn, so a Chat that has been
+can be sent. A Session sends the whole conversation every turn, so a Session that has been
 going a while is spending more of that room on each reply. A small meter beside
 the prompt input tells you how much of it your next message will start from: a
 short bar, the percentage, and both token figures, as in `33% · 42K/128K`.
@@ -521,26 +521,26 @@ yet. Read it as "this is where the next message starts from", and expect a long
 message to add to it.
 
 When the meter is filling up, you still have the three hands-on options: prune
-the Chat by hand (see [editing and deleting
-messages](#fixing-a-conversation-instead-of-restarting-it)), start a new Chat, or
-use an Agent whose model has a bigger window. A Chat that keeps going also gets help
+the Session by hand (see [editing and deleting
+messages](#fixing-a-conversation-instead-of-restarting-it)), start a new Session, or
+use an Agent whose model has a bigger window. A Session that keeps going also gets help
 on its own — see [When a long conversation is
 condensed](#when-a-long-conversation-is-condensed).
 
 <Callout type="info">
   **The meter shows how much of the declared Context window is in use.**
-  Platypus can condense a long Chat's older messages before the next turn. The
-  meter updates when the model receives the condensed conversation.
+  Platypus can condense a long Session's older messages before the next turn.
+  The meter updates when the model receives the condensed conversation.
 </Callout>
 
 No meter at all is normal once a model is selected, and means one of three
-things: the Chat has no reply yet, the Provider does not report token usage, or
+things: the Session has no reply yet, the Provider does not report token usage, or
 the model has no **Context window** declared.
 Without a reading, Platypus would rather show nothing than a number you cannot
 interpret.
 
 Where nobody has declared a **Context window** for the model, a notice explains
-that long Chats use a text budget. If you can edit that Provider, select **Add a Context
+that long Sessions use a text budget. If you can edit that Provider, select **Add a Context
 window in Provider settings** to open its settings and declare the window on
 the model entry — see [Declaring a Context
 window](/self-hosting/providers-and-auth#declaring-a-context-window). If you
@@ -555,8 +555,8 @@ or files gets one piece of automatic help: once the meter above reaches
 **70%**, older results from a small set of read-only tools stop being sent to
 the model, from earlier turns as well as this one. That set covers a handful of built-in reads — web search,
 reading a URL, reading a file, listing a directory or viewing a file in a
-Sandbox, loaded Skill bodies, bundled Skill files, listing Chats, reading a
-Chat's transcript, reading an Artifact, and Sub-Agent results — plus any
+Sandbox, loaded Skill bodies, bundled Skill files, listing Sessions, reading a
+Session's transcript, reading an Artifact, and Sub-Agent results — plus any
 MCP tool whose server declares it read-only (see
 [MCP](/building-with-platypus/mcp)). An MCP server that declares nothing gets
 no benefit from this for that tool.
@@ -569,10 +569,10 @@ Changing four at once leaves the cached part alone until four more clearable
 results have arrived. The four most recent results stay live; older ones are no
 longer sent.
 
-Once it has started it stays on for the Chat, even if the meter falls back below
+Once it has started it stays on for the Session, even if the meter falls back below
 **70%** because of the space it just freed. Going back to sending everything
 would undo the saving and throw the cache away again. Deleting the message that
-first took the Chat over the line, or switching to a different version of the
+first took the Session over the line, or switching to a different version of the
 conversation that never did, stops it.
 
 Older file writes and file edits get the same help at the same point, once
@@ -598,26 +598,26 @@ to the model to decide when to engage.
 
 ## When a long conversation is condensed
 
-Long Chats condense older messages based on the declared **Context window**
+Long Sessions condense older messages based on the declared **Context window**
 or a text budget when the window is undeclared. A dashed line appears in the transcript
 saying that older messages were summarised for the assistant and stay readable
 above. This happens on its own, usually just
 after a reply finishes, so your next message is not delayed.
 
-The summary is written by the Chat's Agent's own model. When the Agent has
+The summary is written by the Session's Agent's own model. When the Agent has
 **Thinking** turned off, the summary call sends that thinking-off setting;
 otherwise it sends none of the Agent's reasoning or sampling settings.
 
 An automatic summary that fails — an error, an unknown model, an empty reply, or
-a reply cut off before it finished — is left out for now and the Chat continues
+a reply cut off before it finished — is left out for now and the Session continues
 without one; a reply the vendor refused as too long retries once with a shorter
 stretch of the conversation instead. `/compact` uses the same model, but if it
-fails the Chat shows an error instead of continuing silently. The summary taken
+fails the Session shows an error instead of continuing silently. The summary taken
 after a reply is refused as too long uses the same model too.
 
 **Click the line** to read the summary the assistant was given. Everything above
 it is still on screen, still copyable, still editable, and still there after a
-reload: nothing was deleted, and the Chat itself has not changed. What changed is
+reload: nothing was deleted, and the Session itself has not changed. What changed is
 only what the model is sent — the summary stands in for those messages.
 
 The expanded summary also shows a quiet **Summarised by** line: the model that
@@ -638,7 +638,7 @@ Three things follow from that, and all are worth knowing:
   the summary after that drops it and keeps only the instructions, constraints
   and preferences it set. A request that is still open stays quoted in full,
   shortened only if it is very long.
-- **The line marks roughly where the Chat started growing.** The first summary
+- **The line marks roughly where the Session started growing.** The first summary
   leaves the newest few turns in full, so it sits a few turns back. Once a
   summary is in place, later ones leave only the last turn in full.
 
@@ -648,13 +648,13 @@ summary, so it would be misleading. The next reply reports a fresh reading and
 the meter comes back.
 
 <Callout type="warning">
-  **Deleting a message above the line can make the Chat larger for one turn.**
-  The summary only applies while the messages it covered are exactly what the
-  Chat still holds. Delete one inside that stretch and the summary stops being
-  used, so the next turn sends more of the Chat and takes a fresh summary first.
-  That turn can take noticeably longer than usual; while it waits, the
-  transcript shows **Summarising earlier messages…** where the reply will
-  appear.
+  **Deleting a message above the line can make the Session larger for one
+  turn.** The summary only applies while the messages it covered are exactly
+  what the Session still holds. Delete one inside that stretch and the summary
+  stops being used, so the next turn sends more of the Session and takes a fresh
+  summary first. That turn can take noticeably longer than usual; while it
+  waits, the transcript shows **Summarising earlier messages…** where the reply
+  will appear.
 </Callout>
 
 ## Condensing a conversation yourself
@@ -681,13 +681,13 @@ used.
 If neither model returns a complete summary, an error appears, nothing is
 condensed, and your `/compact` stays in the input to send again.
 
-## When a Chat says it is too long for the model
+## When a Session says it is too long for the model
 
-The reply stops with an error explaining that the Chat has outgrown the model.
+The reply stops with an error explaining that the Session has outgrown the model.
 The model's vendor refused the turn because everything it would have been sent
 — the conversation, plus any tool results from this turn — no longer fits.
 
-**Send your next message as usual.** A Chat that is refused this way condenses
+**Send your next message as usual.** A Session that is refused this way condenses
 its older messages straight away, whether or not a **Context window** is
 declared, and your next message waits for that summary before it is sent. While
 it waits, the transcript shows **Summarising earlier messages…** where the reply
@@ -700,11 +700,11 @@ condensed](#when-a-long-conversation-is-condensed) appears where it starts.
   instead, or give the summary a moment first.
 </Callout>
 
-If the Chat refuses again, what is left after condensing still does not fit.
-The newest turns are sent in full, so a Chat with only a few turns and no
+If the Session refuses again, what is left after condensing still does not fit.
+The newest turns are sent in full, so a Session with only a few turns and no
 summary yet cannot condense at all — usually one very long message or attachment
 is
-filling the window. Start a new Chat with less in it, or use an Agent whose
+filling the window. Start a new Session with less in it, or use an Agent whose
 model has a bigger window.
 
 <Callout type="info">
@@ -728,16 +728,16 @@ Each message's actions sit beneath it:
 | -------------- | --------------------------------- | ------------------------------------------------- |
 | **Edit**       | Your own messages                 | Reopens the message for rewriting — see below     |
 | **Copy**       | Any message                       | Copies the message text to the clipboard          |
-| **Delete**     | Any message                       | Removes it from the Chat for good                 |
+| **Delete**     | Any message                       | Removes it from the Session for good              |
 | **Regenerate** | Any reply to one of your messages | Runs the turn again, same message, fresh response |
 | **‹ 2/3 ›**    | Any message that has Alternatives | Moves between its Alternatives — see below        |
 
 The actions are hidden on a reply that is still streaming, and **Regenerate**
-and the arrows on the rest of the Chat wait until it finishes. **Delete**
+and the arrows on the rest of the Session wait until it finishes. **Delete**
 stays clickable, but it is refused until the reply finishes — in another tab
 too. **Edit**,
 **Delete**, **Regenerate** and the arrows are absent entirely if you cannot send
-messages in this Chat — see [Sharing a Chat](#sharing-a-chat). **Copy** stays.
+messages in this Session — see [Sharing a Session](#sharing-a-session). **Copy** stays.
 
 <Callout type="info">
   A table in a reply has no copy button when you reach your instance at a plain
@@ -758,10 +758,10 @@ narrow one Enter adds a line and the send button saves, the same as the input
 below. **Escape** cancels, and so does the **✕** beside the send button.
 
 The box carries an Agent picker, and it is the picker that matters: an edit
-re-runs on whichever Agent this Chat is set to **now**, not on the Agent that
+re-runs on whichever Agent this Session is set to **now**, not on the Agent that
 answered the first time. Change the picker earlier in the session and the edit
 goes to the new selection. Read the picker in the box before saving, and change
-it there if that isn't what you want — it changes the Chat's selection too.
+it there if that isn't what you want — it changes the Session's selection too.
 
 <Callout type="warning">
   **A file you remove while editing is gone from the resubmitted message.** The
@@ -772,18 +772,18 @@ it there if that isn't what you want — it changes the Chat's selection too.
 
 <Callout type="warning">
   **Delete takes effect the moment you click it, and there is no undo.** The
-  message is gone from the Chat — after a reload, in another tab, and from
+  message is gone from the Session — after a reload, in another tab, and from
   everything the model is sent from then on. The messages around it stay where
-  they are, so you can take one message out of the middle of a long Chat without
-  losing what came after it. Delete the message a reply answers and that reply
-  loses its **Regenerate** — there is nothing left for it to answer.
+  they are, so you can take one message out of the middle of a long Session
+  without losing what came after it. Delete the message a reply answers and that
+  reply loses its **Regenerate** — there is nothing left for it to answer.
 </Callout>
 
 ### Going back to what an edit replaced
 
 Saving an edit throws nothing away. The rewritten message is sent as a fresh
 turn and takes the original's place on screen, but the original and everything
-that followed it stay in the Chat as an Alternative. **Regenerate** works the
+that followed it stay in the Session as an Alternative. **Regenerate** works the
 same way: the new reply takes the old one's place, and the old one stays.
 
 A message with Alternatives shows arrows among its actions, with its place
@@ -793,7 +793,7 @@ announces the count as "Message 2 of 3" under your own message and "Response 2
 of 3" under a reply, and the arrows as "Previous message" and "Next message", or
 "Previous response" and "Next response".
 
-Whichever you land on is the Chat from then on: it is what a reload shows, what
+Whichever you land on is the Session from then on: it is what a reload shows, what
 the model is sent, and what your next message follows.
 
 <Callout type="warning">
@@ -804,39 +804,39 @@ the model is sent, and what your next message follows.
 
 <Callout type="warning">
   **Deleting a message that has Alternatives takes its arrows with it.** The
-  Alternatives beside it stay in the Chat, but nothing on screen leads back to
-  them any more. Switch to the one you want to keep before you delete anything
-  that has arrows.
+  Alternatives beside it stay in the Session, but nothing on screen leads back
+  to them any more. Switch to the one you want to keep before you delete
+  anything that has arrows.
 </Callout>
 
 ## Organising a long history
 
-The sidebar lists your Chats. **New chat** starts one. It stays unavailable
+The sidebar lists your Sessions. **New session** starts one. It stays unavailable
 until the Workspace has a [Provider](/concepts/providers); if you can't add one,
 ask an Org Admin.
 
 On a phone, the rail and the sidebar give way to a menu button in the top bar,
 with a Home button beside it that returns to the Workspace home from anywhere in
 the Workspace. The menu's sheet holds the Organization and Workspace switcher,
-then **Boards**, **Artifacts** and **Workspace settings**, then **New chat**
-and the Chat list. Picking anything closes the sheet.
+then **Boards**, **Artifacts** and **Workspace settings**, then **New session**
+and the Session list. Picking anything closes the sheet.
 
-The sidebar shows your 100 most recent Chats. An older Chat drops off the list
+The sidebar shows your 100 most recent Sessions. An older Session drops off the list
 but isn't deleted.
 
-Chats are grouped by when they were **created**: **Last 7 days**, then **Other**.
-Nothing created in the last week and the whole list sits under **Chats**
-instead. Grouping is by creation date, not last activity — a Chat you added to
+Sessions are grouped by when they were **created**: **Last 7 days**, then **Other**.
+Nothing created in the last week and the whole list sits under **Sessions**
+instead. Grouping is by creation date, not last activity — a Session you added to
 this morning stays under **Other** if you started it a fortnight ago.
 
-A Chat is labelled by its date, in your own time zone and locale, and the first
+A Session is labelled by its date, in your own time zone and locale, and the first
 line of the first message you sent. If that message had no text, the label uses
-its first file's name; a Chat with
+its first file's name; a Session with
 neither still shows a readable label. Nothing generates, stores or edits a
-title, so a Chat's label follows its conversation and cannot be renamed. A
-Trigger run's Chat is labelled after its Trigger and when the run started.
+title, so a Session's label follows its conversation and cannot be renamed. A
+Trigger run's Session is labelled after its Trigger and when the run started.
 
-There is no search in the Chat list, and Chats cannot be pinned. Each Chat's
+There is no search in the Session list, and Sessions cannot be pinned. Each Session's
 menu offers **Delete** — permanent, and it says so before doing it. While a
 reply is still being written it is refused, in another tab too — wait for the
 reply to finish, then delete.
@@ -850,7 +850,7 @@ It offers **Go to** — **Home**, **Boards** and **Artifacts** — then
 **Actions** (creating things and jumping to settings screens), then
 your **Pinned agents**, then the rest of your **Agents**, **Boards** and
 **Triggers** by name. Selecting an Agent
-opens a new Chat already set to it. **Docs** opens this documentation site in a
+opens a new Session already set to it. **Docs** opens this documentation site in a
 new tab. If your Agents, Boards or Triggers fail to load, the palette shows
 **Couldn't load agents. Retry** (or boards, or triggers) in their place; select
 it to load them again without closing the palette.
@@ -862,26 +862,26 @@ closes only that, and leaves the reply running.
 
 ## Losing the connection mid-run
 
-A Chat turn runs on the server, not in your browser. Closing the tab, losing your
+A Turn runs on the server, not in your browser. Closing the tab, losing your
 connection, or navigating away does not stop it. The Agent keeps working, and its
 messages are persisted as they complete.
 
-Come back to the Chat and it picks up where things got to: while the run is still
+Come back to the Session and it picks up where things got to: while the run is still
 going, the page polls and the finished parts of the reply appear. The sidebar
-shows a spinner beside any Chat with a run in progress.
+shows a spinner beside any Session with a run in progress.
 
 You don't have to close the tab for this to happen. Switching to another app on a
 phone, or backgrounding the tab for long enough, is usually all it takes — the
 browser tears down the connection carrying the reply. When it does, a line
 appears above the input reading **Connection interrupted. The reply is still
 being written and will keep filling in here.** Leave it be: the reply carries on
-arriving in the same Chat, a few seconds behind, and finishes on its own. There
+arriving in the same Session, a few seconds behind, and finishes on its own. There
 is nothing to press and no need to reload.
 
 While a run is still going and this tab isn't the one receiving it — a second tab
-on the same Chat, a tab that arrived mid-run, or one whose connection dropped —
+on the same Session, a tab that arrived mid-run, or one whose connection dropped —
 the input is disabled and reads **Run in progress…**, and the send button becomes
-a stop button. That is deliberate: it stops a second, concurrent run on a Chat
+a stop button. That is deliberate: it stops a second, concurrent run on a Session
 that already has one. If a second one does get as far as being sent — two tabs
 racing, say — it is refused rather than accepted, and the running turn is left
 untouched.
@@ -889,8 +889,8 @@ untouched.
 <Callout type="warning">
   **A lost connection is not a failed turn, and the difference is visible.** The
   interrupted line above means the run is fine and the reply is on its way. A
-  **Chat error** dialog means something actually failed — the turn errored, or
-  the request was refused before it started — and that one is worth reading.
+  **Session error** dialog means something actually failed — the turn errored,
+  or the request was refused before it started — and that one is worth reading.
   Reloading the page on the interrupted line does no harm, but it also buys you
   nothing.
 </Callout>
@@ -900,16 +900,16 @@ untouched.
   connection to it. The Agent stops working, the tokens stop being spent, and
   the partial reply is kept. Closing the tab does none of that — the run carries
   on and finishes. A tool call that was mid-way can take up to five seconds to
-  wind down. Wait until the Chat shows as stopped before you send your next
+  wind down. Wait until the Session shows as stopped before you send your next
   message; one sent sooner is refused.
 </Callout>
 
 ## Trying another model
 
-A Chat has no generation settings of its own; its Agent carries the Provider and
+A Session has no generation settings of its own; its Agent carries the Provider and
 model, Instructions, sampling parameters, Reasoning controls and **Max steps**.
 To try another model or setting, **Clone** the Agent and edit the copy, then
-start a new Chat with it. See
+start a new Session with it. See
 [Agents](/building-with-platypus/agents#tune-generation).
 
 ## Telling Agents your timezone
@@ -919,10 +919,10 @@ Set **Timezone** under **My settings → Profile** and the Agent knows which zon
 detected** to fill in your browser's, then **Save** — nothing is saved until you
 do. **Clear** unsets it.
 
-Once set, the zone is stated in every Chat's system prompt, `getCurrentTime`
+Once set, the zone is stated in every Session's system prompt, `getCurrentTime`
 reports in it, and a Trigger an Agent creates for you is scheduled in it unless
 you name another zone.
-Triggers and A2A Chats in your Workspaces use it too, since they run on your
+Triggers and A2A Sessions in your Workspaces use it too, since they run on your
 behalf.
 
 <Callout type="warning">
@@ -932,9 +932,9 @@ behalf.
   every request.
 </Callout>
 
-## Sharing a Chat
+## Sharing a Session
 
-Chats belong to the Workspace Owner. Anyone else who can reach the Chat sees it
+Sessions belong to the Workspace Owner. Anyone else who can reach the Session sees it
 read-only: the input is replaced with a note saying only the Workspace Owner can
 send messages, and the per-message **Edit**, **Delete** and **Regenerate**
 actions and the arrows between Alternatives are not offered. They can read the
@@ -942,16 +942,16 @@ whole conversation, including tool calls, and copy from it; they cannot change
 it or continue it. The sidebar offers them no **Delete** on it either.
 
 <Callout type="info">
-  This includes an Org Admin and an Operator. Reaching a Workspace's Chats and
-  writing to them are separate things: the Chat is the Owner's conversation, and
-  everyone else reads it.
+  This includes an Org Admin and an Operator. Reaching a Workspace's Sessions
+  and writing to them are separate things: the Session is the Owner's
+  conversation, and everyone else reads it.
 </Callout>
 
 ## Where to next
 
 - **[Tool sets](/building-with-platypus/tool-sets)** — what the built-in tool
   sets let an Agent do while you watch.
-- **[Agents & Sub-Agents](/building-with-platypus/agents)** — turn a Chat's
+- **[Agents & Sub-Agents](/building-with-platypus/agents)** — turn a Session's
   settings into a reusable Agent.
 - **[Memory & context](/concepts/memory-and-context)** — why the assistant knows
-  things you didn't say in this Chat.
+  things you didn't say in this Session.

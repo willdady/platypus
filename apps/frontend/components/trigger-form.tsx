@@ -471,7 +471,7 @@ function TriggerForm({
                   className="pt-2"
                   name="includeMemories"
                   label="Include Memories"
-                  description="Add your recent memory summaries to this trigger's system prompt. Off by default, so a run isn't influenced by chat activity unrelated to it."
+                  description="Add your recent memory summaries to this trigger's system prompt. Off by default, so a run isn't influenced by session activity unrelated to it."
                   checked={formData.includeMemories}
                   onCheckedChange={(checked) =>
                     setFormData((prev) => ({

@@ -123,7 +123,7 @@ describe("ContextWindowHint", () => {
 
     expect(screen.getByText(/No Context window set/)).toBeInTheDocument();
     expect(
-      screen.getByText(/Long Chats use a text budget/),
+      screen.getByText(/Long Sessions use a text budget/),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /Provider settings/ }),

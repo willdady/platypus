@@ -556,7 +556,7 @@ function AgentForm({
             disabled={isSubmitting || readOnly}
             maxLength={AGENT_INPUT_PLACEHOLDER_MAX_LENGTH}
             error={validationErrors.inputPlaceholder}
-            description="Custom placeholder text shown in the chat input when this agent is selected"
+            description="Custom placeholder text shown in the session input when this agent is selected"
           />
           <ExpandableTextarea
             id="instructions"
@@ -610,7 +610,7 @@ function AgentForm({
             errors={validationErrors}
             disabled={isSubmitting || readOnly}
             onChange={handleFallbackModelChange}
-            description="Used by Trigger runs when this Agent's primary Provider is unavailable. Chat turns never switch models."
+            description="Used by Trigger runs when this Agent's primary Provider is unavailable. Turns never switch models."
           />
           <FormTextField
             className="w-1/2"

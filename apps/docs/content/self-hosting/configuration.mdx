@@ -204,12 +204,12 @@ empty list unless it says otherwise, and silently runs without web-fetch.
 - **New gate-able core Plugins in a later release are not auto-enabled** — add
   them to your pinned list to opt in.
 - **After boot, a failing Plugin is a warning, not an outage.** A Tool set whose
-  factory throws or takes longer than 20 seconds during a Chat turn contributes
+  factory throws or takes longer than 20 seconds during a Turn contributes
   no tools to that turn and logs a `warn` naming the Plugin and the tool set. An
   MCP server that is unreachable or doesn't answer within 20 seconds logs a
   `warn` naming the MCP; if it answered within the last day its tools are still
   offered and fail as unreachable when called, otherwise it contributes no
-  tools to that turn. Either way the chat still runs — with tools missing or
+  tools to that turn. Either way the session still runs — with tools missing or
   failing, which reads to a user as an Agent that suddenly can't do something.
   That warning is the only signal, so it is worth alerting on.
 - **Tool results respect the model's text budget.** Core passes the resolved
@@ -354,7 +354,7 @@ config, and [Docker adapter](/self-hosting/sandbox/docker) for the opt-in
 
 ## Web search
 
-A Provider without built-in search can still offer the Chat **Search** toggle
+A Provider without built-in search can still offer the Session **Search** toggle
 through a [Web-search backend](/concepts/providers#web-search). Platypus ships
 one:
 
@@ -377,7 +377,7 @@ one:
 A **Tool gate** sees every tool call before it runs and decides whether it may:
 allow it, stop it, or ask for a person to approve it. A gate may also see a
 tool's result before the model does and withhold it. An enabled gate applies to
-every Organization on the deployment, in Chats, Trigger runs, A2A calls and
+every Organization on the deployment, in Sessions, Trigger runs, A2A calls and
 Sub-Agent runs, and to MCP tools as well as built-in ones. No Workspace Owner can
 turn it off for their Agents.
 
@@ -412,30 +412,31 @@ Platypus ships one, off by default:
 
 When a gate stops a call, the tool never runs. The Agent is told the call was
 blocked, by which gate and why, and carries on — it can try something else or
-explain itself. In a Chat the tool's card shows **Denied** with the gate's
+explain itself. In a Session the tool's card shows **Denied** with the gate's
 reason; in a Trigger run the call shows on the Run timeline as cancelled, with
 the same reason.
 
 When a gate withholds a result, the tool has already run and its side effects
 stand. A tool's error message counts as its result, since it can carry what the
-tool fetched. The result itself is never stored, streamed to the Chat or recorded on
+tool fetched. The result itself is never stored, streamed to the Session or recorded on
 the Run timeline; the Agent is told the call ran and its result was withheld, by
-which gate and why. The Chat's tool card shows the error with that reason, and
+which gate and why. The Session's tool card shows the error with that reason, and
 the Run timeline closes the call as failed.
 
 <Callout type="warning">
   **A gate fails closed.** A gate that errors or takes longer than its own time
-  limit stops the call, as if it had said no — or, in a Chat, asks the Workspace
-  Owner to approve it. An outage of the model behind `@platypus/decision-gate`
-  therefore stops every tool call in Trigger runs, A2A calls and Sub-Agent runs,
-  and turns every tool call in a Chat into a request for approval, until it
-  recovers or until you remove the Plugin from `PLATYPUS_PLUGINS` and restart.
-  With `resultDenyThreshold` set, the same outage withholds every tool result.
+  limit stops the call, as if it had said no — or, in a Session, asks the
+  Workspace Owner to approve it. An outage of the model behind
+  `@platypus/decision-gate` therefore stops every tool call in Trigger runs, A2A
+  calls and Sub-Agent runs, and turns every tool call in a Session into a
+  request for approval, until it recovers or until you remove the Plugin from
+  `PLATYPUS_PLUGINS` and restart. With `resultDenyThreshold` set, the same
+  outage withholds every tool result.
 </Callout>
 
-**A call a gate wants approved is asked about only in a Chat.** The reply stops
-and the Workspace Owner approves or denies the call (see [Chat → Approving a
-tool call](/building-with-platypus/chat#approving-a-tool-call)). In a Trigger
+**A call a gate wants approved is asked about only in a Session.** The reply stops
+and the Workspace Owner approves or denies the call (see [Sessions → Approving a
+tool call](/building-with-platypus/sessions#approving-a-tool-call)). In a Trigger
 run, an A2A call or a Sub-Agent run no one can be asked, so the call is stopped,
 and there `askThreshold` behaves as a second, lower `denyThreshold`. What gates
 can and cannot see, and how they combine, is in [Tool
@@ -454,7 +455,7 @@ is saved and again on every delivery, and redirects are never followed.
 MCP server URLs go through it too. The URL is checked when an MCP is saved, when
 it is tested, before an OAuth sign-in starts, and again every time a turn
 connects to it. An MCP that fails the check at turn time drops out of the turn
-the same way an unreachable one does, and the Chat carries on without its tools.
+the same way an unreachable one does, and the Session carries on without its tools.
 
 ### The egress guard
 
@@ -521,7 +522,7 @@ These rarely need changing but exist when you need them — see the
   zone of a Trigger made in the Trigger form, and it does not affect log
   timestamps.
 - **Schedulers & runs** — concurrency caps and per-run / per-step timeouts for
-  scheduled and triggered agent executions, and for interactive Chat turns. The
+  scheduled and triggered agent executions, and for interactive Turns. The
   per-step bound is an idle timeout: it measures how long the model has sent
   nothing at all, so a slow-but-working answer never trips it.
 

@@ -133,11 +133,11 @@ describe("CommandMenu", () => {
     expect(push).toHaveBeenCalledWith("/org1/workspace/ws1/boards/b1");
   });
 
-  it("disables New chat once the workspace is known to have no providers", async () => {
+  it("disables New session once the workspace is known to have no providers", async () => {
     mockScopedSWR({ "/providers": [] });
     await openMenu();
 
-    const item = screen.getByRole("option", { name: "New chat" });
+    const item = screen.getByRole("option", { name: "New session" });
     expect(item).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(item);
     expect(push).not.toHaveBeenCalled();
@@ -151,7 +151,7 @@ describe("CommandMenu", () => {
     mockScopedSWR({ "/providers": read });
     await openMenu();
 
-    fireEvent.click(screen.getByRole("option", { name: "New chat" }));
+    fireEvent.click(screen.getByRole("option", { name: "New session" }));
     expect(push).toHaveBeenCalledWith("/org1/workspace/ws1/sessions");
   });
 });

@@ -407,7 +407,7 @@ function BlueprintForm({
             className="!font-mono"
             maxLength={CONTEXT_MAX_LENGTH}
             error={validationErrors.context}
-            description="Additional context included in all chats in the workspace."
+            description="Additional context included in all sessions in the workspace."
           />
 
           <ProviderPointerSelect

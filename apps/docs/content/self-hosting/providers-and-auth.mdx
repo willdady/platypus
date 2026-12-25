@@ -156,19 +156,19 @@ optional, and `null` or an absent field sends nothing.
 A custom header's **value** can carry a placeholder, replaced on every request
 with a value from the work being done. The only one is `${SESSION_ID}`:
 
-| Placeholder     | Replaced with                                                                                                                                                                                                                                                             |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `${SESSION_ID}` | The **Chat**'s id, for anything done in that Chat — its turns, the Sub-Agents they delegate to, its Memories and its Transcript summary. For a headless **Trigger** run, that run's id instead, so a Chat keeps one session upstream and each Trigger run starts its own. |
+| Placeholder     | Replaced with                                                                                                                                                                                                                                                                      |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `${SESSION_ID}` | The **Session**'s id, for anything done in that Session — its turns, the Sub-Agents they delegate to, its Memories and its Transcript summary. For a headless **Trigger** run, that run's id instead, so a Session keeps one session upstream and each Trigger run starts its own. |
 
 A value may contain the placeholder more than once, and header _names_ are never
 substituted. A `$` not followed by `{` is sent as written. Any other `${…}` token
 is rejected when the Provider is saved.
 
 <Callout type="info">
-  The distinction between a **chat turn** (running the selected Agent/model to
-  reply to a user) and a **background Provider execution** (like extracting
-  memories, which uses `memoryExtractionModelId`) is part of the domain
-  vocabulary — see [Concepts](/concepts).
+  The distinction between a **Turn** (running the selected Agent/model to reply
+  to a user) and a **background Provider execution** (like extracting memories,
+  which uses `memoryExtractionModelId`) is part of the domain vocabulary — see
+  [Concepts](/concepts).
 </Callout>
 
 ### OpenRouter app attribution
@@ -265,33 +265,33 @@ because the vendor rejects the turn outright. So when you aren't sure, round
 down.
 
 Declaring a window makes a **context meter** appear beside the prompt input in
-every Chat on that model, showing how full the conversation already is before
+every Session on that model, showing how full the conversation already is before
 the next message — see [How full the conversation
-is](/building-with-platypus/chat#how-full-the-conversation-is). Leave it empty
-and the Chat uses a text budget for automatic clearing and summarising. The
+is](/building-with-platypus/sessions#how-full-the-conversation-is). Leave it empty
+and the Session uses a text budget for automatic clearing and summarising. The
 notice above the prompt input links to Provider settings for anyone who can
 edit the Provider.
 
 The window on a Provider's memory-extraction model also sizes Memory
 extraction: each pass sends at most **half** of it, and always leaves room for
 the reply it asks for, or about **32k tokens** of input when none is declared. A
-Chat with more new messages than that is read over several passes, one part each
+Session with more new messages than that is read over several passes, one part each
 run. A window no bigger than the reply leaves nothing to send, so that model
 can't run Memory extraction — pick one with room for both.
 
 <Callout type="warning">
-  For a Chat turn, a Context window is a **statement of capacity**, not a cap
+  For a Turn, a Context window is a **statement of capacity**, not a cap
   Platypus applies to a single reply. It is what the meter measures against, and
-  what lets Platypus condense a long Chat and stop sending older tool results
+  what lets Platypus condense a long Session and stop sending older tool results
   before the vendor refuses the turn — see [How full the conversation
-  is](/building-with-platypus/chat#how-full-the-conversation-is). Leave it
+  is](/building-with-platypus/sessions#how-full-the-conversation-is). Leave it
   undeclared and Platypus works from a text budget instead, with no meter.
 </Callout>
 
 #### Capping a single reply
 
 **Max output tokens** is the ceiling on one reply — the answer, not the whole
-conversation. Reach it and the reply stops wherever it got to, and the Chat or
+conversation. Reach it and the reply stops wherever it got to, and the Session or
 run is marked cut short at the model's output limit.
 
 Leave it empty and Platypus sends no ceiling at all, so whatever the vendor does
@@ -302,7 +302,7 @@ pulls out memories: none asks for more than it. Empty, those jobs send what they
 sent before.
 
 When the Agent's own model writes a Transcript summary, a summary cut off at the
-ceiling is thrown away. Set it too low and a long Chat stops condensing.
+ceiling is thrown away. Set it too low and a long Session stops condensing.
 
 <Callout type="warning">
   **On Amazon Bedrock, empty is not "the model's maximum".** Bedrock applies a
@@ -472,7 +472,7 @@ Whether a model can read an attached file is a property of the
 `(Provider, model)` pair — `passthroughFileTypes` and `maxExtractedTextChars`
 above are how you declare it.
 
-On every chat turn, each attached file takes exactly one of these routes:
+On every Turn, each attached file takes exactly one of these routes:
 
 | Route                  | When                                                      | What the model receives                                                                        |
 | ---------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -489,7 +489,7 @@ Provider and model, so an image the vendor would reject for size is reduced
 before the request goes out. The stored original is left as uploaded and served
 to the User unchanged; the reduced copy is cached beside it for later turns. A
 newly attached animated image over the cap is refused before its message is
-stored, like any other unreadable file. One already in a Chat from an earlier
+stored, like any other unreadable file. One already in a Session from an earlier
 release is sent unchanged, as it was then. An image whose pixels cannot be
 decoded is sent unchanged too.
 
@@ -666,7 +666,7 @@ it:
   the credential- and reach-bearing resources — **Providers, Sandboxes, MCPs** —
   and may delegate self-management of some of them to a Workspace Owner.
 - **Workspace Owner** — the single User who owns a Workspace. Always manages
-  _composition_ (Agents, Skills, Chats); manages credential- and reach-bearing
+  _composition_ (Agents, Skills, Sessions); manages credential- and reach-bearing
   resources only where an Org Admin has delegated it.
 
 The split is deliberate: resources that introduce credentials, external reach,

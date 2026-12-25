@@ -136,7 +136,7 @@ export function FirstAgentForm({
       <CardHeader>
         <CardTitle className="text-lg">Create your first agent</CardTitle>
         <CardDescription>
-          Pick a name and model, then start chatting. You can change everything
+          Pick a name and model, then start talking. You can change everything
           else later.
         </CardDescription>
       </CardHeader>

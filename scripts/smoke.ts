@@ -122,7 +122,7 @@ try {
   await page.goto(FRONTEND_URL);
   await page.getByRole("link", { name: orgName }).click();
   await page.getByRole("link", { name: workspaceName }).click();
-  await page.getByRole("link", { name: "New chat" }).click();
+  await page.getByRole("link", { name: "New session" }).click();
   await page.waitForURL(/\/sessions\/[^/]+$/);
 
   const composer = page.getByPlaceholder("What would you like to know?");

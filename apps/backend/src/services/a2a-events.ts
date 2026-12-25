@@ -285,7 +285,7 @@ export const progressOf = (
   ) {
     return undefined;
   }
-  // why: built-in Tool names use the same humanizing rule as the Chat UI
+  // why: built-in Tool names use the same humanizing rule as the Session UI
   return {
     text: `Using ${chunk.title ?? humanizeToolName(chunk.toolName)}…`,
     toolCallId: chunk.toolCallId,

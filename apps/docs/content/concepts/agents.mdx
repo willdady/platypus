@@ -10,7 +10,7 @@ description: Agents are reusable presets that pin a model, Instructions, tools, 
 An **Agent** is a saved configuration for how the assistant should behave. Rather
 than choosing a model and writing instructions every time you start a
 conversation, you set it all up once on an Agent and then pick that Agent on a
-Chat.
+Session.
 
 An Agent pins together:
 
@@ -18,7 +18,7 @@ An Agent pins together:
   reads when deciding whether to delegate to it,
 - a **Model** to run on, picked from one of the Workspace's Providers,
 - **Instructions** that shape its personality and behaviour,
-- an **Input Placeholder**, shown in the Chat input when the Agent is selected,
+- an **Input Placeholder**, shown in the Session input when the Agent is selected,
 - **generation parameters** (such as temperature), and **Max steps**, which caps
   how many tool-calling steps a turn can take,
 - the **tools** it's allowed to use (see [Tools, tool sets & MCP](/concepts/tools)),
@@ -31,7 +31,7 @@ order.
 
 **Why you'd use one:** consistency and reuse. A "Research assistant" Agent, a
 "Code reviewer" Agent, and a "Friendly support bot" Agent can each have their own
-Instructions, model, and tools. Build them once, use them across many Chats, and
+Instructions, model, and tools. Build them once, use them across many Sessions, and
 tweak them in one place.
 
 ## Sub-Agent
@@ -48,5 +48,5 @@ another, and fact-checking to a third.
 A Sub-Agent brings its own model, Instructions and tools — but **not** its
 Skills, and none of the surrounding context. A delegated run receives the parent's
 task description and nothing else: no Memories, no Workspace or user Context, no
-Chat history, and no ability to delegate further. See [what a Sub-Agent run does
+Session history, and no ability to delegate further. See [what a Sub-Agent run does
 and doesn't get](/building-with-platypus/agents#what-a-sub-agent-run-does-and-doesnt-get).

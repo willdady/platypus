@@ -5,8 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Platypus",
     short_name: "Platypus",
-    description:
-      "A rich web interface for interacting with AI chatbots and agents",
+    description: "A rich web interface for interacting with AI agents",
     start_url: withBasePath(appRoutes.home),
     display: "standalone",
     background_color: "#ffffff",

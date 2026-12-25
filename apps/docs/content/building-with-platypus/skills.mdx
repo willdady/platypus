@@ -29,7 +29,7 @@ GitHub** and the Skill search too.
 - **Name** — a kebab-case identifier, e.g. `write-release-note` (lowercase
   letters, numbers, and hyphens; up to 64 characters). This is the name the
   model uses to request the Skill. `compact` is taken by a
-  [built-in command](/building-with-platypus/chat#condensing-a-conversation-yourself),
+  [built-in command](/building-with-platypus/sessions#condensing-a-conversation-yourself),
   so a Skill named that is refused, whether written here, imported or
   installed.
 - **Description** — a brief summary of what the Skill does and when to reach for
@@ -40,7 +40,7 @@ GitHub** and the Skill search too.
   like: step-by-step procedures, examples, formatting rules, edge cases.
 - **Argument hint** _(optional)_ — up to **120 characters** describing what text
   should follow the command when a person invokes this Skill. It is shown beside
-  the name in the Chat input's [command list](/building-with-platypus/chat#invoking-a-skill-yourself).
+  the name in the Session input's [command list](/building-with-platypus/sessions#invoking-a-skill-yourself).
 - **User-invocable only** — keep this Skill out of the model's catalogue while
   leaving it available for a person to invoke by name.
 
@@ -244,7 +244,7 @@ fields; the bundled files stay as they are.
 When an Agent loads a Skill that has bundled files, the result also lists each
 file's path, and whether it is text. The Agent reads a text file through the
 **`readSkillFile`** tool, passing the Skill's name and the file's path relative
-to the Skill's folder — for example `references/forms.md`. In Chat this shows as
+to the Skill's folder — for example `references/forms.md`. In Session this shows as
 **Reading skill file: pdf/references/forms.md**.
 
 `readSkillFile` returns text files of up to **1 MiB**. Whether a file is text is
@@ -354,11 +354,11 @@ the model's view only, never the user's — see below.
 
 ## Invoking a Skill by name
 
-Anyone using the Chat can ask for a Skill directly: type `/` at the start of the
+Anyone using the Session can ask for a Skill directly: type `/` at the start of the
 input and pick from the list of the Agent's Skills. The Skill's body is loaded
 before the Agent answers, exactly as if the model had called for it. The full
 behaviour — what the list shows, what happens to a name that matches nothing —
-is in [Chat](/building-with-platypus/chat#invoking-a-skill-yourself).
+is in [Sessions](/building-with-platypus/sessions#invoking-a-skill-yourself).
 
 Every Skill attached to the Agent is offered, **User-invocable only** ones
 included. That is the point of the setting: a Skill nobody wants the model
@@ -401,7 +401,7 @@ organization** in the Skill's menu — see [Promote](/concepts/sharing#promote).
 
 - **[Agents & Sub-Agents](/building-with-platypus/agents)** — the Agent that uses
   the Skills you author here.
-- **[Chat](/building-with-platypus/chat#invoking-a-skill-yourself)** — invoking a
+- **[Sessions](/building-with-platypus/sessions#invoking-a-skill-yourself)** — invoking a
   Skill by name from the input.
 - **[Sharing across Workspaces](/concepts/sharing)** — how a Skill becomes a
   Shared resource.

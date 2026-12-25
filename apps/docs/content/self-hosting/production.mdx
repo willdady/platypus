@@ -173,8 +173,8 @@ docker compose exec -T database \
 <Callout type="warning">
   Uploaded files are **not** in that dump. With the default disk backend they
   live in the `./data` bind mount; on S3 they live in your bucket. A database
-  restore without the matching files gives you Chats whose File parts 404. Back
-  both up, from the same moment.
+  restore without the matching files gives you Sessions whose File parts 404.
+  Back both up, from the same moment.
 </Callout>
 
 Schedule the same `pg_dump` on a cron independent of upgrades. The `postgres_data`
@@ -199,7 +199,7 @@ to it (IRSA, a task role or an instance profile; see
 
 The S3 credentials need `s3:PutObject`, `s3:GetObject` and `s3:DeleteObject` on
 the bucket's objects, and `s3:ListBucket` on the bucket itself. Without
-`s3:ListBucket`, deleting a Chat, Workspace or Organization leaves its files
+`s3:ListBucket`, deleting a Session, Workspace or Organization leaves its files
 behind in the bucket.
 
 ## A short checklist

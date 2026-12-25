@@ -27,7 +27,7 @@ the last one.
    - **Name** — what to call it (3–30 characters).
    - **Owner** — the member who will own it. Defaults to you.
    - **Context** — optional text about the Workspace.
-2. **Provider** — required, because a Workspace cannot run a Chat without one.
+2. **Provider** — required, because a Workspace cannot run a Session without one.
    Either turn on one or more of the Organization's Shared Providers under
    **Shared provider**, or switch to **New provider** and fill in one scoped to
    this Workspace. The step opens on **Shared provider** when the Organization
@@ -38,15 +38,15 @@ the last one.
 
 <Callout type="warning">
   **There is no owner field on the settings form afterwards.** Only the owner
-  can chat in a Workspace — an Org Admin or Super Admin can change its settings
-  but only read its Chats. To give it to someone else, use
+  can talk in a Workspace — an Org Admin or Super Admin can change its settings
+  but only read its Sessions. To give it to someone else, use
   [Transfer](#transferring-a-workspace), which switches off everything that ran
   as the old owner.
 </Callout>
 
 ## The Context field
 
-**Context** is text about the **Workspace**, included in every Chat, Trigger
+**Context** is text about the **Workspace**, included in every Session, Trigger
 run and A2A conversation in the Workspace — up to 1,000 characters.
 
 Use it for standing facts about the work: what this Workspace is for, what the
@@ -57,7 +57,7 @@ service is called, which team owns it, house terminology.
   settings → Contexts**, even though both land in the prompt. This field is the
   Workspace's and reaches everyone in it; theirs is private to them. Personal
   preferences ("answer terse, no preamble") belong in theirs — putting them here
-  imposes them on every Chat in the Workspace. See [Memory &
+  imposes them on every Session in the Workspace. See [Memory &
   context](/concepts/memory-and-context#three-different-things-are-called-context).
 </Callout>
 
@@ -97,9 +97,9 @@ Memory writes a summary for that member.
 
 <Callout type="warning">
   Lowering it deletes nothing on its own. While **Memory Extraction Provider**
-  is **Disabled**, or for a member who hasn't chatted since, the old summaries
-  stay. It doesn't change what goes into the prompt either: older summaries
-  reach an Agent only through the **Memory** Tool set — see [Memory &
+  is **Disabled**, or for a member who hasn't sent a message since, the old
+  summaries stay. It doesn't change what goes into the prompt either: older
+  summaries reach an Agent only through the **Memory** Tool set — see [Memory &
   context](/concepts/memory-and-context).
 </Callout>
 
@@ -147,9 +147,9 @@ points you to inviting someone.
 
 Pick the **New owner**, and whether to **Keep history** (on by default):
 
-- **Keep history** on — Chats stay, and the old owner's Memories in this
+- **Keep history** on — Sessions stay, and the old owner's Memories in this
   Workspace move to the new owner.
-- **Keep history** off — the Workspace's Chats, with their files and A2A tasks,
+- **Keep history** off — the Workspace's Sessions, with their files and A2A tasks,
   its Trigger runs, its Memories and its Notifications are deleted.
 
 Either way, Boards, cards and Sandbox files are kept. **Next**
@@ -162,7 +162,7 @@ Every transfer, whichever you pick:
 - clears MCP sign-ins and bearer tokens on this Workspace's own MCP servers,
   and the environment the owner set on its Sandbox;
 - switches off **Owner-managed providers** and **Owner-managed MCP servers**;
-- stops any Chat, Trigger run or A2A task running in it, and cancels Inbound
+- stops any Session, Trigger run or A2A task running in it, and cancels Inbound
   Trigger calls still waiting to run;
 - takes the Workspace away from the old owner at once — an old owner who is an
   Org Admin keeps read-only access, as to any Workspace;
@@ -186,7 +186,7 @@ assignees and card history are left as they were.
 
 **Delete**, available to the owner as well as an Org Admin, asks you to type
 `Delete workspace` to confirm, and takes everything scoped to the Workspace —
-including each member's own **Workspace Context** for it. Any Chat reply,
+including each member's own **Workspace Context** for it. Any Session reply,
 Trigger run or A2A task still running in it is stopped first, and files it
 writes while stopping are removed too. Shared resources are
 only detached, not deleted. Its Sandbox is torn down too. With the Docker or

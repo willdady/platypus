@@ -136,9 +136,9 @@ Click **Save**.
   thought were done.
 </Callout>
 
-## 4. Try it in a Chat first
+## 4. Try it in a Session first
 
-Open a Chat, select **Board digest**, and type `Write today's digest.`
+Open a Session, select **Board digest**, and type `Write today's digest.`
 
 You should see it call a Kanban tool to read the board, fetch each card with its
 history, call `loadSkill` to fetch the format, then create a card. Expand the
@@ -187,7 +187,7 @@ A run that failed shows its error there. The most common ones:
 | Failed, naming a repeated tool call                               | The Agent looped — it couldn't find the board, or the column name in the Instructions doesn't match the Board exactly |
 | **Success**, but no card appeared                                 | The Agent decided not to; click the run to open it and read its one-sentence report under **Response**                |
 | Success, with a note that the run was cut short at the step limit | The Agent spent its steps fetching cards before filing the digest. Raise **Max steps** on the Agent form              |
-| Failed with a Provider error                                      | Credentials or a model id — the same failure a Chat would show                                                        |
+| Failed with a Provider error                                      | Credentials or a model id — the same failure a Session would show                                                     |
 
 ## What to take from this
 
@@ -196,7 +196,7 @@ A run that failed shows its error there. The most common ones:
   behaviour.
 - **A Board is a two-way surface.** The Agent writes to the same Board you work
   on, and reads back the moves you and your Agents made on it.
-- **Try it in a Chat, then schedule it.** The Chat is where you can see the tool
+- **Try it in a Session, then schedule it.** The Session is where you can see the tool
   calls.
 - **A granted Tool set is real write access.** Bound it in the prompt.
 

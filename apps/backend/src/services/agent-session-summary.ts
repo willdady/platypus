@@ -657,7 +657,7 @@ const mustGetAgent = async (
   const agent = await queries.getAgent(agentId, orgId, workspaceId);
   if (!agent) {
     throw new Error(
-      `Agent '${agentId}' no longer resolves; cannot summarise this Chat`,
+      `Agent '${agentId}' no longer resolves; cannot summarise this Session`,
     );
   }
   return agent;

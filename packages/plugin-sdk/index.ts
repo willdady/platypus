@@ -102,7 +102,7 @@ export const PLUGIN_API_VERSION = 4 as const;
 export const OLDEST_SUPPORTED_API_VERSION = PLUGIN_API_VERSION - 1;
 
 /**
- * Hand core something to close when the Chat turn ends.
+ * Hand core something to close when the Turn ends.
  *
  * The one capability a Contribution's runtime context carries. A factory that
  * opens something with a lifetime — a browser page, a connection pool, a
@@ -125,7 +125,7 @@ export const OLDEST_SUPPORTED_API_VERSION = PLUGIN_API_VERSION - 1;
 export type CloserRegistrar = (close: () => Promise<void> | void) => void;
 
 /**
- * Runtime scope handed to a Tool set factory at Chat-turn time. This SDK is the
+ * Runtime scope handed to a Tool set factory at Turn time. This SDK is the
  * single home of the type; core re-exports it for its internal callers.
  */
 export interface ToolSetContext {
@@ -150,9 +150,9 @@ export interface ToolSetContext {
    */
   timezone: string;
   /**
-   * The Chat's id, or the Trigger run's id for a headless run — the session a
+   * The Session's id, or the Trigger run's id for a headless run — the session a
    * Provider Header's `${SESSION_ID}` placeholder resolves to. Stable across
-   * every step and turn of that Chat, or across one Trigger run.
+   * every step and turn of that Session, or across one Trigger run.
    *
    * **Required as of API v4** (see {@link PLUGIN_API_VERSION}), and core has
    * always supplied it. Read `ctx.sessionId` directly.
@@ -243,7 +243,7 @@ export interface PluginConfigContext<
 
 /**
  * The tools a Tool set contributes: either a static map keyed by tool id, or a
- * factory resolved with the {@link ToolSetContext} at Chat-turn time (use the
+ * factory resolved with the {@link ToolSetContext} at Turn time (use the
  * factory when tools need Workspace/Agent scope). Tools are Vercel AI SDK tools.
  *
  * The factory's second argument is the deploy-time {@link PluginConfigContext}
@@ -389,7 +389,7 @@ export interface FsWriteBytesInput {
  * The per-call options a Sandbox backend's tool methods are handed as an
  * appended third argument, mirroring {@link WebExecutorOptions}.
  *
- * `signal` fires when core stops waiting for this call: the person in the Chat
+ * `signal` fires when core stops waiting for this call: the person in the Session
  * pressed stop, or the run hit its per-step or per-run timeout. Honour it where
  * the work actually happens — kill the command, close the channel — and the
  * work stops with the turn instead of running on as an orphan.
@@ -483,7 +483,7 @@ export interface SandboxBackend {
   /**
    * Release what this instance holds open between calls — a connection, a
    * session — without touching the Sandbox itself. Core builds a backend per
-   * Chat turn and calls this once when the turn ends, so a turn never leaves a
+   * Turn and calls this once when the turn ends, so a turn never leaves a
    * connection behind for the next one to pay for.
    *
    * Optional: a backend that holds nothing open leaves it out. MUST be
@@ -563,7 +563,7 @@ export interface SandboxBackendContribution<
 }
 
 /**
- * Runtime scope handed to a Web-search backend's executor factory at Chat-turn
+ * Runtime scope handed to a Web-search backend's executor factory at Turn
  * time. Mirrors {@link SandboxContext} deliberately: `userId` is the Workspace
  * owner, carried for audit/attribution, not isolation. No `userEmail` and no
  * signed identity token — a backend that wants to attribute to its *own*
@@ -715,7 +715,7 @@ export interface WebBackendContribution<
    */
   timeoutMs?: number;
   /**
-   * Build this backend's executors for one Chat turn. `plugin` is the deploy-time
+   * Build this backend's executors for one Turn. `plugin` is the deploy-time
    * {@link PluginConfigContext} shared across every one of the plugin's
    * contributions (ADR-0013) — where a backend's endpoint and API key live.
    * **Required as of API v2** (see {@link PLUGIN_API_VERSION}), which costs a
@@ -763,7 +763,7 @@ export interface ToolGateCall {
   /** The Agent making the call. */
   agentId?: string;
   /**
-   * Whether a User is watching this run: true only for a top-level Chat turn.
+   * Whether a User is watching this run: true only for a top-level Turn.
    * A Trigger run, an A2A call and every Sub-Agent run are unattended. Core
    * already turns `ask` into `deny` where no one can be asked, so a gate reads
    * this only if it wants to judge the two cases differently.
@@ -777,7 +777,7 @@ export interface ToolGateCall {
  * and no one can override that. `ask` means a person may decide; until core
  * can put the question to the User it is treated as `deny` everywhere.
  *
- * `reason` is shown to the model, on the Chat's tool card and on the Run
+ * `reason` is shown to the model, on the Session's tool card and on the Run
  * timeline when the call is stopped. Write it for all three.
  */
 export interface ToolGateVerdict {
@@ -792,7 +792,7 @@ export interface ToolGateVerdict {
  * `reason`. There is no `ask` — a result that was already produced has nothing
  * for a person to approve.
  *
- * `reason` is what the model, the Chat and the Run timeline are given when you
+ * `reason` is what the model, the Session and the Run timeline are given when you
  * withhold a result. Give one: core supplies fallback wording only when you do
  * not, and it cannot say what you found. Write it as a fact about the result,
  * because the tool has already run and the model must not be left thinking it
@@ -854,7 +854,7 @@ export interface ToolGateContribution<
    * Judge a tool's result before the model sees it, optionally withholding it.
    *
    * A gate that declares this is asked about every locally-executed tool result
-   * in every Drive — Chat turns, Trigger runs, A2A calls, Sub-Agent runs and the
+   * in every Drive — Turns, Trigger runs, A2A calls, Sub-Agent runs and the
    * delegation tool's own result — after the result has been normalised. It is
    * given the same {@link ToolGateCall} the before-call stage sees, plus the
    * result itself. When the tool throws, `result` is the error's message, the

@@ -1,6 +1,6 @@
 ## Project
 
-Platypus builds and manages AI agents with tool support across model providers. Domain hierarchy: **Organization → Workspace → Chat / Agent / MCP / Provider**.
+Platypus builds and manages AI agents with tool support across model providers. Domain hierarchy: **Organization → Workspace → Session / Agent / MCP / Provider**.
 
 - `packages/schemas` (`@platypus/schemas`): shared Zod schemas, all exported from `index.ts`. Each domain model has full / create / update variants.
 - `apps/website/public/install.sh` is the one-line installer served at the permanent public URL `https://platypus.chat/install.sh`; the only copy.

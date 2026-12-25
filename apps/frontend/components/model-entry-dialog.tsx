@@ -270,7 +270,7 @@ export function ModelEntryDialog({
               <ModelField
                 htmlFor="model-alias"
                 label="Alias"
-                hint="Optional stable name Agents and Chats can select instead of the model ID. Pointing the alias at a newer model upgrades all of them at once."
+                hint="Optional stable name Agents and Sessions can select instead of the model ID. Pointing the alias at a newer model upgrades all of them at once."
                 error={fieldErrors.alias}
               >
                 <Input
@@ -294,9 +294,9 @@ export function ModelEntryDialog({
                   <>
                     The model&apos;s <strong>total</strong> token capacity, not
                     a cap on the reply. Listed sizes are decimal, so{" "}
-                    <code>128k</code> is 128,000. Optional; without it a Chat on
-                    this model shows a hint in place of the context meter, and
-                    long Chats are not condensed ahead of time.
+                    <code>128k</code> is 128,000. Optional; without it a Session
+                    on this model shows a hint in place of the context meter,
+                    and long Sessions are not condensed ahead of time.
                   </>
                 }
                 error={fieldErrors.contextWindow}

@@ -60,7 +60,7 @@ export const createFsDownloadTool = (
   ctx: SandboxContext,
 ) =>
   tool({
-    description: `Offer a file from the sandbox to the user as a download button in the chat. This does not return the file's contents — use it for binary or large files the user wants to keep, up to ${TRANSFER_BOUND}. Returns the path and its size in bytes. ${WORKSPACE_PATH_RULE}`,
+    description: `Offer a file from the sandbox to the user as a download button in the session. This does not return the file's contents — use it for binary or large files the user wants to keep, up to ${TRANSFER_BOUND}. Returns the path and its size in bytes. ${WORKSPACE_PATH_RULE}`,
     inputSchema: z.object({
       path: relativePathSchema.describe(
         "Path of the file to offer, relative to the workspace root",

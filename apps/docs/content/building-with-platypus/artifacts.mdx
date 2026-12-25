@@ -8,7 +8,7 @@ import { Callout } from "nextra/components";
 # Artifacts
 
 An **Artifact** is a standalone piece of content an Agent or you create in your
-Workspace. It is separate from the Chat that made it: the Chat can be deleted
+Workspace. It is separate from the Session that made it: the Session can be deleted
 and the Artifact stays, ready to open, download, or point another Agent at.
 
 Use one when the result is worth keeping apart from the conversation around it
@@ -19,7 +19,7 @@ in a reply.
 
 | Type         | What it holds                                                                                                                 |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| **Markdown** | Formatted text — headings, lists, tables, links and code blocks. Rendered the same way a Chat reply is.                       |
+| **Markdown** | Formatted text — headings, lists, tables, links and code blocks. Rendered the same way a Session reply is.                    |
 | **Code**     | Source in any language the model names. Highlighted as that language in the Preview, and downloaded with its usual extension. |
 | **Mermaid**  | A diagram written as Mermaid notation. Drawn as the picture, not the notation.                                                |
 | **HTML**     | A complete HTML page. Runs in a sandboxed frame in the Preview, scripts included.                                             |
@@ -43,7 +43,7 @@ tools:
 | `readArtifact`   | Reads an Artifact's current content, or a named older version.                     |
 | `listArtifacts`  | Lists the Workspace's Artifacts with their id, title, type and last-changed time.  |
 
-Ask for the piece in the Chat:
+Ask for the piece in the Session:
 
 ```text
 Write the migration guide as a Markdown Artifact called "Migrating to 2.0".
@@ -52,7 +52,7 @@ Write the migration guide as a Markdown Artifact called "Migrating to 2.0".
 When the Agent calls a write tool, the Artifact appears in the reply. While the
 Agent is still writing it, that is a Card where the call happened, carrying the
 title, the type and, once the call has finished, the version it wrote. Click the
-Card to open the Artifact in a panel beside the Chat. The panel has two tabs:
+Card to open the Artifact in a panel beside the Session. The panel has two tabs:
 
 - **Preview** shows the rendered Artifact for Markdown, Code and Mermaid, and
   runs HTML and SVG inside a frame.
@@ -62,7 +62,7 @@ Once the reply finishes, the Card leaves the reply body and the Artifact appears
 as one row in the tray under it, beside any files the Agent offered for download.
 The row carries the type and the version that reply wrote, and offers:
 
-- **Open** shows that version in the panel beside the Chat.
+- **Open** shows that version in the panel beside the Session.
 - The download icon saves it as a file.
 
 Changing one Artifact several times in one reply makes one row, at the last
@@ -71,9 +71,9 @@ offers neither button.
 
 On a wide screen, **View full screen** in the panel's header expands it to
 fill the whole window, and **Exit full screen** puts it back beside it. On a
-narrow screen the panel already covers the Chat.
+narrow screen the panel already covers the Session.
 
-The Chat and the panel share the window on a wide screen, and you decide how
+The Session and the panel share the window on a wide screen, and you decide how
 much each gets. Drag the divider between them, or focus it and use the arrow
 keys. Neither side can be squeezed past its minimum. Double-click the divider
 to go back to the default split. Platypus remembers the width in this browser,
@@ -110,7 +110,7 @@ shows no creator.
 
 Click a card to open it full page at its own address, which you can bookmark or
 share with someone who can open the Workspace. The page uses the same viewer
-as the Chat panel, with **Preview**, **Code** and the copy and download buttons.
+as the Session panel, with **Preview**, **Code** and the copy and download buttons.
 The page also shows **Created by** with the Agent's name when there is one; if
 that Agent is not available in this Workspace, no broken link is shown.
 
@@ -119,7 +119,7 @@ The card's ⋮ menu offers:
 - **Rename** changes the title. It obeys the same limit as creating one.
 - **Download** saves the current version as a file.
 - **Delete** removes the Artifact after you confirm. Every version goes with
-  it, and any Chat card for it then reads as deleted.
+  it, and any Session card for it then reads as deleted.
 
 **Rename** and **Delete** are the Workspace Owner's. A member with access to
 the Workspace sees **Download** only.
@@ -152,7 +152,7 @@ an Agent wrote — see
 
 <Callout type="info">
   An Artifact records the Agent that created it. If you delete that Agent, the
-  Artifact is kept and its **Created by** disappears. Deleting the Chat that
+  Artifact is kept and its **Created by** disappears. Deleting the Session that
   made it also keeps the Artifact. A later rewrite or edit by another Agent or
   by you never changes who created it. Deleting the Workspace deletes its
   Artifacts.
@@ -181,8 +181,8 @@ a rewrite cannot turn a document into a page; such an attempt is refused rather
 than quietly converting it.
 
 `readArtifact` gives the Agent the current content when the copy in the
-conversation may be out of date — after a change from another Chat. The
-`listArtifacts` tool lets it find an Artifact by title or type in a new Chat,
+conversation may be out of date — after a change from another Session. The
+`listArtifacts` tool lets it find an Artifact by title or type in a new Session,
 so work carries across conversations.
 
 ## How HTML and SVG are contained
@@ -240,6 +240,6 @@ Agent or you wrote it, and when. Pick an earlier one to see what the Artifact
 used to say. Older versions are read-only; an Agent's next change always starts
 from the latest version, so it works from whatever came before it.
 
-Each Card and tray row in a Chat remembers the version its own tool call
+Each Card and tray row in a Session remembers the version its own tool call
 produced, so opening it shows that version even after the Artifact has moved
 on. The version picker then lets you move to the latest or any other.

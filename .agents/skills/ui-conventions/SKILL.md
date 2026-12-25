@@ -35,7 +35,7 @@ Reach for the shared primitive before building the need by hand (empty states ha
 | A delete behind a confirm dialog                        | `DeleteConfirmDialog` + `useDeleteFlow` (lists) or `useEntityDelete` (forms)  |
 | Any other confirm before a write                        | `ConfirmDialog`                                                               |
 | An inline warning, error or success message             | `Alert` (`variant`) + `AlertTitle` / `AlertDescription`                       |
-| A notice inside the chat composer, above the textarea   | `ComposerNotice`                                                              |
+| A notice inside the composer, above the textarea   | `ComposerNotice`                                                              |
 
 ## Empty states
 
@@ -56,7 +56,7 @@ route it through `EmptyCard` or `ListState` instead.
 A screen that **failed to load** uses `EmptyCard` too, titled
 `Couldn't load …` (trigger runs, plugins, `FetchErrorNotice`). A list's read
 failure is `ListError`, which stays unbordered because it also renders inside
-dialogs and chat.
+dialogs and sessions.
 
 The `Couldn't load …` title names the subject (`Couldn't load workspace`,
 not a bare `Couldn't load`). Change the title's wording in the shared
@@ -153,7 +153,7 @@ Every notice above the composer's textarea takes the inset from
 `COMPOSER_NOTICE_SLOT` (`components/composer-notice.tsx`), and the composer
 sits in a centred column (`components/agent-session-view.tsx`, the `max-w-4xl` wrapper)
 while no side panel is open. With an Artifact or the files list open, the
-column fills the Chat side of the split instead (`agentSessionColumnClass` in
+column fills the Session side of the split instead (`agentSessionColumnClass` in
 `lib/artifact-panel-split.ts`). A notice placed in the composer stretches
 with `self-stretch` to fill that column; it does not size itself to its text.
 
@@ -170,7 +170,7 @@ body (`components/artifact-viewer.tsx`, `ArtifactTabs`).
 A control in the page header uses the header's size (`size="sm"` with
 `h-7`, or `icon-sm`), and it keeps its slot while the page loads: a loading
 or failed state renders the control disabled or in place, never removes it.
-The Chat's Files button is rendered in every loading branch of
+The Session's Files button is rendered in every loading branch of
 `components/agent-session-view.tsx` (`filesButton`) for this reason. Header actions portal
 in through `HeaderActionsPortal` (`components/header-actions.tsx`).
 

@@ -201,13 +201,13 @@ export function createTriggerTools(
       .boolean()
       .optional()
       .describe(
-        "If true, the trigger's runs include the user's recent memory summaries in the system prompt. Defaults to false, so a run's prompt does not vary with unrelated chat activity.",
+        "If true, the trigger's runs include the user's recent memory summaries in the system prompt. Defaults to false, so a run's prompt does not vary with unrelated Session activity.",
       ),
     extractMemories: z
       .boolean()
       .optional()
       .describe(
-        "If true, memories are extracted from the trigger's run transcripts as they are from chats. Defaults to false: a run has no user whose preferences a memory would capture.",
+        "If true, memories are extracted from the trigger's run transcripts as they are from Sessions. Defaults to false: a run has no user whose preferences a memory would capture.",
       ),
   };
 

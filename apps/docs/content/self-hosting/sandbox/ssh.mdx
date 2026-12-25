@@ -97,9 +97,9 @@ mismatch aborts the connection with a clear error.
 
 ## Connections to the host
 
-Each Chat turn that uses the Sandbox opens **one** SSH connection, runs every
+Each Turn that uses the Sandbox opens **one** SSH connection, runs every
 tool call in that turn over it, and closes it when the turn ends. Concurrent
-Chats and Sub-Agents each hold their own connection while their turn runs. If
+Sessions and Sub-Agents each hold their own connection while their turn runs. If
 many turns start at once, raise sshd's `MaxStartups` so their handshakes are not
 refused.
 

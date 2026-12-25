@@ -127,15 +127,15 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("AppSidebar New chat", () => {
-  it("disables New chat once the workspace is known to have no providers", () => {
+describe("AppSidebar New session", () => {
+  it("disables New session once the workspace is known to have no providers", () => {
     setRead("ws1", "providers", { results: [] });
     renderSidebar();
 
     expect(
-      screen.queryByRole("link", { name: "New chat" }),
+      screen.queryByRole("link", { name: "New session" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "New chat" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "New session" })).toBeDisabled();
   });
 
   describe("hint", () => {
@@ -145,12 +145,12 @@ describe("AppSidebar New chat", () => {
     });
 
     it.each<[string, Actor, boolean, string]>([
-      ["an org admin", "org-admin", false, "Add a provider to start a chat"],
+      ["an org admin", "org-admin", false, "Add a provider to start a session"],
       [
         "a Workspace Owner the providers are delegated to",
         "workspace-owner",
         true,
-        "Add a provider to start a chat",
+        "Add a provider to start a session",
       ],
       [
         "a Workspace Owner without the provider delegation",
@@ -180,7 +180,7 @@ describe("AppSidebar New chat", () => {
     reads.set("ws1|providers", read);
     renderSidebar();
 
-    expect(screen.getByRole("link", { name: "New chat" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "New session" })).toHaveAttribute(
       "href",
       "/org1/workspace/ws1/sessions",
     );
@@ -194,7 +194,7 @@ describe("AppSidebar Session history", () => {
     const { rerender } = renderSidebar();
 
     expect(
-      screen.getByRole("status", { name: "Loading chats" }),
+      screen.getByRole("status", { name: "Loading sessions" }),
     ).toBeInTheDocument();
 
     setRead("ws1", AGENT_SESSION_LIST, {
@@ -207,7 +207,7 @@ describe("AppSidebar Session history", () => {
     );
 
     expect(
-      screen.queryByRole("status", { name: "Loading chats" }),
+      screen.queryByRole("status", { name: "Loading sessions" }),
     ).not.toBeInTheDocument();
     expect(screen.getByText(shown("First session"))).toBeInTheDocument();
   });
@@ -218,10 +218,10 @@ describe("AppSidebar Session history", () => {
     renderSidebar();
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Failed to load chats. 500",
+      "Failed to load sessions. 500",
     );
     expect(
-      screen.queryByRole("status", { name: "Loading chats" }),
+      screen.queryByRole("status", { name: "Loading sessions" }),
     ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
@@ -244,7 +244,7 @@ describe("AppSidebar Session history", () => {
     renderSidebar();
 
     expect(
-      screen.queryByRole("searchbox", { name: "Search chats" }),
+      screen.queryByRole("searchbox", { name: "Search sessions" }),
     ).not.toBeInTheDocument();
   });
 
@@ -338,7 +338,7 @@ describe("AppSidebar Session history", () => {
 
     expect(screen.queryByText(shown("Alpha session"))).not.toBeInTheDocument();
     expect(
-      screen.getByRole("status", { name: "Loading chats" }),
+      screen.getByRole("status", { name: "Loading sessions" }),
     ).toBeInTheDocument();
   });
 });
@@ -386,14 +386,14 @@ describe("AppSidebar mobile sheet", () => {
     renderSidebar();
 
     expect(
-      screen.getByRole("navigation", { name: "Chats" }),
+      screen.getByRole("navigation", { name: "Sessions" }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("navigation", { name: "Workspace" }),
     ).not.toBeInTheDocument();
   });
 
-  it("puts the switcher and Workspace rows above New chat and the Chat list", async () => {
+  it("puts the switcher and Workspace rows above New session and the Session list", async () => {
     setRead("ws1", "providers", { results: [{ id: "p1" }] });
     setRead("ws1", AGENT_SESSION_LIST, {
       results: [agentSession("c1", "First session")],
@@ -409,7 +409,7 @@ describe("AppSidebar mobile sheet", () => {
       .getAllByRole("link")
       .map((link) => link.textContent?.trim());
     const newAgentSession = within(sheet).getByRole("link", {
-      name: "New chat",
+      name: "New session",
     });
 
     expect(rows).toEqual(["Boards", "Artifacts", "Workspace settings"]);
@@ -431,7 +431,7 @@ describe("AppSidebar mobile sheet", () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      within(sheet).queryByRole("searchbox", { name: "Search chats" }),
+      within(sheet).queryByRole("searchbox", { name: "Search sessions" }),
     ).not.toBeInTheDocument();
     expect(
       within(sheet).getByRole("link", { name: shown("First session") }),
@@ -514,7 +514,9 @@ describe("AppSidebar Session actions", () => {
   it("keeps a refused delete in its dialog with the backend's message", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(jsonResponse(409, { error: "Chat is busy" })),
+      vi
+        .fn()
+        .mockResolvedValue(jsonResponse(409, { error: "Session is busy" })),
     );
     seedHeader();
     setRead("ws1", AGENT_SESSION_LIST, {
@@ -534,7 +536,7 @@ describe("AppSidebar Session actions", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Chat is busy",
+      "Session is busy",
     );
   });
 
@@ -556,7 +558,7 @@ describe("AppSidebar Session actions", () => {
     }
   });
 
-  it("keeps New chat and the Chat list, with no Artifacts button", () => {
+  it("keeps New session and the Session list, with no Artifacts button", () => {
     setRead("ws1", "providers", { results: [{ id: "p1" }] });
     seedHeader();
     setRead("ws1", AGENT_SESSION_LIST, {
@@ -567,7 +569,7 @@ describe("AppSidebar Session actions", () => {
     expect(
       screen.queryByRole("link", { name: "Artifacts" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "New chat" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "New session" })).toHaveAttribute(
       "href",
       "/org1/workspace/ws1/sessions",
     );

@@ -191,10 +191,10 @@ describe("WorkspaceShell menu", () => {
       within(nav).getByRole("link", { name: "Artifacts" }),
     ).toHaveAttribute("href", "/org1/workspace/ws1/artifacts");
     expect(
-      within(sheet).queryByRole("link", { name: "New chat" }),
+      within(sheet).queryByRole("link", { name: "New session" }),
     ).not.toBeInTheDocument();
     expect(
-      within(sheet).queryByRole("searchbox", { name: "Search chats" }),
+      within(sheet).queryByRole("searchbox", { name: "Search sessions" }),
     ).not.toBeInTheDocument();
   });
 
@@ -253,7 +253,7 @@ describe("WorkspaceShell header", () => {
     renderWorkspace();
 
     expect(
-      screen.queryByRole("button", { name: /Files in this chat/ }),
+      screen.queryByRole("button", { name: /Files in this session/ }),
     ).not.toBeInTheDocument();
   });
 

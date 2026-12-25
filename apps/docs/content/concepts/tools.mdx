@@ -41,7 +41,7 @@ gates](/extending/tool-gates) to write your own.
 
 **MCP** stands for the Model Context Protocol — an open standard for exposing
 tools to AI models. An **MCP** in Platypus is a registered MCP server. At
-Chat-turn time it resolves to a **Tool set**, so the tools that server offers
+Turn time it resolves to a **Tool set**, so the tools that server offers
 become available to the Agent.
 
 **Why you'd use one:** MCP is how you connect Platypus to capabilities that don't
@@ -59,7 +59,7 @@ one up.
 > An **Agent** is granted zero or more **Tool sets**. Each Tool set is a core
 > built-in, contributed by a third-party **Plugin**, or backed by an **MCP**
 > server, and resolves to a concrete set of tools the model can call during a
-> **Chat turn**.
+> **Turn**.
 
 A **[Sandbox](/concepts/sandboxes)** also resolves to a Tool set — its shell and
 filesystem tools — which is why Sandboxes get their own page.

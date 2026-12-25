@@ -317,7 +317,7 @@ describe("transferWorkspace, whatever the history choice", () => {
       `SELECT "agent_id", "body" FROM "notification" WHERE "workspace_id" = 'ws-1' AND "agent_id" IS NULL`,
     )) as { agent_id: null; body: string }[];
     expect(notice.body).toContain("Ada transferred this Workspace to you");
-    expect(notice.body).toContain("Chats and Memories came with it");
+    expect(notice.body).toContain("Sessions and Memories came with it");
     expect(notice.body).toContain("Trigger is switched off");
     expect(notice.body).toContain("token was revoked");
     expect(notice.body).toContain("authorizing again");
@@ -368,7 +368,7 @@ describe("transferWorkspace, clearing history", () => {
       `SELECT "body" FROM "notification" WHERE "workspace_id" = 'ws-1'`,
     )) as { body: string }[];
     expect(notice.body).toContain(
-      "Chats, Memories and Notifications were cleared",
+      "Sessions, Memories and Notifications were cleared",
     );
     expect(deleteStoredPrefix.mock.calls.map(([p]) => p).sort()).toEqual([
       "org-1/ws-1/chat-done/",

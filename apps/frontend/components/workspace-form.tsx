@@ -207,7 +207,7 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
               className="!font-mono"
               maxLength={CONTEXT_MAX_LENGTH}
               error={validationErrors.context}
-              description="Additional context about this workspace included in all chats in this workspace"
+              description="Additional context about this workspace included in all sessions in this workspace"
             />
 
             <ProviderPointerSelect

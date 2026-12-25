@@ -68,10 +68,10 @@ describe("fetcher", () => {
   });
 
   it("throws on a missing row, carrying the status and the body", async () => {
-    respondWith(404, { error: "Chat not found" });
+    respondWith(404, { error: "Session not found" });
     await expect(fetcher("http://test/sessions/gone")).rejects.toMatchObject({
       status: 404,
-      info: { error: "Chat not found" },
+      info: { error: "Session not found" },
     });
   });
 });
@@ -90,7 +90,7 @@ describe("optionalFetcher", () => {
   };
 
   it("reads a missing row as absence rather than failure", async () => {
-    respondWith(404, { error: "Chat not found" });
+    respondWith(404, { error: "Session not found" });
     await expect(
       optionalFetcher("http://test/sessions/new"),
     ).resolves.toBeNull();

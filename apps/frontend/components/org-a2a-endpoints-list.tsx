@@ -146,7 +146,7 @@ export function OrgA2aEndpointsList({ orgId }: { orgId: string }) {
         description={
           revoke.target?.token
             ? `Calls with the token "${revoke.target.token.name}" are refused from now on, and ${owner} gets a notification. The endpoint's other tokens keep working, and the owner can issue a new token.`
-            : `The endpoint "${revoke.target?.endpoint.name}" is deleted with all of its tokens, so its URL stops working. Its chats are kept, and ${owner} gets a notification. To stop the workspace having endpoints for good, change the organization's A2A setting.`
+            : `The endpoint "${revoke.target?.endpoint.name}" is deleted with all of its tokens, so its URL stops working. Its sessions are kept, and ${owner} gets a notification. To stop the workspace having endpoints for good, change the organization's A2A setting.`
         }
         confirmLabel={revoke.target?.token ? "Revoke token" : "Revoke endpoint"}
         confirmVariant="destructive"

@@ -9,17 +9,17 @@ import { Callout, Steps } from "nextra/components";
 
 An **Agent** is a reusable preset for how the assistant behaves: a Provider and
 model, its Instructions, generation settings, and the tools, Skills, and
-Sub-Agents it's allowed to use. Build it once, then select it on any Chat. For
+Sub-Agents it's allowed to use. Build it once, then select it on any Session. For
 the concept, see [Agents & Sub-Agents](/concepts/agents); this page is the
 build.
 
 ## Create an Agent
 
 When the Workspace has a Provider and no Agents yet, the Workspace home's
-**Agents** section and the new Chat page show a short **Create your first
+**Agents** section and the new Session page show a short **Create your first
 agent** form instead of an empty list. **Name** comes prefilled and **Model**
 comes preselected. Change either, then click **Create agent**: Platypus creates
-an ordinary Agent with default settings and opens a new Chat with it selected.
+an ordinary Agent with default settings and opens a new Session with it selected.
 Its **Description** starts with a short default, which you can change later in
 the full form. Click **Open the full agent form** to set Instructions, Tools or
 Skills from the start.
@@ -43,7 +43,7 @@ full agent form** if the first-Agent form is showing.
   (1–1024 characters). This is what a parent Agent sees when it decides whether
   to delegate to this one as a Sub-Agent, and it goes into that parent's system
   prompt, so a longer description costs tokens.
-- **Input Placeholder** _(optional)_ — custom placeholder text shown in the chat
+- **Input Placeholder** _(optional)_ — custom placeholder text shown in the session
   input when this Agent is selected.
 - **Avatar** _(optional)_ — click to upload or paste an image.
 
@@ -85,8 +85,8 @@ stays on it for every remaining step of that run. Every new run tries the
 primary first. A Sub-Agent called during a Trigger run switches to its own
 Fallback model the same way.
 
-A Chat turn never uses it, and neither does a call through an [A2A
-endpoint](/building-with-platypus/a2a-endpoints). In a Chat, someone is there to
+A Turn never uses it, and neither does a call through an [A2A
+endpoint](/building-with-platypus/a2a-endpoints). In a Session, someone is there to
 retry or pick another model, and
 switching mid-conversation would throw away the prompt cache and bill the
 context again. Leaving the field at **None** changes nothing about how an Agent
@@ -106,21 +106,21 @@ button then reads **Update**.
 </Steps>
 
 A Shared Agent, badged **Organization** in the list, is read-only in a
-Workspace. To see its settings, select it on a Chat and open **Agent info**.
+Workspace. To see its settings, select it on a Session and open **Agent info**.
 Edit or delete it from **Organization settings**, or
 [clone it](#clone-an-agent) into an Agent of your own.
 
 <Callout type="info">
-  Selecting an Agent on a Chat is the whole choice — the Agent already carries
-  its Provider and model, Instructions, tools and Skills.
+  Selecting an Agent on a Session is the whole choice — the Agent already
+  carries its Provider and model, Instructions, tools and Skills.
 </Callout>
 
 <Callout type="warning">
-  **An Agent's settings are the Agent's, and a Chat cannot override them.**
-  There is no per-Chat settings dialog: everything a Chat uses lives on the
-  Agent. To try a different model, temperature or prompt, **Clone** the Agent
-  and edit the copy, then start a Chat with it. See [Trying another
-  model](/building-with-platypus/chat#trying-another-model).
+  **An Agent's settings are the Agent's, and a Session cannot override them.**
+  There is no per-Session settings dialog: everything a Session uses lives on
+  the Agent. To try a different model, temperature or prompt, **Clone** the
+  Agent and edit the copy, then start a Session with it. See [Trying another
+  model](/building-with-platypus/sessions#trying-another-model).
 </Callout>
 
 ## Tune generation
@@ -134,7 +134,7 @@ Two levels of control over how the model generates:
   from what it has gathered — so a busy turn usually ends with a written answer
   rather than in the middle of the work. The last step counts as one of the
   steps, so the turn still makes at most **Max steps** calls. If the model calls
-  a tool again instead, the turn stops there with work outstanding: the Chat
+  a tool again instead, the turn stops there with work outstanding: the Session
   reply carries a line reading
   **Response cut short at the step limit. Raise Max steps to let it finish.**,
   and a Trigger run carries **Run cut short at the step limit. Raise Max steps to
@@ -191,7 +191,7 @@ says, or nothing, so the vendor's own default applies. Turning **Thinking** off
 greys out **Effort** and **Thinking budget**: neither is sent while thinking is
 off.
 
-The controls apply wherever the Agent runs — a Chat, a Trigger run, and as a
+The controls apply wherever the Agent runs — a Session, a Trigger run, and as a
 Sub-Agent.
 
 <Callout type="info">
@@ -271,7 +271,7 @@ a coordinator Agent stay focused while specialists do the detailed work.
 
 The result is the Sub-Agent's **final message**: the text of the last step in
 which it wrote any. That is all the parent Agent receives, and it is what the
-**Response** shows when you expand the Sub-Agent's row in the Chat. The short
+**Response** shows when you expand the Sub-Agent's row in the Session. The short
 notes it writes on the way ("File found. Now the inventory script.") appear in
 its **Activity** list as each one finishes, under its **Generating response…**
 row, and never reach the parent. A Sub-Agent that wrote no text at all hands
@@ -290,8 +290,8 @@ list.
 
 ### What a Sub-Agent run does and doesn't get
 
-A Sub-Agent run is not a Chat turn, and it gets far less than the same Agent
-would get if you selected it on a Chat. What it does get is everything that
+A Sub-Agent run is not a Turn, and it gets far less than the same Agent
+would get if you selected it on a Session. What it does get is everything that
 belongs to the Agent itself: its own **model**, its own **Instructions**
 verbatim, its granted **Tool sets**, its **Max steps** and **sampling
 parameters**, and its Provider's **security guardrails**. Between the
@@ -299,7 +299,7 @@ Instructions and the guardrails, Platypus adds one line of its own: its final
 message is all the parent sees. Plus the `task` string the parent wrote.
 
 An Agent generates the same way wherever it runs. Set Temperature on an Agent
-and a delegated run uses it, exactly as a Chat turn would.
+and a delegated run uses it, exactly as a Turn would.
 
 Everything else is absent:
 
@@ -308,7 +308,7 @@ Everything else is absent:
 | **Skills**                    | Attaching a Skill to an Agent used as a Sub-Agent does nothing in that run — no catalogue is injected and `loadSkill` isn't offered. Fold the know-how into its Instructions instead. |
 | **Memories and Context**      | No user Context, no Workspace Context, no Memory summaries.                                                                                                                           |
 | **Workspace / user identity** | No Workspace id or user name in the prompt. Tools needing one still work; the prompt won't mention it.                                                                                |
-| **Chat history**              | The Sub-Agent sees only the `task` string, never the conversation it came from.                                                                                                       |
+| **Session history**           | The Sub-Agent sees only the `task` string, never the conversation it came from.                                                                                                       |
 | **Its own Sub-Agents**        | Delegation is one level deep — see below.                                                                                                                                             |
 
 <Callout type="warning">
@@ -365,10 +365,10 @@ reply off as the result.
 ### When a Sub-Agent answer stops early
 
 A Sub-Agent writes against its own model's output ceiling, the same one that cuts
-a Chat reply short. Hit it and the delegated answer breaks off wherever it got
+a Session reply short. Hit it and the delegated answer breaks off wherever it got
 to. That is not treated as a failure: the fragment comes back as the delegate's
 result, the parent Agent is told in the same breath that the answer is partial,
-and expanding the Sub-Agent's row in the Chat shows a muted line under the
+and expanding the Sub-Agent's row in the Session shows a muted line under the
 response reading **Sub-Agent response cut short at the model's output limit.**
 
 <Callout type="warning">
@@ -436,7 +436,7 @@ paged. The **Pinned** group is always shown in full, on every page.
 Pinned Agents lead in three places:
 
 - the **Agents** section of the Workspace home, under **Pinned**;
-- the Agent picker in the Chat composer, under **Pinned**;
+- the Agent picker in the Session composer, under **Pinned**;
 - the command menu (**⌘K**), under **Pinned agents**.
 
 <Callout type="info">

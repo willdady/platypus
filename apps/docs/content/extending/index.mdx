@@ -23,7 +23,7 @@ deploy time; it exports a manifest whose `contributes` block fills one or more
 | Let an Agent call your internal service, or a third-party API                     | **MCP server**                                                        | No code in Platypus, no restart, configured per Workspace by whoever needs it, or shared by an Org Admin |
 | Ship tools that are part of the product for everyone on the deployment            | **[Tool set](/extending/tool-sets)** contribution                     | One install, one switch on the Agent form, available to every Workspace                                  |
 | Run an Agent's shell and filesystem tools somewhere new — Modal, E2B, a VM        | **[Sandbox backend](/extending/sandbox-backends)** contribution       | Core owns the five tools; you supply the environment they run in                                         |
-| Serve the Chat **Search** toggle from your own search service                     | **[Web-search backend](/extending/web-search-backends)** contribution | Core owns the tools and the toggle; you supply the calls to your upstream                                |
+| Serve the Session **Search** toggle from your own search service                  | **[Web-search backend](/extending/web-search-backends)** contribution | Core owns the tools and the toggle; you supply the calls to your upstream                                |
 | Stop risky tool calls before they run, or withhold their results, deployment-wide | **[Tool gate](/extending/tool-gates)** contribution                   | Core asks your gate about every call and result, from every source, and enforces the answer              |
 
 If you are integrating an external service for your own use, you almost always
@@ -71,11 +71,11 @@ but not a blank string; the load-time checks catch all three, and protect
 deployments that load JavaScript or a malformed package.
 
 Strict at boot, forgiving at runtime: once loaded, a Contribution that fails
-during a Chat turn — a Tool set factory that throws, a Web-search backend whose
+during a Turn — a Tool set factory that throws, a Web-search backend whose
 setup times out — costs that turn its own tools and is logged against your
 Plugin. A single search or read call that times out returns an error for that
 call only. None of these fails the turn, so one broken Plugin cannot take a
-deployment's chats down with it.
+deployment's sessions down with it.
 
 Core also bounds every tool result sent to the model against the resolved
 model's per-contribution text budget, and passes that budget on

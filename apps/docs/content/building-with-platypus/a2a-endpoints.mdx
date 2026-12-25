@@ -72,7 +72,7 @@ Go to **Workspace settings → A2A endpoints** and click **Add A2A endpoint**.
   Provider's own search or a Web-search backend selected on it. Off by default:
   the caller never sees the compose bar, so this is your call, not theirs.
 - **Include Memories** and **Extract Memories** — whether the endpoint's runs
-  read your Memories and its Chats write to them. Both are off by default; see
+  read your Memories and its Sessions write to them. Both are off by default; see
   [Memories](#memories).
 
 Click **Save**. The new endpoint's page opens at its **Agent card URL** and
@@ -111,7 +111,7 @@ the expired token is refused. Both times update at most once a minute.
   that is still running. The new value is shown once. Use it when a token is
   about to expire, is lost, or may have leaked, then update the client.
 - **A regenerated token keeps its conversations.** The new value sees every
-  Chat and Task the old value started, and can continue them with their
+  Session and Task the old value started, and can continue them with their
   `contextId` or list them with `ListTasks`. Handing it to a different client
   hands over the old client's history. To give a different client a fresh
   start, delete the token and add a new one.
@@ -141,7 +141,7 @@ curl https://platypus.example.com/a2a/<endpoint-id>/.well-known/agent-card.json
 The card carries the endpoint's **Name** and **Description**, says the client
 authenticates with an HTTP bearer token, names the address the client sends
 requests to, says the endpoint offers streaming and push notifications, and
-lists one skill built from the same Name and Description, tagged `chat`. It
+lists one skill built from the same Name and Description, tagged `session`. It
 carries nothing else about the Agent: not its instructions, Tool sets or Skills. A client may
 cache the card for up to five minutes, so a change to the Name or Description
 can take that long to reach it.
@@ -169,31 +169,31 @@ which gets no answer: it is acknowledged with **204 No Content** and nothing
 runs, so a `SendMessage` sent that way starts no run. Batches (a JSON array of
 requests) are refused.
 
-Each conversation is an ordinary Chat in your Chat list, marked with a network
-icon (hover it for the token's name, which the Chat also shows at the top), so
+Each conversation is an ordinary Session in your Session list, marked with a network
+icon (hover it for the token's name, which the Session also shows at the top), so
 you can read what the client asked and what the Agent did. You
-can continue the Chat yourself, and the client's next message follows your
+can continue the Session yourself, and the client's next message follows your
 turns.
 
 **Each token sees only the conversations it started.** A `contextId` naming
-any other Chat — one you started yourself, another client's, or one started on
+any other Session — one you started yourself, another client's, or one started on
 another endpoint for the same Agent — is treated as a new id the client chose,
-as below: it opens a new Chat for that client, and nothing is written to the
-Chat it names. Every Task method works the same way: a client can read,
-follow, cancel and register push URLs on its own Tasks only. A Chat id appears in your browser's address
+as below: it opens a new Session for that client, and nothing is written to the
+Session it names. Every Task method works the same way: a client can read,
+follow, cancel and register push URLs on its own Tasks only. A Session id appears in your browser's address
 bar and in screenshots, so it is not a secret; this is what keeps a client that
-learns one out of your Chats.
+learns one out of your Sessions.
 
-- **`SendMessage` without a `contextId`** starts a new Chat with the endpoint's
-  Agent. The answer's `contextId` is that Chat; send it with later messages to
+- **`SendMessage` without a `contextId`** starts a new Session with the endpoint's
+  Agent. The answer's `contextId` is that Session; send it with later messages to
   continue the conversation.
 - **A client can choose its own `contextId`.** Some clients make up a
   `contextId` for a conversation's first message. A
-  `contextId` Platypus doesn't recognise starts a new Chat, and every Task in
+  `contextId` Platypus doesn't recognise starts a new Session, and every Task in
   it carries the client's `contextId` back unchanged. Later messages with the
-  same `contextId` continue that Chat. Two clients that happen to choose the
-  same `contextId` get separate Chats. A deleted Chat's id is one Platypus
-  doesn't recognise, so a client that sends it gets a new, empty Chat, not an
+  same `contextId` continue that Session. Two clients that happen to choose the
+  same `contextId` get separate Sessions. A deleted Session's id is one Platypus
+  doesn't recognise, so a client that sends it gets a new, empty Session, not an
   error. A `contextId` can be at most **128 characters**; a longer one is
   refused with an "invalid params" error.
 - **Each message is a Task.** `SendMessage` answers with the Task once the run
@@ -204,8 +204,8 @@ learns one out of your Chats.
   or `canceled`, [streams it](#streaming), or registers for a
   [push notification](#push-notifications) when it ends. The Agent's final
   reply is the Task's artifact. A Task that has ended keeps its state, even
-  after you or the client continue the Chat. It also keeps the reply it ended
-  with: regenerating that reply in the Chat doesn't change the artifact, and
+  after you or the client continue the Session. It also keeps the reply it ended
+  with: regenerating that reply in the Session doesn't change the artifact, and
   deleting it leaves the Task with its state and no artifact.
 - **A reply cut short says so.** A run that stops at the Agent's
   **Max steps**, or at the model's output limit, still ends `completed`, with
@@ -218,7 +218,7 @@ learns one out of your Chats.
   wherever the client reads the Task: `GetTask`, `ListTasks`, the last status
   update of a stream, and push notifications. A reply that finished has
   neither. They describe the reply the Task ended with, so regenerating that
-  reply in the Chat doesn't change them. Nobody is watching an A2A run, so
+  reply in the Session doesn't change them. Nobody is watching an A2A run, so
   give the exposed Agent enough **Max steps** for the work you expect clients
   to send it.
 - **A reply written without search says so.** When the endpoint has **Web
@@ -229,12 +229,12 @@ learns one out of your Chats.
   researched: it also appears next to a `stopReason`, since a cut-short reply
   can be unsearched too.
 - **A retry is safe.** The client's `messageId` becomes the message's id in the
-  Chat, so sending the same `messageId` again answers with the Task it already
+  Session, so sending the same `messageId` again answers with the Task it already
   started, never a second run. That holds even when the retry arrives while
   the first copy is still starting, as it does when a client retries on a
   timeout.
-- **One run at a time.** A message sent while the Chat still has a run going,
-  including one you started in the Chat yourself, is refused with an
+- **One run at a time.** A message sent while the Session still has a run going,
+  including one you started in the Session yourself, is refused with an
   "unsupported operation" error. When the client started that run, the Task's
   id is in the error's metadata, as `error.data[0].metadata.taskId`, and the
   client can follow that Task. A run you started has no Task, so there is no
@@ -264,7 +264,7 @@ A client can stop a Task it no longer needs with
 `ListTasks` answers with the Tasks **the calling token** started, newest first.
 A client never sees another client's Tasks, even on the same endpoint, and
 Tasks started with a token you've deleted are listed to no one. Turns you add
-to a client's Chat yourself aren't Tasks, so they aren't listed.
+to a client's Session yourself aren't Tasks, so they aren't listed.
 
 - **Pages of up to 100.** A page holds **50** Tasks unless the client asks for
   a `pageSize` between 1 and 100; anything outside that is refused. Pass the
@@ -272,7 +272,7 @@ to a client's Chat yourself aren't Tasks, so they aren't listed.
   the last page, and `totalSize` counts every match.
 - **Newest first** means the Task's status timestamp: when it ended, or when it
   started if it is still running.
-- **Filters.** `contextId` lists one Chat's Tasks, whether Platypus or the
+- **Filters.** `contextId` lists one Session's Tasks, whether Platypus or the
   client chose it, `status` the Tasks in one state, and `statusTimestampAfter`
   the Tasks whose status changed at or after that time, so a client polling from
   the last timestamp it saw misses none. An end recovered after a crash reaches
@@ -313,7 +313,7 @@ server-sent events instead of polling.
 - **A retried `SendStreamingMessage`**, with a `messageId` already sent,
   follows the Task it already started, like `SubscribeToTask`, rather than
   starting a second run.
-- A message the endpoint refuses (a file part, a Chat with a run still going)
+- A message the endpoint refuses (a file part, a Session with a run still going)
   is answered with a plain JSON-RPC error, not a stream.
 - **Following has a limit.** Your Operator caps how many streams can follow
   Tasks at once on each backend instance, 100 unless they change it, and each
@@ -336,12 +336,12 @@ working and stops spending.
 - **The Task reads `canceled` straight away**, in `GetTask` and in a
   [push notification](#push-notifications).
 - **A stream following the Task ends** with the `canceled` status.
-- **Anything the Agent wrote before the cancel stays in the Chat**, but the Task
+- **Anything the Agent wrote before the cancel stays in the Session**, but the Task
   has no artifact.
 - **A Task that has already ended** keeps its state, and the cancel is refused
   with a "task not cancelable" error that stops nothing. The client reads the
   Task's final state with `GetTask`.
-- **The Chat takes the next message once the run has stopped.** A message sent
+- **The Session takes the next message once the run has stopped.** A message sent
   in the moment before then is refused like any other sent while a run is
   going.
 
@@ -425,11 +425,11 @@ Both are **off** by default, because whoever holds a token may not be you.
   prompt on the endpoint's runs, and lets an Agent with the **Memory** Tool set
   use its memory tools there. Off, the runs carry no summaries and the Agent
   gets no memory tools, so a client can't ask it to look your Memories up. It
-  covers your own turns in the endpoint's Chats too: a reply you get there sits
+  covers your own turns in the endpoint's Sessions too: a reply you get there sits
   in the history the client reads next.
-- **Extract Memories** lets the endpoint's Chats feed your Memories. Off,
+- **Extract Memories** lets the endpoint's Sessions feed your Memories. Off,
   Platypus never reads them for Memories — including any turns you add to them
-  yourself in the Chat.
+  yourself in the Session.
 
 <Callout type="warning">
   A messaging gateway can put a stranger in front of the Agent: anyone in a
@@ -440,8 +440,8 @@ Both are **off** by default, because whoever holds a token may not be you.
 </Callout>
 
 **Include Memories** applies from the endpoint's next run, in its existing
-Chats as well as new ones. Turning **Extract Memories** on applies to the
-endpoint's existing Chats too, not only new ones. A Chat started on an endpoint
+Sessions as well as new ones. Turning **Extract Memories** on applies to the
+endpoint's existing Sessions too, not only new ones. A Session started on an endpoint
 you later delete stays out of your Memories, and its turns read as **Include
 Memories** off.
 
@@ -462,9 +462,9 @@ Memories** off.
 - Running Tasks on an endpoint deleted with its Agent or with a detached
   Shared Agent, or whose Workspace Owner has left or is banned, are canceled within a few
   seconds rather than at once.
-- A Chat stays when its endpoint or token is deleted, still labelled with the
+- A Session stays when its endpoint or token is deleted, still labelled with the
   token's name. No client can reach it or its Tasks over A2A again, not even
-  with another token on the same endpoint. Deleting a Chat ends its Tasks: `GetTask` answers that they
+  with another token on the same endpoint. Deleting a Session ends its Tasks: `GetTask` answers that they
   don't exist.
 
 ## Where to next

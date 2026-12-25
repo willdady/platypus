@@ -610,7 +610,7 @@ describe("renderSystemPrompt — sandbox fragment", () => {
       sandboxToolsAvailable: true,
     });
     expect(out).toMatch(/## Sandbox/);
-    expect(out).toMatch(/persist across chat turns/);
+    expect(out).toMatch(/persist across turns/);
     expect(out).toMatch(/fresh shell/);
     expect(out).toMatch(/truncated/);
   });

@@ -20,7 +20,7 @@ export function AgentSessionSkeleton({
 }) {
   return (
     <LoadingRegion
-      label="Loading chat"
+      label="Loading session"
       className={cn(
         "relative size-full flex flex-col overflow-hidden h-full",
         !transcript && "justify-center",

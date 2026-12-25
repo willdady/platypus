@@ -780,7 +780,7 @@ export const skillBaseSchema = z.object({
     .regex(skillNameRegex, "Skill name must be kebab-case")
     .refine(
       (name) => !isBuiltInAgentSessionCommandName(name),
-      "This name is reserved for a built-in chat command",
+      "This name is reserved for a built-in Session command",
     ),
   description: z
     .string()

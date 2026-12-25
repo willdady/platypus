@@ -133,7 +133,7 @@ function OrganizationForm({ classNames, orgId }: OrganizationFormProps) {
                 error={validationErrors.identityContext}
                 description={
                   <>
-                    Framing added early in the system prompt for every chat
+                    Framing added early in the system prompt for every session
                     across the organization — who you are, what you do. This is
                     context, not a security control (set provider security
                     guardrails for that).
@@ -156,7 +156,7 @@ function OrganizationForm({ classNames, orgId }: OrganizationFormProps) {
 
         <DeleteConfirmDialog
           noun="organization"
-          consequence="This deletes every Workspace in it, along with their Chats, Agents, files and Sandboxes, and every Shared resource. Depending on its backend, deleting a Sandbox can also erase everything stored in it."
+          consequence="This deletes every Workspace in it, along with their Sessions, Agents, files and Sandboxes, and every Shared resource. Depending on its backend, deleting a Sandbox can also erase everything stored in it."
           requireTypedConfirmation
           {...dialogProps}
         />

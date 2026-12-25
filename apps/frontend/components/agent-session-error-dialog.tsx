@@ -45,7 +45,7 @@ export function AgentSessionErrorDialog({
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle>Chat error</DialogTitle>
+          <DialogTitle>Session error</DialogTitle>
           <DialogDescription>
             An error occurred while processing your request.
           </DialogDescription>

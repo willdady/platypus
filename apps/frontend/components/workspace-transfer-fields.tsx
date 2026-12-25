@@ -17,8 +17,8 @@ export function transferRecipients(
 
 export function historyOutcome(keepHistory: boolean, newOwner: string) {
   return keepHistory
-    ? `Chats stay, and their Memories move to ${newOwner}.`
-    : "Chats, Memories and Notifications are deleted.";
+    ? `Sessions stay, and their Memories move to ${newOwner}.`
+    : "Sessions, Memories and Notifications are deleted.";
 }
 
 export function NoRecipientHint({ orgId }: { orgId: string }) {

@@ -498,12 +498,12 @@ describe("AgentsList reference counts", () => {
 });
 
 describe("AgentsList card actions", () => {
-  it("renders each card's New chat and menu once", async () => {
+  it("renders each card's New session and menu once", async () => {
     await renderAgents([workspaceAgent, orgAgent]);
 
     for (const item of screen.getAllByRole("listitem")) {
       expect(
-        within(item).getAllByRole("link", { name: /New chat/ }),
+        within(item).getAllByRole("link", { name: /New session/ }),
       ).toHaveLength(1);
       expect(
         within(item).getAllByRole("button", { name: /^Actions for/ }),

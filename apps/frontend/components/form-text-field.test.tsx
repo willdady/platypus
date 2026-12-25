@@ -61,11 +61,13 @@ describe("FormTextField", () => {
         name="name"
         value=""
         onChange={vi.fn()}
-        description="Shown under the chat input"
+        description="Shown under the session input"
       />,
     );
 
-    expect(screen.getByText("Shown under the chat input")).toBeInTheDocument();
+    expect(
+      screen.getByText("Shown under the session input"),
+    ).toBeInTheDocument();
   });
 
   it("renders trailing content alongside the error instead of after it", () => {

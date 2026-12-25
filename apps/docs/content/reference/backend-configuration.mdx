@@ -145,7 +145,7 @@ it. Any password under 8 characters is refused everywhere.
 | Variable                         | Purpose                                                                                                                                                          | Default              | Required |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | -------- |
 | `MEMORY_EXTRACTION_INTERVAL_MS`  | How often the memory-extraction worker runs, in milliseconds.                                                                                                    | `300000` (5 minutes) | No       |
-| `SCHEDULE_SCHEDULER_INTERVAL_MS` | How often the scheduler runs, in milliseconds. Each pass starts due Triggers and recovers runs and Chats abandoned by a crash.                                   | `60000` (1 minute)   | No       |
+| `SCHEDULE_SCHEDULER_INTERVAL_MS` | How often the scheduler runs, in milliseconds. Each pass starts due Triggers and recovers runs and Sessions abandoned by a crash.                                | `60000` (1 minute)   | No       |
 | `SCHEDULE_MAX_CONCURRENT`        | Maximum scheduled (Cron) Trigger runs in flight at once, across all backend instances. Event and Inbound Trigger runs are not counted. `0` pauses Cron Triggers. | `5`                  | No       |
 
 ## Triggers
@@ -170,9 +170,9 @@ run, so its record would otherwise stay _Running_ for ever — and a scheduled
 Trigger it belonged to would never be picked up again. A background sweep
 marks those runs _Failed_ and puts a scheduled Trigger back on its cadence. It
 runs on each scheduler pass (see `SCHEDULE_SCHEDULER_INTERVAL_MS`). A run whose
-Chat has stopped sending its heartbeat for about a minute is failed on the next
+Session has stopped sending its heartbeat for about a minute is failed on the next
 pass, so on the defaults a crash frees the run's slot within about two minutes.
-A run with no Chat is failed once it is older than `TRIGGER_PER_RUN_TIMEOUT_MS`
+A run with no Session is failed once it is older than `TRIGGER_PER_RUN_TIMEOUT_MS`
 plus a five-minute grace period: roughly 65 minutes on the defaults.
 
 An Inbound run the backend accepted but never started is failed sooner:
@@ -318,13 +318,13 @@ runs can be active across them.
 
 | Variable                          | Purpose                                                                                                                                                                                                                                                                                                                                                                   | Default           | Required |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- | -------- |
-| `A2A_MAX_CONCURRENT_RUNS`         | A2A runs allowed to be active at once. A message that would start another is answered `429` with `Retry-After`, and no Chat or Task is written. A retry of a message already sent, and every other call, is answered as usual.                                                                                                                                            | `10`              | No       |
+| `A2A_MAX_CONCURRENT_RUNS`         | A2A runs allowed to be active at once. A message that would start another is answered `429` with `Retry-After`, and no Session or Task is written. A retry of a message already sent, and every other call, is answered as usual.                                                                                                                                         | `10`              | No       |
 | `A2A_MAX_CONCURRENT_STREAMS`      | Callers allowed to follow a Task at once without having started its run: `SubscribeToTask` streams, retried `SendStreamingMessage` calls, and retried blocking `SendMessage` calls. One past it is answered `429` with `Retry-After`. Each token may hold at most 10 of them, so one client can't take them all. Followers never count against `A2A_MAX_CONCURRENT_RUNS`. | `100`             | No       |
 | `A2A_MAX_BODY_BYTES`              | Largest request body a call may send, in bytes. Larger bodies are answered `413` before the token is checked. The public Agent Card is not affected.                                                                                                                                                                                                                      | `1048576` (1 MiB) | No       |
 | `A2A_PUSH_ALLOW_PRIVATE_NETWORKS` | Whether [push notifications](/building-with-platypus/a2a-endpoints#push-notifications) may be sent to private networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`). Set `true` only if your A2A clients live on your own network. `EGRESS_ALLOW_PRIVATE_NETWORKS` does not apply to pushes, since their URLs come from outside callers.                 | `false`           | No       |
 
 Each value must be a positive integer, and a malformed one fails the backend at
-startup. Runs a Workspace Owner starts in the Chat themselves don't count.
+startup. Runs a Workspace Owner starts in the Session themselves don't count.
 Per-client rate limiting is your proxy's job: each endpoint has its own path,
 so you can limit one noisy client there.
 
@@ -348,7 +348,7 @@ Every field is on every line, `null` where it does not apply:
 | `outcome`        | What happened — see below                                                                                             |
 | `reason`         | Why a `rejected` call was rejected — see below                                                                        |
 | `taskId`         | The Task the call answered with or acted on                                                                           |
-| `agentSessionId` | The Chat that Task belongs to. It is the conversation's `contextId` unless the client chose its own                   |
+| `agentSessionId` | The Session that Task belongs to. It is the conversation's `contextId` unless the client chose its own                |
 
 `outcome` is one of `ok`, `rate_limited` (answered `429`) or `rejected`. A
 rejected call's `reason` is one of:
@@ -387,36 +387,36 @@ rejected call's `reason` is one of:
 that can still end `failed`. Follow it by `taskId`. A `SendStreamingMessage`
 or `SubscribeToTask` is logged once, when its stream opens.
 
-## Chat
+## Session
 
-Timeouts that bound an interactive Chat turn. The idle timeout measures silence
+Timeouts that bound an interactive Turn. The idle timeout measures silence
 from the provider — no streamed output of any kind — so a long answer or a long
 tool call never trips it; only a provider that stops responding does. Raise the
 wall-clock timeout if your Agents run long multi-step turns that people wait
 through.
 
-| Variable                   | Purpose                                                                                                  | Default                | Required |
-| -------------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------- | -------- |
-| `CHAT_PER_STEP_TIMEOUT_MS` | Idle timeout for a Chat turn; the run is stopped after this long with no streamed output from the model. | `120000` (2 minutes)   | No       |
-| `CHAT_PER_RUN_TIMEOUT_MS`  | Wall-clock timeout for an entire Chat turn.                                                              | `1800000` (30 minutes) | No       |
+| Variable                   | Purpose                                                                                             | Default                | Required |
+| -------------------------- | --------------------------------------------------------------------------------------------------- | ---------------------- | -------- |
+| `CHAT_PER_STEP_TIMEOUT_MS` | Idle timeout for a Turn; the run is stopped after this long with no streamed output from the model. | `120000` (2 minutes)   | No       |
+| `CHAT_PER_RUN_TIMEOUT_MS`  | Wall-clock timeout for an entire Turn.                                                              | `1800000` (30 minutes) | No       |
 
 A value that isn't a number, or is zero, falls back to the default without
 warning.
 
-When either bound stops a turn, the reason is shown in the chat rather than the
+When either bound stops a turn, the reason is shown in the session rather than the
 answer simply ending.
 
 When the backend is stopped — `docker compose down`, a rolling deploy, Ctrl+C —
 it cancels the turns it is running before it exits, waiting up to 8 seconds for
-them to save their partial replies. Their Chats end as cancelled and are free for
+them to save their partial replies. Their Sessions end as cancelled and are free for
 the next message at once. Give the backend at least that long between the stop
 signal and a forced kill; Docker's default of 10 seconds is enough.
 
 If the backend is killed outright — a crash, an out-of-memory kill — neither
-bound gets the chance to run. While a turn runs, its backend marks the Chat as
-alive every 15 seconds; a Chat that goes a minute without one has lost its run.
+bound gets the chance to run. While a turn runs, its backend marks the Session as
+alive every 15 seconds; a Session that goes a minute without one has lost its run.
 Its next message starts a new turn straight away, and a background sweep, run on
-each scheduler pass, marks it failed. Either way, a Chat abandoned by a crash
+each scheduler pass, marks it failed. Either way, a Session abandoned by a crash
 frees itself within about a minute, whatever `CHAT_PER_RUN_TIMEOUT_MS` is.
 
 ## Tools
@@ -514,7 +514,7 @@ own images inside a document.
   responses, and never to serve SVGs inline.
 </Callout>
 
-Deleting a Chat, Workspace or Organization removes its files from storage,
+Deleting a Session, Workspace or Organization removes its files from storage,
 along with the avatars of any Agents it deletes. The S3 credentials need these
 permissions:
 
@@ -528,7 +528,7 @@ permissions:
 <Callout type="warning">
   `s3:ListBucket` applies to the bucket, not to the objects in it, so a policy
   that grants everything on `<bucket-arn>/*` alone leaves it out. Uploads and
-  reads still work, but deleting a Chat, Workspace or Organization leaves its
+  reads still work, but deleting a Session, Workspace or Organization leaves its
   files in the bucket, and the backend logs
   `Failed to delete files from storage`. Grant `s3:ListBucket` on the bucket
   ARN as well.

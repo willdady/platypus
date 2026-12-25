@@ -65,7 +65,7 @@ type RegistryEntry = {
 const REGISTRY: Record<WorkspaceResourceType, RegistryEntry> = {
   agentSession: {
     table: agentSessionTable,
-    label: "Chat",
+    label: "Session",
     scope: { column: agentSessionTable.workspaceId, param: "workspaceId" },
   },
   trigger: {

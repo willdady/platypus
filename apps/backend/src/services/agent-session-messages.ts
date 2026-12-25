@@ -9,7 +9,7 @@ import { errorMessage } from "../utils/error-message.ts";
 import { runHeartbeatCutoff } from "../runs/agent-session-run-heartbeat.ts";
 
 export const AGENT_SESSION_BUSY_MESSAGE =
-  "A reply is still being written in this Chat";
+  "A reply is still being written in this Session";
 
 export type AgentSessionTreeNode = { id: string; parentId: string | null };
 
@@ -232,7 +232,7 @@ export const resolveTurn = async ({
       target.id !== activeLeafId
     ) {
       throw new ConflictError(
-        "Only the Chat's latest reply can have its approvals answered",
+        "Only the Session's latest reply can have its approvals answered",
       );
     }
     const { messages } = await loadActivePath(agentSessionId, target.id);
@@ -270,14 +270,16 @@ export const resolveTurn = async ({
       ? await findMessage(agentSessionId, request.messageId)
       : undefined;
     if (target?.role !== "assistant" || target.deletedAt) {
-      throw new ConflictError("Only a reply still in the Chat can regenerate");
+      throw new ConflictError(
+        "Only a reply still in the Session can regenerate",
+      );
     }
     const parent = target.parentId
       ? await findMessage(agentSessionId, target.parentId)
       : undefined;
     if (parent?.deletedAt) {
       throw new ConflictError(
-        "This reply's message is no longer in the Chat, so it cannot regenerate",
+        "This reply's message is no longer in the Session, so it cannot regenerate",
       );
     }
     if (parent?.role !== "user") {

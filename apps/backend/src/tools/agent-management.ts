@@ -74,7 +74,7 @@ export function createAgentManagementTools(
       skillIds: agentFields.skillIds.describe("Skill IDs to assign"),
       subAgentIds: agentFields.subAgentIds.describe("Sub-agent IDs to assign"),
       inputPlaceholder: agentFields.inputPlaceholder.describe(
-        "Placeholder text for chat input",
+        "Placeholder text for session input",
       ),
     }),
     execute: async (data) => {
@@ -130,7 +130,7 @@ export function createAgentManagementTools(
       skillIds: agentFields.skillIds.describe("Skill IDs to assign"),
       subAgentIds: agentFields.subAgentIds.describe("Sub-agent IDs to assign"),
       inputPlaceholder: agentFields.inputPlaceholder.describe(
-        "Placeholder text for chat input",
+        "Placeholder text for session input",
       ),
     }),
     execute: async ({ agentId, label: _label, ...data }) =>

@@ -79,15 +79,15 @@ things exposes the extra through a
   and best-effort when a Workspace is deleted, including each Workspace an
   Organization delete removes. Forcing the delete or the backend change skips
   it. It runs on a fresh adapter from `create`, not the one that ran the tools —
-  Platypus calls `create` again every Chat turn — so find the resource
+  Platypus calls `create` again every Turn — so find the resource
   from `ctx`, never from state held in memory. It need not destroy anything: the
   SSH adapter's `destroy` only disconnects, because the host belongs to the
   Operator, not to Platypus.
-- **State persists across Chat turns**, keyed on the Organization and Workspace.
+- **State persists across Turns**, keyed on the Organization and Workspace.
   That persistence is the whole value — long-running build-and-test workflows
   depend on it.
 - **Implement the optional `close` if your adapter holds anything open.**
-  Platypus calls it once when the Chat turn that built the adapter ends, on a
+  Platypus calls it once when the Turn that built the adapter ends, on a
   normal finish and on cancel alike. Drop your connection or session there and
   leave the environment alone — that is `destroy`'s job. It must be idempotent
   and safe to call when nothing was ever opened. Leave it out and whatever you
@@ -148,7 +148,7 @@ Platypus stops waiting.
 
 It fires for either of two reasons, and you do not need to tell them apart:
 
-- someone in the Chat pressed stop, or their run was cancelled;
+- someone in the Session pressed stop, or their run was cancelled;
 - the run hit its per-step or per-run timeout.
 
 Honour it from your **first** await, not just once a command is streaming.
@@ -163,7 +163,7 @@ transcript as though it had.
   **Ignoring the signal is allowed, and it costs you a command you are no longer
   being paid for.** An adapter that never reads it behaves as every adapter did
   before the argument existed: Platypus stops waiting either way, the turn is
-  never held open, and the chat returns to the person straight away. Your
+  never held open, and the session returns to the person straight away. Your
   command runs on until its own timeout, holding a container, a connection or a
   billed sandbox minute for an answer nobody will read.
 </Callout>

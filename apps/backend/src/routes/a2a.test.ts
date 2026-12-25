@@ -354,7 +354,7 @@ describe("GET /a2a/:endpointId/.well-known/agent-card.json", () => {
           id: "ep-1",
           name: "Acme helpdesk",
           description: "Ask about your Acme order",
-          tags: ["chat"],
+          tags: ["session"],
         },
       ],
     });
@@ -1017,7 +1017,7 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
         id: "ep-1",
         name: "Acme helpdesk",
         description: "Ask about your Acme order",
-        tags: ["chat"],
+        tags: ["session"],
       }),
     ]);
   });
