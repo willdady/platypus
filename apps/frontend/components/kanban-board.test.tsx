@@ -100,6 +100,7 @@ const dragHandlers: {
   onDragStart?: (event: unknown) => void;
   onDragOver?: (event: unknown) => void;
   onDragEnd?: (event: unknown) => void;
+  onDragCancel?: (event: unknown) => void;
 } = {};
 
 vi.mock("@dnd-kit/core", async () => {
@@ -112,6 +113,7 @@ vi.mock("@dnd-kit/core", async () => {
       dragHandlers.onDragStart = props.onDragStart as (e: unknown) => void;
       dragHandlers.onDragOver = props.onDragOver as (e: unknown) => void;
       dragHandlers.onDragEnd = props.onDragEnd as (e: unknown) => void;
+      dragHandlers.onDragCancel = props.onDragCancel as (e: unknown) => void;
       return React.createElement(actual.DndContext, props);
     },
   };
@@ -648,6 +650,41 @@ describe("KanbanBoard transport", () => {
         columnId: "col-2",
         expectedColumnId: "col-1",
       });
+    });
+
+    it("puts the card back when the drag is cancelled, and takes refreshes again", async () => {
+      const fetchMock = stubAcceptedSave({ id: "card-1" });
+      const cardIn = (name: string) =>
+        within(screen.getByRole("region", { name })).queryByText("A card");
+
+      const { rerender } = renderBoard();
+      const active = {
+        id: "card-1",
+        data: { current: { type: "card" } },
+        rect: { current: { translated: null, initial: null } },
+      };
+      const over = { id: "col-2", rect: { top: 0, height: 10 } };
+      act(() => {
+        dragHandlers.onDragStart?.({ active });
+        dragHandlers.onDragOver?.({ active, over });
+      });
+      expect(cardIn("Done")).toBeInTheDocument();
+      act(() => {
+        dragHandlers.onDragCancel?.({ active, over });
+      });
+      expect(cardIn("In Progress")).toBeInTheDocument();
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      boardState = makeBoardState([
+        makeColumn({ id: "col-1", name: "In Progress" }, [
+          makeCard({ id: "card-1", columnId: "col-1", title: "Refreshed" }),
+        ]),
+        makeColumn({ id: "col-2", name: "Done" }, []),
+      ]);
+      rerender(
+        <KanbanBoard boardId="board-1" orgId="org1" workspaceId="ws1" />,
+      );
+      expect(screen.getByText("Refreshed")).toBeInTheDocument();
     });
 
     it("sends the column the card was dragged from", async () => {
