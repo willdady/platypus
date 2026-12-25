@@ -125,8 +125,8 @@ if you removed a model they named directly.
 
 <Callout type="warning">
   Changing a Provider's **Embedding Model ID** or **Embedding Dimensions**
-  invalidates the memory embeddings of every Workspace using it. Semantic memory
-  search is unavailable there until summaries are re-embedded.
+  invalidates the memory embeddings of every Workspace using it. Existing memory
+  embeddings are cleared.
 </Callout>
 
 <Callout type="warning">
@@ -229,7 +229,7 @@ without sending a request.
 Use the result before you save. A success names the model and the number of
 dimensions the Provider returned. That number is the vendor's, not the form's:
 if it differs from **Embedding Dimensions**, the test warns with both numbers,
-because saving a mismatched count breaks semantic memory search.
+because saving a mismatched count breaks memory embeddings.
 
 The verdict appears beneath the field and follows the same rules as a model
 card's: changing any Provider field clears it, and the **×** in its corner closes

@@ -290,7 +290,7 @@ describe("createArtifactTools", () => {
         saveMcpToolListing: vi.fn(),
         setMcpFetchFailedAt: vi.fn(),
       },
-      { withheldToolSetIds: [], interactive: true },
+      { interactive: true },
     );
 
     try {

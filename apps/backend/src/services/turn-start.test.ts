@@ -130,7 +130,6 @@ describe("startTurn", () => {
     const input = runInput();
     expect(input.memorySnapshot).toBe("fresh-block");
     expect(input.includeMemories).toBe(true);
-    expect(input.memoryTools).toBe(true);
   });
 
   it("skips Memories retrieval altogether when excluded", async () => {
@@ -140,7 +139,6 @@ describe("startTurn", () => {
     const input = runInput();
     expect(input.memorySnapshot).toBeUndefined();
     expect(input.includeMemories).toBe(false);
-    expect(input.memoryTools).toBe(false);
   });
 
   it("keeps the pinned block when a long previous turn ended recently, even after the day's summary is rewritten", async () => {
@@ -156,28 +154,11 @@ describe("startTurn", () => {
         agentId: "a1",
       },
     ]);
-    vi.mocked(formatSummariesForSystemPrompt).mockReturnValueOnce(
-      "rewritten-block",
-    );
-
     await start(true);
 
     expect(runInput().memorySnapshot).toBe("pinned-block");
     expect(retrieveRecentSummaries).not.toHaveBeenCalled();
     expect(formatSummariesForSystemPrompt).not.toHaveBeenCalled();
-  });
-
-  it("serves the Memory tools with Memories in a Session started in the UI", async () => {
-    mockExistingAgentSession.mockResolvedValueOnce([
-      { a2aEndpointId: null, agentId: "a1" },
-    ]);
-
-    await start(true);
-
-    expect(runInput()).toMatchObject({
-      includeMemories: true,
-      memoryTools: true,
-    });
   });
 
   it("refuses a turn in a Session whose stored Agent is detached", async () => {
@@ -297,7 +278,7 @@ describe("startTurn", () => {
       expect(mockStream).toHaveBeenCalled();
     });
 
-    it("leaves Memories and the Memory tools out when the endpoint does", async () => {
+    it("leaves Memories out when the endpoint does", async () => {
       mockExistingAgentSession
         .mockResolvedValueOnce([a2aAgentSession])
         .mockResolvedValueOnce([{ includeMemories: false }]);
@@ -308,7 +289,6 @@ describe("startTurn", () => {
       expect(runInput()).toMatchObject({
         memorySnapshot: undefined,
         includeMemories: false,
-        memoryTools: false,
       });
     });
 
@@ -322,7 +302,6 @@ describe("startTurn", () => {
       expect(runInput()).toMatchObject({
         memorySnapshot: "fresh-block",
         includeMemories: true,
-        memoryTools: true,
       });
     });
 
@@ -336,7 +315,6 @@ describe("startTurn", () => {
       expect(retrieveRecentSummaries).not.toHaveBeenCalled();
       expect(runInput()).toMatchObject({
         includeMemories: false,
-        memoryTools: false,
       });
     });
   });

@@ -65,7 +65,6 @@ const openSession = (
   options: Partial<ToolSessionOptions> = {},
 ): ReturnType<typeof openToolSession> =>
   openToolSession(sessionScope, sessionAgent, queries, {
-    withheldToolSetIds: [],
     interactive: false,
     ...options,
   });
@@ -1460,25 +1459,6 @@ describe("openToolSession", () => {
         }),
         PLUGIN,
       );
-    });
-
-    it("withholds a withheld Tool set from the Agent and from its delegates", async () => {
-      register("set.memory", () => ({ memoryGet: toolNamed("memoryGet") }));
-      register("set.other", () => ({ other: toolNamed("other") }));
-
-      const parent = await openSession(
-        scope,
-        grantedAgent("set.memory", "set.other"),
-        noMcps(),
-        { withheldToolSetIds: ["set.memory"] },
-      );
-      const child = await parent.nest({
-        id: "sub-agent-1",
-        toolSetIds: ["set.memory", "set.other"],
-      });
-
-      expect(Object.keys(parent.tools)).toEqual(["other"]);
-      expect(Object.keys(child.tools)).toEqual(["other"]);
     });
 
     it.each([

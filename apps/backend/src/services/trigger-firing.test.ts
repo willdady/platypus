@@ -851,7 +851,7 @@ describe("fireTrigger", () => {
       ]);
     });
 
-    it("keeps its Agent's Memory tools with Include Memories off", async () => {
+    it("runs with Include Memories off by default", async () => {
       const trigger = { ...inboundTrigger(), includeMemories: false };
       world(trigger, [pendingRow()]);
       drive("succeeded");
@@ -859,7 +859,6 @@ describe("fireTrigger", () => {
       await fireTrigger(trigger, cause);
 
       expect(generateArgs().input.includeMemories).toBe(false);
-      expect(generateArgs().input.memoryTools).toBe(true);
     });
 
     it("puts the inputs in a labelled block above the Instruction", async () => {
