@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { db } from "../index.ts";
 import {
@@ -72,8 +72,10 @@ const syncAgentAssignments = async (
   const now = new Date();
   const skillIdJson = JSON.stringify([skillId]);
 
+  // why: the form never lists archived Agents, so leaving one out isn't an unassign
   const removeWhere = [
     eq(agentTable.workspaceId, workspaceId),
+    isNull(agentTable.archivedAt),
     sql`${agentTable.skillIds} @> ${skillIdJson}::jsonb`,
   ];
   if (agentIds.length > 0) {

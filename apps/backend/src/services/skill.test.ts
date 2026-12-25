@@ -329,7 +329,7 @@ describe("skill write model", () => {
       expect(mockDb.update).toHaveBeenCalledTimes(3);
       expect(renderedWheres()).toContainEqual({
         sql:
-          `("agent"."workspace_id" = $1 and "agent"."skill_ids" @> $2::jsonb and ` +
+          `("agent"."workspace_id" = $1 and "agent"."archived_at" is null and "agent"."skill_ids" @> $2::jsonb and ` +
           `"agent"."id" not in ($3))`,
         params: ["ws-1", '["s1"]', "agent-1"],
       });
@@ -354,7 +354,7 @@ describe("skill write model", () => {
 
       expect(mockDb.update).toHaveBeenCalledTimes(2);
       expect(renderedWheres()).toContainEqual({
-        sql: `("agent"."workspace_id" = $1 and "agent"."skill_ids" @> $2::jsonb)`,
+        sql: `("agent"."workspace_id" = $1 and "agent"."archived_at" is null and "agent"."skill_ids" @> $2::jsonb)`,
         params: ["ws-1", '["s1"]'],
       });
     });

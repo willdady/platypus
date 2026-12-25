@@ -132,6 +132,7 @@ export function KanbanBoard({
     onDragStart,
     onDragOver,
     onDragEnd,
+    onDragCancel,
     moveColumn,
   } = useBoardDrag({
     serverColumns: data?.columns ?? EMPTY_COLUMNS,
@@ -457,6 +458,7 @@ export function KanbanBoard({
         onDragStart={onDragStart}
         onDragOver={onDragOver}
         onDragEnd={onDragEnd}
+        onDragCancel={onDragCancel}
       >
         <div className="flex-1 min-h-0 min-w-0 overflow-x-auto">
           <div className="flex gap-4 p-4 h-full min-w-fit">
