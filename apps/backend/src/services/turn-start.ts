@@ -5,6 +5,7 @@ import { resolveScoped } from "./scoped-resource.ts";
 import { db } from "../index.ts";
 import {
   a2aEndpoint as a2aEndpointTable,
+  agent as agentTable,
   agentSession as agentSessionTable,
 } from "../db/schema.ts";
 import { ownedWhere } from "./workspace-resource.ts";
@@ -30,6 +31,7 @@ import { endTurnIn, turnEnded } from "./a2a-task-lifecycle.ts";
 import { agentSessionRunIsLive } from "../runs/agent-session-run-heartbeat.ts";
 import { withRunSource } from "../event-causation.ts";
 import {
+  AGENT_SESSION_AGENT_ARCHIVED_MESSAGE,
   AGENT_SESSION_AGENT_UNAVAILABLE_MESSAGE,
   refuseUnwritableAgentSession,
   requireAgentSessionAgent,
@@ -97,6 +99,14 @@ export const startTurn = async (params: {
       workspaceId: scope.workspaceId,
     });
     if (!storedAgent) {
+      const [storedAgentRow] = await db
+        .select()
+        .from(agentTable)
+        .where(eq(agentTable.id, storedAgentId))
+        .limit(1);
+      if (storedAgentRow?.archivedAt != null) {
+        throw new ConflictError(AGENT_SESSION_AGENT_ARCHIVED_MESSAGE);
+      }
       throw new ConflictError(AGENT_SESSION_AGENT_UNAVAILABLE_MESSAGE);
     }
     agentId = storedAgentId;

@@ -88,6 +88,7 @@ export type A2aCallOutcome = "ok" | "rejected" | "rate_limited";
 export type A2aRejectReason =
   | "unknown_endpoint"
   | "disabled"
+  | "agent_archived"
   | "gate"
   | "owner_left"
   | "missing_token"

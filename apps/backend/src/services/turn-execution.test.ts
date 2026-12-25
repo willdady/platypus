@@ -167,6 +167,7 @@ const baseAgent = {
   description: "Test agent",
   inputPlaceholder: null,
   avatarKey: null,
+  archivedAt: null,
   createdAt: new Date(),
   updatedAt: new Date(),
 };
@@ -909,6 +910,36 @@ describe("session-execution", () => {
       expect(turn.stream.system).toContain("`sub-foreign`");
       expect(turn.stream.system).toContain("`sub-detached`");
       expect(turn.stream.system).toContain("not available in this workspace");
+    });
+
+    it("leaves an archived Sub-Agent out silently, with no unavailable report", async () => {
+      const archivedSubAgent = {
+        ...baseAgent,
+        id: "sub-archived",
+        name: "Archived Agent",
+        description: "Was archived.",
+        archivedAt: new Date("2026-01-01"),
+      };
+      const parent = {
+        ...baseAgent,
+        subAgentIds: ["sub-archived"],
+      };
+      const queries = createInMemoryTurnQueries({
+        workspaces: [baseWorkspace],
+        agents: [parent, archivedSubAgent],
+        providers: [baseProvider],
+      });
+
+      const turn = await prepareTurn(
+        { ...baseInput, request: { agentId: parent.id } },
+        queries,
+      );
+
+      expect(turn.stream.tools).not.toHaveProperty("delegate");
+      expect(turn.stream.system).not.toContain("Archived Agent");
+      expect(turn.stream.system).not.toContain("sub-archived");
+      expect(turn.stream.system).not.toContain("## Unavailable Sub-Agents");
+      await turn.dispose();
     });
 
     it("sends the Agent's own seed, not the request's, on an Agent turn", async () => {

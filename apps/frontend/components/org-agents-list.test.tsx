@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Agent } from "@platypus/schemas";
 import {
   authMock,
@@ -13,7 +13,7 @@ import {
   mutate,
   authState,
 } from "@/test/list-test-harness";
-import { openDropdownMenu } from "@/test/test-utils";
+import { openDropdownMenu, setupUser } from "@/test/test-utils";
 
 vi.mock("@/components/auth-provider", () => authMock);
 vi.mock("swr", () => swrMock);
@@ -34,67 +34,132 @@ function renderAgents(agents: Agent[], menuItem?: string) {
 beforeEach(resetListHarness);
 
 describe("OrgAgentsList menu", () => {
-  it("separates Delete from the other items", async () => {
-    stubAcceptedSave({ results: [] });
+  it("separates Archive from the other items", async () => {
     await renderAgents([sharedAgent]);
     await openDropdownMenu();
 
     const separator = screen.getByRole("separator");
     const manage = screen.getByRole("menuitem", { name: "Manage attachments" });
-    const remove = screen.getByRole("menuitem", { name: "Delete" });
+    const archive = screen.getByRole("menuitem", { name: "Archive" });
     expect(
       manage.compareDocumentPosition(separator) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      separator.compareDocumentPosition(remove) &
+      separator.compareDocumentPosition(archive) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 });
 
-describe("OrgAgentsList delete", () => {
-  it("blocks delete and reports the attachment count when the agent is still attached", async () => {
-    const fetchMock = stubAcceptedSave({ results: [{ id: "att1" }] });
+describe("OrgAgentsList archive", () => {
+  it("archives a shared Agent for an Org Admin", async () => {
+    const fetchMock = stubAcceptedSave({});
 
-    await renderAgents([sharedAgent], "Delete");
+    await renderAgents([sharedAgent], "Archive");
+    await confirmDialog("Archive");
 
-    expect(
-      await screen.findByText("Can't delete shared agent"),
-    ).toBeInTheDocument();
+    await waitFor(() => expect(mutate).toHaveBeenCalled());
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://test/organizations/org1/attachments?resourceType=agent&resourceId=a1",
-      expect.objectContaining({ credentials: "include" }),
+      "http://test/organizations/org1/agents/a1/archive",
+      expect.objectContaining({ method: "PUT" }),
     );
   });
 
-  it("surfaces the backend's reason and keeps the agent when delete fails", async () => {
-    const fetchMock = stubSaveSequence(
-      { status: 200, body: { results: [] } },
+  it("surfaces the backend's refusal in the dialog and keeps the Agent", async () => {
+    stubSaveSequence(
+      { status: 409, body: { error: "Still referenced" } },
       { status: 409, body: { error: "Still referenced" } },
     );
 
-    await renderAgents([sharedAgent], "Delete");
-    await confirmDialog("Delete");
+    await renderAgents([sharedAgent], "Archive");
+    await confirmDialog("Archive");
 
     expect(await screen.findByText("Still referenced")).toBeInTheDocument();
     expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("offers no Archive to an Org member", async () => {
+    authState.actor = "org-member";
+    await renderAgents([sharedAgent]);
+
+    expect(
+      screen.queryByRole("button", { name: "Actions for Shared Agent" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("OrgAgentsList archived section", () => {
+  const archived = {
+    id: "old-agent",
+    name: "Old Agent",
+    reason: "archived",
+  };
+
+  const mockArchived = () =>
+    mockScopedSWR({
+      "/agents?archived=true": [archived],
+      "/agents": [sharedAgent],
+    });
+
+  it("starts collapsed, lists archived Agents and restores one", async () => {
+    const fetchMock = stubAcceptedSave({ message: "Agent restored" });
+    mockArchived();
+    render(<OrgAgentsList orgId="org1" />);
+
+    const toggle = screen.getByRole("button", { name: "Archived" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Old Agent")).not.toBeInTheDocument();
+
+    await setupUser().click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Old Agent")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Old Agent/ }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.pointerDown(
+      screen.getByRole("button", { name: "Actions for Old Agent" }),
+      { button: 0, pointerId: 1 },
+    );
+    fireEvent.pointerUp(
+      screen.getByRole("button", { name: "Actions for Old Agent" }),
+      { button: 0, pointerId: 1 },
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Actions for Old Agent" }),
+      { button: 0 },
+    );
+    await setupUser().click(
+      await screen.findByRole("menuitem", { name: "Restore" }),
+    );
+
+    await waitFor(() => expect(mutate).toHaveBeenCalled());
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://test/organizations/org1/agents/a1",
+      "http://test/organizations/org1/agents/old-agent/archive",
       expect.objectContaining({ method: "DELETE" }),
     );
   });
 
-  it("revalidates when delete succeeds", async () => {
-    stubSaveSequence(
-      { status: 200, body: { results: [] } },
-      { status: 200, body: {} },
-    );
+  it("is absent when no Agent is archived", async () => {
+    mockScopedSWR({ "/agents?archived=true": [], "/agents": [sharedAgent] });
+    render(<OrgAgentsList orgId="org1" />);
 
-    await renderAgents([sharedAgent], "Delete");
-    await confirmDialog("Delete");
+    expect(
+      screen.queryByRole("button", { name: "Archived" }),
+    ).not.toBeInTheDocument();
+  });
 
-    await waitFor(() => expect(mutate).toHaveBeenCalled());
+  it("offers no Restore to an Org member", async () => {
+    authState.actor = "org-member";
+    mockArchived();
+    render(<OrgAgentsList orgId="org1" />);
+    await setupUser().click(screen.getByRole("button", { name: "Archived" }));
+
+    expect(screen.getByText("Old Agent")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Actions for Old Agent" }),
+    ).not.toBeInTheDocument();
   });
 });
 

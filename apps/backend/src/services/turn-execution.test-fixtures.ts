@@ -64,14 +64,16 @@ export const createInMemoryTurnQueries = (
       id: string;
       workspaceId?: string | null;
       organizationId?: string | null;
+      archivedAt?: Date | null;
     },
     orgId: string,
     workspaceId: string,
   ): boolean =>
-    row.workspaceId === workspaceId ||
-    (row.organizationId === orgId &&
-      !row.workspaceId &&
-      isAttached(resourceType, row.id, workspaceId));
+    (resourceType !== "agent" || !row.archivedAt) &&
+    (row.workspaceId === workspaceId ||
+      (row.organizationId === orgId &&
+        !row.workspaceId &&
+        isAttached(resourceType, row.id, workspaceId)));
 
   return {
     getWorkspace(id) {
@@ -144,6 +146,16 @@ export const createInMemoryTurnQueries = (
         ids
           .map((id) => visible.find((a) => a.id === id))
           .filter((a): a is AgentRow => a !== undefined),
+      );
+    },
+
+    getArchivedAgentIds(ids) {
+      return Promise.resolve(
+        new Set(
+          (fx.agents ?? [])
+            .filter((a) => a.archivedAt && ids.includes(a.id))
+            .map((a) => a.id),
+        ),
       );
     },
 

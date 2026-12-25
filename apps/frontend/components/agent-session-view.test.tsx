@@ -3023,6 +3023,55 @@ describe("a Session whose Agent is not available", () => {
   });
 });
 
+describe("an archived Agent's Session", () => {
+  const renderArchived = (ownsWorkspace: boolean) => {
+    Object.assign(harness.auth, {
+      ownsWorkspace,
+      actor: ownsWorkspace ? "workspace-owner" : "org-admin",
+    });
+    harness.data.set("/agents", { results: [] });
+    harness.data.set("/agents?archived=true", {
+      results: [{ id: "a1", name: "Retired", reason: "archived" }],
+    });
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      agentId: "a1",
+      readOnlyReason: "agent_archived",
+    });
+    return renderAgentSession();
+  };
+
+  it("shows the archived name and badge, the restore hint, and no New session or Settings for the Owner", () => {
+    renderArchived(true);
+
+    expect(screen.getByText("Retired")).toBeInTheDocument();
+    expect(screen.getByText("Archived")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "This agent is archived. Restore it to continue this session.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "New session" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "New session" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Settings" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows an Org Admin who cannot restore only the first sentence", () => {
+    renderArchived(false);
+
+    expect(screen.getByText("This agent is archived.")).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Restore it to continue this session/),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("a Trigger run's Session", () => {
   it("is read-only with no New session or Delete", () => {
     const messages = [message("u1", "q"), message("a1", "a")];

@@ -8,9 +8,9 @@ import {
   agentBaseSchema,
 } from "@platypus/schemas";
 import {
+  archiveAgent as archiveAgentRow,
   createAgent as createAgentRow,
   updateAgent as updateAgentRow,
-  deleteAgent as deleteAgentRow,
 } from "../services/agent.ts";
 import type { ScopeContext } from "../scope.ts";
 import { buildResourceUrl } from "../utils/resource-url.ts";
@@ -149,15 +149,16 @@ export function createAgentManagementTools(
       }),
   });
 
-  const deleteAgent = tool({
-    description: "Delete an agent by ID. Also cleans up the agent's avatar.",
+  const archiveAgent = tool({
+    description:
+      "Archive an agent by ID. Its Sessions are kept, and the Workspace Owner can restore it later.",
     inputSchema: z.object({
-      agentId: z.string().describe("The ID of the agent to delete"),
+      agentId: z.string().describe("The ID of the agent to archive"),
       label: z.string().describe("The agent name (for display purposes)"),
     }),
     execute: async ({ agentId }) =>
       asToolResult(async () => {
-        await deleteAgentRow(scope, agentId);
+        await archiveAgentRow(scope, agentId);
         return { success: true };
       }),
   });
@@ -165,6 +166,6 @@ export function createAgentManagementTools(
   return {
     createAgent,
     updateAgent,
-    deleteAgent,
+    archiveAgent,
   };
 }

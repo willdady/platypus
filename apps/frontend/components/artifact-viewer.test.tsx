@@ -37,7 +37,7 @@ vi.mock("@/hooks/use-artifact", async (importOriginal) => {
 });
 vi.mock("@/lib/clipboard", () => ({ copyWithToast: copy }));
 vi.mock("@/hooks/use-scoped-list", () => ({
-  useScopedList: () => scopedList(),
+  useScopedList: (...args: unknown[]) => scopedList(...args),
 }));
 vi.mock("@/components/auth-provider", () => ({
   useAuth: () => ({ user: { id: "u1" }, isPending: false }),
@@ -149,7 +149,11 @@ describe("ArtifactViewer", () => {
     artifactHook.mockReturnValue({
       data: {
         ...markdown,
-        artifact: { ...markdown.artifact, createdByAgentId: "agent-1" },
+        artifact: {
+          ...markdown.artifact,
+          createdByAgentId: "agent-1",
+          createdByAgentName: "Helper",
+        },
       },
       isLoading: false,
     });
@@ -166,18 +170,52 @@ describe("ArtifactViewer", () => {
     );
   });
 
-  it("shows no Created by when the Agent is unavailable in this Workspace", () => {
+  it("shows Created by linking to the archived Agent's History", () => {
     artifactHook.mockReturnValue({
       data: {
         ...markdown,
-        artifact: { ...markdown.artifact, createdByAgentId: "agent-gone" },
+        artifact: {
+          ...markdown.artifact,
+          createdByAgentId: "agent-old",
+          createdByAgentName: "Old Helper",
+        },
+      },
+      isLoading: false,
+    });
+    scopedList.mockImplementation((entity: string) =>
+      entity === "agents?archived=true"
+        ? { results: [{ id: "agent-old", name: "Old Helper" }] }
+        : { results: [] },
+    );
+
+    renderViewer({ showCreator: true });
+
+    expect(screen.getByRole("link", { name: "Old Helper" })).toHaveAttribute(
+      "href",
+      "/org-1/workspace/ws-1/agents/agent-old/history",
+    );
+  });
+
+  it("shows Created by as plain text when the Agent is unavailable here", () => {
+    artifactHook.mockReturnValue({
+      data: {
+        ...markdown,
+        artifact: {
+          ...markdown.artifact,
+          createdByAgentId: "agent-gone",
+          createdByAgentName: "Gone Helper",
+        },
       },
       isLoading: false,
     });
 
     renderViewer({ showCreator: true });
 
-    expect(screen.queryByText(/Created by/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Created by/)).toBeInTheDocument();
+    expect(screen.getByText("Gone Helper")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Gone Helper" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows no Created by when the Artifact has no creator", () => {
@@ -201,7 +239,7 @@ describe("ArtifactViewer", () => {
     renderViewer();
 
     expect(screen.queryByText(/Created by/)).not.toBeInTheDocument();
-    expect(scopedList).toHaveBeenCalledOnce();
+    expect(scopedList).toHaveBeenCalledTimes(2);
   });
 
   it("shows the title, type and version with the rendered preview", () => {

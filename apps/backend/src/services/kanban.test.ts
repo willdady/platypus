@@ -255,6 +255,27 @@ describe("kanban module", () => {
       ).rejects.toThrow("Invalid agent assignee");
     });
 
+    it("rejects an archived Agent and keeps it out of the picker", async () => {
+      const { database } = seed({
+        agent: [
+          {
+            id: "archived-agent",
+            organizationId: null,
+            workspaceId: "ws-1",
+            archivedAt: "2026-01-01",
+          },
+        ],
+      });
+
+      await expect(
+        requireValidAssignees(
+          database,
+          [{ type: "agent", id: "archived-agent" }],
+          scope,
+        ),
+      ).rejects.toThrow("Invalid agent assignee");
+    });
+
     it("asks nothing when there are no assignees", async () => {
       const { fake, database } = seed();
 

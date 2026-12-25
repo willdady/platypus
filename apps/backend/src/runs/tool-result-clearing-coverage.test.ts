@@ -169,7 +169,7 @@ const EXPECTED_CLEARABLE: Record<string, boolean> = {
   deleteSkill: false,
   createAgent: false,
   updateAgent: false,
-  deleteAgent: false,
+  archiveAgent: false,
   createNotification: false,
   listNotifications: false,
   updateNotification: false,

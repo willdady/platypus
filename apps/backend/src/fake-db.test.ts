@@ -529,21 +529,21 @@ describe("the seeded fake beside the chainable mock", () => {
   it("scrubs an id out of only the jsonb arrays that contain it", async () => {
     const seeded = seedDb({
       agent: [
-        { id: "a1", subAgentIds: ["gone", "kept"] },
-        { id: "a2", subAgentIds: ["kept"], updatedAt: "untouched" },
+        { id: "a1", skillIds: ["gone", "kept"], updatedAt: "untouched" },
+        { id: "a2", skillIds: ["kept"], updatedAt: "untouched" },
       ],
     });
-    const { scrubDeletedAgentReference } =
+    const { scrubDeletedResourceReference } =
       await import("./services/agent-references.ts");
 
-    await scrubDeletedAgentReference(db, "subAgentIds", "gone");
+    await scrubDeletedResourceReference(db, "skillIds", "gone");
 
     const [a1, a2] = seeded.tables.agent;
-    expect(a1.subAgentIds).toEqual(["kept"]);
+    expect(a1.skillIds).toEqual(["kept"]);
     expect(a1.updatedAt).toBeInstanceOf(Date);
     expect(a2).toEqual({
       id: "a2",
-      subAgentIds: ["kept"],
+      skillIds: ["kept"],
       updatedAt: "untouched",
     });
   });

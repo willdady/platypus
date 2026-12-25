@@ -133,6 +133,17 @@ const seedTenant = (rows: Store = {}, owner = "user-1") =>
         { id: "m1", userId: "user-1", organizationId: "org-1", role: "admin" },
       ],
       workspace: [{ id: "ws-1", organizationId: "org-1", ownerId: owner }],
+      agent: [
+        {
+          id: "agent-1",
+          workspaceId: "ws-1",
+          organizationId: null,
+          providerId: "p1",
+          name: "Agent 1",
+          description: "Helps",
+          modelId: "m1",
+        },
+      ],
       ...withAgentSessionTimestamps(rows),
     },
     {

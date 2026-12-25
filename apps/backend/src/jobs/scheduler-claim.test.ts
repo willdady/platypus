@@ -297,6 +297,7 @@ describe("recoverStuckTriggers", () => {
     await db.insert(agentSessionTable).values({
       id: "chat-slot",
       workspaceId: "ws-1",
+      agentId: "agent-1",
       status: "succeeded",
       triggerRunId: "run-slot",
       runHeartbeatAt: minutesAgo(10),

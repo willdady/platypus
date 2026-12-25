@@ -451,18 +451,30 @@ Memories** off.
   canceled, an open `SendStreamingMessage` or `SubscribeToTask` stream ends
   with an error, and no push notification is sent for those Tasks, however
   they end. Other tokens' Tasks on the same endpoint keep running.
-- Deleting the Agent deletes its endpoints and their tokens.
+- Archiving the Agent keeps its endpoints and their tokens, but they stop
+  answering straight away; see [Agent archived](#agent-archived).
 - Detaching a Shared Agent from the Workspace deletes the Workspace's endpoints
   for it, and their tokens.
 - Transferring the Workspace to a new Owner deletes every token on its
   endpoints and stops their clients' work at once.
-- Running Tasks on an endpoint deleted with its Agent or with a detached
-  Shared Agent, or whose Workspace Owner has left or is banned, are canceled within a few
-  seconds rather than at once.
+- Running Tasks on an endpoint deleted with a detached Shared Agent, whose Agent
+  is archived, or whose Workspace Owner has left or is banned, are canceled
+  within a few seconds rather than at once.
 - A Session stays when its endpoint or token is deleted, still labelled with the
   token's name and still read-only to the Owner. No client can reach it or its
   Tasks over A2A again, not even with another token on the same endpoint.
   Deleting a Session ends its Tasks: `GetTask` answers that they don't exist.
+
+## Agent archived
+
+An endpoint belongs to its Agent even while the Agent is
+[archived](/building-with-platypus/agents#archive-and-restore-an-agent). Its
+list row shows **Agent archived**, and calling its URL or fetching its Agent
+Card answers with the same 404 as a disabled endpoint whatever its **Enabled**
+switch says. Its tokens stay stored, and no new push notifications are sent for
+its running Tasks. Restoring the Agent makes the endpoints answer again without
+reissuing a URL or token. Creating an endpoint for an archived Agent is refused
+like one for an unknown Agent.
 
 ## Where to next
 

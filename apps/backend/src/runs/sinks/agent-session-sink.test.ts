@@ -184,9 +184,12 @@ describe("AgentSessionSink", () => {
     });
 
     it("creates a new Session with its first message", async () => {
-      const fake = seedDb({ workspace });
+      const fake = seedDb({
+        workspace,
+        agent: [{ id: "a1", workspaceId: "ws-1", organizationId: null }],
+      });
 
-      await submitSink({ parentId: null }).onStart({
+      await submitSink({ parentId: null, agentId: "a1" }).onStart({
         runId: "chat-1",
         messages: [u1],
       });
@@ -223,7 +226,10 @@ describe("AgentSessionSink", () => {
     });
 
     it("stores the Agent on a new Session even when the turn fails before resolving", async () => {
-      const fake = seedDb({ workspace });
+      const fake = seedDb({
+        workspace,
+        agent: [{ id: "a1", workspaceId: "ws-1", organizationId: null }],
+      });
 
       const sink = submitSink({ parentId: null, agentId: "a1" });
       await sink.onStart({ runId: "chat-1", messages: [u1] });
@@ -297,7 +303,12 @@ describe("AgentSessionSink", () => {
         "a new Session another instance just created",
         () =>
           seedDb(
-            { workspace, agent_session: [], agent_session_message: [] },
+            {
+              workspace,
+              agent: [{ id: "a1", workspaceId: "ws-1", organizationId: null }],
+              agent_session: [],
+              agent_session_message: [],
+            },
             agentSessionPkey,
           ),
       ],
@@ -305,8 +316,10 @@ describe("AgentSessionSink", () => {
       "refuses a second turn on %s while one runs, and the loser writes nothing",
       async (_, seed) => {
         const fake = seed();
+        const newSession = fake.tables.agent_session.length === 0;
         const winner = submitSink({
-          parentId: fake.tables.agent_session.length ? "a0" : null,
+          parentId: newSession ? null : "a0",
+          ...(newSession ? { agentId: "a1" } : {}),
         });
         await winner.onStart({ runId: "chat-1", messages: [u1] });
         const before = structuredClone(fake.tables);
@@ -314,6 +327,7 @@ describe("AgentSessionSink", () => {
         const loser = submitSink({
           message: { ...u1, id: "u2" },
           parentId: null,
+          ...(newSession ? { agentId: "a1" } : {}),
         });
         await expect(
           loser.onStart({ runId: "chat-1", messages: [u1] }),
@@ -849,6 +863,7 @@ describe("AgentSessionSink", () => {
       const fake = seedDb(
         {
           workspace,
+          agent: [{ id: "a1", workspaceId: "ws-1", organizationId: null }],
           agent_session: [agentSessionRow({ agentId: "a1" })],
         },
         agentSessionPkey,
@@ -1226,7 +1241,13 @@ describe("AgentSessionSink — a Trigger run's Session", () => {
   };
 
   it("creates the Session bound to its run with the run's messages, and never titles or summarises it", async () => {
-    const fake = seedDb({ workspace }, agentSessionPkey);
+    const fake = seedDb(
+      {
+        workspace,
+        agent: [{ id: "a1", workspaceId: "ws-1", organizationId: null }],
+      },
+      agentSessionPkey,
+    );
     const sink = submitSink({
       message: instruction,
       parentId: null,

@@ -74,8 +74,14 @@ describe("ArtifactsList", () => {
   it("shows Created by linking to the available Agent", () => {
     mockScopedSWR(
       {
-        "/artifacts": list([artifact({ createdByAgentId: "agent-1" })]),
+        "/artifacts": list([
+          artifact({
+            createdByAgentId: "agent-1",
+            createdByAgentName: "Helper",
+          }),
+        ]),
         "/agents": [{ id: "agent-1", name: "Helper" }],
+        "/agents?archived=true": [],
       },
       { strict: true },
     );
@@ -88,17 +94,49 @@ describe("ArtifactsList", () => {
     );
   });
 
-  it("shows no Created by when the Agent is unavailable in this Workspace", () => {
+  it("links Created by to the archived Agent's History", () => {
     mockScopedSWR(
       {
-        "/artifacts": list([artifact({ createdByAgentId: "agent-gone" })]),
+        "/artifacts": list([
+          artifact({
+            createdByAgentId: "agent-old",
+            createdByAgentName: "Old Helper",
+          }),
+        ]),
+        "/agents?archived=true": [{ id: "agent-old", name: "Old Helper" }],
         "/agents": [],
       },
       { strict: true },
     );
     renderArtifacts();
 
-    expect(screen.queryByText(/Created by/)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Old Helper" })).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/agents/agent-old/history",
+    );
+  });
+
+  it("shows Created by as plain text when the Agent is unavailable here", () => {
+    mockScopedSWR(
+      {
+        "/artifacts": list([
+          artifact({
+            createdByAgentId: "agent-gone",
+            createdByAgentName: "Gone Helper",
+          }),
+        ]),
+        "/agents": [],
+        "/agents?archived=true": [],
+      },
+      { strict: true },
+    );
+    renderArtifacts();
+
+    expect(screen.getByText(/Created by/)).toBeInTheDocument();
+    expect(screen.getByText("Gone Helper")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Gone Helper" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows no Created by when the Artifact has no creator", () => {

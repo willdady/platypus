@@ -103,6 +103,7 @@ describe("Org A2A endpoint oversight routes", () => {
           id: "ep-1",
           name: "Support desk",
           enabled: true,
+          agentArchived: false,
           agentId: "agent-1",
           agentName: "Helper",
           workspaceId: "ws-1",

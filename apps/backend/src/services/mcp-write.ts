@@ -12,7 +12,7 @@ import {
 import type { ScopeContext } from "../scope.ts";
 import { NotFoundError, ValidationError } from "../errors.ts";
 import { MCP_URL_BLOCKED_MESSAGE, mcpUrlPermitted } from "./mcp-client.ts";
-import { scrubDeletedAgentReference } from "./agent-references.ts";
+import { scrubDeletedResourceReference } from "./agent-references.ts";
 import {
   OAUTH_CLIENT_CLEAR_FIELDS,
   OAUTH_TOKEN_CLEAR_FIELDS,
@@ -215,7 +215,7 @@ export async function deleteMcp(scope: McpScope, mcpId: string): Promise<void> {
     await db.transaction(async (tx) => {
       const rows = await tx.delete(mcpTable).where(where).returning();
       if (rows.length > 0) {
-        await scrubDeletedAgentReference(tx, "toolSetIds", mcpId);
+        await scrubDeletedResourceReference(tx, "toolSetIds", mcpId);
       }
     });
     return;
@@ -229,7 +229,7 @@ export async function deleteMcp(scope: McpScope, mcpId: string): Promise<void> {
       .where(orgScopedWhere("mcp", mcpId, scope.orgId))
       .returning();
     if (rows.length > 0) {
-      await scrubDeletedAgentReference(tx, "toolSetIds", mcpId);
+      await scrubDeletedResourceReference(tx, "toolSetIds", mcpId);
     }
     return rows;
   });

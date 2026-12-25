@@ -4,8 +4,8 @@ import { useState } from "react";
 import { ItemActions } from "@/components/ui/item";
 import { Button } from "@/components/ui/button";
 import { AgentAvatar } from "@/components/agent-avatar";
+import { ArchiveAgentDialog } from "@/components/archive-agent-dialog";
 import { CloneDialog } from "@/components/clone-dialog";
-import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { EmptyCard } from "@/components/empty-card";
 import { EntityCardList } from "@/components/entity-card-list";
 import {
@@ -62,7 +62,6 @@ import {
   usePromoteShared,
   useSharedDetach,
 } from "@/hooks/use-shared-resource-actions";
-import { useDeleteFlow } from "@/hooks/use-delete-flow";
 import { useListParams } from "@/hooks/use-list-params";
 import { useOptimisticRows } from "@/hooks/use-optimistic-rows";
 import { orgRoutes, workspaceRoutes } from "@/lib/routes";
@@ -117,6 +116,8 @@ export function AgentsList({
   const [agentToClone, setAgentToClone] = useState<SerializedAgent | null>(
     null,
   );
+  const [agentToArchive, setAgentToArchive] =
+    useState<SerializedAgent | null>(null);
   const { page: pageItems } = useListParams("agentsPage");
 
   const scope: Scope = { orgId, workspaceId };
@@ -211,16 +212,6 @@ export function AgentsList({
     return subAgentIds
       .map((id) => agents.find((a) => a.id === id)?.name)
       .filter(Boolean) as string[];
-  };
-
-  const deleteFlow = useDeleteFlow<SerializedAgent>({
-    mutate,
-    guidanceOnForbidden: true,
-    delete: (agent, url) => writeEntity(url, "agents", scope, { id: agent.id }),
-  });
-
-  const handleDeleteClick = (agent: SerializedAgent) => {
-    deleteFlow.request(agent);
   };
 
   const cloneReferences = (agent: SerializedAgent) => {
@@ -329,7 +320,11 @@ export function AgentsList({
             : []),
         ]}
         clone={{ onSelect: () => setAgentToClone(agent) }}
-        remove={{ onSelect: () => handleDeleteClick(agent) }}
+        archive={
+          ownsWorkspace
+            ? { onSelect: () => setAgentToArchive(agent) }
+            : undefined
+        }
       />
     );
   };
@@ -522,10 +517,14 @@ export function AgentsList({
         />
       )}
 
-      <DeleteConfirmDialog
-        noun="agent"
-        name={deleteFlow.target?.name}
-        {...deleteFlow.dialogProps}
+      <ArchiveAgentDialog
+        agent={agentToArchive}
+        orgId={orgId}
+        workspaceId={workspaceId}
+        onClose={() => setAgentToArchive(null)}
+        onArchived={async () => {
+          await mutate();
+        }}
       />
     </>
   );

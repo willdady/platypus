@@ -67,6 +67,10 @@ const allOf = (...conditions: (SQL | undefined)[]): SQL => {
 const sharedWhere = (table: ScopedTable, orgId: string): SQL =>
   allOf(eq(table.organizationId, orgId), isNull(table.workspaceId));
 
+// why: archived Agents are left to the archive, restore and archived-list code, never the shared resolvers
+const activeCondition = (type: ScopedResourceType): SQL | undefined =>
+  type === "agent" ? isNull(agentTable.archivedAt) : undefined;
+
 export const orgScopedWhere = (
   type: ScopedResourceType,
   id: string,
@@ -91,7 +95,11 @@ export const orgScopedWhereIn = (
   orgId: string,
 ): SQL => {
   const { table } = REGISTRY[type];
-  return allOf(inArray(table.id, ids), sharedWhere(table, orgId));
+  return allOf(
+    inArray(table.id, ids),
+    sharedWhere(table, orgId),
+    activeCondition(type),
+  );
 };
 
 export const isSharedRow = (
@@ -137,6 +145,7 @@ export const resolveScoped = async <T extends ScopedResourceType>(
           eq(table.workspaceId, ctx.workspaceId),
           eq(table.organizationId, ctx.orgId),
         ),
+        activeCondition(type),
       ),
     )
     .limit(1);
@@ -170,6 +179,7 @@ export const resolveScopedByName = async <T extends ScopedResourceType>(
         eq(table.workspaceId, ctx.workspaceId),
         eq(table.name, name),
         idFilter,
+        activeCondition(type),
       ),
     )
     .limit(1);
@@ -179,7 +189,14 @@ export const resolveScopedByName = async <T extends ScopedResourceType>(
   const orgRows = await database
     .select()
     .from(table)
-    .where(and(sharedWhere(table, ctx.orgId), eq(table.name, name), idFilter))
+    .where(
+      and(
+        sharedWhere(table, ctx.orgId),
+        eq(table.name, name),
+        idFilter,
+        activeCondition(type),
+      ),
+    )
     .limit(1);
   const orgRow = orgRows[0] as RowOf[T] | undefined;
   if (!orgRow) return null;
@@ -203,6 +220,7 @@ const workspaceScopedRows = (
       allOf(
         inArray(table.workspaceId, workspaceIds),
         ids ? inArray(table.id, ids) : undefined,
+        activeCondition(type),
       ),
     );
 };
@@ -240,6 +258,7 @@ const attachedSharedRows = (
         isNull(table.workspaceId),
         attachedHere,
         ids ? inArray(table.id, ids) : undefined,
+        activeCondition(type),
       ),
     );
 };
@@ -348,7 +367,7 @@ export const resolveOrgScoped = async <T extends ScopedResourceType>(
   const rows = await database
     .select()
     .from(table)
-    .where(orgScopedWhere(type, id, orgId))
+    .where(and(orgScopedWhere(type, id, orgId), activeCondition(type)))
     .limit(1);
   return (rows[0] as RowOf[T] | undefined) ?? null;
 };
@@ -376,7 +395,7 @@ export const listOrgScoped = async <T extends ScopedResourceType>(
   const rows = await database
     .select()
     .from(table)
-    .where(sharedWhere(table, orgId));
+    .where(and(sharedWhere(table, orgId), activeCondition(type)));
   return rows as RowOf[T][];
 };
 
@@ -431,6 +450,7 @@ export const requireSharedDeletable = async (
   database: Database,
   type: ScopedResourceType,
   id: string,
+  action = "delete",
 ): Promise<void> => {
   const [attached] = await database
     .select({ id: attachmentTable.id })
@@ -444,13 +464,13 @@ export const requireSharedDeletable = async (
     .limit(1);
   if (attached) {
     throw new ConflictError(
-      `Cannot delete: this ${REGISTRY[type].noun} is attached to one or more workspaces. Detach it first.`,
+      `Cannot ${action}: this ${REGISTRY[type].noun} is attached to one or more workspaces. Detach it first.`,
     );
   }
 
   if (await isResourceListedInBlueprint(type, id, database)) {
     throw new ConflictError(
-      `Cannot delete: this ${REGISTRY[type].noun} is listed in one or more blueprints. Remove it from them first.`,
+      `Cannot ${action}: this ${REGISTRY[type].noun} is listed in one or more blueprints. Remove it from them first.`,
     );
   }
 };

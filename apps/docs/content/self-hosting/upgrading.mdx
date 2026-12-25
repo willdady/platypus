@@ -92,6 +92,73 @@ model picker and send a message so the Chat records that Agent. For a Chat you
 will let go, copy out anything you want to keep and download its saved files
 before upgrading. There is no export for Chats.
 
+### Agents are archived instead of deleted
+
+**An Agent is archived, not deleted.** Its Sessions, Provider and model,
+Instructions, tools, Skills, pins, avatar, A2A endpoints and tokens, and
+Sub-Agent links stay stored. An archived Agent leaves the sidebar, the
+Workspace's Agents list, pickers and the command menu, and waits in a collapsed
+**Archived** section at the bottom of the sidebar and, for Shared Agents, of
+**Organization settings → Agents**. Restoring it brings all of that back.
+
+**Who can archive:** the **Workspace Owner** archives a Workspace Agent (an Org
+Admin no longer can); an **Org Admin** archives a Shared Agent. A Shared Agent
+must be detached from every Workspace and removed from every Blueprint first,
+and a Shared Agent still attached or listed is refused with `409`. Archiving is
+also refused with `409` while a Trigger uses the Agent (the message names each
+Trigger) or while the Agent is replying in any Session. Archiving an already
+archived Agent succeeds and keeps the first `archived_at` date; restoring an
+active Agent succeeds and changes nothing.
+
+**API changes** on both `/organizations/:orgId/workspaces/:workspaceId/agents`
+and `/organizations/:orgId/agents`:
+
+| Request                              | Result                                                                                                                                                   |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUT …/agents/<agentId>/archive`     | Archives the Agent, or keeps the first date if already archived.                                                                                         |
+| `DELETE …/agents/<agentId>/archive`  | Restores the Agent, or does nothing if already active.                                                                                                   |
+| `DELETE …/agents/<agentId>`          | **Removed** — now returns `404`.                                                                                                                         |
+| `GET …/agents`                       | Active Agents only.                                                                                                                                      |
+| `GET …/agents?archived=true`         | Archived Agents only, by name, each as `{ id, name, avatarUrl, reason: "archived" }` and nothing else. A Workspace path lists its own Agents; the Organization path lists Shared Agents. |
+
+An archived Agent is absent from every shared resolver, so reading, editing,
+changing its avatar, pinning, promoting or attaching it, assigning it to a
+Board card, creating or editing a Trigger or A2A endpoint for it, editing a
+parent to add it as a Sub-Agent, or listing it in Agent discovery all answer as
+for an unknown Agent. Starting a new Session with it is refused as for an
+unknown Agent. A Session it already owns can still be read, stopped and deleted,
+but every other write is refused with `409` and `This Session's Agent is
+archived`; `GET …/sessions/<agentSessionId>` now carries
+`readOnlyReason: "agent_archived"` unless it is an A2A Session, where
+`"a2a_client"` wins.
+
+**Behavior changes in existing responses:**
+
+- A2A endpoint lists (`A2aEndpointListItem` and `OrgA2aEndpoint`) gain
+  `agentArchived`. An endpoint whose Agent is archived answers every call and its
+  Agent Card as a disabled endpoint does (`404`), logs `agent_archived` as the
+  reason, and keeps its tokens for when the Agent is restored.
+- Artifact responses gain `createdByAgentName`, joined by `createdByAgentId`;
+  it is `null` when no Agent exists.
+- Deleting a Provider still refuses while an archived Agent uses it, and now
+  writes `(archived)` after that Agent's name.
+- An archived Sub-Agent is left out of the parent's catalogue silently instead
+  of being reported unavailable, and a delegation already running when it was
+  archived finishes.
+
+**Agent Management Tool set:** `archiveAgent` replaces `deleteAgent` with the
+same inputs; its description says the Workspace Owner can restore the Agent.
+There is no restore Tool. Stored messages that called `deleteAgent` still show
+their icon. Update custom Instructions that tell an Agent to call `deleteAgent`,
+or that expect archived Agents to disappear from listings.
+
+**Database:** `agent` gains nullable `archived_at`, and
+`agent_session.agent_id` becomes `NOT NULL` with a foreign key to `agent.id` and
+`ON DELETE CASCADE`. Before adding the constraint, the upgrade deletes any
+Session with no Agent or whose Agent no longer exists, queues its stored files
+for cleanup, and keeps the rest. Deleting a Workspace or Organization removes
+its active and archived Agents, their Sessions, Triggers and Trigger runs.
+
 ### A2A Sessions are read-only to the Owner
 
 **An A2A client's Session can no longer be continued from the app.** It belongs

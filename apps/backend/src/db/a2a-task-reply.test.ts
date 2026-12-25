@@ -11,6 +11,10 @@ beforeAll(async () => {
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support');
+    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
+      VALUES ('p1', 'ws-1', 'P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
+      VALUES ('agent-1', 'ws-1', 'p1', 'Helper', 'Helps', 'm');
   `);
 }, 60_000);
 afterAll(() => pg.close());
@@ -18,7 +22,7 @@ afterAll(() => pg.close());
 beforeEach(async () => {
   await pg.exec(`
     DELETE FROM "agent_session";
-    INSERT INTO "agent_session" ("id", "workspace_id") VALUES ('chat-1', 'ws-1');
+    INSERT INTO "agent_session" ("id", "workspace_id", "agent_id") VALUES ('chat-1', 'ws-1', 'agent-1');
     INSERT INTO "agent_session_message" ("agent_session_id", "id", "parent_id", "role", "parts")
       VALUES ('chat-1', 'msg-a', NULL, 'user', '[]'),
              ('chat-1', 'reply-a', 'msg-a', 'assistant', '[]');

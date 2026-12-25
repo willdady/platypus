@@ -29,6 +29,7 @@ function endpoint(over: Record<string, unknown> = {}) {
     enabled: true,
     agentId: "agent-1",
     agentName: "Helper",
+    agentArchived: false,
     workspaceId: "ws-1",
     workspaceName: "Support",
     ownerId: "user-1",
@@ -79,6 +80,17 @@ describe("OrgA2aEndpointsList", () => {
     expect(within(tokenRow).getByText("Telegram")).toBeInTheDocument();
     expect(within(tokenRow).getByText("Expiring soon")).toBeInTheDocument();
     expect(within(tokenRow).getByText("Never")).toBeInTheDocument();
+  });
+
+  it("says Agent archived beside an archived Agent's endpoint", async () => {
+    mockScopedSWR(
+      { "/a2a/endpoints": [endpoint({ agentArchived: true })] },
+      { strict: true },
+    );
+    await renderList(<OrgA2aEndpointsList orgId="org1" />);
+
+    const [, endpointRow] = screen.getAllByRole("row");
+    expect(within(endpointRow).getByText("Agent archived")).toBeInTheDocument();
   });
 
   it("shows each token time with its time of day, as the endpoint's own page does", async () => {

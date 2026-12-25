@@ -14,9 +14,6 @@ vi.mock("./agent-scope-validation.ts", () => ({
   findNonSharedReferences: vi.fn(),
 }));
 
-vi.mock("./agent-references.ts", () => ({
-  scrubDeletedAgentReference: vi.fn(),
-}));
 
 const { storageDelete } = vi.hoisted(() => ({ storageDelete: vi.fn() }));
 vi.mock("../storage/index.ts", () => ({
@@ -31,14 +28,12 @@ vi.mock("./avatar.ts", async (importOriginal) => ({
 import {
   createAgent,
   updateAgent,
-  deleteAgent,
   setAgentAvatar,
   clearAgentAvatar,
 } from "./agent.ts";
 import { storeAvatar } from "./avatar.ts";
 import { validateSubAgentAssignment } from "./sub-agent-validation.ts";
 import { findNonSharedReferences } from "./agent-scope-validation.ts";
-import { scrubDeletedAgentReference } from "./agent-references.ts";
 import {
   ConflictError,
   LockedError,
@@ -117,7 +112,6 @@ describe("agent module", () => {
     resetMockDb();
     vi.mocked(validateSubAgentAssignment).mockResolvedValue({ valid: true });
     vi.mocked(findNonSharedReferences).mockResolvedValue([]);
-    vi.mocked(scrubDeletedAgentReference).mockResolvedValue(undefined);
     storageDelete.mockResolvedValue(undefined);
   });
 
@@ -185,7 +179,7 @@ describe("agent module", () => {
       });
 
       await expect(
-        updateAgent(workspaceScope, "a1", { subAgentIds: [] }),
+        updateAgent(workspaceScope, "a1", { subAgentIds: ["sub1"] }),
       ).rejects.toThrow(NotFoundError);
     });
 
@@ -362,141 +356,6 @@ describe("agent module", () => {
       });
       expect(find(fake, "loose")?.name).toBe("loose");
     });
-  });
-
-  describe("deleteAgent (workspace scope)", () => {
-    it("deletes only this Workspace's agent and its avatar", async () => {
-      const fake = world();
-
-      await deleteAgent(workspaceScope, "a1");
-
-      expect(find(fake, "a1")).toBeUndefined();
-      expect(fake.tables.agent).toHaveLength(4);
-      expect(storageDelete).toHaveBeenCalledWith("agents/a1/avatar.webp");
-    });
-
-    it("skips storage for an agent with no avatar", async () => {
-      const fake = world();
-      find(fake, "a1")!.avatarKey = null;
-
-      await deleteAgent(workspaceScope, "a1");
-
-      expect(find(fake, "a1")).toBeUndefined();
-      expect(storageDelete).not.toHaveBeenCalled();
-    });
-
-    it.each(["other", "loose", "missing"])(
-      "throws NotFoundError for %s, which is not visible here",
-      async (id) => {
-        const fake = world();
-
-        await expect(deleteAgent(workspaceScope, id)).rejects.toThrow(
-          NotFoundError,
-        );
-        expect(fake.tables.agent).toHaveLength(5);
-      },
-    );
-
-    it("throws LockedError for an attached Shared agent", async () => {
-      const fake = world();
-
-      await expect(deleteAgent(workspaceScope, "shared")).rejects.toThrow(
-        LockedError,
-      );
-      expect(find(fake, "shared")).toBeDefined();
-    });
-
-    it("throws ConflictError naming the Triggers that still use the agent, keeping it and its avatar", async () => {
-      const fake = world();
-      fake.tables.trigger = [
-        {
-          id: "t1",
-          workspaceId: "ws-1",
-          agentId: "a1",
-          name: "Nightly digest",
-        },
-        { id: "t2", workspaceId: "ws-1", agentId: "a1", name: "Inbox triage" },
-        { id: "t3", workspaceId: "ws-1", agentId: "other", name: "Unrelated" },
-      ];
-
-      const deleting = deleteAgent(workspaceScope, "a1");
-
-      await expect(deleting).rejects.toThrow(ConflictError);
-      await expect(deleting).rejects.toThrow(
-        'Cannot delete: this agent is used by 2 triggers ("Nightly digest", "Inbox triage"). Delete them or switch them to another agent first.',
-      );
-      expect(find(fake, "a1")).toBeDefined();
-      expect(storageDelete).not.toHaveBeenCalled();
-    });
-
-    it("scrubs the deleted agent from other agents' subAgentIds in the same transaction", async () => {
-      world();
-
-      await deleteAgent(workspaceScope, "a1");
-
-      expect(scrubDeletedAgentReference).toHaveBeenCalledWith(
-        expect.anything(),
-        "subAgentIds",
-        "a1",
-      );
-    });
-  });
-
-  describe("deleteAgent (organization scope)", () => {
-    it("deletes the Shared agent, scrubs sub-agent references, then its avatar", async () => {
-      const fake = world();
-
-      await deleteAgent(orgScope, "loose");
-
-      expect(find(fake, "loose")).toBeUndefined();
-      expect(scrubDeletedAgentReference).toHaveBeenCalledWith(
-        expect.anything(),
-        "subAgentIds",
-        "loose",
-      );
-      expect(storageDelete).toHaveBeenCalledWith("agents/loose/avatar.webp");
-    });
-
-    it("still succeeds when the avatar cannot be removed from storage", async () => {
-      const fake = world();
-      storageDelete.mockRejectedValueOnce(new Error("storage down"));
-
-      await expect(deleteAgent(orgScope, "loose")).resolves.toBeUndefined();
-      expect(find(fake, "loose")).toBeUndefined();
-    });
-
-    it("throws ConflictError naming a Trigger that still uses the Shared agent", async () => {
-      const fake = world();
-      fake.tables.trigger = [
-        { id: "t1", workspaceId: "ws-2", agentId: "loose", name: "Nightly" },
-      ];
-
-      await expect(deleteAgent(orgScope, "loose")).rejects.toThrow(
-        'Cannot delete: this agent is used by 1 trigger ("Nightly"). Delete it or switch it to another agent first.',
-      );
-      expect(find(fake, "loose")).toBeDefined();
-      expect(storageDelete).not.toHaveBeenCalled();
-    });
-
-    it("throws ConflictError while an Attachment still references the agent", async () => {
-      const fake = world();
-
-      await expect(deleteAgent(orgScope, "shared")).rejects.toThrow(
-        ConflictError,
-      );
-      expect(find(fake, "shared")).toBeDefined();
-    });
-
-    it.each(["a1", "foreign", "missing"])(
-      "throws NotFoundError for %s, which is not Shared in this organization",
-      async (id) => {
-        const fake = world();
-
-        await expect(deleteAgent(orgScope, id)).rejects.toThrow(NotFoundError);
-        expect(fake.tables.agent).toHaveLength(5);
-        expect(scrubDeletedAgentReference).not.toHaveBeenCalled();
-      },
-    );
   });
 
   describe("setAgentAvatar", () => {

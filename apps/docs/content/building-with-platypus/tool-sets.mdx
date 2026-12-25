@@ -27,7 +27,7 @@ has loaded. If something below isn't there, your Operator hasn't enabled it — 
 | **Triggers**         | Automation    | List and read Triggers, and **create, edit and delete** Cron and Event ones — including scheduling new unattended runs.                                                                                | Always                             |
 | **Agent Discovery**  | Productivity  | Read-only: list the Agents, Tool sets and Providers in the Workspace, and read one Agent's configuration.                                                                                              | Always                             |
 | **Sessions**         | Productivity  | Read-only: list the Workspace's Sessions, newest activity first, and read one Session's Transcript a page at a time — including a Trigger run's — so an Agent can learn from past conversations.       | Always                             |
-| **Agent Management** | Productivity  | **Create, update and delete Agents** in the Workspace.                                                                                                                                                 | Always                             |
+| **Agent Management** | Productivity  | **Create, update and archive Agents** in the Workspace. Archiving can be undone by the Workspace Owner.                                                                                                                                                 | Always                             |
 | **Skill Management** | Productivity  | List and read Skills, and **create, update and delete** them.                                                                                                                                          | Always                             |
 | **Notifications**    | Communication | Post a [Notification](/building-with-platypus/notifications) to the Workspace, then list, edit or delete its own.                                                                                      | Always                             |
 | **Artifacts**        | Productivity  | Create, change, read and list a standalone, versioned [Artifact](/building-with-platypus/artifacts) — a Markdown document, code, a Mermaid diagram, an HTML page or an SVG image.                      | Always                             |
@@ -40,9 +40,9 @@ has loaded. If something below isn't there, your Operator hasn't enabled it — 
 <Callout type="warning">
   **Agent Management**, **Skill Management**, **Triggers** and **Kanban Boards**
   are write access to your own configuration. An Agent granted them can create
-  Agents you didn't ask for, rewrite the Instructions of ones you did, delete a
-  Skill, schedule unattended runs, and delete a Board or a column along with
-  every card in it — all from a model's decision inside a Turn, with no
+  Agents you didn't ask for, rewrite the Instructions of ones you did, archive
+  an Agent, delete a Skill, schedule unattended runs, and delete a Board or a
+  column along with every card in it — all from a model's decision inside a Turn, with no
   confirmation step unless your Operator has enabled a [Tool
   gate](/building-with-platypus/sessions#approving-a-tool-call).
 
@@ -54,6 +54,10 @@ to a general-purpose assistant because they looked harmless in a list.
 **Kanban Cards**, **Notifications**, **Artifacts** and **Sandbox** write too —
 an Agent granted Kanban Cards can delete or bulk-edit cards — but none of them
 changes your Agents, Skills, Triggers or Boards.
+
+Agent Management exposes `archiveAgent` in place of the old `deleteAgent`, with
+the same inputs; it archives rather than deletes, and the Workspace Owner can
+restore the Agent. Stored messages that called `deleteAgent` still display.
 
 **Agent Discovery** is the safe half of Agent Management: it reads Agents, Tool
 sets and Providers, and changes nothing. If an Agent needs to answer "what

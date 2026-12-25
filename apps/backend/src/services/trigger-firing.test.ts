@@ -119,6 +119,17 @@ const world = (
     organization_member: member
       ? [{ id: "member-1", organizationId: "org-1", userId: "user-1" }]
       : [],
+    agent: [
+      {
+        id: "agent-1",
+        workspaceId: "ws-1",
+        organizationId: null,
+        providerId: "p-1",
+        name: "Agent",
+        description: "Test agent",
+        modelId: "m-1",
+      },
+    ],
     trigger: current ? [current] : [],
     trigger_run: runs,
   });

@@ -6,10 +6,12 @@ import {
   type FollowUpTx,
 } from "../../db/transaction.ts";
 import {
+  agent as agentTable,
   agentSession as agentSessionTable,
   agentSessionMessage,
   workspace as workspaceTable,
 } from "../../db/schema.ts";
+import { resolveScoped } from "../../services/scoped-resource.ts";
 import { ConflictError, isUniqueViolation } from "../../errors.ts";
 import { logger } from "../../logger.ts";
 import {
@@ -105,8 +107,23 @@ export class AgentSessionSink implements RunSink {
     const { workspaceId, parentId } = this.params;
     const message =
       this.params.message && (await this.storeFiles(this.params.message));
+    const turnAgentId =
+      this.params.agentId ?? this.params.newAgentSession?.agentId;
 
     await db.transaction(async (tx) => {
+      if (turnAgentId) {
+        // why: archive takes FOR UPDATE on the Agent, so the claim either sees it archived or blocks the archive
+        await tx
+          .select({ id: agentTable.id })
+          .from(agentTable)
+          .where(eq(agentTable.id, turnAgentId))
+          .for("share");
+        const found = await resolveScoped(tx, "agent", turnAgentId, {
+          orgId: this.params.orgId,
+          workspaceId,
+        });
+        if (!found) throw new ConflictError("Agent not found");
+      }
       // why: a Workspace transfer waits on this lock, so a turn is cancelled by it or sees the new Owner
       const [owned] = await tx
         .select({ id: workspaceTable.id })
@@ -130,8 +147,6 @@ export class AgentSessionSink implements RunSink {
         runClaim: this.claimToken,
         updatedAt: now,
       };
-      const turnAgentId =
-        this.params.agentId ?? this.params.newAgentSession?.agentId;
       const updated = await tx
         .update(agentSessionTable)
         .set(running)
@@ -155,13 +170,14 @@ export class AgentSessionSink implements RunSink {
       if (!message) this.leafBefore = updated[0]?.activeLeafId;
 
       if (updated.length === 0) {
+        if (!turnAgentId) throw new ConflictError("Agent not found");
         try {
           await tx.insert(agentSessionTable).values({
             id: ctx.runId,
             workspaceId,
             createdAt: new Date(),
             ...this.params.newAgentSession,
-            ...(this.params.agentId ? { agentId: this.params.agentId } : {}),
+            agentId: turnAgentId,
             ...running,
           });
         } catch (error) {

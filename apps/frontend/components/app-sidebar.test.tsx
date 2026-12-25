@@ -493,6 +493,84 @@ describe("AppSidebar pinning", () => {
   });
 });
 
+describe("AppSidebar Archived section", () => {
+  beforeEach(() => {
+    vi.useRealTimers();
+  });
+
+  const archived = {
+    id: "old1",
+    name: "Old Agent",
+    reason: "archived",
+  };
+
+  it("is absent when no Agent is archived", () => {
+    setRead("agents", { results: [agent("a1", "Research")] });
+    setRead("agents?archived=true", { results: [] });
+    renderSidebar();
+
+    expect(
+      screen.queryByRole("button", { name: "Archived" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("starts collapsed, lists archived Agents at the bottom and links each to History", async () => {
+    setRead("agents", { results: [agent("a1", "Research")] });
+    setRead("agents?archived=true", { results: [archived] });
+    renderSidebar();
+
+    const toggle = screen.getByRole("button", { name: "Archived" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Old Agent")).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("link", { name: "Old Agent" })).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/agents/old1/history",
+    );
+  });
+
+  it("lets the Owner restore an archived Agent from its row menu", async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ message: "Agent restored" }), {
+          status: 200,
+        }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    setRead("agents", { results: [] });
+    setRead("agents?archived=true", { results: [archived] });
+    renderSidebar();
+    fireEvent.click(screen.getByRole("button", { name: "Archived" }));
+
+    const menu = openAgentMenu("Old Agent");
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Restore" }));
+
+    await waitFor(() => expect(state.mutateAgents).toHaveBeenCalled());
+    expect(state.mutateOther).toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://test/organizations/org1/workspaces/ws1/agents/old1/archive",
+      expect.objectContaining({ method: "DELETE" }),
+    );
+  });
+
+  it("offers no Restore to someone who is not the Workspace Owner", () => {
+    state.auth.ownsWorkspace = false;
+    state.auth.actor = "org-admin";
+    setRead("agents", { results: [] });
+    setRead("agents?archived=true", { results: [archived] });
+    renderSidebar();
+    fireEvent.click(screen.getByRole("button", { name: "Archived" }));
+
+    expect(screen.getByText("Old Agent")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Actions for Old Agent" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("AppSidebar mobile sheet", () => {
   beforeEach(() => {
     vi.useRealTimers();

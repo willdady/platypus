@@ -607,6 +607,31 @@ describe("provider-write module", () => {
       expect(nullifyEmbeddingsForProvider).not.toHaveBeenCalled();
     });
 
+    it("still counts an archived Agent and marks it archived in the conflict", async () => {
+      const fake = seedDb({
+        provider: [{ id: "p1", workspaceId: "ws-1", organizationId: null }],
+        agent: [
+          {
+            id: "a1",
+            workspaceId: "ws-1",
+            providerId: "p1",
+            name: "Helper",
+            archivedAt: "2026-01-01",
+          },
+        ],
+      });
+
+      const deleting = deleteProvider(
+        { kind: "workspace", ctx: workspaceCtx },
+        "p1",
+      );
+
+      await expect(deleting).rejects.toThrow(
+        'Cannot delete: this provider is used by 1 agent ("Helper (archived)"). Delete it or switch it to another provider first.',
+      );
+      expect(fake.tables.provider).toHaveLength(1);
+    });
+
     it("refuses to delete a Provider an Agent uses as its Fallback model", async () => {
       const fake = seedDb({
         provider: [{ id: "p1", workspaceId: "ws-1", organizationId: null }],

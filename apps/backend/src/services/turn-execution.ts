@@ -1,8 +1,8 @@
 import { openProvider, type OpenedProvider } from "./provider.ts";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { db } from "../index.ts";
-import type { agent as agentTable } from "../db/schema.ts";
 import {
+  agent as agentTable,
   context as contextTable,
   mcp as mcpTable,
   organization as organizationTable,
@@ -179,6 +179,11 @@ export type TurnQueries = ToolSessionQueries & {
     orgId: string,
     workspaceId: string,
   ): Promise<AgentRow[]>;
+  getArchivedAgentIds?(
+    ids: string[],
+    orgId: string,
+    workspaceId: string,
+  ): Promise<Set<string>>;
   getUserTimezone(userId: string): Promise<string | null>;
   getUserContexts(
     userId: string,
@@ -284,6 +289,17 @@ export const drizzleTurnQueries: TurnQueries = {
     return ids
       .map((id) => byId.get(id))
       .filter((row): row is AgentRow => row !== undefined);
+  },
+
+  async getArchivedAgentIds(ids) {
+    if (ids.length === 0) return new Set();
+    const rows = await db
+      .select({ id: agentTable.id })
+      .from(agentTable)
+      .where(
+        and(inArray(agentTable.id, ids), isNotNull(agentTable.archivedAt)),
+      );
+    return new Set(rows.map((row) => row.id));
   },
 
   async getUserTimezone(userId) {
@@ -833,8 +849,12 @@ const loadSubAgents = async (
 
   // why: by id alone; reading a name off an unattached Agent's row crosses the boundary
   const resolvedIds = new Set(subAgentRecords.map((sa) => sa.id));
-  const unresolved: SubAgentFailure[] = assignedIds
-    .filter((id) => !resolvedIds.has(id))
+  const missingIds = assignedIds.filter((id) => !resolvedIds.has(id));
+  const archivedIds =
+    (await queries.getArchivedAgentIds?.(missingIds, orgId, workspaceId)) ??
+    new Set<string>();
+  const unresolved: SubAgentFailure[] = missingIds
+    .filter((id) => !archivedIds.has(id))
     .map((id) => ({ id, reason: UNRESOLVED_SUB_AGENT_REASON }));
 
   const {

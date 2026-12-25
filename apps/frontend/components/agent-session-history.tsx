@@ -5,7 +5,11 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useSWRConfig } from "swr";
 import { History } from "lucide-react";
-import type { Agent, AgentSessionListItem } from "@platypus/schemas";
+import type {
+  Agent,
+  AgentSessionListItem,
+  ArchivedAgent,
+} from "@platypus/schemas";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { A2aClientIcon } from "@/components/a2a-client-icon";
 import { AgentNotFound } from "@/components/agent-not-found";
@@ -23,7 +27,10 @@ import {
 import { ResourcePage } from "@/components/resource-page";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Badge } from "@/components/ui/badge";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
+import { useScopedList } from "@/hooks/use-scoped-list";
+import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
 import { useDeleteFlow } from "@/hooks/use-delete-flow";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { canChangeAgentSession } from "@/lib/authorization";
@@ -102,6 +109,11 @@ export function AgentSessionHistory({
   } = useScopedSWR<Agent | null>(`agents/${agentId}`, scope, {
     fetcher: optionalFetcher,
   });
+  const { results: archivedAgents, isLoading: archivedLoading } =
+    useScopedList<ArchivedAgent>(ARCHIVED_AGENTS_ENTITY, scope);
+  const archivedAgent = archivedAgents.find((row) => row.id === agentId);
+  const shownAgent = agent ?? archivedAgent;
+  const isArchived = !agent && !!archivedAgent;
 
   const { data, error, isLoading, mutate } = useScopedSWR<SessionList>(
     sessionsEntity,
@@ -144,7 +156,7 @@ export function AgentSessionHistory({
     },
   });
 
-  if (agent === null) {
+  if (!shownAgent && agent === null && !archivedLoading) {
     return <AgentNotFound />;
   }
 
@@ -154,22 +166,25 @@ export function AgentSessionHistory({
         variant="narrow"
         title="History"
         description={
-          agent ? (
+          shownAgent ? (
             <span className="inline-flex items-center gap-2">
-              <AgentAvatar agent={agent} className="size-5" />
-              <span>{agent.name}</span>
+              <AgentAvatar agent={shownAgent} className="size-5" />
+              <span>{shownAgent.name}</span>
+              {isArchived && <Badge variant="secondary">Archived</Badge>}
             </span>
           ) : undefined
         }
       >
-        {agentError && !agent && !agentLoading ? (
+        {agentError && !shownAgent && !agentLoading && !archivedLoading ? (
           <FetchErrorNotice
             error={agentError}
             subject="history"
             backHref={routes.root}
             backLabel="Back to Workspace"
           />
-        ) : isLoading || isClamped ? (
+        ) : isLoading ||
+          (archivedLoading && !agent) ||
+          isClamped ? (
           <HistorySkeleton />
         ) : error && !data ? (
           <ListError

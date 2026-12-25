@@ -12,7 +12,7 @@ import type { ScopeContext } from "../scope.ts";
 import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
 import { skillStorageKeyPrefix } from "../storage/keys.ts";
 import { deleteStoredPrefix } from "../storage/utils.ts";
-import { scrubDeletedAgentReference } from "./agent-references.ts";
+import { scrubDeletedResourceReference } from "./agent-references.ts";
 import {
   listScopedByIds,
   orgScopedWhere,
@@ -298,7 +298,7 @@ export async function deleteSkill(
       .where(orgScopedWhere("skill", skillId, scope.orgId))
       .returning();
     if (rows.length > 0) {
-      await scrubDeletedAgentReference(tx, "skillIds", skillId);
+      await scrubDeletedResourceReference(tx, "skillIds", skillId);
     }
     return rows;
   });

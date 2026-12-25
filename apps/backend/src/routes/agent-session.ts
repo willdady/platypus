@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { validate } from "../validate.ts";
 import { db } from "../index.ts";
-import { agentSession as agentSessionTable } from "../db/schema.ts";
+import { agentSession as agentSessionTable, agent as agentTable } from "../db/schema.ts";
 import { ConflictError, UpstreamError } from "../errors.ts";
 import {
   agentSessionActiveLeafSchema,
@@ -70,6 +70,7 @@ const servedMessages = (
 const agentSessionResponse = (
   agentSession: typeof agentSessionTable.$inferSelect,
   label: AgentSessionLabelEntry,
+  agentArchived = false,
 ) => {
   const {
     memorySnapshot: _memorySnapshot,
@@ -92,9 +93,11 @@ const agentSessionResponse = (
           readOnlyReason: "a2a_client" as const,
           a2aClientName: a2aClientName ?? null,
         }
-      : triggerRunId
-        ? { readOnlyReason: "trigger_run" as const }
-        : {}),
+      : agentArchived
+        ? { readOnlyReason: "agent_archived" as const }
+        : triggerRunId
+          ? { readOnlyReason: "trigger_run" as const }
+          : {}),
     ...(label.labelText !== undefined
       ? { labelText: label.labelText }
       : { label: label.label }),
@@ -209,8 +212,17 @@ agentSession.get(
       agentSession: agentSessionRow,
       messages,
     });
+    const [agentRow] = await db
+      .select({ archivedAt: agentTable.archivedAt })
+      .from(agentTable)
+      .where(eq(agentTable.id, agentSessionRow.agentId))
+      .limit(1);
     return c.json({
-      ...agentSessionResponse(agentSessionRow, label),
+      ...agentSessionResponse(
+        agentSessionRow,
+        label,
+        agentRow?.archivedAt != null,
+      ),
       messages: servedMessages(messages, backendBaseUrl()),
       tree,
       summaries,

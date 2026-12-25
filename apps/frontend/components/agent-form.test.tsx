@@ -336,7 +336,7 @@ describe("AgentForm success feedback", () => {
     expect(push).toHaveBeenCalledWith("/org1/workspace/ws1");
   });
 
-  it("toasts that the Agent was deleted", async () => {
+  it("no longer offers Delete on the edit form; Agents are archived from the cards", async () => {
     setDataFor("/agents/a1", {
       id: "a1",
       name: "Bot",
@@ -348,7 +348,6 @@ describe("AgentForm success feedback", () => {
       skillIds: [],
       subAgentIds: [],
     });
-    stubAcceptedSave({});
 
     render(
       <AgentForm
@@ -360,14 +359,10 @@ describe("AgentForm success feedback", () => {
       />,
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: /Delete/ }));
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
-
-    await waitFor(() =>
-      expect(toastSuccess).toHaveBeenCalledWith("Agent deleted"),
-    );
-    expect(push).toHaveBeenCalledWith("/org1/workspace/ws1");
+    await screen.findByRole("button", { name: "Update" });
+    expect(
+      screen.queryByRole("button", { name: /Delete/ }),
+    ).not.toBeInTheDocument();
   });
 });
 

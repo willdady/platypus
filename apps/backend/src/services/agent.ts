@@ -5,9 +5,14 @@ import {
   FALLBACK_PAIR_MESSAGE,
   FALLBACK_SAME_MODEL_MESSAGE,
 } from "@platypus/schemas";
-import { eq, type SQL } from "drizzle-orm";
-import { db } from "../index.ts";
-import { agent as agentTable, trigger as triggerTable } from "../db/schema.ts";
+import { asc, and, eq, gte, isNotNull, isNull, or, type SQL } from "drizzle-orm";
+import { db, type Tx } from "../index.ts";
+import {
+  agent as agentTable,
+  agentSession as agentSessionTable,
+  attachment as attachmentTable,
+  trigger as triggerTable,
+} from "../db/schema.ts";
 import type { ScopeContext } from "../scope.ts";
 import {
   validateSubAgentAssignment,
@@ -17,10 +22,10 @@ import {
   findNonSharedReferences,
   type ReferenceBlocker,
 } from "./agent-scope-validation.ts";
-import { scrubDeletedAgentReference } from "./agent-references.ts";
-import { NotFoundError, ValidationError } from "../errors.ts";
+import { ConflictError, LockedError, NotFoundError, ValidationError } from "../errors.ts";
 import {
   inUseConflict,
+  listOrgScopedIds,
   listScopedByIds,
   orgScopedWhere,
   requireOrgScoped,
@@ -28,6 +33,7 @@ import {
   requireWorkspaceMutable,
   resolveOrgScoped,
   resolveScoped,
+  workspaceMutationLockedMessage,
   workspaceScopedWhere,
 } from "./scoped-resource.ts";
 import { resolveModelId } from "./model-capability.ts";
@@ -35,6 +41,9 @@ import { hasToolSet } from "../tools/index.ts";
 import type { ProviderRow } from "./provider-write.ts";
 import { deleteAvatar, storeAvatar } from "./avatar.ts";
 import { oneRow } from "../db/one-row.ts";
+import { avatarKeyToUrl } from "../utils/avatar-url.ts";
+import { runHeartbeatCutoff } from "../runs/agent-session-run-heartbeat.ts";
+import type { ArchivedAgent } from "@platypus/schemas";
 
 type AgentRow = typeof agentTable.$inferSelect;
 
@@ -317,13 +326,16 @@ export async function updateAgent(
     if (fallbackError) return fallbackError;
 
     if (data.subAgentIds) {
-      const validation = await validateSubAgentAssignment(
-        scope.ctx,
-        agentId,
-        data.subAgentIds,
-      );
-      if (!validation.valid) {
-        return { error: validation.error };
+      const addedSubAgents = addedIds(data.subAgentIds, existing.subAgentIds);
+      if (addedSubAgents.length > 0) {
+        const validation = await validateSubAgentAssignment(
+          scope.ctx,
+          agentId,
+          addedSubAgents,
+        );
+        if (!validation.valid) {
+          return { error: validation.error };
+        }
       }
     }
 
@@ -340,6 +352,21 @@ export async function updateAgent(
 
   if (data.subAgentIds?.includes(agentId)) {
     return { error: SUB_AGENT_SELF_ASSIGNMENT_ERROR };
+  }
+
+  const addedSubAgents = addedIds(data.subAgentIds, existing.subAgentIds);
+  if (addedSubAgents.length > 0) {
+    const found = await listOrgScopedIds(
+      db,
+      "agent",
+      addedSubAgents,
+      scope.orgId,
+    );
+    if (addedSubAgents.some((id) => !found.has(id))) {
+      return {
+        error: "One or more sub-agents are not available in this organization",
+      };
+    }
   }
 
   if (data.providerId === undefined) {
@@ -396,8 +423,12 @@ export async function updateAgent(
   return { row };
 }
 
-async function requireNoTriggers(agentId: string): Promise<void> {
-  const triggers = await db
+async function requireNoTriggers(
+  tx: Tx,
+  agentId: string,
+  action: string,
+): Promise<void> {
+  const triggers = await tx
     .select({ name: triggerTable.name })
     .from(triggerTable)
     .where(eq(triggerTable.agentId, agentId));
@@ -406,37 +437,152 @@ async function requireNoTriggers(agentId: string): Promise<void> {
       "agent",
       "trigger",
       triggers.map((t) => t.name),
+      { action },
     );
   }
 }
 
-export async function deleteAgent(
+const AGENT_REPLYING_CONFLICT =
+  "This Agent is replying. Stop it or wait until it finishes, then archive it";
+
+async function lockAgentForScope(
+  tx: Tx,
+  scope: AgentScope,
+  agentId: string,
+): Promise<AgentRow> {
+  if (scope.kind === "workspace") {
+    const rows = await tx
+      .select()
+      .from(agentTable)
+      .where(
+        and(
+          eq(agentTable.id, agentId),
+          or(
+            eq(agentTable.workspaceId, scope.ctx.workspaceId),
+            and(
+              isNull(agentTable.workspaceId),
+              eq(agentTable.organizationId, scope.ctx.orgId),
+            ),
+          ),
+        ),
+      )
+      .for("update")
+      .limit(1);
+    const row = rows[0];
+    if (!row) throw new NotFoundError("Agent not found");
+    if (row.workspaceId !== scope.ctx.workspaceId) {
+      const [attached] = await tx
+        .select({ id: attachmentTable.id })
+        .from(attachmentTable)
+        .where(
+          and(
+            eq(attachmentTable.workspaceId, scope.ctx.workspaceId),
+            eq(attachmentTable.resourceType, "agent"),
+            eq(attachmentTable.resourceId, agentId),
+          ),
+        )
+        .limit(1);
+      if (!attached) throw new NotFoundError("Agent not found");
+      throw new LockedError(workspaceMutationLockedMessage("agent"));
+    }
+    return row;
+  }
+
+  const rows = await tx
+    .select()
+    .from(agentTable)
+    .where(orgScopedWhere("agent", agentId, scope.orgId))
+    .for("update")
+    .limit(1);
+  const row = rows[0];
+  if (!row) throw new NotFoundError("Agent not found");
+  return row;
+}
+
+export async function archiveAgent(
   scope: AgentScope,
   agentId: string,
 ): Promise<void> {
-  let where: SQL;
-  if (scope.kind === "workspace") {
-    await requireWorkspaceMutable(db, "agent", agentId, scope.ctx);
-    where = workspaceScopedWhere("agent", agentId, scope.ctx.workspaceId);
-  } else {
-    await requireSharedDeletable(db, "agent", agentId);
-    where = orgScopedWhere("agent", agentId, scope.orgId);
-  }
-  await requireNoTriggers(agentId);
+  await db.transaction(async (tx) => {
+    const row = await lockAgentForScope(tx, scope, agentId);
 
-  const result = await db.transaction(async (tx) => {
-    const rows = await tx.delete(agentTable).where(where).returning();
-    if (rows.length > 0) {
-      await scrubDeletedAgentReference(tx, "subAgentIds", agentId);
+    if (scope.kind === "organization" || row.workspaceId === null) {
+      await requireSharedDeletable(tx, "agent", agentId, "archive");
     }
-    return rows;
-  });
-  const [deleted] = result;
-  if (!deleted) {
-    throw new NotFoundError("Agent not found");
-  }
 
-  await deleteAvatar(deleted.avatarKey);
+    await requireNoTriggers(tx, agentId, "archive");
+
+    const cutoff = runHeartbeatCutoff();
+    const [running] = await tx
+      .select({ id: agentSessionTable.id })
+      .from(agentSessionTable)
+      .where(
+        and(
+          eq(agentSessionTable.agentId, agentId),
+          eq(agentSessionTable.status, "running"),
+          gte(agentSessionTable.runHeartbeatAt, cutoff),
+        ),
+      )
+      .limit(1);
+    if (running) throw new ConflictError(AGENT_REPLYING_CONFLICT);
+
+    if (row.archivedAt === null) {
+      const now = new Date();
+      await tx
+        .update(agentTable)
+        .set({ archivedAt: now, updatedAt: now })
+        .where(eq(agentTable.id, agentId));
+    }
+  });
+}
+
+export async function restoreAgent(
+  scope: AgentScope,
+  agentId: string,
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const row = await lockAgentForScope(tx, scope, agentId);
+    if (row.archivedAt === null) return;
+    await tx
+      .update(agentTable)
+      .set({ archivedAt: null, updatedAt: new Date() })
+      .where(eq(agentTable.id, agentId));
+  });
+}
+
+export async function listArchivedAgents(
+  scope: AgentScope,
+  baseUrl: string,
+): Promise<ArchivedAgent[]> {
+  const where =
+    scope.kind === "workspace"
+      ? and(
+          eq(agentTable.workspaceId, scope.ctx.workspaceId),
+          isNotNull(agentTable.archivedAt),
+        )
+      : and(
+          eq(agentTable.organizationId, scope.orgId),
+          isNull(agentTable.workspaceId),
+          isNotNull(agentTable.archivedAt),
+        );
+  const rows = await db
+    .select({
+      id: agentTable.id,
+      name: agentTable.name,
+      avatarKey: agentTable.avatarKey,
+    })
+    .from(agentTable)
+    .where(where)
+    .orderBy(asc(agentTable.name), asc(agentTable.id));
+  return rows.map((row) => {
+    const avatarUrl = avatarKeyToUrl(row.avatarKey, baseUrl);
+    return {
+      id: row.id,
+      name: row.name,
+      ...(avatarUrl ? { avatarUrl } : {}),
+      reason: "archived" as const,
+    };
+  });
 }
 
 async function requireAvatarTarget(

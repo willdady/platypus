@@ -219,7 +219,7 @@ async function requireNoAgents(
   exec: Executor,
 ): Promise<void> {
   const agents = await exec
-    .select({ name: agentTable.name })
+    .select({ name: agentTable.name, archivedAt: agentTable.archivedAt })
     .from(agentTable)
     .where(
       or(
@@ -231,7 +231,7 @@ async function requireNoAgents(
     throw inUseConflict(
       "provider",
       "agent",
-      agents.map((a) => a.name),
+      agents.map((a) => `${a.name}${a.archivedAt ? " (archived)" : ""}`),
     );
   }
 }

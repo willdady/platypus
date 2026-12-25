@@ -1,5 +1,7 @@
 import { ConflictError } from "../errors.ts";
 import type { db, Tx } from "../index.ts";
+import { eq } from "drizzle-orm";
+import { agent as agentTable } from "../db/schema.ts";
 import { isA2aAgentSession } from "./a2a-task-state.ts";
 import { requireOwned } from "./workspace-resource.ts";
 
@@ -13,6 +15,9 @@ export const AGENT_SESSION_NO_AGENT_MESSAGE =
 
 export const AGENT_SESSION_AGENT_UNAVAILABLE_MESSAGE =
   "This Session's Agent is no longer available in this Workspace and cannot be continued";
+
+export const AGENT_SESSION_AGENT_ARCHIVED_MESSAGE =
+  "This Session's Agent is archived";
 
 export type AgentSessionCaller = "owner" | "a2a";
 
@@ -49,12 +54,28 @@ export const requireAgentSessionAgent = (agentSession: {
   return agentSession.agentId;
 };
 
+export const refuseArchivedAgentSession = async (
+  database: typeof db | Tx,
+  agentSession: { agentId: string | null | undefined },
+): Promise<void> => {
+  if (!agentSession.agentId) return;
+  const [agent] = await database
+    .select({ archivedAt: agentTable.archivedAt })
+    .from(agentTable)
+    .where(eq(agentTable.id, agentSession.agentId))
+    .limit(1);
+  if (agent?.archivedAt != null) {
+    throw new ConflictError(AGENT_SESSION_AGENT_ARCHIVED_MESSAGE);
+  }
+};
+
 export const requireWritableAgentSession = async (
   database: typeof db | Tx,
   ref: { id: string; workspaceId: string },
 ) => {
   const agentSession = await requireOwned(database, "agentSession", ref);
   refuseUnwritableAgentSession(agentSession, "owner");
+  await refuseArchivedAgentSession(database, agentSession);
   return agentSession;
 };
 

@@ -2,8 +2,11 @@
 
 import Link from "next/link";
 import { useParams, usePathname, useSearchParams } from "next/navigation";
-import type { Agent, AgentSession } from "@platypus/schemas";
+import type { Agent, AgentSession, ArchivedAgent } from "@platypus/schemas";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
+import { toast } from "sonner";
+import { useScopedList } from "@/hooks/use-scoped-list";
+import { ARCHIVED_AGENTS_ENTITY, restoreAgent } from "@/lib/agent-archive";
 import { canPinAgent } from "@/lib/authorization";
 import { useCanConfigureWorkspaceResource } from "@/hooks/use-can-configure-workspace-resource";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
@@ -35,7 +38,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { EllipsisVertical, Loader2, Pin, PinOff } from "lucide-react";
+import {
+  ChevronRight,
+  EllipsisVertical,
+  Loader2,
+  Pin,
+  PinOff,
+  RotateCcw,
+} from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { activeAgentSessionIdFromPathname } from "@/lib/agent-session-list-poll";
 import {
@@ -88,6 +98,20 @@ export function AppSidebar() {
   const searchParams = useSearchParams();
   const backendUrl = useBackendUrl();
   const { ownsWorkspace } = useAuth();
+  const [archivedOpen, setArchivedOpen] = useState(false);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
+  const restoreArchived = async (agent: ArchivedAgent) => {
+    if (!backendUrl) return;
+    setRestoringId(agent.id);
+    const outcome = await restoreAgent(backendUrl, scope, agent.id);
+    if (outcome.outcome === "success") {
+      await Promise.all([mutateAgents(), mutateArchived()]);
+    } else {
+      toast.error(outcome.message);
+    }
+    setRestoringId(null);
+  };
+
   const canPin = canPinAgent(ownsWorkspace);
   const isMobile = useIsMobile();
   const { setOpenMobile } = useSidebar();
@@ -105,6 +129,9 @@ export function AppSidebar() {
     refreshInterval: (latest) => agentListPollIntervalMs(latest?.results ?? []),
   });
 
+  const filters = useScopedList<ArchivedAgent>(ARCHIVED_AGENTS_ENTITY, scope);
+  const archivedAgents = filters.results;
+  const mutateArchived = filters.mutate;
   const activeSessionId = activeAgentSessionIdFromPathname(
     pathname,
     orgId,
@@ -152,6 +179,49 @@ export function AppSidebar() {
   const visibleAgents = filterAgentsByName(agents, filterQuery);
   const { pinned: pinnedAgents, unpinned: unpinnedAgents } =
     splitPinned(visibleAgents);
+
+  const renderArchivedAgent = (agent: ArchivedAgent) => {
+    const active = agent.id === activeAgentId;
+    return (
+      <SidebarMenuItem key={agent.id}>
+        <SidebarMenuButton asChild isActive={active}>
+          <Link
+            href={routes.agents.history(agent.id)}
+            onClick={closeSheet}
+            aria-current={active ? "page" : undefined}
+          >
+            <AgentAvatar agent={agent} className="size-4 shrink-0" decorative />
+            <span className="min-w-0 flex-1 truncate">{agent.name}</span>
+          </Link>
+        </SidebarMenuButton>
+        {ownsWorkspace && (
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <SidebarMenuAction
+                className="text-muted-foreground"
+                aria-label={`Actions for ${agent.name}`}
+              >
+                <EllipsisVertical className="size-4" />
+              </SidebarMenuAction>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              className="max-w-3xs"
+              side="right"
+              align="start"
+            >
+              <DropdownMenuItem
+                disabled={restoringId === agent.id}
+                onSelect={() => void restoreArchived(agent)}
+              >
+                <RotateCcw className="size-4" />
+                Restore
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </SidebarMenuItem>
+    );
+  };
 
   const renderAgent = (agent: SidebarAgent) => {
     const active = agent.id === activeAgentId;
@@ -292,6 +362,34 @@ export function AppSidebar() {
                   </SidebarGroup>
                 )}
               </>
+            )}
+            {archivedAgents.length > 0 && (
+              <SidebarGroup role="group" aria-label="Archived">
+                <SidebarGroupLabel asChild>
+                  <button
+                    type="button"
+                    aria-expanded={archivedOpen}
+                    onClick={() => setArchivedOpen((open) => !open)}
+                    className="w-full justify-between rounded-md outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+                  >
+                    <span>Archived</span>
+                    <ChevronRight
+                      className={
+                        archivedOpen
+                          ? "size-4 rotate-90 transition-transform"
+                          : "size-4 transition-transform"
+                      }
+                    />
+                  </button>
+                </SidebarGroupLabel>
+                {archivedOpen && (
+                  <SidebarGroupContent>
+                    <SidebarMenu>
+                      {archivedAgents.map(renderArchivedAgent)}
+                    </SidebarMenu>
+                  </SidebarGroupContent>
+                )}
+              </SidebarGroup>
             )}
           </SidebarContent>
           <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-sidebar to-transparent" />

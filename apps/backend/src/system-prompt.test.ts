@@ -55,6 +55,7 @@ const agentRecord = (
   subAgentIds: [],
   inputPlaceholder: null,
   avatarKey: null,
+  archivedAt: null,
   createdAt: new Date(),
   updatedAt: new Date(),
   ...overrides,

@@ -13,7 +13,9 @@ vi.mock("../index.ts", () => ({
   },
 }));
 
-const { listA2aEndpoints } = await import("./a2a-endpoint.ts");
+const { listA2aEndpoints, lookupA2aEndpoint } = await import(
+  "./a2a-endpoint.ts"
+);
 
 let pg: PGlite;
 beforeAll(async () => {
@@ -35,6 +37,29 @@ beforeAll(async () => {
 afterAll(() => pg.close());
 
 describe("listA2aEndpoints", () => {
+  it("marks endpoints whose Agent is archived and refuses them as not live", async () => {
+    await pg.exec(`
+      INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "archived_at")
+        VALUES ('agent-arch', 'ws-1', 'p1', 'Gone', 'Archived', 'm', now());
+      INSERT INTO "a2a_endpoint" ("id", "workspace_id", "agent_id", "name", "description", "created_at")
+        VALUES ('ep-arch', 'ws-1', 'agent-arch', 'Gone', 'd', '2026-01-04T00:00:00Z');
+    `);
+    try {
+      const rows = await listA2aEndpoints("ws-1");
+      expect(
+        rows.map((e) => [e.id, e.agentArchived]).filter(([id]) => id === "ep-arch"),
+      ).toEqual([["ep-arch", true]]);
+
+      const lookup = await lookupA2aEndpoint("ep-arch");
+      expect(lookup).toMatchObject({ live: false, reason: "agent_archived" });
+    } finally {
+      await pg.exec(`
+        DELETE FROM "a2a_endpoint" WHERE "id" = 'ep-arch';
+        DELETE FROM "agent" WHERE "id" = 'agent-arch';
+      `);
+    }
+  });
+
   it("counts each endpoint's unexpired tokens as a number, listing one with none", async () => {
     const rows = await listA2aEndpoints("ws-1");
 

@@ -242,83 +242,15 @@ describe("Organization Agent Routes", () => {
   });
 
   describe("DELETE /:agentId", () => {
-    const del = (id: string) =>
-      app.request(`${baseUrl}/${id}`, { method: "DELETE" });
-
-    it("deletes an unattached org agent, scrubs references and removes its avatar", async () => {
+    it("is removed", async () => {
       mockSession();
-      fake = world({
-        rows: {
-          agent: [
-            agentRow("agent-1", { avatarKey: "agents/agent-1/avatar-x.webp" }),
-            agentRow("parent", { subAgentIds: ["agent-1", "other"] }),
-          ],
-        },
+      fake = world();
+
+      const res = await app.request(`${baseUrl}/agent-1`, {
+        method: "DELETE",
       });
 
-      const res = await del("agent-1");
-
-      expect(res.status).toBe(200);
-      expect(await res.json()).toEqual({ message: "Agent deleted" });
-      expect(find("agent-1")).toBeUndefined();
-      expect(find("parent")?.subAgentIds).toEqual(["other"]);
-      expect(deleteAvatar).toHaveBeenCalledWith("agents/agent-1/avatar-x.webp");
-    });
-
-    it.each(["foreign", "ws-agent"])(
-      "returns 404 and keeps %s, which is not a Shared agent here",
-      async (id) => {
-        mockSession();
-        fake = world();
-
-        const res = await del(id);
-
-        expect(res.status).toBe(404);
-        expect(find(id)).toBeDefined();
-      },
-    );
-
-    it("returns 409 when the agent is attached to a workspace", async () => {
-      mockSession();
-      fake = world({
-        rows: {
-          attachment: [
-            {
-              id: "att-1",
-              workspaceId: "ws-1",
-              resourceType: "agent",
-              resourceId: "agent-1",
-            },
-          ],
-        },
-      });
-
-      const res = await del("agent-1");
-      expect(res.status).toBe(409);
-      expect(find("agent-1")).toBeDefined();
-    });
-
-    it("returns 409 when the agent is listed in a blueprint", async () => {
-      mockSession();
-      fake = world({
-        rows: {
-          blueprint_item: [
-            { id: "bpi-1", resourceType: "agent", resourceId: "agent-1" },
-          ],
-        },
-      });
-
-      const res = await del("agent-1");
-      expect(res.status).toBe(409);
-      expect(find("agent-1")).toBeDefined();
-    });
-
-    it("returns 403 for a non-admin", async () => {
-      mockSession();
-      fake = world({ role: "member" });
-
-      const res = await del("agent-1");
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(404);
       expect(find("agent-1")).toBeDefined();
     });
   });

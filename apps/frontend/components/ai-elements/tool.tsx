@@ -98,6 +98,8 @@ const toolToToolSet: Record<string, string> = {
   deleteSkill: "skill-management",
   createAgent: "agent-management",
   updateAgent: "agent-management",
+  archiveAgent: "agent-management",
+  // why: stored messages keep their deleteAgent calls and still show this set's icon
   deleteAgent: "agent-management",
   getCurrentTime: "time",
   convertTimezone: "time",

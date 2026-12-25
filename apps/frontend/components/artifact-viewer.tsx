@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useState } from "react";
-import type { Agent, ArtifactType } from "@platypus/schemas";
+import type { Agent, ArchivedAgent, ArtifactType } from "@platypus/schemas";
 import {
   CopyIcon,
   DownloadIcon,
@@ -25,6 +25,8 @@ import { formatDateTime } from "@/lib/format-date";
 import { artifactTypeLabel } from "@/lib/artifact-file";
 import { downloadArtifactContent } from "@/lib/artifact-download";
 import { cn } from "@/lib/utils";
+import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
+import { workspaceRoutes } from "@/lib/routes";
 import {
   isArtifactDeleted,
   useArtifact,
@@ -138,9 +140,26 @@ export function ArtifactViewer({
     "agents",
     showCreator && createdByAgentId ? scope : null,
   );
-  const createdByAgent =
+  const { results: archivedAgents } = useScopedList<ArchivedAgent>(
+    ARCHIVED_AGENTS_ENTITY,
+    showCreator && createdByAgentId ? scope : null,
+  );
+  const activeCreator =
     showCreator && createdByAgentId
       ? agents.find((agent) => agent.id === createdByAgentId)
+      : undefined;
+  const archivedCreator =
+    showCreator && createdByAgentId
+      ? archivedAgents.find((agent) => agent.id === createdByAgentId)
+      : undefined;
+  const createdByName =
+    data?.artifact.createdByAgentName !== undefined
+      ? data.artifact.createdByAgentName
+      : (activeCreator?.name ?? null);
+  const createdByHref = activeCreator
+    ? workspaceRoutes(orgId, workspaceId).agents.detail(activeCreator.id)
+    : archivedCreator
+      ? workspaceRoutes(orgId, workspaceId).agents.history(archivedCreator.id)
       : undefined;
 
   if (error && isArtifactDeleted(error)) {
@@ -216,9 +235,8 @@ export function ArtifactViewer({
             )}
             {!isLatest && <Badge variant="outline">Read-only</Badge>}
             <ArtifactCreatedBy
-              agent={createdByAgent}
-              orgId={orgId}
-              workspaceId={workspaceId}
+              name={showCreator ? createdByName : null}
+              href={showCreator ? createdByHref : undefined}
             />
           </span>
         }

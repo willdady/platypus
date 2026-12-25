@@ -5,14 +5,14 @@ import { callTool } from "../test-utils.ts";
 vi.mock("../services/agent.ts", () => ({
   createAgent: vi.fn(),
   updateAgent: vi.fn(),
-  deleteAgent: vi.fn(),
+  archiveAgent: vi.fn(),
 }));
 
 import { createAgentManagementTools } from "./agent-management.ts";
 import {
   createAgent as createAgentRow,
   updateAgent as updateAgentRow,
-  deleteAgent as deleteAgentRow,
+  archiveAgent as archiveAgentRow,
 } from "../services/agent.ts";
 import { ConflictError, LockedError, NotFoundError } from "../errors.ts";
 
@@ -45,7 +45,7 @@ describe("createAgentManagementTools", () => {
     expect(Object.keys(tools)).toEqual([
       "createAgent",
       "updateAgent",
-      "deleteAgent",
+      "archiveAgent",
     ]);
   });
 
@@ -167,10 +167,10 @@ describe("createAgentManagementTools", () => {
         callTool(t.updateAgent, { agentId: "a1", label: "Agent", name: "X" }),
     },
     {
-      name: "deleteAgent",
-      service: deleteAgentRow,
+      name: "archiveAgent",
+      service: archiveAgentRow,
       call: (t: typeof tools) =>
-        callTool(t.deleteAgent, { agentId: "a1", label: "Agent" }),
+        callTool(t.archiveAgent, { agentId: "a1", label: "Agent" }),
     },
   ])("$name refusals", ({ service, call }) => {
     it.each([
@@ -189,24 +189,24 @@ describe("createAgentManagementTools", () => {
     });
   });
 
-  describe("deleteAgent", () => {
-    it("deletes at workspace scope", async () => {
-      vi.mocked(deleteAgentRow).mockResolvedValueOnce();
+  describe("archiveAgent", () => {
+    it("archives at workspace scope", async () => {
+      vi.mocked(archiveAgentRow).mockResolvedValueOnce();
 
       expect(
-        await callTool(tools.deleteAgent, { agentId: "a1", label: "Agent" }),
+        await callTool(tools.archiveAgent, { agentId: "a1", label: "Agent" }),
       ).toEqual({ success: true });
-      expect(deleteAgentRow).toHaveBeenCalledWith(scope, "a1");
+      expect(archiveAgentRow).toHaveBeenCalledWith(scope, "a1");
     });
 
     it("reports an agent still used by a Trigger to the model as an error result", async () => {
       const error = new ConflictError(
-        'Cannot delete: this agent is used by 1 trigger ("Nightly"). Delete it or switch it to another agent first.',
+        'Cannot archive: this agent is used by 1 trigger ("Nightly"). Delete it or switch it to another agent first.',
       );
-      vi.mocked(deleteAgentRow).mockRejectedValueOnce(error);
+      vi.mocked(archiveAgentRow).mockRejectedValueOnce(error);
 
       expect(
-        await callTool(tools.deleteAgent, { agentId: "a1", label: "Agent" }),
+        await callTool(tools.archiveAgent, { agentId: "a1", label: "Agent" }),
       ).toEqual({ error: error.message });
     });
   });

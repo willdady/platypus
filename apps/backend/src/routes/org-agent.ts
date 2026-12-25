@@ -5,8 +5,10 @@ import { agentUpdateSchema } from "@platypus/schemas";
 import { requireAuth } from "../middleware/authentication.ts";
 import { orgScopeOf, requireOrgAccess } from "../middleware/authorization.ts";
 import {
+  archiveAgent as archiveAgentRow,
+  listArchivedAgents,
+  restoreAgent as restoreAgentRow,
   updateAgent as updateAgentRow,
-  deleteAgent as deleteAgentRow,
   setAgentAvatar,
   clearAgentAvatar,
 } from "../services/agent.ts";
@@ -25,6 +27,11 @@ const orgAgent = new Hono<{ Variables: Variables }>();
 orgAgent.get("/", requireAuth, requireOrgAccess(), async (c) => {
   const { orgId } = orgScopeOf(c);
   const baseUrl = backendBaseUrl();
+  if (c.req.query("archived") === "true") {
+    return c.json({
+      results: await listArchivedAgents({ kind: "organization", orgId }, baseUrl),
+    });
+  }
   const results = await listOrgScoped(db, "agent", orgId);
   return c.json({
     results: results.map((r) => agentResponse(r, "organization", baseUrl)),
@@ -98,17 +105,31 @@ orgAgent.delete(
   },
 );
 
-orgAgent.delete(
-  "/:agentId",
+orgAgent.put(
+  "/:agentId/archive",
   requireAuth,
   requireOrgAccess(["admin"]),
   async (c) => {
     const { orgId } = orgScopeOf(c);
-    const agentId = c.req.param("agentId");
+    await archiveAgentRow(
+      { kind: "organization", orgId },
+      c.req.param("agentId"),
+    );
+    return c.json({ message: "Agent archived" });
+  },
+);
 
-    await deleteAgentRow({ kind: "organization", orgId }, agentId);
-
-    return c.json({ message: "Agent deleted" });
+orgAgent.delete(
+  "/:agentId/archive",
+  requireAuth,
+  requireOrgAccess(["admin"]),
+  async (c) => {
+    const { orgId } = orgScopeOf(c);
+    await restoreAgentRow(
+      { kind: "organization", orgId },
+      c.req.param("agentId"),
+    );
+    return c.json({ message: "Agent restored" });
   },
 );
 

@@ -53,6 +53,12 @@ export async function promoteScoped<T extends ScopedResourceType>(
   if (!existing) {
     throw new NotFoundError(`${labelOf(type)} not found`);
   }
+  if (
+    type === "agent" &&
+    (existing as { archivedAt?: Date | null }).archivedAt != null
+  ) {
+    throw new NotFoundError(`${labelOf(type)} not found`);
+  }
 
   if (guard) {
     const blockers = await guard(existing as RowOf[T]);

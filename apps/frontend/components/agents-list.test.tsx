@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import {
   agentCreateSchema,
   AGENT_NAME_MAX_LENGTH,
@@ -125,44 +125,77 @@ describe("AgentsList detach", () => {
   });
 });
 
-describe("AgentsList delete", () => {
-  it("deletes the workspace-scoped agent through the request module", async () => {
+describe("AgentsList archive", () => {
+  it("archives the workspace-scoped agent through the request module", async () => {
+    authState.ownsWorkspace = true;
     const fetchMock = stubAcceptedSave();
 
-    await renderAgents([workspaceAgent], "Delete");
-    await confirmDialog("Delete");
+    await renderAgents([workspaceAgent], "Archive");
+    await confirmDialog("Archive");
 
     await waitFor(() => expect(mutate).toHaveBeenCalled());
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://test/organizations/org1/workspaces/ws1/agents/a2",
-      expect.objectContaining({ method: "DELETE" }),
+      "http://test/organizations/org1/workspaces/ws1/agents/a2/archive",
+      expect.objectContaining({ method: "PUT" }),
     );
   });
 
-  it("shows the backend's guidance, not an error, when delete is refused because the agent is Shared", async () => {
-    stubRejectedSave("This agent is managed at the organization level", 403);
+  it("names the Agent in the confirmation and lists its A2A endpoints", async () => {
+    authState.ownsWorkspace = true;
+    mockScopedSWR({
+      "/agents": [workspaceAgent],
+      "/a2a-endpoints": [
+        {
+          id: "ep1",
+          agentId: "a2",
+          name: "Support endpoint",
+          enabled: true,
+          liveTokenCount: 1,
+        },
+      ],
+    });
+    render(<AgentsList orgId="org1" workspaceId="ws1" />);
+    await openDropdownMenu();
+    await setupUser().click(screen.getByRole("menuitem", { name: /Archive/ }));
 
-    await renderAgents([workspaceAgent], "Delete");
-    await confirmDialog("Delete");
+    expect(
+      await screen.findByText("Archive Workspace Agent?"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/It leaves the sidebar and can't be used until you restore it/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/These A2A endpoints stop answering until then:/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Support endpoint/)).toBeInTheDocument();
+  });
 
-    await waitFor(() =>
-      expect(toastInfo).toHaveBeenCalledWith(
-        "This agent is managed at the organization level",
+  it("shows the API's refusal in the dialog and keeps the Agent", async () => {
+    authState.ownsWorkspace = true;
+    stubRejectedSave(
+      "This Agent is replying. Stop it or wait until it finishes, then archive it",
+      409,
+    );
+
+    await renderAgents([workspaceAgent], "Archive");
+    await confirmDialog("Archive");
+
+    expect(
+      await screen.findByText(
+        "This Agent is replying. Stop it or wait until it finishes, then archive it",
       ),
-    );
-    expect(toastError).not.toHaveBeenCalled();
+    ).toBeInTheDocument();
+    expect(screen.getByText("Archive Workspace Agent?")).toBeInTheDocument();
     expect(mutate).not.toHaveBeenCalled();
-    expect(screen.queryByText("Delete agent")).not.toBeInTheDocument();
   });
 
-  it("surfaces the backend's reason inline when delete fails for another reason", async () => {
-    stubRejectedSave("Agent is in use", 409);
-
-    await renderAgents([workspaceAgent], "Delete");
-    await confirmDialog("Delete");
-
-    expect(await screen.findByText("Agent is in use")).toBeInTheDocument();
-    expect(mutate).not.toHaveBeenCalled();
+  it("offers no Archive to someone who is not the Workspace Owner", async () => {
+    authState.ownsWorkspace = false;
+    await renderAgents([workspaceAgent]);
+    await openDropdownMenu();
+    expect(
+      screen.queryByRole("menuitem", { name: "Archive" }),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -541,7 +574,7 @@ describe("AgentsList menu", () => {
     authState.ownsWorkspace = undefined;
   });
 
-  it("orders an agent's menu Edit, its own items, Clone, then Delete", async () => {
+  it("orders an agent's menu Edit, its own items, Clone, then Archive", async () => {
     authState.ownsWorkspace = true;
 
     await renderAgents([workspaceAgent]);
@@ -552,7 +585,7 @@ describe("AgentsList menu", () => {
       "Pin",
       "Promote to organization",
       "Clone",
-      "Delete",
+      "Archive",
     ]);
   });
 

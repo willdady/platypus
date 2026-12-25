@@ -132,6 +132,27 @@ describe("A2A endpoint routes", () => {
       );
     });
 
+    it("marks an endpoint whose Agent is archived", async () => {
+      const fake = seed({ endpoints: [endpoint()] });
+      fake.tables.agent[0]!.archivedAt = "2026-01-01";
+
+      const res = await app.request(baseUrl);
+
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { results: Row[] };
+      expect(body.results[0]?.agentArchived).toBe(true);
+    });
+
+    it("creates no endpoint for an archived Agent", async () => {
+      const fake = seed({ endpoints: [] });
+      fake.tables.agent[0]!.archivedAt = "2026-01-01";
+
+      const res = await send("", "POST", { agentId: "agent-1" });
+
+      expect(res.status).toBe(404);
+      expect(fake.tables.a2a_endpoint).toEqual([]);
+    });
+
     it("counts each endpoint's unexpired tokens, listing one with none", async () => {
       const past = new Date("2020-01-01T00:00:00.000Z");
       const later = (days: number) =>

@@ -72,10 +72,10 @@ beforeEach(async () => {
     INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id") VALUES
       ('agent-1', 'ws-1', 'p-1', 'Helper', 'Helps', 'm'),
       ('agent-2', 'ws-2', 'p-2', 'Helper', 'Helps', 'm');
-    INSERT INTO "agent_session" ("id", "workspace_id", "status") VALUES
-      ('chat-run', 'ws-1', 'running'),
-      ('chat-done', 'ws-1', 'succeeded'),
-      ('chat-2', 'ws-2', 'running');
+    INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "status") VALUES
+      ('chat-run', 'ws-1', 'agent-1', 'running'),
+      ('chat-done', 'ws-1', 'agent-1', 'succeeded'),
+      ('chat-2', 'ws-2', 'agent-2', 'running');
     INSERT INTO "memory_daily_summary" ("id", "user_id", "workspace_id", "summary_date", "summary") VALUES
       ('mem-1', 'u-old', 'ws-1', '2026-10-01', 'Talked about invoices'),
       ('mem-2', 'u-old', 'ws-2', '2026-10-01', 'Elsewhere');

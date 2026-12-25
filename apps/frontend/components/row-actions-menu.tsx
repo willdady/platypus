@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import {
+  Archive,
   Copy,
   EllipsisVertical,
   Pause,
@@ -60,6 +61,7 @@ export function RowActionsMenu({
   edit,
   actions = [],
   clone,
+  archive,
   toggle,
   remove,
   stopTriggerClick = false,
@@ -71,11 +73,20 @@ export function RowActionsMenu({
   edit?: LinkOrHandler;
   actions?: readonly RowAction[];
   clone?: { onSelect: () => void };
+  archive?: { onSelect: () => void; disabled?: boolean };
   toggle?: { enabled: boolean; onSelect: () => void; disabled?: boolean };
   remove?: { onSelect: () => void; label?: string; disabled?: boolean };
   stopTriggerClick?: boolean;
 }) {
-  if (!edit && !actions.length && !clone && !toggle && !remove) return null;
+  if (
+    !edit &&
+    !actions.length &&
+    !clone &&
+    !archive &&
+    !toggle &&
+    !remove
+  )
+    return null;
 
   return (
     <DropdownMenu>
@@ -112,6 +123,19 @@ export function RowActionsMenu({
           <DropdownMenuItem onSelect={clone.onSelect}>
             <Copy /> Clone
           </DropdownMenuItem>
+        )}
+        {archive && (
+          <>
+            {(edit || actions.length > 0 || clone || toggle) && (
+              <DropdownMenuSeparator />
+            )}
+            <DropdownMenuItem
+              disabled={archive.disabled}
+              onSelect={archive.onSelect}
+            >
+              <Archive /> Archive
+            </DropdownMenuItem>
+          </>
         )}
         {toggle && (
           <DropdownMenuItem
