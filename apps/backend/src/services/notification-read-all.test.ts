@@ -85,7 +85,8 @@ describe("markAllRead", () => {
     await markAllRead(database as never, ctx, "u1");
 
     expect(dispatchEvent).toHaveBeenCalledTimes(1);
-    const [, , event] = dispatchEvent.mock.calls[0] as [
+    const [, , , event] = dispatchEvent.mock.calls[0] as [
+      unknown,
       string,
       string,
       { event: string; data: { notificationIds: string[] } },

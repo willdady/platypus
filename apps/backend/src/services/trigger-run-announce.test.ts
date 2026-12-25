@@ -10,7 +10,12 @@ vi.mock("./event-dispatch.ts", () => ({
   dispatchWebhookEvent: mockDispatchWebhookEvent,
 }));
 
-import { announceTriggerRunsEnded } from "./trigger-run-announce.ts";
+import { announceTriggerRunsEnded as announceInTransaction } from "./trigger-run-announce.ts";
+import { db } from "../index.ts";
+import { transactionWithFollowUp } from "../db/transaction.ts";
+
+const announce = (runs: Parameters<typeof announceInTransaction>[1]) =>
+  transactionWithFollowUp(db, (tx) => announceInTransaction(tx, runs));
 
 const startedAt = new Date("2026-01-01T00:00:00Z");
 const completedAt = new Date("2026-01-01T00:01:00Z");
@@ -50,29 +55,34 @@ describe("announceTriggerRunsEnded", () => {
   it("delivers the run's terminal event with its Trigger's coordinates", async () => {
     mockDb.where.mockResolvedValueOnce([triggerRow()]);
 
-    await announceTriggerRunsEnded([endedRun()]);
+    await announce([endedRun()]);
 
     expect(mockDispatchWebhookEvent).toHaveBeenCalledTimes(1);
-    expect(mockDispatchWebhookEvent).toHaveBeenCalledWith("org-1", "ws-1", {
-      event: "trigger_run.failed",
-      data: {
-        runId: "run-1",
-        status: "failed",
-        startedAt,
-        completedAt,
-        errorMessage: "boom",
-        triggerId: "trigger-1",
-        triggerName: "Card triage",
-        triggerType: "event",
-        agentId: "agent-1",
-        eventType: "card.updated",
-        entityId: "card-1",
-        unloadedToolSets: [
-          { toolSetId: "mcp-1", name: "Jira", reason: "unreachable" },
-        ],
-        failedToolCalls: 2,
+    expect(mockDispatchWebhookEvent).toHaveBeenCalledWith(
+      expect.anything(),
+      "org-1",
+      "ws-1",
+      {
+        event: "trigger_run.failed",
+        data: {
+          runId: "run-1",
+          status: "failed",
+          startedAt,
+          completedAt,
+          errorMessage: "boom",
+          triggerId: "trigger-1",
+          triggerName: "Card triage",
+          triggerType: "event",
+          agentId: "agent-1",
+          eventType: "card.updated",
+          entityId: "card-1",
+          unloadedToolSets: [
+            { toolSetId: "mcp-1", name: "Jira", reason: "unreachable" },
+          ],
+          failedToolCalls: 2,
+        },
       },
-    });
+    );
   });
 
   it.each([
@@ -87,12 +97,12 @@ describe("announceTriggerRunsEnded", () => {
         to: { providerId: "p2", model: "m2" },
       };
 
-      await announceTriggerRunsEnded([
+      await announce([
         endedRun({ status, errorMessage: null, stats: { fallback } }),
       ]);
 
       const payload = mockDispatchWebhookEvent.mock
-        .calls[0]?.[2] as unknown as {
+        .calls[0]?.[3] as unknown as {
         event: string;
         data: { fallback: unknown };
       };
@@ -104,12 +114,12 @@ describe("announceTriggerRunsEnded", () => {
   it("omits the Fallback field on a run that never switched", async () => {
     mockDb.where.mockResolvedValueOnce([triggerRow()]);
 
-    await announceTriggerRunsEnded([
+    await announce([
       endedRun({ status: "success", errorMessage: null, stats: { steps: 1 } }),
     ]);
 
     expect(
-      JSON.stringify(mockDispatchWebhookEvent.mock.calls[0]?.[2] as unknown),
+      JSON.stringify(mockDispatchWebhookEvent.mock.calls[0]?.[3] as unknown),
     ).not.toContain('"fallback"');
   });
 
@@ -121,9 +131,10 @@ describe("announceTriggerRunsEnded", () => {
   ])("names a %s run %s", async (status, event) => {
     mockDb.where.mockResolvedValueOnce([triggerRow()]);
 
-    await announceTriggerRunsEnded([endedRun({ status })]);
+    await announce([endedRun({ status })]);
 
     expect(mockDispatchWebhookEvent).toHaveBeenCalledWith(
+      expect.anything(),
       "org-1",
       "ws-1",
       expect.objectContaining({
@@ -139,13 +150,13 @@ describe("announceTriggerRunsEnded", () => {
       .mockResolvedValueOnce([triggerRow()])
       .mockResolvedValueOnce([triggerRow()]);
 
-    await announceTriggerRunsEnded([
+    await announce([
       endedRun({ runId: "run-1" }),
       endedRun({ runId: "run-2" }),
     ]);
 
     const runIds = mockDispatchWebhookEvent.mock.calls.map(
-      (call) => (call[2] as { data: { runId: string } }).data.runId,
+      (call) => (call[3] as { data: { runId: string } }).data.runId,
     );
     expect(runIds).toEqual(["run-1", "run-2"]);
   });
@@ -153,7 +164,7 @@ describe("announceTriggerRunsEnded", () => {
   it("announces nothing for a run whose Trigger was deleted", async () => {
     mockDb.where.mockResolvedValueOnce([]);
 
-    await announceTriggerRunsEnded([endedRun()]);
+    await announce([endedRun()]);
 
     expect(mockDispatchWebhookEvent).not.toHaveBeenCalled();
     expect(mockLogger.error).not.toHaveBeenCalled();
@@ -162,13 +173,13 @@ describe("announceTriggerRunsEnded", () => {
   it("announces nothing for a run that has not ended", async () => {
     mockDb.where.mockResolvedValueOnce([triggerRow()]);
 
-    await announceTriggerRunsEnded([endedRun({ status: "running" })]);
+    await announce([endedRun({ status: "running" })]);
 
     expect(mockDispatchWebhookEvent).not.toHaveBeenCalled();
   });
 
   it("does not query for an empty batch", async () => {
-    await announceTriggerRunsEnded([]);
+    await announce([]);
 
     expect(mockDb.select).not.toHaveBeenCalled();
   });
@@ -176,9 +187,7 @@ describe("announceTriggerRunsEnded", () => {
   it("logs rather than throws when the lookup fails", async () => {
     mockDb.where.mockRejectedValueOnce(dbError("08006", "db down"));
 
-    await expect(
-      announceTriggerRunsEnded([endedRun()]),
-    ).resolves.toBeUndefined();
+    await expect(announce([endedRun()])).resolves.toBeUndefined();
 
     expect(mockLogger.error).toHaveBeenCalled();
     expect(mockDispatchWebhookEvent).not.toHaveBeenCalled();
@@ -201,7 +210,7 @@ describe("announceTriggerRunsEnded: a failed run's Notification", () => {
   it("posts one Notification from Platypus, naming the Trigger and the reason", async () => {
     const fake = seedAnnouncement();
 
-    await announceTriggerRunsEnded([endedRun()]);
+    await announce([endedRun()]);
 
     expect(fake.tables.notification).toEqual([
       expect.objectContaining({
@@ -219,7 +228,7 @@ describe("announceTriggerRunsEnded: a failed run's Notification", () => {
     async (errorMessage) => {
       const fake = seedAnnouncement();
 
-      await announceTriggerRunsEnded([endedRun({ errorMessage })]);
+      await announce([endedRun({ errorMessage })]);
 
       expect(fake.tables.notification).toHaveLength(1);
       expect(fake.tables.notification[0]?.body).toEqual(
@@ -232,7 +241,7 @@ describe("announceTriggerRunsEnded: a failed run's Notification", () => {
     const fake = seedAnnouncement();
     const reason = 'provider said {"detail":"line\\nbreak"}';
 
-    await announceTriggerRunsEnded([endedRun({ errorMessage: reason })]);
+    await announce([endedRun({ errorMessage: reason })]);
 
     expect(fake.tables.notification[0]?.body).toBe(reason);
   });
@@ -242,7 +251,7 @@ describe("announceTriggerRunsEnded: a failed run's Notification", () => {
     async (status) => {
       const fake = seedAnnouncement();
 
-      await announceTriggerRunsEnded([endedRun({ status })]);
+      await announce([endedRun({ status })]);
 
       expect(fake.tables.notification).toHaveLength(0);
     },
@@ -251,7 +260,7 @@ describe("announceTriggerRunsEnded: a failed run's Notification", () => {
   it("posts one Notification per failed run", async () => {
     const fake = seedAnnouncement();
 
-    await announceTriggerRunsEnded([
+    await announce([
       endedRun({ runId: "run-1" }),
       endedRun({ runId: "run-2" }),
     ]);
@@ -264,7 +273,7 @@ describe("announceTriggerRunsEnded: a failed run's Notification", () => {
   it("posts nothing for a run whose Trigger was deleted", async () => {
     const fake = seedDb({ notification: [] });
 
-    await announceTriggerRunsEnded([endedRun()]);
+    await announce([endedRun()]);
 
     expect(fake.tables.notification).toHaveLength(0);
   });
@@ -272,10 +281,11 @@ describe("announceTriggerRunsEnded: a failed run's Notification", () => {
   it("delivers only the trigger_run.failed event, never a notification one", async () => {
     seedAnnouncement();
 
-    await announceTriggerRunsEnded([endedRun()]);
+    await announce([endedRun()]);
 
     expect(mockDispatchWebhookEvent).toHaveBeenCalledTimes(1);
     expect(mockDispatchWebhookEvent).toHaveBeenCalledWith(
+      expect.anything(),
       "org-1",
       "ws-1",
       expect.objectContaining({ event: "trigger_run.failed" }) as unknown,
@@ -295,9 +305,7 @@ describe("announceTriggerRunsEnded: a failed run's Notification", () => {
       },
     );
 
-    await expect(
-      announceTriggerRunsEnded([endedRun()]),
-    ).resolves.toBeUndefined();
+    await expect(announce([endedRun()])).resolves.toBeUndefined();
 
     expect(mockLogger.error).toHaveBeenCalled();
     expect(mockDispatchWebhookEvent).toHaveBeenCalledTimes(1);

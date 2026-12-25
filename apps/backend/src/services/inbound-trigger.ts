@@ -51,7 +51,7 @@ import {
   touchToken,
 } from "./bearer-token.ts";
 import { isRecord } from "../utils/is-record.ts";
-import { withExecutor } from "../db/executor-context.ts";
+import { transactionWithFollowUp } from "../db/transaction.ts";
 
 export type InboundTriggerSettings = {
   maxConcurrentRuns: number;
@@ -310,7 +310,6 @@ export type InboundAcceptance =
   | { outcome: "suppressed"; runId: string }
   | { outcome: "rate_limited" };
 
-// why: suppressed row is settled after commit, never inside the tx, which could still roll back
 type AcceptanceDecision =
   | { outcome: "accepted"; runId: string }
   | { outcome: "deduplicated"; runId: string }
@@ -330,7 +329,7 @@ export const acceptInboundCall = async (
   let decision: AcceptanceDecision;
   try {
     decision = await inLocalTurn(lockKey, () =>
-      db.transaction(async (tx) => {
+      transactionWithFollowUp(db, async (tx) => {
         await tx.execute(
           sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`,
         );
@@ -371,7 +370,7 @@ export const acceptInboundCall = async (
             entityId,
             eventData: { inputs },
           });
-          await withExecutor(tx, () => triggerRunsEnded([suppressed]));
+          await triggerRunsEnded(tx, [suppressed]);
           return { outcome: "suppressed" as const, runId, suppressed };
         }
         await acceptInboundTriggerRun(tx, {

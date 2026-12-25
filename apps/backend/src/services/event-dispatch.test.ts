@@ -45,14 +45,35 @@ vi.mock("./webhook-delivery.ts", async (importOriginal) => {
   return { ...actual, deliverWebhook: mockDeliverWebhook };
 });
 
-import { dispatchEvent, dispatchWebhookEvent } from "./event-dispatch.ts";
+import {
+  dispatchEvent as dispatchEventInTransaction,
+  dispatchWebhookEvent as dispatchWebhookEventInTransaction,
+} from "./event-dispatch.ts";
 import { withCausation, withOriginatingTrigger } from "../event-causation.ts";
 import { clearPendingTriggers, DEBOUNCE_MS } from "./event-trigger-debounce.ts";
 import { clearOutboxTimers, sweepOutbox } from "./outbox.ts";
-import { withExecutor } from "../db/executor-context.ts";
+import { inFollowUpTransaction } from "../db/transaction.test-fixtures.ts";
 
 let pg: PGlite;
 const db = () => holder.db!;
+
+const dispatchEvent = (
+  orgId: string,
+  workspaceId: string,
+  payload: EventTriggerEventPayload,
+) =>
+  inFollowUpTransaction((tx) =>
+    dispatchEventInTransaction(tx, orgId, workspaceId, payload),
+  );
+
+const dispatchWebhookEvent = (
+  orgId: string,
+  workspaceId: string,
+  payload: Parameters<typeof dispatchWebhookEventInTransaction>[3],
+) =>
+  inFollowUpTransaction((tx) =>
+    dispatchWebhookEventInTransaction(tx, orgId, workspaceId, payload),
+  );
 
 const decisionLines = (): Record<string, unknown>[] =>
   mockLogger.info.mock.calls
@@ -955,18 +976,17 @@ describe("event-dispatch", () => {
       await seedWebhook();
       let wrote = false;
       await expect(
-        db().transaction((tx) =>
-          withExecutor(tx as never, async () => {
-            await dispatchEvent(
-              "org-1",
-              "ws-1",
-              cardEvent("card.created", { id: "c1" }),
-            );
-            const rows = await tx.select().from(outboxTable);
-            wrote = rows.length > 0;
-            throw new Error("rollback");
-          }),
-        ),
+        inFollowUpTransaction(async (tx) => {
+          await dispatchEventInTransaction(
+            tx,
+            "org-1",
+            "ws-1",
+            cardEvent("card.created", { id: "c1" }),
+          );
+          const rows = await tx.select().from(outboxTable);
+          wrote = rows.length > 0;
+          throw new Error("rollback");
+        }),
       ).rejects.toThrow("rollback");
       expect(wrote).toBe(true);
       await expect(

@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull, ne, or } from "drizzle-orm";
 import { db, type Tx } from "../../index.ts";
-import { transactionWithExecutor } from "../../db/executor-context.ts";
+import {
+  transactionWithFollowUp,
+  type FollowUpTx,
+} from "../../db/transaction.ts";
 import {
   agentSession as agentSessionTable,
   agentSessionMessage,
@@ -62,7 +65,7 @@ export type AgentSessionSinkParams = {
   // why: the Agent is fixed before a reply exists, so a turn that fails before resolving still keeps it
   agentId?: string;
   onEnded?: (status: RunStatus) => void;
-  onEnding?: (tx: Tx, status: RunStatus) => Promise<unknown>;
+  onEnding?: (tx: FollowUpTx, status: RunStatus) => Promise<unknown>;
   onClaimed?: (tx: Tx) => Promise<void>;
   // why: a lost-claim cancel must name the turn so a newer turn reusing the run id is not aborted
   turnId?: string;
@@ -371,7 +374,7 @@ export class AgentSessionSink implements RunSink {
   }
 
   private async writeStatus(status: RunStatus): Promise<"ended" | "lost"> {
-    const write = async (tx: Tx, recordEnd: boolean) => {
+    const write = async (tx: FollowUpTx, recordEnd: boolean) => {
       await this.updateHeldAgentSession(tx, {
         status,
         ...this.restoredLeaf(),
@@ -380,7 +383,7 @@ export class AgentSessionSink implements RunSink {
       if (recordEnd) await this.params.onEnding?.(tx, status);
     };
     try {
-      await transactionWithExecutor(db, (tx) => write(tx, true));
+      await transactionWithFollowUp(db, (tx) => write(tx, true));
       return "ended";
     } catch (error) {
       if (error instanceof LostClaimError) return "lost";
@@ -391,7 +394,7 @@ export class AgentSessionSink implements RunSink {
     }
     if (!this.params.onEnding) return "ended";
     try {
-      await transactionWithExecutor(db, (tx) => write(tx, false));
+      await transactionWithFollowUp(db, (tx) => write(tx, false));
     } catch (error) {
       if (error instanceof LostClaimError) return "lost";
       logger.error(
@@ -510,7 +513,7 @@ export class AgentSessionSink implements RunSink {
     };
 
     try {
-      await db.transaction(async (tx) => {
+      await transactionWithFollowUp(db, async (tx) => {
         if (reply) {
           const content = storable({
             parts: reply.parts,

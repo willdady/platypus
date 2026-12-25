@@ -68,13 +68,18 @@ describe("createNotificationTools", () => {
     expect(db.tables.notification).toContainEqual(
       expect.objectContaining({ title: "Test", body: "line 1\nline 2" }),
     );
-    expect(dispatchEvent).toHaveBeenCalledWith(orgId, workspaceId, {
-      event: "notification.created",
-      data: { ...(result as object), source: null },
-    });
+    expect(dispatchEvent).toHaveBeenCalledWith(
+      expect.anything(),
+      orgId,
+      workspaceId,
+      {
+        event: "notification.created",
+        data: { ...(result as object), source: null },
+      },
+    );
   });
 
-  const dispatched = () => vi.mocked(dispatchEvent).mock.calls[0][2].data;
+  const dispatched = () => vi.mocked(dispatchEvent).mock.calls[0][3].data;
 
   it("createNotification outside a run records no source", async () => {
     const result: unknown = await callTool(tools.createNotification, {
@@ -135,13 +140,18 @@ describe("createNotificationTools", () => {
 
       expect(result).toMatchObject({ id: "mine-old", body: "Updated" });
       expect(result).not.toHaveProperty("source");
-      expect(dispatchEvent).toHaveBeenCalledWith(orgId, workspaceId, {
-        event: "notification.updated",
-        data: {
-          ...(result as object),
-          source: { kind: "session", agentSessionId: "chat-1" },
+      expect(dispatchEvent).toHaveBeenCalledWith(
+        expect.anything(),
+        orgId,
+        workspaceId,
+        {
+          event: "notification.updated",
+          data: {
+            ...(result as object),
+            source: { kind: "session", agentSessionId: "chat-1" },
+          },
         },
-      });
+      );
     });
 
     it.each(["other-agent", "other-workspace", "missing"])(
@@ -169,10 +179,15 @@ describe("createNotificationTools", () => {
         }),
       ).toEqual({ success: true });
       expect(db.tables.notification.map((n) => n.id)).not.toContain("mine-old");
-      expect(dispatchEvent).toHaveBeenCalledWith(orgId, workspaceId, {
-        event: "notification.dismissed",
-        data: { notificationId: "mine-old" },
-      });
+      expect(dispatchEvent).toHaveBeenCalledWith(
+        expect.anything(),
+        orgId,
+        workspaceId,
+        {
+          event: "notification.dismissed",
+          data: { notificationId: "mine-old" },
+        },
+      );
     });
 
     it.each(["other-agent", "other-workspace", "missing"])(
