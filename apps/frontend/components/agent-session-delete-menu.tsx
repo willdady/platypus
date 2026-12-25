@@ -10,7 +10,7 @@ import {
   AGENT_SESSION_DELETE_CONSEQUENCE,
   deleteAgentSession,
 } from "@/lib/agent-session-delete";
-import { matchesCollectionList } from "@/lib/api-write";
+import { agentListsAndSessionListsMatcher } from "@/lib/agent-scope-refresh";
 import { workspaceRoutes } from "@/lib/routes";
 
 type SessionTarget = {
@@ -42,9 +42,7 @@ export function AgentSessionDeleteMenu({
     delete: (target, url) => deleteAgentSession(url, scope, target.id),
     mutate: () => {
       if (!backendUrl) return;
-      return mutate((key) =>
-        matchesCollectionList(key, backendUrl, "sessions", scope),
-      );
+      return mutate(agentListsAndSessionListsMatcher(backendUrl, scope));
     },
     onSuccess: (target) => {
       router.push(

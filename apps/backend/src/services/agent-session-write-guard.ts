@@ -75,7 +75,7 @@ export const agentSessionAgentState = async (
     .limit(1);
   if (!agent) return null;
   if (agent.workspaceId != null) {
-    if (agent.workspaceId !== workspaceId) return "detached";
+    if (agent.workspaceId !== workspaceId) return null;
     return agent.archivedAt != null ? "archived" : null;
   }
   const [attached] = await database

@@ -31,6 +31,7 @@ import { ArchivedBadge } from "@/components/archived-badge";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
+import { agentListsAndSessionListsMatcher } from "@/lib/agent-scope-refresh";
 import { useDeleteFlow } from "@/hooks/use-delete-flow";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { canChangeAgentSession } from "@/lib/authorization";
@@ -42,7 +43,6 @@ import {
 } from "@/lib/agent-session-delete";
 import {
   agentSessionListEntity,
-  matchesCollectionList,
   type Scope,
   type Serialized,
 } from "@/lib/api-write";
@@ -143,9 +143,7 @@ export function AgentSessionHistory({
     delete: (session, url) => deleteAgentSession(url, scope, session.id),
     mutate: () => {
       if (!backendUrl) return;
-      return mutateCache((key: unknown) =>
-        matchesCollectionList(key, backendUrl, "sessions", scope),
-      );
+      return mutateCache(agentListsAndSessionListsMatcher(backendUrl, scope));
     },
     onSuccess: () => {
       if (rows.length === 1 && currentPage > 1) {

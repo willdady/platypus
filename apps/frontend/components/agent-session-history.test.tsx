@@ -338,6 +338,11 @@ describe("AgentSessionHistory deleting", () => {
     expect(
       matches("http://test/organizations/org1/workspaces/ws1/sessions/c1"),
     ).toBe(false);
+    expect(
+      matches(
+        "http://test/organizations/org1/workspaces/ws1/agents?archived=true",
+      ),
+    ).toBe(true);
   });
 
   it("keeps a refused running-Session delete in the dialog with the API's message", async () => {

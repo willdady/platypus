@@ -822,7 +822,7 @@ export function AgentSessionView({
     ) : null;
   const headerActions = (
     <HeaderActionsPortal>
-      <div className="flex min-w-0 items-center gap-0.5 xl:gap-1.5">
+      <div className="flex min-w-0 items-center gap-0 sm:gap-0.5 xl:gap-1.5">
         {agentHeader}
         {settingsButton}
         {switcherButton}

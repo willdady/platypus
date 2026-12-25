@@ -30,9 +30,7 @@ import { endTurnIn, turnEnded } from "./a2a-task-lifecycle.ts";
 import { agentSessionRunIsLive } from "../runs/agent-session-run-heartbeat.ts";
 import { withRunSource } from "../event-causation.ts";
 import {
-  AGENT_SESSION_AGENT_ARCHIVED_MESSAGE,
-  AGENT_SESSION_AGENT_DETACHED_MESSAGE,
-  agentSessionAgentState,
+  refuseAgentSessionAgentState,
   refuseUnwritableAgentSession,
   requireAgentSessionAgent,
   type AgentSessionCaller,
@@ -97,17 +95,11 @@ export const startTurn = async (params: {
         })
       : null;
     if (storedAgentId && !storedAgent) {
-      const agentState = await agentSessionAgentState(
+      await refuseAgentSessionAgentState(
         db,
         { agentId: storedAgentId },
         scope.workspaceId,
       );
-      if (agentState === "detached") {
-        throw new ConflictError(AGENT_SESSION_AGENT_DETACHED_MESSAGE);
-      }
-      if (agentState === "archived") {
-        throw new ConflictError(AGENT_SESSION_AGENT_ARCHIVED_MESSAGE);
-      }
     }
     refuseUnwritableAgentSession(existing, caller);
     const resolvedAgentId = requireAgentSessionAgent(existing);

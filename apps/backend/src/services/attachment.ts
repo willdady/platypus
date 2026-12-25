@@ -1,6 +1,6 @@
 import { and, eq, gte, isNull } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import { db } from "../index.ts";
+import { db, type Tx } from "../index.ts";
 import {
   a2aEndpoint as a2aEndpointTable,
   agent as agentTable,
@@ -96,6 +96,56 @@ export async function attachResource(
   }
 }
 
+async function lockAgentForDetach(
+  tx: Tx,
+  orgId: string,
+  workspaceId: string,
+  agentId: string,
+): Promise<void> {
+  // why: Workspace first, then Agent, matching a turn claim and a Workspace deletion, so neither deadlocks
+  const [workspace] = await tx
+    .select({ id: workspaceTable.id })
+    .from(workspaceTable)
+    .where(
+      and(
+        eq(workspaceTable.id, workspaceId),
+        eq(workspaceTable.organizationId, orgId),
+      ),
+    )
+    .for("update")
+    .limit(1);
+  if (!workspace) {
+    throw new NotFoundError("Workspace not found in this organization");
+  }
+  const [agent] = await tx
+    .select({ id: agentTable.id })
+    .from(agentTable)
+    .where(
+      and(
+        eq(agentTable.id, agentId),
+        eq(agentTable.organizationId, orgId),
+        isNull(agentTable.workspaceId),
+      ),
+    )
+    .for("update")
+    .limit(1);
+  if (!agent) return;
+
+  const [running] = await tx
+    .select({ id: agentSessionTable.id })
+    .from(agentSessionTable)
+    .where(
+      and(
+        eq(agentSessionTable.agentId, agentId),
+        eq(agentSessionTable.workspaceId, workspaceId),
+        eq(agentSessionTable.status, "running"),
+        gte(agentSessionTable.runHeartbeatAt, runHeartbeatCutoff()),
+      ),
+    )
+    .limit(1);
+  if (running) throw new ConflictError(AGENT_DETACH_REPLYING_MESSAGE);
+}
+
 export async function detachResource(
   scope: AttachmentScope,
   orgId: string,
@@ -110,56 +160,13 @@ export async function detachResource(
     throw new ValidationError("resourceId and workspaceId are required");
   }
 
-  if (scope.kind === "organization") {
+  if (scope.kind === "organization" && resourceType !== "agent") {
     await requireWorkspaceInOrg(orgId, workspaceId);
   }
 
   await db.transaction(async (tx) => {
     if (resourceType === "agent") {
-      // why: Workspace first, then Agent, matching a turn claim and a Workspace deletion, so neither deadlocks
-      const [workspace] = await tx
-        .select({ id: workspaceTable.id })
-        .from(workspaceTable)
-        .where(
-          and(
-            eq(workspaceTable.id, workspaceId),
-            eq(workspaceTable.organizationId, orgId),
-          ),
-        )
-        .for("update")
-        .limit(1);
-      if (!workspace) {
-        throw new NotFoundError("Workspace not found in this organization");
-      }
-      const [agent] = await tx
-        .select({ id: agentTable.id })
-        .from(agentTable)
-        .where(
-          and(
-            eq(agentTable.id, resourceId),
-            eq(agentTable.organizationId, orgId),
-            isNull(agentTable.workspaceId),
-          ),
-        )
-        .for("update")
-        .limit(1);
-      if (agent) {
-        const [running] = await tx
-          .select({ id: agentSessionTable.id })
-          .from(agentSessionTable)
-          .where(
-            and(
-              eq(agentSessionTable.agentId, resourceId),
-              eq(agentSessionTable.workspaceId, workspaceId),
-              eq(agentSessionTable.status, "running"),
-              gte(agentSessionTable.runHeartbeatAt, runHeartbeatCutoff()),
-            ),
-          )
-          .limit(1);
-        if (running) {
-          throw new ConflictError(AGENT_DETACH_REPLYING_MESSAGE);
-        }
-      }
+      await lockAgentForDetach(tx, orgId, workspaceId, resourceId);
     }
 
     const result = await tx

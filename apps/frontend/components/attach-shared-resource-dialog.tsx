@@ -3,7 +3,7 @@
 import { useSWRConfig } from "swr";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { attachResource } from "../lib/api-write";
-import { agentScopeKeys } from "@/lib/agent-scope-refresh";
+import { refreshAgentScope } from "@/lib/agent-scope-refresh";
 import { ATTACHMENT_RESOURCE_LABELS } from "@/lib/attachment-resource";
 import { useBackendUrl } from "@/components/auth-provider";
 import type { AttachmentResourceType } from "@platypus/schemas";
@@ -77,11 +77,11 @@ function AttachSharedResourceDialog({
         return;
       }
       if (resourceType === "agent") {
-        try {
-          await mutateCache(agentScopeKeys(backendUrl, { orgId, workspaceId }));
-        } catch {
-          // why: the parent list mutation is the source of truth on success
-        }
+        await refreshAgentScope(
+          backendUrl,
+          { orgId, workspaceId },
+          mutateCache,
+        );
       }
       onAttached();
     } finally {

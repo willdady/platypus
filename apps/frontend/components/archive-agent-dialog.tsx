@@ -10,7 +10,7 @@ import { useResetOnChange } from "@/hooks/use-reset-on-change";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { archiveAgent } from "@/lib/agent-archive";
 import type { Scope } from "@/lib/api-write";
-import { agentScopeKeys } from "@/lib/agent-scope-refresh";
+import { refreshAgentScope } from "@/lib/agent-scope-refresh";
 
 export type ArchiveAgentTarget = {
   readonly id: string;
@@ -53,11 +53,7 @@ export function ArchiveAgentDialog({
       setError(outcome.message);
       return;
     }
-    try {
-      await mutateCache(agentScopeKeys(backendUrl, scope));
-    } catch {
-      // why: revalidation is best-effort; the dialog still closes on success
-    }
+    await refreshAgentScope(backendUrl, scope, mutateCache);
     await onArchived?.();
     onClose();
   });

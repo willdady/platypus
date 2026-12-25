@@ -32,7 +32,7 @@ import {
   attachmentsEntity,
   detachResource,
 } from "@/lib/api-write";
-import { agentScopeKeys } from "@/lib/agent-scope-refresh";
+import { refreshAgentScope } from "@/lib/agent-scope-refresh";
 import { ATTACHMENT_RESOURCE_LABELS } from "@/lib/attachment-resource";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useBackendUrl } from "@/components/auth-provider";
@@ -237,11 +237,11 @@ function ManageAttachmentsContent({
       }
       await mutateAtt();
       if (resourceType === "agent") {
-        try {
-          await mutateCache(agentScopeKeys(backendUrl, { orgId, workspaceId }));
-        } catch {
-          // why: the attachment list mutation is the source of truth on success
-        }
+        await refreshAgentScope(
+          backendUrl,
+          { orgId, workspaceId },
+          mutateCache,
+        );
       }
     } finally {
       setBusyId(null);

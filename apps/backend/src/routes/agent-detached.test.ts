@@ -90,6 +90,7 @@ const world = (rows: Store = {}) =>
       sharedAgent("det-none", "No Sessions"),
       sharedAgent("det-trigger", "Trigger Only"),
       sharedAgent("attached", "Attached"),
+      sharedAgent("det-artifact-only", "Artifact Only"),
       sharedAgent("foreign", "Foreign", { organizationId: "org-2" }),
     ],
     attachment: [
@@ -136,6 +137,17 @@ const world = (rows: Store = {}) =>
         createdAt: new Date("2026-01-01T00:00:00.000Z"),
         updatedAt: new Date("2026-01-01T00:00:00.000Z"),
       },
+      {
+        id: "artifact-orphan",
+        workspaceId,
+        sourceAgentSessionId: null,
+        createdByAgentId: "det-artifact-only",
+        title: "Orphan Plan",
+        type: "markdown",
+        language: null,
+        createdAt: new Date("2026-01-01T00:00:00.000Z"),
+        updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+      },
     ],
     artifact_version: [
       {
@@ -143,6 +155,14 @@ const world = (rows: Store = {}) =>
         artifactId: "artifact-1",
         version: 1,
         content: "Body",
+        author: "agent",
+        createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      },
+      {
+        id: "v-orphan",
+        artifactId: "artifact-orphan",
+        version: 1,
+        content: "Orphan body",
         author: "agent",
         createdAt: new Date("2026-01-01T00:00:00.000Z"),
       },
@@ -265,9 +285,26 @@ describe("detached Shared Agents", () => {
     const artifacts = await json("GET", artifactsBase);
     expect(artifacts.status).toBe(200);
     const artifactsBody = (await artifacts.json()) as { results: Row[] };
-    expect(artifactsBody.results[0]).toMatchObject({
+    expect(
+      artifactsBody.results.find((row) => row.id === "artifact-1"),
+    ).toMatchObject({
       createdByAgentId: "det-interactive",
       createdByAgentName: "Alpha Detached",
+    });
+    expect(
+      artifactsBody.results.find((row) => row.id === "artifact-orphan"),
+    ).toMatchObject({
+      createdByAgentId: "det-artifact-only",
+      createdByAgentName: "Artifact Only",
+    });
+
+    const orphan = await json("GET", `${artifactsBase}/artifact-orphan`);
+    expect(orphan.status).toBe(200);
+    expect(await orphan.json()).toMatchObject({
+      artifact: {
+        createdByAgentId: "det-artifact-only",
+        createdByAgentName: "Artifact Only",
+      },
     });
   });
 

@@ -170,7 +170,7 @@ with `reason: "detached"`, even if it is also archived, and its History stays
 open. It has no other representation in the Workspace, and its settings are
 returned in no Workspace response, including Session and Artifact responses.
 Its Sessions can be read, stopped and deleted, but every other write is refused
-with `409` saying the Session's Agent is no longer attached to the Workspace.
+with `409` because the Session's Agent is no longer attached to the Workspace.
 `GET …/sessions/<agentSessionId>` carries `readOnlyReason: "agent_detached"`.
 An Artifact it created still carries `createdByAgentName`.
 

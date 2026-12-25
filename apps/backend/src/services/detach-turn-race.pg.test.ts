@@ -30,6 +30,8 @@ let scratch: ScratchPostgres;
 let pool: BackendModule["pool"];
 let holder: pg.Client;
 let watcher: pg.Client;
+let holderPid: number;
+let watcherPid: number;
 let detachResource: AttachmentService["detachResource"];
 let AgentSessionSink: SinkModule["AgentSessionSink"];
 let ready = false;
@@ -44,6 +46,12 @@ beforeAll(async () => {
   watcher = new pg.Client({ connectionString: scratch.url });
   await holder.connect();
   await watcher.connect();
+  holderPid = (
+    await holder.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")
+  ).rows[0].pid;
+  watcherPid = (
+    await watcher.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")
+  ).rows[0].pid;
   ready = true;
 });
 
@@ -228,5 +236,45 @@ describe("detaching and claiming a turn at the same moment", () => {
       messages: [],
       stats: {},
     });
+  });
+
+  it("locks the Workspace before the Agent in the detach transaction", async () => {
+    await holder.query("BEGIN");
+    let detaching: Promise<void> | undefined;
+    try {
+      await holder.query(
+        `SELECT "id" FROM "agent" WHERE "id" = 'agent-1' FOR UPDATE`,
+      );
+      detaching = detachResource({ kind: "workspace" }, orgId, {
+        resourceType: "agent",
+        resourceId: "agent-1",
+        workspaceId,
+      });
+      expect(await waitForLockWait(detaching)).toBe("blocked");
+
+      const { rows } = await watcher.query<{ count: number }>(
+        `
+          SELECT count(*)::int AS count
+          FROM pg_locks l
+          JOIN pg_stat_activity a ON a.pid = l.pid
+          WHERE a.datname = current_database()
+            AND l.relation = to_regclass('workspace')
+            AND l.mode = 'RowShareLock'
+            AND l.granted
+            AND l.pid NOT IN ($1, $2)
+        `,
+        [holderPid, watcherPid],
+      );
+      expect(rows[0]?.count).toBeGreaterThan(0);
+    } finally {
+      await holder.query("ROLLBACK");
+    }
+
+    const detached = await settle(detaching);
+    expect(detached.ok).toBe(true);
+    const attachments = await watcher.query(
+      `SELECT "id" FROM "attachment" WHERE "resource_id" = 'agent-1'`,
+    );
+    expect(attachments.rows).toEqual([]);
   });
 });

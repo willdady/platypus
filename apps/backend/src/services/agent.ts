@@ -634,8 +634,7 @@ export async function listArchivedAgents(
             eq(agentTable.workspaceId, scope.ctx.workspaceId),
             isNotNull(agentTable.archivedAt),
           ),
-        )
-        .orderBy(asc(agentTable.name), asc(agentTable.id)),
+        ),
       listDetachedAgentsForWorkspace(scope.ctx, baseUrl),
     ]);
     return [

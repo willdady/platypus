@@ -9,7 +9,7 @@ import {
   writeAt,
   type Scope,
 } from "@/lib/api-write";
-import { agentScopeKeys } from "@/lib/agent-scope-refresh";
+import { refreshAgentScope } from "@/lib/agent-scope-refresh";
 import { fetcher } from "@/lib/utils";
 import { toast } from "sonner";
 import { useDeleteFlow, type DeleteFlow } from "@/hooks/use-delete-flow";
@@ -43,11 +43,11 @@ export function useSharedDetach<T extends NamedResource>({
         target.id,
       );
       if (outcome.outcome === "success" && resourceType === "agent") {
-        try {
-          await mutateCache(agentScopeKeys(backendUrl, { orgId, workspaceId }));
-        } catch {
-          // why: the list's own mutation is the source of truth on success
-        }
+        await refreshAgentScope(
+          backendUrl,
+          { orgId, workspaceId },
+          mutateCache,
+        );
       }
       return outcome;
     },

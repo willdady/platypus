@@ -24,6 +24,8 @@ vi.mock("../index.ts", () => ({
 
 const { listArchivedAgents } = await import("./agent.ts");
 const { detachResource } = await import("./attachment.ts");
+const { agentSessionAgentState } =
+  await import("./agent-session-write-guard.ts");
 
 let pg: PGlite;
 
@@ -45,7 +47,12 @@ beforeAll(async () => {
         ('det-arch', NULL, 'org-1', 'p1', 'Gamma Detached Archived', 'Helps', 'm', NULL, now()),
         ('ws-arch', 'ws-1', NULL, 'p1', 'Delta Archived', 'Helps', 'm', NULL, now()),
         ('attached', NULL, 'org-1', 'p1', 'Attached', 'Helps', 'm', NULL, NULL),
+        ('det-trigger', NULL, 'org-1', 'p1', 'Trigger Only', 'Helps', 'm', NULL, NULL),
+        ('det-none', NULL, 'org-1', 'p1', 'No Sessions', 'Helps', 'm', NULL, NULL),
         ('foreign', NULL, 'org-2', 'p1', 'Foreign', 'Helps', 'm', NULL, NULL);
+    INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config")
+      VALUES ('trig-1', 'ws-1', 'det-trigger', 'event', 'Digest', 'Run', '{}');
+    INSERT INTO "trigger_run" ("id", "trigger_id") VALUES ('run-1', 'trig-1');
   `);
 }, 60_000);
 
@@ -94,6 +101,7 @@ describe("detached Agents on the migrated schema", () => {
     await insertSession("s3", "det-arch");
     await insertSession("s4", "attached");
     await insertSession("s5", "foreign");
+    await insertSession("s6", "det-trigger", { triggerRunId: "run-1" });
 
     const rows = await listArchivedAgents(
       { kind: "workspace", ctx: { orgId: "org-1", workspaceId: "ws-1" } },
@@ -118,6 +126,25 @@ describe("detached Agents on the migrated schema", () => {
       "name",
       "reason",
     ]);
+  });
+
+  it("reports detached and archived Agent state on the migrated schema", async () => {
+    await pg.exec(`
+      INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+        VALUES ('att', 'ws-1', 'agent', 'attached');
+    `);
+
+    const state = (agentId: string) =>
+      agentSessionAgentState(
+        holder.db as unknown as Parameters<typeof agentSessionAgentState>[0],
+        { agentId },
+        "ws-1",
+      );
+
+    expect(await state("det")).toBe("detached");
+    expect(await state("det-arch")).toBe("detached");
+    expect(await state("attached")).toBeNull();
+    expect(await state("ws-arch")).toBe("archived");
   });
 
   it("refuses detaching while a Session is replying here, and ignores a stale heartbeat", async () => {
