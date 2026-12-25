@@ -56,3 +56,16 @@ keyed by Trigger and entity (see
 A single process is exact for both. A shared Postgres debounce row or an atomic
 advisory-lock claim remains the fix if exactly one run per burst must hold
 across processes.
+
+## Update (2026-12-25): shared debounce
+
+The debounce is shared across processes, replacing what the 2026-12-17 update
+says about folding. A waiting event is now a row in the Postgres outbox,
+unique per Trigger and record while it is pending and locked while another
+event is folded in. A burst therefore folds into one run whichever process
+receives each event, and a waiting event survives a restart.
+
+The breaker part of the 2026-12-17 update still holds. Event Trigger firings
+are counted without a lock, so concurrent firings can slightly exceed the
+ceiling — at most one extra run per process firing together remains the safe
+bound — while Inbound Triggers stay exact under their advisory lock.
