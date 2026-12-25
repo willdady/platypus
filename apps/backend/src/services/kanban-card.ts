@@ -15,7 +15,7 @@ import { user } from "../db/auth-schema.ts";
 import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
 import type { ScopeContext } from "../scope.ts";
 import { dispatchEvent } from "./event-dispatch.ts";
-import { transactionWithExecutor } from "../db/executor-context.ts";
+import { transactionWithFollowUp, type FollowUpTx } from "../db/transaction.ts";
 import { listScopedByIds } from "./scoped-resource.ts";
 import { filterKnownLabelIds } from "../utils/kanban-labels.ts";
 import {
@@ -54,8 +54,11 @@ export type BodyDiff =
   | { search: string; replace: string }[]
   | { mode: "append" | "prepend"; content: string };
 
-const dispatch = (ctx: KanbanContext, payload: EventTriggerEventPayload) =>
-  dispatchEvent(ctx.orgId, ctx.workspaceId, payload);
+const dispatch = (
+  transaction: FollowUpTx,
+  ctx: KanbanContext,
+  payload: EventTriggerEventPayload,
+) => dispatchEvent(transaction, ctx.orgId, ctx.workspaceId, payload);
 
 const CHANGED_FIELD_KEYS = [
   "title",
@@ -92,6 +95,7 @@ export const changedCardFields = (previous: CardRow, next: CardRow): string[] =>
   });
 
 const dispatchCardWrite = async (
+  transaction: FollowUpTx,
   ctx: KanbanContext,
   row: CardRow,
   boardId: string,
@@ -99,12 +103,12 @@ const dispatchCardWrite = async (
   changedFields: string[],
 ) => {
   if (previousColumnId !== row.columnId) {
-    await dispatch(ctx, {
+    await dispatch(transaction, ctx, {
       event: "card.moved",
       data: { ...row, boardId, previousColumnId },
     });
   }
-  await dispatch(ctx, {
+  await dispatch(transaction, ctx, {
     event: "card.updated",
     data: { ...row, boardId, changedFields },
   });
@@ -321,7 +325,7 @@ export const createCard = async (
   const position = await nextCardPosition(database, input.columnId);
   const now = new Date();
 
-  const card = await transactionWithExecutor(database, async (tx) => {
+  const card = await transactionWithFollowUp(database, async (tx) => {
     const rows = await tx
       .insert(kanbanCardTable)
       .values({
@@ -341,7 +345,7 @@ export const createCard = async (
 
     const row = oneRow(rows);
     await recordCardCreated(tx, ctx, row);
-    await dispatch(ctx, {
+    await dispatch(tx, ctx, {
       event: "card.created",
       data: { ...row, boardId: column.boardId },
     });
@@ -363,7 +367,7 @@ export const updateCard = async (
   }
   await requireValidAssignees(database, input.assignees, ctx);
 
-  const { record } = await transactionWithExecutor(database, async (tx) => {
+  const { record } = await transactionWithFollowUp(database, async (tx) => {
     const previous = await currentCardRow(tx, cardId, "update");
     const body =
       input.bodyDiff === undefined
@@ -390,7 +394,7 @@ export const updateCard = async (
       next: row,
       changedFields,
     });
-    await dispatch(ctx, {
+    await dispatch(tx, ctx, {
       event: "card.updated",
       data: {
         ...row,
@@ -416,7 +420,7 @@ export const moveCard = async (
   const previous = await requireCard(database, ctx, input.cardId);
   const column = await requireColumn(database, ctx, input.columnId);
 
-  const record = await transactionWithExecutor(database, async (tx) => {
+  const record = await transactionWithFollowUp(database, async (tx) => {
     const position = await placeCardInColumn(tx, {
       columnId: input.columnId,
       afterCardId: input.afterCardId,
@@ -452,6 +456,7 @@ export const moveCard = async (
       await recordCardMoved(tx, ctx, row.id, previous.columnId, row.columnId);
     }
     await dispatchCardWrite(
+      tx,
       ctx,
       row,
       column.boardId,
@@ -487,7 +492,7 @@ export const copyCard = async (
   const sourceCard = sourceRows[0];
   if (!sourceCard) throw new NotFoundError("Card not found");
 
-  const record = await transactionWithExecutor(database, async (tx) => {
+  const record = await transactionWithFollowUp(database, async (tx) => {
     const position = await placeCardInColumn(tx, {
       columnId: input.columnId,
       afterCardId: input.afterCardId ?? undefined,
@@ -535,7 +540,7 @@ export const copyCard = async (
 
     const row = oneRow(rows);
     await recordCardCreated(tx, ctx, row);
-    await dispatch(ctx, {
+    await dispatch(tx, ctx, {
       event: "card.created",
       data: { ...row, boardId: source.boardId },
     });
@@ -549,9 +554,9 @@ const removeCard = async (
   ctx: KanbanContext,
   card: CardRef,
 ): Promise<void> => {
-  await transactionWithExecutor(database, async (tx) => {
+  await transactionWithFollowUp(database, async (tx) => {
     await tx.delete(kanbanCardTable).where(eq(kanbanCardTable.id, card.id));
-    await dispatch(ctx, {
+    await dispatch(tx, ctx, {
       event: "card.deleted",
       data: {
         cardId: card.id,
@@ -668,7 +673,7 @@ export const bulkUpdateCards = async (
     ? await nextCardPosition(database, input.columnId)
     : 0;
 
-  await transactionWithExecutor(database, async (tx) => {
+  await transactionWithFollowUp(database, async (tx) => {
     // why: lock every target in id order so overlapping batches queue instead of deadlocking
     const locked = await tx
       .select()
@@ -740,6 +745,7 @@ export const bulkUpdateCards = async (
 
     for (const { card, row, previous, changedFields } of records) {
       await dispatchCardWrite(
+        tx,
         ctx,
         row,
         card.boardId,

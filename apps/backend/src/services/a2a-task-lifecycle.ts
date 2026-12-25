@@ -8,8 +8,8 @@ import {
   or,
 } from "drizzle-orm";
 import type { Task } from "@a2a-js/sdk";
-import { db, type Tx } from "../index.ts";
-import { transactionWithExecutor } from "../db/executor-context.ts";
+import { db } from "../index.ts";
+import { transactionWithFollowUp, type FollowUpTx } from "../db/transaction.ts";
 import {
   a2aPushConfig as a2aPushConfigTable,
   a2aTask as a2aTaskTable,
@@ -31,7 +31,6 @@ import {
   readWithStatus,
   recordedStatus,
   isTerminal,
-  type Executor,
   type TaskReading,
   type TaskRow,
   type TaskStatus,
@@ -40,7 +39,7 @@ import { pushLeaseExpired, pushPending, pushRecordedEnd } from "./a2a-push.ts";
 import { enqueueA2aPushes, sweepOutbox } from "./outbox.ts";
 
 const writeEnd = async (
-  executor: Executor,
+  executor: FollowUpTx,
   agentSessionId: string,
   messageId: string,
   state: A2aTaskEndState,
@@ -81,12 +80,12 @@ const recordEnd = async (
   state: A2aTaskEndState,
   options: { clearCanceledAt: boolean },
 ): Promise<TaskRow | undefined> =>
-  transactionWithExecutor(db, (tx) =>
+  transactionWithFollowUp(db, (tx) =>
     writeEnd(tx, agentSessionId, messageId, state, options),
   );
 
 export const endTurnIn = async (
-  tx: Tx,
+  tx: FollowUpTx,
   agentSessionId: string,
   turnId: string,
   status: RunStatus,
@@ -277,7 +276,7 @@ export const cancelTask = async (
   if (isTerminal(read)) return undefined;
 
   const canceledAt = new Date();
-  const claimed = await transactionWithExecutor(db, async (tx) => {
+  const claimed = await transactionWithFollowUp(db, async (tx) => {
     // why: Session row locked first, so a run's terminal write lands wholly before or after the claim
     const [agentSession] = await tx
       .select({ status: agentSessionTable.status })

@@ -1,6 +1,6 @@
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import { db, type Executor } from "../index.ts";
+import type { db } from "../index.ts";
 import {
   agent as agentTable,
   notification as notificationTable,
@@ -10,10 +10,7 @@ import { ownedWhere, resolveOwned } from "./workspace-resource.ts";
 import { dispatchEvent } from "./event-dispatch.ts";
 import { currentRunSource } from "../event-causation.ts";
 import { oneRow } from "../db/one-row.ts";
-import {
-  transactionWithExecutor,
-  withExecutor,
-} from "../db/executor-context.ts";
+import { transactionWithFollowUp, type FollowUpTx } from "../db/transaction.ts";
 
 type Database = typeof db;
 type NotificationContext = {
@@ -47,12 +44,9 @@ const toRecord = ({
 });
 
 const inTransaction = async <T>(
-  database: Executor,
-  work: (executor: Executor) => Promise<T>,
-): Promise<T> => {
-  if (database !== db) return work(database);
-  return transactionWithExecutor(db, (tx) => work(tx));
-};
+  database: Database | FollowUpTx,
+  work: (transaction: FollowUpTx) => Promise<T>,
+): Promise<T> => transactionWithFollowUp(database, work);
 
 const agentOwnedWhere = (ctx: NotificationContext, id: string) =>
   and(
@@ -61,7 +55,7 @@ const agentOwnedWhere = (ctx: NotificationContext, id: string) =>
   );
 
 export const createPlatypusNotification = async (
-  database: Executor,
+  database: Database | FollowUpTx,
   data: {
     workspaceId: string;
     title: string;
@@ -81,13 +75,13 @@ export const createPlatypusNotification = async (
 };
 
 export const createNotification = async (
-  database: Executor,
+  database: Database | FollowUpTx,
   ctx: Required<NotificationContext>,
   data: { title?: string; body: string },
 ) => {
   const source = currentRunSource();
-  return inTransaction(database, async (executor) => {
-    const rows = await executor
+  return inTransaction(database, async (transaction) => {
+    const rows = await transaction
       .insert(notificationTable)
       .values({
         id: nanoid(),
@@ -104,12 +98,10 @@ export const createNotification = async (
       })
       .returning();
     const record = toRecord(oneRow(rows));
-    await withExecutor(executor, () =>
-      dispatchEvent(ctx.orgId, ctx.workspaceId, {
-        event: "notification.created",
-        data: { ...record, agentId: ctx.agentId },
-      }),
-    );
+    await dispatchEvent(transaction, ctx.orgId, ctx.workspaceId, {
+      event: "notification.created",
+      data: { ...record, agentId: ctx.agentId },
+    });
     return record;
   });
 };
@@ -134,13 +126,13 @@ export const listNotifications = async (
   ).map(toRecord);
 
 export const updateNotification = async (
-  database: Executor,
+  database: Database | FollowUpTx,
   ctx: Required<NotificationContext>,
   id: string,
   data: { title?: string; body?: string },
 ) => {
-  return inTransaction(database, async (executor) => {
-    const rows = await executor
+  return inTransaction(database, async (transaction) => {
+    const rows = await transaction
       .update(notificationTable)
       .set({
         ...(data.title !== undefined && { title: data.title }),
@@ -154,81 +146,75 @@ export const updateNotification = async (
     const [row] = rows;
     if (!row) return null;
     const record = toRecord(row);
-    await withExecutor(executor, () =>
-      dispatchEvent(ctx.orgId, ctx.workspaceId, {
-        event: "notification.updated",
-        data: { ...record, agentId: ctx.agentId },
-      }),
-    );
+    await dispatchEvent(transaction, ctx.orgId, ctx.workspaceId, {
+      event: "notification.updated",
+      data: { ...record, agentId: ctx.agentId },
+    });
     return record;
   });
 };
 
 export const deleteNotification = async (
-  database: Executor,
+  database: Database | FollowUpTx,
   ctx: NotificationContext,
   id: string,
 ) => {
-  return inTransaction(database, async (executor) => {
+  return inTransaction(database, async (transaction) => {
     if (ctx.agentId) {
-      const existing = await executor
+      const existing = await transaction
         .select({ id: notificationTable.id })
         .from(notificationTable)
         .where(agentOwnedWhere(ctx, id))
         .limit(1);
       if (!existing.length) return false;
     }
-    const rows = await executor
+    const rows = await transaction
       .delete(notificationTable)
       .where(agentOwnedWhere(ctx, id))
       .returning();
     if (Array.isArray(rows) && rows.length === 0) return false;
-    await withExecutor(executor, () =>
-      dispatchEvent(ctx.orgId, ctx.workspaceId, {
-        event: "notification.dismissed",
-        data: { notificationId: id },
-      }),
-    );
+    await dispatchEvent(transaction, ctx.orgId, ctx.workspaceId, {
+      event: "notification.dismissed",
+      data: { notificationId: id },
+    });
     return true;
   });
 };
 
 export const markRead = async (
-  database: Executor,
+  database: Database | FollowUpTx,
   ctx: { orgId: string; workspaceId: string },
   notificationId: string,
   userId: string,
 ) => {
-  return inTransaction(database, async (executor) => {
-    const owned = await resolveOwned(executor, "notification", {
+  return inTransaction(database, async (transaction) => {
+    const owned = await resolveOwned(transaction, "notification", {
       id: notificationId,
       workspaceId: ctx.workspaceId,
     });
     if (!owned) return false;
-    await executor
+    await transaction
       .insert(notificationReadTable)
       .values({ id: nanoid(), notificationId, userId })
       .onConflictDoNothing();
-    await withExecutor(executor, () =>
-      dispatchEvent(ctx.orgId, ctx.workspaceId, {
-        event: "notification.read",
-        data: { notificationId, userId },
-      }),
-    );
+    await dispatchEvent(transaction, ctx.orgId, ctx.workspaceId, {
+      event: "notification.read",
+      data: { notificationId, userId },
+    });
     return true;
   });
 };
 
 export const markAllRead = async (
-  database: Executor,
+  database: Database | FollowUpTx,
   ctx: { orgId: string; workspaceId: string },
   userId: string,
 ) => {
-  await inTransaction(database, async (executor) => {
-    const inserted = await executor
+  await inTransaction(database, async (transaction) => {
+    const inserted = await transaction
       .insert(notificationReadTable)
       .select(
-        executor
+        transaction
           .select({
             // why: INSERT … SELECT cannot bind a nanoid per row; the id is opaque, so its shape is harmless
             id: sql<string>`gen_random_uuid()::text`.as("id"),
@@ -254,16 +240,14 @@ export const markAllRead = async (
       .onConflictDoNothing()
       .returning({ notificationId: notificationReadTable.notificationId });
     if (inserted.length === 0) return;
-    await withExecutor(executor, () =>
-      dispatchEvent(ctx.orgId, ctx.workspaceId, {
-        event: "notification.read",
-        data: {
-          notificationIds: inserted.map(({ notificationId }) => notificationId),
-          userId,
-          bulk: true,
-        },
-      }),
-    );
+    await dispatchEvent(transaction, ctx.orgId, ctx.workspaceId, {
+      event: "notification.read",
+      data: {
+        notificationIds: inserted.map(({ notificationId }) => notificationId),
+        userId,
+        bulk: true,
+      },
+    });
   });
 };
 

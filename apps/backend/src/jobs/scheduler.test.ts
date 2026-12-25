@@ -459,7 +459,7 @@ describe("recoverStuckTriggers", () => {
     await recoverStuckTriggers();
 
     expect(mockAnnounce).toHaveBeenCalledTimes(1);
-    expect(mockAnnounce).toHaveBeenCalledWith(orphans);
+    expect(mockAnnounce).toHaveBeenCalledWith(expect.anything(), orphans);
   });
 
   it("announces nothing when no run was orphaned", async () => {

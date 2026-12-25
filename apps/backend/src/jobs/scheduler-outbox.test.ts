@@ -47,11 +47,22 @@ vi.mock("../services/webhook-delivery.ts", async (importOriginal) => {
 });
 
 import { startScheduler } from "./scheduler.ts";
-import { dispatchWebhookEvent } from "../services/event-dispatch.ts";
+import { dispatchWebhookEvent as dispatchWebhookEventInTransaction } from "../services/event-dispatch.ts";
 import { clearOutboxTimers } from "../services/outbox.ts";
+import { transactionWithFollowUp } from "../db/transaction.ts";
 
 let pg: PGlite;
 const db = () => holder.db!;
+
+const dispatchWebhookEvent = (
+  orgId: string,
+  workspaceId: string,
+  payload: Parameters<typeof dispatchWebhookEventInTransaction>[3],
+) =>
+  transactionWithFollowUp(
+    db() as unknown as Parameters<typeof transactionWithFollowUp>[0],
+    (tx) => dispatchWebhookEventInTransaction(tx, orgId, workspaceId, payload),
+  );
 
 beforeAll(async () => {
   pg = await migratedPglite();

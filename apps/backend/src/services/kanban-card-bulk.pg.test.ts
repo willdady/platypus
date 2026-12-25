@@ -214,7 +214,7 @@ describe("bulkUpdateCards under concurrent writes", () => {
 
     const moves = vi
       .mocked(dispatchEvent)
-      .mock.calls.map(([, , payload]) => payload)
+      .mock.calls.map(([, , , payload]) => payload)
       .filter((payload) => payload.event === "card.moved");
     expect(moves).toHaveLength(1);
     expect(moves[0]).toMatchObject({

@@ -28,11 +28,10 @@ import { createPlatypusNotification } from "./notification.ts";
 import { isBanned } from "./owner-membership.ts";
 import {
   cancelPendingTriggerRuns,
-  pruneEndedTriggerRuns,
-  queueEndedTriggerRuns,
+  triggerRunsEnded,
   type EndedTriggerRun,
 } from "./trigger-run-lifecycle.ts";
-import { transactionWithExecutor } from "../db/executor-context.ts";
+import { transactionWithFollowUp, type FollowUpTx } from "../db/transaction.ts";
 
 export type WorkspaceTransferInput = {
   orgId: string;
@@ -92,7 +91,7 @@ const noticeBody = ({ transferredBy, keepHistory }: WorkspaceTransferInput) =>
   ].join("\n\n");
 
 export const applyWorkspaceTransfer = async (
-  tx: Tx,
+  tx: FollowUpTx,
   input: WorkspaceTransferInput,
 ): Promise<TransferAftermath> => {
   const { orgId, workspaceId, newOwnerId, keepHistory } = input;
@@ -217,7 +216,7 @@ export const applyWorkspaceTransfer = async (
     title: "This Workspace is now yours",
     body: noticeBody(input),
   });
-  await queueEndedTriggerRuns(endedTriggerRuns);
+  await triggerRunsEnded(tx, endedTriggerRuns);
 
   return {
     orgId,
@@ -233,7 +232,6 @@ export const finishTransfer = async ({
   orgId,
   workspaceId,
   runIds,
-  endedTriggerRuns,
   endpointIds,
   clearedAgentSessionIds,
 }: TransferAftermath): Promise<void> => {
@@ -247,7 +245,6 @@ export const finishTransfer = async ({
       ),
     ),
   );
-  await pruneEndedTriggerRuns(endedTriggerRuns);
   await stopRevokedA2aWork(endpointIds);
   await Promise.all(
     clearedAgentSessionIds.map((agentSessionId) =>
@@ -262,7 +259,7 @@ export const transferWorkspace = async (
   input: WorkspaceTransferInput,
 ): Promise<void> => {
   await finishTransfer(
-    await transactionWithExecutor(db, (tx) =>
+    await transactionWithFollowUp(db, (tx) =>
       applyWorkspaceTransfer(tx, input),
     ),
   );

@@ -8,8 +8,7 @@ import { logger } from "../logger.ts";
 import { errorMessage } from "../utils/error-message.ts";
 import { dispatchWebhookEvent } from "./event-dispatch.ts";
 import { createPlatypusNotification } from "./notification.ts";
-import { currentExecutor, withSavepoint } from "../db/executor-context.ts";
-import type { Executor } from "../index.ts";
+import { withSavepoint, type FollowUpTx } from "../db/transaction.ts";
 import type {
   ModelSwitch,
   TriggerRunStats,
@@ -106,12 +105,12 @@ const terminalEvent = (
 };
 
 const postFailedRunNotification = async (
-  database: Executor,
+  transaction: FollowUpTx,
   run: EndedTriggerRun,
   trigger: AnnouncedTrigger,
 ): Promise<void> => {
   const reason = run.errorMessage?.trim() ?? "";
-  await createPlatypusNotification(database, {
+  await createPlatypusNotification(transaction, {
     workspaceId: trigger.workspaceId,
     title: `Trigger run failed: ${trigger.name}`,
     body: reason === "" ? "The run failed without an error message." : reason,
@@ -120,11 +119,11 @@ const postFailedRunNotification = async (
 };
 
 const announceRuns = async (
-  database: Executor,
+  transaction: FollowUpTx,
   runs: EndedTriggerRun[],
 ): Promise<void> => {
   const triggerIds = [...new Set(runs.map((run) => run.triggerId))];
-  const triggers = await database
+  const triggers = await transaction
     .select({
       id: triggerTable.id,
       name: triggerTable.name,
@@ -144,24 +143,25 @@ const announceRuns = async (
     const payload = terminalEvent(run, trigger);
     if (!payload) continue;
     await dispatchWebhookEvent(
+      transaction,
       trigger.organizationId,
       trigger.workspaceId,
       payload,
     );
     if (payload.event !== "trigger_run.failed") continue;
-    await postFailedRunNotification(database, run, trigger);
+    await postFailedRunNotification(transaction, run, trigger);
   }
 };
 
 export const announceTriggerRunsEnded = async (
+  transaction: FollowUpTx,
   runs: EndedTriggerRun[],
 ): Promise<void> => {
   if (runs.length === 0) return;
   // why: a savepoint per run isolates a failed announce so it rolls back alone; the run ends and the other runs' announcements still commit
-  const database = currentExecutor();
   for (const run of runs) {
-    const result = await withSavepoint(database, () =>
-      announceRuns(database, [run]),
+    const result = await withSavepoint(transaction, () =>
+      announceRuns(transaction, [run]),
     );
     if (!result.ok) {
       logger.error(

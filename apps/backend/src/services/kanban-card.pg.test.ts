@@ -120,10 +120,11 @@ describe("updateCard against Postgres", () => {
     for (const body of [firstBody, card.body]) {
       expect(
         events.find(
-          ([, , payload]) =>
+          ([, , , payload]) =>
             payload.event === "card.updated" && payload.data.body === body,
         ),
       ).toMatchObject([
+        expect.anything(),
         ctx.orgId,
         ctx.workspaceId,
         {

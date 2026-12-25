@@ -289,6 +289,7 @@ describe("transferWorkspace, whatever the history choice", () => {
       expect(dispatchWebhookEvent).toHaveBeenCalledTimes(1),
     );
     expect(dispatchWebhookEvent).toHaveBeenCalledWith(
+      expect.anything(),
       "org-1",
       "ws-1",
       expect.objectContaining({
@@ -300,6 +301,30 @@ describe("transferWorkspace, whatever the history choice", () => {
         }) as unknown,
       }),
     );
+  });
+
+  it("prunes old ended runs after commit, before cancelling live runs", async () => {
+    const longAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    await pg.exec(`
+      UPDATE "trigger" SET "max_runs_to_keep" = 1 WHERE "id" = 't-1';
+      INSERT INTO "trigger_run" ("id", "trigger_id", "status", "started_at", "completed_at")
+        VALUES ('run-old', 't-1', 'success', '${longAgo.toISOString()}', '${longAgo.toISOString()}');
+    `);
+    let runsWhenCancelling: string[] = [];
+    cancelRun.mockImplementation(async () => {
+      runsWhenCancelling = await ids("trigger_run");
+    });
+    try {
+      await transfer("u-new");
+    } finally {
+      cancelRun.mockReset();
+      cancelRun.mockResolvedValue(undefined);
+    }
+
+    expect(runsWhenCancelling).not.toContain("run-old");
+    expect(runsWhenCancelling).toContain("run-pending");
+    expect(runsWhenCancelling).toContain("run-running");
+    expect(await ids("trigger_run")).not.toContain("run-old");
   });
 
   it("cancels nothing when the transfer is refused", async () => {

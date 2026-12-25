@@ -1,13 +1,14 @@
 import { and, eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { webhookEventChangedFields } from "@platypus/schemas";
-import { db, type Executor } from "../index.ts";
 import { outbox as outboxTable } from "../db/schema.ts";
 import { logger } from "../logger.ts";
 import {
   afterCommit,
-  transactionWithExecutor,
-} from "../db/executor-context.ts";
+  transactionWithFollowUp,
+  type Database,
+  type FollowUpTx,
+} from "../db/transaction.ts";
 import type { EventContext } from "./trigger-firing.ts";
 import {
   clearOutboxTimers,
@@ -56,17 +57,17 @@ export type DebounceTriggerInput = {
 };
 
 export async function debounceTriggerExecution(
-  database: Executor,
+  database: Database | FollowUpTx,
   input: DebounceTriggerInput,
 ): Promise<{ coalesced: boolean; eventsFolded: number }> {
   const { key, trigger, eventContext, event } = input;
-  const run = (executor: Executor) =>
-    queuePending(executor, { key, trigger, eventContext, event, input });
-  return database === db ? transactionWithExecutor(db, run) : run(database);
+  return transactionWithFollowUp(database, (transaction) =>
+    queuePending(transaction, { key, trigger, eventContext, event, input }),
+  );
 }
 
 async function queuePending(
-  database: Executor,
+  transaction: FollowUpTx,
   {
     key,
     trigger,
@@ -87,7 +88,7 @@ async function queuePending(
     const expiresAt = new Date(
       availableAt.getTime() + EVENT_TRIGGER_MAX_AGE_AFTER_WINDOW_MS,
     );
-    const [existing] = await database
+    const [existing] = await transaction
       .select()
       .from(outboxTable)
       .where(
@@ -114,7 +115,7 @@ async function queuePending(
         mergedContext,
         eventsFolded,
       );
-      const [updated] = await database
+      const [updated] = await transaction
         .update(outboxTable)
         .set({ payload, availableAt, expiresAt })
         .where(
@@ -129,12 +130,12 @@ async function queuePending(
         { debounceKey: key, triggerId: trigger.id, eventsFolded },
         "Event trigger burst coalesced",
       );
-      scheduleAfterCommit(updated.id, availableAt, now);
+      scheduleAfterCommit(transaction, updated.id, availableAt, now);
       return { coalesced: true, eventsFolded };
     }
 
     const payload = buildPayload(input, trigger, event, eventContext, 1);
-    const [inserted] = await database
+    const [inserted] = await transaction
       .insert(outboxTable)
       .values({
         id: nanoid(),
@@ -149,7 +150,7 @@ async function queuePending(
       .onConflictDoNothing()
       .returning({ id: outboxTable.id });
     if (!inserted) continue;
-    scheduleAfterCommit(inserted.id, availableAt, now);
+    scheduleAfterCommit(transaction, inserted.id, availableAt, now);
     return { coalesced: false, eventsFolded: 1 };
   }
   throw new Error(`Failed to queue event trigger '${key}'`);
@@ -175,12 +176,13 @@ const buildPayload = (
 });
 
 const scheduleAfterCommit = (
+  transaction: FollowUpTx,
   id: string,
   availableAt: Date,
   queuedAt: Date,
 ): void => {
   const delay = Math.max(0, availableAt.getTime() - queuedAt.getTime());
-  afterCommit(() => scheduleOutboxAttempt(id, delay));
+  afterCommit(transaction, () => scheduleOutboxAttempt(id, delay));
 };
 
 export function clearPendingTriggers(): void {

@@ -20,7 +20,7 @@ import {
   outbox as outboxTable,
 } from "../db/schema.ts";
 import { clearOutboxTimers, sweepOutbox } from "./outbox.ts";
-import type { Tx } from "../index.ts";
+import { transactionWithFollowUp } from "../db/transaction.ts";
 
 const { holder, mockCancelRun, mockPostWithRetries } = vi.hoisted(() => ({
   holder: { db: undefined as ReturnType<typeof drizzle> | undefined },
@@ -112,12 +112,15 @@ const taskRow = async () => {
 };
 
 const endRun = (status: "succeeded" | "failed" | "cancelled") =>
-  db().transaction(async (tx) => {
-    await tx.execute(
-      sql`UPDATE "agent_session" SET "status" = ${status} WHERE "id" = 'chat-1'`,
-    );
-    return endTurnIn(tx as unknown as Tx, "chat-1", "msg-1", status);
-  });
+  transactionWithFollowUp(
+    db() as unknown as Parameters<typeof transactionWithFollowUp>[0],
+    async (tx) => {
+      await tx.execute(
+        sql`UPDATE "agent_session" SET "status" = ${status} WHERE "id" = 'chat-1'`,
+      );
+      return endTurnIn(tx, "chat-1", "msg-1", status);
+    },
+  );
 
 const configRow = async () => {
   const [row] = await db().select().from(a2aPushConfigTable);

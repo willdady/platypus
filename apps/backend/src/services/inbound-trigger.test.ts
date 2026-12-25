@@ -511,14 +511,17 @@ describe("inbound triggers", () => {
           status: "suppressed",
         });
         expect(announceTriggerRunsEnded).toHaveBeenCalledTimes(1);
-        expect(announceTriggerRunsEnded).toHaveBeenCalledWith([
-          expect.objectContaining({
-            runId: "run-suppressed",
-            triggerId: "trig-1",
-            status: "suppressed",
-            entityId: "PLAT-42",
-          }),
-        ]);
+        expect(announceTriggerRunsEnded).toHaveBeenCalledWith(
+          expect.anything(),
+          [
+            expect.objectContaining({
+              runId: "run-suppressed",
+              triggerId: "trig-1",
+              status: "suppressed",
+              entityId: "PLAT-42",
+            }),
+          ],
+        );
 
         vi.mocked(nanoid).mockReturnValueOnce("run-other-record");
         const other = await acceptInboundCall(
@@ -575,6 +578,62 @@ describe("inbound triggers", () => {
         expect(mockDeletePrefix.mock.calls.map(([prefix]) => prefix)).toEqual([
           "org-1/ws-1/run-old/",
         ]);
+      } finally {
+        delete process.env.TRIGGER_BREAKER_MAX_RUNS;
+      }
+    });
+
+    it("deletes no Trigger run history when a suppressed call rolls back", async () => {
+      process.env.TRIGGER_BREAKER_MAX_RUNS = "1";
+      try {
+        const longAgo = new Date(NOW.getTime() - 2 * 60 * 60 * 1000);
+        const fake = seed({
+          trigger: [inboundTrigger({ maxRunsToKeep: 1 })],
+          runs: [
+            {
+              id: "run-old",
+              triggerId: "trig-1",
+              entityId: "PLAT-42",
+              status: "success",
+              startedAt: longAgo,
+              completedAt: longAgo,
+            },
+            {
+              id: "run-recent",
+              triggerId: "trig-1",
+              entityId: "PLAT-42",
+              status: "success",
+              startedAt: new Date(NOW.getTime() - 60_000),
+            },
+          ],
+        });
+        vi.mocked(nanoid).mockReturnValueOnce("run-suppressed");
+        const handle = fake.handle as {
+          transaction: (
+            callback: (tx: unknown) => Promise<unknown>,
+          ) => Promise<unknown>;
+        };
+        const transaction = handle.transaction;
+        handle.transaction = (callback) =>
+          transaction(async (tx) => {
+            await callback(tx);
+            throw new Error("commit failed");
+          });
+
+        await expect(
+          acceptInboundCall(
+            target(),
+            config,
+            { issueKey: "PLAT-42" },
+            settings,
+          ),
+        ).rejects.toThrow("commit failed");
+
+        expect(fake.tables.trigger_run.map((run) => run.id).sort()).toEqual([
+          "run-old",
+          "run-recent",
+        ]);
+        expect(mockDeletePrefix).not.toHaveBeenCalled();
       } finally {
         delete process.env.TRIGGER_BREAKER_MAX_RUNS;
       }

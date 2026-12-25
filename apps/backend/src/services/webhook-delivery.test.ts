@@ -40,13 +40,17 @@ vi.mock("./trigger-firing.ts", () => ({
   fireTrigger: vi.fn(),
 }));
 
-import { dispatchWebhookEvent, dispatchEvent } from "./event-dispatch.ts";
+import {
+  dispatchWebhookEvent as dispatchWebhookEventInTransaction,
+  dispatchEvent as dispatchEventInTransaction,
+} from "./event-dispatch.ts";
 import {
   clearOutboxTimers,
   sweepOutbox,
   WEBHOOK_MAX_AGE_MS,
 } from "./outbox.ts";
 import { postWithRetries } from "./webhook-delivery.ts";
+import { transactionWithFollowUp, type FollowUpTx } from "../db/transaction.ts";
 
 interface WebhookFetchOptions {
   method: string;
@@ -66,6 +70,30 @@ const getFetchCall = (
 let pg: PGlite;
 const db = () => holder.db!;
 const mockFetch = vi.fn<typeof fetch>();
+
+const withFollowUp = <T>(work: (tx: FollowUpTx) => Promise<T>) =>
+  transactionWithFollowUp(
+    db() as unknown as Parameters<typeof transactionWithFollowUp>[0],
+    work,
+  );
+
+const dispatchWebhookEvent = (
+  orgId: string,
+  workspaceId: string,
+  payload: Parameters<typeof dispatchWebhookEventInTransaction>[3],
+) =>
+  withFollowUp((tx) =>
+    dispatchWebhookEventInTransaction(tx, orgId, workspaceId, payload),
+  );
+
+const dispatchEvent = (
+  orgId: string,
+  workspaceId: string,
+  payload: Parameters<typeof dispatchEventInTransaction>[3],
+) =>
+  withFollowUp((tx) =>
+    dispatchEventInTransaction(tx, orgId, workspaceId, payload),
+  );
 
 const sampleWebhook = {
   id: "wh-1",

@@ -1,6 +1,6 @@
 import { eq, inArray } from "drizzle-orm";
 import { db, type Tx } from "../index.ts";
-import { transactionWithExecutor } from "../db/executor-context.ts";
+import { transactionWithFollowUp, type FollowUpTx } from "../db/transaction.ts";
 import {
   agent as agentTable,
   skill as skillTable,
@@ -29,12 +29,12 @@ class LiveWorkspaceRunsRemainError extends Error {}
 
 export const withWorkspaceRunsStopped = async <T>(
   workspaceIds: readonly string[],
-  work: (tx: Tx) => Promise<T>,
+  work: (tx: FollowUpTx) => Promise<T>,
 ): Promise<T> => {
   for (;;) {
     await stopLiveWorkspaceRuns(workspaceIds);
     try {
-      return await transactionWithExecutor(db, async (tx) => {
+      return await transactionWithFollowUp(db, async (tx) => {
         if (workspaceIds.length > 0) {
           await tx
             .select({ id: workspaceTable.id })

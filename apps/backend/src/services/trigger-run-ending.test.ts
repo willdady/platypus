@@ -248,6 +248,14 @@ describe("announcing a Trigger run's end isolates a failed announce in a savepoi
     expect(notifications.map((n) => n.title)).toEqual([
       "Trigger run failed: Card triage",
     ]);
+    const runs = await db()
+      .select()
+      .from(triggerRunTable)
+      .orderBy(triggerRunTable.id);
+    expect(runs.map((run) => [run.id, run.status])).toEqual([
+      ["run-1", "failed"],
+      ["run-2", "failed"],
+    ]);
     expect(mockLogger.error).toHaveBeenCalledWith(
       expect.objectContaining({ runId: "run-2" }),
       "Failed to announce an ended trigger run",

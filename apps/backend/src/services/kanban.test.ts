@@ -603,6 +603,7 @@ describe("kanban module", () => {
         position: 1,
       });
       expect(dispatchEvent).toHaveBeenCalledWith(
+        expect.anything(),
         "org-1",
         "ws-1",
         dispatched("card.moved", {
@@ -613,6 +614,7 @@ describe("kanban module", () => {
         }),
       );
       expect(dispatchEvent).toHaveBeenCalledWith(
+        expect.anything(),
         "org-1",
         "ws-1",
         dispatched("card.updated", {
@@ -639,11 +641,13 @@ describe("kanban module", () => {
 
       expect(cardIn(fake, "card-1")?.position).toBe(3);
       expect(dispatchEvent).not.toHaveBeenCalledWith(
+        expect.anything(),
         "org-1",
         "ws-1",
         dispatched("card.moved", {}),
       );
       expect(dispatchEvent).toHaveBeenCalledWith(
+        expect.anything(),
         "org-1",
         "ws-1",
         dispatched("card.updated", {
@@ -755,6 +759,7 @@ describe("kanban module", () => {
         priority: "medium",
       });
       expect(dispatchEvent).toHaveBeenCalledWith(
+        expect.anything(),
         "org-1",
         "ws-1",
         dispatched("card.updated", { changedFields: [] }),
@@ -770,6 +775,7 @@ describe("kanban module", () => {
 
       expect(cardIn(fake, "card-1")?.body).toBe("New body");
       expect(dispatchEvent).toHaveBeenCalledWith(
+        expect.anything(),
         "org-1",
         "ws-1",
         dispatched("card.updated", { changedFields: ["body"] }),
@@ -787,6 +793,7 @@ describe("kanban module", () => {
 
       expect(cardIn(fake, "card-1")?.body).toBe("New body");
       expect(dispatchEvent).toHaveBeenCalledWith(
+        expect.anything(),
         "org-1",
         "ws-1",
         dispatched("card.updated", { changedFields: ["body"] }),
@@ -1029,6 +1036,7 @@ describe("kanban module", () => {
       ]);
       expect(cardIn(fake, "card-1")?.priority).toBe("high");
       expect(dispatchEvent).toHaveBeenCalledWith(
+        expect.anything(),
         "org-1",
         "ws-1",
         dispatched("card.updated", { changedFields: ["priority"] }),
@@ -1062,6 +1070,7 @@ describe("kanban module", () => {
       expect(cardIn(fake, "card-1")?.columnId).toBe("col-new");
       expect(cardIn(fake, "card-2")?.columnId).toBe("col-new");
       expect(dispatchEvent).toHaveBeenCalledWith(
+        expect.anything(),
         "org-1",
         "ws-1",
         dispatched("card.moved", {
@@ -1070,11 +1079,13 @@ describe("kanban module", () => {
         }),
       );
       expect(dispatchEvent).not.toHaveBeenCalledWith(
+        expect.anything(),
         "org-1",
         "ws-1",
         dispatched("card.moved", { id: "card-2" }),
       );
       expect(dispatchEvent).toHaveBeenCalledWith(
+        expect.anything(),
         "org-1",
         "ws-1",
         dispatched("card.updated", {
@@ -1083,6 +1094,7 @@ describe("kanban module", () => {
         }),
       );
       expect(dispatchEvent).toHaveBeenCalledWith(
+        expect.anything(),
         "org-1",
         "ws-1",
         dispatched("card.updated", { id: "card-2", changedFields: [] }),

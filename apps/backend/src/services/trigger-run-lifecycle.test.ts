@@ -13,6 +13,7 @@ import {
   type Row,
 } from "../test-utils.ts";
 import { db, type Tx } from "../index.ts";
+import { transactionWithFollowUp } from "../db/transaction.ts";
 import { mockLogger } from "../test-setup.ts";
 import type { EventTriggerEventPayload } from "@platypus/schemas";
 
@@ -527,7 +528,7 @@ describe("a run's end", () => {
     await end({ status: "failed", error: new Error("Run timed out") });
 
     expect(mockAnnounce).toHaveBeenCalledTimes(1);
-    expect(mockAnnounce).toHaveBeenCalledWith([
+    expect(mockAnnounce).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({
         runId: "run-1",
         triggerId: "trigger-1",
@@ -638,7 +639,7 @@ describe("failUnstartedTriggerRun", () => {
       errorMessage: "Workspace not found",
     });
     expect(runRow(fake)?.completedAt).toBeInstanceOf(Date);
-    expect(mockAnnounce).toHaveBeenCalledWith([
+    expect(mockAnnounce).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({ runId: "run-1", status: "failed" }),
     ]);
   });
@@ -727,7 +728,7 @@ describe("failAbandonedTriggerRuns", () => {
       expect.objectContaining({ id: "ev-1", status: "error" }),
       expect.objectContaining({ id: "ev-2", status: "running" }),
     ]);
-    expect(mockAnnounce).toHaveBeenCalledWith([
+    expect(mockAnnounce).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({ runId: "run-running", status: "failed" }),
     ]);
   });
@@ -780,7 +781,7 @@ describe("failAbandonedTriggerRuns", () => {
     });
     expect(fake.tables.trigger_run_event[0]).toMatchObject({ status: "error" });
     expect(mockAnnounce).toHaveBeenCalledTimes(1);
-    expect(mockAnnounce).toHaveBeenCalledWith([
+    expect(mockAnnounce).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({ runId: "run-1", status: "failed" }),
     ]);
   });
@@ -890,7 +891,7 @@ describe("failAbandonedTriggerRuns", () => {
     expect(fake.tables.trigger_run_event).toEqual([
       expect.objectContaining({ id: "ev-chat-1", status: "error" }),
     ]);
-    expect(mockAnnounce).toHaveBeenCalledWith([
+    expect(mockAnnounce).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({
         runId: "run-chat-failed-stale",
         status: "failed",
@@ -932,7 +933,7 @@ describe("failAbandonedTriggerRuns", () => {
       id: "ev-stale",
       status: "error",
     });
-    expect(mockAnnounce).toHaveBeenCalledWith([
+    expect(mockAnnounce).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({ runId: "run-chat-stale", status: "failed" }),
     ]);
   });
@@ -1050,7 +1051,7 @@ describe("failAbandonedTriggerRuns", () => {
       id: "ev-succ-stale",
       status: "error",
     });
-    expect(mockAnnounce).toHaveBeenCalledWith([
+    expect(mockAnnounce).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({
         runId: "run-succeeded-stale",
         status: "failed",
@@ -1115,7 +1116,7 @@ describe("failAbandonedTriggerRuns", () => {
     });
 
     expect(runRow(fake, "run-cancelled-stale")?.status).toBe("failed");
-    expect(mockAnnounce).toHaveBeenCalledWith([
+    expect(mockAnnounce).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({
         runId: "run-cancelled-stale",
         status: "failed",
@@ -1194,7 +1195,7 @@ describe("suppression", () => {
     });
 
     expect(mockAnnounce).toHaveBeenCalledTimes(1);
-    expect(mockAnnounce).toHaveBeenCalledWith([
+    expect(mockAnnounce).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({
         runId: "run-suppressed",
         status: "suppressed",
@@ -1391,10 +1392,10 @@ describe("cancelPendingTriggerRuns", () => {
     expect(runRow(fake, "run-elsewhere")?.status).toBe("pending");
     expect(mockAnnounce).not.toHaveBeenCalled();
 
-    await triggerRunsEnded(ended);
+    await transactionWithFollowUp(db, (tx) => triggerRunsEnded(tx, ended));
 
     expect(mockAnnounce).toHaveBeenCalledTimes(1);
-    expect(mockAnnounce).toHaveBeenCalledWith([
+    expect(mockAnnounce).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({ runId: "run-pending", status: "cancelled" }),
     ]);
   });

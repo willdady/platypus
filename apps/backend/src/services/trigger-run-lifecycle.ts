@@ -23,7 +23,11 @@ import {
 } from "../db/schema.ts";
 import { logger } from "../logger.ts";
 import { errorMessage } from "../utils/error-message.ts";
-import { transactionWithExecutor } from "../db/executor-context.ts";
+import {
+  afterCommit,
+  transactionWithFollowUp,
+  type FollowUpTx,
+} from "../db/transaction.ts";
 import { agentSessionRunStale } from "../runs/agent-session-run-heartbeat.ts";
 import {
   deleteTriggerRunFiles,
@@ -201,17 +205,15 @@ export const suppressTriggerRun = async (
   input: SuppressedTriggerRunInput,
   hooks?: EventRunHooks,
 ): Promise<void> => {
-  const suppressed = await transactionWithExecutor(db, async (tx) => {
+  await transactionWithFollowUp(db, async (tx) => {
     const recorded = await recordSuppressedTriggerRun(tx, {
       ...input,
       runId: nanoid(),
     });
-    await announceTriggerRunsEnded([recorded]);
+    await triggerRunsEnded(tx, [recorded]);
     await hooks?.onRunRecorded?.(tx);
-    return recorded;
   });
   hooks?.onRunCommitted?.();
-  await pruneEndedTriggerRuns([suppressed]);
 };
 
 const toTriggerRunStatus = (status: RunStatus): TriggerRunStatus => {
@@ -264,7 +266,7 @@ export type EndTriggerRunInput = {
 export const endTriggerRun = async (
   input: EndTriggerRunInput,
 ): Promise<void> => {
-  const ended = await transactionWithExecutor(db, async (tx) => {
+  await transactionWithFollowUp(db, async (tx) => {
     const rows = await tx
       .update(triggerRunTable)
       .set({
@@ -284,10 +286,8 @@ export const endTriggerRun = async (
         ),
       )
       .returning(endedTriggerRunColumns);
-    if (rows.length > 0) await announceTriggerRunsEnded(rows);
-    return rows;
+    if (rows.length > 0) await triggerRunsEnded(tx, rows);
   });
-  await pruneEndedTriggerRuns(ended);
 };
 
 export const failUnstartedTriggerRun = async (
@@ -295,7 +295,7 @@ export const failUnstartedTriggerRun = async (
   error: unknown,
 ): Promise<void> => {
   try {
-    const ended = await transactionWithExecutor(db, async (tx) => {
+    await transactionWithFollowUp(db, async (tx) => {
       const rows = await tx
         .update(triggerRunTable)
         .set({
@@ -310,10 +310,8 @@ export const failUnstartedTriggerRun = async (
           ),
         )
         .returning(endedTriggerRunColumns);
-      if (rows.length > 0) await announceTriggerRunsEnded(rows);
-      return rows;
+      if (rows.length > 0) await triggerRunsEnded(tx, rows);
     });
-    await pruneEndedTriggerRuns(ended);
   } catch (updateError) {
     logger.error(
       { runId, error: errorMessage(updateError) },
@@ -344,7 +342,7 @@ export const failAbandonedTriggerRuns = async ({
       ),
     );
 
-  const abandoned = await transactionWithExecutor(db, async (tx) => {
+  const abandoned = await transactionWithFollowUp(db, async (tx) => {
     const rows = await tx
       .update(triggerRunTable)
       .set({
@@ -384,7 +382,7 @@ export const failAbandonedTriggerRuns = async ({
         ),
       );
 
-    await announceTriggerRunsEnded(rows);
+    await triggerRunsEnded(tx, rows);
     return rows;
   });
 
@@ -417,7 +415,7 @@ export const cancelPendingTriggerRuns = async (
     .returning(endedTriggerRunColumns);
 };
 
-export const pruneEndedTriggerRuns = async (
+const pruneEndedTriggerRuns = async (
   ended: readonly EndedTriggerRun[],
 ): Promise<void> => {
   if (ended.length === 0) return;
@@ -433,19 +431,13 @@ export const pruneEndedTriggerRuns = async (
   }
 };
 
-export const queueEndedTriggerRuns = async (
-  ended: readonly EndedTriggerRun[],
-): Promise<void> => {
-  if (ended.length === 0) return;
-  await announceTriggerRunsEnded([...ended]);
-};
-
 export const triggerRunsEnded = async (
+  transaction: FollowUpTx,
   ended: readonly EndedTriggerRun[],
 ): Promise<void> => {
   if (ended.length === 0) return;
-  await queueEndedTriggerRuns(ended);
-  await pruneEndedTriggerRuns(ended);
+  await announceTriggerRunsEnded(transaction, [...ended]);
+  afterCommit(transaction, () => pruneEndedTriggerRuns(ended));
 };
 
 const retainTriggerRunsFor = async (triggerId: string): Promise<void> => {

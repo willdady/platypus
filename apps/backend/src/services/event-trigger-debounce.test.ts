@@ -12,10 +12,13 @@ import type { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
 import { seedA2aWorkspace } from "./a2a.test-fixtures.ts";
-import { outbox as outboxTable } from "../db/schema.ts";
+import {
+  outbox as outboxTable,
+  triggerRun as triggerRunTable,
+} from "../db/schema.ts";
 import { cardEvent } from "../test-utils.ts";
 import type { EventTriggerEventPayload } from "@platypus/schemas";
-import type { Executor, Tx } from "../index.ts";
+import type { Tx } from "../index.ts";
 import { mockLogger } from "../test-setup.ts";
 
 const { holder, mockFireTrigger } = vi.hoisted(() => ({
@@ -40,6 +43,7 @@ import {
   DEBOUNCE_MS,
 } from "./event-trigger-debounce.ts";
 import { retryDelayMs, sweepOutbox } from "./outbox.ts";
+import { endTriggerRun } from "./trigger-run-lifecycle.ts";
 import { currentEventRunHooks } from "./event-run-hooks.ts";
 
 let pg: PGlite;
@@ -58,16 +62,19 @@ const eventContext = (
 const queue = (
   over: { key?: string; context?: ReturnType<typeof eventContext> } = {},
 ) =>
-  debounceTriggerExecution(db() as unknown as Executor, {
-    key: over.key ?? "trigger-1:card-1",
-    trigger: { id: "trigger-1", agentId: "agent-1" },
-    orgId: "org-1",
-    workspaceId: "ws-1",
-    eventContext: over.context ?? eventContext(),
-    event: "card.updated",
-    causingAgents: [],
-    originatingTriggerId: undefined,
-  });
+  debounceTriggerExecution(
+    db() as unknown as Parameters<typeof debounceTriggerExecution>[0],
+    {
+      key: over.key ?? "trigger-1:card-1",
+      trigger: { id: "trigger-1", agentId: "agent-1" },
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      eventContext: over.context ?? eventContext(),
+      event: "card.updated",
+      causingAgents: [],
+      originatingTriggerId: undefined,
+    },
+  );
 
 const outboxRows = () => db().select().from(outboxTable);
 
@@ -292,6 +299,66 @@ describe("event-trigger-debounce", () => {
     await sweepOutbox(new Date(due.getTime() + retryDelayMs(1)));
 
     expect(mockFireTrigger).toHaveBeenCalledTimes(2);
+    expect(await outboxRows()).toHaveLength(0);
+  });
+
+  it("settles the event's outbox row even when the run's prune fails", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const now = new Date("2026-01-01T12:00:00.000Z");
+    vi.setSystemTime(now);
+
+    await queue();
+    clearPendingTriggers();
+    const pruneFinished = Promise.withResolvers<void>();
+    mockFireTrigger.mockImplementationOnce(async () => {
+      try {
+        const hooks = currentEventRunHooks();
+        await db().transaction(async (tx) => {
+          await tx.insert(triggerRunTable).values({
+            id: "run-1",
+            triggerId: "trigger-1",
+            status: "running",
+            runClaim: "claim-1",
+            startedAt: new Date(),
+          });
+          await hooks?.onRunRecorded?.(tx as unknown as Tx);
+        });
+        hooks?.onRunCommitted?.();
+        await pg.exec(`ALTER TABLE "trigger" RENAME TO "trigger_unavailable"`);
+        await endTriggerRun({
+          runId: "run-1",
+          status: "succeeded",
+          stats: {},
+          eventsTruncated: false,
+          failedToolCalls: 0,
+          claimToken: "claim-1",
+        });
+        return "ran";
+      } finally {
+        pruneFinished.resolve();
+      }
+    });
+
+    const due = new Date(now.getTime() + DEBOUNCE_MS);
+    try {
+      await sweepOutbox(due);
+      await pruneFinished.promise;
+    } finally {
+      await pg.exec(
+        `ALTER TABLE IF EXISTS "trigger_unavailable" RENAME TO "trigger"`,
+      );
+    }
+
+    expect(await outboxRows()).toHaveLength(0);
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ triggerId: "trigger-1" }),
+      "Failed to retain trigger runs",
+    );
+    expect(mockFireTrigger).toHaveBeenCalledTimes(1);
+
+    await sweepOutbox(new Date(due.getTime() + retryDelayMs(1)));
+
+    expect(mockFireTrigger).toHaveBeenCalledTimes(1);
     expect(await outboxRows()).toHaveLength(0);
   });
 
