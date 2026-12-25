@@ -449,7 +449,6 @@ describe("Workspace Schema", () => {
       organizationId: "123",
       ownerId: "user-1",
       name: "Test Workspace",
-      maxDailySummaries: 90,
       createdAt: new Date(),
       updatedAt: new Date(),
     };

@@ -52,7 +52,6 @@ describe("Tool Set Registry", () => {
         "skill-management",
         "agent-management",
         "notifications",
-        "memory",
       ]) {
         expect(registeredIds()).not.toContain(id);
       }

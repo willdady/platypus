@@ -16,7 +16,6 @@ const baseCtx = (): SystemPromptStableContext => ({
   agent: null,
   user: { id: "user-1", name: "Alice" },
   memoriesBlock: "",
-  memorySearchAvailable: false,
   fsDownloadAvailable: false,
   sandboxToolsAvailable: false,
   skills: [],
@@ -289,73 +288,20 @@ describe("renderSystemPrompt — memories block", () => {
   });
 });
 
-describe("renderSystemPrompt — memory tools prose", () => {
-  it("emits nothing when the agent does not have the memory tool set", () => {
-    const ctx = baseCtx();
-    ctx.agent = agentRecord({ toolSetIds: ["other"] });
-    expect(renderSystemPrompt(ctx)).not.toContain("memorySearch");
-  });
-
-  it("emits the standalone prose when memory tools are enabled but no <memories> block exists", () => {
-    const ctx = baseCtx();
-    ctx.agent = agentRecord({ toolSetIds: ["memory"] });
-    ctx.memorySearchAvailable = true;
-    const out = renderSystemPrompt(ctx);
-    expect(out).toContain(
-      "You have access to memorySearch and memoryGet tools to look up memories from past conversations.",
-    );
-    expect(out).not.toContain("beyond what is shown above");
-  });
-
-  it("emits the supplemental prose when memory tools are enabled AND a <memories> block exists", () => {
-    const ctx = baseCtx();
-    ctx.agent = agentRecord({ toolSetIds: ["memory"] });
-    ctx.memorySearchAvailable = true;
-    ctx.memoriesBlock = formatSummariesForSystemPrompt([
-      memorySummary("Asked about pricing."),
-    ]);
-    const out = renderSystemPrompt(ctx);
-    expect(out).toContain(
-      "You also have access to memorySearch and memoryGet tools",
-    );
-    expect(out).toContain("beyond what is shown above");
-    expect(out).not.toContain("look up memories from past conversations.");
-  });
-
-  it("names only memoryGet when memorySearch is not offered", () => {
-    const ctx = baseCtx();
-    ctx.agent = agentRecord({ toolSetIds: ["memory"] });
-    expect(renderSystemPrompt(ctx)).toContain(
-      "You have access to the memoryGet tool to look up memories from past conversations.",
-    );
-
-    ctx.memoriesBlock = formatSummariesForSystemPrompt([
-      memorySummary("Asked about pricing."),
-    ]);
-    const out = renderSystemPrompt(ctx);
-    expect(out).toContain(
-      "You also have access to the memoryGet tool to look up older or more specific memories beyond what is shown above.",
-    );
-    expect(out).not.toContain("memorySearch");
-  });
-});
-
 describe("renderSystemPrompt — stability (ADR-0020)", () => {
   it("renders the pinned Memories block verbatim, never re-deriving it", () => {
     const ctx = baseCtx();
-    ctx.agent = agentRecord({ toolSetIds: ["memory"] });
     ctx.memoriesBlock =
       "Recent memory summaries from previous conversations:\n\n### 2026-04-29\nAsked about pricing.";
     const out = renderSystemPrompt(ctx);
     expect(out).toContain(
       "<memories>\nRecent memory summaries from previous conversations:\n\n### 2026-04-29\nAsked about pricing.\n</memories>",
     );
-    expect(out).toContain("beyond what is shown above");
   });
 
   it("is a pure function of the stable context — repeated renders are byte-identical", () => {
     const ctx = baseCtx();
-    ctx.agent = agentRecord({ toolSetIds: ["memory", "sandbox"] });
+    ctx.agent = agentRecord({ toolSetIds: ["sandbox"] });
     ctx.memoriesBlock = formatSummariesForSystemPrompt([
       memorySummary("Asked about pricing."),
     ]);
@@ -531,13 +477,11 @@ describe("renderSystemPrompt — ordering snapshots", () => {
     `);
   });
 
-  it("full context with memories and memory tools (locks the supplemental prose path)", () => {
+  it("full context with memories", () => {
     const ctx = baseCtx();
     ctx.agent = agentRecord({
       instructions: "You are a researcher.",
-      toolSetIds: ["memory"],
     });
-    ctx.memorySearchAvailable = true;
     ctx.workspace.context = "Books domain.";
     ctx.user.globalContext = "Likes haiku.";
     ctx.user.workspaceContext = "PM on books.";
@@ -574,8 +518,6 @@ describe("renderSystemPrompt — ordering snapshots", () => {
       ### 2026-04-29
       Asked about pricing.
       </memories>
-
-      You also have access to memorySearch and memoryGet tools to look up older or more specific memories beyond what is shown above.
 
       You have access to the following skills. When a user's request relates to one of these skills, use the loadSkill tool to retrieve the full skill content before responding.
 

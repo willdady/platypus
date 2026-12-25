@@ -17,13 +17,6 @@ It's kept per person, per **Workspace**, and it is folded into the
 [system prompt](/concepts/system-prompt) automatically — you don't put it in the
 Agent's Instructions yourself.
 
-<Callout type="warning">
-  **5.0 deletes daily Memory summaries.** Upgrading does not convert them;
-  Memory is built afresh from recent conversations. Every Agent can recall its
-  own past conversations wherever Memory is on, so the **Memory** Tool set goes
-  away and there is no Tool set to grant.
-</Callout>
-
 **Why you'd use it:** so the assistant doesn't start from scratch every time.
 With Memory, an Agent can carry forward what it learned about your preferences,
 your projects, and earlier conversations — without you repeating yourself.
@@ -34,25 +27,15 @@ Memory is a **Workspace-level** setting, not a per-Agent one. It is switched on
 by choosing a **Memory Extraction Provider** in the Workspace form, which the
 Workspace Owner or an Org Admin can do. Leave it **Disabled** and nothing new is
 extracted — but summaries already written stay in the prompt until they age out
-of the window below, and stay reachable through the **Memory** Tool set. A
-**Memory Embedding Provider** is a separate choice, needed for semantic memory
-search. If either dropdown is empty, see [The two Provider
+of the window below. A **Memory Embedding Provider** is a separate choice, used
+for memory embeddings. If either dropdown is empty, see [The two Provider
 dropdowns](/administering/workspaces#the-two-provider-dropdowns).
-
-<Callout type="warning">
-  Granting an Agent the **Memory** Tool set does not enable Memory. Without a
-  Memory Extraction Provider on the Workspace, nothing is ever extracted, so
-  there is nothing for the tools to find and nothing to inject — the Agent looks
-  broken when the setting is off. The Tool set and the Workspace setting are two
-  different switches, and Memory needs the Workspace one.
-</Callout>
 
 ### What the model sees
 
 Once Memory is on, today's summary and those from the previous **2 days** are injected into
-**every** Turn in that Workspace, for every Agent, whether or not the Agent
-has the **Memory** Tool set. It is not opt-in per Agent and there is no way to
-exclude one Agent from it. The one exception is an
+**every** Turn in that Workspace, for every Agent. It is not opt-in per Agent
+and there is no way to exclude one Agent from it. The one exception is an
 [A2A](/building-with-platypus/a2a-endpoints#memories) Session, which gets them only
 when its endpoint has **Include Memories** on.
 
@@ -71,18 +54,7 @@ summaries.
   Sessions. To pull in fresh summaries, start a new Session once the next
   background extraction pass has run (see
   [`MEMORY_EXTRACTION_INTERVAL_MS`](/reference/backend-configuration#background-workers)).
-  If the Agent has the **Memory** Tool set, `memoryGet` — or `memorySearch`,
-  where a **Memory Embedding Provider** is set — reaches summaries written after
-  the Session started.
 </Callout>
-
-The **Memory** Tool set adds something different: the `memorySearch` and
-`memoryGet` tools, which let the model look up older or more specific memories
-beyond the summaries already in the prompt. `memorySearch` needs a **Memory
-Embedding Provider**, and without one the Agent isn't given it; `memoryGet`
-looks a day up by date and works without one.
-Granting the Tool set widens what the model can reach; withholding it does not
-hide the summaries.
 
 A **Trigger** run is the exception to all of the above: it gets no summaries
 unless you switch them on per Trigger, so an unattended run does not change
@@ -104,11 +76,9 @@ you switched away from it stays remembered.
   There is no screen for viewing, editing, or deleting Memories, and deleting a
   Session does not remove what was already extracted from it. Asking the
   assistant to forget something only changes today's summary. Short of deleting
-  the Workspace, or transferring it with **Keep history** off, the only thing
-  that deletes summaries is the Workspace's [Memory Summary
-  Retention](/administering/workspaces#memory-summary-retention), which keeps
-  only the newest daily summaries. Treat anything you say in a Workspace with
-  Memory on as something it may keep.
+  the Workspace, or transferring it with **Keep history** off, there is no way
+  to delete summaries. Treat anything you say in a Workspace with Memory on as
+  something it may keep.
 </Callout>
 
 ## Context

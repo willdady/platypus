@@ -215,13 +215,15 @@ tokens are not counted in any reply's **Input** or **Output**; the expanded
 summary shows the model that wrote it and the tokens it used. If the cost
 matters, move the Agent to a cheaper model.
 
-### Daily memory summaries are deleted
+### The Memory Tool set and Memory Summary Retention are gone
 
-Upgrading deletes every daily memory summary in every Workspace, and they are
-not converted. Memory is built afresh from recent conversations. Every Agent can
-recall its own past conversations wherever Memory is on, so the **Memory** Tool
-set goes away and there is no Tool set to grant. **Memory Summary Retention**
-goes too.
+The **Memory** Tool set is no longer offered, and upgrading removes it from
+every Agent's grants, keeping every other Tool set in place and in order. Agents
+get no memory tools, and the System prompt no longer names any.
+
+**Memory Summary Retention** is gone from the Workspace form and the API, and
+its column is dropped. Daily memory summaries themselves are unchanged: the
+extraction job still writes them and they still reach the System prompt.
 
 **Memory Extraction Model**, its Job settings, and the Workspace's **Memory
 Extraction Provider** and **Memory Embedding Provider** stay.

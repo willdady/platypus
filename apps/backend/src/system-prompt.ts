@@ -1,7 +1,6 @@
 import { type Skill } from "@platypus/schemas";
 import type { agent as agentTable } from "./db/schema.ts";
 import { DELEGATE_TOOL_NAME } from "./tools/turn-tool-names.ts";
-import { MEMORY_TOOLSET_ID } from "./tools/index.ts";
 import type { MemorySummary } from "./services/memory-retrieval.ts";
 import { renderSecurityGuardrails } from "./security-prompt.ts";
 
@@ -22,7 +21,6 @@ export type SystemPromptStableContext = {
     timezone?: string;
   };
   memoriesBlock: string;
-  memorySearchAvailable: boolean;
   fsDownloadAvailable: boolean;
   sandboxToolsAvailable: boolean;
   skills: Array<Pick<Skill, "name" | "description">>;
@@ -94,19 +92,6 @@ const userContextFragment: Fragment = (ctx) => {
 const memoriesBlockFragment: Fragment = (ctx) => {
   if (!ctx.memoriesBlock.trim()) return null;
   return `<memories>\n${ctx.memoriesBlock.trim()}\n</memories>`;
-};
-
-const memoryToolsFragment: Fragment = (ctx) => {
-  const hasMemoryTools =
-    ctx.agent?.toolSetIds.includes(MEMORY_TOOLSET_ID) ?? false;
-  if (!hasMemoryTools) return null;
-
-  const tools = ctx.memorySearchAvailable
-    ? "memorySearch and memoryGet tools"
-    : "the memoryGet tool";
-  return ctx.memoriesBlock.trim()
-    ? `You also have access to ${tools} to look up older or more specific memories beyond what is shown above.`
-    : `You have access to ${tools} to look up memories from past conversations.`;
 };
 
 const skillsFragment: Fragment = (ctx) => {
@@ -200,7 +185,6 @@ const FRAGMENTS: Fragment[] = [
   userFragment,
   userContextFragment,
   memoriesBlockFragment,
-  memoryToolsFragment,
   skillsFragment,
   subAgentsFragment,
   sandboxFragment,

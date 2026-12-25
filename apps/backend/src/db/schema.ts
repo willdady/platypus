@@ -185,7 +185,6 @@ export const workspace = pgTable(
     memoryEmbeddingProviderId: t
       .text("memory_embedding_provider_id")
       .references(() => provider.id, { onDelete: "set null" }),
-    maxDailySummaries: t.integer("max_daily_summaries").notNull().default(90),
 
     providerSelfManagement: t
       .boolean("provider_self_management")
