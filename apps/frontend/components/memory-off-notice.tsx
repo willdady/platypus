@@ -38,7 +38,18 @@ export function MemoryOffNotice({
       { orgId },
       {
         id: workspaceId,
-        data: { name: workspace.name, memoryNoteDismissed: true },
+        data: {
+          name: workspace.name,
+          context: workspace.context ?? null,
+          memoryExtractionProviderId:
+            workspace.memoryExtractionProviderId ?? null,
+          memoryEmbeddingProviderId:
+            workspace.memoryEmbeddingProviderId ?? null,
+          memoryNoteDismissed: true,
+          providerSelfManagement: workspace.providerSelfManagement ?? false,
+          mcpSelfManagement: workspace.mcpSelfManagement ?? false,
+          inboundTriggersAllowed: workspace.inboundTriggersAllowed ?? false,
+        },
       },
     );
     if (outcome.outcome !== "success") {

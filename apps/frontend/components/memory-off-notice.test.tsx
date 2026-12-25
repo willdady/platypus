@@ -97,6 +97,25 @@ describe("MemoryOffNotice", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("still shows in another Workspace whose note is not dismissed", () => {
+    setDataFor(
+      WORKSPACE_KEY,
+      workspace({ id: "ws1", memoryNoteDismissed: true }),
+    );
+    setDataFor(
+      "/workspaces/ws2",
+      workspace({ id: "ws2", name: "Other", memoryNoteDismissed: false }),
+    );
+    const { rerender } = renderNotice();
+    expect(
+      screen.queryByText(MEMORY_OFF_NOTICE_MESSAGE),
+    ).not.toBeInTheDocument();
+
+    rerender(<MemoryOffNotice orgId="org1" workspaceId="ws2" />);
+
+    expect(screen.getByText(MEMORY_OFF_NOTICE_MESSAGE)).toBeInTheDocument();
+  });
+
   it("shows nothing until the Workspace has loaded", () => {
     setLoading(WORKSPACE_KEY);
     renderNotice();
@@ -122,7 +141,16 @@ describe("MemoryOffNotice", () => {
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "PUT" });
     expect(
       JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string),
-    ).toEqual({ name: "Research", memoryNoteDismissed: true });
+    ).toEqual({
+      name: "Research",
+      context: null,
+      memoryExtractionProviderId: null,
+      memoryEmbeddingProviderId: null,
+      memoryNoteDismissed: true,
+      providerSelfManagement: false,
+      mcpSelfManagement: false,
+      inboundTriggersAllowed: false,
+    });
     await waitFor(() =>
       expect(
         screen.queryByText(MEMORY_OFF_NOTICE_MESSAGE),

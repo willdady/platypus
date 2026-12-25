@@ -384,7 +384,16 @@ describe("Workspace Routes", () => {
 
     it("refuses Memory from the new Provider when it has no Memory Extraction Model, writing nothing", async () => {
       mockSession({ id: "user-1", role: "user" });
-      const fake = world({ role: "admin", rows: sharedProviders });
+      let insertedProviderId = "";
+      const fake = world({
+        role: "admin",
+        rows: sharedProviders,
+        db: {
+          onInsert: (table, row) => {
+            if (table === "provider") insertedProviderId = String(row.id);
+          },
+        },
+      });
 
       const res = await post({
         name: "Remembering",
@@ -393,9 +402,9 @@ describe("Workspace Routes", () => {
       });
 
       expect(res.status).toBe(400);
-      expect(((await res.json()) as { error: string }).error).toContain(
-        "does not have a memory extraction model configured",
-      );
+      expect(await res.json()).toEqual({
+        error: `Invalid memory provider settings: memoryExtractionProviderId ${insertedProviderId} does not have a memory extraction model configured`,
+      });
       expect(fake.tables.workspace).toHaveLength(2);
       expect(fake.tables.provider).toHaveLength(2);
     });
@@ -411,9 +420,10 @@ describe("Workspace Routes", () => {
       });
 
       expect(res.status).toBe(400);
-      expect(((await res.json()) as { error: string }).error).toContain(
-        "does not have a memory extraction model configured",
-      );
+      expect(await res.json()).toEqual({
+        error:
+          "Invalid memory provider settings: memoryExtractionProviderId shared-bare does not have a memory extraction model configured",
+      });
       expect(fake.tables.workspace).toHaveLength(2);
       expect(fake.tables.provider).toHaveLength(2);
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a table no test seeded or wrote is absent
@@ -692,6 +702,10 @@ describe("Workspace Routes", () => {
       expect(fake.tables.workspace[0]).toMatchObject({
         memoryNoteDismissed: true,
       });
+      expect(fake.tables.workspace[1]).not.toHaveProperty(
+        "memoryNoteDismissed",
+        true,
+      );
     });
 
     it("should update workspace if owner", async () => {

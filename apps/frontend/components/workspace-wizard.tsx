@@ -148,11 +148,11 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
   const hasSandboxBackends = backends.length > 0;
   const backendsFailed = Boolean(backendsError && !backendsData);
 
-  const sharedMemoryProviders = sharedProviders.filter(
-    (p) =>
-      sharedProviderIds.includes(p.id) &&
-      providerHasModelFor(p, "memoryExtraction"),
-  );
+  const sharedProvidersServingMemory = (ids: string[]) =>
+    sharedProviders.filter(
+      (p) => ids.includes(p.id) && providerHasModelFor(p, "memoryExtraction"),
+    );
+  const sharedMemoryProviders = sharedProvidersServingMemory(sharedProviderIds);
   const memoryAvailable =
     providerSource === "new"
       ? Boolean(provider?.memoryExtractionModelId)
@@ -162,11 +162,9 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
       ?.id ??
     sharedMemoryProviders[0]?.id ??
     null;
-
-  const sharedProvidersCanServeMemory = (ids: string[]) =>
-    sharedProviders.some(
-      (p) => ids.includes(p.id) && providerHasModelFor(p, "memoryExtraction"),
-    );
+  const turnOffMemoryIfUnavailable = (available: boolean) => {
+    if (!available) setMemoryOn(false);
+  };
 
   // why: offer the current user — a super-admin may not appear in /members
   const ownerOptions =
@@ -194,7 +192,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
     const parsed = providerStepSchema.safeParse(payload);
     if (!parsed.success) return Promise.resolve(invalid(parsed.error.issues));
     setProvider(parsed.data);
-    if (!parsed.data.memoryExtractionModelId) setMemoryOn(false);
+    turnOffMemoryIfUnavailable(Boolean(parsed.data.memoryExtractionModelId));
     setStep(2);
     return Promise.resolve(accepted);
   };
@@ -208,19 +206,14 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
       if (!parsed.success) return invalid(parsed.error.issues);
       parsedSandbox = parsed.data;
     }
-    const memoryPayload =
+    const memoryRequest =
       memoryOn && memoryAvailable
         ? providerSource === "new"
-          ? { memory: { source: "new" as const } }
+          ? { source: "new" as const }
           : memorySharedProviderId
-            ? {
-                memory: {
-                  source: "shared" as const,
-                  providerId: memorySharedProviderId,
-                },
-              }
-            : {}
-        : {};
+            ? { source: "shared" as const, providerId: memorySharedProviderId }
+            : undefined
+        : undefined;
     const outcome = await writeEntity<"workspaces", Workspace>(
       backendUrl,
       "workspaces",
@@ -231,7 +224,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
           context: context || null,
           ownerId: ownerId || undefined,
           ...(providerSource === "new" ? { provider } : { sharedProviderIds }),
-          ...memoryPayload,
+          ...(memoryRequest ? { memory: memoryRequest } : {}),
           sandbox: parsedSandbox,
         },
       },
@@ -353,13 +346,11 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
           onValueChange={(value) => {
             const next = value as "new" | "shared";
             setProviderSource(next);
-            if (
+            turnOffMemoryIfUnavailable(
               next === "new"
-                ? !provider?.memoryExtractionModelId
-                : !sharedProvidersCanServeMemory(sharedProviderIds)
-            ) {
-              setMemoryOn(false);
-            }
+                ? Boolean(provider?.memoryExtractionModelId)
+                : sharedProvidersServingMemory(sharedProviderIds).length > 0,
+            );
           }}
         >
           <TabsList className="mb-6">
@@ -420,11 +411,11 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
                                 on,
                               );
                               setSharedProviderIds(nextIds);
-                              if (
-                                providerSource === "shared" &&
-                                !sharedProvidersCanServeMemory(nextIds)
-                              ) {
-                                setMemoryOn(false);
+                              if (providerSource === "shared") {
+                                turnOffMemoryIfUnavailable(
+                                  sharedProvidersServingMemory(nextIds).length >
+                                    0,
+                                );
                               }
                             }}
                           />
@@ -467,7 +458,9 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
                     {" "}
                     {providerSource === "new"
                       ? "The provider you chose has no Memory Extraction Model. Go back to the Provider step and choose one with a Memory Extraction Model."
-                      : "None of the chosen shared providers has a Memory Extraction Model. Go back to the Provider step and choose one that has."}
+                      : sharedProviderIds.length === 0
+                        ? "Choose at least one Shared Provider in the Provider step to turn on Memory."
+                        : "None of the chosen shared providers has a Memory Extraction Model. Go back to the Provider step and choose one that has."}
                   </>
                 )}
               </>

@@ -6,7 +6,6 @@ import {
   workspace as workspaceTable,
   organizationMember,
   attachment as attachmentTable,
-  provider as providerTable,
 } from "../db/schema.ts";
 import {
   providerHasEmbeddings,
@@ -23,7 +22,10 @@ import {
   orgMembershipOf,
   userOf,
 } from "../middleware/authorization.ts";
-import { listOrgScopedIds } from "../services/scoped-resource.ts";
+import {
+  listOrgScopedIds,
+  resolveScoped,
+} from "../services/scoped-resource.ts";
 import { createProvider } from "../services/provider-write.ts";
 import { createSandbox } from "../services/sandbox-write.ts";
 import { sandboxCreateError } from "../sandbox/validate.ts";
@@ -132,13 +134,8 @@ workspace.post(
         const memoryProvider =
           memory.source === "new"
             ? createdProvider
-            : oneRow(
-                await tx
-                  .select()
-                  .from(providerTable)
-                  .where(eq(providerTable.id, memory.providerId))
-                  .limit(1),
-              );
+            : (await resolveScoped(tx, "provider", memory.providerId, ctx))
+                ?.row;
         if (!memoryProvider) {
           throw new ValidationError(
             "Memory provider was not created for this Workspace",
