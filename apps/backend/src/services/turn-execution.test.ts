@@ -249,10 +249,14 @@ describe("session-execution", () => {
         }),
       );
 
-      expect(turn.stream.system).toMatch(
-        /\[truncated: Memory summaries; kept \d+ of 610 characters\]/,
+      const system = turn.stream.system;
+      if (system === undefined) throw new Error("Expected a system prompt");
+      const truncation = system.match(
+        /\[truncated: Memory summaries; kept (\d+) of 610 characters\]/,
       );
-      expect(turn.stream.system).not.toContain("MEMORY_END");
+      if (!truncation) throw new Error("Expected a truncated Memory snapshot");
+      expect(Number(truncation[1])).toBeLessThanOrEqual(300);
+      expect(system).not.toContain("MEMORY_END");
       await turn.dispose();
     });
 

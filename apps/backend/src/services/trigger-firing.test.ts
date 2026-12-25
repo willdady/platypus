@@ -1367,12 +1367,24 @@ describe("fireTrigger", () => {
       return stored.parts[0].text;
     };
 
-    it.each([
-      ["primary", 300, undefined, 300],
-      ["smaller fallback", 1000, 200, 200],
-    ] as const)(
-      "sizes an event Trigger's stored message to the Agent's %s budget and sends that text unchanged",
-      async (_case, primaryBudget, fallbackBudget, expectedBudget) => {
+    const budgetCases = [
+      {
+        label: "primary",
+        primaryBudget: 300,
+        fallbackBudget: undefined,
+        expectedBudget: 300,
+      },
+      {
+        label: "smaller fallback",
+        primaryBudget: 1000,
+        fallbackBudget: 200,
+        expectedBudget: 200,
+      },
+    ] as const;
+
+    it.each(budgetCases)(
+      "sizes an event Trigger's stored message to the Agent's $label budget and sends that text unchanged",
+      async ({ primaryBudget, fallbackBudget, expectedBudget }) => {
         const trigger = eventTrigger();
         const fake = world(trigger);
         seedModelBudgets(fake, primaryBudget, fallbackBudget);
@@ -1399,22 +1411,20 @@ describe("fireTrigger", () => {
       },
     );
 
-    it.each([
-      ["primary", 300, undefined, 300],
-      ["smaller fallback", 1000, 200, 200],
-    ] as const)(
-      "sizes an inbound Trigger's stored message to the Agent's %s budget and sends that text unchanged",
-      async (_case, primaryBudget, fallbackBudget, expectedBudget) => {
+    const issueInput = {
+      name: "issueKey",
+      required: true,
+      description: "The issue key",
+    };
+
+    it.each(budgetCases)(
+      "sizes an inbound Trigger's stored message to the Agent's $label budget and sends that text unchanged",
+      async ({ primaryBudget, fallbackBudget, expectedBudget }) => {
+        const longIssueKey = `${"x".repeat(600)}INBOUND_END`;
         const trigger = makeTrigger({
           type: "inbound",
           config: {
-            inputs: [
-              {
-                name: "issueKey",
-                required: true,
-                description: "The issue key",
-              },
-            ],
+            inputs: [issueInput],
             recordKey: "issueKey",
             tokenExpiryDays: 90,
           },
@@ -1425,9 +1435,7 @@ describe("fireTrigger", () => {
             triggerId: "trigger-1",
             status: "pending",
             entityId: "PLAT-42",
-            eventData: {
-              inputs: { issueKey: `${"x".repeat(600)}INBOUND_END` },
-            },
+            eventData: { inputs: { issueKey: longIssueKey } },
             startedAt: LONG_AGO(0),
             createdAt: LONG_AGO(0),
           },
@@ -1438,14 +1446,8 @@ describe("fireTrigger", () => {
         await fireTrigger(trigger, {
           kind: "inbound",
           runId: "run-accepted",
-          inputs: { issueKey: `${"x".repeat(600)}INBOUND_END` },
-          declared: [
-            {
-              name: "issueKey",
-              required: true,
-              description: "The issue key",
-            },
-          ],
+          inputs: { issueKey: longIssueKey },
+          declared: [issueInput],
           entityId: "PLAT-42",
         });
 
