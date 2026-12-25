@@ -67,6 +67,5 @@ receives each event, and a waiting event survives a restart.
 
 The breaker part of the 2026-12-17 update still holds. Event Trigger firings
 are counted without a lock, so concurrent firings can slightly exceed the
-ceiling — the operator guide's safe bound remains at most one extra run per
-process firing together — while Inbound Triggers stay exact under their
-advisory lock.
+ceiling — at most one extra run per process firing together remains the safe
+bound — while Inbound Triggers stay exact under their advisory lock.
