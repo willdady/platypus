@@ -31,6 +31,7 @@ import { LoadingRegion } from "@/components/list-skeletons";
 import { ListError, ListState } from "@/components/list-state";
 import { SearchInput } from "@/components/search-input";
 import { AgentAvatar } from "@/components/agent-avatar";
+import { ArchivedBadge } from "@/components/archived-badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -210,6 +211,7 @@ export function AppSidebar() {
 
   const renderArchivedAgent = (agent: ArchivedAgent) => {
     const active = agent.id === activeAgentId;
+    const detached = agent.reason === "detached";
     return (
       <SidebarMenuItem key={agent.id}>
         <SidebarMenuButton asChild isActive={active}>
@@ -220,9 +222,10 @@ export function AppSidebar() {
           >
             <AgentAvatar agent={agent} className="size-4 shrink-0" decorative />
             <span className="min-w-0 flex-1 truncate">{agent.name}</span>
+            {detached && <ArchivedBadge label="Detached" />}
           </Link>
         </SidebarMenuButton>
-        {ownsWorkspace && (
+        {ownsWorkspace && !detached && (
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <SidebarMenuAction

@@ -31,6 +31,7 @@ import { ArchivedBadge } from "@/components/archived-badge";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
+import { agentListsAndSessionListsMatcher } from "@/lib/agent-scope-refresh";
 import { useDeleteFlow } from "@/hooks/use-delete-flow";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { canChangeAgentSession } from "@/lib/authorization";
@@ -42,7 +43,6 @@ import {
 } from "@/lib/agent-session-delete";
 import {
   agentSessionListEntity,
-  matchesCollectionList,
   type Scope,
   type Serialized,
 } from "@/lib/api-write";
@@ -113,7 +113,8 @@ export function AgentSessionHistory({
     useScopedList<ArchivedAgent>(ARCHIVED_AGENTS_ENTITY, scope);
   const archivedAgent = archivedAgents.find((row) => row.id === agentId);
   const shownAgent = agent ?? archivedAgent;
-  const isArchived = !agent && !!archivedAgent;
+  const isArchived = !agent && archivedAgent?.reason === "archived";
+  const isDetached = !agent && archivedAgent?.reason === "detached";
 
   const { data, error, isLoading, mutate } = useScopedSWR<SessionList>(
     sessionsEntity,
@@ -142,9 +143,7 @@ export function AgentSessionHistory({
     delete: (session, url) => deleteAgentSession(url, scope, session.id),
     mutate: () => {
       if (!backendUrl) return;
-      return mutateCache((key: unknown) =>
-        matchesCollectionList(key, backendUrl, "sessions", scope),
-      );
+      return mutateCache(agentListsAndSessionListsMatcher(backendUrl, scope));
     },
     onSuccess: () => {
       if (rows.length === 1 && currentPage > 1) {
@@ -167,10 +166,19 @@ export function AgentSessionHistory({
         title="History"
         description={
           shownAgent ? (
-            <span className="inline-flex items-center gap-2">
-              <AgentAvatar agent={shownAgent} className="size-5" />
-              <span>{shownAgent.name}</span>
-              {isArchived && <ArchivedBadge />}
+            <span className="flex flex-col gap-1">
+              <span className="inline-flex items-center gap-2">
+                <AgentAvatar agent={shownAgent} className="size-5" />
+                <span>{shownAgent.name}</span>
+                {isArchived && <ArchivedBadge />}
+                {isDetached && <ArchivedBadge label="Detached" />}
+              </span>
+              {isDetached && (
+                <span>
+                  An organization admin must attach this agent again before it
+                  can be used here.
+                </span>
+              )}
             </span>
           ) : undefined
         }

@@ -25,12 +25,14 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useState, type ReactNode } from "react";
+import { useSWRConfig } from "swr";
 import { cn, sortByName } from "@/lib/utils";
 import {
   attachResource,
   attachmentsEntity,
   detachResource,
 } from "@/lib/api-write";
+import { refreshAgentScope } from "@/lib/agent-scope-refresh";
 import { ATTACHMENT_RESOURCE_LABELS } from "@/lib/attachment-resource";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useBackendUrl } from "@/components/auth-provider";
@@ -193,6 +195,7 @@ function ManageAttachmentsContent({
   onClose: () => void;
 }) {
   const backendUrl = useBackendUrl();
+  const { mutate: mutateCache } = useSWRConfig();
   const label = ATTACHMENT_RESOURCE_LABELS[resourceType];
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -233,6 +236,13 @@ function ManageAttachmentsContent({
         return;
       }
       await mutateAtt();
+      if (resourceType === "agent") {
+        await refreshAgentScope(
+          backendUrl,
+          { orgId, workspaceId },
+          mutateCache,
+        );
+      }
     } finally {
       setBusyId(null);
     }

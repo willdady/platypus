@@ -152,6 +152,37 @@ describe("AgentSessionHistory archived Agent", () => {
   });
 });
 
+describe("AgentSessionHistory detached Agent", () => {
+  it("names and avatars the detached Agent with a Detached badge and the attach hint", () => {
+    setRead(AGENT_KEY, { data: null });
+    setRead("agents?archived=true", {
+      data: {
+        results: [{ id: "a1", name: "Shared One", reason: "detached" }],
+      },
+    });
+    setRead(sessionsKey(), {
+      data: { results: [session("c1", "Old line")], totalCount: 1 },
+    });
+    renderHistory();
+
+    expect(screen.queryByText("Agent not found")).not.toBeInTheDocument();
+    expect(screen.getByText("Shared One")).toBeInTheDocument();
+    expect(screen.getByText("Detached")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "An organization admin must attach this agent again before it can be used here.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Old line/ })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "New session" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Settings" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("AgentSessionHistory list", () => {
   it("shows History with the Agent's avatar and name and links each entry to its Session", () => {
     seedAgent();
@@ -307,6 +338,11 @@ describe("AgentSessionHistory deleting", () => {
     expect(
       matches("http://test/organizations/org1/workspaces/ws1/sessions/c1"),
     ).toBe(false);
+    expect(
+      matches(
+        "http://test/organizations/org1/workspaces/ws1/agents?archived=true",
+      ),
+    ).toBe(true);
   });
 
   it("keeps a refused running-Session delete in the dialog with the API's message", async () => {

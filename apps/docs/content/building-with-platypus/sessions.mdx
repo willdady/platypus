@@ -27,9 +27,11 @@ The Session header shows the Agent's avatar and name, its **Sessions** menu,
 settings page for a Workspace Agent, or Organization settings for a Shared
 Agent when you can edit it there.
 
-A Session whose Agent is no longer available in this Workspace can still be read
-and deleted, but it cannot be continued. It has no message box, and a notice
-says why.
+A Session whose Agent is no longer attached to this Workspace can still be read,
+stopped and deleted, but it cannot be continued. It has no message box, and a
+notice explains that its Agent is no longer attached to this workspace and an
+organization admin must attach it again to continue the session. An Org Admin
+attaches the Shared Agent again to make it continuable.
 
 With an Agent, an info button — tooltip **Agent info** — opens **Agent
 information**, which shows what that Agent is bringing to the conversation: its
@@ -812,7 +814,7 @@ latest Session, or an empty one if it has none. **New session** in the Session
 header starts another Session with the same Agent and leaves this one as it is.
 Only the Workspace Owner sees it. It is disabled while the current screen has no
 messages, stays available while a reply is running, and is hidden when the
-Session's Agent is no longer available or on an A2A or Trigger run's Session. A
+Session's Agent is detached or archived, or on an A2A or Trigger run's Session. A
 Workspace with a
 [Provider](/concepts/providers) and no Agents shows **No agents yet** in the
 sidebar, with **Create your first agent** for the Owner; with no Provider, the

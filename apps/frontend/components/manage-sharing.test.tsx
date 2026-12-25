@@ -75,16 +75,47 @@ describe("ManageAttachmentsDialog attach", () => {
 
 describe("ManageAttachmentsDialog detach", () => {
   it("surfaces the backend's reason inline and does not revalidate when detach is refused", async () => {
-    stubRejectedSave("Locked elsewhere", 403);
+    stubRejectedSave(
+      "This Agent is replying in this Workspace. Stop it or wait until it finishes, then detach it",
+      409,
+    );
 
     await renderDialog({
       attached: [{ workspaceId: "ws1", workspaceName: "Engineering" }],
     });
     fireEvent.click(screen.getByLabelText("Detach Engineering"));
 
-    expect(await screen.findByText("Locked elsewhere")).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "This Agent is replying in this Workspace. Stop it or wait until it finishes, then detach it",
+      ),
+    ).toBeInTheDocument();
     expect(mutate).not.toHaveBeenCalled();
     expect(screen.getByText("Engineering")).toBeInTheDocument();
+  });
+
+  it("refreshes that Workspace's Agents and Session keys after detaching", async () => {
+    stubAcceptedSave();
+
+    await renderDialog({
+      attached: [{ workspaceId: "ws1", workspaceName: "Engineering" }],
+    });
+    fireEvent.click(screen.getByLabelText("Detach Engineering"));
+
+    await waitFor(() =>
+      expect(mutate.mock.calls.some(([key]) => typeof key === "function")).toBe(
+        true,
+      ),
+    );
+    const predicate = mutate.mock.calls.find(
+      ([key]) => typeof key === "function",
+    )![0] as (key: unknown) => boolean;
+    expect(
+      predicate("http://test/organizations/org1/workspaces/ws1/sessions/s1"),
+    ).toBe(true);
+    expect(
+      predicate("http://test/organizations/org1/workspaces/ws1/agents/a1"),
+    ).toBe(true);
   });
 });
 

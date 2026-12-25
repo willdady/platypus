@@ -374,10 +374,11 @@ export const agentSessionSchema = z.object({
   a2aClientName: z.string().nullable().optional(),
   // Why the Session cannot be changed from the app (ADR-0059), left out when
   // it can. `a2a_client` means it belongs to the A2A client that started it;
-  // `trigger_run` means it belongs to a Trigger run; `agent_archived` means its
+  // `trigger_run` means it belongs to a Trigger run; `agent_detached` means its
+  // Agent is no longer attached to the Workspace; `agent_archived` means its
   // Agent is archived.
   readOnlyReason: z
-    .enum(["a2a_client", "trigger_run", "agent_archived"])
+    .enum(["a2a_client", "trigger_run", "agent_detached", "agent_archived"])
     .optional(),
   lastActiveAt: z.date(),
   createdAt: z.date(),
@@ -696,14 +697,14 @@ export const agentResponseSchema = agentBaseSchema.extend({
 export type AgentResponse = z.infer<typeof agentResponseSchema>;
 
 /**
- * An archived Agent as the archived list returns it: enough to show the row
- * and open its History, and nothing else.
+ * An archived or detached Agent as the Workspace's archived list returns it:
+ * enough to show the row and open its History, and nothing else.
  */
 export const archivedAgentSchema = z.object({
   id: z.string(),
   name: z.string(),
   avatarUrl: z.string().optional(),
-  reason: z.literal("archived"),
+  reason: z.enum(["archived", "detached"]),
 });
 
 export type ArchivedAgent = z.infer<typeof archivedAgentSchema>;

@@ -983,6 +983,23 @@ describe("AppSidebar Archived section", () => {
       screen.queryByRole("button", { name: "Actions for Old Agent" }),
     ).not.toBeInTheDocument();
   });
+
+  it("badges a detached Agent, opens its History and leaves out its row menu", () => {
+    setRead("agents", { results: [] });
+    setRead("agents?archived=true", {
+      results: [{ id: "det1", name: "Detached Agent", reason: "detached" }],
+    });
+    renderSidebar();
+    fireEvent.click(screen.getByRole("button", { name: "Archived" }));
+
+    expect(
+      screen.getByRole("link", { name: /Detached Agent/ }),
+    ).toHaveAttribute("href", "/org1/workspace/ws1/agents/det1/history");
+    expect(screen.getByText("Detached")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Actions for Detached Agent" }),
+    ).not.toBeInTheDocument();
+  });
 });
 
 describe("AppSidebar mobile sheet", () => {

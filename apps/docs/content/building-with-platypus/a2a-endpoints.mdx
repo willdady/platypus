@@ -454,7 +454,8 @@ Memories** off.
 - Archiving the Agent keeps its endpoints and their tokens, but they stop
   answering straight away; see [Agent archived](#agent-archived).
 - Detaching a Shared Agent from the Workspace deletes the Workspace's endpoints
-  for it, and their tokens.
+  for it, and their tokens. Its Sessions stay in the Workspace and become
+  read-only until an Org Admin attaches the Agent again.
 - Transferring the Workspace to a new Owner deletes every token on its
   endpoints and stops their clients' work at once.
 - Running Tasks on an endpoint deleted with a detached Shared Agent, whose Agent

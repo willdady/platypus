@@ -106,15 +106,16 @@ Code, Mermaid, HTML or SVG.
 Each card shows the Artifact's title, its type and when it last changed. When an
 Agent created it, the card also says **Created by** with that Agent's name. The
 name links to the Agent's settings while the Agent is active in this Workspace,
-to its History while it is in the Archived list, and is plain text otherwise. An
-uploaded Artifact, or one with no creator, shows no **Created by**.
+to its History while it is in the Archived list (including a detached Agent),
+and is plain text otherwise. An uploaded Artifact, or one with no creator, shows
+no **Created by**.
 
 Click a card to open it full page at its own address, which you can bookmark or
 share with someone who can open the Workspace. The page uses the same viewer
 as the Session panel, with **Preview**, **Code** and the copy and download buttons.
 The page also shows **Created by** with the Agent's name when there is one; if
-that Agent is archived it links to its History, and if it is not available in
-this Workspace the name is plain text.
+that Agent is archived or detached it links to its History, and if it is not
+available in this Workspace the name is plain text.
 
 The card's ⋮ menu offers:
 
@@ -154,10 +155,10 @@ an Agent wrote — see
 
 <Callout type="info">
   An Artifact records the Agent that created it, and its **Created by** keeps
-  that Agent's name even while the Agent is archived. Deleting the Session that
-  made it also keeps the Artifact. A later rewrite or edit by another Agent or
-  by you never changes who created it. Deleting the Workspace deletes its
-  Artifacts.
+  that Agent's name even while the Agent is archived or detached. Deleting the
+  Session that made it also keeps the Artifact. A later rewrite or edit by
+  another Agent or by you never changes who created it. Deleting the Workspace
+  deletes its Artifacts.
 </Callout>
 
 ## Asking for a change

@@ -6,21 +6,27 @@ import {
   mockScopedSWR,
   resetListHarness,
   renderList,
+  mutate,
+  stubAcceptedSave,
 } from "@/test/list-test-harness";
+import { fireEvent, waitFor } from "@testing-library/react";
 
 vi.mock("@/components/auth-provider", () => authMock);
 vi.mock("swr", () => swrMock);
 
 import { AttachSharedResourceDialog } from "./attach-shared-resource-dialog";
 
-function renderDialog(attachedIds: string[] = []) {
+function renderDialog(
+  attachedIds: string[] = [],
+  resourceType: "skill" | "agent" = "skill",
+) {
   return renderList(
     <AttachSharedResourceDialog
       open={true}
       onOpenChange={() => {}}
       orgId="org1"
       workspaceId="ws1"
-      resourceType="skill"
+      resourceType={resourceType}
       attachedIds={attachedIds}
       onAttached={() => {}}
     />,
@@ -63,5 +69,31 @@ describe("AttachSharedResourceDialog", () => {
 
     expect(screen.getByText("Research")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Attach" })).toBeInTheDocument();
+  });
+
+  it("refreshes the Workspace's Agents and Session keys after reattaching an Agent", async () => {
+    stubAcceptedSave({ id: "att-1" }, 201);
+    mockScopedSWR(
+      { "/agents": [{ id: "a1", name: "Shared Agent" }] },
+      { strict: true },
+    );
+    await renderDialog([], "agent");
+
+    fireEvent.click(screen.getByRole("button", { name: "Attach" }));
+
+    await waitFor(() =>
+      expect(mutate.mock.calls.some(([key]) => typeof key === "function")).toBe(
+        true,
+      ),
+    );
+    const predicate = mutate.mock.calls.find(
+      ([key]) => typeof key === "function",
+    )![0] as (key: unknown) => boolean;
+    expect(
+      predicate("http://test/organizations/org1/workspaces/ws1/sessions/s1"),
+    ).toBe(true);
+    expect(
+      predicate("http://test/organizations/org1/workspaces/ws1/agents/a1"),
+    ).toBe(true);
   });
 });

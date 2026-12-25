@@ -76,7 +76,7 @@ beforeEach(resetListHarness);
 describe("AgentsList detach", () => {
   it("surfaces the backend's reason and keeps the row when detach is refused", async () => {
     const fetchMock = stubRejectedSave(
-      "This agent is a sub-agent elsewhere",
+      "This Agent is replying in this Workspace. Stop it or wait until it finishes, then detach it",
       409,
     );
 
@@ -84,7 +84,9 @@ describe("AgentsList detach", () => {
     await confirmDialog(/Detach/);
 
     expect(
-      await screen.findByText("This agent is a sub-agent elsewhere"),
+      await screen.findByText(
+        "This Agent is replying in this Workspace. Stop it or wait until it finishes, then detach it",
+      ),
     ).toBeInTheDocument();
     expect(mutate).not.toHaveBeenCalled();
     expect(screen.getByText("Detach shared agent")).toBeInTheDocument();
@@ -92,6 +94,38 @@ describe("AgentsList detach", () => {
       "http://test/organizations/org1/workspaces/ws1/attachments/agent/a1",
       expect.objectContaining({ method: "DELETE" }),
     );
+  });
+
+  it("says the Agent's Sessions here are kept and become read-only", async () => {
+    await renderAgents([orgAgent], "Detach");
+
+    expect(
+      screen.getByText(/Its sessions here are kept and become read-only\./),
+    ).toBeInTheDocument();
+  });
+
+  it("refreshes the scope's Agents and Session keys after detaching", async () => {
+    stubAcceptedSave();
+
+    await renderAgents([orgAgent], "Detach");
+    await confirmDialog(/Detach/);
+
+    await waitFor(() =>
+      expect(mutate.mock.calls.some(([key]) => typeof key === "function")).toBe(
+        true,
+      ),
+    );
+    const predicate = mutate.mock.calls.find(
+      ([key]) => typeof key === "function",
+    )![0] as (key: unknown) => boolean;
+    expect(
+      predicate(
+        "http://test/organizations/org1/workspaces/ws1/sessions/chat-1",
+      ),
+    ).toBe(true);
+    expect(
+      predicate("http://test/organizations/org1/workspaces/ws1/agents/a1"),
+    ).toBe(true);
   });
 
   it("points the detach dialog's Org settings link at that agent's organization page", async () => {

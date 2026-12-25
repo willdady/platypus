@@ -199,14 +199,50 @@ describe("ArtifactViewer", () => {
     );
   });
 
-  it("shows Created by as plain text when the Agent is unavailable here", () => {
+  it("shows Created by linking to the detached Agent's History using its name", () => {
+    artifactHook.mockReturnValue({
+      data: {
+        ...markdown,
+        artifact: {
+          ...markdown.artifact,
+          createdByAgentId: "agent-detached",
+          createdByAgentName: "Detached Helper",
+        },
+      },
+      isLoading: false,
+    });
+    scopedList.mockImplementation((entity?: unknown) =>
+      entity === "agents?archived=true"
+        ? {
+            results: [
+              {
+                id: "agent-detached",
+                name: "Detached Helper",
+                reason: "detached",
+              },
+            ],
+          }
+        : { results: [] },
+    );
+
+    renderViewer({ showCreator: true });
+
+    expect(
+      screen.getByRole("link", { name: "Detached Helper" }),
+    ).toHaveAttribute(
+      "href",
+      "/org-1/workspace/ws-1/agents/agent-detached/history",
+    );
+  });
+
+  it("shows Created by as plain text when a detached Agent has no Sessions here", () => {
     artifactHook.mockReturnValue({
       data: {
         ...markdown,
         artifact: {
           ...markdown.artifact,
           createdByAgentId: "agent-gone",
-          createdByAgentName: "Gone Helper",
+          createdByAgentName: "Detached Helper",
         },
       },
       isLoading: false,
@@ -215,9 +251,9 @@ describe("ArtifactViewer", () => {
     renderViewer({ showCreator: true });
 
     expect(screen.getByText(/Created by/)).toBeInTheDocument();
-    expect(screen.getByText("Gone Helper")).toBeInTheDocument();
+    expect(screen.getByText("Detached Helper")).toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "Gone Helper" }),
+      screen.queryByRole("link", { name: "Detached Helper" }),
     ).not.toBeInTheDocument();
   });
 

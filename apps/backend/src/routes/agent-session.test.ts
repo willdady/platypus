@@ -1207,7 +1207,7 @@ describe("Session Routes", () => {
       dispose: vi.fn().mockResolvedValue(undefined),
     };
 
-    it("refuses a Session whose stored Agent is unavailable, even when no Agent is named", async () => {
+    it("refuses a Session whose stored Agent is detached, even when no Agent is named", async () => {
       mockSession();
       seedTenant({
         agent_session: [{ id: "chat-gone", workspaceId, agentId: "gone" }],
@@ -1216,6 +1216,13 @@ describe("Session Routes", () => {
             id: "agent-1",
             workspaceId,
             organizationId: null,
+            providerId: "p1",
+            modelId: "m1",
+          },
+          {
+            id: "gone",
+            workspaceId: null,
+            organizationId: "org-1",
             providerId: "p1",
             modelId: "m1",
           },
@@ -1234,8 +1241,7 @@ describe("Session Routes", () => {
 
       expect(res.status).toBe(409);
       expect(await res.json()).toEqual({
-        error:
-          "This Session's Agent is no longer available in this Workspace and cannot be continued",
+        error: "This Session's Agent is no longer attached to this Workspace",
       });
       expect(mockPrepareTurn).not.toHaveBeenCalled();
     });
@@ -1569,6 +1575,99 @@ describe("Session Routes", () => {
       expect(res.status).toBe(200);
       expect(mockPrepareTurn.mock.calls[0]?.[0]).toMatchObject({
         request: { agentId: "agent-1" },
+      });
+    });
+
+    it("continues a detached Shared Agent's Session after it is attached again", async () => {
+      mockSession();
+      const fake = seedTenant({
+        agent_session: [
+          {
+            id: "chat-shared",
+            workspaceId,
+            agentId: "shared-1",
+            activeLeafId: null,
+          },
+        ],
+        agent: [
+          {
+            id: "shared-1",
+            workspaceId: null,
+            organizationId: orgId,
+            providerId: "p1",
+            modelId: "m1",
+          },
+        ],
+        attachment: [
+          {
+            id: "att-shared",
+            workspaceId,
+            resourceType: "agent",
+            resourceId: "shared-1",
+          },
+        ],
+      });
+      mockPrepareTurn.mockResolvedValue(validTurn);
+
+      const detach = await app.request(
+        `/organizations/${orgId}/workspaces/${workspaceId}/attachments/agent/shared-1`,
+        { method: "DELETE" },
+      );
+      expect(detach.status).toBe(200);
+
+      const refused = await app.request(`${baseUrl}/chat-shared/turns`, {
+        method: "POST",
+        body: JSON.stringify({
+          trigger: "submit",
+          message: hello,
+          parentId: null,
+        }),
+        headers: { "Content-Type": "application/json" },
+      });
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toEqual({
+        error: "This Session's Agent is no longer attached to this Workspace",
+      });
+      expect(mockPrepareTurn).not.toHaveBeenCalled();
+
+      const read = await app.request(`${baseUrl}/chat-shared`);
+      expect(read.status).toBe(200);
+      expect(await read.json()).toMatchObject({
+        id: "chat-shared",
+        readOnlyReason: "agent_detached",
+      });
+
+      const reattach = await app.request(
+        `/organizations/${orgId}/workspaces/${workspaceId}/attachments`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            resourceType: "agent",
+            resourceId: "shared-1",
+          }),
+          headers: { "Content-Type": "application/json" },
+        },
+      );
+      expect(reattach.status).toBe(201);
+      expect(
+        fake.tables.attachment.some(
+          (row) =>
+            row.resourceId === "shared-1" && row.workspaceId === workspaceId,
+        ),
+      ).toBe(true);
+
+      const resumed = await app.request(`${baseUrl}/chat-shared/turns`, {
+        method: "POST",
+        body: JSON.stringify({
+          trigger: "submit",
+          message: hello,
+          parentId: null,
+        }),
+        headers: { "Content-Type": "application/json" },
+      });
+      expect(resumed.status).toBe(200);
+      expect(mockPrepareTurn.mock.calls[0]?.[0]).toMatchObject({
+        request: { agentId: "shared-1" },
       });
     });
 

@@ -5,7 +5,6 @@ import { resolveScoped } from "./scoped-resource.ts";
 import { db } from "../index.ts";
 import {
   a2aEndpoint as a2aEndpointTable,
-  agent as agentTable,
   agentSession as agentSessionTable,
 } from "../db/schema.ts";
 import { ownedWhere } from "./workspace-resource.ts";
@@ -31,8 +30,7 @@ import { endTurnIn, turnEnded } from "./a2a-task-lifecycle.ts";
 import { agentSessionRunIsLive } from "../runs/agent-session-run-heartbeat.ts";
 import { withRunSource } from "../event-causation.ts";
 import {
-  AGENT_SESSION_AGENT_ARCHIVED_MESSAGE,
-  AGENT_SESSION_AGENT_UNAVAILABLE_MESSAGE,
+  refuseAgentSessionAgentState,
   refuseUnwritableAgentSession,
   requireAgentSessionAgent,
   type AgentSessionCaller,
@@ -97,19 +95,16 @@ export const startTurn = async (params: {
         })
       : null;
     if (storedAgentId && !storedAgent) {
-      const [storedAgentRow] = await db
-        .select()
-        .from(agentTable)
-        .where(eq(agentTable.id, storedAgentId))
-        .limit(1);
-      if (storedAgentRow?.archivedAt != null) {
-        throw new ConflictError(AGENT_SESSION_AGENT_ARCHIVED_MESSAGE);
-      }
+      await refuseAgentSessionAgentState(
+        db,
+        { agentId: storedAgentId },
+        scope.workspaceId,
+      );
     }
     refuseUnwritableAgentSession(existing, caller);
     const resolvedAgentId = requireAgentSessionAgent(existing);
     if (!storedAgent) {
-      throw new ConflictError(AGENT_SESSION_AGENT_UNAVAILABLE_MESSAGE);
+      throw new ConflictError("Agent not found");
     }
     if (request.agentId && request.agentId !== resolvedAgentId) {
       throw new ConflictError("This Session belongs to another Agent");
