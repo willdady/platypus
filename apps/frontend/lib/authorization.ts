@@ -90,6 +90,11 @@ export const canManageWorkspaceDelegation = orgAdminOnly;
 
 export const canTransferWorkspace = orgAdminOnly;
 
+// why: the Workspace Owner and Org Admins (and Operator) can save Workspace settings
+export function canChangeWorkspaceMemory(actor: Actor): boolean {
+  return actor === "workspace-owner" || isOrgAdminOrAbove(actor);
+}
+
 // why: literal ownership, not Actor — an owning Org Admin still cannot send
 export function canSendAgentSessionMessages(ownsWorkspace: boolean): boolean {
   return ownsWorkspace;

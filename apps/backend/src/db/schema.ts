@@ -186,6 +186,10 @@ export const workspace = pgTable(
     memoryEmbeddingProviderId: t
       .text("memory_embedding_provider_id")
       .references(() => provider.id, { onDelete: "set null" }),
+    memoryNoteDismissed: t
+      .boolean("memory_note_dismissed")
+      .notNull()
+      .default(false),
 
     providerSelfManagement: t
       .boolean("provider_self_management")

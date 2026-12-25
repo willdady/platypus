@@ -14,6 +14,7 @@ import {
   kanbanBoardUpdateSchema,
   workspaceSchema,
   workspaceCreateSchema,
+  workspaceUpdateSchema,
   agentSchema,
   organizationCreateSchema,
   invitationCreateSchema,
@@ -484,6 +485,73 @@ describe("Workspace Create Schema", () => {
         organizationId: "org-2",
       }).success,
     ).toBe(false);
+  });
+
+  it("accepts Memory from the Provider created in the same request", () => {
+    expect(
+      workspaceCreateSchema.safeParse({
+        name: "Test Workspace",
+        provider: {
+          name: "OpenAI",
+          providerType: "OpenAI",
+          apiKey: "sk-test",
+          apiMode: "responses",
+          searchSource: "native",
+          modelIds: [{ id: "gpt-4o" }],
+          memoryExtractionModelId: "gpt-4o",
+        },
+        memory: { source: "new" },
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects Memory from a new Provider when the request creates none", () => {
+    expect(
+      workspaceCreateSchema.safeParse({
+        name: "Test Workspace",
+        memory: { source: "new" },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("accepts Memory from one of the attached Shared Providers", () => {
+    expect(
+      workspaceCreateSchema.safeParse({
+        name: "Test Workspace",
+        sharedProviderIds: ["shared-1"],
+        memory: { source: "shared", providerId: "shared-1" },
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects Memory from a Shared Provider the request does not attach", () => {
+    expect(
+      workspaceCreateSchema.safeParse({
+        name: "Test Workspace",
+        sharedProviderIds: ["shared-1"],
+        memory: { source: "shared", providerId: "shared-2" },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects an unknown Memory source", () => {
+    expect(
+      workspaceCreateSchema.safeParse({
+        name: "Test Workspace",
+        memory: { source: "workspace" },
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("Workspace Update Schema", () => {
+  it("accepts dismissing the Memory note without changing other settings", () => {
+    expect(
+      workspaceUpdateSchema.safeParse({
+        name: "Test Workspace",
+        memoryNoteDismissed: true,
+      }).success,
+    ).toBe(true);
   });
 });
 

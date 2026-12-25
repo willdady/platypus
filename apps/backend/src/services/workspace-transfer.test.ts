@@ -162,6 +162,20 @@ describe("transferWorkspace", () => {
     expect(await ids("trigger", `"enabled"`)).toEqual(["t-1", "t-2", "t-cron"]);
   });
 
+  it("clears a dismissed Memory note so the new Owner sees it", async () => {
+    await pg.exec(
+      `UPDATE "workspace" SET "memory_note_dismissed" = true WHERE "id" = 'ws-1'`,
+    );
+
+    await transfer("u-new");
+
+    expect(
+      await rows(
+        `SELECT "memory_note_dismissed" FROM "workspace" WHERE "id" = 'ws-1'`,
+      ),
+    ).toEqual([{ memory_note_dismissed: false }]);
+  });
+
   it("accepts a member whose ban has expired", async () => {
     await pg.exec(
       `UPDATE "user" SET "ban_expires" = now() - interval '1 day' WHERE "id" = 'u-banned'`,

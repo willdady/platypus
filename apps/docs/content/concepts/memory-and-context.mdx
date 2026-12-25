@@ -25,11 +25,24 @@ your projects, and earlier conversations — without you repeating yourself.
 
 Memory is a **Workspace-level** setting, not a per-Agent one. It is switched on
 by choosing a **Memory Extraction Provider** in the Workspace form, which the
-Workspace Owner or an Org Admin can do. Leave it **Disabled** and nothing new is
-extracted — but summaries already written stay in the prompt until they age out
-of the window below. A **Memory Embedding Provider** is a separate choice, used
-to generate embeddings for memory summaries. If either dropdown is empty, see [The two Provider
+Workspace Owner or an Org Admin can do, or with **Turn on Memory** during the
+Workspace wizard's **Memory** step. When the wizard uses a Provider created in
+the same step, that Provider must have a **Memory Extraction Model**; when it
+uses a Shared Provider, you pick from the chosen Shared Providers that have one.
+A Provider with an embedding model and a type that supports embeddings also
+becomes the Workspace's **Memory Embedding Provider**. Leave **Memory Extraction
+Provider** **Disabled** and nothing new is extracted — but summaries already
+written stay in the prompt until they age out of the window below. A **Memory
+Embedding Provider** is a separate choice, used to generate embeddings for
+memory summaries. If either dropdown is empty, see [The two Provider
 dropdowns](/administering/workspaces#the-two-provider-dropdowns).
+
+While Memory is off, the Workspace Owner and Org Admins see a note above the
+composer in a Session with no messages yet explaining that Memory is off in the
+Workspace, so Agents don't remember past Sessions. Its **Turn on** link opens
+the Workspace settings, and **Dismiss** hides it for everyone in that
+Workspace. A Workspace transfer clears the dismissal, so the new Owner sees the
+note again.
 
 ### What the model sees
 
