@@ -9,14 +9,13 @@ import { createSandboxTools } from "../sandbox/tools.ts";
 import type { SandboxBackend, SandboxContext } from "../sandbox/types.ts";
 import { loadPlugins } from "../plugins/loader.ts";
 import { ALWAYS_ON_PLUGINS, BUILTIN_PLUGINS } from "../plugins/builtin.ts";
-import { MEMORY_TOOLSET_ID, type ToolSetRegistration } from "../tools/index.ts";
+import type { ToolSetRegistration } from "../tools/index.ts";
 import type { WebBackendRegistration } from "../web-backends/index.ts";
 import {
   DELEGATE_TOOL_NAME,
   SKILL_TOOL_NAMES,
   WEB_BACKEND_TOOL_NAMES,
 } from "../tools/turn-tool-names.ts";
-import { MEMORY_TOOL_NAMES } from "../tools/memory.ts";
 
 // why: derived from BUILTIN_PLUGINS so a new core plugin's tools are audited without a hand list
 const GATED_CORE_PLUGIN_NAMES = Object.keys(BUILTIN_PLUGINS).filter(
@@ -65,7 +64,7 @@ let materializedNames: string[] = [];
 const failedFactories: string[] = [];
 
 beforeAll(async () => {
-  // why: a local registry plus fixtures replace global db mocks; memory needs a live row so its static names are read instead
+  // why: a local registry plus fixtures replace global db mocks
   const registrations: ToolSetRegistration[] = [];
   const webBackends: WebBackendRegistration[] = [];
   await loadPlugins({
@@ -85,7 +84,6 @@ beforeAll(async () => {
   const names = new Set<string>(sandboxToolNames());
 
   for (const registration of registrations) {
-    if (registration.id === MEMORY_TOOLSET_ID) continue;
     const tools = await registration.buildTurnTools(
       STUB_CONTEXT,
       undefined,
@@ -98,9 +96,6 @@ beforeAll(async () => {
 
   if (webBackends.length > 0) {
     for (const name of WEB_BACKEND_TOOL_NAMES) names.add(name);
-  }
-  if (registrations.some(({ id }) => id === MEMORY_TOOLSET_ID)) {
-    for (const name of MEMORY_TOOL_NAMES) names.add(name);
   }
   for (const name of SKILL_TOOL_NAMES) names.add(name);
   names.add(DELEGATE_TOOL_NAME);
@@ -174,8 +169,6 @@ const EXPECTED_CLEARABLE: Record<string, boolean> = {
   listNotifications: false,
   updateNotification: false,
   deleteNotification: false,
-  memorySearch: false,
-  memoryGet: false,
   createArtifact: false,
   updateArtifact: false,
   readArtifact: true,

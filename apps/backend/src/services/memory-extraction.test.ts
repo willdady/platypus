@@ -1,11 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import {
-  dbError,
-  renderSql,
-  resetMockDb,
-  seedDb,
-  type FakeDb,
-} from "../test-utils.ts";
+import { dbError, resetMockDb, seedDb, type FakeDb } from "../test-utils.ts";
 import type { FakeDbOptions } from "../fake-db.ts";
 
 const { mockGenerateText, mockOpenProvider, mockGenerateEmbedding } =
@@ -35,7 +29,6 @@ const makeWorkspace = (overrides: Record<string, unknown> = {}) => ({
   ownerId: "u1",
   memoryExtractionProviderId: "p-extract",
   memoryEmbeddingProviderId: null,
-  maxDailySummaries: 90,
   ...overrides,
 });
 
@@ -242,21 +235,6 @@ describe("processMemoryExtractionBatch", () => {
         updatedAt: expect.any(Date) as unknown,
       }),
     ]);
-  });
-
-  it("prunes the user's summaries in the workspace past the cap, newest kept", async () => {
-    fake = seedExtracting({ workspace: { maxDailySummaries: 5 } });
-    fake.execute.mockResolvedValue({ rowCount: 2 });
-
-    await processMemoryExtractionBatch();
-
-    const { sql: query, params } = renderSql(fake.execute.mock.calls[0][0]);
-    expect(params).toEqual(["u1", "ws-1", 5]);
-    expect(query).toMatch(/user_id = \$1\s+AND workspace_id = \$2/);
-    expect(query).toMatch(/ORDER BY summary_date DESC\s+OFFSET \$3/);
-    expect(logger.info).toHaveBeenCalledWith(
-      "Pruned 2 old daily summaries for user u1 in workspace ws-1",
-    );
   });
 
   it("saves the summary without an embedding when embedding generation fails", async () => {

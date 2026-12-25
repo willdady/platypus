@@ -3,7 +3,6 @@
 import { FieldGroup, FieldSet } from "@/components/ui/field";
 import { FormTextField } from "@/components/form-text-field";
 import { FormSwitchField } from "@/components/form-switch-field";
-import { FieldWarning } from "@/components/field-warning";
 import { ProviderPointerSelect } from "@/components/provider-pointer-select";
 import { ExpandableTextarea } from "@/components/expandable-textarea";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
@@ -13,13 +12,7 @@ import { hardNavigate } from "@/components/unsaved-changes-guard";
 import { useEntityDelete, useEntityForm } from "@/hooks/use-entity-form";
 import { useRouter } from "next/navigation";
 import { type Workspace, type Provider } from "@platypus/schemas";
-import {
-  CONTEXT_MAX_LENGTH,
-  DEFAULT_WORKSPACE_MAX_DAILY_SUMMARIES,
-  WORKSPACE_MAX_DAILY_SUMMARIES_MAX,
-  WORKSPACE_MAX_DAILY_SUMMARIES_MIN,
-} from "@platypus/schemas";
-import { retractFieldError } from "@/lib/form-errors";
+import { CONTEXT_MAX_LENGTH } from "@platypus/schemas";
 import {
   canManageWorkspaceDelegation,
   canTransferWorkspace,
@@ -50,7 +43,6 @@ const RETRACTABLE_FIELDS = [
   "context",
   "memoryExtractionProviderId",
   "memoryEmbeddingProviderId",
-  "maxDailySummaries",
 ] as const;
 
 type WorkspaceFormData = {
@@ -58,7 +50,6 @@ type WorkspaceFormData = {
   context: string;
   memoryExtractionProviderId: string | null;
   memoryEmbeddingProviderId: string | null;
-  maxDailySummaries: number;
   providerSelfManagement: boolean;
   mcpSelfManagement: boolean;
   inboundTriggersAllowed: boolean;
@@ -108,7 +99,6 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
     formData,
     setFormData,
     validationErrors,
-    setValidationErrors,
     isSubmitting,
     canSubmit,
     handleChange,
@@ -121,7 +111,6 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
       context: "",
       memoryExtractionProviderId: null as string | null,
       memoryEmbeddingProviderId: null as string | null,
-      maxDailySummaries: DEFAULT_WORKSPACE_MAX_DAILY_SUMMARIES,
       providerSelfManagement: false,
       mcpSelfManagement: false,
       inboundTriggersAllowed: false,
@@ -134,7 +123,6 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
       context: workspace.context || "",
       memoryExtractionProviderId: workspace.memoryExtractionProviderId || null,
       memoryEmbeddingProviderId: workspace.memoryEmbeddingProviderId || null,
-      maxDailySummaries: workspace.maxDailySummaries,
       providerSelfManagement: workspace.providerSelfManagement ?? false,
       mcpSelfManagement: workspace.mcpSelfManagement ?? false,
       inboundTriggersAllowed: workspace.inboundTriggersAllowed ?? false,
@@ -145,7 +133,6 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
       context: data.context || null,
       memoryExtractionProviderId: data.memoryExtractionProviderId,
       memoryEmbeddingProviderId: data.memoryEmbeddingProviderId,
-      maxDailySummaries: data.maxDailySummaries,
       providerSelfManagement: data.providerSelfManagement,
       mcpSelfManagement: data.mcpSelfManagement,
       inboundTriggersAllowed: data.inboundTriggersAllowed,
@@ -228,44 +215,12 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
               kind="embedding"
               label="Memory Embedding Provider"
               noneLabel="Disabled"
-              description="Provider to use for generating memory embeddings. Required for semantic memory search. Set an embedding model ID on a provider to see it here."
+              description="Provider to use for generating memory embeddings. Set an embedding model ID on a provider to see it here."
               value={formData.memoryEmbeddingProviderId}
               onChange={(value) => setField("memoryEmbeddingProviderId", value)}
               error={validationErrors.memoryEmbeddingProviderId}
               disabled={isSubmitting}
               providers={providers}
-            />
-
-            <FormTextField
-              label="Memory Summary Retention"
-              name="maxDailySummaries"
-              type="number"
-              min={WORKSPACE_MAX_DAILY_SUMMARIES_MIN}
-              max={WORKSPACE_MAX_DAILY_SUMMARIES_MAX}
-              value={String(formData.maxDailySummaries)}
-              onChange={(value) => {
-                setValidationErrors((prev) =>
-                  retractFieldError(prev, "maxDailySummaries"),
-                );
-                setFormData((prevData) => ({
-                  ...prevData,
-                  maxDailySummaries:
-                    parseInt(value) || DEFAULT_WORKSPACE_MAX_DAILY_SUMMARIES,
-                }));
-              }}
-              disabled={isSubmitting}
-              error={validationErrors.maxDailySummaries}
-              description={
-                <>
-                  Maximum number of daily memory summaries to retain (7-365,
-                  default 90 days).{" "}
-                  <FieldWarning>
-                    Goes away in 5.0. Daily summaries are deleted on upgrading
-                    and are not converted; Memory is then built afresh from
-                    recent conversations.
-                  </FieldWarning>
-                </>
-              }
             />
 
             {canManageDelegation && (

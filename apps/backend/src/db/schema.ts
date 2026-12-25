@@ -189,7 +189,6 @@ export const workspace = pgTable(
       .boolean("memory_note_dismissed")
       .notNull()
       .default(false),
-    maxDailySummaries: t.integer("max_daily_summaries").notNull().default(90),
 
     providerSelfManagement: t
       .boolean("provider_self_management")

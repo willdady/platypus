@@ -1,5 +1,5 @@
 {
-  "id": "f3ec962f-1204-4219-9be4-81bf894793d1",
+  "id": "7a679718-08dd-46bc-ab64-8e692116bb81",
   "prevId": "51a1e6bc-ef81-4169-bc2b-f68bffa894ea",
   "version": "7",
   "dialect": "postgresql",
@@ -6095,20 +6095,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "memory_note_dismissed": {
-          "name": "memory_note_dismissed",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "max_daily_summaries": {
-          "name": "max_daily_summaries",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 90
         },
         "provider_self_management": {
           "name": "provider_self_management",

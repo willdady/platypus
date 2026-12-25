@@ -152,7 +152,6 @@ const turnFor = (agentId: string, overrides: Record<string, unknown> = {}) =>
       memoriesReferenceDate: new Date("2026-05-03T12:00:00Z"),
       runMode: "interactive",
       includeMemories: true,
-      memoryTools: true,
       ...overrides,
     },
     drizzleTurnQueries,

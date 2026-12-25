@@ -271,7 +271,6 @@ const runTrigger = async (
     messages,
     memoriesReferenceDate: new Date(),
     includeMemories: trigger.includeMemories,
-    memoryTools: true,
   };
 
   const owner = { workspaceId, ownerId: workspace.ownerId };

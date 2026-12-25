@@ -189,7 +189,6 @@ const baseWorkspace = {
   memoryExtractionProviderId: null,
   memoryEmbeddingProviderId: null,
   memoryNoteDismissed: false,
-  maxDailySummaries: 30,
   providerSelfManagement: false,
   mcpSelfManagement: false,
   inboundTriggersAllowed: false,
@@ -210,7 +209,6 @@ const baseInput = {
   memoriesReferenceDate: new Date("2026-05-03T12:00:00Z"),
   runMode: "interactive" as const,
   includeMemories: true,
-  memoryTools: true,
 };
 
 describe("session-execution", () => {
@@ -2351,103 +2349,6 @@ describe("session-execution", () => {
       );
 
       expect(Object.keys(turn.stream.tools)).not.toContain(toolSetId);
-    });
-
-    let offerSearch = true;
-    const registerMemoryToolSet = () => {
-      offerSearch = true;
-      if (hasToolSet("memory")) return;
-      const stub = { description: "x" } as never;
-      registerToolSet(
-        "memory",
-        composeToolSet({
-          id: "memory",
-          pluginName: "test-plugin",
-          isCore: true,
-          contribution: {
-            name: "Memory",
-            category: "Memory",
-            description: "Test tools",
-            tools: (): Record<string, never> =>
-              offerSearch
-                ? { memorySearch: stub, memoryGet: stub }
-                : { memoryGet: stub },
-          },
-          plugin: makePluginContext(),
-        }),
-      );
-    };
-
-    it("names memorySearch in the prompt only when the turn offers it", async () => {
-      registerMemoryToolSet();
-      const agent = { ...baseAgent, toolSetIds: ["memory"] };
-      const turn = () =>
-        prepareTurn(
-          { ...baseInput, request: { agentId: agent.id } },
-          createInMemoryTurnQueries({
-            workspaces: [baseWorkspace],
-            agents: [agent],
-            providers: [baseProvider],
-          }),
-        );
-
-      const withSearch = await turn();
-      expect(withSearch.stream.system).toContain(
-        "memorySearch and memoryGet tools",
-      );
-
-      offerSearch = false;
-      const withoutSearch = await turn();
-      expect(withoutSearch.stream.tools).not.toHaveProperty("memorySearch");
-      expect(withoutSearch.stream.system).toContain("the memoryGet tool");
-      expect(withoutSearch.stream.system).not.toContain("memorySearch");
-    });
-
-    describe("memoryTools", () => {
-      const memoryTurn = (input: {
-        includeMemories?: boolean;
-        memoryTools?: boolean;
-      }) => {
-        registerMemoryToolSet();
-        const agent = { ...baseAgent, toolSetIds: ["memory"] };
-        return prepareTurn(
-          { ...baseInput, request: { agentId: agent.id }, ...input },
-          createInMemoryTurnQueries({
-            workspaces: [baseWorkspace],
-            agents: [agent],
-            providers: [baseProvider],
-          }),
-        );
-      };
-
-      it("off withholds memorySearch and memoryGet, and the prompt offers neither", async () => {
-        const turn = await memoryTurn({
-          includeMemories: false,
-          memoryTools: false,
-        });
-
-        expect(turn.stream.tools).not.toHaveProperty("memorySearch");
-        expect(turn.stream.tools).not.toHaveProperty("memoryGet");
-        expect(turn.stream.system).not.toContain("memorySearch");
-        expect(turn.stream.system).not.toContain("memoryGet");
-        await turn.dispose();
-      });
-
-      it("on serves the Memory tools", async () => {
-        const turn = await memoryTurn({ memoryTools: true });
-
-        expect(turn.stream.tools).toHaveProperty("memorySearch");
-        expect(turn.stream.tools).toHaveProperty("memoryGet");
-        await turn.dispose();
-      });
-
-      it("left alone, a run with Memories off (a Trigger) keeps the Memory tools", async () => {
-        const turn = await memoryTurn({ includeMemories: false });
-
-        expect(turn.stream.tools).toHaveProperty("memorySearch");
-        expect(turn.stream.tools).toHaveProperty("memoryGet");
-        await turn.dispose();
-      });
     });
   });
 

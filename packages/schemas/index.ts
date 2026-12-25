@@ -170,11 +170,6 @@ export type OrgGateAccess = z.infer<typeof orgGateAccessSchema>;
 export const WORKSPACE_NAME_MIN_LENGTH = 3;
 export const WORKSPACE_NAME_MAX_LENGTH = 30;
 
-// Daily memory-summary retention bounds, shared with the Workspace form.
-export const WORKSPACE_MAX_DAILY_SUMMARIES_MIN = 7;
-export const WORKSPACE_MAX_DAILY_SUMMARIES_MAX = 365;
-export const DEFAULT_WORKSPACE_MAX_DAILY_SUMMARIES = 90;
-
 export const workspaceSchema = z.object({
   id: z.string(),
   organizationId: z.string(),
@@ -190,11 +185,6 @@ export const workspaceSchema = z.object({
   // Sessions with Memory off has been dismissed for this Workspace. A transfer
   // clears it so the new Owner sees it again.
   memoryNoteDismissed: z.boolean().optional(),
-  maxDailySummaries: z
-    .number()
-    .int()
-    .min(WORKSPACE_MAX_DAILY_SUMMARIES_MIN)
-    .max(WORKSPACE_MAX_DAILY_SUMMARIES_MAX),
   // Per-workspace delegation flags (ADR-0006). Settable only by an org admin
   // (enforced in the workspace route); when true the owner may self-manage the
   // respective resource.
@@ -219,22 +209,16 @@ export const workspaceSchema = z.object({
 export type Workspace = z.infer<typeof workspaceSchema>;
 
 export const workspaceUpdateSchema = strictRequest(
-  workspaceSchema
-    .pick({
-      name: true,
-      context: true,
-      memoryExtractionProviderId: true,
-      memoryEmbeddingProviderId: true,
-      memoryNoteDismissed: true,
-      maxDailySummaries: true,
-      providerSelfManagement: true,
-      mcpSelfManagement: true,
-      inboundTriggersAllowed: true,
-    })
-    // A read always carries the cap; an update may leave it alone.
-    .extend({
-      maxDailySummaries: workspaceSchema.shape.maxDailySummaries.optional(),
-    }),
+  workspaceSchema.pick({
+    name: true,
+    context: true,
+    memoryExtractionProviderId: true,
+    memoryEmbeddingProviderId: true,
+    memoryNoteDismissed: true,
+    providerSelfManagement: true,
+    mcpSelfManagement: true,
+    inboundTriggersAllowed: true,
+  }),
 );
 
 /**
@@ -3217,9 +3201,6 @@ export type ProviderTestResponse = z.infer<typeof providerTestResponseSchema>;
 
 // The id of the tool set that gives an Agent the Workspace's Sandbox tools.
 export const SANDBOX_TOOLSET_ID = "sandbox";
-
-// The id of the tool set that gives an Agent the Memory tools.
-export const MEMORY_TOOLSET_ID = "memory";
 
 // Workspace-default environment variables merged into every sandbox shell.exec
 // call. See docs/adr/0004-sandbox-workspace-default-env-vars.md for rationale,
