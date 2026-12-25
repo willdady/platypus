@@ -265,6 +265,20 @@ describe("the query-parameterized key builders", () => {
     expect(limited).toContain("limit=100");
   });
 
+  it("builds the Session list's filtered key with every supplied filter", () => {
+    expect(
+      agentSessionListEntity({
+        agentId: "a1",
+        kind: "interactive",
+        status: "running",
+        limit: 100,
+        offset: 20,
+      }),
+    ).toBe(
+      "sessions?agentId=a1&kind=interactive&status=running&limit=100&offset=20",
+    );
+  });
+
   it("makes the parameterless trigger list key a prefix of its includeFired variant", () => {
     const scope = { orgId: "org1", workspaceId: "ws1" };
     const prefix = scopedUrl(BACKEND_URL, triggerListEntity(), scope);

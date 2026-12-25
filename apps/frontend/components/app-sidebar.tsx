@@ -148,11 +148,13 @@ export function AppSidebar() {
   const now = new Date();
   const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
 
+  const activityOf = (agentSession: Serialized<AgentSessionListItem>) =>
+    new Date(agentSession.lastActiveAt ?? agentSession.createdAt);
   const last7Days = agentSessions.filter(
-    (agentSession) => new Date(agentSession.createdAt) >= sevenDaysAgo,
+    (agentSession) => activityOf(agentSession) >= sevenDaysAgo,
   );
   const other = agentSessions.filter(
-    (agentSession) => new Date(agentSession.createdAt) < sevenDaysAgo,
+    (agentSession) => activityOf(agentSession) < sevenDaysAgo,
   );
 
   const hasRecent = last7Days.length > 0;
@@ -180,7 +182,11 @@ export function AppSidebar() {
     mutate: revalidateAgentSessionList,
     onSuccess: (agentSession) => {
       if (pathname.startsWith(routes.sessions.detail(agentSession.id))) {
-        router.push(routes.sessions.root);
+        router.push(
+          agentSession.agentId
+            ? routes.sessions.forAgent(agentSession.agentId)
+            : routes.sessions.root,
+        );
       }
     },
   });
@@ -254,6 +260,10 @@ export function AppSidebar() {
                     <SidebarMenu>
                       {group.agentSessions.map((agentSession) => {
                         const label = agentSessionLabel(agentSession);
+                        const a2aClient =
+                          agentSession.a2aClientName !== undefined
+                            ? (agentSession.a2aClientName ?? "A2A client")
+                            : null;
                         return (
                           <SidebarMenuItem key={agentSession.id}>
                             <div className="flex items-center justify-between w-full">
@@ -273,13 +283,13 @@ export function AppSidebar() {
                                       aria-label="Run in progress"
                                     />
                                   )}
-                                  {agentSession.a2aClientName && (
+                                  {a2aClient && (
                                     <Network
                                       className="size-3 shrink-0 text-muted-foreground"
                                       role="img"
-                                      aria-label={`Over A2A from ${agentSession.a2aClientName}`}
+                                      aria-label={`Over A2A from ${a2aClient}`}
                                     >
-                                      <title>{`Over A2A from ${agentSession.a2aClientName}`}</title>
+                                      <title>{`Over A2A from ${a2aClient}`}</title>
                                     </Network>
                                   )}
                                   <p className="truncate">{label}</p>
@@ -332,6 +342,7 @@ export function AppSidebar() {
             ? agentSessionLabel(agentSessionDelete.target)
             : undefined
         }
+        consequence="Its files are deleted too. Artifacts it created are kept."
         {...agentSessionDelete.dialogProps}
       />
     </>

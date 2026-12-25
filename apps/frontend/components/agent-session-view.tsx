@@ -48,12 +48,7 @@ import { cn, joinUrl, optionalFetcher } from "@/lib/utils";
 import { orgRoutes, workspaceRoutes } from "@/lib/routes";
 import { agentSessionColumnClass } from "@/lib/artifact-panel-split";
 import { isTurnInFlight, runMayBeLive } from "@/lib/turn-recovery";
-import {
-  agentSessionListEntity,
-  matchesCollection,
-  scopedPath,
-  scopedUrl,
-} from "@/lib/api-write";
+import { scopedPath, scopedUrl } from "@/lib/api-write";
 import { useSandboxUploads } from "@/hooks/use-sandbox-uploads";
 import { Button } from "@/components/ui/button";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
@@ -127,6 +122,8 @@ import {
 import { HeaderActionsPortal } from "./header-actions";
 import { MessageEditor } from "./message-editor";
 import { AgentSessionReconnectingNotice } from "./agent-session-reconnecting-notice";
+import { AgentSessionSwitcher } from "./agent-session-switcher";
+import { AgentSessionDeleteMenu } from "./agent-session-delete-menu";
 import { toast } from "sonner";
 import { copyWithToast } from "@/lib/clipboard";
 import { AgentSessionComposer } from "./agent-session-composer";
@@ -216,16 +213,17 @@ export function AgentSessionView({
       isAgentSessionArtifactsKey(key, agentSessionId),
     ).catch(() => {});
   }, [mutateCache, agentSessionId]);
+  const sessionsUrl = useMemo(
+    () => scopedUrl(backendUrl || "", "sessions", scope),
+    [backendUrl, scope],
+  );
   const refreshAgentSessionList = useCallback(() => {
-    void mutateCache((key) =>
-      matchesCollection(
-        key,
-        backendUrl,
-        agentSessionListEntity({ limit: 100 }),
-        scope,
-      ),
+    void mutateCache(
+      (key) =>
+        typeof key === "string" &&
+        (key === sessionsUrl || key.startsWith(`${sessionsUrl}?`)),
     ).catch(() => {});
-  }, [mutateCache, backendUrl, scope]);
+  }, [mutateCache, sessionsUrl]);
   const refreshAgentSessionAfterTurn = useCallback(() => {
     refreshArtifacts();
     refreshAgentSessionList();
@@ -697,6 +695,38 @@ export function AgentSessionView({
         </HeaderActionsPortal>
       )
     ) : null;
+  const switcherAgentId = agentSessionData?.agentId ?? agentId;
+  const switcherButton = (
+    <HeaderActionsPortal>
+      <AgentSessionSwitcher
+        orgId={orgId}
+        workspaceId={workspaceId}
+        agentId={switcherAgentId}
+        currentSession={{
+          id: agentSessionId,
+          label: agentSessionData
+            ? agentSessionLabel(agentSessionData)
+            : "New session",
+          isA2A: agentSessionData?.readOnlyReason === "a2a_client",
+          a2aClientName: agentSessionData?.a2aClientName,
+        }}
+        turnInFlight={turnInFlight}
+        disabled={newSessionLoading}
+      />
+    </HeaderActionsPortal>
+  );
+  const deleteSessionButton =
+    ownsWorkspace && agentSessionData ? (
+      <HeaderActionsPortal>
+        <AgentSessionDeleteMenu
+          orgId={orgId}
+          workspaceId={workspaceId}
+          agentSessionId={agentSessionId}
+          label={agentSessionLabel(agentSessionData)}
+          agentId={agentSessionData.agentId}
+        />
+      </HeaderActionsPortal>
+    ) : null;
 
   const showSessionNotFound =
     agentSessionData === null &&
@@ -726,6 +756,7 @@ export function AgentSessionView({
     return (
       <>
         {filesButton}
+        {switcherButton}
         {newSessionButton}
         <AgentSessionSkeleton
           transcript={isTranscriptPending || messages.length > 0}
@@ -747,6 +778,7 @@ export function AgentSessionView({
     return (
       <>
         {filesButton}
+        {switcherButton}
         {newSessionButton}
         <AgentSessionSkeleton transcript readOnly={!canSendMessages} />
       </>
@@ -757,6 +789,7 @@ export function AgentSessionView({
     return (
       <>
         {filesButton}
+        {switcherButton}
         {newSessionButton}
         <AgentSessionSkeleton transcript={false} readOnly={!canSendMessages} />
       </>
@@ -879,7 +912,9 @@ export function AgentSessionView({
         )}
       >
         {filesButton}
+        {switcherButton}
         {newSessionButton}
+        {deleteSessionButton}
         <h1 className="sr-only">
           {agentSessionData
             ? agentSessionLabel(agentSessionData)

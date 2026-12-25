@@ -6,10 +6,10 @@ import { ConflictError, UpstreamError } from "../errors.ts";
 import {
   agentSessionActiveLeafSchema,
   agentSessionCompactSchema,
+  agentSessionListQuerySchema,
   turnSubmitSchema,
-  paginationQuerySchema,
 } from "@platypus/schemas";
-import { and, count, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, count, eq, isNotNull, isNull } from "drizzle-orm";
 import { requireAuth } from "../middleware/authentication.ts";
 import {
   requireOrgAccess,
@@ -51,6 +51,10 @@ import {
   loadAgentSessionLabels,
   type AgentSessionLabelEntry,
 } from "../services/agent-session-label.ts";
+import {
+  lastActiveAtDescSql,
+  lastActiveAtOf,
+} from "../services/agent-session-activity.ts";
 
 const servedMessages = (
   messages: StoredAgentSessionMessage[],
@@ -66,22 +70,26 @@ const servedMessages = (
 const agentSessionResponse = (
   {
     memorySnapshot: _memorySnapshot,
-    lastTurnAt: _lastTurnAt,
+    lastTurnAt,
     runHeartbeatAt: _runHeartbeatAt,
     runClaim: _runClaim,
     memoryCursorId: _memoryCursorId,
     activeLeafId: _activeLeafId,
     a2aTokenId: _a2aTokenId,
     a2aEndpointId,
-    a2aClientName: _a2aClientName,
+    a2aClientName,
     triggerRunId: _triggerRunId,
     ...response
   }: typeof agentSessionTable.$inferSelect,
   label: AgentSessionLabelEntry,
 ) => ({
   ...response,
+  lastActiveAt: lastActiveAtOf({ lastTurnAt, createdAt: response.createdAt }),
   ...(isA2aAgentSession({ a2aEndpointId })
-    ? { readOnlyReason: "a2a_client" as const }
+    ? {
+        readOnlyReason: "a2a_client" as const,
+        a2aClientName: a2aClientName ?? null,
+      }
     : {}),
   ...(label.labelText !== undefined
     ? { labelText: label.labelText }
@@ -103,14 +111,21 @@ agentSession.get(
   requireAuth,
   requireOrgAccess(),
   requireWorkspaceAccess,
-  validate("query", paginationQuerySchema(100)),
+  validate("query", agentSessionListQuerySchema),
   async (c) => {
     const { workspaceId } = workspaceScopeOf(c);
-    const { limit, offset } = c.req.valid("query");
+    const { limit, offset, agentId, kind, status } = c.req.valid("query");
 
     const whereClause = and(
       eq(agentSessionTable.workspaceId, workspaceId),
       isNull(agentSessionTable.triggerRunId),
+      ...(agentId ? [eq(agentSessionTable.agentId, agentId)] : []),
+      ...(kind === "a2a"
+        ? [isNotNull(agentSessionTable.a2aEndpointId)]
+        : kind === "interactive"
+          ? [isNull(agentSessionTable.a2aEndpointId)]
+          : []),
+      ...(status ? [eq(agentSessionTable.status, status)] : []),
     );
 
     const records = await db
@@ -120,12 +135,14 @@ agentSession.get(
         activeLeafId: agentSessionTable.activeLeafId,
         agentId: agentSessionTable.agentId,
         a2aClientName: agentSessionTable.a2aClientName,
+        a2aEndpointId: agentSessionTable.a2aEndpointId,
+        lastTurnAt: agentSessionTable.lastTurnAt,
         createdAt: agentSessionTable.createdAt,
         updatedAt: agentSessionTable.updatedAt,
       })
       .from(agentSessionTable)
       .where(whereClause)
-      .orderBy(desc(agentSessionTable.createdAt))
+      .orderBy(lastActiveAtDescSql, asc(agentSessionTable.id))
       .limit(limit)
       .offset(offset);
 
@@ -140,10 +157,24 @@ agentSession.get(
 
     return c.json({
       results: records.map(
-        ({ a2aClientName, activeLeafId: _activeLeafId, ...record }) => ({
+        ({
+          a2aClientName,
+          a2aEndpointId,
+          activeLeafId: _activeLeafId,
+          lastTurnAt,
+          ...record
+        }) => ({
           ...record,
+          lastActiveAt: lastActiveAtOf({
+            lastTurnAt,
+            createdAt: record.createdAt,
+          }),
           labelText: agentSessionLabelTextFromLookup(labels, record),
-          ...(a2aClientName ? { a2aClientName } : {}),
+          ...(a2aClientName
+            ? { a2aClientName }
+            : a2aEndpointId
+              ? { a2aClientName: null }
+              : {}),
         }),
       ),
       totalCount,
@@ -175,9 +206,6 @@ agentSession.get(
     });
     return c.json({
       ...agentSessionResponse(agentSessionRow, label),
-      ...(agentSessionRow.a2aClientName
-        ? { a2aClientName: agentSessionRow.a2aClientName }
-        : {}),
       messages: servedMessages(messages, backendBaseUrl()),
       tree,
       summaries,

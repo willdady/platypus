@@ -117,6 +117,9 @@ describe("workspaceRoutes", () => {
 
   it("builds item paths", () => {
     expect(routes.agents.detail("a1")).toBe("/org1/workspace/ws1/agents/a1");
+    expect(routes.agents.history("a1")).toBe(
+      "/org1/workspace/ws1/agents/a1/history",
+    );
     expect(routes.boards.detail("b1")).toBe("/org1/workspace/ws1/boards/b1");
     expect(routes.triggers.detail("t1")).toBe(
       "/org1/workspace/ws1/triggers/t1",
@@ -323,15 +326,18 @@ describe("sign-in next", () => {
 describe("isWorkspaceSidebarRoute", () => {
   const routes = workspaceRoutes("org1", "ws1");
 
-  it.each([routes.root, routes.sessions.root, routes.sessions.detail("c1")])(
-    "draws the sidebar on %s",
-    (pathname) => {
-      expect(isWorkspaceSidebarRoute(pathname)).toBe(true);
-    },
-  );
+  it.each([
+    routes.root,
+    routes.sessions.root,
+    routes.sessions.detail("c1"),
+    routes.agents.history("a1"),
+  ])("draws the sidebar on %s", (pathname) => {
+    expect(isWorkspaceSidebarRoute(pathname)).toBe(true);
+  });
 
   it.each([
     routes.agents.create,
+    routes.agents.detail("a1"),
     routes.boards.settings("b1"),
     `${routes.triggers.detail("t1")}/runs`,
     routes.settings.mcp,

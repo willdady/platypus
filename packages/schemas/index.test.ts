@@ -41,6 +41,7 @@ import {
   turnSubmitSchema,
   agentSessionSchema,
   agentSessionListItemSchema,
+  agentSessionListQuerySchema,
   triggerRunSchema,
   agentCreateSchema,
   agentUpdateSchema,
@@ -2869,6 +2870,7 @@ describe("Session labels, with titles and pins gone", () => {
     expect(agentSessionSchema.shape).not.toHaveProperty("title");
     expect(agentSessionSchema.shape).not.toHaveProperty("isPinned");
     expect(agentSessionListItemSchema.shape).toHaveProperty("labelText");
+    expect(agentSessionListItemSchema.shape).toHaveProperty("lastActiveAt");
     expect(agentSessionListItemSchema.shape).not.toHaveProperty("label");
     expect(agentSessionListItemSchema.shape).not.toHaveProperty("title");
     expect(agentSessionListItemSchema.shape).not.toHaveProperty("isPinned");
@@ -3002,6 +3004,44 @@ describe("paginationQuerySchema", () => {
         search: "plan",
       }),
     ).toEqual({ limit: 50, offset: 0, search: "plan" });
+  });
+});
+
+describe("agentSessionListQuerySchema", () => {
+  it("pages from the start, a hundred at a time, with no filters by default", () => {
+    expect(agentSessionListQuerySchema.parse({})).toEqual({
+      limit: 100,
+      offset: 0,
+    });
+  });
+
+  it("reads the Agent, kind and running status filters from query strings", () => {
+    expect(
+      agentSessionListQuerySchema.parse({
+        agentId: "a1",
+        kind: "interactive",
+        status: "running",
+        limit: "20",
+      }),
+    ).toEqual({
+      agentId: "a1",
+      kind: "interactive",
+      status: "running",
+      limit: 20,
+      offset: 0,
+    });
+  });
+
+  it("refuses an unknown kind, a status other than running and an unknown key", () => {
+    expect(
+      agentSessionListQuerySchema.safeParse({ kind: "trigger" }).success,
+    ).toBe(false);
+    expect(
+      agentSessionListQuerySchema.safeParse({ status: "succeeded" }).success,
+    ).toBe(false);
+    expect(
+      agentSessionListQuerySchema.safeParse({ search: "plan" }).success,
+    ).toBe(false);
   });
 });
 

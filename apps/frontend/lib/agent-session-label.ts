@@ -3,6 +3,7 @@ import { formatDate, type DateFormatOptions } from "./format-date";
 type AgentSessionLabelLike = {
   labelText?: string;
   label?: string;
+  lastActiveAt?: Date | string | number | null;
   createdAt: Date | string | number;
 };
 
@@ -14,7 +15,9 @@ export function agentSessionLabel(
 ): string {
   if (agentSession.labelText === undefined)
     return agentSession.label ?? "New session";
-  const createdAt = new Date(agentSession.createdAt);
-  if (Number.isNaN(createdAt.getTime())) return agentSession.labelText;
-  return `${formatDate(createdAt, locale, options)} · ${agentSession.labelText}`;
+  const activeAt = new Date(
+    agentSession.lastActiveAt ?? agentSession.createdAt,
+  );
+  if (Number.isNaN(activeAt.getTime())) return agentSession.labelText;
+  return `${formatDate(activeAt, locale, options)} · ${agentSession.labelText}`;
 }

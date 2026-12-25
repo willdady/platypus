@@ -273,6 +273,45 @@ describe("the seeded fake beside the chainable mock", () => {
     expect(without).toEqual([{ id: "a2" }]);
   });
 
+  it("orders by a coalesce over a non-null column and a fallback", async () => {
+    seedDb({
+      workspace: [
+        {
+          id: "ws-1",
+          name: "Alpha",
+          organizationId: "org-1",
+          createdAt: new Date("2026-06-01T00:00:00.000Z"),
+          updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+        },
+        {
+          id: "ws-2",
+          name: "Beta",
+          organizationId: "org-1",
+          createdAt: null,
+          updatedAt: new Date("2026-03-01T00:00:00.000Z"),
+        },
+        {
+          id: "ws-3",
+          name: "Gamma",
+          organizationId: "org-1",
+          createdAt: new Date("2026-02-01T00:00:00.000Z"),
+          updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+        },
+      ],
+    });
+    const { sql } = await import("drizzle-orm");
+
+    const ordered = await db
+      .select({ id: workspaceTable.id })
+      .from(workspaceTable)
+      .orderBy(
+        sql`coalesce(${workspaceTable.createdAt}, ${workspaceTable.updatedAt}) desc`,
+        asc(workspaceTable.id),
+      );
+
+    expect(ordered).toEqual([{ id: "ws-1" }, { id: "ws-2" }, { id: "ws-3" }]);
+  });
+
   it("orders by a raw `desc nulls last` fragment", async () => {
     seedDb({
       workspace: [

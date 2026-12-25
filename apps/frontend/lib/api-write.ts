@@ -268,10 +268,18 @@ export async function detachResource(
 }
 
 export function agentSessionListEntity(params?: {
+  readonly agentId?: string;
+  readonly kind?: "interactive" | "a2a";
+  readonly status?: "running";
   readonly limit?: number;
+  readonly offset?: number;
 }): string {
   const query = new URLSearchParams();
+  if (params?.agentId) query.set("agentId", params.agentId);
+  if (params?.kind) query.set("kind", params.kind);
+  if (params?.status) query.set("status", params.status);
   if (params?.limit !== undefined) query.set("limit", String(params.limit));
+  if (params?.offset !== undefined) query.set("offset", String(params.offset));
   const suffix = query.toString();
   return suffix ? `sessions?${suffix}` : "sessions";
 }

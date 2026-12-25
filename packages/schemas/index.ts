@@ -369,11 +369,13 @@ export const agentSessionSchema = z.object({
   status: agentSessionStatusSchema,
   agentId: z.string().optional(),
   // The name of the A2A token whose client started this Session (ADR-0032),
-  // kept after the token is deleted. Absent for a Session started in the UI.
-  a2aClientName: z.string().optional(),
+  // kept after the token is deleted. Absent for a Session started in the UI,
+  // null for an A2A Session whose client name was never recorded.
+  a2aClientName: z.string().nullable().optional(),
   // Why the Session cannot be changed from the app (ADR-0059), left out when
   // it can. `a2a_client` means it belongs to the A2A client that started it.
   readOnlyReason: z.enum(["a2a_client"]).optional(),
+  lastActiveAt: z.date().optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });
@@ -504,7 +506,10 @@ export const agentSessionListItemSchema = agentSessionSchema
     createdAt: true,
     updatedAt: true,
   })
-  .extend({ labelText: agentSessionLabelTextSchema });
+  .extend({
+    labelText: agentSessionLabelTextSchema,
+    lastActiveAt: z.date(),
+  });
 
 export type AgentSessionListItem = z.infer<typeof agentSessionListItemSchema>;
 
@@ -5025,6 +5030,12 @@ export const paginationQuerySchema = (defaultLimit: number) =>
     offset: z.coerce.number().int().min(0).default(0),
   });
 
+/** Which Sessions a list shows: one Agent's, one kind, or only the running ones. */
+export const agentSessionListQuerySchema = paginationQuerySchema(100).extend({
+  agentId: z.string().min(1).optional(),
+  kind: z.enum(["interactive", "a2a"]).optional(),
+  status: z.literal("running").optional(),
+});
 /**
  * Which page of a Workspace's Artifacts to list, optionally narrowed to the
  * titles containing some text, to one type, or to one source Session.

@@ -87,6 +87,7 @@ export function workspaceRoutes(orgId: string, workspaceId: string) {
       root: `${root}/agents`,
       create: `${root}/agents/create`,
       detail: (agentId: string) => `${root}/agents/${agentId}`,
+      history: (agentId: string) => `${root}/agents/${agentId}/history`,
     },
     skills: {
       root: `${root}/skills`,
@@ -134,7 +135,9 @@ export function workspaceRoutes(orgId: string, workspaceId: string) {
 
 // why: mirrors the (sidebar) route group, which renders boundaries above it
 export function isWorkspaceSidebarRoute(pathname: string) {
-  return /^\/[^/]+\/workspace\/[^/]+(\/sessions(\/[^/]+)?)?\/?$/.test(pathname);
+  return /^\/[^/]+\/workspace\/[^/]+(\/sessions(\/[^/]+)?|\/agents\/[^/]+\/history)?\/?$/.test(
+    pathname,
+  );
 }
 
 export const userRoutes = {
