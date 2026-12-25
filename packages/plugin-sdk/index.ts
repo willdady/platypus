@@ -27,8 +27,8 @@ import type { z } from "zod";
  * optional method or field), never as a new required member. That is what lets a
  * plugin built against an older minor keep working after a core bump — the older
  * plugin simply doesn't use the members it never knew about. Adding a whole
- * Extension point (e.g. a messaging gateway) is likewise additive: a new optional
- * key on {@link PluginContributions}.
+ * Extension point is likewise additive: a new optional key on
+ * {@link PluginContributions}.
  *
  * A genuinely **breaking** change — removing or re-signing a required member — is
  * a **windowed major bump**: the major increments, and during the window core
@@ -879,8 +879,8 @@ export interface ToolGateContribution<
 
 /**
  * The `contributes` block: keyed by Extension-point type (core-owned, fixed).
- * Adding an Extension point (e.g. a messaging gateway) is a purely additive,
- * minor API bump — a new optional key here.
+ * Adding an Extension point is a purely additive, minor API bump — a new
+ * optional key here.
  *
  * `TConfig` / `TCredentials` are the plugin's deploy-time block, forwarded from
  * {@link PlatypusPlugin} to every contribution type here.
