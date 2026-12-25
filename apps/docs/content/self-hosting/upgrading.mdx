@@ -218,7 +218,10 @@ matters, move the Agent to a cheaper model.
 ### Daily memory summaries are deleted
 
 Upgrading deletes every daily memory summary in every Workspace, and they are
-not converted. Memory is built afresh from recent conversations. Every Agent can
+not converted. Memory is built afresh from recent conversations, and the same
+limit that applies when Memory is turned on decides which old Sessions upgrading
+can read — see [What Memory is built
+from](/concepts/memory-and-context#what-memory-is-built-from). Every Agent can
 recall its own past conversations wherever Memory is on, so the **Memory** Tool
 set goes away and there is no Tool set to grant. **Memory Summary Retention**
 goes too.
