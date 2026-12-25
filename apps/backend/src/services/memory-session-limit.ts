@@ -1,26 +1,9 @@
-import { and, eq, gt, inArray, isNull, or } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { Tx } from "../index.ts";
-import {
-  agentSession as agentSessionTable,
-  agentSessionMessage as agentSessionMessageTable,
-  workspace as workspaceTable,
-} from "../db/schema.ts";
+import { workspace as workspaceTable } from "../db/schema.ts";
 
 export const MEMORY_RECENT_SESSION_LIMIT = 5;
 export const MEMORY_RECENT_SESSION_DAYS = 30;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-type SessionForLimit = {
-  id: string;
-  agentId: string;
-  triggerRunId: string | null;
-  a2aEndpointId: string | null;
-  lastTurnAt: Date | null;
-  createdAt: Date;
-};
-
-const activeAtOf = (session: SessionForLimit): Date =>
-  session.lastTurnAt ?? session.createdAt;
 
 // why: turning Memory on must not mark a Workspace's whole history as readable.
 export const applyMemoryLimitOnEnable = async (
@@ -37,65 +20,34 @@ export const applyMemoryLimitOnEnable = async (
     .from(workspaceTable)
     .where(eq(workspaceTable.id, workspaceId))
     .for("update");
-  if (!workspace || workspace.memoryExtractionProviderId != null) return;
+  if (!workspace || workspace.memoryExtractionProviderId !== null) return;
 
-  const sessions = await exec
-    .select({
-      id: agentSessionTable.id,
-      agentId: agentSessionTable.agentId,
-      triggerRunId: agentSessionTable.triggerRunId,
-      a2aEndpointId: agentSessionTable.a2aEndpointId,
-      lastTurnAt: agentSessionTable.lastTurnAt,
-      createdAt: agentSessionTable.createdAt,
-    })
-    .from(agentSessionTable)
-    .where(eq(agentSessionTable.workspaceId, workspaceId));
-
-  const cutoff = Date.now() - MEMORY_RECENT_SESSION_DAYS * DAY_MS;
-  const eligibleByAgent = new Map<string, SessionForLimit[]>();
-  for (const session of sessions) {
-    if (session.triggerRunId != null || session.a2aEndpointId != null) {
-      continue;
-    }
-    if (activeAtOf(session).getTime() < cutoff) continue;
-    const eligible = eligibleByAgent.get(session.agentId) ?? [];
-    eligible.push(session);
-    eligibleByAgent.set(session.agentId, eligible);
-  }
-
-  const withinLimitIds = new Set<string>();
-  for (const eligible of eligibleByAgent.values()) {
-    eligible.sort(
-      (a, b) =>
-        activeAtOf(b).getTime() - activeAtOf(a).getTime() ||
-        b.createdAt.getTime() - a.createdAt.getTime() ||
-        (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
-    );
-    for (const session of eligible.slice(0, MEMORY_RECENT_SESSION_LIMIT)) {
-      withinLimitIds.add(session.id);
-    }
-  }
-
-  const outsideIds = sessions
-    .filter((session) => !withinLimitIds.has(session.id))
-    .map((session) => session.id);
-  if (outsideIds.length === 0) return;
-
-  await exec
-    .update(agentSessionMessageTable)
-    .set({ memoryExcluded: true })
-    .from(agentSessionTable)
-    .where(
-      and(
-        inArray(agentSessionTable.id, outsideIds),
-        eq(agentSessionMessageTable.agentSessionId, agentSessionTable.id),
-        or(
-          isNull(agentSessionTable.lastMemoryProcessedAt),
-          gt(
-            agentSessionMessageTable.createdAt,
-            agentSessionTable.lastMemoryProcessedAt,
-          ),
-        ),
-      ),
-    );
+  await exec.execute(sql`
+    WITH eligible AS (
+      SELECT
+        s."id",
+        row_number() OVER (
+          PARTITION BY s."workspace_id", s."agent_id"
+          ORDER BY COALESCE(s."last_turn_at", s."created_at") DESC,
+                   s."created_at" DESC,
+                   s."id" DESC
+        ) AS session_rank
+      FROM "agent_session" AS s
+      WHERE s."workspace_id" = ${workspaceId}
+        AND s."trigger_run_id" IS NULL
+        AND s."a2a_endpoint_id" IS NULL
+        AND COALESCE(s."last_turn_at", s."created_at") >= now() - make_interval(days => ${MEMORY_RECENT_SESSION_DAYS})
+    )
+    UPDATE "agent_session_message" AS m
+    SET "memory_excluded" = true
+    FROM "agent_session" AS s
+    LEFT JOIN eligible AS e ON e."id" = s."id"
+    WHERE m."agent_session_id" = s."id"
+      AND s."workspace_id" = ${workspaceId}
+      AND (e."id" IS NULL OR e."session_rank" > ${MEMORY_RECENT_SESSION_LIMIT})
+      AND (
+        s."last_memory_processed_at" IS NULL
+        OR m."created_at" > s."last_memory_processed_at"
+      )
+  `);
 };

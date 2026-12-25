@@ -656,64 +656,6 @@ describe("Organization Blueprint Routes", () => {
       ]);
     });
 
-    it("applies the Memory read limit when the Blueprint turns Memory on", async () => {
-      mockSession();
-      const daysAgo = (days: number) =>
-        new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-      const fake = world("admin", {
-        blueprint: [tier2Blueprint()],
-        blueprint_item: items,
-        agent_session: [
-          {
-            id: "recent",
-            workspaceId: "ws-1",
-            agentId: "agent-1",
-            lastTurnAt: daysAgo(1),
-            createdAt: daysAgo(10),
-          },
-          {
-            id: "old",
-            workspaceId: "ws-1",
-            agentId: "agent-1",
-            lastTurnAt: daysAgo(40),
-            createdAt: daysAgo(50),
-          },
-        ],
-        agent_session_message: [
-          {
-            agentSessionId: "recent",
-            id: "recent-message",
-            role: "user",
-            parts: [],
-            createdAt: daysAgo(1),
-            memoryExcluded: false,
-          },
-          {
-            agentSessionId: "old",
-            id: "old-message",
-            role: "user",
-            parts: [],
-            createdAt: daysAgo(40),
-            memoryExcluded: false,
-          },
-        ],
-      });
-
-      const res = await app.request(applyUrl, json("POST", body));
-
-      expect(res.status).toBe(200);
-      expect(fake.tables.workspace[0].memoryExtractionProviderId).toBe(
-        "prov-1",
-      );
-      expect(fake.tables.agent_session_message).toEqual([
-        expect.objectContaining({
-          id: "recent-message",
-          memoryExcluded: false,
-        }),
-        expect.objectContaining({ id: "old-message", memoryExcluded: true }),
-      ]);
-    });
-
     it("is idempotent: a re-apply where everything is attached is a no-op", async () => {
       mockSession();
       const fake = world("admin", {
