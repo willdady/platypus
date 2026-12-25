@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, ne, or } from "drizzle-orm";
+import { and, eq, isNull, ne, or } from "drizzle-orm";
 import { db, type Tx } from "../../index.ts";
 import { transactionWithExecutor } from "../../db/executor-context.ts";
 import {
@@ -136,9 +136,9 @@ export class AgentSessionSink implements RunSink {
           and(
             eq(agentSessionTable.id, ctx.runId),
             eq(agentSessionTable.workspaceId, workspaceId),
-            ...(turnAgentId
-              ? [eq(agentSessionTable.agentId, turnAgentId)]
-              : []),
+            turnAgentId
+              ? eq(agentSessionTable.agentId, turnAgentId)
+              : isNull(agentSessionTable.agentId),
             or(
               ne(agentSessionTable.status, "running"),
               agentSessionRunStale(runHeartbeatCutoff(now.getTime())),

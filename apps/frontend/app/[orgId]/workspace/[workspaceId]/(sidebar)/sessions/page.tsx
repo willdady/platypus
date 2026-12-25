@@ -85,6 +85,7 @@ function AgentSessionPage() {
       workspaceId={workspaceId}
       agentSessionId={agentSessionId}
       initialAgentId={initialAgentId}
+      isNewSessionRoute
     />
   );
 }

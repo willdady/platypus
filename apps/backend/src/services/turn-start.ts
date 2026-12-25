@@ -1,4 +1,4 @@
-import type { TurnSubmitData } from "@platypus/schemas";
+import { AGENT_REQUIRED_MESSAGE, type TurnSubmitData } from "@platypus/schemas";
 import { eq } from "drizzle-orm";
 import { ConflictError, ValidationError } from "../errors.ts";
 import { resolveScoped } from "./scoped-resource.ts";
@@ -99,7 +99,7 @@ export const startTurn = async (params: {
     agentId = storedAgentId;
   } else {
     if (!request.agentId) {
-      throw new ValidationError("An Agent is required to send a turn.");
+      throw new ValidationError(AGENT_REQUIRED_MESSAGE);
     }
     agentId = request.agentId;
   }

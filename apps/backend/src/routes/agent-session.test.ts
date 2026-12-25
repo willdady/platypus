@@ -837,6 +837,10 @@ describe("Session Routes", () => {
         "chat-a",
         "chat-b",
       ]);
+      expect(fake.tables.agent_session).toEqual([
+        expect.objectContaining({ id: "chat-a", agentId: "agent-1" }),
+        expect.objectContaining({ id: "chat-b", agentId: "agent-1" }),
+      ]);
     });
 
     it("only lets the Workspace Owner start a turn, while an Org Admin can read", async () => {
@@ -887,6 +891,65 @@ describe("Session Routes", () => {
       expect(mockPrepareTurn).not.toHaveBeenCalled();
     });
 
+    it("lets the new Owner continue a Session kept through a Workspace transfer", async () => {
+      mockSession({
+        id: "new-owner",
+        name: "Nina",
+        email: "nina@example.com",
+      });
+      seedTenant(
+        {
+          organization_member: [
+            {
+              id: "m-new",
+              userId: "new-owner",
+              organizationId: "org-1",
+              role: "admin",
+            },
+          ],
+          agent_session: [
+            {
+              id: "chat-transferred",
+              workspaceId,
+              agentId: "agent-1",
+              activeLeafId: "u1",
+            },
+          ],
+          agent_session_message: [
+            stored("u1", null, "user", 1, {
+              agentSessionId: "chat-transferred",
+            }),
+          ],
+          agent: [
+            {
+              id: "agent-1",
+              workspaceId,
+              organizationId: null,
+              providerId: "p1",
+              modelId: "m1",
+            },
+          ],
+        },
+        "new-owner",
+      );
+      mockPrepareTurn.mockResolvedValue(validTurn);
+
+      const res = await app.request(`${baseUrl}/chat-transferred/turns`, {
+        method: "POST",
+        body: JSON.stringify({
+          trigger: "submit",
+          message: { ...hello, id: "u2" },
+          parentId: "u1",
+        }),
+        headers: { "Content-Type": "application/json" },
+      });
+
+      expect(res.status).toBe(200);
+      expect(mockPrepareTurn.mock.calls[0]?.[0]).toMatchObject({
+        request: { agentId: "agent-1" },
+      });
+    });
+
     it("continues an existing Session on its own Agent when the request omits one", async () => {
       mockSession();
       seedTenant({
@@ -926,9 +989,12 @@ describe("Session Routes", () => {
       });
     });
 
-    it("refuses a new Session's first turn without an Agent, saying an Agent is required", async () => {
+    it("refuses a new Session's first turn without an Agent, saying an Agent is required, and stores nothing", async () => {
       mockSession();
-      seedTenant();
+      const fake = seedTenant({
+        agent_session: [],
+        agent_session_message: [],
+      });
 
       const res = await app.request(`${baseUrl}/chat-1/turns`, {
         method: "POST",
@@ -945,6 +1011,8 @@ describe("Session Routes", () => {
         /An Agent is required to send a turn/,
       );
       expect(mockPrepareTurn).not.toHaveBeenCalled();
+      expect(fake.tables.agent_session).toEqual([]);
+      expect(fake.tables.agent_session_message).toEqual([]);
     });
 
     it("refuses to continue a Session with no Agent", async () => {

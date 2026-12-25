@@ -196,11 +196,13 @@ export function AgentSessionView({
   workspaceId,
   agentSessionId,
   initialAgentId,
+  isNewSessionRoute = false,
 }: {
   orgId: string;
   workspaceId: string;
   agentSessionId: string;
   initialAgentId?: string;
+  isNewSessionRoute?: boolean;
 }) {
   const { actor, ownsWorkspace, isAuthLoading } = useAuth();
   const canConfigureProviders = useCanConfigureWorkspaceResource("provider");
@@ -651,26 +653,49 @@ export function AgentSessionView({
     </HeaderActionsPortal>
   );
 
-  const newSessionButton =
-    canSendMessages && agentId && selectedAgent ? (
+  const newSessionLoading =
+    isLoading ||
+    !providersData ||
+    isAuthLoading ||
+    isTranscriptPending ||
+    (agentSessionData === null && agentsLoading);
+  const newSessionDisabled = (
+    <HeaderActionsPortal>
+      <Button variant="ghost" size="sm" className="h-7" disabled>
+        <BotMessageSquare /> New session
+      </Button>
+    </HeaderActionsPortal>
+  );
+  const newSessionButton = !canSendMessages ? null : newSessionLoading ? (
+    newSessionDisabled
+  ) : agentId && selectedAgent ? (
+    messages.length === 0 ? (
+      newSessionDisabled
+    ) : (
       <HeaderActionsPortal>
-        {messages.length === 0 ? (
-          <Button variant="ghost" size="sm" className="h-7" disabled>
+        <Button asChild variant="ghost" size="sm" className="h-7">
+          <Link
+            href={workspaceRoutes(orgId, workspaceId).sessions.forAgent(
+              agentId,
+            )}
+          >
             <BotMessageSquare /> New session
-          </Button>
-        ) : (
-          <Button asChild variant="ghost" size="sm" className="h-7">
-            <Link
-              href={workspaceRoutes(orgId, workspaceId).sessions.forAgent(
-                agentId,
-              )}
-            >
-              <BotMessageSquare /> New session
-            </Link>
-          </Button>
-        )}
+          </Link>
+        </Button>
       </HeaderActionsPortal>
-    ) : null;
+    )
+  ) : null;
+
+  const showSessionNotFound =
+    agentSessionData === null &&
+    !isNewSessionRoute &&
+    (initialAgentId
+      ? agentsIfLoaded !== undefined &&
+        !agentsIfLoaded.some((agent) => agent.id === initialAgentId)
+      : true);
+  if (showSessionNotFound) {
+    return <SessionNotFound orgId={orgId} workspaceId={workspaceId} />;
+  }
 
   if (providersError && !providersData) {
     return (
@@ -688,6 +713,7 @@ export function AgentSessionView({
     return (
       <>
         {filesButton}
+        {newSessionButton}
         <AgentSessionSkeleton
           transcript={isTranscriptPending || messages.length > 0}
           readOnly={!isAuthLoading && !canSendMessages}
@@ -708,6 +734,7 @@ export function AgentSessionView({
     return (
       <>
         {filesButton}
+        {newSessionButton}
         <AgentSessionSkeleton transcript readOnly={!canSendMessages} />
       </>
     );
@@ -717,6 +744,7 @@ export function AgentSessionView({
     return (
       <>
         {filesButton}
+        {newSessionButton}
         <AgentSessionSkeleton transcript={false} readOnly={!canSendMessages} />
       </>
     );
@@ -758,16 +786,6 @@ export function AgentSessionView({
         </div>
       </AgentSessionNotice>
     );
-  }
-
-  if (agentSessionData === null && agentsIfLoaded !== undefined) {
-    if (initialAgentId) {
-      if (!agentsIfLoaded.some((agent) => agent.id === initialAgentId)) {
-        return <SessionNotFound orgId={orgId} workspaceId={workspaceId} />;
-      }
-    } else if (agentsIfLoaded.length > 0) {
-      return <SessionNotFound orgId={orgId} workspaceId={workspaceId} />;
-    }
   }
 
   const isRecoveringRun = errorTreatment === "recovering";

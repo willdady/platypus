@@ -165,6 +165,7 @@ const claim = (messageId: string) =>
       parts: [{ type: "text", text: "Where is my order?" }],
     },
     parentId: null,
+    agentId: "agent-1",
     onClaimed: async (tx) => {
       await tx.insert(a2aTaskTable).values({
         id: `task-${messageId}`,
