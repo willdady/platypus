@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "../index.ts";
 import {
   workspaceAgentHidden as hiddenTable,
@@ -6,6 +6,7 @@ import {
 } from "../db/schema.ts";
 import type { ScopeContext } from "../scope.ts";
 import { requireScoped } from "./scoped-resource.ts";
+import { agentHiddenWhere, agentPinWhere } from "./agent-marks.ts";
 
 export const hiddenAgentIds = async (
   workspaceId: string,
@@ -17,12 +18,6 @@ export const hiddenAgentIds = async (
   return new Set(rows.map((r) => r.agentId));
 };
 
-export const agentHiddenWhere = (workspaceId: string, agentId: string) =>
-  and(
-    eq(hiddenTable.workspaceId, workspaceId),
-    eq(hiddenTable.agentId, agentId),
-  );
-
 export const hideAgent = async (
   ctx: ScopeContext,
   agentId: string,
@@ -33,14 +28,7 @@ export const hideAgent = async (
       .insert(hiddenTable)
       .values({ workspaceId: ctx.workspaceId, agentId })
       .onConflictDoNothing();
-    await tx
-      .delete(pinTable)
-      .where(
-        and(
-          eq(pinTable.workspaceId, ctx.workspaceId),
-          eq(pinTable.agentId, agentId),
-        ),
-      );
+    await tx.delete(pinTable).where(agentPinWhere(ctx.workspaceId, agentId));
   });
 };
 

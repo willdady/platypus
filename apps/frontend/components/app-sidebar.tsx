@@ -102,7 +102,7 @@ export function AppSidebar() {
   const searchParams = useSearchParams();
   const backendUrl = useBackendUrl();
   const { ownsWorkspace } = useAuth();
-  const canPin = canPinAgent(ownsWorkspace);
+  const canManageMarks = canPinAgent(ownsWorkspace);
   const isMobile = useIsMobile();
   const { setOpenMobile } = useSidebar();
   const closeSheet = () => setOpenMobile(false);
@@ -215,7 +215,7 @@ export function AppSidebar() {
             )}
           </Link>
         </SidebarMenuButton>
-        {canPin && (
+        {canManageMarks && (
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <SidebarMenuAction
@@ -378,10 +378,12 @@ export function AppSidebar() {
                     }}
                   >
                     <SidebarGroup role="group" aria-label="Hidden">
-                      <CollapsibleTrigger className="group text-sidebar-foreground/70 ring-sidebar-ring hover:text-sidebar-foreground flex h-8 w-full shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium outline-hidden transition-colors focus-visible:ring-2">
-                        <ChevronRight className="size-4 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-90" />
-                        <span>Hidden</span>
-                      </CollapsibleTrigger>
+                      <SidebarGroupLabel asChild>
+                        <CollapsibleTrigger className="group w-full">
+                          <ChevronRight className="size-4 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-90" />
+                          <span>Hidden</span>
+                        </CollapsibleTrigger>
+                      </SidebarGroupLabel>
                       <CollapsibleContent>
                         <SidebarGroupContent>
                           <SidebarMenu>

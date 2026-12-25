@@ -15,8 +15,7 @@ import {
   ValidationError,
 } from "../errors.ts";
 import { isScopedResourceType, resolveOrgScoped } from "./scoped-resource.ts";
-import { agentPinWhere } from "./agent-pin.ts";
-import { agentHiddenWhere } from "./agent-hidden.ts";
+import { agentPinWhere, agentHiddenWhere } from "./agent-marks.ts";
 import { oneRow } from "../db/one-row.ts";
 
 export type AttachmentRow = typeof attachmentTable.$inferSelect;
