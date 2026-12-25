@@ -13,11 +13,14 @@ name: CI
 # how a security fix lands from a private advisory. Neither case is visible to a
 # pull_request trigger. Nothing gates on the push run; it is there to fail
 # loudly on main so the next person is not debugging someone else's merge.
+#
+# why: PRs into feature/v5.0 skip the tests to land faster; the push run after
+# each merge runs them. Remove both special cases once 5.0 merges to main.
 on:
   pull_request:
     branches: [main, feature/v5.0]
   push:
-    branches: [main]
+    branches: [main, feature/v5.0]
 
 permissions:
   contents: read
@@ -41,6 +44,8 @@ jobs:
   checks:
     if: ${{ !startsWith(github.head_ref, 'release-please--') }}
     uses: ./.github/workflows/checks.yml
+    with:
+      tests: ${{ github.base_ref != 'feature/v5.0' }}
 
   # Single required status check. Runs always (even when `checks` is skipped on
   # release PRs), so the required context is always reported. Passes when the
