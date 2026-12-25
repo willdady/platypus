@@ -165,14 +165,15 @@ With your Provider configured and no Agents yet, the Workspace home's **Agents**
 section shows a short first-Agent form instead of an empty list. **Name** is
 already filled in and **Model** is already selected. Change either if you like,
 then click **Create agent**. Platypus creates an ordinary Agent with default
-settings and opens a new Session with it selected, ready for your first message.
+settings and opens its empty Session, ready for your first message.
 
 To set Instructions, Tools or Skills from the start, click **Open the full agent
 form** instead.
 
-The new Session page offers the same form while the Workspace has no Agents. An
-**Agent** pins a Provider, model, and Instructions (and, later, Tools, Skills,
-and Sub-Agents) into a reusable preset.
+The sidebar lists your Workspace's Agents. Pick one to open its latest Session,
+or a fresh one if it has none yet; **New session** in a Session's header starts
+another with the same Agent. An **Agent** pins a Provider, model, and
+Instructions (and, later, Tools, Skills, and Sub-Agents) into a reusable preset.
 
 ### Start a Session and send a message
 
@@ -181,8 +182,8 @@ reply streams back token by token — that's a **Turn** running end to end:
 resolving your Agent's Provider and model, rendering its system prompt, and
 streaming the model's response.
 
-On an Agent's card, click **New session** to open another Session with it. From any
-other Session, pick the Agent in the selector.
+On an Agent's card, click **Open** to go to its Sessions screen. From the sidebar,
+pick any other Agent to open it.
 
 </Steps>
 

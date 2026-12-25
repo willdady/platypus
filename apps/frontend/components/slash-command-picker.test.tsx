@@ -6,7 +6,6 @@ import { Composer } from "./composer";
 import { SlashCommandPicker } from "./slash-command-picker";
 import { useSlashCommands } from "@/hooks/use-slash-commands";
 import type { Serialized } from "@/lib/api-write";
-import { composerAgent } from "@/test/agent-session-test-fixtures";
 
 function skill(
   name: string,
@@ -46,12 +45,6 @@ function renderPicker({
         <Composer
           onSubmit={onSubmit}
           passthroughFileTypes={[]}
-          modelSelection={{
-            agents: [composerAgent],
-            agentId: "a1",
-            isResolved: true,
-            onModelChange: vi.fn(),
-          }}
           textarea={{
             ref: textareaRef,
             value,

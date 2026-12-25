@@ -14,7 +14,6 @@ import {
 } from "./ai-elements/prompt-input";
 import { toast } from "sonner";
 import {
-  composerAgent,
   installSpeechRecognition,
   uninstallSpeechRecognition,
   setSecureContext,
@@ -35,8 +34,6 @@ function renderComposer({
   onSubmit?: (message: PromptInputMessage) => void;
   placeholder?: string;
 } = {}) {
-  const onModelChange = vi.fn();
-
   const Harness = () => {
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const [value, setValue] = useState("");
@@ -46,12 +43,6 @@ function renderComposer({
         onSubmit={onSubmit}
         canUploadToSandbox={canUploadToSandbox}
         passthroughFileTypes={[]}
-        modelSelection={{
-          agents: [composerAgent],
-          agentId: "",
-          isResolved: true,
-          onModelChange,
-        }}
         textarea={{
           ref: textareaRef,
           value,
@@ -67,22 +58,9 @@ function renderComposer({
   render(<Harness />);
 
   return {
-    onModelChange,
     textarea: screen.getByRole("textbox", { name: "Message" }),
-    trigger: screen.getByRole("button", { name: "Select Agent" }),
     mic: screen.getByRole("button", { name: "Microphone" }),
   };
-}
-
-function openPicker(trigger: HTMLElement) {
-  fireEvent.click(trigger);
-  return screen.getByRole("option", { name: /Writer/ });
-}
-
-function recordFocus() {
-  const targets: EventTarget[] = [];
-  document.addEventListener("focusin", (e) => targets.push(e.target!));
-  return targets;
 }
 
 beforeEach(() => {
@@ -102,66 +80,13 @@ describe("Composer textarea name", () => {
   });
 });
 
-describe("Composer model picker focus", () => {
-  it("returns focus to the textarea when a model is selected", async () => {
-    const { textarea, trigger, onModelChange } = renderComposer();
+describe("Composer Agent picker", () => {
+  it("offers no Agent picker", () => {
+    renderComposer();
 
-    fireEvent.click(openPicker(trigger));
-
-    expect(onModelChange).toHaveBeenCalledWith("agent:a1");
-    await waitFor(() => expect(textarea).toHaveFocus());
-  });
-
-  it("returns focus to the textarea when the picker is dismissed without a selection", async () => {
-    const { textarea, trigger, onModelChange } = renderComposer();
-
-    openPicker(trigger);
-    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Escape" });
-
-    expect(onModelChange).not.toHaveBeenCalled();
-    await waitFor(() => expect(textarea).toHaveFocus());
-  });
-
-  it("does not pass focus through the trigger button on the way back", async () => {
-    const { textarea, trigger } = renderComposer();
-
-    const item = openPicker(trigger);
-    const focused = recordFocus();
-    fireEvent.click(item);
-    await waitFor(() => expect(textarea).toHaveFocus());
-
-    expect(focused).toEqual([textarea]);
-    expect(focused).not.toContain(trigger);
-  });
-
-  // why: fireEvent returns false when the press was default-prevented
-  it("does not let a press on the trigger take focus off the composer", () => {
-    const { trigger } = renderComposer();
-
-    expect(fireEvent.mouseDown(trigger)).toBe(false);
-  });
-
-  it("does not let a press on a model take focus off the search box", () => {
-    const { trigger } = renderComposer();
-    const item = openPicker(trigger);
-
-    expect(fireEvent.mouseDown(item)).toBe(false);
-  });
-
-  it("still opens and switches model when the picker is pressed, not just clicked", async () => {
-    const { textarea, trigger, onModelChange } = renderComposer();
-
-    fireEvent.mouseDown(trigger);
-    fireEvent.mouseUp(trigger);
-    fireEvent.click(trigger);
-
-    const item = screen.getByText("Writer");
-    fireEvent.mouseDown(item);
-    fireEvent.mouseUp(item);
-    fireEvent.click(item);
-
-    expect(onModelChange).toHaveBeenCalledWith("agent:a1");
-    await waitFor(() => expect(textarea).toHaveFocus());
+    expect(
+      screen.queryByRole("button", { name: "Select Agent" }),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -246,48 +171,6 @@ describe("Composer dictation failures", () => {
   });
 });
 
-describe("Composer model picker — unsettled selection", () => {
-  const renderPicker = (isResolved: boolean) => {
-    const textareaRef = { current: null };
-    render(
-      <Composer
-        onSubmit={vi.fn()}
-        passthroughFileTypes={[]}
-        modelSelection={{
-          agents: [composerAgent],
-          agentId: "",
-          isResolved,
-          onModelChange: vi.fn(),
-        }}
-        textarea={{
-          ref: textareaRef,
-          value: "",
-          onChange: vi.fn(),
-          placeholder: "Ask anything",
-        }}
-        onTranscriptionChange={vi.fn()}
-        submit={<button type="submit">Send</button>}
-      />,
-    );
-  };
-
-  it("shows no selection label until the selection resolves", () => {
-    renderPicker(false);
-
-    expect(screen.queryByText("Select Agent")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Loading selection")).toBeInTheDocument();
-  });
-
-  it("labels the trigger once the selection has resolved", () => {
-    renderPicker(true);
-
-    expect(screen.getByText("Select Agent")).toBeInTheDocument();
-    expect(
-      screen.queryByLabelText("Loading selection"),
-    ).not.toBeInTheDocument();
-  });
-});
-
 describe("Composer Sandbox uploads", () => {
   const openMenu = () => {
     const plus = screen.getByRole("button", { name: "Add attachments" });
@@ -341,30 +224,6 @@ describe("Composer Sandbox uploads", () => {
 
     expect(toast.error).toHaveBeenCalled();
     expect(screen.queryByText("data.csv")).not.toBeInTheDocument();
-  });
-
-  it("locks the Agent picker while a Sandbox chip is held", () => {
-    renderComposer({ canUploadToSandbox: true });
-
-    pickForSandbox(csv());
-
-    const picker = () => screen.getByRole("button", { name: "Select Agent" });
-    expect(picker()).toBeDisabled();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Remove Sandbox upload" }),
-    );
-    expect(picker()).toBeEnabled();
-  });
-
-  it("does not lock the picker for a File part alone", () => {
-    const { trigger } = renderComposer({ canUploadToSandbox: true });
-
-    fireEvent.change(screen.getByLabelText("Upload files"), {
-      target: { files: [csv()] },
-    });
-
-    expect(screen.getByText("data.csv")).toBeInTheDocument();
-    expect(trigger).toBeEnabled();
   });
 
   it("keeps the typed text when the Send fails", async () => {

@@ -10,6 +10,7 @@ import {
   workspaceScopeOf,
 } from "../middleware/authorization.ts";
 import { pinAgent, pinnedAgentIds, unpinAgent } from "../services/agent-pin.ts";
+import { agentWorkspaceActivity } from "../services/agent-workspace-activity.ts";
 import type { Variables } from "../server.ts";
 import {
   createAgent as createAgentRow,
@@ -57,13 +58,16 @@ agent.get(
     const baseUrl = backendBaseUrl();
 
     const ctx = workspaceScopeOf(c);
-    const [scoped, pinned] = await Promise.all([
+    const [scoped, pinned, activity] = await Promise.all([
       listScoped(db, "agent", ctx),
       pinnedAgentIds(ctx.workspaceId),
+      agentWorkspaceActivity(ctx.workspaceId),
     ]);
     const results = scoped.map(({ row, scope }) => ({
       ...agentResponse(row, scope, baseUrl),
       isPinned: pinned.has(row.id),
+      lastActiveAt: activity.get(row.id)?.lastActiveAt ?? null,
+      isRunning: activity.get(row.id)?.isRunning ?? false,
     }));
     return c.json({ results });
   },

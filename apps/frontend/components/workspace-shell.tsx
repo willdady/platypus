@@ -80,7 +80,7 @@ export function WorkspaceShell({
                     <div className="md:hidden">
                       <HeaderHomeButton href={home.href} label={home.label} />
                     </div>
-                    <div className="hidden md:block">
+                    <div className="hidden min-w-0 md:block">
                       <WorkspaceSwitcher
                         orgId={orgId}
                         workspaceId={workspaceId}
@@ -95,7 +95,7 @@ export function WorkspaceShell({
             }
             rightContent={<HeaderActionsSlot />}
             endContent={
-              <Kbd className="hidden text-sm font-sans md:flex">
+              <Kbd className="hidden text-sm font-sans xl:flex">
                 <Search className="size-4" /> ⌘K
               </Kbd>
             }

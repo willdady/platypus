@@ -133,25 +133,60 @@ describe("CommandMenu", () => {
     expect(push).toHaveBeenCalledWith("/org1/workspace/ws1/boards/b1");
   });
 
-  it("disables New session once the workspace is known to have no providers", async () => {
-    mockScopedSWR({ "/providers": [] });
+  it("offers no New session command, so nothing starts a conversation without an Agent", async () => {
+    mockScopedSWR({ "/providers": [{ id: "p1" }] });
     await openMenu();
 
-    const item = screen.getByRole("option", { name: "New session" });
-    expect(item).toHaveAttribute("aria-disabled", "true");
-    fireEvent.click(item);
-    expect(push).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("option", { name: "New session" }),
+    ).not.toBeInTheDocument();
   });
 
   it.each<[string, ListRead]>([
     ["loading", { isLoading: true }],
     ["errored", { error: { status: 500, message: "Server error" } }],
     ["has providers", [{ id: "p1" }]],
-  ])("opens a new Session while the providers read is %s", async (_, read) => {
-    mockScopedSWR({ "/providers": read });
+  ])(
+    "opens an Agent's Sessions screen while the providers read is %s",
+    async (_, read) => {
+      mockScopedSWR({
+        "/providers": read,
+        "/agents": [{ id: "a1", name: "Researcher" }],
+      });
+      await openMenu();
+
+      fireEvent.click(screen.getByRole("option", { name: "Researcher" }));
+      expect(push).toHaveBeenCalledWith(
+        "/org1/workspace/ws1/agents/a1/sessions",
+      );
+    },
+  );
+
+  it("opens pinned and unpinned Agents from their groups", async () => {
+    mockScopedSWR({
+      "/agents": [
+        { id: "a1", name: "Researcher", isPinned: false },
+        { id: "a2", name: "Writer", isPinned: true },
+      ],
+    });
     await openMenu();
 
-    fireEvent.click(screen.getByRole("option", { name: "New session" }));
-    expect(push).toHaveBeenCalledWith("/org1/workspace/ws1/sessions");
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Pinned agents" })).getByRole(
+        "option",
+        { name: "Writer" },
+      ),
+    );
+    expect(push).toHaveBeenCalledWith("/org1/workspace/ws1/agents/a2/sessions");
+
+    push.mockClear();
+    fireEvent.keyDown(document, { key: "k", metaKey: true });
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Agents" })).getByRole(
+        "option",
+        { name: "Researcher" },
+      ),
+    );
+    expect(push).toHaveBeenCalledWith("/org1/workspace/ws1/agents/a1/sessions");
   });
 });

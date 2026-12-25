@@ -2631,11 +2631,6 @@ const UNPINNED_NUMBERS: (PagePhrase & { reason: string })[] = [
     reason: "illustrative context-meter reading (42K of 128K)",
   },
   {
-    file: "building-with-platypus/sessions.mdx",
-    phrase: "7 days",
-    reason: "the sidebar's Last 7 days group; accurate, not yet pinned",
-  },
-  {
     file: "building-with-platypus/mcp.mdx",
     phrase: "20 seconds",
     reason: "TOOL_SET_RESOLVE_TIMEOUT_MS; accurate, not yet pinned",

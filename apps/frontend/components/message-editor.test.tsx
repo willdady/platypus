@@ -1,17 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
-// why: the picker is stubbed — its own tests cover it; this proves the surface names it
-vi.mock("./model-selector-dialog", () => ({
-  ModelSelectorDialog: ({ agentId }: { agentId: string }) => (
-    <button type="button">{agentId || "Select Agent"}</button>
-  ),
-}));
-
 import { MessageEditor } from "./message-editor";
 import type { PromptInputMessage } from "./ai-elements/prompt-input";
 import {
-  composerAgent,
   reportPdf,
   installSpeechRecognition,
   uninstallSpeechRecognition,
@@ -35,12 +27,6 @@ function renderEditor(
     <MessageEditor
       initialText="What does this say?"
       initialAttachments={[reportPdf]}
-      modelSelection={{
-        agents: [composerAgent],
-        agentId: "a1",
-        isResolved: true,
-        onModelChange: vi.fn(),
-      }}
       passthroughFileTypes={["application/pdf"]}
       onSubmit={onSubmit}
       onCancel={onCancel}
@@ -151,11 +137,10 @@ describe("MessageEditor", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it("carries the model picker and nothing that configures the Session", () => {
+  it("carries no Agent picker and nothing that configures the Session", () => {
     renderEditor();
 
-    expect(screen.getByRole("button", { name: "a1" })).toBeInTheDocument();
-    for (const gone of ["Settings", "Search", "Agent info"]) {
+    for (const gone of ["Select Agent", "Settings", "Search", "Agent info"]) {
       expect(
         screen.queryByRole("button", { name: gone }),
       ).not.toBeInTheDocument();

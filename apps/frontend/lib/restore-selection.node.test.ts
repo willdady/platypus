@@ -16,7 +16,6 @@ describe("resolveRestoredSelection", () => {
     expect(
       resolveRestoredSelection({
         agentSessionData: { agentId: "a1" },
-        storedSelection: null,
         agents: [agent()],
       }),
     ).toEqual({ agentId: "a1" });
@@ -26,7 +25,6 @@ describe("resolveRestoredSelection", () => {
     expect(
       resolveRestoredSelection({
         agentSessionData: { agentId: "gone" },
-        storedSelection: null,
         agents: [agent()],
       }),
     ).toEqual({ agentId: "gone" });
@@ -36,61 +34,35 @@ describe("resolveRestoredSelection", () => {
     expect(
       resolveRestoredSelection({
         agentSessionData: {},
-        storedSelection: null,
         agents: [agent()],
       }),
     ).toEqual({ agentId: "" });
   });
 
-  it("restores the last-used Agent on a new Session", () => {
+  it("opens a new Session on the requested Agent", () => {
     expect(
       resolveRestoredSelection({
         agentSessionData: undefined,
-        storedSelection: { type: "agent", id: "a2" },
         agents: [agent(), agent({ id: "a2", name: "Coder" })],
+        initialAgentId: "a2",
       }),
     ).toEqual({ agentId: "a2" });
   });
 
-  it("falls back to the first available Agent when the last-used one is gone", () => {
+  it("leaves a new Session empty when the requested Agent is gone", () => {
     expect(
       resolveRestoredSelection({
         agentSessionData: undefined,
-        storedSelection: { type: "agent", id: "gone" },
         agents: [agent(), agent({ id: "a2" })],
+        initialAgentId: "gone",
       }),
-    ).toEqual({ agentId: "a1" });
-  });
-
-  it("falls back to the first available Agent from a remembered bare model, without an error", () => {
-    expect(
-      resolveRestoredSelection({
-        agentSessionData: undefined,
-        storedSelection: {
-          type: "provider",
-          providerId: "p1",
-          modelId: "gpt-4",
-        },
-        agents: [agent(), agent({ id: "a2" })],
-      }),
-    ).toEqual({ agentId: "a1" });
-  });
-
-  it("opens a new Session on the first available Agent with nothing remembered", () => {
-    expect(
-      resolveRestoredSelection({
-        agentSessionData: undefined,
-        storedSelection: null,
-        agents: [agent(), agent({ id: "a2" })],
-      }),
-    ).toEqual({ agentId: "a1" });
+    ).toEqual({ agentId: "" });
   });
 
   it("leaves a new Session with no Agents empty", () => {
     expect(
       resolveRestoredSelection({
         agentSessionData: undefined,
-        storedSelection: null,
         agents: [],
       }),
     ).toEqual({ agentId: "" });

@@ -9,17 +9,17 @@ import { Callout, Steps } from "nextra/components";
 
 An **Agent** is a reusable preset for how the assistant behaves: a Provider and
 model, its Instructions, generation settings, and the tools, Skills, and
-Sub-Agents it's allowed to use. Build it once, then select it on any Session. For
-the concept, see [Agents & Sub-Agents](/concepts/agents); this page is the
-build.
+Sub-Agents it's allowed to use. Build it once, then open it from the sidebar to
+start talking. For the concept, see [Agents & Sub-Agents](/concepts/agents); this
+page is the build.
 
 ## Create an Agent
 
 When the Workspace has a Provider and no Agents yet, the Workspace home's
-**Agents** section and the new Session page show a short **Create your first
-agent** form instead of an empty list. **Name** comes prefilled and **Model**
-comes preselected. Change either, then click **Create agent**: Platypus creates
-an ordinary Agent with default settings and opens a new Session with it selected.
+**Agents** section shows a short **Create your first agent** form instead of an
+empty list. **Name** comes prefilled and **Model** comes preselected. Change
+either, then click **Create agent**: Platypus creates an ordinary Agent with
+default settings and opens its empty Session.
 Its **Description** starts with a short default, which you can change later in
 the full form. Click **Open the full agent form** to set Instructions, Tools or
 Skills from the start.
@@ -106,13 +106,15 @@ button then reads **Update**.
 </Steps>
 
 A Shared Agent, badged **Organization** in the list, is read-only in a
-Workspace. To see its settings, select it on a Session and open **Agent info**.
-Edit or delete it from **Organization settings**, or
-[clone it](#clone-an-agent) into an Agent of your own.
+Workspace. Open it from the sidebar to talk to it; **Agent info** shows what it
+brings to the conversation. If you can edit it there, **Settings** in a Session's
+header opens it in **Organization settings**. Edit or delete it from
+**Organization settings**, or [clone it](#clone-an-agent) into an Agent of your
+own.
 
 <Callout type="info">
-  Selecting an Agent on a Session is the whole choice — the Agent already
-  carries its Provider and model, Instructions, tools and Skills.
+  Opening an Agent is the whole choice — the Agent already carries its Provider
+  and model, Instructions, tools and Skills.
 </Callout>
 
 <Callout type="warning">
@@ -425,9 +427,12 @@ A pinned Agent sits in its own **Pinned** group above the rest of the
 Workspace's Agents, so the ones you use most are the first you see.
 
 On the Workspace home, open the **⋮** menu on the Agent's card and click
-**Pin**. Click **Unpin** in the same menu to move it back. Any number of Agents
-can be pinned, Workspace Agents and attached Shared Agents alike. On the
-Workspace home, both groups are sorted by name.
+**Pin**. The Workspace Owner can also **Pin** or **Unpin** from the ⋮ menu on the
+Agent's row in the sidebar. Click **Unpin** in the same menu to move it back.
+Any number of Agents can be pinned, Workspace Agents and attached Shared Agents
+alike. On the Workspace home, both groups are sorted by name. In the sidebar,
+Pinned Agents are sorted by name, then the recently used Agents come newest
+first, then the rest by name.
 
 A long list of Agents on the Workspace home is split into pages: use the arrows
 under the list to move between them. Only the unpinned Agents are
@@ -436,7 +441,7 @@ paged. The **Pinned** group is always shown in full, on every page.
 Pinned Agents lead in three places:
 
 - the **Agents** section of the Workspace home, under **Pinned**;
-- the Agent picker in a new Session's composer, under **Pinned**;
+- the sidebar, under **Pinned**;
 - the command menu (**⌘K**), under **Pinned agents**.
 
 <Callout type="info">

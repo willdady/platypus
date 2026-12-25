@@ -66,7 +66,7 @@ export function RowActionsMenu({
   size = "icon",
 }: {
   name: string;
-  size?: "icon" | "icon-sm";
+  size?: "icon" | "icon-sm" | "icon-xs";
   shared?: boolean;
   edit?: LinkOrHandler;
   actions?: readonly RowAction[];

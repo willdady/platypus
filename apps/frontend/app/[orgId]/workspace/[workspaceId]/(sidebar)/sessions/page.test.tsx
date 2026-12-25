@@ -2,16 +2,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { SWRConfig, type Cache } from "swr";
 
-const agent = { id: "agent-1", name: "Agent One" };
-
 const state = {
   replace: vi.fn(),
   search: "",
   user: { id: "u1" } as { id: string } | null,
-  agents: {
-    data: { results: [agent] } as { results: (typeof agent)[] } | undefined,
-    results: [agent] as (typeof agent)[],
-  },
 };
 
 vi.mock("next/navigation", () => ({
@@ -23,10 +17,6 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/auth-provider", () => ({
   useBackendUrl: () => "http://test",
   useAuth: () => ({ user: state.user }),
-}));
-
-vi.mock("@/hooks/use-scoped-list", () => ({
-  useScopedList: () => state.agents,
 }));
 
 vi.mock("@/components/agent-session-view", () => ({
@@ -57,61 +47,17 @@ describe("AgentSessionPage", () => {
     state.replace.mockClear();
     state.search = "";
     state.user = { id: "u1" };
-    state.agents = { data: { results: [agent] }, results: [agent] };
     localStorage.clear();
   });
 
-  it("renders the Session with the id and default Agent it redirects to", () => {
+  it("goes to the Workspace home when there is no agentId", () => {
     render(<AgentSessionPage />);
 
-    const { agentSessionId, agentId } = agentSessionProps();
-    expect(agentSessionId).toBeTruthy();
-    expect(agentId).toBe("agent-1");
-    expect(state.replace).toHaveBeenCalledWith(
-      `/org-1/workspace/ws-1/sessions/${agentSessionId}?agentId=agent-1`,
-    );
+    expect(state.replace).toHaveBeenCalledWith("/org-1/workspace/ws-1");
+    expect(screen.queryByTestId("agent-session")).not.toBeInTheDocument();
   });
 
-  it("opens on the remembered Agent", () => {
-    localStorage.setItem(
-      "platypus:workspace:ws-1:lastSelection",
-      JSON.stringify({ value: { type: "agent", id: "agent-2" } }),
-    );
-    state.agents = {
-      data: {
-        results: [agent, { id: "agent-2", name: "Agent Two" }],
-      },
-      results: [agent, { id: "agent-2", name: "Agent Two" }],
-    };
-
-    render(<AgentSessionPage />);
-
-    const { agentSessionId, agentId } = agentSessionProps();
-    expect(agentId).toBe("agent-2");
-    expect(state.replace).toHaveBeenCalledWith(
-      `/org-1/workspace/ws-1/sessions/${agentSessionId}?agentId=agent-2`,
-    );
-  });
-
-  it("shows the first-Agent screen without redirecting when there are no Agents", () => {
-    state.agents = { data: { results: [] }, results: [] };
-
-    render(<AgentSessionPage />);
-
-    expect(agentSessionProps().agentId).toBe("");
-    expect(state.replace).not.toHaveBeenCalled();
-  });
-
-  it("keeps the id stable across re-renders", () => {
-    const { rerender } = render(<AgentSessionPage />);
-    const first = agentSessionProps().agentSessionId;
-
-    rerender(<AgentSessionPage />);
-
-    expect(agentSessionProps().agentSessionId).toBe(first);
-  });
-
-  it("pre-selects the Agent and carries the query string through", () => {
+  it("opens an empty Session for the requested Agent and carries it through", () => {
     state.search = "agentId=agent-1";
 
     render(<AgentSessionPage />);
@@ -123,7 +69,30 @@ describe("AgentSessionPage", () => {
     );
   });
 
+  it("ignores a remembered Agent", () => {
+    localStorage.setItem(
+      "platypus:workspace:ws-1:lastSelection",
+      JSON.stringify({ value: { type: "agent", id: "agent-2" } }),
+    );
+    state.search = "agentId=agent-1";
+
+    render(<AgentSessionPage />);
+
+    expect(agentSessionProps().agentId).toBe("agent-1");
+  });
+
+  it("keeps the id stable across re-renders", () => {
+    state.search = "agentId=agent-1";
+    const { rerender } = render(<AgentSessionPage />);
+    const first = agentSessionProps().agentSessionId;
+
+    rerender(<AgentSessionPage />);
+
+    expect(agentSessionProps().agentSessionId).toBe(first);
+  });
+
   it("caches the new Session's row as absent", () => {
+    state.search = "agentId=agent-1";
     const cache: Cache = new Map();
 
     render(
@@ -137,6 +106,7 @@ describe("AgentSessionPage", () => {
   });
 
   it("caches the row as absent before the session resolves", () => {
+    state.search = "agentId=agent-1";
     state.user = null;
     const cache: Cache = new Map();
 

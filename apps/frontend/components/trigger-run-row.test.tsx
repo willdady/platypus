@@ -126,15 +126,33 @@ describe("TriggerRunRow", () => {
 
       expect(menuItems()).toEqual([
         "Edit trigger",
+        "View session",
         "View trigger's runs",
         "Copy run id",
       ]);
+      expect(
+        screen.getByRole("menuitem", { name: "View session" }),
+      ).toHaveAttribute("href", "/org-1/workspace/ws-1/sessions/run-1");
       expect(
         screen.getByRole("menuitem", { name: "View trigger's runs" }),
       ).toHaveAttribute(
         "href",
         "/org-1/workspace/ws-1/trigger-runs?triggerId=trigger-1",
       );
+    });
+
+    it("offers no View session for a pending run", async () => {
+      render(
+        <TriggerRunRow
+          run={run({ status: "pending" })}
+          orgId="org-1"
+          workspaceId="ws-1"
+          linkToDetail={false}
+        />,
+      );
+      await openDropdownMenu();
+
+      expect(menuItems()).not.toContain("View session");
     });
 
     it("does not open the run when the menu is opened or used", async () => {

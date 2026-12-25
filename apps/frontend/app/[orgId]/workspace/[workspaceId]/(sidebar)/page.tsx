@@ -13,7 +13,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import {
   Bot,
-  MessageSquare,
   FileText,
   FolderOpen,
   Sparkles,
@@ -35,7 +34,7 @@ import { WorkspaceNotFound } from "@/components/workspace-not-found";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { useScopedList } from "@/hooks/use-scoped-list";
-import { agentSessionListEntity, triggerListEntity } from "@/lib/api-write";
+import { triggerListEntity } from "@/lib/api-write";
 import { useParams } from "next/navigation";
 import { orgRoutes } from "@/lib/routes";
 import { cn } from "@/lib/utils";
@@ -109,12 +108,12 @@ function WorkspaceSkeleton() {
       </div>
 
       <div className="flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-1 lg:hidden">
-        {Array.from({ length: 6 }).map((_, i) => (
+        {Array.from({ length: 5 }).map((_, i) => (
           <Skeleton key={i} className="h-[46px] w-24 shrink-0 rounded-xl" />
         ))}
       </div>
-      <div className="hidden lg:grid gap-4 grid-cols-6">
-        {Array.from({ length: 6 }).map((_, i) => (
+      <div className="hidden lg:grid gap-4 grid-cols-5">
+        {Array.from({ length: 5 }).map((_, i) => (
           <Skeleton key={i} className="h-[106px] w-full rounded-xl" />
         ))}
       </div>
@@ -218,10 +217,6 @@ function Workspace() {
   const { data: orgData, isLoading: isLoadingOrg } = useOrganization(orgId);
 
   // why: each count reads the same key as its list, so the two share one request
-  const agentSessions = useScopedSWR<{ results: []; totalCount: number }>(
-    agentSessionListEntity({ limit: 1 }),
-    scope,
-  );
   const agents = useScopedList<unknown>("agents", scope);
   const skills = useScopedList<unknown>("skills", scope);
   const boards = useScopedList<unknown>("boards", scope);
@@ -266,13 +261,6 @@ function Workspace() {
   const providerCount = providers.length;
 
   const stats: Stat[] = [
-    {
-      label: "Sessions",
-      description: "Conversations started",
-      icon: MessageSquare,
-      read: agentSessions,
-      count: agentSessions.data?.totalCount,
-    },
     {
       label: "Agents",
       description: "Active AI assistants",
@@ -348,7 +336,7 @@ function Workspace() {
               </Card>
             ))}
           </div>
-          <div className="hidden lg:grid gap-4 grid-cols-6">
+          <div className="hidden lg:grid gap-4 grid-cols-5">
             {stats.map((stat) => (
               <Card
                 key={stat.label}

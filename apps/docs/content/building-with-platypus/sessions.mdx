@@ -14,31 +14,22 @@ Most of the screen explains itself. This page covers the parts that don't.
 
 ## Choosing what answers you
 
-Every Session belongs to one Agent, chosen when the Session is created and never
-changed. You can start as many Sessions with an Agent as you like, and continue
-any of them later.
+The sidebar lists your Workspace's Agents, not its Sessions. Pick an Agent to
+open it: Platypus opens its most recently active Session, or an empty one ready
+for your first message when it has none yet.
 
-On an empty new Session, click the Agent selector in the prompt input. It lists
-only the Agents in your Workspace, with any you've pinned in a **Pinned** group
-above the rest. An Agent carries its Provider and model, Instructions, tools and
-Skills, so choosing one is the whole choice. Choosing there changes the Agent
-for this new Session. Once the Session has a stored message it shows its Agent's
-avatar and name beside the input instead of a picker.
+Every Session belongs to one Agent, chosen when you open it, and never changed.
+You can start as many Sessions with an Agent as you like, and continue any of
+them later.
 
-A new Session opens on the Agent you last chose in this Workspace in this
-browser, however long ago. Before your first pick, or in another browser, it
-opens on the first available Agent. A remembered choice of a bare model falls
-back to an Agent without an error. In a Workspace with no Agents, a new Session
-offers to
-[create your first one](/building-with-platypus/agents#create-an-agent)
-instead, or asks for a Provider when there is none.
+The Session header shows the Agent's avatar and name, its **Sessions** menu,
+**New session**, and a **Settings** link. **Settings** opens the Agent's own
+settings page for a Workspace Agent, or Organization settings for a Shared
+Agent when you can edit it there.
 
 A Session whose Agent is no longer available in this Workspace can still be read
 and deleted, but it cannot be continued. It has no message box, and a notice
 says why.
-
-To talk to a different Agent, start a new Session with it. An existing Session
-never switches Agent.
 
 With an Agent, an info button — tooltip **Agent info** — opens **Agent
 information**, which shows what that Agent is bringing to the conversation: its
@@ -199,10 +190,9 @@ shows as a chip marked **Sandbox**, with the file's path and size. It has no
 download link; download the file from the [files
 panel](#finding-every-file-in-a-session).
 
-On a new Session, while a Sandbox chip is in the input, the Agent selector is
-locked, with the reason **Remove Sandbox uploads to switch Agent**. Another
-Agent might not have the Sandbox Tool set. Remove the chips to switch before the
-first message is sent.
+A Sandbox upload belongs to the Agent that opened the Session, so it stays with
+that Agent. To upload to the Sandbox for a different Agent, open that Agent from
+the sidebar first.
 
 Editing or regenerating a message never uploads again. The chip records what
 was uploaded when the message was sent; if the file has changed since, the
@@ -470,9 +460,9 @@ is stored with the message, so it is still there when you reload the Session.
 The ceiling itself is **Max output tokens** on the Provider's model, which an
 Org Admin sets — see
 [Capping a single reply](/self-hosting/providers-and-auth#capping-a-single-reply)
-if replies keep stopping short of what the model can write. Where one is set,
-on a new Session, holding the pointer over the Agent picker shows **Max reply
-length** ahead of time, so you don't have to hit the limit once to learn it exists.
+if replies keep stopping short of what the model can write. A model's **Max
+output tokens** is shown on its card in the Provider's settings, so you can see
+it before you send.
 
 <Callout type="warning">
   **Nothing resumes a cut-short reply.** **Regenerate** re-runs the whole turn
@@ -817,36 +807,37 @@ the model is sent, and what your next message follows.
 
 ## Organising a long history
 
-The sidebar lists your Sessions. **New session** starts one. It stays unavailable
-until the Workspace has a [Provider](/concepts/providers); if you can't add one,
-ask an Org Admin.
+The sidebar lists your Agents, never your Sessions. Opening an Agent shows its
+latest Session, or an empty one if it has none. **New session** in the Session
+header starts another Session with the same Agent and leaves this one as it is.
+Only the Workspace Owner sees it. It is disabled while the current screen has no
+messages, stays available while a reply is running, and is hidden when the
+Session's Agent is no longer available or on an A2A or Trigger run's Session. A
+Workspace with a
+[Provider](/concepts/providers) and no Agents shows **No agents yet** in the
+sidebar, with **Create your first agent** for the Owner; with no Provider, the
+sidebar asks for one.
 
-Inside a Session, **New session** in the top bar starts another Session with the
-same Agent and leaves this one as it is. Only the Workspace Owner sees it. It is
-disabled while the current screen has no messages, stays available while a reply
-is running, and is hidden when the Session's Agent is no longer available or on
-an A2A Session.
+The sidebar has three parts to its order: Pinned Agents by name, Agents used
+recently with the most recent first, then the rest by name. The Workspace Owner
+can **Pin** or **Unpin** an Agent from the ⋮ menu on its row. A Pinned heading
+with nothing under it, or an Agents heading with nothing under it, is left out.
+**Filter agents** above the list matches any part of the name, ignoring case,
+and keeps that order. When nothing matches it reads **No agents match**; an
+Agent that is replying shows a spinner beside its name.
 
 When you return to a long Session after an hour or more, a notice above the
 message box suggests starting a new one, because continuing resends the whole
 conversation. It appears when the Session loads and when you switch back to its
-tab. Its **New session** link does the same as the button in the top bar. It
+tab. Its **New session** link does the same as the button in the header. It
 blocks nothing: ignore it and carry on, or send a message and it goes away until
 another quiet hour.
 
 On a phone, the rail and the sidebar give way to a menu button in the top bar,
 with a Home button beside it that returns to the Workspace home from anywhere in
 the Workspace. The menu's sheet holds the Organization and Workspace switcher,
-then **Boards**, **Artifacts** and **Workspace settings**, then **New session**
-and the Session list. Picking anything closes the sheet.
-
-The sidebar shows your 100 most recently active Sessions. An older Session
-drops off the list but isn't deleted.
-
-Sessions are grouped by when they were last active: **Last 7 days**, then
-**Other** with the rest. When nothing was active in the last week, the whole list
-sits under **Sessions** instead. A Session you return to this morning moves to
-**Last 7 days**, however old it is.
+then **Boards**, **Artifacts** and **Workspace settings**, then **Filter agents**
+and the Agent list. Picking anything closes the sheet.
 
 A Session is labelled by the date it was last active, or the date it was created
 if it has had no turn, in your own time zone and locale, and the first line of
@@ -856,11 +847,9 @@ generates, stores or edits a title, so a Session's label follows its
 conversation and cannot be renamed. A Trigger run's Session is labelled after
 its Trigger and when the run started.
 
-There is no search in the Session list, and Sessions cannot be pinned.
-
 ### Switching Sessions
 
-The **Sessions** menu in a Session's top bar moves between your Sessions with
+The **Sessions** menu in a Session's header moves between your Sessions with
 that Agent. Its first entry is the current Session, marked as current — an empty
 new Session reads **New session**. Under **Replying now** are the Agent's other
 Sessions with a reply still running, and **Recent** holds up to five of the most
@@ -890,9 +879,9 @@ not-found page.
 
 Deleting is permanent, and the confirmation says **Its files are deleted too.
 Artifacts it created are kept.** The Workspace Owner can delete from a History
-entry's ⋮ menu, from the ⋮ menu in an open Session's top bar, and from the
-Session list in the sidebar. Anyone else who can reach the Session sees no
-delete action; an Org Admin can read History but cannot delete from it.
+entry's ⋮ menu and from the ⋮ menu in an open Session's header. Anyone else who
+can reach the Session sees no delete action; an Org Admin can read History but
+cannot delete from it.
 
 A Session with a reply still being written can't be deleted, in another tab
 either — the dialog shows that it is busy. Wait for the reply to finish, then
@@ -907,15 +896,15 @@ the command palette. Type to filter.
 It offers **Go to** — **Home**, **Boards** and **Artifacts** — then
 **Actions** (creating things and jumping to settings screens), then
 your **Pinned agents**, then the rest of your **Agents**, **Boards** and
-**Triggers** by name. Selecting an Agent
-opens a new Session already set to it. **Docs** opens this documentation site in a
+**Triggers** by name. Selecting an Agent opens it — its latest Session, or an
+empty one. **Docs** opens this documentation site in a
 new tab. If your Agents, Boards or Triggers fail to load, the palette shows
 **Couldn't load agents. Retry** (or boards, or triggers) in their place; select
 it to load them again without closing the palette.
 
 While a reply is being written, press **Escape** to stop it. It does what the
 stop button does, including when the input reads **Run in progress…**. An
-Escape that closes a menu, a dialog, the Agent picker or the message editor
+Escape that closes a menu, a dialog or the message editor
 closes only that, and leaves the reply running.
 
 ## Losing the connection mid-run
@@ -926,7 +915,7 @@ messages are persisted as they complete.
 
 Come back to the Session and it picks up where things got to: while the run is still
 going, the page polls and the finished parts of the reply appear. The sidebar
-shows a spinner beside any Session with a run in progress.
+shows a spinner beside any Agent replying in one of its Sessions.
 
 You don't have to close the tab for this to happen. Switching to another app on a
 phone, or backgrounding the tab for long enough, is usually all it takes — the
@@ -997,7 +986,9 @@ read-only: the input is replaced with a note saying only the Workspace Owner can
 send messages, and the per-message **Edit**, **Delete** and **Regenerate**
 actions and the arrows between Alternatives are not offered. They can read the
 whole conversation, including tool calls, and copy from it; they cannot change
-it or continue it. The sidebar offers them no **Delete** on it either.
+it or continue it. An Org Admin who does not own the Workspace still sees the
+Agent list, Sessions and History, but gets no message box, **New session**,
+pinning or delete.
 
 <Callout type="info">
   This includes an Org Admin and an Operator. Reaching a Workspace's Sessions

@@ -10,6 +10,7 @@ import {
 import type { FakeDbOptions } from "../fake-db.ts";
 import app from "../server.ts";
 import { deleteAvatar, storeAvatar } from "../services/avatar.ts";
+import { RUN_HEARTBEAT_STALE_MS } from "../runs/agent-session-run-heartbeat.ts";
 
 vi.mock("../services/avatar.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/avatar.ts")>()),
@@ -458,14 +459,214 @@ describe("Agent Routes", () => {
             id: "agent-1",
             scope: "workspace",
             isPinned: false,
+            lastActiveAt: null,
+            isRunning: false,
           }),
           expect.objectContaining({
             id: "shared-1",
             scope: "organization",
             isPinned: true,
+            lastActiveAt: null,
+            isRunning: false,
           }),
         ],
       });
+    });
+
+    it("lists the newest interactive Session's lastActiveAt and leaves out A2A and Trigger-run Sessions", async () => {
+      mockSession();
+      world({
+        rows: {
+          agent: [
+            workspaceAgent(),
+            workspaceAgent({ id: "agent-2", name: "Agent 2" }),
+            workspaceAgent({ id: "agent-3", name: "Agent 3" }),
+          ],
+          agent_session: [
+            {
+              id: "interactive-old",
+              workspaceId,
+              agentId: "agent-1",
+              createdAt: new Date("2026-01-01T00:00:00.000Z"),
+              lastTurnAt: new Date("2026-01-02T00:00:00.000Z"),
+            },
+            {
+              id: "interactive-new",
+              workspaceId,
+              agentId: "agent-1",
+              createdAt: new Date("2026-03-01T00:00:00.000Z"),
+              lastTurnAt: null,
+            },
+            {
+              id: "interactive-latest-turn",
+              workspaceId,
+              agentId: "agent-1",
+              createdAt: new Date("2026-01-01T00:00:00.000Z"),
+              lastTurnAt: new Date("2026-05-01T00:00:00.000Z"),
+            },
+            {
+              id: "a2a-newer",
+              workspaceId,
+              agentId: "agent-1",
+              a2aEndpointId: "endpoint-1",
+              createdAt: new Date("2026-06-01T00:00:00.000Z"),
+            },
+            {
+              id: "trigger-newer",
+              workspaceId,
+              agentId: "agent-1",
+              triggerRunId: "run-1",
+              createdAt: new Date("2026-07-01T00:00:00.000Z"),
+            },
+            {
+              id: "a2a-only",
+              workspaceId,
+              agentId: "agent-2",
+              a2aEndpointId: "endpoint-1",
+              createdAt: new Date("2026-06-01T00:00:00.000Z"),
+            },
+            {
+              id: "trigger-only",
+              workspaceId,
+              agentId: "agent-2",
+              triggerRunId: "run-2",
+              createdAt: new Date("2026-07-01T00:00:00.000Z"),
+            },
+          ],
+        },
+      });
+
+      const res = await app.request(baseUrl);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        results: {
+          id: string;
+          lastActiveAt: string | null;
+          isRunning: boolean;
+        }[];
+      };
+      const byId = Object.fromEntries(body.results.map((row) => [row.id, row]));
+      expect(byId["agent-1"].lastActiveAt).toBe("2026-05-01T00:00:00.000Z");
+      expect(byId["agent-2"].lastActiveAt).toBeNull();
+      expect(byId["agent-3"].lastActiveAt).toBeNull();
+      expect(byId["agent-3"].isRunning).toBe(false);
+    });
+
+    it("marks an Agent running in any kind of Session, ignoring stale heartbeats", async () => {
+      mockSession();
+      const fresh = new Date();
+      const stale = new Date(Date.now() - RUN_HEARTBEAT_STALE_MS - 1_000);
+      const ids = [
+        "running-interactive",
+        "running-a2a",
+        "running-trigger",
+        "running-stale",
+        "idle-fresh",
+      ];
+      world({
+        rows: {
+          agent: ids.map((id) => workspaceAgent({ id, name: id })),
+          agent_session: [
+            {
+              id: "s1",
+              workspaceId,
+              agentId: "running-interactive",
+              status: "running",
+              runHeartbeatAt: fresh,
+            },
+            {
+              id: "s2",
+              workspaceId,
+              agentId: "running-a2a",
+              status: "running",
+              runHeartbeatAt: fresh,
+              a2aEndpointId: "endpoint-1",
+            },
+            {
+              id: "s3",
+              workspaceId,
+              agentId: "running-trigger",
+              status: "running",
+              runHeartbeatAt: fresh,
+              triggerRunId: "run-1",
+            },
+            {
+              id: "s4",
+              workspaceId,
+              agentId: "running-stale",
+              status: "running",
+              runHeartbeatAt: stale,
+            },
+            {
+              id: "s5",
+              workspaceId,
+              agentId: "idle-fresh",
+              status: "succeeded",
+              runHeartbeatAt: fresh,
+            },
+          ],
+        },
+      });
+
+      const res = await app.request(baseUrl);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        results: { id: string; isRunning: boolean }[];
+      };
+      expect(
+        Object.fromEntries(body.results.map((row) => [row.id, row.isRunning])),
+      ).toEqual({
+        "running-interactive": true,
+        "running-a2a": true,
+        "running-trigger": true,
+        "running-stale": false,
+        "idle-fresh": false,
+      });
+    });
+
+    it("lists a Shared Agent's activity from this Workspace only", async () => {
+      mockSession();
+      world({
+        rows: {
+          agent: [sharedAgent()],
+          attachment: [attachedHere("shared-1")],
+          agent_session: [
+            {
+              id: "here",
+              workspaceId,
+              agentId: "shared-1",
+              createdAt: new Date("2026-01-01T00:00:00.000Z"),
+              lastTurnAt: new Date("2026-02-01T00:00:00.000Z"),
+            },
+            {
+              id: "elsewhere",
+              workspaceId: "ws-2",
+              agentId: "shared-1",
+              status: "running",
+              runHeartbeatAt: new Date(),
+              createdAt: new Date("2026-04-01T00:00:00.000Z"),
+              lastTurnAt: new Date("2026-05-01T00:00:00.000Z"),
+            },
+          ],
+        },
+      });
+
+      const res = await app.request(baseUrl);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        results: {
+          id: string;
+          lastActiveAt: string | null;
+          isRunning: boolean;
+        }[];
+      };
+      expect(body.results).toEqual([
+        expect.objectContaining({
+          id: "shared-1",
+          lastActiveAt: "2026-02-01T00:00:00.000Z",
+          isRunning: false,
+        }),
+      ]);
     });
   });
 

@@ -8,12 +8,12 @@ Build every card list on `EntityCardList`: it owns the grid, the loading/error/e
 
 **A card opens the item's main view, unless it carries an explicit primary button.** The primary button is then the card's one action, and the card itself stays a plain, non-clickable surface.
 
-| Item    | Card click opens                  | Why                                   |
-| ------- | --------------------------------- | ------------------------------------- |
-| Agent   | nothing — **New session** is primary | the visible button is the main action |
-| Board   | the board                         | its main view                         |
-| Trigger | its runs, filtered to it          | the runs are what a Trigger produces  |
-| Skill   | Edit                              | it has no view beyond its settings    |
+| Item    | Card click opens             | Why                                   |
+| ------- | ---------------------------- | ------------------------------------- |
+| Agent   | nothing — **Open** is primary | the visible button is the main action |
+| Board   | the board                    | its main view                         |
+| Trigger | its runs, filtered to it     | the runs are what a Trigger produces  |
+| Skill   | Edit                         | it has no view beyond its settings    |
 
 An item with no view beyond its settings opens Edit. Edit lives in the ⋮ menu too, so it is reachable from every item that has an edit page (an Artifact has none; its menu offers Rename).
 

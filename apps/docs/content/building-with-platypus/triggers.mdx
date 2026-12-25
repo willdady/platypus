@@ -265,12 +265,14 @@ result the Agent produced, written as the run goes. A run that fails or is
 cancelled keeps what it wrote up to that point. A _Suppressed_ run never started,
 so it has none.
 
-The app doesn't show a run's Transcript. It is the record
-[Extract Memories](#memories-in-a-run) reads, and the run page still shows the
-**Response** and **Timeline**.
+The run page shows the **Response** and **Timeline**. Its ⋮ menu also offers
+**View session**, which opens the run's Session for the full Transcript. That
+Session is read-only in the app and is deleted with its run. It is the record
+[Extract Memories](#memories-in-a-run) reads.
 
-- **It isn't in your Session list.** The sidebar leaves run Sessions out, so a Trigger
-  firing every few minutes doesn't bury your own.
+- **It isn't in the sidebar or History.** The sidebar lists Agents and History
+  lists the Agent's interactive and A2A Sessions, so a Trigger firing every few
+  minutes doesn't bury your own. Open a run's Session from its run.
 - **Its label is the Trigger's name and the run's start time** in UTC, worked
   out when shown.
 - **It is deleted with its run.** Pruning under **Max Runs to Keep** deletes the

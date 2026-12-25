@@ -3,7 +3,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
-  BotMessageSquare,
   Unplug,
   Wrench,
   Settings,
@@ -33,7 +32,6 @@ import { AgentAvatar } from "@/components/agent-avatar";
 import { splitPinned } from "@/lib/pinned-agents";
 import type { Agent, KanbanBoard, Trigger } from "@platypus/schemas";
 import { useScopedList } from "@/hooks/use-scoped-list";
-import { useHasNoProviders } from "@/hooks/use-has-no-providers";
 import { appRoutes, userRoutes, workspaceRoutes } from "@/lib/routes";
 import { triggerListEntity, type Serialized } from "@/lib/api-write";
 
@@ -87,8 +85,6 @@ export function CommandMenu({ orgId, workspaceId }: CommandMenuProps) {
     error: triggersError,
     mutate: mutateTriggers,
   } = useScopedList<Trigger>(triggerListEntity(), scope);
-  const hasNoProviders = useHasNoProviders(scope);
-
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
@@ -110,10 +106,10 @@ export function CommandMenu({ orgId, workspaceId }: CommandMenuProps) {
     <CommandItem
       key={agent.id}
       onSelect={() => {
-        runCommand(() => router.push(routes.sessions.forAgent(agent.id)));
+        runCommand(() => router.push(routes.agents.sessions(agent.id)));
       }}
     >
-      <AgentAvatar agent={agent} className="size-4" />
+      <AgentAvatar agent={agent} className="size-4" decorative />
       <span>{agent.name}</span>
     </CommandItem>
   );
@@ -157,15 +153,6 @@ export function CommandMenu({ orgId, workspaceId }: CommandMenuProps) {
           >
             <ArrowLeftRight />
             <span>Switch org</span>
-          </CommandItem>
-          <CommandItem
-            disabled={hasNoProviders}
-            onSelect={() => {
-              runCommand(() => router.push(routes.sessions.root));
-            }}
-          >
-            <BotMessageSquare />
-            <span>New session</span>
           </CommandItem>
           <CommandItem
             onSelect={() => {

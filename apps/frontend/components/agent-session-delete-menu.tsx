@@ -48,9 +48,7 @@ export function AgentSessionDeleteMenu({
     },
     onSuccess: (target) => {
       router.push(
-        target.agentId
-          ? routes.sessions.forAgent(target.agentId)
-          : routes.sessions.root,
+        target.agentId ? routes.sessions.forAgent(target.agentId) : routes.root,
       );
     },
   });
@@ -59,7 +57,7 @@ export function AgentSessionDeleteMenu({
     <>
       <RowActionsMenu
         name={label}
-        size="icon-sm"
+        size="icon-xs"
         remove={{
           onSelect: () =>
             deleteFlow.request({
