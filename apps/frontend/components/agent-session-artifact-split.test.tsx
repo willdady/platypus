@@ -230,14 +230,28 @@ describe("the Session and Artifact panel split", () => {
     expect(screen.getByText("Session")).toBeInTheDocument();
   });
 
-  it("slides the panel open, shrinking the Session each frame", () => {
+  it("shows a panel already open at mount in place, without a slide", () => {
     stubWideViewport(true);
     layOutRow(1440);
     render(
-      <AgentSessionArtifactSplit panel={<div>Artifact</div>} fullScreen={false}>
+      <AgentSessionArtifactSplit panel={<div>Tray</div>} fullScreen={false}>
         <div>Session</div>
       </AgentSessionArtifactSplit>,
     );
+
+    expect(group.layout).toEqual({ "agent-session": 62.22, artifact: 37.78 });
+  });
+
+  it("slides the panel open, shrinking the Session each frame", () => {
+    stubWideViewport(true);
+    layOutRow(1440);
+    const split = (panel: React.ReactNode) => (
+      <AgentSessionArtifactSplit panel={panel} fullScreen={false}>
+        <div>Session</div>
+      </AgentSessionArtifactSplit>
+    );
+    const { rerender } = render(split(null));
+    rerender(split(<div>Artifact</div>));
 
     act(() => {
       vi.advanceTimersByTime(150);

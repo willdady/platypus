@@ -75,6 +75,7 @@ import {
 type SidebarAgent = {
   id: string;
   name: string;
+  scope?: string;
   avatarUrl?: string;
   isPinned?: boolean;
   isHidden?: boolean;
@@ -256,12 +257,12 @@ describe("AppSidebar Agents list", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("marks the Agent on screen active for an open Session, an empty new one, or History", () => {
+  it("marks the Agent on screen active for an open Session, an empty new one, or one being looked up", () => {
     setRead("agents", {
       results: [agent("a1", "Research"), agent("a2", "Writer")],
     });
 
-    state.pathname = "/org1/workspace/ws1/agents/a1/history";
+    state.pathname = "/org1/workspace/ws1/agents/a1/sessions";
     const { rerender } = renderSidebar();
     expect(screen.getByRole("link", { name: "Research" })).toHaveAttribute(
       "aria-current",
@@ -395,7 +396,7 @@ describe("AppSidebar Agents list", () => {
     ).toHaveAttribute("href", "/org1/workspace/ws1");
   });
 
-  it("shows the list to an Org Admin who does not own the Workspace, with no Create link or row menu", () => {
+  it("shows the list to an Org Admin who does not own the Workspace, with no Create link and only Settings in a row menu", () => {
     state.auth = {
       actor: "org-admin",
       ownsWorkspace: false,
@@ -408,9 +409,13 @@ describe("AppSidebar Agents list", () => {
     const { rerender } = renderSidebar();
 
     expect(screen.getByRole("link", { name: "Research" })).toBeInTheDocument();
+    const menu = openAgentMenu("Research");
     expect(
-      screen.queryByRole("button", { name: "Actions for Research" }),
-    ).not.toBeInTheDocument();
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent?.trim()),
+    ).toEqual(["Settings"]);
+    fireEvent.keyDown(menu, { key: "Escape" });
 
     setRead("agents", { results: [] });
     rerender(sidebarView());
@@ -635,7 +640,7 @@ describe("AppSidebar hidden Agents", () => {
     expect(screen.getByRole("group", { name: "Hidden" })).toBeInTheDocument();
   });
 
-  it("shows the Hidden section and its rows to an Org Admin, with no row menus", () => {
+  it("offers an Org Admin only Settings in row menus, not Pin or Hide", () => {
     state.auth = {
       actor: "org-admin",
       ownsWorkspace: false,
@@ -651,12 +656,43 @@ describe("AppSidebar hidden Agents", () => {
     );
 
     expect(screen.getByRole("link", { name: "Beta" })).toBeInTheDocument();
+    const items = within(openAgentMenu("Alpha")).getAllByRole("menuitem");
+    expect(items.map((item) => item.textContent?.trim())).toEqual(["Settings"]);
+  });
+
+  it("links Settings to the Agent's own page, or Organization settings for a Shared Agent the viewer can edit", () => {
+    state.auth = { ...state.auth, actor: "org-admin" };
+    setRead("agents", {
+      results: [
+        agent("a1", "Alpha"),
+        agent("s1", "Shared", { scope: "organization" }),
+      ],
+    });
+    renderSidebar();
+
+    const alphaMenu = openAgentMenu("Alpha");
     expect(
-      screen.queryByRole("button", { name: "Actions for Alpha" }),
-    ).not.toBeInTheDocument();
+      within(alphaMenu).getByRole("menuitem", { name: "Settings" }),
+    ).toHaveAttribute("href", "/org1/workspace/ws1/agents/a1");
+    fireEvent.keyDown(alphaMenu, { key: "Escape" });
     expect(
-      screen.queryByRole("button", { name: "Actions for Beta" }),
-    ).not.toBeInTheDocument();
+      within(openAgentMenu("Shared")).getByRole("menuitem", {
+        name: "Settings",
+      }),
+    ).toHaveAttribute("href", "/org1/settings/agents/s1");
+  });
+
+  it("leaves Settings out for a Shared Agent the viewer cannot edit", () => {
+    setRead("agents", {
+      results: [agent("s1", "Shared", { scope: "organization" })],
+    });
+    renderSidebar();
+
+    const items = within(openAgentMenu("Shared")).getAllByRole("menuitem");
+    expect(items.map((item) => item.textContent?.trim())).toEqual([
+      "Pin",
+      "Hide",
+    ]);
   });
 
   it("offers Hide on every main-list row, pinned or not", () => {
@@ -673,13 +709,13 @@ describe("AppSidebar hidden Agents", () => {
       within(alphaMenu)
         .getAllByRole("menuitem")
         .map((item) => item.textContent?.trim()),
-    ).toEqual(["Pin", "Hide"]);
+    ).toEqual(["Settings", "Pin", "Hide"]);
     fireEvent.keyDown(alphaMenu, { key: "Escape" });
     expect(
       within(openAgentMenu("Pinned"))
         .getAllByRole("menuitem")
         .map((item) => item.textContent?.trim()),
-    ).toEqual(["Unpin", "Hide"]);
+    ).toEqual(["Settings", "Unpin", "Hide"]);
   });
 
   it("hides an Agent optimistically through the hidden sub-resource", async () => {
@@ -735,7 +771,7 @@ describe("AppSidebar hidden Agents", () => {
       within(menu)
         .getAllByRole("menuitem")
         .map((item) => item.textContent?.trim()),
-    ).toEqual(["Unhide", "Pin"]);
+    ).toEqual(["Settings", "Unhide", "Pin"]);
 
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Unhide" }));
 
@@ -835,7 +871,7 @@ describe("AppSidebar Archived section", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("starts collapsed, sits below Hidden and links each row to History", () => {
+  it("starts collapsed, sits below Hidden and links each row to its Sessions tray", () => {
     setRead("agents", {
       results: [
         agent("a1", "Research"),
@@ -867,7 +903,7 @@ describe("AppSidebar Archived section", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("link", { name: "Old Agent" })).toHaveAttribute(
       "href",
-      "/org1/workspace/ws1/agents/old1/history",
+      "/org1/workspace/ws1/agents/old1/sessions?sessions=old1",
     );
   });
 
@@ -984,7 +1020,7 @@ describe("AppSidebar Archived section", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("badges a detached Agent, opens its History and leaves out its row menu", () => {
+  it("badges a detached Agent, opens its Sessions tray and leaves out its row menu", () => {
     setRead("agents", { results: [] });
     setRead("agents?archived=true", {
       results: [{ id: "det1", name: "Detached Agent", reason: "detached" }],
@@ -994,7 +1030,10 @@ describe("AppSidebar Archived section", () => {
 
     expect(
       screen.getByRole("link", { name: /Detached Agent/ }),
-    ).toHaveAttribute("href", "/org1/workspace/ws1/agents/det1/history");
+    ).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/agents/det1/sessions?sessions=det1",
+    );
     expect(screen.getByText("Detached")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Actions for Detached Agent" }),

@@ -322,8 +322,11 @@ wire them up:
   lists available Skills. Flip a switch to attach one to that Agent.
 
 You can't delete a Skill while any Agent still has it enabled. Turn it off for
-those Agents and click **Update** first; **Delete** stays unavailable while the
-**Agents** switches have changes you haven't saved.
+those Agents and click **Update** first. An archived Agent still counts and has
+no switch here: [restore
+it](/building-with-platypus/agents#archive-and-restore-an-agent) first, then
+turn the Skill off. **Delete** stays unavailable while the **Agents** switches
+have changes you haven't saved.
 
 An Agent can improve a Skill it owns: grant it **Sessions** and **Skill
 Management**, and it reads past Sessions and updates the Skill by name, which you
@@ -379,14 +382,17 @@ A Skill lives at exactly one scope:
   removes it from this Workspace without deleting it.
 
 An Agent that manages your Skills creates your Workspace's own version when it
-writes a Skill with the same name as a Shared Skill. Any bundled files come
-with it, and later changes to the Shared Skill don't reach your version.
+writes a Skill with the same name as a Shared Skill. Any bundled files come with
+it, and later changes to the Shared Skill don't reach your version. No Agent
+uses your version until you attach it: Agents with the Shared Skill keep using
+that one.
 
 <Callout type="warning">
   Only the files come across. The new version is not **User-invocable only**,
   has no **Argument hint**, and keeps no frontmatter or GitHub link, even when
-  the Shared Skill had them — so a Skill you kept away from the model becomes
-  one it can load. Check the new version's settings after the Agent writes it.
+  the Shared Skill had them. Once attached, a Skill you kept away from the model
+  becomes one it can load, so check the new version's settings before you attach
+  it.
 </Callout>
 
 An Org Admin can turn a Workspace Skill into a Shared one with **Promote to

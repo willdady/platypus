@@ -173,7 +173,7 @@ describe("ArtifactViewer", () => {
     );
   });
 
-  it("shows Created by linking to the archived Agent's History", () => {
+  it("shows Created by linking to the archived Agent's Sessions", () => {
     artifactHook.mockReturnValue({
       data: {
         ...markdown,
@@ -195,11 +195,11 @@ describe("ArtifactViewer", () => {
 
     expect(screen.getByRole("link", { name: "Old Helper" })).toHaveAttribute(
       "href",
-      "/org-1/workspace/ws-1/agents/agent-old/history",
+      "/org-1/workspace/ws-1/agents/agent-old/sessions?sessions=agent-old",
     );
   });
 
-  it("shows Created by linking to the detached Agent's History using its name", () => {
+  it("shows Created by linking to the detached Agent's Sessions using its name", () => {
     artifactHook.mockReturnValue({
       data: {
         ...markdown,
@@ -231,7 +231,7 @@ describe("ArtifactViewer", () => {
       screen.getByRole("link", { name: "Detached Helper" }),
     ).toHaveAttribute(
       "href",
-      "/org-1/workspace/ws-1/agents/agent-detached/history",
+      "/org-1/workspace/ws-1/agents/agent-detached/sessions?sessions=agent-detached",
     );
   });
 

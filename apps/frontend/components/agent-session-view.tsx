@@ -1,7 +1,6 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import Link from "next/link";
 import { replaceSearchParam } from "@/lib/search-params";
 import { TurnAnnouncer } from "./turn-announcer";
 import {
@@ -20,13 +19,7 @@ import {
   DefaultChatTransport,
   lastAssistantMessageIsCompleteWithApprovalResponses,
 } from "ai";
-import {
-  BotMessageSquare,
-  GlobeIcon,
-  Info,
-  PaperclipIcon,
-  Settings,
-} from "lucide-react";
+import { BotMessageSquare, GlobeIcon, Info, PaperclipIcon } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import {
   useEffect,
@@ -53,12 +46,14 @@ import {
   type PlatypusUIMessage,
 } from "@platypus/schemas";
 import { cn, joinUrl, optionalFetcher } from "@/lib/utils";
-import { orgRoutes, workspaceRoutes } from "@/lib/routes";
+import { orgRoutes, SESSIONS_TRAY_PARAM, workspaceRoutes } from "@/lib/routes";
 import { agentSessionColumnClass } from "@/lib/artifact-panel-split";
 import { isTurnInFlight, runMayBeLive } from "@/lib/turn-recovery";
 import { matchesCollectionList, scopedPath, scopedUrl } from "@/lib/api-write";
 import { useSandboxUploads } from "@/hooks/use-sandbox-uploads";
 import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { useSidebar } from "@/components/ui/sidebar";
 import { ArchivedBadge } from "@/components/archived-badge";
 import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
@@ -95,7 +90,6 @@ import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import {
   canCreateAgent,
   canManageOrgSharedResource,
-  canManageSharedResource,
   canSendAgentSessionMessages,
 } from "@/lib/authorization";
 import { useCanConfigureWorkspaceResource } from "@/hooks/use-can-configure-workspace-resource";
@@ -133,8 +127,11 @@ import { HeaderActionsPortal } from "./header-actions";
 import { AgentAvatar } from "./agent-avatar";
 import { MessageEditor } from "./message-editor";
 import { AgentSessionReconnectingNotice } from "./agent-session-reconnecting-notice";
-import { AgentSessionSwitcher } from "./agent-session-switcher";
-import { AgentSessionDeleteMenu } from "./agent-session-delete-menu";
+import {
+  AgentSessionsButton,
+  AgentSessionsPanel,
+  SessionsTrayLink,
+} from "./agent-sessions-panel";
 import { LongSessionNotice } from "./long-session-notice";
 import { useLongSessionNotice } from "@/hooks/use-long-session-notice";
 import { toast } from "sonner";
@@ -213,6 +210,7 @@ export function AgentSessionView({
   isNewSessionRoute?: boolean;
 }) {
   const { actor, ownsWorkspace, isAuthLoading } = useAuth();
+  const { open: sidebarOpen, isMobile } = useSidebar();
   const canConfigureProviders = useCanConfigureWorkspaceResource("provider");
   const canSendMessages = canSendAgentSessionMessages(ownsWorkspace);
   const canCreateAgents = canCreateAgent(ownsWorkspace);
@@ -281,12 +279,15 @@ export function AgentSessionView({
     },
     [setOpenArtifact, setArtifactFullScreen],
   );
-  // why: clearing the Artifact clears the Files flag too, as the URL contract requires
+  const sessionsTrayParam = searchParams.get(SESSIONS_TRAY_PARAM);
+  const sessionsTrayOpen = sessionsTrayParam !== null;
+  // why: clearing the Artifact clears the trays' flags too, as the URL contract requires
   const closeArtifact = useCallback(() => {
     setOpenArtifact(null);
     setArtifactFullScreen(false);
     replaceSearchParam(ARTIFACT_TAB_PARAM, null);
     replaceSearchParam(FILES_PARAM, null);
+    replaceSearchParam(SESSIONS_TRAY_PARAM, null);
   }, [setOpenArtifact, setArtifactFullScreen]);
   const agentSessionUrl = joinUrl(
     backendUrl || "",
@@ -375,7 +376,7 @@ export function AgentSessionView({
     openArtifact && (openStoredArtifact || openLiveArtifact),
   );
   // why: the files list sits in the same split as an Artifact, so the Session column fills its side the same way
-  const sidePanelOpen = artifactPanelOpen || filesPanelOpen;
+  const sidePanelOpen = artifactPanelOpen || sessionsTrayOpen || filesPanelOpen;
 
   const filesData = useMemo(() => agentSessionFilesData(messages), [messages]);
   const { data: agentSessionArtifactsData } = useScopedSWR<ArtifactList>(
@@ -683,7 +684,8 @@ export function AgentSessionView({
     : filesCount;
 
   // why: an Artifact opened from the list replaces it, so the button reads off
-  const filesListShown = filesPanelOpen && !artifactPanelOpen;
+  const filesListShown =
+    filesPanelOpen && !artifactPanelOpen && !sessionsTrayOpen;
   const filesButton = (
     <Button
       variant="ghost"
@@ -706,6 +708,36 @@ export function AgentSessionView({
     </Button>
   );
 
+  const sessionsListShown = sessionsTrayOpen && !artifactPanelOpen;
+  // why: `agentId` is empty, not missing, while a Session loads
+  const trayAgentId =
+    (agentSessionData?.agentId ?? agentId) || sessionsTrayParam || undefined;
+  const sessionsButton = (
+    <AgentSessionsButton
+      scope={scope}
+      agentId={trayAgentId}
+      agentSessionId={agentSessionId}
+      turnInFlight={turnInFlight}
+      pressed={sessionsListShown}
+      onClick={() => {
+        closeArtifact();
+        if (!sessionsListShown && trayAgentId)
+          replaceSearchParam(SESSIONS_TRAY_PARAM, trayAgentId);
+      }}
+    />
+  );
+  const sessionsPanel =
+    sessionsListShown && trayAgentId ? (
+      <AgentSessionsPanel
+        scope={scope}
+        agentId={trayAgentId}
+        agentSessionId={agentSessionId}
+        isNewSession={agentSessionData === null}
+        turnInFlight={turnInFlight}
+        onClose={closeArtifact}
+      />
+    ) : null;
+
   const newSessionLoading =
     isLoading ||
     !providersData ||
@@ -714,7 +746,6 @@ export function AgentSessionView({
     (agentSessionData === null && agentsLoading);
   const newSessionDisabled = (
     <Button
-      variant="ghost"
       size="sm"
       className="size-7 p-0! lg:w-auto lg:p-2.5!"
       disabled
@@ -735,70 +766,52 @@ export function AgentSessionView({
       messages.length === 0 ? (
         newSessionDisabled
       ) : (
-        <Button
-          asChild
-          variant="ghost"
-          size="sm"
-          className="size-7 p-0! lg:w-auto lg:p-2.5!"
-        >
-          <Link
+        <Button asChild size="sm" className="size-7 p-0! lg:w-auto lg:p-2.5!">
+          <SessionsTrayLink
             href={workspaceRoutes(orgId, workspaceId).sessions.forAgent(
               agentId,
             )}
+            agentId={agentId}
+            trayOpen={sessionsListShown}
             aria-label="New session"
           >
             <BotMessageSquare />
             <span className="hidden lg:inline">New session</span>
-          </Link>
+          </SessionsTrayLink>
         </Button>
       )
     ) : null;
-  const switcherAgentId = agentSessionData?.agentId ?? agentId;
-  const switcherButton = (
-    <AgentSessionSwitcher
-      orgId={orgId}
-      workspaceId={workspaceId}
-      agentId={switcherAgentId}
-      currentSession={{
-        id: agentSessionId,
-        label: agentSessionData
-          ? agentSessionLabel(agentSessionData)
-          : "New session",
-        isA2A: agentSessionData?.readOnlyReason === "a2a_client",
-        a2aClientName: agentSessionData?.a2aClientName,
-      }}
-      turnInFlight={turnInFlight}
-      disabled={newSessionLoading}
-    />
-  );
-  const deleteSessionButton =
-    ownsWorkspace && agentSessionData && !triggerRunReadOnly ? (
-      <AgentSessionDeleteMenu
-        orgId={orgId}
-        workspaceId={workspaceId}
-        agentSessionId={agentSessionId}
-        label={agentSessionLabel(agentSessionData)}
-        agentId={agentSessionData.agentId}
-      />
-    ) : null;
-  const canManageShared = canManageSharedResource(actor, workspaceId);
-  const settingsHref = selectedAgent
-    ? selectedAgent.scope === "organization"
-      ? canManageShared
-        ? orgRoutes(orgId).settings.agentDetail(selectedAgent.id)
-        : undefined
-      : workspaceRoutes(orgId, workspaceId).agents.detail(selectedAgent.id)
-    : undefined;
+  // why: a hidden, archived or detached Agent's row sits in a collapsed section, so only the header names it
+  const namedInSidebar =
+    sidebarOpen &&
+    !isMobile &&
+    Boolean(selectedAgent) &&
+    !selectedAgent?.isHidden &&
+    !agentIsArchived &&
+    !agentIsDetached;
+  // why: the name fades in only as the sidebar hands it over, not on every Session opened with it collapsed
+  const [wasNamedInSidebar, setWasNamedInSidebar] = useState(false);
+  if (namedInSidebar && !wasNamedInSidebar) setWasNamedInSidebar(true);
   const agentHeader = displayAgent ? (
-    <div className="flex min-w-0 items-center gap-1 sm:gap-1.5">
+    // why: no width of its own on a phone, or a long name would wrap the bar onto a second line
+    <div
+      data-testid="header-agent"
+      className={cn(
+        "flex min-w-0 items-center gap-2 max-md:w-0 max-md:grow",
+        // why: the sidebar's own slide timing; the discrete transition keeps the name on screen until its fade-out ends
+        "transition-[opacity,display] transition-discrete duration-200 ease-linear motion-reduce:transition-none",
+        namedInSidebar
+          ? "hidden opacity-0"
+          : wasNamedInSidebar && "starting:opacity-0",
+      )}
+    >
+      <Separator orientation="vertical" className="hidden h-5! md:block" />
       <AgentAvatar
         agent={displayAgent}
-        className="size-4 shrink-0 sm:size-5"
+        className="size-5 shrink-0"
         decorative
       />
-      <span className="max-w-18 truncate text-xs font-medium md:max-w-16 lg:max-w-20 sm:text-sm xl:max-w-32">
-        {displayAgent.name}
-      </span>
+      <span className="truncate text-sm font-medium">{displayAgent.name}</span>
       {agentIsDetached ? (
         <ArchivedBadge label="Detached" />
       ) : (
@@ -806,31 +819,33 @@ export function AgentSessionView({
       )}
     </div>
   ) : null;
-  const settingsButton =
-    settingsHref && !agentIsArchived && !agentIsDetached ? (
-      <Button
-        asChild
-        variant="ghost"
-        size="sm"
-        className="size-7 p-0! xl:w-auto xl:px-2.5!"
-      >
-        <Link href={settingsHref} aria-label="Settings">
-          <Settings className="size-4" />
-          <span className="hidden xl:inline">Settings</span>
-        </Link>
-      </Button>
-    ) : null;
   const headerActions = (
-    <HeaderActionsPortal>
-      <div className="flex min-w-0 items-center gap-0 sm:gap-0.5 xl:gap-1.5">
-        {agentHeader}
-        {settingsButton}
-        {switcherButton}
-        {newSessionButton}
-        {filesButton}
-        {deleteSessionButton}
-      </div>
-    </HeaderActionsPortal>
+    <>
+      <HeaderActionsPortal side="start">{agentHeader}</HeaderActionsPortal>
+      <HeaderActionsPortal>
+        <div className="flex min-w-0 items-center gap-0 sm:gap-0.5 xl:gap-1.5">
+          {newSessionButton}
+          {sessionsButton}
+          {filesButton}
+          <Separator
+            orientation="vertical"
+            className="mx-1 hidden h-5! sm:block"
+          />
+        </div>
+      </HeaderActionsPortal>
+    </>
+  );
+
+  // why: the same split as the loaded view, so an open tray stays put while a Session loads
+  const loadingView = (transcript: boolean) => (
+    <AgentSessionArtifactSplit panel={sessionsPanel} fullScreen={false}>
+      {headerActions}
+      <AgentSessionSkeleton
+        transcript={transcript}
+        readOnly={!isAuthLoading && !canSendMessages}
+        panelOpen={sessionsPanel !== null}
+      />
+    </AgentSessionArtifactSplit>
   );
 
   const showSessionNotFound =
@@ -858,15 +873,7 @@ export function AgentSessionView({
   }
 
   if (isLoading || !providersData || isAuthLoading) {
-    return (
-      <>
-        {headerActions}
-        <AgentSessionSkeleton
-          transcript={isTranscriptPending || messages.length > 0}
-          readOnly={!isAuthLoading && !canSendMessages}
-        />
-      </>
-    );
+    return loadingView(isTranscriptPending || messages.length > 0);
   }
 
   if (providers.length === 0) {
@@ -878,21 +885,11 @@ export function AgentSessionView({
   }
 
   if (isTranscriptPending) {
-    return (
-      <>
-        {headerActions}
-        <AgentSessionSkeleton transcript readOnly={!canSendMessages} />
-      </>
-    );
+    return loadingView(true);
   }
 
   if (agentSessionData === null && agentsLoading) {
-    return (
-      <>
-        {headerActions}
-        <AgentSessionSkeleton transcript={false} readOnly={!canSendMessages} />
-      </>
-    );
+    return loadingView(false);
   }
 
   if (agentsError && !agentsData && !isResolved) {
@@ -993,6 +990,8 @@ export function AgentSessionView({
             }}
             className="size-full"
           />
+        ) : sessionsPanel ? (
+          sessionsPanel
         ) : filesPanelOpen ? (
           <AgentSessionFilesPanel
             scope={scope}

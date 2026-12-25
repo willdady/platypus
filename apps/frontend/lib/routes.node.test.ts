@@ -10,6 +10,7 @@ import {
   stripBasePath,
   userRoutes,
   withBasePath,
+  withSessionsTray,
   workspaceRoutes,
 } from "./routes";
 
@@ -117,8 +118,11 @@ describe("workspaceRoutes", () => {
 
   it("builds item paths", () => {
     expect(routes.agents.detail("a1")).toBe("/org1/workspace/ws1/agents/a1");
-    expect(routes.agents.history("a1")).toBe(
-      "/org1/workspace/ws1/agents/a1/history",
+    expect(withSessionsTray(routes.sessions.detail("c1"), "a1")).toBe(
+      "/org1/workspace/ws1/sessions/c1?sessions=a1",
+    );
+    expect(withSessionsTray(routes.sessions.forAgent("a1"), "a1")).toBe(
+      "/org1/workspace/ws1/sessions?agentId=a1&sessions=a1",
     );
     expect(routes.agents.sessions("a1")).toBe(
       "/org1/workspace/ws1/agents/a1/sessions",
@@ -333,7 +337,6 @@ describe("isWorkspaceSidebarRoute", () => {
     routes.root,
     routes.sessions.root,
     routes.sessions.detail("c1"),
-    routes.agents.history("a1"),
     routes.agents.sessions("a1"),
   ])("draws the sidebar on %s", (pathname) => {
     expect(isWorkspaceSidebarRoute(pathname)).toBe(true);

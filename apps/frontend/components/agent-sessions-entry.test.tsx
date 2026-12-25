@@ -44,6 +44,7 @@ vi.mock("@/hooks/use-scoped-swr", async () => {
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace }),
+  useSearchParams: () => new URLSearchParams(window.location.search),
   useParams: () => ({ orgId: "org1", workspaceId: "ws1" }),
 }));
 
@@ -55,6 +56,7 @@ import { AgentSessionsEntry } from "./agent-sessions-entry";
 
 const AGENT_KEY = "agents/a1";
 const SESSIONS_KEY = "sessions?agentId=a1&kind=interactive&limit=1";
+const ANY_KIND_KEY = "sessions?agentId=a1&limit=1";
 
 function setRead(
   key: string,
@@ -78,6 +80,7 @@ beforeEach(() => {
   requested.length = 0;
   replace.mockReset();
   authState.ownsWorkspace = true;
+  window.history.replaceState(null, "", "/");
 });
 
 describe("AgentSessionsEntry", () => {
@@ -119,18 +122,66 @@ describe("AgentSessionsEntry", () => {
     expect(requested.some((entity) => entity.includes("kind=a2a"))).toBe(false);
   });
 
-  it("shows No sessions yet with a History link to an Org Admin who does not own the Workspace", async () => {
+  it("keeps an open Sessions tray open through the redirect", async () => {
+    window.history.replaceState(null, "", "/?sessions=a1");
+    seedAgent();
+    setRead(SESSIONS_KEY, { data: { results: [{ id: "c1" }], totalCount: 1 } });
+    renderEntry();
+
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledWith(
+        "/org1/workspace/ws1/sessions/c1?sessions=a1",
+      ),
+    );
+  });
+
+  it.each([true, false])(
+    "opens an archived Agent's latest Session of any kind (Owner: %s)",
+    async (ownsWorkspace) => {
+      authState.ownsWorkspace = ownsWorkspace;
+      setRead(AGENT_KEY, { data: null });
+      setRead("agents?archived=true", {
+        data: { results: [{ id: "a1", name: "Old", reason: "detached" }] },
+      });
+      setRead(ANY_KIND_KEY, {
+        data: { results: [{ id: "a2a1" }], totalCount: 1 },
+      });
+      renderEntry();
+
+      await waitFor(() =>
+        expect(replace).toHaveBeenCalledWith(
+          "/org1/workspace/ws1/sessions/a2a1",
+        ),
+      );
+    },
+  );
+
+  it("shows No sessions yet to an Org Admin who does not own the Workspace", async () => {
     authState.ownsWorkspace = false;
     seedAgent();
-    setRead(SESSIONS_KEY, { data: { results: [], totalCount: 0 } });
+    setRead(ANY_KIND_KEY, { data: { results: [], totalCount: 0 } });
     renderEntry();
 
     expect(await screen.findByText("No sessions yet")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "History" })).toHaveAttribute(
-      "href",
-      "/org1/workspace/ws1/agents/a1/history",
-    );
     expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("shows the Session screen's own skeleton while it looks up the latest Session", () => {
+    seedAgent();
+    renderEntry();
+
+    expect(screen.getByTestId("composer-skeleton")).toBeInTheDocument();
+    expect(screen.getAllByTestId("agent-session-column")).toHaveLength(2);
+  });
+
+  it("leaves the transcript out of the skeleton for an Agent that was never used", () => {
+    seedAgent();
+    setRead("agents", {
+      data: { results: [{ id: "a1", lastActiveAt: null }] },
+    });
+    renderEntry();
+
+    expect(screen.getAllByTestId("agent-session-column")).toHaveLength(1);
   });
 
   it("shows the not-found page when the Agent is not in this Workspace", async () => {

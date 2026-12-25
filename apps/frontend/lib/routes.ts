@@ -72,6 +72,13 @@ export function orgRoutes(orgId: string) {
   };
 }
 
+export const SESSIONS_TRAY_PARAM = "sessions";
+
+// why: the value names the Agent, so the tray can list its Sessions before the open one has loaded
+export function withSessionsTray(href: string, agentId: string): string {
+  return `${href}${href.includes("?") ? "&" : "?"}${SESSIONS_TRAY_PARAM}=${encodeURIComponent(agentId)}`;
+}
+
 export function workspaceRoutes(orgId: string, workspaceId: string) {
   const root = `/${orgId}/workspace/${workspaceId}`;
   const settings = `${root}/settings`;
@@ -87,7 +94,6 @@ export function workspaceRoutes(orgId: string, workspaceId: string) {
       root: `${root}/agents`,
       create: `${root}/agents/create`,
       detail: (agentId: string) => `${root}/agents/${agentId}`,
-      history: (agentId: string) => `${root}/agents/${agentId}/history`,
       sessions: (agentId: string) => `${root}/agents/${agentId}/sessions`,
     },
     skills: {
@@ -136,7 +142,7 @@ export function workspaceRoutes(orgId: string, workspaceId: string) {
 
 // why: mirrors the (sidebar) route group, which renders boundaries above it
 export function isWorkspaceSidebarRoute(pathname: string) {
-  return /^\/[^/]+\/workspace\/[^/]+(\/sessions(\/[^/]+)?|\/agents\/[^/]+\/(?:history|sessions))?\/?$/.test(
+  return /^\/[^/]+\/workspace\/[^/]+(\/sessions(\/[^/]+)?|\/agents\/[^/]+\/sessions)?\/?$/.test(
     pathname,
   );
 }

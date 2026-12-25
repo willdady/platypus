@@ -16,6 +16,10 @@ import { AgentSessionView } from "./agent-session-view";
 
 vi.mock("@/components/auth-provider", () => authMock);
 
+vi.mock("@/components/ui/sidebar", () => ({
+  useSidebar: () => ({ open: true, isMobile: false }),
+}));
+
 vi.mock("next/navigation", () => ({
   useParams: () => ({ orgId: "org1", workspaceId: "ws1" }),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),

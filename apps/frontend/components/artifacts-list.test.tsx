@@ -94,7 +94,7 @@ describe("ArtifactsList", () => {
     );
   });
 
-  it("links Created by to the archived Agent's History", () => {
+  it("links Created by to the archived Agent's Sessions", () => {
     mockScopedSWR(
       {
         "/artifacts": list([
@@ -112,11 +112,11 @@ describe("ArtifactsList", () => {
 
     expect(screen.getByRole("link", { name: "Old Helper" })).toHaveAttribute(
       "href",
-      "/org1/workspace/ws1/agents/agent-old/history",
+      "/org1/workspace/ws1/agents/agent-old/sessions?sessions=agent-old",
     );
   });
 
-  it("links Created by to a detached Agent's History", () => {
+  it("links Created by to a detached Agent's Sessions", () => {
     mockScopedSWR(
       {
         "/artifacts": list([
@@ -139,7 +139,7 @@ describe("ArtifactsList", () => {
       screen.getByRole("link", { name: "Detached Helper" }),
     ).toHaveAttribute(
       "href",
-      "/org1/workspace/ws1/agents/agent-detached/history",
+      "/org1/workspace/ws1/agents/agent-detached/sessions?sessions=agent-detached",
     );
   });
 

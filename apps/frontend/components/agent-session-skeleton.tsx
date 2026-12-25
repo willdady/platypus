@@ -14,9 +14,11 @@ const TURNS = [
 export function AgentSessionSkeleton({
   transcript,
   readOnly,
+  panelOpen = false,
 }: {
   transcript: boolean;
   readOnly: boolean;
+  panelOpen?: boolean;
 }) {
   return (
     <LoadingRegion
@@ -26,13 +28,13 @@ export function AgentSessionSkeleton({
         !transcript && "justify-center",
       )}
     >
-      {transcript && (
+      {transcript ? (
         <div className="flex-1 overflow-hidden p-4">
           <div className="flex justify-center">
             <div
               className={cn(
                 "flex flex-col gap-4",
-                agentSessionColumnClass(false),
+                agentSessionColumnClass(panelOpen),
               )}
               data-testid="agent-session-column"
             >
@@ -54,11 +56,17 @@ export function AgentSessionSkeleton({
             </div>
           </div>
         </div>
+      ) : (
+        // why: the empty conversation keeps its padding, which sets where the composer is centred
+        <div className="p-4" />
       )}
       <div className="grid shrink-0 gap-4 p-4">
         <div className="flex justify-center min-w-0">
           <div
-            className={cn("relative min-w-0", agentSessionColumnClass(false))}
+            className={cn(
+              "relative min-w-0",
+              agentSessionColumnClass(panelOpen),
+            )}
             data-testid="agent-session-column"
           >
             {readOnly ? (

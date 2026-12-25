@@ -84,8 +84,8 @@ edited, Sessions cannot be searched or pinned; Agents are pinned instead.
 
 **The sidebar lists Agents, not Sessions.** Opening an Agent shows its most
 recently active Session, or an empty one. The Agent picker in the message box is
-gone; open the Agent you want from the sidebar. Sessions are reached from their
-Agent's **Sessions** menu and **History** page.
+gone; open the Agent you want from the sidebar. Sessions are reached from the
+speech bubble button in their Agent's Session header.
 
 To keep a Chat that would be deleted, open it on 4.x, select an Agent in its
 model picker and send a message so the Chat records that Agent. For a Chat you
@@ -166,8 +166,8 @@ its active and archived Agents, their Sessions, Triggers and Trigger runs.
 **Detaching a Shared Agent no longer makes its Sessions unreachable.** A Shared
 Agent that is not attached to a Workspace but has an interactive or A2A Session
 there is detached: it appears in that Workspace's `GET …/agents?archived=true`
-with `reason: "detached"`, even if it is also archived, and its History stays
-open. It has no other representation in the Workspace, and its settings are
+with `reason: "detached"`, even if it is also archived, and its Sessions stay
+reachable. It has no other representation in the Workspace, and its settings are
 returned in no Workspace response, including Session and Artifact responses.
 Its Sessions can be read, stopped and deleted, but every other write is refused
 with `409` because the Session's Agent is no longer attached to the Workspace.

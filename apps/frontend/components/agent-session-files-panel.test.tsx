@@ -366,6 +366,36 @@ describe("AgentSessionFilesPanel", () => {
     expect(screen.getByRole("tooltip")).toHaveTextContent("Download");
   });
 
+  it.each([
+    ["offers Open for embedded text", "data:text/markdown;base64,YQ==", 1],
+    [
+      "offers only Download for other embedded files",
+      "data:application/zip;base64,YQ==",
+      0,
+    ],
+  ])("%s", (_, url, openButtons) => {
+    render(
+      <AgentSessionFilesPanel
+        scope={scope}
+        agentSessionId="agent-session-1"
+        data={{ ...emptyData, attachments: [{ name: "file", url }] }}
+        onOpenArtifact={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const uploaded = within(screen.getByRole("list", { name: "Uploaded" }));
+    expect(uploaded.queryAllByRole("button", { name: "Open" })).toHaveLength(
+      openButtons,
+    );
+    expect(
+      uploaded.queryByRole("link", { name: "Open" }),
+    ).not.toBeInTheDocument();
+    expect(
+      uploaded.getByRole("link", { name: "Download" }),
+    ).toBeInTheDocument();
+  });
+
   it("lists an Artifact returned for the Session without an active-path message", () => {
     render(
       <AgentSessionFilesPanel

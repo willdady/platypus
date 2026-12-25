@@ -86,11 +86,10 @@ primary first. A Sub-Agent called during a Trigger run switches to its own
 Fallback model the same way.
 
 A Turn never uses it, and neither does a call through an [A2A
-endpoint](/building-with-platypus/a2a-endpoints). In a Session, someone is there to
-retry or pick another model, and
-switching mid-conversation would throw away the prompt cache and bill the
-context again. Leaving the field at **None** changes nothing about how an Agent
-runs.
+endpoint](/building-with-platypus/a2a-endpoints). In a Session, someone is there
+to retry, and switching mid-conversation would throw away the prompt cache and
+bill the context again. Leaving the field at **None** changes nothing about how
+an Agent runs.
 
 The Fallback model must resolve to a model (or [Model
 alias](/concepts/providers#model-aliases)) the Agent's scope can reach, and it
@@ -107,8 +106,8 @@ button then reads **Update**.
 
 A Shared Agent, badged **Organization** in the list, is read-only in a
 Workspace. Open it from the sidebar to talk to it; **Agent info** shows what it
-brings to the conversation. If you can edit it there, **Settings** in a Session's
-header opens it in **Organization settings**. Edit it from **Organization
+brings to the conversation. If you can edit it there, **Settings** in its
+⋮ menu in the sidebar opens it in **Organization settings**. Edit it from **Organization
 settings**, or [clone it](#clone-an-agent) into an Agent of your own.
 
 <Callout type="info">
@@ -291,13 +290,13 @@ list.
 
 ### What a Sub-Agent run does and doesn't get
 
-A Sub-Agent run is not a Turn, and it gets far less than the same Agent
-would get if you selected it on a Session. What it does get is everything that
-belongs to the Agent itself: its own **model**, its own **Instructions**
-verbatim, its granted **Tool sets**, its **Max steps** and **sampling
-parameters**, and its Provider's **security guardrails**. Between the
-Instructions and the guardrails, Platypus adds one line of its own: its final
-message is all the parent sees. Plus the `task` string the parent wrote.
+A Sub-Agent run is not a Turn, and it gets far less than the same Agent gets in
+a Session. What it does get is everything that belongs to the Agent itself: its
+own **model**, its own **Instructions** verbatim, its granted **Tool sets**, its
+**Max steps** and **sampling parameters**, and its Provider's **security
+guardrails**. Between the Instructions and the guardrails, Platypus adds one
+line of its own: its final message is all the parent sees. Plus the `task`
+string the parent wrote.
 
 An Agent generates the same way wherever it runs. Set Temperature on an Agent
 and a delegated run uses it, exactly as a Turn would.
@@ -331,10 +330,10 @@ Selecting a Sub-Agent in the form is not a guarantee it will be there at run
 time. Each one is resolved and built fresh on every turn, and these things stop
 it:
 
-- The Sub-Agent is **not available in this Workspace** — it was deleted, or it
-  is a Shared Agent that was detached from this Workspace or never attached to
-  it. A Shared Agent is only ever visible where it is attached, so a parent
-  attached to a second Workspace loses a Sub-Agent attached only to the first.
+- The Sub-Agent is **not available in this Workspace** — it is a Shared Agent
+  that was detached from this Workspace or never attached to it. A Shared Agent
+  is only ever visible where it is attached, so a parent attached to a second
+  Workspace loses a Sub-Agent attached only to the first.
 - Its **Provider** no longer resolves in this Workspace — a Shared Provider that
   was detached, say.
 - Its pinned **model** is gone from the Provider's model list.
@@ -346,15 +345,17 @@ it:
 
 Any of these means the parent **can't delegate to that Sub-Agent this turn**: it
 is told which ones are unavailable and why, and asking it will get you the
-reason. The switch stays flipped in the form either way: the assignment is still
-saved, it can't be honoured right now. Re-attach the Agent, rename it, or
-fix its Provider or model, and it is delegable again on the next turn.
+reason. The assignment stays saved either way. A Sub-Agent with a Provider,
+model or name problem keeps its switch on; one that isn't attached to this
+Workspace has no switch in the form until you attach it again. Re-attach the
+Agent, rename it, or fix its Provider or model, and it is delegable again on the
+next turn.
 
 <Callout type="warning">
   "The Agent says it can't reach its Sub-Agent, but I can see the switch is on"
   is the trap. The **Sub-Agents** card shows what you assigned, not what loaded.
-  Check the Sub-Agent is still attached to this Workspace, then open it and
-  check its Provider and model still resolve.
+  Open the Sub-Agent and check its Provider and model still resolve, and that no
+  other Sub-Agent on the same parent shares its name.
 </Callout>
 
 If the Sub-Agent builds but its run then fails part-way, the delegate tool
@@ -500,7 +501,8 @@ Archived Agents sit in a collapsed **Archived** section at the very bottom of
 the sidebar, below **Hidden**, and at the bottom of **Organization settings →
 Agents** for Shared Agents. They never appear under **Hidden** and do not count
 towards **All agents are hidden**. The section is absent when nothing is archived, and starts collapsed on
-every page load. A sidebar row opens the Agent's History. The Workspace Owner
+every page load. A sidebar row opens the Agent's
+most recent Session with its list of Sessions beside it. The Workspace Owner
 can **Restore** a Workspace Agent from the row's ⋮ menu; an Org Admin restores a
 Shared Agent from the Organization's list. A detached Shared Agent with Sessions
 in the Workspace sits in the same **Archived** section, badged **Detached**; see
@@ -512,18 +514,22 @@ a [Sub-Agent](#compose-sub-agents), or linking an A2A endpoint to it is refused
 like an unknown Agent. Starting a new Session with it is refused the same way.
 Its existing Sessions can still be read, stopped and deleted, but every other
 change is refused. A Session of an archived Agent shows **Archived** beside its
-name with no **New session** or **Settings**, and its notice says **This agent
+name with no **New session**, and its notice says **This agent
 is archived. Restore it to continue this session.** Someone who cannot restore
 it, such as an Org Admin who does not own the Workspace, sees only **This agent
 is archived.**
 
-Restoring brings back the Agent's settings, avatar, pins, hidden mark,
-Sub-Agent links, A2A endpoints and their tokens. The links stay in a parent Agent's **Sub-Agents**
-while their target is archived, and editing the parent keeps them. An archived
-Sub-Agent is left out of a Turn silently rather than reported as unavailable,
-and a delegation already running when it is archived finishes. While archived,
-an Agent still counts as using its **Provider**, so deleting the Provider is
-refused and names it as `(archived)`. An [A2A
+Restoring a Workspace Agent brings back its settings, avatar, pins, hidden mark,
+Sub-Agent links, A2A endpoints and their tokens. A restored Shared Agent keeps
+its settings and avatar but has to be attached to each Workspace again; its pins,
+hidden marks and A2A endpoints went when it was
+[detached](#detaching-a-shared-agent).
+
+An archived Agent disappears from a parent Agent's **Sub-Agents** card, but the
+link is kept, even if you edit the parent. A delegation already running when the
+Sub-Agent is archived finishes. While archived, an Agent still counts as using
+its **Provider**, so deleting the Provider is refused and names it as
+`(archived)`. An [A2A
 endpoint](/building-with-platypus/a2a-endpoints#agent-archived) whose Agent is
 archived stays in the list badged **Agent archived** and answers as a disabled
 endpoint until the Agent is restored.
@@ -534,16 +540,15 @@ Detaching a Shared Agent from a Workspace removes it from the sidebar, the
 Agents list, pickers and the command menu, and deletes its A2A endpoints there
 and clears its pin and hidden mark. Its Sessions in that Workspace are kept. If
 it has at least one interactive or A2A Session there, it stays in the
-Workspace's **Archived** section badged **Detached** and opens its History; a
+Workspace's **Archived** section badged **Detached** and opens its Sessions; a
 Trigger run alone does not keep it there. A detached Agent that an Org Admin has
 also archived stays in the list with the **Detached** badge.
 
 A detached Agent's Sessions can be read, stopped and deleted, but every other
-change is refused. A Session of a detached Agent has no **New session** or
-**Settings**, and its notice explains that its Agent is no longer attached to
+change is refused. A Session of a detached Agent has no **New session**,
+and its notice explains that its Agent is no longer attached to
 this workspace and an organization admin must attach it again to continue it.
-The Agent's History page says an organization admin must attach it again before
-it can be used here. Its row has no **Restore** and no ⋮ menu, and none of its
+Its row has no **Restore** and no ⋮ menu, and none of its
 Instructions, model, Tools or other settings appear in any Workspace response.
 
 The detach confirmation says its Sessions here are kept and become read-only.

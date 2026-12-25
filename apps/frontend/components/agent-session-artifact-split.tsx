@@ -7,6 +7,7 @@ import type {
   Layout,
   LayoutChangedMeta,
 } from "react-resizable-panels";
+import { SidePanelCoversSessionContext } from "@/hooks/use-side-panel-covers-session";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import {
   ResizableHandle,
@@ -55,6 +56,8 @@ export function AgentSessionArtifactSplit({
   const artifactPanelRef = useRef<HTMLDivElement>(null);
   const groupRef = useRef<GroupImperativeHandle | null>(null);
   const [rowWidth, setRowWidth] = useState(0);
+  // why: a panel already open when the view mounts, as on a Session switch, has nothing to slide in from
+  const skipSlide = useRef(Boolean(panel));
   // why: null means the default split, which follows the row's width
   const chosenWidth = useRef<number | null>(null);
 
@@ -110,6 +113,7 @@ export function AgentSessionArtifactSplit({
     }
     if (!panelOpen) {
       wasSplitting.current = false;
+      skipSlide.current = false;
       setSlideWidth(null);
       // why: applied twice; the closed panel's 0% minimum lands a frame later
       const reset = () =>
@@ -126,12 +130,15 @@ export function AgentSessionArtifactSplit({
       wasSplitting.current = true;
       const stored = readStoredAgentSessionWidth();
       if (stored !== null) chosenWidth.current = stored;
-      const target = artifactPanelSplit(
-        rowWidth,
-        chosenWidth.current ?? undefined,
-      ).panelPercent;
-      setSlideWidth((target / 100) * rowWidth);
-      return slideTo(target, () => setSlideWidth(null));
+      if (!skipSlide.current) {
+        const target = artifactPanelSplit(
+          rowWidth,
+          chosenWidth.current ?? undefined,
+        ).panelPercent;
+        setSlideWidth((target / 100) * rowWidth);
+        return slideTo(target, () => setSlideWidth(null));
+      }
+      skipSlide.current = false;
     }
     if (!splitting) wasSplitting.current = false;
     const apply = () => {
@@ -234,41 +241,43 @@ export function AgentSessionArtifactSplit({
 
   // why: the divider mounts only while split; a hidden one is still focusable
   return (
-    <div ref={rowRef} className={ROW_CLASS}>
-      <ResizablePanelGroup
-        orientation="horizontal"
-        groupRef={groupRef}
-        onLayoutChanged={handleLayoutChanged}
-        className="size-full"
-      >
-        <ResizablePanel
-          id={AGENT_SESSION_PANEL_ID}
-          defaultSize={agentSessionPercent}
-          minSize={agentSessionMinPercent}
-          style={{ overflow: "hidden" }}
+    <SidePanelCoversSessionContext value={!splitting}>
+      <div ref={rowRef} className={ROW_CLASS}>
+        <ResizablePanelGroup
+          orientation="horizontal"
+          groupRef={groupRef}
+          onLayoutChanged={handleLayoutChanged}
+          className="size-full"
         >
-          {children}
-        </ResizablePanel>
-        {splitShown && !sliding && (
-          <ResizableHandle
-            withHandle
-            // why: the panel's own left border draws the divider so its corner can round
-            className="bg-transparent animate-in fade-in duration-200"
-            aria-label="Resize the Artifact panel"
-            disableDoubleClick
-            onDoubleClick={resetSplit}
-          />
-        )}
-        <ResizablePanel
-          id={ARTIFACT_PANEL_ID}
-          elementRef={artifactPanelRef}
-          defaultSize={panelPercent}
-          minSize={panelMinPercent}
-          style={{ overflow: "hidden" }}
-        >
-          {aside}
-        </ResizablePanel>
-      </ResizablePanelGroup>
-    </div>
+          <ResizablePanel
+            id={AGENT_SESSION_PANEL_ID}
+            defaultSize={agentSessionPercent}
+            minSize={agentSessionMinPercent}
+            style={{ overflow: "hidden" }}
+          >
+            {children}
+          </ResizablePanel>
+          {splitShown && !sliding && (
+            <ResizableHandle
+              withHandle
+              // why: the panel's own left border draws the divider so its corner can round
+              className="bg-transparent animate-in fade-in duration-200"
+              aria-label="Resize the Artifact panel"
+              disableDoubleClick
+              onDoubleClick={resetSplit}
+            />
+          )}
+          <ResizablePanel
+            id={ARTIFACT_PANEL_ID}
+            elementRef={artifactPanelRef}
+            defaultSize={panelPercent}
+            minSize={panelMinPercent}
+            style={{ overflow: "hidden" }}
+          >
+            {aside}
+          </ResizablePanel>
+        </ResizablePanelGroup>
+      </div>
+    </SidePanelCoversSessionContext>
   );
 }
