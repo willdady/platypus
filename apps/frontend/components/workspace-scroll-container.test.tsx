@@ -20,17 +20,17 @@ function CachedPage({ fetcher }: { fetcher: () => Promise<string> }) {
   return <div>{data ?? "Loading page"}</div>;
 }
 
-function touchPoint(clientY: number) {
+function touchAt(clientY: number) {
   return { clientX: 0, clientY };
 }
 
 // why: use the real pull-to-refresh, settle period included
 async function pullDown(container: HTMLElement) {
-  fireEvent.touchStart(container, { touches: [touchPoint(0)] });
-  fireEvent.touchMove(container, { touches: [touchPoint(10)] });
+  fireEvent.touchStart(container, { touches: [touchAt(0)] });
+  fireEvent.touchMove(container, { touches: [touchAt(10)] });
   await new Promise((resolve) => setTimeout(resolve, 120));
-  fireEvent.touchMove(container, { touches: [touchPoint(10)] });
-  fireEvent.touchMove(container, { touches: [touchPoint(200)] });
+  fireEvent.touchMove(container, { touches: [touchAt(10)] });
+  fireEvent.touchMove(container, { touches: [touchAt(200)] });
   fireEvent.touchEnd(container);
 }
 

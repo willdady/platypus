@@ -14,7 +14,7 @@ const toolSetIds = async () =>
     await pg.query<{ id: string; tool_set_ids: string[] }>(
       `SELECT "id", "tool_set_ids" FROM "agent" ORDER BY "id"`,
     )
-  ).rows.map((row) => ({ ...row, tool_set_ids: row.tool_set_ids }));
+  ).rows;
 
 beforeAll(async () => {
   pg = await migratedPglite(MIGRATION);
@@ -55,14 +55,9 @@ describe(MIGRATION, () => {
     ]);
   });
 
-  it("leaves an Agent that already has sessions unchanged", async () => {
-    await pg.query(
-      `UPDATE "agent" SET "tool_set_ids" = '["memory","sessions","kanban"]' WHERE "id" = 'agent-shared'`,
-    );
+  it("leaves an Agent that already has sessions unchanged and is idempotent", async () => {
+    const before = await toolSetIds();
     await applyMigration(pg, MIGRATION);
-    expect(
-      (await toolSetIds()).find((agent) => agent.id === "agent-shared")
-        ?.tool_set_ids,
-    ).toEqual(["memory", "sessions", "kanban"]);
+    expect(await toolSetIds()).toEqual(before);
   });
 });

@@ -86,7 +86,7 @@ before upgrading. There is no export for Chats.
 Artifact list and detail responses no longer carry `sourceChatId`. **Created
 by** and its link to the Agent stay. An Artifact still appears in the files
 panel of the Chat that made it, and deleting that Chat keeps it. To list a
-Chat's Artifacts, a script can still pass the Session's id in the `sourceAgentSessionId`
+Session's Artifacts, a script can still pass its id in the `sourceAgentSessionId`
 query filter on the Artifact list.
 
 ### The Task Model and Task Model Provider are gone
@@ -142,9 +142,9 @@ Log messages that mentioned a Chat now say Session.
 
 ### Chats are Sessions in the API, the app and the Tools
 
-The API, shared schemas and frontend code now call a Chat a Session. The old
-API paths return `404`, and the old app addresses redirect permanently. Nothing
-is aliased.
+The API, shared schemas and frontend identifiers now say Session. The old API
+paths return `404`, and the old app addresses redirect permanently. Nothing is
+aliased.
 
 | Before                                                                                             | After                                                                                                                       |
 | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -161,8 +161,8 @@ is aliased.
 
 The API refuses `chats` as a Tool set id, as it does any unknown id. Stored
 messages still show the old `listChats` name with its Tool icon. A
-`readTranscript` cursor issued before the upgrade is answered with the existing
-"Invalid cursor" error; call the Tool again without a cursor.
+`readTranscript` cursor issued before the upgrade is rejected as invalid; call
+the Tool again without a cursor.
 
 A Notification posted from a Chat before the upgrade still opens its Session.
 

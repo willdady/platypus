@@ -981,7 +981,10 @@ describe("AgentSessionMessage generic tool renderer exclusion", () => {
       ],
     } as unknown as PlatypusUIMessage);
 
-    expect(screen.getAllByTestId("tool-icon")[0]).toHaveClass(
+    fireEvent.click(
+      screen.getByRole("button", { name: "1 tool call: List chats" }),
+    );
+    expect(screen.getAllByRole("button")[1]).toContainHTML(
       "lucide-message-square",
     );
   });

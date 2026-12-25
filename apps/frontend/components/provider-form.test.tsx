@@ -1422,7 +1422,7 @@ describe("ProviderForm Web search selector", () => {
   });
 
   it.each<{ name: string; overrides: Partial<Provider> }>([
-    { name: "a agent-session-mode OpenAI Provider", overrides: {} },
+    { name: "a chat-mode OpenAI Provider", overrides: {} },
     {
       name: "Bedrock",
       overrides: { providerType: "Bedrock" },

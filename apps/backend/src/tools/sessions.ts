@@ -175,7 +175,7 @@ const listSessionsInputSchema = z.object({
 });
 
 const readTranscriptInputSchema = z.object({
-  agentSessionId: z.string().describe("The ID of the AgentSession to read"),
+  agentSessionId: z.string().describe("The ID of the Session to read"),
   cursor: z
     .string()
     .optional()

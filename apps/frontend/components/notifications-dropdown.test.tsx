@@ -535,18 +535,6 @@ describe("NotificationsDropdown source link", () => {
     );
   });
 
-  it("links a Notification stored before the upgrade to its Session", async () => {
-    await renderWithSource({
-      kind: "session",
-      agentSessionId: "agent-session-1",
-    });
-
-    expect(screen.getByRole("menuitem", { name: "Open" })).toHaveAttribute(
-      "href",
-      "/org1/workspace/ws1/sessions/agent-session-1",
-    );
-  });
-
   it("shows no link for a notification without a source", async () => {
     await renderWithSource(null);
 

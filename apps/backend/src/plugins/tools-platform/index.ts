@@ -84,7 +84,7 @@ export const plugin: PlatypusPlugin = {
         name: "Sessions",
         category: "Productivity",
         description:
-          "Read-only tools for listing the workspace's sessions and reading a session's transcript",
+          "Read-only tools for listing the workspace's chats and reading a chat's transcript",
         tools: ({ orgId, workspaceId, sessionId, textBudgetChars }) =>
           createAgentSessionTools(
             orgId,

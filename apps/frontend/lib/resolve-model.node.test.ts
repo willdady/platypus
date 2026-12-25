@@ -202,7 +202,7 @@ describe("resolveModel", () => {
     expect(resolved?.reasoning?.budget).toBeUndefined();
   });
 
-  it("gives an OpenAI agent-session-mode model with no map no Reasoning controls", () => {
+  it("gives an OpenAI chat-mode model with no map no Reasoning controls", () => {
     const resolved = resolveModel({
       providers: [
         provider({ providerType: "OpenAI" as Provider["providerType"] }),

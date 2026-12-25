@@ -156,6 +156,27 @@ describe("Notification Routes", () => {
       ]);
     });
 
+    it("returns a Session source for a Notification stored before the upgrade", async () => {
+      mockSession();
+      world({
+        notifications: [
+          notificationRow({
+            id: "n-old",
+            title: null,
+            body: "n-old",
+            sourceAgentSessionId: "chat-1",
+            createdAt: new Date("2026-01-03T00:00:00.000Z"),
+          }),
+        ],
+      });
+
+      const res = await app.request(baseUrl);
+      const body = (await res.json()) as { results: { source: unknown }[] };
+      expect(body.results.map((r) => r.source)).toEqual([
+        { kind: "session", agentSessionId: "chat-1" },
+      ]);
+    });
+
     it("should return empty array when no notifications exist", async () => {
       mockSession();
       world({ notifications: [] });

@@ -2,6 +2,7 @@ export const ARTIFACT_AGENT_SESSION_DEFAULT_WIDTH = 896;
 export const ARTIFACT_AGENT_SESSION_MIN_WIDTH = 360;
 export const ARTIFACT_PANEL_MIN_WIDTH = 400;
 
+// why: key string stays so saved widths survive the rename
 export const ARTIFACT_AGENT_SESSION_WIDTH_KEY =
   "platypus:chat:artifact-panel-width";
 

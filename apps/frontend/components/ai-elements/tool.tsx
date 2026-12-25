@@ -44,7 +44,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useControllableState } from "@radix-ui/react-use-controllable-state";
-import type { ComponentProps, ComponentType, ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import {
   createContext,
   createElement,
@@ -310,13 +310,7 @@ export function ToolHeader({
       {...props}
     >
       <span className={toolRowIconSlotClassName}>
-        {createElement(
-          getToolIcon(type) as ComponentType<{
-            className?: string;
-            "data-testid"?: string;
-          }>,
-          { className: "size-4", "data-testid": "tool-icon" },
-        )}
+        {createElement(getToolIcon(type), { className: "size-4" })}
       </span>
       <span
         className="min-w-0 truncate select-text"
