@@ -155,7 +155,7 @@ describe("FirstAgentForm submission", () => {
     expect(toastSuccess).toHaveBeenCalledWith("Agent created");
   });
 
-  it("waits for the Agent list to refetch before opening the AgentSession, without emptying it", async () => {
+  it("waits for the Agent list to refetch before opening the Session, without emptying it", async () => {
     let refetched!: () => void;
     configuredMutate.mockReturnValue(
       new Promise<void>((resolve) => {

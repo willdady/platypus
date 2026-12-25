@@ -50,7 +50,7 @@ export function useModelSelection({
 }: UseModelSelectionInput) {
   const STORAGE_KEY = `platypus:workspace:${workspaceId}:lastSelection`;
 
-  // why: read once per mount; the AgentSession page remounts when its Workspace changes
+  // why: read once per mount; the Session page remounts when its Workspace changes
   const [storedSelection] = useState(() => readStoredSelection(STORAGE_KEY));
 
   const [chosen, setChosen] = useState<ModelSelection | null>(null);

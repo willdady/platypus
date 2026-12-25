@@ -185,7 +185,7 @@ function artifactTargetFromParam(
     : null;
 }
 
-// why: outlives the AgentSession remount between Sessions; keyed by Workspace so another Workspace starts fresh
+// why: outlives the Session remount between Sessions; keyed by Workspace so another Workspace starts fresh
 const filesCountByWorkspace = new Map<string, number>();
 
 export function AgentSessionView({
@@ -356,7 +356,7 @@ export function AgentSessionView({
   const artifactPanelOpen = Boolean(
     openArtifact && (openStoredArtifact || openLiveArtifact),
   );
-  // why: the files list sits in the same split as an Artifact, so the AgentSession column fills its side the same way
+  // why: the files list sits in the same split as an Artifact, so the Session column fills its side the same way
   const sidePanelOpen = artifactPanelOpen || filesPanelOpen;
 
   const filesData = useMemo(() => agentSessionFilesData(messages), [messages]);

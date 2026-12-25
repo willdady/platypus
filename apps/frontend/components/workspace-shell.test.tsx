@@ -110,7 +110,7 @@ describe("WorkspaceShell rail", () => {
     ["a Skill", "/org1/workspace/ws1/skills/create", "Home"],
     ["a Trigger", "/org1/workspace/ws1/triggers/t1", "Home"],
     ["a Trigger run", "/org1/workspace/ws1/trigger-runs/r1", "Home"],
-    ["an AgentSession", "/org1/workspace/ws1/sessions/c1", null],
+    ["a Session", "/org1/workspace/ws1/sessions/c1", null],
     ["settings", "/org1/workspace/ws1/settings/webhooks", "Workspace settings"],
   ])("marks the rail link for %s", (_, pathname, current) => {
     path.current = pathname;
@@ -203,7 +203,7 @@ describe("WorkspaceShell menu", () => {
     ["a Board", "/org1/workspace/ws1/boards/b1", "Boards"],
     ["an Artifact", "/org1/workspace/ws1/artifacts/a1", "Artifacts"],
     ["an Agent", "/org1/workspace/ws1/agents/a1", null],
-    ["an AgentSession", "/org1/workspace/ws1/sessions/c1", null],
+    ["a Session", "/org1/workspace/ws1/sessions/c1", null],
     ["settings", "/org1/workspace/ws1/settings/webhooks", "Workspace settings"],
   ])("marks the sheet row for %s", (_, pathname, current) => {
     path.current = pathname;
@@ -249,7 +249,7 @@ describe("WorkspaceShell header", () => {
     expect(hint).toHaveClass("hidden");
   });
 
-  it("draws no AgentSession files button of its own", () => {
+  it("draws no Session files button of its own", () => {
     renderWorkspace();
 
     expect(

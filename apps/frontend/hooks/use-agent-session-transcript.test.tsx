@@ -135,7 +135,7 @@ function applied(h: Harness, held: PlatypusUIMessage[]) {
 
 function agentSessionRead() {
   const call = read.calls.at(-1);
-  if (!call) throw new Error("the AgentSession read was never made");
+  if (!call) throw new Error("the Session read was never made");
   return call;
 }
 
@@ -161,7 +161,7 @@ beforeEach(() => {
   });
 });
 
-describe("the AgentSession detail read", () => {
+describe("the Session detail read", () => {
   it("reads the scoped row through the fetcher that treats a missing row as absence", () => {
     setup();
 
@@ -236,7 +236,7 @@ describe("polling a live run", () => {
 });
 
 describe("turn completion", () => {
-  it("finishes once when this tab's stream stops at ready and the AgentSession read then reaches a terminal status", () => {
+  it("finishes once when this tab's stream stops at ready and the Session read then reaches a terminal status", () => {
     // why: a new Session has no row until the post-stream refresh lands it terminal
     read.data = null;
     const h = setup();

@@ -539,7 +539,7 @@ vi.mock("./agent-session-error-dialog", () => ({
   }) =>
     isOpen ? (
       <div role="dialog">
-        AgentSession Error
+        Session Error
         <button type="button" onClick={() => onOpenChange(false)}>
           Dismiss error
         </button>
@@ -590,7 +590,7 @@ function renderAgentSession() {
   return render(agentSessionView());
 }
 
-describe("AgentSession Artifact panel", () => {
+describe("Session Artifact panel", () => {
   function artifactCall(over: Record<string, unknown>): PlatypusUIMessage {
     return {
       id: "a2",
@@ -610,7 +610,7 @@ describe("AgentSession Artifact panel", () => {
     } as unknown as PlatypusUIMessage;
   }
 
-  it("keeps the centred AgentSession column while the panel is closed", () => {
+  it("keeps the centred Session column while the panel is closed", () => {
     harness.turn.messages = [message("a1", "Hello")];
     renderAgentSession();
 
@@ -621,7 +621,7 @@ describe("AgentSession Artifact panel", () => {
     }
   });
 
-  it("fills the AgentSession column while the panel is open", () => {
+  it("fills the Session column while the panel is open", () => {
     harness.turn.messages = [message("a1", "Hello")];
     renderAgentSession();
 
@@ -852,7 +852,7 @@ describe("AgentSession Artifact panel", () => {
     "?files=0",
     "?files=yes",
   ])(
-    "shows the AgentSession alone for %s, full screen with no Artifact to show",
+    "shows the Session alone for %s, full screen with no Artifact to show",
     (search) => {
       harness.turn.messages = [message("a1", "Hello")];
       window.history.replaceState(null, "", search);
@@ -1092,7 +1092,7 @@ describe("a Transcript summary", () => {
 });
 
 describe("composer tool row", () => {
-  it("offers no AgentSession settings dialog and no message box in a Session with no Agent", () => {
+  it("offers no Session settings dialog and no message box in a Session with no Agent", () => {
     harness.data.set("/providers", { results: [searchProvider] });
     harness.data.set("/agents", { results: [] });
     harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
@@ -1353,7 +1353,7 @@ beforeEach(() => {
   lastAgentSessionMessageProps = null;
 });
 
-describe("AgentSession detail read", () => {
+describe("Session detail read", () => {
   it("leaves the other reads on the shared fetcher", () => {
     renderAgentSession();
 
@@ -2423,7 +2423,7 @@ describe("Escape", () => {
   });
 });
 
-describe("AgentSession files panel", () => {
+describe("Session files panel", () => {
   function setAgentSessionArtifacts(value: unknown) {
     harness.data.set(
       "artifacts?sourceAgentSessionId=agent-session-1&limit=1",
@@ -2640,7 +2640,7 @@ describe("AgentSession files panel", () => {
     ).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("fills the AgentSession column while the files list is open, as it does for an Artifact", () => {
+  it("fills the Session column while the files list is open, as it does for an Artifact", () => {
     harness.turn.messages = [message("u1", "Hello")];
     setAgentSessionArtifacts({ results: [], totalCount: 0 });
     renderAgentSession();

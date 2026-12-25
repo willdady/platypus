@@ -101,7 +101,7 @@ function renderSplit({
   layOutRow(width);
   const result = render(
     <AgentSessionArtifactSplit panel={panel} fullScreen={fullScreen}>
-      <div>AgentSession</div>
+      <div>Session</div>
     </AgentSessionArtifactSplit>,
   );
   finishSlide();
@@ -121,8 +121,8 @@ beforeEach(() => {
   group.layout = { "agent-session": 100, artifact: 0 };
 });
 
-describe("the AgentSession and Artifact panel split", () => {
-  it("gives a 1440px row 896px to the AgentSession and the rest to the panel", () => {
+describe("the Session and Artifact panel split", () => {
+  it("gives a 1440px row 896px to the Session and the rest to the panel", () => {
     renderSplit();
 
     expect(screen.getByTestId("panel-agent-session")).toHaveAttribute(
@@ -139,7 +139,7 @@ describe("the AgentSession and Artifact panel split", () => {
     );
   });
 
-  it("clamps the AgentSession to its minimum at the narrowest splittable row", () => {
+  it("clamps the Session to its minimum at the narrowest splittable row", () => {
     renderSplit({ width: 760 });
 
     expect(screen.getByTestId("panel-agent-session")).toHaveAttribute(
@@ -156,7 +156,7 @@ describe("the AgentSession and Artifact panel split", () => {
     );
   });
 
-  it("covers the AgentSession on a row too narrow for both minimums", () => {
+  it("covers the Session on a row too narrow for both minimums", () => {
     renderSplit({ width: 700 });
 
     expect(screen.getByTestId("panel-agent-session")).toHaveAttribute(
@@ -210,7 +210,7 @@ describe("the AgentSession and Artifact panel split", () => {
     });
   });
 
-  it("leaves the AgentSession whole while no Artifact is open", () => {
+  it("leaves the Session whole while no Artifact is open", () => {
     renderSplit({ panel: null });
 
     expect(screen.getByTestId("panel-agent-session")).toHaveAttribute(
@@ -227,15 +227,15 @@ describe("the AgentSession and Artifact panel split", () => {
     );
     expect(screen.queryByTestId("handle")).not.toBeInTheDocument();
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
-    expect(screen.getByText("AgentSession")).toBeInTheDocument();
+    expect(screen.getByText("Session")).toBeInTheDocument();
   });
 
-  it("slides the panel open, shrinking the AgentSession each frame", () => {
+  it("slides the panel open, shrinking the Session each frame", () => {
     stubWideViewport(true);
     layOutRow(1440);
     render(
       <AgentSessionArtifactSplit panel={<div>Artifact</div>} fullScreen={false}>
-        <div>AgentSession</div>
+        <div>Session</div>
       </AgentSessionArtifactSplit>,
     );
 
@@ -263,13 +263,13 @@ describe("the AgentSession and Artifact panel split", () => {
     expect(screen.getByRole("complementary")).toHaveClass("w-full");
   });
 
-  it("slides the panel closed, then hands the row back to the AgentSession", () => {
+  it("slides the panel closed, then hands the row back to the Session", () => {
     const { rerender } = renderSplit();
     group.setLayout.mockClear();
 
     rerender(
       <AgentSessionArtifactSplit panel={null} fullScreen={false}>
-        <div>AgentSession</div>
+        <div>Session</div>
       </AgentSessionArtifactSplit>,
     );
 
@@ -290,10 +290,10 @@ describe("the AgentSession and Artifact panel split", () => {
     expect(screen.queryByTestId("handle")).not.toBeInTheDocument();
   });
 
-  it("covers the AgentSession below lg instead of splitting the row", () => {
+  it("covers the Session below lg instead of splitting the row", () => {
     renderSplit({ wide: false });
 
-    expect(screen.getByText("AgentSession")).toBeInTheDocument();
+    expect(screen.getByText("Session")).toBeInTheDocument();
     expect(screen.getByRole("complementary")).toHaveAttribute(
       "data-presentation",
       "overlay",
@@ -337,7 +337,7 @@ describe("the remembered split", () => {
     });
   });
 
-  it("saves a drag as the AgentSession's width in pixels", () => {
+  it("saves a drag as the Session's width in pixels", () => {
     renderSplit();
 
     group.onLayoutChanged?.(

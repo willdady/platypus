@@ -86,7 +86,7 @@ before upgrading. There is no export for Chats.
 Artifact list and detail responses no longer carry `sourceChatId`. **Created
 by** and its link to the Agent stay. An Artifact still appears in the files
 panel of the Chat that made it, and deleting that Chat keeps it. To list a
-Session's Artifacts, a script can still pass its id in the `sourceAgentSessionId`
+Chat's Artifacts, a script can still pass the Chat's id in the `sourceAgentSessionId`
 query filter on the Artifact list.
 
 ### The Task Model and Task Model Provider are gone
@@ -363,7 +363,7 @@ custom client — must now send exactly the fields each endpoint accepts:
 - An unknown query or body key is refused with a `400` and an issues list,
   where it used to be silently dropped. Remove fields the API no longer
   describes rather than leaving them in the payload.
-- A Turn is addressed in the path, as `POST …/sessions/<agent-session-id>/turns`, and
+- A Chat turn is addressed in the path, as `POST …/chat/<chat-id>/turns`, and
   its body names the Chat no longer. The body also carries `trigger`: `submit`,
   `regenerate-message` or `respond-to-approvals`.
 - Creating an Agent, Skill, MCP or Provider names no scope. The Organization or

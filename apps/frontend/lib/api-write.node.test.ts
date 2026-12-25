@@ -248,7 +248,7 @@ describe("scopedUrl — the read-side path shape", () => {
 });
 
 describe("the query-parameterized key builders", () => {
-  it("makes the parameterless AgentSession list key a prefix of every variant of it", () => {
+  it("makes the parameterless Session list key a prefix of every variant of it", () => {
     const prefix = scopedUrl(BACKEND_URL, agentSessionListEntity(), {
       orgId: "org1",
       workspaceId: "ws1",

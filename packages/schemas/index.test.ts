@@ -2862,7 +2862,7 @@ describe("unchecked payload fields (#1630)", () => {
   });
 });
 
-describe("AgentSession labels, with titles and pins gone", () => {
+describe("Session labels, with titles and pins gone", () => {
   it("carries computed label text and no stored title or pin", () => {
     expect(agentSessionSchema.shape).toHaveProperty("labelText");
     expect(agentSessionSchema.shape).toHaveProperty("label");

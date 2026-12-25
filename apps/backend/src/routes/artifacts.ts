@@ -70,7 +70,7 @@ artifacts.get(
           offset,
           search,
           type,
-          sourceAgentSessionId: sourceAgentSessionId,
+          sourceAgentSessionId,
         },
       ),
     );

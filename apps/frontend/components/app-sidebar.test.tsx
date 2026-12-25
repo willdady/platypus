@@ -440,7 +440,7 @@ describe("AppSidebar mobile sheet", () => {
 
   it.each([
     ["a Workspace row", "Boards"],
-    ["an AgentSession", shown("First session")],
+    ["a Session", shown("First session")],
   ])("closes the sheet when %s is picked", async (_, name) => {
     setRead("ws1", "providers", { results: [{ id: "p1" }] });
     setRead("ws1", AGENT_SESSION_LIST, {

@@ -34,7 +34,7 @@ describe("the split's divider", () => {
   it("renders a focusable separator carrying its position", async () => {
     render(
       <AgentSessionArtifactSplit panel={<div>Artifact</div>} fullScreen={false}>
-        <div>AgentSession</div>
+        <div>Session</div>
       </AgentSessionArtifactSplit>,
     );
 
@@ -54,7 +54,7 @@ describe("the split's divider", () => {
   it("moves with the arrow keys and resets on a double-click", async () => {
     render(
       <AgentSessionArtifactSplit panel={<div>Artifact</div>} fullScreen={false}>
-        <div>AgentSession</div>
+        <div>Session</div>
       </AgentSessionArtifactSplit>,
     );
 
@@ -127,10 +127,10 @@ describe("the row's sizes", () => {
     });
   }
 
-  it("gives the whole row back to the AgentSession when the panel closes", async () => {
+  it("gives the whole row back to the Session when the panel closes", async () => {
     const { rerender } = render(
       <AgentSessionArtifactSplit panel={<div>Artifact</div>} fullScreen={false}>
-        <div>AgentSession</div>
+        <div>Session</div>
       </AgentSessionArtifactSplit>,
     );
 
@@ -139,7 +139,7 @@ describe("the row's sizes", () => {
 
     rerender(
       <AgentSessionArtifactSplit panel={null} fullScreen={false}>
-        <div>AgentSession</div>
+        <div>Session</div>
       </AgentSessionArtifactSplit>,
     );
 
@@ -156,7 +156,7 @@ describe("the split's view of the panel", () => {
     const resizeRow = captureRowResize();
     render(
       <AgentSessionArtifactSplit panel={<PickedVersion />} fullScreen={false}>
-        <div>AgentSession</div>
+        <div>Session</div>
       </AgentSessionArtifactSplit>,
     );
 

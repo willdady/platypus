@@ -74,7 +74,7 @@ export function AgentSessionArtifactSplit({
   const splitShown = showPanel && splitting;
   const overlay = showPanel && !splitting;
 
-  // why: a wider row gives spare width to the panel, not past the AgentSession's default
+  // why: a wider row gives spare width to the panel, not past the Session's default
   const wasSplitting = useRef(false);
   useLayoutEffect(() => {
     const slideTo = (to: number, done: () => void) => {

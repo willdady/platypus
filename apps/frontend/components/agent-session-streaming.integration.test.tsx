@@ -100,7 +100,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
 });
 
-describe("AgentSession streaming", () => {
+describe("Session streaming", () => {
   it("posts the turn and renders the streamed reply", async () => {
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>

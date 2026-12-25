@@ -12,7 +12,7 @@ import {
 } from "./artifact-panel-split";
 
 describe("defaultAgentSessionWidth", () => {
-  it("holds the AgentSession at its reading width on a wide row", () => {
+  it("holds the Session at its reading width on a wide row", () => {
     expect(defaultAgentSessionWidth(1440)).toBe(896);
     expect(defaultAgentSessionWidth(2560)).toBe(896);
   });
@@ -21,7 +21,7 @@ describe("defaultAgentSessionWidth", () => {
     expect(defaultAgentSessionWidth(1024)).toBe(624);
   });
 
-  it("never takes the AgentSession below its own minimum", () => {
+  it("never takes the Session below its own minimum", () => {
     expect(defaultAgentSessionWidth(760)).toBe(360);
     expect(defaultAgentSessionWidth(700)).toBe(360);
   });
@@ -56,7 +56,7 @@ describe("artifactPanelSplit", () => {
     expect(artifactPanelSplit(1440, 2000).agentSessionPercent).toBe(72.22);
   });
 
-  it("keeps the AgentSession at its minimum on a row too narrow for both", () => {
+  it("keeps the Session at its minimum on a row too narrow for both", () => {
     const split = artifactPanelSplit(700, 500);
     expect(split.agentSessionPercent).toBe(51.43);
     expect(split.panelPercent).toBe(48.57);
@@ -65,7 +65,7 @@ describe("artifactPanelSplit", () => {
   });
 });
 
-describe("the remembered AgentSession width", () => {
+describe("the remembered Session width", () => {
   beforeEach(() => {
     localStorage.clear();
   });
@@ -100,7 +100,7 @@ describe("rowFitsSplit", () => {
 });
 
 describe("agentSessionWidthFromPercent", () => {
-  it("turns a dragged split back into the AgentSession's pixels", () => {
+  it("turns a dragged split back into the Session's pixels", () => {
     expect(agentSessionWidthFromPercent(50, 1440)).toBe(720);
     expect(agentSessionWidthFromPercent(62.22, 1136)).toBeCloseTo(706.82, 2);
   });

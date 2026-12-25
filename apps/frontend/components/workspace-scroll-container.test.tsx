@@ -75,13 +75,13 @@ describe("WorkspaceScrollContainer refresh", () => {
     pathname = "/workspaces/test/sessions/123";
     render(
       <SWRConfig value={{ provider: () => new Map() }}>
-        <WorkspaceScrollContainer>AgentSession</WorkspaceScrollContainer>
+        <WorkspaceScrollContainer>Session</WorkspaceScrollContainer>
       </SWRConfig>,
     );
     expect(screen.getByTestId("workspace-scroll-container")).not.toHaveClass(
       "relative",
     );
-    expect(screen.getByText("AgentSession")).toBeInTheDocument();
+    expect(screen.getByText("Session")).toBeInTheDocument();
   });
 });
 

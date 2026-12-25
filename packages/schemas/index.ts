@@ -241,7 +241,7 @@ export const workspaceTransferSchema = z.strictObject({
   keepHistory: z.boolean(),
 });
 
-// AgentSession
+// Session
 
 export const agentSessionStatusSchema = z.enum([
   "running",

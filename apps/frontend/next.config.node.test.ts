@@ -1,4 +1,5 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { AsyncLocalStorage } from "node:async_hooks";
 import rootPackage from "../../package.json";
 import nextConfig from "./next.config";
 import { ARTIFACT_FRAME_HOST_CSP } from "./lib/artifact-frame";
@@ -38,42 +39,64 @@ describe("next.config", () => {
     expect(nextConfig.env?.APP_VERSION).toBe(rootPackage.version);
   });
 
-  it("permanently redirects the old addresses to Sessions", async () => {
-    expect(await nextConfig.redirects?.()).toEqual([
-      {
-        source: "/:orgId/workspace/:workspaceId/chat/:agentSessionId",
-        destination: "/:orgId/workspace/:workspaceId/sessions/:agentSessionId",
-        permanent: true,
-      },
-      {
-        source: "/:orgId/workspace/:workspaceId/chat",
-        destination: "/:orgId/workspace/:workspaceId/sessions",
-        permanent: true,
-      },
-    ]);
-  });
+  describe("old Chat address redirects", () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    });
 
-  it("lets Next apply BASE_PATH to the redirects and keep the query string", async () => {
-    vi.resetModules();
-    vi.stubEnv("BASE_PATH", "/platypus-app");
-    vi.stubEnv("NEXT_PUBLIC_BASE_PATH", "");
-
-    const { default: based } = await import("./next.config");
-
-    expect(based.basePath).toBe("/platypus-app");
-    expect(based.env?.NEXT_PUBLIC_BASE_PATH).toBe("/platypus-app");
-    // why: Next prefixes basePath and carries the query string itself
-    expect(await based.redirects?.()).toEqual([
+    it.each([
       {
-        source: "/:orgId/workspace/:workspaceId/chat/:agentSessionId",
-        destination: "/:orgId/workspace/:workspaceId/sessions/:agentSessionId",
-        permanent: true,
+        base: "",
+        path: "/o/workspace/w/chat/c1?agentId=x",
+        destination: "/o/workspace/w/sessions/c1?agentId=x",
       },
       {
-        source: "/:orgId/workspace/:workspaceId/chat",
-        destination: "/:orgId/workspace/:workspaceId/sessions",
-        permanent: true,
+        base: "",
+        path: "/o/workspace/w/chat",
+        destination: "/o/workspace/w/sessions",
       },
-    ]);
+      {
+        base: "",
+        path: "/o/workspace/w/chat?agentId=x",
+        destination: "/o/workspace/w/sessions?agentId=x",
+      },
+      {
+        base: "/platypus-app",
+        path: "/platypus-app/o/workspace/w/chat/c1?agentId=x",
+        destination: "/platypus-app/o/workspace/w/sessions/c1?agentId=x",
+      },
+      {
+        base: "/platypus-app",
+        path: "/platypus-app/o/workspace/w/chat",
+        destination: "/platypus-app/o/workspace/w/sessions",
+      },
+      {
+        base: "/platypus-app",
+        path: "/platypus-app/o/workspace/w/chat?agentId=x",
+        destination: "/platypus-app/o/workspace/w/sessions?agentId=x",
+      },
+    ])(
+      "permanently redirects $path with base '$base'",
+      async ({ base, path, destination }) => {
+        vi.stubGlobal("AsyncLocalStorage", AsyncLocalStorage);
+        vi.resetModules();
+        vi.stubEnv("BASE_PATH", base);
+        const [{ unstable_getResponseFromNextConfig }, { default: config }] =
+          await Promise.all([
+            import("next/experimental/testing/server"),
+            import("./next.config"),
+          ]);
+
+        const res = await unstable_getResponseFromNextConfig({
+          url: `http://h${path}`,
+          nextConfig: config,
+        });
+
+        expect(res.status).toBe(308);
+        expect(res.headers.get("location")).toBe(`http://h${destination}`);
+      },
+    );
   });
 });

@@ -10,7 +10,7 @@ const TURNS = [
   { user: "w-1/2", reply: ["w-full", "w-full", "w-2/3"] },
 ];
 
-// why: mirrors the AgentSession view's containers, so the swap to the loaded page moves nothing
+// why: mirrors the Session view's containers, so the swap to the loaded page moves nothing
 export function AgentSessionSkeleton({
   transcript,
   readOnly,

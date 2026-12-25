@@ -186,7 +186,7 @@ describe("ArtifactViewer", () => {
     expect(screen.queryByText(/Created by/)).not.toBeInTheDocument();
   });
 
-  it("leaves Created by off the AgentSession panel", () => {
+  it("leaves Created by off the Session panel", () => {
     artifactHook.mockReturnValue({
       data: {
         ...markdown,
@@ -310,7 +310,7 @@ describe("ArtifactViewer", () => {
     ).toBeInTheDocument();
   });
 
-  it("opens the version an AgentSession Card named, and marks it read-only", () => {
+  it("opens the version a Session Card named, and marks it read-only", () => {
     artifactHook.mockImplementation(
       (_scope: unknown, _id: string, version?: number) => ({
         data: version === 1 ? firstVersion : markdown,

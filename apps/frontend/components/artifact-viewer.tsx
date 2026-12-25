@@ -103,7 +103,7 @@ export function ArtifactViewer({
   onClose?: () => void;
   fullScreen?: ArtifactFullScreen;
   className?: string;
-  // why: only the detail screen names the creating Agent; the AgentSession panel stays as before
+  // why: only the detail screen names the creating Agent; the Session panel stays as before
   showCreator?: boolean;
   // why: the parent owns the tab when it passes one, so the URL can carry it
   tab?: ArtifactTab;

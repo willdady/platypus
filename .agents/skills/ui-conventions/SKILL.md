@@ -151,9 +151,9 @@ components named here.
 
 Every notice above the composer's textarea takes the inset from
 `COMPOSER_NOTICE_SLOT` (`components/composer-notice.tsx`), and the composer
-sits in a centred column (`components/chat.tsx`, the `max-w-4xl` wrapper)
+sits in a centred column (`components/agent-session-view.tsx`, the `max-w-4xl` wrapper)
 while no side panel is open. With an Artifact or the files list open, the
-column fills the Chat side of the split instead (`chatColumnClass` in
+column fills the Chat side of the split instead (`agentSessionColumnClass` in
 `lib/artifact-panel-split.ts`). A notice placed in the composer stretches
 with `self-stretch` to fill that column; it does not size itself to its text.
 
@@ -171,7 +171,7 @@ A control in the page header uses the header's size (`size="sm"` with
 `h-7`, or `icon-sm`), and it keeps its slot while the page loads: a loading
 or failed state renders the control disabled or in place, never removes it.
 The Chat's Files button is rendered in every loading branch of
-`components/chat.tsx` (`filesButton`) for this reason. Header actions portal
+`components/agent-session-view.tsx` (`filesButton`) for this reason. Header actions portal
 in through `HeaderActionsPortal` (`components/header-actions.tsx`).
 
 ### Form-validation exemptions
