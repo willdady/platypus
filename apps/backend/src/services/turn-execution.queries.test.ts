@@ -224,13 +224,16 @@ describe("prepareTurn on the Drizzle-backed queries", () => {
   });
 
   it("lists visible sub-Agents in assignment order and reports the rest by id alone", async () => {
-    world([
+    const fake = world([
       agent("sub-a", ws1),
       agent("sub-b", ws1),
       agent("caller", ws1, {
         subAgentIds: ["sub-b", "other-ws", "sub-a", "shared-loose"],
       }),
     ]);
+    fake.tables.workspace_agent_hidden = [
+      { workspaceId: "ws-1", agentId: "sub-a" },
+    ];
 
     const turn = await turnFor("caller");
     const system = turn.stream.system ?? "";

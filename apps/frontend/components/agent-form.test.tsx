@@ -189,6 +189,25 @@ describe("AgentForm description guidance", () => {
 
     expect(screen.getByText("A long description")).toHaveClass("line-clamp-6");
   });
+
+  it("keeps a hidden Agent in the Sub-Agents picker", () => {
+    setDataFor("/agents", {
+      results: [
+        {
+          id: "a2",
+          name: "Hidden Helper",
+          description: "Does work",
+          isHidden: true,
+        },
+      ],
+    });
+
+    render(<AgentForm orgId="org1" workspaceId="ws1" toolSets={[]} />);
+
+    expect(
+      screen.getByRole("switch", { name: /Hidden Helper/ }),
+    ).toBeInTheDocument();
+  });
 });
 
 describe("AgentForm form submission", () => {

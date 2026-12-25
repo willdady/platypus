@@ -74,6 +74,26 @@ describe("SkillForm Agent choices", () => {
     resetFormHarness();
   });
 
+  it("keeps a hidden Workspace Agent in the Agent choices", () => {
+    setDataFor("/agents", {
+      results: [
+        {
+          id: "a1",
+          name: "Hidden Helper",
+          description: "",
+          scope: "workspace",
+          isHidden: true,
+        },
+      ],
+    });
+
+    render(<SkillForm orgId="o1" workspaceId="ws1" />);
+
+    expect(
+      screen.getByRole("switch", { name: /Hidden Helper/ }),
+    ).toBeInTheDocument();
+  });
+
   it("offers only Workspace Agents, not Shared Organization Agents", () => {
     setDataFor("/agents", {
       results: [

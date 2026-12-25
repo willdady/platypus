@@ -33,6 +33,23 @@ describe("CommandMenu", () => {
     expect(screen.getByText("Researcher")).toBeInTheDocument();
   });
 
+  it("lists a hidden agent in the Agents group", async () => {
+    mockScopedSWR({
+      "/agents": [{ id: "a1", name: "Hidden Helper", isHidden: true }],
+    });
+    await openMenu();
+
+    expect(
+      within(screen.getByRole("group", { name: "Agents" })).getByRole(
+        "option",
+        { name: "Hidden Helper" },
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "Hidden" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("lists pinned agents first, in their own group", async () => {
     mockScopedSWR({
       "/agents": [

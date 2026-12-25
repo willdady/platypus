@@ -5,6 +5,7 @@ import {
   a2aEndpoint as a2aEndpointTable,
   attachment as attachmentTable,
   workspace as workspaceTable,
+  workspaceAgentHidden as workspaceAgentHiddenTable,
   workspaceAgentPin as workspaceAgentPinTable,
 } from "../db/schema.ts";
 import {
@@ -14,7 +15,7 @@ import {
   ValidationError,
 } from "../errors.ts";
 import { isScopedResourceType, resolveOrgScoped } from "./scoped-resource.ts";
-import { agentPinWhere } from "./agent-pin.ts";
+import { agentPinWhere, agentHiddenWhere } from "./agent-marks.ts";
 import { oneRow } from "../db/one-row.ts";
 
 export type AttachmentRow = typeof attachmentTable.$inferSelect;
@@ -133,6 +134,9 @@ export async function detachResource(
       await tx
         .delete(workspaceAgentPinTable)
         .where(agentPinWhere(workspaceId, resourceId));
+      await tx
+        .delete(workspaceAgentHiddenTable)
+        .where(agentHiddenWhere(workspaceId, resourceId));
     }
   });
 }

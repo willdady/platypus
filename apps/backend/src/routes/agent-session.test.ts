@@ -1327,6 +1327,39 @@ describe("Session Routes", () => {
       });
     });
 
+    it("runs a hidden Agent in its own Session", async () => {
+      mockSession();
+      seedTenant({
+        agent: [
+          {
+            id: "agent-1",
+            workspaceId,
+            organizationId: null,
+            providerId: "p1",
+            modelId: "m1",
+          },
+        ],
+        workspace_agent_hidden: [{ workspaceId, agentId: "agent-1" }],
+      });
+      mockPrepareTurn.mockResolvedValue(validTurn);
+
+      const res = await app.request(`${baseUrl}/chat-hidden/turns`, {
+        method: "POST",
+        body: JSON.stringify({
+          trigger: "submit",
+          agentId: "agent-1",
+          message: hello,
+          parentId: null,
+        }),
+        headers: { "Content-Type": "application/json" },
+      });
+
+      expect(res.status).toBe(200);
+      expect(mockPrepareTurn.mock.calls[0]?.[0]).toMatchObject({
+        request: { agentId: "agent-1" },
+      });
+    });
+
     it("runs turns in two Sessions with the same Agent at once and both finish", async () => {
       mockSession();
       const fake = seedTenant({

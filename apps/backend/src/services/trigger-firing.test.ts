@@ -565,6 +565,23 @@ describe("fireTrigger", () => {
       });
     });
 
+    it("runs a hidden Agent as the Trigger", async () => {
+      const trigger = eventTrigger();
+      const fake = world(trigger);
+      fake.tables.workspace_agent_hidden = [
+        { workspaceId: "ws-1", agentId: "agent-1" },
+      ];
+      drive("succeeded");
+
+      await fireTrigger(trigger, {
+        kind: "event",
+        payload: cardEvent("card.created", { id: "c1" }),
+      });
+
+      expect(mockGenerate).toHaveBeenCalledOnce();
+      expect(triggerRow(fake)).toMatchObject({ lastRunAt: COMPLETED });
+    });
+
     it("runs the Agent as the Trigger, on behalf of the Workspace owner", async () => {
       const trigger = makeTrigger();
       world(trigger);
