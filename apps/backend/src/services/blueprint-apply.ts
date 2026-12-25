@@ -3,6 +3,7 @@ import { nanoid } from "nanoid";
 import type { Tx } from "../index.ts";
 import type { ScopeContext } from "../scope.ts";
 import { invalidMemoryProviders } from "./memory-provider-validation.ts";
+import { applyMemoryLimitOnEnable } from "./memory-session-limit.ts";
 import { logger } from "../logger.ts";
 import {
   blueprint as blueprintTable,
@@ -108,6 +109,11 @@ export const applyBlueprintsToWorkspace = async (
     );
   }
   if (Object.keys(merged).length > 0) {
+    await applyMemoryLimitOnEnable(
+      exec,
+      workspaceId,
+      merged.memoryExtractionProviderId,
+    );
     await exec
       .update(workspaceTable)
       .set({ ...merged, updatedAt: new Date() })

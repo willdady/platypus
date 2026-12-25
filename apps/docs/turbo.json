@@ -26,6 +26,7 @@
         "$TURBO_ROOT$/apps/backend/src/services/provider-connection.ts",
         "$TURBO_ROOT$/apps/backend/src/services/a2a-call.ts",
         "$TURBO_ROOT$/apps/backend/src/services/memory-retrieval.ts",
+        "$TURBO_ROOT$/apps/backend/src/services/memory-session-limit.ts",
         "$TURBO_ROOT$/apps/backend/src/services/file-extraction.ts",
         "$TURBO_ROOT$/apps/backend/src/sandbox/index.ts",
         "$TURBO_ROOT$/apps/backend/src/storage/utils.ts",
