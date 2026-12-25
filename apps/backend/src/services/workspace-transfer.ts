@@ -13,6 +13,7 @@ import {
   trigger as triggerTable,
   triggerRun as triggerRunTable,
   user as userTable,
+  userFact as userFactTable,
   workspace as workspaceTable,
 } from "../db/schema.ts";
 import { NotFoundError, ValidationError } from "../errors.ts";
@@ -84,6 +85,7 @@ const noticeBody = ({ transferredBy, keepHistory }: WorkspaceTransferInput) =>
     keepHistory
       ? "Its Sessions and Memories came with it."
       : "Its Sessions, Memories and Notifications were cleared.",
+    "Its User facts were deleted.",
     "Every Trigger is switched off, and every Inbound Trigger and A2A token was revoked: turn on and issue the ones you want.",
     "MCP servers that sign in need authorizing again.",
   ].join("\n\n");
@@ -179,6 +181,10 @@ export const applyWorkspaceTransfer = async (
     .update(sandboxTable)
     .set({ userEnv: {}, updatedAt: now })
     .where(eq(sandboxTable.workspaceId, workspaceId));
+
+  await tx
+    .delete(userFactTable)
+    .where(eq(userFactTable.workspaceId, workspaceId));
 
   let clearedAgentSessionIds: string[] = [];
   if (keepHistory) {

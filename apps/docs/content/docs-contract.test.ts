@@ -53,6 +53,7 @@ import {
   modelConfigSchema,
   REASONING_MAP_MAX_BYTES,
   RUN_EVENT_ERROR_MAX_BYTES,
+  USER_FACT_TEXT_MAX_LENGTH,
   skillSchema,
   TOOL_NAME_NAMESPACE_SEPARATOR,
   TOOL_NAME_PATTERN,
@@ -1598,6 +1599,12 @@ const LIMIT_CLAIMS: LimitClaim[] = [
     expected: {
       min: stringField(invitationRedemptionRegisterSchema, "password").min,
     },
+  },
+  {
+    doc: "concepts/memory-and-context.mdx",
+    anchor: "Each fact holds",
+    source: "packages/schemas/index.ts (USER_FACT_TEXT_MAX_LENGTH)",
+    expected: { min: 1, max: USER_FACT_TEXT_MAX_LENGTH },
   },
   {
     doc: "building-with-platypus/artifacts.mdx",
