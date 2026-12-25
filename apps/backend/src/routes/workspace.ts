@@ -103,7 +103,6 @@ workspace.post(
             ...workspaceFields,
             organizationId: orgId,
             ownerId,
-            memoryNoteDismissed: false,
           })
           .returning(),
       );
