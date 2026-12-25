@@ -267,7 +267,7 @@ describe("transferWorkspace, whatever the history choice", () => {
     },
   );
 
-  it("cancels the running Session turns, Trigger runs and A2A Tasks after commit", async () => {
+  it("cancels the running Turns, Trigger runs and A2A Tasks after commit", async () => {
     await transfer("u-new");
 
     expect(cancelRun.mock.calls.map(([id]) => id).sort()).toEqual([

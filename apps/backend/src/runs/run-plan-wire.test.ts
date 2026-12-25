@@ -676,7 +676,7 @@ describe("native Reasoning wire shape", () => {
     expect(body.cache_control).toEqual({ type: "ephemeral" });
   });
 
-  it("an OpenAI session-mode model with no map still sends nothing", async () => {
+  it("an OpenAI chat-mode model with no map still sends nothing", async () => {
     const provider = makeProviderRow({
       id: "p1",
       organizationId: "org-1",

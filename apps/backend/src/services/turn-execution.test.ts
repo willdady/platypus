@@ -1834,7 +1834,7 @@ describe("session-execution", () => {
         warn.mockRestore();
       });
 
-      it("gives an OpenAI-compatible session endpoint search it can honour, not the dead native tool", async () => {
+      it("gives an OpenAI-compatible chat endpoint search it can honour, not the dead native tool", async () => {
         const backend = register();
 
         const turn = await turnFor({ ...baseProvider, searchSource: backend });
@@ -2451,7 +2451,7 @@ describe("session-execution", () => {
       );
     };
 
-    it("is offered on an interactive Session turn", async () => {
+    it("is offered on an interactive Turn", async () => {
       const turn = await downloadTurn({ runMode: "interactive" });
 
       expect(turn.stream.tools).toHaveProperty("fsDownload");
@@ -2699,7 +2699,7 @@ describe("session-execution", () => {
 
     const agentWithMcp = { ...baseAgent, toolSetIds: ["mcp-1"] };
 
-    it("resolves an org-scoped (Shared) MCP at Session-turn time", async () => {
+    it("resolves an org-scoped (Shared) MCP at turn time", async () => {
       mockCreateMCPClient.mockResolvedValueOnce({
         listTools: vi.fn().mockResolvedValue({ tools: [{ name: "mcpTool" }] }),
         toolsFromDefinitions: vi
@@ -3292,7 +3292,7 @@ describe("validateTurnAttachments", () => {
     ).rejects.toBeInstanceOf(FileValidationError);
   });
 
-  it("allows a text-based PDF the session-completions model can't ingest natively (extracted later)", async () => {
+  it("allows a text-based PDF the chat-completions model can't ingest natively (extracted later)", async () => {
     await expect(
       validateTurnAttachments(
         {

@@ -27,6 +27,16 @@ const normalizeBody = (body: string) =>
 
 type NotificationRow = typeof notificationTable.$inferSelect;
 
+export const notificationSource = (row: {
+  sourceAgentSessionId?: string | null;
+  sourceTriggerRunId?: string | null;
+}) =>
+  row.sourceAgentSessionId
+    ? { kind: "chat" as const, chatId: row.sourceAgentSessionId }
+    : row.sourceTriggerRunId
+      ? { kind: "triggerRun" as const, triggerRunId: row.sourceTriggerRunId }
+      : null;
+
 const toRecord = ({
   sourceAgentSessionId,
   sourceTriggerRunId,
@@ -34,11 +44,7 @@ const toRecord = ({
 }: NotificationRow) => ({
   ...rest,
   // why: the Notification API source shape stays unchanged, so translate the stored Session id here
-  source: sourceAgentSessionId
-    ? { kind: "chat" as const, chatId: sourceAgentSessionId }
-    : sourceTriggerRunId
-      ? { kind: "triggerRun" as const, triggerRunId: sourceTriggerRunId }
-      : null,
+  source: notificationSource({ sourceAgentSessionId, sourceTriggerRunId }),
 });
 
 const inTransaction = async <T>(

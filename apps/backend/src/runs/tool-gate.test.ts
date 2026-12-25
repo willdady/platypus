@@ -260,7 +260,7 @@ describe("a Tool gate's deny", () => {
     expect(result.output.reason).toContain("Deletes data.");
   });
 
-  it("stops the call in a Session turn and shows the reason on the tool card", async () => {
+  it("stops the call in a Turn and shows the reason on the tool card", async () => {
     gate("no-wipe", () => ({ verdict: "deny", reason: "Deletes data." }));
     const { model } = callThenAnswer();
     const executed: string[] = [];
@@ -518,7 +518,7 @@ const threeCallsThenAnswer = () => {
   return { model, prompts };
 };
 
-describe("a Tool gate's ask in an attended Session turn", () => {
+describe("a Tool gate's ask in an attended Turn", () => {
   const ATTENDED = { ...SCOPE, attended: true };
 
   it("stops the turn after the step and asks the User, with the gate's reason", async () => {

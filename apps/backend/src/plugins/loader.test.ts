@@ -2191,7 +2191,7 @@ describe("loadPlugins — example third-party npm package (end to end)", () => {
     expect(calls.map((c) => c.id)).toEqual(["example.greeting"]);
   });
 
-  it("registers into the real registry so a Session turn resolves it by the prefixed id", async () => {
+  it("registers into the real registry so a Turn resolves it by the prefixed id", async () => {
     const { logger: baseLogger, lines } = captureLogger("debug");
 
     await loadPlugins({

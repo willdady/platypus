@@ -857,7 +857,7 @@ describe("Workspace Routes", () => {
         expect(fake.tables.workspace.map((row) => row.id)).toEqual(["ws-10"]);
       });
 
-      it("cancels a live A2A Task by its Session turn and waits for it to stop", async () => {
+      it("cancels a live A2A Task by its Turn and waits for it to stop", async () => {
         mockSession({ id: "user-1", role: "user" });
         const fake = seed();
         fake.tables.agent_session = [

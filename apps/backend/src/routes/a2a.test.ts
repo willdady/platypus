@@ -6562,7 +6562,7 @@ describe("POST /a2a/:endpointId — the follower cap", () => {
   });
 });
 
-describe("a Session turn outside A2A", () => {
+describe("a Turn outside A2A", () => {
   beforeEach(() => {
     resetMockDb();
     vi.clearAllMocks();

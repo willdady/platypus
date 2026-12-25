@@ -353,7 +353,7 @@ describe("takeTranscriptSummary", () => {
     expect(fake.tables.agent_session_summary).toHaveLength(0);
   });
 
-  it("a Session-model reply cut off at the output cap is a failed summary: no row, no throw", async () => {
+  it("a Chat-model reply cut off at the output cap is a failed summary: no row, no throw", async () => {
     const fake = seedSummaryTable();
     const warn = vi.spyOn(logger, "warn").mockImplementation(() => logger);
     await expect(

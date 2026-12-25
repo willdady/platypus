@@ -21,7 +21,7 @@
         "$TURBO_ROOT$/apps/backend/src/jobs/memory-scheduler.ts",
         "$TURBO_ROOT$/apps/backend/src/jobs/scheduler.ts",
         "$TURBO_ROOT$/apps/backend/src/runs/trigger-timeouts.ts",
-        "$TURBO_ROOT$/apps/backend/src/runs/chat-timeouts.ts",
+        "$TURBO_ROOT$/apps/backend/src/runs/turn-timeouts.ts",
         "$TURBO_ROOT$/apps/backend/src/services/trigger-breaker.ts",
         "$TURBO_ROOT$/apps/backend/src/services/provider-connection.ts",
         "$TURBO_ROOT$/apps/backend/src/services/a2a-call.ts",

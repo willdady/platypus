@@ -127,7 +127,7 @@ describe("openProvider", () => {
     });
   });
 
-  it("routes session-completions language model through openai-compatible", () => {
+  it("routes chat-completions language model through openai-compatible", () => {
     open({
       ...baseProvider,
       apiMode: "chat",

@@ -80,7 +80,7 @@ app.use(
   }),
 );
 
-// why: a long Session is megabytes of JSON; only JSON, so event streams (Session turns, A2A) are never buffered
+// why: a long Session is megabytes of JSON; only JSON, so event streams (Turns, A2A) are never buffered
 export const compressJson = compress({
   contentTypeFilter: /^application\/json/,
 });
