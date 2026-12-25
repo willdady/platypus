@@ -49,6 +49,7 @@ vi.mock("./memory-retrieval.ts", async (importOriginal) => ({
 }));
 
 import { startTurn } from "./turn-start.ts";
+import { ConflictError } from "../errors.ts";
 import {
   retrieveRecentSummaries,
   formatSummariesForSystemPrompt,
@@ -67,7 +68,7 @@ const scope: WorkspaceScope = {
   isWorkspaceOwner: true,
 };
 
-const start = (includeMemories: boolean) =>
+const start = (includeMemories: boolean, caller: "owner" | "a2a" = "owner") =>
   startTurn({
     scope,
     agentSessionId: "chat-1",
@@ -79,6 +80,7 @@ const start = (includeMemories: boolean) =>
     },
     includeMemories,
     origin: "http://x",
+    caller,
   });
 
 describe("startTurn", () => {
@@ -270,12 +272,28 @@ describe("startTurn", () => {
   describe("in an A2A Session", () => {
     const a2aAgentSession = { a2aEndpointId: "ep-1", agentId: "a1" };
 
+    it("refuses the Owner before writing", async () => {
+      mockExistingAgentSession.mockResolvedValueOnce([a2aAgentSession]);
+
+      await expect(start(true)).rejects.toThrow(ConflictError);
+      expect(mockStream).not.toHaveBeenCalled();
+    });
+
+    it("lets the A2A client continue it", async () => {
+      mockExistingAgentSession
+        .mockResolvedValueOnce([a2aAgentSession])
+        .mockResolvedValueOnce([{ includeMemories: false }]);
+
+      await expect(start(true, "a2a")).resolves.toBeInstanceOf(Response);
+      expect(mockStream).toHaveBeenCalled();
+    });
+
     it("leaves Memories and the Memory tools out when the endpoint does", async () => {
       mockExistingAgentSession
         .mockResolvedValueOnce([a2aAgentSession])
         .mockResolvedValueOnce([{ includeMemories: false }]);
 
-      await start(true);
+      await start(true, "a2a");
 
       expect(retrieveRecentSummaries).not.toHaveBeenCalled();
       expect(runInput()).toMatchObject({
@@ -290,7 +308,7 @@ describe("startTurn", () => {
         .mockResolvedValueOnce([a2aAgentSession])
         .mockResolvedValueOnce([{ includeMemories: true }]);
 
-      await start(true);
+      await start(true, "a2a");
 
       expect(runInput()).toMatchObject({
         memorySnapshot: "fresh-block",
@@ -304,7 +322,7 @@ describe("startTurn", () => {
         .mockResolvedValueOnce([a2aAgentSession])
         .mockResolvedValueOnce([]);
 
-      await start(true);
+      await start(true, "a2a");
 
       expect(retrieveRecentSummaries).not.toHaveBeenCalled();
       expect(runInput()).toMatchObject({

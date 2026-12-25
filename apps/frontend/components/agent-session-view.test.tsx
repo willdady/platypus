@@ -98,10 +98,12 @@ function rendersOf(messageId: string) {
 
 let lastAgentSessionMessageProps: null | {
   status: string;
+  canSendMessages: boolean;
   onMessageDelete: (messageId: string) => void;
   onRegenerate?: (messageId: string) => void;
   onSwitchAlternative: (fromId: string, toId: string) => void;
   staleToolCallIds?: ReadonlySet<string>;
+  onApprovalResponse?: (approvalId: string, approved: boolean) => void;
 } = null;
 function recordAgentSessionMessageProps(
   props: NonNullable<typeof lastAgentSessionMessageProps>,
@@ -330,10 +332,12 @@ vi.mock("./agent-session-message", () => ({
     agentSessionMessageRendered(message.id);
     recordAgentSessionMessageProps({
       status,
+      canSendMessages,
       onMessageDelete,
       onRegenerate,
       onSwitchAlternative,
       staleToolCallIds,
+      onApprovalResponse,
     });
     return (
       <div>
@@ -388,12 +392,12 @@ vi.mock("./agent-session-message", () => ({
                 </button>
               </>
             )}
-            {alternatives && (
+            {canSendMessages && alternatives && (
               <span>
                 {message.id} {alternatives.index + 1}/{alternatives.count}
               </span>
             )}
-            {alternatives?.previousId && (
+            {canSendMessages && alternatives?.previousId && (
               <button
                 type="button"
                 onClick={() =>
@@ -403,7 +407,7 @@ vi.mock("./agent-session-message", () => ({
                 Previous {message.id}
               </button>
             )}
-            {alternatives?.nextId && (
+            {canSendMessages && alternatives?.nextId && (
               <button
                 type="button"
                 onClick={() =>
@@ -1177,18 +1181,117 @@ describe("the Context window hint", () => {
 });
 
 describe("an A2A Session", () => {
-  it("says which A2A client started it", () => {
-    harness.data.set("/agents", { results: [] });
-    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
-      status: "succeeded",
-      messages: [],
-      a2aClientName: "Telegram via Hermes",
+  const renderA2a = ({
+    clientName,
+    ownsWorkspace = true,
+    running = false,
+    messages: renderedMessages = [],
+  }: {
+    clientName?: string;
+    ownsWorkspace?: boolean;
+    running?: boolean;
+    messages?: PlatypusUIMessage[];
+  } = {}) => {
+    Object.assign(harness.auth, {
+      ownsWorkspace,
+      actor: ownsWorkspace ? "workspace-owner" : "org-admin",
     });
-    render(agentSessionView());
+    harness.turn.messages = renderedMessages;
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: running ? "running" : "succeeded",
+      messages: renderedMessages,
+      readOnlyReason: "a2a_client",
+      ...(clientName ? { a2aClientName: clientName } : {}),
+    });
+    return renderAgentSession();
+  };
+
+  const ownerName = "Telegram via Hermes";
+  const withNameNotice =
+    "This session belongs to Telegram via Hermes, an A2A client. Only it can add messages.";
+  const withoutNameNotice =
+    "This session belongs to an A2A client. Only it can add messages.";
+
+  it("says which A2A client started it", () => {
+    renderA2a({ clientName: ownerName });
 
     expect(
       screen.getByText("Over A2A from Telegram via Hermes"),
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    ["an Owner", ownerName, withNameNotice],
+    ["an Owner", undefined, withoutNameNotice],
+  ])(
+    "shows the read-only view with Stop for %s, client %s, running",
+    (_, clientName, notice) => {
+      renderA2a({ ownsWorkspace: true, clientName, running: true });
+
+      expect(screen.getByText(notice)).toBeInTheDocument();
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+    },
+  );
+
+  it.each([
+    ["an Owner", true, ownerName, withNameNotice, false],
+    ["an Owner", true, undefined, withoutNameNotice, false],
+    ["an Org Admin", false, ownerName, withNameNotice, true],
+    ["an Org Admin", false, ownerName, withNameNotice, false],
+    ["an Org Admin", false, undefined, withoutNameNotice, true],
+    ["an Org Admin", false, undefined, withoutNameNotice, false],
+  ])(
+    "shows the read-only view without Stop for %s, client %s, running %s",
+    (_, ownsWorkspace, clientName, notice, running) => {
+      renderA2a({ ownsWorkspace, clientName, running });
+
+      expect(screen.getByText(notice)).toBeInTheDocument();
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Stop" }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it("stops the run from the Stop button", async () => {
+    const fetchMock = stubAcceptedSave();
+    renderA2a({ running: true });
+
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+
+    await waitFor(() => expect(harness.stop).toHaveBeenCalled());
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).endsWith("/cancel")),
+    ).toBe(true);
+  });
+
+  it("offers Copy but not Edit, Delete, Regenerate, Alternatives or approvals", () => {
+    const messages = ["u1", "a1", "u2b", "a2b"].map((id) => message(id, id));
+    harness.turn.messages = messages;
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      ...alternativesRow(messages, AGENT_SESSION_ID),
+      readOnlyReason: "a2a_client",
+      a2aClientName: ownerName,
+    });
+    renderAgentSession();
+
+    expect(screen.getByRole("button", { name: "Copy u1" })).toBeInTheDocument();
+    for (const messageId of ["u1", "a1", "u2b", "a2b"]) {
+      for (const action of ["Edit", "Delete", "Regenerate"]) {
+        expect(
+          screen.queryByRole("button", { name: `${action} ${messageId}` }),
+        ).not.toBeInTheDocument();
+      }
+    }
+    expect(
+      screen.queryByRole("button", { name: /Previous message/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Next message/ }),
+    ).not.toBeInTheDocument();
+    expect(lastAgentSessionMessageProps!.canSendMessages).toBe(false);
+    expect(lastAgentSessionMessageProps!.onApprovalResponse).toBeUndefined();
   });
 });
 

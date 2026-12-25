@@ -20,8 +20,10 @@ import {
 import { requireOwned, ownedWhere } from "../services/workspace-resource.ts";
 import {
   requireAgentSessionAgent,
+  requireDeletableAgentSession,
   requireWritableAgentSession,
 } from "../services/agent-session-write-guard.ts";
+import { isA2aAgentSession } from "../services/a2a-task-state.ts";
 import type { Variables } from "../server.ts";
 import { rewriteStorageUrls, deleteStoredPrefix } from "../storage/utils.ts";
 import { agentSessionStorageKeyPrefix } from "../storage/keys.ts";
@@ -70,7 +72,7 @@ const agentSessionResponse = (
     memoryCursorId: _memoryCursorId,
     activeLeafId: _activeLeafId,
     a2aTokenId: _a2aTokenId,
-    a2aEndpointId: _a2aEndpointId,
+    a2aEndpointId,
     a2aClientName: _a2aClientName,
     triggerRunId: _triggerRunId,
     ...response
@@ -78,6 +80,9 @@ const agentSessionResponse = (
   label: AgentSessionLabelEntry,
 ) => ({
   ...response,
+  ...(isA2aAgentSession({ a2aEndpointId })
+    ? { readOnlyReason: "a2a_client" as const }
+    : {}),
   ...(label.labelText !== undefined
     ? { labelText: label.labelText }
     : { label: label.label }),
@@ -194,6 +199,7 @@ agentSession.post(
       request: c.req.valid("json"),
       includeMemories: true,
       origin: backendBaseUrl(),
+      caller: "owner",
     });
   },
 );
@@ -229,7 +235,7 @@ agentSession.delete(
     const { orgId, workspaceId } = workspaceScopeOf(c);
 
     refuseWhileRunning(
-      await requireWritableAgentSession(db, {
+      await requireDeletableAgentSession(db, {
         id: agentSessionId,
         workspaceId,
       }),

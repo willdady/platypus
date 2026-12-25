@@ -401,6 +401,7 @@ const startA2aTurn = async (
       },
       includeMemories: endpoint.includeMemories,
       origin: caller.origin,
+      caller: "a2a",
       newAgentSession: {
         agentId: endpoint.agentId,
         a2aTokenId: token.id,

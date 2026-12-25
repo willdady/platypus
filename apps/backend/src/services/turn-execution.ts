@@ -101,10 +101,6 @@ import {
 } from "../runs/agent-plan.ts";
 import type { RunPlan } from "../runs/run-plan.ts";
 import { capContextText } from "./context-text.ts";
-import {
-  renderEventTriggerPrompt,
-  renderInboundTriggerPrompt,
-} from "./event-trigger-prompt.ts";
 import { NotFoundError, ValidationError } from "../errors.ts";
 import { env } from "../env.ts";
 
@@ -603,28 +599,6 @@ export const prepareTurn = async (
       signal,
     });
 
-    const { eventPrompt, inboundPrompt } = input;
-    const triggerText = eventPrompt
-      ? renderEventTriggerPrompt(eventPrompt, textBudgetChars)
-      : inboundPrompt
-        ? renderInboundTriggerPrompt(inboundPrompt, textBudgetChars)
-        : undefined;
-    const messagesToSend =
-      triggerText === undefined
-        ? summaryRead.messages
-        : summaryRead.messages.map((message, index) =>
-            index === 0
-              ? {
-                  ...message,
-                  parts: [
-                    {
-                      type: "text" as const,
-                      text: triggerText,
-                    },
-                  ],
-                }
-              : message,
-          );
     const passthroughFileTypes = passthroughFileTypesForModel(
       provider,
       resolvedModelId,
@@ -632,20 +606,20 @@ export const prepareTurn = async (
     const { messages: inlinedMessages, cappedFileParts } =
       await normalizeFileParts(
         origin && run
-          ? await inlineFileUrls(messagesToSend, origin, {
+          ? await inlineFileUrls(summaryRead.messages, origin, {
               orgId,
               workspaceId,
               // why: a Session run's id is its Session's id, the prefix AgentSessionSink stored files under
               agentSessionId: run.runId,
             })
-          : messagesToSend,
+          : summaryRead.messages,
         passthroughFileTypes,
         {
           maxExtractedTextChars: textBudgetChars,
         },
       );
 
-    // why: the full path, not messagesToSend; covered readings keep clearing engaged
+    // why: the full path, not the summarised messages; covered readings keep clearing engaged
     const priorOccupancyReadings = occupancyReadingsOf(messages);
     const initialOccupancy = initialOccupancyFrom(priorOccupancyReadings);
 

@@ -355,6 +355,7 @@ describe("Session Routes", () => {
             workspaceId,
             title: "From Telegram",
             a2aTokenId: "tok-1",
+            a2aEndpointId: "ep-1",
             a2aClientName: "Telegram via Hermes",
           },
           { id: "chat-ui", workspaceId, title: "Mine", a2aTokenId: null },
@@ -373,12 +374,14 @@ describe("Session Routes", () => {
       expect(byId("chat-a2a")?.a2aClientName).toBe("Telegram via Hermes");
       expect(byId("chat-ui")).not.toHaveProperty("a2aClientName");
       expect(one.a2aClientName).toBe("Telegram via Hermes");
+      expect(one.readOnlyReason).toBe("a2a_client");
       expect(one).not.toHaveProperty("a2aTokenId");
+      expect(one).not.toHaveProperty("a2aEndpointId");
       expect(byId("chat-a2a")).not.toHaveProperty("tags");
       expect(one).not.toHaveProperty("tags");
     });
 
-    it("keep the client's name once the token is deleted", async () => {
+    it("keep the client's name and read-only reason once the token is deleted", async () => {
       mockSession();
       seedTenant({
         agent_session: [
@@ -387,6 +390,7 @@ describe("Session Routes", () => {
             workspaceId,
             title: "From Telegram",
             a2aTokenId: null,
+            a2aEndpointId: "ep-1",
             a2aClientName: "Telegram via Hermes",
           },
         ],
@@ -401,6 +405,261 @@ describe("Session Routes", () => {
 
       expect(list.results[0].a2aClientName).toBe("Telegram via Hermes");
       expect(one.a2aClientName).toBe("Telegram via Hermes");
+      expect(one.readOnlyReason).toBe("a2a_client");
+    });
+
+    it("leave readOnlyReason off a Session started in the UI", async () => {
+      mockSession();
+      seedTenant({
+        agent_session: [{ id: "chat-ui", workspaceId, activeLeafId: null }],
+      });
+
+      const res = await app.request(`${baseUrl}/chat-ui`);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).not.toHaveProperty("readOnlyReason");
+    });
+
+    describe("read-only to the Owner", () => {
+      const readOnlyMessage =
+        "This Session belongs to an A2A client and can't be changed here";
+
+      const seedA2a = (extra: Row = {}) =>
+        seedTenant({
+          agent_session: [
+            {
+              id: "chat-a2a",
+              workspaceId,
+              agentId: "agent-1",
+              status: "succeeded",
+              activeLeafId: "a1",
+              a2aEndpointId: "ep-1",
+              a2aClientName: "Telegram via Hermes",
+              ...extra,
+            },
+          ],
+          agent_session_message: [
+            stored("u1", null, "user", 1, { agentSessionId: "chat-a2a" }),
+            stored("a1", "u1", "assistant", 2, {
+              agentSessionId: "chat-a2a",
+              parts: [
+                { type: "text", text: "a1" },
+                {
+                  type: "tool-wipe",
+                  toolCallId: "tc1",
+                  state: "approval-requested",
+                  input: { path: "/data" },
+                  approval: { id: "ap1", requestReason: "Looks risky." },
+                },
+              ],
+            }),
+          ],
+        });
+
+      const ask = (path: string, method: string, body?: unknown) =>
+        app.request(`${baseUrl}${path}`, {
+          method,
+          ...(body === undefined
+            ? {}
+            : {
+                body: JSON.stringify(body),
+                headers: { "Content-Type": "application/json" },
+              }),
+        });
+
+      const turn = (trigger: "submit" | "regenerate-message") =>
+        trigger === "submit"
+          ? {
+              trigger,
+              agentId: "agent-1",
+              message: {
+                id: "u2",
+                role: "user",
+                parts: [{ type: "text", text: "hi" }],
+              },
+              parentId: "a1",
+            }
+          : {
+              trigger,
+              agentId: "agent-1",
+              messageId: "a1",
+            };
+
+      const stateOf = (fake: ReturnType<typeof seedDb>) => ({
+        session: {
+          activeLeafId: fake.tables.agent_session[0].activeLeafId,
+          status: fake.tables.agent_session[0].status,
+        },
+        messages: fake.tables.agent_session_message.map((row) => ({
+          id: row.id,
+          deletedAt: row.deletedAt,
+          parts: row.parts,
+        })),
+        summaries: fake.tables.agent_session_summary,
+      });
+
+      it.each([
+        ["a turn", () => ask("/chat-a2a/turns", "POST", turn("submit"))],
+        [
+          "an edit",
+          () =>
+            ask("/chat-a2a/turns", "POST", {
+              trigger: "submit",
+              agentId: "agent-1",
+              message: {
+                id: "u1",
+                role: "user",
+                parts: [{ type: "text", text: "edited" }],
+              },
+              parentId: null,
+            }),
+        ],
+        [
+          "a regenerate",
+          () => ask("/chat-a2a/turns", "POST", turn("regenerate-message")),
+        ],
+        [
+          "an approval answer",
+          () =>
+            ask("/chat-a2a/turns", "POST", {
+              trigger: "respond-to-approvals",
+              agentId: "agent-1",
+              messageId: "a1",
+              responses: [{ approvalId: "ap1", approved: true }],
+            }),
+        ],
+        ["a compaction", () => ask("/chat-a2a/compact", "POST", {})],
+        ["a message delete", () => ask("/chat-a2a/messages/u1", "DELETE")],
+        [
+          "an active-leaf switch",
+          () => ask("/chat-a2a/active-leaf", "PUT", { messageId: "u1" }),
+        ],
+      ])("refuses %s with 409 and changes nothing", async (_, request) => {
+        mockSession();
+        const fake = seedA2a();
+        const before = stateOf(fake);
+
+        const res = await request();
+
+        expect(res.status).toBe(409);
+        expect(await res.json()).toEqual({ error: readOnlyMessage });
+        expect(stateOf(fake)).toEqual(before);
+        expect(mockPrepareTurn).not.toHaveBeenCalled();
+      });
+
+      it("stops a running Session", async () => {
+        mockSession();
+        seedA2a({ status: "running", runHeartbeatAt: new Date() });
+
+        const res = await ask("/chat-a2a/cancel", "POST");
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({
+          message: "Cancellation requested",
+        });
+        expect(mockCancelRun).toHaveBeenCalledWith("chat-a2a");
+      });
+
+      it("deletes the Session", async () => {
+        mockSession();
+        const fake = seedA2a();
+
+        const res = await ask("/chat-a2a", "DELETE");
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ message: "Session deleted" });
+        expect(fake.tables.agent_session).toEqual([]);
+      });
+
+      it("409s a Session delete while it is running, leaving it in place", async () => {
+        mockSession();
+        const fake = seedA2a({
+          status: "running",
+          runHeartbeatAt: new Date(),
+        });
+
+        const res = await ask("/chat-a2a", "DELETE");
+
+        expect(res.status).toBe(409);
+        expect(await res.json()).toEqual({
+          error: "A reply is still being written in this Session",
+        });
+        expect(fake.tables.agent_session).toHaveLength(1);
+      });
+
+      it("reads the Session with its client name and read-only reason", async () => {
+        mockSession();
+        seedA2a();
+
+        const res = await app.request(`${baseUrl}/chat-a2a`);
+
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as Row;
+        expect(body).toMatchObject({
+          id: "chat-a2a",
+          a2aClientName: "Telegram via Hermes",
+          readOnlyReason: "a2a_client",
+        });
+        expect(body).not.toHaveProperty("a2aEndpointId");
+      });
+
+      it("stays read-only after its endpoint is deleted", async () => {
+        mockSession();
+        const fake = seedTenant({
+          agent_session: [
+            {
+              id: "chat-a2a",
+              workspaceId,
+              agentId: "agent-1",
+              status: "succeeded",
+              activeLeafId: "a1",
+              a2aEndpointId: "ep-1",
+              a2aClientName: "Telegram via Hermes",
+            },
+          ],
+          agent_session_message: [
+            stored("u1", null, "user", 1, { agentSessionId: "chat-a2a" }),
+            stored("a1", "u1", "assistant", 2, {
+              agentSessionId: "chat-a2a",
+            }),
+          ],
+          agent: [
+            {
+              id: "agent-1",
+              workspaceId,
+              organizationId: null,
+              providerId: "p-1",
+              modelId: "m-1",
+            },
+          ],
+          a2a_endpoint: [
+            {
+              id: "ep-1",
+              workspaceId,
+              agentId: "agent-1",
+              name: "Support",
+              description: "Answers support questions",
+              enabled: true,
+            },
+          ],
+        });
+
+        const deleted = await app.request(
+          `/organizations/${orgId}/workspaces/${workspaceId}/a2a-endpoints/ep-1`,
+          { method: "DELETE" },
+        );
+        expect(deleted.status).toBe(200);
+        expect(fake.tables.a2a_endpoint).toEqual([]);
+
+        const read = (await (
+          await app.request(`${baseUrl}/chat-a2a`)
+        ).json()) as Row;
+        expect(read.readOnlyReason).toBe("a2a_client");
+
+        const res = await ask("/chat-a2a/compact", "POST", {});
+        expect(res.status).toBe(409);
+        expect(await res.json()).toEqual({ error: readOnlyMessage });
+      });
     });
   });
 
@@ -1764,54 +2023,9 @@ describe("Session Routes", () => {
             memoryTools?: boolean;
           };
 
-        const seedA2aAgentSession = (agentSession: Row, endpoints: Row[]) => {
-          const fake = seedAgentSession();
-          Object.assign(fake.tables.agent_session[0], agentSession);
-          fake.tables.a2a_endpoint = endpoints;
-        };
-
-        it.each([
-          [
-            "whose endpoint leaves them out",
-            { a2aEndpointId: "ep-1", a2aClientName: "Hermes" },
-            [{ id: "ep-1", workspaceId, includeMemories: false }],
-          ],
-          [
-            "whose endpoint was deleted",
-            { a2aEndpointId: "ep-1", a2aClientName: "Hermes" },
-            [],
-          ],
-        ])(
-          "leaves them out in an A2A Session %s",
-          async (_case, agentSession, endpoints) => {
-            mockSession();
-            seedA2aAgentSession(agentSession, endpoints);
-            startsTurn();
-
-            const res = await post({
-              message: message("u3"),
-              parentId: "a2",
-            });
-
-            expect(res.status).toBe(200);
-            expect(retrieveRecentSummaries).not.toHaveBeenCalled();
-            expect(memoryInput()).toMatchObject({
-              includeMemories: false,
-              memoryTools: false,
-            });
-          },
-        );
-
-        it.each([
-          [
-            "an A2A Session whose endpoint includes them",
-            { a2aEndpointId: "ep-1", a2aClientName: "Hermes" },
-            [{ id: "ep-1", workspaceId, includeMemories: true }],
-          ],
-          ["a Session started in the UI", {}, []],
-        ])("includes them in %s", async (_case, agentSession, endpoints) => {
+        it("includes them in a Session started in the UI", async () => {
           mockSession();
-          seedA2aAgentSession(agentSession, endpoints);
+          seedAgentSession();
           startsTurn();
 
           const res = await post({ message: message("u3"), parentId: "a2" });
@@ -1822,6 +2036,25 @@ describe("Session Routes", () => {
             includeMemories: true,
             memoryTools: true,
           });
+        });
+
+        it("refuses the Owner in an A2A Session before reading Memories", async () => {
+          mockSession();
+          const fake = seedAgentSession();
+          Object.assign(fake.tables.agent_session[0], {
+            a2aEndpointId: "ep-1",
+            a2aClientName: "Hermes",
+          });
+
+          const res = await post({ message: message("u3"), parentId: "a2" });
+
+          expect(res.status).toBe(409);
+          expect(await res.json()).toEqual({
+            error:
+              "This Session belongs to an A2A client and can't be changed here",
+          });
+          expect(retrieveRecentSummaries).not.toHaveBeenCalled();
+          expect(mockPrepareTurn).not.toHaveBeenCalled();
         });
       });
 

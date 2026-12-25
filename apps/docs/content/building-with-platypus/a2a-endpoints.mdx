@@ -171,9 +171,9 @@ requests) are refused.
 
 Each conversation is an ordinary Session in your Session list, marked with a network
 icon (hover it for the token's name, which the Session also shows at the top), so
-you can read what the client asked and what the Agent did. You
-can continue the Session yourself, and the client's next message follows your
-turns.
+you can read what the client asked and what the Agent did. The Session belongs to
+the client that opened it: you can read it, stop a running reply and delete it,
+but the message box is read-only and only the client can continue it.
 
 **Each token sees only the conversations it started.** A `contextId` naming
 any other Session — one you started yourself, another client's, or one started on
@@ -204,9 +204,9 @@ learns one out of your Sessions.
   or `canceled`, [streams it](#streaming), or registers for a
   [push notification](#push-notifications) when it ends. The Agent's final
   reply is the Task's artifact. A Task that has ended keeps its state, even
-  after you or the client continue the Session. It also keeps the reply it ended
-  with: regenerating that reply in the Session doesn't change the artifact, and
-  deleting it leaves the Task with its state and no artifact.
+  after the client continues the Session. It also keeps the reply it ended
+  with: later changes to the Session never rewrite the artifact, and a deleted
+  reply leaves the Task with its state and no artifact.
 - **A reply cut short says so.** A run that stops at the Agent's
   **Max steps**, or at the model's output limit, still ends `completed`, with
   what the Agent wrote by then as its artifact. On its last permitted step the
@@ -217,8 +217,8 @@ learns one out of your Sessions.
   message from the Agent saying the reply stopped early and why. Both appear
   wherever the client reads the Task: `GetTask`, `ListTasks`, the last status
   update of a stream, and push notifications. A reply that finished has
-  neither. They describe the reply the Task ended with, so regenerating that
-  reply in the Session doesn't change them. Nobody is watching an A2A run, so
+  neither. They describe the reply the Task ended with, so later changes to the
+  Session don't change them. Nobody is watching an A2A run, so
   give the exposed Agent enough **Max steps** for the work you expect clients
   to send it.
 - **A reply written without search says so.** When the endpoint has **Web
@@ -233,12 +233,11 @@ learns one out of your Sessions.
   started, never a second run. That holds even when the retry arrives while
   the first copy is still starting, as it does when a client retries on a
   timeout.
-- **One run at a time.** A message sent while the Session still has a run going,
-  including one you started in the Session yourself, is refused with an
-  "unsupported operation" error. When the client started that run, the Task's
+- **One run at a time.** A message sent while the Session still has a run going
+  is refused with an "unsupported operation" error. When the run has a Task, its
   id is in the error's metadata, as `error.data[0].metadata.taskId`, and the
-  client can follow that Task. A run you started has no Task, so there is no
-  `taskId`. Either way, the client sends again once the run ends.
+  client can follow that Task. A run without one has no `taskId`. Either way,
+  the client sends again once the run ends.
 - **A Task takes no further messages.** A message that names a `taskId` is
   refused, whether the Task is still running or has ended. To continue the
   conversation, the client sends the Task's `contextId` and no `taskId`.
@@ -263,8 +262,8 @@ A client can stop a Task it no longer needs with
 
 `ListTasks` answers with the Tasks **the calling token** started, newest first.
 A client never sees another client's Tasks, even on the same endpoint, and
-Tasks started with a token you've deleted are listed to no one. Turns you add
-to a client's Session yourself aren't Tasks, so they aren't listed.
+Tasks started with a token you've deleted are listed to no one. Turns the Owner
+added to a client's Session before 5.0 aren't Tasks, so they aren't listed.
 
 - **Pages of up to 100.** A page holds **50** Tasks unless the client asks for
   a `pageSize` between 1 and 100; anything outside that is refused. Pass the
@@ -424,12 +423,10 @@ Both are **off** by default, because whoever holds a token may not be you.
 - **Include Memories** adds your recent Memory summaries to the Agent's system
   prompt on the endpoint's runs, and lets an Agent with the **Memory** Tool set
   use its memory tools there. Off, the runs carry no summaries and the Agent
-  gets no memory tools, so a client can't ask it to look your Memories up. It
-  covers your own turns in the endpoint's Sessions too: a reply you get there sits
-  in the history the client reads next.
-- **Extract Memories** lets the endpoint's Sessions feed your Memories. Off,
-  Platypus never reads them for Memories — including any turns you add to them
-  yourself in the Session.
+  gets no memory tools, so a client can't ask it to look your Memories up.
+- **Extract Memories** lets the endpoint's Sessions feed your Memories,
+  including turns the Owner added to them before 5.0. Off, Platypus never reads
+  them for Memories.
 
 <Callout type="warning">
   A messaging gateway can put a stranger in front of the Agent: anyone in a
@@ -463,9 +460,9 @@ Memories** off.
   Shared Agent, or whose Workspace Owner has left or is banned, are canceled within a few
   seconds rather than at once.
 - A Session stays when its endpoint or token is deleted, still labelled with the
-  token's name. No client can reach it or its Tasks over A2A again, not even
-  with another token on the same endpoint. Deleting a Session ends its Tasks: `GetTask` answers that they
-  don't exist.
+  token's name and still read-only to the Owner. No client can reach it or its
+  Tasks over A2A again, not even with another token on the same endpoint.
+  Deleting a Session ends its Tasks: `GetTask` answers that they don't exist.
 
 ## Where to next
 

@@ -452,11 +452,16 @@ export function AgentSessionView({
     Boolean(agentSessionData?.agentId) &&
     agentsIfLoaded !== undefined &&
     !agentsIfLoaded.some((agent) => agent.id === agentSessionData?.agentId);
-  const agentSessionReadOnlyReason = agentSessionHasNoAgent
-    ? "This session has no Agent, so it can't be continued."
-    : agentSessionAgentGone
-      ? TURN_AGENT_UNAVAILABLE_ERROR
-      : null;
+  const a2aClientReadOnly = agentSessionData?.readOnlyReason === "a2a_client";
+  const agentSessionReadOnlyReason = a2aClientReadOnly
+    ? agentSessionData?.a2aClientName
+      ? `This session belongs to ${agentSessionData.a2aClientName}, an A2A client. Only it can add messages.`
+      : "This session belongs to an A2A client. Only it can add messages."
+    : agentSessionHasNoAgent
+      ? "This session has no Agent, so it can't be continued."
+      : agentSessionAgentGone
+        ? TURN_AGENT_UNAVAILABLE_ERROR
+        : null;
   const canInteract = canSendMessages && !agentSessionReadOnlyReason;
 
   const agentSkills = useMemo(
@@ -1088,11 +1093,21 @@ export function AgentSessionView({
                   }
                 />
               ) : (
-                <div className="flex items-center justify-center py-4 px-6 border rounded-lg bg-muted/50">
+                <div className="flex items-center justify-center gap-3 py-4 px-6 border rounded-lg bg-muted/50">
                   <p className="text-sm text-muted-foreground">
                     {agentSessionReadOnlyReason ??
                       "Read-only mode. Only the workspace owner can send messages."}
                   </p>
+                  {a2aClientReadOnly && canSendMessages && turnInFlight && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={cancel}
+                    >
+                      Stop
+                    </Button>
+                  )}
                 </div>
               )}
             </div>
