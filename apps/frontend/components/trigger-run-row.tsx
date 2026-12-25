@@ -311,6 +311,15 @@ export function TriggerRunRow({
               icon: <Pencil />,
               href: routes.triggers.detail(run.triggerId),
             },
+            ...(linkToDetail || run.status === "suppressed"
+              ? []
+              : [
+                  {
+                    label: "View session",
+                    icon: <MessageSquare />,
+                    href: routes.sessions.detail(run.id),
+                  },
+                ]),
             ...(linkToDetail
               ? []
               : [

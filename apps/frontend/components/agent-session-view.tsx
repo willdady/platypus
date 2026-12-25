@@ -20,18 +20,25 @@ import {
   DefaultChatTransport,
   lastAssistantMessageIsCompleteWithApprovalResponses,
 } from "ai";
-import { BotMessageSquare, GlobeIcon, Info, PaperclipIcon } from "lucide-react";
+import {
+  BotMessageSquare,
+  GlobeIcon,
+  Info,
+  PaperclipIcon,
+  Settings,
+} from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import {
   useEffect,
   useCallback,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import type {
   Provider,
-  Agent,
+  AgentResponse,
   ToolSet,
   Skill,
   ArtifactList,
@@ -86,6 +93,7 @@ import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import {
   canCreateAgent,
   canManageOrgSharedResource,
+  canManageSharedResource,
   canSendAgentSessionMessages,
 } from "@/lib/authorization";
 import { useCanConfigureWorkspaceResource } from "@/hooks/use-can-configure-workspace-resource";
@@ -120,6 +128,7 @@ import {
   isAgentSessionArtifactsKey,
 } from "./agent-session-files-panel";
 import { HeaderActionsPortal } from "./header-actions";
+import { AgentAvatar } from "./agent-avatar";
 import { MessageEditor } from "./message-editor";
 import { AgentSessionReconnectingNotice } from "./agent-session-reconnecting-notice";
 import { AgentSessionSwitcher } from "./agent-session-switcher";
@@ -133,8 +142,6 @@ import { agentSessionLabel } from "@/lib/agent-session-label";
 import { AgentSessionSkeleton } from "./agent-session-skeleton";
 import { ListError } from "./list-state";
 import { SessionNotFound } from "./session-not-found";
-import { decodeSelectionReference } from "@/lib/selection-reference";
-import type { ModelPickerConfig } from "./composer";
 import {
   builtInCommandOf,
   skillsForAgent,
@@ -220,6 +227,11 @@ export function AgentSessionView({
       matchesCollectionList(key, backendUrl || "", "sessions", scope),
     ).catch(() => {});
   }, [mutateCache, backendUrl, scope]);
+  const refreshAgentList = useCallback(() => {
+    void mutateCache((key) =>
+      matchesCollectionList(key, backendUrl || "", "agents", scope),
+    ).catch(() => {});
+  }, [mutateCache, backendUrl, scope]);
   const refreshAgentSessionAfterTurn = useCallback(() => {
     refreshArtifacts();
     refreshAgentSessionList();
@@ -293,7 +305,7 @@ export function AgentSessionView({
     error: agentsError,
     isLoading: agentsLoading,
     mutate: mutateAgents,
-  } = useScopedList<Agent>("agents", scope);
+  } = useScopedList<AgentResponse>("agents", scope);
 
   const agentsIfLoaded = agentsData?.results;
 
@@ -409,24 +421,13 @@ export function AgentSessionView({
     replaceSearchParam("agentId", null);
   }, [agentSessionData]);
 
-  const { selection, isResolved, handleModelChange } = useModelSelection({
+  const { selection, isResolved } = useModelSelection({
     agentSessionData: agentSessionData ?? undefined,
     agents: agentsIfLoaded,
     isAgentSessionLoading:
       isAgentSessionLoading && agentSessionData === undefined,
-    workspaceId,
     initialAgentId,
   });
-  const handleModelSelectionChange = useCallback(
-    (value: string) => {
-      handleModelChange(value);
-      const decoded = decodeSelectionReference(value);
-      if (decoded?.type === "agent") {
-        replaceSearchParam("agentId", decoded.agentId);
-      }
-    },
-    [handleModelChange],
-  );
 
   const [isAgentInfoDialogOpen, setIsAgentInfoDialogOpen] = useState(false);
   const [showErrorDialog, setShowErrorDialog] = useState(false);
@@ -486,15 +487,6 @@ export function AgentSessionView({
       : canConfigureProviders
         ? workspaceRoutes(orgId, workspaceId).settings.providers
         : undefined;
-  const agentLocked = agentSessionData !== null || messages.length > 0;
-  const modelSelection: ModelPickerConfig = {
-    agents,
-    agentId,
-    isResolved,
-    onModelChange: agentLocked ? handleModelChange : handleModelSelectionChange,
-    maxOutputTokens: resolvedModel?.maxOutputTokens,
-    agentLocked,
-  };
   const [search, setSearch] = useState(false);
   const { run: compactAgentSession, pending: compacting } = useMutation(
     async (argument?: string) => {
@@ -520,6 +512,12 @@ export function AgentSessionView({
   }, [isAgentInfoDialogOpen, mutateAgents]);
 
   const turnInFlight = isTurnInFlight(effectiveStatus);
+  const wasTurnInFlight = useRef(turnInFlight);
+  useEffect(() => {
+    if (wasTurnInFlight.current === turnInFlight) return;
+    wasTurnInFlight.current = turnInFlight;
+    refreshAgentList();
+  }, [turnInFlight, refreshAgentList]);
   const composerStatus = sandboxUploads.uploading
     ? "submitted"
     : effectiveStatus;
@@ -656,26 +654,25 @@ export function AgentSessionView({
   // why: an Artifact opened from the list replaces it, so the button reads off
   const filesListShown = filesPanelOpen && !artifactPanelOpen;
   const filesButton = (
-    <HeaderActionsPortal>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="h-7 aria-pressed:bg-accent aria-pressed:text-accent-foreground dark:aria-pressed:hover:bg-accent"
-        aria-pressed={filesListShown}
-        aria-label={`Files in this session, ${shownFilesCount} items`}
-        onClick={() => {
-          if (filesListShown) {
-            setFilesPanelOpen(false);
-            closeArtifact();
-            return;
-          }
+    <Button
+      variant="ghost"
+      size="sm"
+      className="size-7 p-0! aria-pressed:bg-accent aria-pressed:text-accent-foreground dark:aria-pressed:hover:bg-accent sm:w-auto sm:px-2.5!"
+      aria-pressed={filesListShown}
+      aria-label={`Files in this session, ${shownFilesCount} items`}
+      onClick={() => {
+        if (filesListShown) {
+          setFilesPanelOpen(false);
           closeArtifact();
-          setFilesPanelOpen(true);
-        }}
-      >
-        <PaperclipIcon /> {shownFilesCount}
-      </Button>
-    </HeaderActionsPortal>
+          return;
+        }
+        closeArtifact();
+        setFilesPanelOpen(true);
+      }}
+    >
+      <PaperclipIcon />
+      <span className="hidden sm:inline">{shownFilesCount}</span>
+    </Button>
   );
 
   const newSessionLoading =
@@ -685,18 +682,16 @@ export function AgentSessionView({
     isTranscriptPending ||
     (agentSessionData === null && agentsLoading);
   const newSessionDisabled = (
-    <HeaderActionsPortal>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="h-7 w-8 p-0! md:w-auto md:p-2.5!"
-        disabled
-        aria-label="New session"
-      >
-        <BotMessageSquare />
-        <span className="hidden md:inline">New session</span>
-      </Button>
-    </HeaderActionsPortal>
+    <Button
+      variant="ghost"
+      size="sm"
+      className="size-7 p-0! md:w-auto md:p-2.5!"
+      disabled
+      aria-label="New session"
+    >
+      <BotMessageSquare />
+      <span className="hidden md:inline">New session</span>
+    </Button>
   );
   const newSessionButton =
     !canSendMessages || a2aClientReadOnly ? null : newSessionLoading ? (
@@ -705,58 +700,96 @@ export function AgentSessionView({
       messages.length === 0 ? (
         newSessionDisabled
       ) : (
-        <HeaderActionsPortal>
-          <Button
-            asChild
-            variant="ghost"
-            size="sm"
-            className="h-7 w-8 p-0! md:w-auto md:p-2.5!"
+        <Button
+          asChild
+          variant="ghost"
+          size="sm"
+          className="size-7 p-0! md:w-auto md:p-2.5!"
+        >
+          <Link
+            href={workspaceRoutes(orgId, workspaceId).sessions.forAgent(
+              agentId,
+            )}
+            aria-label="New session"
           >
-            <Link
-              href={workspaceRoutes(orgId, workspaceId).sessions.forAgent(
-                agentId,
-              )}
-              aria-label="New session"
-            >
-              <BotMessageSquare />
-              <span className="hidden md:inline">New session</span>
-            </Link>
-          </Button>
-        </HeaderActionsPortal>
+            <BotMessageSquare />
+            <span className="hidden md:inline">New session</span>
+          </Link>
+        </Button>
       )
     ) : null;
   const switcherAgentId = agentSessionData?.agentId ?? agentId;
   const switcherButton = (
-    <HeaderActionsPortal>
-      <AgentSessionSwitcher
-        orgId={orgId}
-        workspaceId={workspaceId}
-        agentId={switcherAgentId}
-        currentSession={{
-          id: agentSessionId,
-          label: agentSessionData
-            ? agentSessionLabel(agentSessionData)
-            : "New session",
-          isA2A: agentSessionData?.readOnlyReason === "a2a_client",
-          a2aClientName: agentSessionData?.a2aClientName,
-        }}
-        turnInFlight={turnInFlight}
-        disabled={newSessionLoading}
-      />
-    </HeaderActionsPortal>
+    <AgentSessionSwitcher
+      orgId={orgId}
+      workspaceId={workspaceId}
+      agentId={switcherAgentId}
+      currentSession={{
+        id: agentSessionId,
+        label: agentSessionData
+          ? agentSessionLabel(agentSessionData)
+          : "New session",
+        isA2A: agentSessionData?.readOnlyReason === "a2a_client",
+        a2aClientName: agentSessionData?.a2aClientName,
+      }}
+      turnInFlight={turnInFlight}
+      disabled={newSessionLoading}
+    />
   );
   const deleteSessionButton =
     ownsWorkspace && agentSessionData ? (
-      <HeaderActionsPortal>
-        <AgentSessionDeleteMenu
-          orgId={orgId}
-          workspaceId={workspaceId}
-          agentSessionId={agentSessionId}
-          label={agentSessionLabel(agentSessionData)}
-          agentId={agentSessionData.agentId}
-        />
-      </HeaderActionsPortal>
+      <AgentSessionDeleteMenu
+        orgId={orgId}
+        workspaceId={workspaceId}
+        agentSessionId={agentSessionId}
+        label={agentSessionLabel(agentSessionData)}
+        agentId={agentSessionData.agentId}
+      />
     ) : null;
+  const canManageShared = canManageSharedResource(actor, workspaceId);
+  const settingsHref = selectedAgent
+    ? selectedAgent.scope === "organization"
+      ? canManageShared
+        ? orgRoutes(orgId).settings.agentDetail(selectedAgent.id)
+        : undefined
+      : workspaceRoutes(orgId, workspaceId).agents.detail(selectedAgent.id)
+    : undefined;
+  const agentHeader = selectedAgent ? (
+    <div className="flex min-w-0 items-center gap-1.5">
+      <AgentAvatar
+        agent={selectedAgent}
+        className="size-4 shrink-0 sm:size-5"
+      />
+      <span className="truncate text-sm font-medium sr-only max-w-32 sm:not-sr-only">
+        {selectedAgent.name}
+      </span>
+    </div>
+  ) : null;
+  const settingsButton = settingsHref ? (
+    <Button
+      asChild
+      variant="ghost"
+      size="sm"
+      className="size-7 p-0! sm:w-auto sm:px-2.5!"
+    >
+      <Link href={settingsHref} aria-label="Settings">
+        <Settings className="size-4" />
+        <span className="hidden sm:inline">Settings</span>
+      </Link>
+    </Button>
+  ) : null;
+  const headerActions = (
+    <HeaderActionsPortal>
+      <div className="flex min-w-0 items-center gap-0.5 sm:gap-1.5">
+        {agentHeader}
+        {settingsButton}
+        {switcherButton}
+        {newSessionButton}
+        {filesButton}
+        {deleteSessionButton}
+      </div>
+    </HeaderActionsPortal>
+  );
 
   const showSessionNotFound =
     agentSessionData === null &&
@@ -785,9 +818,7 @@ export function AgentSessionView({
   if (isLoading || !providersData || isAuthLoading) {
     return (
       <>
-        {filesButton}
-        {switcherButton}
-        {newSessionButton}
+        {headerActions}
         <AgentSessionSkeleton
           transcript={isTranscriptPending || messages.length > 0}
           readOnly={!isAuthLoading && !canSendMessages}
@@ -807,9 +838,7 @@ export function AgentSessionView({
   if (isTranscriptPending) {
     return (
       <>
-        {filesButton}
-        {switcherButton}
-        {newSessionButton}
+        {headerActions}
         <AgentSessionSkeleton transcript readOnly={!canSendMessages} />
       </>
     );
@@ -818,9 +847,7 @@ export function AgentSessionView({
   if (agentSessionData === null && agentsLoading) {
     return (
       <>
-        {filesButton}
-        {switcherButton}
-        {newSessionButton}
+        {headerActions}
         <AgentSessionSkeleton transcript={false} readOnly={!canSendMessages} />
       </>
     );
@@ -942,10 +969,7 @@ export function AgentSessionView({
           messages.length === 0 && "justify-center",
         )}
       >
-        {filesButton}
-        {switcherButton}
-        {newSessionButton}
-        {deleteSessionButton}
+        {headerActions}
         <h1 className="sr-only">
           {agentSessionData
             ? agentSessionLabel(agentSessionData)
@@ -996,7 +1020,6 @@ export function AgentSessionView({
                             key={editing.messageId}
                             initialText={editing.text}
                             initialAttachments={editing.attachments}
-                            modelSelection={modelSelection}
                             passthroughFileTypes={
                               resolvedModel?.passthroughFileTypes ?? []
                             }
@@ -1080,7 +1103,6 @@ export function AgentSessionView({
                     resolvedModel?.passthroughFileTypes ?? []
                   }
                   maxExtractedTextChars={resolvedModel?.maxExtractedTextChars}
-                  modelSelection={modelSelection}
                   tools={
                     <>
                       {resolvedModel?.canSearch && (

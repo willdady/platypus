@@ -141,7 +141,7 @@ describe("FirstAgentForm submission", () => {
     });
   });
 
-  it("opens a new Session with the created Agent selected", async () => {
+  it("opens the created Agent, which opens its empty Session", async () => {
     stubAcceptedSave({ id: "agent-1" });
     renderForm();
 
@@ -149,7 +149,7 @@ describe("FirstAgentForm submission", () => {
 
     await waitFor(() =>
       expect(push).toHaveBeenCalledWith(
-        "/org1/workspace/ws1/sessions?agentId=agent-1",
+        "/org1/workspace/ws1/agents/agent-1/sessions",
       ),
     );
     expect(toastSuccess).toHaveBeenCalledWith("Agent created");

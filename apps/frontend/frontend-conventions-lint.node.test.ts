@@ -300,11 +300,6 @@ const EXEMPT_LEGITIMATE_USES = [
     message: PROBES[1].message,
   },
   {
-    reason: "the model trigger's placeholder",
-    file: "components/model-selector-dialog.tsx",
-    message: PROBES[1].message,
-  },
-  {
     reason: "the attached-workspaces count placeholder",
     file: "components/manage-sharing.tsx",
     message: PROBES[1].message,

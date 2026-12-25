@@ -20,7 +20,6 @@ import { CountTooltip } from "@/components/count-tooltip";
 import {
   ArrowUpFromLine,
   Bot,
-  BotMessageSquare,
   Pin,
   PinOff,
   Plus,
@@ -443,9 +442,7 @@ export function AgentsList({
         meta={renderMeta}
         actions={(agent) => (
           <Button size="sm" asChild>
-            <Link href={routes.sessions.forAgent(agent.id)}>
-              <BotMessageSquare /> New session
-            </Link>
+            <Link href={routes.agents.sessions(agent.id)}>Open</Link>
           </Button>
         )}
         actionsClassName={agentCardActionsClassName}

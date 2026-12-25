@@ -1,26 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, usePathname, useRouter } from "next/navigation";
-import { useSWRConfig } from "swr";
-import {
-  agentSessionListEntity,
-  matchesCollection,
-  type Serialized,
-} from "@/lib/api-write";
-import type { AgentSessionListItem } from "@platypus/schemas";
-import { agentSessionLabel } from "@/lib/agent-session-label";
-import { a2aClientOf } from "@/lib/agent-session-a2a";
-import {
-  AGENT_SESSION_DELETE_CONSEQUENCE,
-  deleteAgentSession,
-} from "@/lib/agent-session-delete";
+import { useParams, usePathname, useSearchParams } from "next/navigation";
+import type { Agent, AgentSession } from "@platypus/schemas";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
-import { canChangeAgentSession } from "@/lib/authorization";
+import { canPinAgent } from "@/lib/authorization";
 import { useCanConfigureWorkspaceResource } from "@/hooks/use-can-configure-workspace-resource";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
-import { useDeleteFlow } from "@/hooks/use-delete-flow";
 import { useHasNoProviders } from "@/hooks/use-has-no-providers";
+import { useOptimisticRows } from "@/hooks/use-optimistic-rows";
 import {
   Sidebar,
   SidebarContent,
@@ -32,336 +20,282 @@ import {
   SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarMenuSkeleton,
   SidebarSeparator,
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LoadingRegion } from "@/components/list-skeletons";
-import { ListError } from "@/components/list-state";
-import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
-import { A2aClientIcon } from "@/components/a2a-client-icon";
+import { ListError, ListState } from "@/components/list-state";
+import { SearchInput } from "@/components/search-input";
+import { AgentAvatar } from "@/components/agent-avatar";
 import { Button } from "@/components/ui/button";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useState, useRef } from "react";
-import {
-  BotMessageSquare,
-  EllipsisVertical,
-  Trash2,
-  ClockFading,
-  CalendarDays,
-  Loader2,
-} from "lucide-react";
+import { EllipsisVertical, Loader2, Pin, PinOff } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { activeAgentSessionIdFromPathname } from "@/lib/agent-session-list-poll";
 import {
-  activeAgentSessionIdFromPathname,
-  agentSessionListPoll,
-  type WatchedAgentSession,
-} from "@/lib/agent-session-list-poll";
+  agentListPollIntervalMs,
+  filterAgentsByName,
+  sortAgentsForSidebar,
+} from "@/lib/agent-sidebar";
+import { activeAgentIdFromPath } from "@/lib/active-agent";
+import { splitPinned } from "@/lib/pinned-agents";
+import { pinAgent } from "@/lib/pin";
 import { workspaceRoutes } from "@/lib/routes";
+import { optionalFetcher } from "@/lib/utils";
 import { WorkspaceSheetNavigation } from "@/components/workspace-sheet-navigation";
+import type { Serialized } from "@/lib/api-write";
+import { useState } from "react";
 
-export function AppSidebar() {
-  const { orgId, workspaceId } = useParams<{
-    orgId: string;
-    workspaceId: string;
-  }>();
-  const backendUrl = useBackendUrl();
-  const { ownsWorkspace } = useAuth();
-  const canChange = canChangeAgentSession(ownsWorkspace);
-  const isMobile = useIsMobile();
-  const { setOpenMobile } = useSidebar();
-  const closeSheet = () => setOpenMobile(false);
+type SidebarAgent = Serialized<Agent>;
+type AgentList = { results: Agent[] };
 
-  const routes = workspaceRoutes(orgId, workspaceId);
-  const scope = { orgId, workspaceId };
-
-  const pathname = usePathname();
-  const router = useRouter();
-
-  const { mutate } = useSWRConfig();
-
-  const activeAgentSessionId = activeAgentSessionIdFromPathname(
-    pathname,
-    orgId,
-    workspaceId,
-  );
-  const watchedAgentSessionsRef = useRef<WatchedAgentSession[]>([]);
-
-  const revalidateAgentSessionList = () =>
-    mutate((key: unknown) =>
-      matchesCollection(key, backendUrl, agentSessionListEntity(), scope),
-    );
-
-  const {
-    data: agentSessionData,
-    error: agentSessionListError,
-    isLoading: isAgentSessionListLoading,
-  } = useScopedSWR<{
-    results: AgentSessionListItem[];
-  }>(agentSessionListEntity({ limit: 100 }), scope, {
-    // why: SWR arms this on every render and fetch, which is when the watched set changes
-    refreshInterval: (latest) => {
-      const { watched, intervalMs } = agentSessionListPoll({
-        watched: watchedAgentSessionsRef.current,
-        listed: latest?.results,
-        activeAgentSessionId,
-        now: Date.now(),
-      });
-      watchedAgentSessionsRef.current = watched;
-      return intervalMs;
-    },
-  });
-
-  const hasNoProviders = useHasNoProviders(scope);
-  const canAddProvider = useCanConfigureWorkspaceResource("provider");
-
-  const agentSessionListScopeKey = `${orgId}/${workspaceId}`;
-  const [settledAgentSessionList, setSettledAgentSessionList] = useState<{
-    scopeKey: string;
-    data: { results: Serialized<AgentSessionListItem>[] };
-  } | null>(null);
-  if (agentSessionData && settledAgentSessionList?.data !== agentSessionData) {
-    setSettledAgentSessionList({
-      scopeKey: agentSessionListScopeKey,
-      data: agentSessionData,
-    });
-  }
-  // why: only a failure with no data for the current query replaces the list
-  const showAgentSessionListError = Boolean(
-    agentSessionListError && !agentSessionData,
-  );
-  const shownAgentSessionList =
-    !showAgentSessionListError &&
-    settledAgentSessionList?.scopeKey === agentSessionListScopeKey
-      ? settledAgentSessionList
-      : null;
-
-  const agentSessions = shownAgentSessionList?.data.results ?? [];
-
-  const now = new Date();
-  const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-
-  const activityOf = (agentSession: Serialized<AgentSessionListItem>) =>
-    new Date(agentSession.lastActiveAt);
-  const last7Days = agentSessions.filter(
-    (agentSession) => activityOf(agentSession) >= sevenDaysAgo,
-  );
-  const other = agentSessions.filter(
-    (agentSession) => activityOf(agentSession) < sevenDaysAgo,
-  );
-
-  const hasRecent = last7Days.length > 0;
-
-  const agentSessionGroups = [
-    ...(hasRecent
-      ? [
-          {
-            label: "Last 7 days",
-            agentSessions: last7Days,
-            icon: ClockFading,
-          },
-        ]
-      : []),
-    {
-      label: hasRecent ? "Other" : "Sessions",
-      agentSessions: hasRecent ? other : agentSessions,
-      icon: CalendarDays,
-    },
-  ].filter((group) => group.agentSessions.length > 0);
-
-  const agentSessionDelete = useDeleteFlow<Serialized<AgentSessionListItem>>({
-    delete: (agentSession) =>
-      deleteAgentSession(backendUrl, scope, agentSession.id),
-    mutate: revalidateAgentSessionList,
-    onSuccess: (agentSession) => {
-      if (pathname.startsWith(routes.sessions.detail(agentSession.id))) {
-        router.push(
-          agentSession.agentId
-            ? routes.sessions.forAgent(agentSession.agentId)
-            : routes.sessions.root,
-        );
-      }
-    },
-  });
-
+function AgentsSkeleton() {
   return (
-    <>
-      <Sidebar className="group-data-[state=expanded]:left-(--workspace-rail-width)">
-        {isMobile && (
-          <WorkspaceSheetNavigation
-            orgId={orgId}
-            workspaceId={workspaceId}
-            onNavigate={closeSheet}
-          />
-        )}
-        <nav aria-label="Sessions" className="flex min-h-0 flex-1 flex-col">
-          <SidebarHeader>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                {hasNoProviders ? (
-                  // why: a disabled button fires no pointer or focus events, so the span opens it
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span
-                        tabIndex={0}
-                        data-testid="new-agent-session-hint"
-                        className="block"
-                      >
-                        <Button disabled className="w-full">
-                          <BotMessageSquare /> New session
-                        </Button>
-                      </span>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      {canAddProvider
-                        ? "Add a provider to start a session"
-                        : "Ask an organization admin to add a provider"}
-                    </TooltipContent>
-                  </Tooltip>
-                ) : (
-                  <Button asChild className="w-full">
-                    <Link href={routes.sessions.root} onClick={closeSheet}>
-                      <BotMessageSquare /> New session
-                    </Link>
-                  </Button>
-                )}
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarHeader>
-          <SidebarSeparator className="mx-0" />
-          <div className="relative min-h-0 flex flex-col flex-1 overflow-hidden">
-            <SidebarContent className="pb-16">
-              {showAgentSessionListError && (
-                <div className="p-2">
-                  <ListError
-                    error={agentSessionListError}
-                    subject="sessions"
-                    onRetry={() => void revalidateAgentSessionList()}
-                  />
-                </div>
-              )}
-              {!showAgentSessionListError &&
-                !shownAgentSessionList &&
-                isAgentSessionListLoading && <AgentSessionHistorySkeleton />}
-              {agentSessionGroups.map((group) => (
-                <SidebarGroup key={group.label}>
-                  <SidebarGroupLabel>
-                    <group.icon className="mr-2 size-4" />
-                    {group.label}
-                  </SidebarGroupLabel>
-                  <SidebarGroupContent>
-                    <SidebarMenu>
-                      {group.agentSessions.map((agentSession) => {
-                        const label = agentSessionLabel(agentSession);
-                        const a2aClient = a2aClientOf(agentSession);
-                        return (
-                          <SidebarMenuItem key={agentSession.id}>
-                            <div className="flex items-center justify-between w-full">
-                              <SidebarMenuButton
-                                asChild
-                                isActive={pathname.startsWith(
-                                  routes.sessions.detail(agentSession.id),
-                                )}
-                              >
-                                <Link
-                                  href={routes.sessions.detail(agentSession.id)}
-                                  onClick={closeSheet}
-                                >
-                                  {agentSession.status === "running" && (
-                                    <Loader2
-                                      className="size-3 shrink-0 animate-spin text-muted-foreground"
-                                      aria-label="Run in progress"
-                                    />
-                                  )}
-                                  {a2aClient && (
-                                    <A2aClientIcon client={a2aClient} />
-                                  )}
-                                  <p className="truncate">{label}</p>
-                                </Link>
-                              </SidebarMenuButton>
-                              {canChange && (
-                                <DropdownMenu modal={false}>
-                                  <DropdownMenuTrigger asChild>
-                                    <SidebarMenuAction
-                                      className="text-muted-foreground"
-                                      aria-label={`Actions for ${label}`}
-                                    >
-                                      <EllipsisVertical className="size-4" />
-                                    </SidebarMenuAction>
-                                  </DropdownMenuTrigger>
-                                  <DropdownMenuContent
-                                    className="max-w-3xs"
-                                    side="right"
-                                    align="start"
-                                  >
-                                    <DropdownMenuItem
-                                      variant="destructive"
-                                      onSelect={() =>
-                                        agentSessionDelete.request(agentSession)
-                                      }
-                                    >
-                                      <Trash2 className="size-4" /> Delete
-                                    </DropdownMenuItem>
-                                  </DropdownMenuContent>
-                                </DropdownMenu>
-                              )}
-                            </div>
-                          </SidebarMenuItem>
-                        );
-                      })}
-                    </SidebarMenu>
-                  </SidebarGroupContent>
-                </SidebarGroup>
-              ))}
-            </SidebarContent>
-            <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-sidebar to-transparent" />
-          </div>
-        </nav>
-      </Sidebar>
-
-      <DeleteConfirmDialog
-        noun="session"
-        name={
-          agentSessionDelete.target
-            ? agentSessionLabel(agentSessionDelete.target)
-            : undefined
-        }
-        consequence={AGENT_SESSION_DELETE_CONSEQUENCE}
-        {...agentSessionDelete.dialogProps}
-      />
-    </>
-  );
-}
-
-function AgentSessionHistorySkeleton() {
-  return (
-    <LoadingRegion label="Loading sessions">
+    <LoadingRegion label="Loading agents">
       <SidebarGroup>
         <SidebarGroupLabel>
-          <Skeleton className="mr-2 size-4" />
-          <Skeleton className="h-3 w-20" />
+          <Skeleton className="h-3 w-16" />
         </SidebarGroupLabel>
         <SidebarGroupContent>
           <SidebarMenu>
             {Array.from({ length: 5 }, (_, i) => (
               <SidebarMenuItem key={i}>
-                <SidebarMenuSkeleton />
+                <div className="flex h-8 items-center gap-2 px-2">
+                  <Skeleton className="size-4 shrink-0 rounded-full" />
+                  <Skeleton className="h-4 w-28" />
+                </div>
               </SidebarMenuItem>
             ))}
           </SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>
     </LoadingRegion>
+  );
+}
+
+export function AppSidebar() {
+  const { orgId, workspaceId } = useParams<{
+    orgId: string;
+    workspaceId: string;
+  }>();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const backendUrl = useBackendUrl();
+  const { ownsWorkspace } = useAuth();
+  const canPin = canPinAgent(ownsWorkspace);
+  const isMobile = useIsMobile();
+  const { setOpenMobile } = useSidebar();
+  const closeSheet = () => setOpenMobile(false);
+
+  const routes = workspaceRoutes(orgId, workspaceId);
+  const scope = { orgId, workspaceId };
+  const scopeKey = `${orgId}/${workspaceId}`;
+
+  const {
+    data: agentsData,
+    error: agentsError,
+    mutate: mutateAgents,
+  } = useScopedSWR<AgentList>("agents", scope, {
+    refreshInterval: (latest) => agentListPollIntervalMs(latest?.results ?? []),
+  });
+
+  const activeSessionId = activeAgentSessionIdFromPathname(
+    pathname,
+    orgId,
+    workspaceId,
+  );
+  const { data: activeSessionData } = useScopedSWR<AgentSession | null>(
+    activeSessionId ? `sessions/${activeSessionId}` : "",
+    activeSessionId ? scope : null,
+    { fetcher: optionalFetcher },
+  );
+  const searchAgentId = searchParams.get("agentId");
+  const activeAgentId = activeAgentIdFromPath({
+    pathname,
+    orgId,
+    workspaceId,
+    searchAgentId,
+    sessionAgentId: activeSessionData?.agentId,
+  });
+
+  const hasNoProviders = useHasNoProviders(scope);
+  const canAddProvider = useCanConfigureWorkspaceResource("provider");
+
+  const [filterState, setFilterState] = useState({
+    scopeKey,
+    query: "",
+  });
+  const filterQuery =
+    filterState.scopeKey === scopeKey ? filterState.query : "";
+
+  const pins = useOptimisticRows<SidebarAgent>();
+  const togglePin = (agent: SidebarAgent) => {
+    if (!backendUrl) return;
+    const pinned = !agent.isPinned;
+    void pins.run(
+      agent.id,
+      { isPinned: pinned },
+      () => pinAgent(backendUrl, scope, agent.id, pinned),
+      mutateAgents,
+    );
+  };
+
+  const showError = Boolean(agentsError && !agentsData);
+  const agents = sortAgentsForSidebar(pins.apply(agentsData?.results ?? []));
+  const visibleAgents = filterAgentsByName(agents, filterQuery);
+  const { pinned: pinnedAgents, unpinned: unpinnedAgents } =
+    splitPinned(visibleAgents);
+
+  const renderAgent = (agent: SidebarAgent) => {
+    const active = agent.id === activeAgentId;
+    return (
+      <SidebarMenuItem key={agent.id}>
+        <SidebarMenuButton asChild isActive={active}>
+          <Link
+            href={routes.agents.sessions(agent.id)}
+            onClick={closeSheet}
+            aria-current={active ? "page" : undefined}
+          >
+            <AgentAvatar agent={agent} className="size-4 shrink-0" decorative />
+            <span className="min-w-0 flex-1 truncate">{agent.name}</span>
+            {agent.isRunning && (
+              <Loader2
+                role="img"
+                aria-label="Replying"
+                className="size-3 shrink-0 animate-spin text-muted-foreground"
+              />
+            )}
+          </Link>
+        </SidebarMenuButton>
+        {canPin && (
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <SidebarMenuAction
+                className="text-muted-foreground"
+                aria-label={`Actions for ${agent.name}`}
+              >
+                <EllipsisVertical className="size-4" />
+              </SidebarMenuAction>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              className="max-w-3xs"
+              side="right"
+              align="start"
+            >
+              <DropdownMenuItem
+                disabled={pins.isPending(agent.id)}
+                onSelect={() => togglePin(agent)}
+              >
+                {agent.isPinned ? (
+                  <PinOff className="size-4" />
+                ) : (
+                  <Pin className="size-4" />
+                )}
+                {agent.isPinned ? "Unpin" : "Pin"}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </SidebarMenuItem>
+    );
+  };
+
+  return (
+    <Sidebar className="group-data-[state=expanded]:left-(--workspace-rail-width)">
+      {isMobile && (
+        <WorkspaceSheetNavigation
+          orgId={orgId}
+          workspaceId={workspaceId}
+          onNavigate={closeSheet}
+        />
+      )}
+      <nav aria-label="Agents" className="flex min-h-0 flex-1 flex-col">
+        {!hasNoProviders && agents.length > 0 && (
+          <SidebarHeader>
+            <SearchInput
+              value={filterQuery}
+              onValueChange={(query) => setFilterState({ scopeKey, query })}
+              aria-label="Filter agents"
+              placeholder="Filter agents"
+              className="w-full"
+              inputClassName="h-8"
+            />
+          </SidebarHeader>
+        )}
+        <SidebarSeparator className="mx-0" />
+        <div className="relative min-h-0 flex flex-1 flex-col overflow-hidden">
+          <SidebarContent className="pb-16">
+            {hasNoProviders ? (
+              <div className="p-2">
+                <ListState variant="empty">
+                  {canAddProvider
+                    ? "Add a provider to start a session"
+                    : "Ask an organization admin to add a provider"}
+                </ListState>
+              </div>
+            ) : showError ? (
+              <div className="p-2">
+                <ListError
+                  error={agentsError}
+                  subject="agents"
+                  onRetry={() => void mutateAgents()}
+                />
+              </div>
+            ) : !agentsData ? (
+              <AgentsSkeleton />
+            ) : agents.length === 0 ? (
+              <div className="p-2">
+                <ListState
+                  variant="empty"
+                  action={
+                    ownsWorkspace && (
+                      <Button variant="outline" size="sm" asChild>
+                        <Link href={routes.root} onClick={closeSheet}>
+                          Create your first agent
+                        </Link>
+                      </Button>
+                    )
+                  }
+                >
+                  No agents yet
+                </ListState>
+              </div>
+            ) : visibleAgents.length === 0 ? (
+              <div className="p-2">
+                <ListState variant="empty">No agents match</ListState>
+              </div>
+            ) : (
+              <>
+                {pinnedAgents.length > 0 && (
+                  <SidebarGroup role="group" aria-label="Pinned">
+                    <SidebarGroupLabel>Pinned</SidebarGroupLabel>
+                    <SidebarGroupContent>
+                      <SidebarMenu>{pinnedAgents.map(renderAgent)}</SidebarMenu>
+                    </SidebarGroupContent>
+                  </SidebarGroup>
+                )}
+                {unpinnedAgents.length > 0 && (
+                  <SidebarGroup role="group" aria-label="Agents">
+                    <SidebarGroupLabel>Agents</SidebarGroupLabel>
+                    <SidebarGroupContent>
+                      <SidebarMenu>
+                        {unpinnedAgents.map(renderAgent)}
+                      </SidebarMenu>
+                    </SidebarGroupContent>
+                  </SidebarGroup>
+                )}
+              </>
+            )}
+          </SidebarContent>
+          <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-sidebar to-transparent" />
+        </div>
+      </nav>
+    </Sidebar>
   );
 }

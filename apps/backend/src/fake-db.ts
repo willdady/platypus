@@ -199,6 +199,16 @@ const numberish = (value: unknown): number | string | null | undefined =>
     ? value.getTime()
     : (value as number | string | null | undefined);
 
+const maxValue = (values: unknown[]): unknown => {
+  const present = values.filter((value) => value != null);
+  if (present.length === 0) return null;
+  return present.reduce((best, current) =>
+    (numberish(current) as number) > (numberish(best) as number)
+      ? current
+      : best,
+  );
+};
+
 const compare = (
   op: "=" | "<>" | ">" | ">=" | "<" | "<=",
   left: unknown,
@@ -385,12 +395,35 @@ class ExpressionParser {
         if (lexeme.word === "null") return () => null;
         if (lexeme.word === "true") return () => true;
         if (lexeme.word === "false") return () => false;
+        if (lexeme.word === "case") return this.parseCase();
         if (this.peek()?.type === "open") return this.parseCall(lexeme.word);
         return this.unsupported();
       }
       default:
         return this.unsupported();
     }
+  }
+
+  private parseCase(): Operand {
+    this.expectKeyword("when");
+    const condition = this.parseOr();
+    this.expectKeyword("then");
+    const when = this.parseOperand();
+    const otherwise = this.acceptKeyword("else")
+      ? this.parseOperand()
+      : () => null;
+    this.expectKeyword("end");
+    return (resolve) =>
+      condition(resolve) ? when(resolve) : otherwise(resolve);
+  }
+
+  parseMaxArgument(): Operand {
+    this.expectKeyword("max");
+    if (this.take()?.type !== "open") this.unsupported();
+    const operand = this.parseOperand();
+    if (this.take()?.type !== "close") this.unsupported();
+    if (this.peek()) this.unsupported();
+    return operand;
   }
 
   private parseCall(name: string): Operand {
@@ -409,6 +442,15 @@ class ExpressionParser {
         const [value] = args;
         const resolved = value(resolve);
         return typeof resolved === "string" ? resolved.toLowerCase() : resolved;
+      };
+    }
+    if (name === "coalesce") {
+      return (resolve) => {
+        for (const arg of args) {
+          const resolved = arg(resolve);
+          if (resolved != null) return resolved;
+        }
+        return null;
       };
     }
     return this.unsupported();
@@ -489,7 +531,12 @@ const LATERAL = Symbol("fake-db:lateral");
 
 type Aggregate =
   | { kind: "count"; aliased: boolean }
-  | { kind: "max"; column: ColumnRef; aliased: boolean };
+  | { kind: "max"; column: ColumnRef; aliased: boolean }
+  | {
+      kind: "maxExpression";
+      value: (resolve: Resolve) => unknown;
+      aliased: boolean;
+    };
 
 const aggregateOf = (value: unknown): Aggregate | null => {
   const aliased = value instanceof SQL.Aliased;
@@ -503,6 +550,18 @@ const aggregateOf = (value: unknown): Aggregate | null => {
   const column = tokens.find((token) => token.kind === "column");
   if (column?.kind === "column" && /^max\(\?\)(::\w+)?$/.test(shape)) {
     return { kind: "max", column: column.column, aliased };
+  }
+  if (/^max\(/.test(shape)) {
+    try {
+      const parser = new ExpressionParser(lexemesOf(tokens), sourceOf(tokens));
+      return {
+        kind: "maxExpression",
+        value: parser.parseMaxArgument(),
+        aliased,
+      };
+    } catch {
+      return null;
+    }
   }
   return null;
 };
@@ -823,10 +882,9 @@ export const createFakeDb = (
         if (aggregate?.kind === "count") {
           out[key] = group.length;
         } else if (aggregate?.kind === "max") {
-          const values = group
-            .map((r) => r(aggregate.column))
-            .filter((v) => v != null) as number[];
-          out[key] = values.length ? Math.max(...values) : null;
+          out[key] = maxValue(group.map((r) => r(aggregate.column)));
+        } else if (aggregate?.kind === "maxExpression") {
+          out[key] = maxValue(group.map(aggregate.value));
         } else if (isColumn(value)) {
           out[key] = resolve(refOf(value));
         } else if (isNested(value)) {

@@ -114,7 +114,7 @@ export function FirstAgentForm({
           ),
         ).catch(() => undefined);
         router.push(
-          workspaceRoutes(orgId, workspaceId).sessions.forAgent(agent.id),
+          workspaceRoutes(orgId, workspaceId).agents.sessions(agent.id),
         );
       },
       conflictField: null,

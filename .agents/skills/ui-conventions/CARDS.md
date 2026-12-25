@@ -10,7 +10,7 @@ Build every card list on `EntityCardList`: it owns the grid, the loading/error/e
 
 | Item    | Card click opens                  | Why                                   |
 | ------- | --------------------------------- | ------------------------------------- |
-| Agent   | nothing — **New session** is primary | the visible button is the main action |
+| Agent   | nothing — **Open** is primary | the visible button is the main action |
 | Board   | the board                         | its main view                         |
 | Trigger | its runs, filtered to it          | the runs are what a Trigger produces  |
 | Skill   | Edit                              | it has no view beyond its settings    |

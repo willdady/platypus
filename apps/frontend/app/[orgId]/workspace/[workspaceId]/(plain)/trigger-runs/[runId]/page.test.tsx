@@ -209,16 +209,36 @@ describe("TriggerRunDetailPage", () => {
 
     expect(
       screen.getAllByRole("menuitem").map((item) => item.textContent?.trim()),
-    ).toEqual(["Edit trigger", "View trigger's runs", "Copy run id"]);
+    ).toEqual([
+      "Edit trigger",
+      "View session",
+      "View trigger's runs",
+      "Copy run id",
+    ]);
     expect(
       screen.getByRole("menuitem", { name: "Edit trigger" }),
     ).toHaveAttribute("href", "/org-1/workspace/ws-1/triggers/trigger-1");
+    expect(
+      screen.getByRole("menuitem", { name: "View session" }),
+    ).toHaveAttribute("href", "/org-1/workspace/ws-1/sessions/run-1");
     expect(
       screen.getByRole("menuitem", { name: "View trigger's runs" }),
     ).toHaveAttribute(
       "href",
       "/org-1/workspace/ws-1/trigger-runs?triggerId=trigger-1",
     );
+  });
+
+  it("offers no View session for a suppressed run, which never started", async () => {
+    state.responses = [{ run: run({ status: "suppressed" }), events: [] }];
+
+    await renderPage();
+    await poll();
+    await openDropdownMenu();
+
+    expect(
+      screen.queryByRole("menuitem", { name: "View session" }),
+    ).not.toBeInTheDocument();
   });
 
   it("polls incrementally from below its oldest running event, and folds the patch in", async () => {

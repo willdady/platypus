@@ -153,7 +153,7 @@ export function AgentSessionSwitcher({
         <Button
           variant="ghost"
           size="sm"
-          className="h-7 w-8 p-0! md:w-auto md:p-2.5!"
+          className="size-7 p-0! md:w-auto md:p-2.5!"
           aria-label="Sessions"
           disabled={disabled}
         >

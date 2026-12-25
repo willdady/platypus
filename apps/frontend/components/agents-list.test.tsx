@@ -498,17 +498,26 @@ describe("AgentsList reference counts", () => {
 });
 
 describe("AgentsList card actions", () => {
-  it("renders each card's New session and menu once", async () => {
+  it("renders each card's Open and menu once", async () => {
     await renderAgents([workspaceAgent, orgAgent]);
 
     for (const item of screen.getAllByRole("listitem")) {
-      expect(
-        within(item).getAllByRole("link", { name: /New session/ }),
-      ).toHaveLength(1);
+      expect(within(item).getAllByRole("link", { name: "Open" })).toHaveLength(
+        1,
+      );
       expect(
         within(item).getAllByRole("button", { name: /^Actions for/ }),
       ).toHaveLength(1);
     }
+  });
+
+  it("opens the Agent's Sessions screen from Open", async () => {
+    await renderAgents([workspaceAgent]);
+
+    expect(screen.getByRole("link", { name: "Open" })).toHaveAttribute(
+      "href",
+      `/org1/workspace/ws1/agents/${workspaceAgent.id}/sessions`,
+    );
   });
 
   it("draws each skeleton card's actions once", async () => {

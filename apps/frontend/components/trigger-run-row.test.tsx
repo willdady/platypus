@@ -126,9 +126,13 @@ describe("TriggerRunRow", () => {
 
       expect(menuItems()).toEqual([
         "Edit trigger",
+        "View session",
         "View trigger's runs",
         "Copy run id",
       ]);
+      expect(
+        screen.getByRole("menuitem", { name: "View session" }),
+      ).toHaveAttribute("href", "/org-1/workspace/ws-1/sessions/run-1");
       expect(
         screen.getByRole("menuitem", { name: "View trigger's runs" }),
       ).toHaveAttribute(

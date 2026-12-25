@@ -1,92 +1,110 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  render,
+  screen,
+  within,
+  fireEvent,
+  waitFor,
+} from "@testing-library/react";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { jsonResponse } from "@/test/test-utils";
-import type { Actor } from "@/lib/authorization";
+import { setupUser } from "@/test/test-utils";
 
-const { params, reads, auth, swrMutate } = vi.hoisted(() => ({
-  swrMutate: vi.fn(),
+const state = vi.hoisted(() => ({
   params: { orgId: "org1", workspaceId: "ws1" },
+  pathname: "/org1/workspace/ws1",
+  search: "",
   auth: {
-    actor: "org-admin",
+    actor: "workspace-owner",
     ownsWorkspace: true,
     workspaceDelegation: null as { providerSelfManagement: boolean } | null,
   },
-  // why: handed back by reference, as SWR does, so a read's data identity stays stable
   reads: new Map<
     string,
     { data: unknown; isLoading: boolean; error?: unknown }
   >(),
+  configs: new Map<string, Record<string, unknown>>(),
+  mutateAgents: vi.fn(),
+  mutateOther: vi.fn(),
+  swrMutate: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
-  useParams: () => params,
-  usePathname: () => `/${params.orgId}/workspace/${params.workspaceId}`,
-  useRouter: () => ({ push: vi.fn() }),
+  useParams: () => state.params,
+  usePathname: () => state.pathname,
+  useSearchParams: () => new URLSearchParams(state.search),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
 vi.mock("@/components/auth-provider", () => ({
   useBackendUrl: () => "http://test",
-  useAuth: () => auth,
+  useAuth: () => state.auth,
 }));
 
 vi.mock("swr", () => ({
-  useSWRConfig: () => ({ mutate: swrMutate }),
+  useSWRConfig: () => ({ mutate: state.swrMutate }),
+}));
+
+vi.mock("sonner", () => ({
+  toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() },
 }));
 
 const LOADING = { data: undefined, isLoading: true };
 
 vi.mock("@/hooks/use-scoped-swr", () => ({
-  useScopedSWR: (entity: string, scope: { workspaceId?: string } | null) =>
-    reads.get(`${scope?.workspaceId ?? ""}|${entity}`) ?? LOADING,
-}));
-
-vi.mock("@/lib/format-date", () => ({
-  formatDate: () => "4 Mar 2026",
-  formatDateTime: () => "4 Mar 2026, 8:00 am",
+  useScopedSWR: (
+    entity: string,
+    scope: { workspaceId?: string } | null,
+    config?: Record<string, unknown>,
+  ) => {
+    const key = `${scope?.workspaceId ?? ""}|${entity}`;
+    if (config) state.configs.set(key, config);
+    const read = state.reads.get(key) ?? LOADING;
+    return {
+      ...read,
+      mutate: key === "ws1|agents" ? state.mutateAgents : state.mutateOther,
+    };
+  },
 }));
 
 import { AppSidebar } from "./app-sidebar";
-import { agentSessionListEntity, scopedUrl } from "@/lib/api-write";
+import {
+  AGENT_LIST_IDLE_POLL_INTERVAL_MS,
+  AGENT_LIST_POLL_INTERVAL_MS,
+} from "@/lib/agent-sidebar";
 
-const AGENT_SESSION_LIST = "sessions?limit=100";
+type SidebarAgent = {
+  id: string;
+  name: string;
+  avatarUrl?: string;
+  isPinned?: boolean;
+  lastActiveAt?: string | null;
+  isRunning?: boolean;
+};
 
-function setRead(
-  workspaceId: string,
-  entity: string,
-  data: unknown,
-  error?: unknown,
-) {
-  reads.set(`${workspaceId}|${entity}`, { data, isLoading: false, error });
-}
-
-function agentSession(
-  id: string,
-  labelText: string,
-  over: Record<string, unknown> = {},
-) {
+function agent(id: string, name: string, over: Partial<SidebarAgent> = {}) {
   return {
     id,
-    labelText,
-    status: "succeeded",
-    createdAt: "2026-03-04T00:00:00.000Z",
-    updatedAt: "2026-03-04T00:00:00.000Z",
-    lastActiveAt: "2026-03-04T00:00:00.000Z",
+    name,
+    scope: "workspace",
+    isPinned: false,
+    lastActiveAt: null,
+    isRunning: false,
+    toolSetIds: [],
+    skillIds: [],
+    subAgentIds: [],
     ...over,
   };
 }
 
-function shown(labelText: string) {
-  return `4 Mar 2026 · ${labelText}`;
-}
-
-function seedHeader() {
-  setRead("", "organizations/org1", { id: "org1", name: "Acme" });
-  setRead("", "workspaces", {
-    results: [
-      { id: "ws1", name: "Alpha", organizationId: "org1" },
-      { id: "ws2", name: "Beta", organizationId: "org1" },
-    ],
+function setRead(
+  entity: string,
+  data: unknown,
+  options: { error?: unknown; isLoading?: boolean } = {},
+) {
+  state.reads.set(`ws1|${entity}`, {
+    data,
+    isLoading: options.isLoading ?? false,
+    error: options.error,
   });
 }
 
@@ -99,7 +117,15 @@ function renderSidebar() {
   );
 }
 
-// why: useIsMobile and the sidebar both read the 768px breakpoint from here
+function sidebarView() {
+  return (
+    <SidebarProvider>
+      <SidebarTrigger />
+      <AppSidebar />
+    </SidebarProvider>
+  );
+}
+
 function setViewport(mobile: boolean) {
   window.matchMedia = vi.fn((query: string) => ({
     matches: mobile && query === "(max-width: 767px)",
@@ -113,470 +139,385 @@ function setViewport(mobile: boolean) {
   }));
 }
 
+function openAgentMenu(name: string) {
+  const trigger = screen.getByRole("button", {
+    name: `Actions for ${name}`,
+  });
+  fireEvent.pointerDown(trigger, { button: 0, pointerId: 1 });
+  fireEvent.pointerUp(trigger, { button: 0, pointerId: 1 });
+  fireEvent.click(trigger, { button: 0 });
+  return screen.getByRole("menu");
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   setViewport(false);
-  reads.clear();
-  swrMutate.mockClear();
-  params.workspaceId = "ws1";
-  auth.actor = "org-admin";
-  auth.ownsWorkspace = true;
-  auth.workspaceDelegation = null;
+  state.reads.clear();
+  state.configs.clear();
+  state.mutateAgents.mockReset();
+  state.mutateAgents.mockResolvedValue(undefined);
+  state.mutateOther.mockReset();
+  state.swrMutate.mockReset();
+  state.params = { orgId: "org1", workspaceId: "ws1" };
+  state.pathname = "/org1/workspace/ws1";
+  state.search = "";
+  state.auth = {
+    actor: "workspace-owner",
+    ownsWorkspace: true,
+    workspaceDelegation: null,
+  };
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
-describe("AppSidebar New session", () => {
-  it("disables New session once the workspace is known to have no providers", () => {
-    setRead("ws1", "providers", { results: [] });
+describe("AppSidebar Agents list", () => {
+  it("labels its nav Agents and links each row with the Agent's avatar and name", () => {
+    setRead("agents", {
+      results: [
+        agent("a1", "Research"),
+        agent("a2", "Writer", { avatarUrl: "https://example.test/a.png" }),
+      ],
+    });
     renderSidebar();
 
+    const nav = screen.getByRole("navigation", { name: "Agents" });
     expect(
-      screen.queryByRole("link", { name: "New session" }),
+      screen.queryByRole("navigation", { name: "Sessions" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "New session" })).toBeDisabled();
-  });
-
-  describe("hint", () => {
-    beforeEach(() => {
-      // why: Radix opens the tooltip on real timers and measures it
-      vi.useRealTimers();
-    });
-
-    it.each<[string, Actor, boolean, string]>([
-      ["an org admin", "org-admin", false, "Add a provider to start a session"],
-      [
-        "a Workspace Owner the providers are delegated to",
-        "workspace-owner",
-        true,
-        "Add a provider to start a session",
-      ],
-      [
-        "a Workspace Owner without the provider delegation",
-        "workspace-owner",
-        false,
-        "Ask an organization admin to add a provider",
-      ],
-    ])("tells %s why", async (_, actor, delegated, hint) => {
-      auth.actor = actor;
-      auth.workspaceDelegation = { providerSelfManagement: delegated };
-      setRead("ws1", "providers", { results: [] });
-      renderSidebar();
-
-      act(() => {
-        screen.getByTestId("new-agent-session-hint").focus();
-      });
-
-      expect(await screen.findByRole("tooltip")).toHaveTextContent(hint);
-    });
-  });
-
-  it.each([
-    ["loading", LOADING],
-    ["errored", { data: undefined, isLoading: false, error: new Error("500") }],
-    ["has providers", { data: { results: [{ id: "p1" }] }, isLoading: false }],
-  ])("links to the Session page while the providers read is %s", (_, read) => {
-    reads.set("ws1|providers", read);
-    renderSidebar();
-
-    expect(screen.getByRole("link", { name: "New session" })).toHaveAttribute(
+    const research = within(nav).getByRole("link", { name: "Research" });
+    expect(research).toHaveAttribute(
       "href",
-      "/org1/workspace/ws1/sessions",
+      "/org1/workspace/ws1/agents/a1/sessions",
     );
-    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
-  });
-});
-
-describe("AppSidebar Session history", () => {
-  it("shows a skeleton group until the list first loads", () => {
-    seedHeader();
-    const { rerender } = renderSidebar();
-
-    expect(
-      screen.getByRole("status", { name: "Loading sessions" }),
-    ).toBeInTheDocument();
-
-    setRead("ws1", AGENT_SESSION_LIST, {
-      results: [agentSession("c1", "First session")],
-    });
-    rerender(
-      <SidebarProvider>
-        <AppSidebar />
-      </SidebarProvider>,
-    );
-
-    expect(
-      screen.queryByRole("status", { name: "Loading sessions" }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByText(shown("First session"))).toBeInTheDocument();
-  });
-
-  it("shows ListError with a retry when the first load fails", () => {
-    seedHeader();
-    setRead("ws1", AGENT_SESSION_LIST, undefined, new Error("500"));
-    renderSidebar();
-
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Failed to load sessions. 500",
-    );
-    expect(
-      screen.queryByRole("status", { name: "Loading sessions" }),
-    ).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-
-    expect(swrMutate).toHaveBeenCalledOnce();
-    const [matchesKey] = swrMutate.mock.calls[0] as [(key: unknown) => boolean];
-    const scope = { orgId: "org1", workspaceId: "ws1" };
-    expect(
-      matchesKey(
-        scopedUrl("http://test", agentSessionListEntity({ limit: 100 }), scope),
-      ),
-    ).toBe(true);
-    expect(matchesKey(scopedUrl("http://test", "providers", scope))).toBe(
-      false,
+    expect(within(nav).getByRole("link", { name: "Writer" })).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/agents/a2/sessions",
     );
   });
 
-  it("has no title search box", () => {
-    seedHeader();
-    renderSidebar();
-
-    expect(
-      screen.queryByRole("searchbox", { name: "Search sessions" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("keeps the Sessions when a revalidation fails but data is already shown", () => {
-    seedHeader();
-    const data = { results: [agentSession("c1", "First session")] };
-    setRead("ws1", AGENT_SESSION_LIST, data);
-    const { rerender } = renderSidebar();
-    expect(screen.getByText(shown("First session"))).toBeInTheDocument();
-
-    setRead("ws1", AGENT_SESSION_LIST, data, new Error("500"));
-    rerender(
-      <SidebarProvider>
-        <AppSidebar />
-      </SidebarProvider>,
-    );
-
-    expect(screen.getByText(shown("First session"))).toBeInTheDocument();
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  });
-
-  it("shows each Session's label from the API", () => {
-    seedHeader();
-    setRead("ws1", AGENT_SESSION_LIST, {
+  it("orders Pinned Agents by name, active ones newest first, then the rest by name", () => {
+    setRead("agents", {
       results: [
-        agentSession("c1", "File session"),
-        agentSession("c2", "First line"),
-      ],
-    });
-    renderSidebar();
-
-    expect(screen.getByText(shown("File session"))).toBeInTheDocument();
-    expect(screen.getByText(shown("First line"))).toBeInTheDocument();
-    expect(screen.queryByText("Pinned")).not.toBeInTheDocument();
-  });
-
-  it("renders a normal label's date in the viewer's locale and time zone", () => {
-    seedHeader();
-    setRead("ws1", AGENT_SESSION_LIST, {
-      results: [
-        agentSession("c1", "First line", {
-          createdAt: "2026-03-03T21:00:00.000Z",
-          lastActiveAt: "2026-03-03T21:00:00.000Z",
+        agent("r1", "Rest B"),
+        agent("a1", "Active Old", {
+          lastActiveAt: "2026-03-01T00:00:00.000Z",
+        }),
+        agent("p1", "Pinned Z", { isPinned: true }),
+        agent("r2", "Rest A"),
+        agent("a2", "Active New", {
+          lastActiveAt: "2026-05-01T00:00:00.000Z",
+        }),
+        agent("p2", "Pinned A", {
+          isPinned: true,
+          lastActiveAt: "2026-06-01T00:00:00.000Z",
         }),
       ],
     });
     renderSidebar();
 
-    expect(screen.getByText("4 Mar 2026 · First line")).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Agents" });
     expect(
-      screen.queryByText("2026-03-03 · First line"),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText("First line")).not.toBeInTheDocument();
+      within(nav)
+        .getAllByRole("link")
+        .map((link) => link.textContent?.trim()),
+    ).toEqual([
+      "Pinned A",
+      "Pinned Z",
+      "Active New",
+      "Active Old",
+      "Rest A",
+      "Rest B",
+    ]);
+    expect(
+      within(within(nav).getByRole("group", { name: "Pinned" })).getByText(
+        "Pinned",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(within(nav).getByRole("group", { name: "Agents" })).getByText(
+        "Agents",
+      ),
+    ).toBeInTheDocument();
   });
 
-  it("marks an A2A Session with an icon naming its client", () => {
-    seedHeader();
-    setRead("ws1", AGENT_SESSION_LIST, {
+  it("leaves out a heading with nothing under it", () => {
+    setRead("agents", {
+      results: [agent("p1", "Pinned Only", { isPinned: true })],
+    });
+    renderSidebar();
+
+    expect(screen.getByRole("group", { name: "Pinned" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "Agents" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("marks the Agent on screen active for an open Session, an empty new one, or History", () => {
+    setRead("agents", {
+      results: [agent("a1", "Research"), agent("a2", "Writer")],
+    });
+
+    state.pathname = "/org1/workspace/ws1/agents/a1/history";
+    const { rerender } = renderSidebar();
+    expect(screen.getByRole("link", { name: "Research" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+
+    state.pathname = "/org1/workspace/ws1/sessions/c1";
+    state.reads.set("ws1|sessions/c1", {
+      data: { id: "c1", agentId: "a2" },
+      isLoading: false,
+    });
+    rerender(sidebarView());
+    expect(screen.getByRole("link", { name: "Writer" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Research" })).not.toHaveAttribute(
+      "aria-current",
+    );
+
+    state.pathname = "/org1/workspace/ws1/sessions/new-id";
+    state.search = "agentId=a1";
+    state.reads.set("ws1|sessions/new-id", {
+      data: null,
+      isLoading: false,
+    });
+    rerender(sidebarView());
+    expect(screen.getByRole("link", { name: "Research" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+
+    state.pathname = "/org1/workspace/ws1/agents/a2/sessions";
+    state.search = "";
+    rerender(sidebarView());
+    expect(screen.getByRole("link", { name: "Writer" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("filters by any part of the name, ignoring case, keeping the order", () => {
+    setRead("agents", {
       results: [
-        {
-          ...agentSession("c1", "Order question"),
-          a2aClientName: "Telegram via Hermes",
-        },
+        agent("a1", "Research"),
+        agent("a2", "Writer"),
+        agent("a3", "SEARCH helper"),
       ],
     });
     renderSidebar();
 
+    fireEvent.change(screen.getByRole("searchbox", { name: "Filter agents" }), {
+      target: { value: "sear" },
+    });
+    const nav = screen.getByRole("navigation", { name: "Agents" });
     expect(
-      screen.getByRole("img", { name: "Over A2A from Telegram via Hermes" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", {
-        name: `Over A2A from Telegram via Hermes ${shown("Order question")}`,
-      }),
-    ).toBeInTheDocument();
+      within(nav)
+        .getAllByRole("link")
+        .map((link) => link.textContent?.trim()),
+    ).toEqual(["Research", "SEARCH helper"]);
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Filter agents" }), {
+      target: { value: "zzz" },
+    });
+    expect(screen.getByText("No agents match")).toBeInTheDocument();
   });
 
-  it("never shows the previous Workspace's Sessions under a new one", () => {
-    seedHeader();
-    setRead("ws1", AGENT_SESSION_LIST, {
-      results: [agentSession("c1", "Alpha session")],
+  it("shows the replying spinner and polls every 3 seconds while an Agent runs, else every 30 seconds", () => {
+    setRead("agents", {
+      results: [agent("a1", "Research", { isRunning: true })],
     });
     const { rerender } = renderSidebar();
-    expect(screen.getByText(shown("Alpha session"))).toBeInTheDocument();
 
-    params.workspaceId = "ws2";
-    rerender(
-      <SidebarProvider>
-        <AppSidebar />
-      </SidebarProvider>,
+    expect(screen.getByRole("img", { name: "Replying" })).toBeInTheDocument();
+    const refreshInterval = state.configs.get("ws1|agents")
+      ?.refreshInterval as (latest: unknown) => number;
+    expect(refreshInterval({ results: [{ isRunning: true }] })).toBe(
+      AGENT_LIST_POLL_INTERVAL_MS,
     );
 
-    expect(screen.queryByText(shown("Alpha session"))).not.toBeInTheDocument();
+    setRead("agents", {
+      results: [agent("a1", "Research", { isRunning: false })],
+    });
+    rerender(sidebarView());
     expect(
-      screen.getByRole("status", { name: "Loading sessions" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("img", { name: "Replying" }),
+    ).not.toBeInTheDocument();
+    expect(refreshInterval({ results: [{ isRunning: false }] })).toBe(
+      AGENT_LIST_IDLE_POLL_INTERVAL_MS,
+    );
   });
-});
 
-describe("AppSidebar workspace switcher", () => {
-  it("keeps the switcher off the desktop sidebar", () => {
-    seedHeader();
+  it("shows the existing message asking for a Provider when there is none", () => {
+    state.auth = {
+      actor: "workspace-owner",
+      ownsWorkspace: true,
+      workspaceDelegation: { providerSelfManagement: true },
+    };
+    setRead("providers", { results: [] });
+    setRead("agents", { results: [] });
     renderSidebar();
 
-    expect(screen.queryByText("Alpha")).not.toBeInTheDocument();
-    expect(screen.queryByText("Acme")).not.toBeInTheDocument();
     expect(
-      screen.queryByTestId("workspace-name-skeleton"),
+      screen.getByText("Add a provider to start a session"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No agents yet")).not.toBeInTheDocument();
+  });
+
+  it("asks an Owner without Provider management to ask an Org Admin", () => {
+    state.auth = {
+      actor: "workspace-owner",
+      ownsWorkspace: true,
+      workspaceDelegation: { providerSelfManagement: false },
+    };
+    setRead("providers", { results: [] });
+    renderSidebar();
+
+    expect(
+      screen.getByText("Ask an organization admin to add a provider"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows No agents yet with a Create your first agent link for the Owner", () => {
+    setRead("providers", { results: [{ id: "p1" }] });
+    setRead("agents", { results: [] });
+    renderSidebar();
+
+    expect(screen.getByText("No agents yet")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Create your first agent" }),
+    ).toHaveAttribute("href", "/org1/workspace/ws1");
+  });
+
+  it("shows the list to an Org Admin who does not own the Workspace, with no Create link or row menu", () => {
+    state.auth = {
+      actor: "org-admin",
+      ownsWorkspace: false,
+      workspaceDelegation: null,
+    };
+    setRead("providers", { results: [{ id: "p1" }] });
+    setRead("agents", {
+      results: [agent("a1", "Research")],
+    });
+    const { rerender } = renderSidebar();
+
+    expect(screen.getByRole("link", { name: "Research" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Actions for Research" }),
+    ).not.toBeInTheDocument();
+
+    setRead("agents", { results: [] });
+    rerender(sidebarView());
+    expect(screen.getByText("No agents yet")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Create your first agent" }),
     ).not.toBeInTheDocument();
   });
 
-  it("keeps it at the top of the mobile sheet", async () => {
+  it("shows the loading skeleton then the list, and a retry when the first read fails", () => {
+    const { rerender } = renderSidebar();
+    expect(
+      screen.getByRole("status", { name: "Loading agents" }),
+    ).toBeInTheDocument();
+
+    state.reads.set("ws1|agents", {
+      data: undefined,
+      isLoading: false,
+      error: new Error("500"),
+    });
+    rerender(sidebarView());
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Failed to load agents. 500",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(state.mutateAgents).toHaveBeenCalledOnce();
+  });
+});
+
+describe("AppSidebar pinning", () => {
+  beforeEach(() => {
     vi.useRealTimers();
-    setViewport(true);
-    seedHeader();
+  });
+
+  it("lets the Owner pin an Agent optimistically and revalidates the list", async () => {
+    let resolveFetch!: (response: Response) => void;
+    const fetchMock = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    setRead("agents", {
+      results: [agent("a1", "Beta"), agent("a2", "Alpha")],
+    });
     renderSidebar();
 
-    fireEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
+    const menu = openAgentMenu("Beta");
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Pin" }));
 
-    expect(await screen.findByText("Acme")).toBeInTheDocument();
-    expect(screen.getByText("Alpha")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Pinned" })).toHaveTextContent(
+      "Beta",
+    );
+    expect(screen.getByRole("link", { name: "Beta" })).toBeInTheDocument();
+    resolveFetch(new Response(JSON.stringify({}), { status: 200 }));
+    await waitFor(() => expect(state.mutateAgents).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://test/organizations/org1/workspaces/ws1/agents/a1/pin",
+      expect.objectContaining({ method: "PUT" }),
+    );
+  });
+
+  it("offers Unpin for a pinned Agent and sends DELETE", async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({}), { status: 200 })),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    setRead("agents", {
+      results: [agent("a1", "Pinned", { isPinned: true })],
+    });
+    renderSidebar();
+
+    const menu = openAgentMenu("Pinned");
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Unpin" }));
+    await waitFor(() => expect(state.mutateAgents).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://test/organizations/org1/workspaces/ws1/agents/a1/pin",
+      expect.objectContaining({ method: "DELETE" }),
+    );
   });
 });
 
 describe("AppSidebar mobile sheet", () => {
   beforeEach(() => {
-    // why: Radix opens the sheet on real timers
     vi.useRealTimers();
     setViewport(true);
-    seedHeader();
   });
 
-  async function openSheet() {
+  it("shows the Agents list in the sheet and closes it when an Agent is opened", async () => {
+    setRead("providers", { results: [{ id: "p1" }] });
+    setRead("agents", {
+      results: [agent("a1", "Research")],
+    });
+    renderSidebar();
+
     fireEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
-    return screen.findByRole("dialog");
-  }
-
-  it("labels its navigation distinctly from the Workspace rail", () => {
-    setViewport(false);
-    renderSidebar();
-
-    expect(
-      screen.getByRole("navigation", { name: "Sessions" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("navigation", { name: "Workspace" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("puts the switcher and Workspace rows above New session and the Session list", async () => {
-    setRead("ws1", "providers", { results: [{ id: "p1" }] });
-    setRead("ws1", AGENT_SESSION_LIST, {
-      results: [agentSession("c1", "First session")],
-    });
-    renderSidebar();
-
-    const sheet = await openSheet();
-    const switcher = within(sheet).getByRole("button", { name: /Acme/ });
-    const workspaceNav = within(sheet).getByRole("navigation", {
-      name: "Workspace",
-    });
-    const rows = within(workspaceNav)
-      .getAllByRole("link")
-      .map((link) => link.textContent?.trim());
-    const newAgentSession = within(sheet).getByRole("link", {
-      name: "New session",
-    });
-
-    expect(rows).toEqual(["Boards", "Artifacts", "Workspace settings"]);
-    expect(
-      within(workspaceNav).queryByRole("link", { name: "Home" }),
-    ).not.toBeInTheDocument();
-    expect(
-      within(workspaceNav).getByRole("link", { name: "Boards" }),
-    ).toHaveAttribute("href", "/org1/workspace/ws1/boards");
-    expect(
-      within(workspaceNav).getByRole("link", { name: "Artifacts" }),
-    ).toHaveAttribute("href", "/org1/workspace/ws1/artifacts");
-    expect(
-      switcher.compareDocumentPosition(workspaceNav) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      workspaceNav.compareDocumentPosition(newAgentSession) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      within(sheet).queryByRole("searchbox", { name: "Search sessions" }),
-    ).not.toBeInTheDocument();
-    expect(
-      within(sheet).getByRole("link", { name: shown("First session") }),
-    ).toBeInTheDocument();
-  });
-
-  it.each([
-    ["a Workspace row", "Boards"],
-    ["a Session", shown("First session")],
-  ])("closes the sheet when %s is picked", async (_, name) => {
-    setRead("ws1", "providers", { results: [{ id: "p1" }] });
-    setRead("ws1", AGENT_SESSION_LIST, {
-      results: [agentSession("c1", "First session")],
-    });
-    renderSidebar();
-
-    const sheet = await openSheet();
-    fireEvent.click(within(sheet).getByRole("link", { name }));
-
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  });
-});
-
-describe("AppSidebar Session actions", () => {
-  beforeEach(() => {
-    vi.useRealTimers();
-  });
-
-  const openAgentSessionMenu = (label: string) => {
-    const trigger = screen.getByRole("button", {
-      name: `Actions for ${label}`,
-    });
-    fireEvent.pointerDown(trigger, { button: 0, pointerId: 1 });
-    fireEvent.pointerUp(trigger, { button: 0, pointerId: 1 });
-    fireEvent.click(trigger, { button: 0 });
-    return screen.getByRole("menu");
-  };
-
-  it("offers only a destructive Delete, with no Edit or Pin", () => {
-    seedHeader();
-    setRead("ws1", AGENT_SESSION_LIST, {
-      results: [agentSession("c1", "First session")],
-    });
-    renderSidebar();
-
-    const menu = openAgentSessionMenu(shown("First session"));
-    expect(
-      within(menu)
-        .getAllByRole("menuitem")
-        .map((item) => item.textContent?.trim()),
-    ).toEqual(["Delete"]);
-    expect(
-      within(menu).getByRole("menuitem", { name: "Delete" }),
-    ).toHaveAttribute("data-variant", "destructive");
-  });
-
-  it("names the Session's label in the delete confirmation", async () => {
-    seedHeader();
-    setRead("ws1", AGENT_SESSION_LIST, {
-      results: [agentSession("c1", "First session")],
-    });
-    renderSidebar();
-
-    fireEvent.click(
-      within(openAgentSessionMenu(shown("First session"))).getByRole(
-        "menuitem",
-        {
-          name: "Delete",
-        },
-      ),
-    );
-    const dialog = screen.getByRole("dialog");
-    expect(
-      within(dialog).getByText(
-        `Are you sure you want to delete "${shown("First session")}"? Its files are deleted too. Artifacts it created are kept. This action cannot be undone.`,
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it("keeps a refused delete in its dialog with the backend's message", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(jsonResponse(409, { error: "Session is busy" })),
-    );
-    seedHeader();
-    setRead("ws1", AGENT_SESSION_LIST, {
-      results: [agentSession("c1", "First session")],
-    });
-    renderSidebar();
-
-    fireEvent.click(
-      within(openAgentSessionMenu(shown("First session"))).getByRole(
-        "menuitem",
-        {
-          name: "Delete",
-        },
-      ),
-    );
-    const dialog = screen.getByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
-
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Session is busy",
-    );
-  });
-
-  it("offers a non-owner no Session actions", () => {
-    auth.ownsWorkspace = false;
-    seedHeader();
-    setRead("ws1", AGENT_SESSION_LIST, {
-      results: [
-        agentSession("c1", "First session"),
-        agentSession("c2", "Second session"),
-      ],
-    });
-    renderSidebar();
-
-    for (const label of ["First session", "Second session"]) {
-      expect(
-        screen.queryByRole("button", { name: `Actions for ${shown(label)}` }),
-      ).not.toBeInTheDocument();
-    }
-  });
-
-  it("keeps New session and the Session list, with no Artifacts button", () => {
-    setRead("ws1", "providers", { results: [{ id: "p1" }] });
-    seedHeader();
-    setRead("ws1", AGENT_SESSION_LIST, {
-      results: [agentSession("c1", "First session")],
-    });
-    renderSidebar();
-
-    expect(
-      screen.queryByRole("link", { name: "Artifacts" }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "New session" })).toHaveAttribute(
+    const sheet = await screen.findByRole("dialog");
+    const nav = within(sheet).getByRole("navigation", { name: "Agents" });
+    const link = within(nav).getByRole("link", { name: "Research" });
+    expect(link).toHaveAttribute(
       "href",
-      "/org1/workspace/ws1/sessions",
+      "/org1/workspace/ws1/agents/a1/sessions",
     );
-    expect(
-      screen.getByRole("link", { name: shown("First session") }),
-    ).toBeInTheDocument();
+    link.focus();
+    expect(link).toHaveFocus();
+
+    await setupUser().keyboard("{Enter}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

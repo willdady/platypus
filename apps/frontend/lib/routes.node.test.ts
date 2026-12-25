@@ -120,6 +120,9 @@ describe("workspaceRoutes", () => {
     expect(routes.agents.history("a1")).toBe(
       "/org1/workspace/ws1/agents/a1/history",
     );
+    expect(routes.agents.sessions("a1")).toBe(
+      "/org1/workspace/ws1/agents/a1/sessions",
+    );
     expect(routes.boards.detail("b1")).toBe("/org1/workspace/ws1/boards/b1");
     expect(routes.triggers.detail("t1")).toBe(
       "/org1/workspace/ws1/triggers/t1",
@@ -331,6 +334,7 @@ describe("isWorkspaceSidebarRoute", () => {
     routes.sessions.root,
     routes.sessions.detail("c1"),
     routes.agents.history("a1"),
+    routes.agents.sessions("a1"),
   ])("draws the sidebar on %s", (pathname) => {
     expect(isWorkspaceSidebarRoute(pathname)).toBe(true);
   });

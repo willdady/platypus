@@ -3,7 +3,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import type { ChatStatus } from "ai";
 import type { PromptInputMessage } from "./ai-elements/prompt-input";
-import { Composer, type ModelPickerConfig } from "./composer";
+import { Composer } from "./composer";
 import { SlashCommandPicker } from "./slash-command-picker";
 import { useSlashCommands } from "@/hooks/use-slash-commands";
 import type { SlashCommand } from "@/lib/slash-commands";
@@ -19,7 +19,6 @@ type AgentSessionComposerProps = {
   className?: string;
   passthroughFileTypes: string[];
   maxExtractedTextChars?: number;
-  modelSelection: ModelPickerConfig;
   tools?: ReactNode;
   notice?: ReactNode;
   footerContent?: ReactNode;
@@ -38,7 +37,6 @@ export function AgentSessionComposer({
   className,
   passthroughFileTypes,
   maxExtractedTextChars,
-  modelSelection,
   tools,
   notice,
   footerContent,
@@ -66,7 +64,6 @@ export function AgentSessionComposer({
         globalDrop
         passthroughFileTypes={passthroughFileTypes}
         maxExtractedTextChars={maxExtractedTextChars}
-        modelSelection={modelSelection}
         textarea={{
           ref: textareaRef,
           value: inputValue,

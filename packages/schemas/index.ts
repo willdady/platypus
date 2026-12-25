@@ -589,6 +589,13 @@ export const agentBaseSchema = z.object({
   // Whether the Workspace Owner pinned this Agent in the Workspace being
   // listed. Per-Workspace, so present only on a Workspace's agents list.
   isPinned: z.boolean().optional(),
+  // The newest activity among this Workspace's interactive Sessions with the
+  // Agent, or null when it has none. Per-Workspace, so present only on a
+  // Workspace's agents list.
+  lastActiveAt: z.date().nullable().optional(),
+  // Whether the Agent is replying in any Session in the Workspace being listed.
+  // Per-Workspace, so present only on a Workspace's agents list.
+  isRunning: z.boolean().optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });

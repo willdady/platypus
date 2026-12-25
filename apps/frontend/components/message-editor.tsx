@@ -8,12 +8,11 @@ import {
   PromptInputSubmit,
   type PromptInputMessage,
 } from "./ai-elements/prompt-input";
-import { Composer, type ModelPickerConfig } from "./composer";
+import { Composer } from "./composer";
 
 type MessageEditorProps = {
   initialText: string;
   initialAttachments: FileUIPart[];
-  modelSelection: ModelPickerConfig;
   passthroughFileTypes: string[];
   maxExtractedTextChars?: number;
   onSubmit: (message: PromptInputMessage) => void;
@@ -24,7 +23,6 @@ type MessageEditorProps = {
 export function MessageEditor({
   initialText,
   initialAttachments,
-  modelSelection,
   passthroughFileTypes,
   maxExtractedTextChars,
   onSubmit,
@@ -44,7 +42,6 @@ export function MessageEditor({
       initialAttachments={initialAttachments}
       passthroughFileTypes={passthroughFileTypes}
       maxExtractedTextChars={maxExtractedTextChars}
-      modelSelection={modelSelection}
       textarea={{
         ref: textareaRef,
         value: text,
