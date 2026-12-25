@@ -2036,6 +2036,21 @@ const proseOf = (file: string): string => readDoc(file).replace(/\s+/g, " ");
  */
 const BACKEND_CONSTANTS = [
   {
+    source: "apps/backend/src/services/memory-session-limit.ts",
+    name: "MEMORY_RECENT_SESSION_LIMIT",
+    phrase: (count: number) =>
+      `at most **${NUMBER_WORDS[count] ?? count}** old Sessions`,
+    files: ["concepts/memory-and-context.mdx"],
+    cost: "A User turning Memory on expects a whole Workspace history to be read, or fewer Sessions than the job actually reads.",
+  },
+  {
+    source: "apps/backend/src/services/memory-session-limit.ts",
+    name: "MEMORY_RECENT_SESSION_DAYS",
+    phrase: (days: number) => `in the last **${days} days**`,
+    files: ["concepts/memory-and-context.mdx"],
+    cost: "A User expects an idle Session older than the stated window to be read when Memory is turned on.",
+  },
+  {
     source: "apps/backend/src/services/memory-retrieval.ts",
     name: "MEMORY_SNAPSHOT_RE_PIN_HORIZON_MS",
     phrase: (ms: number) =>

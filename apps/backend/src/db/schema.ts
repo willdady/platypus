@@ -326,6 +326,7 @@ export const agentSessionMessage = pgTable(
     parts: t.jsonb("parts").$type<PlatypusUIMessage["parts"]>().notNull(),
     metadata: t.jsonb("metadata").$type<AgentSessionMessageMetadata>(),
     deletedAt: t.timestamp("deleted_at"),
+    memoryExcluded: t.boolean("memory_excluded").notNull().default(false),
     createdAt: t.timestamp("created_at").notNull().defaultNow(),
   }),
   (t) => [

@@ -682,6 +682,159 @@ describe("Workspace Routes", () => {
         });
       },
     );
+
+    it("applies the Memory read limit when turning Memory on", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const daysAgo = (days: number) =>
+        new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+      const fake = world({
+        workspace: { memoryExtractionProviderId: null },
+        rows: {
+          provider: [ownProvider({ memoryExtractionModelId: "model-x" })],
+          agent_session: [
+            {
+              id: "recent",
+              workspaceId: "ws-1",
+              agentId: "agent-1",
+              lastTurnAt: daysAgo(1),
+              createdAt: daysAgo(10),
+            },
+            {
+              id: "old",
+              workspaceId: "ws-1",
+              agentId: "agent-1",
+              lastTurnAt: daysAgo(40),
+              createdAt: daysAgo(50),
+            },
+          ],
+          agent_session_message: [
+            {
+              agentSessionId: "recent",
+              id: "recent-message",
+              role: "user",
+              parts: [],
+              createdAt: daysAgo(1),
+              memoryExcluded: false,
+            },
+            {
+              agentSessionId: "old",
+              id: "old-message",
+              role: "user",
+              parts: [],
+              createdAt: daysAgo(40),
+              memoryExcluded: false,
+            },
+          ],
+        },
+      });
+
+      const res = await put({
+        memoryExtractionProviderId: "provider-1",
+      });
+
+      expect(res.status).toBe(200);
+      expect(fake.tables.agent_session_message).toEqual([
+        expect.objectContaining({
+          id: "recent-message",
+          memoryExcluded: false,
+        }),
+        expect.objectContaining({ id: "old-message", memoryExcluded: true }),
+      ]);
+    });
+
+    it("marks nothing when changing the memory Provider while Memory is on", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({
+        workspace: { memoryExtractionProviderId: "provider-1" },
+        rows: {
+          provider: [
+            ownProvider({ memoryExtractionModelId: "model-x" }),
+            ownProvider({
+              id: "provider-2",
+              memoryExtractionModelId: "model-x",
+            }),
+          ],
+          agent_session: [
+            {
+              id: "old",
+              workspaceId: "ws-1",
+              agentId: "agent-1",
+              lastTurnAt: new Date(Date.now() - 40 * 24 * 60 * 60 * 1000),
+              createdAt: new Date(Date.now() - 50 * 24 * 60 * 60 * 1000),
+            },
+          ],
+          agent_session_message: [
+            {
+              agentSessionId: "old",
+              id: "old-message",
+              role: "user",
+              parts: [],
+              createdAt: new Date(Date.now() - 40 * 24 * 60 * 60 * 1000),
+              memoryExcluded: false,
+            },
+          ],
+        },
+      });
+
+      const res = await put({
+        memoryExtractionProviderId: "provider-2",
+      });
+
+      expect(res.status).toBe(200);
+      expect(fake.tables.agent_session_message[0].memoryExcluded).toBe(false);
+    });
+
+    it("leaves messages the job already read unmarked when turning Memory off and on again", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const daysAgo = (days: number) =>
+        new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+      const fake = world({
+        workspace: { memoryExtractionProviderId: "provider-1" },
+        rows: {
+          provider: [ownProvider({ memoryExtractionModelId: "model-x" })],
+          agent_session: [
+            {
+              id: "old",
+              workspaceId: "ws-1",
+              agentId: "agent-1",
+              lastTurnAt: daysAgo(40),
+              createdAt: daysAgo(50),
+              lastMemoryProcessedAt: daysAgo(10),
+            },
+          ],
+          agent_session_message: [
+            {
+              agentSessionId: "old",
+              id: "read",
+              role: "user",
+              parts: [],
+              createdAt: daysAgo(11),
+              memoryExcluded: false,
+            },
+            {
+              agentSessionId: "old",
+              id: "unread",
+              role: "user",
+              parts: [],
+              createdAt: daysAgo(9),
+              memoryExcluded: false,
+            },
+          ],
+        },
+      });
+
+      expect(
+        (await put({ memoryExtractionProviderId: null })).status,
+      ).toBe(200);
+      expect(
+        (await put({ memoryExtractionProviderId: "provider-1" })).status,
+      ).toBe(200);
+
+      expect(fake.tables.agent_session_message).toEqual([
+        expect.objectContaining({ id: "read", memoryExcluded: false }),
+        expect.objectContaining({ id: "unread", memoryExcluded: true }),
+      ]);
+    });
   });
 
   describe("DELETE /organizations/:orgId/workspaces/:workspaceId", () => {
