@@ -241,6 +241,7 @@ describe("MemoryPage", () => {
     expect(
       screen.getByRole("status", { name: "Loading facts" }),
     ).toBeInTheDocument();
+    expect(screen.queryByText("0 of 100")).not.toBeInTheDocument();
     unmount();
 
     mockMemoryReads({ error: { message: "network down" } });
@@ -248,5 +249,6 @@ describe("MemoryPage", () => {
     expect(
       screen.getByText(/Failed to load facts\. network down/),
     ).toBeInTheDocument();
+    expect(screen.queryByText("0 of 100")).not.toBeInTheDocument();
   });
 });

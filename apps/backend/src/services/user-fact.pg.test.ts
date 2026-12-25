@@ -12,7 +12,7 @@ import {
   createScratchPostgres,
   type ScratchPostgres,
 } from "../db/postgres.test-fixtures.ts";
-import { ConflictError } from "../errors.ts";
+import { ConflictError, NotFoundError } from "../errors.ts";
 
 vi.unmock("../index.ts");
 vi.unmock("../auth.ts");
@@ -50,7 +50,9 @@ beforeEach(async () => {
     DELETE FROM "user_fact";
     DELETE FROM "organization";
     DELETE FROM "user";
-    INSERT INTO "user" ("id", "name", "email") VALUES ('u1', 'Jane', 'jane@example.com');
+    INSERT INTO "user" ("id", "name", "email") VALUES
+      ('u1', 'Jane', 'jane@example.com'),
+      ('u2', 'Nina', 'nina@example.com');
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support');
@@ -60,11 +62,52 @@ beforeEach(async () => {
   `);
 });
 
+const waitForBlockedBy = async (
+  call: Promise<unknown>,
+): Promise<"blocked" | "ran" | "failed"> => {
+  const { rows } = await client.query<{ pid: number }>(
+    "SELECT pg_backend_pid() AS pid",
+  );
+  const pid = rows[0].pid;
+  let watching = true;
+  const waitForWaiter = async (): Promise<"blocked" | "ran"> => {
+    while (watching) {
+      const { rows: waiting } = await client.query<{ count: number }>(
+        `SELECT count(*)::int AS count FROM pg_stat_activity
+           WHERE $1 = ANY(pg_blocking_pids(pid))`,
+        [pid],
+      );
+      if (waiting[0].count > 0) return "blocked";
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    return "ran";
+  };
+  try {
+    return await Promise.race([
+      call.then(
+        () => "ran" as const,
+        () => "failed" as const,
+      ),
+      waitForWaiter(),
+    ]);
+  } finally {
+    watching = false;
+  }
+};
+
 describe("createUserFact at the Workspace limit", () => {
   it("lets only one of two simultaneous requests through at 99 facts", async () => {
     const outcomes = await Promise.allSettled([
-      createUserFact(db, { workspaceId: "ws-1" }, { text: "One" }),
-      createUserFact(db, { workspaceId: "ws-1" }, { text: "Two" }),
+      createUserFact(
+        db,
+        { workspaceId: "ws-1", ownerId: "u1" },
+        { text: "One" },
+      ),
+      createUserFact(
+        db,
+        { workspaceId: "ws-1", ownerId: "u1" },
+        { text: "Two" },
+      ),
     ]);
 
     expect(outcomes.filter((o) => o.status === "fulfilled")).toHaveLength(1);
@@ -72,5 +115,43 @@ describe("createUserFact at the Workspace limit", () => {
     expect(rejected).toHaveLength(1);
     expect(rejected[0].reason).toBeInstanceOf(ConflictError);
     expect((await listUserFacts(db, { workspaceId: "ws-1" })).length).toBe(100);
+  });
+
+  it("refuses a create whose Owner id does not match the Workspace", async () => {
+    await expect(
+      createUserFact(
+        db,
+        { workspaceId: "ws-1", ownerId: "u2" },
+        { text: "Not mine" },
+      ),
+    ).rejects.toThrow(NotFoundError);
+
+    expect((await listUserFacts(db, { workspaceId: "ws-1" })).length).toBe(99);
+  });
+
+  it("refuses a create whose Owner changes while it waits for the lock", async () => {
+    await client.query("BEGIN");
+    await client.query(
+      `SELECT "id" FROM "workspace" WHERE "id" = 'ws-1' FOR UPDATE`,
+    );
+    const call = createUserFact(
+      db,
+      { workspaceId: "ws-1", ownerId: "u1" },
+      { text: "Late fact" },
+    );
+    void call.catch(() => {});
+    try {
+      expect(await waitForBlockedBy(call)).toBe("blocked");
+      await client.query(
+        `UPDATE "workspace" SET "owner_id" = 'u2' WHERE "id" = 'ws-1'`,
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    }
+
+    await expect(call).rejects.toThrow(NotFoundError);
+    expect((await listUserFacts(db, { workspaceId: "ws-1" })).length).toBe(99);
   });
 });

@@ -17,6 +17,7 @@ import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
 type UserFactDatabase = typeof db;
 
 export type UserFactScope = { workspaceId: string };
+export type UserFactCreateScope = UserFactScope & { ownerId: string };
 
 type UserFactRow = typeof userFactTable.$inferSelect;
 
@@ -55,18 +56,20 @@ export type CreateUserFactInput = {
 
 export async function createUserFact(
   database: UserFactDatabase,
-  scope: UserFactScope,
+  scope: UserFactCreateScope,
   input: CreateUserFactInput,
 ): Promise<UserFactRow> {
   const text = normalizeText(input.text);
 
   return await database.transaction(async (tx) => {
     const [workspace] = await tx
-      .select({ id: workspaceTable.id })
+      .select({ id: workspaceTable.id, ownerId: workspaceTable.ownerId })
       .from(workspaceTable)
       .where(eq(workspaceTable.id, scope.workspaceId))
       .for("update");
-    if (!workspace) throw new NotFoundError("Workspace not found");
+    if (!workspace || workspace.ownerId !== scope.ownerId) {
+      throw new NotFoundError("Workspace not found");
+    }
 
     const existing = oneRow(
       await tx

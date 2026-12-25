@@ -75,6 +75,7 @@ function FactDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        className="grid-cols-1 max-h-[90vh] overflow-y-auto"
         onPointerDownOutside={(e) => {
           if (isSubmitting) e.preventDefault();
         }}
@@ -85,6 +86,7 @@ function FactDialog({
       >
         <form
           noValidate
+          className="min-w-0"
           onSubmit={(e) => {
             e.preventDefault();
             if (canSave) void submit();
@@ -110,6 +112,7 @@ function FactDialog({
               disabled={isSubmitting}
               error={validationErrors.text}
               description={`${formData.text.length} of ${USER_FACT_TEXT_MAX_LENGTH} characters`}
+              textareaClassName="min-h-24 max-h-60 w-full min-w-0 overflow-y-auto resize-none [field-sizing:fixed] [overflow-wrap:anywhere]"
             />
           </div>
           <DialogFooter>
@@ -204,9 +207,11 @@ export function MemoryPage({
         )}
 
         <div className="flex items-center justify-between gap-4">
-          <p className="text-sm text-muted-foreground">
-            {facts.length} of {USER_FACT_MAX_PER_WORKSPACE}
-          </p>
+          {data && (
+            <p className="text-sm text-muted-foreground">
+              {facts.length} of {USER_FACT_MAX_PER_WORKSPACE}
+            </p>
+          )}
           {hasRows && addButton}
         </div>
 

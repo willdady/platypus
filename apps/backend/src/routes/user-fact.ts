@@ -10,6 +10,7 @@ import {
   requireOrgAccess,
   requireWorkspaceAccess,
   requireWorkspaceOwner,
+  userOf,
   workspaceScopeOf,
 } from "../middleware/authorization.ts";
 import { requireAuth } from "../middleware/authentication.ts";
@@ -47,7 +48,7 @@ userFacts.post(
     const { workspaceId } = workspaceScopeOf(c);
     const fact = await createUserFact(
       db,
-      { workspaceId },
+      { workspaceId, ownerId: userOf(c).id },
       { text: c.req.valid("json").text, author: "user" },
     );
     return respond(c, userFactSchema, fact, 201);
