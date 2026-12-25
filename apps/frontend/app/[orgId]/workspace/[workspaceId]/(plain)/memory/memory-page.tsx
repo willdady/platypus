@@ -43,20 +43,17 @@ function authorLabel(author: UserFact["author"], isOwner: boolean): string {
 }
 
 function FactDialog({
-  orgId,
-  workspaceId,
+  scope,
   fact,
   open,
   onOpenChange,
 }: {
-  orgId: string;
-  workspaceId: string;
+  scope: { orgId: string; workspaceId: string };
   fact: Serialized<UserFact> | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const backendUrl = useBackendUrl();
-  const scope = { orgId, workspaceId };
   const isEdit = fact !== null;
   const { formData, setField, validationErrors, isSubmitting, submit } =
     useEntityForm<{ text: string }>({
@@ -188,7 +185,7 @@ export function MemoryPage({
     <div className="mx-auto max-w-4xl px-4 py-8 md:px-8">
       <PageHeader
         title="Memory"
-        description="Short facts about you and your ongoing work, shared within this Workspace."
+        description="Short facts about you and your ongoing work, kept in this Workspace."
       />
 
       <div className="flex flex-col gap-4">
@@ -213,7 +210,7 @@ export function MemoryPage({
           {hasRows && addButton}
         </div>
 
-        {atLimit && (
+        {atLimit && canManage && (
           <Alert variant="warning">
             <AlertDescription>
               This Workspace already has {USER_FACT_MAX_PER_WORKSPACE} facts.
@@ -238,7 +235,7 @@ export function MemoryPage({
             title="No facts yet"
             description={
               canManage
-                ? "Add a fact so Agents can remember what matters about you and your work."
+                ? "Add one short statement about you or your ongoing work."
                 : "Only the Workspace owner can add one."
             }
             action={addButton}
@@ -293,8 +290,7 @@ export function MemoryPage({
       {editor !== null && (
         <FactDialog
           key={editor === "new" ? "new" : editor.id}
-          orgId={orgId}
-          workspaceId={workspaceId}
+          scope={scope}
           fact={editor === "new" ? null : editor}
           open
           onOpenChange={(open) => {

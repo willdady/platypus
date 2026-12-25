@@ -377,7 +377,6 @@ export const agentSessionSummary = pgTable(
   ],
 );
 
-// why: the upgrade that deleted a Session cannot reach storage, so the prefix waits here until the backend removes it
 export const userFact = pgTable(
   "user_fact",
   (t) => ({
@@ -404,6 +403,7 @@ export const userFact = pgTable(
   ],
 );
 
+// why: the upgrade that deleted a Session cannot reach storage, so the prefix waits here until the backend removes it
 export const storedFileCleanup = pgTable("stored_file_cleanup", (t) => ({
   prefix: t.text("prefix").primaryKey(),
   createdAt: t.timestamp("created_at").notNull().defaultNow(),
