@@ -102,9 +102,7 @@ describe("applyBlueprintsToWorkspace", () => {
       ])
       .mockReturnValueOnce(mockDb)
       .mockResolvedValueOnce([]);
-    mockDb.for.mockResolvedValueOnce([
-      { memoryExtractionProviderId: null },
-    ]);
+    mockDb.for.mockResolvedValueOnce([{ memoryExtractionProviderId: null }]);
 
     const result = await applyBlueprintsToWorkspace(asDb(mockDb), scope, [
       "bp-1",
@@ -141,9 +139,7 @@ describe("applyBlueprintsToWorkspace", () => {
       ])
       .mockReturnValueOnce(mockDb)
       .mockResolvedValueOnce([]);
-    mockDb.for.mockResolvedValueOnce([
-      { memoryExtractionProviderId: null },
-    ]);
+    mockDb.for.mockResolvedValueOnce([{ memoryExtractionProviderId: null }]);
 
     const result = await applyBlueprintsToWorkspace(asDb(mockDb), scope, [
       "bp-1",

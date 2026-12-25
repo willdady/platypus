@@ -40,11 +40,11 @@ const message = (
   memoryExcluded: false,
 });
 
-const excludedById = (fake: FakeDb) =>
+const excludedById = (fake: FakeDb): Record<string, boolean> =>
   Object.fromEntries(
-    fake.tables.agent_session_message.map((row) => [
-      row.id,
-      row.memoryExcluded,
+    fake.tables.agent_session_message.map((row): [string, boolean] => [
+      String(row.id),
+      Boolean(row.memoryExcluded),
     ]),
   );
 
@@ -85,9 +85,8 @@ describe("applyMemoryLimitOnEnable", () => {
     applyMemoryLimitOnEnable(fake.handle as Tx, "ws-1", next);
 
   it("marks every message of a Session outside the limit under a row lock", async () => {
-    const recent = Array.from(
-      { length: MEMORY_RECENT_SESSION_LIMIT },
-      (_, i) => session(`recent-${i + 1}`, { lastTurnAt: ago(i + 1) }),
+    const recent = Array.from({ length: MEMORY_RECENT_SESSION_LIMIT }, (_, i) =>
+      session(`recent-${i + 1}`, { lastTurnAt: ago(i + 1) }),
     );
     const sessions = [
       ...recent,

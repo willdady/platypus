@@ -67,7 +67,7 @@ beforeAll(async () => {
     INSERT INTO "trigger_run" ("id", "trigger_id", "status") VALUES ('run-1', 't1', 'success');
   `);
 
-  // Agent A's five most recently active own Sessions, plus a sixth.
+  // why: Agent A has five recent own Sessions, then a sixth that falls outside.
   for (const [index, activeAt] of [
     [1, 1],
     [2, 2],
@@ -115,7 +115,7 @@ beforeAll(async () => {
     a2aEndpointId: "ep-1",
   });
 
-  // A second Agent in the same Workspace gets its own limit.
+  // why: a second Agent in the same Workspace gets its own limit.
   await seedSession({
     id: "b1",
     workspaceId: "ws-1",
@@ -131,7 +131,7 @@ beforeAll(async () => {
     lastTurnAt: 31,
   });
 
-  // One Shared Agent's Sessions count separately in each Workspace.
+  // why: one Shared Agent's Sessions count separately in each Workspace.
   for (const workspaceId of ["ws-1", "ws-2"]) {
     for (const index of [1, 2, 3, 4, 5, 6]) {
       await seedSession({

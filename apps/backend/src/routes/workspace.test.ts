@@ -510,6 +510,9 @@ describe("Workspace Routes", () => {
         json("PUT", { name: "My Workspace", ...body }),
       );
 
+    const daysAgo = (days: number) =>
+      new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
     const ownProvider = (over: Store[string][number] = {}) => ({
       id: "provider-1",
       providerType: "OpenAI",
@@ -685,8 +688,6 @@ describe("Workspace Routes", () => {
 
     it("applies the Memory read limit when turning Memory on", async () => {
       mockSession({ id: "user-1", role: "user" });
-      const daysAgo = (days: number) =>
-        new Date(Date.now() - days * 24 * 60 * 60 * 1000);
       const fake = world({
         workspace: { memoryExtractionProviderId: null },
         rows: {
@@ -786,8 +787,6 @@ describe("Workspace Routes", () => {
 
     it("leaves messages the job already read unmarked when turning Memory off and on again", async () => {
       mockSession({ id: "user-1", role: "user" });
-      const daysAgo = (days: number) =>
-        new Date(Date.now() - days * 24 * 60 * 60 * 1000);
       const fake = world({
         workspace: { memoryExtractionProviderId: "provider-1" },
         rows: {
@@ -823,9 +822,9 @@ describe("Workspace Routes", () => {
         },
       });
 
-      expect(
-        (await put({ memoryExtractionProviderId: null })).status,
-      ).toBe(200);
+      expect((await put({ memoryExtractionProviderId: null })).status).toBe(
+        200,
+      );
       expect(
         (await put({ memoryExtractionProviderId: "provider-1" })).status,
       ).toBe(200);

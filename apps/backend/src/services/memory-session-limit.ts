@@ -22,13 +22,7 @@ type SessionForLimit = {
 const activeAtOf = (session: SessionForLimit): Date =>
   session.lastTurnAt ?? session.createdAt;
 
-/**
- * When Memory is turned on (`memoryExtractionProviderId` null to a value), mark
- * messages of every Session outside the read limit so extraction never reads
- * them. Reads the old setting under a row lock, so two concurrent turns-on
- * cannot both mark. Messages already read (at or before `lastMemoryProcessedAt`)
- * stay unmarked.
- */
+// why: turning Memory on must not mark a Workspace's whole history as readable.
 export const applyMemoryLimitOnEnable = async (
   exec: Tx,
   workspaceId: string,
@@ -69,7 +63,7 @@ export const applyMemoryLimitOnEnable = async (
     eligibleByAgent.set(session.agentId, eligible);
   }
 
-  const inside = new Set<string>();
+  const withinLimitIds = new Set<string>();
   for (const eligible of eligibleByAgent.values()) {
     eligible.sort(
       (a, b) =>
@@ -78,12 +72,12 @@ export const applyMemoryLimitOnEnable = async (
         (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
     );
     for (const session of eligible.slice(0, MEMORY_RECENT_SESSION_LIMIT)) {
-      inside.add(session.id);
+      withinLimitIds.add(session.id);
     }
   }
 
   const outsideIds = sessions
-    .filter((session) => !inside.has(session.id))
+    .filter((session) => !withinLimitIds.has(session.id))
     .map((session) => session.id);
   if (outsideIds.length === 0) return;
 

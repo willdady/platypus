@@ -702,9 +702,9 @@ describe("Organization Blueprint Routes", () => {
       const res = await app.request(applyUrl, json("POST", body));
 
       expect(res.status).toBe(200);
-      expect(
-        fake.tables.workspace[0].memoryExtractionProviderId,
-      ).toBe("prov-1");
+      expect(fake.tables.workspace[0].memoryExtractionProviderId).toBe(
+        "prov-1",
+      );
       expect(fake.tables.agent_session_message).toEqual([
         expect.objectContaining({
           id: "recent-message",
