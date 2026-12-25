@@ -965,6 +965,103 @@ describe("processMemoryExtractionBatch", () => {
     });
   });
 
+  it("stops an old claimant from writing after its stale claim was taken over", async () => {
+    await seedConversation();
+    let release!: (value: { text: string }) => void;
+    const hanging = new Promise<{ text: string }>((resolve) => {
+      release = resolve;
+    });
+    mockGenerateText.mockImplementationOnce(() => hanging);
+
+    const first = processMemoryExtractionBatch();
+    await vi.waitFor(() => expect(mockGenerateText).toHaveBeenCalledTimes(1));
+
+    const turnAt = T0;
+    await insertMessages("s1", [
+      {
+        id: "s1:2",
+        role: "user",
+        parentId: "s1:1",
+        text: "session:s1 q1",
+        createdAt: turnAt,
+      },
+      { id: "s1:3", role: "assistant", text: "a1", createdAt: turnAt },
+    ]);
+    await pg.query(
+      `UPDATE "agent_session"
+       SET "last_turn_at" = $1, "active_leaf_id" = 's1:3'
+       WHERE "id" = 's1'`,
+      [turnAt],
+    );
+
+    mockGenerateText.mockResolvedValueOnce({ text: "Second recap" });
+    vi.setSystemTime(minutes(61));
+    await processMemoryExtractionBatch();
+    expect(prompts()).toHaveLength(2);
+    expect((await recapRow()).recap).toBe("Second recap");
+    expect(await sessionRow()).toMatchObject({
+      memory_extraction_status: "completed",
+      memory_claim: null,
+    });
+
+    release({ text: "Stale recap" });
+    await first;
+
+    expect((await recapRow()).recap).toBe("Second recap");
+    expect((await recapRow()).covered_messages).toHaveLength(4);
+    expect(await sessionRow()).toMatchObject({
+      memory_extraction_status: "completed",
+      memory_attempts: 0,
+      memory_claim: null,
+    });
+  });
+
+  it("waits an hour after a failed attempt finishes, even after a long call", async () => {
+    await seedConversation();
+    mockGenerateText.mockImplementationOnce(() => {
+      vi.setSystemTime(minutes(120));
+      return Promise.reject(new Error("LLM down"));
+    });
+
+    await run();
+    expect((await sessionRow()).memory_extraction_status).toBe("failed");
+    expect((await sessionRow()).memory_attempts).toBe(1);
+
+    mockGenerateText.mockClear();
+    vi.setSystemTime(minutes(150));
+    await run();
+    expect(prompts()).toHaveLength(0);
+
+    vi.setSystemTime(minutes(181));
+    mockGenerateText.mockRejectedValueOnce(new Error("LLM down"));
+    await run();
+    expect(prompts()).toHaveLength(1);
+    expect((await sessionRow()).memory_attempts).toBe(2);
+  });
+
+  it("does not log a provider error's request body", async () => {
+    await seedConversation({}, [
+      { id: "s1:0", role: "user", text: "SECRET PROMPT TEXT" },
+      { id: "s1:1", role: "assistant", text: "a0" },
+    ]);
+    mockGenerateText.mockRejectedValueOnce(
+      Object.assign(new Error("provider failed"), {
+        requestBodyValues: { prompt: "SECRET PROMPT TEXT" },
+      }),
+    );
+
+    await run();
+
+    const logged = JSON.stringify([
+      ...mockLogger.info.mock.calls,
+      ...mockLogger.debug.mock.calls,
+      ...mockLogger.warn.mock.calls,
+      ...mockLogger.error.mock.calls,
+      ...mockLogger.fatal.mock.calls,
+    ]);
+    expect(logged).not.toContain("SECRET PROMPT TEXT");
+  });
+
   it("writes nothing without an error when the Session is deleted mid-recap", async () => {
     await seedConversation();
     mockGenerateText.mockImplementationOnce(async () => {

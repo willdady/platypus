@@ -380,6 +380,8 @@ export const agentSessionSummary = pgTable(
   ],
 );
 
+export type AgentSessionRecapCoveredMessage = { id: string; chars: number };
+
 export const agentSessionRecap = pgTable("agent_session_recap", (t) => ({
   agentSessionId: t
     .text("agent_session_id")
@@ -388,7 +390,7 @@ export const agentSessionRecap = pgTable("agent_session_recap", (t) => ({
   recap: t.text("recap").notNull(),
   coveredMessages: t
     .jsonb("covered_messages")
-    .$type<{ id: string; chars: number }[]>()
+    .$type<AgentSessionRecapCoveredMessage[]>()
     .notNull(),
   createdAt: t.timestamp("created_at").notNull().defaultNow(),
   updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
