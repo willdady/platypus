@@ -1,6 +1,6 @@
 import { lt } from "drizzle-orm";
 import { agentSession as agentSessionTable } from "../db/schema.ts";
-import type { ChatStatus } from "@platypus/schemas";
+import type { AgentSessionStatus } from "@platypus/schemas";
 
 export const RUN_HEARTBEAT_INTERVAL_MS = 15_000;
 
@@ -14,7 +14,7 @@ export const agentSessionRunStale = (cutoff: Date) =>
   lt(agentSessionTable.runHeartbeatAt, cutoff);
 
 export const agentSessionRunIsLive = (
-  agentSession: { status: ChatStatus; runHeartbeatAt: Date },
+  agentSession: { status: AgentSessionStatus; runHeartbeatAt: Date },
   now: number = Date.now(),
 ): boolean =>
   agentSession.status === "running" &&

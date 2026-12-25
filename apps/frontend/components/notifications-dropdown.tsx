@@ -142,8 +142,8 @@ export function NotificationsDropdown({
   const sourceHref = (source: NotificationSource) => {
     if (!source || !orgId || !workspaceId) return null;
     const routes = workspaceRoutes(orgId, workspaceId);
-    return source.kind === "chat"
-      ? routes.chat.detail(source.chatId)
+    return source.kind === "session"
+      ? routes.sessions.detail(source.agentSessionId)
       : routes.triggerRuns.detail(source.triggerRunId);
   };
 

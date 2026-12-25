@@ -324,7 +324,7 @@ describe("TriggerList toggle enabled", () => {
       revalidatedKeys(mutate, [
         `${ws}/triggers`,
         `${ws}/triggers?includeFired=true`,
-        `${ws}/chat/c1`,
+        `${ws}/sessions/c1`,
       ]),
     ).toEqual([`${ws}/triggers`, `${ws}/triggers?includeFired=true`]);
   });

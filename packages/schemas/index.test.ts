@@ -38,9 +38,9 @@ import {
   occupancyReadingsOf,
   TOOL_CLEARING_BATCH,
   attachmentCreateSchema,
-  chatSubmitSchema,
-  chatSchema,
-  chatListItemSchema,
+  turnSubmitSchema,
+  agentSessionSchema,
+  agentSessionListItemSchema,
   triggerRunSchema,
   agentCreateSchema,
   agentUpdateSchema,
@@ -394,7 +394,7 @@ describe("Skill Schema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("rejects a name a built-in chat command reserves, on create and rename", () => {
+  it("rejects a name a built-in command reserves, on create and rename", () => {
     expect(
       skillCreateSchema.safeParse({
         name: "compact",
@@ -580,7 +580,7 @@ describe("Agent Schema", () => {
   });
 });
 
-describe("Chat Submit Schema", () => {
+describe("Turn Submit Schema", () => {
   const userMessage = {
     id: "u1",
     role: "user",
@@ -598,7 +598,7 @@ describe("Chat Submit Schema", () => {
   const { message: _, parentId: __, ...baseTurn } = baseSubmit;
 
   it("should accept a new message and the message it follows", () => {
-    const result = chatSubmitSchema.safeParse({
+    const result = turnSubmitSchema.safeParse({
       ...baseSubmit,
       parentId: "a1",
     });
@@ -606,7 +606,7 @@ describe("Chat Submit Schema", () => {
   });
 
   it("should accept a regenerate naming its reply", () => {
-    const result = chatSubmitSchema.safeParse({
+    const result = turnSubmitSchema.safeParse({
       ...baseTurn,
       trigger: "regenerate-message",
       messageId: "a1",
@@ -621,13 +621,13 @@ describe("Chat Submit Schema", () => {
       messageId: "a1",
       responses: [{ approvalId: "ap1", approved: true }],
     };
-    expect(chatSubmitSchema.safeParse(respond).success).toBe(true);
+    expect(turnSubmitSchema.safeParse(respond).success).toBe(true);
     expect(
-      chatSubmitSchema.safeParse({ ...respond, responses: [] }).success,
+      turnSubmitSchema.safeParse({ ...respond, responses: [] }).success,
     ).toBe(false);
     // The server writes the reason; the client sends only the decision.
     expect(
-      chatSubmitSchema.safeParse({
+      turnSubmitSchema.safeParse({
         ...respond,
         responses: [{ approvalId: "ap1", approved: false, reason: "No." }],
       }).success,
@@ -640,13 +640,13 @@ describe("Chat Submit Schema", () => {
     ["on its own", baseTurn],
     ["beside a new message", baseSubmit],
   ])("should reject a body carrying messages %s", (_, body) => {
-    const result = chatSubmitSchema.safeParse({ ...body, messages: [] });
+    const result = turnSubmitSchema.safeParse({ ...body, messages: [] });
     expect(result.success).toBe(false);
   });
 
-  it("should require parentId to be stated, null for a Chat's first message", () => {
+  it("should require parentId to be stated, null for a Session's first message", () => {
     const { parentId: _, ...withoutParent } = baseSubmit;
-    expect(chatSubmitSchema.safeParse(withoutParent).success).toBe(false);
+    expect(turnSubmitSchema.safeParse(withoutParent).success).toBe(false);
   });
 
   // The incoming message is a trust boundary: an assistant message, a tool
@@ -671,13 +671,13 @@ describe("Chat Submit Schema", () => {
     ],
     ["metadata", { ...userMessage, metadata: { agentId: "a" } }],
   ])("should reject %s", (_, message) => {
-    const result = chatSubmitSchema.safeParse({ ...baseSubmit, message });
+    const result = turnSubmitSchema.safeParse({ ...baseSubmit, message });
     expect(result.success).toBe(false);
   });
 
   it("requires an Agent, saying an Agent is required", () => {
     const { agentId: _, ...withoutAgent } = baseSubmit;
-    const result = chatSubmitSchema.safeParse(withoutAgent);
+    const result = turnSubmitSchema.safeParse(withoutAgent);
     expect(result.success).toBe(false);
     if (!result.success) {
       expect(result.error.issues.map((issue) => issue.message)).toContain(
@@ -688,7 +688,7 @@ describe("Chat Submit Schema", () => {
 
   it("refuses a turn naming a Provider and model instead of an Agent", () => {
     const { agentId: _, ...withoutAgent } = baseSubmit;
-    const result = chatSubmitSchema.safeParse({
+    const result = turnSubmitSchema.safeParse({
       ...withoutAgent,
       providerId: "p1",
       modelId: "gpt-4",
@@ -696,9 +696,9 @@ describe("Chat Submit Schema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("refuses per-Chat generation settings on a turn", () => {
+  it("refuses per-Session generation settings on a turn", () => {
     expect(
-      chatSubmitSchema.safeParse({ ...baseSubmit, temperature: 0.7 }).success,
+      turnSubmitSchema.safeParse({ ...baseSubmit, temperature: 0.7 }).success,
     ).toBe(false);
   });
 });
@@ -751,7 +751,7 @@ describe("Provider Create Schema", () => {
       const schema =
         variant === "create" ? providerCreateSchema : providerUpdateSchema;
       for (const value of [
-        "sess-${CHAT_ID}",
+        "sess-${AGENT_SESSION_ID}",
         "sess-${}",
         "sess-${SESSION_ID",
       ]) {
@@ -891,7 +891,7 @@ describe("Provider Test Schema", () => {
       const { [field]: _, ...without } = baseTest;
       expect(providerTestSchema.safeParse(without).success).toBe(false);
     }
-    // A chat test still needs the model list the tested id resolves against.
+    // A provider test still needs the model list the tested id resolves against.
     const { modelIds: _, ...withoutModelIds } = baseTest;
     expect(providerTestSchema.safeParse(withoutModelIds).success).toBe(false);
     // Name is optional, but a supplied one is held to the same length rule.
@@ -921,7 +921,7 @@ describe("Provider Test Schema", () => {
     ).toBe(false);
   });
 
-  it("defaults a test to the chat kind", () => {
+  it("defaults a test to the chat model kind", () => {
     const parsed = providerTestSchema.parse(baseTest);
     expect(parsed.kind).toBe("chat");
   });
@@ -2845,12 +2845,14 @@ describe("runEventSchema", () => {
 });
 
 describe("unchecked payload fields (#1630)", () => {
-  // Typed for consumers but not checked: a stored Chat or Trigger run event
+  // Typed for consumers but not checked: a stored Session or Trigger run event
   // must never fail to parse because its payload's shape moved on.
   const payloads = [undefined, null, [], [{ id: "m1", parts: [] }], {}, "x", 1];
 
-  it.each(payloads)("chatSchema.messages accepts %j", (value) => {
-    expect(chatSchema.shape.messages.safeParse(value).success).toBe(true);
+  it.each(payloads)("agentSessionSchema.messages accepts %j", (value) => {
+    expect(agentSessionSchema.shape.messages.safeParse(value).success).toBe(
+      true,
+    );
   });
 
   it.each(payloads)("triggerRunSchema.eventData accepts %j", (value) => {
@@ -2860,21 +2862,21 @@ describe("unchecked payload fields (#1630)", () => {
   });
 });
 
-describe("Chat labels, with titles and pins gone", () => {
+describe("Session labels, with titles and pins gone", () => {
   it("carries computed label text and no stored title or pin", () => {
-    expect(chatSchema.shape).toHaveProperty("labelText");
-    expect(chatSchema.shape).toHaveProperty("label");
-    expect(chatSchema.shape).not.toHaveProperty("title");
-    expect(chatSchema.shape).not.toHaveProperty("isPinned");
-    expect(chatListItemSchema.shape).toHaveProperty("labelText");
-    expect(chatListItemSchema.shape).not.toHaveProperty("label");
-    expect(chatListItemSchema.shape).not.toHaveProperty("title");
-    expect(chatListItemSchema.shape).not.toHaveProperty("isPinned");
+    expect(agentSessionSchema.shape).toHaveProperty("labelText");
+    expect(agentSessionSchema.shape).toHaveProperty("label");
+    expect(agentSessionSchema.shape).not.toHaveProperty("title");
+    expect(agentSessionSchema.shape).not.toHaveProperty("isPinned");
+    expect(agentSessionListItemSchema.shape).toHaveProperty("labelText");
+    expect(agentSessionListItemSchema.shape).not.toHaveProperty("label");
+    expect(agentSessionListItemSchema.shape).not.toHaveProperty("title");
+    expect(agentSessionListItemSchema.shape).not.toHaveProperty("isPinned");
   });
 
-  it("keeps tags out of the Chat read and list shapes", () => {
-    expect(chatSchema.shape).not.toHaveProperty("tags");
-    expect(chatListItemSchema.shape).not.toHaveProperty("tags");
+  it("keeps tags out of the Session read and list shapes", () => {
+    expect(agentSessionSchema.shape).not.toHaveProperty("tags");
+    expect(agentSessionListItemSchema.shape).not.toHaveProperty("tags");
   });
 });
 

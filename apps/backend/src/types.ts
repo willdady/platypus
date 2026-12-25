@@ -12,7 +12,7 @@ import type {
 } from "./tools/artifacts.ts";
 
 export type {
-  ChatMessageMetadata,
+  AgentSessionMessageMetadata,
   CustomUITools,
   PlatypusDataTypes,
   PlatypusUIMessage,

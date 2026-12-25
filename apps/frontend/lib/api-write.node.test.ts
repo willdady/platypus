@@ -6,7 +6,7 @@ import {
   detachResource,
   scopedUrl,
   attachmentsEntity,
-  chatListEntity,
+  agentSessionListEntity,
   triggerListEntity,
   matchesCollection,
   organizationEntity,
@@ -248,15 +248,19 @@ describe("scopedUrl — the read-side path shape", () => {
 });
 
 describe("the query-parameterized key builders", () => {
-  it("makes the parameterless chat list key a prefix of every variant of it", () => {
-    const prefix = scopedUrl(BACKEND_URL, chatListEntity(), {
+  it("makes the parameterless Session list key a prefix of every variant of it", () => {
+    const prefix = scopedUrl(BACKEND_URL, agentSessionListEntity(), {
       orgId: "org1",
       workspaceId: "ws1",
     });
-    const limited = scopedUrl(BACKEND_URL, chatListEntity({ limit: 100 }), {
-      orgId: "org1",
-      workspaceId: "ws1",
-    });
+    const limited = scopedUrl(
+      BACKEND_URL,
+      agentSessionListEntity({ limit: 100 }),
+      {
+        orgId: "org1",
+        workspaceId: "ws1",
+      },
+    );
     expect(limited.startsWith(prefix)).toBe(true);
     expect(limited).toContain("limit=100");
   });

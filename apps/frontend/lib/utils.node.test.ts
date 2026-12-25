@@ -50,24 +50,26 @@ describe("fetcher", () => {
   };
 
   it("returns the parsed body on success", async () => {
-    respondWith(200, { id: "chat-1" });
-    await expect(fetcher("http://test/chat/chat-1")).resolves.toEqual({
-      id: "chat-1",
+    respondWith(200, { id: "agent-session-1" });
+    await expect(
+      fetcher("http://test/sessions/agent-session-1"),
+    ).resolves.toEqual({
+      id: "agent-session-1",
     });
   });
 
   it("sends credentials so the session cookie rides along", async () => {
     const fetchMock = respondWith(200);
-    await fetcher("http://test/chat/chat-1");
+    await fetcher("http://test/sessions/agent-session-1");
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://test/chat/chat-1",
+      "http://test/sessions/agent-session-1",
       expect.objectContaining({ credentials: "include" }),
     );
   });
 
   it("throws on a missing row, carrying the status and the body", async () => {
     respondWith(404, { error: "Chat not found" });
-    await expect(fetcher("http://test/chat/gone")).rejects.toMatchObject({
+    await expect(fetcher("http://test/sessions/gone")).rejects.toMatchObject({
       status: 404,
       info: { error: "Chat not found" },
     });
@@ -89,13 +91,17 @@ describe("optionalFetcher", () => {
 
   it("reads a missing row as absence rather than failure", async () => {
     respondWith(404, { error: "Chat not found" });
-    await expect(optionalFetcher("http://test/chat/new")).resolves.toBeNull();
+    await expect(
+      optionalFetcher("http://test/sessions/new"),
+    ).resolves.toBeNull();
   });
 
   it("still returns the row once it exists", async () => {
-    respondWith(200, { id: "chat-1", status: "running" });
-    await expect(optionalFetcher("http://test/chat/chat-1")).resolves.toEqual({
-      id: "chat-1",
+    respondWith(200, { id: "agent-session-1", status: "running" });
+    await expect(
+      optionalFetcher("http://test/sessions/agent-session-1"),
+    ).resolves.toEqual({
+      id: "agent-session-1",
       status: "running",
     });
   });
@@ -103,12 +109,12 @@ describe("optionalFetcher", () => {
   it("throws on every other failure", async () => {
     respondWith(500, { error: "boom" });
     await expect(
-      optionalFetcher("http://test/chat/chat-1"),
+      optionalFetcher("http://test/sessions/agent-session-1"),
     ).rejects.toMatchObject({ status: 500 });
 
     respondWith(403, { error: "nope" });
     await expect(
-      optionalFetcher("http://test/chat/chat-1"),
+      optionalFetcher("http://test/sessions/agent-session-1"),
     ).rejects.toMatchObject({ status: 403 });
   });
 });

@@ -1,6 +1,6 @@
 import {
-  isBuiltInChatCommandName,
-  type BuiltInChatCommandName,
+  isBuiltInAgentSessionCommandName,
+  type BuiltInAgentSessionCommandName,
 } from "@platypus/schemas";
 
 export type SlashCommand = {
@@ -65,10 +65,11 @@ export function completeSlashCommand(name: string): string {
 
 export function builtInCommandOf(
   value: string,
-): { name: BuiltInChatCommandName; argument?: string } | null {
+): { name: BuiltInAgentSessionCommandName; argument?: string } | null {
   const match = /^\/(\S+)(?:\s+([\s\S]*))?$/.exec(value.trim());
   const name = match?.[1];
-  if (name === undefined || !isBuiltInChatCommandName(name)) return null;
+  if (name === undefined || !isBuiltInAgentSessionCommandName(name))
+    return null;
   const argument = match?.[2]?.trim();
   return argument ? { name, argument } : { name };
 }

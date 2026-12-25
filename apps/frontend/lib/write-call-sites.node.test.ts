@@ -49,7 +49,7 @@ function resolve(node: ts.Expression, sf: ts.SourceFile): ts.Expression {
   return ts.isIdentifier(node) ? (initializerOf(node.text, sf) ?? node) : node;
 }
 
-// why: an entity collection is one segment ("chat"), an item is "chat/${id}"
+// why: an entity collection is one segment ("sessions"), an item is "sessions/${id}"
 function entityPath(url: ts.Expression, sf: ts.SourceFile): string | undefined {
   const call = resolve(url, sf);
   if (!ts.isCallExpression(call) || call.expression.getText(sf) !== "scopedUrl")
@@ -143,7 +143,7 @@ describe("the writeAt auditor catches regressions", () => {
   it.each([
     [
       "item PUT",
-      'writeAt(scopedUrl(url, `chat/${id}`, scope), { method: "PUT", data });',
+      'writeAt(scopedUrl(url, `sessions/${id}`, scope), { method: "PUT", data });',
     ],
     [
       "item PATCH via const URL",
@@ -164,11 +164,11 @@ describe("the writeAt auditor catches regressions", () => {
     ],
     [
       "an item DELETE",
-      'writeAt(scopedUrl(url, `chat/${id}`, scope), { method: "DELETE" });',
+      'writeAt(scopedUrl(url, `sessions/${id}`, scope), { method: "DELETE" });',
     ],
     [
       "a non-scoped URL",
-      'writeAt(`${chatUrl}/active-leaf`, { method: "PUT", data });',
+      'writeAt(`${agentSessionUrl}/active-leaf`, { method: "PUT", data });',
     ],
   ])("allows %s", (_name, src) => {
     expect(auditWriteSource(src, "probe.ts")).toEqual([]);

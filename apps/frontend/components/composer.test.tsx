@@ -18,7 +18,7 @@ import {
   installSpeechRecognition,
   uninstallSpeechRecognition,
   setSecureContext,
-} from "@/test/chat-test-fixtures";
+} from "@/test/agent-session-test-fixtures";
 
 vi.mock("sonner", () => ({
   toast: { error: vi.fn() },
@@ -301,7 +301,7 @@ describe("Composer Sandbox uploads", () => {
 
   const csv = () => new File(["a,b"], "data.csv", { type: "text/csv" });
 
-  it("offers Upload to Sandbox when the Chat can upload", () => {
+  it("offers Upload to Sandbox when the Session can upload", () => {
     renderComposer({ canUploadToSandbox: true });
     openMenu();
 

@@ -70,7 +70,7 @@ const toolToToolSet: Record<string, string> = {
   createComment: "kanban",
   updateComment: "kanban",
   deleteComment: "kanban",
-  // why: kept so Tool parts already stored in Chats still resolve their Tool set
+  // why: kept so Tool parts already stored in Sessions still resolve their Tool set
   upsertCard: "kanban",
   upsertComment: "kanban",
   createBoard: "kanban-boards",
@@ -114,8 +114,10 @@ const toolToToolSet: Record<string, string> = {
   deleteNotification: "notifications",
   memorySearch: "memory",
   memoryGet: "memory",
-  listChats: "chats",
-  readTranscript: "chats",
+  listSessions: "sessions",
+  readTranscript: "sessions",
+  // why: stored messages keep their listChats calls and still show this set's icon
+  listChats: "sessions",
   createArtifact: "artifacts",
   updateArtifact: "artifacts",
   readArtifact: "artifacts",
@@ -157,7 +159,7 @@ const toolSetIcons: Record<string, LucideIcon> = {
   "web-fetch": GlobeIcon,
   notifications: BellIcon,
   memory: BrainIcon,
-  chats: MessageSquareIcon,
+  sessions: MessageSquareIcon,
   artifacts: FileTextIcon,
   sandbox: BoxIcon,
 };
@@ -189,7 +191,7 @@ function useTool() {
 export const toolRowClassName =
   "flex w-full min-w-0 items-center gap-2 text-left text-muted-foreground text-sm";
 
-// why: size-6 matches the assistant avatar, so text lines up beside the chat
+// why: size-6 matches the assistant avatar, so text lines up beside the message
 export const toolRowIconSlotClassName =
   "flex size-6 shrink-0 items-center justify-center";
 
@@ -337,7 +339,7 @@ export function ToolContent({ className, ...props }: ToolContentProps) {
   return (
     <CollapsibleContent
       className={cn(
-        // why: pl-8 lines the body up with the chat text; sections gap, never rules
+        // why: pl-8 lines the body up with the message text; sections gap, never rules
         "mt-3 flex flex-col gap-4 pl-8 text-sm",
         "data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-top-2 data-[state=open]:slide-in-from-top-2 text-muted-foreground outline-none data-[state=closed]:animate-out data-[state=open]:animate-in",
         className,

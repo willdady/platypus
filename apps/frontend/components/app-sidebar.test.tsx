@@ -47,9 +47,9 @@ vi.mock("@/lib/format-date", () => ({
 }));
 
 import { AppSidebar } from "./app-sidebar";
-import { chatListEntity, scopedUrl } from "@/lib/api-write";
+import { agentSessionListEntity, scopedUrl } from "@/lib/api-write";
 
-const CHAT_LIST = "chat?limit=100";
+const AGENT_SESSION_LIST = "sessions?limit=100";
 
 function setRead(
   workspaceId: string,
@@ -60,7 +60,7 @@ function setRead(
   reads.set(`${workspaceId}|${entity}`, { data, isLoading: false, error });
 }
 
-function chat(
+function agentSession(
   id: string,
   labelText: string,
   over: Record<string, unknown> = {},
@@ -165,7 +165,7 @@ describe("AppSidebar New chat", () => {
       renderSidebar();
 
       act(() => {
-        screen.getByTestId("new-chat-hint").focus();
+        screen.getByTestId("new-agent-session-hint").focus();
       });
 
       expect(await screen.findByRole("tooltip")).toHaveTextContent(hint);
@@ -176,19 +176,19 @@ describe("AppSidebar New chat", () => {
     ["loading", LOADING],
     ["errored", { data: undefined, isLoading: false, error: new Error("500") }],
     ["has providers", { data: { results: [{ id: "p1" }] }, isLoading: false }],
-  ])("links to the chat page while the providers read is %s", (_, read) => {
+  ])("links to the Session page while the providers read is %s", (_, read) => {
     reads.set("ws1|providers", read);
     renderSidebar();
 
     expect(screen.getByRole("link", { name: "New chat" })).toHaveAttribute(
       "href",
-      "/org1/workspace/ws1/chat",
+      "/org1/workspace/ws1/sessions",
     );
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 });
 
-describe("AppSidebar chat history", () => {
+describe("AppSidebar Session history", () => {
   it("shows a skeleton group until the list first loads", () => {
     seedHeader();
     const { rerender } = renderSidebar();
@@ -197,8 +197,8 @@ describe("AppSidebar chat history", () => {
       screen.getByRole("status", { name: "Loading chats" }),
     ).toBeInTheDocument();
 
-    setRead("ws1", CHAT_LIST, {
-      results: [chat("c1", "First chat")],
+    setRead("ws1", AGENT_SESSION_LIST, {
+      results: [agentSession("c1", "First session")],
     });
     rerender(
       <SidebarProvider>
@@ -209,12 +209,12 @@ describe("AppSidebar chat history", () => {
     expect(
       screen.queryByRole("status", { name: "Loading chats" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText(shown("First chat"))).toBeInTheDocument();
+    expect(screen.getByText(shown("First session"))).toBeInTheDocument();
   });
 
   it("shows ListError with a retry when the first load fails", () => {
     seedHeader();
-    setRead("ws1", CHAT_LIST, undefined, new Error("500"));
+    setRead("ws1", AGENT_SESSION_LIST, undefined, new Error("500"));
     renderSidebar();
 
     expect(screen.getByRole("alert")).toHaveTextContent(
@@ -231,7 +231,7 @@ describe("AppSidebar chat history", () => {
     const scope = { orgId: "org1", workspaceId: "ws1" };
     expect(
       matchesKey(
-        scopedUrl("http://test", chatListEntity({ limit: 100 }), scope),
+        scopedUrl("http://test", agentSessionListEntity({ limit: 100 }), scope),
       ),
     ).toBe(true);
     expect(matchesKey(scopedUrl("http://test", "providers", scope))).toBe(
@@ -248,41 +248,44 @@ describe("AppSidebar chat history", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("keeps the chats when a revalidation fails but data is already shown", () => {
+  it("keeps the Sessions when a revalidation fails but data is already shown", () => {
     seedHeader();
-    const data = { results: [chat("c1", "First chat")] };
-    setRead("ws1", CHAT_LIST, data);
+    const data = { results: [agentSession("c1", "First session")] };
+    setRead("ws1", AGENT_SESSION_LIST, data);
     const { rerender } = renderSidebar();
-    expect(screen.getByText(shown("First chat"))).toBeInTheDocument();
+    expect(screen.getByText(shown("First session"))).toBeInTheDocument();
 
-    setRead("ws1", CHAT_LIST, data, new Error("500"));
+    setRead("ws1", AGENT_SESSION_LIST, data, new Error("500"));
     rerender(
       <SidebarProvider>
         <AppSidebar />
       </SidebarProvider>,
     );
 
-    expect(screen.getByText(shown("First chat"))).toBeInTheDocument();
+    expect(screen.getByText(shown("First session"))).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("shows each Chat's label from the API", () => {
+  it("shows each Session's label from the API", () => {
     seedHeader();
-    setRead("ws1", CHAT_LIST, {
-      results: [chat("c1", "File chat"), chat("c2", "First line")],
+    setRead("ws1", AGENT_SESSION_LIST, {
+      results: [
+        agentSession("c1", "File session"),
+        agentSession("c2", "First line"),
+      ],
     });
     renderSidebar();
 
-    expect(screen.getByText(shown("File chat"))).toBeInTheDocument();
+    expect(screen.getByText(shown("File session"))).toBeInTheDocument();
     expect(screen.getByText(shown("First line"))).toBeInTheDocument();
     expect(screen.queryByText("Pinned")).not.toBeInTheDocument();
   });
 
   it("renders a normal label's date in the viewer's locale and time zone", () => {
     seedHeader();
-    setRead("ws1", CHAT_LIST, {
+    setRead("ws1", AGENT_SESSION_LIST, {
       results: [
-        chat("c1", "First line", {
+        agentSession("c1", "First line", {
           createdAt: "2026-03-03T21:00:00.000Z",
         }),
       ],
@@ -296,12 +299,12 @@ describe("AppSidebar chat history", () => {
     expect(screen.queryByText("First line")).not.toBeInTheDocument();
   });
 
-  it("marks an A2A Chat with an icon naming its client", () => {
+  it("marks an A2A Session with an icon naming its client", () => {
     seedHeader();
-    setRead("ws1", CHAT_LIST, {
+    setRead("ws1", AGENT_SESSION_LIST, {
       results: [
         {
-          ...chat("c1", "Order question"),
+          ...agentSession("c1", "Order question"),
           a2aClientName: "Telegram via Hermes",
         },
       ],
@@ -318,11 +321,13 @@ describe("AppSidebar chat history", () => {
     ).toBeInTheDocument();
   });
 
-  it("never shows the previous Workspace's chats under a new one", () => {
+  it("never shows the previous Workspace's Sessions under a new one", () => {
     seedHeader();
-    setRead("ws1", CHAT_LIST, { results: [chat("c1", "Alpha chat")] });
+    setRead("ws1", AGENT_SESSION_LIST, {
+      results: [agentSession("c1", "Alpha session")],
+    });
     const { rerender } = renderSidebar();
-    expect(screen.getByText(shown("Alpha chat"))).toBeInTheDocument();
+    expect(screen.getByText(shown("Alpha session"))).toBeInTheDocument();
 
     params.workspaceId = "ws2";
     rerender(
@@ -331,7 +336,7 @@ describe("AppSidebar chat history", () => {
       </SidebarProvider>,
     );
 
-    expect(screen.queryByText(shown("Alpha chat"))).not.toBeInTheDocument();
+    expect(screen.queryByText(shown("Alpha session"))).not.toBeInTheDocument();
     expect(
       screen.getByRole("status", { name: "Loading chats" }),
     ).toBeInTheDocument();
@@ -390,7 +395,9 @@ describe("AppSidebar mobile sheet", () => {
 
   it("puts the switcher and Workspace rows above New chat and the Chat list", async () => {
     setRead("ws1", "providers", { results: [{ id: "p1" }] });
-    setRead("ws1", CHAT_LIST, { results: [chat("c1", "First chat")] });
+    setRead("ws1", AGENT_SESSION_LIST, {
+      results: [agentSession("c1", "First session")],
+    });
     renderSidebar();
 
     const sheet = await openSheet();
@@ -401,7 +408,9 @@ describe("AppSidebar mobile sheet", () => {
     const rows = within(workspaceNav)
       .getAllByRole("link")
       .map((link) => link.textContent?.trim());
-    const newChat = within(sheet).getByRole("link", { name: "New chat" });
+    const newAgentSession = within(sheet).getByRole("link", {
+      name: "New chat",
+    });
 
     expect(rows).toEqual(["Boards", "Artifacts", "Workspace settings"]);
     expect(
@@ -418,23 +427,25 @@ describe("AppSidebar mobile sheet", () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      workspaceNav.compareDocumentPosition(newChat) &
+      workspaceNav.compareDocumentPosition(newAgentSession) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
       within(sheet).queryByRole("searchbox", { name: "Search chats" }),
     ).not.toBeInTheDocument();
     expect(
-      within(sheet).getByRole("link", { name: shown("First chat") }),
+      within(sheet).getByRole("link", { name: shown("First session") }),
     ).toBeInTheDocument();
   });
 
   it.each([
     ["a Workspace row", "Boards"],
-    ["a Chat", shown("First chat")],
+    ["a Session", shown("First session")],
   ])("closes the sheet when %s is picked", async (_, name) => {
     setRead("ws1", "providers", { results: [{ id: "p1" }] });
-    setRead("ws1", CHAT_LIST, { results: [chat("c1", "First chat")] });
+    setRead("ws1", AGENT_SESSION_LIST, {
+      results: [agentSession("c1", "First session")],
+    });
     renderSidebar();
 
     const sheet = await openSheet();
@@ -444,12 +455,12 @@ describe("AppSidebar mobile sheet", () => {
   });
 });
 
-describe("AppSidebar chat actions", () => {
+describe("AppSidebar Session actions", () => {
   beforeEach(() => {
     vi.useRealTimers();
   });
 
-  const openChatMenu = (label: string) => {
+  const openAgentSessionMenu = (label: string) => {
     const trigger = screen.getByRole("button", {
       name: `Actions for ${label}`,
     });
@@ -461,12 +472,12 @@ describe("AppSidebar chat actions", () => {
 
   it("offers only a destructive Delete, with no Edit or Pin", () => {
     seedHeader();
-    setRead("ws1", CHAT_LIST, {
-      results: [chat("c1", "First chat")],
+    setRead("ws1", AGENT_SESSION_LIST, {
+      results: [agentSession("c1", "First session")],
     });
     renderSidebar();
 
-    const menu = openChatMenu(shown("First chat"));
+    const menu = openAgentSessionMenu(shown("First session"));
     expect(
       within(menu)
         .getAllByRole("menuitem")
@@ -477,22 +488,25 @@ describe("AppSidebar chat actions", () => {
     ).toHaveAttribute("data-variant", "destructive");
   });
 
-  it("names the Chat's label in the delete confirmation", async () => {
+  it("names the Session's label in the delete confirmation", async () => {
     seedHeader();
-    setRead("ws1", CHAT_LIST, {
-      results: [chat("c1", "First chat")],
+    setRead("ws1", AGENT_SESSION_LIST, {
+      results: [agentSession("c1", "First session")],
     });
     renderSidebar();
 
     fireEvent.click(
-      within(openChatMenu(shown("First chat"))).getByRole("menuitem", {
-        name: "Delete",
-      }),
+      within(openAgentSessionMenu(shown("First session"))).getByRole(
+        "menuitem",
+        {
+          name: "Delete",
+        },
+      ),
     );
     const dialog = screen.getByRole("dialog");
     expect(
       within(dialog).getByText(
-        `Are you sure you want to delete "${shown("First chat")}"? This action cannot be undone.`,
+        `Are you sure you want to delete "${shown("First session")}"? This action cannot be undone.`,
       ),
     ).toBeInTheDocument();
   });
@@ -503,13 +517,18 @@ describe("AppSidebar chat actions", () => {
       vi.fn().mockResolvedValue(jsonResponse(409, { error: "Chat is busy" })),
     );
     seedHeader();
-    setRead("ws1", CHAT_LIST, { results: [chat("c1", "First chat")] });
+    setRead("ws1", AGENT_SESSION_LIST, {
+      results: [agentSession("c1", "First session")],
+    });
     renderSidebar();
 
     fireEvent.click(
-      within(openChatMenu(shown("First chat"))).getByRole("menuitem", {
-        name: "Delete",
-      }),
+      within(openAgentSessionMenu(shown("First session"))).getByRole(
+        "menuitem",
+        {
+          name: "Delete",
+        },
+      ),
     );
     const dialog = screen.getByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
@@ -519,15 +538,18 @@ describe("AppSidebar chat actions", () => {
     );
   });
 
-  it("offers a non-owner no chat actions", () => {
+  it("offers a non-owner no Session actions", () => {
     auth.ownsWorkspace = false;
     seedHeader();
-    setRead("ws1", CHAT_LIST, {
-      results: [chat("c1", "First chat"), chat("c2", "Second chat")],
+    setRead("ws1", AGENT_SESSION_LIST, {
+      results: [
+        agentSession("c1", "First session"),
+        agentSession("c2", "Second session"),
+      ],
     });
     renderSidebar();
 
-    for (const label of ["First chat", "Second chat"]) {
+    for (const label of ["First session", "Second session"]) {
       expect(
         screen.queryByRole("button", { name: `Actions for ${shown(label)}` }),
       ).not.toBeInTheDocument();
@@ -537,7 +559,9 @@ describe("AppSidebar chat actions", () => {
   it("keeps New chat and the Chat list, with no Artifacts button", () => {
     setRead("ws1", "providers", { results: [{ id: "p1" }] });
     seedHeader();
-    setRead("ws1", CHAT_LIST, { results: [chat("c1", "First chat")] });
+    setRead("ws1", AGENT_SESSION_LIST, {
+      results: [agentSession("c1", "First session")],
+    });
     renderSidebar();
 
     expect(
@@ -545,10 +569,10 @@ describe("AppSidebar chat actions", () => {
     ).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "New chat" })).toHaveAttribute(
       "href",
-      "/org1/workspace/ws1/chat",
+      "/org1/workspace/ws1/sessions",
     );
     expect(
-      screen.getByRole("link", { name: shown("First chat") }),
+      screen.getByRole("link", { name: shown("First session") }),
     ).toBeInTheDocument();
   });
 });

@@ -141,7 +141,7 @@ describe("FirstAgentForm submission", () => {
     });
   });
 
-  it("opens a new Chat with the created Agent selected", async () => {
+  it("opens a new Session with the created Agent selected", async () => {
     stubAcceptedSave({ id: "agent-1" });
     renderForm();
 
@@ -149,13 +149,13 @@ describe("FirstAgentForm submission", () => {
 
     await waitFor(() =>
       expect(push).toHaveBeenCalledWith(
-        "/org1/workspace/ws1/chat?agentId=agent-1",
+        "/org1/workspace/ws1/sessions?agentId=agent-1",
       ),
     );
     expect(toastSuccess).toHaveBeenCalledWith("Agent created");
   });
 
-  it("waits for the Agent list to refetch before opening the Chat, without emptying it", async () => {
+  it("waits for the Agent list to refetch before opening the Session, without emptying it", async () => {
     let refetched!: () => void;
     configuredMutate.mockReturnValue(
       new Promise<void>((resolve) => {

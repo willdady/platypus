@@ -3,7 +3,7 @@
 import { ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
 import type { TranscriptSummaryStats } from "@platypus/schemas";
-import type { ChatTranscriptSummary } from "@/lib/chat-summary";
+import type { AgentSessionTranscriptSummary } from "@/lib/agent-session-summary";
 import { formatTokenCount } from "@/lib/token-count";
 import { cn } from "@/lib/utils";
 
@@ -33,7 +33,7 @@ export function TranscriptSummaryDivider({
   summary,
   className,
 }: {
-  summary: ChatTranscriptSummary;
+  summary: AgentSessionTranscriptSummary;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);

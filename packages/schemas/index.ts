@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { PlatypusUIMessage } from "./chat-ui-message.ts";
-import { transcriptSummarySchema } from "./chat-summary.ts";
+import type { PlatypusUIMessage } from "./agent-session-ui-message.ts";
+import { transcriptSummarySchema } from "./agent-session-summary.ts";
 
 // Every partial update schema is built with this rather than `.partial()`: in
 // Zod 4 a `.default()` still fills an absent key after `.partial()`, so an
@@ -234,23 +234,23 @@ export const workspaceUpdateSchema = strictRequest(
 
 /**
  * A Workspace transfer (ADR-0035): the member who becomes its Owner, and
- * whether its Chats and Memories go with it.
+ * whether its Sessions and Memories go with it.
  */
 export const workspaceTransferSchema = z.strictObject({
   newOwnerId: z.string().min(1),
   keepHistory: z.boolean(),
 });
 
-// Chat
+// Session
 
-export const chatStatusSchema = z.enum([
+export const agentSessionStatusSchema = z.enum([
   "running",
   "succeeded",
   "failed",
   "cancelled",
 ]);
 
-export type ChatStatus = z.infer<typeof chatStatusSchema>;
+export type AgentSessionStatus = z.infer<typeof agentSessionStatusSchema>;
 
 /**
  * Bounds on the sampling parameters an Agent can set. Temperature has no
@@ -331,53 +331,56 @@ export type JobSettings = z.infer<typeof jobSettingsSchema>;
 export type SamplingField = keyof typeof samplingFields;
 
 /**
- * Wide enough for a Trigger-run Chat's derived label: the longest Trigger name
+ * Wide enough for a Trigger-run Session's derived label: the longest Trigger name
  * plus ` · YYYY-MM-DD HH:MM UTC` (ADR-0044).
  */
-export const CHAT_LABEL_MAX_LENGTH = 128;
+export const AGENT_SESSION_LABEL_MAX_LENGTH = 128;
 
-/** The most characters of a normal Chat's first-line preview. */
-export const CHAT_LABEL_TEXT_MAX_LENGTH = 40;
+/** The most characters of a normal Session's first-line preview. */
+export const AGENT_SESSION_LABEL_TEXT_MAX_LENGTH = 40;
 
-const chatLabelTextSchema = z.string().min(1).max(CHAT_LABEL_TEXT_MAX_LENGTH);
+const agentSessionLabelTextSchema = z
+  .string()
+  .min(1)
+  .max(AGENT_SESSION_LABEL_TEXT_MAX_LENGTH);
 
-export const chatSchema = z.object({
+export const agentSessionSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
-  // Normal Chats: the text the browser shows after formatting the date locally.
-  labelText: chatLabelTextSchema.optional(),
-  // Trigger-run Chats: the Trigger's name and the run's UTC start time, complete.
-  label: z.string().min(1).max(CHAT_LABEL_MAX_LENGTH).optional(),
-  // The Active path, as `GET /:chatId` returns it (ADR-0026). Typed, not
+  // Normal Sessions: the text the browser shows after formatting the date locally.
+  labelText: agentSessionLabelTextSchema.optional(),
+  // Trigger-run Sessions: the Trigger's name and the run's UTC start time, complete.
+  label: z.string().min(1).max(AGENT_SESSION_LABEL_MAX_LENGTH).optional(),
+  // The Active path, as `GET /:agentSessionId` returns it (ADR-0026). Typed, not
   // checked: the server writes every stored message, and the AI SDK's
   // `validateUIMessages` owns their part shapes, so a Zod restatement would
   // only drift from it.
   messages: z.custom<PlatypusUIMessage[]>().optional(),
-  // Every live message's place in the Chat's tree, oldest first. Returned
+  // Every live message's place in the Session's tree, oldest first. Returned
   // beside `messages` so a client can tell which messages have Alternatives.
   tree: z
     .array(z.object({ id: z.string(), parentId: z.string().nullable() }))
     .optional(),
-  // The Chat's Transcript summaries (ADR-0041), newest first, beside `messages`
-  // so the Chat can render a divider at each summary's anchor and read whether
+  // The Session's Transcript summaries (ADR-0041), newest first, beside `messages`
+  // so the Session can render a divider at each summary's anchor and read whether
   // the composer meter's last reading predates a summary. Read-only in the
-  // product: nothing here is ever edited or deleted except with the Chat.
+  // product: nothing here is ever edited or deleted except with the Session.
   summaries: z.array(transcriptSummarySchema).optional(),
-  status: chatStatusSchema,
+  status: agentSessionStatusSchema,
   agentId: z.string().optional(),
-  // The name of the A2A token whose client started this Chat (ADR-0032),
-  // kept after the token is deleted. Absent for a Chat started in the UI.
+  // The name of the A2A token whose client started this Session (ADR-0032),
+  // kept after the token is deleted. Absent for a Session started in the UI.
   a2aClientName: z.string().optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });
 
-export type Chat = z.infer<typeof chatSchema>;
+export type AgentSession = z.infer<typeof agentSessionSchema>;
 
-// The Chat is addressed in the path (`POST …/chat/:chatId/turns`), so the body
+// The Session is addressed in the path (`POST …/sessions/:agentSessionId/turns`), so the body
 // carries only the Agent the turn runs against and what it is doing.
 const AGENT_REQUIRED_MESSAGE = "An Agent is required to send a turn.";
-const chatTurnSchema = z.object({
+const turnInputSchema = z.object({
   agentId: z
     .string({ error: AGENT_REQUIRED_MESSAGE })
     .min(1, AGENT_REQUIRED_MESSAGE),
@@ -393,7 +396,7 @@ export const SANDBOX_TRANSFER_MAX_BYTES = 25 * 1024 * 1024;
 
 /**
  * A Sandbox upload: a file a User placed in the Workspace's Sandbox from the
- * chat composer, recorded on the message as a `data-sandbox-upload` part. The
+ * composer, recorded on the message as a `data-sandbox-upload` part. The
  * model is told its path and size, never its bytes.
  */
 export const sandboxUploadSchema = z.object({
@@ -417,7 +420,7 @@ export const formatFileSize = (bytes: number): string => {
 };
 
 /**
- * A Chat turn: a new user message and the id it follows, the id of a reply
+ * A Turn: a new user message and the id it follows, the id of a reply
  * to regenerate, or the answers to a reply's tool approvals. An answer is only
  * whether the call may run: the server writes it onto its own stored part.
  *
@@ -425,8 +428,8 @@ export const formatFileSize = (bytes: number): string => {
  * metadata, which only the server writes. The backend also runs it through the
  * AI SDK's `validateUIMessages`, which knows each part's shape.
  */
-export const chatSubmitSchema = z.discriminatedUnion("trigger", [
-  chatTurnSchema
+export const turnSubmitSchema = z.discriminatedUnion("trigger", [
+  turnInputSchema
     .extend({
       trigger: z.literal("submit"),
       message: z.strictObject({
@@ -438,18 +441,18 @@ export const chatSubmitSchema = z.discriminatedUnion("trigger", [
           }),
         ),
       }),
-      // Always stated, null for a Chat's first message: the server never
+      // Always stated, null for a Session's first message: the server never
       // guesses what a message follows.
       parentId: z.string().nullable(),
     })
     .strict(),
-  chatTurnSchema
+  turnInputSchema
     .extend({
       trigger: z.literal("regenerate-message"),
       messageId: z.string().min(1),
     })
     .strict(),
-  chatTurnSchema
+  turnInputSchema
     .extend({
       trigger: z.literal("respond-to-approvals"),
       messageId: z.string().min(1),
@@ -469,28 +472,28 @@ export const chatSubmitSchema = z.discriminatedUnion("trigger", [
  * A switch between Alternatives: the message to show, which the Active path
  * then follows down to the newest message under it (ADR-0026).
  */
-export const chatActiveLeafSchema = z.strictObject({
+export const agentSessionActiveLeafSchema = z.strictObject({
   messageId: z.string().min(1),
 });
 
-export const CHAT_COMPACT_INSTRUCTION_MAX_LENGTH = 2000;
+export const AGENT_SESSION_COMPACT_INSTRUCTION_MAX_LENGTH = 2000;
 
 /**
  * A `/compact` request (issue #1111): the User's optional instruction steering
  * what the Transcript summary keeps.
  */
-export const chatCompactSchema = z.strictObject({
+export const agentSessionCompactSchema = z.strictObject({
   instruction: z
     .string()
     .trim()
     .min(1)
-    .max(CHAT_COMPACT_INSTRUCTION_MAX_LENGTH)
+    .max(AGENT_SESSION_COMPACT_INSTRUCTION_MAX_LENGTH)
     .optional(),
 });
 
-export type ChatSubmitData = z.infer<typeof chatSubmitSchema>;
+export type TurnSubmitData = z.infer<typeof turnSubmitSchema>;
 
-export const chatListItemSchema = chatSchema
+export const agentSessionListItemSchema = agentSessionSchema
   .pick({
     id: true,
     labelText: true,
@@ -500,9 +503,9 @@ export const chatListItemSchema = chatSchema
     createdAt: true,
     updatedAt: true,
   })
-  .extend({ labelText: chatLabelTextSchema });
+  .extend({ labelText: agentSessionLabelTextSchema });
 
-export type ChatListItem = z.infer<typeof chatListItemSchema>;
+export type AgentSessionListItem = z.infer<typeof agentSessionListItemSchema>;
 
 // Agent
 
@@ -512,7 +515,7 @@ export type ChatListItem = z.infer<typeof chatListItemSchema>;
  * single step never lets a tool-calling agent finish its work) while staying
  * low enough to bound a model that fails to converge.
  *
- * Lives here rather than beside either consumer: both the Chat-turn path and
+ * Lives here rather than beside either consumer: both the Turn path and
  * the Sub-Agent delegation path resolve an unset `maxSteps` through it, and
  * homing it in one of them makes the other import a module it has no other
  * reason to load.
@@ -704,7 +707,7 @@ export const agentUpdateSchema = agentCreateSchema;
 
 /**
  * A Skill name's shape, as a source fragment rather than a finished pattern:
- * the name is matched whole here, and anchored differently by the Chat input's
+ * the name is matched whole here, and anchored differently by the composer's
  * slash command, which reads it after a leading `/` and greedily — so
  * `/deploy-staging` can never resolve as `/deploy`. One source, so the two
  * cannot drift into disagreeing about what the user typed.
@@ -724,28 +727,29 @@ export const SKILL_ARGUMENT_HINT_MAX_LENGTH = 120;
 const skillNameRegex = new RegExp(`^${SKILL_NAME_SOURCE}$`);
 
 /**
- * The commands the Chat input runs itself rather than resolving to a Skill
+ * The commands the composer runs itself rather than resolving to a Skill
  * (issue #1111). Their names are reserved: a Skill may not take one, so a
  * typed `/compact` can never mean two things and neither hides the other.
  */
-export const BUILT_IN_CHAT_COMMANDS = [
+export const BUILT_IN_AGENT_SESSION_COMMANDS = [
   {
     name: "compact",
     argumentHint: "[what the summary should keep]",
   },
 ] as const;
 
-export type BuiltInChatCommandName =
-  (typeof BUILT_IN_CHAT_COMMANDS)[number]["name"];
+export type BuiltInAgentSessionCommandName =
+  (typeof BUILT_IN_AGENT_SESSION_COMMANDS)[number]["name"];
 
-const BUILT_IN_CHAT_COMMAND_NAMES = new Set<string>(
-  BUILT_IN_CHAT_COMMANDS.map((command) => command.name),
+const BUILT_IN_AGENT_SESSION_COMMAND_NAMES = new Set<string>(
+  BUILT_IN_AGENT_SESSION_COMMANDS.map((command) => command.name),
 );
 
-/** Whether `name` is a built-in chat command's, and so no Skill's. */
-export const isBuiltInChatCommandName = (
+/** Whether `name` is a built-in command's, and so no Skill's. */
+export const isBuiltInAgentSessionCommandName = (
   name: string,
-): name is BuiltInChatCommandName => BUILT_IN_CHAT_COMMAND_NAMES.has(name);
+): name is BuiltInAgentSessionCommandName =>
+  BUILT_IN_AGENT_SESSION_COMMAND_NAMES.has(name);
 
 /**
  * One file bundled with a Skill other than `SKILL.md`, as the API lists it.
@@ -775,7 +779,7 @@ export const skillBaseSchema = z.object({
     .max(SKILL_NAME_MAX_LENGTH)
     .regex(skillNameRegex, "Skill name must be kebab-case")
     .refine(
-      (name) => !isBuiltInChatCommandName(name),
+      (name) => !isBuiltInAgentSessionCommandName(name),
       "This name is reserved for a built-in chat command",
     ),
   description: z
@@ -1498,7 +1502,7 @@ export const providerApiModeSchema = z.enum(["chat", "responses"]);
 //
 // `contextWindow` is the vendor's published TOTAL token capacity for this
 // model, declared by an Org Admin because nothing can discover it — see
-// ADR-0018. Optional always: where it is absent, the Chat's context meter is
+// ADR-0018. Optional always: where it is absent, the context meter is
 // hidden and nothing else changes.
 //
 // `maxOutputTokens` caps a SINGLE reply, and unlike `contextWindow` it is
@@ -1521,11 +1525,11 @@ export const providerApiModeSchema = z.enum(["chat", "responses"]);
 // --- Model aliases (issue #386, ADR-0017) ---
 //
 // A Model alias is a stable name a Provider gives one of its enabled models, so
-// an Agent or Chat can reference the name instead of the concrete vendor id and
+// an Agent or Session can reference the name instead of the concrete vendor id and
 // repointing the alias upgrades every reference at once.
 //
 // The prefix marks REFERENCES, never DEFINITIONS. `modelIds[].alias` holds the
-// bare name (`flagship`); `agent.modelId` / `chat.modelId` hold
+// bare name (`flagship`); `agent.modelId` / `session.modelId` hold
 // `alias:flagship`. Those two fields are the only places a string could mean
 // either thing, so they are the only ones that need marking — and the marking
 // makes a stored row readable on its own, without cross-referencing the
@@ -1534,7 +1538,7 @@ export const MODEL_ALIAS_PREFIX = "alias:";
 
 /**
  * A model id that has been resolved against a Provider's `modelIds` — never a
- * raw `agent.modelId` / `chat.modelId`, which may hold an alias reference.
+ * raw `agent.modelId` / `session.modelId`, which may hold an alias reference.
  *
  * Nominal on purpose. Every bug this feature keeps producing has one shape:
  * logic answering "did the model change?" or "which entry is this?" by
@@ -1687,13 +1691,15 @@ export const CLEARABLE_TOOL_NAMES: ReadonlySet<string> = new Set([
   "readSkillFile",
   "loadSkill",
   "delegate",
+  "listSessions",
+  // why: kept so stored messages with old calls stay clearable
   "listChats",
   "readTranscript",
   "readArtifact",
 ]);
 
 /**
- * Bounds on one page of a Chat's Transcript, read by the **Chats** Tool set's
+ * Bounds on one page of a Session's Transcript, read by the **Sessions** Tool set's
  * `readTranscript` (issue #1005). A page holds at most this many messages and
  * at most this many bytes of them. An oversized message is reduced on its
  * own page and includes a notice.
@@ -1703,8 +1709,8 @@ export const CLEARABLE_TOOL_NAMES: ReadonlySet<string> = new Set([
  * capped at 1 MB — while keeping a long Transcript a handful of pages rather
  * than hundreds.
  */
-export const CHAT_TRANSCRIPT_PAGE_MAX_MESSAGES = 50;
-export const CHAT_TRANSCRIPT_PAGE_MAX_BYTES = 32 * 1024;
+export const AGENT_SESSION_TRANSCRIPT_PAGE_MAX_MESSAGES = 50;
+export const AGENT_SESSION_TRANSCRIPT_PAGE_MAX_BYTES = 32 * 1024;
 
 /**
  * The fraction of the declared Context window at which Tool-result clearing
@@ -1803,7 +1809,7 @@ export const clearingPrefixLength = (input: {
 };
 
 /**
- * The Context occupancy readings already persisted on a Chat's Active path, in
+ * The Context occupancy readings already persisted on a Session's Active path, in
  * transcript order. Only assistant messages carrying the key count: an absent
  * key means the turn reported no reading, while `null` is an erased reading
  * and reads as unknown, like `nextTurnOccupancy` treats it.
@@ -1827,7 +1833,7 @@ export const occupancyReadingsOf = (
 
 /**
  * Transcript summarising (ADR-0041, issue #1716): a durable **Transcript
- * summary** of a Chat's older Transcript, sent to the model in place of the
+ * summary** of a Session's older Transcript, sent to the model in place of the
  * messages it covers.
  *
  * Constants, deliberately not env knobs — the same shape as Tool-result
@@ -1844,7 +1850,7 @@ export const occupancyReadingsOf = (
 export const TRANSCRIPT_SUMMARY_TRIGGER = 0.8;
 
 /**
- * The fraction at which the pre-turn **backstop** engages: a Chat whose
+ * The fraction at which the pre-turn **backstop** engages: a Session whose
  * Projected occupancy is already this full, with no usable summary, waits for
  * a summary before calling the model rather than risking a Provider overflow.
  */
@@ -1870,7 +1876,7 @@ export const TRANSCRIPT_SUMMARY_KEEP_TURNS_WITH_SUMMARY = 1;
 /**
  * The summary-handoff call's output ceiling, the same as memory extraction's.
  * On a thinking model it counts the reasoning too, and a reply that reaches it
- * is a failed summary, not a stored one — so it leaves room for a long Chat's
+ * is a failed summary, not a stored one — so it leaves room for a long Session's
  * summary after the model's thinking. A fixed constant, not derived from a
  * Context window; the Agent's own model is held to its declared Max output
  * tokens.
@@ -1879,7 +1885,7 @@ export const TRANSCRIPT_SUMMARY_MAX_OUTPUT_TOKENS = 8_192;
 
 /**
  * A Context occupancy reading as it is stored on an assistant message
- * (`ChatMessageMetadata.contextOccupancy`): the input-token count the vendor
+ * (`AgentSessionMessageMetadata.contextOccupancy`): the input-token count the vendor
  * reported for the last model call of a turn, and that call's output count.
  *
  * Both figures are the vendor's own. Nothing here is estimated, and no reading
@@ -1892,7 +1898,7 @@ export type ContextOccupancyReading = {
 
 /**
  * The size the NEXT model call starts at, given the last one's reading:
- * everything that call was sent, plus the reply it produced, because a Chat
+ * everything that call was sent, plus the reply it produced, because a Session
  * re-sends its Transcript in full and that reply is now part of it.
  *
  * Distinct from Context occupancy itself, which is one call's input count and
@@ -1958,7 +1964,7 @@ export const clearingEngaged = (input: {
  * `max_tokens`/`max_completion_tokens` belong to the Output ceiling and
  * `response_format` to structured output; the rest are the request's own
  * shape. Sampling keys are not here: a fragment may default them, and the run
- * drops any the Agent or Chat already set (#1521).
+ * drops any the Agent or Session already set (#1521).
  */
 export const REASONING_RESERVED_KEYS = [
   "model",
@@ -2389,7 +2395,7 @@ export const PROVIDER_SECURITY_GUARDRAILS_MAX_LENGTH = 8000;
 
 /**
  * The only placeholder a Provider custom Header **value** may contain. Every
- * occurrence is replaced, on every request, with the Chat's id — or, for a
+ * occurrence is replaced, on every request, with the Session's id — or, for a
  * headless Trigger run, that run's id — so an upstream can route by a stable
  * per-session value. Header names are never substituted.
  */
@@ -2464,7 +2470,7 @@ const providerBaseSchema = z.object({
   project: z.string().optional(),
   apiMode: providerApiModeSchema,
   // Which of "no search" / this provider's own tool / a plugin Web-search
-  // backend serves the chat search toggle (ADR-0014). Replaces the old
+  // backend serves the search toggle (ADR-0014). Replaces the old
   // `nativeSearchEnabled` + `webBackend` pair — a switch and
   // a select cannot both gate the same slot without one of them being
   // unreachable-false from the other. `SEARCH_SOURCE_NATIVE` is offered only
@@ -3653,9 +3659,9 @@ export const triggerBaseSchema = z.object({
   search: z.boolean().default(false),
   // Whether a firing composes the `<memories>` block. Off by default: a
   // headless run should not have a system prompt that drifts with the
-  // Workspace User's unrelated interactive-chat activity.
+  // Workspace User's unrelated interactive-turn activity.
   includeMemories: z.boolean().default(false),
-  // Whether memory extraction reads this Trigger's run Chats. Off by default:
+  // Whether memory extraction reads this Trigger's run Sessions. Off by default:
   // a run has no User whose preferences a Memory would capture.
   extractMemories: z.boolean().default(false),
   lastRunAt: z.date().nullable().optional(),
@@ -3871,7 +3877,7 @@ export const triggerRunStatsSchema = z.object({
   /**
    * Set only when the run stopped because it hit the model's output ceiling.
    * Absent rather than `false` so an untruncated run stores nothing, matching
-   * the equivalent marker on a Chat message.
+   * the equivalent marker on a Session message.
    */
   truncatedByTokenLimit: z.literal(true).optional(),
   /**
@@ -4087,12 +4093,12 @@ export type TriggerRunDetailResponse = z.infer<
 // Notification
 
 /**
- * The Chat or Trigger run a Notification was posted from; null outside a run,
- * or once that Chat is deleted or that run is pruned.
+ * The Session or Trigger run a Notification was posted from; null outside a run,
+ * or once that Session is deleted or that run is pruned.
  */
 export const notificationSourceSchema = z
   .discriminatedUnion("kind", [
-    z.object({ kind: z.literal("chat"), chatId: z.string() }),
+    z.object({ kind: z.literal("session"), agentSessionId: z.string() }),
     z.object({ kind: z.literal("triggerRun"), triggerRunId: z.string() }),
   ])
   .nullable();
@@ -5020,13 +5026,13 @@ export const paginationQuerySchema = (defaultLimit: number) =>
 
 /**
  * Which page of a Workspace's Artifacts to list, optionally narrowed to the
- * titles containing some text, to one type, or to one source Chat.
+ * titles containing some text, to one type, or to one source Session.
  */
 export const artifactListQuerySchema = paginationQuerySchema(50).extend({
   search: z.string().optional(),
   type: artifactTypeSchema.optional(),
-  /** Narrow the list to Artifacts first produced by one Chat. */
-  sourceChatId: z.string().optional(),
+  /** Narrow the list to Artifacts first produced by one Session. */
+  sourceAgentSessionId: z.string().optional(),
 });
 
 /** The body that renames an Artifact; the title obeys the same bound as create. */
@@ -5036,7 +5042,7 @@ export const artifactUpdateSchema = z.strictObject({
 
 /**
  * A version to read; omitted means the latest. Named in the query string so a
- * Chat card can open the version its turn produced.
+ * Session card can open the version its turn produced.
  */
 export const artifactVersionQuerySchema = z.strictObject({
   version: z.coerce.number().int().positive().optional(),
@@ -5078,5 +5084,5 @@ export const artifactVersionListSchema = z.object({
 
 export type ArtifactVersionList = z.infer<typeof artifactVersionListSchema>;
 
-export * from "./chat-ui-message.ts";
-export * from "./chat-summary.ts";
+export * from "./agent-session-ui-message.ts";
+export * from "./agent-session-summary.ts";

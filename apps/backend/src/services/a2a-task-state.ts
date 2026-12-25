@@ -21,8 +21,8 @@ import {
   type A2aTaskEndState,
 } from "../db/schema.ts";
 import type { RunStatus } from "../runs/types.ts";
-import type { ChatMessageMetadata } from "../types.ts";
-import type { ChatStatus } from "@platypus/schemas";
+import type { AgentSessionMessageMetadata } from "../types.ts";
+import type { AgentSessionStatus } from "@platypus/schemas";
 import {
   joinA2aReplyText,
   replyArtifact,
@@ -162,7 +162,7 @@ export type TaskStatus = {
 };
 
 export type TaskReading = TaskRow & {
-  agentSessionStatus: ChatStatus | null;
+  agentSessionStatus: AgentSessionStatus | null;
   leafId: string | null;
   firstReplyId: string | null;
 };
@@ -290,7 +290,7 @@ export type RecordedReply = {
 
 const stopReasonOf = (metadata: unknown): StopReason | undefined => {
   const marked = (metadata ?? {}) as Pick<
-    ChatMessageMetadata,
+    AgentSessionMessageMetadata,
     "stoppedAtStepLimit" | "truncatedByTokenLimit"
   >;
   if (marked.stoppedAtStepLimit) return "max_steps";
@@ -300,7 +300,7 @@ const stopReasonOf = (metadata: unknown): StopReason | undefined => {
 
 // why: written beside the reply as it is claimed; older replies predate it and read as searched
 const searchUnavailableOf = (metadata: unknown): boolean =>
-  (metadata as Pick<ChatMessageMetadata, "searchUnavailable"> | null)
+  (metadata as Pick<AgentSessionMessageMetadata, "searchUnavailable"> | null)
     ?.searchUnavailable === true;
 
 const STOP_REASON_TEXT: Record<StopReason, string> = {

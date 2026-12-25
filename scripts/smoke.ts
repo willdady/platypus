@@ -4,7 +4,7 @@
  *     pnpm smoke
  *
  * Signs in as the admin, opens a throwaway Organization and Workspace through
- * the UI, sends a chat message and waits for the streamed reply. The model is
+ * the UI, sends a turn and waits for the streamed reply. The model is
  * a local stub of the OpenAI Chat Completions API, so no provider key is
  * needed; the backend must be able to reach this machine on `127.0.0.1`. The
  * Organization is deleted afterwards, taking everything in it.
@@ -31,7 +31,7 @@ const REPLY = "Hello from the smoke test";
 const MODEL = "smoke-model";
 
 // Answers every completion with REPLY: streamed as SSE chunks when asked to
-// stream (the chat turn), as one JSON body otherwise (e.g. title generation).
+// stream (the turn), as one JSON body otherwise (e.g. title generation).
 const stub = createServer((req, res) => {
   let raw = "";
   req.on("data", (chunk: Buffer) => (raw += chunk.toString()));
@@ -90,7 +90,7 @@ try {
   await page.waitForURL((url) => !url.pathname.startsWith("/sign-in"));
 
   // Setup goes through the API with the browser's session: the smoke is the
-  // chat path, not the create forms.
+  // session path, not the create forms.
   const post = async <T>(path: string, data: object) => {
     const response = await page.request.post(api(path), {
       data,
@@ -123,6 +123,7 @@ try {
   await page.getByRole("link", { name: orgName }).click();
   await page.getByRole("link", { name: workspaceName }).click();
   await page.getByRole("link", { name: "New chat" }).click();
+  await page.waitForURL(/\/sessions\/[^/]+$/);
 
   const composer = page.getByPlaceholder("What would you like to know?");
   await composer.fill("Say hello");

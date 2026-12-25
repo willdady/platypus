@@ -1,11 +1,11 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../index.ts";
 import { agentSessionMessage, trigger, triggerRun } from "../db/schema.ts";
-import { CHAT_LABEL_TEXT_MAX_LENGTH } from "@platypus/schemas";
+import { AGENT_SESSION_LABEL_TEXT_MAX_LENGTH } from "@platypus/schemas";
 import { activePathOf } from "./agent-session-messages.ts";
 
 export const AGENT_SESSION_LABEL_PREVIEW_MAX_LENGTH =
-  CHAT_LABEL_TEXT_MAX_LENGTH;
+  AGENT_SESSION_LABEL_TEXT_MAX_LENGTH;
 export const AGENT_SESSION_LABEL_FALLBACK = "New chat";
 
 type AgentSessionLabelMessage = { role: string; parts: unknown };

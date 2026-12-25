@@ -91,11 +91,13 @@ describe("workspaceRoutes", () => {
     expect(routes.root).toBe("/org1/workspace/ws1");
   });
 
-  it("builds chat paths", () => {
-    expect(routes.chat.root).toBe("/org1/workspace/ws1/chat");
-    expect(routes.chat.detail("c1")).toBe("/org1/workspace/ws1/chat/c1");
-    expect(routes.chat.forAgent("a1")).toBe(
-      "/org1/workspace/ws1/chat?agentId=a1",
+  it("builds session paths", () => {
+    expect(routes.sessions.root).toBe("/org1/workspace/ws1/sessions");
+    expect(routes.sessions.detail("c1")).toBe(
+      "/org1/workspace/ws1/sessions/c1",
+    );
+    expect(routes.sessions.forAgent("a1")).toBe(
+      "/org1/workspace/ws1/sessions?agentId=a1",
     );
   });
 
@@ -141,8 +143,8 @@ describe("workspaceRoutes", () => {
     expect(routes.triggerRuns.forTrigger("a b&c")).toBe(
       "/org1/workspace/ws1/trigger-runs?triggerId=a%20b%26c",
     );
-    expect(routes.chat.forAgent("a b&c")).toBe(
-      "/org1/workspace/ws1/chat?agentId=a%20b%26c",
+    expect(routes.sessions.forAgent("a b&c")).toBe(
+      "/org1/workspace/ws1/sessions?agentId=a%20b%26c",
     );
   });
 
@@ -206,7 +208,7 @@ describe("workspaceRoutes", () => {
   it("scopes every path to the given org and workspace", () => {
     const other = workspaceRoutes("org2", "ws2");
     expect(other.root).toBe("/org2/workspace/ws2");
-    expect(other.chat.detail("c1")).toBe("/org2/workspace/ws2/chat/c1");
+    expect(other.sessions.detail("c1")).toBe("/org2/workspace/ws2/sessions/c1");
     expect(other.settings.about).toBe("/org2/workspace/ws2/settings/about");
   });
 });
@@ -299,7 +301,7 @@ describe("invitationLink", () => {
 
 describe("sign-in next", () => {
   it("returns to the requested page", () => {
-    const path = "/org1/workspace/ws1/chat/c1?tab=runs#latest";
+    const path = "/org1/workspace/ws1/sessions/c1?tab=runs#latest";
     const { search } = new URL(signInReturningTo(path), "http://x");
 
     expect(signInDestination(search)).toBe(path);
@@ -321,7 +323,7 @@ describe("sign-in next", () => {
 describe("isWorkspaceSidebarRoute", () => {
   const routes = workspaceRoutes("org1", "ws1");
 
-  it.each([routes.root, routes.chat.root, routes.chat.detail("c1")])(
+  it.each([routes.root, routes.sessions.root, routes.sessions.detail("c1")])(
     "draws the sidebar on %s",
     (pathname) => {
       expect(isWorkspaceSidebarRoute(pathname)).toBe(true);

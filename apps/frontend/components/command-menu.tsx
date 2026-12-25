@@ -110,7 +110,7 @@ export function CommandMenu({ orgId, workspaceId }: CommandMenuProps) {
     <CommandItem
       key={agent.id}
       onSelect={() => {
-        runCommand(() => router.push(routes.chat.forAgent(agent.id)));
+        runCommand(() => router.push(routes.sessions.forAgent(agent.id)));
       }}
     >
       <AgentAvatar agent={agent} className="size-4" />
@@ -161,7 +161,7 @@ export function CommandMenu({ orgId, workspaceId }: CommandMenuProps) {
           <CommandItem
             disabled={hasNoProviders}
             onSelect={() => {
-              runCommand(() => router.push(routes.chat.root));
+              runCommand(() => router.push(routes.sessions.root));
             }}
           >
             <BotMessageSquare />

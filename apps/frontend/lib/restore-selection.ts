@@ -1,4 +1,4 @@
-import type { Agent, Chat } from "@platypus/schemas";
+import type { Agent, AgentSession } from "@platypus/schemas";
 import type { Serialized } from "./api-write";
 
 export type StoredSelection =
@@ -6,7 +6,7 @@ export type StoredSelection =
   | { type: "provider"; providerId: string; modelId: string };
 
 export type RestoreLadderInput = {
-  chatData: Pick<Chat, "agentId"> | undefined;
+  agentSessionData: Pick<AgentSession, "agentId"> | undefined;
   storedSelection: StoredSelection | null;
   agents: Serialized<Agent>[];
 };
@@ -16,11 +16,11 @@ export type RestoredSelection = {
 };
 
 export function resolveRestoredSelection({
-  chatData,
+  agentSessionData,
   storedSelection,
   agents,
 }: RestoreLadderInput): RestoredSelection {
-  if (chatData) return { agentId: chatData.agentId ?? "" };
+  if (agentSessionData) return { agentId: agentSessionData.agentId ?? "" };
 
   if (
     storedSelection?.type === "agent" &&

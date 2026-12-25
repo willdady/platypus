@@ -66,6 +66,7 @@ describe("isClearableToolName", () => {
     "fetchUrl",
     "fsRead",
     "fsList",
+    "listSessions",
     "listChats",
     "readTranscript",
     "loadSkill",

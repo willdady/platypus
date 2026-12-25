@@ -253,9 +253,13 @@ describe("ArtifactsList", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("offers no Open source Chat action, even with a stored source Chat", async () => {
+  it("offers no Open source Session action, even with a stored source Session", async () => {
     mockScopedSWR(
-      { "/artifacts": list([artifact({ sourceChatId: "chat-1" })]) },
+      {
+        "/artifacts": list([
+          artifact({ sourceAgentSessionId: "agent-session-1" }),
+        ]),
+      },
       { strict: true },
     );
     renderArtifacts();
@@ -263,7 +267,7 @@ describe("ArtifactsList", () => {
     await openRowMenu("Release notes");
 
     expect(
-      screen.queryByRole("menuitem", { name: "Open source Chat" }),
+      screen.queryByRole("menuitem", { name: "Open source Session" }),
     ).not.toBeInTheDocument();
     expect(
       screen.getByRole("menuitem", { name: "Download" }),

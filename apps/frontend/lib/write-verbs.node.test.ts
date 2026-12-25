@@ -32,7 +32,7 @@ describe("entityUpdateVerb — the route contract", () => {
     expect(entityUpdateVerb("agents")).toBe("PUT");
     expect(entityUpdateVerb("boards")).toBe("PUT");
     expect(entityUpdateVerb("triggers?includeFired=true")).toBe("PATCH");
-    expect(entityUpdateVerb("chat?limit=100")).toBe("PUT");
+    expect(entityUpdateVerb("sessions?limit=100")).toBe("PUT");
   });
 });
 

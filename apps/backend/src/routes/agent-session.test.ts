@@ -159,12 +159,22 @@ describe("Session Routes", () => {
 
   const orgId = "org-1";
   const workspaceId = "ws-1";
-  const baseUrl = `/organizations/${orgId}/workspaces/${workspaceId}/chat`;
+  const baseUrl = `/organizations/${orgId}/workspaces/${workspaceId}/sessions`;
   const hello = {
     id: "u1",
     role: "user",
     parts: [{ type: "text", text: "hello" }],
   };
+
+  it("returns 404 for the old Chat paths", async () => {
+    for (const path of ["chat", "chat/chat-1", "chat/chat-1/turns"]) {
+      const res = await app.request(
+        `/organizations/${orgId}/workspaces/${workspaceId}/${path}`,
+        { method: path.endsWith("turns") ? "POST" : "GET" },
+      );
+      expect(res.status, path).toBe(404);
+    }
+  });
 
   describe("GET /", () => {
     it("should list sessions with their labels", async () => {
@@ -576,7 +586,7 @@ describe("Session Routes", () => {
     });
   });
 
-  describe("GET /:chatId", () => {
+  describe("GET /:agentSessionId", () => {
     it("returns the Active path and the tree, and nothing internal", async () => {
       mockSession();
       seedTenant({
@@ -1056,7 +1066,7 @@ describe("Session Routes", () => {
     });
   });
 
-  describe("DELETE /:chatId", () => {
+  describe("DELETE /:agentSessionId", () => {
     it("should delete session", async () => {
       mockSession();
       const fake = seedTenant({
@@ -1253,7 +1263,7 @@ describe("Session Routes", () => {
     });
   });
 
-  describe("POST /:chatId/cancel", () => {
+  describe("POST /:agentSessionId/cancel", () => {
     it("returns 200 when cancelling an existing session (idempotent on inactive runs)", async () => {
       mockSession();
       seedTenant({
@@ -1305,7 +1315,7 @@ describe("Session Routes", () => {
   });
 
   describe("editing a Session", () => {
-    it("no longer offers PATCH /:chatId", async () => {
+    it("no longer offers PATCH /:agentSessionId", async () => {
       mockSession();
       seedTenant({ agent_session: [{ id: "chat-1", workspaceId }] });
 
@@ -1913,7 +1923,7 @@ describe("Session Routes", () => {
       });
     });
 
-    describe("DELETE /:chatId/messages/:messageId", () => {
+    describe("DELETE /:agentSessionId/messages/:messageId", () => {
       it("takes the message out of the Session for good, with no further send", async () => {
         mockSession();
         seedAgentSession();
@@ -1978,7 +1988,7 @@ describe("Session Routes", () => {
       });
     });
 
-    describe("POST /:chatId/compact", () => {
+    describe("POST /:agentSessionId/compact", () => {
       const compact = (body: Record<string, unknown> = {}) =>
         app.request(`${baseUrl}/chat-1/compact`, {
           method: "POST",
@@ -2030,7 +2040,7 @@ describe("Session Routes", () => {
 
         expect(res.status).toBe(201);
         expect(await res.json()).toMatchObject({
-          chatId: "chat-1",
+          agentSessionId: "chat-1",
           anchorId: "a2",
           coveredIds: ["u1", "a1", "u2", "a2"],
           text: "The summary.",
@@ -2105,7 +2115,7 @@ describe("Session Routes", () => {
       });
     });
 
-    describe("PUT /:chatId/active-leaf", () => {
+    describe("PUT /:agentSessionId/active-leaf", () => {
       const switchTo = (messageId: string) =>
         app.request(`${baseUrl}/chat-1/active-leaf`, {
           method: "PUT",
