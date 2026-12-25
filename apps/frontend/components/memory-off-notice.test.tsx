@@ -141,16 +141,7 @@ describe("MemoryOffNotice", () => {
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "PUT" });
     expect(
       JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string),
-    ).toEqual({
-      name: "Research",
-      context: null,
-      memoryExtractionProviderId: null,
-      memoryEmbeddingProviderId: null,
-      memoryNoteDismissed: true,
-      providerSelfManagement: false,
-      mcpSelfManagement: false,
-      inboundTriggersAllowed: false,
-    });
+    ).toEqual({ name: "Research", memoryNoteDismissed: true });
     await waitFor(() =>
       expect(
         screen.queryByText(MEMORY_OFF_NOTICE_MESSAGE),

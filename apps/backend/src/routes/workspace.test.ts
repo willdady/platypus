@@ -708,6 +708,42 @@ describe("Workspace Routes", () => {
       );
     });
 
+    it("dismisses the Memory note without changing other settings", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({
+        role: "admin",
+        workspace: {
+          context: "Keep me",
+          memoryExtractionProviderId: "provider-1",
+          memoryEmbeddingProviderId: "provider-1",
+          providerSelfManagement: true,
+          mcpSelfManagement: true,
+          inboundTriggersAllowed: true,
+        },
+      });
+
+      const res = await put({
+        context: undefined,
+        memoryExtractionProviderId: undefined,
+        memoryEmbeddingProviderId: undefined,
+        providerSelfManagement: undefined,
+        mcpSelfManagement: undefined,
+        inboundTriggersAllowed: undefined,
+        memoryNoteDismissed: true,
+      });
+
+      expect(res.status).toBe(200);
+      expect(fake.tables.workspace[0]).toMatchObject({
+        context: "Keep me",
+        memoryExtractionProviderId: "provider-1",
+        memoryEmbeddingProviderId: "provider-1",
+        memoryNoteDismissed: true,
+        providerSelfManagement: true,
+        mcpSelfManagement: true,
+        inboundTriggersAllowed: true,
+      });
+    });
+
     it("should update workspace if owner", async () => {
       mockSession({ id: "user-1", role: "user" });
       const fake = world();
