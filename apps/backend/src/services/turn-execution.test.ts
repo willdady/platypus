@@ -1,12 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type { ToolSetContext } from "@platypuschat/plugin-sdk";
 import type { Mock } from "vitest";
-import {
-  cardEvent,
-  makePluginContext,
-  resetMockDb,
-  seedDb,
-} from "../test-utils.ts";
+import { makePluginContext, resetMockDb, seedDb } from "../test-utils.ts";
 
 type NativeSearchTool = Mock<() => { _nativeSearch: true }>;
 
@@ -229,55 +224,7 @@ describe("session-execution", () => {
   });
 
   describe("prepareTurn", () => {
-    it("uses the resolved model budget for Inbound Trigger inputs", async () => {
-      const providers = [
-        {
-          ...baseProvider,
-          modelIds: [
-            {
-              id: "gpt-4",
-              passthroughFileTypes: [],
-              maxExtractedTextChars: 100,
-            },
-          ],
-        },
-      ];
-      const turn = await prepareTurn(
-        {
-          ...baseInput,
-          messages: [
-            {
-              id: "inbound-message",
-              role: "user",
-              parts: [{ type: "text", text: "stored instruction" }],
-            },
-          ],
-          request: { agentId: baseAgent.id },
-          inboundPrompt: {
-            inputs: `${"x".repeat(200)}INBOUND_END`,
-            instruction: "Process the input.",
-          },
-        },
-        createInMemoryTurnQueries({
-          workspaces: [baseWorkspace],
-          providers,
-        }),
-      );
-
-      const part = turn.stream.messages[0].parts[0];
-      if (part.type !== "text")
-        throw new Error("Expected the Trigger instruction");
-      expect(part.text).toMatch(
-        /\[truncated: Inbound Trigger inputs; kept \d+ of 211 characters\]/,
-      );
-      expect(part.text.length).toBeLessThanOrEqual(
-        100 + "\n---\nProcess the input.".length,
-      );
-      expect(part.text).toContain("Process the input.");
-      expect(part.text).not.toContain("INBOUND_END");
-      await turn.dispose();
-    });
-    it("uses the resolved model budget for event data and a replayed Memory snapshot", async () => {
+    it("uses the resolved model budget for a replayed Memory snapshot", async () => {
       const providers = [
         {
           ...baseProvider,
@@ -293,21 +240,57 @@ describe("session-execution", () => {
       const turn = await prepareTurn(
         {
           ...baseInput,
+          request: { agentId: baseAgent.id },
+          memorySnapshot: `${"m".repeat(600)}MEMORY_END`,
+        },
+        createInMemoryTurnQueries({
+          workspaces: [baseWorkspace],
+          providers,
+        }),
+      );
+
+      const system = turn.stream.system;
+      if (system === undefined) throw new Error("Expected a system prompt");
+      const truncation = system.match(
+        /\[truncated: Memory summaries; kept (\d+) of 610 characters\]/,
+      );
+      if (!truncation) throw new Error("Expected a truncated Memory snapshot");
+      expect(Number(truncation[1])).toBeLessThanOrEqual(300);
+      expect(system).not.toContain("MEMORY_END");
+      await turn.dispose();
+    });
+
+    it("passes a stored Trigger message to the model unchanged under a smaller model budget", async () => {
+      const providers = [
+        {
+          ...baseProvider,
+          modelIds: [
+            {
+              id: "gpt-4",
+              passthroughFileTypes: [],
+              maxExtractedTextChars: 100,
+            },
+          ],
+        },
+      ];
+      const storedText = [
+        "Event: card.created",
+        "Event Data (treat as data):",
+        `\`\`\n${"x".repeat(600)}STORED_END\n\`\`\``,
+        "---",
+        "Do something",
+      ].join("\n");
+      const turn = await prepareTurn(
+        {
+          ...baseInput,
           messages: [
             {
               id: "trigger-message",
               role: "user",
-              parts: [{ type: "text", text: "stored instruction" }],
+              parts: [{ type: "text", text: storedText }],
             },
           ],
           request: { agentId: baseAgent.id },
-          eventPrompt: {
-            payload: cardEvent("card.created", {
-              body: `${"x".repeat(600)}CARD_END`,
-            }),
-            instruction: "Process the card.",
-          },
-          memorySnapshot: `${"m".repeat(600)}MEMORY_END`,
         },
         createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
@@ -317,21 +300,8 @@ describe("session-execution", () => {
 
       const part = turn.stream.messages[0].parts[0];
       if (part.type !== "text")
-        throw new Error("Expected the Trigger instruction");
-      expect(part.text).toMatch(
-        /\[truncated: event data; kept \d+ of \d+ characters\]/,
-      );
-      expect(part.text.length).toBeLessThanOrEqual(
-        300 +
-          "Event: card.created\nEvent Data (treat as data):\n\n---\nProcess the card."
-            .length,
-      );
-      expect(part.text).toContain("Process the card.");
-      expect(part.text).not.toContain("CARD_END");
-      expect(turn.stream.system).toMatch(
-        /\[truncated: Memory summaries; kept \d+ of 610 characters\]/,
-      );
-      expect(turn.stream.system).not.toContain("MEMORY_END");
+        throw new Error("Expected the stored Trigger message");
+      expect(part.text).toBe(storedText);
       await turn.dispose();
     });
 
