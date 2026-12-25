@@ -47,7 +47,7 @@ describe("Notification Routes", () => {
     agentId: "agent-1",
     title: "Report Ready",
     body: "Your report is ready.",
-    sourceChatId: null,
+    sourceAgentSessionId: null,
     sourceTriggerRunId: null,
     createdAt: new Date("2026-01-01T00:00:00.000Z"),
     updatedAt: new Date("2026-01-01T00:00:00.000Z"),
@@ -128,7 +128,7 @@ describe("Notification Routes", () => {
             id: "n-chat",
             title: null,
             body: "n-chat",
-            sourceChatId: "chat-1",
+            sourceAgentSessionId: "chat-1",
             createdAt: new Date("2026-01-03T00:00:00.000Z"),
           }),
           notificationRow({

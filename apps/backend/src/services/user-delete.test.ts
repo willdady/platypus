@@ -111,7 +111,7 @@ describe("deleteOwnedWorkspaces", () => {
     expect(await ids("invitation")).toEqual([]);
   });
 
-  it("cancels every deleted Workspace's live Chat and Trigger runs and waits before cleaning up", async () => {
+  it("cancels every deleted Workspace's live Session and Trigger runs and waits before cleaning up", async () => {
     await pg.exec(`
       INSERT INTO "agent_session" ("id", "workspace_id", "status", "run_heartbeat_at")
         VALUES ('chat-live', 'ws-1', 'running', now());

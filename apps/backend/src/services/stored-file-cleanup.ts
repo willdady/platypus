@@ -1,7 +1,7 @@
 import { and, asc, eq, gt } from "drizzle-orm";
 import { db, type Executor } from "../index.ts";
 import {
-  chat as chatTable,
+  agentSession as agentSessionTable,
   storedFileCleanup as storedFileCleanupTable,
 } from "../db/schema.ts";
 import { getStorage } from "../storage/index.ts";
@@ -15,21 +15,21 @@ type StoredFileCleanupOptions = {
   storage?: StorageBackend;
 };
 
-const chatInPrefix = (
+const agentSessionInPrefix = (
   prefix: string,
-): { workspaceId: string; chatId: string } | null => {
+): { workspaceId: string; agentSessionId: string } | null => {
   const parts = prefix.split("/");
-  const [organizationId, workspaceId, chatId, trailing] = parts;
+  const [organizationId, workspaceId, agentSessionId, trailing] = parts;
   if (
     parts.length !== 4 ||
     trailing !== "" ||
     !organizationId ||
     !workspaceId ||
-    !chatId
+    !agentSessionId
   ) {
     return null;
   }
-  return { workspaceId, chatId };
+  return { workspaceId, agentSessionId };
 };
 
 // why: deleting a prefix is idempotent, so a row stays until its storage delete succeeds
@@ -56,21 +56,21 @@ export async function drainStoredFileCleanup({
     cursor = last.prefix;
 
     for (const { prefix } of pending) {
-      const scope = chatInPrefix(prefix);
-      const liveChat =
+      const scope = agentSessionInPrefix(prefix);
+      const liveAgentSession =
         scope === null
           ? []
           : await database
-              .select({ id: chatTable.id })
-              .from(chatTable)
+              .select({ id: agentSessionTable.id })
+              .from(agentSessionTable)
               .where(
                 and(
-                  eq(chatTable.workspaceId, scope.workspaceId),
-                  eq(chatTable.id, scope.chatId),
+                  eq(agentSessionTable.workspaceId, scope.workspaceId),
+                  eq(agentSessionTable.id, scope.agentSessionId),
                 ),
               )
               .limit(1);
-      if (liveChat.length > 0) {
+      if (liveAgentSession.length > 0) {
         await database
           .delete(storedFileCleanupTable)
           .where(eq(storedFileCleanupTable.prefix, prefix));
@@ -83,7 +83,7 @@ export async function drainStoredFileCleanup({
       } catch (error) {
         logger.error(
           { error, prefix },
-          "Failed to delete stored files for a deleted Chat; will retry",
+          "Failed to delete stored files for a deleted Session; will retry",
         );
         continue;
       }

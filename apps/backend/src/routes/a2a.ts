@@ -16,7 +16,7 @@ import {
 import { authenticateA2aCall } from "../services/a2a-token.ts";
 import { cancelA2aTask } from "../services/a2a-cancel.ts";
 import {
-  A2aChatBusyError,
+  A2aAgentSessionBusyError,
   getA2aTask,
   listA2aTasks,
   sendA2aMessage,
@@ -30,7 +30,7 @@ import {
   getA2aPushConfig,
   listA2aPushConfigs,
 } from "../services/a2a-push.ts";
-import { chatIdOf, findA2aTask } from "../services/a2a-task-state.ts";
+import { agentSessionIdOf, findA2aTask } from "../services/a2a-task-state.ts";
 import { taskStatus } from "../services/a2a-task-lifecycle.ts";
 import {
   streamA2aMessage,
@@ -125,7 +125,7 @@ const refusal = (log: A2aCallLogEntry, error: unknown): unknown => {
     log.outcome = "rate_limited";
     return error;
   }
-  if (error instanceof A2aChatBusyError) {
+  if (error instanceof A2aAgentSessionBusyError) {
     log.reason = "busy";
     log.taskId = error.taskId;
     return error;
@@ -140,7 +140,7 @@ const noteIds = (log: A2aCallLogEntry, params: unknown, result: unknown) => {
   const task = result as Task | undefined;
   if (typeof task?.id === "string" && typeof task.contextId === "string") {
     log.taskId = task.id;
-    log.chatId = chatIdOf(task);
+    log.agentSessionId = agentSessionIdOf(task);
     return;
   }
   const { taskId } = (params ?? {}) as { taskId?: unknown };

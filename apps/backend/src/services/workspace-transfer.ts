@@ -3,7 +3,7 @@ import { db, type Tx } from "../index.ts";
 import {
   a2aEndpoint as a2aEndpointTable,
   a2aToken as a2aTokenTable,
-  chat as chatTable,
+  agentSession as agentSessionTable,
   mcp as mcpTable,
   mcpOauthState as mcpOauthStateTable,
   memoryDailySummary as memoryTable,
@@ -18,7 +18,7 @@ import {
 import { NotFoundError, ValidationError } from "../errors.ts";
 import { logger } from "../logger.ts";
 import { cancelRun } from "../runs/run-cancel.ts";
-import { chatStorageKeyPrefix } from "../storage/keys.ts";
+import { agentSessionStorageKeyPrefix } from "../storage/keys.ts";
 import { deleteStoredPrefix } from "../storage/utils.ts";
 import { errorMessage } from "../utils/error-message.ts";
 import { stopRevokedA2aWork } from "./a2a-cancel.ts";
@@ -48,7 +48,7 @@ export type TransferAftermath = {
   runIds: string[];
   endedTriggerRuns: EndedTriggerRun[];
   endpointIds: string[];
-  clearedChatIds: string[];
+  clearedAgentSessionIds: string[];
 };
 
 const requireRecipient = async (
@@ -120,13 +120,13 @@ export const applyWorkspaceTransfer = async (
     .from(mcpTable)
     .where(eq(mcpTable.workspaceId, workspaceId));
 
-  const runningChats = await tx
-    .select({ id: chatTable.id })
-    .from(chatTable)
+  const runningAgentSessions = await tx
+    .select({ id: agentSessionTable.id })
+    .from(agentSessionTable)
     .where(
       and(
-        eq(chatTable.workspaceId, workspaceId),
-        eq(chatTable.status, "running"),
+        eq(agentSessionTable.workspaceId, workspaceId),
+        eq(agentSessionTable.status, "running"),
       ),
     );
   const runningRuns = await tx
@@ -183,7 +183,7 @@ export const applyWorkspaceTransfer = async (
     .set({ userEnv: {}, updatedAt: now })
     .where(eq(sandboxTable.workspaceId, workspaceId));
 
-  let clearedChatIds: string[] = [];
+  let clearedAgentSessionIds: string[] = [];
   if (keepHistory) {
     await tx
       .update(memoryTable)
@@ -195,11 +195,11 @@ export const applyWorkspaceTransfer = async (
         ),
       );
   } else {
-    clearedChatIds = (
+    clearedAgentSessionIds = (
       await tx
-        .delete(chatTable)
-        .where(eq(chatTable.workspaceId, workspaceId))
-        .returning({ id: chatTable.id })
+        .delete(agentSessionTable)
+        .where(eq(agentSessionTable.workspaceId, workspaceId))
+        .returning({ id: agentSessionTable.id })
     ).map(({ id }) => id);
     await tx
       .delete(triggerRunTable)
@@ -222,10 +222,10 @@ export const applyWorkspaceTransfer = async (
   return {
     orgId,
     workspaceId,
-    runIds: [...runningChats, ...runningRuns].map(({ id }) => id),
+    runIds: [...runningAgentSessions, ...runningRuns].map(({ id }) => id),
     endedTriggerRuns,
     endpointIds: endpoints.map(({ id }) => id),
-    clearedChatIds,
+    clearedAgentSessionIds,
   };
 };
 
@@ -235,7 +235,7 @@ export const finishTransfer = async ({
   runIds,
   endedTriggerRuns,
   endpointIds,
-  clearedChatIds,
+  clearedAgentSessionIds,
 }: TransferAftermath): Promise<void> => {
   await Promise.all(
     runIds.map((runId) =>
@@ -250,8 +250,10 @@ export const finishTransfer = async ({
   await pruneEndedTriggerRuns(endedTriggerRuns);
   await stopRevokedA2aWork(endpointIds);
   await Promise.all(
-    clearedChatIds.map((chatId) =>
-      deleteStoredPrefix(chatStorageKeyPrefix({ orgId, workspaceId, chatId })),
+    clearedAgentSessionIds.map((agentSessionId) =>
+      deleteStoredPrefix(
+        agentSessionStorageKeyPrefix({ orgId, workspaceId, agentSessionId }),
+      ),
     ),
   );
 };

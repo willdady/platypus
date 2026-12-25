@@ -153,7 +153,11 @@ const pushesLanded = async () => {
 describe("a Task's end", () => {
   it("recorded in the run's terminal transaction stands over a later end", async () => {
     await endRun("succeeded");
-    await turnEnded({ chatId: "chat-1", turnId: "msg-1", status: "failed" });
+    await turnEnded({
+      agentSessionId: "chat-1",
+      turnId: "msg-1",
+      status: "failed",
+    });
     await pushesLanded();
 
     expect(await taskRow()).toMatchObject({
@@ -235,23 +239,27 @@ describe("cancelTask", () => {
 describe("turnEnded", () => {
   it("records a dead run's turn failed, and pushes it", async () => {
     await pg.exec(`UPDATE "agent_session" SET "status" = 'failed'`);
-    await turnEnded({ chatId: "chat-1", turnId: "msg-1", status: "failed" });
+    await turnEnded({
+      agentSessionId: "chat-1",
+      turnId: "msg-1",
+      status: "failed",
+    });
     await pushesLanded();
 
     expect(await taskRow()).toMatchObject({ state: "failed" });
     expect(pushedStates()).toEqual(["TASK_STATE_FAILED"]);
   });
 
-  it("records an orphaned Chat's current turn failed, and pushes it", async () => {
+  it("records an orphaned Session's current turn failed, and pushes it", async () => {
     await pg.exec(`UPDATE "agent_session" SET "status" = 'failed'`);
-    await turnEnded({ chatId: "chat-1", status: "failed" });
+    await turnEnded({ agentSessionId: "chat-1", status: "failed" });
     await pushesLanded();
 
     expect(await taskRow()).toMatchObject({ state: "failed" });
     expect(pushedStates()).toEqual(["TASK_STATE_FAILED"]);
   });
 
-  it("ends only the recovered turn's Task when a newer turn owns the Chat", async () => {
+  it("ends only the recovered turn's Task when a newer turn owns the Session", async () => {
     // why: recovery pinned the stale turn (msg-1); a new turn msg-2 has since been claimed
     await pg.exec(`
       INSERT INTO "agent_session_message" ("agent_session_id", "id", "parent_id", "role", "parts", "created_at")
@@ -261,12 +269,16 @@ describe("turnEnded", () => {
         VALUES ('task-2', 'chat-1', 'msg-2', 'ep-1', 'tok-1', NULL, now());
     `);
 
-    await turnEnded({ chatId: "chat-1", turnId: "msg-1", status: "failed" });
+    await turnEnded({
+      agentSessionId: "chat-1",
+      turnId: "msg-1",
+      status: "failed",
+    });
 
     const [oldTask, newTask] = await db()
       .select()
       .from(a2aTaskTable)
-      .where(eq(a2aTaskTable.chatId, "chat-1"))
+      .where(eq(a2aTaskTable.agentSessionId, "chat-1"))
       .orderBy(a2aTaskTable.id);
     expect(oldTask).toMatchObject({
       id: "task-1",
@@ -290,13 +302,17 @@ describe("turnEnded", () => {
     `);
 
     // why: an explicit null is a pinned-but-unresolved recovery; it must not fall back to the newer leaf
-    await turnEnded({ chatId: "chat-1", turnId: null, status: "failed" });
+    await turnEnded({
+      agentSessionId: "chat-1",
+      turnId: null,
+      status: "failed",
+    });
     await pushesLanded();
 
     const [, newTask] = await db()
       .select()
       .from(a2aTaskTable)
-      .where(eq(a2aTaskTable.chatId, "chat-1"))
+      .where(eq(a2aTaskTable.agentSessionId, "chat-1"))
       .orderBy(a2aTaskTable.id);
     expect(newTask).toMatchObject({
       id: "task-2",
@@ -308,8 +324,16 @@ describe("turnEnded", () => {
   it("pushes an end recorded in the terminal transaction once, however often it is told", async () => {
     await endRun("failed");
     await Promise.all([
-      turnEnded({ chatId: "chat-1", turnId: "msg-1", status: "failed" }),
-      turnEnded({ chatId: "chat-1", turnId: "msg-1", status: "failed" }),
+      turnEnded({
+        agentSessionId: "chat-1",
+        turnId: "msg-1",
+        status: "failed",
+      }),
+      turnEnded({
+        agentSessionId: "chat-1",
+        turnId: "msg-1",
+        status: "failed",
+      }),
     ]);
     await sweepMissedEnds();
     await pushesLanded();
@@ -379,7 +403,7 @@ describe("sweepMissedEnds", () => {
     expect(pushedStates()).toEqual(["TASK_STATE_COMPLETED"]);
   });
 
-  it("records and pushes an end no one recorded once its Chat stops", async () => {
+  it("records and pushes an end no one recorded once its Session stops", async () => {
     await pg.exec(`UPDATE "agent_session" SET "status" = 'cancelled'`);
 
     await sweepMissedEnds();

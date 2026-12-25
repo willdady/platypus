@@ -5,9 +5,9 @@ import type {
   ConcreteModelId,
   ModelSwitch,
   ModelUsage,
-  TranscriptSummaryRow,
   UnloadedToolSet,
 } from "@platypus/schemas";
+import type { AgentSessionSummaryRow } from "../services/agent-session-summary.ts";
 import type { WorkspaceScope } from "../scope.ts";
 import type { RunTimeouts } from "./run-registry.ts";
 import type { RunEventRecorder } from "./run-events.ts";
@@ -19,7 +19,7 @@ import type {
 
 export type RunId = string;
 
-export type ChatTurnRequest = {
+export type TurnRequest = {
   agentId: string;
   search?: boolean;
 };
@@ -50,12 +50,12 @@ export type RunStats = {
   fallback?: ModelSwitch;
 } & CachedInputTokens;
 
-export type TurnRequest = {
-  request: ChatTurnRequest;
+export type TurnInput = {
+  request: TurnRequest;
   messages: PlatypusUIMessage[];
   eventPrompt?: EventTriggerPrompt;
   inboundPrompt?: InboundTriggerPrompt;
-  chatSummaries?: TranscriptSummaryRow[];
+  agentSessionSummaries?: AgentSessionSummaryRow[];
   memorySnapshot?: string;
   memoriesReferenceDate: Date;
   includeMemories: boolean;
@@ -65,7 +65,7 @@ export type TurnRequest = {
 export type RunInput = {
   runId: RunId;
   turnId?: string;
-} & TurnRequest;
+} & TurnInput;
 
 export type TurnFacts = {
   agentId?: string;

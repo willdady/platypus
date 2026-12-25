@@ -73,7 +73,7 @@ export type ToolSessionScope = Omit<
   "agentId" | "registerCloser"
 >;
 
-// why: chat-execution opens the session beside the search backend in one Promise.all
+// why: turn-execution opens the session beside the search backend in one Promise.all
 export const deferCloserRegistrar =
   (session: Promise<ToolSession>): CoreCloserRegistrar =>
   (close, attribution) => {

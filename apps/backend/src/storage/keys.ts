@@ -37,8 +37,8 @@ export interface WorkspaceKeyScope extends OrganizationKeyScope {
   workspaceId: string;
 }
 
-export interface ChatKeyScope extends WorkspaceKeyScope {
-  chatId: string;
+export interface AgentSessionKeyScope extends WorkspaceKeyScope {
+  agentSessionId: string;
 }
 
 export function organizationStorageKeyPrefix(
@@ -51,8 +51,10 @@ export function workspaceStorageKeyPrefix(scope: WorkspaceKeyScope): string {
   return `${organizationStorageKeyPrefix(scope)}${scope.workspaceId}/`;
 }
 
-export function chatStorageKeyPrefix(scope: ChatKeyScope): string {
-  return `${workspaceStorageKeyPrefix(scope)}${scope.chatId}/`;
+export function agentSessionStorageKeyPrefix(
+  scope: AgentSessionKeyScope,
+): string {
+  return `${workspaceStorageKeyPrefix(scope)}${scope.agentSessionId}/`;
 }
 
 export interface SkillKeyScope extends OrganizationKeyScope {
@@ -98,7 +100,7 @@ export function agentIdOfAvatarKey(key: string): string | null {
 // why: `.model-v1` is a version, so a cap change waits for a new name, not a stale cache hit
 const REDUCED_IMAGE_KEY_SUFFIX = ".model-v1";
 
-// why: beside the original, so deleting the original's Chat prefix deletes both
+// why: beside the original, so deleting the original's Session prefix deletes both
 export function reducedImageStorageKey(key: string): string {
   const slash = key.lastIndexOf("/");
   const dot = key.lastIndexOf(".");

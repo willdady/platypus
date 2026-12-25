@@ -152,14 +152,18 @@ describe("S3Storage", () => {
       const storage = new S3Storage();
       const data = Buffer.from("test content");
 
-      await storage.put("org/ws/chat/msg/0-abc.png", data, "image/png");
+      await storage.put(
+        "org/ws/agent-session/msg/0-abc.png",
+        data,
+        "image/png",
+      );
 
       expect(sendMock).toHaveBeenCalledTimes(1);
       const cmd = sendMock.mock.calls[0][0] as MockCommand;
       expect(cmd._type).toBe("PutObjectCommand");
       expect(cmd.input).toEqual({
         Bucket: "test-bucket",
-        Key: "org/ws/chat/msg/0-abc.png",
+        Key: "org/ws/agent-session/msg/0-abc.png",
         Body: data,
         ContentType: "image/png",
         Metadata: { "content-type": "image/png" },
@@ -171,7 +175,7 @@ describe("S3Storage", () => {
       const storage = new S3Storage();
 
       await storage.put(
-        "org/ws/chat/msg/0-abc.svg",
+        "org/ws/agent-session/msg/0-abc.svg",
         Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'),
         "image/svg+xml",
       );
@@ -185,7 +189,7 @@ describe("S3Storage", () => {
       const storage = new S3Storage();
 
       await storage.put(
-        "org/ws/chat/msg/0-abc.png",
+        "org/ws/agent-session/msg/0-abc.png",
         Buffer.from("x"),
         "image/png",
       );
@@ -205,13 +209,15 @@ describe("S3Storage", () => {
       });
 
       const storage = new S3Storage();
-      const result = await storage.getStream("org/ws/chat/msg/0-abc.png");
+      const result = await storage.getStream(
+        "org/ws/agent-session/msg/0-abc.png",
+      );
 
       const cmd = sendMock.mock.calls[0][0] as MockCommand;
       expect(cmd._type).toBe("GetObjectCommand");
       expect(cmd.input).toEqual({
         Bucket: "test-bucket",
-        Key: "org/ws/chat/msg/0-abc.png",
+        Key: "org/ws/agent-session/msg/0-abc.png",
       });
       expect(result).toEqual({
         stream: body,
@@ -241,14 +247,14 @@ describe("S3Storage", () => {
       });
 
       const storage = new S3Storage();
-      const result = await storage.get("org/ws/chat/msg/0-abc.png");
+      const result = await storage.get("org/ws/agent-session/msg/0-abc.png");
 
       expect(sendMock).toHaveBeenCalledTimes(1);
       const cmd = sendMock.mock.calls[0][0] as MockCommand;
       expect(cmd._type).toBe("GetObjectCommand");
       expect(cmd.input).toEqual({
         Bucket: "test-bucket",
-        Key: "org/ws/chat/msg/0-abc.png",
+        Key: "org/ws/agent-session/msg/0-abc.png",
       });
       expect(result).not.toBeNull();
       expect(result!.data).toEqual(bodyData);
@@ -332,14 +338,14 @@ describe("S3Storage", () => {
       sendMock.mockResolvedValueOnce({});
       const storage = new S3Storage();
 
-      await storage.delete("org/ws/chat/msg/0-abc.png");
+      await storage.delete("org/ws/agent-session/msg/0-abc.png");
 
       expect(sendMock).toHaveBeenCalledTimes(1);
       const cmd = sendMock.mock.calls[0][0] as MockCommand;
       expect(cmd._type).toBe("DeleteObjectCommand");
       expect(cmd.input).toEqual({
         Bucket: "test-bucket",
-        Key: "org/ws/chat/msg/0-abc.png",
+        Key: "org/ws/agent-session/msg/0-abc.png",
       });
     });
   });

@@ -21,5 +21,5 @@ export interface StorageBackend {
 export interface FileExtractionContext {
   orgId: string;
   workspaceId: string;
-  chatId: string;
+  agentSessionId: string;
 }

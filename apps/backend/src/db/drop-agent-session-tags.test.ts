@@ -31,7 +31,7 @@ describe(MIGRATION, () => {
     expect(rows).toEqual([]);
   });
 
-  it("keeps the Chat row and its title", async () => {
+  it("keeps the Session row and its title", async () => {
     const { rows } = await pg.query<{ id: string; title: string }>(
       `SELECT "id", "title" FROM "chat" WHERE "id" = 'chat-1'`,
     );

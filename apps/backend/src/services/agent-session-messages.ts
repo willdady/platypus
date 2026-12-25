@@ -2,34 +2,35 @@ import { isToolUIPart, validateUIMessages } from "ai";
 import { sandboxUploadSchema } from "@platypus/schemas";
 import { and, asc, eq, inArray, isNull, lt, ne, or } from "drizzle-orm";
 import { db } from "../index.ts";
-import { chat, chatMessage } from "../db/schema.ts";
+import { agentSession, agentSessionMessage } from "../db/schema.ts";
 import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import { errorMessage } from "../utils/error-message.ts";
-import { runHeartbeatCutoff } from "../runs/chat-run-heartbeat.ts";
+import { runHeartbeatCutoff } from "../runs/agent-session-run-heartbeat.ts";
 
-export const CHAT_BUSY_MESSAGE = "A reply is still being written in this Chat";
+export const AGENT_SESSION_BUSY_MESSAGE =
+  "A reply is still being written in this Chat";
 
-export type ChatTreeNode = { id: string; parentId: string | null };
+export type AgentSessionTreeNode = { id: string; parentId: string | null };
 
-export type StoredChatMessage = PlatypusUIMessage & { createdAt: Date };
+export type StoredAgentSessionMessage = PlatypusUIMessage & { createdAt: Date };
 
 export type ActivePath = {
-  messages: StoredChatMessage[];
-  tree: ChatTreeNode[];
+  messages: StoredAgentSessionMessage[];
+  tree: AgentSessionTreeNode[];
 };
 
-const loadTree = (chatId: string) =>
+const loadTree = (agentSessionId: string) =>
   db
     .select({
-      id: chatMessage.id,
-      parentId: chatMessage.parentId,
-      deletedAt: chatMessage.deletedAt,
-      createdAt: chatMessage.createdAt,
+      id: agentSessionMessage.id,
+      parentId: agentSessionMessage.parentId,
+      deletedAt: agentSessionMessage.deletedAt,
+      createdAt: agentSessionMessage.createdAt,
     })
-    .from(chatMessage)
-    .where(eq(chatMessage.chatId, chatId))
-    .orderBy(asc(chatMessage.createdAt));
+    .from(agentSessionMessage)
+    .where(eq(agentSessionMessage.agentSessionId, agentSessionId))
+    .orderBy(asc(agentSessionMessage.createdAt));
 
 export type ActivePathLink = {
   id: string;
@@ -56,12 +57,13 @@ export const activePathOf = <T extends ActivePathLink>(
 };
 
 export const loadActivePath = async (
-  chatId: string,
+  agentSessionId: string,
   leafId: string | null,
-): Promise<ActivePath> => pathThrough(chatId, await loadTree(chatId), leafId);
+): Promise<ActivePath> =>
+  pathThrough(agentSessionId, await loadTree(agentSessionId), leafId);
 
 const pathThrough = async (
-  chatId: string,
+  agentSessionId: string,
   nodes: Awaited<ReturnType<typeof loadTree>>,
   leafId: string | null,
 ): Promise<ActivePath> => {
@@ -70,17 +72,17 @@ const pathThrough = async (
   const rows = path.length
     ? await db
         .select({
-          id: chatMessage.id,
-          role: chatMessage.role,
-          parts: chatMessage.parts,
-          metadata: chatMessage.metadata,
+          id: agentSessionMessage.id,
+          role: agentSessionMessage.role,
+          parts: agentSessionMessage.parts,
+          metadata: agentSessionMessage.metadata,
         })
-        .from(chatMessage)
+        .from(agentSessionMessage)
         .where(
           and(
-            eq(chatMessage.chatId, chatId),
+            eq(agentSessionMessage.agentSessionId, agentSessionId),
             inArray(
-              chatMessage.id,
+              agentSessionMessage.id,
               path.map((node) => node.id),
             ),
           ),
@@ -107,16 +109,21 @@ const pathThrough = async (
   };
 };
 
-const findMessage = async (chatId: string, id: string) => {
+const findMessage = async (agentSessionId: string, id: string) => {
   const [row] = await db
     .select({
-      id: chatMessage.id,
-      parentId: chatMessage.parentId,
-      role: chatMessage.role,
-      deletedAt: chatMessage.deletedAt,
+      id: agentSessionMessage.id,
+      parentId: agentSessionMessage.parentId,
+      role: agentSessionMessage.role,
+      deletedAt: agentSessionMessage.deletedAt,
     })
-    .from(chatMessage)
-    .where(and(eq(chatMessage.chatId, chatId), eq(chatMessage.id, id)))
+    .from(agentSessionMessage)
+    .where(
+      and(
+        eq(agentSessionMessage.agentSessionId, agentSessionId),
+        eq(agentSessionMessage.id, id),
+      ),
+    )
     .limit(1);
   return row;
 };
@@ -205,19 +212,19 @@ const denyUnanswered = (
 };
 
 export const resolveTurn = async ({
-  chatId,
+  agentSessionId,
   owned,
   activeLeafId = null,
   request,
 }: {
-  chatId: string;
+  agentSessionId: string;
   owned: boolean;
   activeLeafId?: string | null;
   request: TurnTarget;
 }): Promise<ResolvedTurn> => {
   if (request.trigger === "respond-to-approvals") {
     const target = owned
-      ? await findMessage(chatId, request.messageId)
+      ? await findMessage(agentSessionId, request.messageId)
       : undefined;
     if (
       target?.role !== "assistant" ||
@@ -228,7 +235,7 @@ export const resolveTurn = async ({
         "Only the Chat's latest reply can have its approvals answered",
       );
     }
-    const { messages } = await loadActivePath(chatId, target.id);
+    const { messages } = await loadActivePath(agentSessionId, target.id);
     const reply = messages.at(-1);
     if (!reply) throw new Error(`Reply '${target.id}' was not read`);
     const pending = new Set(pendingApprovalIds(reply));
@@ -252,7 +259,7 @@ export const resolveTurn = async ({
     return {
       messages: [...earlier.messages, answered],
       parentId: target.id,
-      // why: the id currentTurnId reports while the approved reply is the Chat's leaf
+      // why: the id currentTurnId reports while the approved reply is the Session's leaf
       turnId: target.parentId ?? undefined,
       answered: [...earlier.answered, answered],
     };
@@ -260,13 +267,13 @@ export const resolveTurn = async ({
 
   if (request.trigger === "regenerate-message") {
     const target = owned
-      ? await findMessage(chatId, request.messageId)
+      ? await findMessage(agentSessionId, request.messageId)
       : undefined;
     if (target?.role !== "assistant" || target.deletedAt) {
       throw new ConflictError("Only a reply still in the Chat can regenerate");
     }
     const parent = target.parentId
-      ? await findMessage(chatId, target.parentId)
+      ? await findMessage(agentSessionId, target.parentId)
       : undefined;
     if (parent?.deletedAt) {
       throw new ConflictError(
@@ -278,7 +285,7 @@ export const resolveTurn = async ({
         "Only a reply to one of your messages can regenerate",
       );
     }
-    const { messages } = await loadActivePath(chatId, parent.id);
+    const { messages } = await loadActivePath(agentSessionId, parent.id);
     return {
       ...denyUnanswered(messages),
       parentId: parent.id,
@@ -298,15 +305,18 @@ export const resolveTurn = async ({
   if (!message) throw new Error("validateUIMessages returned no message");
 
   const { parentId } = request;
-  if (parentId !== null && !(owned && (await findMessage(chatId, parentId)))) {
+  if (
+    parentId !== null &&
+    !(owned && (await findMessage(agentSessionId, parentId)))
+  ) {
     throw new NotFoundError(`Message '${parentId}' not found`);
   }
-  if (owned && (await findMessage(chatId, message.id))) {
+  if (owned && (await findMessage(agentSessionId, message.id))) {
     throw new ConflictError(`Message '${message.id}' already exists`);
   }
 
   const path = denyUnanswered(
-    (await loadActivePath(chatId, parentId)).messages,
+    (await loadActivePath(agentSessionId, parentId)).messages,
   );
   return {
     messages: [...path.messages, message],
@@ -318,10 +328,10 @@ export const resolveTurn = async ({
 };
 
 export const switchActivePath = async (
-  chatId: string,
+  agentSessionId: string,
   messageId: string,
 ): Promise<ActivePath> => {
-  const nodes = await loadTree(chatId);
+  const nodes = await loadTree(agentSessionId);
 
   const target = nodes.find((node) => node.id === messageId);
   if (!target || target.deletedAt) {
@@ -340,38 +350,39 @@ export const switchActivePath = async (
 
   // why: the liveness guard must be part of the write, not the route's preceding read; a turn claiming in between must win and reject the switch
   const switched = await db
-    .update(chat)
+    .update(agentSession)
     .set({ activeLeafId: leaf.id })
     .where(
       and(
-        eq(chat.id, chatId),
+        eq(agentSession.id, agentSessionId),
         or(
-          ne(chat.status, "running"),
-          isNull(chat.runHeartbeatAt),
-          lt(chat.runHeartbeatAt, runHeartbeatCutoff()),
+          ne(agentSession.status, "running"),
+          isNull(agentSession.runHeartbeatAt),
+          lt(agentSession.runHeartbeatAt, runHeartbeatCutoff()),
         ),
       ),
     )
-    .returning({ id: chat.id });
-  if (switched.length === 0) throw new ConflictError(CHAT_BUSY_MESSAGE);
-  return pathThrough(chatId, nodes, leaf.id);
+    .returning({ id: agentSession.id });
+  if (switched.length === 0)
+    throw new ConflictError(AGENT_SESSION_BUSY_MESSAGE);
+  return pathThrough(agentSessionId, nodes, leaf.id);
 };
 
 export const deleteMessage = async (
-  chatId: string,
+  agentSessionId: string,
   messageId: string,
 ): Promise<void> => {
-  if (!(await findMessage(chatId, messageId))) {
+  if (!(await findMessage(agentSessionId, messageId))) {
     throw new NotFoundError(`Message '${messageId}' not found`);
   }
   await db
-    .update(chatMessage)
+    .update(agentSessionMessage)
     .set({ deletedAt: new Date() })
     .where(
       and(
-        eq(chatMessage.chatId, chatId),
-        eq(chatMessage.id, messageId),
-        isNull(chatMessage.deletedAt),
+        eq(agentSessionMessage.agentSessionId, agentSessionId),
+        eq(agentSessionMessage.id, messageId),
+        isNull(agentSessionMessage.deletedAt),
       ),
     );
 };

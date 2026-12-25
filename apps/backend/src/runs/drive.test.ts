@@ -10,7 +10,7 @@ import { z } from "zod";
 import { startRun } from "./run-lifecycle.ts";
 import { runRegistry, TimeoutError } from "./run-registry.ts";
 import {
-  driveChat,
+  driveAgentSession,
   driveDelegate,
   driveOnce,
   failBeforeDrive,
@@ -924,14 +924,14 @@ describe("failBeforeDrive", () => {
   });
 });
 
-describe("driveChat", () => {
+describe("driveAgentSession", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   it("does not fail the run when its stream hits an error", async () => {
     const { run, outcome } = startRecordedRun();
-    const drive = driveChat({
+    const drive = driveAgentSession({
       plan: planOf(errorAfterText("upstream reset")),
       run,
       modelMessages: [{ role: "user", content: "hi" }],
@@ -950,7 +950,7 @@ describe("driveChat", () => {
       perRunTimeoutMs: 20,
       perStepTimeoutMs: 60_000,
     });
-    const drive = driveChat({
+    const drive = driveAgentSession({
       plan: planOf(textThenEndOnAbort(run.handle.signal)),
       run,
       modelMessages: [{ role: "user", content: "hi" }],
@@ -971,7 +971,7 @@ describe("driveChat", () => {
       perStepTimeoutMs: 20,
       perRunTimeoutMs: 60_000,
     });
-    const drive = driveChat({
+    const drive = driveAgentSession({
       plan: planOf(textThenEndOnAbort(run.handle.signal)),
       run,
       modelMessages: [{ role: "user", content: "hi" }],
@@ -991,7 +991,7 @@ describe("driveChat", () => {
       perStepTimeoutMs: 60_000,
       perRunTimeoutMs: 60_000,
     });
-    const drive = driveChat({
+    const drive = driveAgentSession({
       plan: planOf(textThenEndOnAbort(run.handle.signal)),
       run,
       modelMessages: [{ role: "user", content: "hi" }],
@@ -1012,7 +1012,7 @@ describe("driveChat", () => {
 
   it("adds nothing to a run that finished normally", async () => {
     const { run } = startRecordedRun();
-    const drive = driveChat({
+    const drive = driveAgentSession({
       plan: planOf(modelOf(text("t1", "Hi"))),
       run,
       modelMessages: [{ role: "user", content: "hi" }],
@@ -1027,7 +1027,7 @@ describe("driveChat", () => {
 
   it("marks the streamed message when the step ceiling stopped the loop", async () => {
     const { run, outcome } = startRecordedRun();
-    const drive = driveChat({
+    const drive = driveAgentSession({
       plan: oneStepPlanOf(stuckStreamingModel()),
       run,
       modelMessages: [{ role: "user", content: "hi" }],
@@ -1044,7 +1044,7 @@ describe("driveChat", () => {
 
   it("leaves the message unmarked on a turn the model finished", async () => {
     const { run } = startRecordedRun();
-    const drive = driveChat({
+    const drive = driveAgentSession({
       plan: planOf(modelOf(text("t1", "Hi"))),
       run,
       modelMessages: [{ role: "user", content: "hi" }],
@@ -1064,7 +1064,7 @@ describe("driveChat", () => {
     const { run } = startRecordedRun();
     const { plan, seen } = causationProbePlan(streamingToolThenStopModel());
 
-    const drive = driveChat({
+    const drive = driveAgentSession({
       plan,
       run,
       facts: { agentId: "agent-7" },
@@ -1082,7 +1082,7 @@ describe("the Step ceiling's answer step", () => {
     vi.clearAllMocks();
   });
 
-  type Shape = "chat" | "delegate" | "trigger";
+  type Shape = "agentSession" | "delegate" | "trigger";
 
   const toolLoopPlan = (model: MockLanguageModelV3, maxSteps = 3): RunPlan => ({
     model,
@@ -1174,8 +1174,8 @@ describe("the Step ceiling's answer step", () => {
   ): Promise<ShapeOutcome> => {
     const { run, outcome } = startRecordedRun();
     const stats = () => outcome[0].stats;
-    if (shape === "chat") {
-      const drive = driveChat({
+    if (shape === "agentSession") {
+      const drive = driveAgentSession({
         plan,
         run,
         modelMessages: [{ role: "user", content: "hi" }],
@@ -1212,7 +1212,7 @@ describe("the Step ceiling's answer step", () => {
     };
   };
 
-  it.each(["chat", "delegate", "trigger"] as const)(
+  it.each(["agentSession", "delegate", "trigger"] as const)(
     "tells the %s's model on the last step, and no earlier",
     async (shape) => {
       const captured: Captured[] = [];
@@ -1229,10 +1229,10 @@ describe("the Step ceiling's answer step", () => {
     },
   );
 
-  it("keeps the instruction out of the Chat's persisted messages", async () => {
+  it("keeps the instruction out of the Session's persisted messages", async () => {
     const captured: Captured[] = [];
     const { messages } = await runShape(
-      "chat",
+      "agentSession",
       toolLoopPlan(ignoresTheInstruction(captured)),
     );
 
@@ -1240,7 +1240,7 @@ describe("the Step ceiling's answer step", () => {
     expect(messages?.at(-1)?.metadata?.stoppedAtStepLimit).toBe(true);
   });
 
-  it.each(["chat", "delegate", "trigger"] as const)(
+  it.each(["agentSession", "delegate", "trigger"] as const)(
     "puts the instruction on a %s's only call when the ceiling is one",
     async (shape) => {
       const captured: Captured[] = [];
@@ -1256,7 +1256,7 @@ describe("the Step ceiling's answer step", () => {
     },
   );
 
-  it.each(["chat", "delegate", "trigger"] as const)(
+  it.each(["agentSession", "delegate", "trigger"] as const)(
     "records no cutoff when the %s's model answers on the last step",
     async (shape) => {
       const captured: Captured[] = [];
@@ -1381,10 +1381,10 @@ describe("Tool-result clearing inheritance", () => {
       },
     });
 
-  it("driveChat clears stale tool results already past threshold on the first call", async () => {
+  it("driveAgentSession clears stale tool results already past threshold on the first call", async () => {
     const { run } = startRecordedRun();
     const record: { prompt?: unknown } = {};
-    const drive = driveChat({
+    const drive = driveAgentSession({
       plan: clearingPlanOf(capturingStreamModel(record)),
       run,
       modelMessages: staleToolMessages(10),

@@ -5,14 +5,17 @@ import { resolveScoped } from "./scoped-resource.ts";
 import { db } from "../index.ts";
 import {
   a2aEndpoint as a2aEndpointTable,
-  chat as chatTable,
+  agentSession as agentSessionTable,
 } from "../db/schema.ts";
 import { ownedWhere } from "./workspace-resource.ts";
 import { agentRunner } from "../runs/agent-runner.ts";
 import { frontendBaseUrl } from "../base-urls.ts";
-import { ChatSink, type ChatSinkParams } from "../runs/sinks/chat-sink.ts";
+import {
+  AgentSessionSink,
+  type AgentSessionSinkParams,
+} from "../runs/sinks/agent-session-sink.ts";
 import type { RunInput } from "../runs/types.ts";
-import { chatTimeouts } from "../runs/chat-timeouts.ts";
+import { turnTimeouts } from "../runs/turn-timeouts.ts";
 import { actorUserId, type WorkspaceScope } from "../scope.ts";
 import {
   formatSummariesForSystemPrompt,
@@ -20,94 +23,103 @@ import {
   retrieveRecentSummaries,
 } from "./memory-retrieval.ts";
 import { seedUserInvokedSkill } from "./slash-command.ts";
-import { loadChatSummaries } from "./chat-summary.ts";
-import { resolveTurn } from "./chat-messages.ts";
-import { currentTurnId, isA2aChat } from "./a2a-task-state.ts";
+import { loadAgentSessionSummaries } from "./agent-session-summary.ts";
+import { resolveTurn } from "./agent-session-messages.ts";
+import { currentTurnId, isA2aAgentSession } from "./a2a-task-state.ts";
 import { endTurnIn, turnEnded } from "./a2a-task-lifecycle.ts";
-import { chatRunIsLive } from "../runs/chat-run-heartbeat.ts";
+import { agentSessionRunIsLive } from "../runs/agent-session-run-heartbeat.ts";
 import { withRunSource } from "../event-causation.ts";
 import {
-  CHAT_AGENT_UNAVAILABLE_MESSAGE,
-  refuseTriggerRunChat,
-  requireChatAgent,
-} from "./chat-write-guard.ts";
+  AGENT_SESSION_AGENT_UNAVAILABLE_MESSAGE,
+  refuseTriggerRunAgentSession,
+  requireAgentSessionAgent,
+} from "./agent-session-write-guard.ts";
 
-export const startChatTurn = async (params: {
+export const startTurn = async (params: {
   scope: WorkspaceScope;
-  chatId: string;
+  agentSessionId: string;
   request: ChatSubmitData;
   includeMemories: boolean;
   origin: string;
-  newChat?: Extract<ChatSinkParams["newChat"], { a2aEndpointId: string }>;
+  newAgentSession?: Extract<
+    AgentSessionSinkParams["newAgentSession"],
+    { a2aEndpointId: string }
+  >;
   onRelease?: () => void;
-  onClaimed?: ChatSinkParams["onClaimed"];
+  onClaimed?: AgentSessionSinkParams["onClaimed"];
 }): Promise<Response> => {
   const {
     scope,
-    chatId,
+    agentSessionId,
     request,
     includeMemories: callerIncludesMemories,
     origin,
-    newChat,
+    newAgentSession,
     onRelease,
     onClaimed,
   } = params;
 
   // why: idleness is the later of lastTurnAt and runHeartbeatAt; extraction bumps updatedAt off-turn
-  const existingChat = await db
+  const existingAgentSession = await db
     .select({
-      memorySnapshot: chatTable.memorySnapshot,
-      lastTurnAt: chatTable.lastTurnAt,
-      status: chatTable.status,
-      runHeartbeatAt: chatTable.runHeartbeatAt,
-      updatedAt: chatTable.updatedAt,
-      a2aEndpointId: chatTable.a2aEndpointId,
-      activeLeafId: chatTable.activeLeafId,
-      triggerRunId: chatTable.triggerRunId,
-      agentId: chatTable.agentId,
+      memorySnapshot: agentSessionTable.memorySnapshot,
+      lastTurnAt: agentSessionTable.lastTurnAt,
+      status: agentSessionTable.status,
+      runHeartbeatAt: agentSessionTable.runHeartbeatAt,
+      updatedAt: agentSessionTable.updatedAt,
+      a2aEndpointId: agentSessionTable.a2aEndpointId,
+      activeLeafId: agentSessionTable.activeLeafId,
+      triggerRunId: agentSessionTable.triggerRunId,
+      agentId: agentSessionTable.agentId,
     })
-    .from(chatTable)
-    .where(ownedWhere("chat", { id: chatId, workspaceId: scope.workspaceId }))
+    .from(agentSessionTable)
+    .where(
+      ownedWhere("agentSession", {
+        id: agentSessionId,
+        workspaceId: scope.workspaceId,
+      }),
+    )
     .limit(1);
 
-  const existing = existingChat[0];
-  refuseTriggerRunChat(existing);
+  const existing = existingAgentSession[0];
+  refuseTriggerRunAgentSession(existing);
   if (existing) {
-    const storedAgentId = requireChatAgent(existing);
+    const storedAgentId = requireAgentSessionAgent(existing);
     if (storedAgentId !== request.agentId) {
       const storedAgent = await resolveScoped(db, "agent", storedAgentId, {
         orgId: scope.orgId,
         workspaceId: scope.workspaceId,
       });
       if (!storedAgent) {
-        throw new ConflictError(CHAT_AGENT_UNAVAILABLE_MESSAGE);
+        throw new ConflictError(AGENT_SESSION_AGENT_UNAVAILABLE_MESSAGE);
       }
     }
   }
 
   const turn = await resolveTurn({
-    chatId,
-    owned: existingChat.length > 0,
-    activeLeafId: existingChat[0]?.activeLeafId,
+    agentSessionId,
+    owned: existingAgentSession.length > 0,
+    activeLeafId: existingAgentSession[0]?.activeLeafId,
     request,
   });
 
-  if (isA2aChat(existingChat[0])) {
-    await endDeadRun(chatId, existingChat[0]);
+  if (isA2aAgentSession(existingAgentSession[0])) {
+    await endDeadRun(agentSessionId, existingAgentSession[0]);
   }
 
   const includeMemories =
-    callerIncludesMemories && (await chatAllowsMemories(existingChat[0]));
+    callerIncludesMemories &&
+    (await agentSessionAllowsMemories(existingAgentSession[0]));
 
   const now = new Date();
 
   const resolveMemorySnapshot = async () => {
-    const chat = existingChat[0];
-    const pin = chat
+    const agentSession = existingAgentSession[0];
+    const pin = agentSession
       ? resolveMemoryPin({
-          existingSnapshot: chat.memorySnapshot,
-          lastTurnAt: chat.lastTurnAt,
-          runHeartbeatAt: chat.runHeartbeatAt,
+          existingSnapshot: agentSession.memorySnapshot,
+          lastTurnAt: agentSession.lastTurnAt,
+          runHeartbeatAt: agentSession.runHeartbeatAt,
           now,
         })
       : { reuse: false as const };
@@ -134,47 +146,47 @@ export const startChatTurn = async (params: {
     agentId: request.agentId,
   });
 
-  const chatSummaries = await loadChatSummaries(chatId);
+  const agentSessionSummaries = await loadAgentSessionSummaries(agentSessionId);
 
   const turnId = turn.turnId;
   const input: RunInput = {
-    runId: chatId,
+    runId: agentSessionId,
     turnId,
     request,
     messages,
-    chatSummaries,
+    agentSessionSummaries,
     memorySnapshot,
     memoriesReferenceDate: now,
     includeMemories,
     memoryTools: includeMemories,
   };
 
-  const a2a = isA2aChat(existingChat[0] ?? newChat);
-  const sink = new ChatSink({
+  const a2a = isA2aAgentSession(existingAgentSession[0] ?? newAgentSession);
+  const sink = new AgentSessionSink({
     orgId: scope.orgId,
     workspaceId: scope.workspaceId,
     ownerId: actorUserId(scope.principal),
     message: turn.message,
     parentId: turn.parentId,
     answered: turn.answered,
-    newChat,
+    newAgentSession,
     agentId: request.agentId,
     turnId,
     onClaimed,
     onRelease,
     onEnding: a2a
       ? async (tx, status) => {
-          if (turnId) await endTurnIn(tx, chatId, turnId, status);
+          if (turnId) await endTurnIn(tx, agentSessionId, turnId, status);
         }
       : undefined,
     onEnded: (status) => {
       if (a2a) {
-        void turnEnded({ chatId, turnId, status });
+        void turnEnded({ agentSessionId, turnId, status });
       }
     },
   });
 
-  return await withRunSource({ kind: "chat", chatId }, () =>
+  return await withRunSource({ kind: "agentSession", agentSessionId }, () =>
     agentRunner.stream({
       scope,
       input,
@@ -182,30 +194,31 @@ export const startChatTurn = async (params: {
       options: {
         origin,
         frontendUrl: frontendBaseUrl(),
-        timeouts: chatTimeouts(),
+        timeouts: turnTimeouts(),
       },
     }),
   );
 };
 
-const chatAllowsMemories = async (
-  chat: { a2aEndpointId: string | null } | undefined,
+const agentSessionAllowsMemories = async (
+  agentSession: { a2aEndpointId: string | null } | undefined,
 ): Promise<boolean> => {
-  if (!chat?.a2aEndpointId) return true;
+  if (!agentSession?.a2aEndpointId) return true;
   const [endpoint] = await db
     .select({ includeMemories: a2aEndpointTable.includeMemories })
     .from(a2aEndpointTable)
-    .where(eq(a2aEndpointTable.id, chat.a2aEndpointId))
+    .where(eq(a2aEndpointTable.id, agentSession.a2aEndpointId))
     .limit(1);
   return endpoint?.includeMemories ?? false;
 };
 
 const endDeadRun = async (
-  chatId: string,
-  chat: Parameters<typeof chatRunIsLive>[0] | undefined,
+  agentSessionId: string,
+  agentSession: Parameters<typeof agentSessionRunIsLive>[0] | undefined,
 ): Promise<void> => {
-  if (chat?.status !== "running" || chatRunIsLive(chat)) return;
-  const turnId = await currentTurnId(chatId);
+  if (agentSession?.status !== "running" || agentSessionRunIsLive(agentSession))
+    return;
+  const turnId = await currentTurnId(agentSessionId);
   if (!turnId) return;
-  void turnEnded({ chatId, turnId, status: "failed" });
+  void turnEnded({ agentSessionId, turnId, status: "failed" });
 };

@@ -15,11 +15,12 @@ vi.mock("./memory-retrieval.ts", async (importActual) => ({
   retrieveRecentSummaries: mockRetrieveRecentSummaries,
 }));
 
-import { drizzleChatTurnQueries, prepareChatTurn } from "./chat-execution.ts";
+import { drizzleTurnQueries, prepareTurn } from "./turn-execution.ts";
 import { NotFoundError } from "../errors.ts";
 import { SANDBOX_TOOLSET_ID } from "../tools/index.ts";
 import { registerSandboxBackend } from "../sandbox/index.ts";
 import type { SandboxBackend } from "../sandbox/types.ts";
+import { loadPlugins } from "../plugins/loader.ts";
 
 // why: lets the seeded ws-1 Sandbox resolve its tools without a real backend; construction never calls the methods
 registerSandboxBackend({
@@ -137,7 +138,7 @@ const world = (agents: Row[] = []) =>
   });
 
 const turnFor = (agentId: string, overrides: Record<string, unknown> = {}) =>
-  prepareChatTurn(
+  prepareTurn(
     {
       orgId: "org-1",
       workspaceId: "ws-1",
@@ -154,10 +155,10 @@ const turnFor = (agentId: string, overrides: Record<string, unknown> = {}) =>
       memoryTools: true,
       ...overrides,
     },
-    drizzleChatTurnQueries,
+    drizzleTurnQueries,
   );
 
-describe("prepareChatTurn on the Drizzle-backed queries", () => {
+describe("prepareTurn on the Drizzle-backed queries", () => {
   beforeEach(() => {
     resetMockDb();
   });
@@ -170,6 +171,17 @@ describe("prepareChatTurn on the Drizzle-backed queries", () => {
     await expect(turnFor(id)).rejects.toThrow(
       new NotFoundError(`Agent '${id}' not found`),
     );
+  });
+
+  it("gives an Agent stored with the chats tool set id its Tools", async () => {
+    await loadPlugins({ pluginNames: ["@platypus/tools-platform"] });
+    world([agent("caller", ws1, { toolSetIds: ["chats"] })]);
+
+    const turn = await turnFor("caller");
+
+    expect(turn.stream.tools).toHaveProperty("listChats");
+    expect(turn.stream.tools).toHaveProperty("readTranscript");
+    await turn.dispose();
   });
 
   it("assembles the prompt from this Workspace's visible Skills, Contexts and Sandbox keys only", async () => {

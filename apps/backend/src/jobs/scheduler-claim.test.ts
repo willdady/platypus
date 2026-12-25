@@ -13,7 +13,7 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
 import {
-  chat as chatTable,
+  agentSession as agentSessionTable,
   trigger as triggerTable,
   triggerRun as triggerRunTable,
 } from "../db/schema.ts";
@@ -290,11 +290,11 @@ describe("recoverStuckTriggers", () => {
     expect((await row("crashed")).nextRunAt).toBeNull();
   });
 
-  it("frees the slot via a stale terminal Chat and lets processDueTriggers fire the due Trigger", async () => {
+  it("frees the slot via a stale terminal Session and lets processDueTriggers fire the due Trigger", async () => {
     await seedTrigger("slot", { nextRunAt: minutesAgo(1) });
-    // why: a 2-minute run is inside the age grace, so only the stale Chat path reclaims it.
+    // why: a 2-minute run is inside the age grace, so only the stale Session path reclaims it.
     await seedRunning("slot", minutesAgo(2));
-    await db.insert(chatTable).values({
+    await db.insert(agentSessionTable).values({
       id: "chat-slot",
       workspaceId: "ws-1",
       status: "succeeded",
@@ -365,7 +365,7 @@ describe("reapFiredOneOffTriggers", () => {
     expect(await remaining()).toEqual(["recent"]);
   });
 
-  it("deletes the stored files under each reaped run Chat's prefix", async () => {
+  it("deletes the stored files under each reaped run Session's prefix", async () => {
     await seedFired("ok", { status: "success", completedAt: daysAgo(8) });
     const deletePrefix = vi
       .spyOn(getStorage(), "deletePrefix")

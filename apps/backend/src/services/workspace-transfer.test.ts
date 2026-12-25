@@ -267,7 +267,7 @@ describe("transferWorkspace, whatever the history choice", () => {
     },
   );
 
-  it("cancels the running Chat turns, Trigger runs and A2A Tasks after commit", async () => {
+  it("cancels the running Turns, Trigger runs and A2A Tasks after commit", async () => {
     await transfer("u-new");
 
     expect(cancelRun.mock.calls.map(([id]) => id).sort()).toEqual([
@@ -325,7 +325,7 @@ describe("transferWorkspace, whatever the history choice", () => {
 });
 
 describe("transferWorkspace, keeping history", () => {
-  it("keeps the Chats and Notifications, and moves the old Owner's Memories to the new Owner", async () => {
+  it("keeps the Sessions and Notifications, and moves the old Owner's Memories to the new Owner", async () => {
     await transfer("u-new", true);
 
     expect(await ids("agent_session")).toEqual([
@@ -355,7 +355,7 @@ describe("transferWorkspace, keeping history", () => {
 });
 
 describe("transferWorkspace, clearing history", () => {
-  it("deletes the Chats, Trigger-run transcripts, Memories and Notifications", async () => {
+  it("deletes the Sessions, Trigger-run transcripts, Memories and Notifications", async () => {
     await transfer("u-new", false);
 
     expect(await ids("agent_session")).toEqual(["chat-2"]);

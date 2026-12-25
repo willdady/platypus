@@ -18,7 +18,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => db.close());
 
-const setup = async (chats: { id: string; messages: unknown }[]) => {
+const setup = async (agentSessions: { id: string; messages: unknown }[]) => {
   await db.exec(`
     DROP SCHEMA public CASCADE;
     CREATE SCHEMA public;
@@ -29,10 +29,12 @@ const setup = async (chats: { id: string; messages: unknown }[]) => {
     );
   `);
   await apply(db, "0071_chat_message_table.sql");
-  for (const chat of chats) {
+  for (const agentSession of agentSessions) {
     await db.query(`INSERT INTO "chat" ("id", "messages") VALUES ($1, $2)`, [
-      chat.id,
-      chat.messages === null ? null : JSON.stringify(chat.messages),
+      agentSession.id,
+      agentSession.messages === null
+        ? null
+        : JSON.stringify(agentSession.messages),
     ]);
   }
   return db;
@@ -45,7 +47,10 @@ type Row = {
   metadata: unknown;
 };
 
-const activePath = async (db: PGlite, chatId: string): Promise<Row[]> => {
+const activePath = async (
+  db: PGlite,
+  agentSessionId: string,
+): Promise<Row[]> => {
   const { rows } = await db.query<Row>(
     `WITH RECURSIVE path AS (
        SELECT m.*, 0 AS depth FROM chat_message m
@@ -56,7 +61,7 @@ const activePath = async (db: PGlite, chatId: string): Promise<Row[]> => {
          JOIN path ON m.chat_id = path.chat_id AND m.id = path.parent_id
      )
      SELECT id, role, parts, metadata FROM path ORDER BY depth DESC`,
-    [chatId],
+    [agentSessionId],
   );
   return rows;
 };
@@ -153,7 +158,7 @@ describe("0072 chat_message backfill", () => {
         { id: "u1", role: "user", parts: [] },
       ],
     ],
-  ])("fails the migration on %s, naming the Chat", async (_, messages) => {
+  ])("fails the migration on %s, naming the Session", async (_, messages) => {
     const db = await setup([
       { id: "chat-ok", messages: [user] },
       { id: "chat-bad", messages },

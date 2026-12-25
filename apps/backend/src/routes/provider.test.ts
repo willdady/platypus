@@ -701,7 +701,7 @@ describe("Provider Routes", () => {
       });
     });
 
-    it("reports how many Agents and Chats were repointed when an alias is removed", async () => {
+    it("reports how many Agents and Sessions were repointed when an alias is removed", async () => {
       mockSession();
       fake = world({
         rows: {
@@ -1237,7 +1237,7 @@ describe("Provider Routes", () => {
           settled = true;
           return response;
         })();
-        // why: the chat test gives up at 20 seconds; the embedding path waits 30
+        // why: the session test gives up at 20 seconds; the embedding path waits 30
         await vi.advanceTimersByTimeAsync(20_000);
         expect(settled).toBe(false);
         await vi.advanceTimersByTimeAsync(10_000);

@@ -86,7 +86,7 @@ describe("@platypus/tools-platform — loaded into the core registry", () => {
     expect(registeredIds()).toEqual(expect.arrayContaining(EXPECTED_IDS));
   });
 
-  it("resolves each tool set to a non-empty tool map at chat-turn time", async () => {
+  it("resolves each tool set to a non-empty tool map at turn time", async () => {
     for (const id of EXPECTED_IDS) {
       const tools = await getToolSet(id)!.buildTurnTools(
         ctx,

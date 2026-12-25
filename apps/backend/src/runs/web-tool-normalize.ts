@@ -168,7 +168,7 @@ export const normalizeWebToolMessage = (
   return patched ? { ...message, parts } : message;
 };
 
-// why: a read-time view, never stored, so Chats saved before it render without a migration
+// why: a read-time view, never stored, so Sessions saved before it render without a migration
 export const normalizeWebToolParts = (
   messages: PlatypusUIMessage[],
 ): PlatypusUIMessage[] => messages.map(normalizeWebToolMessage);

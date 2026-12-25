@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { validate } from "../validate.ts";
 import { db } from "../index.ts";
-import { chat as chatTable } from "../db/schema.ts";
+import { agentSession as agentSessionTable } from "../db/schema.ts";
 import { ConflictError, UpstreamError } from "../errors.ts";
 import {
   chatActiveLeafSchema,
@@ -19,38 +19,41 @@ import {
 } from "../middleware/authorization.ts";
 import { requireOwned, ownedWhere } from "../services/workspace-resource.ts";
 import {
-  requireChatAgent,
-  requireWritableChat,
-} from "../services/chat-write-guard.ts";
+  requireAgentSessionAgent,
+  requireWritableAgentSession,
+} from "../services/agent-session-write-guard.ts";
 import type { Variables } from "../server.ts";
 import { rewriteStorageUrls, deleteStoredPrefix } from "../storage/utils.ts";
-import { chatStorageKeyPrefix } from "../storage/keys.ts";
+import { agentSessionStorageKeyPrefix } from "../storage/keys.ts";
 import { backendBaseUrl } from "../base-urls.ts";
 import { cancelRun } from "../runs/run-cancel.ts";
-import { chatRunIsLive } from "../runs/chat-run-heartbeat.ts";
-import { CHAT_BUSY_MESSAGE } from "../runs/sinks/chat-sink.ts";
-import { startChatTurn } from "../services/chat-turn.ts";
+import { agentSessionRunIsLive } from "../runs/agent-session-run-heartbeat.ts";
+import { AGENT_SESSION_BUSY_MESSAGE } from "../runs/sinks/agent-session-sink.ts";
+import { startTurn } from "../services/turn-start.ts";
 import { normalizeWebToolParts } from "../runs/web-tool-normalize.ts";
 import {
   deleteMessage,
   loadActivePath,
   switchActivePath,
-  type StoredChatMessage,
-} from "../services/chat-messages.ts";
+  type StoredAgentSessionMessage,
+} from "../services/agent-session-messages.ts";
 import {
   compactTranscript,
-  loadChatSummaries,
+  loadAgentSessionSummaries,
   summaryAnchorIndex,
-} from "../services/chat-summary.ts";
+} from "../services/agent-session-summary.ts";
 import { oneRow } from "../db/one-row.ts";
 import {
-  chatLabelForLoaded,
-  chatLabelTextFromLookup,
-  loadChatLabels,
-  type ChatLabelEntry,
-} from "../services/chat-label.ts";
+  agentSessionLabelForLoaded,
+  agentSessionLabelTextFromLookup,
+  loadAgentSessionLabels,
+  type AgentSessionLabelEntry,
+} from "../services/agent-session-label.ts";
 
-const servedMessages = (messages: StoredChatMessage[], origin: string) =>
+const servedMessages = (
+  messages: StoredAgentSessionMessage[],
+  origin: string,
+) =>
   normalizeWebToolParts(
     rewriteStorageUrls(
       messages.map(({ createdAt: _createdAt, ...message }) => message),
@@ -58,7 +61,7 @@ const servedMessages = (messages: StoredChatMessage[], origin: string) =>
     ),
   );
 
-const chatResponse = (
+const agentSessionResponse = (
   {
     memorySnapshot: _memorySnapshot,
     lastTurnAt: _lastTurnAt,
@@ -71,8 +74,8 @@ const chatResponse = (
     a2aClientName: _a2aClientName,
     triggerRunId: _triggerRunId,
     ...response
-  }: typeof chatTable.$inferSelect,
-  label: ChatLabelEntry,
+  }: typeof agentSessionTable.$inferSelect,
+  label: AgentSessionLabelEntry,
 ) => ({
   ...response,
   ...(label.labelText !== undefined
@@ -80,15 +83,17 @@ const chatResponse = (
     : { label: label.label }),
 });
 
-const refuseWhileRunning = (chat: Parameters<typeof chatRunIsLive>[0]) => {
-  if (chatRunIsLive(chat)) {
-    throw new ConflictError(CHAT_BUSY_MESSAGE);
+const refuseWhileRunning = (
+  agentSession: Parameters<typeof agentSessionRunIsLive>[0],
+) => {
+  if (agentSessionRunIsLive(agentSession)) {
+    throw new ConflictError(AGENT_SESSION_BUSY_MESSAGE);
   }
 };
 
-const chat = new Hono<{ Variables: Variables }>();
+const agentSession = new Hono<{ Variables: Variables }>();
 
-chat.get(
+agentSession.get(
   "/",
   requireAuth,
   requireOrgAccess(),
@@ -99,32 +104,32 @@ chat.get(
     const { limit, offset } = c.req.valid("query");
 
     const whereClause = and(
-      eq(chatTable.workspaceId, workspaceId),
-      isNull(chatTable.triggerRunId),
+      eq(agentSessionTable.workspaceId, workspaceId),
+      isNull(agentSessionTable.triggerRunId),
     );
 
     const records = await db
       .select({
-        id: chatTable.id,
-        status: chatTable.status,
-        activeLeafId: chatTable.activeLeafId,
-        agentId: chatTable.agentId,
-        a2aClientName: chatTable.a2aClientName,
-        createdAt: chatTable.createdAt,
-        updatedAt: chatTable.updatedAt,
+        id: agentSessionTable.id,
+        status: agentSessionTable.status,
+        activeLeafId: agentSessionTable.activeLeafId,
+        agentId: agentSessionTable.agentId,
+        a2aClientName: agentSessionTable.a2aClientName,
+        createdAt: agentSessionTable.createdAt,
+        updatedAt: agentSessionTable.updatedAt,
       })
-      .from(chatTable)
+      .from(agentSessionTable)
       .where(whereClause)
-      .orderBy(desc(chatTable.createdAt))
+      .orderBy(desc(agentSessionTable.createdAt))
       .limit(limit)
       .offset(offset);
 
-    const labels = await loadChatLabels(records);
+    const labels = await loadAgentSessionLabels(records);
 
     const { totalCount } = oneRow(
       await db
         .select({ totalCount: count() })
-        .from(chatTable)
+        .from(agentSessionTable)
         .where(whereClause),
     );
 
@@ -132,7 +137,7 @@ chat.get(
       results: records.map(
         ({ a2aClientName, activeLeafId: _activeLeafId, ...record }) => ({
           ...record,
-          labelText: chatLabelTextFromLookup(labels, record),
+          labelText: agentSessionLabelTextFromLookup(labels, record),
           ...(a2aClientName ? { a2aClientName } : {}),
         }),
       ),
@@ -141,22 +146,36 @@ chat.get(
   },
 );
 
-chat.get(
+agentSession.get(
   "/:chatId",
   requireAuth,
   requireOrgAccess(),
   requireWorkspaceAccess,
   async (c) => {
-    const chatId = c.req.param("chatId");
+    const agentSessionId = c.req.param("chatId");
     const { workspaceId } = workspaceScopeOf(c);
 
-    const chat = await requireOwned(db, "chat", { id: chatId, workspaceId });
-    const { messages, tree } = await loadActivePath(chatId, chat.activeLeafId);
-    const summaries = await loadChatSummaries(chatId);
-    const label = await chatLabelForLoaded({ chat, messages });
+    const agentSessionRow = await requireOwned(db, "agentSession", {
+      id: agentSessionId,
+      workspaceId,
+    });
+    const { messages, tree } = await loadActivePath(
+      agentSessionId,
+      agentSessionRow.activeLeafId,
+    );
+    // why: the API's Transcript summary still calls the Session id chatId until the API rename
+    const summaries = (await loadAgentSessionSummaries(agentSessionId)).map(
+      ({ agentSessionId: chatId, ...summary }) => ({ ...summary, chatId }),
+    );
+    const label = await agentSessionLabelForLoaded({
+      agentSession: agentSessionRow,
+      messages,
+    });
     return c.json({
-      ...chatResponse(chat, label),
-      ...(chat.a2aClientName ? { a2aClientName: chat.a2aClientName } : {}),
+      ...agentSessionResponse(agentSessionRow, label),
+      ...(agentSessionRow.a2aClientName
+        ? { a2aClientName: agentSessionRow.a2aClientName }
+        : {}),
       messages: servedMessages(messages, backendBaseUrl()),
       tree,
       summaries,
@@ -164,7 +183,7 @@ chat.get(
   },
 );
 
-chat.post(
+agentSession.post(
   "/:chatId/turns",
   requireAuth,
   requireOrgAccess(),
@@ -172,9 +191,9 @@ chat.post(
   requireWorkspaceOwner,
   validate("json", chatSubmitSchema),
   async (c) => {
-    return await startChatTurn({
+    return await startTurn({
       scope: workspaceScopeOf(c),
-      chatId: c.req.param("chatId"),
+      agentSessionId: c.req.param("chatId"),
       request: c.req.valid("json"),
       includeMemories: true,
       origin: backendBaseUrl(),
@@ -182,70 +201,79 @@ chat.post(
   },
 );
 
-chat.post(
+agentSession.post(
   "/:chatId/cancel",
   requireAuth,
   requireOrgAccess(),
   requireWorkspaceAccess,
   requireWorkspaceOwner,
   async (c) => {
-    const chatId = c.req.param("chatId");
+    const agentSessionId = c.req.param("chatId");
     const { workspaceId } = workspaceScopeOf(c);
 
-    await requireOwned(db, "chat", { id: chatId, workspaceId });
+    await requireOwned(db, "agentSession", {
+      id: agentSessionId,
+      workspaceId,
+    });
 
-    await cancelRun(chatId);
+    await cancelRun(agentSessionId);
     return c.json({ message: "Cancellation requested" }, 200);
   },
 );
 
-chat.delete(
+agentSession.delete(
   "/:chatId",
   requireAuth,
   requireOrgAccess(),
   requireWorkspaceAccess,
   requireWorkspaceOwner,
   async (c) => {
-    const chatId = c.req.param("chatId");
+    const agentSessionId = c.req.param("chatId");
     const { orgId, workspaceId } = workspaceScopeOf(c);
 
     refuseWhileRunning(
-      await requireWritableChat(db, { id: chatId, workspaceId }),
+      await requireWritableAgentSession(db, {
+        id: agentSessionId,
+        workspaceId,
+      }),
     );
 
     await db
-      .delete(chatTable)
-      .where(ownedWhere("chat", { id: chatId, workspaceId }));
+      .delete(agentSessionTable)
+      .where(ownedWhere("agentSession", { id: agentSessionId, workspaceId }));
 
     await deleteStoredPrefix(
-      chatStorageKeyPrefix({ orgId, workspaceId, chatId }),
+      agentSessionStorageKeyPrefix({ orgId, workspaceId, agentSessionId }),
     );
 
     return c.json({ message: "Chat deleted" });
   },
 );
 
-chat.delete(
+agentSession.delete(
   "/:chatId/messages/:messageId",
   requireAuth,
   requireOrgAccess(),
   requireWorkspaceAccess,
   requireWorkspaceOwner,
   async (c) => {
-    const { chatId, messageId } = c.req.param();
+    const { chatId: agentSessionId, messageId } = c.req.param();
     const { workspaceId } = workspaceScopeOf(c);
 
     refuseWhileRunning(
-      await requireWritableChat(db, { id: chatId, workspaceId }),
+      await requireWritableAgentSession(db, {
+        id: agentSessionId,
+        workspaceId,
+      }),
     );
 
-    await deleteMessage(chatId, messageId);
+    await deleteMessage(agentSessionId, messageId);
 
     return c.json({ message: "Message deleted" }, 200);
   },
 );
 
-chat.post(
+agentSession.post(
   "/:chatId/compact",
   requireAuth,
   requireOrgAccess(),
@@ -253,22 +281,25 @@ chat.post(
   requireWorkspaceOwner,
   validate("json", chatCompactSchema),
   async (c) => {
-    const chatId = c.req.param("chatId");
+    const agentSessionId = c.req.param("chatId");
     const { orgId, workspaceId } = workspaceScopeOf(c);
     const { instruction } = c.req.valid("json");
 
-    const row = await requireWritableChat(db, { id: chatId, workspaceId });
+    const row = await requireWritableAgentSession(db, {
+      id: agentSessionId,
+      workspaceId,
+    });
     refuseWhileRunning(row);
 
-    const agentId = requireChatAgent(row);
+    const agentId = requireAgentSessionAgent(row);
 
-    const { messages } = await loadActivePath(chatId, row.activeLeafId);
+    const { messages } = await loadActivePath(agentSessionId, row.activeLeafId);
     if (summaryAnchorIndex(messages, 0) === undefined) {
       throw new ConflictError("There is no completed turn to compact yet");
     }
 
     const summary = await compactTranscript({
-      chatId,
+      agentSessionId,
       orgId,
       workspaceId,
       source: { agentId },
@@ -278,11 +309,13 @@ chat.post(
     if (!summary) {
       throw new UpstreamError("The model could not summarise this Chat");
     }
-    return c.json(summary, 201);
+    // why: the API's Transcript summary still calls the Session id chatId until the API rename
+    const { agentSessionId: chatId, ...rest } = summary;
+    return c.json({ ...rest, chatId }, 201);
   },
 );
 
-chat.put(
+agentSession.put(
   "/:chatId/active-leaf",
   requireAuth,
   requireOrgAccess(),
@@ -290,15 +323,21 @@ chat.put(
   requireWorkspaceOwner,
   validate("json", chatActiveLeafSchema),
   async (c) => {
-    const chatId = c.req.param("chatId");
+    const agentSessionId = c.req.param("chatId");
     const { workspaceId } = workspaceScopeOf(c);
     const { messageId } = c.req.valid("json");
 
     refuseWhileRunning(
-      await requireWritableChat(db, { id: chatId, workspaceId }),
+      await requireWritableAgentSession(db, {
+        id: agentSessionId,
+        workspaceId,
+      }),
     );
 
-    const { messages, tree } = await switchActivePath(chatId, messageId);
+    const { messages, tree } = await switchActivePath(
+      agentSessionId,
+      messageId,
+    );
 
     return c.json({
       messages: servedMessages(messages, backendBaseUrl()),
@@ -307,4 +346,4 @@ chat.put(
   },
 );
 
-export { chat };
+export { agentSession };

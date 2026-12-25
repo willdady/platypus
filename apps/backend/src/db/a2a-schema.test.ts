@@ -80,7 +80,7 @@ describe("a2a_task (agent_session_id, message_id)", () => {
   it("refuses a second Task for a turn, as a unique violation", async () => {
     const error = await holder
       .db!.insert(a2aTaskTable)
-      .values({ id: "task-dup", chatId: "chat-1", messageId: "msg-a" })
+      .values({ id: "task-dup", agentSessionId: "chat-1", messageId: "msg-a" })
       .then(
         () => undefined,
         (e: unknown) => e,
@@ -90,7 +90,7 @@ describe("a2a_task (agent_session_id, message_id)", () => {
     expect(await ids("a2a_task")).toEqual(["task-1", "task-2"]);
   });
 
-  it("allows the same message id in another Chat", async () => {
+  it("allows the same message id in another Session", async () => {
     await pg.exec(`
       INSERT INTO "a2a_task" ("id", "agent_session_id", "message_id")
         VALUES ('task-3', 'chat-2', 'msg-a');
@@ -101,7 +101,7 @@ describe("a2a_task (agent_session_id, message_id)", () => {
 });
 
 describe("a2a_task's turn and push configs", () => {
-  it("refuse a Task for a message its Chat does not have", async () => {
+  it("refuse a Task for a message its Session does not have", async () => {
     await expect(
       pg.exec(`
         INSERT INTO "a2a_task" ("id", "agent_session_id", "message_id")
@@ -119,7 +119,7 @@ describe("a2a_task's turn and push configs", () => {
     expect(await ids("a2a_push_config")).toEqual(["cfg-2"]);
   });
 
-  it("go with the Chat", async () => {
+  it("go with the Session", async () => {
     await pg.exec(`DELETE FROM "agent_session" WHERE "id" = 'chat-1'`);
 
     expect(await ids("a2a_task")).toEqual([]);
@@ -134,7 +134,7 @@ describe("a2a_task's turn and push configs", () => {
 });
 
 describe("deleting a token or endpoint", () => {
-  const chats = () =>
+  const agentSessions = () =>
     rows(
       `SELECT "id", "a2a_endpoint_id", "a2a_token_id" FROM "agent_session" ORDER BY "id"`,
     );
@@ -143,10 +143,10 @@ describe("deleting a token or endpoint", () => {
       `SELECT "id", "endpoint_id", "token_id" FROM "a2a_task" ORDER BY "id"`,
     );
 
-  it("keeps a token's Chats and Tasks, naming no token", async () => {
+  it("keeps a token's Sessions and Tasks, naming no token", async () => {
     await pg.exec(`DELETE FROM "a2a_token" WHERE "id" = 'tok-1'`);
 
-    expect(await chats()).toEqual([
+    expect(await agentSessions()).toEqual([
       { id: "chat-1", a2a_endpoint_id: "ep-1", a2a_token_id: null },
       { id: "chat-2", a2a_endpoint_id: "ep-1", a2a_token_id: null },
     ]);
@@ -157,7 +157,7 @@ describe("deleting a token or endpoint", () => {
     expect(await ids("a2a_push_config")).toEqual(["cfg-1", "cfg-2"]);
   });
 
-  it("keeps an endpoint's Chats and Tasks, naming no endpoint or token", async () => {
+  it("keeps an endpoint's Sessions and Tasks, naming no endpoint or token", async () => {
     await pg.exec(`DELETE FROM "a2a_endpoint" WHERE "id" = 'ep-1'`);
 
     expect(await ids("a2a_token")).toEqual([]);

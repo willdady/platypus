@@ -35,7 +35,7 @@ const CONTENT_LIMIT = `at most ${ARTIFACT_CONTENT_MAX_BYTES / 1024} KB`;
 
 export function createCreateOrRewriteArtifactTool(
   workspaceId: string,
-  sourceChatId: string,
+  sourceAgentSessionId: string,
   agentId?: string,
 ) {
   return tool({
@@ -95,7 +95,7 @@ export function createCreateOrRewriteArtifactTool(
                 type,
                 language,
                 content,
-                sourceChatId,
+                sourceAgentSessionId,
                 createdByAgentId: agentId ?? null,
                 author: "agent",
               },
@@ -234,13 +234,13 @@ export function createListArtifactsTool(workspaceId: string) {
 
 export function createArtifactTools(
   workspaceId: string,
-  sourceChatId: string,
+  sourceAgentSessionId: string,
   agentId?: string,
 ): Record<string, Tool> {
   return {
     createArtifact: createCreateOrRewriteArtifactTool(
       workspaceId,
-      sourceChatId,
+      sourceAgentSessionId,
       agentId,
     ),
     updateArtifact: createUpdateArtifactTool(workspaceId),

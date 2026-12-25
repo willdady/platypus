@@ -62,7 +62,7 @@ vi.mock("../services/trigger-run-announce.ts", () => ({
 import { mockLogger } from "../test-setup.ts";
 
 import {
-  recoverStuckChats,
+  recoverStuckAgentSessions,
   recoverStuckTriggers,
   scheduleAligned,
   startScheduler,
@@ -70,7 +70,7 @@ import {
 } from "./scheduler.ts";
 import {
   a2aTask as a2aTaskTable,
-  chat as chatTable,
+  agentSession as agentSessionTable,
   trigger as triggerTable,
   triggerRun as triggerRunTable,
   triggerRunEvent as triggerRunEventTable,
@@ -196,7 +196,7 @@ describe("stuckTriggerCutoff", () => {
   });
 });
 
-describe("recoverStuckChats", () => {
+describe("recoverStuckAgentSessions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
@@ -207,13 +207,13 @@ describe("recoverStuckChats", () => {
     vi.useRealTimers();
   });
 
-  it("fails `running` Chats whose run heartbeat has gone stale", async () => {
+  it("fails `running` Sessions whose run heartbeat has gone stale", async () => {
     const { updates } = captureUpdates([{ id: "chat-1" }]);
 
-    await recoverStuckChats();
+    await recoverStuckAgentSessions();
 
     const captured = updates[0];
-    expect(captured.table).toBe(chatTable);
+    expect(captured.table).toBe(agentSessionTable);
     expect(captured.set).toMatchObject({ status: "failed", runClaim: null });
 
     const { sql: text, params } = render(captured.where);
@@ -223,11 +223,11 @@ describe("recoverStuckChats", () => {
     expect(params).toEqual(["running", "2026-08-30T11:59:00.000Z"]);
   });
 
-  it("does not wait out a long Chat per-run timeout", async () => {
+  it("does not wait out a long Session per-run timeout", async () => {
     vi.stubEnv("CHAT_PER_RUN_TIMEOUT_MS", String(2 * 60 * 60 * 1000));
     const { updates } = captureUpdates([]);
 
-    await recoverStuckChats();
+    await recoverStuckAgentSessions();
     vi.unstubAllEnvs();
 
     expect(render(updates[0].where).params[1]).toBe("2026-08-30T11:59:00.000Z");
@@ -236,27 +236,27 @@ describe("recoverStuckChats", () => {
   it("logs the sweep at warn with the row count and cutoff", async () => {
     captureUpdates([{ id: "chat-1" }, { id: "chat-2" }]);
 
-    await recoverStuckChats();
+    await recoverStuckAgentSessions();
 
     expect(mockLogger.warn).toHaveBeenCalledWith(
       expect.objectContaining({
         count: 2,
         cutoff: "2026-08-30T11:59:00.000Z",
       }),
-      expect.stringContaining("Chat"),
+      expect.stringContaining("Session"),
     );
   });
 
   it("stays quiet when nothing is stuck", async () => {
     captureUpdates([]);
 
-    await recoverStuckChats();
+    await recoverStuckAgentSessions();
 
     expect(mockLogger.warn).not.toHaveBeenCalled();
   });
 
   it("ends the recovered turn pinned from the returned leaf, not the current leaf", async () => {
-    // why: recovery returns the leaf it failed; a newer turn may have since moved the Chat's leaf
+    // why: recovery returns the leaf it failed; a newer turn may have since moved the Session's leaf
     mockDb.update.mockImplementation(() => ({
       set: () => ({
         where: () => ({
@@ -268,7 +268,9 @@ describe("recoverStuckChats", () => {
     mockDb.select.mockImplementation(() => ({
       from: (table: unknown) => {
         if (table === a2aTaskTable) {
-          return { where: () => Promise.resolve([{ chatId: "chat-1" }]) };
+          return {
+            where: () => Promise.resolve([{ agentSessionId: "chat-1" }]),
+          };
         }
         return {
           where: () => ({
@@ -278,10 +280,10 @@ describe("recoverStuckChats", () => {
       },
     }));
 
-    await recoverStuckChats();
+    await recoverStuckAgentSessions();
 
     expect(mockTurnEnded).toHaveBeenCalledExactlyOnceWith({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       turnId: "msg-old",
       status: "failed",
     });
@@ -299,7 +301,9 @@ describe("recoverStuckChats", () => {
     mockDb.select.mockImplementation(() => ({
       from: (table: unknown) => {
         if (table === a2aTaskTable) {
-          return { where: () => Promise.resolve([{ chatId: "chat-1" }]) };
+          return {
+            where: () => Promise.resolve([{ agentSessionId: "chat-1" }]),
+          };
         }
         return {
           where: () => ({
@@ -310,14 +314,14 @@ describe("recoverStuckChats", () => {
       },
     }));
 
-    await recoverStuckChats();
+    await recoverStuckAgentSessions();
 
     expect(mockTurnEnded).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ turnId: "msg-old" }),
     );
   });
 
-  it("continues ending the remaining Chats when one pinned leaf lookup fails", async () => {
+  it("continues ending the remaining Sessions when one pinned leaf lookup fails", async () => {
     mockDb.update.mockImplementation(() => ({
       set: () => ({
         where: () => ({
@@ -334,7 +338,11 @@ describe("recoverStuckChats", () => {
       from: (table: unknown) => {
         if (table === a2aTaskTable) {
           return {
-            where: () => Promise.resolve([{ chatId: "c1" }, { chatId: "c2" }]),
+            where: () =>
+              Promise.resolve([
+                { agentSessionId: "c1" },
+                { agentSessionId: "c2" },
+              ]),
           };
         }
         return {
@@ -350,10 +358,10 @@ describe("recoverStuckChats", () => {
       },
     }));
 
-    await expect(recoverStuckChats()).resolves.toBeUndefined();
+    await expect(recoverStuckAgentSessions()).resolves.toBeUndefined();
     expect(mockTurnEnded).toHaveBeenCalledTimes(1);
     expect(mockTurnEnded).toHaveBeenCalledWith(
-      expect.objectContaining({ chatId: "c2", turnId: "leaf-2" }),
+      expect.objectContaining({ agentSessionId: "c2", turnId: "leaf-2" }),
     );
     expect(mockLogger.error).toHaveBeenCalled();
   });
@@ -625,7 +633,7 @@ describe("startScheduler", () => {
   it("sweeps on every tick, on any instance, while a 45-minute Cron run is going", async () => {
     const sweepTimes: string[] = [];
     weeklyDueOnce((q) => {
-      if (q.op === "update" && q.table === chatTable) {
+      if (q.op === "update" && q.table === agentSessionTable) {
         sweepTimes.push(new Date().toISOString().slice(11, 16));
       }
     });
@@ -660,7 +668,7 @@ describe("startScheduler", () => {
     expect(pg.checkedOut[0].release).toHaveBeenCalledTimes(1);
   });
 
-  it("still sweeps Chats and fires due Triggers when the Trigger sweep fails", async () => {
+  it("still sweeps Sessions and fires due Triggers when the Trigger sweep fails", async () => {
     const tables: unknown[] = [];
     weeklyDueOnce((q) => {
       if (q.op === "update" && q.table === triggerRunTable) {
@@ -677,7 +685,7 @@ describe("startScheduler", () => {
       expect.anything(),
       "Trigger recovery sweep failed",
     );
-    expect(tables).toEqual([chatTable, triggerTable]);
+    expect(tables).toEqual([agentSessionTable, triggerTable]);
     expect(mockFireTrigger).toHaveBeenCalledTimes(1);
   });
 

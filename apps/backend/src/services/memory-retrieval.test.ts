@@ -61,7 +61,7 @@ describe("summaryCutoffForReference", () => {
     expect(summaryCutoffForReference(ref, 2)).toBe("2026-05-01");
   });
 
-  it("counts a forward reference crossing (the midnight drift that used to roll every Chat)", () => {
+  it("counts a forward reference crossing (the midnight drift that used to roll every Session)", () => {
     const ref = new Date("2026-05-03T23:59:59Z");
     const nextDay = new Date("2026-05-04T00:00:00Z");
     expect(summaryCutoffForReference(ref, 2)).toBe("2026-05-01");
@@ -81,7 +81,7 @@ describe("resolveMemoryPin", () => {
   const minutesAgo = (minutes: number) =>
     new Date(now.getTime() - minutes * 60 * 1000);
 
-  it("re-pins when there is no existing snapshot (new Chat / pre-feature row)", () => {
+  it("re-pins when there is no existing snapshot (new Session / pre-feature row)", () => {
     expect(
       resolveMemoryPin({
         existingSnapshot: null,

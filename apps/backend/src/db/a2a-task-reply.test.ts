@@ -47,13 +47,13 @@ describe("a2a_task.reply_id", () => {
     ]);
   });
 
-  it("never names a message of another Chat", async () => {
+  it("never names a message of another Session", async () => {
     await expect(
       pg.exec(`UPDATE "a2a_task" SET "reply_id" = 'reply-elsewhere'`),
     ).rejects.toThrow(/a2a_task_reply_fk/);
   });
 
-  it("lets the Chat be deleted, Task and all", async () => {
+  it("lets the Session be deleted, Task and all", async () => {
     await pg.exec(`DELETE FROM "agent_session" WHERE "id" = 'chat-1'`);
 
     expect(await tasks()).toEqual([]);

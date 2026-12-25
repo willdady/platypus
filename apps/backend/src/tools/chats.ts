@@ -11,20 +11,23 @@ import {
 import { db } from "../index.ts";
 import {
   agent as agentTable,
-  chat as chatTable,
+  agentSession as agentSessionTable,
   trigger as triggerTable,
   triggerRun as triggerRunTable,
 } from "../db/schema.ts";
-import { loadActivePath } from "../services/chat-messages.ts";
+import { loadActivePath } from "../services/agent-session-messages.ts";
 import {
-  chatLabelForLoaded,
-  chatLabelFromLookup,
-  loadChatLabels,
-} from "../services/chat-label.ts";
+  agentSessionLabelForLoaded,
+  agentSessionLabelFromLookup,
+  loadAgentSessionLabels,
+} from "../services/agent-session-label.ts";
 import { fenceContextData, maxFittingCount } from "../services/context-text.ts";
 import { registerToolResultReshaper } from "../services/tool-result.ts";
 import { getStorage } from "../storage/index.ts";
-import { chatStorageKeyPrefix, isValidStorageKey } from "../storage/keys.ts";
+import {
+  agentSessionStorageKeyPrefix,
+  isValidStorageKey,
+} from "../storage/keys.ts";
 import {
   canonicalStorageKeyFromUrl,
   decodeDataUrl,
@@ -40,9 +43,9 @@ const attributionSchema = z.object({
   agentName: z.string().optional(),
 });
 
-type ChatAttribution = z.infer<typeof attributionSchema>;
+type AgentSessionAttribution = z.infer<typeof attributionSchema>;
 
-const chatSummarySchema = z
+const agentSessionSummarySchema = z
   .object({
     id: z.string(),
     label: z.string(),
@@ -55,7 +58,7 @@ const chatSummarySchema = z
   .extend(attributionSchema.shape);
 
 const listChatsOutputSchema = z.object({
-  chats: z.array(chatSummarySchema),
+  chats: z.array(agentSessionSummarySchema),
 });
 
 const transcriptHeaderSchema = z
@@ -207,14 +210,14 @@ const asRecord = (value: unknown): Record<string, unknown> =>
 
 const fileSize = async (
   url: unknown,
-  chatPrefix: string,
+  agentSessionPrefix: string,
 ): Promise<number | null> => {
   if (typeof url !== "string") return null;
   const inline = decodeDataUrl(url);
   if (inline) return inline.bytes.length;
 
   const key = canonicalStorageKeyFromUrl(url);
-  if (!key || !isValidStorageKey(key) || !key.startsWith(chatPrefix)) {
+  if (!key || !isValidStorageKey(key) || !key.startsWith(agentSessionPrefix)) {
     return null;
   }
   try {
@@ -236,7 +239,7 @@ const toolNameOf = (type: string, part: Record<string, unknown>): string =>
 
 const transcriptPart = async (
   value: unknown,
-  chatPrefix: string,
+  agentSessionPrefix: string,
 ): Promise<z.infer<typeof transcriptPartSchema> | null> => {
   const part = asRecord(value);
   const type = typeof part.type === "string" ? part.type : "";
@@ -257,7 +260,7 @@ const transcriptPart = async (
         typeof part.mediaType === "string"
           ? part.mediaType
           : "application/octet-stream",
-      size: await fileSize(part.url, chatPrefix),
+      size: await fileSize(part.url, agentSessionPrefix),
     };
   }
 
@@ -276,10 +279,12 @@ const transcriptPart = async (
   return null;
 };
 
-const attributionOf = (row: { agentName: string | null }): ChatAttribution =>
+const attributionOf = (row: {
+  agentName: string | null;
+}): AgentSessionAttribution =>
   row.agentName ? { agentName: row.agentName } : {};
 
-export const createChatTools = (
+export const createAgentSessionTools = (
   orgId: string,
   workspaceId: string,
   sessionId: string,
@@ -294,47 +299,47 @@ export const createChatTools = (
       const skip = offset ?? 0;
 
       const where = and(
-        eq(chatTable.workspaceId, workspaceId),
-        ne(chatTable.id, sessionId),
+        eq(agentSessionTable.workspaceId, workspaceId),
+        ne(agentSessionTable.id, sessionId),
         or(
-          isNull(chatTable.triggerRunId),
-          ne(chatTable.triggerRunId, sessionId),
+          isNull(agentSessionTable.triggerRunId),
+          ne(agentSessionTable.triggerRunId, sessionId),
         ),
-        ...(agentId ? [eq(chatTable.agentId, agentId)] : []),
+        ...(agentId ? [eq(agentSessionTable.agentId, agentId)] : []),
         ...(triggerId ? [eq(triggerTable.id, triggerId)] : []),
-        ...(since ? [gte(chatTable.lastTurnAt, new Date(since))] : []),
+        ...(since ? [gte(agentSessionTable.lastTurnAt, new Date(since))] : []),
       );
 
       const rows = await db
         .select({
-          id: chatTable.id,
-          activeLeafId: chatTable.activeLeafId,
-          createdAt: chatTable.createdAt,
-          lastTurnAt: chatTable.lastTurnAt,
+          id: agentSessionTable.id,
+          activeLeafId: agentSessionTable.activeLeafId,
+          createdAt: agentSessionTable.createdAt,
+          lastTurnAt: agentSessionTable.lastTurnAt,
           agentName: agentTable.name,
-          triggerRunId: chatTable.triggerRunId,
-          a2aClientName: chatTable.a2aClientName,
+          triggerRunId: agentSessionTable.triggerRunId,
+          a2aClientName: agentSessionTable.a2aClientName,
           triggerId: triggerTable.id,
           triggerName: triggerTable.name,
           triggerStartedAt: triggerRunTable.startedAt,
         })
-        .from(chatTable)
-        .leftJoin(agentTable, eq(agentTable.id, chatTable.agentId))
+        .from(agentSessionTable)
+        .leftJoin(agentTable, eq(agentTable.id, agentSessionTable.agentId))
         .leftJoin(
           triggerRunTable,
-          eq(triggerRunTable.id, chatTable.triggerRunId),
+          eq(triggerRunTable.id, agentSessionTable.triggerRunId),
         )
         .leftJoin(triggerTable, eq(triggerTable.id, triggerRunTable.triggerId))
         .where(where)
         .orderBy(
-          sql`${chatTable.lastTurnAt} desc nulls last`,
-          desc(chatTable.createdAt),
-          desc(chatTable.id),
+          sql`${agentSessionTable.lastTurnAt} desc nulls last`,
+          desc(agentSessionTable.createdAt),
+          desc(agentSessionTable.id),
         )
         .limit(pageSize)
         .offset(skip);
 
-      const labels = await loadChatLabels(
+      const labels = await loadAgentSessionLabels(
         rows.map((row) => ({
           id: row.id,
           activeLeafId: row.activeLeafId,
@@ -352,7 +357,7 @@ export const createChatTools = (
       return listChatsOutputSchema.parse({
         chats: rows.map((row) => ({
           id: row.id,
-          label: chatLabelFromLookup(labels, row).label,
+          label: agentSessionLabelFromLookup(labels, row).label,
           createdAt: row.createdAt,
           lastTurnAt: row.lastTurnAt,
           ...attributionOf(row),
@@ -375,20 +380,23 @@ export const createChatTools = (
       "A Chat in another Workspace, or this Chat itself, cannot be read. " +
       "Pass the returned nextCursor to read the next page.",
     inputSchema: readTranscriptInputSchema,
-    execute: async ({ chatId, cursor }) => {
+    execute: async ({ chatId: agentSessionId, cursor }) => {
       const [row] = await db
         .select({
-          id: chatTable.id,
-          status: chatTable.status,
-          activeLeafId: chatTable.activeLeafId,
-          triggerRunId: chatTable.triggerRunId,
-          createdAt: chatTable.createdAt,
+          id: agentSessionTable.id,
+          status: agentSessionTable.status,
+          activeLeafId: agentSessionTable.activeLeafId,
+          triggerRunId: agentSessionTable.triggerRunId,
+          createdAt: agentSessionTable.createdAt,
           agentName: agentTable.name,
         })
-        .from(chatTable)
-        .leftJoin(agentTable, eq(agentTable.id, chatTable.agentId))
+        .from(agentSessionTable)
+        .leftJoin(agentTable, eq(agentTable.id, agentSessionTable.agentId))
         .where(
-          and(eq(chatTable.id, chatId), eq(chatTable.workspaceId, workspaceId)),
+          and(
+            eq(agentSessionTable.id, agentSessionId),
+            eq(agentSessionTable.workspaceId, workspaceId),
+          ),
         )
         .limit(1);
 
@@ -406,17 +414,20 @@ export const createChatTools = (
       }
 
       const { messages } = await loadActivePath(row.id, row.activeLeafId);
-      const label = await chatLabelForLoaded({ chat: row, messages });
-      const chat = {
+      const label = await agentSessionLabelForLoaded({
+        agentSession: row,
+        messages,
+      });
+      const agentSession = {
         id: row.id,
         label: label.label,
         status: row.status,
         ...attributionOf(row),
       };
-      const chatPrefix = chatStorageKeyPrefix({
+      const agentSessionPrefix = agentSessionStorageKeyPrefix({
         orgId,
         workspaceId,
-        chatId: row.id,
+        agentSessionId: row.id,
       });
 
       let start = 0;
@@ -444,7 +455,9 @@ export const createChatTools = (
         if (!message) break;
         const parts = (
           await Promise.all(
-            message.parts.map((part) => transcriptPart(part, chatPrefix)),
+            message.parts.map((part) =>
+              transcriptPart(part, agentSessionPrefix),
+            ),
           )
         ).filter(
           (part): part is z.infer<typeof transcriptPartSchema> => part !== null,
@@ -459,7 +472,7 @@ export const createChatTools = (
             ? encodeCursor({ chatId: row.id, afterId: message.id })
             : null;
         const envelope = JSON.stringify({
-          chat,
+          chat: agentSession,
           messages: [],
           nextCursor: candidateCursor,
         });
@@ -483,7 +496,7 @@ export const createChatTools = (
         nextCursor = candidateCursor;
       }
 
-      const result = { chat, messages: page, nextCursor };
+      const result = { chat: agentSession, messages: page, nextCursor };
       return JSON.stringify(result).length <= textBudgetChars
         ? readTranscriptOutputSchema.parse(result)
         : TRANSCRIPT_BUDGET_ERROR;

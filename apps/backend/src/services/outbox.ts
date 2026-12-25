@@ -9,7 +9,7 @@ import { db, type Executor } from "../index.ts";
 import {
   a2aPushConfig as a2aPushConfigTable,
   a2aTask as a2aTaskTable,
-  chat as chatTable,
+  agentSession as agentSessionTable,
   outbox as outboxTable,
   trigger as triggerTable,
   webhook as webhookTable,
@@ -239,14 +239,14 @@ export const enqueueWebhookEvents = async (
 
 export const enqueueA2aPushes = async (
   database: Executor,
-  task: { id: string; chatId: string },
+  task: { id: string; agentSessionId: string },
 ): Promise<OutboxRow[]> => {
-  const [chat] = await database
-    .select({ workspaceId: chatTable.workspaceId })
-    .from(chatTable)
-    .where(eq(chatTable.id, task.chatId))
+  const [agentSession] = await database
+    .select({ workspaceId: agentSessionTable.workspaceId })
+    .from(agentSessionTable)
+    .where(eq(agentSessionTable.id, task.agentSessionId))
     .limit(1);
-  if (!chat) return [];
+  if (!agentSession) return [];
   const configs = await database
     .select({
       id: a2aPushConfigTable.id,
@@ -267,7 +267,7 @@ export const enqueueA2aPushes = async (
     id: nanoid(),
     kind: "a2a_push",
     key: a2aPushOutboxKey(task.id, config.id),
-    workspaceId: chat.workspaceId,
+    workspaceId: agentSession.workspaceId,
     payload: {
       taskId: task.id,
       configId: config.id,

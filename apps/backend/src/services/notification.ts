@@ -8,7 +8,7 @@ import {
 } from "../db/schema.ts";
 import { ownedWhere, resolveOwned } from "./workspace-resource.ts";
 import { dispatchEvent } from "./event-dispatch.ts";
-import { currentRunSource, type RunSource } from "../event-causation.ts";
+import { currentRunSource } from "../event-causation.ts";
 import { oneRow } from "../db/one-row.ts";
 import {
   transactionWithExecutor,
@@ -28,22 +28,23 @@ const normalizeBody = (body: string) =>
 type NotificationRow = typeof notificationTable.$inferSelect;
 
 export const notificationSource = (row: {
-  sourceChatId?: string | null;
+  sourceAgentSessionId?: string | null;
   sourceTriggerRunId?: string | null;
-}): RunSource | null =>
-  row.sourceChatId
-    ? { kind: "chat", chatId: row.sourceChatId }
+}) =>
+  row.sourceAgentSessionId
+    ? { kind: "chat" as const, chatId: row.sourceAgentSessionId }
     : row.sourceTriggerRunId
-      ? { kind: "triggerRun", triggerRunId: row.sourceTriggerRunId }
+      ? { kind: "triggerRun" as const, triggerRunId: row.sourceTriggerRunId }
       : null;
 
 const toRecord = ({
-  sourceChatId,
+  sourceAgentSessionId,
   sourceTriggerRunId,
   ...rest
 }: NotificationRow) => ({
   ...rest,
-  source: notificationSource({ sourceChatId, sourceTriggerRunId }),
+  // why: the Notification API source shape stays unchanged, so translate the stored Session id here
+  source: notificationSource({ sourceAgentSessionId, sourceTriggerRunId }),
 });
 
 const inTransaction = async <T>(
@@ -95,7 +96,8 @@ export const createNotification = async (
         agentId: ctx.agentId,
         title: data.title ?? null,
         body: normalizeBody(data.body),
-        sourceChatId: source?.kind === "chat" ? source.chatId : null,
+        sourceAgentSessionId:
+          source?.kind === "agentSession" ? source.agentSessionId : null,
         sourceTriggerRunId:
           source?.kind === "triggerRun" ? source.triggerRunId : null,
         createdAt: new Date(),
@@ -280,7 +282,7 @@ export const listWorkspaceNotifications = (
       agentId: notificationTable.agentId,
       title: notificationTable.title,
       body: notificationTable.body,
-      sourceChatId: notificationTable.sourceChatId,
+      sourceAgentSessionId: notificationTable.sourceAgentSessionId,
       sourceTriggerRunId: notificationTable.sourceTriggerRunId,
       createdAt: notificationTable.createdAt,
       updatedAt: notificationTable.updatedAt,

@@ -37,7 +37,7 @@ const sourceOf = async (id: string) =>
   ).rows;
 
 describe("a Notification's source", () => {
-  it("clears when its Chat is deleted, keeping the Notification", async () => {
+  it("clears when its Session is deleted, keeping the Notification", async () => {
     await pg.exec(`DELETE FROM "agent_session" WHERE "id" = 'chat-1'`);
 
     expect(await sourceOf("n-chat")).toEqual([

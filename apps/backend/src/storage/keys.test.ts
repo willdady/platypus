@@ -5,7 +5,7 @@ import {
   isValidStorageKey,
   assertValidStorageKey,
   assertValidStoragePrefix,
-  chatStorageKeyPrefix,
+  agentSessionStorageKeyPrefix,
   workspaceStorageKeyPrefix,
   organizationStorageKeyPrefix,
   isSkillStorageKey,
@@ -79,12 +79,16 @@ describe("storage keys", () => {
   });
 
   describe("scope prefixes", () => {
-    const scope = { orgId: "org-1", workspaceId: "ws-1", chatId: "chat-1" };
+    const scope = {
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      agentSessionId: "chat-1",
+    };
 
-    it("nests Chat under Workspace under Organization", () => {
+    it("nests Session under Workspace under Organization", () => {
       expect(organizationStorageKeyPrefix(scope)).toBe("org-1/");
       expect(workspaceStorageKeyPrefix(scope)).toBe("org-1/ws-1/");
-      expect(chatStorageKeyPrefix(scope)).toBe("org-1/ws-1/chat-1/");
+      expect(agentSessionStorageKeyPrefix(scope)).toBe("org-1/ws-1/chat-1/");
     });
   });
 

@@ -46,7 +46,7 @@ const exchange: Message[] = [
   { role: "assistant", parts: [{ type: "text", text: "hello" }] },
 ];
 
-const makeChat = (overrides: Record<string, unknown> = {}) => ({
+const makeAgentSession = (overrides: Record<string, unknown> = {}) => ({
   id: "chat-1",
   workspaceId: "ws-1",
   memoryExtractionStatus: "pending",
@@ -56,10 +56,14 @@ const makeChat = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-const messageRow = (chatId: string, message: Message, index: number) => ({
-  chatId,
-  id: `${chatId}:${index}`,
-  parentId: index > 0 ? `${chatId}:${index - 1}` : null,
+const messageRow = (
+  agentSessionId: string,
+  message: Message,
+  index: number,
+) => ({
+  agentSessionId,
+  id: `${agentSessionId}:${index}`,
+  parentId: index > 0 ? `${agentSessionId}:${index - 1}` : null,
   role: message.role,
   parts: message.parts,
   metadata: null,
@@ -76,18 +80,19 @@ const seedWithMessages = (
       ...store,
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a table no test seeded or wrote is absent
       agent_session: (store.agent_session ?? []).map(
-        ({ messages, ...chat }) => ({
-          ...chat,
+        ({ messages, ...agentSession }) => ({
+          ...agentSession,
           activeLeafId: (messages as Message[]).length
-            ? `${chat.id as string}:${(messages as Message[]).length - 1}`
+            ? `${agentSession.id as string}:${(messages as Message[]).length - 1}`
             : null,
         }),
       ),
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a table no test seeded or wrote is absent
-      agent_session_message: (store.agent_session ?? []).flatMap((chat) =>
-        (chat.messages as Message[]).map((message, index) =>
-          messageRow(chat.id as string, message, index),
-        ),
+      agent_session_message: (store.agent_session ?? []).flatMap(
+        (agentSession) =>
+          (agentSession.messages as Message[]).map((message, index) =>
+            messageRow(agentSession.id as string, message, index),
+          ),
       ),
     },
     options,
@@ -111,9 +116,9 @@ describe("processMemoryExtractionBatch", () => {
 
   let fake: FakeDb;
 
-  const chatRow = (id: string) => {
+  const agentSessionRow = (id: string) => {
     const row = fake.tables.agent_session.find((c) => c.id === id);
-    if (!row) throw new Error(`Chat '${id}' was not seeded`);
+    if (!row) throw new Error(`Session '${id}' was not seeded`);
     return row;
   };
 
@@ -123,7 +128,7 @@ describe("processMemoryExtractionBatch", () => {
     overrides: {
       workspace?: Record<string, unknown>;
       providers?: Record<string, unknown>[];
-      chat?: Record<string, unknown>;
+      agentSession?: Record<string, unknown>;
     } = {},
     options: FakeDbOptions = {},
   ) =>
@@ -131,7 +136,7 @@ describe("processMemoryExtractionBatch", () => {
       {
         workspace: [makeWorkspace(overrides.workspace)],
         provider: overrides.providers ?? [makeProvider()],
-        agent_session: [makeChat(overrides.chat)],
+        agent_session: [makeAgentSession(overrides.agentSession)],
       },
       options,
     );
@@ -158,10 +163,10 @@ describe("processMemoryExtractionBatch", () => {
     await processMemoryExtractionBatch();
 
     expect(mockGenerateText).not.toHaveBeenCalled();
-    expect(chatRow("chat-1").lastMemoryProcessedAt).toBeNull();
+    expect(agentSessionRow("chat-1").lastMemoryProcessedAt).toBeNull();
   });
 
-  it("returns early when there are no chats to process", async () => {
+  it("returns early when there are no sessions to process", async () => {
     seedWithMessages({
       workspace: [makeWorkspace()],
       provider: [makeProvider()],
@@ -172,18 +177,18 @@ describe("processMemoryExtractionBatch", () => {
     expect(mockGenerateText).not.toHaveBeenCalled();
   });
 
-  it("completes a chat without a model call when its cursor already covers the active path", async () => {
+  it("completes a session without a model call when its cursor already covers the active path", async () => {
     fake = seedWithMessages({
       workspace: [makeWorkspace()],
       provider: [makeProvider()],
-      agent_session: [makeChat({ memoryCursorId: "chat-1:1" })],
+      agent_session: [makeAgentSession({ memoryCursorId: "chat-1:1" })],
     });
-    chatRow("chat-1").activeLeafId = "chat-1:0";
+    agentSessionRow("chat-1").activeLeafId = "chat-1:0";
 
     await processMemoryExtractionBatch();
 
     expect(mockGenerateText).not.toHaveBeenCalled();
-    expect(chatRow("chat-1")).toMatchObject({
+    expect(agentSessionRow("chat-1")).toMatchObject({
       memoryExtractionStatus: "completed",
       memoryCursorId: "chat-1:0",
     });
@@ -204,7 +209,7 @@ describe("processMemoryExtractionBatch", () => {
         embedding: null,
       }),
     ]);
-    expect(chatRow("chat-1")).toMatchObject({
+    expect(agentSessionRow("chat-1")).toMatchObject({
       memoryExtractionStatus: "completed",
       memoryCursorId: "chat-1:1",
     });
@@ -214,7 +219,7 @@ describe("processMemoryExtractionBatch", () => {
     fake = seedWithMessages({
       workspace: [makeWorkspace()],
       provider: [makeProvider()],
-      agent_session: [makeChat()],
+      agent_session: [makeAgentSession()],
       memory_daily_summary: [
         {
           id: "existing-1",
@@ -270,18 +275,18 @@ describe("processMemoryExtractionBatch", () => {
       expect.objectContaining({ summary: "Updated summary", embedding: null }),
     ]);
     expect(logger.error).toHaveBeenCalledWith(
-      expect.objectContaining({ chatId: "chat-1" }),
+      expect.objectContaining({ agentSessionId: "chat-1" }),
       "Failed to generate embedding for daily summary: embed down",
     );
-    expect(chatRow("chat-1").memoryExtractionStatus).toBe("completed");
+    expect(agentSessionRow("chat-1").memoryExtractionStatus).toBe("completed");
   });
 
-  it("marks the chat failed when reading its messages throws", async () => {
+  it("marks the session failed when reading its messages throws", async () => {
     fake = seedWithMessages(
       {
         workspace: [makeWorkspace()],
         provider: [makeProvider()],
-        agent_session: [makeChat()],
+        agent_session: [makeAgentSession()],
       },
       {
         onQuery: (query) => {
@@ -294,10 +299,10 @@ describe("processMemoryExtractionBatch", () => {
 
     await expect(processMemoryExtractionBatch()).resolves.toBeUndefined();
 
-    expect(chatRow("chat-1").memoryExtractionStatus).toBe("failed");
+    expect(agentSessionRow("chat-1").memoryExtractionStatus).toBe("failed");
     expect(logger.error).toHaveBeenCalledWith(
-      expect.objectContaining({ chatId: "chat-1" }),
-      "Error processing chat for memory extraction",
+      expect.objectContaining({ agentSessionId: "chat-1" }),
+      "Error processing Session for memory extraction",
     );
   });
 
@@ -319,14 +324,14 @@ describe("processMemoryExtractionBatch", () => {
     );
   });
 
-  it("marks the chat as failed when the LLM call throws", async () => {
+  it("marks the session as failed when the LLM call throws", async () => {
     fake = seedExtracting();
     mockGenerateText.mockRejectedValueOnce(new Error("LLM down"));
 
     await processMemoryExtractionBatch();
 
     expect(summaryRows()).toEqual([]);
-    expect(chatRow("chat-1").memoryExtractionStatus).toBe("failed");
+    expect(agentSessionRow("chat-1").memoryExtractionStatus).toBe("failed");
   });
 
   it("generates an embedding when an embedding provider is configured", async () => {
@@ -338,7 +343,7 @@ describe("processMemoryExtractionBatch", () => {
     fake = seedWithMessages({
       workspace: [makeWorkspace({ memoryEmbeddingProviderId: "p-embed" })],
       provider: [extractionProvider, embeddingProvider],
-      agent_session: [makeChat()],
+      agent_session: [makeAgentSession()],
     });
     mockGenerateEmbedding.mockResolvedValue([0.1, 0.2, 0.3]);
 
@@ -435,23 +440,23 @@ describe("processMemoryExtractionBatch", () => {
   });
 });
 
-describe("processMemoryExtractionBatch chat selection", () => {
+describe("processMemoryExtractionBatch session selection", () => {
   const T0 = new Date("2026-09-01T12:00:00.000Z");
   const minutes = (n: number) => new Date(T0.getTime() + n * 60 * 1000);
 
   let fake: FakeDb;
 
-  const seedChats = (...chats: Record<string, unknown>[]) => {
+  const seedAgentSessions = (...agentSessions: Record<string, unknown>[]) => {
     fake = seedWithMessages({
       workspace: [makeWorkspace()],
       provider: [makeProvider()],
-      agent_session: chats.map((c) =>
-        makeChat({ status: "succeeded", lastTurnAt: null, ...c }),
+      agent_session: agentSessions.map((c) =>
+        makeAgentSession({ status: "succeeded", lastTurnAt: null, ...c }),
       ),
     });
   };
 
-  const chatRow = (id: string) =>
+  const agentSessionRow = (id: string) =>
     fake.tables.agent_session.find((c) => c.id === id)!;
 
   const run = async () => {
@@ -459,17 +464,20 @@ describe("processMemoryExtractionBatch chat selection", () => {
     await processMemoryExtractionBatch();
     return mockGenerateText.mock.calls.map(([options]) => {
       const { prompt } = options as { prompt: string };
-      return /chat:(\S+)/.exec(prompt)?.[1];
+      return /session:(\S+)/.exec(prompt)?.[1];
     });
   };
 
   const messagesFor = (id: string, exchanges = 1): Message[] =>
     Array.from({ length: exchanges }, (_, i): Message[] => [
-      { role: "user", parts: [{ type: "text", text: `chat:${id} q${i}` }] },
+      { role: "user", parts: [{ type: "text", text: `session:${id} q${i}` }] },
       { role: "assistant", parts: [{ type: "text", text: `a${i}` }] },
     ]).flat();
 
-  const chat = (id: string, overrides: Record<string, unknown> = {}) => ({
+  const agentSession = (
+    id: string,
+    overrides: Record<string, unknown> = {},
+  ) => ({
     id,
     messages: messagesFor(id),
     ...overrides,
@@ -507,20 +515,20 @@ describe("processMemoryExtractionBatch chat selection", () => {
     vi.useRealTimers();
   });
 
-  it("selects a Chat that has never been read", async () => {
-    seedChats(chat("new"));
+  it("selects a Session that has never been read", async () => {
+    seedAgentSessions(agentSession("new"));
 
     expect(await run()).toEqual(["new"]);
-    expect(chatRow("new")).toMatchObject({
+    expect(agentSessionRow("new")).toMatchObject({
       memoryExtractionStatus: "completed",
       memoryCursorId: "new:1",
       lastMemoryProcessedAt: T0,
     });
   });
 
-  it("selects a Chat whose leaf has moved past its cursor", async () => {
-    seedChats(
-      chat("stale", {
+  it("selects a Session whose leaf has moved past its cursor", async () => {
+    seedAgentSessions(
+      agentSession("stale", {
         messages: messagesFor("stale", 2),
         memoryExtractionStatus: "completed",
         memoryCursorId: "stale:1",
@@ -530,31 +538,31 @@ describe("processMemoryExtractionBatch chat selection", () => {
     expect(await run()).toEqual(["stale"]);
   });
 
-  it("skips a Chat whose leaf is its cursor, however recent its last turn", async () => {
-    seedChats(
-      chat("fresh", {
+  it("skips a Session whose leaf is its cursor, however recent its last turn", async () => {
+    seedAgentSessions(
+      agentSession("fresh", {
         memoryExtractionStatus: "completed",
         memoryCursorId: "fresh:1",
         lastMemoryProcessedAt: minutes(-30),
         lastTurnAt: minutes(-10),
       }),
-      chat("empty", { messages: [] }),
+      agentSession("empty", { messages: [] }),
     );
 
     expect(await run()).toEqual([]);
-    expect(chatRow("fresh")).toMatchObject({
+    expect(agentSessionRow("fresh")).toMatchObject({
       memoryExtractionStatus: "completed",
       lastMemoryProcessedAt: minutes(-30),
     });
-    expect(chatRow("empty").lastMemoryProcessedAt).toBeNull();
+    expect(agentSessionRow("empty").lastMemoryProcessedAt).toBeNull();
   });
 
-  it("reads an A2A Chat only while its endpoint extracts memories", async () => {
-    seedChats(
-      chat("ui"),
-      chat("extracting", { a2aEndpointId: "ep-on" }),
-      chat("not-extracting", { a2aEndpointId: "ep-off" }),
-      chat("endpoint-deleted", { a2aEndpointId: "ep-gone" }),
+  it("reads an A2A Session only while its endpoint extracts memories", async () => {
+    seedAgentSessions(
+      agentSession("ui"),
+      agentSession("extracting", { a2aEndpointId: "ep-on" }),
+      agentSession("not-extracting", { a2aEndpointId: "ep-off" }),
+      agentSession("endpoint-deleted", { a2aEndpointId: "ep-gone" }),
     );
     fake.tables.a2a_endpoint = [
       { id: "ep-on", extractMemories: true },
@@ -564,11 +572,11 @@ describe("processMemoryExtractionBatch chat selection", () => {
     expect((await run()).sort()).toEqual(["extracting", "ui"]);
   });
 
-  it("reads a Trigger run's Chat only while its Trigger extracts memories", async () => {
-    seedChats(
-      chat("ui"),
-      chat("extracting", { triggerRunId: "run-on" }),
-      chat("not-extracting", { triggerRunId: "run-off" }),
+  it("reads a Trigger run's Session only while its Trigger extracts memories", async () => {
+    seedAgentSessions(
+      agentSession("ui"),
+      agentSession("extracting", { triggerRunId: "run-on" }),
+      agentSession("not-extracting", { triggerRunId: "run-off" }),
     );
     fake.tables.trigger_run = [
       { id: "run-on", triggerId: "t-on" },
@@ -582,10 +590,10 @@ describe("processMemoryExtractionBatch chat selection", () => {
     expect((await run()).sort()).toEqual(["extracting", "ui"]);
   });
 
-  it("skips a Chat that is mid-turn", async () => {
-    seedChats(
-      chat("never-read", { status: "running" }),
-      chat("new-turn", {
+  it("skips a Session that is mid-turn", async () => {
+    seedAgentSessions(
+      agentSession("never-read", { status: "running" }),
+      agentSession("new-turn", {
         status: "running",
         messages: messagesFor("new-turn", 2),
         memoryExtractionStatus: "completed",
@@ -596,17 +604,17 @@ describe("processMemoryExtractionBatch chat selection", () => {
     expect(await run()).toEqual([]);
   });
 
-  it("keeps the one-hour backoff for a failed Chat", async () => {
-    seedChats(
-      chat("recent-fail", {
+  it("keeps the one-hour backoff for a failed Session", async () => {
+    seedAgentSessions(
+      agentSession("recent-fail", {
         memoryExtractionStatus: "failed",
         lastMemoryProcessedAt: minutes(-30),
       }),
-      chat("old-fail", {
+      agentSession("old-fail", {
         memoryExtractionStatus: "failed",
         lastMemoryProcessedAt: minutes(-61),
       }),
-      chat("old-fail-caught-up", {
+      agentSession("old-fail-caught-up", {
         memoryExtractionStatus: "failed",
         memoryCursorId: "old-fail-caught-up:1",
         lastMemoryProcessedAt: minutes(-61),
@@ -615,16 +623,16 @@ describe("processMemoryExtractionBatch chat selection", () => {
 
     expect(await run()).toEqual(["old-fail"]);
     for (const id of ["recent-fail", "old-fail-caught-up"]) {
-      expect(chatRow(id).memoryExtractionStatus).toBe("failed");
+      expect(agentSessionRow(id).memoryExtractionStatus).toBe("failed");
     }
-    expect(chatRow("old-fail-caught-up").lastMemoryProcessedAt).toEqual(
+    expect(agentSessionRow("old-fail-caught-up").lastMemoryProcessedAt).toEqual(
       minutes(-61),
     );
   });
 
   it("leaves the cursor where it was when the pass fails", async () => {
-    seedChats(
-      chat("flaky", {
+    seedAgentSessions(
+      agentSession("flaky", {
         messages: messagesFor("flaky", 2),
         memoryCursorId: "flaky:1",
       }),
@@ -632,7 +640,7 @@ describe("processMemoryExtractionBatch chat selection", () => {
     mockGenerateText.mockRejectedValueOnce(new Error("LLM down"));
 
     expect(await run()).toEqual(["flaky"]);
-    expect(chatRow("flaky")).toMatchObject({
+    expect(agentSessionRow("flaky")).toMatchObject({
       memoryExtractionStatus: "failed",
       memoryCursorId: "flaky:1",
     });
@@ -640,21 +648,21 @@ describe("processMemoryExtractionBatch chat selection", () => {
     vi.setSystemTime(minutes(61));
     expect(await run()).toEqual(["flaky"]);
     expect(section("new-messages")).toBe(
-      "user: chat:flaky q1\n\nassistant: a1",
+      "user: session:flaky q1\n\nassistant: a1",
     );
   });
 
-  it("fails a Chat whose model call outruns its deadline, and moves on to the next", async () => {
+  it("fails a Session whose model call outruns its deadline, and moves on to the next", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     vi.setSystemTime(T0);
-    seedChats(chat("hung"), chat("next"));
+    seedAgentSessions(agentSession("hung"), agentSession("next"));
     mockGenerateText.mockImplementationOnce(() => new Promise(() => {}));
 
     const batch = run();
     await vi.advanceTimersByTimeAsync(SUMMARY_TIMEOUT_MS);
     expect(await batch).toEqual(["hung", "next"]);
-    expect(chatRow("hung").memoryExtractionStatus).toBe("failed");
-    expect(chatRow("next").memoryExtractionStatus).toBe("completed");
+    expect(agentSessionRow("hung").memoryExtractionStatus).toBe("failed");
+    expect(agentSessionRow("next").memoryExtractionStatus).toBe("completed");
     const [first] = mockGenerateText.mock.calls[0] as [
       { abortSignal: AbortSignal; maxOutputTokens: number; maxRetries: number },
     ];
@@ -664,8 +672,8 @@ describe("processMemoryExtractionBatch chat selection", () => {
   });
 
   it("fails a pass whose reply has no text, leaving the cursor", async () => {
-    seedChats(
-      chat("blank", {
+    seedAgentSessions(
+      agentSession("blank", {
         messages: messagesFor("blank", 2),
         memoryCursorId: "blank:1",
       }),
@@ -673,27 +681,27 @@ describe("processMemoryExtractionBatch chat selection", () => {
     mockGenerateText.mockResolvedValueOnce({ text: "  " });
 
     expect(await run()).toEqual(["blank"]);
-    expect(chatRow("blank")).toMatchObject({
+    expect(agentSessionRow("blank")).toMatchObject({
       memoryExtractionStatus: "failed",
       memoryCursorId: "blank:1",
     });
   });
 
-  it("stops before the next Chat once the batch passes its deadline", async () => {
-    seedChats(chat("slow"), chat("left"));
+  it("stops before the next Session once the batch passes its deadline", async () => {
+    seedAgentSessions(agentSession("slow"), agentSession("left"));
     mockGenerateText.mockImplementationOnce(() => {
       vi.setSystemTime(new Date(T0.getTime() + BATCH_DEADLINE_MS));
       return Promise.resolve({ text: "Updated summary" });
     });
 
     expect(await run()).toEqual(["slow"]);
-    expect(chatRow("slow").memoryExtractionStatus).toBe("completed");
-    expect(chatRow("left").memoryExtractionStatus).toBe("pending");
+    expect(agentSessionRow("slow").memoryExtractionStatus).toBe("completed");
+    expect(agentSessionRow("left").memoryExtractionStatus).toBe("pending");
   });
 
   it("fails a pass the model answers with nothing, leaving the cursor", async () => {
-    seedChats(
-      chat("mute", {
+    seedAgentSessions(
+      agentSession("mute", {
         messages: messagesFor("mute", 2),
         memoryCursorId: "mute:1",
       }),
@@ -701,50 +709,56 @@ describe("processMemoryExtractionBatch chat selection", () => {
     mockGenerateText.mockResolvedValueOnce({ text: "  " });
 
     expect(await run()).toEqual(["mute"]);
-    expect(chatRow("mute")).toMatchObject({
+    expect(agentSessionRow("mute")).toMatchObject({
       memoryExtractionStatus: "failed",
       memoryCursorId: "mute:1",
     });
   });
 
   it("sends only a new turn as new, with what came before as context", async () => {
-    seedChats(
-      chat("long", {
+    seedAgentSessions(
+      agentSession("long", {
         messages: messagesFor("long", 2),
         memoryCursorId: "long:1",
       }),
     );
 
     expect(await run()).toEqual(["long"]);
-    expect(section("new-messages")).toBe("user: chat:long q1\n\nassistant: a1");
-    expect(section("context")).toBe("user: chat:long q0\n\nassistant: a0");
-    expect(chatRow("long").memoryCursorId).toBe("long:3");
+    expect(section("new-messages")).toBe(
+      "user: session:long q1\n\nassistant: a1",
+    );
+    expect(section("context")).toBe("user: session:long q0\n\nassistant: a0");
+    expect(agentSessionRow("long").memoryCursorId).toBe("long:3");
   });
 
   it("counts a turn that lands during the pass as new on the next one", async () => {
-    seedChats(chat("busy"));
+    seedAgentSessions(agentSession("busy"));
     const [, , question, reply] = messagesFor("busy", 2);
     mockGenerateText.mockImplementationOnce(() => {
       fake.tables.agent_session_message.push(
         messageRow("busy", question, 2),
         messageRow("busy", reply, 3),
       );
-      chatRow("busy").activeLeafId = "busy:3";
+      agentSessionRow("busy").activeLeafId = "busy:3";
       return Promise.resolve({ text: "Updated summary" });
     });
 
     expect(await run()).toEqual(["busy"]);
-    expect(section("new-messages")).toBe("user: chat:busy q0\n\nassistant: a0");
-    expect(chatRow("busy").memoryCursorId).toBe("busy:1");
+    expect(section("new-messages")).toBe(
+      "user: session:busy q0\n\nassistant: a0",
+    );
+    expect(agentSessionRow("busy").memoryCursorId).toBe("busy:1");
 
     expect(await run()).toEqual(["busy"]);
-    expect(section("new-messages")).toBe("user: chat:busy q1\n\nassistant: a1");
-    expect(chatRow("busy").memoryCursorId).toBe("busy:3");
+    expect(section("new-messages")).toBe(
+      "user: session:busy q1\n\nassistant: a1",
+    );
+    expect(agentSessionRow("busy").memoryCursorId).toBe("busy:3");
   });
 
   it("treats what follows the deepest shared message as new after a move to another Alternative", async () => {
-    seedChats(
-      chat("alt", {
+    seedAgentSessions(
+      agentSession("alt", {
         messages: messagesFor("alt", 2),
         memoryCursorId: "alt:3",
       }),
@@ -753,17 +767,17 @@ describe("processMemoryExtractionBatch chat selection", () => {
       { ...messageRow("alt", exchange[0], 4), parentId: "alt:1" },
       messageRow("alt", exchange[1], 5),
     );
-    chatRow("alt").activeLeafId = "alt:5";
+    agentSessionRow("alt").activeLeafId = "alt:5";
 
     expect(await run()).toEqual(["alt"]);
-    expect(section("context")).toBe("user: chat:alt q0\n\nassistant: a0");
+    expect(section("context")).toBe("user: session:alt q0\n\nassistant: a0");
     expect(section("new-messages")).toBe("user: hi\n\nassistant: hello");
-    expect(chatRow("alt").memoryCursorId).toBe("alt:5");
+    expect(agentSessionRow("alt").memoryCursorId).toBe("alt:5");
   });
 
   it("walks back from a deleted cursor to the deepest message still on the Active path", async () => {
-    seedChats(
-      chat("del", {
+    seedAgentSessions(
+      agentSession("del", {
         messages: messagesFor("del", 3),
         memoryCursorId: "del:3",
       }),
@@ -772,22 +786,24 @@ describe("processMemoryExtractionBatch chat selection", () => {
 
     expect(await run()).toEqual(["del"]);
     expect(section("context")).toBe(
-      "user: chat:del q0\n\nassistant: a0\n\nuser: chat:del q1",
+      "user: session:del q0\n\nassistant: a0\n\nuser: session:del q1",
     );
-    expect(section("new-messages")).toBe("user: chat:del q2\n\nassistant: a2");
+    expect(section("new-messages")).toBe(
+      "user: session:del q2\n\nassistant: a2",
+    );
   });
 
   it("moves the cursor to the leaf without a model call when nothing is new", async () => {
-    seedChats(
-      chat("back", {
+    seedAgentSessions(
+      agentSession("back", {
         messages: messagesFor("back", 2),
         memoryCursorId: "back:3",
       }),
     );
-    chatRow("back").activeLeafId = "back:1";
+    agentSessionRow("back").activeLeafId = "back:1";
 
     expect(await run()).toEqual([]);
-    expect(chatRow("back")).toMatchObject({
+    expect(agentSessionRow("back")).toMatchObject({
       memoryExtractionStatus: "completed",
       memoryCursorId: "back:1",
     });
@@ -795,8 +811,8 @@ describe("processMemoryExtractionBatch chat selection", () => {
   });
 
   it("keeps context within a quarter of the budget, and the prompt within the budget", async () => {
-    seedChats(
-      chat("big", {
+    seedAgentSessions(
+      agentSession("big", {
         messages: padded(messagesFor("big", 10), 1_000),
         memoryCursorId: "big:17",
       }),
@@ -811,13 +827,13 @@ describe("processMemoryExtractionBatch chat selection", () => {
     expect(context.length).toBeGreaterThan(7_000);
     expect(context).toMatch(/assistant: a8x+$/);
     expect(section("new-messages")).toMatch(
-      /^user: chat:big q9x+\n\nassistant: a9x+$/,
+      /^user: session:big q9x+\n\nassistant: a9x+$/,
     );
   });
 
   it("makes no model call when the window leaves no room for input after the reply", async () => {
-    seedChats(
-      chat("tight", {
+    seedAgentSessions(
+      agentSession("tight", {
         messages: messagesFor("tight", 2),
         memoryCursorId: "tight:1",
       }),
@@ -826,19 +842,24 @@ describe("processMemoryExtractionBatch chat selection", () => {
     declareWindow(8_000);
 
     expect(await run()).toEqual([]);
-    expect(chatRow("tight")).toMatchObject({
+    expect(agentSessionRow("tight")).toMatchObject({
       memoryExtractionStatus: "failed",
       memoryCursorId: "tight:1",
     });
     expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({ chatId: "tight", contextWindow: 8_000 }),
+      expect.objectContaining({
+        agentSessionId: "tight",
+        contextWindow: 8_000,
+      }),
       expect.stringContaining("context window"),
     );
   });
 
   it("sizes the input by the room the reply leaves when that is the smaller share", async () => {
-    seedChats(
-      chat("reply", { messages: padded(messagesFor("reply", 6), 2_000) }),
+    seedAgentSessions(
+      agentSession("reply", {
+        messages: padded(messagesFor("reply", 6), 2_000),
+      }),
     );
     declareWindow(12_288);
 
@@ -848,19 +869,23 @@ describe("processMemoryExtractionBatch chat selection", () => {
   });
 
   it("budgets 32k tokens when the model declares no context window", async () => {
-    seedChats(
-      chat("wide", { messages: padded(messagesFor("wide", 2), 60_000) }),
+    seedAgentSessions(
+      agentSession("wide", {
+        messages: padded(messagesFor("wide", 2), 60_000),
+      }),
     );
 
     expect(await run()).toEqual(["wide"]);
     const { prompt } = mockGenerateText.mock.calls[0][0] as { prompt: string };
     expect(prompt.length).toBeLessThanOrEqual(128_000);
-    expect(chatRow("wide").memoryCursorId).toBe("wide:1");
+    expect(agentSessionRow("wide").memoryCursorId).toBe("wide:1");
   });
 
   it("extracts new messages larger than the budget over several ticks, one chunk each", async () => {
-    seedChats(
-      chat("chunk", { messages: padded(messagesFor("chunk", 6), 4_000) }),
+    seedAgentSessions(
+      agentSession("chunk", {
+        messages: padded(messagesFor("chunk", 6), 4_000),
+      }),
     );
     declareWindow(16_384);
 
@@ -871,7 +896,7 @@ describe("processMemoryExtractionBatch chat selection", () => {
       for (const line of section("new-messages").split("\n\n")) {
         extracted.push(/[qa]\d+/.exec(line)![0]);
       }
-      expect(chatRow("chunk").memoryCursorId).toBe(
+      expect(agentSessionRow("chunk").memoryCursorId).toBe(
         `chunk:${extracted.length - 1}`,
       );
     }
@@ -884,8 +909,8 @@ describe("processMemoryExtractionBatch chat selection", () => {
   });
 
   it("cuts a message larger than the whole budget, marked and logged, and moves past it", async () => {
-    seedChats(
-      chat("cut", {
+    seedAgentSessions(
+      agentSession("cut", {
         messages: [
           ...padded(messagesFor("cut").slice(0, 1), 40_000),
           ...messagesFor("cut").slice(1),
@@ -898,28 +923,28 @@ describe("processMemoryExtractionBatch chat selection", () => {
     const { prompt } = mockGenerateText.mock.calls[0][0] as { prompt: string };
     expect(prompt.length).toBeLessThanOrEqual(32_768);
     expect(section("new-messages")).toMatch(
-      /^user: chat:cut q0x+ \[truncated\]$/,
+      /^user: session:cut q0x+ \[truncated\]$/,
     );
     expect(logger.warn).toHaveBeenCalledWith(
-      expect.objectContaining({ chatId: "cut", messageId: "cut:0" }),
+      expect.objectContaining({ agentSessionId: "cut", messageId: "cut:0" }),
       expect.stringContaining("truncated"),
     );
-    expect(chatRow("cut").memoryCursorId).toBe("cut:0");
+    expect(agentSessionRow("cut").memoryCursorId).toBe("cut:0");
 
     await run();
     expect(section("new-messages")).toBe("assistant: a0");
-    expect(chatRow("cut").memoryCursorId).toBe("cut:1");
+    expect(agentSessionRow("cut").memoryCursorId).toBe("cut:1");
   });
 
   it("reads the Active path only, leaving Alternatives and deleted messages out", async () => {
-    seedChats(chat("tree"));
+    seedAgentSessions(agentSession("tree"));
     fake.tables.agent_session_message.push({
       ...messageRow("tree", exchange[0], 9),
       parentId: null,
       parts: [{ type: "text", text: "the edited-away question" }],
     });
     fake.tables.agent_session_message[0].parts = [
-      { type: "text", text: "chat:tree" },
+      { type: "text", text: "session:tree" },
       { type: "text", text: " kept" },
     ];
     fake.tables.agent_session_message.push({
@@ -931,7 +956,7 @@ describe("processMemoryExtractionBatch chat selection", () => {
 
     expect(await run()).toEqual(["tree"]);
     const { prompt } = mockGenerateText.mock.calls[0][0] as { prompt: string };
-    expect(prompt).toContain("chat:tree kept");
+    expect(prompt).toContain("session:tree kept");
     expect(prompt).not.toContain("edited-away");
     expect(prompt).not.toContain("deleted question");
   });
@@ -963,7 +988,7 @@ describe("processMemoryExtractionBatch provider visibility", () => {
       workspace: [makeWorkspace()],
       provider: [shared()],
       attachment: [attached("p-extract")],
-      agent_session: [makeChat()],
+      agent_session: [makeAgentSession()],
     });
 
     await processMemoryExtractionBatch();
@@ -975,7 +1000,7 @@ describe("processMemoryExtractionBatch provider visibility", () => {
     const fake = seedWithMessages({
       workspace: [makeWorkspace()],
       provider: [shared()],
-      agent_session: [makeChat()],
+      agent_session: [makeAgentSession()],
     });
 
     await processMemoryExtractionBatch();
@@ -992,7 +1017,7 @@ describe("processMemoryExtractionBatch provider visibility", () => {
         makeProvider(),
         shared({ id: "p-embed", embeddingModelId: "text-embedding-3-small" }),
       ],
-      agent_session: [makeChat()],
+      agent_session: [makeAgentSession()],
     });
 
     await processMemoryExtractionBatch();
@@ -1015,7 +1040,7 @@ describe("processMemoryExtractionBatch provider visibility", () => {
           makeProvider({ id: `p-${id}`, workspaceId: id }),
         ),
         agent_session: ids.map((id) =>
-          makeChat({ id: `chat-${id}`, workspaceId: id }),
+          makeAgentSession({ id: `chat-${id}`, workspaceId: id }),
         ),
       });
 
@@ -1053,9 +1078,9 @@ describe("processMemoryExtractionBatch provider visibility", () => {
         },
       ],
       agent_session: [
-        makeChat({ id: "chat-mine", workspaceId: "ws-1" }),
-        makeChat({ id: "chat-shared", workspaceId: "ws-2" }),
-        makeChat({ id: "chat-detached", workspaceId: "ws-3" }),
+        makeAgentSession({ id: "chat-mine", workspaceId: "ws-1" }),
+        makeAgentSession({ id: "chat-shared", workspaceId: "ws-2" }),
+        makeAgentSession({ id: "chat-detached", workspaceId: "ws-3" }),
       ],
     });
 
@@ -1063,8 +1088,9 @@ describe("processMemoryExtractionBatch provider visibility", () => {
 
     expect(mockGenerateText).toHaveBeenCalledTimes(2);
     expect(
-      fake.tables.agent_session.find((chat) => chat.id === "chat-detached")
-        ?.memoryExtractionStatus,
+      fake.tables.agent_session.find(
+        (agentSession) => agentSession.id === "chat-detached",
+      )?.memoryExtractionStatus,
     ).toBe("pending");
   });
 });

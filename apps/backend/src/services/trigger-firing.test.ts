@@ -1189,7 +1189,7 @@ describe("fireTrigger", () => {
       expect(mockLogger.error).not.toHaveBeenCalled();
     });
   });
-  describe("keeping the run's Transcript as a Chat", () => {
+  describe("keeping the run's Transcript as a Session", () => {
     const reply = {
       id: "msg-reply",
       role: "assistant" as const,
@@ -1260,7 +1260,7 @@ describe("fireTrigger", () => {
         "run-accepted",
       ],
     ] as const)(
-      "keeps a %s run's instruction and reply in a Chat bound to the run",
+      "keeps a %s run's instruction and reply in a Session bound to the run",
       async (_kind, trigger, cause, runs, runId) => {
         const fake = world(trigger, [...runs]);
         driveWithReply("succeeded");
@@ -1291,7 +1291,7 @@ describe("fireTrigger", () => {
     );
 
     it.each(["failed", "cancelled"] as const)(
-      "keeps a %s run's partial Chat with that status",
+      "keeps a %s run's partial Session with that status",
       async (status) => {
         const trigger = makeTrigger();
         const fake = world(trigger);

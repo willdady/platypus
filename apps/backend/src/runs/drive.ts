@@ -181,7 +181,7 @@ type StreamedBehavior = {
   stopSnapshotsAfterFinal: boolean;
 };
 
-export type ChatDriveOptions = DriveBase &
+export type AgentSessionDriveOptions = DriveBase &
   DriveConversation & {
     originalMessages?: PlatypusUIMessage[];
     facts?: TurnFacts;
@@ -217,7 +217,7 @@ type StreamedCore = {
 type ModelLoopOptions = DriveBase &
   DriveConversation &
   Omit<
-    ChatDriveOptions,
+    AgentSessionDriveOptions,
     "onFinal" | keyof DriveBase | keyof DriveConversation
   > & {
     noProgress: NoProgressDetector | null;
@@ -607,7 +607,7 @@ export const attemptSequence = (opts: {
 };
 
 const runStreamedDrive = (
-  opts: ChatDriveOptions,
+  opts: AgentSessionDriveOptions,
   behavior: StreamedBehavior,
   split: SplitStream,
   causation: { agentId?: string; child: boolean },
@@ -803,11 +803,13 @@ const withAbortNotice = (
     },
   });
 
-export type ChatDrive = StreamedCore & {
+export type AgentSessionDrive = StreamedCore & {
   response: ReadableStream<InferUIMessageChunk<PlatypusUIMessage>>;
 };
 
-export const driveChat = (opts: ChatDriveOptions): ChatDrive => {
+export const driveAgentSession = (
+  opts: AgentSessionDriveOptions,
+): AgentSessionDrive => {
   let response!: ReadableStream<InferUIMessageChunk<PlatypusUIMessage>>;
   const core = runStreamedDrive(
     opts,

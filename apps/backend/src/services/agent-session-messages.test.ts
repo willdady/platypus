@@ -8,7 +8,7 @@ import {
   resolveTurn,
   switchActivePath,
   USER_DENIED_REASON,
-} from "./chat-messages.ts";
+} from "./agent-session-messages.ts";
 
 const at = (seconds: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, seconds));
 
@@ -19,7 +19,7 @@ const row = (
   seconds: number,
   extra: Row = {},
 ): Row => ({
-  chatId: "chat-1",
+  agentSessionId: "chat-1",
   id,
   parentId,
   role,
@@ -47,7 +47,7 @@ const submit = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-describe("chat messages", () => {
+describe("session messages", () => {
   beforeEach(() => resetMockDb());
 
   describe("loadActivePath", () => {
@@ -95,7 +95,7 @@ describe("chat messages", () => {
       ]);
     });
 
-    it("is empty for a Chat with no leaf", async () => {
+    it("is empty for a Session with no leaf", async () => {
       seedDb({});
       expect(await loadActivePath("chat-1", null)).toEqual({
         messages: [],
@@ -103,11 +103,15 @@ describe("chat messages", () => {
       });
     });
 
-    it("reads only its own Chat's rows", async () => {
+    it("reads only its own Session's rows", async () => {
       seedDb({
         agent_session_message: [
           ...tree(),
-          { ...row("u1", null, "user", 1), chatId: "chat-2", parts: [] },
+          {
+            ...row("u1", null, "user", 1),
+            agentSessionId: "chat-2",
+            parts: [],
+          },
         ],
       });
 
@@ -122,7 +126,7 @@ describe("chat messages", () => {
       seedDb({ agent_session_message: tree() });
 
       const turn = await resolveTurn({
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
         owned: true,
         request: submit(),
       });
@@ -143,11 +147,11 @@ describe("chat messages", () => {
       expect(turn.turnId).toBe("u3");
     });
 
-    it("continues a stale path, not the Chat's current leaf", async () => {
+    it("continues a stale path, not the Session's current leaf", async () => {
       seedDb({ agent_session_message: tree() });
 
       const turn = await resolveTurn({
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
         owned: true,
         request: submit({ parentId: "u2b" }),
       });
@@ -161,7 +165,7 @@ describe("chat messages", () => {
       seedDb({ agent_session_message: rows });
 
       const turn = await resolveTurn({
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
         owned: true,
         request: submit(),
       });
@@ -170,11 +174,11 @@ describe("chat messages", () => {
       expect(turn.messages.map((m) => m.id)).toEqual(["u1", "a1", "u2", "u3"]);
     });
 
-    it("opens a new Chat with only the message", async () => {
+    it("opens a new Session with only the message", async () => {
       seedDb({});
 
       const turn = await resolveTurn({
-        chatId: "chat-new",
+        agentSessionId: "chat-new",
         owned: false,
         request: submit({ parentId: null }),
       });
@@ -183,32 +187,36 @@ describe("chat messages", () => {
       expect(turn.parentId).toBeNull();
     });
 
-    it("404s a parent that is not in the Chat", async () => {
+    it("404s a parent that is not in the Session", async () => {
       seedDb({ agent_session_message: tree() });
 
       await expect(
         resolveTurn({
-          chatId: "chat-1",
+          agentSessionId: "chat-1",
           owned: true,
           request: submit({ parentId: "nope" }),
         }),
       ).rejects.toBeInstanceOf(NotFoundError);
     });
 
-    it("404s any parent on a Chat this Workspace does not own", async () => {
-      seedDb({ agent_session_message: tree() });
-
-      await expect(
-        resolveTurn({ chatId: "chat-1", owned: false, request: submit() }),
-      ).rejects.toBeInstanceOf(NotFoundError);
-    });
-
-    it("409s a message id the Chat already holds", async () => {
+    it("404s any parent on a Session this Workspace does not own", async () => {
       seedDb({ agent_session_message: tree() });
 
       await expect(
         resolveTurn({
-          chatId: "chat-1",
+          agentSessionId: "chat-1",
+          owned: false,
+          request: submit(),
+        }),
+      ).rejects.toBeInstanceOf(NotFoundError);
+    });
+
+    it("409s a message id the Session already holds", async () => {
+      seedDb({ agent_session_message: tree() });
+
+      await expect(
+        resolveTurn({
+          agentSessionId: "chat-1",
           owned: true,
           request: submit({
             message: { id: "u2b", role: "user", parts: [text("again")] },
@@ -222,7 +230,7 @@ describe("chat messages", () => {
 
       await expect(
         resolveTurn({
-          chatId: "chat-1",
+          agentSessionId: "chat-1",
           owned: true,
           request: submit({
             message: { id: "u3", role: "user", parts: [{ type: "text" }] },
@@ -242,7 +250,7 @@ describe("chat messages", () => {
       seedDb({ agent_session_message: tree() });
 
       const turn = await resolveTurn({
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
         owned: true,
         request: regenerate("a2"),
       });
@@ -260,7 +268,7 @@ describe("chat messages", () => {
 
     it.each([
       [
-        "a message that is not in the Chat",
+        "a message that is not in the Session",
         (rows: Row[]) => rows,
         "nope",
         notAReply,
@@ -285,7 +293,7 @@ describe("chat messages", () => {
         messageGone,
       ],
       [
-        "a reply that opens the Chat",
+        "a reply that opens the Session",
         () => [row("a0", null, "assistant", 1)],
         "a0",
         notYours,
@@ -304,7 +312,7 @@ describe("chat messages", () => {
       seedDb({ agent_session_message: shape(tree()) });
 
       const turn = resolveTurn({
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
         owned: true,
         request: regenerate(messageId),
       });
@@ -361,7 +369,7 @@ describe("chat messages", () => {
       seedDb({ agent_session_message: waiting() });
 
       const turn = await resolveTurn({
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
         owned: true,
         activeLeafId: "a2",
         request: respond(BOTH),
@@ -389,7 +397,7 @@ describe("chat messages", () => {
     it.each([
       ["a reply that is not the Active leaf", {}, "a1", BOTH],
       ["a user message", { activeLeafId: "u2" }, "u2", BOTH],
-      ["a message not in the Chat", {}, "nope", BOTH],
+      ["a message not in the Session", {}, "nope", BOTH],
       [
         "an unknown approval",
         {},
@@ -402,7 +410,7 @@ describe("chat messages", () => {
 
       await expect(
         resolveTurn({
-          chatId: "chat-1",
+          agentSessionId: "chat-1",
           owned: true,
           activeLeafId: "a2",
           ...leaf,
@@ -418,7 +426,7 @@ describe("chat messages", () => {
 
       await expect(
         resolveTurn({
-          chatId: "chat-1",
+          agentSessionId: "chat-1",
           owned: true,
           activeLeafId: "a2",
           request: respond(BOTH),
@@ -430,7 +438,7 @@ describe("chat messages", () => {
       seedDb({ agent_session_message: waiting() });
 
       const turn = await resolveTurn({
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
         owned: true,
         request: submit(),
       });
@@ -453,7 +461,7 @@ describe("chat messages", () => {
       seedDb({ agent_session_message: waiting() });
 
       const turn = await resolveTurn({
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
         owned: true,
         request: { trigger: "regenerate-message", messageId: "a2" },
       });
@@ -485,7 +493,7 @@ describe("chat messages", () => {
       expect(u2?.deletedAt).toEqual(at(9));
     });
 
-    it("404s a message that is not in the Chat", async () => {
+    it("404s a message that is not in the Session", async () => {
       seedDb({ agent_session_message: tree() });
 
       await expect(deleteMessage("chat-2", "u2")).rejects.toBeInstanceOf(
@@ -515,7 +523,7 @@ describe("chat messages", () => {
       expect(fake.tables.agent_session[0].activeLeafId).toBe("a1");
     });
 
-    it("switches the leaf for an idle Chat", async () => {
+    it("switches the leaf for an idle Session", async () => {
       const fake = seedDb({
         agent_session: [
           {
@@ -533,7 +541,7 @@ describe("chat messages", () => {
       expect(fake.tables.agent_session[0].activeLeafId).toBe("a2");
     });
 
-    it("allows the switch when a running Chat's heartbeat is stale", async () => {
+    it("allows the switch when a running Session's heartbeat is stale", async () => {
       const fake = seedDb({
         agent_session: [
           {

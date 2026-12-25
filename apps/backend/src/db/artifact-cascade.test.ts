@@ -21,16 +21,16 @@ const count = async (table: string) =>
   (await pg.query<{ n: number }>(`SELECT count(*)::int AS n FROM "${table}"`))
     .rows[0].n;
 
-const artifactWithVersion = (id: string, chatId = "chat-1") =>
+const artifactWithVersion = (id: string, agentSessionId = "chat-1") =>
   pg.exec(`
     INSERT INTO "artifact" ("id", "workspace_id", "source_agent_session_id", "title", "type")
-      VALUES ('${id}', 'ws-1', '${chatId}', 'Plan', 'markdown');
+      VALUES ('${id}', 'ws-1', '${agentSessionId}', 'Plan', 'markdown');
     INSERT INTO "artifact_version" ("id", "artifact_id", "version", "content", "author")
       VALUES ('${id}-v1', '${id}', 1, 'Body', 'agent');
   `);
 
 describe("Artifact foreign keys", () => {
-  it("keeps the Artifact and clears its source when the Chat is deleted", async () => {
+  it("keeps the Artifact and clears its source when the Session is deleted", async () => {
     await artifactWithVersion("a1");
     await pg.exec(`DELETE FROM "agent_session" WHERE "id" = 'chat-1'`);
 

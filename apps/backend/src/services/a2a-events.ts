@@ -285,7 +285,7 @@ export const progressOf = (
   ) {
     return undefined;
   }
-  // why: built-in Tool names use the same humanizing rule as Chat
+  // why: built-in Tool names use the same humanizing rule as the Chat UI
   return {
     text: `Using ${chunk.title ?? humanizeToolName(chunk.toolName)}…`,
     toolCallId: chunk.toolCallId,
@@ -409,7 +409,7 @@ const produce = async (
         return;
       }
       if (reads >= END_READS && readFault) break;
-      // why: after a clean end, the run's write or Chat recovery can still settle the Task
+      // why: after a clean end, the run's write or Session recovery can still settle the Task
       await wait(reads < END_READS ? END_READ_MS : FALLBACK_POLL_MS);
     }
     // why: a fault can leave the run going after the producer has lost its stream

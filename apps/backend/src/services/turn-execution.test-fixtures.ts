@@ -1,4 +1,4 @@
-import type { ChatTurnQueries } from "./chat-execution.ts";
+import type { TurnQueries } from "./turn-execution.ts";
 import type {
   agent as agentTable,
   mcp as mcpTable,
@@ -14,7 +14,7 @@ type WorkspaceRow = typeof workspaceTable.$inferSelect;
 type OrganizationRow = typeof organizationTable.$inferSelect;
 type McpRow = typeof mcpTable.$inferSelect;
 
-export type ChatTurnQueriesFixtures = {
+export type TurnQueriesFixtures = {
   workspaces?: WorkspaceRow[];
   organizations?: OrganizationRow[];
   agents?: AgentRow[];
@@ -43,9 +43,9 @@ export type ChatTurnQueriesFixtures = {
   sandboxEnvKeys?: Record<string, string[]>;
 };
 
-export const createInMemoryChatTurnQueries = (
-  fx: ChatTurnQueriesFixtures = {},
-): ChatTurnQueries => {
+export const createInMemoryTurnQueries = (
+  fx: TurnQueriesFixtures = {},
+): TurnQueries => {
   const isAttached = (
     resourceType: AttachmentResourceType,
     resourceId: string,

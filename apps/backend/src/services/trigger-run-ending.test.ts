@@ -194,7 +194,7 @@ describe("announcing a Trigger run's end isolates a failed announce in a savepoi
       failAbandonedTriggerRuns({
         runningCutoff: cutoff,
         pendingCutoff: cutoff,
-        chatStaleCutoff: cutoff,
+        agentSessionStaleCutoff: cutoff,
       }),
     ).resolves.toBeUndefined();
 
@@ -241,7 +241,7 @@ describe("announcing a Trigger run's end isolates a failed announce in a savepoi
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     const notifications = await db().select().from(notificationTable);

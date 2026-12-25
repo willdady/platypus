@@ -35,7 +35,7 @@ describe("A2A endpoint foreign keys", () => {
     expect(rows).toEqual([{ a2a_gate: "off", a2a_allowed: false }]);
   });
 
-  it("keep a deleted endpoint's Chats and Tasks", async () => {
+  it("keep a deleted endpoint's Sessions and Tasks", async () => {
     await pg.exec(`
       INSERT INTO "a2a_endpoint" ("id", "workspace_id", "agent_id", "name", "description")
         VALUES ('ep-2', 'ws-1', 'agent-1', 'Desk', 'Desk');
@@ -50,10 +50,10 @@ describe("A2A endpoint foreign keys", () => {
     `);
     await pg.exec(`DELETE FROM "a2a_endpoint" WHERE "id" = 'ep-2'`);
 
-    const chats = await pg.query(
+    const agentSessions = await pg.query(
       `SELECT "a2a_endpoint_id", "a2a_token_id", "a2a_client_name" FROM "agent_session" WHERE "id" = 'chat-2'`,
     );
-    expect(chats.rows).toEqual([
+    expect(agentSessions.rows).toEqual([
       { a2a_endpoint_id: "ep-2", a2a_token_id: null, a2a_client_name: "Rovo" },
     ]);
     const tasks = await pg.query(

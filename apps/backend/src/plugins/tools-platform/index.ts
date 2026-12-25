@@ -8,7 +8,7 @@ import { createSkillManagementTools } from "../../tools/skill-management.ts";
 import { createAgentManagementTools } from "../../tools/agent-management.ts";
 import { createNotificationTools } from "../../tools/notification.ts";
 import { createMemoryTools } from "../../tools/memory.ts";
-import { createChatTools } from "../../tools/chats.ts";
+import { createAgentSessionTools } from "../../tools/chats.ts";
 import { createArtifactTools } from "../../tools/artifacts.ts";
 
 export const plugin: PlatypusPlugin = {
@@ -86,7 +86,12 @@ export const plugin: PlatypusPlugin = {
         description:
           "Read-only tools for listing the workspace's chats and reading a chat's transcript",
         tools: ({ orgId, workspaceId, sessionId, textBudgetChars }) =>
-          createChatTools(orgId, workspaceId, sessionId, textBudgetChars),
+          createAgentSessionTools(
+            orgId,
+            workspaceId,
+            sessionId,
+            textBudgetChars,
+          ),
       },
       {
         id: "artifacts",

@@ -126,7 +126,7 @@ const { storePushConfig } = await import("./a2a-push.ts");
 
 const TASK: TaskRow = {
   id: "task-1",
-  chatId: "chat-1",
+  agentSessionId: "chat-1",
   contextId: null,
   messageId: "msg-a",
   endpointId: "ep-1",

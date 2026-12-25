@@ -16,7 +16,7 @@ import { db } from "../index.ts";
 import type { provider as providerTable } from "../db/schema.ts";
 import {
   a2aEndpoint as a2aEndpointTable,
-  chat as chatTable,
+  agentSession as agentSessionTable,
   memoryDailySummary as memoryDailySummaryTable,
   trigger as triggerTable,
   triggerRun as triggerRunTable,
@@ -33,7 +33,7 @@ import {
 } from "./model-capability.ts";
 import { generateEmbedding } from "./embedding.ts";
 import { listScopedByIdsForWorkspaces } from "./scoped-resource.ts";
-import { loadActivePath } from "./chat-messages.ts";
+import { loadActivePath } from "./agent-session-messages.ts";
 import type { ScopeContext } from "../scope.ts";
 import { errorMessage } from "../utils/error-message.ts";
 import { withDeadline } from "../utils/abort-race.ts";
@@ -102,58 +102,65 @@ ${newText}
 </instructions>`;
 };
 
-const updateChatExtractionStatus = async (
-  chatId: string,
+const updateAgentSessionExtractionStatus = async (
+  agentSessionId: string,
   status: "processing" | "failed",
   readAt: Date,
 ) => {
   await db
-    .update(chatTable)
+    .update(agentSessionTable)
     .set({
       memoryExtractionStatus: status,
       lastMemoryProcessedAt: readAt,
       updatedAt: new Date(),
     })
-    .where(eq(chatTable.id, chatId));
+    .where(eq(agentSessionTable.id, agentSessionId));
 };
 
-const completeChatExtraction = async (
-  chatId: string,
+const completeAgentSessionExtraction = async (
+  agentSessionId: string,
   readAt: Date,
   cursor: string | null,
 ) => {
   await db
-    .update(chatTable)
+    .update(agentSessionTable)
     .set({
       memoryExtractionStatus: "completed",
       lastMemoryProcessedAt: readAt,
       memoryCursorId: cursor,
       updatedAt: new Date(),
     })
-    .where(eq(chatTable.id, chatId));
+    .where(eq(agentSessionTable.id, agentSessionId));
 };
 
 const getTodayDateString = (): string => {
   return new Date().toISOString().slice(0, 10);
 };
 
-const processChat = async (
-  chat: ChatToProcess["chat"],
+const processAgentSession = async (
+  agentSession: AgentSessionToProcess["agentSession"],
   workspace: typeof workspaceTable.$inferSelect,
   extractionProvider: typeof providerTable.$inferSelect,
   embeddingProvider: typeof providerTable.$inferSelect | null,
   readAt: Date,
 ): Promise<void> => {
   const failPass = (): Promise<void> =>
-    updateChatExtractionStatus(chat.id, "failed", readAt);
+    updateAgentSessionExtractionStatus(agentSession.id, "failed", readAt);
 
-  const { messages } = await loadActivePath(chat.id, chat.activeLeafId);
+  const { messages } = await loadActivePath(
+    agentSession.id,
+    agentSession.activeLeafId,
+  );
 
   let readCount = 0;
-  if (chat.memoryCursorId) {
-    readCount = messages.findIndex((m) => m.id === chat.memoryCursorId) + 1;
+  if (agentSession.memoryCursorId) {
+    readCount =
+      messages.findIndex((m) => m.id === agentSession.memoryCursorId) + 1;
     if (readCount === 0) {
-      const cursorPath = await loadActivePath(chat.id, chat.memoryCursorId);
+      const cursorPath = await loadActivePath(
+        agentSession.id,
+        agentSession.memoryCursorId,
+      );
       const readIds = new Set(cursorPath.messages.map((m) => m.id));
       readCount = messages.findLastIndex((m) => readIds.has(m.id)) + 1;
     }
@@ -161,7 +168,11 @@ const processChat = async (
   const fresh = messages.slice(readCount);
   const [oldestFresh] = fresh;
   if (!oldestFresh) {
-    await completeChatExtraction(chat.id, readAt, chat.activeLeafId);
+    await completeAgentSessionExtraction(
+      agentSession.id,
+      readAt,
+      agentSession.activeLeafId,
+    );
     return;
   }
 
@@ -203,7 +214,7 @@ const processChat = async (
   if (contextWindow !== undefined && room <= 0) {
     logger.warn(
       {
-        chatId: chat.id,
+        agentSessionId: agentSession.id,
         modelId,
         contextWindow,
         maxOutputTokens,
@@ -224,7 +235,7 @@ const processChat = async (
     newText = line.slice(0, Math.max(0, room - TRUNCATED.length)) + TRUNCATED;
     logger.warn(
       {
-        chatId: chat.id,
+        agentSessionId: agentSession.id,
         messageId: oldestFresh.id,
         length: line.length,
         room,
@@ -259,7 +270,7 @@ const processChat = async (
 
   logger.debug(
     {
-      chatId: chat.id,
+      agentSessionId: agentSession.id,
       messageCount: included,
       hasExistingSummary: !!existingSummary,
       modelId,
@@ -269,7 +280,7 @@ const processChat = async (
   );
 
   const model = openProvider(extractionProvider, {
-    sessionId: chat.id,
+    sessionId: agentSession.id,
   }).languageModel(modelId);
 
   let result;
@@ -296,7 +307,7 @@ const processChat = async (
     logger.error(
       {
         err: error,
-        chatId: chat.id,
+        agentSessionId: agentSession.id,
         modelId,
       },
       `Memory summary extraction LLM call failed: ${message}`,
@@ -308,7 +319,7 @@ const processChat = async (
   const updatedSummary = result.text.trim();
 
   if (!updatedSummary) {
-    logger.warn(`Empty summary returned for chat ${chat.id}`);
+    logger.warn(`Empty summary returned for Session ${agentSession.id}`);
     await failPass();
     return;
   }
@@ -320,12 +331,12 @@ const processChat = async (
         embeddingProvider,
         pointerSettingModelId(embeddingProvider.embeddingModelId),
         updatedSummary,
-        chat.id,
+        agentSession.id,
       );
     } catch (error) {
       const message = errorMessage(error);
       logger.error(
-        { err: error, chatId: chat.id },
+        { err: error, agentSessionId: agentSession.id },
         `Failed to generate embedding for daily summary: ${message}`,
       );
     }
@@ -343,7 +354,7 @@ const processChat = async (
       .where(eq(memoryDailySummaryTable.id, existingSummaryRow.id));
 
     logger.info(
-      `Updated daily summary for chat ${chat.id} (date: ${todayDate})`,
+      `Updated daily summary for Session ${agentSession.id} (date: ${todayDate})`,
     );
   } else {
     await db.insert(memoryDailySummaryTable).values({
@@ -358,7 +369,7 @@ const processChat = async (
     });
 
     logger.info(
-      `Created daily summary for chat ${chat.id} (date: ${todayDate})`,
+      `Created daily summary for Session ${agentSession.id} (date: ${todayDate})`,
     );
   }
 
@@ -379,14 +390,16 @@ const processChat = async (
     );
   }
 
-  await completeChatExtraction(chat.id, readAt, cursor);
+  await completeAgentSessionExtraction(agentSession.id, readAt, cursor);
 
-  logger.info(`Memory summary extraction completed for chat ${chat.id}`);
+  logger.info(
+    `Memory summary extraction completed for Session ${agentSession.id}`,
+  );
 };
 
-type ChatToProcess = {
-  chat: Pick<
-    typeof chatTable.$inferSelect,
+type AgentSessionToProcess = {
+  agentSession: Pick<
+    typeof agentSessionTable.$inferSelect,
     "id" | "workspaceId" | "activeLeafId" | "memoryCursorId"
   >;
   workspace: typeof workspaceTable.$inferSelect;
@@ -414,7 +427,9 @@ const visibleProvidersFor = (
   return listScopedByIdsForWorkspaces(db, "provider", ids, contexts);
 };
 
-const findChatsToProcess = async (): Promise<ChatToProcess[]> => {
+const findAgentSessionsToProcess = async (): Promise<
+  AgentSessionToProcess[]
+> => {
   const workspacesWithExtraction = await db
     .select()
     .from(workspaceTable)
@@ -422,7 +437,10 @@ const findChatsToProcess = async (): Promise<ChatToProcess[]> => {
 
   const visible = await visibleProvidersFor(workspacesWithExtraction);
 
-  const workspaceMap = new Map<string, Omit<ChatToProcess, "chat">>();
+  const workspaceMap = new Map<
+    string,
+    Omit<AgentSessionToProcess, "agentSession">
+  >();
   for (const workspace of workspacesWithExtraction) {
     const providerId = workspace.memoryExtractionProviderId;
     if (!providerId) {
@@ -459,43 +477,49 @@ const findChatsToProcess = async (): Promise<ChatToProcess[]> => {
 
   const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
 
-  const chatsToProcess = await db
+  const agentSessionsToProcess = await db
     .select({
-      id: chatTable.id,
-      workspaceId: chatTable.workspaceId,
-      activeLeafId: chatTable.activeLeafId,
-      memoryCursorId: chatTable.memoryCursorId,
+      id: agentSessionTable.id,
+      workspaceId: agentSessionTable.workspaceId,
+      activeLeafId: agentSessionTable.activeLeafId,
+      memoryCursorId: agentSessionTable.memoryCursorId,
     })
-    .from(chatTable)
+    .from(agentSessionTable)
     .leftJoin(
       a2aEndpointTable,
-      eq(a2aEndpointTable.id, chatTable.a2aEndpointId),
+      eq(a2aEndpointTable.id, agentSessionTable.a2aEndpointId),
     )
-    .leftJoin(triggerRunTable, eq(triggerRunTable.id, chatTable.triggerRunId))
+    .leftJoin(
+      triggerRunTable,
+      eq(triggerRunTable.id, agentSessionTable.triggerRunId),
+    )
     .leftJoin(triggerTable, eq(triggerTable.id, triggerRunTable.triggerId))
     .where(
       and(
-        inArray(chatTable.workspaceId, workspaceIds),
+        inArray(agentSessionTable.workspaceId, workspaceIds),
         or(
-          and(isNull(chatTable.a2aEndpointId), isNull(chatTable.triggerRunId)),
+          and(
+            isNull(agentSessionTable.a2aEndpointId),
+            isNull(agentSessionTable.triggerRunId),
+          ),
           eq(a2aEndpointTable.extractMemories, true),
           eq(triggerTable.extractMemories, true),
         ),
-        ne(chatTable.status, "running"),
-        sql`${chatTable.activeLeafId} IS DISTINCT FROM ${chatTable.memoryCursorId}`,
+        ne(agentSessionTable.status, "running"),
+        sql`${agentSessionTable.activeLeafId} IS DISTINCT FROM ${agentSessionTable.memoryCursorId}`,
         or(
-          ne(chatTable.memoryExtractionStatus, "failed"),
-          lt(chatTable.lastMemoryProcessedAt, oneHourAgo),
+          ne(agentSessionTable.memoryExtractionStatus, "failed"),
+          lt(agentSessionTable.lastMemoryProcessedAt, oneHourAgo),
         ),
       ),
     )
-    .orderBy(desc(chatTable.updatedAt))
+    .orderBy(desc(agentSessionTable.updatedAt))
     .limit(50);
 
-  const result: ChatToProcess[] = [];
-  for (const chat of chatsToProcess) {
-    const resolved = workspaceMap.get(chat.workspaceId);
-    if (resolved) result.push({ chat, ...resolved });
+  const result: AgentSessionToProcess[] = [];
+  for (const agentSession of agentSessionsToProcess) {
+    const resolved = workspaceMap.get(agentSession.workspaceId);
+    if (resolved) result.push({ agentSession, ...resolved });
   }
 
   return result;
@@ -508,39 +532,43 @@ export const processMemoryExtractionBatch = async (
   const deadline = Date.now() + BATCH_DEADLINE_MS;
 
   try {
-    const chatsToProcess = await findChatsToProcess();
+    const agentSessionsToProcess = await findAgentSessionsToProcess();
 
-    if (chatsToProcess.length === 0) {
-      logger.info("No chats to process for memory extraction");
+    if (agentSessionsToProcess.length === 0) {
+      logger.info("No Sessions to process for memory extraction");
       return;
     }
 
-    logger.info(`Found ${chatsToProcess.length} chats to process`);
+    logger.info(`Found ${agentSessionsToProcess.length} Sessions to process`);
 
     for (const {
-      chat,
+      agentSession,
       workspace,
       extractionProvider,
       embeddingProvider,
-    } of chatsToProcess) {
+    } of agentSessionsToProcess) {
       if (signal?.aborted) {
         logger.info(
-          "Memory extraction batch stopped for shutdown, before the next chat",
+          "Memory extraction batch stopped for shutdown, before the next Session",
         );
         return;
       }
       if (Date.now() >= deadline) {
         logger.warn(
-          "Memory extraction batch hit its deadline, before the next chat",
+          "Memory extraction batch hit its deadline, before the next Session",
         );
         return;
       }
       const readAt = new Date();
       try {
-        await updateChatExtractionStatus(chat.id, "processing", readAt);
+        await updateAgentSessionExtractionStatus(
+          agentSession.id,
+          "processing",
+          readAt,
+        );
 
-        await processChat(
-          chat,
+        await processAgentSession(
+          agentSession,
           workspace,
           extractionProvider,
           embeddingProvider,
@@ -548,10 +576,14 @@ export const processMemoryExtractionBatch = async (
         );
       } catch (error) {
         logger.error(
-          { error, chatId: chat.id },
-          "Error processing chat for memory extraction",
+          { error, agentSessionId: agentSession.id },
+          "Error processing Session for memory extraction",
         );
-        await updateChatExtractionStatus(chat.id, "failed", readAt);
+        await updateAgentSessionExtractionStatus(
+          agentSession.id,
+          "failed",
+          readAt,
+        );
       }
     }
 

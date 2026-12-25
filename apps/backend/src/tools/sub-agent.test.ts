@@ -291,7 +291,7 @@ describe("createSubAgentDelegate", () => {
       }
     });
 
-    it("carries the handover line and no Chat system-prompt fragments", async () => {
+    it("carries the handover line and no Session system-prompt fragments", async () => {
       await delegate({ instructions: "Stay on task." });
 
       expect(systemOf(streamArgs())).toBe(
@@ -948,7 +948,7 @@ describe("createSubAgentDelegate", () => {
 
     it("does not start work for a parent that was already cancelled", async () => {
       const parent = new AbortController();
-      parent.abort(new Error("Chat run cancelled"));
+      parent.abort(new Error("Session run cancelled"));
 
       await expect(
         delegate(
@@ -980,7 +980,7 @@ describe("createSubAgentDelegate", () => {
         (async () => {
           for await (const _ of gen) {
             void _;
-            parent.abort(new Error("Chat run cancelled"));
+            parent.abort(new Error("Session run cancelled"));
           }
         })(),
       ).rejects.toThrow(/Stopped before finishing/);

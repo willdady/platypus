@@ -53,13 +53,13 @@ const {
     const creator = vi.fn(() => instance);
     return { creator, instance };
   };
-  const compatChatModel = vi.fn((modelId: string) => ({
+  const compatModel = vi.fn((modelId: string) => ({
     modelId,
     _compat: true,
   }));
   const mockCreateOpenAICompatible = {
-    creator: vi.fn(() => ({ chatModel: compatChatModel })),
-    chatModel: compatChatModel,
+    creator: vi.fn(() => ({ chatModel: compatModel })),
+    chatModel: compatModel,
   };
   return {
     mockCreateOpenAI: makeMock(),
@@ -482,7 +482,7 @@ describe("openProvider", () => {
     };
 
     it.each([
-      ["a Chat turn", "chat-42"],
+      ["a Turn", "chat-42"],
       ["a Trigger run", "run-abc"],
     ])(
       "replaces ${SESSION_ID} with the session id of %s",

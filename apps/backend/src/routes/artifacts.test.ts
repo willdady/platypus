@@ -59,7 +59,7 @@ describe("Artifact Routes", () => {
         {
           id: artifactId,
           workspaceId,
-          sourceChatId: "chat-1",
+          sourceAgentSessionId: "chat-1",
           createdByAgentId: "agent-1",
           title: "Plan",
           type: "markdown",
@@ -70,7 +70,7 @@ describe("Artifact Routes", () => {
         {
           id: "artifact-2",
           workspaceId: "ws-2",
-          sourceChatId: "chat-2",
+          sourceAgentSessionId: "chat-2",
           title: "Theirs",
           type: "code",
           language: "ts",
@@ -257,7 +257,7 @@ describe("Artifact Routes", () => {
           {
             id: "older-plan",
             workspaceId,
-            sourceChatId: "chat-1",
+            sourceAgentSessionId: "chat-1",
             title: "Old plan",
             type: "markdown",
             language: null,
@@ -267,7 +267,7 @@ describe("Artifact Routes", () => {
           {
             id: "script",
             workspaceId,
-            sourceChatId: "chat-1",
+            sourceAgentSessionId: "chat-1",
             createdByAgentId: "agent-1",
             title: "Deploy script",
             type: "code",
@@ -278,7 +278,7 @@ describe("Artifact Routes", () => {
           {
             id: "new-plan",
             workspaceId,
-            sourceChatId: "chat-2",
+            sourceAgentSessionId: "chat-2",
             title: "New plan",
             type: "markdown",
             language: null,
@@ -288,7 +288,7 @@ describe("Artifact Routes", () => {
           {
             id: "theirs",
             workspaceId: "ws-2",
-            sourceChatId: "chat-other",
+            sourceAgentSessionId: "chat-other",
             title: "Theirs",
             type: "markdown",
             language: null,
@@ -435,7 +435,7 @@ describe("Artifact Routes", () => {
       expect(body.totalCount).toBe(1);
     });
 
-    it("filters by source Chat, with a matching totalCount", async () => {
+    it("filters by source Session, with a matching totalCount", async () => {
       listWorld();
       mockSession();
 
@@ -453,7 +453,7 @@ describe("Artifact Routes", () => {
       expect(body.totalCount).toBe(2);
     });
 
-    it("combines the source Chat filter with type and search", async () => {
+    it("combines the source Session filter with type and search", async () => {
       listWorld();
       mockSession();
 
@@ -478,7 +478,7 @@ describe("Artifact Routes", () => {
       expect(bySearchBody.totalCount).toBe(1);
     });
 
-    it("returns no rows for a source Chat of another Workspace", async () => {
+    it("returns no rows for a source Session of another Workspace", async () => {
       listWorld();
       mockSession();
 
@@ -511,7 +511,7 @@ describe("Artifact Routes", () => {
         artifact: ["tie-a", "tie-b"].map((id) => ({
           id,
           workspaceId,
-          sourceChatId: null,
+          sourceAgentSessionId: null,
           title: id,
           type: "markdown",
           language: null,
@@ -631,7 +631,7 @@ describe("Artifact Routes", () => {
         body: JSON.stringify(body),
       });
 
-    it("writes version 1 as the User, with no source Chat", async () => {
+    it("writes version 1 as the User, with no source Session", async () => {
       const fake = uploadWorld();
       mockSession();
 
@@ -655,7 +655,7 @@ describe("Artifact Routes", () => {
         expect.objectContaining({
           id: body.id,
           workspaceId,
-          sourceChatId: null,
+          sourceAgentSessionId: null,
           createdByAgentId: null,
           title: "Release notes",
           type: "markdown",

@@ -12,8 +12,8 @@ import {
   registerTranscriptSummary,
   takeTranscriptSummary,
   TRANSCRIPT_SUMMARY_REQUEST,
-  type ChatSummaryRow,
-} from "./chat-summary.ts";
+  type AgentSessionSummaryRow,
+} from "./agent-session-summary.ts";
 
 const USAGE = {
   inputTokens: {
@@ -106,7 +106,7 @@ describe("takeTranscriptSummary", () => {
     vi.setSystemTime(new Date("2026-02-01T00:00:00Z"));
     const fake = seedSummaryTable();
     const row = await takeTranscriptSummary({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       model: { model: summaryModel(), modelId: "openai:gpt" },
       path: sixTurns(),
       triggeredFromOccupancy: 8_200,
@@ -115,7 +115,7 @@ describe("takeTranscriptSummary", () => {
     });
 
     expect(row).toMatchObject({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       anchorId: "a2",
       coveredIds: ["u1", "a1", "u2", "a2"],
       text: "The summary.",
@@ -144,7 +144,7 @@ describe("takeTranscriptSummary", () => {
     seedSummaryTable();
     const prompts: PromptMessage[][] = [];
     const row = await takeTranscriptSummary({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       model: {
         model: summaryModel(prompts, "The agent model summary."),
         modelId: "agent-model",
@@ -163,7 +163,7 @@ describe("takeTranscriptSummary", () => {
   it("keeps one turn when the triggering reading was taken with a summary", async () => {
     seedSummaryTable();
     const row = await takeTranscriptSummary({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       model: { model: summaryModel(), modelId: "openai:gpt" },
       path: sixTurns(),
       triggeredFromOccupancy: 8_200,
@@ -204,7 +204,7 @@ describe("takeTranscriptSummary", () => {
       ],
     };
     await takeTranscriptSummary({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       model: { model: summaryModel(prompts), modelId: "openai:gpt" },
       path,
       triggeredFromOccupancy: 8_200,
@@ -218,9 +218,9 @@ describe("takeTranscriptSummary", () => {
   it("is incremental: the previous summary plus the messages after its anchor", async () => {
     seedSummaryTable();
     const prompts: PromptMessage[][] = [];
-    const previous: ChatSummaryRow = {
+    const previous: AgentSessionSummaryRow = {
       id: "sum-old",
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       anchorId: "a1",
       coveredIds: ["u1", "a1"],
       text: "The earlier summary.",
@@ -228,7 +228,7 @@ describe("takeTranscriptSummary", () => {
       createdAt: new Date(),
     };
     await takeTranscriptSummary({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       model: { model: summaryModel(prompts), modelId: "openai:gpt" },
       path: sixTurns(),
       triggeredFromOccupancy: 8_200,
@@ -268,7 +268,7 @@ describe("takeTranscriptSummary", () => {
       },
     });
     const row = await takeTranscriptSummary({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       model: { model, modelId: "openai:gpt" },
       path: sixTurns(),
       triggeredFromOccupancy: 9_800,
@@ -294,7 +294,7 @@ describe("takeTranscriptSummary", () => {
         ),
     });
     const row = await takeTranscriptSummary({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       model: { model, modelId: "openai:gpt" },
       path: sixTurns(),
       triggeredFromOccupancy: 9_800,
@@ -312,7 +312,7 @@ describe("takeTranscriptSummary", () => {
     });
     await expect(
       takeTranscriptSummary({
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
         model: { model, modelId: "openai:gpt" },
         path: sixTurns(),
         triggeredFromOccupancy: 8_200,
@@ -326,7 +326,7 @@ describe("takeTranscriptSummary", () => {
     seedSummaryTable();
     const prompts: PromptMessage[][] = [];
     await takeTranscriptSummary({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       model: { model: summaryModel(prompts), modelId: "openai:gpt" },
       path: sixTurns(),
       triggeredFromOccupancy: 8_200,
@@ -342,7 +342,7 @@ describe("takeTranscriptSummary", () => {
     const fake = seedSummaryTable();
     await expect(
       takeTranscriptSummary({
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
         model: { model: summaryModel([], " "), modelId: "openai:gpt" },
         path: sixTurns(),
         triggeredFromOccupancy: 8_200,
@@ -358,7 +358,7 @@ describe("takeTranscriptSummary", () => {
     const warn = vi.spyOn(logger, "warn").mockImplementation(() => logger);
     await expect(
       takeTranscriptSummary({
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
         model: {
           model: summaryModel([], "## Intent\nThe user wants to", "length"),
           modelId: "openai:gpt",
@@ -381,7 +381,7 @@ describe("takeTranscriptSummary", () => {
       seedSummaryTable();
       const calls: { system: string; maxOutputTokens?: number }[] = [];
       await takeTranscriptSummary({
-        chatId: "chat-1",
+        agentSessionId: "chat-1",
         model: {
           model: new MockLanguageModelV3({
             doGenerate: (options) => {
@@ -519,7 +519,7 @@ describe("takeTranscriptSummary", () => {
   it("writes no summary when the path has no full tail to keep", async () => {
     const fake = seedSummaryTable();
     const row = await takeTranscriptSummary({
-      chatId: "chat-1",
+      agentSessionId: "chat-1",
       model: { model: summaryModel(), modelId: "openai:gpt" },
       path: [user("u1"), assistant("a1"), user("u2"), assistant("a2")],
       triggeredFromOccupancy: 8_200,
@@ -536,8 +536,8 @@ describe("the in-flight registry", () => {
     resetMockDb();
   });
 
-  it("joins a pass already in flight for the Chat instead of starting a second", async () => {
-    const first = Promise.withResolvers<ChatSummaryRow | undefined>();
+  it("joins a pass already in flight for the Session instead of starting a second", async () => {
+    const first = Promise.withResolvers<AgentSessionSummaryRow | undefined>();
     const start = vi.fn(() => first.promise);
     const a = registerTranscriptSummary("chat-1", start);
     const b = registerTranscriptSummary("chat-1", start);
@@ -553,7 +553,7 @@ describe("the in-flight registry", () => {
 
   it("records the pass in flight before start runs, so a caller reached from start joins it", async () => {
     const starts = vi.fn(() => Promise.resolve(undefined));
-    let joined: Promise<ChatSummaryRow | undefined> | undefined;
+    let joined: Promise<AgentSessionSummaryRow | undefined> | undefined;
     const pass = registerTranscriptSummary("chat-1", () => {
       joined = registerTranscriptSummary("chat-1", starts);
       return Promise.resolve(undefined);

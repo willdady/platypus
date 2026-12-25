@@ -7,9 +7,9 @@ import { logger } from "../logger.ts";
 import { ValidationError } from "../errors.ts";
 import {
   assertValidStorageKey,
-  chatStorageKeyPrefix,
+  agentSessionStorageKeyPrefix,
   reducedImageStorageKey,
-  type ChatKeyScope,
+  type AgentSessionKeyScope,
 } from "./keys.ts";
 import {
   canonicalStorageKeyFromUrl,
@@ -64,7 +64,7 @@ function generateStorageKey(
   extension: string,
 ): string {
   const hash8 = contentHash.slice(0, 8);
-  const key = `${chatStorageKeyPrefix(context)}${messageId}/${partIndex}-${hash8}.${extension}`;
+  const key = `${agentSessionStorageKeyPrefix(context)}${messageId}/${partIndex}-${hash8}.${extension}`;
   assertValidStorageKey(key);
   return key;
 }
@@ -208,7 +208,7 @@ const reducedImageCacheFor = (
 export async function inlineFileUrls(
   messages: PlatypusUIMessage[],
   backendOrigin: string,
-  scope: ChatKeyScope,
+  scope: AgentSessionKeyScope,
 ): Promise<PlatypusUIMessage[]> {
   const storage = getStorage();
 
@@ -244,10 +244,10 @@ export async function inlineFileUrls(
             return part;
           }
 
-          if (!candidate.key.startsWith(chatStorageKeyPrefix(scope))) {
+          if (!candidate.key.startsWith(agentSessionStorageKeyPrefix(scope))) {
             logger.warn(
               { key: candidate.key },
-              "Rejected storage key outside this Chat during inlining",
+              "Rejected storage key outside this Session during inlining",
             );
             return part;
           }

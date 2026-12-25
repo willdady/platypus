@@ -32,7 +32,7 @@ describe(MIGRATION, () => {
     expect(rows).toEqual([]);
   });
 
-  it("keeps the Chat row and replaces the pinned index with a created index", async () => {
+  it("keeps the Session row and replaces the pinned index with a created index", async () => {
     const { rows } = await pg.query<{ id: string; status: string }>(
       `SELECT "id", "status" FROM "chat" WHERE "id" = 'chat-1'`,
     );
