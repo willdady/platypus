@@ -50,11 +50,11 @@ export function DeleteConfirmDialog({
         blockedReason ? (
           blockedReason
         ) : (
-          <>
+          <span className="block [overflow-wrap:anywhere]">
             {question}
             {consequence ? <> {consequence}</> : null} This action cannot be
             undone.
-          </>
+          </span>
         )
       }
       confirmLabel={confirmLabel}
