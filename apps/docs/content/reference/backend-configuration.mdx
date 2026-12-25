@@ -76,7 +76,7 @@ The manifest side is in
 
 | Variable                        | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Default                                                    | Required |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | -------- |
-| `BETTER_AUTH_SECRET`            | Secret used to sign session tokens (better-auth). Must be a secure random string, 32+ characters. Treat like a password.                                                                                                                                                                                                                                                                                                                                                                                                                                               | `your-secret-key-min-32-chars` _(placeholder — change it)_ | **Yes**  |
+| `BETTER_AUTH_SECRET`            | Secret used to sign sign-in session tokens (better-auth). Must be a secure random string, 32+ characters. Treat like a password.                                                                                                                                                                                                                                                                                                                                                                                                                                       | `your-secret-key-min-32-chars` _(placeholder — change it)_ | **Yes**  |
 | `BETTER_AUTH_URL`               | Public base URL of the backend, used by better-auth. **No default in code**: an unset or malformed value stops the backend before it starts, naming this variable, rather than pointing auth redirects and callbacks at localhost.                                                                                                                                                                                                                                                                                                                                     | _(none)_                                                   | **Yes**  |
 | `AUTH_COOKIE_DOMAIN`            | Parent domain session cookies are issued for, so a frontend and backend on two subdomains of one parent domain (e.g. `app.example.com` and `api.example.com`) can authenticate server-rendered requests. A bare domain (`example.com`), not a URL or a leading-dot form. Unset keeps cookies host-only, which is correct for a single-host deployment. A value this cannot cover, or a topology no cookie can cover, stops the backend at boot naming both hostnames and this variable — see [supported topologies](/self-hosting/configuration#supported-topologies). | _(unset)_                                                  | No       |
 | `INVITATION_EXPIRY_DAYS`        | Days a Workspace/Org invitation remains valid.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `7`                                                        | No       |
@@ -98,20 +98,21 @@ The manifest side is in
 
 A **Bedrock** Provider with a custom **Base URL** still needs its own **API Key** whatever this setting says. The other Provider types always require a key.
 
-## Sessions
+## Sign-in sessions
 
-Session lifetimes are fixed; they are not environment variables. A session
-expires 7 days after it was last used. Any read slides that expiry forward, at
-most once per 24 hours; that figure is only how often the lifetime renews, not
-a revocation delay. A stolen cookie therefore stays usable for as long as the
-session is kept alive, and for up to a week after its last use.
+Sign-in session lifetimes are fixed; they are not environment variables. A
+sign-in session expires 7 days after it was last used. Any read slides that
+expiry forward, at most once per 24 hours; that figure is only how often the
+lifetime renews, not a revocation delay. A stolen cookie therefore stays usable
+for as long as the sign-in session is kept alive, and for up to a week after its
+last use.
 
-Revoking a session, changing a password in a way that signs other sessions out,
-or deleting the User removes the session from the database, but a cookie
-already issued keeps working until its 5-minute cookie cache expires. That
-cache saves the backend a database read per request, so revocation takes effect
-when it expires rather than at once; it does not extend the session beyond
-either bound.
+Revoking a sign-in session, changing a password in a way that signs other
+sign-in sessions out, or deleting the User removes the sign-in session from the
+database, but a cookie already issued keeps working until its 5-minute cookie
+cache expires. That cache saves the backend a database read per request, so
+revocation takes effect when it expires rather than at once; it does not extend
+the sign-in session beyond either bound.
 
 ## Default admin
 
@@ -229,7 +230,7 @@ when one is marked, and across the whole Trigger when none is.
 
 An Inbound Trigger is started by an external system calling `/hooks/*` rather
 than by a schedule or an event. Every route under `/hooks/*` checks its own
-Trigger token and reads no session, so on a private network you can expose that
+Trigger token and reads no sign-in session, so on a private network you can expose that
 prefix alone through a proxy or tunnel and keep the rest of the API unreachable
 from outside. These settings bound what those callers can make the server do.
 Both apply to each backend instance separately: an inbound run executes on the
@@ -308,7 +309,7 @@ end _Failed_. Join the two on `runId` to follow a call to its result.
 
 An [A2A endpoint](/building-with-platypus/a2a-endpoints) makes an Agent
 reachable from outside Platypus under `/a2a/*`. Like `/hooks/*`, every route
-under it checks its own token and reads no session, so you can expose that
+under it checks its own token and reads no sign-in session, so you can expose that
 prefix alone through a proxy or tunnel. These settings bound how large a call
 those callers can send, how many runs they can have going, and how many
 callers can follow those runs. Both caps apply to each backend instance

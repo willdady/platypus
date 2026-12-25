@@ -71,7 +71,7 @@ const STEPS = [
   },
   {
     title: "Start a session & send a message",
-    body: "Select your agent on a turn and watch it reason, call tools, and stream a reply.",
+    body: "Select your agent and watch it reason, call tools, and stream a reply.",
   },
 ];
 

@@ -275,7 +275,7 @@ const endpointSkill = (endpoint: A2aEndpointRow) => ({
   id: endpoint.id,
   name: endpoint.name,
   description: endpoint.description,
-  tags: ["session"],
+  tags: ["chat"],
 });
 
 export const publicAgentCard = (endpoint: A2aEndpointRow) => ({

@@ -646,7 +646,7 @@ rule" isn't a strong enough guarantee for the risk.
 
 Authentication runs on [better-auth](https://www.better-auth.com/), mounted at
 `/auth/*` on the backend. Out of the box Platypus uses email-and-password sign
-in. Sessions are cookie-based and signed with `BETTER_AUTH_SECRET`; the auth
+in. Sign-in sessions are cookie-based and signed with `BETTER_AUTH_SECRET`; the auth
 server's canonical URL is `BETTER_AUTH_URL`, and browser origins must appear in
 `ALLOWED_ORIGINS` (see [Configuration & environment](/self-hosting/configuration)).
 

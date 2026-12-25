@@ -12,8 +12,8 @@ OIDC, no SAML, no social login, and no configuration that adds any of them. If a
 identity-provider requirement is a condition of adopting Platypus, it is not met
 today.
 
-Sessions are cookies, signed with `BETTER_AUTH_SECRET` and valid for **7 days**
-after their last use. A revoked session, or one signed out after a password
+Sign-in sessions are cookies, signed with `BETTER_AUTH_SECRET` and valid for **7 days**
+after their last use. A revoked sign-in session, or one signed out after a password
 change, stops working once its 5-minute cookie cache expires. Rotating the
 secret signs everybody out.
 
@@ -185,7 +185,7 @@ removed.
 ### Whose Workspace it is
 
 A Workspace belongs to the **Organization**, not to its owner. Its owner is the
-one person who talks in it, but an Org Admin can read every Session in it, and can
+one person who talks to Agents in it, but an Org Admin can read every Session in it, and can
 hand it to another member, history included. Tell the people you invite: a
 Session in a work Workspace is no more private than a company mailbox.
 

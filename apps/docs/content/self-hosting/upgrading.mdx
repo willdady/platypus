@@ -158,7 +158,6 @@ aliased.
 | Tool `listChats`                                                                                   | `listSessions`                                                                                                              |
 | `listSessions` output `chats`                                                                      | `sessions`                                                                                                                  |
 | Tool `readTranscript` input `chatId` and Transcript page `chat`                                    | `agentSessionId` and `session` (`readTranscript` itself is unchanged)                                                       |
-| A2A Agent Card skill tag `chat`                                                                    | `session`                                                                                                                   |
 
 The API refuses `chats` as a Tool set id, as it does any unknown id. Stored
 messages still show the old `listChats` name with its Tool icon. A
@@ -321,7 +320,7 @@ services on one origin or on two subdomains of one parent domain; see
 
 Session lifetimes were never configurable, and there is nothing to change; the
 lifetime and the revocation delay are now stated in
-[Sessions](/reference/backend-configuration#sessions) rather than left implicit.
+[Sign-in sessions](/reference/backend-configuration#sign-in-sessions) rather than left implicit.
 
 ### The session read has a bound
 

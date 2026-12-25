@@ -148,7 +148,7 @@ export function TransferWorkspaceAction({
                   {nameOf(newOwnerId)} becomes the owner.{" "}
                   {nameOf(workspace.ownerId)}{" "}
                   {oldOwnerIsAdmin
-                    ? "can no longer talk in it."
+                    ? "can no longer talk to agents in it."
                     : "loses access immediately."}
                 </li>
                 <li>

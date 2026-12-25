@@ -108,8 +108,8 @@ itself is set to, so you don't need to change the database's own setting.
 Authentication is handled by [better-auth](https://www.better-auth.com/), mounted
 at `/auth/*` on the backend. The essentials:
 
-- **`BETTER_AUTH_SECRET`** — the signing secret for sessions and tokens. Set a
-  strong, unique value; rotating it invalidates existing sessions.
+- **`BETTER_AUTH_SECRET`** — the signing secret for sign-in sessions and tokens. Set a
+  strong, unique value; rotating it invalidates existing sign-in sessions.
 - **`ADMIN_EMAIL` / `ADMIN_PASSWORD`** — used only to seed the first admin user,
   and **required on first boot** with no default in code: the backend exits
   without starting the HTTP server if either is unset against an empty database.
@@ -121,8 +121,8 @@ at `/auth/*` on the backend. The essentials:
   sees are in
   [Users & access](/self-hosting/users-and-access#who-can-create-an-account).
 
-Session lifetimes are fixed and are not environment variables; see
-[Sessions](/reference/backend-configuration#sessions) for the lifetime and the
+Sign-in session lifetimes are fixed and are not environment variables; see
+[Sign-in sessions](/reference/backend-configuration#sign-in-sessions) for the lifetime and the
 revocation delay.
 
 The deeper model — Providers, the role ladder, and the default admin — lives in

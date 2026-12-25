@@ -53,7 +53,7 @@ in [ADR-0059](docs/adr/0059-users-talk-to-agents-and-a-session-belongs-to-one-ag
 and the work is tracked under the
 [v5.0.0 milestone](https://github.com/willdady/platypus/milestone/2).
 
-- **Sessions.** Each belongs to one Agent for good. You can have several with
+- **Chats become Sessions.** Each belongs to one Agent for good. You can have several with
   an Agent, and go back to any of them from that Agent's screen.
 - **Models are reached only through Agents.** Talking directly to a Provider's model goes
   away, and creating a first Agent gets much quicker.
@@ -63,7 +63,7 @@ and the work is tracked under the
   a Workspace share what they know about you, which you can see and edit. See
   [ADR-0060](docs/adr/0060-an-agent-remembers-by-session-recap-and-shares-user-facts.md).
 
-> **This is a breaking release.** Upgrading will delete Sessions that have no Agent.
+> **This is a breaking release.** Upgrading will delete Chats that have no Agent.
 > Platypus warns about it from 4.13.0.
 
 > **Coordinate first.** If you're planning a PR that touches Sessions, the sidebar, Memory or
