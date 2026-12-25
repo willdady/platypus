@@ -20,17 +20,15 @@ import {
   TRANSCRIPT_SUMMARY_MAX_OUTPUT_TOKENS,
   TRANSCRIPT_SUMMARY_TRIGGER,
   TOOL_CLEARING_BATCH,
+  contextTextSize,
+  fallbackContextBudgetChars,
   nextTurnOccupancy,
   type ContextOccupancyReading,
 } from "@platypus/schemas";
 import type { PlatypusUIMessage } from "../types.ts";
 import { logger } from "../logger.ts";
 import { isContextOverflowError } from "./context-overflow.ts";
-import {
-  capContextText,
-  contextTextSize,
-  fallbackContextBudgetChars,
-} from "./context-text.ts";
+import { capContextText } from "./context-text.ts";
 import { resolveScoped } from "./scoped-resource.ts";
 import { capModelToolResults } from "./tool-result.ts";
 import {

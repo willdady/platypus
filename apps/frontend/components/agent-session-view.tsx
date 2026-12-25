@@ -127,6 +127,8 @@ import {
 import { HeaderActionsPortal } from "./header-actions";
 import { MessageEditor } from "./message-editor";
 import { AgentSessionReconnectingNotice } from "./agent-session-reconnecting-notice";
+import { LongSessionNotice } from "./long-session-notice";
+import { useLongSessionNotice } from "@/hooks/use-long-session-notice";
 import { toast } from "sonner";
 import { copyWithToast } from "@/lib/clipboard";
 import { AgentSessionComposer } from "./agent-session-composer";
@@ -562,6 +564,18 @@ export function AgentSessionView({
   } = useMessageEditing(messages, resendEdit);
 
   const { cancel } = turn;
+  const { show: showLongSessionNotice, markMessageSent } = useLongSessionNotice(
+    {
+      agentSessionId,
+      agentSessionData,
+      messages,
+      isRunning: turnInFlight,
+      isOwner: ownsWorkspace,
+      agentAvailable: Boolean(agentId && selectedAgent),
+      contextWindow,
+      maxExtractedTextChars: resolvedModel?.maxExtractedTextChars,
+    },
+  );
   const canEscapeCancel = turnInFlight && !editing;
   useEffect(() => {
     if (!canEscapeCancel) return;
@@ -830,6 +844,7 @@ export function AgentSessionView({
     if (!message.text && !message.files?.length && !sandboxFiles.length) {
       return;
     }
+    markMessageSent();
     const uploads = await sandboxUploads.upload(sandboxFiles);
     if (!turn.send({ ...message, sandboxUploads: uploads })) {
       throw new Error("The turn did not start");
@@ -1060,10 +1075,19 @@ export function AgentSessionView({
                     </>
                   }
                   notice={
-                    contextWindow == null &&
-                    resolvedModel && (
-                      <ContextWindowHint href={contextWindowHref} />
-                    )
+                    <>
+                      {showLongSessionNotice && agentId && (
+                        <LongSessionNotice
+                          href={workspaceRoutes(
+                            orgId,
+                            workspaceId,
+                          ).sessions.forAgent(agentId)}
+                        />
+                      )}
+                      {contextWindow == null && resolvedModel && (
+                        <ContextWindowHint href={contextWindowHref} />
+                      )}
+                    </>
                   }
                   footerContent={
                     <AnimatePresence initial={false}>
