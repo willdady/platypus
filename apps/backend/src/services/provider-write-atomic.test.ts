@@ -52,7 +52,7 @@ beforeEach(async () => {
         ('p2', 'ws-1', 'Secondary', 'OpenAI', 'k', 'm', NULL, NULL, '[]');
     UPDATE "workspace" SET "memory_embedding_provider_id" = 'p1' WHERE "id" = 'ws-1';
     INSERT INTO "memory_daily_summary" ("id", "user_id", "workspace_id", "summary_date", "summary", "embedding")
-      VALUES ('s1', 'u1', 'ws-1', '2026-10-01', 'Talked about orders', '{0.1,0.2,0.3}');
+      VALUES ('s1', 'u1', 'ws-1', '2026-10-01', 'Talked about orders', '[0.1,0.2,0.3]');
   `);
 });
 
