@@ -4,9 +4,10 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useSWRConfig } from "swr";
-import { History, Network } from "lucide-react";
+import { History } from "lucide-react";
 import type { Agent, AgentSessionListItem } from "@platypus/schemas";
 import { AgentAvatar } from "@/components/agent-avatar";
+import { A2aClientIcon } from "@/components/a2a-client-icon";
 import { AgentNotFound } from "@/components/agent-not-found";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { EmptyCard } from "@/components/empty-card";
@@ -19,7 +20,7 @@ import {
   pageBounds,
   serverPage,
 } from "@/components/list-pagination";
-import { PageHeader } from "@/components/page-header";
+import { ResourcePage } from "@/components/resource-page";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
@@ -27,10 +28,14 @@ import { useDeleteFlow } from "@/hooks/use-delete-flow";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { canChangeAgentSession } from "@/lib/authorization";
 import { agentSessionLabel } from "@/lib/agent-session-label";
+import { a2aClientOf } from "@/lib/agent-session-a2a";
+import {
+  AGENT_SESSION_DELETE_CONSEQUENCE,
+  deleteAgentSession,
+} from "@/lib/agent-session-delete";
 import {
   agentSessionListEntity,
-  scopedUrl,
-  writeEntity,
+  matchesCollectionList,
   type Scope,
   type Serialized,
 } from "@/lib/api-write";
@@ -55,7 +60,7 @@ function HistorySkeleton() {
       className="border rounded-lg divide-y"
     >
       {Array.from({ length: 5 }, (_, i) => (
-        <div key={i} className="flex items-center gap-3 px-3 py-3">
+        <div key={i} className="flex items-center gap-3 p-3">
           <Skeleton className="h-4 w-56 max-w-full" />
         </div>
       ))}
@@ -122,15 +127,11 @@ export function AgentSessionHistory({
   }, [data, requestedPage]);
 
   const deleteFlow = useDeleteFlow<SessionRow>({
-    delete: (session, url) =>
-      writeEntity(url, "sessions", scope, { id: session.id }),
+    delete: (session, url) => deleteAgentSession(url, scope, session.id),
     mutate: () => {
       if (!backendUrl) return;
-      const sessionsUrl = scopedUrl(backendUrl, "sessions", scope);
-      return mutateCache(
-        (key: unknown) =>
-          typeof key === "string" &&
-          (key === sessionsUrl || key.startsWith(`${sessionsUrl}?`)),
+      return mutateCache((key: unknown) =>
+        matchesCollectionList(key, backendUrl, "sessions", scope),
       );
     },
     onSuccess: () => {
@@ -148,20 +149,19 @@ export function AgentSessionHistory({
   }
 
   return (
-    <div className="flex justify-center py-8">
-      <div className="w-full px-4 md:px-8 xl:w-4/5 max-w-4xl">
-        <PageHeader
-          title="History"
-          description={
-            agent ? (
-              <span className="inline-flex items-center gap-2">
-                <AgentAvatar agent={agent} className="size-5" />
-                <span>{agent.name}</span>
-              </span>
-            ) : undefined
-          }
-        />
-
+    <>
+      <ResourcePage
+        variant="narrow"
+        title="History"
+        description={
+          agent ? (
+            <span className="inline-flex items-center gap-2">
+              <AgentAvatar agent={agent} className="size-5" />
+              <span>{agent.name}</span>
+            </span>
+          ) : undefined
+        }
+      >
         {agentError && !agent && !agentLoading ? (
           <FetchErrorNotice
             error={agentError}
@@ -191,8 +191,7 @@ export function AgentSessionHistory({
             >
               {rows.map((session) => {
                 const label = agentSessionLabel(session);
-                const isA2A = session.a2aClientName !== undefined;
-                const client = session.a2aClientName ?? "A2A client";
+                const client = a2aClientOf(session);
                 return (
                   <li
                     key={session.id}
@@ -202,17 +201,9 @@ export function AgentSessionHistory({
                       href={routes.sessions.detail(session.id)}
                       className="flex min-w-0 flex-1 items-center gap-2 py-1"
                     >
-                      {isA2A && (
-                        <Network
-                          className="size-3 shrink-0 text-muted-foreground"
-                          role="img"
-                          aria-label={`Over A2A from ${client}`}
-                        >
-                          <title>{`Over A2A from ${client}`}</title>
-                        </Network>
-                      )}
+                      {client && <A2aClientIcon client={client} />}
                       <span className="min-w-0 flex-1 truncate">{label}</span>
-                      {isA2A && (
+                      {client && (
                         <span className="shrink-0 text-xs text-muted-foreground">
                           {client}
                         </span>
@@ -242,16 +233,16 @@ export function AgentSessionHistory({
             />
           </>
         )}
-      </div>
+      </ResourcePage>
 
       <DeleteConfirmDialog
         noun="session"
         name={
           deleteFlow.target ? agentSessionLabel(deleteFlow.target) : undefined
         }
-        consequence="Its files are deleted too. Artifacts it created are kept."
+        consequence={AGENT_SESSION_DELETE_CONSEQUENCE}
         {...deleteFlow.dialogProps}
       />
-    </div>
+    </>
   );
 }

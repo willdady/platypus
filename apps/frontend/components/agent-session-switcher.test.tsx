@@ -150,8 +150,12 @@ describe("AgentSessionSwitcher groups", () => {
     });
     renderSwitcher();
 
-    const button = screen.getByRole("button", { name: "Sessions" });
-    expect(button.querySelector(".animate-spin")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Sessions" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("agent-session-switcher-spinner"),
+    ).not.toBeInTheDocument();
 
     const menu = openMenu();
     expect(within(menu).queryByText("Replying now")).not.toBeInTheDocument();
@@ -168,8 +172,9 @@ describe("AgentSessionSwitcher groups", () => {
     setRead(RECENT_KEY, { results: [] });
     renderSwitcher();
 
-    const button = screen.getByRole("button", { name: "Sessions" });
-    expect(button.querySelector(".animate-spin")).not.toBeNull();
+    expect(
+      screen.getByTestId("agent-session-switcher-spinner"),
+    ).toBeInTheDocument();
   });
 
   it("shows New session for an empty new Session", () => {
@@ -219,6 +224,20 @@ describe("AgentSessionSwitcher groups", () => {
     ).toBeInTheDocument();
   });
 
+  it("opens from the keyboard and closes with Escape", () => {
+    setRead(RUNNING_KEY, { results: [] });
+    setRead(RECENT_KEY, { results: [session("c2", "Older")] });
+    renderSwitcher();
+
+    const trigger = screen.getByRole("button", { name: "Sessions" });
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
   it("labels a file-only Session beside its last-active date", () => {
     setRead(RUNNING_KEY, { results: [] });
     setRead(RECENT_KEY, {
@@ -247,6 +266,7 @@ describe("AgentSessionSwitcher refresh", () => {
     const runningConfig = configs.get(RUNNING_KEY);
     const recentConfig = configs.get(RECENT_KEY);
     expect(runningConfig?.refreshInterval).toBeTypeOf("function");
+    expect(recentConfig?.refreshInterval).toBeTypeOf("function");
     expect(
       (runningConfig?.refreshInterval as (latest: unknown) => number)(running),
     ).toBe(3000);
@@ -314,10 +334,8 @@ describe("AgentSessionSwitcher refresh", () => {
       within(menu).getByRole("menuitem", { name: /Task/ }),
     ).toBeInTheDocument();
     expect(
-      screen
-        .getByRole("button", { name: "Sessions" })
-        .querySelector(".animate-spin"),
-    ).toBeNull();
+      screen.queryByTestId("agent-session-switcher-spinner"),
+    ).not.toBeInTheDocument();
 
     setRead(RUNNING_KEY, {
       results: [session("c2", "Task", { status: "running" })],
@@ -341,10 +359,8 @@ describe("AgentSessionSwitcher refresh", () => {
       within(menu).getAllByRole("menuitem", { name: /Task/ }),
     ).toHaveLength(1);
     expect(
-      screen
-        .getByRole("button", { name: "Sessions" })
-        .querySelector(".animate-spin"),
-    ).not.toBeNull();
+      screen.getByTestId("agent-session-switcher-spinner"),
+    ).toBeInTheDocument();
 
     setRead(RUNNING_KEY, { results: [] });
     setRead(RECENT_KEY, {
@@ -363,9 +379,7 @@ describe("AgentSessionSwitcher refresh", () => {
     expect(within(menu).queryByText("Replying now")).not.toBeInTheDocument();
     expect(within(menu).getByText("Recent")).toBeInTheDocument();
     expect(
-      screen
-        .getByRole("button", { name: "Sessions" })
-        .querySelector(".animate-spin"),
-    ).toBeNull();
+      screen.queryByTestId("agent-session-switcher-spinner"),
+    ).not.toBeInTheDocument();
   });
 });

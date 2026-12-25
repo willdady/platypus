@@ -48,7 +48,7 @@ import { cn, joinUrl, optionalFetcher } from "@/lib/utils";
 import { orgRoutes, workspaceRoutes } from "@/lib/routes";
 import { agentSessionColumnClass } from "@/lib/artifact-panel-split";
 import { isTurnInFlight, runMayBeLive } from "@/lib/turn-recovery";
-import { scopedPath, scopedUrl } from "@/lib/api-write";
+import { matchesCollectionList, scopedPath, scopedUrl } from "@/lib/api-write";
 import { useSandboxUploads } from "@/hooks/use-sandbox-uploads";
 import { Button } from "@/components/ui/button";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
@@ -213,17 +213,11 @@ export function AgentSessionView({
       isAgentSessionArtifactsKey(key, agentSessionId),
     ).catch(() => {});
   }, [mutateCache, agentSessionId]);
-  const sessionsUrl = useMemo(
-    () => scopedUrl(backendUrl || "", "sessions", scope),
-    [backendUrl, scope],
-  );
   const refreshAgentSessionList = useCallback(() => {
-    void mutateCache(
-      (key) =>
-        typeof key === "string" &&
-        (key === sessionsUrl || key.startsWith(`${sessionsUrl}?`)),
+    void mutateCache((key) =>
+      matchesCollectionList(key, backendUrl || "", "sessions", scope),
     ).catch(() => {});
-  }, [mutateCache, sessionsUrl]);
+  }, [mutateCache, backendUrl, scope]);
   const refreshAgentSessionAfterTurn = useCallback(() => {
     refreshArtifacts();
     refreshAgentSessionList();

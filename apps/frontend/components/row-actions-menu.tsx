@@ -63,8 +63,10 @@ export function RowActionsMenu({
   toggle,
   remove,
   stopTriggerClick = false,
+  size = "icon",
 }: {
   name: string;
+  size?: "icon" | "icon-sm";
   shared?: boolean;
   edit?: LinkOrHandler;
   actions?: readonly RowAction[];
@@ -81,7 +83,7 @@ export function RowActionsMenu({
         <Button
           className="text-muted-foreground"
           variant="ghost"
-          size="icon"
+          size={size}
           aria-label={`Actions for ${name}`}
           onClick={(e) => {
             e.preventDefault();

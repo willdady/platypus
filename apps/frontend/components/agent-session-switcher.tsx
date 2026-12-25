@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
-import { Check, History, Loader2, Network } from "lucide-react";
+import { Check, History, Loader2 } from "lucide-react";
 import type { AgentSessionListItem } from "@platypus/schemas";
+import { A2aClientIcon } from "@/components/a2a-client-icon";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import {
   agentSessionListEntity,
@@ -11,6 +12,7 @@ import {
   type Serialized,
 } from "@/lib/api-write";
 import { agentSessionLabel } from "@/lib/agent-session-label";
+import { A2A_CLIENT_FALLBACK, a2aClientOf } from "@/lib/agent-session-a2a";
 import { AGENT_SESSION_LIST_POLL_INTERVAL_MS } from "@/lib/agent-session-list-poll";
 import { workspaceRoutes } from "@/lib/routes";
 import { Button } from "@/components/ui/button";
@@ -41,18 +43,6 @@ export type SwitcherCurrentSession = {
 
 function isListRunning(list: SerializedSessionList | undefined): boolean {
   return (list?.results ?? []).some((session) => session.status === "running");
-}
-
-function NetworkIcon({ client }: { client: string }) {
-  return (
-    <Network
-      className="size-3 shrink-0 text-muted-foreground"
-      role="img"
-      aria-label={`Over A2A from ${client}`}
-    >
-      <title>{`Over A2A from ${client}`}</title>
-    </Network>
-  );
 }
 
 export function AgentSessionSwitcher({
@@ -109,10 +99,9 @@ export function AgentSessionSwitcher({
     { ...listConfig, keepPreviousData: true },
   );
 
-  latestLists.current = {
-    running: runningData,
-    recent: recentData,
-  };
+  useEffect(() => {
+    latestLists.current = { running: runningData, recent: recentData };
+  }, [runningData, recentData]);
 
   const wasTurnInFlight = useRef(turnInFlight);
   useEffect(() => {
@@ -143,15 +132,14 @@ export function AgentSessionSwitcher({
   }
 
   const sessionItem = (session: SessionRow) => {
-    const isA2A = session.a2aClientName !== undefined;
-    const client = session.a2aClientName ?? "A2A client";
+    const client = a2aClientOf(session);
     return (
       <DropdownMenuItem key={session.id} asChild>
         <Link
           href={routes.sessions.detail(session.id)}
           className="flex min-w-0 items-center gap-2"
         >
-          {isA2A && <NetworkIcon client={client} />}
+          {client && <A2aClientIcon client={client} />}
           <span className="truncate">{agentSessionLabel(session)}</span>
         </Link>
       </DropdownMenuItem>
@@ -164,6 +152,7 @@ export function AgentSessionSwitcher({
         <Button variant="ghost" size="sm" className="h-7" disabled={disabled}>
           {replying.length > 0 && (
             <Loader2
+              data-testid="agent-session-switcher-spinner"
               className="size-3 shrink-0 animate-spin text-muted-foreground"
               aria-hidden="true"
             />
@@ -184,8 +173,8 @@ export function AgentSessionSwitcher({
             >
               <Check className="size-3 shrink-0" aria-hidden="true" />
               {currentSession.isA2A && (
-                <NetworkIcon
-                  client={currentSession.a2aClientName ?? "A2A client"}
+                <A2aClientIcon
+                  client={currentSession.a2aClientName ?? A2A_CLIENT_FALLBACK}
                 />
               )}
               <span className="truncate">{currentSession.label}</span>

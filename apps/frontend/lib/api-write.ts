@@ -307,6 +307,19 @@ export function matchesCollection(
   return matchesUrlKey(key, scopedUrl(backendUrl, entity, scope));
 }
 
+// why: list queries share the collection's URL with a query string, but item keys add a slash
+export function matchesCollectionList(
+  key: unknown,
+  backendUrl: string,
+  entity: string,
+  scope: Scope,
+): boolean {
+  const base = scopedUrl(backendUrl, entity, scope);
+  return (
+    typeof key === "string" && (key === base || key.startsWith(`${base}?`))
+  );
+}
+
 export function errorMessage(body: unknown): string | undefined {
   if (body && typeof body === "object" && "error" in body) {
     const { error } = body;

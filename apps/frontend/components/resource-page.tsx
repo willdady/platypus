@@ -6,7 +6,8 @@ export type ResourcePageVariant = "bare" | "narrow" | "stacked" | "wide";
 
 export type ResourcePageProps = {
   backFallbackHref?: string;
-  title: string;
+  title: ReactNode;
+  description?: ReactNode;
   children: ReactNode;
   variant?: ResourcePageVariant;
   actions?: ReactNode;
@@ -38,6 +39,7 @@ export const resourcePageLayout: Record<
 export function ResourcePage({
   backFallbackHref,
   title,
+  description,
   children,
   variant = "bare",
   actions,
@@ -51,6 +53,7 @@ export function ResourcePage({
       )}
       <PageHeader
         title={title}
+        description={description}
         actions={actions}
         titleSpacing={variant === "stacked" ? "flush" : "default"}
       />

@@ -63,8 +63,9 @@ vi.mock("next/navigation", async (importOriginal) => {
 import { AgentSessionHistory } from "./agent-session-history";
 
 const AGENT_KEY = "agents/a1";
-const sessionsKey = (page = 1) =>
-  `sessions?agentId=a1&limit=20&offset=${(page - 1) * 20}`;
+function sessionsKey(page = 1) {
+  return `sessions?agentId=a1&limit=20&offset=${(page - 1) * 20}`;
+}
 
 function session(
   id: string,

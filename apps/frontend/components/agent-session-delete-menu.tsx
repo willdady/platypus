@@ -2,18 +2,15 @@
 
 import { useRouter } from "next/navigation";
 import { useSWRConfig } from "swr";
-import { EllipsisVertical, Trash2 } from "lucide-react";
 import { useBackendUrl } from "@/components/auth-provider";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { RowActionsMenu } from "@/components/row-actions-menu";
 import { useDeleteFlow } from "@/hooks/use-delete-flow";
-import { scopedUrl, writeEntity } from "@/lib/api-write";
+import {
+  AGENT_SESSION_DELETE_CONSEQUENCE,
+  deleteAgentSession,
+} from "@/lib/agent-session-delete";
+import { matchesCollectionList } from "@/lib/api-write";
 import { workspaceRoutes } from "@/lib/routes";
 
 type SessionTarget = {
@@ -42,15 +39,11 @@ export function AgentSessionDeleteMenu({
   const routes = workspaceRoutes(orgId, workspaceId);
 
   const deleteFlow = useDeleteFlow<SessionTarget>({
-    delete: (target, url) =>
-      writeEntity(url, "sessions", scope, { id: target.id }),
+    delete: (target, url) => deleteAgentSession(url, scope, target.id),
     mutate: () => {
       if (!backendUrl) return;
-      const sessionsUrl = scopedUrl(backendUrl, "sessions", scope);
-      return mutate(
-        (key) =>
-          typeof key === "string" &&
-          (key === sessionsUrl || key.startsWith(`${sessionsUrl}?`)),
+      return mutate((key) =>
+        matchesCollectionList(key, backendUrl, "sessions", scope),
       );
     },
     onSuccess: (target) => {
@@ -64,36 +57,22 @@ export function AgentSessionDeleteMenu({
 
   return (
     <>
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="size-7 text-muted-foreground"
-            aria-label={`Actions for ${label}`}
-          >
-            <EllipsisVertical />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem
-            variant="destructive"
-            onSelect={() =>
-              deleteFlow.request({
-                id: agentSessionId,
-                label,
-                agentId,
-              })
-            }
-          >
-            <Trash2 /> Delete
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <RowActionsMenu
+        name={label}
+        size="icon-sm"
+        remove={{
+          onSelect: () =>
+            deleteFlow.request({
+              id: agentSessionId,
+              label,
+              agentId,
+            }),
+        }}
+      />
       <DeleteConfirmDialog
         noun="session"
         name={deleteFlow.target?.label}
-        consequence="Its files are deleted too. Artifacts it created are kept."
+        consequence={AGENT_SESSION_DELETE_CONSEQUENCE}
         {...deleteFlow.dialogProps}
       />
     </>
