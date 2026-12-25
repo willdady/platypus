@@ -99,6 +99,19 @@ describe("isLongAgentSession", () => {
         true,
       );
     });
+
+    it("ignores an older reading when the last reply has none", () => {
+      const messages = [
+        user("u1"),
+        assistant("a1", { inputTokens: 9_000, outputTokens: 100 }),
+        user("u2"),
+        assistant("a2"),
+      ];
+
+      expect(isLongAgentSession({ messages, contextWindow: 10_000 })).toBe(
+        false,
+      );
+    });
   });
 
   describe("with no declared Context window", () => {

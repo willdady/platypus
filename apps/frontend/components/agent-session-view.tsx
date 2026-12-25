@@ -549,21 +549,6 @@ export function AgentSessionView({
     agentSessionId,
   });
 
-  const { resendEdited } = turn;
-  const resendEdit = useCallback(
-    (truncateAt: number, message: PromptInputMessage) =>
-      resendEdited(truncateAt, message, parentOf.get(messages[truncateAt]?.id)),
-    [parentOf, messages, resendEdited],
-  );
-
-  const {
-    editing,
-    handleMessageEditStart,
-    handleMessageEditCancel,
-    handleMessageEditSubmit,
-  } = useMessageEditing(messages, resendEdit);
-
-  const { cancel } = turn;
   const { show: showLongSessionNotice, markMessageSent } = useLongSessionNotice(
     {
       agentSessionId,
@@ -576,6 +561,29 @@ export function AgentSessionView({
       maxExtractedTextChars: resolvedModel?.maxExtractedTextChars,
     },
   );
+
+  const { resendEdited } = turn;
+  const resendEdit = useCallback(
+    (truncateAt: number, message: PromptInputMessage) => {
+      const started = resendEdited(
+        truncateAt,
+        message,
+        parentOf.get(messages[truncateAt]?.id),
+      );
+      if (started) markMessageSent();
+      return started;
+    },
+    [markMessageSent, parentOf, messages, resendEdited],
+  );
+
+  const {
+    editing,
+    handleMessageEditStart,
+    handleMessageEditCancel,
+    handleMessageEditSubmit,
+  } = useMessageEditing(messages, resendEdit);
+
+  const { cancel } = turn;
   const canEscapeCancel = turnInFlight && !editing;
   useEffect(() => {
     if (!canEscapeCancel) return;
@@ -844,11 +852,13 @@ export function AgentSessionView({
     if (!message.text && !message.files?.length && !sandboxFiles.length) {
       return;
     }
-    markMessageSent();
-    const uploads = await sandboxUploads.upload(sandboxFiles);
+    const uploads = sandboxFiles.length
+      ? await sandboxUploads.upload(sandboxFiles)
+      : [];
     if (!turn.send({ ...message, sandboxUploads: uploads })) {
       throw new Error("The turn did not start");
     }
+    markMessageSent();
   };
 
   return (

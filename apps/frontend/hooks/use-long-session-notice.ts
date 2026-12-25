@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AgentSession, PlatypusUIMessage } from "@platypus/schemas";
 import type { Serialized } from "@/lib/api-write";
+import { useResetOnChange } from "@/hooks/use-reset-on-change";
 import {
   LONG_SESSION_QUIET_MS,
   isLongAgentSession,
@@ -26,6 +27,7 @@ export function useLongSessionNotice({
   maxExtractedTextChars?: number;
 }) {
   const [checkedAt, setCheckedAt] = useState(() => Date.now());
+  useResetOnChange(agentSessionId, () => setCheckedAt(Date.now()));
   const [sent, setSent] = useState<{
     agentSessionId: string;
     at: number;

@@ -14,12 +14,14 @@ import {
 export const LONG_SESSION_CONTEXT_FRACTION = 0.5;
 export const LONG_SESSION_QUIET_MS = 60 * 60 * 1000;
 
-function lastOccupancyReading(messages: readonly PlatypusUIMessage[]) {
+function lastReplyOccupancy(messages: readonly PlatypusUIMessage[]) {
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const message = messages[i];
     if (message?.role !== "assistant") continue;
     const metadata = message.metadata;
-    if (metadata === undefined || !("contextOccupancy" in metadata)) continue;
+    if (metadata === undefined || !("contextOccupancy" in metadata)) {
+      return undefined;
+    }
     return metadata.contextOccupancy;
   }
   return undefined;
@@ -39,7 +41,7 @@ export function isLongAgentSession({
   if (occupancyIsStaleAfterSummary(messages, summaries)) return false;
 
   if (contextWindow !== undefined) {
-    const projected = nextTurnOccupancy(lastOccupancyReading(messages));
+    const projected = nextTurnOccupancy(lastReplyOccupancy(messages));
     if (projected !== undefined) {
       return projected >= contextWindow * LONG_SESSION_CONTEXT_FRACTION;
     }
