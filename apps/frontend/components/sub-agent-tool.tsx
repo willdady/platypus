@@ -110,9 +110,14 @@ type SubAgentToolProps = {
   toolPart: ToolUIPart;
   // why: resolving a duration needs both carriers, and the message already has them
   messageMetadata?: unknown;
+  cleared?: boolean;
 };
 
-export function SubAgentTool({ toolPart, messageMetadata }: SubAgentToolProps) {
+export function SubAgentTool({
+  toolPart,
+  messageMetadata,
+  cleared,
+}: SubAgentToolProps) {
   const input = toolPart.input as { task?: string };
   const output = toolPart.output as SubAgentActivity | string | null;
   const denied = toolPart.state === "output-denied";
@@ -161,6 +166,7 @@ export function SubAgentTool({ toolPart, messageMetadata }: SubAgentToolProps) {
           messageMetadata,
           toolPart.toolCallId,
         )}
+        cleared={cleared}
       />
 
       <ToolContent>
