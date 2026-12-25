@@ -3814,6 +3814,83 @@ describe("the Session header", () => {
   });
 });
 
+describe("Memory off note in a new Session", () => {
+  const noticeText =
+    "Memory is off in this workspace, so agents don't remember past sessions.";
+
+  function renderWithWorkspace({
+    workspace = {},
+    messages = [],
+    auth = {},
+  }: {
+    workspace?: Record<string, unknown>;
+    messages?: PlatypusUIMessage[];
+    auth?: Record<string, unknown>;
+  } = {}) {
+    harness.auth = { ...harness.auth, ...auth };
+    harness.data.set("/workspaces/ws1", {
+      id: "ws1",
+      organizationId: "org1",
+      ownerId: "u1",
+      name: "Research",
+      memoryExtractionProviderId: null,
+      memoryNoteDismissed: false,
+      ...workspace,
+    });
+    harness.turn.messages = messages;
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages,
+      agentId: "a1",
+    });
+    return renderAgentSession();
+  }
+
+  it("shows above the composer in a Session with no messages", () => {
+    renderWithWorkspace();
+
+    expect(screen.getByText(noticeText)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Turn on" })).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/settings",
+    );
+  });
+
+  it("hides once the Session has a message", () => {
+    renderWithWorkspace({ messages: [message("u1", "Hello")] });
+
+    expect(screen.queryByText(noticeText)).not.toBeInTheDocument();
+  });
+
+  it("hides while the Workspace is still loading", () => {
+    harness.turn.messages = [];
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: [],
+      agentId: "a1",
+    });
+    renderAgentSession();
+
+    expect(screen.queryByText(noticeText)).not.toBeInTheDocument();
+  });
+
+  it("shows to an Org Admin", () => {
+    renderWithWorkspace({
+      auth: { ownsWorkspace: false, actor: "org-admin" },
+    });
+
+    expect(screen.getByText(noticeText)).toBeInTheDocument();
+  });
+
+  it("hides from a plain Org member", () => {
+    renderWithWorkspace({
+      auth: { ownsWorkspace: false, actor: "org-member" },
+    });
+
+    expect(screen.queryByText(noticeText)).not.toBeInTheDocument();
+  });
+});
+
 describe("suggesting a new Session on return to a long one", () => {
   const HOUR_MS = 60 * 60 * 1000;
   const noticeText = /This is a long session, and continuing resends all of it/;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { z } from "zod";
+import { z } from "zod";
 import { useRouter } from "next/navigation";
 import { useSWRConfig } from "swr";
 import { toast } from "sonner";
@@ -31,6 +31,7 @@ import { useUnsavedChangesGuard } from "@/components/unsaved-changes-guard";
 import { FormTextField } from "@/components/form-text-field";
 import { FormSelectField } from "@/components/form-select-field";
 import { FormSwitchField } from "@/components/form-switch-field";
+import { providerHasModelFor } from "@/lib/provider-model-label";
 import { ExpandableTextarea } from "@/components/expandable-textarea";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -51,12 +52,12 @@ import {
 import { FieldGroup, FieldSet } from "@/components/ui/field";
 import { SelectItem } from "@/components/ui/select";
 
-const STEPS = ["Workspace", "Provider", "Sandbox"] as const;
+const STEPS = ["Workspace", "Provider", "Memory", "Sandbox"] as const;
 
 // why: each step uses the schema the backend validates the create with
-const workspaceStepSchema = workspaceCreateSchema.pick({
-  name: true,
-  context: true,
+const workspaceStepSchema = z.object({
+  name: workspaceCreateSchema.shape.name,
+  context: workspaceCreateSchema.shape.context,
 });
 // why: the backend decides whether the Operator allows ambient Bedrock credentials
 const providerStepSchema = workspaceCreateSchemaFor({
@@ -99,6 +100,10 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
     useState<z.output<typeof providerStepSchema>>();
   const [sharedProviderIds, setSharedProviderIds] = useState<string[]>([]);
 
+  const [memoryOn, setMemoryOn] = useState(false);
+  const [pickedMemorySharedProviderId, setPickedMemorySharedProviderId] =
+    useState<string | null>(null);
+
   const [withSandbox, setWithSandbox] = useState(false);
 
   // why: re-selecting the default owner changes nothing the backend sends
@@ -112,6 +117,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
     ownerChanged ||
     sharedProviderIds.length > 0 ||
     provider !== undefined ||
+    memoryOn ||
     withSandbox;
   useUnsavedChangesGuard(isDirty);
 
@@ -142,6 +148,26 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
   const hasSandboxBackends = backends.length > 0;
   const backendsFailed = Boolean(backendsError && !backendsData);
 
+  const sharedMemoryProviders = sharedProviders.filter(
+    (p) =>
+      sharedProviderIds.includes(p.id) &&
+      providerHasModelFor(p, "memoryExtraction"),
+  );
+  const memoryAvailable =
+    providerSource === "new"
+      ? Boolean(provider?.memoryExtractionModelId)
+      : sharedMemoryProviders.length > 0;
+  const memorySharedProviderId =
+    sharedMemoryProviders.find((p) => p.id === pickedMemorySharedProviderId)
+      ?.id ??
+    sharedMemoryProviders[0]?.id ??
+    null;
+
+  const sharedProvidersCanServeMemory = (ids: string[]) =>
+    sharedProviders.some(
+      (p) => ids.includes(p.id) && providerHasModelFor(p, "memoryExtraction"),
+    );
+
   // why: offer the current user — a super-admin may not appear in /members
   const ownerOptions =
     user && !members.some((m) => m.userId === user.id)
@@ -168,6 +194,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
     const parsed = providerStepSchema.safeParse(payload);
     if (!parsed.success) return Promise.resolve(invalid(parsed.error.issues));
     setProvider(parsed.data);
+    if (!parsed.data.memoryExtractionModelId) setMemoryOn(false);
     setStep(2);
     return Promise.resolve(accepted);
   };
@@ -181,6 +208,19 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
       if (!parsed.success) return invalid(parsed.error.issues);
       parsedSandbox = parsed.data;
     }
+    const memoryPayload =
+      memoryOn && memoryAvailable
+        ? providerSource === "new"
+          ? { memory: { source: "new" as const } }
+          : memorySharedProviderId
+            ? {
+                memory: {
+                  source: "shared" as const,
+                  providerId: memorySharedProviderId,
+                },
+              }
+            : {}
+        : {};
     const outcome = await writeEntity<"workspaces", Workspace>(
       backendUrl,
       "workspaces",
@@ -191,6 +231,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
           context: context || null,
           ownerId: ownerId || undefined,
           ...(providerSource === "new" ? { provider } : { sharedProviderIds }),
+          ...memoryPayload,
           sandbox: parsedSandbox,
         },
       },
@@ -309,9 +350,17 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
         </p>
         <Tabs
           value={providerSource}
-          onValueChange={(value) =>
-            setProviderSource(value as "new" | "shared")
-          }
+          onValueChange={(value) => {
+            const next = value as "new" | "shared";
+            setProviderSource(next);
+            if (
+              next === "new"
+                ? !provider?.memoryExtractionModelId
+                : !sharedProvidersCanServeMemory(sharedProviderIds)
+            ) {
+              setMemoryOn(false);
+            }
+          }}
         >
           <TabsList className="mb-6">
             <TabsTrigger value="shared">Shared provider</TabsTrigger>
@@ -364,11 +413,20 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
                           <Switch
                             id={`shared-${p.id}`}
                             checked={sharedProviderIds.includes(p.id)}
-                            onCheckedChange={(on) =>
-                              setSharedProviderIds((prev) =>
-                                toggleInList(prev, p.id, on),
-                              )
-                            }
+                            onCheckedChange={(on) => {
+                              const nextIds = toggleInList(
+                                sharedProviderIds,
+                                p.id,
+                                on,
+                              );
+                              setSharedProviderIds(nextIds);
+                              if (
+                                providerSource === "shared" &&
+                                !sharedProvidersCanServeMemory(nextIds)
+                              ) {
+                                setMemoryOn(false);
+                              }
+                            }}
                           />
                         </ItemActions>
                       </label>
@@ -393,6 +451,58 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
       </div>
 
       <div hidden={step !== 2}>
+        <div className="mb-6">
+          <FormSwitchField
+            align="end"
+            name="memoryOn"
+            label="Turn on Memory"
+            description={
+              <>
+                Agents remember past sessions, and what they learn about you. A
+                model reads your conversations in the background, which uses
+                your provider and costs tokens. You can change this later in the
+                workspace settings.
+                {!memoryAvailable && (
+                  <>
+                    {" "}
+                    {providerSource === "new"
+                      ? "The provider you chose has no Memory Extraction Model. Go back to the Provider step and choose one with a Memory Extraction Model."
+                      : "None of the chosen shared providers has a Memory Extraction Model. Go back to the Provider step and choose one that has."}
+                  </>
+                )}
+              </>
+            }
+            checked={memoryOn && memoryAvailable}
+            onCheckedChange={(on) => setMemoryOn(on && memoryAvailable)}
+            disabled={!memoryAvailable}
+          />
+          {providerSource === "shared" &&
+            memoryOn &&
+            memorySharedProviderId && (
+              <FormSelectField
+                label="Memory Extraction Provider"
+                name="memorySharedProviderId"
+                value={memorySharedProviderId}
+                onValueChange={setPickedMemorySharedProviderId}
+                description="Which chosen shared provider extracts memories in the background."
+              >
+                {sharedMemoryProviders.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </FormSelectField>
+            )}
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={back}>
+            Back
+          </Button>
+          <Button onClick={() => setStep(3)}>Next</Button>
+        </div>
+      </div>
+
+      <div hidden={step !== 3}>
         <div className="mb-6">
           <FormSwitchField
             align="end"

@@ -6,8 +6,10 @@ import {
   workspace as workspaceTable,
   organizationMember,
   attachment as attachmentTable,
+  provider as providerTable,
 } from "../db/schema.ts";
 import {
+  providerHasEmbeddings,
   workspaceTransferSchema,
   workspaceUpdateSchema,
 } from "@platypus/schemas";
@@ -55,6 +57,7 @@ workspace.post(
       provider,
       sharedProviderIds = [],
       sandbox,
+      memory,
       ...workspaceFields
     } = data;
 
@@ -98,13 +101,20 @@ workspace.post(
             ...workspaceFields,
             organizationId: orgId,
             ownerId,
+            memoryNoteDismissed: false,
           })
           .returning(),
       );
       const ctx = { orgId, workspaceId: row.id };
 
+      let createdProvider:
+        Awaited<ReturnType<typeof createProvider>> | undefined;
       if (provider) {
-        await createProvider({ kind: "workspace", ctx }, provider, tx);
+        createdProvider = await createProvider(
+          { kind: "workspace", ctx },
+          provider,
+          tx,
+        );
       }
       if (sharedProviderIds.length > 0) {
         await tx.insert(attachmentTable).values(
@@ -116,10 +126,53 @@ workspace.post(
           })),
         );
       }
+
+      let record = row;
+      if (memory) {
+        const memoryProvider =
+          memory.source === "new"
+            ? createdProvider
+            : oneRow(
+                await tx
+                  .select()
+                  .from(providerTable)
+                  .where(eq(providerTable.id, memory.providerId))
+                  .limit(1),
+              );
+        if (!memoryProvider) {
+          throw new ValidationError(
+            "Memory provider was not created for this Workspace",
+          );
+        }
+        const memoryEmbeddingProviderId =
+          memoryProvider.embeddingModelId &&
+          providerHasEmbeddings(memoryProvider.providerType)
+            ? memoryProvider.id
+            : null;
+        await requireMemoryProviderCapable(
+          {
+            memoryExtractionProviderId: memoryProvider.id,
+            memoryEmbeddingProviderId,
+          },
+          ctx,
+          tx,
+        );
+        record = oneRow(
+          await tx
+            .update(workspaceTable)
+            .set({
+              memoryExtractionProviderId: memoryProvider.id,
+              memoryEmbeddingProviderId,
+            })
+            .where(eq(workspaceTable.id, row.id))
+            .returning(),
+        );
+      }
+
       if (sandbox) {
         await createSandbox(row.id, sandbox, tx);
       }
-      return row;
+      return record;
     });
     return c.json(record, 201);
   },

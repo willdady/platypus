@@ -133,6 +133,7 @@ import {
   SessionsTrayLink,
 } from "./agent-sessions-panel";
 import { LongSessionNotice } from "./long-session-notice";
+import { MemoryOffNotice } from "./memory-off-notice";
 import { useLongSessionNotice } from "@/hooks/use-long-session-notice";
 import { toast } from "sonner";
 import { copyWithToast } from "@/lib/clipboard";
@@ -1190,6 +1191,12 @@ export function AgentSessionView({
                   }
                   notice={
                     <>
+                      {messages.length === 0 && (
+                        <MemoryOffNotice
+                          orgId={orgId}
+                          workspaceId={workspaceId}
+                        />
+                      )}
                       {showLongSessionNotice && agentId && (
                         <LongSessionNotice
                           href={workspaceRoutes(
@@ -1239,21 +1246,26 @@ export function AgentSessionView({
                   }
                 />
               ) : (
-                <div className="flex items-center justify-center gap-3 py-4 px-6 border rounded-lg bg-muted/50">
-                  <p className="text-sm text-muted-foreground">
-                    {agentSessionReadOnlyReason ??
-                      "Read-only mode. Only the workspace owner can send messages."}
-                  </p>
-                  {a2aClientReadOnly && canSendMessages && turnInFlight && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={cancel}
-                    >
-                      Stop
-                    </Button>
+                <div>
+                  {messages.length === 0 && (
+                    <MemoryOffNotice orgId={orgId} workspaceId={workspaceId} />
                   )}
+                  <div className="flex items-center justify-center gap-3 py-4 px-6 border rounded-lg bg-muted/50">
+                    <p className="text-sm text-muted-foreground">
+                      {agentSessionReadOnlyReason ??
+                        "Read-only mode. Only the workspace owner can send messages."}
+                    </p>
+                    {a2aClientReadOnly && canSendMessages && turnInFlight && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={cancel}
+                      >
+                        Stop
+                      </Button>
+                    )}
+                  </div>
                 </div>
               )}
             </div>

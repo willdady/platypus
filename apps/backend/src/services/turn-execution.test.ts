@@ -188,6 +188,7 @@ const baseWorkspace = {
   context: null,
   memoryExtractionProviderId: null,
   memoryEmbeddingProviderId: null,
+  memoryNoteDismissed: false,
   maxDailySummaries: 30,
   providerSelfManagement: false,
   mcpSelfManagement: false,
