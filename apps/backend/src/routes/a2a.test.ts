@@ -1592,62 +1592,99 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
     expect(rows("agent_session")).toHaveLength(1);
   });
 
-  it("continues after the Owner's own turn in the client's Session, and leaves the client's Tasks as they were", async () => {
-    seedConversation();
-    const first = (await send({ messageId: "msg-a" })).body.result.task;
-    const reply = rows("agent_session_message").find(
-      (m) => m.role === "assistant",
-    )!;
-
-    model.reply = "Answered by the Owner's turn";
-    const response = await startTurn({
-      scope: {
-        principal: { kind: "user", userId: "owner-1", name: "Olive Owner" },
-        orgId: "org-1",
-        workspaceId: "ws-1",
-        isWorkspaceOwner: true,
-      },
-      agentSessionId: first.contextId,
-      request: {
-        trigger: "submit",
-        agentId: "agent-1",
-        message: {
-          id: "owner-msg",
-          role: "user",
-          parts: [{ type: "text", text: "Add a note: fragile" }],
+  it("continues a Session from before the upgrade", async () => {
+    seedConversation({
+      agent_session: [
+        {
+          id: "chat-1",
+          workspaceId: "ws-1",
+          agentId: "agent-1",
+          status: "succeeded",
+          activeLeafId: "reply-a",
+          a2aTokenId: "tok-1",
+          a2aClientName: "Telegram via Hermes",
+          a2aEndpointId: "ep-1",
         },
-        parentId: reply.id as string,
-      },
-      includeMemories: false,
-      origin: "http://localhost",
+      ],
+      agent_session_message: [
+        message("msg-a", null, "user", "Where is my order?"),
+        message("reply-a", "msg-a", "assistant", "Hello from Helper"),
+      ],
     });
-    await response.text();
-    await vi.waitFor(() =>
-      expect(rows("agent_session")[0]).toMatchObject({ status: "succeeded" }),
-    );
-    const ownerReply = rows("agent_session_message").find(
-      (m) => m.parentId === "owner-msg",
-    )!;
-    expect(rows("agent_session")[0].activeLeafId).toBe(ownerReply.id);
 
     model.reply = "Second answer";
-    const next = await send({ messageId: "msg-b", contextId: first.contextId });
+    const next = await send({ messageId: "msg-b", contextId: "chat-1" });
 
     expect(next.body.result.task).toMatchObject({
-      contextId: first.contextId,
+      contextId: "chat-1",
+      status: { state: "TASK_STATE_COMPLETED" },
+      artifacts: [{ parts: [{ text: "Second answer" }] }],
+    });
+    expect(
+      rows("agent_session_message").find((m) => m.id === "msg-b"),
+    ).toMatchObject({ parentId: "reply-a" });
+    expect(rows("agent_session")).toHaveLength(1);
+  });
+
+  it("continues after the Owner's turn added before the upgrade, and leaves the client's Tasks as they were", async () => {
+    seedConversation({
+      agent_session: [
+        {
+          id: "chat-1",
+          workspaceId: "ws-1",
+          agentId: "agent-1",
+          status: "succeeded",
+          activeLeafId: "owner-reply",
+          a2aTokenId: "tok-1",
+          a2aClientName: "Telegram via Hermes",
+          a2aEndpointId: "ep-1",
+        },
+      ],
+      agent_session_message: [
+        message("msg-a", null, "user", "Where is my order?"),
+        message("reply-a", "msg-a", "assistant", "Hello from Helper"),
+        message("owner-msg", "reply-a", "user", "Add a note: fragile"),
+        message(
+          "owner-reply",
+          "owner-msg",
+          "assistant",
+          "Answered by the Owner's turn",
+        ),
+      ],
+      a2a_task: [
+        {
+          id: "task-1",
+          agentSessionId: "chat-1",
+          messageId: "msg-a",
+          endpointId: "ep-1",
+          tokenId: "tok-1",
+          state: "completed",
+          replyId: "reply-a",
+          canceledAt: null,
+          statusAt: HOUR_AGO,
+          createdAt: HOUR_AGO,
+        },
+      ],
+    });
+
+    model.reply = "Second answer";
+    const next = await send({ messageId: "msg-b", contextId: "chat-1" });
+
+    expect(next.body.result.task).toMatchObject({
+      contextId: "chat-1",
       status: { state: "TASK_STATE_COMPLETED" },
       artifacts: [{ parts: [{ text: "Second answer" }] }],
     });
     expect(
       rows("agent_session_message").find((m) => m.id === "msg-b"),
     ).toMatchObject({
-      parentId: ownerReply.id,
+      parentId: "owner-reply",
     });
     expect(rows("a2a_task").map((t) => t.messageId)).toEqual([
       "msg-a",
       "msg-b",
     ]);
-    const got = (await rpc("GetTask", { id: first.id })).body.result;
+    const got = (await rpc("GetTask", { id: "task-1" })).body.result;
     expect(got).toMatchObject({
       status: { state: "TASK_STATE_COMPLETED" },
       artifacts: [{ parts: [{ text: "Hello from Helper" }] }],
@@ -3308,6 +3345,7 @@ describe("POST /a2a/:endpointId — CancelTask", () => {
       },
       includeMemories: false,
       origin: "http://localhost",
+      caller: "a2a",
     });
     await vi.waitFor(() => expect(model.prompts).toHaveLength(2));
 
@@ -3380,6 +3418,7 @@ describe("POST /a2a/:endpointId — CancelTask", () => {
       },
       includeMemories: false,
       origin: "http://localhost",
+      caller: "a2a",
     });
     await vi.waitFor(() => expect(model.prompts).toHaveLength(1));
 
@@ -6598,6 +6637,7 @@ describe("a Turn outside A2A", () => {
       },
       includeMemories: false,
       origin: "http://localhost",
+      caller: "owner",
     });
     await response.text();
     await vi.waitFor(() =>

@@ -371,6 +371,9 @@ export const agentSessionSchema = z.object({
   // The name of the A2A token whose client started this Session (ADR-0032),
   // kept after the token is deleted. Absent for a Session started in the UI.
   a2aClientName: z.string().optional(),
+  // Why the Session cannot be changed from the app (ADR-0059), left out when
+  // it can. `a2a_client` means it belongs to the A2A client that started it.
+  readOnlyReason: z.enum(["a2a_client"]).optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });
