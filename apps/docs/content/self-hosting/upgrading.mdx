@@ -46,13 +46,21 @@ Two more things worth doing every time:
 ## Upgrading to 5.0
 
 **Sessions are no longer run against a bare model.** A Turn runs only against
-an Agent, and the composer offers Agents only. A Turn sent to
+an Agent, and the composer offers Agents only. A new Session's first Turn sent to
 `POST …/sessions/<agent-session-id>/turns` must carry an `agentId`; a request that names a
 `providerId` and `modelId` instead is refused with a `400` saying an Agent is
 required. The per-Chat model settings are gone too — their dialog, their fields
 in the API and their stored columns — so set Instructions, sampling parameters,
 Reasoning controls and **Max steps** on the Agent. To try another model, clone
 the Agent and edit the copy.
+
+**Each Session belongs to one Agent, set when it is created and never changed.**
+Existing conversations keep the Agent they last used — the one recorded by their
+most recent Turn — and can be continued with it. They can no longer switch
+Agent: a Turn naming a different Agent is refused with a `409`, and nothing is
+stored. Start a new Session with the other Agent instead. For an existing
+Session, `agentId` in a turn request is optional; omit it, or send the Session's
+own.
 
 **5.0 permanently deletes every Chat that has no Agent** — one from before this
 change, or one whose Agent was deleted. The upgrade deletes the Chat with its

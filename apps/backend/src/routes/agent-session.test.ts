@@ -666,7 +666,7 @@ describe("Session Routes", () => {
       dispose: vi.fn().mockResolvedValue(undefined),
     };
 
-    it("refuses a Session whose stored Agent is unavailable, even when another Agent is named", async () => {
+    it("refuses a Session whose stored Agent is unavailable, even when no Agent is named", async () => {
       mockSession();
       seedTenant({
         agent_session: [{ id: "chat-gone", workspaceId, agentId: "gone" }],
@@ -685,7 +685,6 @@ describe("Session Routes", () => {
         method: "POST",
         body: JSON.stringify({
           trigger: "submit",
-          agentId: "agent-1",
           message: hello,
           parentId: null,
         }),
@@ -700,10 +699,20 @@ describe("Session Routes", () => {
       expect(mockPrepareTurn).not.toHaveBeenCalled();
     });
 
-    it("allows switching to another Agent while the Session's stored Agent is available", async () => {
+    it("refuses to switch to another Agent, storing nothing", async () => {
       mockSession();
-      seedTenant({
-        agent_session: [{ id: "chat-switch", workspaceId, agentId: "agent-1" }],
+      const fake = seedTenant({
+        agent_session: [
+          {
+            id: "chat-switch",
+            workspaceId,
+            agentId: "agent-1",
+            activeLeafId: "u1",
+          },
+        ],
+        agent_session_message: [
+          stored("u1", null, "user", 1, { agentSessionId: "chat-switch" }),
+        ],
         agent: [
           {
             id: "agent-1",
@@ -734,13 +743,190 @@ describe("Session Routes", () => {
         headers: { "Content-Type": "application/json" },
       });
 
-      expect(res.status).toBe(200);
-      expect(mockPrepareTurn.mock.calls[0]?.[0]).toMatchObject({
-        request: { agentId: "agent-2" },
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({
+        error: "This Session belongs to another Agent",
+      });
+      expect(mockPrepareTurn).not.toHaveBeenCalled();
+      expect(fake.tables.agent_session_message).toHaveLength(1);
+      expect(fake.tables.agent_session[0]).toMatchObject({
+        agentId: "agent-1",
+        activeLeafId: "u1",
       });
     });
 
-    it("refuses a turn without an Agent, saying an Agent is required", async () => {
+    it("continues a Session last used long ago", async () => {
+      mockSession();
+      seedTenant({
+        agent_session: [
+          {
+            id: "chat-old",
+            workspaceId,
+            agentId: "agent-1",
+            activeLeafId: null,
+            lastTurnAt: new Date("2020-01-01T00:00:00.000Z"),
+            updatedAt: new Date("2020-01-01T00:00:00.000Z"),
+            runHeartbeatAt: new Date("2020-01-01T00:00:00.000Z"),
+          },
+        ],
+        agent: [
+          {
+            id: "agent-1",
+            workspaceId,
+            organizationId: null,
+            providerId: "p1",
+            modelId: "m1",
+          },
+        ],
+      });
+      mockPrepareTurn.mockResolvedValue(validTurn);
+
+      const res = await app.request(`${baseUrl}/chat-old/turns`, {
+        method: "POST",
+        body: JSON.stringify({
+          trigger: "submit",
+          message: hello,
+          parentId: null,
+        }),
+        headers: { "Content-Type": "application/json" },
+      });
+
+      expect(res.status).toBe(200);
+      expect(mockPrepareTurn.mock.calls[0]?.[0]).toMatchObject({
+        request: { agentId: "agent-1" },
+      });
+    });
+
+    it("runs turns in two Sessions with the same Agent at once and both finish", async () => {
+      mockSession();
+      const fake = seedTenant({
+        agent: [
+          {
+            id: "agent-1",
+            workspaceId,
+            organizationId: null,
+            providerId: "p1",
+            modelId: "m1",
+          },
+        ],
+      });
+      fake.tables.agent_session = [];
+      fake.tables.agent_session_message = [];
+      mockPrepareTurn.mockResolvedValue(validTurn);
+
+      const send = (agentSessionId: string) =>
+        app.request(`${baseUrl}/${agentSessionId}/turns`, {
+          method: "POST",
+          body: JSON.stringify({
+            trigger: "submit",
+            agentId: "agent-1",
+            message: hello,
+            parentId: null,
+          }),
+          headers: { "Content-Type": "application/json" },
+        });
+      const responses = await Promise.all([send("chat-a"), send("chat-b")]);
+
+      expect(responses.map((res) => res.status)).toEqual([200, 200]);
+      await vi.waitFor(() =>
+        expect(runRegistry.has("chat-a") || runRegistry.has("chat-b")).toBe(
+          false,
+        ),
+      );
+      expect(fake.tables.agent_session.map((row) => row.id).sort()).toEqual([
+        "chat-a",
+        "chat-b",
+      ]);
+    });
+
+    it("only lets the Workspace Owner start a turn, while an Org Admin can read", async () => {
+      mockSession({ id: "admin-1" });
+      seedTenant(
+        {
+          organization_member: [
+            {
+              id: "m1",
+              userId: "admin-1",
+              organizationId: "org-1",
+              role: "admin",
+            },
+          ],
+          agent_session: [
+            {
+              id: "chat-1",
+              workspaceId,
+              agentId: "agent-1",
+              activeLeafId: null,
+            },
+          ],
+          agent: [
+            {
+              id: "agent-1",
+              workspaceId,
+              organizationId: null,
+              providerId: "p1",
+              modelId: "m1",
+            },
+          ],
+        },
+        "user-2",
+      );
+
+      const read = await app.request(`${baseUrl}/chat-1`);
+      expect(read.status).toBe(200);
+      const turn = await app.request(`${baseUrl}/chat-1/turns`, {
+        method: "POST",
+        body: JSON.stringify({
+          trigger: "submit",
+          message: hello,
+          parentId: null,
+        }),
+        headers: { "Content-Type": "application/json" },
+      });
+      expect(turn.status).toBe(403);
+      expect(mockPrepareTurn).not.toHaveBeenCalled();
+    });
+
+    it("continues an existing Session on its own Agent when the request omits one", async () => {
+      mockSession();
+      seedTenant({
+        agent_session: [
+          {
+            id: "chat-continue",
+            workspaceId,
+            agentId: "agent-1",
+            activeLeafId: null,
+          },
+        ],
+        agent: [
+          {
+            id: "agent-1",
+            workspaceId,
+            organizationId: null,
+            providerId: "p1",
+            modelId: "m1",
+          },
+        ],
+      });
+      mockPrepareTurn.mockResolvedValue(validTurn);
+
+      const res = await app.request(`${baseUrl}/chat-continue/turns`, {
+        method: "POST",
+        body: JSON.stringify({
+          trigger: "submit",
+          message: hello,
+          parentId: null,
+        }),
+        headers: { "Content-Type": "application/json" },
+      });
+
+      expect(res.status).toBe(200);
+      expect(mockPrepareTurn.mock.calls[0]?.[0]).toMatchObject({
+        request: { agentId: "agent-1" },
+      });
+    });
+
+    it("refuses a new Session's first turn without an Agent, saying an Agent is required", async () => {
       mockSession();
       seedTenant();
 
@@ -748,8 +934,6 @@ describe("Session Routes", () => {
         method: "POST",
         body: JSON.stringify({
           trigger: "submit",
-          providerId: "p1",
-          modelId: "m1",
           message: hello,
           parentId: null,
         }),
@@ -937,6 +1121,15 @@ describe("Session Routes", () => {
             agentId: "agent-1",
             memorySnapshot: "pinned-block",
             lastTurnAt: new Date(),
+          },
+        ],
+        agent: [
+          {
+            id: "agent-1",
+            workspaceId,
+            organizationId: null,
+            providerId: "p1",
+            modelId: "m1",
           },
         ],
       });
@@ -1401,6 +1594,15 @@ describe("Session Routes", () => {
           stored("a1", "u1", "assistant", 2),
           stored("u2", "a1", "user", 3),
           stored("a2", "u2", "assistant", 4),
+        ],
+        agent: [
+          {
+            id: "agent-1",
+            workspaceId,
+            organizationId: null,
+            providerId: "p1",
+            modelId: "m1",
+          },
         ],
       });
 

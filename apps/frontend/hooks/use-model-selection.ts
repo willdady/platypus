@@ -2,30 +2,12 @@ import { useCallback, useMemo, useState } from "react";
 import type { Agent, AgentSession } from "@platypus/schemas";
 import { decodeSelectionReference } from "@/lib/selection-reference";
 import {
+  readStoredSelection,
   resolveRestoredSelection,
+  writeStoredSelection,
   type RestoredSelection,
-  type StoredSelection,
 } from "@/lib/restore-selection";
 import type { Serialized } from "@/lib/api-write";
-
-function readStoredSelection(key: string): StoredSelection | null {
-  try {
-    const item = localStorage.getItem(key);
-    if (!item) return null;
-    const stored = JSON.parse(item) as { value?: StoredSelection } | null;
-    return stored?.value ?? null;
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredSelection(key: string, value: StoredSelection): void {
-  try {
-    localStorage.setItem(key, JSON.stringify({ value }));
-  } catch {
-    // why: nothing to recover and nothing the user could act on
-  }
-}
 
 export type ModelSelection = {
   agentId: string;
@@ -48,10 +30,8 @@ export function useModelSelection({
   workspaceId,
   initialAgentId,
 }: UseModelSelectionInput) {
-  const STORAGE_KEY = `platypus:workspace:${workspaceId}:lastSelection`;
-
   // why: read once per mount; the Session page remounts when its Workspace changes
-  const [storedSelection] = useState(() => readStoredSelection(STORAGE_KEY));
+  const [storedSelection] = useState(() => readStoredSelection(workspaceId));
 
   const [chosen, setChosen] = useState<ModelSelection | null>(null);
 
@@ -95,12 +75,12 @@ export function useModelSelection({
       const decoded = decodeSelectionReference(value);
       if (decoded?.type !== "agent") return;
       setChosen({ agentId: decoded.agentId });
-      writeStoredSelection(STORAGE_KEY, {
+      writeStoredSelection(workspaceId, {
         type: "agent",
         id: decoded.agentId,
       });
     },
-    [STORAGE_KEY],
+    [workspaceId],
   );
 
   return { selection, isResolved, handleModelChange };

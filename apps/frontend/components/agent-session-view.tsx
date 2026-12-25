@@ -1,6 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { replaceSearchParam } from "@/lib/search-params";
 import { TurnAnnouncer } from "./turn-announcer";
 import {
@@ -19,7 +20,7 @@ import {
   DefaultChatTransport,
   lastAssistantMessageIsCompleteWithApprovalResponses,
 } from "ai";
-import { GlobeIcon, Info, PaperclipIcon } from "lucide-react";
+import { BotMessageSquare, GlobeIcon, Info, PaperclipIcon } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import {
   useEffect,
@@ -132,6 +133,8 @@ import { AgentSessionComposer } from "./agent-session-composer";
 import { agentSessionLabel } from "@/lib/agent-session-label";
 import { AgentSessionSkeleton } from "./agent-session-skeleton";
 import { ListError } from "./list-state";
+import { SessionNotFound } from "./session-not-found";
+import { decodeSelectionReference } from "@/lib/selection-reference";
 import type { ModelPickerConfig } from "./composer";
 import {
   builtInCommandOf,
@@ -398,6 +401,12 @@ export function AgentSessionView({
   });
   useStreamingFavicon(runMayBeLive(runBelief));
 
+  useEffect(() => {
+    if (!agentSessionData) return;
+    if (!new URLSearchParams(window.location.search).has("agentId")) return;
+    replaceSearchParam("agentId", null);
+  }, [agentSessionData]);
+
   const { selection, isResolved, handleModelChange } = useModelSelection({
     agentSessionData: agentSessionData ?? undefined,
     agents: agentsIfLoaded,
@@ -406,6 +415,16 @@ export function AgentSessionView({
     workspaceId,
     initialAgentId,
   });
+  const handleModelSelectionChange = useCallback(
+    (value: string) => {
+      handleModelChange(value);
+      const decoded = decodeSelectionReference(value);
+      if (decoded?.type === "agent") {
+        replaceSearchParam("agentId", decoded.agentId);
+      }
+    },
+    [handleModelChange],
+  );
 
   const [isAgentInfoDialogOpen, setIsAgentInfoDialogOpen] = useState(false);
   const [showErrorDialog, setShowErrorDialog] = useState(false);
@@ -460,12 +479,14 @@ export function AgentSessionView({
       : canConfigureProviders
         ? workspaceRoutes(orgId, workspaceId).settings.providers
         : undefined;
+  const agentLocked = agentSessionData !== null || messages.length > 0;
   const modelSelection: ModelPickerConfig = {
     agents,
     agentId,
     isResolved,
-    onModelChange: handleModelChange,
+    onModelChange: agentLocked ? handleModelChange : handleModelSelectionChange,
     maxOutputTokens: resolvedModel?.maxOutputTokens,
+    agentLocked,
   };
   const [search, setSearch] = useState(false);
   const { run: compactAgentSession, pending: compacting } = useMutation(
@@ -630,6 +651,27 @@ export function AgentSessionView({
     </HeaderActionsPortal>
   );
 
+  const newSessionButton =
+    canSendMessages && agentId && selectedAgent ? (
+      <HeaderActionsPortal>
+        {messages.length === 0 ? (
+          <Button variant="ghost" size="sm" className="h-7" disabled>
+            <BotMessageSquare /> New session
+          </Button>
+        ) : (
+          <Button asChild variant="ghost" size="sm" className="h-7">
+            <Link
+              href={workspaceRoutes(orgId, workspaceId).sessions.forAgent(
+                agentId,
+              )}
+            >
+              <BotMessageSquare /> New session
+            </Link>
+          </Button>
+        )}
+      </HeaderActionsPortal>
+    ) : null;
+
   if (providersError && !providersData) {
     return (
       <AgentSessionNotice>
@@ -671,6 +713,15 @@ export function AgentSessionView({
     );
   }
 
+  if (agentSessionData === null && agentsLoading) {
+    return (
+      <>
+        {filesButton}
+        <AgentSessionSkeleton transcript={false} readOnly={!canSendMessages} />
+      </>
+    );
+  }
+
   if (agentsError && !agentsData && !isResolved) {
     return (
       <AgentSessionNotice>
@@ -707,6 +758,16 @@ export function AgentSessionView({
         </div>
       </AgentSessionNotice>
     );
+  }
+
+  if (agentSessionData === null && agentsIfLoaded !== undefined) {
+    if (initialAgentId) {
+      if (!agentsIfLoaded.some((agent) => agent.id === initialAgentId)) {
+        return <SessionNotFound orgId={orgId} workspaceId={workspaceId} />;
+      }
+    } else if (agentsIfLoaded.length > 0) {
+      return <SessionNotFound orgId={orgId} workspaceId={workspaceId} />;
+    }
   }
 
   const isRecoveringRun = errorTreatment === "recovering";
@@ -787,6 +848,7 @@ export function AgentSessionView({
         )}
       >
         {filesButton}
+        {newSessionButton}
         <h1 className="sr-only">
           {agentSessionData
             ? agentSessionLabel(agentSessionData)

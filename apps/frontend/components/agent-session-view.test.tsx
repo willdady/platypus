@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { memo } from "react";
 import {
+  act,
   render,
   screen,
   fireEvent,
@@ -2095,7 +2096,7 @@ describe("the Agent behind the info dialog", () => {
 });
 
 describe("restoring the selection on a new Session", () => {
-  it("resolves the stored Agent while a cached absent row reads as loading", () => {
+  it("paints the Agent in ?agentId= while a cached absent row reads as loading", () => {
     harness.data.set("/agents", {
       results: [{ ...agentOn("a1", "p1", "m1"), inputPlaceholder: "Ask a1" }],
     });
@@ -2104,15 +2105,15 @@ describe("restoring the selection on a new Session", () => {
       isLoading: true,
       mutate: harness.agentSessionMutate,
     });
-    localStorage.setItem(
-      "platypus:workspace:ws1:lastSelection",
-      JSON.stringify({
-        value: { type: "agent", id: "a1" },
-        expiresAt: Date.now() + 60_000,
-      }),
-    );
 
-    renderAgentSession();
+    render(
+      <AgentSessionView
+        orgId="org1"
+        workspaceId="ws1"
+        agentSessionId={AGENT_SESSION_ID}
+        initialAgentId="a1"
+      />,
+    );
 
     expect(screen.getByPlaceholderText("Ask a1")).toBeInTheDocument();
   });
@@ -2298,10 +2299,19 @@ describe("loading", () => {
   it("renders a new Session's composer straight away", () => {
     harness.data.set(`/sessions/${AGENT_SESSION_ID}`, null);
 
-    renderAgentSession();
+    renderWithAgent("as");
 
     expect(loadingSkeleton()).not.toBeInTheDocument();
     expect(composer()).toBeInTheDocument();
+  });
+
+  it("shows the not-found page for a Session id with no Session and no Agent", () => {
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, null);
+
+    renderAgentSession();
+
+    expect(screen.getByText("Session not found")).toBeInTheDocument();
+    expect(composer()).not.toBeInTheDocument();
   });
 });
 
@@ -2953,7 +2963,7 @@ describe("a new Session with no Agents", () => {
     harness.data.set(`/sessions/${AGENT_SESSION_ID}`, null);
     harness.data.set("/agents", { results: searchAgents });
 
-    renderAgentSession();
+    renderWithAgent("as");
 
     expect(
       screen.queryByText("Create your first agent"),
@@ -3011,5 +3021,255 @@ describe("a new Session with no Agents", () => {
     expect(
       screen.queryByText("Create your first agent"),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("Session addresses", () => {
+  it("shows an existing Session and ignores an agentId parameter", () => {
+    harness.data.set("/agents", { results: searchAgents });
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: [],
+      agentId: "as",
+    });
+    window.history.replaceState(null, "", "?agentId=ap");
+
+    render(
+      <AgentSessionView
+        orgId="org1"
+        workspaceId="ws1"
+        agentSessionId={AGENT_SESSION_ID}
+        initialAgentId="ap"
+      />,
+    );
+
+    expect(screen.queryByText("Session not found")).not.toBeInTheDocument();
+    expect(screen.getByText("as")).toBeInTheDocument();
+    expect(window.location.search).toBe("");
+  });
+
+  it("shows an existing Session even when agentId names no Agent", () => {
+    harness.data.set("/agents", { results: searchAgents });
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: [],
+      agentId: "as",
+    });
+
+    render(
+      <AgentSessionView
+        orgId="org1"
+        workspaceId="ws1"
+        agentSessionId={AGENT_SESSION_ID}
+        initialAgentId="gone"
+      />,
+    );
+
+    expect(screen.queryByText("Session not found")).not.toBeInTheDocument();
+    expect(screen.getByText("as")).toBeInTheDocument();
+  });
+
+  it("shows an empty screen for a valid agentId when no Session exists", () => {
+    harness.data.set("/agents", { results: searchAgents });
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, null);
+
+    render(
+      <AgentSessionView
+        orgId="org1"
+        workspaceId="ws1"
+        agentSessionId={AGENT_SESSION_ID}
+        initialAgentId="as2"
+      />,
+    );
+
+    expect(screen.queryByText("Session not found")).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox")).toBeInTheDocument();
+  });
+
+  it("shows not-found when no Session exists and agentId names no Agent", () => {
+    harness.data.set("/agents", { results: searchAgents });
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, null);
+
+    render(
+      <AgentSessionView
+        orgId="org1"
+        workspaceId="ws1"
+        agentSessionId={AGENT_SESSION_ID}
+        initialAgentId="gone"
+      />,
+    );
+
+    expect(screen.getByText("Session not found")).toBeInTheDocument();
+    expect(
+      screen.getByText("This session doesn't exist. It may have been deleted."),
+    ).toBeInTheDocument();
+  });
+
+  it("replaces agentId in the address when another Agent is chosen", () => {
+    harness.data.set("/agents", { results: searchAgents });
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, null);
+    window.history.replaceState(null, "", "?agentId=as");
+    render(
+      <AgentSessionView
+        orgId="org1"
+        workspaceId="ws1"
+        agentSessionId={AGENT_SESSION_ID}
+        initialAgentId="as"
+      />,
+    );
+
+    act(() => pickSelection.current("agent:ap"));
+
+    expect(window.location.search).toBe("?agentId=ap");
+  });
+
+  it("removes agentId from the address once the Session is stored", () => {
+    harness.data.set("/agents", { results: searchAgents });
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, null);
+    window.history.replaceState(null, "", "?agentId=as");
+    const view = render(
+      <AgentSessionView
+        orgId="org1"
+        workspaceId="ws1"
+        agentSessionId={AGENT_SESSION_ID}
+        initialAgentId="as"
+      />,
+    );
+    expect(window.location.search).toBe("?agentId=as");
+
+    harness.responses.set(AGENT_SESSION_KEY, {
+      data: {
+        id: AGENT_SESSION_ID,
+        status: "succeeded",
+        messages: [],
+        agentId: "as",
+      },
+      isLoading: false,
+      mutate: harness.agentSessionMutate,
+    });
+    view.rerender(
+      <AgentSessionView
+        orgId="org1"
+        workspaceId="ws1"
+        agentSessionId={AGENT_SESSION_ID}
+        initialAgentId="as"
+      />,
+    );
+
+    expect(window.location.search).toBe("");
+  });
+
+  it("shows the Agent's avatar and name instead of a picker in a stored Session", () => {
+    harness.data.set("/agents", { results: searchAgents });
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: [],
+      agentId: "as",
+    });
+
+    render(
+      <AgentSessionView
+        orgId="org1"
+        workspaceId="ws1"
+        agentSessionId={AGENT_SESSION_ID}
+        initialAgentId="as"
+      />,
+    );
+
+    expect(screen.getByText("as")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "as avatar" })).toBeInTheDocument();
+  });
+});
+
+describe("the New session header action", () => {
+  function renderWithHeader(initialAgentId?: string) {
+    harness.data.set("/providers", { results: [searchProvider] });
+    harness.data.set("/agents", { results: searchAgents });
+    return render(
+      <HeaderActionsProvider>
+        <header>
+          <HeaderActionsSlot />
+        </header>
+        <AgentSessionView
+          orgId="org1"
+          workspaceId="ws1"
+          agentSessionId={AGENT_SESSION_ID}
+          initialAgentId={initialAgentId}
+        />
+      </HeaderActionsProvider>,
+    );
+  }
+
+  const newSession = () =>
+    screen.queryByRole("link", { name: "New session" }) ??
+    screen.queryByRole("button", { name: "New session" });
+
+  it("links to an empty screen for the Session's Agent when it has messages", () => {
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: [],
+      agentId: "as",
+    });
+    harness.turn.messages = [message("u1", "Hello")];
+
+    renderWithHeader();
+
+    expect(screen.getByRole("link", { name: "New session" })).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/sessions?agentId=as",
+    );
+  });
+
+  it("is disabled while the screen has no messages", () => {
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, null);
+
+    renderWithHeader("as");
+
+    expect(screen.getByRole("button", { name: "New session" })).toBeDisabled();
+    expect(
+      screen.queryByRole("link", { name: "New session" }),
+    ).not.toBeInTheDocument();
+    expect(harness.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("stays enabled while a reply is running", () => {
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "running",
+      messages: [],
+      agentId: "as",
+    });
+    harness.turn.messages = [message("u1", "Hello"), message("a1", "Working")];
+    harness.turn.status = "streaming";
+
+    renderWithHeader();
+
+    expect(screen.getByRole("link", { name: "New session" })).toBeEnabled();
+  });
+
+  it("is hidden from anyone but the Workspace Owner", () => {
+    harness.auth = { ...harness.auth, ownsWorkspace: false };
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: [],
+      agentId: "as",
+    });
+    harness.turn.messages = [message("u1", "Hello")];
+
+    renderWithHeader();
+
+    expect(newSession()).not.toBeInTheDocument();
+  });
+
+  it("is hidden when the Session's Agent is no longer available", () => {
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: [],
+      agentId: "detached",
+    });
+    harness.turn.messages = [message("u1", "Hello")];
+
+    renderWithHeader();
+
+    expect(newSession()).not.toBeInTheDocument();
   });
 });

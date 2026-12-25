@@ -1,6 +1,6 @@
 import type { TurnSubmitData } from "@platypus/schemas";
 import { eq } from "drizzle-orm";
-import { ConflictError } from "../errors.ts";
+import { ConflictError, ValidationError } from "../errors.ts";
 import { resolveScoped } from "./scoped-resource.ts";
 import { db } from "../index.ts";
 import {
@@ -83,24 +83,37 @@ export const startTurn = async (params: {
 
   const existing = existingAgentSession[0];
   refuseTriggerRunAgentSession(existing);
+  let agentId: string;
   if (existing) {
     const storedAgentId = requireAgentSessionAgent(existing);
-    if (storedAgentId !== request.agentId) {
-      const storedAgent = await resolveScoped(db, "agent", storedAgentId, {
-        orgId: scope.orgId,
-        workspaceId: scope.workspaceId,
-      });
-      if (!storedAgent) {
-        throw new ConflictError(AGENT_SESSION_AGENT_UNAVAILABLE_MESSAGE);
-      }
+    if (request.agentId && request.agentId !== storedAgentId) {
+      throw new ConflictError("This Session belongs to another Agent");
     }
+    const storedAgent = await resolveScoped(db, "agent", storedAgentId, {
+      orgId: scope.orgId,
+      workspaceId: scope.workspaceId,
+    });
+    if (!storedAgent) {
+      throw new ConflictError(AGENT_SESSION_AGENT_UNAVAILABLE_MESSAGE);
+    }
+    agentId = storedAgentId;
+  } else {
+    if (!request.agentId) {
+      throw new ValidationError("An Agent is required to send a turn.");
+    }
+    agentId = request.agentId;
   }
+
+  const resolvedRequest: TurnSubmitData & { agentId: string } = {
+    ...request,
+    agentId,
+  };
 
   const turn = await resolveTurn({
     agentSessionId,
     owned: existingAgentSession.length > 0,
     activeLeafId: existingAgentSession[0]?.activeLeafId,
-    request,
+    request: resolvedRequest,
   });
 
   if (isA2aAgentSession(existingAgentSession[0])) {
@@ -143,7 +156,7 @@ export const startTurn = async (params: {
     messages: turn.messages,
     orgId: scope.orgId,
     workspaceId: scope.workspaceId,
-    agentId: request.agentId,
+    agentId,
   });
 
   const agentSessionSummaries = await loadAgentSessionSummaries(agentSessionId);
@@ -152,7 +165,7 @@ export const startTurn = async (params: {
   const input: RunInput = {
     runId: agentSessionId,
     turnId,
-    request,
+    request: resolvedRequest,
     messages,
     agentSessionSummaries,
     memorySnapshot,
@@ -170,7 +183,7 @@ export const startTurn = async (params: {
     parentId: turn.parentId,
     answered: turn.answered,
     newAgentSession,
-    agentId: request.agentId,
+    agentId,
     turnId,
     onClaimed,
     onRelease,

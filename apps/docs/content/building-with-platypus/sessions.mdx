@@ -14,28 +14,36 @@ Most of the screen explains itself. This page covers the parts that don't.
 
 ## Choosing what answers you
 
-Click the Agent selector in the prompt input. It lists only the Agents in your
-Workspace, with any you've pinned in a **Pinned** group above the rest. An
-Agent carries its Provider and model, Instructions, tools and Skills, so
-selecting one is the whole choice.
+Every Session belongs to one Agent, chosen when the Session is created and never
+changed. You can start as many Sessions with an Agent as you like, and continue
+any of them later.
 
-A Session reopens on the Agent it last used. A new Session opens on the Agent you last
-picked in this Workspace in this browser, however long ago, and opening an
-existing Session does not change it. Before your first pick, or in another browser,
-a new Session opens on the first available Agent. A remembered choice of a bare
-model falls back to an Agent without an error. In a Workspace with no Agents, a
-new Session offers to
+On an empty new Session, click the Agent selector in the prompt input. It lists
+only the Agents in your Workspace, with any you've pinned in a **Pinned** group
+above the rest. An Agent carries its Provider and model, Instructions, tools and
+Skills, so choosing one is the whole choice. Choosing there changes the Agent
+for this new Session. Once the Session has a stored message it shows its Agent's
+avatar and name beside the input instead of a picker.
+
+A new Session opens on the Agent you last chose in this Workspace in this
+browser, however long ago. Before your first pick, or in another browser, it
+opens on the first available Agent. A remembered choice of a bare model falls
+back to an Agent without an error. In a Workspace with no Agents, a new Session
+offers to
 [create your first one](/building-with-platypus/agents#create-an-agent)
 instead, or asks for a Provider when there is none.
 
 A Session whose Agent is no longer available in this Workspace can still be read
 and deleted, but it cannot be continued. It has no message box, and a notice
-says why.
+says why. The Session is not lost: it still belongs to that Agent.
 
-With an Agent selected, an info button — tooltip **Agent info** — opens
-**Agent information**, which shows what that Agent is bringing to the
-conversation: its Provider and model, Instructions, tools, Skills and
-Sub-Agents, and its sampling parameters.
+To talk to a different Agent, start a new Session with it. An existing Session
+never switches Agent.
+
+With an Agent, an info button — tooltip **Agent info** — opens **Agent
+information**, which shows what that Agent is bringing to the conversation: its
+Provider and model, Instructions, tools, Skills and Sub-Agents, and its sampling
+parameters.
 
 ## Invoking a Skill yourself
 
@@ -102,8 +110,8 @@ What the model receives depends on what it can read. A type it ingests natively
 goes through byte-for-byte. A text or code file is inlined and labelled with its
 filename. A PDF or DOCX the model can't take natively has its text extracted and
 sent in the file's place. Anything else gets an amber notice naming the file as
-soon as you attach it — remove it, or switch to an Agent whose model accepts it,
-or the turn is refused.
+soon as you attach it — remove it, or start a new Session with an Agent whose
+model accepts it, or the turn is refused.
 
 A file over **20 MiB** reaches the model only on the turn you first send it.
 On later turns, including a regenerated reply, the model is told the file is
@@ -135,8 +143,8 @@ notice, and a refusal after **Send** each point at it: remove the file, choose
   A warning appears above the input when your Agent's model can't read an
   attached type natively. It is telling you the model will read a text rendering
   of the document rather than the document — tables, layout and images won't
-  survive. If fidelity matters, switch to an Agent whose model reads the format
-  natively rather than ignoring the warning.
+  survive. If fidelity matters, start a new Session with an Agent whose model
+  reads the format natively rather than ignoring the warning.
 </Callout>
 
 The full routing table, and how an Org Admin declares what each model accepts,
@@ -171,7 +179,7 @@ is never cut, and a file at or under the cap carries no line.
 To put a file in the Workspace's [Sandbox](/concepts/sandboxes) rather than in
 front of the model, choose **+ → Upload to Sandbox** beside the input. The
 item is there only when the Workspace has a Sandbox whose backend accepts
-uploads and the selected Agent has the Sandbox Tool set.
+uploads and the Session's Agent has the Sandbox Tool set.
 
 Each file becomes a chip marked **Sandbox**, beside any attached files. Nothing
 is uploaded until you send, and removing a chip uploads nothing. A file over
@@ -191,9 +199,10 @@ shows as a chip marked **Sandbox**, with the file's path and size. It has no
 download link; download the file from the [files
 panel](#finding-every-file-in-a-session).
 
-While a Sandbox chip is in the input, the Agent selector is locked, with the
-reason **Remove Sandbox uploads to switch Agent**. Another Agent might not have
-the Sandbox Tool set. Remove the chips to switch.
+On a new Session, while a Sandbox chip is in the input, the Agent selector is
+locked, with the reason **Remove Sandbox uploads to switch Agent**. Another
+Agent might not have the Sandbox Tool set. Remove the chips to switch before the
+first message is sent.
 
 Editing or regenerating a message never uploads again. The chip records what
 was uploaded when the message was sent; if the file has changed since, the
@@ -272,13 +281,13 @@ when:
   covers **Bedrock**, and **OpenAI** with **API Mode** set to **Chat
   Completions**, since vendor search runs on the Responses API only (so an
   OpenAI-compatible server — vLLM, Ollama, LiteLLM — has none);
-- nothing has resolved yet, because no Agent is selected.
+- on a new Session, no Agent has been chosen yet.
 
 <Callout type="warning">
-  The toggle turns itself off the moment you switch to an Agent whose Provider
-  can't search — the new endpoint may not support it, so it starts off.
-  Switching between two Agents whose Providers both search leaves the toggle as
-  you set it; it never turns itself back on.
+  On a new Session, the toggle turns itself off the moment you choose an Agent
+  whose Provider can't search — the new endpoint may not support it, so it
+  starts off. Choosing between two Agents whose Providers both search leaves the
+  toggle as you set it; it never turns itself back on.
 </Callout>
 
 Search is a Provider setting, not a tool you grant. An Agent that should be able
@@ -462,8 +471,8 @@ The ceiling itself is **Max output tokens** on the Provider's model, which an
 Org Admin sets — see
 [Capping a single reply](/self-hosting/providers-and-auth#capping-a-single-reply)
 if replies keep stopping short of what the model can write. Where one is set,
-holding the pointer over the Agent picker shows **Max reply length** ahead of
-time, so you don't have to hit the limit once to learn it exists.
+on a new Session, holding the pointer over the Agent picker shows **Max reply
+length** ahead of time, so you don't have to hit the limit once to learn it exists.
 
 <Callout type="warning">
   **Nothing resumes a cut-short reply.** **Regenerate** re-runs the whole turn
@@ -751,17 +760,14 @@ messages in this Session — see [Sharing a Session](#sharing-a-session). **Copy
 **Edit** reopens the message in a prompt input holding everything it carried:
 the text, selected so typing replaces it, and the files attached to it. It works
 like the one at the bottom of the screen — attach more files, remove the ones
-that are there, dictate into it, pick a different Agent.
+that are there, dictate into it.
 
 On a full-width screen **Enter** saves and **Shift+Enter** adds a line; on a
 narrow one Enter adds a line and the send button saves, the same as the input
 below. **Escape** cancels, and so does the **✕** beside the send button.
 
-The box carries an Agent picker, and it is the picker that matters: an edit
-re-runs on whichever Agent this Session is set to **now**, not on the Agent that
-answered the first time. Change the picker earlier in the Session and the edit
-goes to the new selection. Read the picker in the box before saving, and change
-it there if that isn't what you want — it changes the Session's selection too.
+The box shows the Session's Agent's avatar and name. An edit re-runs on that
+same Agent, because the Session never changes Agent.
 
 <Callout type="warning">
   **A file you remove while editing is gone from the resubmitted message.** The
@@ -814,6 +820,11 @@ the model is sent, and what your next message follows.
 The sidebar lists your Sessions. **New session** starts one. It stays unavailable
 until the Workspace has a [Provider](/concepts/providers); if you can't add one,
 ask an Org Admin.
+
+Inside a Session, **New session** in the top bar starts another Session with the
+same Agent and leaves this one as it is. Only the Workspace Owner sees it. It is
+disabled while the current screen has no messages, stays available while a reply
+is running, and is hidden when the Session's Agent is no longer available.
 
 On a phone, the rail and the sidebar give way to a menu button in the top bar,
 with a Home button beside it that returns to the Workspace home from anywhere in

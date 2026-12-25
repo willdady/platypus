@@ -127,6 +127,8 @@ export class AgentSessionSink implements RunSink {
         runClaim: this.claimToken,
         updatedAt: now,
       };
+      const turnAgentId =
+        this.params.agentId ?? this.params.newAgentSession?.agentId;
       const updated = await tx
         .update(agentSessionTable)
         .set(running)
@@ -134,6 +136,9 @@ export class AgentSessionSink implements RunSink {
           and(
             eq(agentSessionTable.id, ctx.runId),
             eq(agentSessionTable.workspaceId, workspaceId),
+            ...(turnAgentId
+              ? [eq(agentSessionTable.agentId, turnAgentId)]
+              : []),
             or(
               ne(agentSessionTable.status, "running"),
               agentSessionRunStale(runHeartbeatCutoff(now.getTime())),
@@ -479,7 +484,6 @@ export class AgentSessionSink implements RunSink {
     if (!this.plan) return "failed";
     if (this.lost) return "lost";
 
-    const { resolved } = this.plan;
     const { workspaceId } = this.params;
     const last = args.messages.at(-1);
 
@@ -497,7 +501,6 @@ export class AgentSessionSink implements RunSink {
 
     const dbValues = {
       status: args.status,
-      agentId: resolved.agentId,
       ...(reply
         ? { activeLeafId: reply.id }
         : args.ending
