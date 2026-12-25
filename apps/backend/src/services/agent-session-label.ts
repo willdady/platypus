@@ -6,7 +6,7 @@ import { activePathOf } from "./agent-session-messages.ts";
 
 export const AGENT_SESSION_LABEL_PREVIEW_MAX_LENGTH =
   AGENT_SESSION_LABEL_TEXT_MAX_LENGTH;
-export const AGENT_SESSION_LABEL_FALLBACK = "New chat";
+export const AGENT_SESSION_LABEL_FALLBACK = "New session";
 
 type AgentSessionLabelMessage = { role: string; parts: unknown };
 

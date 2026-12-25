@@ -112,10 +112,10 @@ backend` on a custom image. The startup error names your Plugin and the reason.
 
 Open any Agent in a Workspace and find the **Tools** card. Under an **Examples**
 heading there is a **Greeting** switch. Flip it, click **Update**, then start a
-Chat on that Agent and ask it to greet someone by name.
+Session on that Agent and ask it to greet someone by name.
 
 The reply comes back through an **Example greet** tool call you can expand in the
-transcript. That is the loop closed: your code ran inside a Chat turn.
+transcript. That is the loop closed: your code ran inside a Turn.
 
 ## Checkpoint 3: it can log
 
@@ -164,7 +164,7 @@ loud on a busy deployment.
   full: static maps versus factories, and what runtime scope a factory gets.
 - **[Sandbox backends](/extending/sandbox-backends)** — run an Agent's shell and
   filesystem tools somewhere new.
-- **[Web-search backends](/extending/web-search-backends)** — serve the Chat
+- **[Web-search backends](/extending/web-search-backends)** — serve the Session
   **Search** toggle from your own search service.
 - **[Plugin API & config](/extending/plugin-api-and-config)** — deploy-time
   config and credentials, and which core versions your Plugin will keep working

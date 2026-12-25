@@ -65,9 +65,9 @@ function ContextsPage() {
               Global Context
             </SettingsSectionHeading>
             <p className="text-sm text-muted-foreground">
-              Your global context applies across all workspaces and chats. Use
-              it to provide personal information, preferences, or instructions
-              that should always be available to the AI.
+              Your global context applies across all workspaces and sessions.
+              Use it to provide personal information, preferences, or
+              instructions that should always be available to the AI.
             </p>
           </div>
           <div className="flex flex-col gap-3">

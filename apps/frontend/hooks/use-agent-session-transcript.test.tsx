@@ -489,7 +489,7 @@ describe("writing to the server-owned Transcript", () => {
   it("reports a refused delete and does not re-read", async () => {
     writeAtMock.mockResolvedValue({
       outcome: "conflict",
-      message: "A reply is still being written in this Chat",
+      message: "A reply is still being written in this Session",
     });
     const h = setup({ messages: [message("u1", "q")] });
 
@@ -497,7 +497,7 @@ describe("writing to the server-owned Transcript", () => {
 
     await waitFor(() =>
       expect(toastError).toHaveBeenCalledWith(
-        "A reply is still being written in this Chat",
+        "A reply is still being written in this Session",
       ),
     );
     expect(read.mutate).not.toHaveBeenCalled();
@@ -721,7 +721,7 @@ describe("switching between Alternatives", () => {
   it("reverts and says so when the switch is refused", async () => {
     writeAtMock.mockResolvedValue({
       outcome: "conflict",
-      message: "A reply is still being written in this Chat",
+      message: "A reply is still being written in this Session",
     });
     const h = showing(edited);
 
@@ -731,7 +731,7 @@ describe("switching between Alternatives", () => {
 
     await waitFor(() =>
       expect(toastError).toHaveBeenCalledWith(
-        "A reply is still being written in this Chat",
+        "A reply is still being written in this Session",
       ),
     );
     expect(h.state.messages).toBe(edited);

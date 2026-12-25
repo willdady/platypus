@@ -267,7 +267,7 @@ function Workspace() {
 
   const stats: Stat[] = [
     {
-      label: "Chats",
+      label: "Sessions",
       description: "Conversations started",
       icon: MessageSquare,
       read: agentSessions,

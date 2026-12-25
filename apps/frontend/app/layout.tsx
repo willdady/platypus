@@ -26,8 +26,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: { default: APP_NAME, template: `%s | ${APP_NAME}` },
-  description:
-    "A rich web interface for interacting with AI chatbots and agents",
+  description: "A rich web interface for interacting with AI agents",
   robots: { index: false, follow: false },
   appleWebApp: {
     capable: true,

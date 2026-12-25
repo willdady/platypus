@@ -1,6 +1,6 @@
 ---
 name: platypus-tools
-description: Platypus tools and tool sets — writing a tool, contributing a tool set from a plugin, scoping tools to a workspace, sharing a tool across sets, chat icons, and custom tool UI. Always load this skill when the user mentions tools or tool sets.
+description: Platypus tools and tool sets — writing a tool, contributing a tool set from a plugin, scoping tools to a workspace, sharing a tool across sets, Session icons, and custom tool UI. Always load this skill when the user mentions tools or tool sets.
 ---
 
 # Platypus Tools
@@ -23,7 +23,7 @@ Return `{ error: "..." }` for a failure the model can recover from rather than t
 - **category** groups the set in the Agent form. Take an existing category unless the set genuinely sits outside all of them.
 - **tool names** of a third-party plugin enter the turn as `<plugin name>__<tool>`, so anything keyed on a tool's name sees the namespaced one.
 
-Done when the set appears in the Agent form under its category and its tools run in a chat.
+Done when the set appears in the Agent form under its category and its tools run in a Session.
 
 ### Adding a new plugin
 
@@ -31,7 +31,7 @@ A capability earns its own plugin when an Operator would plausibly want to **den
 
 Register it in `BUILTIN_PLUGINS` (the core allowlist), then decide its gating: `ALWAYS_ON_PLUGINS` only for essentials no Operator would deny; otherwise it waits behind the plugins env var.
 
-## 3. Give it a chat icon
+## 3. Give it a Session icon
 
 Unmapped tools fall back to a wrench. The resolver in the frontend's `ai-elements/tool.tsx` checks per-tool overrides (keep sparse), then tool name → set id (every tool needs one unless overridden), then set id → Lucide icon (match the workspace home page's icon for the same subject).
 
@@ -39,7 +39,7 @@ Done when every tool name your contribution exports resolves to something other 
 
 ## Scoping tools to a workspace
 
-Set `tools` to a factory instead of an object and it resolves per chat turn against a `ToolSetContext`. Keep the factory in the tool's own file, returning `Record<string, Tool>`. Call `ctx.registerCloser(close)` unguarded for anything needing end-of-turn teardown.
+Set `tools` to a factory instead of an object and it resolves per Turn against a `ToolSetContext`. Keep the factory in the tool's own file, returning `Record<string, Tool>`. Call `ctx.registerCloser(close)` unguarded for anything needing end-of-turn teardown.
 
 ## Sharing one tool across sets
 
@@ -47,7 +47,7 @@ Extract it into a standalone exported factory returning a single `Tool`, called 
 
 When two _different_ tools claim one name, the later claim wins and both owners are logged; check the logs before assuming a tool is missing.
 
-## Custom chat UI
+## Custom Session UI
 
 Tools render input and output as JSON by default. For a bespoke card, read [`CUSTOM-UI.md`](CUSTOM-UI.md): the renderer contract and the double-render trap.
 

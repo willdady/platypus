@@ -66,7 +66,7 @@ describe("formatStreamError", () => {
       });
       const formatted = formatStreamError(error);
       expect(formatted).toMatch(/too long for the model/);
-      expect(formatted).toMatch(/new Chat/);
+      expect(formatted).toMatch(/new Session/);
       expect(formatted).not.toContain("208310");
       expect(formatted).not.toContain("AI provider error");
     });

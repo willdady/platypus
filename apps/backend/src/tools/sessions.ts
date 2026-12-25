@@ -33,8 +33,8 @@ import {
   decodeDataUrl,
 } from "../storage/file-reference.ts";
 
-const NOT_FOUND = "Chat not found";
-const OWN_TRANSCRIPT = "A Chat cannot read its own Transcript.";
+const NOT_FOUND = "Session not found";
+const OWN_TRANSCRIPT = "A Session cannot read its own Transcript.";
 const TRANSCRIPT_BUDGET_ERROR = {
   error: "Transcript budget too small",
 };
@@ -441,7 +441,7 @@ export const createAgentSessionTools = (
         if (index === -1) {
           return {
             error:
-              "The cursor no longer matches this Chat's Active path. Call readTranscript again without a cursor to start from the beginning.",
+              "The cursor no longer matches this Session's Active path. Call readTranscript again without a cursor to start from the beginning.",
           };
         }
         start = index + 1;

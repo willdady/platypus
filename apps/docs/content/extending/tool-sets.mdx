@@ -28,7 +28,7 @@ with a Zod `inputSchema` and an `execute` function.
 
 Pick `id`, `name` and `category` deliberately: the `id` is what gets persisted on
 every Agent that is granted the set, and `name`, `category` and `description` are
-what a Workspace Owner sees on the Agent form. Your tool names show too, in Chat.
+what a Workspace Owner sees on the Agent form. Your tool names show too, in Session.
 
 <Callout type="warning">
   Changing an `id` after release orphans every Agent granted the old one. The
@@ -41,7 +41,7 @@ what a Workspace Owner sees on the Agent form. Your tool names show too, in Chat
 
 ## Static map or factory
 
-`tools` is either a map of tools, or a function core calls at Chat-turn time.
+`tools` is either a map of tools, or a function core calls at Turn time.
 
 A **static map** is right when the tools need nothing from the turn:
 
@@ -81,9 +81,9 @@ User's IANA timezone — the Workspace Owner's on a Trigger or A2A run — taken
 from their profile, else the deployment's `TIMEZONE`, else `UTC`. It is required
 from API v4, and core fills it on every turn, so read it directly.
 
-Read `sessionId` to tell which Chat or Trigger run the turn belongs to: the
-Chat's id, or the Trigger run's id on a headless run. It stays the same for
-every turn of a Chat and every delegate that Chat starts, and changes on each
+Read `sessionId` to tell which Session or Trigger run the turn belongs to: the
+Session's id, or the Trigger run's id on a headless run. It stays the same for
+every turn of a Session and every delegate that Session starts, and changes on each
 Trigger run. It is required from API v4 and core fills it on every turn.
 
 Read `textBudgetChars` when a tool wants to size or paginate its output to fit
@@ -129,13 +129,13 @@ tools. Boot is strict; runtime is forgiving.
 If a factory throws anyway, core catches it: the turn serves none of that set's
 tools, logs a warning naming your Plugin and the set, and carries on with
 everything else the Agent was granted. One broken Tool set costs its own tools,
-never the chat. Returning an empty map is still the better habit — the outcome
+never the Session. Returning an empty map is still the better habit — the outcome
 is the same, and you get to say _why_ through the
 [logger](/extending/plugin-api-and-config#logging).
 
 A factory that hasn't returned after **20 seconds** is treated the same way: the
 turn stops waiting, serves none of that set's tools, and logs a warning that it
-timed out. It also stops waiting at once if the Chat is cancelled. Your factory
+timed out. It also stops waiting at once if the Session is cancelled. Your factory
 is not told either happened and keeps running to the end, so a factory that
 waits on something unbounded — a network call with no timeout of its own —
 costs your set its tools on every slow turn. Give that call its own, shorter
@@ -263,8 +263,8 @@ The first two are always-on and need nothing further. A new Plugin has to be
 named in the deployment's `PLATYPUS_PLUGINS` before it loads at all.
 
 <Callout type="info">
-  Icons and custom in-chat rendering for a tool are a frontend concern and live
-  outside the manifest. A tool with no custom UI falls back to a generic
+  Icons and custom in-session rendering for a tool are a frontend concern and
+  live outside the manifest. A tool with no custom UI falls back to a generic
   input/output renderer, which is usually fine.
 </Callout>
 

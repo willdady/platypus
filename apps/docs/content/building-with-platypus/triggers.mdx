@@ -7,7 +7,7 @@ import { Callout, Steps } from "nextra/components";
 
 # Triggers
 
-A **Trigger** runs an Agent automatically, without anyone sitting in a Chat. Each
+A **Trigger** runs an Agent automatically, without anyone sitting in a Session. Each
 Trigger sends a fixed instruction to a chosen Agent and records the result. There
 are three types:
 
@@ -134,7 +134,7 @@ control, receives `card.updated` (with
 <Callout type="info">
   A write made by an Agent never fires an Event Trigger that runs that same
   Agent, wherever the Agent was working: in this Trigger's run, as a Sub-Agent,
-  or in a Chat. Asking Agent X in a Chat to create a card does not fire a
+  or in a Session. Asking Agent X in a Session to create a card does not fire a
   Trigger that runs X; the log records `skipped_self_actor`. The same holds for
   a write by any Sub-Agent X delegated to, at any depth. A change made by a
   person directly, or by an Agent outside that delegation, still fires it.
@@ -158,7 +158,7 @@ days (**90** unless you change it). See [The record key](#the-record-key) for
 why marking one matters.
 
 Only you can create, edit or delete an Inbound Trigger, in the Triggers
-section. An Agent's Trigger tools refuse to, so a token never lands in a Chat
+section. An Agent's Trigger tools refuse to, so a token never lands in a Session
 and a caller can't talk an Agent into removing the integration it depends on.
 
 ### Finish
@@ -209,7 +209,7 @@ events or inputs, and settings. It takes none of the original's runs, and:
 ## What a run does
 
 When a Trigger fires, Platypus runs its Agent against the **instruction** as a
-background job — there's no live Chat window. The run is captured as a
+background job — there's no live Session window. The run is captured as a
 **trigger run** record: it starts as _Running_ (an Inbound or One-off run is
 _Pending_ first), accrues stats (steps, tool calls,
 token counts, how full the Context window got), and ends _Success_, _Failed_ or
@@ -253,13 +253,13 @@ new run instead of being handed the stuck one.
   tool and gets the same answer three times is stopped too. The run is recorded
   as _failed_ with a reason naming the repeated tool, so it can't quietly burn
   its whole step budget. (Only unattended work is stopped this way: Trigger
-  runs and Sub-Agents. The top-level Chat turn is not.)
+  runs and Sub-Agents. The top-level Turn is not.)
 - Older run records are pruned automatically, keeping at least the newest **Max
   Runs to Keep** non-suppressed runs.
 
 ### The run's Transcript
 
-Each run keeps its Transcript as a Chat: the Instruction it was given (with the
+Each run keeps its Transcript as a Session: the Instruction it was given (with the
 event payload or call inputs above it), and every reply, tool call and tool
 result the Agent produced, written as the run goes. A run that fails or is
 cancelled keeps what it wrote up to that point. A _Suppressed_ run never started,
@@ -269,12 +269,12 @@ The app doesn't show a run's Transcript. It is the record
 [Extract Memories](#memories-in-a-run) reads, and the run page still shows the
 **Response** and **Timeline**.
 
-- **It isn't in your Chat list.** The sidebar leaves run Chats out, so a Trigger
+- **It isn't in your Session list.** The sidebar leaves run Sessions out, so a Trigger
   firing every few minutes doesn't bury your own.
 - **Its label is the Trigger's name and the run's start time** in UTC, worked
   out when shown.
 - **It is deleted with its run.** Pruning under **Max Runs to Keep** deletes the
-  pruned runs' Chats and the files stored in their messages, and deleting the
+  pruned runs' Sessions and the files stored in their messages, and deleting the
   Trigger deletes them all.
 
 ### Run limits
@@ -314,7 +314,7 @@ A Trigger run does not carry your Memory summaries. **Advanced settings →
 Include Memories** on the Trigger adds them, and it is **off** by default.
 
 Off is the default because it keeps a firing repeatable. Summaries are written
-in the background from the Chats you hold elsewhere, so a Trigger with them on
+in the background from the Sessions you hold elsewhere, so a Trigger with them on
 composes a different system prompt from one day to the next while its
 Instruction, its Agent and its cadence have not changed. Turn them on where the
 Instruction is about you — a daily briefing, a summary written in your voice —
@@ -327,7 +327,7 @@ context](/concepts/memory-and-context).
 
 **Advanced settings → Extract Memories** works the other way round: it lets the
 Trigger's [run Transcripts](#the-runs-transcript) feed your Memories, as your
-own Chats do. It is **off** by default, because a run carries no preferences of
+own Sessions do. It is **off** by default, because a run carries no preferences of
 yours to capture: with it on, whatever an event payload or an Inbound caller put
 in front of the Agent can land in your Memories. Turning it on applies to the
 Trigger's runs that are still kept, not only new ones.
@@ -461,7 +461,7 @@ one marked:
   running gets that run's id back with `"deduplicated": true`. Its inputs are
   dropped and no second Agent starts on the same issue. A run that was
   _Running_ when its server restarted keeps the record until the crash sweep
-  marks it _Failed_: usually within about two minutes of the crash, or, when there is no Chat link to follow, five minutes after the
+  marks it _Failed_: usually within about two minutes of the crash, or, when there is no Session link to follow, five minutes after the
   [Trigger run
   timeout](/reference/backend-configuration#triggers) has passed. Until then, calls for
   that record get the stalled run's id back and no new run starts.
@@ -641,7 +641,7 @@ models, even if it ended _Success_:
 - A fallback from one model to another: the primary Provider could not serve
   the run, so it switched to the Agent's
   [Fallback model](/building-with-platypus/agents#add-a-fallback-model) and
-  stayed on it for the rest of the run. A Chat turn never switches.
+  stayed on it for the rest of the run. A Turn never switches.
 
 Warnings never change a run's status. A clean run shows none. The reason
 says what to fix:
@@ -703,7 +703,7 @@ sub-millisecond call is still drawn at a minimum width, so it does not vanish.
 What a line **never** carries is content: no tool inputs, no tool outputs, no
 reasoning or message text. The timeline records the shape and duration of a
 run, and only that. Debugging _what_ a tool was asked, as opposed to _how long
-it took_ and _whether it failed_, still means reproducing the call in a Chat.
+it took_ and _whether it failed_, still means reproducing the call in a Session.
 
 While a run is _Pending_ or _Running_ the page refreshes itself, and any
 line still in progress is drawn out to the present moment. Once a run has
@@ -752,7 +752,7 @@ the write happened, and one of five outcomes:
 - `fired` — the debounce window closed and the run starts. It is logged only
   when the run starts, not when the event first arrives.
 - `skipped_self_actor` — the Trigger's own Agent, or a Sub-Agent it delegated
-  to, made the write — in a Trigger run, as a Sub-Agent, or in a Chat — so the
+  to, made the write — in a Trigger run, as a Sub-Agent, or in a Session — so the
   Trigger does not run.
 - `suppressed` — the run limit had already been reached for this Trigger and
   record, so the firing was dropped before the Agent started. The dropped firing

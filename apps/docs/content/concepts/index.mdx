@@ -1,18 +1,18 @@
 ---
 title: The big picture
-description: How Platypus is organised — Organizations, Workspaces, Chats, and Agents — and the core ideas you'll meet along the way.
+description: How Platypus is organised — Organizations, Workspaces, Sessions, and Agents — and the core ideas you'll meet along the way.
 ---
 
 import { Callout } from "nextra/components";
 
 # Concepts
 
-Platypus is a place to build AI agents and chat with them. Before you start
+Platypus is a place to build AI agents and talk to them. Before you start
 clicking around, it helps to know how the pieces fit together. This section
 explains the main ideas in plain language — what each one is, and why you'd
 reach for it.
 
-If you want to get a chat running, head to
+If you want to get a Session running, head to
 [Getting Started](/getting-started). Come back here when you want to understand
 _why_ things are arranged the way they are.
 
@@ -20,7 +20,7 @@ _why_ things are arranged the way they are.
 
 Everything in Platypus lives inside a nesting of three things:
 
-**Organization → Workspace → Chat / Agent**
+**Organization → Workspace → Session / Agent**
 
 ### Organization
 
@@ -35,7 +35,7 @@ are **Org Admins**.
 ### Workspace
 
 A **Workspace** is your own scoped environment inside an Organization. It holds
-your **Chats**, the **Agents** you've built, and the other resources they use.
+your **Sessions**, the **Agents** you've built, and the other resources they use.
 Each Workspace is owned by exactly one person — the **Workspace Owner** — and has
 no other members. Think of it as your personal project space: what you build in
 one Workspace doesn't leak into anyone else's. It is not private from Org Admins,
@@ -48,24 +48,24 @@ though: they can open any Workspace in the Organization.
   any [Blueprints](/concepts/sharing) on the invitation.
 </Callout>
 
-### Chat
+### Session
 
-A **Chat** is a saved conversation. It's a sequence of messages plus the
+A **Session** is a saved conversation. It's a sequence of messages plus the
 configuration used to produce the assistant's replies. Every back-and-forth you
-have lives in a Chat, and Chats persist so you can return to them later.
+have lives in a Session, and Sessions persist so you can return to them later.
 
 Each round of the conversation — you send a message, the assistant streams a
-reply — is a **Chat turn**. A turn runs against an **Agent**.
+reply — is a **Turn**. A turn runs against an **Agent**.
 
-A Chat turn runs on the server, so it keeps going if you close the tab.
-[Chat](/building-with-platypus/chat) covers that and the rest of the screen.
+A Turn runs on the server, so it keeps going if you close the tab.
+[Sessions](/building-with-platypus/sessions) cover that and the rest of the screen.
 
 ### Agent
 
 An **Agent** is a reusable preset for how the assistant should behave. Instead of
 picking a model and writing instructions every time, you configure an Agent
 once — its **Provider** and model, its **Instructions**, its tools, its
-**Skills**, and any **Sub-Agents** — and then select it on a Chat.
+**Skills**, and any **Sub-Agents** — and then select it on a Session.
 
 The [Agents & Sub-Agents](/concepts/agents) page goes deeper.
 

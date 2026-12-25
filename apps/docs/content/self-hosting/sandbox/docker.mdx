@@ -75,10 +75,10 @@ cap (`PidsLimit`), a memory ceiling, and `no-new-privileges` — to contain
 runaway or hostile workloads. These are hardcoded in the adapter, not
 configurable per Sandbox.
 
-A command that hits its timeout, or whose Chat is stopped, is killed in the
+A command that hits its timeout, or whose Session is stopped, is killed in the
 container along with the processes it started, including ones it sent to the
 background. The tool reports exit code `124` for a timeout. A file read is
-killed the same way after **30 seconds**, or as soon as its Chat is stopped. A
+killed the same way after **30 seconds**, or as soon as its Session is stopped. A
 process that clears its own environment (for
 example with `env -i`) is not tracked and keeps running.
 

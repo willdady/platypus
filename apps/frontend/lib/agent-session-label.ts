@@ -13,7 +13,7 @@ export function agentSessionLabel(
   options?: DateFormatOptions,
 ): string {
   if (agentSession.labelText === undefined)
-    return agentSession.label ?? "New chat";
+    return agentSession.label ?? "New session";
   const createdAt = new Date(agentSession.createdAt);
   if (Number.isNaN(createdAt.getTime())) return agentSession.labelText;
   return `${formatDate(createdAt, locale, options)} · ${agentSession.labelText}`;

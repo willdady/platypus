@@ -377,7 +377,7 @@ describe("AgentSessionFilesPanel", () => {
       />,
     );
 
-    const made = screen.getByRole("list", { name: "Made in this chat" });
+    const made = screen.getByRole("list", { name: "Made in this session" });
     expect(made).toHaveTextContent("Release notes");
   });
 
@@ -393,7 +393,7 @@ describe("AgentSessionFilesPanel", () => {
       />,
     );
 
-    const made = screen.getByRole("list", { name: "Made in this chat" });
+    const made = screen.getByRole("list", { name: "Made in this session" });
     expect(made).toHaveTextContent("Release notes");
     expect(made).toHaveTextContent("Markdown");
     expect(made).toHaveTextContent("Version 3");
@@ -470,7 +470,7 @@ describe("AgentSessionFilesPanel", () => {
       />,
     );
 
-    const made = screen.getByRole("list", { name: "Made in this chat" });
+    const made = screen.getByRole("list", { name: "Made in this session" });
     expect(within(made).getAllByRole("listitem")).toHaveLength(60);
     expect(within(made).getByText("Artifact 60")).toBeVisible();
   });

@@ -108,7 +108,7 @@ receives the whole deploy-time block rather than the `config` half alone, so rea
 
 - **Tool sets** (`contributes.toolSets`) — named, categorised groups of
   [Vercel AI SDK](https://sdk.vercel.ai) tools an Agent can be granted. Provide a
-  static map or a factory resolved with Workspace/Agent scope at chat-turn time.
+  static map or a factory resolved with Workspace/Agent scope at Turn time.
 - **Sandbox backends** (`contributes.sandboxBackends`) — shell/filesystem
   execution backends for the Platypus Sandbox (e.g. the built-in Docker and SSH
   backends).
@@ -143,7 +143,7 @@ and its `logger` are both required, so neither needs a `?.`.
 
 ## Closing what a factory opened
 
-Tool set factories and Web-search backends are resolved **once per Chat turn**. If
+Tool set factories and Web-search backends are resolved **once per Turn**. If
 yours opens something with a lifetime — a pool, a browser page, a keep-alive
 socket — hand core its close:
 
@@ -164,7 +164,7 @@ teardown happens while the reader is still waiting on the reply.
 
 ## Web-search backends
 
-A Web-search backend fills the chat **web-search toggle** for Providers without
+A Web-search backend fills the **web-search toggle** for Providers without
 working native search (self-hosted OpenAI-compatible servers: vLLM, LiteLLM,
 SGLang…). An Operator selects one **per Provider**; its tools are injected only
 while the toggle is on, and gone when it is off.

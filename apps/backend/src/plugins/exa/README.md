@@ -1,6 +1,6 @@
 # @platypus/exa
 
-A Web-search backend that serves the Chat **Search** toggle through
+A Web-search backend that serves the Session **Search** toggle through
 [Exa](https://exa.ai)'s hosted API. It supplies both search and page reading.
 
 The plugin ships inside the backend, so there is nothing to install. It is off
@@ -22,7 +22,7 @@ until you enable it.
 
 3. Restart the backend.
 4. Open a Provider's **Advanced settings** and set **Web search** to **Exa**.
-   Chats on that Provider now offer the **Search** toggle.
+   Sessions on that Provider now offer the **Search** toggle.
 
 Search queries, and the URLs the model asks to read, go to Exa and are billed
 to your Exa account. Exa fetches pages from its own servers, not from your

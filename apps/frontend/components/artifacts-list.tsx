@@ -203,7 +203,7 @@ export function ArtifactsList({
             <EmptyCard
               icon={<FileText />}
               title="No artifacts yet"
-              description="Artifacts are the documents, diagrams, pages and scripts Agents make, or that you upload. Ask an Agent with the Artifacts Tool set for one in a Chat, or use Upload to bring in a text file."
+              description="Artifacts are the documents, diagrams, pages and scripts Agents make, or that you upload. Ask an Agent with the Artifacts Tool set for one in a Session, or use Upload to bring in a text file."
               action={upload}
             />
           )

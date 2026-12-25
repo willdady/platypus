@@ -83,7 +83,7 @@ const describeStringifiedToolInputError = (
 };
 
 export const CONTEXT_OVERFLOW_MESSAGE =
-  "This conversation is too long for the model's context window. Start a new Chat, or switch to a model with a larger context window.";
+  "This conversation is too long for the model's context window. Start a new Session, or switch to a model with a larger context window.";
 
 export const describeSdkError = (error: unknown): string => {
   if (isContextOverflowError(error)) return CONTEXT_OVERFLOW_MESSAGE;

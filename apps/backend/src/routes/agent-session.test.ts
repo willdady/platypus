@@ -251,7 +251,7 @@ describe("Session Routes", () => {
         "photo.png",
       );
       expect(body.results.find((c) => c.id === "chat-empty")?.labelText).toBe(
-        "New chat",
+        "New session",
       );
     });
 
@@ -297,7 +297,7 @@ describe("Session Routes", () => {
       expect(body.totalCount).toBe(3);
       expect(
         body.results.every(
-          (agentSession) => agentSession.labelText === "New chat",
+          (agentSession) => agentSession.labelText === "New session",
         ),
       ).toBe(true);
       expect(
@@ -562,7 +562,7 @@ describe("Session Routes", () => {
 
         expect(res.status).toBe(409);
         expect(await res.json()).toEqual({
-          error: "A Trigger run's Chat is read-only",
+          error: "A Trigger run's Session is read-only",
         });
         expect(fake.tables.agent_session).toHaveLength(1);
         expect(fake.tables.agent_session[0].activeLeafId).toBe("a1");
@@ -594,7 +594,7 @@ describe("Session Routes", () => {
           {
             id: "chat-1",
             workspaceId,
-            title: "Chat 1",
+            title: "Session 1",
             activeLeafId: "a1",
             memoryCursorId: "a1",
             memorySnapshot: "pinned",
@@ -627,7 +627,7 @@ describe("Session Routes", () => {
       const body = (await res.json()) as Record<string, unknown>;
       expect(body).toMatchObject({
         id: "chat-1",
-        labelText: "New chat",
+        labelText: "New session",
       });
       expect(body).not.toHaveProperty("label");
       expect(body).not.toHaveProperty("tags");
@@ -695,7 +695,7 @@ describe("Session Routes", () => {
       expect(res.status).toBe(409);
       expect(await res.json()).toEqual({
         error:
-          "This Chat's Agent is no longer available in this Workspace and cannot be continued",
+          "This Session's Agent is no longer available in this Workspace and cannot be continued",
       });
       expect(mockPrepareTurn).not.toHaveBeenCalled();
     });
@@ -782,7 +782,7 @@ describe("Session Routes", () => {
 
       expect(res.status).toBe(409);
       expect(await res.json()).toEqual({
-        error: "This Chat has no Agent and cannot be continued",
+        error: "This Session has no Agent and cannot be continued",
       });
       expect(mockPrepareTurn).not.toHaveBeenCalled();
     });
@@ -1078,7 +1078,7 @@ describe("Session Routes", () => {
       });
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({
-        message: "Chat deleted",
+        message: "Session deleted",
       });
       expect(fake.tables.agent_session).toEqual([]);
     });
@@ -1102,7 +1102,7 @@ describe("Session Routes", () => {
 
       expect(res.status).toBe(409);
       expect(await res.json()).toEqual({
-        error: "A reply is still being written in this Chat",
+        error: "A reply is still being written in this Session",
       });
       expect(fake.tables.agent_session.map((row) => row.id)).toEqual([
         "chat-1",

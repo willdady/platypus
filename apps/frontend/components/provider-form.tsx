@@ -1072,7 +1072,7 @@ function ProviderForm({
               />
             )}
             <FieldDescription>
-              The models this provider exposes. Agents and Chats choose from
+              The models this provider exposes. Agents and Sessions choose from
               this list.
             </FieldDescription>
             {modelIdsError && <FieldError>{modelIdsError}</FieldError>}
@@ -1224,8 +1224,8 @@ function ProviderForm({
               <FieldTitle id="provider-headers-label">Headers</FieldTitle>
               <FieldDescription>
                 Optional HTTP headers sent with every request. Use{" "}
-                {"${SESSION_ID}"} in a value to send the Chat&apos;s id, or the
-                Trigger run&apos;s id for a headless run.
+                {"${SESSION_ID}"} in a value to send the Session&apos;s id, or
+                the Trigger run&apos;s id for a headless run.
               </FieldDescription>
               <KeyValueRowsEditor
                 rows={formData.headerRows}
@@ -1270,7 +1270,7 @@ function ProviderForm({
               error={validationErrors.searchSource}
               description={
                 <>
-                  Which search this provider&apos;s chat turns use: none, the
+                  Which search this provider&apos;s turns use: none, the
                   vendor&apos;s own tool, or a plugin Web-search backend.
                   {!!webBackendsError && (
                     <span className="block text-destructive">

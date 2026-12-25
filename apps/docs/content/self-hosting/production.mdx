@@ -85,11 +85,11 @@ second. nginx's `limit_req`, Caddy's rate-limit handler, Traefik's `RateLimit`
 middleware and every cloud load balancer can express it.
 
 <Callout type="warning">
-  Do not put that limit on all of `/auth/`. The app reads the session from
-  `/auth/get-session` on every page load and again whenever a tab regains focus,
-  so a ten-a-minute ceiling there makes pages fail to load on a reload for no
-  reason the person can see. The backend gives that path its own much larger
-  bound for the same reason. Limit the paths above, not the prefix.
+  Do not put that limit on all of `/auth/`. The app reads the sign-in session
+  from `/auth/get-session` on every page load and again whenever a tab regains
+  focus, so a ten-a-minute ceiling there makes pages fail to load on a reload
+  for no reason the person can see. The backend gives that path its own much
+  larger bound for the same reason. Limit the paths above, not the prefix.
 </Callout>
 
 ## Choose hostnames that let the cookie work
@@ -173,8 +173,8 @@ docker compose exec -T database \
 <Callout type="warning">
   Uploaded files are **not** in that dump. With the default disk backend they
   live in the `./data` bind mount; on S3 they live in your bucket. A database
-  restore without the matching files gives you Chats whose File parts 404. Back
-  both up, from the same moment.
+  restore without the matching files gives you Sessions whose File parts 404.
+  Back both up, from the same moment.
 </Callout>
 
 Schedule the same `pg_dump` on a cron independent of upgrades. The `postgres_data`
@@ -199,7 +199,7 @@ to it (IRSA, a task role or an instance profile; see
 
 The S3 credentials need `s3:PutObject`, `s3:GetObject` and `s3:DeleteObject` on
 the bucket's objects, and `s3:ListBucket` on the bucket itself. Without
-`s3:ListBucket`, deleting a Chat, Workspace or Organization leaves its files
+`s3:ListBucket`, deleting a Session, Workspace or Organization leaves its files
 behind in the bucket.
 
 ## A short checklist

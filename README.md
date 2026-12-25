@@ -22,9 +22,9 @@ Platypus is an open-source, full-stack application for building AI Agents that r
 
 📚 **Full documentation lives at [docs.platypus.chat](https://docs.platypus.chat).**
 
-![The Platypus Workspace home page, with counts of Chats, Agents, Skills, Triggers, Boards and Artifacts above the Workspace's Agents](assets/platypus-workspace-home.png)
+![The Platypus Workspace home page, with counts of Sessions, Agents, Skills, Triggers, Boards and Artifacts above the Workspace's Agents](assets/platypus-workspace-home.png)
 
-![A Platypus Chat with an HTML Artifact, a 3D cloth simulation, previewed in the side panel](assets/platypus-asset-panel.png)
+![A Platypus Session with an HTML Artifact, a 3D cloth simulation, previewed in the side panel](assets/platypus-asset-panel.png)
 
 ## 💡 Why Platypus
 
@@ -38,11 +38,11 @@ Platypus is an open-source, full-stack application for building AI Agents that r
 - **🤖 Agents, Skills & Sub-Agents:** Build an Agent once — model, instructions, and tools — then give it reusable Skills it loads on demand and sub-agents it can delegate to.
 - **🧰 Built-in Tool Sets:** Agents move Kanban cards, post Notifications, manage Triggers, read the web, and even build other Agents and Skills.
 - **🔌 MCP Support:** First-class **Model Context Protocol** support, so Agents connect securely to local and remote data sources.
-- **📡 A2A Endpoints:** Expose an Agent to outside agents and chat platforms over the open [A2A](https://a2a-protocol.org) protocol, with a token per client and every conversation kept as an ordinary Chat.
+- **📡 A2A Endpoints:** Expose an Agent to outside agents and chat platforms over the open [A2A](https://a2a-protocol.org) protocol, with a token per client and every conversation kept as an ordinary Session.
 - **🏖️ Sandbox:** Shell and filesystem access inside an isolated, per-workspace execution environment, with pluggable Docker and SSH reference backends.
-- **🧠 Memory:** Facts and preferences are extracted from your conversations in the background and injected into future chats, so Agents remember you over time.
+- **🧠 Memory:** Facts and preferences are extracted from your conversations in the background and injected into future sessions, so Agents remember you over time.
 - **📋 Boards:** Drag-and-drop Kanban boards, readable and updatable by Agents through built-in tools.
-- **📄 Artifacts:** Agents write standalone, versioned documents, code, Mermaid diagrams, HTML pages, and SVG images that open beside the Chat and live on a Workspace Artifacts page.
+- **📄 Artifacts:** Agents write standalone, versioned documents, code, Mermaid diagrams, HTML pages, and SVG images that open beside the Session and live on a Workspace Artifacts page.
 - **⏰ Triggers:** Run Agents on a cron schedule, as a one-off, or in response to Workspace events like a card landing on a Board.
 - **🔔 Notifications & Webhooks:** Agents post Notifications to the Workspace, and HMAC-signed webhooks push Board and Notification events to your own systems, with per-event filtering and automatic retries.
 - **🏢 Multi-Tenancy:** Organizations and Workspaces isolate data and keep one team's work out of another's.

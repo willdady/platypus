@@ -165,9 +165,9 @@ the full notification record:
 ```
 
 `source` says where the Agent posted it from: `{ "kind": "session", "agentSessionId": … }`
-for a Chat, `{ "kind": "triggerRun", "triggerRunId": … }` for a Trigger run, or
+for a Session, `{ "kind": "triggerRun", "triggerRunId": … }` for a Trigger run, or
 `null`. It is `null` for a notification posted outside either, such as a token
-expiry notice, and for one whose Chat has since been deleted or whose run has
+expiry notice, and for one whose Session has since been deleted or whose run has
 been pruned. Editing a notification never changes it.
 
 `notification.updated` carries the same record, as it stands after the edit:
@@ -483,7 +483,7 @@ When the server is stopped cleanly, it cancels the runs it is holding, so they
 end `cancelled`. A `trigger_run.cancelled` event that isn't delivered before the
 process exits is sent once the server is back. A run that was still going when
 the server crashed is failed by the
-recovery sweep — within about two minutes when its linked Chat stops
+recovery sweep — within about two minutes when its linked Session stops
 sending its heartbeat, otherwise once it is a little older than the run timeout — with an
 `errorMessage` saying the server restarted, and sends `trigger_run.failed` then — not
 when the server comes back up. A run whose Trigger is deleted while it is

@@ -15,7 +15,7 @@ the two applies falls out of the entity's shape in the route tree:
 | Collection member | the entity's page, reached from a list             | go to list | Agents, Blueprints, Skills, Triggers, MCP, Providers, Webhooks, Workspace Context |
 | Entity sub-page   | a `settings/` child of a page the entity owns      | stay       | Boards                                                                            |
 | Singleton         | one per Workspace/Org/account, so there is no list | stay       | Sandbox, Organization, Workspace                                                  |
-| Dialog or inline  | not a page at all                                  | stay       | Members, Invitations, Global Context, everything in Chat                          |
+| Dialog or inline  | not a page at all                                  | stay       | Members, Invitations, Global Context, everything in a Session                          |
 
 Read the shape off `apps/frontend/app`. `settings/webhooks/[webhookId]`
 renders the webhook edit form — a webhook has no detail page, so leaving the
@@ -94,7 +94,7 @@ an info toast. Every other refusal still stays inline.
   `useUnsavedChangesGuard(isDirty)` and routes its own close through the
   `confirmDiscard` it returns.
 - A small dialog or inline action built on `useEntityForm` (member edit,
-  chat rename, issue token) passes `guardUnsavedChanges: false`: it is not a
+  session rename, issue token) passes `guardUnsavedChanges: false`: it is not a
   form the user would lose work in.
 - Programmatic navigation (`router.push` after save or delete) and browser
   Back are never held. The App Router cannot block Back.

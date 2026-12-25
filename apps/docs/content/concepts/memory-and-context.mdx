@@ -8,7 +8,7 @@ import { Callout } from "nextra/components";
 # Memory & context
 
 Two related ideas control what an **Agent** knows about _you_ and your past
-activity, beyond the messages in the current Chat: **Memory** and **Context**.
+activity, beyond the messages in the current Session: **Memory** and **Context**.
 
 ## Memory
 
@@ -50,30 +50,30 @@ dropdowns](/administering/workspaces#the-two-provider-dropdowns).
 ### What the model sees
 
 Once Memory is on, today's summary and those from the previous **2 days** are injected into
-**every** Chat turn in that Workspace, for every Agent, whether or not the Agent
+**every** Turn in that Workspace, for every Agent, whether or not the Agent
 has the **Memory** Tool set. It is not opt-in per Agent and there is no way to
 exclude one Agent from it. The one exception is an
-[A2A](/building-with-platypus/a2a-endpoints#memories) Chat, which gets them only
+[A2A](/building-with-platypus/a2a-endpoints#memories) Session, which gets them only
 when its endpoint has **Include Memories** on.
 
-Which summaries a Chat gets is fixed when it starts. A Chat keeps the same set
+Which summaries a Session gets is fixed when it starts. A Session keeps the same set
 for as long as you keep using it, and picks up current summaries on your next
-message after **an hour** of no activity. A new Chat always starts from current
+message after **an hour** of no activity. A new Session always starts from current
 summaries.
 
 <Callout type="warning">
   Saying something memorable and expecting the assistant to recall it later in
-  the same Chat is the trap. Extraction runs in the background and writes a
-  summary of today, but the Chat you are in keeps the summaries it started with
-  — so the new fact never appears, and the assistant looks like it has forgotten
-  something you just told it. Within one Chat, the conversation itself is what
-  carries recent facts; summaries carry what happened in _other_ Chats. To pull
-  in fresh summaries, start a new Chat once the next background extraction pass
-  has run (see
+  the same Session is the trap. Extraction runs in the background and writes a
+  summary of today, but the Session you are in keeps the summaries it started
+  with — so the new fact never appears, and the assistant looks like it has
+  forgotten something you just told it. Within one Session, the conversation
+  itself is what carries recent facts; summaries carry what happened in _other_
+  Sessions. To pull in fresh summaries, start a new Session once the next
+  background extraction pass has run (see
   [`MEMORY_EXTRACTION_INTERVAL_MS`](/reference/backend-configuration#background-workers)).
   If the Agent has the **Memory** Tool set, `memoryGet` — or `memorySearch`,
   where a **Memory Embedding Provider** is set — reaches summaries written after
-  the Chat started.
+  the Session started.
 </Callout>
 
 The **Memory** Tool set adds something different: the `memorySearch` and
@@ -86,14 +86,14 @@ hide the summaries.
 
 A **Trigger** run is the exception to all of the above: it gets no summaries
 unless you switch them on per Trigger, so an unattended run does not change
-behaviour as you chat elsewhere. See [Memories in a
+behaviour as you talk elsewhere. See [Memories in a
 run](/building-with-platypus/triggers#memories-in-a-run).
 
 ### What Memory is built from
 
-Memory is extracted from the text of your Chats, and only that. Attached files
+Memory is extracted from the text of your Sessions, and only that. Attached files
 and tool results are never remembered. An
-[A2A](/building-with-platypus/a2a-endpoints#memories) Chat is read only when its
+[A2A](/building-with-platypus/a2a-endpoints#memories) Session is read only when its
 endpoint has **Extract Memories** on, and a [Trigger
 run](/building-with-platypus/triggers#memories-in-a-run)'s Transcript only when
 its Trigger has **Extract Memories** on. Of a message's
@@ -102,10 +102,10 @@ you switched away from it stays remembered.
 
 <Callout type="warning">
   There is no screen for viewing, editing, or deleting Memories, and deleting a
-  Chat does not remove what was already extracted from it. Asking the assistant
-  to forget something only changes today's summary. Short of deleting the
-  Workspace, or transferring it with **Keep history** off, the only thing that
-  deletes summaries is the Workspace's [Memory Summary
+  Session does not remove what was already extracted from it. Asking the
+  assistant to forget something only changes today's summary. Short of deleting
+  the Workspace, or transferring it with **Keep history** off, the only thing
+  that deletes summaries is the Workspace's [Memory Summary
   Retention](/administering/workspaces#memory-summary-retention), which keeps
   only the newest daily summaries. Treat anything you say in a Workspace with
   Memory on as something it may keep.
@@ -132,9 +132,9 @@ Agent's Instructions.
   thing, and mixing them up is easy because both end up in the prompt.
 
 Your Workspace Context is **yours**, written under **My settings → Contexts**,
-and nobody else's chats see it. The **Context** field on the Workspace
+and nobody else's Sessions see it. The **Context** field on the Workspace
 settings form belongs to the **Workspace**, is written by whoever administers
-it, and reaches every Chat anyone runs there.
+it, and reaches every Session anyone runs there.
 
 So: put "I prefer terse answers with no preamble" in your own Context. Put "this
 Workspace supports the payments team; the service is called Ledger" in the
@@ -146,8 +146,8 @@ preferences on everyone.
 The third is the model's own **Context window**: how many tokens a model can be
 sent at once, declared on the Provider's model entry. It has nothing to do with either of the
 two above — it is a capacity, not something you write. Where one is declared, a
-Chat shows how much of it your next message will start from; see [How full the
-conversation is](/building-with-platypus/chat#how-full-the-conversation-is) and
+Session shows how much of it your next message will start from; see [How full the
+conversation is](/building-with-platypus/sessions#how-full-the-conversation-is) and
 [What each model entry
 holds](/self-hosting/providers-and-auth#what-each-model-entry-holds).
 
@@ -160,7 +160,7 @@ Context instructs.
 An **Organization** carries an optional free-text **Organization identity /
 context** field, set by an Org Admin. Whatever you write there is folded into
 the system prompt **early** — as framing, alongside the Workspace context — for
-every chat across the Organization.
+every Session across the Organization.
 
 Use it for standing facts about the organization itself: who you are, what you
 do, house tone, standard terminology. It's the org-wide counterpart to the

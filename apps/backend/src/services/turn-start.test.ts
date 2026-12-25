@@ -176,7 +176,7 @@ describe("startTurn", () => {
       .mockResolvedValueOnce([]);
 
     await expect(start(true)).rejects.toThrow(
-      "This Chat's Agent is no longer available in this Workspace and cannot be continued",
+      "This Session's Agent is no longer available in this Workspace and cannot be continued",
     );
     expect(mockStream).not.toHaveBeenCalled();
   });

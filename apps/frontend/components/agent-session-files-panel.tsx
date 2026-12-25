@@ -166,11 +166,11 @@ export function AgentSessionFilesPanel({
 
   return (
     <section
-      aria-label="Chat files"
+      aria-label="Session files"
       className="flex size-full flex-col overflow-hidden"
     >
       <div className="flex items-center justify-between border-b px-4 py-3">
-        <h2 className="font-medium text-sm">Files in this chat</h2>
+        <h2 className="font-medium text-sm">Files in this session</h2>
         <Button
           size="icon-xs"
           variant="ghost"
@@ -236,7 +236,7 @@ export function AgentSessionFilesPanel({
               data.offered.length > 0) && (
               <div>
                 <h3 className="mb-2 text-muted-foreground text-xs font-medium uppercase">
-                  Made in this chat
+                  Made in this session
                 </h3>
                 {loading && (
                   <LoadingRegion
@@ -256,7 +256,7 @@ export function AgentSessionFilesPanel({
                 )}
                 {(rows.length > 0 || data.offered.length > 0) && (
                   <ul
-                    aria-label="Made in this chat"
+                    aria-label="Made in this session"
                     className="flex flex-col gap-2"
                   >
                     {rows.map((artifact) => (

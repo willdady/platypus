@@ -432,7 +432,7 @@ export function AgentSessionView({
     agentsIfLoaded !== undefined &&
     !agentsIfLoaded.some((agent) => agent.id === agentSessionData?.agentId);
   const agentSessionReadOnlyReason = agentSessionHasNoAgent
-    ? "This chat has no Agent, so it can't be continued."
+    ? "This session has no Agent, so it can't be continued."
     : agentSessionAgentGone
       ? TURN_AGENT_UNAVAILABLE_ERROR
       : null;
@@ -614,7 +614,7 @@ export function AgentSessionView({
         size="sm"
         className="h-7 aria-pressed:bg-accent aria-pressed:text-accent-foreground dark:aria-pressed:hover:bg-accent"
         aria-pressed={filesListShown}
-        aria-label={`Files in this chat, ${shownFilesCount} items`}
+        aria-label={`Files in this session, ${shownFilesCount} items`}
         onClick={() => {
           if (filesListShown) {
             setFilesPanelOpen(false);
@@ -788,7 +788,9 @@ export function AgentSessionView({
       >
         {filesButton}
         <h1 className="sr-only">
-          {agentSessionData ? agentSessionLabel(agentSessionData) : "New chat"}
+          {agentSessionData
+            ? agentSessionLabel(agentSessionData)
+            : "New session"}
         </h1>
         <Conversation
           className={cn(

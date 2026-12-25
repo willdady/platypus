@@ -55,10 +55,10 @@ describe("session labels", () => {
 
   it("stays readable for a Session with neither text nor files", () => {
     expect(agentSessionLabelFromParts({ createdAt, parts: [] })).toBe(
-      "2026-03-04 · New chat",
+      "2026-03-04 · New session",
     );
     expect(agentSessionLabelFromMessages({ createdAt, messages: [] })).toBe(
-      "2026-03-04 · New chat",
+      "2026-03-04 · New session",
     );
   });
 

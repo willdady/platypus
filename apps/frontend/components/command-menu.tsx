@@ -165,7 +165,7 @@ export function CommandMenu({ orgId, workspaceId }: CommandMenuProps) {
             }}
           >
             <BotMessageSquare />
-            <span>New chat</span>
+            <span>New session</span>
           </CommandItem>
           <CommandItem
             onSelect={() => {

@@ -12,8 +12,8 @@ OIDC, no SAML, no social login, and no configuration that adds any of them. If a
 identity-provider requirement is a condition of adopting Platypus, it is not met
 today.
 
-Sessions are cookies, signed with `BETTER_AUTH_SECRET` and valid for **7 days**
-after their last use. A revoked session, or one signed out after a password
+Sign-in sessions are cookies, signed with `BETTER_AUTH_SECRET` and valid for **7 days**
+after their last use. A revoked sign-in session, or one signed out after a password
 change, stops working once its 5-minute cookie cache expires. Rotating the
 secret signs everybody out.
 
@@ -73,7 +73,7 @@ immediately — **email verification is off**, so no address is ever confirmed.
 The mitigating half, worth knowing before you panic:
 
 A self-registered account has **no Organization and no Workspace**. Signing in
-gets them an empty shell — nothing to read, nothing to run, no model, no Chats.
+gets them an empty shell — nothing to read, nothing to run, no model, no Sessions.
 Only a **Super Admin** can create an Organization, and only an **Org Admin** can
 invite someone into one. So open sign-up leaks the ability to hold an account, not
 the ability to reach anything in your deployment.
@@ -179,15 +179,15 @@ Admin's to manage.
 Removing a member means deciding each Workspace they own in the Organization:
 transfer it to another member, or delete it. The removal waits until every one
 has a choice, and goes through all at once or not at all. A deleted Workspace
-stops any Chat reply, Trigger run or A2A task still running in it before it is
+stops any Session reply, Trigger run or A2A task still running in it before it is
 removed.
 
 ### Whose Workspace it is
 
 A Workspace belongs to the **Organization**, not to its owner. Its owner is the
-one person who chats in it, but an Org Admin can read every Chat in it, and can
+one person who talks to Agents in it, but an Org Admin can read every Session in it, and can
 hand it to another member, history included. Tell the people you invite: a
-Chat in a work Workspace is no more private than a company mailbox.
+Session in a work Workspace is no more private than a company mailbox.
 
 An Org Admin or Super Admin transfers a Workspace from its settings, or while
 removing its owner — see [Transferring a
@@ -205,7 +205,7 @@ is marked verified; because email verification is off there is no flow that ever
 verifies anybody else. It is not a problem to fix — nothing is gated on it.
 
 A row's **⋮** menu offers **Change password** and **Delete**. Deleting a User
-also deletes any Workspace they own, stopping any running Chat reply, Trigger
+also deletes any Workspace they own, stopping any running Session reply, Trigger
 run or A2A task in it first.
 
 This is the screen to use when somebody has locked themselves out, or when a

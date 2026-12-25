@@ -293,7 +293,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
                 setContext(e.target.value);
               }}
               error={workspaceErrors.context}
-              description="Additional context about this workspace included in all chats in this workspace"
+              description="Additional context about this workspace included in all sessions in this workspace"
               className="!font-mono"
               maxLength={CONTEXT_MAX_LENGTH}
             />
@@ -304,7 +304,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
 
       <div hidden={step !== 1}>
         <p className="mb-6 text-sm text-muted-foreground">
-          A workspace needs at least one provider before it can run chats or
+          A workspace needs at least one provider before it can run sessions or
           agents.
         </p>
         <Tabs

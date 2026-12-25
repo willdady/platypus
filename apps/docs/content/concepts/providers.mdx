@@ -29,7 +29,7 @@ A Provider carries:
   such as the context window,
 - and the [Job settings](#job-settings) sent with the memory extraction model.
 
-When you run a Chat turn, you select an
+When you run a Turn, you select an
 **[Agent](/concepts/agents)** that already points at a Provider and model for
 you.
 
@@ -54,7 +54,7 @@ can select its models, but opens it read-only with **API Key** and **Headers**
 empty. A Shared Provider's credentials are hidden inside every Workspace, Org
 Admins included; an Org Admin reads them from the Organization.
 
-**Why this matters to you:** the models you can pick on a Chat or an Agent come
+**Why this matters to you:** the models you can pick on a Session or an Agent come
 from the Providers available in your Workspace. If a model you expect isn't
 there, it's because no available Provider has it enabled — whoever manages that
 Provider controls the list.
@@ -69,9 +69,9 @@ or test a Provider while duplicate names are present.
 A custom header's **value** can carry a placeholder, replaced on every request
 with a value from the work being done. The only one is `${SESSION_ID}`:
 
-| Placeholder     | Replaced with                                                                                                                                                                                                                                                             |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `${SESSION_ID}` | The **Chat**'s id, for anything done in that Chat — its turns, the Sub-Agents they delegate to, its Memories and its Transcript summary. For a headless **Trigger** run, that run's id instead, so a Chat keeps one session upstream and each Trigger run starts its own. |
+| Placeholder     | Replaced with                                                                                                                                                                                                                                                                      |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `${SESSION_ID}` | The **Session**'s id, for anything done in that Session — its turns, the Sub-Agents they delegate to, its Memories and its Transcript summary. For a headless **Trigger** run, that run's id instead, so a Session keeps one session upstream and each Trigger run starts its own. |
 
 A value may contain the placeholder more than once, and header _names_ are never
 substituted. A `$` not followed by `{` is sent as written. Any other
@@ -144,7 +144,7 @@ The **Memory Extraction Model** is chosen from the Provider's **Models** list,
 or set to **None**. A Provider with no memory extraction model can't be chosen
 for memory extraction. **Settings**, beside it, opens that model's Job settings:
 the Reasoning controls and sampling parameters sent when it pulls memories from
-a Chat. **Settings** is greyed out until a model is chosen.
+a Session. **Settings** is greyed out until a model is chosen.
 
 | Field                                                                                        | What it does                                                                                                                      |
 | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -174,7 +174,7 @@ form, unsaved edits included. Nothing is saved, and the test leaves nothing
 behind.
 
 Use it after setting up a Provider. It finds a wrong API key, Base URL, API mode
-or model id in one click, instead of on a Chat's first turn. You can test before
+or model id in one click, instead of on a Session's first turn. You can test before
 the form is finished: the test needs the API key and the model list, not a Name
 or a memory extraction model.
 
@@ -202,7 +202,7 @@ reason; it says nothing about the connection.
 Every Provider failure shows the Provider's own message verbatim, so a proxy's
 or a vendor's explanation is not lost.
 
-A test has no Chat or Trigger run behind it, so a `${SESSION_ID}` placeholder in
+A test has no Session or Trigger run behind it, so a `${SESSION_ID}` placeholder in
 a custom header value is replaced with a fixed test id. The verdict on the card
 says when that happened.
 
@@ -250,7 +250,7 @@ File part follows from that:
   and sent in the file's place, marked as extracted text. This is what makes
   File parts usable with local and proxied models.
 - **It's anything else** — the turn is refused before it runs, naming the file,
-  and nothing is saved to the Chat. You can remove the file or use an Agent
+  and nothing is saved to the Session. You can remove the file or use an Agent
   whose model accepts it.
 
 <Callout type="info">
@@ -264,14 +264,14 @@ File part follows from that:
 
 **Why this matters to you:** attaching a PDF to a small self-hosted model still
 works, but the model is reading a text rendering of it, not the document. The
-Chat warns you when the model you've selected can't read a File part natively,
+Session warns you when the model you've selected can't read a File part natively,
 and refuses up front rather than failing mid-turn. Whoever manages the Provider
 sets the per-model types — see [Self-Hosting → Providers &
 authentication](/self-hosting/providers-and-auth).
 
 ## Web search
 
-Whether a Chat offers the **Search** toggle, and what it searches with, is a
+Whether a Session offers the **Search** toggle, and what it searches with, is a
 property of the Provider, decided by one **Web search** field under **Advanced
 settings**.
 
@@ -301,7 +301,7 @@ Three things the field tells you about a selection:
 
 - **A selection whose Plugin is gone** stays in the list, marked **(not
   installed)**, rather than quietly reading as None — so you can see what the
-  Provider points at and change it. Such a selection runs no search: the Chat
+  Provider points at and change it. Such a selection runs no search: the Session
   still offers **Search**, and each reply says _Search was unavailable — this
   reply was written without it._
 - **Platypus couldn't load the installed backends** — the field says so and

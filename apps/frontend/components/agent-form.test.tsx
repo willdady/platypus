@@ -942,7 +942,7 @@ describe("AgentForm Fallback model", () => {
     expect(await screen.findByText("Fallback model")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Used by Trigger runs when this Agent's primary Provider is unavailable. Chat turns never switch models.",
+        "Used by Trigger runs when this Agent's primary Provider is unavailable. Turns never switch models.",
       ),
     ).toBeInTheDocument();
 

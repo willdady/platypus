@@ -3,7 +3,7 @@ import { renderHook } from "@testing-library/react";
 import { useDocumentTitle } from "./use-document-title";
 
 beforeEach(() => {
-  document.title = "Chat | Research | Platypus";
+  document.title = "Session | Research | Platypus";
 });
 
 describe("useDocumentTitle", () => {
@@ -27,7 +27,7 @@ describe("useDocumentTitle", () => {
   it("leaves the route's title alone until the entity has a name", () => {
     renderHook(() => useDocumentTitle(undefined, "Research"));
 
-    expect(document.title).toBe("Chat | Research | Platypus");
+    expect(document.title).toBe("Session | Research | Platypus");
   });
 
   it("names only the entity and the app when the Workspace is unknown", () => {
@@ -46,7 +46,7 @@ describe("useDocumentTitle", () => {
 
     rerender({ name: undefined });
 
-    expect(document.title).toBe("Chat | Research | Platypus");
+    expect(document.title).toBe("Session | Research | Platypus");
   });
 
   it("puts the route's title back on unmount", () => {
@@ -56,7 +56,7 @@ describe("useDocumentTitle", () => {
 
     unmount();
 
-    expect(document.title).toBe("Chat | Research | Platypus");
+    expect(document.title).toBe("Session | Research | Platypus");
   });
 
   it("leaves a title the next route set on unmount", () => {

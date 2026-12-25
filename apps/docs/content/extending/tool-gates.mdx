@@ -14,7 +14,7 @@ only gates: it cannot change a call's arguments, and it cannot rewrite, redact
 or annotate a result.
 
 An enabled gate applies to the whole deployment: every Organization, every
-Chat, Trigger run, A2A call and Sub-Agent run, and every tool, whether it came
+Session, Trigger run, A2A call and Sub-Agent run, and every tool, whether it came
 from a core Tool set, a third-party Plugin or an MCP server. A gate can be a
 plain rule list or a call to a classifier; Platypus sees only the Verdict. One
 ships in the box — the decision-model gate, enabled as described in
@@ -34,7 +34,7 @@ Plugin's deploy-time block, and a signal. Read the exact shapes off
 | `args`                            | The arguments the model sent.                                                                                           |
 | `toolSetId`                       | The Tool set or MCP server the tool came from. Absent for the tools Platypus adds itself, such as Sub-Agent delegation. |
 | `orgId`, `workspaceId`, `agentId` | Where the call is made.                                                                                                 |
-| `attended`                        | `true` only in a top-level Chat turn someone is watching. Trigger runs, A2A calls and Sub-Agent runs are unattended.    |
+| `attended`                        | `true` only in a top-level Turn someone is watching. Trigger runs, A2A calls and Sub-Agent runs are unattended.         |
 | `readOnlyHint`                    | `read-only` or `writes` when the tool declared which, `undeclared` when it didn't. Only MCP servers declare it today.   |
 
 A gate sees nothing else: no credentials, and no message history. Treat
@@ -67,9 +67,9 @@ export const plugin: PlatypusPlugin = {
 - **`deny`** — the call does not run, and no one can override that. The model
   receives a tool error that names your gate and carries your `reason`, and the
   run continues, so the Agent can try something else or explain itself. The
-  Chat's tool card shows **Denied** with the reason, and the Run timeline shows
+  Session's tool card shows **Denied** with the reason, and the Run timeline shows
   the call as cancelled with the reason.
-- **`ask`** — a person may decide. In a top-level Chat turn the reply stops
+- **`ask`** — a person may decide. In a top-level Turn the reply stops
   once the model's current step is done, and the Workspace Owner sees the call
   with your `reason` and **Approve** / **Deny** buttons. An approved call runs
   without any gate being asked about it again; a denied one reaches the model
@@ -143,13 +143,13 @@ further yourself.
 <Callout type="warning">
   A gate that throws, returns something that is not a Verdict, or doesn't answer
   within its `timeoutMs` counts as `ask` — so the call does not run unless a
-  person in a Chat approves it. A gate that never answers stops every unattended
-  tool call on the deployment, and asks about every attended one. That is
-  deliberate: a gate that times out under load must not let through the calls it
-  exists to stop. Budget your timeout for your slowest honest answer, and honour
-  the `signal`. On the result stage the same failure withholds the result, and a
-  gate that never answers leaves every tool result withheld across the
-  deployment.
+  person in a Session approves it. A gate that never answers stops every
+  unattended tool call on the deployment, and asks about every attended one.
+  That is deliberate: a gate that times out under load must not let through the
+  calls it exists to stop. Budget your timeout for your slowest honest answer,
+  and honour the `signal`. On the result stage the same failure withholds the
+  result, and a gate that never answers leaves every tool result withheld across
+  the deployment.
 </Callout>
 
 `timeoutMs` defaults to **10 000** ms and is capped at **30 000**. A

@@ -429,7 +429,7 @@ export function AgentsList({
             <EmptyCard
               icon={<Bot />}
               title="No agents yet"
-              description="Create an agent to start chatting with it in this workspace."
+              description="Create an agent to start talking to it in this workspace."
               action={actions}
             />
           )
@@ -444,7 +444,7 @@ export function AgentsList({
         actions={(agent) => (
           <Button size="sm" asChild>
             <Link href={routes.sessions.forAgent(agent.id)}>
-              <BotMessageSquare /> New chat
+              <BotMessageSquare /> New session
             </Link>
           </Button>
         )}

@@ -242,7 +242,7 @@ describe("createArtifactTools", () => {
         "agent-1",
       );
       const created = (await callOkTool(turnTools.createArtifact, {
-        title: "Made outside a Chat",
+        title: "Made outside a Session",
         type: "markdown",
         content: "Done",
       })) as CreatedArtifact;

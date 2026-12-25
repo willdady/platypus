@@ -243,7 +243,7 @@ agentSession.delete(
       agentSessionStorageKeyPrefix({ orgId, workspaceId, agentSessionId }),
     );
 
-    return c.json({ message: "Chat deleted" });
+    return c.json({ message: "Session deleted" });
   },
 );
 
@@ -304,7 +304,7 @@ agentSession.post(
       instruction,
     });
     if (!summary) {
-      throw new UpstreamError("The model could not summarise this Chat");
+      throw new UpstreamError("The model could not summarise this Session");
     }
     return c.json(summary, 201);
   },

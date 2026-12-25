@@ -261,9 +261,9 @@ describe("session messages", () => {
       expect(turn.turnId).toBe("u2");
     });
 
-    const notAReply = "Only a reply still in the Chat can regenerate";
+    const notAReply = "Only a reply still in the Session can regenerate";
     const messageGone =
-      "This reply's message is no longer in the Chat, so it cannot regenerate";
+      "This reply's message is no longer in the Session, so it cannot regenerate";
     const notYours = "Only a reply to one of your messages can regenerate";
 
     it.each([

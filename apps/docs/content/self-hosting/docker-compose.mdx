@@ -202,7 +202,7 @@ curl -fsSL https://platypus.chat/install.sh | PLATYPUS_DOMAIN=chat.example.com b
 </Callout>
 
 The installer refuses to run against a directory that already has a `.env`, and
-changes nothing there: that file holds the secret your sessions are signed with
+changes nothing there: that file holds the secret your sign-in sessions are signed with
 and can't be regenerated. To move an existing install to a new release, see
 [Upgrading](#upgrading).
 
@@ -314,7 +314,7 @@ cookie covers both.
 
 Two proxy details the backend depends on are already in the block: the real
 client address arrives as a single-value `X-Forwarded-For` (the auth rate
-limiter counts per address), and Chat runs on `/api` stream through instead of
+limiter counts per address), and Session runs on `/api` stream through instead of
 being buffered, so a reply arrives incrementally.
 
 Caddy here does **not** rate-limit: the stock image has no rate limiter. The
@@ -417,7 +417,7 @@ When the backend starts against a database with **no Organizations**, it seeds:
   `admin` role — the **Operator**), and
 - that user's membership of the Default Organization.
 
-No Workspace: a Workspace cannot run a Chat until it has a Provider, so you
+No Workspace: a Workspace cannot run a Session until it has a Provider, so you
 create the first one yourself with **Add workspace**, which asks for a Provider
 as part of creating it.
 
@@ -467,7 +467,7 @@ docker compose up -d
 
 <Callout type="error">
   `docker compose down -v` **destroys the `postgres_data` volume and every byte
-  of data in it** — Chats, Agents, Providers, uploaded files. On a first boot
+  of data in it** — Sessions, Agents, Providers, uploaded files. On a first boot
   that never completed there is nothing to lose, which is the only situation
   this page recommends it in. On any other deployment, back up first.
 </Callout>

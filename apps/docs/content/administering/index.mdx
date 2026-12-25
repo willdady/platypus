@@ -11,7 +11,7 @@ This section is for the **Org Admin** — the person who holds the credentials a
 decides what each Workspace can see. You reach all of it from **Organization
 settings**.
 
-A Workspace Owner composes things: Agents, Skills, Chats. You control what they
+A Workspace Owner composes things: Agents, Skills, Sessions. You control what they
 have to compose with. Anything carrying a credential, external reach, or code
 execution — **Providers**, **MCP** servers, **Sandboxes** — is yours by default,
 and you can hand some of it back per Workspace.
@@ -50,7 +50,7 @@ Org Admins and Operators see either link.
 
 | Screen               | For                                                                                                                                       |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| **General**          | The Organization's name, its **Organization ID**, and its identity / context text, folded into every Chat in the Org                      |
+| **General**          | The Organization's name, its **Organization ID**, and its identity / context text, folded into every Session in the Org                   |
 | **Members**          | Who is in the Organization, and their **Org Role**                                                                                        |
 | **Invitations**      | Inviting people in — see [Users & access](/self-hosting/users-and-access)                                                                 |
 | **Providers**        | The credential-bearing model connections                                                                                                  |
@@ -83,7 +83,7 @@ first Workspace's choice to the rest. If nobody else can receive a Workspace,
 
 The removal and every choice in it happen together or not at all: if one
 transfer is refused, nothing changes and the person stays a member. A deleted
-Workspace stops any Chat reply, Trigger run or A2A task still running in it
+Workspace stops any Session reply, Trigger run or A2A task still running in it
 before it is removed. Someone who owns no Workspaces here gets a plain
 confirmation.
 
@@ -226,7 +226,7 @@ endpoint is **Disabled** or its Owner has left never reaches the token check,
 so none of those move it.
 
 **Revoke endpoint** in an endpoint's **⋮** menu deletes it with all of its tokens,
-so its URL stops answering at once. Its Chats are kept. **Revoke token** in a
+so its URL stops answering at once. Its Sessions are kept. **Revoke token** in a
 token's own **⋮** menu deletes one token and leaves the endpoint's other tokens
 working. Either also stops the work
 already running: the revoked clients' running Tasks are canceled, their open

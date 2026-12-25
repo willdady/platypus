@@ -148,7 +148,7 @@ export function TransferWorkspaceAction({
                   {nameOf(newOwnerId)} becomes the owner.{" "}
                   {nameOf(workspace.ownerId)}{" "}
                   {oldOwnerIsAdmin
-                    ? "can no longer chat in it."
+                    ? "can no longer talk to agents in it."
                     : "loses access immediately."}
                 </li>
                 <li>
@@ -164,7 +164,9 @@ export function TransferWorkspaceAction({
                   environment are cleared. Owner-managed providers and MCP
                   servers are switched off.
                 </li>
-                <li>Running chats, Trigger runs and A2A tasks are stopped.</li>
+                <li>
+                  Running sessions, Trigger runs and A2A tasks are stopped.
+                </li>
               </ul>
               {ownProviders.length > 0 && (
                 <div>

@@ -85,8 +85,8 @@ const noticeBody = ({ transferredBy, keepHistory }: WorkspaceTransferInput) =>
   [
     `${transferredBy} transferred this Workspace to you.`,
     keepHistory
-      ? "Its Chats and Memories came with it."
-      : "Its Chats, Memories and Notifications were cleared.",
+      ? "Its Sessions and Memories came with it."
+      : "Its Sessions, Memories and Notifications were cleared.",
     "Every Trigger is switched off, and every Inbound Trigger and A2A token was revoked: turn on and issue the ones you want.",
     "MCP servers that sign in need authorizing again.",
   ].join("\n\n");

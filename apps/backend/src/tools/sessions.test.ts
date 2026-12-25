@@ -316,7 +316,7 @@ describe("createAgentSessionTools", () => {
         agentSessionId: "chat-other-workspace",
       });
 
-      expect(result).toEqual({ error: "Chat not found" });
+      expect(result).toEqual({ error: "Session not found" });
     });
 
     it("is a not-found error for a Session that does not exist", async () => {
@@ -326,7 +326,7 @@ describe("createAgentSessionTools", () => {
         agentSessionId: "missing",
       });
 
-      expect(result).toEqual({ error: "Chat not found" });
+      expect(result).toEqual({ error: "Session not found" });
     });
 
     it("refuses to read its own Session", async () => {
@@ -337,7 +337,7 @@ describe("createAgentSessionTools", () => {
       });
 
       expect(result).toEqual({
-        error: "A Chat cannot read its own Transcript.",
+        error: "A Session cannot read its own Transcript.",
       });
     });
 
@@ -351,7 +351,7 @@ describe("createAgentSessionTools", () => {
       });
 
       expect(result).toEqual({
-        error: "A Chat cannot read its own Transcript.",
+        error: "A Session cannot read its own Transcript.",
       });
     });
 
@@ -364,7 +364,7 @@ describe("createAgentSessionTools", () => {
         await callTool(subAgentTools.readTranscript, {
           agentSessionId: "chat-1",
         }),
-      ).toEqual({ error: "A Chat cannot read its own Transcript." });
+      ).toEqual({ error: "A Session cannot read its own Transcript." });
       expect(
         (await callOkTool(subAgentTools.listSessions, {})).sessions.map(
           (agentSession) => agentSession.id,
@@ -788,7 +788,7 @@ describe("createAgentSessionTools", () => {
 
       expect(result).toEqual({
         error:
-          "The cursor no longer matches this Chat's Active path. Call readTranscript again without a cursor to start from the beginning.",
+          "The cursor no longer matches this Session's Active path. Call readTranscript again without a cursor to start from the beginning.",
       });
     });
 

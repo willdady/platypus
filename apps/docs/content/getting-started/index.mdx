@@ -11,7 +11,7 @@ schedules and events, and connect to your data through the Model Context
 Protocol. This guide takes you from nothing to your first streamed reply.
 
 The fastest path is the Docker quick start below, then a five-step loop:
-**create a Workspace → configure a Provider → create an Agent → start a Chat →
+**create a Workspace → configure a Provider → create an Agent → start a Session →
 send a message**.
 
 ## Before you start
@@ -119,7 +119,7 @@ After signing in you land on the **Default Organization**, which has no
 Workspaces yet. Click **Add workspace**, give it a **Name**, leave yourself as
 the **Owner**, and click **Next**.
 
-> A **Workspace** is your scoped environment — it holds your Chats, Agents,
+> A **Workspace** is your scoped environment — it holds your Sessions, Agents,
 > Skills, MCP servers, and Providers. See [Concepts](/concepts) for how
 > Organizations, Workspaces, and Agents fit together.
 
@@ -159,30 +159,30 @@ and its Provider are saved together, and you land on the Workspace home.
   key that reaches many vendors and is a quick way to try Platypus.
 </Callout>
 
-### Create an Agent and open a Chat
+### Create an Agent and open a Session
 
 With your Provider configured and no Agents yet, the Workspace home's **Agents**
 section shows a short first-Agent form instead of an empty list. **Name** is
 already filled in and **Model** is already selected. Change either if you like,
 then click **Create agent**. Platypus creates an ordinary Agent with default
-settings and opens a new Chat with it selected, ready for your first message.
+settings and opens a new Session with it selected, ready for your first message.
 
 To set Instructions, Tools or Skills from the start, click **Open the full agent
 form** instead.
 
-The new Chat page offers the same form while the Workspace has no Agents. An
+The new Session page offers the same form while the Workspace has no Agents. An
 **Agent** pins a Provider, model, and Instructions (and, later, Tools, Skills,
 and Sub-Agents) into a reusable preset.
 
-### Start a Chat and send a message
+### Start a Session and send a message
 
-Type a message in the Chat that just opened and press **Enter**. The assistant's
-reply streams back token by token — that's a **Chat turn** running end to end:
+Type a message in the Session that just opened and press **Enter**. The assistant's
+reply streams back token by token — that's a **Turn** running end to end:
 resolving your Agent's Provider and model, rendering its system prompt, and
 streaming the model's response.
 
-On an Agent's card, click **New chat** to open another Chat with it. From any
-other Chat, pick the Agent in the selector.
+On an Agent's card, click **New session** to open another Session with it. From any
+other Session, pick the Agent in the selector.
 
 </Steps>
 
@@ -192,7 +192,7 @@ That's the full loop.
 
 - **[Concepts](/concepts)** — what an Agent, a Skill, a Tool set and a Sandbox
   actually are. Read this next; it is the shortest route to using the rest.
-- **[Chat](/building-with-platypus/chat)** — the screen you used a moment ago, and the
+- **[Sessions](/building-with-platypus/sessions)** — the screen you used a moment ago, and the
   parts of it that aren't obvious.
 - **[Self-Hosting](/self-hosting)** — when you're ready to run this somewhere
   other than a laptop.

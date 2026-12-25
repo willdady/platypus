@@ -44,7 +44,7 @@ export function ContextMeterEntrance({
 export function ContextWindowHint({ href }: { href?: string }) {
   return (
     <ComposerNotice tone="info" className={COMPOSER_NOTICE_SLOT}>
-      No Context window set. Long Chats use a text budget instead of a token
+      No Context window set. Long Sessions use a text budget instead of a token
       meter.{" "}
       {href ? (
         <Link

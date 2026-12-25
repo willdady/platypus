@@ -755,7 +755,7 @@ const dockerfileEnv = (
  *
  * Two pages make that claim and both are load-bearing: the Compose page names
  * `./data` as the directory uploads are written to, and the production page
- * sends the Operator there to back them up — a Chat File part is the one thing
+ * sends the Operator there to back them up — a Session File part is the one thing
  * a database dump does not contain, so a wrong directory there is silent data
  * loss discovered at restore time.
  *
@@ -1710,7 +1710,7 @@ const LIMIT_CLAIMS: LimitClaim[] = [
     expected: { max: DEFAULT_MAX_EXTRACTED_TEXT_CHARS },
   },
   {
-    doc: "building-with-platypus/chat.mdx",
+    doc: "building-with-platypus/sessions.mdx",
     anchor: "by default 50,000 characters",
     source: "packages/schemas/index.ts (DEFAULT_MAX_EXTRACTED_TEXT_CHARS)",
     expected: { max: DEFAULT_MAX_EXTRACTED_TEXT_CHARS },
@@ -1864,7 +1864,7 @@ describe("field limits", () => {
 // --- the plugin naming caps --------------------------------------------------
 
 /**
- * A third-party plugin's tool names enter a Chat turn namespaced under its
+ * A third-party plugin's tool names enter a Turn namespaced under its
  * manifest name (issue #664), and each half of that composed name is capped. The
  * two numbers are what a plugin author sizes their manifest and their tools
  * against, and getting one wrong does not surface as a warning — the deployment
@@ -2075,15 +2075,15 @@ const BACKEND_CONSTANTS = [
     source: "apps/backend/src/storage/utils.ts",
     name: "MAX_INLINE_FILE_BYTES",
     phrase: (bytes: number) => `**${bytes / 1024 / 1024} MiB**`,
-    files: ["building-with-platypus/chat.mdx"],
-    cost: "A reader expecting the model to reread a large attachment later in the Chat finds it reported unavailable.",
+    files: ["building-with-platypus/sessions.mdx"],
+    cost: "A reader expecting the model to reread a large attachment later in the Session finds it reported unavailable.",
   },
   {
     source: "apps/backend/src/services/image-reduction.ts",
     name: "MAX_MODEL_IMAGE_BASE64_BYTES",
     phrase: (bytes: number) => `${bytes / 1024 / 1024} MB`,
     files: [
-      "building-with-platypus/chat.mdx",
+      "building-with-platypus/sessions.mdx",
       "self-hosting/providers-and-auth.mdx",
     ],
     cost: "A reader attaching a large image expects it to reach the model untrimmed, or trims it harder than needed, at a size the page never stated.",
@@ -2121,7 +2121,7 @@ const BACKEND_CONSTANTS = [
     name: "AGENT_SESSION_COMPACT_INSTRUCTION_MAX_LENGTH",
     phrase: (chars: number) =>
       `**${chars.toLocaleString("en-US")} characters**`,
-    files: ["building-with-platypus/chat.mdx"],
+    files: ["building-with-platypus/sessions.mdx"],
     cost: "A User writing a long `/compact` instruction is refused at a length the page never warned of.",
   },
   {
@@ -2163,7 +2163,7 @@ const BACKEND_CONSTANTS = [
     source: "packages/plugin-sdk/index.ts",
     name: "SANDBOX_TRANSFER_MAX_BYTES",
     phrase: (bytes: number) => `**${bytes / 1024 / 1024} MiB**`,
-    files: ["concepts/sandboxes.mdx", "building-with-platypus/chat.mdx"],
+    files: ["concepts/sandboxes.mdx", "building-with-platypus/sessions.mdx"],
     cost: "A User uploading a large file is refused at a size the page never warned of.",
   },
   {
@@ -2192,7 +2192,7 @@ const BACKEND_CONSTANTS = [
     source: "apps/backend/src/runs/run-lifecycle.ts",
     name: "ABORT_GRACE_MS",
     phrase: (ms: number) => `${NUMBER_WORDS[ms / 1_000] ?? ms / 1_000} seconds`,
-    files: ["building-with-platypus/chat.mdx"],
+    files: ["building-with-platypus/sessions.mdx"],
     cost: "A User who presses stop and sends at once is refused for longer than the page said.",
   },
   {
@@ -2415,7 +2415,7 @@ const SCHEMA_CONSTANTS = [
     name: "TOOL_RESULT_CLEARING_THRESHOLD",
     value: TOOL_RESULT_CLEARING_THRESHOLD,
     phrase: (fraction: number) => `**${Math.round(fraction * 100)}%**`,
-    files: ["building-with-platypus/chat.mdx"],
+    files: ["building-with-platypus/sessions.mdx"],
     cost: "A User watching the context meter expects older tool results to drop at the wrong point.",
   },
   {
@@ -2423,14 +2423,14 @@ const SCHEMA_CONSTANTS = [
     value: TOOL_RESULT_CLEARING_KEEP_RECENT,
     phrase: (count: number) =>
       `The ${NUMBER_WORDS[count] ?? count} most recent results stay`,
-    files: ["building-with-platypus/chat.mdx"],
+    files: ["building-with-platypus/sessions.mdx"],
     cost: "A User expects the model to still see a tool result it no longer gets.",
   },
   {
     name: "TOOL_CLEARING_BATCH",
     value: TOOL_CLEARING_BATCH,
     phrase: (count: number) => `in batches of ${NUMBER_WORDS[count] ?? count}`,
-    files: ["building-with-platypus/chat.mdx"],
+    files: ["building-with-platypus/sessions.mdx"],
     cost: "A User expects clearing to move one result at a time and discard the cached prefix on every step.",
   },
   {
@@ -2445,7 +2445,7 @@ const SCHEMA_CONSTANTS = [
     value: TOOL_INPUT_CLEARING_KEEP_RECENT,
     phrase: (count: number) =>
       `The ${NUMBER_WORDS[count] ?? count} most recent writes keep what`,
-    files: ["building-with-platypus/chat.mdx"],
+    files: ["building-with-platypus/sessions.mdx"],
     cost: "A User expects the model to still see what an older write sent.",
   },
   {
@@ -2626,12 +2626,12 @@ const UNPINNED_NUMBERS: (PagePhrase & { reason: string })[] = [
     reason: "behaviour, not a limit: one history entry per write",
   },
   {
-    file: "building-with-platypus/chat.mdx",
+    file: "building-with-platypus/sessions.mdx",
     phrase: "33%",
     reason: "illustrative context-meter reading (42K of 128K)",
   },
   {
-    file: "building-with-platypus/chat.mdx",
+    file: "building-with-platypus/sessions.mdx",
     phrase: "7 days",
     reason: "the sidebar's Last 7 days group; accurate, not yet pinned",
   },

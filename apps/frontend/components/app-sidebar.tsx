@@ -168,7 +168,7 @@ export function AppSidebar() {
         ]
       : []),
     {
-      label: hasRecent ? "Other" : "Chats",
+      label: hasRecent ? "Other" : "Sessions",
       agentSessions: hasRecent ? other : agentSessions,
       icon: CalendarDays,
     },
@@ -195,7 +195,7 @@ export function AppSidebar() {
             onNavigate={closeSheet}
           />
         )}
-        <nav aria-label="Chats" className="flex min-h-0 flex-1 flex-col">
+        <nav aria-label="Sessions" className="flex min-h-0 flex-1 flex-col">
           <SidebarHeader>
             <SidebarMenu>
               <SidebarMenuItem>
@@ -209,20 +209,20 @@ export function AppSidebar() {
                         className="block"
                       >
                         <Button disabled className="w-full">
-                          <BotMessageSquare /> New chat
+                          <BotMessageSquare /> New session
                         </Button>
                       </span>
                     </TooltipTrigger>
                     <TooltipContent>
                       {canAddProvider
-                        ? "Add a provider to start a chat"
+                        ? "Add a provider to start a session"
                         : "Ask an organization admin to add a provider"}
                     </TooltipContent>
                   </Tooltip>
                 ) : (
                   <Button asChild className="w-full">
                     <Link href={routes.sessions.root} onClick={closeSheet}>
-                      <BotMessageSquare /> New chat
+                      <BotMessageSquare /> New session
                     </Link>
                   </Button>
                 )}
@@ -236,7 +236,7 @@ export function AppSidebar() {
                 <div className="p-2">
                   <ListError
                     error={agentSessionListError}
-                    subject="chats"
+                    subject="sessions"
                     onRetry={() => void revalidateAgentSessionList()}
                   />
                 </div>
@@ -326,7 +326,7 @@ export function AppSidebar() {
       </Sidebar>
 
       <DeleteConfirmDialog
-        noun="chat"
+        noun="session"
         name={
           agentSessionDelete.target
             ? agentSessionLabel(agentSessionDelete.target)
@@ -340,7 +340,7 @@ export function AppSidebar() {
 
 function AgentSessionHistorySkeleton() {
   return (
-    <LoadingRegion label="Loading chats">
+    <LoadingRegion label="Loading sessions">
       <SidebarGroup>
         <SidebarGroupLabel>
           <Skeleton className="mr-2 size-4" />

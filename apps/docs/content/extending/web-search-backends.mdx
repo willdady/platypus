@@ -1,19 +1,19 @@
 ---
 title: Web-search backends
-description: Serve the Chat Search toggle from your own search service by supplying two executors — core owns the tools around them.
+description: Serve the Session Search toggle from your own search service by supplying two executors — core owns the tools around them.
 ---
 
 import { Callout } from "nextra/components";
 
 # Web-search backends
 
-A **Web-search backend** fills the Chat **Search** toggle from a service you
+A **Web-search backend** fills the Session **Search** toggle from a service you
 choose — SearXNG, a commercial search API, a headless browser. It exists for the
 Providers that have no web search of their own: a self-hosted OpenAI-compatible
 endpoint such as vLLM, Ollama or LiteLLM, or Bedrock. An Org Admin points a
 Provider at your backend — as can a Workspace Owner, on a Workspace-scoped
 Provider where **Owner-managed providers** is on — and the **Search** toggle
-appears in Chat on a Provider that never had one.
+appears in Session on a Provider that never had one.
 
 Core owns this Extension point and every backend that fills it is a Plugin. One
 ships in the box — Exa, enabled as described in [Configuration → Web
@@ -115,7 +115,7 @@ index, so a 1M-character page is one `fetchUrl` call and ten `read_url` calls.
   not tidiness: a hosted search API's error routinely embeds the URL it called,
   and that URL routinely carries the Operator's API key as a query parameter —
   putting it in a tool result would hand the key to the model and store it in
-  the Chat. Write the diagnostic detail you need into your own logger.
+  the Session. Write the diagnostic detail you need into your own logger.
 </Callout>
 
 ## The signal your executors get
@@ -126,7 +126,7 @@ most backends — and your upstream request stops when core stops waiting.
 
 It fires for either of two reasons, and you do not need to tell them apart:
 
-- the person in the Chat pressed stop, or their run was cancelled;
+- the person in the Session pressed stop, or their run was cancelled;
 - your own `timeoutMs` deadline passed.
 
 `createExecutors` itself gets no signal, but a cancelled turn stops core waiting
