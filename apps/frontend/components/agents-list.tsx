@@ -116,8 +116,9 @@ export function AgentsList({
   const [agentToClone, setAgentToClone] = useState<SerializedAgent | null>(
     null,
   );
-  const [agentToArchive, setAgentToArchive] =
-    useState<SerializedAgent | null>(null);
+  const [agentToArchive, setAgentToArchive] = useState<SerializedAgent | null>(
+    null,
+  );
   const { page: pageItems } = useListParams("agentsPage");
 
   const scope: Scope = { orgId, workspaceId };

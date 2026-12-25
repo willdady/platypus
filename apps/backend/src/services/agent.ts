@@ -5,7 +5,16 @@ import {
   FALLBACK_PAIR_MESSAGE,
   FALLBACK_SAME_MODEL_MESSAGE,
 } from "@platypus/schemas";
-import { asc, and, eq, gte, isNotNull, isNull, or, type SQL } from "drizzle-orm";
+import {
+  asc,
+  and,
+  eq,
+  gte,
+  isNotNull,
+  isNull,
+  or,
+  type SQL,
+} from "drizzle-orm";
 import { db, type Tx } from "../index.ts";
 import {
   agent as agentTable,
@@ -22,7 +31,12 @@ import {
   findNonSharedReferences,
   type ReferenceBlocker,
 } from "./agent-scope-validation.ts";
-import { ConflictError, LockedError, NotFoundError, ValidationError } from "../errors.ts";
+import {
+  ConflictError,
+  LockedError,
+  NotFoundError,
+  ValidationError,
+} from "../errors.ts";
 import {
   inUseConflict,
   listOrgScopedIds,

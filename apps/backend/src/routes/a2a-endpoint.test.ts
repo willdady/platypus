@@ -134,7 +134,7 @@ describe("A2A endpoint routes", () => {
 
     it("marks an endpoint whose Agent is archived", async () => {
       const fake = seed({ endpoints: [endpoint()] });
-      fake.tables.agent[0]!.archivedAt = "2026-01-01";
+      fake.tables.agent[0].archivedAt = "2026-01-01";
 
       const res = await app.request(baseUrl);
 
@@ -145,7 +145,7 @@ describe("A2A endpoint routes", () => {
 
     it("creates no endpoint for an archived Agent", async () => {
       const fake = seed({ endpoints: [] });
-      fake.tables.agent[0]!.archivedAt = "2026-01-01";
+      fake.tables.agent[0].archivedAt = "2026-01-01";
 
       const res = await send("", "POST", { agentId: "agent-1" });
 

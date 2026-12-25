@@ -96,7 +96,9 @@ function A2aEndpointsList({
         badges={(endpoint) => (
           <>
             {!endpoint.enabled && <DisabledBadge />}
-            {endpoint.agentArchived && <StatusBadge>Agent archived</StatusBadge>}
+            {endpoint.agentArchived && (
+              <StatusBadge>Agent archived</StatusBadge>
+            )}
             {endpoint.liveTokenCount === 0 && (
               <StatusBadge>No active tokens</StatusBadge>
             )}

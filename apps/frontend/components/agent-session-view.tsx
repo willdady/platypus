@@ -803,19 +803,20 @@ export function AgentSessionView({
       {agentIsArchived && <Badge variant="secondary">Archived</Badge>}
     </div>
   ) : null;
-  const settingsButton = settingsHref && !agentIsArchived ? (
-    <Button
-      asChild
-      variant="ghost"
-      size="sm"
-      className="size-7 p-0! xl:w-auto xl:px-2.5!"
-    >
-      <Link href={settingsHref} aria-label="Settings">
-        <Settings className="size-4" />
-        <span className="hidden xl:inline">Settings</span>
-      </Link>
-    </Button>
-  ) : null;
+  const settingsButton =
+    settingsHref && !agentIsArchived ? (
+      <Button
+        asChild
+        variant="ghost"
+        size="sm"
+        className="size-7 p-0! xl:w-auto xl:px-2.5!"
+      >
+        <Link href={settingsHref} aria-label="Settings">
+          <Settings className="size-4" />
+          <span className="hidden xl:inline">Settings</span>
+        </Link>
+      </Button>
+    ) : null;
   const headerActions = (
     <HeaderActionsPortal>
       <div className="flex min-w-0 items-center gap-0.5 xl:gap-1.5">

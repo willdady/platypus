@@ -13,12 +13,7 @@ import {
   SkeletonLine,
 } from "@/components/list-skeletons";
 import { RowActionsMenu } from "@/components/row-actions-menu";
-import {
-  Bot,
-  ChevronRight,
-  RotateCcw,
-  Share2,
-} from "lucide-react";
+import { Bot, ChevronRight, RotateCcw, Share2 } from "lucide-react";
 import { type Agent, type ArchivedAgent } from "@platypus/schemas";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
@@ -59,10 +54,8 @@ export function OrgAgentsList({ orgId }: { orgId: string }) {
     mutate,
   } = useScopedList<Agent>("agents", scope);
 
-  const {
-    results: archivedAgents,
-    mutate: mutateArchived,
-  } = useScopedList<ArchivedAgent>(ARCHIVED_AGENTS_ENTITY, scope);
+  const { results: archivedAgents, mutate: mutateArchived } =
+    useScopedList<ArchivedAgent>(ARCHIVED_AGENTS_ENTITY, scope);
 
   const agents = sortByName(rows);
 

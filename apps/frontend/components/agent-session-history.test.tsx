@@ -142,9 +142,7 @@ describe("AgentSessionHistory archived Agent", () => {
     expect(screen.queryByText("Agent not found")).not.toBeInTheDocument();
     expect(screen.getByText("Retired")).toBeInTheDocument();
     expect(screen.getByText("Archived")).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: /Old line/ }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Old line/ })).toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: /New session/ }),
     ).not.toBeInTheDocument();

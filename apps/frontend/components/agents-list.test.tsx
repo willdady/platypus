@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import {
   agentCreateSchema,
   AGENT_NAME_MAX_LENGTH,
@@ -19,7 +25,6 @@ import {
   push,
   mutate,
   toastError,
-  toastInfo,
   menuItemLabels,
   setupUser,
 } from "@/test/list-test-harness";
@@ -162,7 +167,9 @@ describe("AgentsList archive", () => {
       await screen.findByText("Archive Workspace Agent?"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/It leaves the sidebar and can't be used until you restore it/),
+      screen.getByText(
+        /It leaves the sidebar and can't be used until you restore it/,
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/These A2A endpoints stop answering until then:/),

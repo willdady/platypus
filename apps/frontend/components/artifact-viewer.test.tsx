@@ -4,9 +4,9 @@ import { act, render, screen, fireEvent } from "@testing-library/react";
 import { formatDateTime } from "@/lib/format-date";
 
 const { artifactHook, versionsHook, copy, scopedList } = vi.hoisted(() => ({
-  scopedList: vi.fn(
-    (_entity?: unknown, _scope?: unknown) => ({ results: [] as unknown[] }),
-  ),
+  scopedList: vi.fn<
+    (entity?: unknown, scope?: unknown) => { results: unknown[] }
+  >(() => ({ results: [] })),
   artifactHook:
     vi.fn<
       (

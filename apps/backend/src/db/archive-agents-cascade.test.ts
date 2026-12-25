@@ -54,23 +54,17 @@ describe("archived Agents on the migrated schema", () => {
     const db = drizzle(pg);
     await db.transaction((tx) => deleteWorkspaceRows(tx as never, "org-ws-ws"));
 
-    expect(
-      await count("agent", `WHERE "organization_id" IS NULL`),
-    ).toBe(0);
+    expect(await count("agent", `WHERE "organization_id" IS NULL`)).toBe(0);
     expect(await count("agent_session")).toBe(0);
     expect(await count("trigger")).toBe(0);
     expect(await count("trigger_run")).toBe(0);
   });
 
   it("deleting an Organization removes its shared Agents and every Workspace's records", async () => {
-    await pg.exec(
-      `DELETE FROM "organization" WHERE "id" = 'org-ws'`,
-    );
+    await pg.exec(`DELETE FROM "organization" WHERE "id" = 'org-ws'`);
     await seedOrg("org-del");
 
-    expect(
-      await count("agent", `WHERE "organization_id" = 'org-del'`),
-    ).toBe(2);
+    expect(await count("agent", `WHERE "organization_id" = 'org-del'`)).toBe(2);
     expect(await count("agent", `WHERE "workspace_id" = 'org-del-ws'`)).toBe(2);
 
     const db = drizzle(pg);
@@ -78,13 +72,11 @@ describe("archived Agents on the migrated schema", () => {
       deleteOrganizationRows(tx as never, "org-del"),
     );
 
-    expect(
-      await count("agent", `WHERE "organization_id" = 'org-del'`),
-    ).toBe(0);
+    expect(await count("agent", `WHERE "organization_id" = 'org-del'`)).toBe(0);
     expect(await count("agent", `WHERE "workspace_id" = 'org-del-ws'`)).toBe(0);
-    expect(await count("workspace", `WHERE "organization_id" = 'org-del'`)).toBe(
-      0,
-    );
+    expect(
+      await count("workspace", `WHERE "organization_id" = 'org-del'`),
+    ).toBe(0);
     expect(await count("trigger")).toBe(0);
     expect(await count("trigger_run")).toBe(0);
     expect(await count("agent_session")).toBe(0);

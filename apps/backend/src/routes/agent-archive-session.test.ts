@@ -38,7 +38,9 @@ const seedTenant = (rows: Store = {}) =>
       organization_member: [
         { id: "m1", userId: "user-1", organizationId: orgId, role: "admin" },
       ],
-      workspace: [{ id: workspaceId, organizationId: orgId, ownerId: "user-1" }],
+      workspace: [
+        { id: workspaceId, organizationId: orgId, ownerId: "user-1" },
+      ],
       agent: [
         {
           id: "agent-active",
@@ -154,7 +156,11 @@ describe("an archived Agent's Sessions", () => {
 
     const res = await json("POST", `${baseUrl}/chat-1/turns`, {
       trigger: "submit",
-      message: { id: "u2", role: "user", parts: [{ type: "text", text: "Hi" }] },
+      message: {
+        id: "u2",
+        role: "user",
+        parts: [{ type: "text", text: "Hi" }],
+      },
       parentId: "a1",
     });
 
@@ -209,7 +215,11 @@ describe("an archived Agent's Sessions", () => {
 
     const message = {
       trigger: "submit",
-      message: { id: "u1", role: "user", parts: [{ type: "text", text: "Hi" }] },
+      message: {
+        id: "u1",
+        role: "user",
+        parts: [{ type: "text", text: "Hi" }],
+      },
       parentId: null,
     };
 

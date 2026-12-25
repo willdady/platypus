@@ -1,7 +1,10 @@
 import { Hono } from "hono";
 import { validate } from "../validate.ts";
 import { db } from "../index.ts";
-import { agentSession as agentSessionTable, agent as agentTable } from "../db/schema.ts";
+import {
+  agentSession as agentSessionTable,
+  agent as agentTable,
+} from "../db/schema.ts";
 import { ConflictError, UpstreamError } from "../errors.ts";
 import {
   agentSessionActiveLeafSchema,

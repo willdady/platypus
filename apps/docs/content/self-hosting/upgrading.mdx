@@ -113,13 +113,13 @@ active Agent succeeds and changes nothing.
 **API changes** on both `/organizations/:orgId/workspaces/:workspaceId/agents`
 and `/organizations/:orgId/agents`:
 
-| Request                              | Result                                                                                                                                                   |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PUT …/agents/<agentId>/archive`     | Archives the Agent, or keeps the first date if already archived.                                                                                         |
-| `DELETE …/agents/<agentId>/archive`  | Restores the Agent, or does nothing if already active.                                                                                                   |
-| `DELETE …/agents/<agentId>`          | **Removed** — now returns `404`.                                                                                                                         |
-| `GET …/agents`                       | Active Agents only.                                                                                                                                      |
-| `GET …/agents?archived=true`         | Archived Agents only, by name, each as `{ id, name, avatarUrl, reason: "archived" }` and nothing else. A Workspace path lists its own Agents; the Organization path lists Shared Agents. |
+| Request                             | Result                                                                                                                                                                                   |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUT …/agents/<agentId>/archive`    | Archives the Agent, or keeps the first date if already archived.                                                                                                                         |
+| `DELETE …/agents/<agentId>/archive` | Restores the Agent, or does nothing if already active.                                                                                                                                   |
+| `DELETE …/agents/<agentId>`         | **Removed** — now returns `404`.                                                                                                                                                         |
+| `GET …/agents`                      | Active Agents only.                                                                                                                                                                      |
+| `GET …/agents?archived=true`        | Archived Agents only, by name, each as `{ id, name, avatarUrl, reason: "archived" }` and nothing else. A Workspace path lists its own Agents; the Organization path lists Shared Agents. |
 
 An archived Agent is absent from every shared resolver, so reading, editing,
 changing its avatar, pinning, promoting or attaching it, assigning it to a

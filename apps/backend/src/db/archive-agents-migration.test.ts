@@ -62,16 +62,13 @@ describe(MIGRATION, () => {
     const { rows } = await pg.query<{ archived_at: string | null }>(
       `SELECT "archived_at" FROM "agent" ORDER BY "id"`,
     );
-    expect(rows).toEqual([
-      { archived_at: null },
-      { archived_at: null },
-    ]);
+    expect(rows).toEqual([{ archived_at: null }, { archived_at: null }]);
   });
 
   it("deletes Sessions with no Agent or a gone Agent, keeping the rest", async () => {
-    expect(
-      await ids(`SELECT "id" FROM "agent_session" ORDER BY "id"`),
-    ).toEqual(["session-kept", "session-shared"]);
+    expect(await ids(`SELECT "id" FROM "agent_session" ORDER BY "id"`)).toEqual(
+      ["session-kept", "session-shared"],
+    );
   });
 
   it("deletes the messages and summaries of every deleted Session", async () => {
@@ -93,9 +90,7 @@ describe(MIGRATION, () => {
     const artifacts = await pg.query<{
       id: string;
       source_agent_session_id: string | null;
-    }>(
-      `SELECT "id", "source_agent_session_id" FROM "artifact" ORDER BY "id"`,
-    );
+    }>(`SELECT "id", "source_agent_session_id" FROM "artifact" ORDER BY "id"`);
     expect(artifacts.rows).toEqual([
       { id: "art-gone", source_agent_session_id: null },
       { id: "art-kept", source_agent_session_id: "session-kept" },

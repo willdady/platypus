@@ -889,7 +889,9 @@ describe("AppSidebar Archived section", () => {
     );
     const hiddenGroup = screen.getByRole("group", { name: "Hidden" });
     expect(within(hiddenGroup).getByText("Hidden One")).toBeInTheDocument();
-    expect(within(hiddenGroup).queryByText("Old Agent")).not.toBeInTheDocument();
+    expect(
+      within(hiddenGroup).queryByText("Old Agent"),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText("All agents are hidden")).not.toBeInTheDocument();
   });
 

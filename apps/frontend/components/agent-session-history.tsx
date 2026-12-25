@@ -182,9 +182,7 @@ export function AgentSessionHistory({
             backHref={routes.root}
             backLabel="Back to Workspace"
           />
-        ) : isLoading ||
-          (archivedLoading && !agent) ||
-          isClamped ? (
+        ) : isLoading || (archivedLoading && !agent) || isClamped ? (
           <HistorySkeleton />
         ) : error && !data ? (
           <ListError

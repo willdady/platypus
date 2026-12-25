@@ -67,10 +67,7 @@ agent.get(
 
     if (c.req.query("archived") === "true") {
       return c.json({
-        results: await listArchivedAgents(
-          { kind: "workspace", ctx },
-          baseUrl,
-        ),
+        results: await listArchivedAgents({ kind: "workspace", ctx }, baseUrl),
       });
     }
 

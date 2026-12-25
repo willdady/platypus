@@ -467,9 +467,7 @@ export function AppSidebar() {
             {archivedAgents.length > 0 && (
               <Collapsible
                 open={archivedOpen}
-                onOpenChange={(open) =>
-                  setArchivedState({ scopeKey, open })
-                }
+                onOpenChange={(open) => setArchivedState({ scopeKey, open })}
               >
                 <SidebarGroup role="group" aria-label="Archived">
                   <SidebarGroupLabel asChild>

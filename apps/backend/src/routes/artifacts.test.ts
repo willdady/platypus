@@ -174,9 +174,7 @@ describe("Artifact Routes", () => {
     const list = await app.request(baseUrl);
     expect(list.status).toBe(200);
     expect((await list.json()) as unknown).toMatchObject({
-      results: [
-        { id: artifactId, createdByAgentName: "Helper" },
-      ],
+      results: [{ id: artifactId, createdByAgentName: "Helper" }],
     });
 
     fake.tables.artifact.push({

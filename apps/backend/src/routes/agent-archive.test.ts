@@ -1,5 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { mockSession, resetMockDb, seedDb, type Row, type Store } from "../test-utils.ts";
+import {
+  mockSession,
+  resetMockDb,
+  seedDb,
+  type Row,
+  type Store,
+} from "../test-utils.ts";
 import app from "../server.ts";
 import { RUN_HEARTBEAT_STALE_MS } from "../runs/agent-session-run-heartbeat.ts";
 
@@ -74,7 +80,11 @@ const world = ({
       },
     ],
     agent: [
-      agentRow({ id: "agent-1", name: "Alpha", avatarKey: "agents/agent-1/a.webp" }),
+      agentRow({
+        id: "agent-1",
+        name: "Alpha",
+        avatarKey: "agents/agent-1/a.webp",
+      }),
       agentRow({ id: "agent-2", name: "Beta" }),
       sharedRow(),
     ],
@@ -98,11 +108,22 @@ describe("Agent archive API", () => {
       const fake = world({
         rows: {
           agent: [
-            agentRow({ id: "agent-1", name: "Zeta", avatarKey: "agents/agent-1/a.webp" }),
+            agentRow({
+              id: "agent-1",
+              name: "Zeta",
+              avatarKey: "agents/agent-1/a.webp",
+            }),
             agentRow({ id: "agent-2", name: "Alpha" }),
-            agentRow({ id: "agent-3", name: "Archived", archivedAt: new Date("2026-01-01") }),
+            agentRow({
+              id: "agent-3",
+              name: "Archived",
+              archivedAt: new Date("2026-01-01"),
+            }),
             sharedRow({ id: "shared-1", name: "Shared" }),
-            sharedRow({ id: "shared-archived", archivedAt: new Date("2026-01-01") }),
+            sharedRow({
+              id: "shared-archived",
+              archivedAt: new Date("2026-01-01"),
+            }),
           ],
         },
       });
@@ -110,7 +131,9 @@ describe("Agent archive API", () => {
       const archive = await request("PUT", `${wsBase}/agent-1/archive`);
       expect(archive.status).toBe(200);
       expect(await archive.json()).toEqual({ message: "Agent archived" });
-      expect(fake.tables.agent.find((a) => a.id === "agent-1")?.archivedAt).toBeInstanceOf(Date);
+      expect(
+        fake.tables.agent.find((a) => a.id === "agent-1")?.archivedAt,
+      ).toBeInstanceOf(Date);
 
       const archived = await request("GET", `${wsBase}?archived=true`);
       expect(archived.status).toBe(200);
@@ -119,13 +142,13 @@ describe("Agent archive API", () => {
         ["agent-3", "Archived"],
         ["agent-1", "Zeta"],
       ]);
-      expect(keysOf(body.results[1]!)).toEqual([
+      expect(keysOf(body.results[1])).toEqual([
         "avatarUrl",
         "id",
         "name",
         "reason",
       ]);
-      expect(keysOf(body.results[0]!)).toEqual(["id", "name", "reason"]);
+      expect(keysOf(body.results[0])).toEqual(["id", "name", "reason"]);
       for (const row of body.results) {
         expect(row.reason).toBe("archived");
         expect(row).not.toHaveProperty("description");
@@ -223,7 +246,9 @@ describe("Agent archive API", () => {
         error:
           'Cannot archive: this agent is used by 1 trigger ("Digest"). Delete it or switch it to another agent first.',
       });
-      expect(fake.tables.agent.find((a) => a.id === "agent-1")?.archivedAt).toBeNull();
+      expect(
+        fake.tables.agent.find((a) => a.id === "agent-1")?.archivedAt,
+      ).toBeNull();
     });
 
     it("refuses archiving a replying Agent, but ignores a stale run", async () => {
@@ -249,7 +274,7 @@ describe("Agent archive API", () => {
           "This Agent is replying. Stop it or wait until it finishes, then archive it",
       });
 
-      fake.tables.agent_session[0]!.runHeartbeatAt = new Date(
+      fake.tables.agent_session[0].runHeartbeatAt = new Date(
         Date.now() - RUN_HEARTBEAT_STALE_MS - 1_000,
       );
       const archived = await request("PUT", `${wsBase}/agent-1/archive`);
@@ -288,7 +313,9 @@ describe("Agent archive API", () => {
       const restored = await request("DELETE", `${wsBase}/agent-1/archive`);
       expect(restored.status).toBe(200);
       expect(await restored.json()).toEqual({ message: "Agent restored" });
-      expect(fake.tables.agent.find((a) => a.id === "agent-1")?.archivedAt).toBeNull();
+      expect(
+        fake.tables.agent.find((a) => a.id === "agent-1")?.archivedAt,
+      ).toBeNull();
 
       const active = await request("DELETE", `${wsBase}/agent-2/archive`);
       expect(active.status).toBe(200);
@@ -333,9 +360,9 @@ describe("Agent archive API", () => {
         archivedAt: null,
         avatarKey: "kept",
       });
-      expect(fake.tables.agent.find((a) => a.id === "parent")?.subAgentIds).toEqual([
-        "agent-1",
-      ]);
+      expect(
+        fake.tables.agent.find((a) => a.id === "parent")?.subAgentIds,
+      ).toEqual(["agent-1"]);
       expect(fake.tables.workspace_agent_pin).toHaveLength(1);
       expect(fake.tables.a2a_endpoint).toHaveLength(1);
       expect(fake.tables.agent_session).toHaveLength(1);
@@ -359,9 +386,9 @@ describe("Agent archive API", () => {
       expect((await request("PUT", `${wsBase}/agent-1/hidden`)).status).toBe(
         200,
       );
-      expect(
-        (await request("DELETE", `${wsBase}/agent-1/hidden`)).status,
-      ).toBe(200);
+      expect((await request("DELETE", `${wsBase}/agent-1/hidden`)).status).toBe(
+        200,
+      );
       fake.tables.workspace_agent_hidden = [
         { workspaceId, agentId: "agent-1", createdAt: new Date() },
       ];
@@ -373,17 +400,17 @@ describe("Agent archive API", () => {
         await request("GET", `${wsBase}?archived=true`)
       ).json()) as { results: Row[] };
       expect(archivedList.results.map((a) => a.id)).toContain("agent-1");
-      expect(archivedList.results.find((a) => a.id === "agent-1")).not.toHaveProperty(
-        "isHidden",
-      );
+      expect(
+        archivedList.results.find((a) => a.id === "agent-1"),
+      ).not.toHaveProperty("isHidden");
       expect(fake.tables.workspace_agent_hidden).toHaveLength(1);
 
       expect((await request("PUT", `${wsBase}/agent-1/hidden`)).status).toBe(
         404,
       );
-      expect(
-        (await request("DELETE", `${wsBase}/agent-1/hidden`)).status,
-      ).toBe(404);
+      expect((await request("DELETE", `${wsBase}/agent-1/hidden`)).status).toBe(
+        404,
+      );
 
       expect(
         (await request("DELETE", `${wsBase}/agent-1/archive`)).status,
@@ -392,9 +419,9 @@ describe("Agent archive API", () => {
       const active = (await (await request("GET", wsBase)).json()) as {
         results: Row[];
       };
-      expect(
-        active.results.find((a) => a.id === "agent-1")?.isHidden,
-      ).toBe(true);
+      expect(active.results.find((a) => a.id === "agent-1")?.isHidden).toBe(
+        true,
+      );
     });
 
     it("refuses archive and restore to anyone but the Workspace Owner, including an Org Admin", async () => {
@@ -407,7 +434,9 @@ describe("Agent archive API", () => {
 
         expect(archive.status).toBe(403);
         expect(restore.status).toBe(403);
-        expect(fake.tables.agent.find((a) => a.id === "agent-1")?.archivedAt).toBeNull();
+        expect(
+          fake.tables.agent.find((a) => a.id === "agent-1")?.archivedAt,
+        ).toBeNull();
       }
     });
 
@@ -493,8 +522,16 @@ describe("Agent archive API", () => {
         role: "admin",
         rows: {
           agent: [
-            sharedRow({ id: "shared-1", name: "Zeta", archivedAt: new Date("2026-01-01") }),
-            sharedRow({ id: "shared-2", name: "Alpha", archivedAt: new Date("2026-01-02") }),
+            sharedRow({
+              id: "shared-1",
+              name: "Zeta",
+              archivedAt: new Date("2026-01-01"),
+            }),
+            sharedRow({
+              id: "shared-2",
+              name: "Alpha",
+              archivedAt: new Date("2026-01-02"),
+            }),
             sharedRow({ id: "shared-3", name: "Active" }),
           ],
         },
@@ -506,7 +543,7 @@ describe("Agent archive API", () => {
         ["shared-2", "Alpha"],
         ["shared-1", "Zeta"],
       ]);
-      expect(keysOf(body.results[0]!)).toEqual(["id", "name", "reason"]);
+      expect(keysOf(body.results[0])).toEqual(["id", "name", "reason"]);
 
       expect((await request("PUT", `${orgBase}/shared-2/archive`)).status).toBe(
         200,
@@ -593,7 +630,9 @@ describe("Agent archive API", () => {
         rows: {
           agent: [sharedRow()],
           attachment: [],
-          trigger: [{ id: "t1", workspaceId, agentId: "shared-1", name: "Nightly" }],
+          trigger: [
+            { id: "t1", workspaceId, agentId: "shared-1", name: "Nightly" },
+          ],
           agent_session: [
             {
               id: "s1",

@@ -1,4 +1,12 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  vi,
+} from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
@@ -20,7 +28,8 @@ vi.mock("./agent-session-summary.ts", async (importOriginal) => ({
 }));
 
 const { archiveAgent } = await import("./agent.ts");
-const { AgentSessionSink } = await import("../runs/sinks/agent-session-sink.ts");
+const { AgentSessionSink } =
+  await import("../runs/sinks/agent-session-sink.ts");
 
 const orgId = "org-1";
 const workspaceId = "ws-1";
@@ -55,7 +64,7 @@ beforeEach(async () => {
   `);
 });
 
-const settle = <T,>(promise: Promise<T>) =>
+const settle = <T>(promise: Promise<T>) =>
   promise.then(
     (value) => ({ ok: true as const, value }),
     (error: unknown) => ({ ok: false as const, error }),

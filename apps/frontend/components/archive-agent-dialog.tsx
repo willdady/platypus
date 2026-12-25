@@ -9,11 +9,7 @@ import { useMutation } from "@/hooks/use-mutation";
 import { useResetOnChange } from "@/hooks/use-reset-on-change";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { archiveAgent } from "@/lib/agent-archive";
-import {
-  matchesUrlKey,
-  scopedUrl,
-  type Scope,
-} from "@/lib/api-write";
+import { matchesUrlKey, scopedUrl, type Scope } from "@/lib/api-write";
 
 export type ArchiveAgentTarget = {
   readonly id: string;
@@ -77,8 +73,8 @@ export function ArchiveAgentDialog({
       title={agent ? `Archive ${agent.name}?` : "Archive agent"}
       description={
         <>
-          It leaves the sidebar and can&apos;t be used until you restore it.
-          Its sessions are kept.
+          It leaves the sidebar and can&apos;t be used until you restore it. Its
+          sessions are kept.
           {endpointNames.length > 0 ? (
             <>
               {" "}

@@ -29,7 +29,10 @@ orgAgent.get("/", requireAuth, requireOrgAccess(), async (c) => {
   const baseUrl = backendBaseUrl();
   if (c.req.query("archived") === "true") {
     return c.json({
-      results: await listArchivedAgents({ kind: "organization", orgId }, baseUrl),
+      results: await listArchivedAgents(
+        { kind: "organization", orgId },
+        baseUrl,
+      ),
     });
   }
   const results = await listOrgScoped(db, "agent", orgId);

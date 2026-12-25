@@ -14,7 +14,6 @@ vi.mock("./agent-scope-validation.ts", () => ({
   findNonSharedReferences: vi.fn(),
 }));
 
-
 const { storageDelete } = vi.hoisted(() => ({ storageDelete: vi.fn() }));
 vi.mock("../storage/index.ts", () => ({
   getStorage: () => ({ delete: storageDelete }),
@@ -34,12 +33,7 @@ import {
 import { storeAvatar } from "./avatar.ts";
 import { validateSubAgentAssignment } from "./sub-agent-validation.ts";
 import { findNonSharedReferences } from "./agent-scope-validation.ts";
-import {
-  ConflictError,
-  LockedError,
-  NotFoundError,
-  ValidationError,
-} from "../errors.ts";
+import { LockedError, NotFoundError, ValidationError } from "../errors.ts";
 
 const ctx = { orgId: "org-1", workspaceId: "ws-1" };
 const workspaceScope = { kind: "workspace" as const, ctx };

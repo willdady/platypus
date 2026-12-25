@@ -171,9 +171,9 @@ describe("createAgentDiscoveryTools", () => {
       ],
     });
 
-    expect(
-      (await callTool(tools.listAgents, {})) as { id: string }[],
-    ).toEqual([expect.objectContaining({ id: "agent-mine" })]);
+    expect((await callTool(tools.listAgents, {})) as { id: string }[]).toEqual([
+      expect.objectContaining({ id: "agent-mine" }),
+    ]);
     expect(
       await callTool(tools.getAgent, { agentId: "agent-archived", label: "A" }),
     ).toEqual({ error: "Agent not found" });

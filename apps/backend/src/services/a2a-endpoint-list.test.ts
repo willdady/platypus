@@ -13,9 +13,8 @@ vi.mock("../index.ts", () => ({
   },
 }));
 
-const { listA2aEndpoints, lookupA2aEndpoint } = await import(
-  "./a2a-endpoint.ts"
-);
+const { listA2aEndpoints, lookupA2aEndpoint } =
+  await import("./a2a-endpoint.ts");
 
 let pg: PGlite;
 beforeAll(async () => {
@@ -47,7 +46,9 @@ describe("listA2aEndpoints", () => {
     try {
       const rows = await listA2aEndpoints("ws-1");
       expect(
-        rows.map((e) => [e.id, e.agentArchived]).filter(([id]) => id === "ep-arch"),
+        rows
+          .map((e) => [e.id, e.agentArchived])
+          .filter(([id]) => id === "ep-arch"),
       ).toEqual([["ep-arch", true]]);
 
       const lookup = await lookupA2aEndpoint("ep-arch");

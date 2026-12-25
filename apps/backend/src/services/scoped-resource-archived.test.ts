@@ -19,7 +19,12 @@ describe("shared resolvers leave archived Agents out", () => {
     resetMockDb();
     seedDb({
       agent: [
-        { id: "active-ws", name: "Helper", workspaceId: "ws-1", organizationId: null },
+        {
+          id: "active-ws",
+          name: "Helper",
+          workspaceId: "ws-1",
+          organizationId: null,
+        },
         {
           id: "archived-ws",
           name: "Archived Helper",
@@ -27,7 +32,12 @@ describe("shared resolvers leave archived Agents out", () => {
           organizationId: null,
           archivedAt: "2026-01-01",
         },
-        { id: "active-shared", name: "Shared", workspaceId: null, organizationId: "org-1" },
+        {
+          id: "active-shared",
+          name: "Shared",
+          workspaceId: null,
+          organizationId: "org-1",
+        },
         {
           id: "archived-shared",
           name: "Archived Shared",

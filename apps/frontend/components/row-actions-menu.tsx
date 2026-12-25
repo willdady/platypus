@@ -78,14 +78,7 @@ export function RowActionsMenu({
   remove?: { onSelect: () => void; label?: string; disabled?: boolean };
   stopTriggerClick?: boolean;
 }) {
-  if (
-    !edit &&
-    !actions.length &&
-    !clone &&
-    !archive &&
-    !toggle &&
-    !remove
-  )
+  if (!edit && !actions.length && !clone && !archive && !toggle && !remove)
     return null;
 
   return (
