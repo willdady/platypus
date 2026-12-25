@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite-pgvector";
 
 const drizzleDir = new URL("../../drizzle/", import.meta.url);
 const tags = (
@@ -16,9 +17,8 @@ export const applyMigration = async (pg: PGlite, tag: string) => {
 };
 
 export const migratedPglite = async (until?: string): Promise<PGlite> => {
-  const pg = await PGlite.create();
-  // why: PGlite bundles no pgvector; the migrations only name the type
-  await pg.exec("CREATE DOMAIN vector AS real[]");
+  const pg = await PGlite.create({ extensions: { vector } });
+  await pg.exec("CREATE EXTENSION vector;");
   for (const tag of tags) {
     if (tag === until) break;
     await applyMigration(pg, tag);
