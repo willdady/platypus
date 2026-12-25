@@ -310,6 +310,14 @@ describe("the seeded fake beside the chainable mock", () => {
       );
 
     expect(ordered).toEqual([{ id: "ws-1" }, { id: "ws-2" }, { id: "ws-3" }]);
+
+    const ascending = await db
+      .select({ id: workspaceTable.id })
+      .from(workspaceTable)
+      .orderBy(
+        sql`coalesce(${workspaceTable.createdAt}, ${workspaceTable.updatedAt})`,
+      );
+    expect(ascending).toEqual([{ id: "ws-3" }, { id: "ws-2" }, { id: "ws-1" }]);
   });
 
   it("orders by a raw `desc nulls last` fragment", async () => {

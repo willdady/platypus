@@ -6,7 +6,7 @@ export type ResourcePageVariant = "bare" | "narrow" | "stacked" | "wide";
 
 export type ResourcePageProps = {
   backFallbackHref?: string;
-  title: ReactNode;
+  title: string;
   description?: ReactNode;
   children: ReactNode;
   variant?: ResourcePageVariant;

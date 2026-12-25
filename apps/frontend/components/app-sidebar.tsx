@@ -153,7 +153,7 @@ export function AppSidebar() {
   const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
 
   const activityOf = (agentSession: Serialized<AgentSessionListItem>) =>
-    new Date(agentSession.lastActiveAt ?? agentSession.createdAt);
+    new Date(agentSession.lastActiveAt);
   const last7Days = agentSessions.filter(
     (agentSession) => activityOf(agentSession) >= sevenDaysAgo,
   );

@@ -132,13 +132,7 @@ describe("AgentSessionSwitcher groups", () => {
       within(menu).getByRole("menuitem", { name: "History" }),
     ).toHaveAttribute("href", "/org1/workspace/ws1/agents/a1/history");
 
-    const currentLinks = within(menu)
-      .getAllByRole("menuitem")
-      .filter(
-        (link) =>
-          link.getAttribute("href") === "/org1/workspace/ws1/sessions/c1",
-      );
-    expect(currentLinks).toHaveLength(1);
+    expect(items[0]).not.toHaveAttribute("href");
   });
 
   it("leaves out empty headings and shows no spinner without other running Sessions", () => {
@@ -188,6 +182,7 @@ describe("AgentSessionSwitcher groups", () => {
     const current = within(menu).getAllByRole("menuitem")[0];
     expect(current).toHaveTextContent("New session");
     expect(current).toHaveAttribute("aria-current", "page");
+    expect(current).not.toHaveAttribute("href");
   });
 
   it("on an A2A Session shows it and leaves the groups to the User's own Sessions", () => {
@@ -236,6 +231,45 @@ describe("AgentSessionSwitcher groups", () => {
 
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("does not keep the previous Agent's Sessions when the Agent changes", () => {
+    const a1Running =
+      "sessions?agentId=a1&kind=interactive&status=running&limit=100";
+    const a1Recent = "sessions?agentId=a1&kind=interactive&limit=20";
+    const a2Running =
+      "sessions?agentId=a2&kind=interactive&status=running&limit=100";
+    const a2Recent = "sessions?agentId=a2&kind=interactive&limit=20";
+    setRead(a1Running, { results: [] });
+    setRead(a1Recent, { results: [session("a1-old", "A1 old")] });
+    const view = renderSwitcher();
+    openMenu();
+    expect(
+      within(screen.getByRole("menu")).getByRole("menuitem", {
+        name: /A1 old/,
+      }),
+    ).toBeInTheDocument();
+
+    setRead(a2Running, { results: [] });
+    setRead(a2Recent, { results: [session("a2-new", "A2 new")] });
+    view.rerender(
+      <AgentSessionSwitcher
+        orgId="org1"
+        workspaceId="ws1"
+        agentId="a2"
+        currentSession={{ id: "new-id", label: "New session" }}
+      />,
+    );
+
+    const menu = screen.getByRole("menu");
+    expect(
+      within(menu).queryByRole("menuitem", { name: /A1 old/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(menu).getByRole("menuitem", { name: /A2 new/ }),
+    ).toBeInTheDocument();
+    expect(configs.get(a2Running)).not.toHaveProperty("keepPreviousData");
+    expect(configs.get(a2Recent)).not.toHaveProperty("keepPreviousData");
   });
 
   it("labels a file-only Session beside its last-active date", () => {

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
-import { Check, History, Loader2 } from "lucide-react";
+import { Check, History, Loader2, MessageSquare } from "lucide-react";
 import type { AgentSessionListItem } from "@platypus/schemas";
 import { A2aClientIcon } from "@/components/a2a-client-icon";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
@@ -89,14 +89,15 @@ export function AgentSessionSwitcher({
     : "sessions";
 
   const { data: runningData, mutate: mutateRunning } =
-    useScopedSWR<SessionList>(runningEntity, agentId ? scope : null, {
-      ...listConfig,
-      keepPreviousData: true,
-    });
+    useScopedSWR<SessionList>(
+      runningEntity,
+      agentId ? scope : null,
+      listConfig,
+    );
   const { data: recentData, mutate: mutateRecent } = useScopedSWR<SessionList>(
     recentEntity,
     agentId ? scope : null,
-    { ...listConfig, keepPreviousData: true },
+    listConfig,
   );
 
   useEffect(() => {
@@ -149,15 +150,23 @@ export function AgentSessionSwitcher({
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="h-7" disabled={disabled}>
-          {replying.length > 0 && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 w-8 p-0! md:w-auto md:p-2.5!"
+          aria-label="Sessions"
+          disabled={disabled}
+        >
+          {replying.length > 0 ? (
             <Loader2
               data-testid="agent-session-switcher-spinner"
               className="size-3 shrink-0 animate-spin text-muted-foreground"
               aria-hidden="true"
             />
+          ) : (
+            <MessageSquare className="size-4 md:hidden" aria-hidden="true" />
           )}
-          Sessions
+          <span className="hidden md:inline">Sessions</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -165,20 +174,17 @@ export function AgentSessionSwitcher({
         className="w-80 max-w-[calc(100vw-2rem)]"
       >
         <DropdownMenuGroup>
-          <DropdownMenuItem asChild>
-            <Link
-              href={routes.sessions.detail(currentSession.id)}
-              aria-current="page"
-              className="flex min-w-0 items-center gap-2"
-            >
-              <Check className="size-3 shrink-0" aria-hidden="true" />
-              {currentSession.isA2A && (
-                <A2aClientIcon
-                  client={currentSession.a2aClientName ?? A2A_CLIENT_FALLBACK}
-                />
-              )}
-              <span className="truncate">{currentSession.label}</span>
-            </Link>
+          <DropdownMenuItem
+            aria-current="page"
+            className="flex min-w-0 items-center gap-2"
+          >
+            <Check className="size-3 shrink-0" aria-hidden="true" />
+            {currentSession.isA2A && (
+              <A2aClientIcon
+                client={currentSession.a2aClientName ?? A2A_CLIENT_FALLBACK}
+              />
+            )}
+            <span className="truncate">{currentSession.label}</span>
           </DropdownMenuItem>
         </DropdownMenuGroup>
 

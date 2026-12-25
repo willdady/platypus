@@ -375,7 +375,7 @@ export const agentSessionSchema = z.object({
   // Why the Session cannot be changed from the app (ADR-0059), left out when
   // it can. `a2a_client` means it belongs to the A2A client that started it.
   readOnlyReason: z.enum(["a2a_client"]).optional(),
-  lastActiveAt: z.date().optional(),
+  lastActiveAt: z.date(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });
@@ -2338,6 +2338,41 @@ export const extractableDocumentFormat = (
  * lower it per model with `maxExtractedTextChars`.
  */
 export const DEFAULT_MAX_EXTRACTED_TEXT_CHARS = 50_000;
+
+// why: allow roughly four full-budget contributions before clearing or summarising when no Context window is declared (ADR-0018 / ADR-0041)
+const FALLBACK_CONTEXT_BUDGET_MULTIPLIER = 4;
+
+export const fallbackContextBudgetChars = (textBudgetChars: number): number =>
+  textBudgetChars * FALLBACK_CONTEXT_BUDGET_MULTIPLIER;
+
+export const contextTextSize = (value: unknown): number => {
+  const json: string | undefined = JSON.stringify(
+    value,
+    (_key, part: unknown) => {
+      if (typeof part !== "object" || part === null || !("type" in part))
+        return part;
+      if (
+        part.type === "file" &&
+        "data" in part &&
+        part.data &&
+        typeof part.data === "object" &&
+        "type" in part.data &&
+        part.data.type === "text"
+      )
+        return part;
+      if (
+        part.type === "file" ||
+        part.type === "image" ||
+        part.type === "file-data"
+      ) {
+        return { type: part.type };
+      }
+      return part;
+    },
+  );
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- JSON.stringify returns undefined for undefined, functions, or symbols, though typed string
+  return json === undefined ? 0 : json.length;
+};
 
 /**
  * The effective character cap for a declared (or absent) per-model value. One
@@ -5036,6 +5071,7 @@ export const agentSessionListQuerySchema = paginationQuerySchema(100).extend({
   kind: z.enum(["interactive", "a2a"]).optional(),
   status: z.literal("running").optional(),
 });
+
 /**
  * Which page of a Workspace's Artifacts to list, optionally narrowed to the
  * titles containing some text, to one type, or to one source Session.

@@ -68,9 +68,12 @@ const servedMessages = (
   );
 
 const agentSessionResponse = (
-  {
+  agentSession: typeof agentSessionTable.$inferSelect,
+  label: AgentSessionLabelEntry,
+) => {
+  const {
     memorySnapshot: _memorySnapshot,
-    lastTurnAt,
+    lastTurnAt: _lastTurnAt,
     runHeartbeatAt: _runHeartbeatAt,
     runClaim: _runClaim,
     memoryCursorId: _memoryCursorId,
@@ -80,21 +83,21 @@ const agentSessionResponse = (
     a2aClientName,
     triggerRunId: _triggerRunId,
     ...response
-  }: typeof agentSessionTable.$inferSelect,
-  label: AgentSessionLabelEntry,
-) => ({
-  ...response,
-  lastActiveAt: lastActiveAtOf({ lastTurnAt, createdAt: response.createdAt }),
-  ...(isA2aAgentSession({ a2aEndpointId })
-    ? {
-        readOnlyReason: "a2a_client" as const,
-        a2aClientName: a2aClientName ?? null,
-      }
-    : {}),
-  ...(label.labelText !== undefined
-    ? { labelText: label.labelText }
-    : { label: label.label }),
-});
+  } = agentSession;
+  return {
+    ...response,
+    lastActiveAt: lastActiveAtOf(agentSession),
+    ...(isA2aAgentSession({ a2aEndpointId })
+      ? {
+          readOnlyReason: "a2a_client" as const,
+          a2aClientName: a2aClientName ?? null,
+        }
+      : {}),
+    ...(label.labelText !== undefined
+      ? { labelText: label.labelText }
+      : { label: label.label }),
+  };
+};
 
 const refuseWhileRunning = (
   agentSession: Parameters<typeof agentSessionRunIsLive>[0],

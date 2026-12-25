@@ -638,8 +638,11 @@ const orderMarkerOf = (value: unknown): OrderMarker => {
     const nulls = match[2]
       ? (match[2].toLowerCase() as "first" | "last")
       : undefined;
+    const direction = match[1]
+      ? (match[1].toLowerCase() as "asc" | "desc")
+      : undefined;
     return {
-      op: match[1].toLowerCase() === "desc" ? "desc" : "asc",
+      op: direction === "desc" ? "desc" : "asc",
       value: (resolve) => {
         for (const column of columns) {
           const resolved = resolve(column.column);

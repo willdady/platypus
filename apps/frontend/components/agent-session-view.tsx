@@ -124,6 +124,8 @@ import { MessageEditor } from "./message-editor";
 import { AgentSessionReconnectingNotice } from "./agent-session-reconnecting-notice";
 import { AgentSessionSwitcher } from "./agent-session-switcher";
 import { AgentSessionDeleteMenu } from "./agent-session-delete-menu";
+import { LongSessionNotice } from "./long-session-notice";
+import { useLongSessionNotice } from "@/hooks/use-long-session-notice";
 import { toast } from "sonner";
 import { copyWithToast } from "@/lib/clipboard";
 import { AgentSessionComposer } from "./agent-session-composer";
@@ -539,11 +541,31 @@ export function AgentSessionView({
     agentSessionId,
   });
 
+  const { show: showLongSessionNotice, markMessageSent } = useLongSessionNotice(
+    {
+      agentSessionId,
+      agentSessionData,
+      messages,
+      isRunning: turnInFlight,
+      isOwner: ownsWorkspace,
+      agentAvailable: Boolean(agentId && selectedAgent),
+      contextWindow,
+      maxExtractedTextChars: resolvedModel?.maxExtractedTextChars,
+    },
+  );
+
   const { resendEdited } = turn;
   const resendEdit = useCallback(
-    (truncateAt: number, message: PromptInputMessage) =>
-      resendEdited(truncateAt, message, parentOf.get(messages[truncateAt]?.id)),
-    [parentOf, messages, resendEdited],
+    (truncateAt: number, message: PromptInputMessage) => {
+      const started = resendEdited(
+        truncateAt,
+        message,
+        parentOf.get(messages[truncateAt]?.id),
+      );
+      if (started) markMessageSent();
+      return started;
+    },
+    [markMessageSent, parentOf, messages, resendEdited],
   );
 
   const {
@@ -664,8 +686,15 @@ export function AgentSessionView({
     (agentSessionData === null && agentsLoading);
   const newSessionDisabled = (
     <HeaderActionsPortal>
-      <Button variant="ghost" size="sm" className="h-7" disabled>
-        <BotMessageSquare /> New session
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-7 w-8 p-0! md:w-auto md:p-2.5!"
+        disabled
+        aria-label="New session"
+      >
+        <BotMessageSquare />
+        <span className="hidden md:inline">New session</span>
       </Button>
     </HeaderActionsPortal>
   );
@@ -677,13 +706,20 @@ export function AgentSessionView({
         newSessionDisabled
       ) : (
         <HeaderActionsPortal>
-          <Button asChild variant="ghost" size="sm" className="h-7">
+          <Button
+            asChild
+            variant="ghost"
+            size="sm"
+            className="h-7 w-8 p-0! md:w-auto md:p-2.5!"
+          >
             <Link
               href={workspaceRoutes(orgId, workspaceId).sessions.forAgent(
                 agentId,
               )}
+              aria-label="New session"
             >
-              <BotMessageSquare /> New session
+              <BotMessageSquare />
+              <span className="hidden md:inline">New session</span>
             </Link>
           </Button>
         </HeaderActionsPortal>
@@ -861,6 +897,7 @@ export function AgentSessionView({
     if (!turn.send({ ...message, sandboxUploads: uploads })) {
       throw new Error("The turn did not start");
     }
+    markMessageSent();
   };
 
   return (
@@ -1089,10 +1126,19 @@ export function AgentSessionView({
                     </>
                   }
                   notice={
-                    contextWindow == null &&
-                    resolvedModel && (
-                      <ContextWindowHint href={contextWindowHref} />
-                    )
+                    <>
+                      {showLongSessionNotice && agentId && (
+                        <LongSessionNotice
+                          href={workspaceRoutes(
+                            orgId,
+                            workspaceId,
+                          ).sessions.forAgent(agentId)}
+                        />
+                      )}
+                      {contextWindow == null && resolvedModel && (
+                        <ContextWindowHint href={contextWindowHref} />
+                      )}
+                    </>
                   }
                   footerContent={
                     <AnimatePresence initial={false}>
