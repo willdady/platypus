@@ -325,16 +325,15 @@ describe("Agent archive API", () => {
       });
     });
 
-    it("archives and restores every kept setting, pin, endpoint, parent link and Session", async () => {
+    it("archives and restores every kept setting, pin, endpoint, parent link and Session, and they work again", async () => {
       mockSession();
+      const createdAt = new Date("2026-01-01T00:00:00.000Z");
       const fake = world({
         rows: {
+          organization: [{ id: orgId, name: "Acme", a2aGate: "all" }],
+          user: [{ id: "user-1", name: "Owner" }],
           agent: [
-            agentRow({
-              id: "agent-1",
-              avatarKey: "kept",
-              archivedAt: new Date("2026-01-01"),
-            }),
+            agentRow({ id: "agent-1", avatarKey: "kept" }),
             agentRow({ id: "parent", subAgentIds: ["agent-1"] }),
           ],
           workspace_agent_pin: [{ workspaceId, agentId: "agent-1" }],
@@ -346,15 +345,66 @@ describe("Agent archive API", () => {
               name: "Endpoint",
               description: "Endpoint",
               enabled: true,
-              createdAt: new Date(),
-              updatedAt: new Date(),
+              createdAt,
+              updatedAt: createdAt,
             },
           ],
-          agent_session: [{ id: "s1", workspaceId, agentId: "agent-1" }],
+          a2a_token: [
+            {
+              id: "tok-1",
+              endpointId: "ep-1",
+              name: "Hermes",
+              tokenHash: "hash",
+              tokenCreatedAt: createdAt,
+              tokenExpiresAt: new Date("2099-01-01T00:00:00.000Z"),
+            },
+          ],
+          agent_session: [
+            {
+              id: "s1",
+              workspaceId,
+              agentId: "agent-1",
+              status: "succeeded",
+              createdAt,
+              updatedAt: createdAt,
+              lastTurnAt: null,
+            },
+          ],
         },
       });
+      const archivedCard = () =>
+        request("GET", "/a2a/ep-1/.well-known/agent-card.json");
+      const activeAgents = async () => {
+        const res = await request("GET", wsBase);
+        return (await res.json()) as { results: Row[] };
+      };
+      const sessionList = async () => {
+        const res = await request(
+          "GET",
+          `/organizations/${orgId}/workspaces/${workspaceId}/sessions?agentId=agent-1`,
+        );
+        return { status: res.status, body: (await res.json()) as Row };
+      };
 
-      await request("DELETE", `${wsBase}/agent-1/archive`);
+      expect((await archivedCard()).status).toBe(200);
+
+      const archive = await request("PUT", `${wsBase}/agent-1/archive`);
+      expect(archive.status).toBe(200);
+      expect((await archivedCard()).status).toBe(404);
+      expect((await activeAgents()).results.map((a) => a.id)).not.toContain(
+        "agent-1",
+      );
+      expect(fake.tables.workspace_agent_pin).toHaveLength(1);
+      expect(fake.tables.a2a_endpoint).toHaveLength(1);
+      expect(fake.tables.a2a_token).toHaveLength(1);
+      expect(fake.tables.agent_session).toHaveLength(1);
+      expect(
+        fake.tables.agent.find((a) => a.id === "parent")?.subAgentIds,
+      ).toEqual(["agent-1"]);
+      expect((await sessionList()).body.results).toHaveLength(1);
+
+      const restore = await request("DELETE", `${wsBase}/agent-1/archive`);
+      expect(restore.status).toBe(200);
 
       expect(fake.tables.agent.find((a) => a.id === "agent-1")).toMatchObject({
         archivedAt: null,
@@ -365,12 +415,16 @@ describe("Agent archive API", () => {
       ).toEqual(["agent-1"]);
       expect(fake.tables.workspace_agent_pin).toHaveLength(1);
       expect(fake.tables.a2a_endpoint).toHaveLength(1);
+      expect(fake.tables.a2a_token).toHaveLength(1);
       expect(fake.tables.agent_session).toHaveLength(1);
+      expect((await archivedCard()).status).toBe(200);
 
-      const listed = await request("GET", wsBase);
-      const body = (await listed.json()) as { results: Row[] };
-      expect(body.results.map((a) => a.id)).toContain("agent-1");
-      expect(body.results.find((a) => a.id === "agent-1")?.isPinned).toBe(true);
+      const listed = await activeAgents();
+      expect(listed.results.map((a) => a.id)).toContain("agent-1");
+      expect(listed.results.find((a) => a.id === "agent-1")?.isPinned).toBe(
+        true,
+      );
+      expect((await sessionList()).body.results).toHaveLength(1);
     });
 
     it("keeps an Agent's hidden mark through archive and restore, and 404s hiding or unhiding it while archived", async () => {
@@ -659,6 +713,38 @@ describe("Agent archive API", () => {
         error:
           "This Agent is replying. Stop it or wait until it finishes, then archive it",
       });
+    });
+
+    it("404s reads, edits and avatar changes for an archived Shared Agent", async () => {
+      mockSession();
+      world({
+        role: "admin",
+        rows: {
+          agent: [sharedRow({ archivedAt: new Date("2026-01-01") })],
+        },
+      });
+
+      for (const [method, url] of [
+        ["GET", `${orgBase}/shared-1`],
+        ["PUT", `${orgBase}/shared-1`],
+        ["POST", `${orgBase}/shared-1/avatar`],
+        ["DELETE", `${orgBase}/shared-1/avatar`],
+      ] as const) {
+        const res =
+          method === "PUT"
+            ? await app.request(url, {
+                method,
+                body: JSON.stringify({
+                  name: "Changed",
+                  description: "Changed",
+                  providerId: "p1",
+                  modelId: "m1",
+                }),
+                headers: { "Content-Type": "application/json" },
+              })
+            : await request(method as never, url);
+        expect([method, url, res.status]).toEqual([method, url, 404]);
+      }
     });
 
     it("returns 403 for a non-admin, and 404 for a Workspace or foreign Agent", async () => {

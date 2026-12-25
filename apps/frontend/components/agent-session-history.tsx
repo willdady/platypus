@@ -27,7 +27,7 @@ import {
 import { ResourcePage } from "@/components/resource-page";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Badge } from "@/components/ui/badge";
+import { ArchivedBadge } from "@/components/archived-badge";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
@@ -170,7 +170,7 @@ export function AgentSessionHistory({
             <span className="inline-flex items-center gap-2">
               <AgentAvatar agent={shownAgent} className="size-5" />
               <span>{shownAgent.name}</span>
-              {isArchived && <Badge variant="secondary">Archived</Badge>}
+              {isArchived && <ArchivedBadge />}
             </span>
           ) : undefined
         }

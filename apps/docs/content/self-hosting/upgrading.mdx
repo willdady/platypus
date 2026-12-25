@@ -127,8 +127,8 @@ Board card, creating or editing a Trigger or A2A endpoint for it, editing a
 parent to add it as a Sub-Agent, or listing it in Agent discovery all answer as
 for an unknown Agent. Starting a new Session with it is refused as for an
 unknown Agent. A Session it already owns can still be read, stopped and deleted,
-but every other write is refused with `409` and `This Session's Agent is
-archived`; `GET …/sessions/<agentSessionId>` now carries
+but every other write is refused with `409` because the Session's Agent is
+archived; `GET …/sessions/<agentSessionId>` now carries
 `readOnlyReason: "agent_archived"` unless it is an A2A Session, where
 `"a2a_client"` wins.
 
@@ -140,8 +140,8 @@ archived`; `GET …/sessions/<agentSessionId>` now carries
   reason, and keeps its tokens for when the Agent is restored.
 - Artifact responses gain `createdByAgentName`, joined by `createdByAgentId`;
   it is `null` when no Agent exists.
-- Deleting a Provider still refuses while an archived Agent uses it, and now
-  writes `(archived)` after that Agent's name.
+- Deleting a Provider still refuses while an archived Agent uses it, and that
+  Agent is now marked as archived in the refusal.
 - An archived Sub-Agent is left out of the parent's catalogue silently instead
   of being reported unavailable, and a delegation already running when it was
   archived finishes.

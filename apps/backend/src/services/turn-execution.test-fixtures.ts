@@ -149,11 +149,19 @@ export const createInMemoryTurnQueries = (
       );
     },
 
-    getArchivedAgentIds(ids) {
+    getArchivedAgentIds(ids, orgId, workspaceId) {
       return Promise.resolve(
         new Set(
           (fx.agents ?? [])
-            .filter((a) => a.archivedAt && ids.includes(a.id))
+            .filter(
+              (a) =>
+                a.archivedAt &&
+                ids.includes(a.id) &&
+                (a.workspaceId === workspaceId ||
+                  (a.organizationId === orgId &&
+                    !a.workspaceId &&
+                    isAttached("agent", a.id, workspaceId))),
+            )
             .map((a) => a.id),
         ),
       );

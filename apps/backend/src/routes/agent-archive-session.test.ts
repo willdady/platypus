@@ -138,6 +138,60 @@ describe("an archived Agent's Sessions", () => {
     });
   });
 
+  it("refuses writes to an archived A2A or Trigger Session with the archived message", async () => {
+    mockSession();
+    seedTenant({
+      agent_session: [
+        {
+          id: "chat-1",
+          workspaceId,
+          agentId: "agent-archived",
+          status: "succeeded",
+          activeLeafId: "a1",
+          a2aEndpointId: "ep-1",
+          a2aClientName: "Hermes",
+          createdAt: new Date("2026-01-01T00:00:00.000Z"),
+          updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+        },
+        {
+          id: "chat-trigger",
+          workspaceId,
+          agentId: "agent-archived",
+          status: "succeeded",
+          triggerRunId: "run-1",
+          createdAt: new Date("2026-01-01T00:00:00.000Z"),
+          updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+        },
+      ],
+      agent_session_message: [
+        stored("u1", null, "user", 1),
+        stored("a1", "u1", "assistant", 2),
+      ],
+    });
+
+    for (const path of ["/chat-1/messages/u1", "/chat-trigger/messages/u1"]) {
+      const res = await json("DELETE", `${baseUrl}${path}`);
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({
+        error: "This Session's Agent is archived",
+      });
+    }
+
+    const turn = await json("POST", `${baseUrl}/chat-1/turns`, {
+      trigger: "submit",
+      message: {
+        id: "u2",
+        role: "user",
+        parts: [{ type: "text", text: "Hi" }],
+      },
+      parentId: "a1",
+    });
+    expect(turn.status).toBe(409);
+    expect(await turn.json()).toEqual({
+      error: "This Session's Agent is archived",
+    });
+  });
+
   it("keeps reading a Trigger run's Session readable", async () => {
     mockSession();
     seedArchivedSession({ triggerRunId: "run-1" });

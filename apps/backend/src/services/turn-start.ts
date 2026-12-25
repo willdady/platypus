@@ -89,16 +89,14 @@ export const startTurn = async (params: {
   const existing = existingAgentSession[0];
   let agentId: string;
   if (existing) {
-    refuseUnwritableAgentSession(existing, caller);
-    const storedAgentId = requireAgentSessionAgent(existing);
-    if (request.agentId && request.agentId !== storedAgentId) {
-      throw new ConflictError("This Session belongs to another Agent");
-    }
-    const storedAgent = await resolveScoped(db, "agent", storedAgentId, {
-      orgId: scope.orgId,
-      workspaceId: scope.workspaceId,
-    });
-    if (!storedAgent) {
+    const storedAgentId = existing.agentId;
+    const storedAgent = storedAgentId
+      ? await resolveScoped(db, "agent", storedAgentId, {
+          orgId: scope.orgId,
+          workspaceId: scope.workspaceId,
+        })
+      : null;
+    if (storedAgentId && !storedAgent) {
       const [storedAgentRow] = await db
         .select()
         .from(agentTable)
@@ -107,9 +105,16 @@ export const startTurn = async (params: {
       if (storedAgentRow?.archivedAt != null) {
         throw new ConflictError(AGENT_SESSION_AGENT_ARCHIVED_MESSAGE);
       }
+    }
+    refuseUnwritableAgentSession(existing, caller);
+    const resolvedAgentId = requireAgentSessionAgent(existing);
+    if (!storedAgent) {
       throw new ConflictError(AGENT_SESSION_AGENT_UNAVAILABLE_MESSAGE);
     }
-    agentId = storedAgentId;
+    if (request.agentId && request.agentId !== resolvedAgentId) {
+      throw new ConflictError("This Session belongs to another Agent");
+    }
+    agentId = resolvedAgentId;
   } else {
     if (!request.agentId) {
       throw new ValidationError(AGENT_REQUIRED_MESSAGE);

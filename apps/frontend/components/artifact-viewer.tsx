@@ -26,7 +26,7 @@ import { artifactTypeLabel } from "@/lib/artifact-file";
 import { downloadArtifactContent } from "@/lib/artifact-download";
 import { cn } from "@/lib/utils";
 import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
-import { workspaceRoutes } from "@/lib/routes";
+import { resolveArtifactCreator } from "@/lib/artifact-creator";
 import {
   isArtifactDeleted,
   useArtifact,
@@ -144,23 +144,17 @@ export function ArtifactViewer({
     ARCHIVED_AGENTS_ENTITY,
     showCreator && createdByAgentId ? scope : null,
   );
-  const activeCreator =
-    showCreator && createdByAgentId
-      ? agents.find((agent) => agent.id === createdByAgentId)
-      : undefined;
-  const archivedCreator =
-    showCreator && createdByAgentId
-      ? archivedAgents.find((agent) => agent.id === createdByAgentId)
-      : undefined;
-  const createdByName =
-    data?.artifact.createdByAgentName !== undefined
-      ? data.artifact.createdByAgentName
-      : (activeCreator?.name ?? null);
-  const createdByHref = activeCreator
-    ? workspaceRoutes(orgId, workspaceId).agents.detail(activeCreator.id)
-    : archivedCreator
-      ? workspaceRoutes(orgId, workspaceId).agents.history(archivedCreator.id)
-      : undefined;
+  const createdBy =
+    showCreator && data
+      ? resolveArtifactCreator({
+          createdByAgentId: data.artifact.createdByAgentId,
+          createdByAgentName: data.artifact.createdByAgentName,
+          activeAgents: agents,
+          archivedAgents,
+          orgId,
+          workspaceId,
+        })
+      : null;
 
   if (error && isArtifactDeleted(error)) {
     return (
@@ -234,10 +228,7 @@ export function ArtifactViewer({
               </span>
             )}
             {!isLatest && <Badge variant="outline">Read-only</Badge>}
-            <ArtifactCreatedBy
-              name={showCreator ? createdByName : null}
-              href={showCreator ? createdByHref : undefined}
-            />
+            <ArtifactCreatedBy name={createdBy?.name} href={createdBy?.href} />
           </span>
         }
         actions={

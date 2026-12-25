@@ -56,9 +56,8 @@ export const requireAgentSessionAgent = (agentSession: {
 
 export const refuseArchivedAgentSession = async (
   database: typeof db | Tx,
-  agentSession: { agentId: string | null | undefined },
+  agentSession: { agentId: string },
 ): Promise<void> => {
-  if (!agentSession.agentId) return;
   const [agent] = await database
     .select({ archivedAt: agentTable.archivedAt })
     .from(agentTable)
@@ -74,8 +73,8 @@ export const requireWritableAgentSession = async (
   ref: { id: string; workspaceId: string },
 ) => {
   const agentSession = await requireOwned(database, "agentSession", ref);
-  refuseUnwritableAgentSession(agentSession, "owner");
   await refuseArchivedAgentSession(database, agentSession);
+  refuseUnwritableAgentSession(agentSession, "owner");
   return agentSession;
 };
 

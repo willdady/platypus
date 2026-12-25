@@ -1,8 +1,9 @@
 import { openProvider, type OpenedProvider } from "./provider.ts";
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { db } from "../index.ts";
 import {
   agent as agentTable,
+  attachment as attachmentTable,
   context as contextTable,
   mcp as mcpTable,
   organization as organizationTable,
@@ -179,7 +180,7 @@ export type TurnQueries = ToolSessionQueries & {
     orgId: string,
     workspaceId: string,
   ): Promise<AgentRow[]>;
-  getArchivedAgentIds?(
+  getArchivedAgentIds(
     ids: string[],
     orgId: string,
     workspaceId: string,
@@ -291,13 +292,32 @@ export const drizzleTurnQueries: TurnQueries = {
       .filter((row): row is AgentRow => row !== undefined);
   },
 
-  async getArchivedAgentIds(ids) {
+  async getArchivedAgentIds(ids, orgId, workspaceId) {
     if (ids.length === 0) return new Set();
     const rows = await db
       .select({ id: agentTable.id })
       .from(agentTable)
+      .leftJoin(
+        attachmentTable,
+        and(
+          eq(attachmentTable.resourceId, agentTable.id),
+          eq(attachmentTable.resourceType, "agent"),
+          eq(attachmentTable.workspaceId, workspaceId),
+        ),
+      )
       .where(
-        and(inArray(agentTable.id, ids), isNotNull(agentTable.archivedAt)),
+        and(
+          inArray(agentTable.id, ids),
+          isNotNull(agentTable.archivedAt),
+          or(
+            eq(agentTable.workspaceId, workspaceId),
+            and(
+              isNull(agentTable.workspaceId),
+              eq(agentTable.organizationId, orgId),
+              isNotNull(attachmentTable.id),
+            ),
+          ),
+        ),
       );
     return new Set(rows.map((row) => row.id));
   },
@@ -850,9 +870,11 @@ const loadSubAgents = async (
   // why: by id alone; reading a name off an unattached Agent's row crosses the boundary
   const resolvedIds = new Set(subAgentRecords.map((sa) => sa.id));
   const missingIds = assignedIds.filter((id) => !resolvedIds.has(id));
-  const archivedIds =
-    (await queries.getArchivedAgentIds?.(missingIds, orgId, workspaceId)) ??
-    new Set<string>();
+  const archivedIds = await queries.getArchivedAgentIds(
+    missingIds,
+    orgId,
+    workspaceId,
+  );
   const unresolved: SubAgentFailure[] = missingIds
     .filter((id) => !archivedIds.has(id))
     .map((id) => ({ id, reason: UNRESOLVED_SUB_AGENT_REASON }));

@@ -912,6 +912,35 @@ describe("session-execution", () => {
       expect(turn.stream.system).toContain("not available in this workspace");
     });
 
+    it("still reports an archived Sub-Agent from outside this Workspace as unavailable", async () => {
+      const archivedElsewhere = {
+        ...baseAgent,
+        id: "sub-archived-elsewhere",
+        name: "Archived Elsewhere",
+        description: "Was archived in another workspace.",
+        workspaceId: "ws-other",
+        archivedAt: new Date("2026-01-01"),
+      };
+      const parent = {
+        ...baseAgent,
+        subAgentIds: ["sub-archived-elsewhere"],
+      };
+      const queries = createInMemoryTurnQueries({
+        workspaces: [baseWorkspace],
+        agents: [parent, archivedElsewhere],
+        providers: [baseProvider],
+      });
+
+      const turn = await prepareTurn(
+        { ...baseInput, request: { agentId: parent.id } },
+        queries,
+      );
+
+      expect(turn.stream.system).toContain("## Unavailable Sub-Agents");
+      expect(turn.stream.system).toContain("`sub-archived-elsewhere`");
+      await turn.dispose();
+    });
+
     it("leaves an archived Sub-Agent out silently, with no unavailable report", async () => {
       const archivedSubAgent = {
         ...baseAgent,

@@ -80,6 +80,10 @@ export function RowActionsMenu({
 }) {
   if (!edit && !actions.length && !clone && !archive && !toggle && !remove)
     return null;
+  const beforeArchive = Boolean(edit || actions.length > 0 || clone);
+  const beforeRemove = Boolean(
+    edit || actions.length > 0 || clone || archive || toggle,
+  );
 
   return (
     <DropdownMenu>
@@ -119,9 +123,7 @@ export function RowActionsMenu({
         )}
         {archive && (
           <>
-            {(edit || actions.length > 0 || clone || toggle) && (
-              <DropdownMenuSeparator />
-            )}
+            {beforeArchive && <DropdownMenuSeparator />}
             <DropdownMenuItem
               disabled={archive.disabled}
               onSelect={archive.onSelect}
@@ -148,9 +150,7 @@ export function RowActionsMenu({
         )}
         {remove && (
           <>
-            {(edit || actions.length > 0 || clone || toggle) && (
-              <DropdownMenuSeparator />
-            )}
+            {beforeRemove && <DropdownMenuSeparator />}
             <DropdownMenuItem
               variant={shared ? "default" : "destructive"}
               disabled={remove.disabled}

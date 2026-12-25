@@ -42,6 +42,7 @@ import { useScopedList } from "@/hooks/use-scoped-list";
 import { readArtifact } from "@/hooks/use-artifact";
 import { writeEntity, type Serialized } from "@/lib/api-write";
 import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
+import { resolveArtifactCreator } from "@/lib/artifact-creator";
 import { artifactTypeLabel } from "@/lib/artifact-file";
 import { downloadArtifact } from "@/lib/artifact-download";
 import { formatRelativeTime } from "@/lib/relative-time";
@@ -120,13 +121,9 @@ export function ArtifactsList({
     "agents",
     hasCreator ? scope : null,
   );
-  const agentsById = new Map(agents.map((agent) => [agent.id, agent]));
   const { results: archivedAgents } = useScopedList<ArchivedAgent>(
     ARCHIVED_AGENTS_ENTITY,
     hasCreator ? scope : null,
-  );
-  const archivedById = new Map(
-    archivedAgents.map((agent) => [agent.id, agent]),
   );
 
   const isFiltered = term !== "" || type !== undefined;
@@ -161,27 +158,15 @@ export function ArtifactsList({
     name: row.title,
     description: `Updated ${formatRelativeTime(row.updatedAt)}`,
   }));
-  const creatorOf = (card: ArtifactCard) => {
-    const active = card.createdByAgentId
-      ? agentsById.get(card.createdByAgentId)
-      : undefined;
-    const archived = card.createdByAgentId
-      ? archivedById.get(card.createdByAgentId)
-      : undefined;
-    const name =
-      card.createdByAgentName !== undefined
-        ? card.createdByAgentName
-        : (active?.name ?? null);
-    if (!name) return null;
-    return {
-      name,
-      href: active
-        ? routes.agents.detail(active.id)
-        : archived
-          ? routes.agents.history(archived.id)
-          : undefined,
-    };
-  };
+  const creatorOf = (card: ArtifactCard) =>
+    resolveArtifactCreator({
+      createdByAgentId: card.createdByAgentId,
+      createdByAgentName: card.createdByAgentName,
+      activeAgents: agents,
+      archivedAgents,
+      orgId,
+      workspaceId,
+    });
 
   return (
     <>

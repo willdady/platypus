@@ -2,7 +2,9 @@ import { nanoid } from "nanoid";
 import { attachment as attachmentTable } from "../db/schema.ts";
 import type { db } from "../index.ts";
 import { NotFoundError } from "../errors.ts";
+import { and } from "drizzle-orm";
 import {
+  activeCondition,
   tableOf,
   labelOf,
   nounOf,
@@ -45,18 +47,17 @@ export async function promoteScoped<T extends ScopedResourceType>(
   const { type, id, orgId, workspaceId, guard } = args;
   const table = tableOf(type);
 
+  const active = activeCondition(type);
   const [existing] = await database
     .select()
     .from(table)
-    .where(workspaceScopedWhere(type, id, workspaceId))
+    .where(
+      active
+        ? and(workspaceScopedWhere(type, id, workspaceId), active)
+        : workspaceScopedWhere(type, id, workspaceId),
+    )
     .limit(1);
   if (!existing) {
-    throw new NotFoundError(`${labelOf(type)} not found`);
-  }
-  if (
-    type === "agent" &&
-    (existing as { archivedAt?: Date | null }).archivedAt != null
-  ) {
     throw new NotFoundError(`${labelOf(type)} not found`);
   }
 

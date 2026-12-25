@@ -59,7 +59,7 @@ import { isTurnInFlight, runMayBeLive } from "@/lib/turn-recovery";
 import { matchesCollectionList, scopedPath, scopedUrl } from "@/lib/api-write";
 import { useSandboxUploads } from "@/hooks/use-sandbox-uploads";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { ArchivedBadge } from "@/components/archived-badge";
 import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { useScopedList } from "@/hooks/use-scoped-list";
@@ -462,9 +462,10 @@ export function AgentSessionView({
     [agentId, archivedAgents, selectedAgent],
   );
   const displayAgent = selectedAgent ?? archivedSelectedAgent;
-  const agentIsArchived =
-    Boolean(archivedSelectedAgent) ||
+  const agentArchivedReadOnly =
     agentSessionData?.readOnlyReason === "agent_archived";
+  const agentIsArchived =
+    Boolean(archivedSelectedAgent) || agentArchivedReadOnly;
 
   const agentSessionHasNoAgent =
     Boolean(agentSessionData) && !agentSessionData?.agentId;
@@ -474,8 +475,6 @@ export function AgentSessionView({
     !agentsIfLoaded.some((agent) => agent.id === agentSessionData?.agentId);
   const a2aClientReadOnly = agentSessionData?.readOnlyReason === "a2a_client";
   const triggerRunReadOnly = agentSessionData?.readOnlyReason === "trigger_run";
-  const agentArchivedReadOnly =
-    agentSessionData?.readOnlyReason === "agent_archived";
   const agentSessionReadOnlyReason = a2aClientReadOnly
     ? agentSessionData?.a2aClientName
       ? `This session belongs to ${agentSessionData.a2aClientName}, an A2A client. Only it can add messages.`
@@ -800,7 +799,7 @@ export function AgentSessionView({
       <span className="max-w-18 truncate text-xs font-medium md:max-w-16 lg:max-w-20 sm:text-sm xl:max-w-32">
         {displayAgent.name}
       </span>
-      {agentIsArchived && <Badge variant="secondary">Archived</Badge>}
+      {agentIsArchived && <ArchivedBadge />}
     </div>
   ) : null;
   const settingsButton =

@@ -56,7 +56,7 @@ const toPublicArtifact = (
 };
 
 // why: the source Session is kept in the database for filtering and lookups, not sent to clients
-const withoutSourceAgentSession = async (
+const loadPublicArtifact = async (
   database: ArtifactExecutor,
   artifact: ArtifactRow,
 ): Promise<PublicArtifact> =>
@@ -151,7 +151,7 @@ export async function createArtifact(
     );
 
     return {
-      artifact: await withoutSourceAgentSession(tx, artifact),
+      artifact: await loadPublicArtifact(tx, artifact),
       version,
     };
   });
@@ -196,7 +196,7 @@ async function findArtifact(
     : await runner.select().from(artifactTable).where(scoped).limit(1);
 
   if (!artifact) throw new NotFoundError("Artifact not found");
-  return await withoutSourceAgentSession(runner, artifact);
+  return await loadPublicArtifact(runner, artifact);
 }
 
 async function latestVersion(tx: Tx, artifactId: string) {
@@ -245,7 +245,7 @@ async function appendVersion(
   );
 
   return {
-    artifact: await withoutSourceAgentSession(tx, updated),
+    artifact: await loadPublicArtifact(tx, updated),
     version,
   };
 }
@@ -482,7 +482,7 @@ export async function renameArtifact(
     .returning();
 
   if (!artifact) throw new NotFoundError("Artifact not found");
-  return await withoutSourceAgentSession(database, artifact);
+  return await loadPublicArtifact(database, artifact);
 }
 
 export async function deleteArtifact(

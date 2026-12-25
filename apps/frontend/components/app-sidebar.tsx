@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useParams, usePathname, useSearchParams } from "next/navigation";
 import type { Agent, AgentSession, ArchivedAgent } from "@platypus/schemas";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
-import { toast } from "sonner";
 import { useScopedList } from "@/hooks/use-scoped-list";
-import { ARCHIVED_AGENTS_ENTITY, restoreAgent } from "@/lib/agent-archive";
+import { useRestoreArchivedAgent } from "@/hooks/use-restore-archived-agent";
+import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
 import { canPinAgent } from "@/lib/authorization";
 import { useCanConfigureWorkspaceResource } from "@/hooks/use-can-configure-workspace-resource";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
@@ -123,9 +123,8 @@ export function AppSidebar() {
     refreshInterval: (latest) => agentListPollIntervalMs(latest?.results ?? []),
   });
 
-  const filters = useScopedList<ArchivedAgent>(ARCHIVED_AGENTS_ENTITY, scope);
-  const archivedAgents = filters.results;
-  const mutateArchived = filters.mutate;
+  const { results: archivedAgents, mutate: mutateArchived } =
+    useScopedList<ArchivedAgent>(ARCHIVED_AGENTS_ENTITY, scope);
   const activeSessionId = activeAgentSessionIdFromPathname(
     pathname,
     orgId,
@@ -168,18 +167,8 @@ export function AppSidebar() {
   });
   const archivedOpen =
     archivedState.scopeKey === scopeKey ? archivedState.open : false;
-  const [restoringId, setRestoringId] = useState<string | null>(null);
-  const restoreArchived = async (agent: ArchivedAgent) => {
-    if (!backendUrl) return;
-    setRestoringId(agent.id);
-    const outcome = await restoreAgent(backendUrl, scope, agent.id);
-    if (outcome.outcome === "success") {
-      await Promise.all([mutateAgents(), mutateArchived()]);
-    } else {
-      toast.error(outcome.message);
-    }
-    setRestoringId(null);
-  };
+  const { restoringId, restore: restoreArchived } =
+    useRestoreArchivedAgent(scope);
 
   const marks = useOptimisticRows<SidebarAgent>();
   const togglePin = (agent: SidebarAgent) => {
@@ -250,7 +239,11 @@ export function AppSidebar() {
             >
               <DropdownMenuItem
                 disabled={restoringId === agent.id}
-                onSelect={() => void restoreArchived(agent)}
+                onSelect={() =>
+                  void restoreArchived(agent, async () => {
+                    await Promise.all([mutateAgents(), mutateArchived()]);
+                  })
+                }
               >
                 <RotateCcw className="size-4" />
                 Restore

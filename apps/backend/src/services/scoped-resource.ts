@@ -67,8 +67,8 @@ const allOf = (...conditions: (SQL | undefined)[]): SQL => {
 const sharedWhere = (table: ScopedTable, orgId: string): SQL =>
   allOf(eq(table.organizationId, orgId), isNull(table.workspaceId));
 
-// why: archived Agents are left to the archive, restore and archived-list code, never the shared resolvers
-const activeCondition = (type: ScopedResourceType): SQL | undefined =>
+// why: archived Agents are excluded by the shared resolvers, not by callers
+export const activeCondition = (type: ScopedResourceType): SQL | undefined =>
   type === "agent" ? isNull(agentTable.archivedAt) : undefined;
 
 export const orgScopedWhere = (

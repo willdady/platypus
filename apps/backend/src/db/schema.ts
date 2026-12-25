@@ -236,7 +236,7 @@ export const agentSession = pgTable(
       .$type<AgentSessionStatus>()
       .notNull()
       .default("succeeded"),
-    // why: null while active; an archived Agent keeps its Sessions and can be restored
+    // why: the foreign key cascades when the Agent or its Workspace goes, and an archived Agent keeps its Sessions
     agentId: t
       .text("agent_id")
       .notNull()

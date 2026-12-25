@@ -915,6 +915,18 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
     expect(res.body).toEqual({ error: "Not Found" });
   });
 
+  it("is the card's 404 when its Agent is archived, starting nothing", async () => {
+    const { tables } = seedConversation();
+    tables.agent[0].archivedAt = "2026-01-01";
+
+    const res = await send({ messageId: "msg-archived" });
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "Not Found" });
+    expect(rows("agent_session")).toHaveLength(0);
+    expect(model.prompts).toHaveLength(0);
+  });
+
   it.each([
     ["the endpoint is unknown", "ep-unknown", () => {}],
     [
