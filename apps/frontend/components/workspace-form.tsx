@@ -215,7 +215,7 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
               kind="embedding"
               label="Memory Embedding Provider"
               noneLabel="Disabled"
-              description="Provider to use for generating memory embeddings. Required for semantic memory search. Set an embedding model ID on a provider to see it here."
+              description="Provider to use for generating memory embeddings. Set an embedding model ID on a provider to see it here."
               value={formData.memoryEmbeddingProviderId}
               onChange={(value) => setField("memoryEmbeddingProviderId", value)}
               error={validationErrors.memoryEmbeddingProviderId}
