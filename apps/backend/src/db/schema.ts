@@ -186,7 +186,6 @@ export const workspace = pgTable(
     memoryEmbeddingProviderId: t
       .text("memory_embedding_provider_id")
       .references(() => provider.id, { onDelete: "set null" }),
-    maxDailySummaries: t.integer("max_daily_summaries").notNull().default(90),
 
     providerSelfManagement: t
       .boolean("provider_self_management")
@@ -327,6 +326,7 @@ export const agentSessionMessage = pgTable(
     parts: t.jsonb("parts").$type<PlatypusUIMessage["parts"]>().notNull(),
     metadata: t.jsonb("metadata").$type<AgentSessionMessageMetadata>(),
     deletedAt: t.timestamp("deleted_at"),
+    memoryExcluded: t.boolean("memory_excluded").notNull().default(false),
     createdAt: t.timestamp("created_at").notNull().defaultNow(),
   }),
   (t) => [

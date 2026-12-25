@@ -1,6 +1,6 @@
 ---
 title: Workspace settings
-description: The per-Workspace form — its Context, the memory Providers, memory retention, the two switches that hand work to the owner, whether it takes Inbound Trigger calls, and transferring it to another member.
+description: The per-Workspace form — its Context, the memory Providers, the two switches that hand work to the owner, whether it takes Inbound Trigger calls, and transferring it to another member.
 ---
 
 import { Callout } from "nextra/components";
@@ -11,8 +11,7 @@ Most of what makes a Workspace behave the way it does is one form:
 **Workspace Settings**, opened from **Workspace settings** at the foot of the
 rail down the left edge of any Workspace screen (on a phone, in the sheet the
 top bar's menu button opens): a **Name**, the **Context**, two Provider
-dropdowns and **Memory Summary Retention**, plus three switches only an Org
-Admin sees. Above it, **Organization ID** and **Workspace ID** each have a copy
+dropdowns, plus three switches only an Org Admin sees. Above it, **Organization ID** and **Workspace ID** each have a copy
 button.
 
 ## Creating a Workspace
@@ -70,37 +69,15 @@ that Workspace.
   Leave it **Disabled** and nothing new is extracted. Summaries already written
   stay in the prompt until they age out — see [Turning Memory
   on](/concepts/memory-and-context#turning-memory-on).
-- **Memory Embedding Provider** — needed for semantic memory search. Without
-  one, an Agent with the **Memory** Tool set gets `memoryGet` but not
-  `memorySearch`. Separate from extraction; you can have one without the other.
+- **Memory Embedding Provider** — the Provider used to generate embeddings
+  for memory summaries. Separate from extraction; you can have one without the
+  other.
 
 <Callout type="warning">
   The two memory dropdowns only list Providers that have the relevant model
   configured — a memory-extraction model, or an embedding model id. An empty
   dropdown is not a Workspace problem: go and set that model on the Provider
   first, then come back.
-</Callout>
-
-## Memory Summary Retention
-
-<Callout type="warning">
-  **Memory Summary Retention goes away in 5.0.** Upgrading deletes every daily
-  memory summary and does not convert them; Memory is then built afresh from
-  recent conversations. Every Agent can recall its own past conversations
-  wherever Memory is on, so the **Memory** Tool set also goes away and there is
-  no Tool set to grant.
-</Callout>
-
-How many daily memory summaries to keep for each member, from **7** to **365**,
-defaulting to **90**. The oldest past that number are deleted the next time
-Memory writes a summary for that member.
-
-<Callout type="warning">
-  Lowering it deletes nothing on its own. While **Memory Extraction Provider**
-  is **Disabled**, or for a member who hasn't sent a message since, the old
-  summaries stay. It doesn't change what goes into the prompt either: older
-  summaries reach an Agent only through the **Memory** Tool set — see [Memory &
-  context](/concepts/memory-and-context).
 </Callout>
 
 ## The two delegation switches

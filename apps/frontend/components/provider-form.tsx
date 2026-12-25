@@ -1110,7 +1110,7 @@ function ProviderForm({
               onChange={toFieldChange("embeddingModelId")}
               disabled={isSubmitting || isReadOnly}
               error={validationErrors.embeddingModelId}
-              description="Model to use for generating memory embeddings. Required for semantic memory search."
+              description="Model to use for generating memory embeddings."
               action={
                 showEmbeddingTest && (
                   <Button
@@ -1378,7 +1378,7 @@ function ProviderForm({
         open={isEmbeddingChangeDialogOpen}
         onOpenChange={setIsEmbeddingChangeDialogOpen}
         title="Embedding configuration changed"
-        description="Changing the embedding model or dimensions will invalidate existing memory embeddings for any workspaces using this provider. Semantic memory search will be unavailable until summaries are re-embedded."
+        description="Changing the embedding model or dimensions will clear existing memory embeddings for any workspaces using this provider."
         confirmLabel="Continue"
         onConfirm={() => {
           setIsEmbeddingChangeDialogOpen(false);

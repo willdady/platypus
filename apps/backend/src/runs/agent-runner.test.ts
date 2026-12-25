@@ -209,7 +209,6 @@ const baseInput: RunInput = {
   messages: [],
   memoriesReferenceDate: new Date("2026-05-03T12:00:00Z"),
   includeMemories: true,
-  memoryTools: true,
 };
 
 const fakeTurn = (overrides?: {
@@ -1638,7 +1637,7 @@ describe("a turn that resolves after its run has already terminated", () => {
         saveMcpToolListing: () => Promise.resolve(),
         setMcpFetchFailedAt: () => Promise.resolve(),
       },
-      { withheldToolSetIds: [], interactive: false },
+      { interactive: false },
     );
     const close = vi.fn().mockResolvedValue(undefined);
     session.registerCloser(close);

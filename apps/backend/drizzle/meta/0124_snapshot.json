@@ -1,5 +1,5 @@
 {
-  "id": "90a14517-606b-4c3e-86f8-ad1f33c4d6c8",
+  "id": "7a679718-08dd-46bc-ab64-8e692116bb81",
   "prevId": "51a1e6bc-ef81-4169-bc2b-f68bffa894ea",
   "version": "7",
   "dialect": "postgresql",
@@ -5943,126 +5943,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.user_fact": {
-      "name": "user_fact",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "text": {
-          "name": "text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "author": {
-          "name": "author",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "agent_session_id": {
-          "name": "agent_session_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "idx_user_fact_workspace_id": {
-          "name": "idx_user_fact_workspace_id",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "idx_user_fact_agent_session_id": {
-          "name": "idx_user_fact_agent_session_id",
-          "columns": [
-            {
-              "expression": "agent_session_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "user_fact_workspace_id_workspace_id_fk": {
-          "name": "user_fact_workspace_id_workspace_id_fk",
-          "tableFrom": "user_fact",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "user_fact_agent_session_id_agent_session_id_fk": {
-          "name": "user_fact_agent_session_id_agent_session_id_fk",
-          "tableFrom": "user_fact",
-          "tableTo": "agent_session",
-          "columnsFrom": [
-            "agent_session_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "user_fact_author_allowed": {
-          "name": "user_fact_author_allowed",
-          "value": "\"user_fact\".\"author\" in ('user', 'agent', 'job')"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.webhook": {
       "name": "webhook",
       "schema": "",
@@ -6215,13 +6095,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "max_daily_summaries": {
-          "name": "max_daily_summaries",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 90
         },
         "provider_self_management": {
           "name": "provider_self_management",

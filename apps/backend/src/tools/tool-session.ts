@@ -197,7 +197,6 @@ export type ToolSession = {
 
 export type ToolSessionOptions = {
   signal?: AbortSignal;
-  withheldToolSetIds: readonly string[];
   interactive: boolean;
 };
 
@@ -209,7 +208,7 @@ export const openToolSession = async (
   queries: ToolSessionQueries,
   options: ToolSessionOptions,
 ): Promise<ToolSession> => {
-  const { signal, withheldToolSetIds, interactive } = options;
+  const { signal, interactive } = options;
   const tools: Record<string, Tool> = {};
   const owners = new Map<string, ToolOwner>();
   const readOnlyToolNames = new Set<string>();
@@ -518,9 +517,7 @@ export const openToolSession = async (
       registerCloser,
     };
     const resolutions = await Promise.all(
-      agent.toolSetIds
-        .filter((toolSetId) => !withheldToolSetIds.includes(toolSetId))
-        .map((toolSetId) => resolveSafely(toolSetId, context)),
+      agent.toolSetIds.map((toolSetId) => resolveSafely(toolSetId, context)),
     );
     try {
       for (const resolution of resolutions) merge(resolution);

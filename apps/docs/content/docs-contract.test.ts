@@ -62,9 +62,6 @@ import {
   TOOL_CLEARING_BATCH,
   TOOL_RESULT_CLEARING_KEEP_RECENT,
   TOOL_RESULT_CLEARING_THRESHOLD,
-  WORKSPACE_MAX_DAILY_SUMMARIES_MAX,
-  WORKSPACE_MAX_DAILY_SUMMARIES_MIN,
-  DEFAULT_WORKSPACE_MAX_DAILY_SUMMARIES,
   triggerBaseSchema,
   eventTriggerEventSchema,
   webhookEventDataSchemas,
@@ -2050,6 +2047,21 @@ const proseOf = (file: string): string => readDoc(file).replace(/\s+/g, " ");
  */
 const BACKEND_CONSTANTS = [
   {
+    source: "apps/backend/src/services/memory-session-limit.ts",
+    name: "MEMORY_RECENT_SESSION_LIMIT",
+    phrase: (count: number) =>
+      `at most **${NUMBER_WORDS[count] ?? count}** old Sessions`,
+    files: ["concepts/memory-and-context.mdx"],
+    cost: "A User turning Memory on expects a whole Workspace history to be read, or fewer Sessions than the job actually reads.",
+  },
+  {
+    source: "apps/backend/src/services/memory-session-limit.ts",
+    name: "MEMORY_RECENT_SESSION_DAYS",
+    phrase: (days: number) => `in the last **${days} days**`,
+    files: ["concepts/memory-and-context.mdx"],
+    cost: "A User expects an idle Session older than the stated window to be read when Memory is turned on.",
+  },
+  {
     source: "apps/backend/src/services/memory-retrieval.ts",
     name: "MEMORY_SNAPSHOT_RE_PIN_HORIZON_MS",
     phrase: (ms: number) =>
@@ -2468,27 +2480,6 @@ const SCHEMA_CONSTANTS = [
     phrase: (bytes: number) => `capped at ${bytes / 1024} KiB`,
     files: ["building-with-platypus/triggers.mdx"],
     cost: "A reader debugging a failed run takes a cut error for the whole of it.",
-  },
-  {
-    name: "WORKSPACE_MAX_DAILY_SUMMARIES_MIN",
-    value: WORKSPACE_MAX_DAILY_SUMMARIES_MIN,
-    phrase: (count: number) => `from **${count}** to`,
-    files: ["administering/workspaces.mdx"],
-    cost: "An Org Admin sets a retention the form refuses.",
-  },
-  {
-    name: "WORKSPACE_MAX_DAILY_SUMMARIES_MAX",
-    value: WORKSPACE_MAX_DAILY_SUMMARIES_MAX,
-    phrase: (count: number) => `to **${count}**,`,
-    files: ["administering/workspaces.mdx"],
-    cost: "An Org Admin sets a retention the form refuses.",
-  },
-  {
-    name: "DEFAULT_WORKSPACE_MAX_DAILY_SUMMARIES",
-    value: DEFAULT_WORKSPACE_MAX_DAILY_SUMMARIES,
-    phrase: (count: number) => `defaulting to **${count}**`,
-    files: ["administering/workspaces.mdx"],
-    cost: "An Org Admin leaves the default expecting more, or fewer, summaries kept than Memory keeps.",
   },
 ] as const;
 

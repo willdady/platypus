@@ -35,7 +35,6 @@ const RESEARCH = {
   ownerId: "u1",
   name: "Research",
   context: "",
-  maxDailySummaries: 90,
 };
 
 function save() {
@@ -191,7 +190,6 @@ describe("WorkspaceForm save", () => {
       context: null,
       memoryExtractionProviderId: null,
       memoryEmbeddingProviderId: null,
-      maxDailySummaries: 90,
       providerSelfManagement: true,
       mcpSelfManagement: false,
       inboundTriggersAllowed: false,
@@ -254,13 +252,12 @@ describe("WorkspaceForm 5.0 deprecation notes", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("says Memory Summary Retention goes away and daily summaries are not converted", () => {
+  it("offers no Memory Summary Retention field", () => {
     renderForm();
 
-    const retention = screen.getByLabelText("Memory Summary Retention");
-    expect(retention).toHaveAccessibleDescription(
-      /Goes away in 5\.0\. Daily summaries are deleted on upgrading and are not converted; Memory is then built afresh from recent conversations/,
-    );
+    expect(
+      screen.queryByLabelText("Memory Summary Retention"),
+    ).not.toBeInTheDocument();
   });
 
   it("leaves the Memory Extraction and Embedding Providers without the note", () => {
