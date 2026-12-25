@@ -22,10 +22,16 @@ Every Session belongs to one Agent, chosen when you open it, and never changed.
 You can start as many Sessions with an Agent as you like, and continue any of
 them later.
 
-The Session header shows the Agent's avatar and name, its **Sessions** menu,
-**New session**, and a **Settings** link. **Settings** opens the Agent's own
-settings page for a Workspace Agent, or Organization settings for a Shared
-Agent when you can edit it there.
+The Session header holds **New session** and a button that lists the Agent's
+Sessions. It also shows the Agent's avatar and name when the sidebar's main list
+doesn't: on a phone, with the sidebar collapsed, or for a hidden, archived or
+detached Agent.
+
+To change the Agent itself, open the ⋮ menu on its row in the sidebar and choose
+**Settings**. It opens the Agent's own settings page for a Workspace Agent, or
+Organization settings for a Shared Agent when you can edit it there. The ⋮ menu
+is always there on the Agent you have open, and shows on the others when you
+point at them.
 
 A Session whose Agent is no longer attached to this Workspace can still be read,
 stopped and deleted, but it cannot be continued. It has no message box, and a
@@ -221,7 +227,9 @@ The panel has two groups:
   another Alternative of the Session, not just the replies you're looking at.
 
 **Open** on an Artifact shows it in the panel, and closing the Artifact
-returns to the list. The paperclip is highlighted while the list is
+returns to the list. **Open** on an attached file opens it in a new browser tab;
+Markdown and HTML files open there as plain text. An attachment with no **Open**
+can only be downloaded. The paperclip is highlighted while the list is
 showing; click it again to close the panel. Each row's download icon saves an
 Artifact's latest version, an attached file, an offered file or a Sandbox
 upload. Hover over it or tab to it to see its **Download** label. When the
@@ -856,44 +864,37 @@ its Trigger and when the run started.
 
 ### Switching Sessions
 
-The **Sessions** menu in a Session's header moves between your Sessions with
-that Agent. Its first entry is the current Session, marked as current — an empty
-new Session reads **New session**. Under **Replying now** are the Agent's other
-Sessions with a reply still running, and **Recent** holds up to five of the most
-recently active beyond those. **History** sits last and opens the Agent's History
-page. A heading with nothing under it is left out.
+The speech bubble button in a Session's header, next to the paperclip, shows how
+many Sessions the Agent has. Click it to open **Sessions with this agent** beside
+the conversation; click it again to close it. It takes the place of the files
+list or an open Artifact, and they take its place.
 
-The menu shows interactive Sessions only. On an A2A Session the first entry is
-that Session, and the other groups hold only your own Sessions with the Agent.
-The **Sessions** button shows a spinner while another Session is replying. The
-menu keeps itself up to date while a reply runs, and refreshes when a turn starts
-or ends in this tab.
+The list holds every Session with that Agent, both your own and those A2A
+clients had with it, most recently active first, and loads more as you scroll.
+Sessions with a reply still running are grouped at the top under **Replying
+now**. The open Session is highlighted, and an empty new one reads **New
+session**. An A2A Session also shows a network icon and the client's name, or
+**A2A client** when none was recorded. A Trigger run's Session is not listed.
 
-### History
+Pick a Session to open it. The list stays open so you can move through several;
+where there is no room beside the conversation, as on a phone, it covers the
+conversation and closes when you pick.
 
-**History** lives at the Agent's History page — from the Agent's **Sessions**
-menu, choose **History** — and lists every Session you have with that Agent, both
-your own and those A2A clients had with it, most recently active first. It pages
-through them 20 at a time.
-
-Each entry opens its Session and reads as the date it was last active followed by
-the Session's label. An A2A Session also shows a network icon and the client's
-name, or **A2A client** when none was recorded. An Agent with no Sessions yet
-shows **No sessions yet**. An Agent that isn't in this Workspace shows a
-not-found page.
+The button shows a spinner while another Session is replying. The list keeps
+itself up to date while a reply runs, and refreshes when a turn starts or ends
+in this tab.
 
 ### Deleting a Session
 
 Deleting is permanent, and the confirmation says **Its files are deleted too.
-Artifacts it created are kept.** The Workspace Owner can delete from a History
-entry's ⋮ menu and from the ⋮ menu in an open Session's header. Anyone else who
-can reach the Session sees no delete action; an Org Admin can read History but
-cannot delete from it.
+Artifacts it created are kept.** The Workspace Owner can delete any Session,
+including the open one, from the ⋮ menu on its row in **Sessions with this
+agent**. Anyone else who can reach the Session sees no delete action.
 
 A Session with a reply still being written can't be deleted, in another tab
 either — the dialog shows that it is busy. Wait for the reply to finish, then
-delete. Deleting the open Session takes you to that Agent's Sessions. Deleting
-the last entry on a History page shows the previous page.
+delete. Deleting the open Session takes you to that Agent's most recent one, or
+to an empty new one.
 
 ## Getting around without the mouse
 
@@ -994,7 +995,7 @@ send messages, and the per-message **Edit**, **Delete** and **Regenerate**
 actions and the arrows between Alternatives are not offered. They can read the
 whole conversation, including tool calls, and copy from it; they cannot change
 it or continue it. An Org Admin who does not own the Workspace still sees the
-Agent list, Sessions and History, but gets no message box, **New session**,
+Agent list and its Sessions, but gets no message box, **New session**,
 pinning or delete.
 
 <Callout type="info">

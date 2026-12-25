@@ -270,10 +270,6 @@ const eslintConfig = defineConfig([
     rules: { "no-restricted-syntax": syntaxRules("rowActionsMenu") },
   },
   {
-    files: ["components/agent-session-switcher.tsx"],
-    rules: { "no-restricted-syntax": syntaxRules("rowActionsMenu") },
-  },
-  {
     files: ["components/kanban-board.tsx"],
     rules: { "no-restricted-syntax": syntaxRules("rowActionsMenu") },
   },

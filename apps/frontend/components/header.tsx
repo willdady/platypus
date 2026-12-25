@@ -18,7 +18,7 @@ export function Header({
 }: HeaderProps) {
   return (
     <header className="flex shrink-0 flex-wrap items-center justify-between gap-y-1 p-2 md:flex-nowrap">
-      <div className="flex min-w-0 items-center gap-2">{leftContent}</div>
+      <div className="flex min-w-0 grow items-center gap-2">{leftContent}</div>
       <div className="flex shrink-0 items-center gap-1 xl:gap-2">
         {rightContent}
         <NotificationsDropdown

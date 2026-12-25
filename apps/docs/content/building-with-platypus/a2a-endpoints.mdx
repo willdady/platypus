@@ -169,7 +169,8 @@ which gets no answer: it is acknowledged with **204 No Content** and nothing
 runs, so a `SendMessage` sent that way starts no run. Batches (a JSON array of
 requests) are refused.
 
-Each conversation is an ordinary Session in that Agent's History, marked with a
+Each conversation is an ordinary Session in that Agent's list of
+Sessions, marked with a
 network icon (hover it for the token's name, which the Session also shows at the
 top), so you can read what the client asked and what the Agent did. The Session
 belongs to the client that opened it: you can read it, stop a running reply and

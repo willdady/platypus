@@ -107,8 +107,8 @@ button then reads **Update**.
 
 A Shared Agent, badged **Organization** in the list, is read-only in a
 Workspace. Open it from the sidebar to talk to it; **Agent info** shows what it
-brings to the conversation. If you can edit it there, **Settings** in a Session's
-header opens it in **Organization settings**. Edit it from **Organization
+brings to the conversation. If you can edit it there, **Settings** in its
+⋮ menu in the sidebar opens it in **Organization settings**. Edit it from **Organization
 settings**, or [clone it](#clone-an-agent) into an Agent of your own.
 
 <Callout type="info">
@@ -500,7 +500,8 @@ Archived Agents sit in a collapsed **Archived** section at the very bottom of
 the sidebar, below **Hidden**, and at the bottom of **Organization settings →
 Agents** for Shared Agents. They never appear under **Hidden** and do not count
 towards **All agents are hidden**. The section is absent when nothing is archived, and starts collapsed on
-every page load. A sidebar row opens the Agent's History. The Workspace Owner
+every page load. A sidebar row opens the Agent's
+most recent Session with its list of Sessions beside it. The Workspace Owner
 can **Restore** a Workspace Agent from the row's ⋮ menu; an Org Admin restores a
 Shared Agent from the Organization's list. A detached Shared Agent with Sessions
 in the Workspace sits in the same **Archived** section, badged **Detached**; see
@@ -512,7 +513,7 @@ a [Sub-Agent](#compose-sub-agents), or linking an A2A endpoint to it is refused
 like an unknown Agent. Starting a new Session with it is refused the same way.
 Its existing Sessions can still be read, stopped and deleted, but every other
 change is refused. A Session of an archived Agent shows **Archived** beside its
-name with no **New session** or **Settings**, and its notice says **This agent
+name with no **New session**, and its notice says **This agent
 is archived. Restore it to continue this session.** Someone who cannot restore
 it, such as an Org Admin who does not own the Workspace, sees only **This agent
 is archived.**
@@ -534,16 +535,15 @@ Detaching a Shared Agent from a Workspace removes it from the sidebar, the
 Agents list, pickers and the command menu, and deletes its A2A endpoints there
 and clears its pin and hidden mark. Its Sessions in that Workspace are kept. If
 it has at least one interactive or A2A Session there, it stays in the
-Workspace's **Archived** section badged **Detached** and opens its History; a
+Workspace's **Archived** section badged **Detached** and opens its Sessions; a
 Trigger run alone does not keep it there. A detached Agent that an Org Admin has
 also archived stays in the list with the **Detached** badge.
 
 A detached Agent's Sessions can be read, stopped and deleted, but every other
-change is refused. A Session of a detached Agent has no **New session** or
-**Settings**, and its notice explains that its Agent is no longer attached to
+change is refused. A Session of a detached Agent has no **New session**,
+and its notice explains that its Agent is no longer attached to
 this workspace and an organization admin must attach it again to continue it.
-The Agent's History page says an organization admin must attach it again before
-it can be used here. Its row has no **Restore** and no ⋮ menu, and none of its
+Its row has no **Restore** and no ⋮ menu, and none of its
 Instructions, model, Tools or other settings appear in any Workspace response.
 
 The detach confirmation says its Sessions here are kept and become read-only.

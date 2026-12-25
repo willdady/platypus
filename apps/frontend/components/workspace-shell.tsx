@@ -61,7 +61,7 @@ export function WorkspaceShell({
         >
           <Header
             leftContent={
-              <div className="flex min-w-0 items-center gap-2">
+              <div className="flex min-w-0 grow items-center gap-2">
                 {sidebar ? (
                   <SidebarTrigger />
                 ) : workspaceId ? (
@@ -80,7 +80,10 @@ export function WorkspaceShell({
                     <div className="md:hidden">
                       <HeaderHomeButton href={home.href} label={home.label} />
                     </div>
-                    <div className="hidden min-w-0 md:block">
+                    <div
+                      // why: on a tight row this gives way before the open Agent's name does
+                      className="hidden min-w-0 shrink-[9999] md:block"
+                    >
                       <WorkspaceSwitcher
                         orgId={orgId}
                         workspaceId={workspaceId}
@@ -91,6 +94,7 @@ export function WorkspaceShell({
                 ) : (
                   <HeaderHomeButton href={home.href} label={home.label} />
                 )}
+                <HeaderActionsSlot side="start" />
               </div>
             }
             rightContent={<HeaderActionsSlot />}

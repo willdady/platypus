@@ -2,12 +2,16 @@
 
 import Link from "next/link";
 import { useParams, usePathname, useSearchParams } from "next/navigation";
-import type { Agent, AgentSession, ArchivedAgent } from "@platypus/schemas";
+import type {
+  AgentResponse,
+  AgentSession,
+  ArchivedAgent,
+} from "@platypus/schemas";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useRestoreArchivedAgent } from "@/hooks/use-restore-archived-agent";
 import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
-import { canPinAgent } from "@/lib/authorization";
+import { canManageSharedResource, canPinAgent } from "@/lib/authorization";
 import { useCanConfigureWorkspaceResource } from "@/hooks/use-can-configure-workspace-resource";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { useHasNoProviders } from "@/hooks/use-has-no-providers";
@@ -53,6 +57,7 @@ import {
   Pin,
   PinOff,
   RotateCcw,
+  Settings,
 } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { activeAgentSessionIdFromPathname } from "@/lib/agent-session-list-poll";
@@ -65,14 +70,18 @@ import { activeAgentIdFromPath } from "@/lib/active-agent";
 import { splitPinned } from "@/lib/pinned-agents";
 import { pinAgent } from "@/lib/pin";
 import { hideAgent } from "@/lib/hide";
-import { workspaceRoutes } from "@/lib/routes";
+import { orgRoutes, withSessionsTray, workspaceRoutes } from "@/lib/routes";
 import { optionalFetcher, sortByName } from "@/lib/utils";
 import { WorkspaceSheetNavigation } from "@/components/workspace-sheet-navigation";
 import type { Serialized } from "@/lib/api-write";
 import { useState } from "react";
 
-type SidebarAgent = Serialized<Agent>;
+type SidebarAgent = Serialized<AgentResponse>;
 type AgentList = { results: SidebarAgent[] };
+
+// why: shown on the open Agent's row and on hover or focus; a touch screen has no hover, so always there
+const agentRowActionClassName =
+  "top-3! text-muted-foreground peer-data-[active=true]/menu-button:opacity-100 pointer-coarse:opacity-100!";
 
 function AgentsSkeleton() {
   return (
@@ -85,8 +94,8 @@ function AgentsSkeleton() {
           <SidebarMenu>
             {Array.from({ length: 5 }, (_, i) => (
               <SidebarMenuItem key={i}>
-                <div className="flex h-8 items-center gap-2 px-2">
-                  <Skeleton className="size-4 shrink-0 rounded-full" />
+                <div className="flex h-11 items-center gap-2 px-2">
+                  <Skeleton className="size-8 shrink-0 rounded-full" />
                   <Skeleton className="h-4 w-28" />
                 </div>
               </SidebarMenuItem>
@@ -106,7 +115,8 @@ export function AppSidebar() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const backendUrl = useBackendUrl();
-  const { ownsWorkspace } = useAuth();
+  const { actor, ownsWorkspace } = useAuth();
+  const canManageShared = canManageSharedResource(actor, workspaceId);
   const canManageMarks = canPinAgent(ownsWorkspace);
   const isMobile = useIsMobile();
   const { setOpenMobile } = useSidebar();
@@ -214,13 +224,13 @@ export function AppSidebar() {
     const detached = agent.reason === "detached";
     return (
       <SidebarMenuItem key={agent.id}>
-        <SidebarMenuButton asChild isActive={active}>
+        <SidebarMenuButton asChild isActive={active} className="h-11">
           <Link
-            href={routes.agents.history(agent.id)}
+            href={withSessionsTray(routes.agents.sessions(agent.id), agent.id)}
             onClick={closeSheet}
             aria-current={active ? "page" : undefined}
           >
-            <AgentAvatar agent={agent} className="size-4 shrink-0" decorative />
+            <AgentAvatar agent={agent} className="size-8 shrink-0" decorative />
             <span className="min-w-0 flex-1 truncate">{agent.name}</span>
             {detached && <ArchivedBadge label="Detached" />}
           </Link>
@@ -229,7 +239,8 @@ export function AppSidebar() {
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <SidebarMenuAction
-                className="text-muted-foreground"
+                showOnHover
+                className={agentRowActionClassName}
                 aria-label={`Actions for ${agent.name}`}
               >
                 <EllipsisVertical className="size-4" />
@@ -258,17 +269,25 @@ export function AppSidebar() {
     );
   };
 
+  const settingsHrefOf = (agent: SidebarAgent) =>
+    agent.scope !== "organization"
+      ? routes.agents.detail(agent.id)
+      : canManageShared
+        ? orgRoutes(orgId).settings.agentDetail(agent.id)
+        : undefined;
+
   const renderAgent = (agent: SidebarAgent) => {
     const active = agent.id === activeAgentId;
+    const settingsHref = settingsHrefOf(agent);
     return (
       <SidebarMenuItem key={agent.id}>
-        <SidebarMenuButton asChild isActive={active}>
+        <SidebarMenuButton asChild isActive={active} className="h-11">
           <Link
             href={routes.agents.sessions(agent.id)}
             onClick={closeSheet}
             aria-current={active ? "page" : undefined}
           >
-            <AgentAvatar agent={agent} className="size-4 shrink-0" decorative />
+            <AgentAvatar agent={agent} className="size-8 shrink-0" decorative />
             <span className="min-w-0 flex-1 truncate">{agent.name}</span>
             {agent.isRunning && (
               <Loader2
@@ -279,11 +298,12 @@ export function AppSidebar() {
             )}
           </Link>
         </SidebarMenuButton>
-        {canManageMarks && (
+        {(canManageMarks || settingsHref) && (
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <SidebarMenuAction
-                className="text-muted-foreground"
+                showOnHover
+                className={agentRowActionClassName}
                 aria-label={`Actions for ${agent.name}`}
               >
                 <EllipsisVertical className="size-4" />
@@ -294,7 +314,15 @@ export function AppSidebar() {
               side="right"
               align="start"
             >
-              {agent.isHidden ? (
+              {settingsHref && (
+                <DropdownMenuItem asChild>
+                  <Link href={settingsHref} onClick={closeSheet}>
+                    <Settings className="size-4" />
+                    Settings
+                  </Link>
+                </DropdownMenuItem>
+              )}
+              {!canManageMarks ? null : agent.isHidden ? (
                 <>
                   <DropdownMenuItem
                     disabled={marks.isPending(agent.id)}

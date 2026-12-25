@@ -25,7 +25,7 @@ export function activeAgentIdFromPath({
   const rest = workspaceRouteRest(pathname, orgId, workspaceId);
   if (rest === null) return null;
 
-  const agentRoute = /^\/agents\/([^/]+)\/(?:history|sessions)\/?$/.exec(rest);
+  const agentRoute = /^\/agents\/([^/]+)\/sessions\/?$/.exec(rest);
   if (agentRoute) return decodeURIComponent(agentRoute[1]);
 
   if (/^\/sessions\/[^/]+/.test(rest)) {

@@ -10,6 +10,11 @@ import { LoadingRegion, SkeletonLine } from "@/components/list-skeletons";
 import { type Scope, type Serialized } from "@/lib/api-write";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { messageAttachments } from "@/lib/message-parts";
+import {
+  isEmbeddedFile,
+  isEmbeddedText,
+  openEmbeddedText,
+} from "@/lib/embedded-file";
 import { fetcher } from "@/lib/utils";
 import type { ArtifactOpenTarget } from "./artifact-tool-card";
 import {
@@ -203,11 +208,21 @@ export function AgentSessionFilesPanel({
                         </span>
                       }
                     >
-                      <Button size="sm" asChild>
-                        <a href={file.url} target="_blank" rel="noreferrer">
+                      {!isEmbeddedFile(file.url) && (
+                        <Button size="sm" asChild>
+                          <a href={file.url} target="_blank" rel="noreferrer">
+                            <ArrowUpRightIcon /> Open
+                          </a>
+                        </Button>
+                      )}
+                      {isEmbeddedText(file.url) && (
+                        <Button
+                          size="sm"
+                          onClick={() => openEmbeddedText(file.url)}
+                        >
                           <ArrowUpRightIcon /> Open
-                        </a>
-                      </Button>
+                        </Button>
+                      )}
                       <IconAction
                         label="Download"
                         variant="outline"

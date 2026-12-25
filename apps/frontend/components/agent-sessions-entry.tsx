@@ -1,21 +1,29 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { History } from "lucide-react";
-import type { Agent, AgentSessionListItem } from "@platypus/schemas";
+import { useRouter, useSearchParams } from "next/navigation";
+import { MessageSquare } from "lucide-react";
+import type {
+  Agent,
+  AgentResponse,
+  AgentSessionListItem,
+  ArchivedAgent,
+} from "@platypus/schemas";
 import { AgentNotFound } from "@/components/agent-not-found";
 import { EmptyCard } from "@/components/empty-card";
 import { FetchErrorNotice } from "@/components/fetch-error-notice";
 import { ListError } from "@/components/list-state";
-import { LoadingRegion } from "@/components/list-skeletons";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Button } from "@/components/ui/button";
+import { AgentSessionSkeleton } from "@/components/agent-session-skeleton";
 import { useAuth } from "@/components/auth-provider";
+import { useScopedList } from "@/hooks/use-scoped-list";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { agentSessionListEntity } from "@/lib/api-write";
-import { workspaceRoutes } from "@/lib/routes";
+import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
+import {
+  SESSIONS_TRAY_PARAM,
+  withSessionsTray,
+  workspaceRoutes,
+} from "@/lib/routes";
 import { optionalFetcher } from "@/lib/utils";
 
 type SessionList = { results: AgentSessionListItem[] };
@@ -30,7 +38,8 @@ export function AgentSessionsEntry({
   agentId: string;
 }) {
   const router = useRouter();
-  const { ownsWorkspace } = useAuth();
+  const trayOpen = useSearchParams().has(SESSIONS_TRAY_PARAM);
+  const { ownsWorkspace, isAuthLoading } = useAuth();
   const scope = { orgId, workspaceId };
   const routes = useMemo(
     () => workspaceRoutes(orgId, workspaceId),
@@ -46,9 +55,21 @@ export function AgentSessionsEntry({
     fetcher: optionalFetcher,
   });
 
+  const { results: archivedAgents, isLoading: archivedLoading } =
+    useScopedList<ArchivedAgent>(ARCHIVED_AGENTS_ENTITY, scope);
+  const isArchived =
+    agent === null && archivedAgents.some((row) => row.id === agentId);
+  const canStartSession = ownsWorkspace && !isArchived;
+
+  // why: the sidebar's list, already cached, tells an unused Agent apart before its Sessions load
+  const { results: agents } = useScopedList<AgentResponse>("agents", scope);
+  const neverUsed =
+    agents.find((row) => row.id === agentId)?.lastActiveAt === null;
+
   const sessionsEntity = agentSessionListEntity({
     agentId,
-    kind: "interactive",
+    // why: whoever can't start a Session here gets the latest of any kind, or an Agent used only over A2A would look unused
+    kind: canStartSession ? "interactive" : undefined,
     limit: 1,
   });
   const [freshEntity, setFreshEntity] = useState<string | null>(null);
@@ -57,7 +78,7 @@ export function AgentSessionsEntry({
     error: sessionsError,
     isLoading: sessionsLoading,
     mutate,
-  } = useScopedSWR<SessionList>(sessionsEntity, scope, {
+  } = useScopedSWR<SessionList>(sessionsEntity, isAuthLoading ? null : scope, {
     revalidateOnMount: true,
     dedupingInterval: 0,
     onSuccess: () => setFreshEntity(sessionsEntity),
@@ -66,26 +87,31 @@ export function AgentSessionsEntry({
   const firstSession = sessionsFresh ? sessionsData?.results[0] : undefined;
 
   useEffect(() => {
-    if (redirected.current || !agent || !sessionsData || !sessionsFresh) return;
+    if (redirected.current || !sessionsData || !sessionsFresh) return;
+    if (!agent && !isArchived) return;
+    const open = (href: string) => {
+      redirected.current = true;
+      router.replace(trayOpen ? withSessionsTray(href, agentId) : href);
+    };
     if (firstSession) {
-      redirected.current = true;
-      router.replace(routes.sessions.detail(firstSession.id));
-    } else if (ownsWorkspace) {
-      redirected.current = true;
-      router.replace(routes.sessions.forAgent(agentId));
+      open(routes.sessions.detail(firstSession.id));
+    } else if (canStartSession) {
+      open(routes.sessions.forAgent(agentId));
     }
   }, [
     agent,
     sessionsData,
     sessionsFresh,
     firstSession,
-    ownsWorkspace,
+    isArchived,
+    canStartSession,
+    trayOpen,
     router,
     routes,
     agentId,
   ]);
 
-  if (agent === null) {
+  if (agent === null && !isArchived && !archivedLoading) {
     return <AgentNotFound />;
   }
 
@@ -115,34 +141,28 @@ export function AgentSessionsEntry({
   }
 
   if (
-    !agent ||
+    (!agent && !isArchived) ||
     !sessionsData ||
     sessionsLoading ||
     !sessionsFresh ||
     firstSession ||
-    ownsWorkspace
+    canStartSession
   ) {
     return (
-      <LoadingRegion
-        label="Loading sessions"
-        className="px-4 md:px-8 py-8 max-w-4xl mx-auto"
-      >
-        <Skeleton className="h-40 w-full rounded-lg" />
-      </LoadingRegion>
+      // why: the Session screen's own skeleton, so the composer doesn't move after the redirect
+      <AgentSessionSkeleton
+        transcript={sessionsFresh ? Boolean(firstSession) : !neverUsed}
+        readOnly={!isAuthLoading && !canStartSession}
+      />
     );
   }
 
   return (
     <div className="px-4 md:px-8 py-8 max-w-4xl mx-auto">
       <EmptyCard
-        icon={<History />}
+        icon={<MessageSquare />}
         title="No sessions yet"
-        description="History lists every Session this Agent has, including those A2A clients started."
-        action={
-          <Button asChild variant="outline">
-            <Link href={routes.agents.history(agentId)}>History</Link>
-          </Button>
-        }
+        description="Sessions with this agent will appear here."
       />
     </div>
   );

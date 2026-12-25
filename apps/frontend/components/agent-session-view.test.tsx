@@ -546,6 +546,9 @@ vi.mock("./agent-session-error-dialog", () => ({
 }));
 
 import { AgentSessionView } from "./agent-session-view";
+const sidebar = vi.hoisted(() => ({ open: true, isMobile: false }));
+vi.mock("@/components/ui/sidebar", () => ({ useSidebar: () => sidebar }));
+
 import { HeaderActionsProvider, HeaderActionsSlot } from "./header-actions";
 import { prepareTurnRequest } from "@/lib/turn-transport";
 import { optionalFetcher } from "@/lib/utils";
@@ -572,6 +575,7 @@ function agentSessionView() {
   return (
     <HeaderActionsProvider>
       <header data-testid="agent-session-top-bar">
+        <HeaderActionsSlot side="start" />
         <HeaderActionsSlot />
         <kbd>⌘K</kbd>
       </header>
@@ -1101,9 +1105,6 @@ describe("composer tool row", () => {
     });
     render(agentSessionView());
 
-    expect(
-      screen.queryByRole("button", { name: "Settings" }),
-    ).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.getByText(/no Agent/)).toBeInTheDocument();
   });
@@ -2581,6 +2582,7 @@ describe("Session files panel", () => {
     return (
       <HeaderActionsProvider>
         <header data-testid="agent-session-top-bar">
+          <HeaderActionsSlot side="start" />
           <HeaderActionsSlot />
         </header>
         <AgentSessionView
@@ -2970,9 +2972,6 @@ describe("a detached Agent's Session", () => {
     expect(
       screen.queryByRole("link", { name: "New session" }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("link", { name: "Settings" }),
-    ).not.toBeInTheDocument();
     expect(harness.sendMessage).not.toHaveBeenCalled();
   });
 
@@ -3053,7 +3052,7 @@ describe("an archived Agent's Session", () => {
     return renderAgentSession();
   };
 
-  it("shows the archived name and badge, the restore hint, and no New session or Settings for the Owner", () => {
+  it("shows the archived name and badge, the restore hint, and no New session for the Owner", () => {
     renderArchived(true);
 
     expect(screen.getByText("Retired")).toBeInTheDocument();
@@ -3069,12 +3068,9 @@ describe("an archived Agent's Session", () => {
     expect(
       screen.queryByRole("button", { name: "New session" }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("link", { name: "Settings" }),
-    ).not.toBeInTheDocument();
   });
 
-  it("shows a Trigger run's notice and keeps the Archived badge, hiding Delete", () => {
+  it("shows a Trigger run's notice and keeps the Archived badge", () => {
     Object.assign(harness.auth, {
       ownsWorkspace: true,
       actor: "workspace-owner",
@@ -3101,16 +3097,10 @@ describe("an archived Agent's Session", () => {
       screen.queryByText(/This agent is archived/),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /^Actions for/ }),
-    ).not.toBeInTheDocument();
-    expect(
       screen.queryByRole("link", { name: "New session" }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "New session" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("link", { name: "Settings" }),
     ).not.toBeInTheDocument();
   });
 
@@ -3125,7 +3115,7 @@ describe("an archived Agent's Session", () => {
 });
 
 describe("a Trigger run's Session", () => {
-  it("is read-only with no New session or Delete", () => {
+  it("is read-only with no New session", () => {
     const messages = [message("u1", "q"), message("a1", "a")];
     harness.turn.messages = messages;
     harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
@@ -3148,9 +3138,6 @@ describe("a Trigger run's Session", () => {
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "New session" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /^Actions for/ }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Edit u1" }),
@@ -3276,6 +3263,14 @@ describe("a new Session with no Agents", () => {
 });
 
 describe("Session addresses", () => {
+  // why: the header names the Agent only when the sidebar doesn't
+  beforeEach(() => {
+    sidebar.open = false;
+  });
+  afterEach(() => {
+    sidebar.open = true;
+  });
+
   it("shows an existing Session and ignores an agentId parameter", () => {
     harness.data.set("/agents", { results: searchAgents });
     harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
@@ -3288,6 +3283,7 @@ describe("Session addresses", () => {
     render(
       <HeaderActionsProvider>
         <header>
+          <HeaderActionsSlot side="start" />
           <HeaderActionsSlot />
         </header>
         <AgentSessionView
@@ -3315,6 +3311,7 @@ describe("Session addresses", () => {
     render(
       <HeaderActionsProvider>
         <header>
+          <HeaderActionsSlot side="start" />
           <HeaderActionsSlot />
         </header>
         <AgentSessionView
@@ -3450,6 +3447,7 @@ describe("Session addresses", () => {
     const withHeader = () => (
       <HeaderActionsProvider>
         <header>
+          <HeaderActionsSlot side="start" />
           <HeaderActionsSlot />
         </header>
         <AgentSessionView
@@ -3476,7 +3474,7 @@ describe("Session addresses", () => {
     expect(await screen.findByText("Session not found")).toBeInTheDocument();
   });
 
-  it("shows the Agent's avatar and name in the header", () => {
+  it("shows the Agent's avatar and name in the header with the sidebar collapsed", () => {
     harness.data.set("/agents", { results: searchAgents });
     harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
       status: "succeeded",
@@ -3487,6 +3485,7 @@ describe("Session addresses", () => {
     render(
       <HeaderActionsProvider>
         <header>
+          <HeaderActionsSlot side="start" />
           <HeaderActionsSlot />
         </header>
         <AgentSessionView
@@ -3509,6 +3508,7 @@ describe("the New session header action", () => {
     return render(
       <HeaderActionsProvider>
         <header>
+          <HeaderActionsSlot side="start" />
           <HeaderActionsSlot />
         </header>
         <AgentSessionView
@@ -3636,6 +3636,7 @@ describe("the New session header action", () => {
     render(
       <HeaderActionsProvider>
         <header>
+          <HeaderActionsSlot side="start" />
           <HeaderActionsSlot />
         </header>
         <AgentSessionView
@@ -3669,6 +3670,7 @@ describe("the Session header", () => {
     return render(
       <HeaderActionsProvider>
         <header>
+          <HeaderActionsSlot side="start" />
           <HeaderActionsSlot />
         </header>
         <AgentSessionView
@@ -3680,32 +3682,101 @@ describe("the Session header", () => {
     );
   }
 
-  it("links Settings to the Workspace Agent's page", () => {
+  function renderAgentNamed() {
+    harness.data.set("/providers", { results: [searchProvider] });
+    harness.data.set("/agents", {
+      results: [{ ...agentOn("as", "ps", "ms"), name: "Scout" }],
+    });
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: [],
+      agentId: "as",
+    });
+    return renderAgentSession();
+  }
+
+  function agentNameWith(
+    sidebarState: Partial<typeof sidebar>,
+    over: Record<string, unknown> = {},
+  ) {
+    Object.assign(sidebar, sidebarState);
+    renderHeaderWith({ ...agentOn("as", "ps", "ms"), name: "Scout", ...over });
+    Object.assign(sidebar, { open: true, isMobile: false });
+    return screen.getByTestId("header-agent");
+  }
+
+  it("leaves out the Agent's name while the open sidebar shows it", () => {
+    expect(agentNameWith({})).toHaveClass("hidden");
+  });
+
+  it.each([
+    ["with the sidebar collapsed", { open: false }, {}],
+    ["on a phone", { isMobile: true }, {}],
+    ["when it is hidden", {}, { isHidden: true }],
+  ])("names the Agent %s", (_, sidebarState, over) => {
+    const name = agentNameWith(sidebarState, over);
+    expect(name).toHaveTextContent("Scout");
+    expect(name).not.toHaveClass("hidden");
+  });
+
+  it("fades the Agent's name in as the sidebar collapses, not when it was already collapsed", () => {
+    sidebar.open = false;
+    const { unmount } = renderAgentNamed();
+    expect(screen.getByTestId("header-agent")).not.toHaveClass(
+      "starting:opacity-0",
+    );
+    unmount();
+
+    sidebar.open = true;
+    const { rerender } = renderAgentNamed();
+    expect(screen.getByTestId("header-agent")).toHaveClass("hidden");
+    sidebar.open = false;
+    rerender(agentSessionView());
+    sidebar.open = true;
+
+    expect(screen.getByTestId("header-agent")).toHaveClass(
+      "starting:opacity-0",
+    );
+  });
+
+  it("shows one tray at a time, and closes Sessions from its own button", () => {
     renderHeaderWith(agentOn("as", "ps", "ms"));
+    const sessions = () =>
+      screen.getByRole("button", { name: /^Sessions with this agent/ });
+    const files = () =>
+      screen.getByRole("button", { name: /^Files in this session/ });
 
-    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute(
-      "href",
-      "/org1/workspace/ws1/agents/as",
-    );
-  });
-
-  it("links Settings to Organization settings for a Shared Agent when the viewer can edit it", () => {
-    Object.assign(harness.auth, { actor: "org-admin" });
-    renderHeaderWith({ ...agentOn("as", "ps", "ms"), scope: "organization" });
-
-    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute(
-      "href",
-      "/org1/settings/agents/as",
-    );
-  });
-
-  it("offers no Settings link for a Shared Agent the viewer cannot edit", () => {
-    Object.assign(harness.auth, { actor: "workspace-owner" });
-    renderHeaderWith({ ...agentOn("as", "ps", "ms"), scope: "organization" });
-
+    fireEvent.click(files());
+    fireEvent.click(sessions());
+    expect(window.location.search).toBe("?sessions=as");
+    expect(sessions()).toHaveAttribute("aria-pressed", "true");
+    expect(files()).toHaveAttribute("aria-pressed", "false");
     expect(
-      screen.queryByRole("link", { name: "Settings" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("region", { name: "Agent sessions" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(files());
+    expect(window.location.search).toBe("?files=1");
+
+    fireEvent.click(sessions());
+    fireEvent.click(sessions());
+    expect(window.location.search).toBe("");
+  });
+
+  it("keeps the Sessions tray on screen while the Session loads", () => {
+    window.history.replaceState(null, "", "?sessions=as");
+    harness.data.set("/providers", { results: [searchProvider] });
+    harness.data.set("/agents", { results: [] });
+    harness.responses.set(
+      `http://test/organizations/org1/workspaces/ws1/sessions/${AGENT_SESSION_ID}`,
+      { data: undefined, isLoading: true, mutate: vi.fn() },
+    );
+    renderAgentSession();
+
+    expect(screen.getByLabelText("Loading session")).toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "Agent sessions" }),
+    ).toBeInTheDocument();
   });
 
   it("refreshes the Agents list when a turn starts, starts streaming and ends in this tab", () => {

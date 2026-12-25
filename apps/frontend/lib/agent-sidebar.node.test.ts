@@ -111,13 +111,7 @@ describe("activeAgentIdFromPath", () => {
     workspaceId: "ws1",
   };
 
-  it("finds the Agent of an open History or opening Agent route", () => {
-    expect(
-      activeAgentIdFromPath({
-        ...base,
-        pathname: "/org1/workspace/ws1/agents/a1/history",
-      }),
-    ).toBe("a1");
+  it("finds the Agent of an opening Agent route", () => {
     expect(
       activeAgentIdFromPath({
         ...base,

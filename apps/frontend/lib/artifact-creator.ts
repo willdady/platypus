@@ -1,5 +1,5 @@
 import type { Agent, ArchivedAgent } from "@platypus/schemas";
-import { workspaceRoutes } from "@/lib/routes";
+import { withSessionsTray, workspaceRoutes } from "@/lib/routes";
 
 export type ArtifactCreator = {
   readonly name: string;
@@ -38,7 +38,7 @@ export function resolveArtifactCreator({
     href: active
       ? routes.agents.detail(active.id)
       : archived
-        ? routes.agents.history(archived.id)
+        ? withSessionsTray(routes.agents.sessions(archived.id), archived.id)
         : undefined,
   };
 }
