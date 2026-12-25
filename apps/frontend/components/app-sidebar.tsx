@@ -53,7 +53,7 @@ import type { Serialized } from "@/lib/api-write";
 import { useState } from "react";
 
 type SidebarAgent = Serialized<Agent>;
-type AgentList = { results: Agent[] };
+type AgentList = { results: SidebarAgent[] };
 
 function AgentsSkeleton() {
   return (
@@ -110,6 +110,7 @@ export function AppSidebar() {
     orgId,
     workspaceId,
   );
+  // why: shares the Session screen's SWR key, so the active row survives ?agentId being stripped
   const { data: activeSessionData } = useScopedSWR<AgentSession | null>(
     activeSessionId ? `sessions/${activeSessionId}` : "",
     activeSessionId ? scope : null,

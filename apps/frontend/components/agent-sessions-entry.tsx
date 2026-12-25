@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { History } from "lucide-react";
@@ -32,7 +32,10 @@ export function AgentSessionsEntry({
   const router = useRouter();
   const { ownsWorkspace } = useAuth();
   const scope = { orgId, workspaceId };
-  const routes = workspaceRoutes(orgId, workspaceId);
+  const routes = useMemo(
+    () => workspaceRoutes(orgId, workspaceId),
+    [orgId, workspaceId],
+  );
   const redirected = useRef(false);
 
   const {
@@ -103,18 +106,13 @@ export function AgentSessionsEntry({
     );
   }
 
-  if (!agent || !sessionsData || sessionsLoading) {
-    return (
-      <LoadingRegion
-        label="Loading sessions"
-        className="px-4 md:px-8 py-8 max-w-4xl mx-auto"
-      >
-        <Skeleton className="h-40 w-full rounded-lg" />
-      </LoadingRegion>
-    );
-  }
-
-  if (firstSession || ownsWorkspace) {
+  if (
+    !agent ||
+    !sessionsData ||
+    sessionsLoading ||
+    firstSession ||
+    ownsWorkspace
+  ) {
     return (
       <LoadingRegion
         label="Loading sessions"
@@ -130,7 +128,7 @@ export function AgentSessionsEntry({
       <EmptyCard
         icon={<History />}
         title="No sessions yet"
-        description="Sessions with this agent will appear here."
+        description="History lists every Session this Agent has, including those A2A clients started."
         action={
           <Button asChild variant="outline">
             <Link href={routes.agents.history(agentId)}>History</Link>

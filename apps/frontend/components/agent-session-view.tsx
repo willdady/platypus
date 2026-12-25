@@ -755,12 +755,12 @@ export function AgentSessionView({
       : workspaceRoutes(orgId, workspaceId).agents.detail(selectedAgent.id)
     : undefined;
   const agentHeader = selectedAgent ? (
-    <div className="flex min-w-0 items-center gap-1.5">
+    <div className="flex min-w-0 items-center gap-1 sm:gap-1.5">
       <AgentAvatar
         agent={selectedAgent}
         className="size-4 shrink-0 sm:size-5"
       />
-      <span className="truncate text-sm font-medium sr-only max-w-32 sm:not-sr-only">
+      <span className="max-w-18 truncate text-xs font-medium sm:max-w-32 sm:text-sm">
         {selectedAgent.name}
       </span>
     </div>

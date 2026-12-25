@@ -1,3 +1,5 @@
+import { workspaceRouteRest } from "./active-agent";
+
 export const AGENT_SESSION_LIST_POLL_INTERVAL_MS = 3_000;
 
 export function activeAgentSessionIdFromPathname(
@@ -5,17 +7,7 @@ export function activeAgentSessionIdFromPathname(
   orgId: string | undefined,
   workspaceId: string | undefined,
 ): string | null {
-  if (!orgId || !workspaceId) return null;
-  const segments = pathname.split("/").filter(Boolean);
-  const [
-    routeOrgId,
-    workspaceLiteral,
-    routeWorkspaceId,
-    sessionsLiteral,
-    agentSessionId,
-  ] = segments;
-  if (routeOrgId !== orgId || workspaceLiteral !== "workspace") return null;
-  if (routeWorkspaceId !== workspaceId || sessionsLiteral !== "sessions")
-    return null;
-  return agentSessionId ?? null;
+  const rest = workspaceRouteRest(pathname, orgId, workspaceId);
+  if (rest === null) return null;
+  return /^\/sessions\/([^/]+)/.exec(rest)?.[1] ?? null;
 }

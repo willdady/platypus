@@ -169,11 +169,11 @@ which gets no answer: it is acknowledged with **204 No Content** and nothing
 runs, so a `SendMessage` sent that way starts no run. Batches (a JSON array of
 requests) are refused.
 
-Each conversation is an ordinary Session in your Session list, marked with a network
-icon (hover it for the token's name, which the Session also shows at the top), so
-you can read what the client asked and what the Agent did. The Session belongs to
-the client that opened it: you can read it, stop a running reply and delete it,
-but the message box is read-only and only the client can continue it.
+Each conversation is an ordinary Session in that Agent's History, marked with a
+network icon (hover it for the token's name, which the Session also shows at the
+top), so you can read what the client asked and what the Agent did. The Session
+belongs to the client that opened it: you can read it, stop a running reply and
+delete it, but the message box is read-only and only the client can continue it.
 
 **Each token sees only the conversations it started.** A `contextId` naming
 any other Session — one you started yourself, another client's, or one started on

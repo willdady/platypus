@@ -10,9 +10,8 @@ export type AgentWorkspaceActivity = {
 
 export const agentWorkspaceActivity = async (
   workspaceId: string,
-  now: number = Date.now(),
 ): Promise<Map<string, AgentWorkspaceActivity>> => {
-  const cutoff = runHeartbeatCutoff(now);
+  const cutoff = runHeartbeatCutoff();
   const rows = await db
     .select({
       agentId: agentSessionTable.agentId,

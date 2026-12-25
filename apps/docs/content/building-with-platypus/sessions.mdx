@@ -198,10 +198,9 @@ shows as a chip marked **Sandbox**, with the file's path and size. It has no
 download link; download the file from the [files
 panel](#finding-every-file-in-a-session).
 
-On a new Session, while a Sandbox chip is in the input, the Agent selector is
-locked, with the reason **Remove Sandbox uploads to switch Agent**. Another
-Agent might not have the Sandbox Tool set. Remove the chips to switch before the
-first message is sent.
+A Sandbox upload belongs to the Agent that opened the Session, so it stays with
+that Agent. To upload to the Sandbox for a different Agent, open that Agent from
+the sidebar first.
 
 Editing or regenerating a message never uploads again. The chip records what
 was uploaded when the message was sent; if the file has changed since, the
@@ -469,9 +468,9 @@ is stored with the message, so it is still there when you reload the Session.
 The ceiling itself is **Max output tokens** on the Provider's model, which an
 Org Admin sets — see
 [Capping a single reply](/self-hosting/providers-and-auth#capping-a-single-reply)
-if replies keep stopping short of what the model can write. Where one is set,
-on a new Session, holding the pointer over the Agent picker shows **Max reply
-length** ahead of time, so you don't have to hit the limit once to learn it exists.
+if replies keep stopping short of what the model can write. A model's **Max
+output tokens** is shown on the Provider's model list, so you can see it before
+you send.
 
 <Callout type="warning">
   **Nothing resumes a cut-short reply.** **Regenerate** re-runs the whole turn

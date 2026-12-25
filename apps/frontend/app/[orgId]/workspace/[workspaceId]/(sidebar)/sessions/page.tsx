@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useSWRConfig } from "swr";
 import { nanoid } from "nanoid";
@@ -18,7 +18,10 @@ function AgentSessionPage() {
   const searchParams = useSearchParams();
   const backendUrl = useBackendUrl();
   const { mutate } = useSWRConfig();
-  const routes = workspaceRoutes(orgId, workspaceId);
+  const routes = useMemo(
+    () => workspaceRoutes(orgId, workspaceId),
+    [orgId, workspaceId],
+  );
 
   const requestedAgentId = searchParams.get("agentId") || undefined;
 

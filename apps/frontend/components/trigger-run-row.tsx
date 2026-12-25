@@ -166,6 +166,10 @@ export function TriggerRunRow({
 
   const toolCallCount =
     stats?.toolCalls.reduce((sum, tc) => sum + tc.count, 0) ?? 0;
+  const sessionHref =
+    !linkToDetail && run.status !== "suppressed"
+      ? routes.sessions.detail(run.id)
+      : undefined;
 
   // why: min-w-0, or a long name pushes the actions off the right edge
   // why: cached input is a breakdown of the in figure, never subtracted
@@ -311,15 +315,15 @@ export function TriggerRunRow({
               icon: <Pencil />,
               href: routes.triggers.detail(run.triggerId),
             },
-            ...(linkToDetail || run.status === "suppressed"
-              ? []
-              : [
+            ...(sessionHref
+              ? [
                   {
                     label: "View session",
                     icon: <MessageSquare />,
-                    href: routes.sessions.detail(run.id),
+                    href: sessionHref,
                   },
-                ]),
+                ]
+              : []),
             ...(linkToDetail
               ? []
               : [

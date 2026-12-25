@@ -30,14 +30,6 @@ export function useModelSelection({
     if (agentSessionData?.agentId && agents === undefined) return null;
     if (!agentSessionData && agents === undefined) return null;
 
-    if (
-      initialAgentId &&
-      !agentSessionData?.agentId &&
-      agents?.some((agent) => agent.id === initialAgentId)
-    ) {
-      return { agentId: initialAgentId };
-    }
-
     return resolveRestoredSelection({
       agentSessionData,
       agents: agents ?? [],

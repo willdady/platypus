@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 
-const { reads, replace, authState } = vi.hoisted(() => ({
+const { reads, requested, replace, authState } = vi.hoisted(() => ({
   reads: new Map<
     string,
     {
@@ -11,12 +11,14 @@ const { reads, replace, authState } = vi.hoisted(() => ({
       mutate: ReturnType<typeof vi.fn>;
     }
   >(),
+  requested: [] as string[],
   replace: vi.fn(),
   authState: { ownsWorkspace: true },
 }));
 
 vi.mock("@/hooks/use-scoped-swr", () => ({
   useScopedSWR: (entity: string) => {
+    requested.push(entity);
     const read = reads.get(entity);
     return {
       data: read?.data,
@@ -60,6 +62,7 @@ function renderEntry() {
 
 beforeEach(() => {
   reads.clear();
+  requested.length = 0;
   replace.mockReset();
   authState.ownsWorkspace = true;
 });
@@ -89,7 +92,7 @@ describe("AgentSessionsEntry", () => {
     );
   });
 
-  it("treats an Agent with only A2A Sessions as having no interactive Session", async () => {
+  it("asks only for interactive Sessions, so an Agent with only A2A Sessions opens an empty one", async () => {
     seedAgent();
     setRead(SESSIONS_KEY, { data: { results: [], totalCount: 0 } });
     renderEntry();
@@ -99,10 +102,8 @@ describe("AgentSessionsEntry", () => {
         "/org1/workspace/ws1/sessions?agentId=a1",
       ),
     );
-    expect(reads.get(SESSIONS_KEY)?.data).toEqual({
-      results: [],
-      totalCount: 0,
-    });
+    expect(requested).toContain(SESSIONS_KEY);
+    expect(requested.some((entity) => entity.includes("kind=a2a"))).toBe(false);
   });
 
   it("shows No sessions yet with a History link to an Org Admin who does not own the Workspace", () => {
