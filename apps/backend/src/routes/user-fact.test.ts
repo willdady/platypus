@@ -111,10 +111,7 @@ describe("User fact routes", () => {
 
     expect(res.status).toBe(200);
     const body = (await res.json()) as { results: { id: string }[] };
-    expect(body.results.map((row) => row.id)).toEqual([
-      "fact-new",
-      "fact-old",
-    ]);
+    expect(body.results.map((row) => row.id)).toEqual(["fact-new", "fact-old"]);
   });
 
   it("lets an Org Admin who does not own the Workspace view facts", async () => {
@@ -179,7 +176,9 @@ describe("User fact routes", () => {
     const empty = await post({ text: "   " });
     expect(empty.status).toBe(400);
 
-    const long = await post({ text: "a".repeat(USER_FACT_TEXT_MAX_LENGTH + 1) });
+    const long = await post({
+      text: "a".repeat(USER_FACT_TEXT_MAX_LENGTH + 1),
+    });
     expect(long.status).toBe(400);
   });
 
@@ -224,8 +223,10 @@ describe("User fact routes", () => {
 
   it.each([
     ["PATCH", () => patch("fact-theirs", { text: "Changed" })],
-    ["DELETE", () =>
-      app.request(`${baseUrl}/fact-theirs`, { method: "DELETE" })],
+    [
+      "DELETE",
+      () => app.request(`${baseUrl}/fact-theirs`, { method: "DELETE" }),
+    ],
   ])("returns 404 for %s on another Workspace's fact", async (_, request) => {
     world([fact({ id: "fact-theirs", workspaceId: "ws-2" })]);
     mockSession({ id: "owner-1" });

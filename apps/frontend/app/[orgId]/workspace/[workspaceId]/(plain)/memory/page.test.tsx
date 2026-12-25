@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import {
   USER_FACT_MAX_PER_WORKSPACE,
   userFactCreateSchema,
@@ -100,7 +106,9 @@ describe("MemoryPage", () => {
 
     expect(screen.getByText("Workspace Owner")).toBeInTheDocument();
     expect(screen.queryByText("You")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Add" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Actions for/ }),
     ).not.toBeInTheDocument();
@@ -173,9 +181,9 @@ describe("MemoryPage", () => {
       "http://test/organizations/org1/workspaces/ws1/user-facts",
     );
     expect(init.method).toBe("POST");
-    expect(expectSentBodyToMatchSchema(fetchMock, userFactCreateSchema)).toEqual(
-      { text: "  New fact  " },
-    );
+    expect(
+      expectSentBodyToMatchSchema(fetchMock, userFactCreateSchema),
+    ).toEqual({ text: "  New fact  " });
   });
 
   it("edits a fact with PATCH", async () => {
@@ -201,9 +209,9 @@ describe("MemoryPage", () => {
       "http://test/organizations/org1/workspaces/ws1/user-facts/f1",
     );
     expect(init.method).toBe("PATCH");
-    expect(expectSentBodyToMatchSchema(fetchMock, userFactUpdateSchema)).toEqual(
-      { text: "Edited" },
-    );
+    expect(
+      expectSentBodyToMatchSchema(fetchMock, userFactUpdateSchema),
+    ).toEqual({ text: "Edited" });
   });
 
   it("asks for confirmation before deleting a fact", async () => {

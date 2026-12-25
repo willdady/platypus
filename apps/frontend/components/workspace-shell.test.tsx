@@ -94,9 +94,10 @@ describe("WorkspaceShell rail", () => {
     expect(
       within(rail).getByRole("link", { name: "Artifacts" }),
     ).toHaveAttribute("href", "/org1/workspace/ws1/artifacts");
-    expect(
-      within(rail).getByRole("link", { name: "Memory" }),
-    ).toHaveAttribute("href", "/org1/workspace/ws1/memory");
+    expect(within(rail).getByRole("link", { name: "Memory" })).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/memory",
+    );
     expect(
       within(rail).getByRole("link", { name: "Workspace settings" }),
     ).toHaveAttribute("href", "/org1/workspace/ws1/settings");
@@ -194,9 +195,10 @@ describe("WorkspaceShell menu", () => {
     expect(
       within(nav).getByRole("link", { name: "Artifacts" }),
     ).toHaveAttribute("href", "/org1/workspace/ws1/artifacts");
-    expect(
-      within(nav).getByRole("link", { name: "Memory" }),
-    ).toHaveAttribute("href", "/org1/workspace/ws1/memory");
+    expect(within(nav).getByRole("link", { name: "Memory" })).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/memory",
+    );
     expect(
       within(sheet).queryByRole("link", { name: "New session" }),
     ).not.toBeInTheDocument();
