@@ -150,7 +150,7 @@ describe("Notification Routes", () => {
       const res = await app.request(baseUrl);
       const body = (await res.json()) as { results: { source: unknown }[] };
       expect(body.results.map((r) => r.source)).toEqual([
-        { kind: "chat", chatId: "chat-1" },
+        { kind: "session", agentSessionId: "chat-1" },
         { kind: "triggerRun", triggerRunId: "run-1" },
         null,
       ]);

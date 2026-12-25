@@ -4,15 +4,15 @@ import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useSWRConfig } from "swr";
 import {
-  chatListEntity,
+  agentSessionListEntity,
   matchesCollection,
   writeEntity,
   type Serialized,
 } from "@/lib/api-write";
-import type { ChatListItem } from "@platypus/schemas";
-import { chatLabel } from "@/lib/chat-label";
+import type { AgentSessionListItem } from "@platypus/schemas";
+import { agentSessionLabel } from "@/lib/agent-session-label";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
-import { canChangeChat } from "@/lib/authorization";
+import { canChangeAgentSession } from "@/lib/authorization";
 import { useCanConfigureWorkspaceResource } from "@/hooks/use-can-configure-workspace-resource";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { useDeleteFlow } from "@/hooks/use-delete-flow";
@@ -60,10 +60,10 @@ import {
 } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
-  activeChatIdFromPathname,
-  chatListPoll,
-  type WatchedChat,
-} from "@/lib/chat-list-poll";
+  activeAgentSessionIdFromPathname,
+  agentSessionListPoll,
+  type WatchedAgentSession,
+} from "@/lib/agent-session-list-poll";
 import { workspaceRoutes } from "@/lib/routes";
 import { WorkspaceSheetNavigation } from "@/components/workspace-sheet-navigation";
 
@@ -74,7 +74,7 @@ export function AppSidebar() {
   }>();
   const backendUrl = useBackendUrl();
   const { ownsWorkspace } = useAuth();
-  const canChange = canChangeChat(ownsWorkspace);
+  const canChange = canChangeAgentSession(ownsWorkspace);
   const isMobile = useIsMobile();
   const { setOpenMobile } = useSidebar();
   const closeSheet = () => setOpenMobile(false);
@@ -87,30 +87,34 @@ export function AppSidebar() {
 
   const { mutate } = useSWRConfig();
 
-  const activeChatId = activeChatIdFromPathname(pathname, orgId, workspaceId);
-  const watchedChatsRef = useRef<WatchedChat[]>([]);
+  const activeAgentSessionId = activeAgentSessionIdFromPathname(
+    pathname,
+    orgId,
+    workspaceId,
+  );
+  const watchedAgentSessionsRef = useRef<WatchedAgentSession[]>([]);
 
-  const revalidateChatList = () =>
+  const revalidateAgentSessionList = () =>
     mutate((key: unknown) =>
-      matchesCollection(key, backendUrl, chatListEntity(), scope),
+      matchesCollection(key, backendUrl, agentSessionListEntity(), scope),
     );
 
   const {
-    data: chatData,
-    error: chatListError,
-    isLoading: isChatListLoading,
+    data: agentSessionData,
+    error: agentSessionListError,
+    isLoading: isAgentSessionListLoading,
   } = useScopedSWR<{
-    results: ChatListItem[];
-  }>(chatListEntity({ limit: 100 }), scope, {
+    results: AgentSessionListItem[];
+  }>(agentSessionListEntity({ limit: 100 }), scope, {
     // why: SWR arms this on every render and fetch, which is when the watched set changes
     refreshInterval: (latest) => {
-      const { watched, intervalMs } = chatListPoll({
-        watched: watchedChatsRef.current,
+      const { watched, intervalMs } = agentSessionListPoll({
+        watched: watchedAgentSessionsRef.current,
         listed: latest?.results,
-        activeChatId,
+        activeAgentSessionId,
         now: Date.now(),
       });
-      watchedChatsRef.current = watched;
+      watchedAgentSessionsRef.current = watched;
       return intervalMs;
     },
   });
@@ -118,53 +122,65 @@ export function AppSidebar() {
   const hasNoProviders = useHasNoProviders(scope);
   const canAddProvider = useCanConfigureWorkspaceResource("provider");
 
-  const chatListScopeKey = `${orgId}/${workspaceId}`;
-  const [settledChatList, setSettledChatList] = useState<{
+  const agentSessionListScopeKey = `${orgId}/${workspaceId}`;
+  const [settledAgentSessionList, setSettledAgentSessionList] = useState<{
     scopeKey: string;
-    data: { results: Serialized<ChatListItem>[] };
+    data: { results: Serialized<AgentSessionListItem>[] };
   } | null>(null);
-  if (chatData && settledChatList?.data !== chatData) {
-    setSettledChatList({
-      scopeKey: chatListScopeKey,
-      data: chatData,
+  if (agentSessionData && settledAgentSessionList?.data !== agentSessionData) {
+    setSettledAgentSessionList({
+      scopeKey: agentSessionListScopeKey,
+      data: agentSessionData,
     });
   }
   // why: only a failure with no data for the current query replaces the list
-  const showChatListError = Boolean(chatListError && !chatData);
-  const shownChatList =
-    !showChatListError && settledChatList?.scopeKey === chatListScopeKey
-      ? settledChatList
+  const showAgentSessionListError = Boolean(
+    agentSessionListError && !agentSessionData,
+  );
+  const shownAgentSessionList =
+    !showAgentSessionListError &&
+    settledAgentSessionList?.scopeKey === agentSessionListScopeKey
+      ? settledAgentSessionList
       : null;
 
-  const chats = shownChatList?.data.results ?? [];
+  const agentSessions = shownAgentSessionList?.data.results ?? [];
 
   const now = new Date();
   const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
 
-  const last7Days = chats.filter(
-    (chat) => new Date(chat.createdAt) >= sevenDaysAgo,
+  const last7Days = agentSessions.filter(
+    (agentSession) => new Date(agentSession.createdAt) >= sevenDaysAgo,
   );
-  const other = chats.filter((chat) => new Date(chat.createdAt) < sevenDaysAgo);
+  const other = agentSessions.filter(
+    (agentSession) => new Date(agentSession.createdAt) < sevenDaysAgo,
+  );
 
   const hasRecent = last7Days.length > 0;
 
-  const chatGroups = [
+  const agentSessionGroups = [
     ...(hasRecent
-      ? [{ label: "Last 7 days", chats: last7Days, icon: ClockFading }]
+      ? [
+          {
+            label: "Last 7 days",
+            agentSessions: last7Days,
+            icon: ClockFading,
+          },
+        ]
       : []),
     {
       label: hasRecent ? "Other" : "Chats",
-      chats: hasRecent ? other : chats,
+      agentSessions: hasRecent ? other : agentSessions,
       icon: CalendarDays,
     },
-  ].filter((group) => group.chats.length > 0);
+  ].filter((group) => group.agentSessions.length > 0);
 
-  const chatDelete = useDeleteFlow<Serialized<ChatListItem>>({
-    delete: (chat) => writeEntity(backendUrl, "chat", scope, { id: chat.id }),
-    mutate: revalidateChatList,
-    onSuccess: (chat) => {
-      if (pathname.startsWith(routes.chat.detail(chat.id))) {
-        router.push(routes.chat.root);
+  const agentSessionDelete = useDeleteFlow<Serialized<AgentSessionListItem>>({
+    delete: (agentSession) =>
+      writeEntity(backendUrl, "sessions", scope, { id: agentSession.id }),
+    mutate: revalidateAgentSessionList,
+    onSuccess: (agentSession) => {
+      if (pathname.startsWith(routes.sessions.detail(agentSession.id))) {
+        router.push(routes.sessions.root);
       }
     },
   });
@@ -189,7 +205,7 @@ export function AppSidebar() {
                     <TooltipTrigger asChild>
                       <span
                         tabIndex={0}
-                        data-testid="new-chat-hint"
+                        data-testid="new-agent-session-hint"
                         className="block"
                       >
                         <Button disabled className="w-full">
@@ -205,7 +221,7 @@ export function AppSidebar() {
                   </Tooltip>
                 ) : (
                   <Button asChild className="w-full">
-                    <Link href={routes.chat.root} onClick={closeSheet}>
+                    <Link href={routes.sessions.root} onClick={closeSheet}>
                       <BotMessageSquare /> New chat
                     </Link>
                   </Button>
@@ -216,19 +232,19 @@ export function AppSidebar() {
           <SidebarSeparator className="mx-0" />
           <div className="relative min-h-0 flex flex-col flex-1 overflow-hidden">
             <SidebarContent className="pb-16">
-              {showChatListError && (
+              {showAgentSessionListError && (
                 <div className="p-2">
                   <ListError
-                    error={chatListError}
+                    error={agentSessionListError}
                     subject="chats"
-                    onRetry={() => void revalidateChatList()}
+                    onRetry={() => void revalidateAgentSessionList()}
                   />
                 </div>
               )}
-              {!showChatListError && !shownChatList && isChatListLoading && (
-                <ChatHistorySkeleton />
-              )}
-              {chatGroups.map((group) => (
+              {!showAgentSessionListError &&
+                !shownAgentSessionList &&
+                isAgentSessionListLoading && <AgentSessionHistorySkeleton />}
+              {agentSessionGroups.map((group) => (
                 <SidebarGroup key={group.label}>
                   <SidebarGroupLabel>
                     <group.icon className="mr-2 size-4" />
@@ -236,34 +252,34 @@ export function AppSidebar() {
                   </SidebarGroupLabel>
                   <SidebarGroupContent>
                     <SidebarMenu>
-                      {group.chats.map((chat) => {
-                        const label = chatLabel(chat);
+                      {group.agentSessions.map((agentSession) => {
+                        const label = agentSessionLabel(agentSession);
                         return (
-                          <SidebarMenuItem key={chat.id}>
+                          <SidebarMenuItem key={agentSession.id}>
                             <div className="flex items-center justify-between w-full">
                               <SidebarMenuButton
                                 asChild
                                 isActive={pathname.startsWith(
-                                  routes.chat.detail(chat.id),
+                                  routes.sessions.detail(agentSession.id),
                                 )}
                               >
                                 <Link
-                                  href={routes.chat.detail(chat.id)}
+                                  href={routes.sessions.detail(agentSession.id)}
                                   onClick={closeSheet}
                                 >
-                                  {chat.status === "running" && (
+                                  {agentSession.status === "running" && (
                                     <Loader2
                                       className="size-3 shrink-0 animate-spin text-muted-foreground"
                                       aria-label="Run in progress"
                                     />
                                   )}
-                                  {chat.a2aClientName && (
+                                  {agentSession.a2aClientName && (
                                     <Network
                                       className="size-3 shrink-0 text-muted-foreground"
                                       role="img"
-                                      aria-label={`Over A2A from ${chat.a2aClientName}`}
+                                      aria-label={`Over A2A from ${agentSession.a2aClientName}`}
                                     >
-                                      <title>{`Over A2A from ${chat.a2aClientName}`}</title>
+                                      <title>{`Over A2A from ${agentSession.a2aClientName}`}</title>
                                     </Network>
                                   )}
                                   <p className="truncate">{label}</p>
@@ -286,7 +302,9 @@ export function AppSidebar() {
                                   >
                                     <DropdownMenuItem
                                       variant="destructive"
-                                      onSelect={() => chatDelete.request(chat)}
+                                      onSelect={() =>
+                                        agentSessionDelete.request(agentSession)
+                                      }
                                     >
                                       <Trash2 className="size-4" /> Delete
                                     </DropdownMenuItem>
@@ -309,14 +327,18 @@ export function AppSidebar() {
 
       <DeleteConfirmDialog
         noun="chat"
-        name={chatDelete.target ? chatLabel(chatDelete.target) : undefined}
-        {...chatDelete.dialogProps}
+        name={
+          agentSessionDelete.target
+            ? agentSessionLabel(agentSessionDelete.target)
+            : undefined
+        }
+        {...agentSessionDelete.dialogProps}
       />
     </>
   );
 }
 
-function ChatHistorySkeleton() {
+function AgentSessionHistorySkeleton() {
   return (
     <LoadingRegion label="Loading chats">
       <SidebarGroup>

@@ -18,8 +18,8 @@ import type {
   ArtifactAuthor,
   ArtifactType,
   AttachmentResourceType,
-  ChatMessageMetadata,
-  ChatStatus,
+  AgentSessionMessageMetadata,
+  AgentSessionStatus,
   EventTriggerEvent,
   EventTriggerEventPayload,
   JobSettings,
@@ -231,7 +231,11 @@ export const agentSession = pgTable(
         onDelete: "cascade",
       }),
     activeLeafId: t.text("active_leaf_id"),
-    status: t.text("status").$type<ChatStatus>().notNull().default("succeeded"),
+    status: t
+      .text("status")
+      .$type<AgentSessionStatus>()
+      .notNull()
+      .default("succeeded"),
     // why: no FK; a dangling id is how the Session shows its Agent is gone
     agentId: t.text("agent_id"),
 
@@ -316,7 +320,7 @@ export const agentSessionMessage = pgTable(
     parentId: t.text("parent_id"),
     role: t.text("role").$type<"user" | "assistant">().notNull(),
     parts: t.jsonb("parts").$type<PlatypusUIMessage["parts"]>().notNull(),
-    metadata: t.jsonb("metadata").$type<ChatMessageMetadata>(),
+    metadata: t.jsonb("metadata").$type<AgentSessionMessageMetadata>(),
     deletedAt: t.timestamp("deleted_at"),
     createdAt: t.timestamp("created_at").notNull().defaultNow(),
   }),

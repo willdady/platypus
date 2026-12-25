@@ -147,11 +147,11 @@ describe("CommandMenu", () => {
     ["loading", { isLoading: true }],
     ["errored", { error: { status: 500, message: "Server error" } }],
     ["has providers", [{ id: "p1" }]],
-  ])("opens a new chat while the providers read is %s", async (_, read) => {
+  ])("opens a new Session while the providers read is %s", async (_, read) => {
     mockScopedSWR({ "/providers": read });
     await openMenu();
 
     fireEvent.click(screen.getByRole("option", { name: "New chat" }));
-    expect(push).toHaveBeenCalledWith("/org1/workspace/ws1/chat");
+    expect(push).toHaveBeenCalledWith("/org1/workspace/ws1/sessions");
   });
 });

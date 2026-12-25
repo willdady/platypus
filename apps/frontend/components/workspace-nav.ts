@@ -20,7 +20,7 @@ function under(pathname: string, prefix: string) {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
 }
 
-// why: a Chat belongs to no section, so nothing lights in the rail
+// why: an AgentSession belongs to no section, so nothing lights in the rail
 export function workspaceSection(
   pathname: string,
   routes: ReturnType<typeof workspaceRoutes>,

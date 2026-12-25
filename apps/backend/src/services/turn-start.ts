@@ -1,4 +1,4 @@
-import type { ChatSubmitData } from "@platypus/schemas";
+import type { TurnSubmitData } from "@platypus/schemas";
 import { eq } from "drizzle-orm";
 import { ConflictError } from "../errors.ts";
 import { resolveScoped } from "./scoped-resource.ts";
@@ -38,7 +38,7 @@ import {
 export const startTurn = async (params: {
   scope: WorkspaceScope;
   agentSessionId: string;
-  request: ChatSubmitData;
+  request: TurnSubmitData;
   includeMemories: boolean;
   origin: string;
   newAgentSession?: Extract<

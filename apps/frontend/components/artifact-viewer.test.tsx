@@ -186,7 +186,7 @@ describe("ArtifactViewer", () => {
     expect(screen.queryByText(/Created by/)).not.toBeInTheDocument();
   });
 
-  it("leaves Created by off the Chat panel", () => {
+  it("leaves Created by off the AgentSession panel", () => {
     artifactHook.mockReturnValue({
       data: {
         ...markdown,
@@ -310,7 +310,7 @@ describe("ArtifactViewer", () => {
     ).toBeInTheDocument();
   });
 
-  it("opens the version a Chat Card named, and marks it read-only", () => {
+  it("opens the version an AgentSession Card named, and marks it read-only", () => {
     artifactHook.mockImplementation(
       (_scope: unknown, _id: string, version?: number) => ({
         data: version === 1 ? firstVersion : markdown,
@@ -657,18 +657,21 @@ describe("ArtifactViewer", () => {
     expect(screen.getByText("Read-only")).toBeInTheDocument();
   });
 
-  it("offers no source Chat link, even for an Artifact with a stored source Chat", () => {
+  it("offers no source Session link, even for an Artifact with a stored source Session", () => {
     artifactHook.mockReturnValue({
       data: {
         ...markdown,
-        artifact: { ...markdown.artifact, sourceChatId: "chat-1" },
+        artifact: {
+          ...markdown.artifact,
+          sourceAgentSessionId: "agent-session-1",
+        },
       },
       isLoading: false,
     });
     renderViewer({ showCreator: true });
 
     expect(
-      screen.queryByRole("link", { name: "Open source Chat" }),
+      screen.queryByRole("link", { name: "Open source Session" }),
     ).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Copy Artifact source" }),

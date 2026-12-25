@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   agentCreateSchema,
   agentUpdateSchema,
-  chatSubmitSchema,
+  turnSubmitSchema,
   modelConfigSchema,
   reasoningMapSchema,
   REASONING_MAP_MAX_BYTES,
@@ -119,9 +119,9 @@ describe("Reasoning controls on Agents (#1521)", () => {
     );
   }
 
-  it("a Chat turn refuses per-Chat reasoning settings", () => {
+  it("a Turn refuses per-Session reasoning settings", () => {
     expect(
-      chatSubmitSchema.safeParse({
+      turnSubmitSchema.safeParse({
         agentId: "a1",
         trigger: "regenerate-message",
         messageId: "m1",

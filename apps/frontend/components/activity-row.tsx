@@ -23,7 +23,7 @@ import { MessageResponse } from "@/components/ai-elements/message";
 import { cn } from "@/lib/utils";
 
 export type ActivityRowEntry = {
-  // why: "failed" is a stored Chat-card shape, not a Run event type, and must stay readable
+  // why: "failed" is a stored AgentSession-card shape, not a Run event type, and must stay readable
   type: RunEventType | "failed";
   toolName?: string | null;
   status: RunEventStatus;

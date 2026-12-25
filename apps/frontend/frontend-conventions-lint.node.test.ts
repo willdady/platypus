@@ -250,7 +250,7 @@ const EXEMPT_PRIMITIVES = [
 
 const EXEMPT_LEGITIMATE_USES = [
   {
-    reason: "the chat sidebar row, not a card",
+    reason: "the Session sidebar row, not a card",
     file: "components/app-sidebar.tsx",
     message: PROBES[2].message,
   },

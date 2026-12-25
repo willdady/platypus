@@ -103,7 +103,7 @@ export function FirstAgentForm({
       onError: (message) => setError(message),
       onSuccess: async (agent) => {
         toast.success("Agent created");
-        // why: wait for the list to include the Agent, or the Chat would offer the form again
+        // why: wait for the list to include the Agent, or the AgentSession would offer the form again
         // why: no data argument, since passing undefined empties the cache and returns before the refetch
         await Promise.resolve(
           mutate((key) =>
@@ -114,7 +114,7 @@ export function FirstAgentForm({
           ),
         ).catch(() => undefined);
         router.push(
-          workspaceRoutes(orgId, workspaceId).chat.forAgent(agent.id),
+          workspaceRoutes(orgId, workspaceId).sessions.forAgent(agent.id),
         );
       },
       conflictField: null,

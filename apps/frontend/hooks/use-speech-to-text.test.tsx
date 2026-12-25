@@ -4,7 +4,7 @@ import {
   installSpeechRecognition,
   uninstallSpeechRecognition,
   setSecureContext,
-} from "@/test/chat-test-fixtures";
+} from "@/test/agent-session-test-fixtures";
 import { useSpeechToText } from "./use-speech-to-text";
 
 describe("useSpeechToText", () => {

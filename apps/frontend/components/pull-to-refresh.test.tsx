@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, fireEvent, act } from "@testing-library/react";
 import { PullToRefresh } from "./pull-to-refresh";
 
-function touchAt(clientY: number, clientX = 0) {
+function touchPoint(clientY: number, clientX = 0) {
   return { clientX, clientY };
 }
 
@@ -19,11 +19,11 @@ function renderPullToRefresh(
 }
 
 function pullDown(container: HTMLElement, endY: number) {
-  fireEvent.touchStart(container, { touches: [touchAt(0)] });
-  fireEvent.touchMove(container, { touches: [touchAt(10)] });
+  fireEvent.touchStart(container, { touches: [touchPoint(0)] });
+  fireEvent.touchMove(container, { touches: [touchPoint(10)] });
   vi.advanceTimersByTime(110);
-  fireEvent.touchMove(container, { touches: [touchAt(10)] });
-  fireEvent.touchMove(container, { touches: [touchAt(endY)] });
+  fireEvent.touchMove(container, { touches: [touchPoint(10)] });
+  fireEvent.touchMove(container, { touches: [touchPoint(endY)] });
 }
 
 describe("PullToRefresh", () => {
@@ -79,10 +79,10 @@ describe("PullToRefresh", () => {
     const onRefresh = vi.fn().mockResolvedValue(undefined);
     const { container } = renderPullToRefresh(onRefresh);
 
-    fireEvent.touchStart(container, { touches: [touchAt(0)] });
-    fireEvent.touchMove(container, { touches: [touchAt(120)] });
+    fireEvent.touchStart(container, { touches: [touchPoint(0)] });
+    fireEvent.touchMove(container, { touches: [touchPoint(120)] });
     vi.advanceTimersByTime(110);
-    fireEvent.touchMove(container, { touches: [touchAt(120)] });
+    fireEvent.touchMove(container, { touches: [touchPoint(120)] });
     fireEvent.touchEnd(container);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(600);
@@ -95,10 +95,10 @@ describe("PullToRefresh", () => {
     const onRefresh = vi.fn().mockResolvedValue(undefined);
     const { container } = renderPullToRefresh(onRefresh);
 
-    fireEvent.touchStart(container, { touches: [touchAt(0)] });
-    fireEvent.touchMove(container, { touches: [touchAt(5, 100)] });
+    fireEvent.touchStart(container, { touches: [touchPoint(0)] });
+    fireEvent.touchMove(container, { touches: [touchPoint(5, 100)] });
     vi.advanceTimersByTime(110);
-    fireEvent.touchMove(container, { touches: [touchAt(5, 100)] });
+    fireEvent.touchMove(container, { touches: [touchPoint(5, 100)] });
     fireEvent.touchEnd(container);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(600);

@@ -2118,7 +2118,7 @@ const BACKEND_CONSTANTS = [
   },
   {
     source: "packages/schemas/index.ts",
-    name: "CHAT_COMPACT_INSTRUCTION_MAX_LENGTH",
+    name: "AGENT_SESSION_COMPACT_INSTRUCTION_MAX_LENGTH",
     phrase: (chars: number) =>
       `**${chars.toLocaleString("en-US")} characters**`,
     files: ["building-with-platypus/chat.mdx"],

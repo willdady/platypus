@@ -188,11 +188,11 @@ describe("ArtifactDetail", () => {
     );
   });
 
-  it("offers no source Chat link on the detail view", () => {
+  it("offers no source Session link on the detail view", () => {
     artifactHook.mockImplementation(() => ({
       data: {
         ...latest,
-        artifact: { ...artifact, sourceChatId: "chat-1" },
+        artifact: { ...artifact, sourceAgentSessionId: "agent-session-1" },
       },
       isLoading: false,
     }));
@@ -200,7 +200,7 @@ describe("ArtifactDetail", () => {
     renderDetail();
 
     expect(
-      screen.queryByRole("link", { name: "Open source Chat" }),
+      screen.queryByRole("link", { name: "Open source Session" }),
     ).not.toBeInTheDocument();
   });
 

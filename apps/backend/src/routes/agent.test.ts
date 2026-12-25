@@ -172,6 +172,7 @@ describe("Agent Routes", () => {
       ["a Provider that does not exist", { providerId: "no-such-p" }],
       ["another org's Skill", { skillIds: ["foreign-s"] }],
       ["another org's MCP", { toolSetIds: ["foreign-m"] }],
+      ["the old chats Tool set id", { toolSetIds: ["chats"] }],
     ])("rejects %s and writes nothing", async (_, refs) => {
       mockSession();
       const fake = world({ rows: { ...foreignRows, agent: [] } });
@@ -549,6 +550,7 @@ describe("Agent Routes", () => {
       ["another org's Provider", { providerId: "foreign-p" }],
       ["another org's Skill", { skillIds: ["foreign-s"] }],
       ["another org's MCP", { toolSetIds: ["foreign-m"] }],
+      ["the old chats Tool set id", { toolSetIds: ["chats"] }],
     ])(
       "rejects switching to %s and leaves the agent unchanged",
       async (_, refs) => {

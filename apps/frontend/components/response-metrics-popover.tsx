@@ -1,7 +1,10 @@
 "use client";
 
 import { InfoIcon } from "lucide-react";
-import type { CachedInputTokens, ChatMessageMetadata } from "@platypus/schemas";
+import type {
+  CachedInputTokens,
+  AgentSessionMessageMetadata,
+} from "@platypus/schemas";
 import { MessageAction } from "./ai-elements/message";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { cachedTokenBreakdown } from "@/lib/cached-tokens";
@@ -20,7 +23,7 @@ type ResponseMetrics = {
 };
 
 export function responseMetrics(
-  metadata: ChatMessageMetadata | undefined,
+  metadata: AgentSessionMessageMetadata | undefined,
 ): ResponseMetrics | undefined {
   const tokenUsage = metadata?.tokenUsage;
   const prepDurationMs = metadata?.prepDurationMs;
@@ -130,7 +133,7 @@ function ResponseMetricsContent({ metrics }: { metrics: ResponseMetrics }) {
 }
 
 export type ResponseMetricsPopoverProps = {
-  metadata: ChatMessageMetadata | undefined;
+  metadata: AgentSessionMessageMetadata | undefined;
 };
 
 export function ResponseMetricsPopover({

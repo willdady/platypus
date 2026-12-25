@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { ChatStatus } from "ai";
-import { isTurnInFlight } from "@/lib/chat-recovery";
+import { isTurnInFlight } from "@/lib/turn-recovery";
 
 const ANNOUNCEMENTS: Partial<Record<ChatStatus, string>> = {
   ready: "Reply complete.",

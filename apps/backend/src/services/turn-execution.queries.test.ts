@@ -173,13 +173,13 @@ describe("prepareTurn on the Drizzle-backed queries", () => {
     );
   });
 
-  it("gives an Agent stored with the chats tool set id its Tools", async () => {
+  it("gives an Agent stored with the sessions tool set id its Tools", async () => {
     await loadPlugins({ pluginNames: ["@platypus/tools-platform"] });
-    world([agent("caller", ws1, { toolSetIds: ["chats"] })]);
+    world([agent("caller", ws1, { toolSetIds: ["sessions"] })]);
 
     const turn = await turnFor("caller");
 
-    expect(turn.stream.tools).toHaveProperty("listChats");
+    expect(turn.stream.tools).toHaveProperty("listSessions");
     expect(turn.stream.tools).toHaveProperty("readTranscript");
     await turn.dispose();
   });

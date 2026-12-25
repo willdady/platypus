@@ -47,7 +47,7 @@ Two more things worth doing every time:
 
 **Chats are no longer run against a bare model.** A Chat turn runs only against
 an Agent, and the composer offers Agents only. A turn sent to
-`POST …/chat/<chat-id>/turns` must carry an `agentId`; a request that names a
+`POST …/sessions/<agent-session-id>/turns` must carry an `agentId`; a request that names a
 `providerId` and `modelId` instead is refused with a `400` saying an Agent is
 required. The per-Chat model settings are gone too — their dialog, their fields
 in the API and their stored columns — so set Instructions, sampling parameters,
@@ -86,7 +86,7 @@ before upgrading. There is no export for Chats.
 Artifact list and detail responses no longer carry `sourceChatId`. **Created
 by** and its link to the Agent stay. An Artifact still appears in the files
 panel of the Chat that made it, and deleting that Chat keeps it. To list a
-Chat's Artifacts, a script can still pass the Chat's id in the `sourceChatId`
+Chat's Artifacts, a script can still pass the Session's id in the `sourceAgentSessionId`
 query filter on the Artifact list.
 
 ### The Task Model and Task Model Provider are gone
@@ -139,6 +139,32 @@ matches these fields needs updating:
 | `chatStaleCutoff` | `agentSessionStaleCutoff` |
 
 Log messages that mentioned a Chat now say Session.
+
+### Chats are Sessions in the API, the app and the Tools
+
+The API, shared schemas and frontend code now call a Chat a Session. The old
+API paths return `404`, and the old app addresses redirect permanently. Nothing
+is aliased.
+
+| Before                                                                                             | After                                                                                                                       |
+| -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `GET/POST …/organizations/:orgId/workspaces/:workspaceId/chat` and every sub-path                  | `…/sessions`                                                                                                                |
+| `/chat/:chatId`, including `/turns`, `/cancel`, `/messages/:messageId`, `/compact`, `/active-leaf` | `/sessions/:agentSessionId`, with the same sub-paths                                                                        |
+| Transcript summary field `chatId`                                                                  | `agentSessionId`                                                                                                            |
+| Notification source `{ "kind": "chat", "chatId": "…" }`                                            | `{ "kind": "session", "agentSessionId": "…" }`                                                                              |
+| Artifact list filter `sourceChatId`                                                                | `sourceAgentSessionId`                                                                                                      |
+| app address `…/workspace/:workspaceId/chat` and `…/chat/:id`                                       | `…/workspace/:workspaceId/sessions` and `…/sessions/:id` (`?agentId=` stays; old links redirect permanently)                |
+| Tool set `chats` named **Chats**                                                                   | Tool set `sessions` named **Sessions** (the migration rewrites every Agent's grants, keeping order and removing duplicates) |
+| Tool `listChats`                                                                                   | `listSessions`                                                                                                              |
+| `listSessions` output `chats`                                                                      | `sessions`                                                                                                                  |
+| Tool `readTranscript` input `chatId` and Transcript page `chat`                                    | `agentSessionId` and `session` (`readTranscript` itself is unchanged)                                                       |
+
+The API refuses `chats` as a Tool set id, as it does any unknown id. Stored
+messages still show the old `listChats` name with its Tool icon. A
+`readTranscript` cursor issued before the upgrade is answered with the existing
+"Invalid cursor" error; call the Tool again without a cursor.
+
+A Notification posted from a Chat before the upgrade still opens its Session.
 
 ## Coming from 4.10
 
@@ -337,7 +363,7 @@ custom client — must now send exactly the fields each endpoint accepts:
 - An unknown query or body key is refused with a `400` and an issues list,
   where it used to be silently dropped. Remove fields the API no longer
   describes rather than leaving them in the payload.
-- A Chat turn is addressed in the path, as `POST …/chat/<chat-id>/turns`, and
+- A Turn is addressed in the path, as `POST …/sessions/<agent-session-id>/turns`, and
   its body names the Chat no longer. The body also carries `trigger`: `submit`,
   `regenerate-message` or `respond-to-approvals`.
 - Creating an Agent, Skill, MCP or Provider names no scope. The Organization or

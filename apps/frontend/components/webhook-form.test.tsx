@@ -268,7 +268,7 @@ describe("WebhookForm delete", () => {
       id: "wh1",
       name: "Ops",
       url: "https://hooks.test/ops",
-      events: ["chat.created"],
+      events: ["card.created"],
       enabled: true,
     });
     stubRejectedSave("Webhook is busy", 409);

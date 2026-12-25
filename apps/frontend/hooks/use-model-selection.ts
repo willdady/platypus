@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import type { Agent, Chat } from "@platypus/schemas";
+import type { Agent, AgentSession } from "@platypus/schemas";
 import { decodeSelectionReference } from "@/lib/selection-reference";
 import {
   resolveRestoredSelection,
@@ -32,9 +32,9 @@ export type ModelSelection = {
 };
 
 export type UseModelSelectionInput = {
-  chatData: Serialized<Chat> | undefined;
+  agentSessionData: Serialized<AgentSession> | undefined;
   agents: Serialized<Agent>[] | undefined;
-  isChatLoading?: boolean;
+  isAgentSessionLoading?: boolean;
   workspaceId: string;
   initialAgentId?: string;
 };
@@ -42,40 +42,46 @@ export type UseModelSelectionInput = {
 const EMPTY_SELECTION: ModelSelection = { agentId: "" };
 
 export function useModelSelection({
-  chatData,
+  agentSessionData,
   agents,
-  isChatLoading = false,
+  isAgentSessionLoading = false,
   workspaceId,
   initialAgentId,
 }: UseModelSelectionInput) {
   const STORAGE_KEY = `platypus:workspace:${workspaceId}:lastSelection`;
 
-  // why: read once per mount; the Chat page remounts when its Workspace changes
+  // why: read once per mount; the AgentSession page remounts when its Workspace changes
   const [storedSelection] = useState(() => readStoredSelection(STORAGE_KEY));
 
   const [chosen, setChosen] = useState<ModelSelection | null>(null);
 
   const restored = useMemo<RestoredSelection | null>(() => {
-    if (isChatLoading) return null;
-    if (chatData?.agentId && agents === undefined) return null;
-    if (!chatData && agents === undefined) return null;
+    if (isAgentSessionLoading) return null;
+    if (agentSessionData?.agentId && agents === undefined) return null;
+    if (!agentSessionData && agents === undefined) return null;
 
-    const stored = chatData ? null : storedSelection;
+    const stored = agentSessionData ? null : storedSelection;
 
     if (
       initialAgentId &&
-      !chatData?.agentId &&
+      !agentSessionData?.agentId &&
       agents?.some((agent) => agent.id === initialAgentId)
     ) {
       return { agentId: initialAgentId };
     }
 
     return resolveRestoredSelection({
-      chatData,
+      agentSessionData,
       storedSelection: stored,
       agents: agents ?? [],
     });
-  }, [chatData, agents, isChatLoading, storedSelection, initialAgentId]);
+  }, [
+    agentSessionData,
+    agents,
+    isAgentSessionLoading,
+    storedSelection,
+    initialAgentId,
+  ]);
 
   // why: memoised, so consumers see one identity per actual selection
   const selection = useMemo<ModelSelection>(() => {

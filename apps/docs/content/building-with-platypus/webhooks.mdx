@@ -164,7 +164,7 @@ the full notification record:
 }
 ```
 
-`source` says where the Agent posted it from: `{ "kind": "chat", "chatId": … }`
+`source` says where the Agent posted it from: `{ "kind": "session", "agentSessionId": … }`
 for a Chat, `{ "kind": "triggerRun", "triggerRunId": … }` for a Trigger run, or
 `null`. It is `null` for a notification posted outside either, such as a token
 expiry notice, and for one whose Chat has since been deleted or whose run has

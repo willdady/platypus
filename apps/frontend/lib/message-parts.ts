@@ -6,7 +6,7 @@ import {
   type FileKind,
 } from "@/lib/file-kind";
 
-// why: not UIMessage["parts"] — that union is generic over a Chat's tools and data parts
+// why: not UIMessage["parts"] — that union is generic over an AgentSession's tools and data parts
 type UnknownPart = { type: string; [key: string]: unknown };
 
 export const ATTACHMENTS_ONLY_TEXT = "Sent with attachments";

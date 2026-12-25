@@ -6,7 +6,7 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Streamdown link styles - ensure links in chat messages have pointer cursor */
+/* Streamdown link styles - ensure links in messages have pointer cursor */
 @layer base {
   /* Streamdown renders links as buttons with data-streamdown="link" attribute */
   button[data-streamdown="link"] {

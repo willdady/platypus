@@ -453,7 +453,7 @@ describe("TriggerForm — default timezone", () => {
     const { rerender } = render(<TriggerForm orgId="org1" workspaceId="ws1" />);
     expect(await screen.findByText("Agent")).toBeInTheDocument();
 
-    authState.user = { id: "u1", timezone: "Pacific/Chatham" };
+    authState.user = { id: "u1", timezone: "Pacific/Auckland" };
     rerender(<TriggerForm orgId="org1" workspaceId="ws1" />);
 
     fireEvent.change(screen.getByLabelText("Name"), {
@@ -466,7 +466,7 @@ describe("TriggerForm — default timezone", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(savedCreateBody(fetchMock).config).toMatchObject({
-      timezone: "Pacific/Chatham",
+      timezone: "Pacific/Auckland",
     });
   });
 
@@ -482,7 +482,7 @@ describe("TriggerForm — default timezone", () => {
     await selectTimezone(browserZone, otherZone);
     await selectTimezone(otherZone, browserZone);
 
-    authState.user = { id: "u1", timezone: "Pacific/Chatham" };
+    authState.user = { id: "u1", timezone: "Pacific/Auckland" };
     rerender(<TriggerForm orgId="org1" workspaceId="ws1" />);
 
     fireEvent.change(screen.getByLabelText("Name"), {

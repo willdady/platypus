@@ -841,6 +841,13 @@
       "when": 1798150608478,
       "tag": "0119_certain_sabretooth",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1798174660743,
+      "tag": "0120_rename_chats_tool_set_to_sessions",
+      "breakpoints": true
     }
   ]
 }

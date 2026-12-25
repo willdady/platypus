@@ -443,7 +443,7 @@ export function AgentsList({
         meta={renderMeta}
         actions={(agent) => (
           <Button size="sm" asChild>
-            <Link href={routes.chat.forAgent(agent.id)}>
+            <Link href={routes.sessions.forAgent(agent.id)}>
               <BotMessageSquare /> New chat
             </Link>
           </Button>

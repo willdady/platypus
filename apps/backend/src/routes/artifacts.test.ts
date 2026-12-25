@@ -145,7 +145,7 @@ describe("Artifact Routes", () => {
       type: "markdown",
       createdByAgentId: "agent-1",
     });
-    expect(body.artifact).not.toHaveProperty("sourceChatId");
+    expect(body.artifact).not.toHaveProperty("sourceAgentSessionId");
     expect(body.version).toMatchObject({
       version: 2,
       content: "Second",
@@ -364,7 +364,7 @@ describe("Artifact Routes", () => {
         }),
       );
       for (const row of body.results) {
-        expect(row).not.toHaveProperty("sourceChatId");
+        expect(row).not.toHaveProperty("sourceAgentSessionId");
       }
     });
 
@@ -372,7 +372,7 @@ describe("Artifact Routes", () => {
       listWorld();
       mockSession();
 
-      const res = await app.request(`${baseUrl}?sourceChatId=chat-1`);
+      const res = await app.request(`${baseUrl}?sourceAgentSessionId=chat-1`);
 
       expect(res.status).toBe(200);
       const body = (await res.json()) as {
@@ -439,7 +439,7 @@ describe("Artifact Routes", () => {
       listWorld();
       mockSession();
 
-      const res = await app.request(`${baseUrl}?sourceChatId=chat-1`);
+      const res = await app.request(`${baseUrl}?sourceAgentSessionId=chat-1`);
 
       expect(res.status).toBe(200);
       const body = (await res.json()) as {
@@ -458,7 +458,7 @@ describe("Artifact Routes", () => {
       mockSession();
 
       const byType = await app.request(
-        `${baseUrl}?sourceChatId=chat-1&type=code`,
+        `${baseUrl}?sourceAgentSessionId=chat-1&type=code`,
       );
       const byTypeBody = (await byType.json()) as {
         results: Array<{ id: string }>;
@@ -468,7 +468,7 @@ describe("Artifact Routes", () => {
       expect(byTypeBody.totalCount).toBe(1);
 
       const bySearch = await app.request(
-        `${baseUrl}?sourceChatId=chat-1&search=plan`,
+        `${baseUrl}?sourceAgentSessionId=chat-1&search=plan`,
       );
       const bySearchBody = (await bySearch.json()) as {
         results: Array<{ id: string }>;
@@ -482,7 +482,9 @@ describe("Artifact Routes", () => {
       listWorld();
       mockSession();
 
-      const res = await app.request(`${baseUrl}?sourceChatId=chat-other`);
+      const res = await app.request(
+        `${baseUrl}?sourceAgentSessionId=chat-other`,
+      );
 
       expect(res.status).toBe(200);
       const body = (await res.json()) as {
@@ -559,7 +561,7 @@ describe("Artifact Routes", () => {
       expect(res.status).toBe(200);
       const body = (await res.json()) as { title: string };
       expect(body.title).toBe("Renamed");
-      expect(body).not.toHaveProperty("sourceChatId");
+      expect(body).not.toHaveProperty("sourceAgentSessionId");
     });
 
     it("refuses a title over the limit, naming the rule", async () => {
@@ -649,7 +651,7 @@ describe("Artifact Routes", () => {
         type: "markdown",
         createdByAgentId: null,
       });
-      expect(body).not.toHaveProperty("sourceChatId");
+      expect(body).not.toHaveProperty("sourceAgentSessionId");
 
       expect(fake.tables.artifact).toEqual([
         expect.objectContaining({

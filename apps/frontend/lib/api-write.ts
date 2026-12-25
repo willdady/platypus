@@ -267,11 +267,13 @@ export async function detachResource(
   });
 }
 
-export function chatListEntity(params?: { readonly limit?: number }): string {
+export function agentSessionListEntity(params?: {
+  readonly limit?: number;
+}): string {
   const query = new URLSearchParams();
   if (params?.limit !== undefined) query.set("limit", String(params.limit));
   const suffix = query.toString();
-  return suffix ? `chat?${suffix}` : "chat";
+  return suffix ? `sessions?${suffix}` : "sessions";
 }
 
 export function triggerListEntity(params?: {

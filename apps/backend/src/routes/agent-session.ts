@@ -4,9 +4,9 @@ import { db } from "../index.ts";
 import { agentSession as agentSessionTable } from "../db/schema.ts";
 import { ConflictError, UpstreamError } from "../errors.ts";
 import {
-  chatActiveLeafSchema,
-  chatCompactSchema,
-  chatSubmitSchema,
+  agentSessionActiveLeafSchema,
+  agentSessionCompactSchema,
+  turnSubmitSchema,
   paginationQuerySchema,
 } from "@platypus/schemas";
 import { and, count, desc, eq, isNull } from "drizzle-orm";
@@ -147,12 +147,12 @@ agentSession.get(
 );
 
 agentSession.get(
-  "/:chatId",
+  "/:agentSessionId",
   requireAuth,
   requireOrgAccess(),
   requireWorkspaceAccess,
   async (c) => {
-    const agentSessionId = c.req.param("chatId");
+    const agentSessionId = c.req.param("agentSessionId");
     const { workspaceId } = workspaceScopeOf(c);
 
     const agentSessionRow = await requireOwned(db, "agentSession", {
@@ -163,10 +163,7 @@ agentSession.get(
       agentSessionId,
       agentSessionRow.activeLeafId,
     );
-    // why: the API's Transcript summary still calls the Session id chatId until the API rename
-    const summaries = (await loadAgentSessionSummaries(agentSessionId)).map(
-      ({ agentSessionId: chatId, ...summary }) => ({ ...summary, chatId }),
-    );
+    const summaries = await loadAgentSessionSummaries(agentSessionId);
     const label = await agentSessionLabelForLoaded({
       agentSession: agentSessionRow,
       messages,
@@ -184,16 +181,16 @@ agentSession.get(
 );
 
 agentSession.post(
-  "/:chatId/turns",
+  "/:agentSessionId/turns",
   requireAuth,
   requireOrgAccess(),
   requireWorkspaceAccess,
   requireWorkspaceOwner,
-  validate("json", chatSubmitSchema),
+  validate("json", turnSubmitSchema),
   async (c) => {
     return await startTurn({
       scope: workspaceScopeOf(c),
-      agentSessionId: c.req.param("chatId"),
+      agentSessionId: c.req.param("agentSessionId"),
       request: c.req.valid("json"),
       includeMemories: true,
       origin: backendBaseUrl(),
@@ -202,13 +199,13 @@ agentSession.post(
 );
 
 agentSession.post(
-  "/:chatId/cancel",
+  "/:agentSessionId/cancel",
   requireAuth,
   requireOrgAccess(),
   requireWorkspaceAccess,
   requireWorkspaceOwner,
   async (c) => {
-    const agentSessionId = c.req.param("chatId");
+    const agentSessionId = c.req.param("agentSessionId");
     const { workspaceId } = workspaceScopeOf(c);
 
     await requireOwned(db, "agentSession", {
@@ -222,13 +219,13 @@ agentSession.post(
 );
 
 agentSession.delete(
-  "/:chatId",
+  "/:agentSessionId",
   requireAuth,
   requireOrgAccess(),
   requireWorkspaceAccess,
   requireWorkspaceOwner,
   async (c) => {
-    const agentSessionId = c.req.param("chatId");
+    const agentSessionId = c.req.param("agentSessionId");
     const { orgId, workspaceId } = workspaceScopeOf(c);
 
     refuseWhileRunning(
@@ -251,13 +248,13 @@ agentSession.delete(
 );
 
 agentSession.delete(
-  "/:chatId/messages/:messageId",
+  "/:agentSessionId/messages/:messageId",
   requireAuth,
   requireOrgAccess(),
   requireWorkspaceAccess,
   requireWorkspaceOwner,
   async (c) => {
-    const { chatId: agentSessionId, messageId } = c.req.param();
+    const { agentSessionId, messageId } = c.req.param();
     const { workspaceId } = workspaceScopeOf(c);
 
     refuseWhileRunning(
@@ -274,14 +271,14 @@ agentSession.delete(
 );
 
 agentSession.post(
-  "/:chatId/compact",
+  "/:agentSessionId/compact",
   requireAuth,
   requireOrgAccess(),
   requireWorkspaceAccess,
   requireWorkspaceOwner,
-  validate("json", chatCompactSchema),
+  validate("json", agentSessionCompactSchema),
   async (c) => {
-    const agentSessionId = c.req.param("chatId");
+    const agentSessionId = c.req.param("agentSessionId");
     const { orgId, workspaceId } = workspaceScopeOf(c);
     const { instruction } = c.req.valid("json");
 
@@ -309,21 +306,19 @@ agentSession.post(
     if (!summary) {
       throw new UpstreamError("The model could not summarise this Chat");
     }
-    // why: the API's Transcript summary still calls the Session id chatId until the API rename
-    const { agentSessionId: chatId, ...rest } = summary;
-    return c.json({ ...rest, chatId }, 201);
+    return c.json(summary, 201);
   },
 );
 
 agentSession.put(
-  "/:chatId/active-leaf",
+  "/:agentSessionId/active-leaf",
   requireAuth,
   requireOrgAccess(),
   requireWorkspaceAccess,
   requireWorkspaceOwner,
-  validate("json", chatActiveLeafSchema),
+  validate("json", agentSessionActiveLeafSchema),
   async (c) => {
-    const agentSessionId = c.req.param("chatId");
+    const agentSessionId = c.req.param("agentSessionId");
     const { workspaceId } = workspaceScopeOf(c);
     const { messageId } = c.req.valid("json");
 

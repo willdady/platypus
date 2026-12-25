@@ -129,7 +129,10 @@ app.route("/files", files);
 app.route("/organizations", organization);
 app.route("/organizations/:orgId/workspaces", workspace);
 app.route("/organizations/:orgId/workspaces/:workspaceId/agents", agent);
-app.route("/organizations/:orgId/workspaces/:workspaceId/chat", agentSession);
+app.route(
+  "/organizations/:orgId/workspaces/:workspaceId/sessions",
+  agentSession,
+);
 app.route("/organizations/:orgId/workspaces/:workspaceId/mcps", mcp);
 app.route("/organizations/:orgId/workspaces/:workspaceId/sandbox", sandbox);
 app.route("/organizations/:orgId/workspaces/:workspaceId/skills", skill);

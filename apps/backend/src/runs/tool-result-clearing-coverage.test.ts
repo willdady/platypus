@@ -116,7 +116,7 @@ const EXPECTED_CLEARABLE: Record<string, boolean> = {
   fsRead: true,
   fsList: true,
   fsView: true,
-  listChats: true,
+  listSessions: true,
   readTranscript: true,
 
   fsDownload: false,

@@ -15,7 +15,7 @@ import {
   reportPdf,
   installSpeechRecognition,
   uninstallSpeechRecognition,
-} from "@/test/chat-test-fixtures";
+} from "@/test/agent-session-test-fixtures";
 let recognition: ReturnType<typeof installSpeechRecognition>;
 
 beforeEach(() => {
@@ -151,7 +151,7 @@ describe("MessageEditor", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it("carries the model picker and nothing that configures the Chat", () => {
+  it("carries the model picker and nothing that configures the Session", () => {
     renderEditor();
 
     expect(screen.getByRole("button", { name: "a1" })).toBeInTheDocument();

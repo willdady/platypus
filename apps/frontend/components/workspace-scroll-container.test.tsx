@@ -20,17 +20,17 @@ function CachedPage({ fetcher }: { fetcher: () => Promise<string> }) {
   return <div>{data ?? "Loading page"}</div>;
 }
 
-function touchAt(clientY: number) {
+function touchPoint(clientY: number) {
   return { clientX: 0, clientY };
 }
 
 // why: use the real pull-to-refresh, settle period included
 async function pullDown(container: HTMLElement) {
-  fireEvent.touchStart(container, { touches: [touchAt(0)] });
-  fireEvent.touchMove(container, { touches: [touchAt(10)] });
+  fireEvent.touchStart(container, { touches: [touchPoint(0)] });
+  fireEvent.touchMove(container, { touches: [touchPoint(10)] });
   await new Promise((resolve) => setTimeout(resolve, 120));
-  fireEvent.touchMove(container, { touches: [touchAt(10)] });
-  fireEvent.touchMove(container, { touches: [touchAt(200)] });
+  fireEvent.touchMove(container, { touches: [touchPoint(10)] });
+  fireEvent.touchMove(container, { touches: [touchPoint(200)] });
   fireEvent.touchEnd(container);
 }
 
@@ -71,17 +71,17 @@ describe("WorkspaceScrollContainer refresh", () => {
     expect(await screen.findByText("Updated content")).toBeInTheDocument();
   });
 
-  it("does not attach pull-to-refresh on chat routes", () => {
-    pathname = "/workspaces/test/chat/123";
+  it("does not attach pull-to-refresh on Session routes", () => {
+    pathname = "/workspaces/test/sessions/123";
     render(
       <SWRConfig value={{ provider: () => new Map() }}>
-        <WorkspaceScrollContainer>Chat</WorkspaceScrollContainer>
+        <WorkspaceScrollContainer>AgentSession</WorkspaceScrollContainer>
       </SWRConfig>,
     );
     expect(screen.getByTestId("workspace-scroll-container")).not.toHaveClass(
       "relative",
     );
-    expect(screen.getByText("Chat")).toBeInTheDocument();
+    expect(screen.getByText("AgentSession")).toBeInTheDocument();
   });
 });
 

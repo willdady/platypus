@@ -15,6 +15,20 @@ const nextConfig: NextConfig = {
     APP_VERSION: rootPackage.version,
   },
   poweredByHeader: false,
+  redirects() {
+    return Promise.resolve([
+      {
+        source: "/:orgId/workspace/:workspaceId/chat/:agentSessionId",
+        destination: "/:orgId/workspace/:workspaceId/sessions/:agentSessionId",
+        permanent: true,
+      },
+      {
+        source: "/:orgId/workspace/:workspaceId/chat",
+        destination: "/:orgId/workspace/:workspaceId/sessions",
+        permanent: true,
+      },
+    ]);
+  },
   headers() {
     return Promise.resolve([
       {

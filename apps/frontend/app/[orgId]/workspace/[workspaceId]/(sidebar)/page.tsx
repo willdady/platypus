@@ -35,7 +35,7 @@ import { WorkspaceNotFound } from "@/components/workspace-not-found";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { useScopedList } from "@/hooks/use-scoped-list";
-import { chatListEntity, triggerListEntity } from "@/lib/api-write";
+import { agentSessionListEntity, triggerListEntity } from "@/lib/api-write";
 import { useParams } from "next/navigation";
 import { orgRoutes } from "@/lib/routes";
 import { cn } from "@/lib/utils";
@@ -218,8 +218,8 @@ function Workspace() {
   const { data: orgData, isLoading: isLoadingOrg } = useOrganization(orgId);
 
   // why: each count reads the same key as its list, so the two share one request
-  const chats = useScopedSWR<{ results: []; totalCount: number }>(
-    chatListEntity({ limit: 1 }),
+  const agentSessions = useScopedSWR<{ results: []; totalCount: number }>(
+    agentSessionListEntity({ limit: 1 }),
     scope,
   );
   const agents = useScopedList<unknown>("agents", scope);
@@ -270,8 +270,8 @@ function Workspace() {
       label: "Chats",
       description: "Conversations started",
       icon: MessageSquare,
-      read: chats,
-      count: chats.data?.totalCount,
+      read: agentSessions,
+      count: agentSessions.data?.totalCount,
     },
     {
       label: "Agents",

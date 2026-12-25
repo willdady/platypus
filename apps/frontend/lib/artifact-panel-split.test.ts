@@ -1,42 +1,42 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import {
-  ARTIFACT_CHAT_WIDTH_KEY,
+  ARTIFACT_AGENT_SESSION_WIDTH_KEY,
   artifactPanelSplit,
-  chatColumnClass,
-  chatWidthFromPercent,
-  clearStoredChatWidth,
-  defaultChatWidth,
-  readStoredChatWidth,
+  agentSessionColumnClass,
+  agentSessionWidthFromPercent,
+  clearStoredAgentSessionWidth,
+  defaultAgentSessionWidth,
+  readStoredAgentSessionWidth,
   rowFitsSplit,
-  storeChatWidth,
+  storeAgentSessionWidth,
 } from "./artifact-panel-split";
 
-describe("defaultChatWidth", () => {
-  it("holds the Chat at its reading width on a wide row", () => {
-    expect(defaultChatWidth(1440)).toBe(896);
-    expect(defaultChatWidth(2560)).toBe(896);
+describe("defaultAgentSessionWidth", () => {
+  it("holds the AgentSession at its reading width on a wide row", () => {
+    expect(defaultAgentSessionWidth(1440)).toBe(896);
+    expect(defaultAgentSessionWidth(2560)).toBe(896);
   });
 
   it("leaves the panel its minimum when the row is narrower", () => {
-    expect(defaultChatWidth(1024)).toBe(624);
+    expect(defaultAgentSessionWidth(1024)).toBe(624);
   });
 
-  it("never takes the Chat below its own minimum", () => {
-    expect(defaultChatWidth(760)).toBe(360);
-    expect(defaultChatWidth(700)).toBe(360);
+  it("never takes the AgentSession below its own minimum", () => {
+    expect(defaultAgentSessionWidth(760)).toBe(360);
+    expect(defaultAgentSessionWidth(700)).toBe(360);
   });
 
   it("has no width without a row to measure", () => {
-    expect(defaultChatWidth(0)).toBe(0);
+    expect(defaultAgentSessionWidth(0)).toBe(0);
   });
 });
 
 describe("artifactPanelSplit", () => {
   it("converts the default split against the measured row", () => {
     expect(artifactPanelSplit(1440)).toEqual({
-      chatPercent: 62.22,
+      agentSessionPercent: 62.22,
       panelPercent: 37.78,
-      chatMinPercent: 25,
+      agentSessionMinPercent: 25,
       panelMinPercent: 27.78,
     });
   });
@@ -44,50 +44,50 @@ describe("artifactPanelSplit", () => {
   it("always adds up to a whole row, minimums included", () => {
     for (const available of [100, 360, 600, 700, 760, 1024, 1440, 2560]) {
       const split = artifactPanelSplit(available);
-      expect(split.chatPercent + split.panelPercent).toBe(100);
-      expect(split.chatMinPercent + split.panelMinPercent).toBeLessThanOrEqual(
-        100,
-      );
+      expect(split.agentSessionPercent + split.panelPercent).toBe(100);
+      expect(
+        split.agentSessionMinPercent + split.panelMinPercent,
+      ).toBeLessThanOrEqual(100);
     }
   });
 
   it("clamps a remembered width to the minimums", () => {
-    expect(artifactPanelSplit(1440, 200).chatPercent).toBe(25);
-    expect(artifactPanelSplit(1440, 2000).chatPercent).toBe(72.22);
+    expect(artifactPanelSplit(1440, 200).agentSessionPercent).toBe(25);
+    expect(artifactPanelSplit(1440, 2000).agentSessionPercent).toBe(72.22);
   });
 
-  it("keeps the Chat at its minimum on a row too narrow for both", () => {
+  it("keeps the AgentSession at its minimum on a row too narrow for both", () => {
     const split = artifactPanelSplit(700, 500);
-    expect(split.chatPercent).toBe(51.43);
+    expect(split.agentSessionPercent).toBe(51.43);
     expect(split.panelPercent).toBe(48.57);
-    expect(split.chatMinPercent).toBe(51.43);
+    expect(split.agentSessionMinPercent).toBe(51.43);
     expect(split.panelMinPercent).toBe(48.57);
   });
 });
 
-describe("the remembered Chat width", () => {
+describe("the remembered AgentSession width", () => {
   beforeEach(() => {
     localStorage.clear();
   });
 
   it("round-trips the width it was given", () => {
-    storeChatWidth(612.6);
-    expect(readStoredChatWidth()).toBe(613);
-    expect(localStorage.getItem(ARTIFACT_CHAT_WIDTH_KEY)).toBe("613");
+    storeAgentSessionWidth(612.6);
+    expect(readStoredAgentSessionWidth()).toBe(613);
+    expect(localStorage.getItem(ARTIFACT_AGENT_SESSION_WIDTH_KEY)).toBe("613");
   });
 
   it("reads nothing from missing or unreadable storage", () => {
-    expect(readStoredChatWidth()).toBeNull();
-    localStorage.setItem(ARTIFACT_CHAT_WIDTH_KEY, "wide");
-    expect(readStoredChatWidth()).toBeNull();
-    localStorage.setItem(ARTIFACT_CHAT_WIDTH_KEY, "-20");
-    expect(readStoredChatWidth()).toBeNull();
+    expect(readStoredAgentSessionWidth()).toBeNull();
+    localStorage.setItem(ARTIFACT_AGENT_SESSION_WIDTH_KEY, "wide");
+    expect(readStoredAgentSessionWidth()).toBeNull();
+    localStorage.setItem(ARTIFACT_AGENT_SESSION_WIDTH_KEY, "-20");
+    expect(readStoredAgentSessionWidth()).toBeNull();
   });
 
   it("forgets the width when cleared", () => {
-    storeChatWidth(700);
-    clearStoredChatWidth();
-    expect(readStoredChatWidth()).toBeNull();
+    storeAgentSessionWidth(700);
+    clearStoredAgentSessionWidth();
+    expect(readStoredAgentSessionWidth()).toBeNull();
   });
 });
 
@@ -99,19 +99,19 @@ describe("rowFitsSplit", () => {
   });
 });
 
-describe("chatWidthFromPercent", () => {
-  it("turns a dragged split back into the Chat's pixels", () => {
-    expect(chatWidthFromPercent(50, 1440)).toBe(720);
-    expect(chatWidthFromPercent(62.22, 1136)).toBeCloseTo(706.82, 2);
+describe("agentSessionWidthFromPercent", () => {
+  it("turns a dragged split back into the AgentSession's pixels", () => {
+    expect(agentSessionWidthFromPercent(50, 1440)).toBe(720);
+    expect(agentSessionWidthFromPercent(62.22, 1136)).toBeCloseTo(706.82, 2);
   });
 });
 
-describe("chatColumnClass", () => {
+describe("agentSessionColumnClass", () => {
   it("keeps the centred reading measure while the panel is closed", () => {
-    expect(chatColumnClass(false)).toBe("w-full xl:w-4/5 max-w-4xl");
+    expect(agentSessionColumnClass(false)).toBe("w-full xl:w-4/5 max-w-4xl");
   });
 
   it("fills the column while the panel is open", () => {
-    expect(chatColumnClass(true)).toBe("w-full");
+    expect(agentSessionColumnClass(true)).toBe("w-full");
   });
 });

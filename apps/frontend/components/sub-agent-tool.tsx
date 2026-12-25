@@ -50,7 +50,7 @@ function subAgentNameOf(toolPart: ToolUIPart): string {
   return target?.trim() || "Sub-Agent";
 }
 
-// why: stored Chats still carry the old vocabulary, so it is translated, not rewritten
+// why: stored Sessions still carry the old vocabulary, so it is translated, not rewritten
 function toRowEntry(entry: SubAgentActivityEntry): ActivityRowEntry {
   return {
     type:

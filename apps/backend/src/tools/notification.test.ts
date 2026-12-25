@@ -88,7 +88,7 @@ describe("createNotificationTools", () => {
   it.each([
     [
       { kind: "agentSession", agentSessionId: "chat-1" },
-      { kind: "chat", chatId: "chat-1" },
+      { kind: "session", agentSessionId: "chat-1" },
     ],
     [
       { kind: "triggerRun", triggerRunId: "run-1" },
@@ -139,7 +139,7 @@ describe("createNotificationTools", () => {
         event: "notification.updated",
         data: {
           ...(result as object),
-          source: { kind: "chat", chatId: "chat-1" },
+          source: { kind: "session", agentSessionId: "chat-1" },
         },
       });
     });

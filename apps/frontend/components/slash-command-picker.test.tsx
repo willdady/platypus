@@ -6,7 +6,7 @@ import { Composer } from "./composer";
 import { SlashCommandPicker } from "./slash-command-picker";
 import { useSlashCommands } from "@/hooks/use-slash-commands";
 import type { Serialized } from "@/lib/api-write";
-import { composerAgent } from "@/test/chat-test-fixtures";
+import { composerAgent } from "@/test/agent-session-test-fixtures";
 
 function skill(
   name: string,

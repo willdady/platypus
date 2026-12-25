@@ -32,7 +32,7 @@ export const notificationSource = (row: {
   sourceTriggerRunId?: string | null;
 }) =>
   row.sourceAgentSessionId
-    ? { kind: "chat" as const, chatId: row.sourceAgentSessionId }
+    ? { kind: "session" as const, agentSessionId: row.sourceAgentSessionId }
     : row.sourceTriggerRunId
       ? { kind: "triggerRun" as const, triggerRunId: row.sourceTriggerRunId }
       : null;
@@ -43,7 +43,6 @@ const toRecord = ({
   ...rest
 }: NotificationRow) => ({
   ...rest,
-  // why: the Notification API source shape stays unchanged, so translate the stored Session id here
   source: notificationSource({ sourceAgentSessionId, sourceTriggerRunId }),
 });
 

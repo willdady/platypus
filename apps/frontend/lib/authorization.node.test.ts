@@ -10,7 +10,7 @@ import {
   canManageSharedResource,
   canManageWorkspaceDelegation,
   canOpenOrgSettings,
-  canSendChatMessages,
+  canSendAgentSessionMessages,
   isOperator,
   resolveActor,
 } from "./authorization";
@@ -140,13 +140,13 @@ describe.each([
   });
 });
 
-describe("canSendChatMessages", () => {
+describe("canSendAgentSessionMessages", () => {
   it("the literal Workspace owner is allowed", () => {
-    expect(canSendChatMessages(true)).toBe(true);
+    expect(canSendAgentSessionMessages(true)).toBe(true);
   });
 
   it("a non-owner is refused, regardless of admin tier", () => {
-    expect(canSendChatMessages(false)).toBe(false);
+    expect(canSendAgentSessionMessages(false)).toBe(false);
   });
 });
 

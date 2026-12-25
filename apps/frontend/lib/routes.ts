@@ -77,11 +77,11 @@ export function workspaceRoutes(orgId: string, workspaceId: string) {
   const settings = `${root}/settings`;
   return {
     root,
-    chat: {
-      root: `${root}/chat`,
-      detail: (chatId: string) => `${root}/chat/${chatId}`,
+    sessions: {
+      root: `${root}/sessions`,
+      detail: (agentSessionId: string) => `${root}/sessions/${agentSessionId}`,
       forAgent: (agentId: string) =>
-        `${root}/chat?agentId=${encodeURIComponent(agentId)}`,
+        `${root}/sessions?agentId=${encodeURIComponent(agentId)}`,
     },
     agents: {
       root: `${root}/agents`,
@@ -134,7 +134,7 @@ export function workspaceRoutes(orgId: string, workspaceId: string) {
 
 // why: mirrors the (sidebar) route group, which renders boundaries above it
 export function isWorkspaceSidebarRoute(pathname: string) {
-  return /^\/[^/]+\/workspace\/[^/]+(\/chat(\/[^/]+)?)?\/?$/.test(pathname);
+  return /^\/[^/]+\/workspace\/[^/]+(\/sessions(\/[^/]+)?)?\/?$/.test(pathname);
 }
 
 export const userRoutes = {

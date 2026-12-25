@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import rootPackage from "../../package.json";
 import nextConfig from "./next.config";
 import { ARTIFACT_FRAME_HOST_CSP } from "./lib/artifact-frame";
@@ -36,5 +36,44 @@ describe("next.config", () => {
 
   it("bakes the release version in at build, with no .env.local", () => {
     expect(nextConfig.env?.APP_VERSION).toBe(rootPackage.version);
+  });
+
+  it("permanently redirects the old addresses to Sessions", async () => {
+    expect(await nextConfig.redirects?.()).toEqual([
+      {
+        source: "/:orgId/workspace/:workspaceId/chat/:agentSessionId",
+        destination: "/:orgId/workspace/:workspaceId/sessions/:agentSessionId",
+        permanent: true,
+      },
+      {
+        source: "/:orgId/workspace/:workspaceId/chat",
+        destination: "/:orgId/workspace/:workspaceId/sessions",
+        permanent: true,
+      },
+    ]);
+  });
+
+  it("lets Next apply BASE_PATH to the redirects and keep the query string", async () => {
+    vi.resetModules();
+    vi.stubEnv("BASE_PATH", "/platypus-app");
+    vi.stubEnv("NEXT_PUBLIC_BASE_PATH", "");
+
+    const { default: based } = await import("./next.config");
+
+    expect(based.basePath).toBe("/platypus-app");
+    expect(based.env?.NEXT_PUBLIC_BASE_PATH).toBe("/platypus-app");
+    // why: Next prefixes basePath and carries the query string itself
+    expect(await based.redirects?.()).toEqual([
+      {
+        source: "/:orgId/workspace/:workspaceId/chat/:agentSessionId",
+        destination: "/:orgId/workspace/:workspaceId/sessions/:agentSessionId",
+        permanent: true,
+      },
+      {
+        source: "/:orgId/workspace/:workspaceId/chat",
+        destination: "/:orgId/workspace/:workspaceId/sessions",
+        permanent: true,
+      },
+    ]);
   });
 });

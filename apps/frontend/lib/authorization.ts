@@ -91,11 +91,11 @@ export const canManageWorkspaceDelegation = orgAdminOnly;
 export const canTransferWorkspace = orgAdminOnly;
 
 // why: literal ownership, not Actor — an owning Org Admin still cannot send
-export function canSendChatMessages(ownsWorkspace: boolean): boolean {
+export function canSendAgentSessionMessages(ownsWorkspace: boolean): boolean {
   return ownsWorkspace;
 }
 
-export function canChangeChat(ownsWorkspace: boolean): boolean {
+export function canChangeAgentSession(ownsWorkspace: boolean): boolean {
   return ownsWorkspace;
 }
 

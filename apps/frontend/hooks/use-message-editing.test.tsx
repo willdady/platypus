@@ -2,8 +2,8 @@ import { describe, it, expect, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import type { FileUIPart, UIMessage } from "ai";
 import { useMessageEditing } from "./use-message-editing";
-import type { TurnMessage } from "./use-chat-turn";
-import { reportPdf, screenshotPng } from "@/test/chat-test-fixtures";
+import type { TurnMessage } from "./use-turn";
+import { reportPdf, screenshotPng } from "@/test/agent-session-test-fixtures";
 
 const transcript: UIMessage[] = [
   {
