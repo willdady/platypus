@@ -2477,7 +2477,6 @@ describe("Session Routes", () => {
         const memoryInput = () =>
           mockPrepareTurn.mock.calls.at(-1)![0] as {
             includeMemories?: boolean;
-            memoryTools?: boolean;
           };
 
         it("includes them in a Session started in the UI", async () => {
@@ -2491,7 +2490,6 @@ describe("Session Routes", () => {
           expect(retrieveRecentSummaries).toHaveBeenCalled();
           expect(memoryInput()).toMatchObject({
             includeMemories: true,
-            memoryTools: true,
           });
         });
 

@@ -7,7 +7,6 @@ import { createAgentDiscoveryTools } from "../../tools/agent-discovery.ts";
 import { createSkillManagementTools } from "../../tools/skill-management.ts";
 import { createAgentManagementTools } from "../../tools/agent-management.ts";
 import { createNotificationTools } from "../../tools/notification.ts";
-import { createMemoryTools } from "../../tools/memory.ts";
 import { createAgentSessionTools } from "../../tools/sessions.ts";
 import { createArtifactTools } from "../../tools/artifacts.ts";
 
@@ -101,14 +100,6 @@ export const plugin: PlatypusPlugin = {
           "Create, change, read and list standalone, versioned content — documents, code, Mermaid diagrams, HTML pages and SVG images — in this workspace",
         tools: ({ workspaceId, agentId, sessionId }) =>
           createArtifactTools(workspaceId, sessionId, agentId),
-      },
-      {
-        id: "memory",
-        name: "Memory",
-        category: "Memory",
-        description: "Look up memories from past conversations",
-        tools: ({ workspaceId, userId, sessionId, textBudgetChars }) =>
-          createMemoryTools(workspaceId, userId, sessionId, textBudgetChars),
       },
     ],
   },

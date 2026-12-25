@@ -34,7 +34,6 @@ const EXPECTED_IDS = [
   "notifications",
   "sessions",
   "artifacts",
-  "memory",
 ];
 
 const ctx: ToolSetContext = {
@@ -74,7 +73,7 @@ describe("@platypus/tools-platform — loaded into the core registry", () => {
     }));
   });
 
-  it("registers all ten domain tool sets with bare ids", () => {
+  it("registers all nine domain tool sets with bare ids", () => {
     expect(before.filter((id) => EXPECTED_IDS.includes(id))).toEqual([]);
     expect(loaded).toEqual([
       expect.objectContaining({

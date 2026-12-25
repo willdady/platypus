@@ -190,36 +190,30 @@ import { MAX_CONCURRENT_PUSHES } from "../services/a2a-push.ts";
 import { sweepMissedEnds } from "../services/a2a-task-lifecycle.ts";
 import { deleteMessage } from "../services/agent-session-messages.ts";
 import { toJsonRpcError, UnsupportedOperationError } from "@a2a-js/sdk/errors";
-import {
-  composeToolSet,
-  hasToolSet,
-  MEMORY_TOOLSET_ID,
-  registerToolSet,
-} from "../tools/index.ts";
+import { composeToolSet, hasToolSet, registerToolSet } from "../tools/index.ts";
 
 const CARD_PATH = "/.well-known/agent-card.json";
 
-const registerMemoryToolSet = () => {
-  if (hasToolSet(MEMORY_TOOLSET_ID)) return;
-  const memoryTool = (description: string) =>
-    tool({
-      description,
-      inputSchema: z.object({}),
-      execute: () => "none",
-    });
+const TEST_TOOLSET_ID = "test-tools";
+
+const registerTestToolSet = () => {
+  if (hasToolSet(TEST_TOOLSET_ID)) return;
   registerToolSet(
-    MEMORY_TOOLSET_ID,
+    TEST_TOOLSET_ID,
     composeToolSet({
-      id: MEMORY_TOOLSET_ID,
+      id: TEST_TOOLSET_ID,
       pluginName: "test-plugin",
       isCore: true,
       contribution: {
-        name: "Memory",
-        category: "Memory",
-        description: "Call the Memory tool under test",
+        name: "Test tools",
+        category: "Test",
+        description: "Call a test tool",
         tools: () => ({
-          memorySearch: memoryTool("Search Memories"),
-          memoryGet: memoryTool("Get a Memory"),
+          lookupNotes: tool({
+            description: "Look up notes",
+            inputSchema: z.object({}),
+            execute: () => "none",
+          }),
         }),
       },
       plugin: makePluginContext(),
@@ -1387,24 +1381,6 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       expect(rows("agent_session")[0].memorySnapshot ?? null).toBeNull();
     });
 
-    it.each([
-      ["withholds", false, []],
-      ["serves", true, ["memoryGet", "memorySearch"]],
-    ])(
-      "%s the Agent's Memory tools when includeMemories is %s",
-      async (_case, includeMemories, tools) => {
-        registerMemoryToolSet();
-        seedMemories({ includeMemories, extractMemories: false });
-        rows("agent")[0].toolSetIds = ["memory"];
-
-        await send({ messageId: "msg-a" });
-
-        expect(
-          model.toolNames[0].filter((t) => t.startsWith("memory")).sort(),
-        ).toEqual(tools);
-      },
-    );
-
     it("puts the Owner's Memories in the System prompt when includeMemories is on", async () => {
       seedMemories({ includeMemories: true, extractMemories: false });
 
@@ -1493,11 +1469,10 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
     });
 
     const seedTwoStepRun = () => {
-      registerMemoryToolSet();
+      registerTestToolSet();
       seedConversation();
-      Object.assign(rows("a2a_endpoint")[0], { includeMemories: true });
-      rows("agent")[0].toolSetIds = ["memory"];
-      model.toolCall = "memorySearch";
+      rows("agent")[0].toolSetIds = [TEST_TOOLSET_ID];
+      model.toolCall = "lookupNotes";
       model.holdMidReply = new Promise(() => {});
     };
 
@@ -5343,11 +5318,10 @@ describe("POST /a2a/:endpointId — streaming", () => {
   });
 
   it("names each tool the run calls in a working status message, before its reply", async () => {
-    registerMemoryToolSet();
+    registerTestToolSet();
     seedConversation();
-    Object.assign(rows("a2a_endpoint")[0], { includeMemories: true });
-    rows("agent")[0].toolSetIds = ["memory"];
-    model.toolCall = "memorySearch";
+    rows("agent")[0].toolSetIds = [TEST_TOOLSET_ID];
+    model.toolCall = "lookupNotes";
     try {
       const events = await eventsOf(await streamSend({ messageId: "msg-a" }));
 
@@ -5357,7 +5331,7 @@ describe("POST /a2a/:endpointId — streaming", () => {
           ? [e.statusUpdate.status.message.parts[0].text]
           : [],
       );
-      expect(steps).toEqual(["Using Memory search…"]);
+      expect(steps).toEqual(["Using Lookup notes…"]);
       const stepAt = events.findIndex((e) => e.statusUpdate?.status.message);
       const replyAt = events.findIndex((e) => e.artifactUpdate);
       expect(stepAt).toBeLessThan(replyAt);

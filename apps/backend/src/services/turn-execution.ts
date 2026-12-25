@@ -18,7 +18,7 @@ import {
   type ToolSessionQueries,
   type ToolSessionScope,
 } from "../tools/tool-session.ts";
-import { MEMORY_TOOLSET_ID, SANDBOX_TOOLSET_ID } from "../tools/index.ts";
+import { SANDBOX_TOOLSET_ID } from "../tools/index.ts";
 import {
   createLoadSkillTool,
   createReadSkillFileTool,
@@ -474,12 +474,9 @@ export const prepareTurn = async (
     // why: Tools need a zone; the prompt states only the profile's
     timezone: profileTimezone ?? env().TIMEZONE,
   };
-  // why: withheld at the session, so a nested delegate session is withheld them too
   // why: opened here, before Promise.all; delegates built in it take the promise, not the session
-  const memoryTools = input.memoryTools;
   const sessionPromise = openToolSession(scope, agent, queries, {
     signal,
-    withheldToolSetIds: memoryTools ? [] : [MEMORY_TOOLSET_ID],
     interactive: runMode === "interactive",
   });
   // why: try starts here; a Promise.all rejection would leave the session resolving unowned
@@ -550,14 +547,7 @@ export const prepareTurn = async (
 
     const stable: SystemPromptStableContext = {
       workspace: { id: workspaceId, context: workspace.context ?? undefined },
-      agent: !memoryTools
-        ? {
-            ...agent,
-            toolSetIds: agent.toolSetIds.filter(
-              (id) => id !== MEMORY_TOOLSET_ID,
-            ),
-          }
-        : agent,
+      agent,
       user: {
         id: user.id,
         name: user.name,
@@ -574,7 +564,6 @@ export const prepareTurn = async (
             )
           : formatSummariesForSystemPrompt(turn.memories, textBudgetChars)
         : "",
-      memorySearchAvailable: Object.hasOwn(tools, "memorySearch"),
       fsDownloadAvailable: Object.hasOwn(tools, "fsDownload"),
       sandboxToolsAvailable: Object.hasOwn(tools, "shellExec"),
       skills,

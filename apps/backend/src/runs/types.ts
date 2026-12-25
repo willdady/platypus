@@ -53,7 +53,6 @@ export type TurnInput = {
   memorySnapshot?: string;
   memoriesReferenceDate: Date;
   includeMemories: boolean;
-  memoryTools: boolean;
 };
 
 export type RunInput = {

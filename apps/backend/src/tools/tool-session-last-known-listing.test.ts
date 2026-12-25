@@ -113,7 +113,6 @@ const openSession = (
   options: Partial<ToolSessionOptions> = {},
 ): ReturnType<typeof openToolSession> =>
   openToolSession(sessionScope, sessionAgent, queries, {
-    withheldToolSetIds: [],
     interactive: false,
     ...options,
   });

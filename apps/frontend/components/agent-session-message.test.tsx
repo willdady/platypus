@@ -1032,6 +1032,33 @@ describe("AgentSessionMessage generic tool renderer exclusion", () => {
     );
   });
 
+  it.each([
+    ["tool-memorySearch", "Memory search"],
+    ["tool-memoryGet", "Memory get"],
+  ])("renders a stored %s call from an old Session", (type, label) => {
+    renderMessage({
+      id: "m1",
+      role: "assistant",
+      parts: [
+        {
+          type,
+          toolCallId: "c1",
+          state: "output-available",
+          input: {},
+          output: "got it",
+        },
+      ],
+    } as unknown as PlatypusUIMessage);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: `1 tool call: ${label}` }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: new RegExp(`^${label}`) }),
+    );
+    expect(screen.getByText("Parameters")).toBeInTheDocument();
+  });
+
   it("matches an ordinary tool part with no specialised renderer", () => {
     expect(
       isGenericToolPart({

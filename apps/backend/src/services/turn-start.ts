@@ -184,7 +184,6 @@ export const startTurn = async (params: {
     memorySnapshot,
     memoriesReferenceDate: now,
     includeMemories,
-    memoryTools: includeMemories,
   };
 
   const a2a = isA2aAgentSession(existingAgentSession[0] ?? newAgentSession);

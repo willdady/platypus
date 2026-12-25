@@ -373,23 +373,6 @@ const processAgentSession = async (
     );
   }
 
-  const maxSummaries = workspace.maxDailySummaries;
-  const pruneResult = await db.execute(sql`
-    DELETE FROM memory_daily_summary
-    WHERE id IN (
-      SELECT id FROM memory_daily_summary
-      WHERE user_id = ${userId} AND workspace_id = ${workspace.id}
-      ORDER BY summary_date DESC
-      OFFSET ${maxSummaries}
-    )
-  `);
-
-  if (pruneResult.rowCount && pruneResult.rowCount > 0) {
-    logger.info(
-      `Pruned ${pruneResult.rowCount} old daily summaries for user ${userId} in workspace ${workspace.id}`,
-    );
-  }
-
   await completeAgentSessionExtraction(agentSession.id, readAt, cursor);
 
   logger.info(
