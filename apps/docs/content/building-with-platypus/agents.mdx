@@ -452,6 +452,34 @@ Pinned Agents lead in three places:
   unpinned.
 </Callout>
 
+## Hide an Agent
+
+A hidden Agent moves out of the sidebar's main list into a collapsed **Hidden**
+section below it. Hiding only tidies the sidebar: unlike an archived Agent, a
+hidden Agent still works everywhere. It runs in its Sessions, Trigger runs,
+delegation and A2A endpoints, and it stays in Agent pickers, the command menu
+and the Agents on the Workspace home.
+
+On a row in the main list, open the **⋮** menu and click **Hide**. The row moves
+into **Hidden**, which starts collapsed on every page load. Expand **Hidden** to
+see its Agents, sorted by name, and open a row's **⋮** menu to **Unhide** it or
+**Pin** it. Pinning a hidden Agent also unhides it; hiding a pinned Agent clears
+its pin. The **Hidden** section is absent when no Agent is hidden.
+
+While **Filter agents** has text, a **Hidden** section with matching Agents is
+shown expanded, and is left out when none match. If every Agent is hidden, the
+main list reads **All agents are hidden**. **No agents match** appears only when
+neither list has a match.
+
+<Callout type="info">
+  A hidden mark belongs to the Workspace, not to you. Only the Workspace Owner
+  can hide or unhide, and everyone who opens the Workspace sees the same
+  **Hidden** section. A Shared Agent hidden here is not hidden in any other
+  Workspace it's attached to. Detach it and the mark goes too: attach it again
+  and it comes back unhidden. Archiving keeps the mark, so a restored Agent is
+  hidden again.
+</Callout>
+
 ## Delete an Agent
 
 Choose **Delete** from the Agent's three-dot menu on the Workspace home, or open

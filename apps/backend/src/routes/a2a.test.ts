@@ -1150,6 +1150,21 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
     ]);
   });
 
+  it("runs a hidden Agent over A2A", async () => {
+    seedConversation({
+      workspace_agent_hidden: [{ workspaceId: "ws-1", agentId: "agent-1" }],
+    });
+
+    const res = await send({ messageId: "msg-hidden" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.result.task.status.state).toBe("TASK_STATE_COMPLETED");
+    expect(rows("agent_session")[0]).toMatchObject({
+      agentId: "agent-1",
+      status: "succeeded",
+    });
+  });
+
   describe("a data part", () => {
     const handedToAgent = async (parts: unknown[]) => {
       const res = await send({ messageId: "msg-a", parts });

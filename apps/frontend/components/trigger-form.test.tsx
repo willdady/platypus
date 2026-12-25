@@ -651,6 +651,19 @@ describe("TriggerForm — default agent", () => {
     ).not.toHaveTextContent("Agent One");
   });
 
+  it("keeps a hidden Agent in the Agent picker", async () => {
+    setDataFor("/agents", {
+      results: [{ id: "agent-1", name: "Hidden Helper", isHidden: true }],
+    });
+    render(<TriggerForm orgId="org1" workspaceId="ws1" />);
+    expect(await screen.findByText("Agent")).toBeInTheDocument();
+
+    await setupUser().click(screen.getByRole("combobox", { name: "Agent" }));
+    expect(
+      await screen.findByRole("option", { name: /Hidden Helper/ }),
+    ).toBeInTheDocument();
+  });
+
   it("saves the first agent when the user picks none", async () => {
     const fetchMock = stubAcceptedSave({ id: "t1" });
     render(<TriggerForm orgId="org1" workspaceId="ws1" />);

@@ -1282,6 +1282,25 @@ export const workspaceAgentPin = pgTable(
   ],
 );
 
+export const workspaceAgentHidden = pgTable(
+  "workspace_agent_hidden",
+  (t) => ({
+    workspaceId: t
+      .text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    agentId: t
+      .text("agent_id")
+      .notNull()
+      .references(() => agent.id, { onDelete: "cascade" }),
+    createdAt: t.timestamp("created_at").notNull().defaultNow(),
+  }),
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.agentId] }),
+    index("idx_workspace_agent_hidden_agent_id").on(t.agentId),
+  ],
+);
+
 export const a2aEndpoint = pgTable(
   "a2a_endpoint",
   (t) => ({

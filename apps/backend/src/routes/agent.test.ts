@@ -448,6 +448,7 @@ describe("Agent Routes", () => {
           ],
           attachment: [attachedHere("shared-1")],
           workspace_agent_pin: [{ workspaceId, agentId: "shared-1" }],
+          workspace_agent_hidden: [{ workspaceId, agentId: "agent-1" }],
         },
       });
 
@@ -459,6 +460,7 @@ describe("Agent Routes", () => {
             id: "agent-1",
             scope: "workspace",
             isPinned: false,
+            isHidden: true,
             lastActiveAt: null,
             isRunning: false,
           }),
@@ -466,6 +468,7 @@ describe("Agent Routes", () => {
             id: "shared-1",
             scope: "organization",
             isPinned: true,
+            isHidden: false,
             lastActiveAt: null,
             isRunning: false,
           }),
@@ -1106,10 +1109,12 @@ describe("Agent Routes", () => {
       owner = "user-1",
       role = "member",
       pins = [],
+      hidden = [],
     }: {
       owner?: string;
       role?: "admin" | "member";
       pins?: { workspaceId: string; agentId: string }[];
+      hidden?: { workspaceId: string; agentId: string }[];
     } = {}): FakeDb =>
       world({
         owner,
@@ -1126,12 +1131,19 @@ describe("Agent Routes", () => {
             { ...attachedHere("shared-1"), id: "att-2", workspaceId: "ws-2" },
           ],
           workspace_agent_pin: pins,
+          workspace_agent_hidden: hidden,
         },
         options: {
           unique: {
             workspace_agent_pin: [
               {
                 name: "workspace_agent_pin_workspace_id_agent_id_pk",
+                columns: ["workspace_id", "agent_id"],
+              },
+            ],
+            workspace_agent_hidden: [
+              {
+                name: "workspace_agent_hidden_workspace_id_agent_id_pk",
                 columns: ["workspace_id", "agent_id"],
               },
             ],
@@ -1239,6 +1251,190 @@ describe("Agent Routes", () => {
 
         expect((await pin("agent-1", method)).status).toBe(403);
         expect(pinned(fake)).toEqual([[workspaceId, "agent-1"]]);
+      },
+    );
+  });
+
+  describe("hidden routes", () => {
+    const hide = (
+      agentId: string,
+      method: "PUT" | "DELETE",
+      ws = workspaceId,
+    ) =>
+      app.request(
+        `/organizations/${orgId}/workspaces/${ws}/agents/${agentId}/hidden`,
+        { method },
+      );
+    const pin = (agentId: string, method: "PUT" | "DELETE", ws = workspaceId) =>
+      app.request(
+        `/organizations/${orgId}/workspaces/${ws}/agents/${agentId}/pin`,
+        { method },
+      );
+    const hidden = (fake: FakeDb) =>
+      fake.tables.workspace_agent_hidden.map((p) => [p.workspaceId, p.agentId]);
+    const pinned = (fake: FakeDb) =>
+      fake.tables.workspace_agent_pin.map((p) => [p.workspaceId, p.agentId]);
+    const listedHidden = async (ws = workspaceId) => {
+      const res = await app.request(
+        `/organizations/${orgId}/workspaces/${ws}/agents`,
+      );
+      const { results } = (await res.json()) as {
+        results: { id: string; isHidden: boolean }[];
+      };
+      return Object.fromEntries(results.map((a) => [a.id, a.isHidden]));
+    };
+
+    const hiddenWorld = ({
+      owner = "user-1",
+      role = "member",
+      pins = [],
+      hiddenRows = [],
+    }: {
+      owner?: string;
+      role?: "admin" | "member";
+      pins?: { workspaceId: string; agentId: string }[];
+      hiddenRows?: { workspaceId: string; agentId: string }[];
+    } = {}): FakeDb =>
+      world({
+        owner,
+        role,
+        rows: {
+          agent: [
+            workspaceAgent({ name: "Mine" }),
+            otherWorkspaceAgent(),
+            sharedAgent(),
+            sharedAgent({ id: "shared-2", name: "Unattached" }),
+          ],
+          attachment: [
+            attachedHere("shared-1"),
+            { ...attachedHere("shared-1"), id: "att-2", workspaceId: "ws-2" },
+          ],
+          workspace_agent_pin: pins,
+          workspace_agent_hidden: hiddenRows,
+        },
+        options: {
+          unique: {
+            workspace_agent_pin: [
+              {
+                name: "workspace_agent_pin_workspace_id_agent_id_pk",
+                columns: ["workspace_id", "agent_id"],
+              },
+            ],
+            workspace_agent_hidden: [
+              {
+                name: "workspace_agent_hidden_workspace_id_agent_id_pk",
+                columns: ["workspace_id", "agent_id"],
+              },
+            ],
+          },
+        },
+      });
+
+    it.each([
+      ["a Workspace Agent", "agent-1"],
+      ["an attached Shared Agent", "shared-1"],
+    ])("the Owner hides and unhides %s", async (_label, id) => {
+      mockSession();
+      const fake = hiddenWorld();
+
+      const hideRes = await hide(id, "PUT");
+      expect(hideRes.status).toBe(200);
+      expect(await hideRes.json()).toEqual({ message: "Agent hidden" });
+      expect(hidden(fake)).toEqual([[workspaceId, id]]);
+      expect((await listedHidden())[id]).toBe(true);
+
+      const unhideRes = await hide(id, "DELETE");
+      expect(unhideRes.status).toBe(200);
+      expect(await unhideRes.json()).toEqual({ message: "Agent unhidden" });
+      expect(hidden(fake)).toEqual([]);
+      expect((await listedHidden())[id]).toBe(false);
+    });
+
+    it("hides and unhides idempotently", async () => {
+      mockSession();
+      const fake = hiddenWorld();
+
+      expect((await hide("agent-1", "PUT")).status).toBe(200);
+      expect((await hide("agent-1", "PUT")).status).toBe(200);
+      expect(hidden(fake)).toEqual([[workspaceId, "agent-1"]]);
+
+      expect((await hide("agent-1", "DELETE")).status).toBe(200);
+      expect((await hide("agent-1", "DELETE")).status).toBe(200);
+      expect(hidden(fake)).toEqual([]);
+    });
+
+    it("hiding a pinned Agent removes the pin in the same transaction", async () => {
+      mockSession();
+      const fake = hiddenWorld({
+        pins: [{ workspaceId, agentId: "agent-1" }],
+      });
+
+      expect((await hide("agent-1", "PUT")).status).toBe(200);
+
+      expect(hidden(fake)).toEqual([[workspaceId, "agent-1"]]);
+      expect(pinned(fake)).toEqual([]);
+    });
+
+    it("pinning a hidden Agent removes the hidden mark in the same transaction", async () => {
+      mockSession();
+      const fake = hiddenWorld({
+        hiddenRows: [{ workspaceId, agentId: "agent-1" }],
+      });
+
+      expect((await pin("agent-1", "PUT")).status).toBe(200);
+
+      expect(pinned(fake)).toEqual([[workspaceId, "agent-1"]]);
+      expect(hidden(fake)).toEqual([]);
+    });
+
+    it("unpinning does not hide and unhiding does not pin", async () => {
+      mockSession();
+      const fake = hiddenWorld({
+        pins: [{ workspaceId, agentId: "agent-1" }],
+      });
+
+      expect((await pin("agent-1", "DELETE")).status).toBe(200);
+      expect(hidden(fake)).toEqual([]);
+
+      expect((await hide("agent-1", "PUT")).status).toBe(200);
+      expect((await hide("agent-1", "DELETE")).status).toBe(200);
+      expect(pinned(fake)).toEqual([]);
+    });
+
+    it("hides a Shared Agent in this Workspace only", async () => {
+      mockSession();
+      hiddenWorld();
+
+      await hide("shared-1", "PUT");
+
+      expect((await listedHidden())["shared-1"]).toBe(true);
+      expect((await listedHidden("ws-2"))["shared-1"]).toBe(false);
+    });
+
+    it.each([
+      ["another Workspace's Agent", "agent-2"],
+      ["an unattached Shared Agent", "shared-2"],
+      ["a missing Agent", "nope"],
+    ])("404s hiding %s", async (_label, id) => {
+      mockSession();
+      const fake = hiddenWorld();
+
+      expect((await hide(id, "PUT")).status).toBe(404);
+      expect(hidden(fake)).toEqual([]);
+    });
+
+    it.each(["PUT", "DELETE"] as const)(
+      "refuses %s from an Org Admin who is not the Workspace Owner",
+      async (method) => {
+        mockSession();
+        const fake = hiddenWorld({
+          owner: "someone-else",
+          role: "admin",
+          hiddenRows: [{ workspaceId, agentId: "agent-1" }],
+        });
+
+        expect((await hide("agent-1", method)).status).toBe(403);
+        expect(hidden(fake)).toEqual([[workspaceId, "agent-1"]]);
       },
     );
   });

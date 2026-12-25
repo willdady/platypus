@@ -122,6 +122,31 @@ describe("Workspace home", () => {
     ).toBeTruthy();
   });
 
+  it("keeps a hidden agent on the Workspace home", async () => {
+    mockScopedSWR({
+      "/agents": [
+        {
+          id: "a1",
+          name: "Hidden Helper",
+          description: "desc",
+          isHidden: true,
+          toolSetIds: [],
+          skillIds: [],
+          subAgentIds: [],
+        },
+      ],
+      "/providers": [{ id: "p1", name: "OpenAI" }],
+      ...workspaceRead,
+    });
+    await renderList(<Workspace />);
+
+    expect(
+      within(screen.getByRole("list", { name: "Agents" })).getByText(
+        "Hidden Helper",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("shows no Pinned group when no agent is pinned", async () => {
     mockScopedSWR({
       "/agents": [

@@ -1,6 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "../index.ts";
-import { workspaceAgentPin as pinTable } from "../db/schema.ts";
+import {
+  workspaceAgentHidden,
+  workspaceAgentPin as pinTable,
+} from "../db/schema.ts";
 import type { ScopeContext } from "../scope.ts";
 import { requireScoped } from "./scoped-resource.ts";
 
@@ -22,10 +25,20 @@ export const pinAgent = async (
   agentId: string,
 ): Promise<void> => {
   await requireScoped(db, "agent", agentId, ctx);
-  await db
-    .insert(pinTable)
-    .values({ workspaceId: ctx.workspaceId, agentId })
-    .onConflictDoNothing();
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(pinTable)
+      .values({ workspaceId: ctx.workspaceId, agentId })
+      .onConflictDoNothing();
+    await tx
+      .delete(workspaceAgentHidden)
+      .where(
+        and(
+          eq(workspaceAgentHidden.workspaceId, ctx.workspaceId),
+          eq(workspaceAgentHidden.agentId, agentId),
+        ),
+      );
+  });
 };
 
 export const unpinAgent = async (

@@ -26,6 +26,7 @@ vi.mock("sonner", () => ({
 }));
 
 let comments: Serialized<KanbanCardComment>[] = [];
+let assignableAgents: { id: string; name: string }[] = [];
 const mutateCommentsSpy = vi.fn();
 
 vi.mock("swr", () => ({
@@ -34,6 +35,9 @@ vi.mock("swr", () => ({
   default: (key: string | null) => {
     if (typeof key === "string" && key.includes("/comments")) {
       return { data: { results: comments }, mutate: mutateCommentsSpy };
+    }
+    if (typeof key === "string" && key.includes("/agents")) {
+      return { data: { results: assignableAgents }, mutate: vi.fn() };
     }
     return { data: { results: [] }, mutate: vi.fn() };
   },
@@ -151,6 +155,7 @@ function openTab(name: "Details" | "Comments" | "History") {
 
 afterEach(() => {
   comments = [];
+  assignableAgents = [];
   mutateCommentsSpy.mockClear();
   toastErrorSpy.mockClear();
   setViewportWidth(1024);
@@ -272,6 +277,22 @@ describe("KanbanCardDialog edit comment", () => {
       expect(toastErrorSpy).toHaveBeenCalledWith("Comment not found"),
     );
     expect(mutateCommentsSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("KanbanCardDialog assignee picker", () => {
+  it("keeps a hidden Agent in the picker", async () => {
+    assignableAgents = [{ id: "a1", name: "Hidden Helper" }];
+    renderDialog();
+
+    const button = screen.getByRole("button", { name: "Assign..." });
+    fireEvent.pointerDown(button, { button: 0, pointerId: 1 });
+    fireEvent.pointerUp(button, { button: 0, pointerId: 1 });
+    fireEvent.click(button, { button: 0 });
+
+    expect(
+      await screen.findByRole("menuitem", { name: /Hidden Helper/ }),
+    ).toBeInTheDocument();
   });
 });
 
