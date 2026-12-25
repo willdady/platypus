@@ -1,4 +1,5 @@
 import {
+  Brain,
   FileText,
   Home,
   KanbanSquare,
@@ -7,7 +8,8 @@ import {
 } from "lucide-react";
 import { workspaceRoutes } from "@/lib/routes";
 
-export type WorkspaceSection = "home" | "boards" | "artifacts" | "settings";
+export type WorkspaceSection =
+  "home" | "boards" | "artifacts" | "memory" | "settings";
 
 export type WorkspaceNavItem = {
   section: WorkspaceSection;
@@ -27,6 +29,7 @@ export function workspaceSection(
 ): WorkspaceSection | null {
   if (under(pathname, routes.boards.root)) return "boards";
   if (under(pathname, routes.artifacts.root)) return "artifacts";
+  if (under(pathname, routes.memory.root)) return "memory";
   if (under(pathname, routes.settings.root)) return "settings";
   if (
     pathname === routes.root ||
@@ -59,6 +62,12 @@ export function workspaceNavItems(
       label: "Artifacts",
       href: routes.artifacts.root,
       icon: FileText,
+    },
+    {
+      section: "memory",
+      label: "Memory",
+      href: routes.memory.root,
+      icon: Brain,
     },
     {
       section: "settings",

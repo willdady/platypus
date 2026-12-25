@@ -33,6 +33,7 @@ import { trigger } from "./routes/trigger.ts";
 import { triggerRun } from "./routes/trigger-run.ts";
 import { kanban } from "./routes/kanban.ts";
 import { artifacts } from "./routes/artifacts.ts";
+import { userFacts } from "./routes/user-fact.ts";
 import { notification } from "./routes/notification.ts";
 import { webhook } from "./routes/webhook.ts";
 import { mcpOauthCallback } from "./routes/mcp-oauth-callback.ts";
@@ -159,6 +160,10 @@ app.route(
 );
 app.route("/organizations/:orgId/workspaces/:workspaceId/boards", kanban);
 app.route("/organizations/:orgId/workspaces/:workspaceId/artifacts", artifacts);
+app.route(
+  "/organizations/:orgId/workspaces/:workspaceId/user-facts",
+  userFacts,
+);
 app.route(
   "/organizations/:orgId/workspaces/:workspaceId/notifications",
   notification,

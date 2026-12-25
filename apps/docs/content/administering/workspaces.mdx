@@ -129,11 +129,13 @@ Pick the **New owner**, and whether to **Keep history** (on by default):
 - **Keep history** off — the Workspace's Sessions, with their files and A2A tasks,
   its Trigger runs, its Memories and its Notifications are deleted.
 
-Either way, Boards, cards and Sandbox files are kept. **Next**
+Either way, Boards, cards and Sandbox files are kept, and every **User fact** in
+the Workspace is deleted because they describe the previous owner. **Next**
 shows what the transfer does before you confirm it.
 
 Every transfer, whichever you pick:
 
+- deletes every **User fact** in the Workspace, whether or not you keep history;
 - switches off every Trigger, and revokes every Inbound Trigger token and A2A
   token;
 - clears MCP sign-ins and bearer tokens on this Workspace's own MCP servers,

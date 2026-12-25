@@ -78,11 +78,11 @@ beforeEach(() => {
 });
 
 describe("WorkspaceShell rail", () => {
-  it("draws the rail with a link to Home, Boards, Artifacts and Workspace settings", () => {
+  it("draws the rail with a link to Home, Boards, Artifacts, Memory and Workspace settings", () => {
     renderWorkspace();
 
     const rail = screen.getByRole("navigation", { name: "Workspace" });
-    expect(within(rail).getAllByRole("link")).toHaveLength(4);
+    expect(within(rail).getAllByRole("link")).toHaveLength(5);
     expect(within(rail).getByRole("link", { name: "Home" })).toHaveAttribute(
       "href",
       "/org1/workspace/ws1",
@@ -94,6 +94,10 @@ describe("WorkspaceShell rail", () => {
     expect(
       within(rail).getByRole("link", { name: "Artifacts" }),
     ).toHaveAttribute("href", "/org1/workspace/ws1/artifacts");
+    expect(within(rail).getByRole("link", { name: "Memory" })).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/memory",
+    );
     expect(
       within(rail).getByRole("link", { name: "Workspace settings" }),
     ).toHaveAttribute("href", "/org1/workspace/ws1/settings");
@@ -106,6 +110,7 @@ describe("WorkspaceShell rail", () => {
     ["a Board's settings", "/org1/workspace/ws1/boards/b1/settings", "Boards"],
     ["an Artifact", "/org1/workspace/ws1/artifacts/a1", "Artifacts"],
     ["the Artifacts list", "/org1/workspace/ws1/artifacts", "Artifacts"],
+    ["the Memory page", "/org1/workspace/ws1/memory", "Memory"],
     ["an Agent", "/org1/workspace/ws1/agents/a1", "Home"],
     ["a Skill", "/org1/workspace/ws1/skills/create", "Home"],
     ["a Trigger", "/org1/workspace/ws1/triggers/t1", "Home"],
@@ -179,7 +184,7 @@ describe("WorkspaceShell menu", () => {
       within(nav)
         .getAllByRole("link")
         .map((link) => link.textContent?.trim()),
-    ).toEqual(["Boards", "Artifacts", "Workspace settings"]);
+    ).toEqual(["Boards", "Artifacts", "Memory", "Workspace settings"]);
     expect(
       within(nav).queryByRole("link", { name: "Home" }),
     ).not.toBeInTheDocument();
@@ -190,6 +195,10 @@ describe("WorkspaceShell menu", () => {
     expect(
       within(nav).getByRole("link", { name: "Artifacts" }),
     ).toHaveAttribute("href", "/org1/workspace/ws1/artifacts");
+    expect(within(nav).getByRole("link", { name: "Memory" })).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/memory",
+    );
     expect(
       within(sheet).queryByRole("link", { name: "New session" }),
     ).not.toBeInTheDocument();
@@ -202,6 +211,7 @@ describe("WorkspaceShell menu", () => {
     ["the Workspace home", "/org1/workspace/ws1", null],
     ["a Board", "/org1/workspace/ws1/boards/b1", "Boards"],
     ["an Artifact", "/org1/workspace/ws1/artifacts/a1", "Artifacts"],
+    ["the Memory page", "/org1/workspace/ws1/memory", "Memory"],
     ["an Agent", "/org1/workspace/ws1/agents/a1", null],
     ["a Session", "/org1/workspace/ws1/sessions/c1", null],
     ["settings", "/org1/workspace/ws1/settings/webhooks", "Workspace settings"],
@@ -380,6 +390,7 @@ describe("WorkspaceShell Back", () => {
   it.each([
     ["the Boards list", "/org1/workspace/ws1/boards"],
     ["the Artifacts list", "/org1/workspace/ws1/artifacts"],
+    ["the Memory page", "/org1/workspace/ws1/memory"],
   ])("leaves Back off %s", (_, pathname) => {
     path.current = pathname;
     renderWorkspace();

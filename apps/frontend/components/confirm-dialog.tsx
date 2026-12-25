@@ -78,6 +78,7 @@ export function ConfirmDialog({
       }}
     >
       <DialogContent
+        className="grid-cols-1"
         onCloseAutoFocus={onCloseAutoFocus}
         onPointerDownOutside={(e) => {
           if (loading) {

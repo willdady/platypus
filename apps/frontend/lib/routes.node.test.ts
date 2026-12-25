@@ -106,6 +106,7 @@ describe("workspaceRoutes", () => {
     expect(routes.agents.root).toBe("/org1/workspace/ws1/agents");
     expect(routes.skills.root).toBe("/org1/workspace/ws1/skills");
     expect(routes.boards.root).toBe("/org1/workspace/ws1/boards");
+    expect(routes.memory.root).toBe("/org1/workspace/ws1/memory");
     expect(routes.triggers.root).toBe("/org1/workspace/ws1/triggers");
   });
 

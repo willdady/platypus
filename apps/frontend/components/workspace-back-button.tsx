@@ -17,7 +17,11 @@ export function WorkspaceBackButton({
   const routes = workspaceRoutes(orgId, workspaceId);
   const section = workspaceSection(pathname, routes);
 
-  if (pathname === routes.boards.root || pathname === routes.artifacts.root) {
+  if (
+    pathname === routes.boards.root ||
+    pathname === routes.artifacts.root ||
+    pathname === routes.memory.root
+  ) {
     return null;
   }
 
@@ -26,7 +30,9 @@ export function WorkspaceBackButton({
       ? routes.boards.root
       : section === "artifacts"
         ? routes.artifacts.root
-        : routes.root;
+        : section === "memory"
+          ? routes.memory.root
+          : routes.root;
 
   return <BackButton variant="header" fallbackHref={fallbackHref} />;
 }
