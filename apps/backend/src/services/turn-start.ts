@@ -31,8 +31,9 @@ import { agentSessionRunIsLive } from "../runs/agent-session-run-heartbeat.ts";
 import { withRunSource } from "../event-causation.ts";
 import {
   AGENT_SESSION_AGENT_UNAVAILABLE_MESSAGE,
-  refuseTriggerRunAgentSession,
+  refuseUnwritableAgentSession,
   requireAgentSessionAgent,
+  type AgentSessionCaller,
 } from "./agent-session-write-guard.ts";
 
 export const startTurn = async (params: {
@@ -41,6 +42,7 @@ export const startTurn = async (params: {
   request: TurnSubmitData;
   includeMemories: boolean;
   origin: string;
+  caller: AgentSessionCaller;
   newAgentSession?: Extract<
     AgentSessionSinkParams["newAgentSession"],
     { a2aEndpointId: string }
@@ -54,6 +56,7 @@ export const startTurn = async (params: {
     request,
     includeMemories: callerIncludesMemories,
     origin,
+    caller,
     newAgentSession,
     onRelease,
     onClaimed,
@@ -82,8 +85,8 @@ export const startTurn = async (params: {
     .limit(1);
 
   const existing = existingAgentSession[0];
-  refuseTriggerRunAgentSession(existing);
   if (existing) {
+    refuseUnwritableAgentSession(existing, caller);
     const storedAgentId = requireAgentSessionAgent(existing);
     if (storedAgentId !== request.agentId) {
       const storedAgent = await resolveScoped(db, "agent", storedAgentId, {
