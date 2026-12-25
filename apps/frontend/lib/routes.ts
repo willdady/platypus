@@ -110,6 +110,9 @@ export function workspaceRoutes(orgId: string, workspaceId: string) {
       root: `${root}/artifacts`,
       detail: (artifactId: string) => `${root}/artifacts/${artifactId}`,
     },
+    memory: {
+      root: `${root}/memory`,
+    },
     triggers: {
       root: `${root}/triggers`,
       create: `${root}/triggers/create`,

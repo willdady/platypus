@@ -306,6 +306,10 @@ _Avoid_: daily summary, memory summary, Transcript summary (that condenses part 
 A persisted daily summary of prior activity, retrieved per-User per-Workspace and rendered into the **System prompt** on **every** Turn once the Workspace has a memory-extraction Provider set — not gated on the Agent's Tool sets. Present on every turn but not retrieved on every turn: a **Session** pins the rendered block and reuses it verbatim, re-taking it only once the gap since the Session was last active — the later of the previous turn's start and that run's last heartbeat — passes the re-pin horizon, so the **System prompt** stays byte-identical while the Session is active and the Provider's cached prefix survives the **Transcript** behind it (ADR-0020). A headless **Trigger** composes no block at all unless it opts in: `includeMemories` on the Trigger row defaults to false, and with it off the retrieval is skipped rather than performed and discarded. Opted in, the Trigger carries no Session identity and so renders the current block, anchored to its own resolution moment rather than a clock read at composition time. The default is off because a firing's **System prompt** must not drift with interactive Session activity unrelated to it — the ADR-0020 stability property applied to a Trigger rather than to a Session.
 _Avoid_: memory retrieval per turn (in a Session the fragment renders every turn; the retrieval does not).
 
+**User fact**:
+One short statement about the User or their ongoing work, belonging to one Workspace. Text is trimmed to 1–500 characters and at most 100 facts belong to a Workspace, whoever wrote them. Each fact records its author — `user`, `agent` or `job` — and optionally the **Session** that produced it; deleting that Session keeps the fact and clears the link. The Workspace Owner can see, add, edit and delete facts on the **Memory** page, and editing one makes the Owner its author; an Org Admin who does not own the Workspace can only view them. A **Workspace transfer** deletes every User fact, whether or not history is kept (ADR-0060 narrows ADR-0035). Distinct from **User Context**, which the User writes about themselves; where a User fact and User Context disagree, User Context wins. Agents are not given User facts yet.
+_Avoid_: memory item, user memory, fact (unqualified).
+
 **Context** (User Context):
 Free-text notes a User attaches at global or per-Workspace scope, rendered into the system prompt. Nothing to do with the model's **Context window** — the word carries both meanings and they are never interchangeable.
 
@@ -370,7 +374,7 @@ _Avoid_: registration, self-registration.
 ## Relationships
 
 - An **Organization** has many **Workspaces**.
-- A **Workspace** has many **Sessions**, **Agents**, **MCPs**, **Skills**, **Boards**, **Artifacts**, **Triggers**, **Webhooks**, and **Notifications**, and zero-or-one **Sandbox**.
+- A **Workspace** has many **Sessions**, **Agents**, **MCPs**, **Skills**, **Boards**, **Artifacts**, **Triggers**, **Webhooks**, **User facts**, and **Notifications**, and zero-or-one **Sandbox**.
 - A **Session** is produced by a sequence of **Turns**.
 - A **Session**'s messages form a tree: each message follows exactly one parent, or opens the Session, and messages following the same parent — or all opening it — are **Alternatives**. Exactly one path through it is the **Active path**, and that path is the **Transcript**.
 - A **Turn** runs in two sequential phases: **Turn resolution** assembles what the turn needs, then the **Drive** runs the model loop. A slow turn is slow in one phase or the other, and they are attributed separately.

@@ -53,6 +53,8 @@ import {
   modelConfigSchema,
   REASONING_MAP_MAX_BYTES,
   RUN_EVENT_ERROR_MAX_BYTES,
+  USER_FACT_MAX_PER_WORKSPACE,
+  USER_FACT_TEXT_MAX_LENGTH,
   skillSchema,
   TOOL_NAME_NAMESPACE_SEPARATOR,
   TOOL_NAME_PATTERN,
@@ -1597,6 +1599,18 @@ const LIMIT_CLAIMS: LimitClaim[] = [
     },
   },
   {
+    doc: "concepts/memory-and-context.mdx",
+    anchor: "Each fact holds",
+    source: "packages/schemas/index.ts (USER_FACT_TEXT_MAX_LENGTH)",
+    expected: { min: 1, max: USER_FACT_TEXT_MAX_LENGTH },
+  },
+  {
+    doc: "concepts/memory-and-context.mdx",
+    anchor: "A Workspace holds up to",
+    source: "packages/schemas/index.ts (USER_FACT_MAX_PER_WORKSPACE)",
+    expected: { max: USER_FACT_MAX_PER_WORKSPACE },
+  },
+  {
     doc: "building-with-platypus/artifacts.mdx",
     anchor: "The title is",
     source: "packages/schemas/index.ts (artifactSchema.title)",
@@ -1796,11 +1810,11 @@ const normaliseNumbers = (text: string): string =>
     .replace(/(\d),(?=\d)/g, "$1");
 
 /**
- * The units a limit can be stated in. A character count, a token count, and a
- * step count are all bounds a reader is rejected by, and none of these pages
- * would thank us for restating its number in another's unit.
+ * The units a limit can be stated in. A character count, a token count, a step
+ * count and a fact count are all bounds a reader is rejected by, and none of
+ * these pages would thank us for restating its number in another's unit.
  */
-const LIMIT_UNIT = "(?:characters|tokens|steps)";
+const LIMIT_UNIT = "(?:characters|tokens|steps|facts?)";
 
 const readClaimedLimits = (
   text: string,

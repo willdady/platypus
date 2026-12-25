@@ -45,6 +45,7 @@ import type {
   triggerSchema,
   TriggerType,
   UnloadedToolSet,
+  UserFactAuthor,
 } from "@platypus/schemas";
 import type {
   ListToolsResult,
@@ -392,6 +393,32 @@ export const agentSessionRecap = pgTable("agent_session_recap", (t) => ({
   createdAt: t.timestamp("created_at").notNull().defaultNow(),
   updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }));
+
+export const userFact = pgTable(
+  "user_fact",
+  (t) => ({
+    id: t.text("id").primaryKey(),
+    workspaceId: t
+      .text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    text: t.text("text").notNull(),
+    author: t.text("author").$type<UserFactAuthor>().notNull(),
+    agentSessionId: t
+      .text("agent_session_id")
+      .references(() => agentSession.id, { onDelete: "set null" }),
+    createdAt: t.timestamp("created_at").notNull().defaultNow(),
+    updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+  }),
+  (t) => [
+    check(
+      "user_fact_author_allowed",
+      sql`${t.author} in ('user', 'agent', 'job')`,
+    ),
+    index("idx_user_fact_workspace_id").on(t.workspaceId),
+    index("idx_user_fact_agent_session_id").on(t.agentSessionId),
+  ],
+);
 
 // why: the upgrade that deleted a Session cannot reach storage, so the prefix waits here until the backend removes it
 export const storedFileCleanup = pgTable("stored_file_cleanup", (t) => ({
