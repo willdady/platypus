@@ -17,12 +17,19 @@ import {
 import type { PlatypusUIMessage } from "@platypus/schemas";
 import { alternativesRow, reportPdf } from "@/test/agent-session-test-fixtures";
 import {
+  navigationMock,
   stubAcceptedSave,
   stubPendingSave,
   stubRejectedSave,
 } from "@/test/test-utils";
 import type { AlternativePosition } from "@/lib/agent-session-alternatives";
 import type { ArtifactOpenTarget } from "./artifact-tool-card";
+
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  ...navigationMock,
+  useParams: () => ({ orgId: "org1", workspaceId: "ws1" }),
+}));
 
 type SwrCall = {
   key: string;
@@ -3295,6 +3302,51 @@ describe("Session addresses", () => {
     expect(window.location.search).toBe("");
   });
 
+  it("shows not-found when a Session that was stored is later deleted", async () => {
+    harness.data.set("/agents", { results: searchAgents });
+    const response = (data: unknown) => ({
+      data,
+      isLoading: false,
+      mutate: harness.agentSessionMutate,
+    });
+    harness.responses.set(AGENT_SESSION_KEY, response(null));
+    const view = render(
+      <AgentSessionView
+        orgId="org1"
+        workspaceId="ws1"
+        agentSessionId={AGENT_SESSION_ID}
+        initialAgentId="as"
+      />,
+    );
+    expect(screen.getByRole("textbox")).toBeInTheDocument();
+
+    harness.responses.set(
+      AGENT_SESSION_KEY,
+      response({ status: "succeeded", messages: [], agentId: "as" }),
+    );
+    view.rerender(
+      <AgentSessionView
+        orgId="org1"
+        workspaceId="ws1"
+        agentSessionId={AGENT_SESSION_ID}
+        initialAgentId="as"
+      />,
+    );
+    expect(screen.getByRole("img", { name: "as avatar" })).toBeInTheDocument();
+
+    harness.responses.set(AGENT_SESSION_KEY, response(null));
+    view.rerender(
+      <AgentSessionView
+        orgId="org1"
+        workspaceId="ws1"
+        agentSessionId={AGENT_SESSION_ID}
+        initialAgentId="as"
+      />,
+    );
+
+    expect(await screen.findByText("Session not found")).toBeInTheDocument();
+  });
+
   it("shows the Agent's avatar and name instead of a picker in a stored Session", () => {
     harness.data.set("/agents", { results: searchAgents });
     harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
@@ -3401,6 +3453,21 @@ describe("the New session header action", () => {
       status: "succeeded",
       messages: [],
       agentId: "detached",
+    });
+    harness.turn.messages = [message("u1", "Hello")];
+
+    renderWithHeader();
+
+    expect(newSession()).not.toBeInTheDocument();
+  });
+
+  it("is hidden on an A2A Session, even to its Owner", () => {
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: [],
+      agentId: "as",
+      readOnlyReason: "a2a_client",
+      a2aClientName: "Hermes",
     });
     harness.turn.messages = [message("u1", "Hello")];
 

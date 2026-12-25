@@ -81,12 +81,4 @@ describe("upgrading a Session that switched Agent", () => {
       { id: "m4", agent_id: "agent-2" },
     ]);
   });
-
-  it("leaves the column nullable until the constraint lands", async () => {
-    const { rows } = await pg.query<{ is_nullable: string }>(
-      `SELECT "is_nullable" FROM information_schema.columns
-         WHERE "table_name" = 'agent_session' AND "column_name" = 'agent_id'`,
-    );
-    expect(rows).toEqual([{ is_nullable: "YES" }]);
-  });
 });

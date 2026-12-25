@@ -1087,18 +1087,27 @@ describe("Session Routes", () => {
       const responses = await Promise.all([send("chat-a"), send("chat-b")]);
 
       expect(responses.map((res) => res.status)).toEqual([200, 200]);
-      await vi.waitFor(() =>
-        expect(runRegistry.has("chat-a") || runRegistry.has("chat-b")).toBe(
-          false,
-        ),
-      );
-      expect(fake.tables.agent_session.map((row) => row.id).sort()).toEqual([
-        "chat-a",
-        "chat-b",
-      ]);
-      expect(fake.tables.agent_session).toEqual([
-        expect.objectContaining({ id: "chat-a", agentId: "agent-1" }),
-        expect.objectContaining({ id: "chat-b", agentId: "agent-1" }),
+      await vi.waitFor(() => {
+        expect(fake.tables.agent_session).toEqual([
+          expect.objectContaining({
+            id: "chat-a",
+            agentId: "agent-1",
+            status: "succeeded",
+          }),
+          expect.objectContaining({
+            id: "chat-b",
+            agentId: "agent-1",
+            status: "succeeded",
+          }),
+        ]);
+      });
+      expect(
+        fake.tables.agent_session
+          .map((row) => [row.id, row.status])
+          .sort(([a], [b]) => String(a).localeCompare(String(b))),
+      ).toEqual([
+        ["chat-a", "succeeded"],
+        ["chat-b", "succeeded"],
       ]);
     });
 

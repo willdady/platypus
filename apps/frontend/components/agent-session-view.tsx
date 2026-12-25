@@ -403,6 +403,12 @@ export function AgentSessionView({
   });
   useStreamingFavicon(runMayBeLive(runBelief));
 
+  const [hasSeenStoredAgentSession, setHasSeenStoredAgentSession] = useState(
+    Boolean(agentSessionData),
+  );
+  if (agentSessionData && !hasSeenStoredAgentSession) {
+    setHasSeenStoredAgentSession(true);
+  }
   useEffect(() => {
     if (!agentSessionData) return;
     if (!new URLSearchParams(window.location.search).has("agentId")) return;
@@ -671,35 +677,37 @@ export function AgentSessionView({
       </Button>
     </HeaderActionsPortal>
   );
-  const newSessionButton = !canSendMessages ? null : newSessionLoading ? (
-    newSessionDisabled
-  ) : agentId && selectedAgent ? (
-    messages.length === 0 ? (
+  const newSessionButton =
+    !canSendMessages || a2aClientReadOnly ? null : newSessionLoading ? (
       newSessionDisabled
-    ) : (
-      <HeaderActionsPortal>
-        <Button asChild variant="ghost" size="sm" className="h-7">
-          <Link
-            href={workspaceRoutes(orgId, workspaceId).sessions.forAgent(
-              agentId,
-            )}
-          >
-            <BotMessageSquare /> New session
-          </Link>
-        </Button>
-      </HeaderActionsPortal>
-    )
-  ) : null;
+    ) : agentId && selectedAgent ? (
+      messages.length === 0 ? (
+        newSessionDisabled
+      ) : (
+        <HeaderActionsPortal>
+          <Button asChild variant="ghost" size="sm" className="h-7">
+            <Link
+              href={workspaceRoutes(orgId, workspaceId).sessions.forAgent(
+                agentId,
+              )}
+            >
+              <BotMessageSquare /> New session
+            </Link>
+          </Button>
+        </HeaderActionsPortal>
+      )
+    ) : null;
 
   const showSessionNotFound =
     agentSessionData === null &&
     !isNewSessionRoute &&
-    (initialAgentId
-      ? agentsIfLoaded !== undefined &&
-        !agentsIfLoaded.some((agent) => agent.id === initialAgentId)
-      : true);
+    (hasSeenStoredAgentSession ||
+      (initialAgentId
+        ? agentsIfLoaded !== undefined &&
+          !agentsIfLoaded.some((agent) => agent.id === initialAgentId)
+        : true));
   if (showSessionNotFound) {
-    return <SessionNotFound orgId={orgId} workspaceId={workspaceId} />;
+    return <SessionNotFound />;
   }
 
   if (providersError && !providersData) {

@@ -198,6 +198,7 @@ describe("startTurn", () => {
         },
         includeMemories: false,
         origin: "http://x",
+        caller: "owner",
       }),
     ).rejects.toThrow(
       "This Session's Agent is no longer available in this Workspace and cannot be continued",
@@ -222,6 +223,7 @@ describe("startTurn", () => {
         },
         includeMemories: false,
         origin: "http://x",
+        caller: "owner",
       }),
     ).rejects.toThrow("This Session belongs to another Agent");
     expect(mockStream).not.toHaveBeenCalled();
@@ -242,6 +244,7 @@ describe("startTurn", () => {
       },
       includeMemories: false,
       origin: "http://x",
+      caller: "owner",
     });
 
     const { sink, input } = mockStream.mock.calls[0][0] as {
@@ -264,6 +267,7 @@ describe("startTurn", () => {
         },
         includeMemories: false,
         origin: "http://x",
+        caller: "owner",
       }),
     ).rejects.toThrow("An Agent is required to send a turn.");
     expect(mockStream).not.toHaveBeenCalled();
