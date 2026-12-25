@@ -129,8 +129,9 @@ for an unknown Agent. Starting a new Session with it is refused as for an
 unknown Agent. A Session it already owns can still be read, stopped and deleted,
 but every other write is refused with `409` because the Session's Agent is
 archived; `GET …/sessions/<agentSessionId>` now carries
-`readOnlyReason: "agent_archived"` unless it is an A2A Session, where
-`"a2a_client"` wins.
+`readOnlyReason: "a2a_client"` for an A2A Session, `"trigger_run"` for a
+Trigger run's Session, and otherwise `"agent_archived"` while its Agent is
+archived.
 
 **Behavior changes in existing responses:**
 
@@ -149,8 +150,7 @@ archived; `GET …/sessions/<agentSessionId>` now carries
 **Agent Management Tool set:** `archiveAgent` replaces `deleteAgent` with the
 same inputs; its description says the Workspace Owner can restore the Agent.
 There is no restore Tool. Stored messages that called `deleteAgent` still show
-their icon. Update custom Instructions that tell an Agent to call `deleteAgent`,
-or that expect archived Agents to disappear from listings.
+their icon. Update custom Instructions that tell an Agent to call `deleteAgent`.
 
 **Database:** `agent` gains nullable `archived_at`, and
 `agent_session.agent_id` becomes `NOT NULL` with a foreign key to `agent.id` and

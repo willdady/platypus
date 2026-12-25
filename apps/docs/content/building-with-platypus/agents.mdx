@@ -486,7 +486,7 @@ configuration and its Sessions. The **Workspace Owner** archives a Workspace
 Agent from **Archive** in its card's ⋮ menu on the Workspace home; an **Org
 Admin** archives a Shared Agent from **Organization settings → Agents**. A Shared
 Agent has to be detached from every Workspace and removed from every Blueprint
-first — both refusals name what still uses it.
+first.
 
 Archiving is refused with a message while a Trigger still uses the Agent, naming
 each Trigger to delete or switch, or while the Agent is replying in any Session,
@@ -504,16 +504,16 @@ every page load. A sidebar row opens the Agent's History. The Workspace Owner
 can **Restore** a Workspace Agent from the row's ⋮ menu; an Org Admin restores a
 Shared Agent from the Organization's list.
 
-While archived, an Agent can't be used: opening, editing, changing its avatar,
-pinning, hiding or unhiding, promoting, attaching it or creating a
-[Sub-Agent](#compose-sub-agents) or A2A endpoint link to an Agent that isn't
-there, and starting a new Session
-with it is refused like an unknown Agent. Its existing Sessions can still be
-read, stopped and deleted, but every other change is refused. A Session of an
-archived Agent shows **Archived** beside its name with no **New session** or
-**Settings**, and its notice says **This agent is archived. Restore it to
-continue this session.** Someone who cannot restore it, such as an Org Admin
-who does not own the Workspace, sees only **This agent is archived.**
+While archived, an Agent can't be opened, edited or have its avatar changed.
+It can't be pinned, hidden or unhidden, or promoted. Attaching it, adding it as
+a [Sub-Agent](#compose-sub-agents), or linking an A2A endpoint to it is refused
+like an unknown Agent. Starting a new Session with it is refused the same way.
+Its existing Sessions can still be read, stopped and deleted, but every other
+change is refused. A Session of an archived Agent shows **Archived** beside its
+name with no **New session** or **Settings**, and its notice says **This agent
+is archived. Restore it to continue this session.** Someone who cannot restore
+it, such as an Org Admin who does not own the Workspace, sees only **This agent
+is archived.**
 
 Restoring brings back the Agent's settings, avatar, pins, hidden mark,
 Sub-Agent links, A2A endpoints and their tokens. The links stay in a parent Agent's **Sub-Agents**

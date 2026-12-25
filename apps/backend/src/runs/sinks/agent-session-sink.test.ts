@@ -61,6 +61,7 @@ const planWithAgent: ResolvedRunPlan = {
 const agentSessionRow = (overrides: Row = {}): Row => ({
   id: "chat-1",
   workspaceId: "ws-1",
+  agentId: "a1",
   status: "succeeded",
   activeLeafId: "a0",
   ...overrides,
@@ -92,6 +93,7 @@ const seedAgentSession = (rows: Row[] = []) =>
   seedDb(
     {
       workspace,
+      agent: [{ id: "a1", workspaceId: "ws-1", organizationId: null }],
       agent_session: [agentSessionRow()],
       agent_session_message: [
         storedRow("u0", null, "user"),
@@ -133,6 +135,7 @@ const submitSink = (overrides: Partial<AgentSessionSinkParams> = {}) =>
     ownerId: "owner-1",
     message: u1,
     parentId: "a0",
+    agentId: "a1",
     ...overrides,
   });
 
@@ -265,6 +268,7 @@ describe("AgentSessionSink", () => {
       const fake = seedDb(
         {
           workspace,
+          agent: [{ id: "a1", workspaceId: "ws-1", organizationId: null }],
           agent_session: [agentSessionRow({ workspaceId: "ws-other" })],
         },
         agentSessionPkey,
@@ -282,7 +286,11 @@ describe("AgentSessionSink", () => {
 
     it("refuses, writing nothing, once the Workspace has a new Owner", async () => {
       const fake = seedDb(
-        { workspace: [{ id: "ws-1", ownerId: "owner-2" }], agent_session: [] },
+        {
+          workspace: [{ id: "ws-1", ownerId: "owner-2" }],
+          agent: [{ id: "a1", workspaceId: "ws-1", organizationId: null }],
+          agent_session: [],
+        },
         agentSessionPkey,
       );
 
@@ -950,7 +958,7 @@ describe("AgentSessionSink", () => {
         activeLeafId: "u1",
       });
       expect(rowOf(fake, "agent_session_message", "r1")).toBeUndefined();
-      expect(rowOf(fake, "agent_session", "chat-1")?.agentId).toBeUndefined();
+      expect(rowOf(fake, "agent_session", "chat-1")?.agentId).toBe("a1");
     });
 
     it("puts the leaf back on a regenerate", async () => {

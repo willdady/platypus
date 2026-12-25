@@ -177,6 +177,31 @@ describe("AgentsList archive", () => {
     expect(screen.getByText(/Support endpoint/)).toBeInTheDocument();
   });
 
+  it("refreshes the scope's Session keys after archiving", async () => {
+    authState.ownsWorkspace = true;
+    stubAcceptedSave();
+
+    await renderAgents([workspaceAgent], "Archive");
+    await confirmDialog("Archive");
+
+    await waitFor(() =>
+      expect(mutate.mock.calls.some(([key]) => typeof key === "function")).toBe(
+        true,
+      ),
+    );
+    const predicate = mutate.mock.calls.find(
+      ([key]) => typeof key === "function",
+    )![0] as (key: unknown) => boolean;
+    expect(
+      predicate(
+        "http://test/organizations/org1/workspaces/ws1/sessions/chat-1",
+      ),
+    ).toBe(true);
+    expect(
+      predicate("http://test/organizations/org1/workspaces/ws1/agents/a2"),
+    ).toBe(true);
+  });
+
   it("shows the API's refusal in the dialog and keeps the Agent", async () => {
     authState.ownsWorkspace = true;
     stubRejectedSave(

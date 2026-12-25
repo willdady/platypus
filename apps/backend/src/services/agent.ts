@@ -368,21 +368,6 @@ export async function updateAgent(
     return { error: SUB_AGENT_SELF_ASSIGNMENT_ERROR };
   }
 
-  const addedSubAgents = addedIds(data.subAgentIds, existing.subAgentIds);
-  if (addedSubAgents.length > 0) {
-    const found = await listOrgScopedIds(
-      db,
-      "agent",
-      addedSubAgents,
-      scope.orgId,
-    );
-    if (addedSubAgents.some((id) => !found.has(id))) {
-      return {
-        error: "One or more sub-agents are not available in this organization",
-      };
-    }
-  }
-
   if (data.providerId === undefined) {
     throw new Error("A Shared Agent update must carry providerId");
   }
@@ -412,6 +397,21 @@ export async function updateAgent(
         "A shared agent may only reference other shared (organization-scoped) resources",
       blockers,
     };
+  }
+
+  const addedSubAgents = addedIds(data.subAgentIds, existing.subAgentIds);
+  if (addedSubAgents.length > 0) {
+    const found = await listOrgScopedIds(
+      db,
+      "agent",
+      addedSubAgents,
+      scope.orgId,
+    );
+    if (addedSubAgents.some((id) => !found.has(id))) {
+      return {
+        error: "One or more sub-agents are not available in this organization",
+      };
+    }
   }
 
   const orgPrimaryChanged =

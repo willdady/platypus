@@ -21,10 +21,12 @@ let registry: RunRegistry;
 const startAgentSessionRun = async (runs: RunRegistry) => {
   const fake = seedDb({
     workspace: [{ id: "ws-1", ownerId: "owner-1" }],
+    agent: [{ id: "a1", workspaceId: "ws-1", organizationId: null }],
     agent_session: [
       {
         id: "chat-1",
         workspaceId: "ws-1",
+        agentId: "a1",
         title: "Session",
         status: "succeeded",
         activeLeafId: null,
@@ -37,6 +39,7 @@ const startAgentSessionRun = async (runs: RunRegistry) => {
     workspaceId: "ws-1",
     ownerId: "owner-1",
     parentId: null,
+    agentId: "a1",
     message: { id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] },
   });
   await sink.onStart({ runId: "chat-1", messages: [] });

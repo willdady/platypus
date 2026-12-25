@@ -932,6 +932,44 @@ describe("AppSidebar Archived section", () => {
     );
   });
 
+  it("refreshes the scope's Session keys after restoring", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ message: "Agent restored" }), {
+            status: 200,
+          }),
+        ),
+      ),
+    );
+    setRead("agents", { results: [] });
+    setRead("agents?archived=true", { results: [archived] });
+    renderSidebar();
+    fireEvent.click(screen.getByRole("button", { name: "Archived" }));
+
+    const menu = openAgentMenu("Old Agent");
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Restore" }));
+
+    await waitFor(() => expect(state.swrMutate).toHaveBeenCalled());
+    const predicate = state.swrMutate.mock.calls[0][0] as (
+      key: unknown,
+    ) => boolean;
+    expect(
+      predicate("http://test/organizations/org1/workspaces/ws1/agents/old1"),
+    ).toBe(true);
+    expect(
+      predicate(
+        "http://test/organizations/org1/workspaces/ws1/sessions/chat-1",
+      ),
+    ).toBe(true);
+    expect(
+      predicate(
+        "http://test/organizations/org1/workspaces/ws1/sessions?agentId=old1",
+      ),
+    ).toBe(true);
+  });
+
   it("offers no Restore to someone who is not the Workspace Owner", () => {
     state.auth.ownsWorkspace = false;
     state.auth.actor = "org-admin";

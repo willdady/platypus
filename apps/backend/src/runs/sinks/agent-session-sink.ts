@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, isNull, ne, or } from "drizzle-orm";
+import { and, eq, ne, or } from "drizzle-orm";
 import { db, type Tx } from "../../index.ts";
 import {
   transactionWithFollowUp,
@@ -109,21 +109,9 @@ export class AgentSessionSink implements RunSink {
       this.params.message && (await this.storeFiles(this.params.message));
     const turnAgentId =
       this.params.agentId ?? this.params.newAgentSession?.agentId;
+    if (!turnAgentId) throw new ConflictError("Agent not found");
 
     await db.transaction(async (tx) => {
-      if (turnAgentId) {
-        // why: archive takes FOR UPDATE on the Agent, so the claim either sees it archived or blocks the archive
-        await tx
-          .select({ id: agentTable.id })
-          .from(agentTable)
-          .where(eq(agentTable.id, turnAgentId))
-          .for("share");
-        const found = await resolveScoped(tx, "agent", turnAgentId, {
-          orgId: this.params.orgId,
-          workspaceId,
-        });
-        if (!found) throw new ConflictError("Agent not found");
-      }
       // why: a Workspace transfer waits on this lock, so a turn is cancelled by it or sees the new Owner
       const [owned] = await tx
         .select({ id: workspaceTable.id })
@@ -138,6 +126,17 @@ export class AgentSessionSink implements RunSink {
       if (!owned) {
         throw new ConflictError("This Workspace has been transferred");
       }
+      // why: archive takes FOR UPDATE on the Agent, so the claim either sees it archived or blocks the archive
+      await tx
+        .select({ id: agentTable.id })
+        .from(agentTable)
+        .where(eq(agentTable.id, turnAgentId))
+        .for("share");
+      const found = await resolveScoped(tx, "agent", turnAgentId, {
+        orgId: this.params.orgId,
+        workspaceId,
+      });
+      if (!found) throw new ConflictError("Agent not found");
       const now = new Date();
       const running = {
         status: "running" as const,
@@ -154,9 +153,7 @@ export class AgentSessionSink implements RunSink {
           and(
             eq(agentSessionTable.id, ctx.runId),
             eq(agentSessionTable.workspaceId, workspaceId),
-            turnAgentId
-              ? eq(agentSessionTable.agentId, turnAgentId)
-              : isNull(agentSessionTable.agentId),
+            eq(agentSessionTable.agentId, turnAgentId),
             or(
               ne(agentSessionTable.status, "running"),
               agentSessionRunStale(runHeartbeatCutoff(now.getTime())),
@@ -170,7 +167,6 @@ export class AgentSessionSink implements RunSink {
       if (!message) this.leafBefore = updated[0]?.activeLeafId;
 
       if (updated.length === 0) {
-        if (!turnAgentId) throw new ConflictError("Agent not found");
         try {
           await tx.insert(agentSessionTable).values({
             id: ctx.runId,

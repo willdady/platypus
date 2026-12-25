@@ -96,10 +96,10 @@ const agentSessionResponse = (
           readOnlyReason: "a2a_client" as const,
           a2aClientName: a2aClientName ?? null,
         }
-      : agentArchived
-        ? { readOnlyReason: "agent_archived" as const }
-        : triggerRunId
-          ? { readOnlyReason: "trigger_run" as const }
+      : triggerRunId
+        ? { readOnlyReason: "trigger_run" as const }
+        : agentArchived
+          ? { readOnlyReason: "agent_archived" as const }
           : {}),
     ...(label.labelText !== undefined
       ? { labelText: label.labelText }

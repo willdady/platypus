@@ -192,7 +192,7 @@ describe("an archived Agent's Sessions", () => {
     });
   });
 
-  it("keeps reading a Trigger run's Session readable", async () => {
+  it("keeps a Trigger run's readOnlyReason ahead of agent_archived", async () => {
     mockSession();
     seedArchivedSession({ triggerRunId: "run-1" });
 
@@ -200,7 +200,7 @@ describe("an archived Agent's Sessions", () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({
-      readOnlyReason: "agent_archived",
+      readOnlyReason: "trigger_run",
     });
   });
 

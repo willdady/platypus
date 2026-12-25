@@ -332,6 +332,46 @@ describe("agent module", () => {
       expect(find(fake, "loose")?.subAgentIds).toBeUndefined();
     });
 
+    it("names a workspace sub-agent through the shared-reference blocker", async () => {
+      const fake = world();
+      vi.mocked(findNonSharedReferences).mockResolvedValueOnce([
+        { type: "subAgent", id: "a1", name: "Workspace Agent" },
+      ]);
+
+      const result = await updateAgent(orgScope, "loose", {
+        providerId: "p-org",
+        modelId: "m1",
+        subAgentIds: ["a1"],
+      });
+
+      expect(result).toEqual({
+        error:
+          "A shared agent may only reference other shared (organization-scoped) resources",
+        blockers: [{ type: "subAgent", id: "a1", name: "Workspace Agent" }],
+      });
+      expect(find(fake, "loose")?.subAgentIds).toBeUndefined();
+    });
+
+    it("refuses an archived Shared sub-agent", async () => {
+      const fake = world();
+      fake.tables.agent.push(
+        agentRow("shared-archived", null, "org-1", {
+          archivedAt: new Date("2026-01-01"),
+        }),
+      );
+
+      const result = await updateAgent(orgScope, "loose", {
+        providerId: "p-org",
+        modelId: "m1",
+        subAgentIds: ["shared-archived"],
+      });
+
+      expect(result).toEqual({
+        error: "One or more sub-agents are not available in this organization",
+      });
+      expect(find(fake, "loose")?.subAgentIds).toBeUndefined();
+    });
+
     it("blocks an update that references a workspace-private resource", async () => {
       const fake = world();
       vi.mocked(findNonSharedReferences).mockResolvedValueOnce([

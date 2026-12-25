@@ -21,8 +21,11 @@ export function useRestoreArchivedAgent(scope: Scope) {
     const outcome = await restoreAgent(backendUrl, scope, agent.id);
     if (outcome.outcome === "success") {
       try {
-        await mutateCache((key) =>
-          matchesUrlKey(key, scopedUrl(backendUrl, "agents", scope)),
+        const agentsUrl = scopedUrl(backendUrl, "agents", scope);
+        const sessionsUrl = scopedUrl(backendUrl, "sessions", scope);
+        await mutateCache(
+          (key) =>
+            matchesUrlKey(key, agentsUrl) || matchesUrlKey(key, sessionsUrl),
         );
       } catch {
         // why: the list mutations below are the source of truth on success

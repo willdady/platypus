@@ -52,9 +52,13 @@ export function ArchiveAgentDialog({
       setError(outcome.message);
       return;
     }
-    const base = scopedUrl(backendUrl, "agents", scope);
+    const agentsUrl = scopedUrl(backendUrl, "agents", scope);
+    const sessionsUrl = scopedUrl(backendUrl, "sessions", scope);
     try {
-      await mutateCache((key) => matchesUrlKey(key, base));
+      await mutateCache(
+        (key) =>
+          matchesUrlKey(key, agentsUrl) || matchesUrlKey(key, sessionsUrl),
+      );
     } catch {
       // why: revalidation is best-effort; the dialog still closes on success
     }

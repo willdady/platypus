@@ -3062,6 +3062,46 @@ describe("an archived Agent's Session", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows a Trigger run's notice and keeps the Archived badge, hiding Delete", () => {
+    Object.assign(harness.auth, {
+      ownsWorkspace: true,
+      actor: "workspace-owner",
+    });
+    harness.data.set("/agents", { results: [] });
+    harness.data.set("/agents?archived=true", {
+      results: [{ id: "a1", name: "Retired", reason: "archived" }],
+    });
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      agentId: "a1",
+      readOnlyReason: "trigger_run",
+    });
+    renderAgentSession();
+
+    expect(screen.getByText("Retired")).toBeInTheDocument();
+    expect(screen.getByText("Archived")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "This session belongs to a Trigger run, so it can't be changed here.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/This agent is archived/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^Actions for/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "New session" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "New session" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Settings" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("shows an Org Admin who cannot restore only the first sentence", () => {
     renderArchived(false);
 
