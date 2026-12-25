@@ -75,7 +75,7 @@ during a Turn — a Tool set factory that throws, a Web-search backend whose
 setup times out — costs that turn its own tools and is logged against your
 Plugin. A single search or read call that times out returns an error for that
 call only. None of these fails the turn, so one broken Plugin cannot take a
-deployment's sessions down with it.
+deployment's Sessions down with it.
 
 Core also bounds every tool result sent to the model against the resolved
 model's per-contribution text budget, and passes that budget on

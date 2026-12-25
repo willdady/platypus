@@ -32,7 +32,7 @@ newer schema in place under a backend that was never tested against it.
   the `pg_dump` command is in [Running in
   production](/self-hosting/production#back-the-database-up-on-a-schedule-and-before-every-upgrade).
   Uploaded files are not in that dump — back those up from the same moment, or a
-  restore gives you Chats whose File parts have vanished.
+  restore gives you Sessions whose File parts have vanished.
 </Callout>
 
 Two more things worth doing every time:
@@ -158,6 +158,7 @@ aliased.
 | Tool `listChats`                                                                                   | `listSessions`                                                                                                              |
 | `listSessions` output `chats`                                                                      | `sessions`                                                                                                                  |
 | Tool `readTranscript` input `chatId` and Transcript page `chat`                                    | `agentSessionId` and `session` (`readTranscript` itself is unchanged)                                                       |
+| A2A Agent Card skill tag `chat`                                                                    | `session`                                                                                                                   |
 
 The API refuses `chats` as a Tool set id, as it does any unknown id. Stored
 messages still show the old `listChats` name with its Tool icon. A

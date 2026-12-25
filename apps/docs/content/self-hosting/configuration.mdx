@@ -209,7 +209,7 @@ empty list unless it says otherwise, and silently runs without web-fetch.
   MCP server that is unreachable or doesn't answer within 20 seconds logs a
   `warn` naming the MCP; if it answered within the last day its tools are still
   offered and fail as unreachable when called, otherwise it contributes no
-  tools to that turn. Either way the session still runs — with tools missing or
+  tools to that turn. Either way the Session still runs — with tools missing or
   failing, which reads to a user as an Agent that suddenly can't do something.
   That warning is the only signal, so it is worth alerting on.
 - **Tool results respect the model's text budget.** Core passes the resolved

@@ -129,7 +129,7 @@ tools. Boot is strict; runtime is forgiving.
 If a factory throws anyway, core catches it: the turn serves none of that set's
 tools, logs a warning naming your Plugin and the set, and carries on with
 everything else the Agent was granted. One broken Tool set costs its own tools,
-never the session. Returning an empty map is still the better habit — the outcome
+never the Session. Returning an empty map is still the better habit — the outcome
 is the same, and you get to say _why_ through the
 [logger](/extending/plugin-api-and-config#logging).
 
