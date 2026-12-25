@@ -113,13 +113,13 @@ active Agent succeeds and changes nothing.
 **API changes** on both `/organizations/:orgId/workspaces/:workspaceId/agents`
 and `/organizations/:orgId/agents`:
 
-| Request                             | Result                                                                                                                                                                                   |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PUT …/agents/<agentId>/archive`    | Archives the Agent, or keeps the first date if already archived.                                                                                                                         |
-| `DELETE …/agents/<agentId>/archive` | Restores the Agent, or does nothing if already active.                                                                                                                                   |
-| `DELETE …/agents/<agentId>`         | **Removed** — now returns `404`.                                                                                                                                                         |
-| `GET …/agents`                      | Active Agents only.                                                                                                                                                                      |
-| `GET …/agents?archived=true`        | Archived Agents only, by name, each as `{ id, name, avatarUrl, reason: "archived" }` and nothing else. A Workspace path lists its own Agents; the Organization path lists Shared Agents. |
+| Request                             | Result                                                                                                                                                                                                                                                                                                |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUT …/agents/<agentId>/archive`    | Archives the Agent, or keeps the first date if already archived.                                                                                                                                                                                                                                      |
+| `DELETE …/agents/<agentId>/archive` | Restores the Agent, or does nothing if already active.                                                                                                                                                                                                                                                |
+| `DELETE …/agents/<agentId>`         | **Removed** — now returns `404`.                                                                                                                                                                                                                                                                      |
+| `GET …/agents`                      | Active Agents only.                                                                                                                                                                                                                                                                                   |
+| `GET …/agents?archived=true`        | Archived Agents by name, each as `{ id, name, avatarUrl, reason }` and nothing else, with `reason: "archived"`. A Workspace path also lists detached Shared Agents that have an interactive or A2A Session there, with `reason: "detached"`; the Organization path lists archived Shared Agents only. |
 
 An archived Agent is absent from every shared resolver, so reading, editing,
 changing its avatar, pinning, promoting or attaching it, assigning it to a
@@ -130,8 +130,10 @@ unknown Agent. A Session it already owns can still be read, stopped and deleted,
 but every other write is refused with `409` because the Session's Agent is
 archived; `GET …/sessions/<agentSessionId>` now carries
 `readOnlyReason: "a2a_client"` for an A2A Session, `"trigger_run"` for a
-Trigger run's Session, and otherwise `"agent_archived"` while its Agent is
-archived.
+Trigger run's Session, `"agent_detached"` while its Agent is detached from the
+Workspace, and otherwise `"agent_archived"` while its Agent is archived. When
+more than one applies the order is `"a2a_client"`, `"trigger_run"`,
+`"agent_detached"`, `"agent_archived"`.
 
 **Behavior changes in existing responses:**
 
@@ -158,6 +160,25 @@ their icon. Update custom Instructions that tell an Agent to call `deleteAgent`.
 Session with no Agent or whose Agent no longer exists, queues its stored files
 for cleanup, and keeps the rest. Deleting a Workspace or Organization removes
 its active and archived Agents, their Sessions, Triggers and Trigger runs.
+
+### Detached Shared Agents keep their Sessions
+
+**Detaching a Shared Agent no longer makes its Sessions unreachable.** A Shared
+Agent that is not attached to a Workspace but has an interactive or A2A Session
+there is detached: it appears in that Workspace's `GET …/agents?archived=true`
+with `reason: "detached"`, even if it is also archived, and its History stays
+open. It has no other representation in the Workspace, and its settings are
+returned in no Workspace response, including Session and Artifact responses.
+Its Sessions can be read, stopped and deleted, but every other write is refused
+with `409` saying the Session's Agent is no longer attached to the Workspace.
+`GET …/sessions/<agentSessionId>` carries `readOnlyReason: "agent_detached"`.
+An Artifact it created still carries `createdByAgentName`.
+
+Detaching a Shared Agent is refused with `409` while it is replying in any
+Session in that Workspace, including an A2A Session or Trigger run; replies in
+other Workspaces and stale runs don't block it. Attaching the Shared Agent
+again brings it back to the sidebar and makes its Sessions continuable. Its pin,
+hidden mark and A2A endpoints removed at detach do not come back.
 
 ### A2A Sessions are read-only to the Owner
 

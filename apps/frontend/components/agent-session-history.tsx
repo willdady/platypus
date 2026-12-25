@@ -113,7 +113,8 @@ export function AgentSessionHistory({
     useScopedList<ArchivedAgent>(ARCHIVED_AGENTS_ENTITY, scope);
   const archivedAgent = archivedAgents.find((row) => row.id === agentId);
   const shownAgent = agent ?? archivedAgent;
-  const isArchived = !agent && !!archivedAgent;
+  const isArchived = !agent && archivedAgent?.reason === "archived";
+  const isDetached = !agent && archivedAgent?.reason === "detached";
 
   const { data, error, isLoading, mutate } = useScopedSWR<SessionList>(
     sessionsEntity,
@@ -167,10 +168,19 @@ export function AgentSessionHistory({
         title="History"
         description={
           shownAgent ? (
-            <span className="inline-flex items-center gap-2">
-              <AgentAvatar agent={shownAgent} className="size-5" />
-              <span>{shownAgent.name}</span>
-              {isArchived && <ArchivedBadge />}
+            <span className="flex flex-col gap-1">
+              <span className="inline-flex items-center gap-2">
+                <AgentAvatar agent={shownAgent} className="size-5" />
+                <span>{shownAgent.name}</span>
+                {isArchived && <ArchivedBadge />}
+                {isDetached && <ArchivedBadge label="Detached" />}
+              </span>
+              {isDetached && (
+                <span>
+                  An organization admin must attach this agent again before it
+                  can be used here.
+                </span>
+              )}
             </span>
           ) : undefined
         }

@@ -19,7 +19,7 @@ A single round of running the model: given the prior messages and a Workspace + 
 _Avoid_: Chat turn, chat request.
 
 **Artifact**:
-A standalone, versioned piece of content in a Workspace — markdown, code, a Mermaid diagram, an HTML page or an SVG image — created and changed by an Agent's Artifacts Tool set and kept apart from the Session that made it. Its versions are append-only and each stores the whole content, so the latest version is its current content and any older one is readable on its own; each version records whether an Agent or the User wrote it. It records the Agent whose Tool call created it for good — unchanged by later rewrites or edits — and keeps that Agent's name even while the Agent is archived. The source Session is optional: deleting that Session keeps the Artifact. Deleting the Workspace deletes its Artifacts. Not the A2A protocol's "artifact", which is a part of a Task's output and never a stored, versioned resource in a Workspace.
+A standalone, versioned piece of content in a Workspace — markdown, code, a Mermaid diagram, an HTML page or an SVG image — created and changed by an Agent's Artifacts Tool set and kept apart from the Session that made it. Its versions are append-only and each stores the whole content, so the latest version is its current content and any older one is readable on its own; each version records whether an Agent or the User wrote it. It records the Agent whose Tool call created it for good — unchanged by later rewrites or edits — and keeps that Agent's name even while the Agent is archived or detached. The source Session is optional: deleting that Session keeps the Artifact. Deleting the Workspace deletes its Artifacts. Not the A2A protocol's "artifact", which is a part of a Task's output and never a stored, versioned resource in a Workspace.
 _Avoid_: document (that names one type), output (that names a turn's by-product), A2A artifact.
 
 **Artifact frame**:
@@ -49,6 +49,9 @@ A configurable preset that pins a Provider, model, Instructions, generation para
 
 **Archived Agent**:
 An Agent whose `archived_at` is set, so it is left out of the sidebar, lists, pickers and shared resolvers, and cannot start or change a Session, while its Sessions, settings, pins, avatar, Sub-Agent links, A2A endpoints and tokens stay stored. A Workspace Agent is archived and restored by the Workspace Owner; a Shared Agent by an Org Admin, only once it is detached from every Workspace and removed from every Blueprint. Archiving is refused while a Trigger uses it or it is replying in any Session. An archived Agent still counts as using its Provider and keeps its name reserved. Archiving is "kept and hidden", not "deleted": restoring brings it back, and there is no permanent single-Agent delete.
+
+**Detached Agent**:
+A Shared Agent of an Organization that is not attached to a Workspace where it has at least one interactive or A2A Session. It appears in that Workspace's `GET …/agents?archived=true` with reason `detached`, even if the Agent is also archived, and its History stays open, while its settings appear in no Workspace response. Its Sessions there can be read, stopped and deleted, but every other write is refused. A Trigger run alone does not keep it detached. Attaching the Shared Agent again ends the state and makes its Sessions continuable.
 
 **Fallback model**:
 An optional second Provider and model on an **Agent**, which may name one of that Provider's **Model aliases**. Only a **Trigger run** uses it (including a **Sub-Agent** run inside one, which uses the Sub-Agent's own fallback), and only when the primary Provider cannot serve the request: it is unreachable, times out, rate-limits, errors on its own side, or refuses the credentials. It is never used for a request the primary rejected as invalid. A run that switches stays on the fallback until it ends, and every new run tries the primary first. A Turn, A2A included, never uses it, because someone is there to retry or pick another model, and switching mid-conversation would throw away the prompt cache.
@@ -337,7 +340,7 @@ The explicit reference that makes a Shared resource appear inside a Workspace. A
 The Org-Admin action that re-scopes a Workspace-private resource to Organization scope, turning it into a Shared resource and auto-attaching its origin Workspace. The resource becomes Org-Admin-governed.
 
 **Detach**:
-Removing a Shared resource's Attachment from one Workspace. The Shared resource itself, and its Attachments to other Workspaces, are untouched.
+Removing a Shared resource's Attachment from one Workspace. The Shared resource itself, and its Attachments to other Workspaces, are untouched. Detaching a Shared Agent keeps its Sessions in that Workspace read-only, clears its pin and A2A endpoints there, and is refused while it is replying in that Workspace.
 _Avoid_: delete, unshare, remove (for a Shared resource).
 
 **Clone**:

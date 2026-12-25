@@ -7,8 +7,14 @@ import {
   toastError,
 } from "@/test/test-utils";
 
+const { mutateCache } = vi.hoisted(() => ({ mutateCache: vi.fn() }));
+
 vi.mock("@/components/auth-provider", () => ({
   useBackendUrl: () => "http://test",
+}));
+
+vi.mock("swr", () => ({
+  useSWRConfig: () => ({ mutate: mutateCache }),
 }));
 
 import {
@@ -91,6 +97,33 @@ describe("useSharedDetach", () => {
 
     expect(result.current.error).toBeNull();
     expect(result.current.target).toBeNull();
+  });
+
+  it("refreshes the Workspace's Agents and Session keys after detaching an Agent", async () => {
+    stubAcceptedSave();
+    mutateCache.mockReset();
+    const mutate = vi.fn();
+    const { result } = renderHook(() =>
+      useSharedDetach({
+        resourceType: "agent",
+        scope,
+        mutate,
+      }),
+    );
+
+    act(() => result.current.request({ id: "a1", name: "Shared" }));
+    await act(async () => result.current.confirm());
+
+    expect(mutateCache).toHaveBeenCalledOnce();
+    const predicate = mutateCache.mock.calls[0]?.[0] as (
+      key: unknown,
+    ) => boolean;
+    expect(
+      predicate("http://test/organizations/org1/workspaces/ws1/sessions/s1"),
+    ).toBe(true);
+    expect(
+      predicate("http://test/organizations/org1/workspaces/ws1/agents/a1"),
+    ).toBe(true);
   });
 });
 

@@ -1,7 +1,10 @@
 import { ConflictError } from "../errors.ts";
 import type { db, Tx } from "../index.ts";
-import { eq } from "drizzle-orm";
-import { agent as agentTable } from "../db/schema.ts";
+import { and, eq } from "drizzle-orm";
+import {
+  agent as agentTable,
+  attachment as attachmentTable,
+} from "../db/schema.ts";
 import { isA2aAgentSession } from "./a2a-task-state.ts";
 import { requireOwned } from "./workspace-resource.ts";
 
@@ -13,8 +16,8 @@ export const A2A_AGENT_SESSION_READ_ONLY_MESSAGE =
 export const AGENT_SESSION_NO_AGENT_MESSAGE =
   "This Session has no Agent and cannot be continued";
 
-export const AGENT_SESSION_AGENT_UNAVAILABLE_MESSAGE =
-  "This Session's Agent is no longer available in this Workspace and cannot be continued";
+export const AGENT_SESSION_AGENT_DETACHED_MESSAGE =
+  "This Session's Agent is no longer attached to this Workspace";
 
 export const AGENT_SESSION_AGENT_ARCHIVED_MESSAGE =
   "This Session's Agent is archived";
@@ -54,16 +57,56 @@ export const requireAgentSessionAgent = (agentSession: {
   return agentSession.agentId;
 };
 
-export const refuseArchivedAgentSession = async (
+export type AgentSessionAgentState = "detached" | "archived" | null;
+
+// why: a shared Agent is detached from a Workspace once its Attachment is gone, and stays detached even when archived
+export const agentSessionAgentState = async (
   database: typeof db | Tx,
   agentSession: { agentId: string },
-): Promise<void> => {
+  workspaceId: string,
+): Promise<AgentSessionAgentState> => {
   const [agent] = await database
-    .select({ archivedAt: agentTable.archivedAt })
+    .select({
+      workspaceId: agentTable.workspaceId,
+      archivedAt: agentTable.archivedAt,
+    })
     .from(agentTable)
     .where(eq(agentTable.id, agentSession.agentId))
     .limit(1);
-  if (agent?.archivedAt != null) {
+  if (!agent) return null;
+  if (agent.workspaceId != null) {
+    if (agent.workspaceId !== workspaceId) return "detached";
+    return agent.archivedAt != null ? "archived" : null;
+  }
+  const [attached] = await database
+    .select({ id: attachmentTable.id })
+    .from(attachmentTable)
+    .where(
+      and(
+        eq(attachmentTable.workspaceId, workspaceId),
+        eq(attachmentTable.resourceType, "agent"),
+        eq(attachmentTable.resourceId, agentSession.agentId),
+      ),
+    )
+    .limit(1);
+  if (!attached) return "detached";
+  return agent.archivedAt != null ? "archived" : null;
+};
+
+export const refuseAgentSessionAgentState = async (
+  database: typeof db | Tx,
+  agentSession: { agentId: string },
+  workspaceId: string,
+): Promise<void> => {
+  const state = await agentSessionAgentState(
+    database,
+    agentSession,
+    workspaceId,
+  );
+  if (state === "detached") {
+    throw new ConflictError(AGENT_SESSION_AGENT_DETACHED_MESSAGE);
+  }
+  if (state === "archived") {
     throw new ConflictError(AGENT_SESSION_AGENT_ARCHIVED_MESSAGE);
   }
 };
@@ -73,7 +116,7 @@ export const requireWritableAgentSession = async (
   ref: { id: string; workspaceId: string },
 ) => {
   const agentSession = await requireOwned(database, "agentSession", ref);
-  await refuseArchivedAgentSession(database, agentSession);
+  await refuseAgentSessionAgentState(database, agentSession, ref.workspaceId);
   refuseUnwritableAgentSession(agentSession, "owner");
   return agentSession;
 };

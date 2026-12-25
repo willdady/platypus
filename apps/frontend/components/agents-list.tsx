@@ -463,6 +463,7 @@ export function AgentsList({
         detach={orgAgentDetach}
         noun="agent"
         canDetach={canManageShared}
+        keepsSessions
         orgSettingsHref={(selected) =>
           orgRoutes(orgId).settings.agentDetail(selected.id)
         }

@@ -9,7 +9,8 @@ import { useMutation } from "@/hooks/use-mutation";
 import { useResetOnChange } from "@/hooks/use-reset-on-change";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { archiveAgent } from "@/lib/agent-archive";
-import { matchesUrlKey, scopedUrl, type Scope } from "@/lib/api-write";
+import type { Scope } from "@/lib/api-write";
+import { agentScopeKeys } from "@/lib/agent-scope-refresh";
 
 export type ArchiveAgentTarget = {
   readonly id: string;
@@ -52,13 +53,8 @@ export function ArchiveAgentDialog({
       setError(outcome.message);
       return;
     }
-    const agentsUrl = scopedUrl(backendUrl, "agents", scope);
-    const sessionsUrl = scopedUrl(backendUrl, "sessions", scope);
     try {
-      await mutateCache(
-        (key) =>
-          matchesUrlKey(key, agentsUrl) || matchesUrlKey(key, sessionsUrl),
-      );
+      await mutateCache(agentScopeKeys(backendUrl, scope));
     } catch {
       // why: revalidation is best-effort; the dialog still closes on success
     }

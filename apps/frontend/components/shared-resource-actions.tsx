@@ -71,11 +71,13 @@ export function DetachSharedDialog<T extends NamedResource>({
   detach,
   noun,
   canDetach,
+  keepsSessions = false,
   orgSettingsHref,
 }: {
   detach: DeleteFlow<T>;
   noun: string;
   canDetach: boolean;
+  keepsSessions?: boolean;
   orgSettingsHref: (target: T) => string;
 }) {
   return (
@@ -94,6 +96,8 @@ export function DetachSharedDialog<T extends NamedResource>({
                 Detach <strong>{detach.target.name}</strong> from this
                 workspace? The shared {noun} itself is not deleted; it just
                 stops appearing here.
+                {keepsSessions &&
+                  " Its sessions here are kept and become read-only."}
               </>
             )}
           </DialogDescription>

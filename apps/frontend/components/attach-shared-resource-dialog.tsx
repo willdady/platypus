@@ -1,7 +1,9 @@
 "use client";
 
+import { useSWRConfig } from "swr";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { attachResource } from "../lib/api-write";
+import { agentScopeKeys } from "@/lib/agent-scope-refresh";
 import { ATTACHMENT_RESOURCE_LABELS } from "@/lib/attachment-resource";
 import { useBackendUrl } from "@/components/auth-provider";
 import type { AttachmentResourceType } from "@platypus/schemas";
@@ -45,6 +47,7 @@ function AttachSharedResourceDialog({
   onAttached: () => void;
 }) {
   const backendUrl = useBackendUrl();
+  const { mutate: mutateCache } = useSWRConfig();
   const collection = COLLECTION[resourceType];
   const label = ATTACHMENT_RESOURCE_LABELS[resourceType];
 
@@ -72,6 +75,13 @@ function AttachSharedResourceDialog({
       if (outcome.outcome !== "success") {
         setError(outcome.message);
         return;
+      }
+      if (resourceType === "agent") {
+        try {
+          await mutateCache(agentScopeKeys(backendUrl, { orgId, workspaceId }));
+        } catch {
+          // why: the parent list mutation is the source of truth on success
+        }
       }
       onAttached();
     } finally {

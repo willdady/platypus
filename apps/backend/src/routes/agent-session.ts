@@ -1,10 +1,7 @@
 import { Hono } from "hono";
 import { validate } from "../validate.ts";
 import { db } from "../index.ts";
-import {
-  agentSession as agentSessionTable,
-  agent as agentTable,
-} from "../db/schema.ts";
+import { agentSession as agentSessionTable } from "../db/schema.ts";
 import { ConflictError, UpstreamError } from "../errors.ts";
 import {
   agentSessionActiveLeafSchema,
@@ -22,9 +19,11 @@ import {
 } from "../middleware/authorization.ts";
 import { requireOwned, ownedWhere } from "../services/workspace-resource.ts";
 import {
+  agentSessionAgentState,
   requireAgentSessionAgent,
   requireDeletableAgentSession,
   requireWritableAgentSession,
+  type AgentSessionAgentState,
 } from "../services/agent-session-write-guard.ts";
 import { isA2aAgentSession } from "../services/a2a-task-state.ts";
 import type { Variables } from "../server.ts";
@@ -73,7 +72,7 @@ const servedMessages = (
 const agentSessionResponse = (
   agentSession: typeof agentSessionTable.$inferSelect,
   label: AgentSessionLabelEntry,
-  agentArchived = false,
+  agentState: AgentSessionAgentState = null,
 ) => {
   const {
     memorySnapshot: _memorySnapshot,
@@ -98,9 +97,11 @@ const agentSessionResponse = (
         }
       : triggerRunId
         ? { readOnlyReason: "trigger_run" as const }
-        : agentArchived
-          ? { readOnlyReason: "agent_archived" as const }
-          : {}),
+        : agentState === "detached"
+          ? { readOnlyReason: "agent_detached" as const }
+          : agentState === "archived"
+            ? { readOnlyReason: "agent_archived" as const }
+            : {}),
     ...(label.labelText !== undefined
       ? { labelText: label.labelText }
       : { label: label.label }),
@@ -215,17 +216,13 @@ agentSession.get(
       agentSession: agentSessionRow,
       messages,
     });
-    const [agentRow] = await db
-      .select({ archivedAt: agentTable.archivedAt })
-      .from(agentTable)
-      .where(eq(agentTable.id, agentSessionRow.agentId))
-      .limit(1);
+    const agentState = await agentSessionAgentState(
+      db,
+      agentSessionRow,
+      workspaceId,
+    );
     return c.json({
-      ...agentSessionResponse(
-        agentSessionRow,
-        label,
-        agentRow?.archivedAt != null,
-      ),
+      ...agentSessionResponse(agentSessionRow, label, agentState),
       messages: servedMessages(messages, backendBaseUrl()),
       tree,
       summaries,

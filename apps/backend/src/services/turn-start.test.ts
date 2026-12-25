@@ -15,7 +15,10 @@ vi.mock("../index.ts", () => ({
         from: vi.fn(() => ({
           where: vi.fn(() => ({
             limit:
-              selection === undefined
+              selection == null ||
+              (typeof selection === "object" &&
+                "workspaceId" in selection &&
+                "archivedAt" in selection)
                 ? mockAgentLookup
                 : mockExistingAgentSession,
             orderBy: vi.fn(() => ({ limit: mockExistingAgentSession })),
@@ -177,7 +180,7 @@ describe("startTurn", () => {
     });
   });
 
-  it("refuses a turn in a Session whose stored Agent is unavailable", async () => {
+  it("refuses a turn in a Session whose stored Agent is detached", async () => {
     mockExistingAgentSession.mockResolvedValueOnce([
       {
         a2aEndpointId: null,
@@ -185,7 +188,9 @@ describe("startTurn", () => {
         agentId: "gone",
       },
     ]);
-    mockAgentLookup.mockResolvedValueOnce([]);
+    mockAgentLookup
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ workspaceId: null, archivedAt: null }]);
 
     await expect(
       startTurn({
@@ -201,7 +206,7 @@ describe("startTurn", () => {
         caller: "owner",
       }),
     ).rejects.toThrow(
-      "This Session's Agent is no longer available in this Workspace and cannot be continued",
+      "This Session's Agent is no longer attached to this Workspace",
     );
     expect(mockStream).not.toHaveBeenCalled();
   });

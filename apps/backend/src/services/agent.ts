@@ -564,21 +564,86 @@ export async function restoreAgent(
   });
 }
 
+type ArchivedAgentRow = {
+  id: string;
+  name: string;
+  avatarKey: string | null;
+};
+
+const toArchivedAgent = (
+  row: ArchivedAgentRow,
+  baseUrl: string,
+  reason: ArchivedAgent["reason"],
+): ArchivedAgent => {
+  const avatarUrl = avatarKeyToUrl(row.avatarKey, baseUrl);
+  return {
+    id: row.id,
+    name: row.name,
+    ...(avatarUrl ? { avatarUrl } : {}),
+    reason,
+  };
+};
+
+const listDetachedAgentsForWorkspace = async (
+  ctx: ScopeContext,
+  baseUrl: string,
+): Promise<ArchivedAgent[]> => {
+  const rows = await db
+    .selectDistinct({
+      id: agentTable.id,
+      name: agentTable.name,
+      avatarKey: agentTable.avatarKey,
+    })
+    .from(agentTable)
+    .innerJoin(agentSessionTable, eq(agentSessionTable.agentId, agentTable.id))
+    .leftJoin(
+      attachmentTable,
+      and(
+        eq(attachmentTable.workspaceId, ctx.workspaceId),
+        eq(attachmentTable.resourceType, "agent"),
+        eq(attachmentTable.resourceId, agentTable.id),
+      ),
+    )
+    .where(
+      and(
+        eq(agentTable.organizationId, ctx.orgId),
+        isNull(agentTable.workspaceId),
+        eq(agentSessionTable.workspaceId, ctx.workspaceId),
+        isNull(agentSessionTable.triggerRunId),
+        isNull(attachmentTable.id),
+      ),
+    );
+  return rows.map((row) => toArchivedAgent(row, baseUrl, "detached"));
+};
+
 export async function listArchivedAgents(
   scope: AgentScope,
   baseUrl: string,
 ): Promise<ArchivedAgent[]> {
-  const where =
-    scope.kind === "workspace"
-      ? and(
-          eq(agentTable.workspaceId, scope.ctx.workspaceId),
-          isNotNull(agentTable.archivedAt),
+  if (scope.kind === "workspace") {
+    const [archivedRows, detached] = await Promise.all([
+      db
+        .select({
+          id: agentTable.id,
+          name: agentTable.name,
+          avatarKey: agentTable.avatarKey,
+        })
+        .from(agentTable)
+        .where(
+          and(
+            eq(agentTable.workspaceId, scope.ctx.workspaceId),
+            isNotNull(agentTable.archivedAt),
+          ),
         )
-      : and(
-          eq(agentTable.organizationId, scope.orgId),
-          isNull(agentTable.workspaceId),
-          isNotNull(agentTable.archivedAt),
-        );
+        .orderBy(asc(agentTable.name), asc(agentTable.id)),
+      listDetachedAgentsForWorkspace(scope.ctx, baseUrl),
+    ]);
+    return [
+      ...archivedRows.map((row) => toArchivedAgent(row, baseUrl, "archived")),
+      ...detached,
+    ].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  }
+
   const rows = await db
     .select({
       id: agentTable.id,
@@ -586,17 +651,15 @@ export async function listArchivedAgents(
       avatarKey: agentTable.avatarKey,
     })
     .from(agentTable)
-    .where(where)
+    .where(
+      and(
+        eq(agentTable.organizationId, scope.orgId),
+        isNull(agentTable.workspaceId),
+        isNotNull(agentTable.archivedAt),
+      ),
+    )
     .orderBy(asc(agentTable.name), asc(agentTable.id));
-  return rows.map((row) => {
-    const avatarUrl = avatarKeyToUrl(row.avatarKey, baseUrl);
-    return {
-      id: row.id,
-      name: row.name,
-      ...(avatarUrl ? { avatarUrl } : {}),
-      reason: "archived" as const,
-    };
-  });
+  return rows.map((row) => toArchivedAgent(row, baseUrl, "archived"));
 }
 
 async function requireAvatarTarget(

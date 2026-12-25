@@ -69,14 +69,23 @@ This keeps sharing deliberate: an Org Admin attaches exactly the Shared resource
 each Workspace should see. See [Making it appear in a
 Workspace](/administering/shared-resources#making-it-appear-in-a-workspace).
 
+Detaching a Shared Agent removes it from that Workspace's lists and deletes its
+A2A endpoints and pin there, but its Sessions stay. When it has an interactive
+or A2A Session in the Workspace it moves to the Workspace's **Archived** list
+badged **Detached**, and those Sessions can still be read, stopped and deleted —
+only their other changes are refused. Attaching the Agent again brings it and
+its Sessions back; the pin and A2A endpoints do not return.
+
 ## Archive
 
 Archiving a Shared Agent hides it from Workspace lists, pickers and the command
 menu while keeping its configuration and Sessions. An Org Admin archives it from
 **Organization settings → Agents**, which requires detaching it from every
 Workspace and removing it from every Blueprint first; detaching already deletes
-the Workspace's pins and A2A endpoints for it. Archived Shared Agents wait in the
-**Archived** section of that page until an Org Admin restores them.
+the Workspace's pins and A2A endpoints for it and keeps its Sessions there
+read-only. Archived Shared Agents wait in the **Archived** section of that page
+until an Org Admin restores them; a Shared Agent that is only detached from a
+Workspace waits in that Workspace's **Archived** section instead.
 
 ## Promote
 

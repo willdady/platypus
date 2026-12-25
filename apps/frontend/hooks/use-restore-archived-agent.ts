@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import { useSWRConfig } from "swr";
 import { useBackendUrl } from "@/components/auth-provider";
 import { restoreAgent } from "@/lib/agent-archive";
-import { matchesUrlKey, scopedUrl, type Scope } from "@/lib/api-write";
+import type { Scope } from "@/lib/api-write";
+import { agentScopeKeys } from "@/lib/agent-scope-refresh";
 
 export function useRestoreArchivedAgent(scope: Scope) {
   const backendUrl = useBackendUrl();
@@ -21,12 +22,7 @@ export function useRestoreArchivedAgent(scope: Scope) {
     const outcome = await restoreAgent(backendUrl, scope, agent.id);
     if (outcome.outcome === "success") {
       try {
-        const agentsUrl = scopedUrl(backendUrl, "agents", scope);
-        const sessionsUrl = scopedUrl(backendUrl, "sessions", scope);
-        await mutateCache(
-          (key) =>
-            matchesUrlKey(key, agentsUrl) || matchesUrlKey(key, sessionsUrl),
-        );
+        await mutateCache(agentScopeKeys(backendUrl, scope));
       } catch {
         // why: the list mutations below are the source of truth on success
       }

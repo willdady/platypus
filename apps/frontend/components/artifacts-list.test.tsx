@@ -116,6 +116,33 @@ describe("ArtifactsList", () => {
     );
   });
 
+  it("links Created by to a detached Agent's History", () => {
+    mockScopedSWR(
+      {
+        "/artifacts": list([
+          artifact({
+            createdByAgentId: "agent-detached",
+            createdByAgentName: "Detached Helper",
+          }),
+        ]),
+        "/agents?archived=true": [
+          { id: "agent-detached", name: "Detached Helper", reason: "detached" },
+        ],
+        "/agents": [],
+      },
+      { strict: true },
+    );
+    renderArtifacts();
+
+    expect(screen.getByText("Detached Helper")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Detached Helper" }),
+    ).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/agents/agent-detached/history",
+    );
+  });
+
   it("shows Created by as plain text when the Agent is unavailable here", () => {
     mockScopedSWR(
       {

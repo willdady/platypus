@@ -1,8 +1,10 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, gte, isNull } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { db } from "../index.ts";
 import {
   a2aEndpoint as a2aEndpointTable,
+  agent as agentTable,
+  agentSession as agentSessionTable,
   attachment as attachmentTable,
   workspace as workspaceTable,
   workspaceAgentHidden as workspaceAgentHiddenTable,
@@ -17,6 +19,10 @@ import {
 import { isScopedResourceType, resolveOrgScoped } from "./scoped-resource.ts";
 import { agentPinWhere, agentHiddenWhere } from "./agent-marks.ts";
 import { oneRow } from "../db/one-row.ts";
+import { runHeartbeatCutoff } from "../runs/agent-session-run-heartbeat.ts";
+
+const AGENT_DETACH_REPLYING_MESSAGE =
+  "This Agent is replying in this Workspace. Stop it or wait until it finishes, then detach it";
 
 export type AttachmentRow = typeof attachmentTable.$inferSelect;
 
@@ -109,6 +115,53 @@ export async function detachResource(
   }
 
   await db.transaction(async (tx) => {
+    if (resourceType === "agent") {
+      // why: Workspace first, then Agent, matching a turn claim and a Workspace deletion, so neither deadlocks
+      const [workspace] = await tx
+        .select({ id: workspaceTable.id })
+        .from(workspaceTable)
+        .where(
+          and(
+            eq(workspaceTable.id, workspaceId),
+            eq(workspaceTable.organizationId, orgId),
+          ),
+        )
+        .for("update")
+        .limit(1);
+      if (!workspace) {
+        throw new NotFoundError("Workspace not found in this organization");
+      }
+      const [agent] = await tx
+        .select({ id: agentTable.id })
+        .from(agentTable)
+        .where(
+          and(
+            eq(agentTable.id, resourceId),
+            eq(agentTable.organizationId, orgId),
+            isNull(agentTable.workspaceId),
+          ),
+        )
+        .for("update")
+        .limit(1);
+      if (agent) {
+        const [running] = await tx
+          .select({ id: agentSessionTable.id })
+          .from(agentSessionTable)
+          .where(
+            and(
+              eq(agentSessionTable.agentId, resourceId),
+              eq(agentSessionTable.workspaceId, workspaceId),
+              eq(agentSessionTable.status, "running"),
+              gte(agentSessionTable.runHeartbeatAt, runHeartbeatCutoff()),
+            ),
+          )
+          .limit(1);
+        if (running) {
+          throw new ConflictError(AGENT_DETACH_REPLYING_MESSAGE);
+        }
+      }
+    }
+
     const result = await tx
       .delete(attachmentTable)
       .where(

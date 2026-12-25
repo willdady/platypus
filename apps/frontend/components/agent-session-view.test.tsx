@@ -2927,7 +2927,7 @@ describe("Session files panel", () => {
   });
 });
 
-describe("a Session whose Agent is not available", () => {
+describe("a detached Agent's Session", () => {
   const otherAgent = {
     id: "other",
     name: "Other",
@@ -2936,12 +2936,20 @@ describe("a Session whose Agent is not available", () => {
     toolSetIds: [],
     skillIds: [],
   };
-  const openAgentSession = (agents: unknown[]) => {
+  const openAgentSession = (
+    agents: unknown[],
+    session: Record<string, unknown> = {},
+  ) => {
     harness.data.set("/agents", { results: agents });
+    harness.data.set("/agents?archived=true", {
+      results: [{ id: "detached", name: "Shared One", reason: "detached" }],
+    });
     harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
       status: "succeeded",
       messages: [],
       agentId: "detached",
+      readOnlyReason: "agent_detached",
+      ...session,
     });
     return renderAgentSession();
   };
@@ -2953,9 +2961,18 @@ describe("a Session whose Agent is not available", () => {
     openAgentSession(agents);
 
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.getByText("Detached")).toBeInTheDocument();
     expect(
-      screen.getByText(/Agent is no longer available in this workspace/),
+      screen.getByText(
+        "This agent is no longer attached to this workspace. An organization admin must attach it again to continue this session.",
+      ),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "New session" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Settings" }),
+    ).not.toBeInTheDocument();
     expect(harness.sendMessage).not.toHaveBeenCalled();
   });
 
@@ -2965,15 +2982,8 @@ describe("a Session whose Agent is not available", () => {
       message("a1", "a"),
       { ...message("u2", "q"), metadata: undefined },
     ];
-    harness.data.set("/agents", { results: [otherAgent] });
-    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
-      status: "succeeded",
-      messages,
-      agentId: "detached",
-    });
     harness.turn.messages = messages;
-
-    renderAgentSession();
+    openAgentSession([otherAgent], { messages });
 
     expect(
       screen.queryByRole("button", { name: "Edit u1" }),
@@ -2992,7 +3002,9 @@ describe("a Session whose Agent is not available", () => {
   });
 
   it("sends as before while the Session's Agent is available", async () => {
-    openAgentSession([{ ...otherAgent, id: "detached" }]);
+    openAgentSession([{ ...otherAgent, id: "detached" }], {
+      readOnlyReason: undefined,
+    });
 
     fireEvent.click(screen.getByTestId("submit"));
 
@@ -3569,11 +3581,12 @@ describe("the New session header action", () => {
     expect(newSession()).not.toBeInTheDocument();
   });
 
-  it("is hidden when the Session's Agent is no longer available", () => {
+  it("is hidden when the Session's Agent is detached", () => {
     harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
       status: "succeeded",
       messages: [],
       agentId: "detached",
+      readOnlyReason: "agent_detached",
     });
     harness.turn.messages = [message("u1", "Hello")];
 

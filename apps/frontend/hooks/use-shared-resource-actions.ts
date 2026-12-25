@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSWRConfig } from "swr";
 import type { AttachmentResourceType } from "@platypus/schemas";
 import { useBackendUrl } from "@/components/auth-provider";
 import {
@@ -8,6 +9,7 @@ import {
   writeAt,
   type Scope,
 } from "@/lib/api-write";
+import { agentScopeKeys } from "@/lib/agent-scope-refresh";
 import { fetcher } from "@/lib/utils";
 import { toast } from "sonner";
 import { useDeleteFlow, type DeleteFlow } from "@/hooks/use-delete-flow";
@@ -26,19 +28,28 @@ export function useSharedDetach<T extends NamedResource>({
   readonly scope: Scope;
   readonly mutate: () => void | Promise<unknown>;
 }): DeleteFlow<T> {
+  const { mutate: mutateCache } = useSWRConfig();
   return useDeleteFlow<T>({
-    delete: (target, backendUrl) => {
+    delete: async (target, backendUrl) => {
       const { orgId, workspaceId } = scope;
       // why: no workspace means no attachment address; answer 404 without a round trip
       if (!orgId || !workspaceId) {
-        return Promise.resolve({ outcome: "notFound", message: "Not found" });
+        return { outcome: "notFound", message: "Not found" };
       }
-      return detachResource(
+      const outcome = await detachResource(
         backendUrl,
         { orgId, workspaceId },
         resourceType,
         target.id,
       );
+      if (outcome.outcome === "success" && resourceType === "agent") {
+        try {
+          await mutateCache(agentScopeKeys(backendUrl, { orgId, workspaceId }));
+        } catch {
+          // why: the list's own mutation is the source of truth on success
+        }
+      }
+      return outcome;
     },
     mutate,
   });

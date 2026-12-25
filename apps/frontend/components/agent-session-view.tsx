@@ -89,7 +89,6 @@ import {
 } from "./context-meter";
 import { useMessageEditing } from "@/hooks/use-message-editing";
 import { useTurn } from "@/hooks/use-turn";
-import { TURN_AGENT_UNAVAILABLE_ERROR } from "@/lib/turn";
 import { useMutation } from "@/hooks/use-mutation";
 import { Dialog, DialogTrigger } from "./ui/dialog";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
@@ -462,17 +461,17 @@ export function AgentSessionView({
     [agentId, archivedAgents, selectedAgent],
   );
   const displayAgent = selectedAgent ?? archivedSelectedAgent;
+  const agentDetachedReadOnly =
+    agentSessionData?.readOnlyReason === "agent_detached";
   const agentArchivedReadOnly =
     agentSessionData?.readOnlyReason === "agent_archived";
+  const agentIsDetached =
+    archivedSelectedAgent?.reason === "detached" || agentDetachedReadOnly;
   const agentIsArchived =
-    Boolean(archivedSelectedAgent) || agentArchivedReadOnly;
+    archivedSelectedAgent?.reason === "archived" || agentArchivedReadOnly;
 
   const agentSessionHasNoAgent =
     Boolean(agentSessionData) && !agentSessionData?.agentId;
-  const agentSessionAgentGone =
-    Boolean(agentSessionData?.agentId) &&
-    agentsIfLoaded !== undefined &&
-    !agentsIfLoaded.some((agent) => agent.id === agentSessionData?.agentId);
   const a2aClientReadOnly = agentSessionData?.readOnlyReason === "a2a_client";
   const triggerRunReadOnly = agentSessionData?.readOnlyReason === "trigger_run";
   const agentSessionReadOnlyReason = a2aClientReadOnly
@@ -481,14 +480,14 @@ export function AgentSessionView({
       : "This session belongs to an A2A client. Only it can add messages."
     : triggerRunReadOnly
       ? "This session belongs to a Trigger run, so it can't be changed here."
-      : agentArchivedReadOnly
-        ? ownsWorkspace
-          ? "This agent is archived. Restore it to continue this session."
-          : "This agent is archived."
-        : agentSessionHasNoAgent
-          ? "This session has no Agent, so it can't be continued."
-          : agentSessionAgentGone
-            ? TURN_AGENT_UNAVAILABLE_ERROR
+      : agentDetachedReadOnly
+        ? "This agent is no longer attached to this workspace. An organization admin must attach it again to continue this session."
+        : agentArchivedReadOnly
+          ? ownsWorkspace
+            ? "This agent is archived. Restore it to continue this session."
+            : "This agent is archived."
+          : agentSessionHasNoAgent
+            ? "This session has no Agent, so it can't be continued."
             : null;
   const canInteract = canSendMessages && !agentSessionReadOnlyReason;
 
@@ -729,7 +728,8 @@ export function AgentSessionView({
     !canSendMessages ||
     a2aClientReadOnly ||
     triggerRunReadOnly ||
-    agentIsArchived ? null : newSessionLoading ? (
+    agentIsArchived ||
+    agentIsDetached ? null : newSessionLoading ? (
       newSessionDisabled
     ) : agentId && selectedAgent ? (
       messages.length === 0 ? (
@@ -799,11 +799,15 @@ export function AgentSessionView({
       <span className="max-w-18 truncate text-xs font-medium md:max-w-16 lg:max-w-20 sm:text-sm xl:max-w-32">
         {displayAgent.name}
       </span>
-      {agentIsArchived && <ArchivedBadge />}
+      {agentIsDetached ? (
+        <ArchivedBadge label="Detached" />
+      ) : (
+        agentIsArchived && <ArchivedBadge />
+      )}
     </div>
   ) : null;
   const settingsButton =
-    settingsHref && !agentIsArchived ? (
+    settingsHref && !agentIsArchived && !agentIsDetached ? (
       <Button
         asChild
         variant="ghost"
