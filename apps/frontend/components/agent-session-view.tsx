@@ -1448,6 +1448,13 @@ export function AgentSessionView({
                 tasks={runningTasks}
                 scope={scope}
                 canStop={ownsWorkspace}
+                canStopAll={
+                  ownsWorkspace &&
+                  !triggerRunReadOnly &&
+                  !a2aClientReadOnly &&
+                  !delegatedTaskReadOnly
+                }
+                agentSessionId={agentSessionId}
                 onStopped={refreshDelegatedTasks}
                 sessionKey={agentSessionId}
               />

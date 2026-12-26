@@ -52,6 +52,7 @@ import { AGENT_SESSION_BUSY_MESSAGE } from "../runs/sinks/agent-session-sink.ts"
 import {
   anyAgentSessionRunIsLive,
   delegatedAgentSessionIds,
+  liveDelegatedAgentSessionIds,
 } from "../services/delegated-agent-sessions.ts";
 import { startTurn } from "../services/turn-start.ts";
 import { normalizeWebToolParts } from "../runs/web-tool-normalize.ts";
@@ -524,6 +525,57 @@ agentSession.post(
           200,
         )
       : c.json({ message: "Cancellation requested" }, 200);
+  },
+);
+
+agentSession.post(
+  "/:agentSessionId/tasks/cancel",
+  requireAuth,
+  requireOrgAccess(),
+  requireWorkspaceAccess,
+  requireWorkspaceOwner,
+  async (c) => {
+    const agentSessionId = c.req.param("agentSessionId");
+    const { workspaceId } = workspaceScopeOf(c);
+    const owned = await requireOwned(db, "agentSession", {
+      id: agentSessionId,
+      workspaceId,
+    });
+    if (!isOwnInboxSession(owned)) {
+      throw new ConflictError(
+        "Only your own Session can stop its tasks on their own",
+      );
+    }
+
+    const taskIds = await liveDelegatedAgentSessionIds(
+      db,
+      agentSessionId,
+      workspaceId,
+    );
+    if (taskIds.length === 0) return c.json({ stopped: 0 });
+
+    const results = await Promise.allSettled(
+      taskIds.map((taskId) => cancelRun(taskId)),
+    );
+    let stopped = 0;
+    results.forEach((result, index) => {
+      if (result.status === "fulfilled") {
+        stopped += 1;
+        return;
+      }
+      logger.warn(
+        {
+          agentSessionId,
+          taskAgentSessionId: taskIds[index],
+          ...errorLogFields(result.reason),
+        },
+        "Failed to stop a delegated task",
+      );
+    });
+    if (stopped === 0) {
+      return c.json({ error: "Could not stop the tasks" }, 500);
+    }
+    return c.json({ stopped });
   },
 );
 

@@ -1,8 +1,11 @@
-import { inArray } from "drizzle-orm";
+import { and, eq, gte, inArray } from "drizzle-orm";
 import type { AgentSessionStatus } from "@platypus/schemas";
 import type { db, Tx } from "../index.ts";
 import { agentSession as agentSessionTable } from "../db/schema.ts";
-import { agentSessionRunIsLive } from "../runs/agent-session-run-heartbeat.ts";
+import {
+  agentSessionRunIsLive,
+  runHeartbeatCutoff,
+} from "../runs/agent-session-run-heartbeat.ts";
 
 export const delegatedAgentSessionIds = async (
   database: typeof db | Tx,
@@ -14,6 +17,26 @@ export const delegatedAgentSessionIds = async (
     .select({ id: agentSessionTable.id })
     .from(agentSessionTable)
     .where(inArray(agentSessionTable.parentAgentSessionId, wanted));
+  return rows.map(({ id }) => id);
+};
+
+export const liveDelegatedAgentSessionIds = async (
+  database: typeof db | Tx,
+  parentAgentSessionId: string,
+  workspaceId: string,
+  now: number = Date.now(),
+): Promise<string[]> => {
+  const rows = await database
+    .select({ id: agentSessionTable.id })
+    .from(agentSessionTable)
+    .where(
+      and(
+        eq(agentSessionTable.parentAgentSessionId, parentAgentSessionId),
+        eq(agentSessionTable.workspaceId, workspaceId),
+        eq(agentSessionTable.status, "running"),
+        gte(agentSessionTable.runHeartbeatAt, runHeartbeatCutoff(now)),
+      ),
+    );
   return rows.map(({ id }) => id);
 };
 

@@ -434,12 +434,15 @@ While at least one task of the Session is running, a line directly above the
 waiting list and the message box says how many are running — for example **2
 tasks running**. Open it to list each task with its Agent's name, the start of
 the task, **Open session** and **Stop**. Only the Workspace Owner sees
-**Stop**; everyone who can read the Session sees the line and the list. The
-line refreshes every few seconds while a task runs, even after the reply has
-ended, and hides when none is running. It lists every running task of the
-Session even when the reply that delegated it is not on screen. A screen reader
-is told when a task ends. The tasks keep running if you close the tab or stop
-the reply.
+**Stop**; everyone who can read the Session sees the line and the list. When at
+least two tasks are running in your own Session, the Workspace Owner also sees
+**Stop all tasks** on the line itself, without opening the list; while those
+tasks are stopping it is disabled and reads **Stopping tasks…**, and a screen
+reader is told that they are being stopped. The line refreshes every few
+seconds while a task runs, even after the reply has ended, and hides when none
+is running. It lists every running task of the Session even when the reply that
+delegated it is not on screen. A screen reader is told when a task ends. The
+tasks keep running if you close the tab or stop the reply.
 
 The delegated Session is read-only. At the top it says **Delegated by {Agent
 name}**, linking back to the Session that asked for the task, or to the Trigger
@@ -453,12 +456,30 @@ work. An Org Admin who does not own the Workspace can open it too.
 
 ## Stopping a delegated task
 
-Only the Workspace Owner can stop one delegated task and leave the rest of the
-reply running. A **Stop** button sits beside **Open session** on the task's row
-in the parent Session while it runs, and in each row of the running tasks line
-above the message box. Both stop only the task they belong to; the buttons are
-named **Stop {Agent name}** so several running tasks can be told apart. After
-you press one, it stays disabled until that task ends.
+In your own Session there are three ways to stop work, and each stops only what
+it names. Only the Workspace Owner can use any of them.
+
+- **Stop one task.** A **Stop** button sits beside **Open session** on the
+  task's row in the parent Session while it runs, and in each row of the running
+  tasks line above the message box. Both stop only the task they belong to; the
+  buttons are named **Stop {Agent name}** so several running tasks can be told
+  apart. After you press one, it stays disabled until that task ends.
+- **Stop all tasks.** When at least two tasks are running, **Stop all tasks** on
+  the running tasks line stops every task the Session has running and leaves
+  the reply alone. It needs no confirmation. It stays disabled and shows
+  **Stopping tasks…** until the tasks have ended, and if it fails the error is
+  shown and the button works again. A task that starts after you press it is not
+  stopped. If one task cannot be stopped the others still are; an error is shown
+  only when none could be stopped.
+- **Stop the reply.** The message box's **Stop** button and **Escape** stop the
+  reply and leave its tasks running. The running tasks line stays until they
+  end, and each still finishes and saves its result, which joins a reply still
+  being written or the first model call of your next message.
+
+A Trigger run or A2A Session still stops every task it delegated along with the
+reply, and their rows read **Stopped** too with the line **This task did not
+finish.** They have no **Stop all tasks** button, because stopping the parent
+already stops its tasks.
 
 The task's Session ends as cancelled and keeps whatever it had written. In your
 own Session, its row's state reads **Stopped** with **You stopped this task
@@ -467,14 +488,6 @@ text was written, marked as stopped. The parent Agent is told the User stopped
 the task, that what came back is partial, and to carry on with the rest of its
 work without delegating that task again unless you ask. A stopped task is not
 counted as a failed Tool call.
-
-In your own Session, stopping the reply leaves its tasks running; the running
-tasks line stays until they end, and each still finishes and saves its result,
-which joins a reply still being written or the first model call of your next
-message. A Trigger run or A2A Session still stops every task it delegated along
-with the reply, and their rows read **Stopped** too with the line **This task
-did not finish.** Use the task's **Stop** button when you want only that task
-stopped: its result says you stopped it and carries the partial text.
 
 ## Approving a tool call
 

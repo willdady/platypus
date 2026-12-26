@@ -6,7 +6,12 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { authMock, stubPendingSave, toastMock } from "@/test/test-utils";
+import {
+  authMock,
+  stubPendingSave,
+  toastError,
+  toastMock,
+} from "@/test/test-utils";
 import { RunningTasks } from "./running-tasks";
 import type { RunningTask } from "@/hooks/use-delegated-tasks";
 
@@ -109,6 +114,87 @@ describe("RunningTasks", () => {
       "http://test/organizations/org1/workspaces/ws1/sessions/task-1/cancel",
     );
     expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: "POST" });
+  });
+
+  it("shows Stop all tasks outside the list trigger when at least two tasks run", () => {
+    const { rerender } = render(
+      <RunningTasks tasks={tasks} scope={scope} canStop />,
+    );
+    const trigger = screen.getByRole("button", { name: /2 tasks running/ });
+    const stopAll = screen.getByRole("button", { name: "Stop all tasks" });
+    expect(trigger.contains(stopAll)).toBe(false);
+
+    rerender(<RunningTasks tasks={[tasks[0]]} scope={scope} canStop />);
+    expect(
+      screen.queryByRole("button", { name: "Stop all tasks" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("stops all tasks without opening the list and says it is stopping", async () => {
+    const { fetchMock, resolve } = stubPendingSave({ stopped: 2 });
+    const { rerender } = render(
+      <RunningTasks tasks={tasks} scope={scope} canStop agentSessionId="s1" />,
+    );
+
+    const stopAll = screen.getByRole("button", { name: "Stop all tasks" });
+    fireEvent.click(stopAll);
+
+    expect(stopAll).toBeDisabled();
+    expect(stopAll).toHaveTextContent("Stopping tasks…");
+    expect(screen.getByRole("status")).toHaveTextContent("Stopping tasks.");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "http://test/organizations/org1/workspaces/ws1/sessions/s1/tasks/cancel",
+    );
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: "POST" });
+
+    resolve();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Stopping tasks…" }),
+      ).toBeDisabled(),
+    );
+
+    rerender(
+      <RunningTasks
+        tasks={[tasks[0]]}
+        scope={scope}
+        canStop
+        agentSessionId="s1"
+      />,
+    );
+    rerender(
+      <RunningTasks
+        tasks={tasks}
+        scope={scope}
+        canStop
+        agentSessionId="s1"
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Stopping tasks…" }),
+    ).toBeDisabled();
+  });
+
+  it("enables Stop all tasks again and shows the error when it fails", async () => {
+    const { fetchMock, resolve } = stubPendingSave(
+      { error: "Could not stop the tasks" },
+      500,
+    );
+    render(
+      <RunningTasks tasks={tasks} scope={scope} canStop agentSessionId="s1" />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Stop all tasks" }));
+    resolve();
+
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith("Could not stop the tasks"),
+    );
+    expect(
+      screen.getByRole("button", { name: "Stop all tasks" }),
+    ).toBeEnabled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("announces when a task ends and keeps the announcement after the line hides", () => {
