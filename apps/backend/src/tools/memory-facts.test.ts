@@ -18,6 +18,7 @@ import { callOkTool, callTool } from "../test-utils.ts";
 import {
   createMemoryFactTools,
   FORGET_FACT_NOTE,
+  REMEMBER_FACT_CHANGED_NOTE,
   forgetFactInputSchema,
   rememberFactInputSchema,
 } from "./memory-facts.ts";
@@ -160,6 +161,7 @@ const tool = (
     sessionId: "current",
     ownerId: "u1",
     frontendUrl: "https://app.example",
+    promptFacts: [],
     ...over,
   });
 
@@ -392,6 +394,123 @@ describe("rememberFact", () => {
       }),
     );
     expect((await factRows()).length).toBe(USER_FACT_MAX_PER_WORKSPACE);
+  });
+});
+
+describe("rememberFact with facts already saved", () => {
+  const JOB_TEXT = "User is 45 years old and lives in Melbourne Australia.";
+  const AGENT_TEXT = "User is 45 years old and lives in Melbourne, Australia.";
+
+  it("keeps one copy when the background job already learned the same fact, marked as this Agent's", async () => {
+    await seedFact({
+      id: "fact-job",
+      text: JOB_TEXT,
+      author: "job",
+      agentSessionId: "current",
+    });
+
+    expect(await rememberOk({ text: AGENT_TEXT })).toEqual({
+      id: "fact-job",
+      text: AGENT_TEXT,
+    });
+    expect(await factRows()).toEqual([
+      {
+        id: "fact-job",
+        workspace_id: "ws-1",
+        text: AGENT_TEXT,
+        author: "agent",
+        agent_session_id: "current",
+      },
+    ]);
+  });
+
+  it("leaves a fact the User wrote untouched when it already says the same", async () => {
+    await seedFact({ id: "fact-user", text: "Drinks  TEA", author: "user" });
+
+    expect(await rememberOk({ text: "Drinks tea." })).toEqual({
+      id: "fact-user",
+      text: "Drinks  TEA",
+    });
+    expect(await factRows()).toEqual([
+      expect.objectContaining({
+        id: "fact-user",
+        text: "Drinks  TEA",
+        author: "user",
+      }),
+    ]);
+  });
+
+  it("removes the replaced fact when another already says the new text", async () => {
+    await seedFact({ id: "fact-a", text: "Lives in Sydney", author: "agent" });
+    await seedFact({ id: "fact-b", text: "Lives in Perth", author: "user" });
+
+    expect(
+      await rememberOk({ text: "Lives in Perth.", replaceFactId: "fact-a" }),
+    ).toEqual({ id: "fact-b", text: "Lives in Perth" });
+    expect((await factRows()).map((row) => row.id)).toEqual(["fact-b"]);
+  });
+
+  it.each([
+    ["Writes C", "Writes C++"],
+    ["Pays 35 dollars", "Pays 3.5 dollars"],
+    ["Has two cats", "Has three cats"],
+  ])("keeps %s and %s apart", async (stored, text) => {
+    await seedFact({ id: "fact-1", text: stored, author: "agent" });
+
+    await callOkTool(
+      tool({ promptFacts: [{ id: "fact-1", text: stored }] }).rememberFact,
+      { text },
+    );
+
+    expect((await factRows()).map((row) => row.text).sort()).toEqual(
+      [stored, text].sort(),
+    );
+  });
+
+  it("holds a new fact and lists what changed since the prompt, until the Agent has checked", async () => {
+    await seedFact({ id: "seen", text: "Drinks tea", author: "user" });
+    await seedFact({ id: "edited", text: "Has three cats", author: "user" });
+    await seedFact({ id: "new", text: JOB_TEXT, author: "job" });
+    const { rememberFact } = tool({
+      promptFacts: [
+        { id: "seen", text: "Drinks tea" },
+        { id: "edited", text: "Has two cats" },
+      ],
+    });
+    const text = "Lives in Melbourne, aged 45";
+
+    const held = (await callTool(rememberFact, { text })) as {
+      changedFacts: unknown[];
+    };
+    expect(held).toEqual({
+      saved: false,
+      changedFacts: expect.any(Array) as unknown,
+      note: REMEMBER_FACT_CHANGED_NOTE,
+    });
+    expect(held.changedFacts).toHaveLength(2);
+    expect(held.changedFacts).toEqual(
+      expect.arrayContaining([
+        { id: "edited", text: "Has three cats", author: "user" },
+        { id: "new", text: JOB_TEXT, author: "job" },
+      ]),
+    );
+    expect(await factRows()).toHaveLength(3);
+
+    await callOkTool(rememberFact, { text, replaceFactId: "new" });
+    expect(await factRows()).toHaveLength(3);
+
+    await callOkTool(rememberFact, {
+      text: "Plays chess",
+      checkedChangedFacts: true,
+    });
+    expect(await factRows()).toHaveLength(4);
+  });
+
+  it("does not hold a fact because of one this Agent saved in the same Session", async () => {
+    await rememberOk({ text: "Drinks tea" });
+    await rememberOk({ text: "Plays chess" });
+
+    expect(await factRows()).toHaveLength(2);
   });
 });
 

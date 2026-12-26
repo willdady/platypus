@@ -159,6 +159,51 @@ describe("createUserFact at the Workspace limit", () => {
   });
 });
 
+describe("adding a fact that is already saved", () => {
+  const add = (text: string) =>
+    createUserFact(db, { workspaceId: "ws-1", ownerId: "u1" }, { text });
+
+  it("takes over a fact the job or an Agent wrote instead of adding a copy", async () => {
+    await client.query(
+      `UPDATE "user_fact" SET "author" = 'job', "text" = 'Lives in Melbourne Australia.'
+       WHERE "id" = 'fact-1'`,
+    );
+
+    expect(await add("Lives in Melbourne, Australia.")).toMatchObject({
+      id: "fact-1",
+      text: "Lives in Melbourne, Australia.",
+      author: "user",
+    });
+    expect(await listUserFacts(db, { workspaceId: "ws-1" })).toHaveLength(99);
+  });
+
+  it("refuses a copy of a fact the User wrote", async () => {
+    await expect(add("fact 1.")).rejects.toBeInstanceOf(ConflictError);
+    expect(await listUserFacts(db, { workspaceId: "ws-1" })).toHaveLength(99);
+  });
+
+  it("saves one of two simultaneous Agent saves of the same fact", async () => {
+    const save = (text: string) =>
+      rememberAgentFact(
+        db,
+        { workspaceId: "ws-1", ownerId: "u1", agentSessionId: "current" },
+        { text },
+      );
+    await client.query(`
+      INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "modelIds", "memory_extraction_model_id")
+        VALUES ('p-1', 'ws-1', 'P', 'OpenAI', 'k', '[]', 'm');
+      INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
+        VALUES ('a-1', 'ws-1', 'p-1', 'A', 'D', 'm');
+      INSERT INTO "agent_session" ("id", "workspace_id", "agent_id")
+        VALUES ('current', 'ws-1', 'a-1');
+    `);
+
+    await Promise.all([save("Drinks tea"), save("Drinks tea.")]);
+
+    expect(await listUserFacts(db, { workspaceId: "ws-1" })).toHaveLength(100);
+  });
+});
+
 describe("Agent fact writes under the Workspace lock", () => {
   it("does not delete a fact the User edits while forgetAgentFacts waits for the lock", async () => {
     await client.query(

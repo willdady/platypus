@@ -639,6 +639,7 @@ export const prepareTurn = async (
           sessionId: input.sessionId,
           ownerId: user.id,
           frontendUrl,
+          promptFacts: userFacts,
         }),
       );
     }

@@ -40,6 +40,7 @@ import { listScopedByIdsForWorkspaces } from "./scoped-resource.ts";
 import { loadActivePath } from "./agent-session-messages.ts";
 import {
   applyFactChanges,
+  factsChangedSince,
   markMessagesFactsRead,
   someMessagesHaveFactsRead,
 } from "./memory-fact-changes.ts";
@@ -59,6 +60,9 @@ const DEFAULT_BUDGET_TOKENS = 32_000;
 export const SUMMARY_TIMEOUT_MS = 120_000;
 const SUMMARY_MAX_OUTPUT_TOKENS = 8_192;
 const SUMMARY_MAX_RETRIES = 1;
+
+// why: facts rarely change during a call; a second change leaves the messages for the next run
+const MAX_FACTS_CHANGED_RETRIES = 1;
 
 export const BATCH_DEADLINE_MS = 10 * 60_000;
 
@@ -280,12 +284,14 @@ type SaveRecapInput = {
   workspaceId: string;
   expectedOwnerId: string;
   unreadMessageIds: string[];
+  promptFacts: PromptFact[];
   factChanges: FactChange[];
   parsedDroppedFactChanges: number;
 };
 
 type SaveRecapResult = {
   saved: boolean;
+  factsChanged?: boolean;
   droppedFactChanges: number;
 };
 
@@ -298,6 +304,7 @@ const saveRecap = async ({
   workspaceId,
   expectedOwnerId,
   unreadMessageIds,
+  promptFacts,
   factChanges,
   parsedDroppedFactChanges,
 }: SaveRecapInput): Promise<SaveRecapResult> =>
@@ -333,6 +340,15 @@ const saveRecap = async ({
       if (readSinceCall) {
         droppedFactChanges += factChanges.length;
       } else if (factChanges.length > 0) {
+        if (factChanges.some((change) => change.op !== "remove")) {
+          const current = await tx
+            .select({ id: userFactTable.id, text: userFactTable.text })
+            .from(userFactTable)
+            .where(eq(userFactTable.workspaceId, workspaceId));
+          if (factsChangedSince(current, promptFacts).length > 0) {
+            return { ...unsaved, factsChanged: true };
+          }
+        }
         const applied = await applyFactChanges(tx, {
           workspaceId,
           agentSessionId,
@@ -490,6 +506,7 @@ const processAgentSession = async (
 
   let callCount = 0;
   let messageCount = 0;
+  let factsChangedRetries = 0;
 
   while (pending.length > 0) {
     const facts = scope.learnsFacts
@@ -745,9 +762,22 @@ const processAgentSession = async (
       workspaceId: scope.workspaceId,
       expectedOwnerId: scope.ownerId,
       unreadMessageIds,
+      promptFacts: facts,
       factChanges: askFacts ? parsed.factChanges : [],
       parsedDroppedFactChanges: askFacts ? parsed.droppedFactChanges : 0,
     });
+    if (saveResult.factsChanged) {
+      if (factsChangedRetries < MAX_FACTS_CHANGED_RETRIES) {
+        factsChangedRetries++;
+        continue;
+      }
+      logger.info(
+        { agentSessionId },
+        "Memory recap extraction left for the next run: User facts kept changing",
+      );
+      await failClaim(agentSessionId, token);
+      return;
+    }
     if (!saveResult.saved) return;
     if (saveResult.droppedFactChanges > 0) {
       logger.warn(

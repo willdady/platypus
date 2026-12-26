@@ -80,3 +80,11 @@ rest, and keyword search still finds them meanwhile.
 - **A Workspace transfer always deletes User facts,** because they describe the previous Owner. Recaps follow their Sessions. This will narrow ADR-0035, which moves all Memories when history is kept.
 - **A Shared Agent's Memory never crosses Workspaces.**
 - **Letting an A2A endpoint use Memory exposes it.** Its setting has to warn that an outside client could draw User facts and recaps out of the Agent.
+
+> **Note (2026-12-27):** the same fact is stored once. A save that differs from a
+> stored fact only in capitals, spacing, quotes or sentence punctuation updates
+> that fact, or leaves it alone when the User wrote it. Rewordings are left to the
+> model, which is shown facts changed since its prompt was written before it can
+> add one. Comparing facts by embedding was rejected: a correction ("has three
+> cats") looks almost the same as the fact it corrects ("has two cats"), and it
+> would work only where an embedding Provider is set.

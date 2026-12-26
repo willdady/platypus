@@ -8,6 +8,37 @@ import {
 } from "../db/schema.ts";
 import type { FactChange } from "./memory-reply.ts";
 
+type FactText = Pick<typeof userFactTable.$inferSelect, "id" | "text">;
+type AuthoredFact = FactText &
+  Pick<typeof userFactTable.$inferSelect, "author">;
+
+// why: only sentence punctuation goes, so "C" and "C++", or "3.5" and "35", stay different
+const comparableText = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/['"‘’“”]/g, "")
+    .replace(/[.,;:!?]+(?=\s|$)/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+// why: one the User wrote comes first, since it must stay as written
+export const findSameFact = <Fact extends AuthoredFact>(
+  facts: Fact[],
+  text: string,
+): Fact | undefined => {
+  const wanted = comparableText(text);
+  const same = facts.filter((fact) => comparableText(fact.text) === wanted);
+  return same.find((fact) => fact.author === "user") ?? same[0];
+};
+
+export const factsChangedSince = <Fact extends FactText>(
+  facts: Fact[],
+  seen: readonly FactText[],
+): Fact[] => {
+  const seenText = new Map(seen.map((fact) => [fact.id, fact.text]));
+  return facts.filter((fact) => seenText.get(fact.id) !== fact.text);
+};
+
 export type ApplyFactChangesResult = {
   dropped: number;
 };
@@ -29,6 +60,7 @@ export const applyFactChanges = async (
     .select({
       id: userFactTable.id,
       author: userFactTable.author,
+      text: userFactTable.text,
     })
     .from(userFactTable)
     .where(eq(userFactTable.workspaceId, workspaceId));
@@ -54,6 +86,12 @@ export const applyFactChanges = async (
       result.dropped++;
       continue;
     }
+    const others = [...factsById.values()].filter(({ id }) => id !== fact.id);
+    if (findSameFact(others, change.text)) {
+      await tx.delete(userFactTable).where(scopedFact(change.id));
+      factsById.delete(change.id);
+      continue;
+    }
     await tx
       .update(userFactTable)
       .set({
@@ -63,15 +101,20 @@ export const applyFactChanges = async (
         updatedAt: now,
       })
       .where(scopedFact(change.id));
-    factsById.set(change.id, { ...fact, author: "job" });
+    factsById.set(change.id, {
+      ...fact,
+      author: "job",
+      text: change.text,
+    });
   }
 
-  let factCount = factsById.size;
   for (const change of changes) {
     if (change.op !== "add") continue;
-    if (factCount >= USER_FACT_MAX_PER_WORKSPACE) continue;
+    if (factsById.size >= USER_FACT_MAX_PER_WORKSPACE) continue;
+    if (findSameFact([...factsById.values()], change.text)) continue;
+    const id = nanoid();
     await tx.insert(userFactTable).values({
-      id: nanoid(),
+      id,
       workspaceId,
       text: change.text,
       author: "job",
@@ -79,7 +122,7 @@ export const applyFactChanges = async (
       createdAt: now,
       updatedAt: now,
     });
-    factCount++;
+    factsById.set(id, { id, author: "job", text: change.text });
   }
 
   return result;
