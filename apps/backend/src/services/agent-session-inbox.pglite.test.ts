@@ -715,7 +715,7 @@ describe("the Session Inbox", () => {
     ]);
   });
 
-  it("leaves the entry waiting when the Turn is refused before the claim", async () => {
+  it("leaves the entry waiting while the Agent is archived and answers it after restore", async () => {
     await seedSession();
     await pg.query(`UPDATE "agent" SET "archived_at" = now() WHERE "id" = $1`, [
       AGENT,
@@ -724,7 +724,7 @@ describe("the Session Inbox", () => {
       await pg.query(
         `INSERT INTO "agent_session_inbox"
            ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
-         VALUES ($1, 'entry-1', 1, 'user', 'queue', '[]'::jsonb, 'waiting')`,
+         VALUES ($1, 'entry-1', 1, 'user', 'queue', '[{"type":"text","text":"hi"}]'::jsonb, 'waiting')`,
         [SESSION],
       );
       const outcome = await startNextTurnFromInbox({
@@ -740,6 +740,13 @@ describe("the Session Inbox", () => {
         [AGENT],
       );
     }
+
+    await startWaitingInboxTurns();
+    await vi.waitFor(async () => {
+      expect((await inboxRows())[0]?.state).toBe("delivered");
+    });
+    expect(harness.calls).toHaveLength(1);
+    expect(messageIdsOfTurns()).toEqual(["entry-1"]);
   });
 
   it("logs no error when another instance wins the claim", async () => {

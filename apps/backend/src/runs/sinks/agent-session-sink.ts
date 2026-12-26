@@ -27,6 +27,12 @@ import {
   insertTaskResultInboxEntry,
   taskResultForSessionEnd,
 } from "../../services/task-result.ts";
+import { isOwnInboxSession } from "../../services/own-inbox-session.ts";
+import {
+  agentSessionAgentState,
+  AGENT_SESSION_AGENT_ARCHIVED_MESSAGE,
+  AGENT_SESSION_AGENT_DETACHED_MESSAGE,
+} from "../../services/agent-session-write-guard.ts";
 import { afterTurn } from "../../services/agent-session-summary.ts";
 import { extractFiles } from "../../storage/utils.ts";
 import { storable } from "../../utils/storable.ts";
@@ -153,6 +159,50 @@ export class AgentSessionSink implements RunSink {
         .for("share");
       if (!owned) {
         throw new ConflictError("This Workspace has been transferred");
+      }
+      const creating = this.params.newAgentSession;
+      const parentAgentSessionId =
+        creating && "parentAgentSessionId" in creating
+          ? creating.parentAgentSessionId
+          : undefined;
+      if (parentAgentSessionId) {
+        // why: delete takes FOR UPDATE on the parent Session, so starting a Task either sees it gone or blocks the delete
+        const [parentSession] = await tx
+          .select({
+            id: agentSessionTable.id,
+            agentId: agentSessionTable.agentId,
+          })
+          .from(agentSessionTable)
+          .where(
+            and(
+              eq(agentSessionTable.id, parentAgentSessionId),
+              eq(agentSessionTable.workspaceId, workspaceId),
+            ),
+          )
+          .for("share")
+          .limit(1);
+        if (!parentSession) {
+          throw new ConflictError(
+            "The Session that delegated this task no longer exists",
+          );
+        }
+        // why: archive and detach take FOR UPDATE on the parent Agent, matching a Turn's claim lock
+        await tx
+          .select({ id: agentTable.id })
+          .from(agentTable)
+          .where(eq(agentTable.id, parentSession.agentId))
+          .for("share");
+        const parentAgentState = await agentSessionAgentState(
+          tx,
+          { agentId: parentSession.agentId },
+          workspaceId,
+        );
+        if (parentAgentState === "archived") {
+          throw new ConflictError(AGENT_SESSION_AGENT_ARCHIVED_MESSAGE);
+        }
+        if (parentAgentState === "detached") {
+          throw new ConflictError(AGENT_SESSION_AGENT_DETACHED_MESSAGE);
+        }
       }
       // why: archive takes FOR UPDATE on the Agent, so the claim either sees it archived or blocks the archive
       await tx
@@ -444,16 +494,35 @@ export class AgentSessionSink implements RunSink {
       : undefined;
   }
 
-  private async lockWorkspaceForTaskResult(tx: FollowUpTx): Promise<boolean> {
-    if (!this.taskResultParentSessionId()) return true;
+  private async deliversTaskResult(tx: FollowUpTx): Promise<boolean> {
+    const parentAgentSessionId = this.taskResultParentSessionId();
+    if (!parentAgentSessionId || !this.params.taskResultAgentName) {
+      return false;
+    }
     // why: a Workspace transfer or delete takes its lock first, so this cannot deadlock with either
     const [workspace] = await tx
       .select({ ownerId: workspaceTable.ownerId })
       .from(workspaceTable)
       .where(eq(workspaceTable.id, this.params.workspaceId))
       .for("share");
+    if (!workspace) return false;
+    const [parent] = await tx
+      .select({
+        triggerRunId: agentSessionTable.triggerRunId,
+        a2aEndpointId: agentSessionTable.a2aEndpointId,
+        parentAgentSessionId: agentSessionTable.parentAgentSessionId,
+      })
+      .from(agentSessionTable)
+      .where(
+        and(
+          eq(agentSessionTable.id, parentAgentSessionId),
+          eq(agentSessionTable.workspaceId, this.params.workspaceId),
+        ),
+      )
+      .limit(1);
+    const ownParent = !!parent && isOwnInboxSession(parent);
     // why: a transferred Workspace stops the task without delivering a result to its new Owner
-    return workspace?.ownerId === this.params.ownerId;
+    return ownParent && workspace.ownerId === this.params.ownerId;
   }
 
   private async runEnding(
@@ -493,10 +562,17 @@ export class AgentSessionSink implements RunSink {
   ): Promise<"ended" | "lost"> {
     const write = async (tx: FollowUpTx, recordEnd: boolean) => {
       const deliverTaskResult = recordEnd
-        ? await this.lockWorkspaceForTaskResult(tx)
+        ? await this.deliversTaskResult(tx)
         : false;
+      const storedStatus =
+        recordEnd &&
+        deliverTaskResult &&
+        status === "cancelled" &&
+        runRegistry.stopping
+          ? "failed"
+          : status;
       await this.updateHeldAgentSession(tx, {
-        status,
+        status: storedStatus,
         ...this.restoredLeaf(),
         updatedAt: new Date(),
       });
@@ -648,7 +724,7 @@ export class AgentSessionSink implements RunSink {
     try {
       await transactionWithFollowUp(db, async (tx) => {
         const deliverTaskResult = args.ending
-          ? await this.lockWorkspaceForTaskResult(tx)
+          ? await this.deliversTaskResult(tx)
           : false;
         if (reply) {
           const parts = await rewriteSteeringPartsForStorage({
@@ -686,7 +762,17 @@ export class AgentSessionSink implements RunSink {
           });
         }
 
-        await this.updateHeldAgentSession(tx, dbValues);
+        const storedStatus =
+          args.ending &&
+          deliverTaskResult &&
+          args.status === "cancelled" &&
+          runRegistry.stopping
+            ? "failed"
+            : args.status;
+        await this.updateHeldAgentSession(tx, {
+          ...dbValues,
+          status: storedStatus,
+        });
 
         if (args.ending) {
           await this.runEnding(

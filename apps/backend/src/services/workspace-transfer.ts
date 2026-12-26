@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db, type Tx } from "../index.ts";
 import {
   a2aEndpoint as a2aEndpointTable,
@@ -161,6 +161,31 @@ export const applyWorkspaceTransfer = async (
       updatedAt: now,
     })
     .where(eq(workspaceTable.id, workspaceId));
+
+  // why: a background Task belongs to the old Owner; end it without a result so the new Owner never receives one
+  await tx
+    .update(agentSessionTable)
+    .set({ status: "cancelled", runClaim: null, updatedAt: now })
+    .where(
+      and(
+        eq(agentSessionTable.workspaceId, workspaceId),
+        eq(agentSessionTable.status, "running"),
+        inArray(
+          agentSessionTable.parentAgentSessionId,
+          tx
+            .select({ id: agentSessionTable.id })
+            .from(agentSessionTable)
+            .where(
+              and(
+                eq(agentSessionTable.workspaceId, workspaceId),
+                isNull(agentSessionTable.triggerRunId),
+                isNull(agentSessionTable.a2aEndpointId),
+                isNull(agentSessionTable.parentAgentSessionId),
+              ),
+            ),
+        ),
+      ),
+    );
 
   await tx
     .update(triggerTable)

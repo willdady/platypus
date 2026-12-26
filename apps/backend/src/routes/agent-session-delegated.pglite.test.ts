@@ -613,7 +613,7 @@ describe("delegated Sessions API", () => {
       const live = await app.request(`${BASE}/ui`, { method: "DELETE" });
       expect(live.status).toBe(409);
       expect(await live.json()).toEqual({
-        error: "A reply is still being written in this Session",
+        error: "A task this Session delegated is still running",
       });
       expect(prefix).not.toHaveBeenCalled();
 
@@ -653,6 +653,37 @@ describe("delegated Sessions API", () => {
         "org-1/ws-1/ui/",
       ]);
       prefix.mockRestore();
+    });
+
+    it("still allows deleting a message and switching Alternatives while a delegated task runs", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      await pg.query(
+        `INSERT INTO "agent_session_message"
+           ("agent_session_id", "id", "parent_id", "role", "parts", "created_at")
+         VALUES ('ui', 'm-keep', NULL, 'user', '[{"type":"text","text":"keep"}]'::jsonb, '2026-03-01T00:00:00Z'),
+                ('ui', 'm-delete', 'm-keep', 'assistant', '[{"type":"text","text":"delete"}]'::jsonb, '2026-03-01T00:00:01Z'),
+                ('ui', 'm-switch', 'm-keep', 'assistant', '[{"type":"text","text":"switch"}]'::jsonb, '2026-03-01T00:00:02Z')`,
+      );
+      await pg.query(
+        `UPDATE "agent_session" SET "active_leaf_id" = 'm-delete' WHERE "id" = 'ui'`,
+      );
+
+      const deleted = await app.request(`${BASE}/ui/messages/m-delete`, {
+        method: "DELETE",
+      });
+      expect(deleted.status).toBe(200);
+      expect(await deleted.json()).toEqual({ message: "Message deleted" });
+
+      const switched = await app.request(`${BASE}/ui/active-leaf`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messageId: "m-switch" }),
+      });
+      expect(switched.status).toBe(200);
+      const row = await pg.query<{ active_leaf_id: string }>(
+        `SELECT "active_leaf_id" FROM "agent_session" WHERE "id" = 'ui'`,
+      );
+      expect(row.rows[0]?.active_leaf_id).toBe("m-switch");
     });
 
     it("logs a storage failure and still deletes the parent and its delegated Sessions", async () => {
