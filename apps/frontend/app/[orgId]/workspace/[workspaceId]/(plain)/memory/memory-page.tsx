@@ -3,12 +3,15 @@
 import { use, useState } from "react";
 import Link from "next/link";
 import { Brain } from "lucide-react";
+import { toast } from "sonner";
+import { useSWRConfig } from "swr";
 import {
   USER_FACT_MAX_PER_WORKSPACE,
   USER_FACT_TEXT_MAX_LENGTH,
   type UserFact,
 } from "@platypus/schemas";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { EmptyCard } from "@/components/empty-card";
 import { FormTextareaField } from "@/components/form-textarea-field";
@@ -29,9 +32,16 @@ import {
 import { Item, ItemActions, ItemContent } from "@/components/ui/item";
 import { useDeleteFlow } from "@/hooks/use-delete-flow";
 import { useEntityForm } from "@/hooks/use-entity-form";
+import { useMutation } from "@/hooks/use-mutation";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useWorkspace } from "@/hooks/use-workspace";
-import { writeEntity, type Serialized } from "@/lib/api-write";
+import {
+  matchesUrlKey,
+  scopedUrl,
+  writeAt,
+  writeEntity,
+  type Serialized,
+} from "@/lib/api-write";
 import { formatDateTime } from "@/lib/format-date";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { workspaceRoutes } from "@/lib/routes";
@@ -150,8 +160,12 @@ export function MemoryPage({
   const scope = { orgId, workspaceId };
   const routes = workspaceRoutes(orgId, workspaceId);
   const { ownsWorkspace } = useAuth();
+  const backendUrl = useBackendUrl();
+  const { mutate: mutateCache } = useSWRConfig();
   const canManage = ownsWorkspace === true;
   const { data: workspace } = useWorkspace(orgId, workspaceId);
+  const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
+  const [deleteAllError, setDeleteAllError] = useState<string | null>(null);
 
   const {
     data,
@@ -168,6 +182,24 @@ export function MemoryPage({
     mutate,
     delete: (fact, backendUrl) =>
       writeEntity(backendUrl, "user-facts", scope, { id: fact.id }),
+  });
+
+  const { run: deleteAll, pending: deletingAll } = useMutation(async () => {
+    if (!backendUrl) return;
+    setDeleteAllError(null);
+    const outcome = await writeAt(scopedUrl(backendUrl, "memory", scope), {
+      method: "DELETE",
+    });
+    if (outcome.outcome !== "success") {
+      setDeleteAllError(outcome.message);
+      return;
+    }
+    setConfirmDeleteAll(false);
+    toast.success("Memory deleted");
+    void mutate();
+    void mutateCache((key) =>
+      matchesUrlKey(key, scopedUrl(backendUrl, "sessions", scope)),
+    );
   });
 
   const hasRows = facts.length > 0;
@@ -189,6 +221,22 @@ export function MemoryPage({
       <PageHeader
         title="Memory"
         description="Short facts about you and your ongoing work, learned from your Sessions or added here."
+        actions={
+          canManage ? (
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              className="h-7"
+              onClick={() => {
+                setDeleteAllError(null);
+                setConfirmDeleteAll(true);
+              }}
+            >
+              Delete all
+            </Button>
+          ) : undefined
+        }
       />
 
       <div className="flex flex-col gap-4">
@@ -308,6 +356,21 @@ export function MemoryPage({
         noun="fact"
         name={deleteFlow.target?.text}
         {...deleteFlow.dialogProps}
+      />
+
+      <ConfirmDialog
+        open={confirmDeleteAll}
+        onOpenChange={(open) => {
+          if (!deletingAll) setConfirmDeleteAll(open);
+        }}
+        title="Delete all memory?"
+        description="This deletes every User fact and session recap in this workspace. Your sessions stay, but agents won't remember anything said before now. This can't be undone."
+        confirmLabel="Delete all"
+        loadingLabel="Deleting..."
+        confirmVariant="destructive"
+        onConfirm={() => void deleteAll()}
+        loading={deletingAll}
+        error={deleteAllError}
       />
     </div>
   );
