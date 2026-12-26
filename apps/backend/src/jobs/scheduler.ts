@@ -432,9 +432,17 @@ export async function recoverStuckAgentSessions(): Promise<void> {
   for (const [workspaceId, group] of [...byWorkspace].sort(([a], [b]) =>
     a.localeCompare(b),
   )) {
-    orphaned.push(
-      ...(await recoverWorkspaceStuckSessions(workspaceId, group, cutoff)),
-    );
+    try {
+      orphaned.push(
+        ...(await recoverWorkspaceStuckSessions(workspaceId, group, cutoff)),
+      );
+    } catch (error) {
+      // why: one Workspace's failure must not stop recovery of the Workspaces after it
+      logger.error(
+        { workspaceId, error: errorMessage(error) },
+        "Failed to recover a Workspace's stuck Sessions",
+      );
+    }
   }
   if (orphaned.length === 0) return;
 

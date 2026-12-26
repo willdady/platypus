@@ -540,7 +540,7 @@ agentSession.delete(
     const { orgId, workspaceId } = workspaceScopeOf(c);
 
     const deletedSessionIds = await db.transaction(async (tx) => {
-      // why: Workspace first, matching a Task starting or ending, then the parent Session before its Tasks
+      // why: Workspace first, matching a Task starting or ending; the parent Session lock serializes with a Task starting
       await lockWorkspace(tx, workspaceId);
       refuseWhileRunning(
         await requireDeletableAgentSession(tx, {
@@ -553,16 +553,7 @@ agentSession.delete(
         throw new ConflictError(AGENT_SESSION_TASK_RUNNING_MESSAGE);
       }
 
-      if (delegatedIds.length > 0) {
-        await tx
-          .delete(agentSessionTable)
-          .where(
-            and(
-              eq(agentSessionTable.workspaceId, workspaceId),
-              eq(agentSessionTable.parentAgentSessionId, agentSessionId),
-            ),
-          );
-      }
+      // why: the parent Session's foreign key cascade removes its delegated Sessions
       await tx
         .delete(agentSessionTable)
         .where(ownedWhere("agentSession", { id: agentSessionId, workspaceId }));

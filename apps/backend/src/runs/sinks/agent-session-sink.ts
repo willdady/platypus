@@ -443,7 +443,7 @@ export class AgentSessionSink implements RunSink {
 
       if (this.lost) return;
 
-      const stoppedByShutdown = ctx.stoppedByShutdown ?? runRegistry.stopping;
+      const stoppedByShutdown = ctx.stoppedByShutdown ?? false;
       let status = ctx.status;
       let outcome: WriteOutcome = "failed";
       if (this.plan) {
