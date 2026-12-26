@@ -339,11 +339,13 @@ agentSession.get(
   async (c) => {
     const agentSessionId = c.req.param("agentSessionId");
     const { workspaceId } = workspaceScopeOf(c);
-    await requireOwned(db, "agentSession", {
+    const agentSessionRow = await requireOwned(db, "agentSession", {
       id: agentSessionId,
       workspaceId,
     });
-    const results = await listWaitingInboxEntries(agentSessionId);
+    const results = isOwnInboxSession(agentSessionRow)
+      ? await listWaitingInboxEntries(agentSessionId)
+      : [];
     return respond(c, agentSessionInboxListSchema, {
       results: results.map((entry) =>
         servedInboxEntry(entry, backendBaseUrl()),

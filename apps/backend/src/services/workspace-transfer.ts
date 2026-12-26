@@ -218,24 +218,30 @@ export const applyWorkspaceTransfer = async (
           )
           .returning({
             agentSessionId: agentSessionInboxTable.agentSessionId,
+            id: agentSessionInboxTable.id,
             parts: agentSessionInboxTable.parts,
           });
-  const removedInboxFiles = new Map<string, string[]>();
+  const removedInboxFiles = new Map<
+    string,
+    { entryIds: Set<string>; keys: string[] }
+  >();
   for (const entry of removedInbox) {
-    const keys = storedFileKeysFromParts(entry.parts);
-    if (keys.length === 0) continue;
-    removedInboxFiles.set(entry.agentSessionId, [
-      ...(removedInboxFiles.get(entry.agentSessionId) ?? []),
-      ...keys,
-    ]);
+    const group = removedInboxFiles.get(entry.agentSessionId) ?? {
+      entryIds: new Set<string>(),
+      keys: [],
+    };
+    group.entryIds.add(entry.id);
+    group.keys.push(...storedFileKeysFromParts(entry.parts));
+    removedInboxFiles.set(entry.agentSessionId, group);
   }
   if (removedInboxFiles.size > 0) {
     afterCommit(tx, async () => {
       await Promise.all(
-        [...removedInboxFiles].map(([agentSessionId, keys]) =>
+        [...removedInboxFiles].map(([agentSessionId, { entryIds, keys }]) =>
           deleteUnreferencedStoredFileKeys({
             scope: { orgId, workspaceId, agentSessionId },
             keys,
+            ignoreEntryIds: entryIds,
           }),
         ),
       );

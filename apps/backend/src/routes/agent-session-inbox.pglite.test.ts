@@ -279,6 +279,10 @@ describe("Session Inbox routes", () => {
         }
         await seedEntry("target", "entry-1");
 
+        const list = await app.request(`${BASE}/target/inbox`);
+        expect(list.status).toBe(200);
+        expect(await list.json()).toEqual({ results: [] });
+
         const create = await postEntry("target", textEntry("new-1"));
         expect(create.status).toBe(409);
         expect(await create.json()).toEqual({ error: message });
@@ -622,6 +626,50 @@ describe("Session Inbox routes", () => {
     );
 
     const removed = await app.request(`${BASE}/own-1/inbox/with-file`, {
+      method: "DELETE",
+    });
+    expect(removed.status).toBe(200);
+    expect(await getStorage().get(key)).not.toBeNull();
+  });
+
+  it("keeps a Stop-returned entry's file when another entry is later removed", async () => {
+    asOwner();
+    await seedSession("own-1");
+    const created = await postEntry("own-1", {
+      id: "stopped",
+      parts: [
+        {
+          type: "file",
+          mediaType: "text/plain",
+          filename: "note.txt",
+          url: `data:text/plain;base64,${Buffer.from("keep me").toString("base64")}`,
+        },
+      ],
+      delivery: "queue",
+    });
+    expect(created.status).toBe(201);
+    const row = await pg.query<{ parts: Array<{ url?: string }> }>(
+      `SELECT "parts" FROM "agent_session_inbox"
+       WHERE "agent_session_id" = 'own-1' AND "id" = 'stopped'`,
+    );
+    const storedUrl = row.rows[0]?.parts[0]?.url ?? "";
+    const key = storedUrl.slice("storage://".length);
+
+    const stop = await app.request(`${BASE}/own-1/cancel`, { method: "POST" });
+    expect(stop.status).toBe(200);
+    expect(await getStorage().get(key)).not.toBeNull();
+
+    await pg.query(
+      `INSERT INTO "agent_session_inbox"
+         ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
+       VALUES ('own-1', 'other', 2, 'user', 'queue', $1::jsonb, 'waiting')`,
+      [
+        JSON.stringify([
+          { type: "file", mediaType: "text/plain", url: storedUrl },
+        ]),
+      ],
+    );
+    const removed = await app.request(`${BASE}/own-1/inbox/other`, {
       method: "DELETE",
     });
     expect(removed.status).toBe(200);

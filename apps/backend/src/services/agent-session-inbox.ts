@@ -1,5 +1,9 @@
 import { validateUIMessages } from "ai";
-import { sandboxUploadSchema, type TurnSubmitData } from "@platypus/schemas";
+import {
+  sandboxUploadSchema,
+  type AgentSessionInboxDelivery,
+  type TurnSubmitData,
+} from "@platypus/schemas";
 import { and, asc, eq, max } from "drizzle-orm";
 import { db, type Executor, type Tx } from "../index.ts";
 import {
@@ -49,13 +53,20 @@ export const INBOX_ENTRY_NOT_WAITING_MESSAGE =
 // why: roll back and re-read the entry when it or the leaf moved before the claim
 class InboxClaimRetryError extends ConflictError {}
 
-const toEntry = ({ takenBy: _takenBy, ...row }: InboxRow): InboxEntry => row;
+export const toInboxEntry = ({
+  takenBy: _takenBy,
+  ...row
+}: InboxRow): InboxEntry => row;
 
-const deliveryRank = (row: { delivery: string | null }): number =>
+const deliveryRank = (row: { delivery: AgentSessionInboxDelivery | null }) =>
   row.delivery === "steer" ? 0 : row.delivery === "queue" ? 1 : 2;
 
 export const orderInboxRows = <
-  T extends { delivery: string | null; position: number; id: string },
+  T extends {
+    delivery: AgentSessionInboxDelivery | null;
+    position: number;
+    id: string;
+  },
 >(
   rows: T[],
 ): T[] =>
@@ -65,8 +76,6 @@ export const orderInboxRows = <
       left.position - right.position ||
       left.id.localeCompare(right.id),
   );
-
-export const toInboxEntry = toEntry;
 
 const orderedWaiting = async (
   database: Executor,
@@ -88,7 +97,7 @@ const orderedWaiting = async (
 export const listWaitingInboxEntries = async (
   agentSessionId: string,
 ): Promise<InboxEntry[]> =>
-  (await orderedWaiting(db, agentSessionId)).map(toEntry);
+  (await orderedWaiting(db, agentSessionId)).map(toInboxEntry);
 
 const validateInboxParts = async (
   scope: InboxWriteScope,
@@ -189,12 +198,57 @@ const refuseUneditable = async (
   }
 };
 
+const lockInboxRow = async (
+  tx: Tx,
+  agentSessionId: string,
+  id: string,
+): Promise<InboxRow> => {
+  const [row] = await tx
+    .select()
+    .from(agentSessionInboxTable)
+    .where(
+      and(
+        eq(agentSessionInboxTable.agentSessionId, agentSessionId),
+        eq(agentSessionInboxTable.id, id),
+      ),
+    )
+    .for("update")
+    .limit(1);
+  if (!row) throw new NotFoundError("Inbox entry not found");
+  return row;
+};
+
+const setWaitingEntry = async (
+  tx: Tx,
+  agentSessionId: string,
+  id: string,
+  values: Partial<
+    Pick<
+      typeof agentSessionInboxTable.$inferInsert,
+      "parts" | "delivery" | "state" | "updatedAt"
+    >
+  >,
+): Promise<InboxRow | undefined> => {
+  const [updated] = await tx
+    .update(agentSessionInboxTable)
+    .set(values)
+    .where(
+      and(
+        eq(agentSessionInboxTable.agentSessionId, agentSessionId),
+        eq(agentSessionInboxTable.id, id),
+        eq(agentSessionInboxTable.state, "waiting"),
+      ),
+    )
+    .returning();
+  return updated;
+};
+
 export const createInboxEntry = async (
   scope: InboxWriteScope,
   input: {
     id: string;
     parts: unknown;
-    delivery: "steer" | "queue";
+    delivery: AgentSessionInboxDelivery;
     search?: boolean;
   },
 ): Promise<{ entry: InboxEntry; created: boolean }> => {
@@ -208,7 +262,8 @@ export const createInboxEntry = async (
       ),
     )
     .limit(1);
-  if (existingBefore) return { entry: toEntry(existingBefore), created: false };
+  if (existingBefore)
+    return { entry: toInboxEntry(existingBefore), created: false };
 
   const storedParts = await storedFor(scope, input.id, input.parts);
   const storedKeys = storedFileKeysFromParts(storedParts);
@@ -276,7 +331,7 @@ export const createInboxEntry = async (
         workspaceId: scope.workspaceId,
       });
     }
-    return { entry: toEntry(outcome.row), created: outcome.created };
+    return { entry: toInboxEntry(outcome.row), created: outcome.created };
   } catch (error) {
     await deleteUnreferencedStoredFileKeys({ scope, keys: storedKeys });
     throw error;
@@ -286,7 +341,7 @@ export const createInboxEntry = async (
 export const updateInboxEntry = async (
   scope: InboxWriteScope,
   id: string,
-  input: { parts?: unknown; delivery?: "steer" | "queue" },
+  input: { parts?: unknown; delivery?: AgentSessionInboxDelivery },
 ): Promise<InboxEntry> => {
   const newParts =
     input.parts !== undefined
@@ -296,35 +351,14 @@ export const updateInboxEntry = async (
 
   try {
     const outcome = await db.transaction(async (tx) => {
-      const [row] = await tx
-        .select()
-        .from(agentSessionInboxTable)
-        .where(
-          and(
-            eq(agentSessionInboxTable.agentSessionId, scope.agentSessionId),
-            eq(agentSessionInboxTable.id, id),
-          ),
-        )
-        .for("update")
-        .limit(1);
-      if (!row) throw new NotFoundError("Inbox entry not found");
+      const row = await lockInboxRow(tx, scope.agentSessionId, id);
       await refuseUneditable(tx, row, scope.workspaceId);
 
-      const [updated] = await tx
-        .update(agentSessionInboxTable)
-        .set({
-          ...(newParts !== undefined ? { parts: newParts } : {}),
-          ...(input.delivery !== undefined ? { delivery: input.delivery } : {}),
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(agentSessionInboxTable.agentSessionId, scope.agentSessionId),
-            eq(agentSessionInboxTable.id, id),
-            eq(agentSessionInboxTable.state, "waiting"),
-          ),
-        )
-        .returning();
+      const updated = await setWaitingEntry(tx, scope.agentSessionId, id, {
+        ...(newParts !== undefined ? { parts: newParts } : {}),
+        ...(input.delivery !== undefined ? { delivery: input.delivery } : {}),
+        updatedAt: new Date(),
+      });
       if (!updated) throw new ConflictError(INBOX_ENTRY_NOT_WAITING_MESSAGE);
       return { before: row, after: updated };
     });
@@ -335,7 +369,7 @@ export const updateInboxEntry = async (
         keys: storedFileKeysFromParts(outcome.before.parts),
       });
     }
-    return toEntry(outcome.after);
+    return toInboxEntry(outcome.after);
   } catch (error) {
     if (newKeys.length > 0) {
       await deleteUnreferencedStoredFileKeys({ scope, keys: newKeys });
@@ -349,31 +383,13 @@ export const removeInboxEntry = async (
   id: string,
 ): Promise<void> => {
   const removed = await db.transaction(async (tx) => {
-    const [row] = await tx
-      .select()
-      .from(agentSessionInboxTable)
-      .where(
-        and(
-          eq(agentSessionInboxTable.agentSessionId, scope.agentSessionId),
-          eq(agentSessionInboxTable.id, id),
-        ),
-      )
-      .for("update")
-      .limit(1);
-    if (!row) throw new NotFoundError("Inbox entry not found");
+    const row = await lockInboxRow(tx, scope.agentSessionId, id);
     await refuseUneditable(tx, row, scope.workspaceId);
 
-    const [updated] = await tx
-      .update(agentSessionInboxTable)
-      .set({ state: "removed", updatedAt: new Date() })
-      .where(
-        and(
-          eq(agentSessionInboxTable.agentSessionId, scope.agentSessionId),
-          eq(agentSessionInboxTable.id, id),
-          eq(agentSessionInboxTable.state, "waiting"),
-        ),
-      )
-      .returning();
+    const updated = await setWaitingEntry(tx, scope.agentSessionId, id, {
+      state: "removed",
+      updatedAt: new Date(),
+    });
     if (!updated) throw new ConflictError(INBOX_ENTRY_NOT_WAITING_MESSAGE);
     return updated;
   });
@@ -381,6 +397,7 @@ export const removeInboxEntry = async (
   await deleteUnreferencedStoredFileKeys({
     scope,
     keys: storedFileKeysFromParts(removed.parts),
+    ignoreEntryIds: new Set([removed.id]),
   });
 };
 
@@ -460,7 +477,7 @@ const MAX_CLAIM_RETRIES = 10;
 export type StartNextInboxOutcome =
   "started" | "none" | "live" | "approval" | "busy" | "failed";
 
-export const startNextTurnFromInbox = async ({
+const startNextTurnFromInboxInner = async ({
   agentSessionId,
   workspaceId,
 }: {
@@ -547,18 +564,11 @@ export const startNextTurnFromInbox = async ({
           ) {
             throw new InboxClaimRetryError();
           }
-          const updated = await tx
-            .update(agentSessionInboxTable)
-            .set({ state: "delivered", updatedAt: new Date() })
-            .where(
-              and(
-                eq(agentSessionInboxTable.agentSessionId, agentSessionId),
-                eq(agentSessionInboxTable.id, entry.id),
-                eq(agentSessionInboxTable.state, "waiting"),
-              ),
-            )
-            .returning({ id: agentSessionInboxTable.id });
-          if (updated.length === 0) throw new InboxClaimRetryError();
+          const updated = await setWaitingEntry(tx, agentSessionId, entry.id, {
+            state: "delivered",
+            updatedAt: new Date(),
+          });
+          if (!updated) throw new InboxClaimRetryError();
         },
       });
       discardResponse(response, agentSessionId);
@@ -586,6 +596,27 @@ export const startNextTurnFromInbox = async ({
   return "busy";
 };
 
+export const startNextTurnFromInbox = async ({
+  agentSessionId,
+  workspaceId,
+}: {
+  agentSessionId: string;
+  workspaceId: string;
+}): Promise<StartNextInboxOutcome> => {
+  try {
+    return await startNextTurnFromInboxInner({ agentSessionId, workspaceId });
+  } catch (error) {
+    logger.error(
+      {
+        agentSessionId,
+        errorName: error instanceof Error ? error.name : typeof error,
+      },
+      "Failed to start the next Turn from the Inbox",
+    );
+    return "failed";
+  }
+};
+
 export const startWaitingInboxTurns = async (): Promise<void> => {
   const sessions = await db
     .selectDistinct({
@@ -604,9 +635,22 @@ export const startWaitingInboxTurns = async (): Promise<void> => {
       ),
     );
 
-  await Promise.allSettled(
+  const results = await Promise.allSettled(
     sessions.map(({ agentSessionId, workspaceId }) =>
       startNextTurnFromInbox({ agentSessionId, workspaceId }),
     ),
   );
+  for (const result of results) {
+    if (result.status === "rejected") {
+      logger.error(
+        {
+          errorName:
+            result.reason instanceof Error
+              ? result.reason.name
+              : typeof result.reason,
+        },
+        "Starting a waiting Inbox Turn failed",
+      );
+    }
+  }
 };

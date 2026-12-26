@@ -1,4 +1,4 @@
-import { and, eq, ne } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { PlatypusUIMessage } from "../types.ts";
 import { db, type Executor } from "../index.ts";
 import {
@@ -47,15 +47,17 @@ const referencesOf = (partsRows: { parts: unknown }[]): Set<string> => {
   return keys;
 };
 
-// why: the row keeps its parts after removal, so only live rows count as another user of the file
+// why: a stopped entry keeps its parts and files, so only the removed entry itself is ignored
 export const deleteUnreferencedStoredFileKeys = async ({
   scope,
   keys,
   database = db,
+  ignoreEntryIds = new Set(),
 }: {
   scope: InboxFileScope;
   keys: readonly string[];
   database?: Executor;
+  ignoreEntryIds?: ReadonlySet<string>;
 }): Promise<void> => {
   const prefix = agentSessionStorageKeyPrefix(scope);
   const candidates = [
@@ -75,16 +77,19 @@ export const deleteUnreferencedStoredFileKeys = async ({
           eq(agentSessionMessageTable.agentSessionId, scope.agentSessionId),
         ),
       database
-        .select({ parts: agentSessionInboxTable.parts })
+        .select({
+          id: agentSessionInboxTable.id,
+          parts: agentSessionInboxTable.parts,
+        })
         .from(agentSessionInboxTable)
-        .where(
-          and(
-            eq(agentSessionInboxTable.agentSessionId, scope.agentSessionId),
-            ne(agentSessionInboxTable.state, "removed"),
-          ),
-        ),
+        .where(eq(agentSessionInboxTable.agentSessionId, scope.agentSessionId)),
     ]);
-    referenced = referencesOf([...messages, ...entries]);
+    referenced = referencesOf([
+      ...messages,
+      ...entries
+        .filter((entry) => !ignoreEntryIds.has(entry.id))
+        .map(({ parts }) => ({ parts })),
+    ]);
   } catch (error) {
     logger.error(
       { error, agentSessionId: scope.agentSessionId },
