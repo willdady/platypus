@@ -164,12 +164,7 @@ describe("RunningTasks", () => {
       />,
     );
     rerender(
-      <RunningTasks
-        tasks={tasks}
-        scope={scope}
-        canStop
-        agentSessionId="s1"
-      />,
+      <RunningTasks tasks={tasks} scope={scope} canStop agentSessionId="s1" />,
     );
     expect(
       screen.getByRole("button", { name: "Stopping tasks…" }),

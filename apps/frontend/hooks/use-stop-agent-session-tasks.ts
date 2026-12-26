@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useBackendUrl } from "@/components/auth-provider";
 import { stopAgentSessionTasks } from "@/lib/agent-session-cancel";
@@ -28,16 +28,10 @@ export function useStopAgentSessionTasks({
     () => new Set(taskIdsKey ? taskIdsKey.split("\n") : []),
     [taskIdsKey],
   );
-
-  useEffect(() => {
-    if (!stopping) return;
-    const remaining = [...stopping.taskIds].filter((id) =>
-      currentTaskIds.has(id),
-    ).length;
-    if (remaining <= stopping.taskIds.size - stopping.askedToStop) {
-      setStopping(null);
-    }
-  }, [currentTaskIds, stopping]);
+  const stoppingActive =
+    stopping !== null &&
+    [...stopping.taskIds].filter((id) => currentTaskIds.has(id)).length >
+      stopping.taskIds.size - stopping.askedToStop;
 
   const { run: requestStop, pending } = useMutation(async () => {
     if (!agentSessionId || !scope) return;
@@ -59,12 +53,12 @@ export function useStopAgentSessionTasks({
   });
 
   const stopAll = useCallback(() => {
-    if (!agentSessionId || !scope || pending || stopping) return;
+    if (!agentSessionId || !scope || pending || stoppingActive) return;
     void requestStop();
-  }, [agentSessionId, pending, requestStop, scope, stopping]);
+  }, [agentSessionId, pending, requestStop, scope, stoppingActive]);
 
   return {
     stopAll,
-    stopping: pending || stopping !== null,
+    stopping: pending || stoppingActive,
   };
 }

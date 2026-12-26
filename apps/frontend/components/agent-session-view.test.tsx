@@ -4913,9 +4913,9 @@ describe("background tasks in the Session", () => {
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /2 tasks running/ }));
 
-    expect(
-      screen.getAllByRole("link", { name: "Open session" }),
-    ).toHaveLength(2);
+    expect(screen.getAllByRole("link", { name: "Open session" })).toHaveLength(
+      2,
+    );
     expect(
       screen.queryByRole("button", { name: "Stop Agent" }),
     ).not.toBeInTheDocument();

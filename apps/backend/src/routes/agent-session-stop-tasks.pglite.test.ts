@@ -23,8 +23,7 @@ vi.mock("../index.ts", () => ({
 }));
 
 vi.mock("../runs/run-cancel.ts", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../runs/run-cancel.ts")>();
+  const actual = await importOriginal<typeof import("../runs/run-cancel.ts")>();
   return { ...actual, cancelRun: vi.fn(actual.cancelRun) };
 });
 
@@ -230,7 +229,8 @@ describe("POST /sessions/:agentSessionId/tasks/cancel", () => {
       parentAgentSessionId: "ui",
     });
     cancelMock.mockImplementation((id) => {
-      if (id === "task-2") return Promise.reject(new TypeError("notify failed"));
+      if (id === "task-2")
+        return Promise.reject(new TypeError("notify failed"));
       return Promise.resolve();
     });
 
