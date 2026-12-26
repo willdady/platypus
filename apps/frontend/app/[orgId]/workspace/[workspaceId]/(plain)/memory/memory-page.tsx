@@ -97,7 +97,7 @@ function FactDialog({
             <DialogDescription>
               {isEdit
                 ? "Changing a fact makes you its author."
-                : "Add one short statement about you or your ongoing work."}
+                : "Add one short statement about you or your ongoing work. Facts are also learned from your Sessions."}
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-4 py-4">
@@ -188,7 +188,7 @@ export function MemoryPage({
     <div className="mx-auto max-w-4xl px-4 py-8 md:px-8">
       <PageHeader
         title="Memory"
-        description="Short facts about you and your ongoing work, kept in this Workspace."
+        description="Short facts about you and your ongoing work, learned from your Sessions or added here."
       />
 
       <div className="flex flex-col gap-4">
@@ -240,8 +240,8 @@ export function MemoryPage({
             title="No facts yet"
             description={
               canManage
-                ? "Add one short statement about you or your ongoing work."
-                : "Only the Workspace owner can add one."
+                ? "Facts are learned from your Sessions, or you can add one yourself."
+                : "Facts are learned from the Workspace Owner's Sessions. Only the Workspace Owner can add one."
             }
             action={addButton}
           />
