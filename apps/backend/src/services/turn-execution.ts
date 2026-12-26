@@ -153,7 +153,6 @@ export type PrepareTurnInput = TurnInput & {
   frontendUrl: string;
   runMode: "interactive" | "headless";
   a2aClientName?: string;
-  a2aTokenId?: string;
   principal?: Principal;
   onActivity?: (event: ToolActivityEvent) => void;
   run?: ParentRunContext;
@@ -419,25 +418,16 @@ const resolveSearchTools = async (
   return registration.buildTurnTools(turnCtx, signal);
 };
 
-const resolveMemoryCaller = (args: {
-  principal?: Principal;
-  runMode: "interactive" | "headless";
-  a2aClientName?: string;
-  a2aTokenId?: string;
-}): MemorySearchCaller | null => {
-  if (args.principal) {
-    if (args.principal.kind === "user") return { kind: "user" };
-    if (args.principal.kind === "trigger") return { kind: "trigger" };
-    if (args.principal.kind === "a2a") {
-      return { kind: "a2a", tokenId: args.principal.tokenId };
-    }
-    return null;
+const resolveMemoryCaller = (
+  principal: Principal | undefined,
+): MemorySearchCaller | null => {
+  if (!principal) return null;
+  if (principal.kind === "user") return { kind: "user" };
+  if (principal.kind === "trigger") return { kind: "trigger" };
+  if (principal.kind === "a2a") {
+    return { kind: "a2a", tokenId: principal.tokenId };
   }
-  if (args.runMode === "interactive") return { kind: "user" };
-  if (args.a2aClientName !== undefined) {
-    return { kind: "a2a", tokenId: args.a2aTokenId ?? "" };
-  }
-  return { kind: "trigger" };
+  return null;
 };
 
 export const prepareTurn = async (
@@ -455,7 +445,6 @@ export const prepareTurn = async (
     frontendUrl,
     runMode,
     a2aClientName,
-    a2aTokenId,
     principal,
     onActivity,
     run,
@@ -575,12 +564,7 @@ export const prepareTurn = async (
 
     const turn: SystemPromptTurnContext = { memories };
 
-    const memoryCaller = resolveMemoryCaller({
-      principal,
-      runMode,
-      a2aClientName,
-      a2aTokenId,
-    });
+    const memoryCaller = resolveMemoryCaller(principal);
     const pastSessionCaller =
       includeMemories && workspace.memoryExtractionProviderId
         ? memoryCaller

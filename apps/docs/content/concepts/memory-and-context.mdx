@@ -123,23 +123,11 @@ reachable, never the current Session. An A2A Session may find recaps of your own
 Sessions, Trigger runs, and A2A Sessions started with the same token — never
 another client's or one with no token.
 
-Search works by keyword alone. It splits the query on whitespace into at most ten
-different terms, ignoring case, scores a recap by how many terms it contains as
-a substring, and puts an exact identifier (a term of three or more characters
-containing a digit or any of `_ - . / : #`) above matches that are closer in
-meaning. With a **Memory Embedding Provider**, search also ranks by meaning: it
-embeds the query and compares it with recaps embedded under the Workspace's
-current embedding Provider, model and dimensions. Each recap records the
-settings that made its embedding, and search by meaning uses only embeddings
-whose settings match the current ones and whose length matches the query
-vector.
-
-Changing the embedding model or dimensions clears nothing. Stored embeddings
-made with the old settings are ignored, and keyword search still finds those
-recaps meanwhile. After its Sessions, each run of the memory extraction job
-re-embeds up to **100** recaps that have no embedding or whose recorded settings
-differ from the Workspace's current ones. If the query cannot be embedded, search
-uses keywords alone and returns no error to the model.
+Search works by keyword alone. Exact names and error codes rank first, even
+above matches that are closer in meaning. With a **Memory Embedding Provider**,
+it also searches by meaning, so a recap can match even when the words differ.
+After changing the embedding model or dimensions, search uses keywords only
+until the background job has embedded the recaps again.
 
 <Callout type="warning">
   There is no screen for viewing, editing, or deleting Session recaps, and

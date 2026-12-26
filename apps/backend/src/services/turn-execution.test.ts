@@ -3455,7 +3455,9 @@ describe("past Session Memory tools", () => {
     );
 
   it("offers both tools to the User's own Session with Memory on and names them in the prompt", async () => {
-    const turn = await turnWith();
+    const turn = await turnWith({
+      principal: { kind: "user", userId: "user-1", name: "Test User" },
+    });
 
     expect(turn.stream.tools).toHaveProperty("searchPastSessions");
     expect(turn.stream.tools).toHaveProperty("readPastSession");
@@ -3465,7 +3467,10 @@ describe("past Session Memory tools", () => {
   });
 
   it("offers neither tool with Memory off", async () => {
-    const turn = await turnWith({}, baseWorkspace);
+    const turn = await turnWith(
+      { principal: { kind: "user", userId: "user-1", name: "Test User" } },
+      baseWorkspace,
+    );
 
     expect(turn.stream.tools).not.toHaveProperty("searchPastSessions");
     expect(turn.stream.tools).not.toHaveProperty("readPastSession");
@@ -3474,7 +3479,10 @@ describe("past Session Memory tools", () => {
   });
 
   it("offers neither tool when includeMemories is off", async () => {
-    const turn = await turnWith({ includeMemories: false });
+    const turn = await turnWith({
+      includeMemories: false,
+      principal: { kind: "user", userId: "user-1", name: "Test User" },
+    });
 
     expect(turn.stream.tools).not.toHaveProperty("searchPastSessions");
     expect(turn.stream.tools).not.toHaveProperty("readPastSession");
@@ -3514,6 +3522,14 @@ describe("past Session Memory tools", () => {
     expect(turn.stream.tools).not.toHaveProperty("readPastSession");
     expect(turn.stream.system).toContain("searchPastSessions");
     expect(turn.stream.system).not.toContain("readPastSession");
+    await turn.dispose();
+  });
+
+  it("offers neither tool when the run has no principal", async () => {
+    const turn = await turnWith({ runMode: "headless" });
+
+    expect(turn.stream.tools).not.toHaveProperty("searchPastSessions");
+    expect(turn.stream.tools).not.toHaveProperty("readPastSession");
     await turn.dispose();
   });
 

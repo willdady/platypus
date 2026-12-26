@@ -78,8 +78,8 @@ export const createPastSessionTools = ({
         `${AGENT_SESSION_TRANSCRIPT_PAGE_MAX_BYTES / 1024} KiB; an oversized message ` +
         "exceeding the byte budget is shortened to a truncated preview on a " +
         "page of its own. If a preview cannot fit the model's budget, the page " +
-        "returns a budget error. A Session in another Workspace, another Agent, " +
-        "this Session itself, or one with no past Session to read cannot be read. " +
+        "returns a budget error. It opens only this Agent's earlier Sessions in " +
+        "this Workspace, and any other id is reported as not found. " +
         "Pass the returned nextCursor to read the next page.",
       inputSchema: readTranscriptInputSchema,
       execute: async ({ agentSessionId, cursor }) =>
