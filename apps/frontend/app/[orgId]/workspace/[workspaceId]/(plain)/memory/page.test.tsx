@@ -19,10 +19,15 @@ import {
   resetListHarness,
   setupUser,
   stubAcceptedSave,
+  stubRejectedSave,
   swrMock,
+  toastError,
   toastSuccess,
 } from "@/test/list-test-harness";
-import { expectSentBodyToMatchSchema } from "@/test/test-utils";
+import {
+  expectSentBodyToMatchSchema,
+  revalidatedKeys,
+} from "@/test/test-utils";
 
 vi.mock("@/components/auth-provider", () => authMock);
 vi.mock("swr", () => swrMock);
@@ -240,6 +245,93 @@ describe("MemoryPage", () => {
       "http://test/organizations/org1/workspaces/ws1/user-facts/f1",
     );
     expect(init.method).toBe("DELETE");
+  });
+
+  it("shows Delete all in the page header for the Workspace Owner even with no facts", () => {
+    mockMemoryReads([]);
+    renderMemory();
+
+    const header = screen.getByTestId("page-header");
+    const button = within(header).getByRole("button", { name: "Delete all" });
+    expect(button).toHaveClass("bg-destructive");
+  });
+
+  it("hides Delete all from someone who does not own the Workspace", () => {
+    authState.ownsWorkspace = false;
+    mockMemoryReads([factRow()]);
+    renderMemory();
+
+    expect(
+      screen.queryByRole("button", { name: "Delete all" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("deletes all memory after confirmation and refreshes facts and Sessions", async () => {
+    mockMemoryReads([factRow()]);
+    const fetchMock = stubAcceptedSave({ message: "Memory deleted" });
+    renderMemory();
+
+    await setupUser().click(screen.getByRole("button", { name: "Delete all" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Delete all memory?")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        "This deletes every User fact and session recap in this workspace. Your sessions stay, but agents won't remember anything said before now. This can't be undone.",
+      ),
+    ).toBeInTheDocument();
+
+    await setupUser().click(
+      within(dialog).getByRole("button", { name: "Delete all" }),
+    );
+
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith("Memory deleted"),
+    );
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://test/organizations/org1/workspaces/ws1/memory");
+    expect(init.method).toBe("DELETE");
+    expect(init.body).toBeUndefined();
+    expect(mutate).toHaveBeenCalledWith();
+    expect(
+      revalidatedKeys(mutate, [
+        "http://test/organizations/org1/workspaces/ws1/sessions/session-1",
+        "http://test/organizations/org1/workspaces/ws1/sessions",
+      ]),
+    ).toEqual([
+      "http://test/organizations/org1/workspaces/ws1/sessions/session-1",
+      "http://test/organizations/org1/workspaces/ws1/sessions",
+    ]);
+    expect(
+      revalidatedKeys(mutate, [
+        "http://test/organizations/org2/workspaces/ws1/sessions/session-1",
+        "http://test/organizations/org1/workspaces/ws1/user-facts",
+      ]),
+    ).toEqual([]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("keeps the Delete all dialog open with the failure inline", async () => {
+    mockMemoryReads([factRow()]);
+    stubRejectedSave("Only the workspace owner can perform this action", 403);
+    renderMemory();
+
+    await setupUser().click(screen.getByRole("button", { name: "Delete all" }));
+    const dialog = screen.getByRole("dialog");
+    await setupUser().click(
+      within(dialog).getByRole("button", { name: "Delete all" }),
+    );
+
+    await waitFor(() =>
+      expect(
+        within(dialog).getByText(
+          "Only the workspace owner can perform this action",
+        ),
+      ).toBeInTheDocument(),
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(toastError).not.toHaveBeenCalled();
+    expect(toastSuccess).not.toHaveBeenCalled();
+    expect(mutate).not.toHaveBeenCalled();
   });
 
   it("shows the loading and error states", () => {

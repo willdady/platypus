@@ -202,12 +202,12 @@ After changing the embedding model or dimensions, search uses keywords only
 until the background job has embedded the recaps again.
 
 <Callout type="warning">
-  Session recaps are read-only: an open Session shows its recap, but there is no
-  way to edit or delete a recap on its own. Deleting a Session removes its
-  recap; short of deleting the Workspace, or transferring it with **Keep
-  history** off, there is no way to delete every recap. Treat anything you say
-  in a Workspace with Memory on as something it may keep. **User facts** are
-  different: view, add, edit and delete them on the **Memory** page below.
+  A Session recap cannot be edited or deleted on its own. Deleting a Session
+  removes its recap, and the Workspace Owner can delete every User fact and
+  Session recap at once with **Delete all** on the **Memory** page. Treat
+  anything you say in a Workspace with Memory on as something it may keep.
+  **User facts** can also be viewed, added, edited and deleted individually on
+  the **Memory** page below.
 </Callout>
 
 ## User facts and the Memory page
@@ -229,6 +229,16 @@ The Workspace Owner can add, edit and delete facts. Editing a fact written by an
 Agent or background job makes the Owner its author. Deleting one asks for
 confirmation. An Org Admin who does not own the Workspace can view the page but
 gets no add, edit or delete controls.
+
+The Workspace Owner also sees **Delete all** in the **Memory** page header, even
+when there are no facts. It asks for confirmation, then deletes every User fact
+and every Session recap in the Workspace, including recaps of Trigger runs and
+A2A Sessions. Your Sessions and their messages stay, but Agents won't remember
+anything said before now: a reply already in progress finishes with what it
+started with, an existing Session has no memories on its next Turn, and only
+messages sent afterwards are remembered. This works while Memory is off, and
+turning Memory on later does not rebuild what was deleted. Deleting a single
+Session still keeps its facts and removes its recap.
 
 When the Workspace has no **Memory Extraction Provider**, the page says Memory is
 off and links to **Workspace settings**. Stored facts still show and can still
