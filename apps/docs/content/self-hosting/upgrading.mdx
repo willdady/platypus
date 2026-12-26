@@ -107,9 +107,9 @@ must be detached from every Workspace and removed from every Blueprint first,
 and a Shared Agent still attached or listed is refused with `409`. Archiving is
 also refused with `409` while a Trigger uses the Agent (the message names each
 Trigger) or while the Agent is replying in any Session, including while it works
-on a delegated task. Archiving an already
-archived Agent succeeds and keeps the first `archived_at` date; restoring an
-active Agent succeeds and changes nothing.
+on a delegated task. Archiving an already archived Agent succeeds and keeps the
+first `archived_at` date; restoring an active Agent succeeds and changes
+nothing.
 
 **API changes** on both `/organizations/:orgId/workspaces/:workspaceId/agents`
 and `/organizations/:orgId/agents`:
@@ -177,10 +177,10 @@ An Artifact it created still carries `createdByAgentName`.
 
 Detaching a Shared Agent is refused with `409` while it is replying in any
 Session in that Workspace, including an A2A Session, a Trigger run or a
-delegated task; replies in
-other Workspaces and stale runs don't block it. Attaching the Shared Agent
-again brings it back to the sidebar and makes its Sessions continuable. Its pin,
-hidden mark and A2A endpoints removed at detach do not come back.
+delegated task; replies in other Workspaces and stale runs don't block it.
+Attaching the Shared Agent again brings it back to the sidebar and makes its
+Sessions continuable. Its pin, hidden mark and A2A endpoints removed at detach
+do not come back.
 
 ### A2A Sessions are read-only to the Owner
 

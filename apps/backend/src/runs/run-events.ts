@@ -15,9 +15,6 @@ import { DELEGATE_TOOL_NAME } from "../tools/turn-tool-names.ts";
 
 const RUN_EVENT_CEILING = 10_000;
 
-// why: lets buffered model chunks reach the stream tap before a delegate opens its event; a timer would not run under fake timers
-const TOOL_INPUT_WAIT_MICROTASKS = 1_000;
-
 export type RunEventScope = {
   recorder: RunEventRecorder;
   parentEventId: string | null;
@@ -74,9 +71,6 @@ export class RunEventRecorder {
   private readonly approvalToolKeys = new Map<string, string>();
   private truncated = false;
   private failedCalls = 0;
-  private startsTrackingToolInputs = false;
-  private readonly toolInputStarted = new Set<string>();
-  private readonly toolInputWaiters = new Map<string, Array<() => void>>();
   private listener?: () => void;
 
   constructor(params: {
@@ -108,48 +102,6 @@ export class RunEventRecorder {
 
   subscribe(listener: () => void): void {
     this.listener = listener;
-  }
-
-  beginStream(): void {
-    this.startsTrackingToolInputs = true;
-  }
-
-  noteToolInputStarted(toolCallId: string): void {
-    if (this.toolInputStarted.has(toolCallId)) return;
-    this.toolInputStarted.add(toolCallId);
-    for (const resolve of this.toolInputWaiters.get(toolCallId) ?? []) {
-      resolve();
-    }
-    this.toolInputWaiters.delete(toolCallId);
-  }
-
-  awaitToolInputStarted(toolCallId: string): Promise<void> | undefined {
-    if (!this.startsTrackingToolInputs) return undefined;
-    if (this.toolInputStarted.has(toolCallId)) return undefined;
-    return new Promise<void>((resolve) => {
-      let settled = false;
-      const finish = () => {
-        if (settled) return;
-        settled = true;
-        resolve();
-      };
-      const waiters = this.toolInputWaiters.get(toolCallId) ?? [];
-      waiters.push(finish);
-      this.toolInputWaiters.set(toolCallId, waiters);
-      let remaining = TOOL_INPUT_WAIT_MICROTASKS;
-      const giveUp = () => {
-        if (settled) return;
-        if (--remaining === 0) {
-          const current = this.toolInputWaiters.get(toolCallId);
-          const index = current?.indexOf(finish) ?? -1;
-          if (index >= 0) current?.splice(index, 1);
-          finish();
-          return;
-        }
-        queueMicrotask(giveUp);
-      };
-      queueMicrotask(giveUp);
-    });
   }
 
   open(parentEventId: string | null, spec: OpenSpec): string | null {
@@ -344,7 +296,6 @@ export const recordUiChunk = (
       });
       return;
     case "tool-input-start":
-      recorder.noteToolInputStarted(chunk.toolCallId);
       recorder.openKeyed(
         stretchKey(scope, "tool-input", chunk.toolCallId),
         parentEventId,
@@ -409,15 +360,13 @@ export const recordRunEvents = (
 ): TransformStream<
   InferUIMessageChunk<PlatypusUIMessage>,
   InferUIMessageChunk<PlatypusUIMessage>
-> => {
-  scope.recorder.beginStream();
-  return new TransformStream({
+> =>
+  new TransformStream({
     transform(chunk, controller) {
       recordUiChunk(scope, chunk);
       controller.enqueue(chunk);
     },
   });
-};
 
 const RUN_EVENT_SCOPE: unique symbol = Symbol("platypus.runEventScope");
 
@@ -450,33 +399,22 @@ export const wrapToolsWithRunEvents = (
       execute: (args: unknown, options: unknown) => {
         const given = optionsRecord(options);
         const toolCallId = given?.toolCallId;
-        const wait =
-          typeof toolCallId === "string" && name === DELEGATE_TOOL_NAME
-            ? scope.recorder.awaitToolInputStarted(toolCallId)
-            : undefined;
-        const openAndRun = () => {
-          const eventId =
-            typeof toolCallId === "string"
-              ? scope.recorder.openKeyed(
-                  toolKey(scope, toolCallId),
-                  scope.parentEventId,
-                  toolSpec(name, args),
-                )
-              : null;
-          const scoped: ScopedOptions & Record<string, unknown> = {
-            ...given,
-            [RUN_EVENT_SCOPE]: {
-              recorder: scope.recorder,
-              parentEventId: eventId ?? scope.parentEventId,
-            },
-          };
-          return runExecute.call(tool, args, scoped);
+        const eventId =
+          typeof toolCallId === "string"
+            ? scope.recorder.openKeyed(
+                toolKey(scope, toolCallId),
+                scope.parentEventId,
+                toolSpec(name, args),
+              )
+            : null;
+        const scoped: ScopedOptions & Record<string, unknown> = {
+          ...given,
+          [RUN_EVENT_SCOPE]: {
+            recorder: scope.recorder,
+            parentEventId: eventId ?? scope.parentEventId,
+          },
         };
-        if (!wait) return openAndRun();
-        return (async function* () {
-          await wait;
-          yield* openAndRun() as AsyncGenerator<unknown>;
-        })();
+        return runExecute.call(tool, args, scoped);
       },
     };
   }

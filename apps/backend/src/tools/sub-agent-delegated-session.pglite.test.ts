@@ -13,6 +13,7 @@ import type { LanguageModelV3StreamPart } from "@ai-sdk/provider";
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV3 } from "ai/test";
 import { z } from "zod";
+import { APICallError } from "ai";
 import { DEFAULT_AGENT_MAX_STEPS } from "@platypus/schemas";
 import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
 import { TEST_USAGE_MODEL } from "../runs/run-plan.test-fixtures.ts";
@@ -24,6 +25,8 @@ import { archiveAgent } from "../services/agent.ts";
 import { detachResource } from "../services/attachment.ts";
 import { listArtifacts } from "../services/artifact.ts";
 import { createArtifactTools } from "./artifacts.ts";
+import { createNotificationTools } from "./notification.ts";
+import { withRunSource } from "../event-causation.ts";
 import {
   createDelegateTool,
   createDelegateTools,
@@ -174,6 +177,7 @@ const parentRunOf = (
   runId,
   scope: parentScope,
   setDelegateUsage: () => undefined,
+  setDelegatedSession: () => undefined,
   ...over,
 });
 
@@ -208,6 +212,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   await pg.exec(`
     DELETE FROM "artifact";
+    DELETE FROM "notification";
     DELETE FROM "agent_session";
     DELETE FROM "attachment" WHERE "resource_id" = 'shared-child';
     UPDATE "agent" SET "archived_at" = NULL;
@@ -567,6 +572,83 @@ describe("a delegated task's Session", () => {
     );
   });
 
+  it("keeps the Fallback model's partial reply when it replaces a failed first attempt and then times out", async () => {
+    const primary = new MockLanguageModelV3({
+      doStream: () =>
+        Promise.resolve({
+          stream: simulateReadableStream({
+            chunks: [
+              { type: "stream-start", warnings: [] },
+              ...text("t1", "Primary partial"),
+              {
+                type: "error",
+                error: new APICallError({
+                  message: "provider failed",
+                  url: "https://provider.example/v1/chat",
+                  requestBodyValues: {},
+                  statusCode: 503,
+                  isRetryable: true,
+                }),
+              },
+            ],
+          }),
+        }),
+    });
+    const fallbackModel = modelOf(
+      step(
+        [...text("t1", "Fallback partial"), ...toolCall("tc1", "work")],
+        "tool-calls",
+      ),
+    );
+    const delegate = createSubAgentDelegate(
+      delegateOptions(
+        parentRunOf("parent-1", {
+          timeouts: { perStepTimeoutMs: 10_000, perRunTimeoutMs: 60 },
+        }),
+        {
+          plan: {
+            model: primary,
+            usageModel: TEST_USAGE_MODEL,
+            maxSteps: DEFAULT_AGENT_MAX_STEPS,
+          },
+          fallback: {
+            plan: {
+              model: fallbackModel,
+              usageModel: TEST_USAGE_MODEL,
+              maxSteps: DEFAULT_AGENT_MAX_STEPS,
+            },
+            guardrails: null,
+          } as unknown as DelegateOptions["fallback"],
+          loadTools: () =>
+            Promise.resolve(
+              loadedTools({
+                work: {
+                  inputSchema: z.object({}),
+                  execute: (_args, options) =>
+                    new Promise((_resolve, reject) => {
+                      options.abortSignal?.addEventListener(
+                        "abort",
+                        () => reject(new Error("aborted")),
+                        { once: true },
+                      );
+                    }),
+                },
+              }),
+            ),
+        },
+      ),
+    );
+
+    const result = await drain(delegate.run("Fallback after timeout", {}));
+    expect(result.error).toBeInstanceOf(Error);
+    const [child] = await sessions();
+    expect(child.status).toBe("failed");
+    const reply = (await messages(child.id)).find(
+      (row) => row.role === "assistant",
+    );
+    expect(textOf(reply)).toContain("Fallback partial");
+  });
+
   it("ends cancelled with its parent, keeping its text", async () => {
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
@@ -576,7 +658,7 @@ describe("a delegated task's Session", () => {
     });
     const parentRun = parentRunOf("parent-1", {
       setDelegateUsage: parent.setDelegateUsage,
-      recordDelegatedSession: parent.setDelegatedSession,
+      setDelegatedSession: parent.setDelegatedSession,
     });
     const delegate = createSubAgentDelegate(
       delegateOptions(parentRun, {
@@ -951,6 +1033,174 @@ describe("a delegated task's Session", () => {
     ]);
   });
 
+  it("lets the User's own Session with the delegated Agent reply while the Agent works on a delegated task, without either changing the other", async () => {
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const delegate = createSubAgentDelegate(
+      delegateOptions(parentRunOf(), {
+        plan: {
+          model: modelOf(
+            step(
+              [...text("t1", "Delegated work"), ...toolCall("tc1", "work")],
+              "tool-calls",
+            ),
+            step(text("t2", "Delegated done.")),
+          ),
+          usageModel: TEST_USAGE_MODEL,
+          maxSteps: DEFAULT_AGENT_MAX_STEPS,
+        },
+        loadTools: () =>
+          Promise.resolve(
+            loadedTools({
+              work: {
+                inputSchema: z.object({}),
+                execute: async () => {
+                  entered.resolve();
+                  await release.promise;
+                  return "worked";
+                },
+              },
+            }),
+          ),
+      }),
+    );
+    const delegated = drain(delegate.run("Delegated task", {}));
+    await entered.promise;
+
+    const ownUser: PlatypusUIMessage = {
+      id: "own-user",
+      role: "user",
+      parts: [{ type: "text", text: "Own task" }],
+    };
+    const ownState: { messages: PlatypusUIMessage[] } = {
+      messages: [ownUser],
+    };
+    const ownSink = new AgentSessionSink({
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      ownerId: "u1",
+      message: ownUser,
+      parentId: null,
+      agentId: "child-agent",
+    });
+    const ownRun = startRun({
+      runId: "own-session-1",
+      onTerminate: async ({ status, error, stats }) => {
+        await ownSink.onFinish({
+          runId: "own-session-1",
+          status,
+          messages: ownState.messages,
+          stats,
+          ...(error ? { error } : {}),
+        });
+      },
+    });
+    await ownRun.trackStart(
+      ownSink.onStart({ runId: "own-session-1", messages: [ownUser] }),
+    );
+    await ownSink.onResolved({
+      runId: "own-session-1",
+      plan: {
+        resolved: { agentId: "child-agent", providerId: "p-1", modelId: "m" },
+        resolvedModelId: "m" as ResolvedRunPlan["resolvedModelId"],
+      },
+    });
+    await driveOnce({
+      plan: {
+        model: modelOf(step(text("t1", "Own answer."))),
+        tools: {},
+        usageModel: TEST_USAGE_MODEL,
+        maxSteps: 3,
+      },
+      prompt: "Own task",
+      run: ownRun,
+      onSnapshot: (message) => {
+        ownState.messages = [ownUser, message];
+      },
+    });
+
+    const ownRows = await messages("own-session-1");
+    expect(ownRows.map((row) => row.role)).toEqual(["user", "assistant"]);
+    expect(textOf(ownRows[0])).toBe("Own task");
+    expect(textOf(ownRows[1])).toBe("Own answer.");
+    const [delegatedWhileRunning] = await sessions();
+    expect(delegatedWhileRunning.status).toBe("running");
+    const delegatedRowsWhileRunning = await messages(delegatedWhileRunning.id);
+    expect(textOf(delegatedRowsWhileRunning[0])).toBe("Delegated task");
+    expect(
+      delegatedRowsWhileRunning.some((row) => textOf(row).includes("Own")),
+    ).toBe(false);
+    expect(ownRows.some((row) => textOf(row).includes("Delegated"))).toBe(
+      false,
+    );
+
+    release.resolve();
+    const delegatedResult = await delegated;
+    expect(delegatedResult.error).toBeUndefined();
+    const ownAfter = await messages("own-session-1");
+    expect(ownAfter.map(textOf)).toEqual(ownRows.map(textOf));
+    const delegatedRow = (await sessions())[0];
+    expect(delegatedRow.status).toBe("succeeded");
+    const delegatedAfter = await messages(delegatedRow.id);
+    expect(textOf(delegatedAfter[0])).toBe("Delegated task");
+    expect(textOf(delegatedAfter[1])).toContain("Delegated work");
+    expect(textOf(delegatedAfter[1])).toContain("Delegated done.");
+  });
+
+  it("gives a Notification created by a delegated Agent the parent Session as its source", async () => {
+    const delegate = createSubAgentDelegate(
+      delegateOptions(parentRunOf(), {
+        plan: {
+          model: modelOf(
+            step(
+              toolCall(
+                "tc1",
+                "createNotification",
+                JSON.stringify({ title: "Heads up", body: "Task done" }),
+              ),
+              "tool-calls",
+            ),
+            step(text("t1", "Sent.")),
+          ),
+          usageModel: TEST_USAGE_MODEL,
+          maxSteps: DEFAULT_AGENT_MAX_STEPS,
+        },
+        loadTools: () =>
+          Promise.resolve(
+            loadedTools(
+              createNotificationTools("ws-1", "child-agent", "org-1"),
+            ),
+          ),
+      }),
+    );
+
+    const result = await withRunSource(
+      { kind: "agentSession", agentSessionId: "parent-1" },
+      () => drain(delegate.run("Notify the User", {})),
+    );
+    expect(result.error).toBeUndefined();
+    const rows = await pg.query<{
+      agent_id: string;
+      source_agent_session_id: string | null;
+      source_trigger_run_id: string | null;
+      title: string;
+      body: string;
+    }>(
+      `SELECT "agent_id", "source_agent_session_id", "source_trigger_run_id",
+              "title", "body"
+       FROM "notification"`,
+    );
+    expect(rows.rows).toEqual([
+      {
+        agent_id: "child-agent",
+        source_agent_session_id: "parent-1",
+        source_trigger_run_id: null,
+        title: "Heads up",
+        body: "Task done",
+      },
+    ]);
+  });
+
   it("refuses to archive the Agent while its delegated task works, and allows it after", async () => {
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
@@ -1099,7 +1349,7 @@ describe("the parent message's delegated Session reference", () => {
     const recorded = new Map<string, string>();
     const parentRun = parentRunOf(parentSessionId, {
       setDelegateUsage: parent.setDelegateUsage,
-      recordDelegatedSession: (toolCallId, sessionId) => {
+      setDelegatedSession: (toolCallId, sessionId) => {
         parent.setDelegatedSession(toolCallId, sessionId);
         recorded.set(toolCallId, sessionId);
       },
@@ -1175,6 +1425,25 @@ describe("the parent message's delegated Session reference", () => {
         state: "output-error",
       }),
     );
+  });
+
+  it("puts the mapping on the parent message as soon as onStart commits, while Tools still load", async () => {
+    const held = Promise.withResolvers<LoadedSubAgentTools>();
+    const seen = Promise.withResolvers<unknown>();
+    const parent = runParentWithDelegate({
+      parentSessionId: "parent-meta-loading",
+      childLoadTools: () => held.promise,
+      onSnapshot: (message) => {
+        const mapping = message.metadata?.delegatedSessions;
+        if (mapping) seen.resolve(mapping);
+      },
+    });
+    const mapping = await seen.promise;
+    const [child] = await sessions();
+    expect(child.status).toBe("running");
+    expect(mapping).toEqual({ "call-1": child.id });
+    held.resolve(loadedTools());
+    await parent;
   });
 
   it("puts the mapping on the parent message while the delegated task is still running", async () => {

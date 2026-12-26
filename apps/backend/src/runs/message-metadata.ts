@@ -17,8 +17,7 @@ export type MessageMetadataFacts = TurnFacts & {
   now?: () => number;
   isClearableTool?: (toolName: string) => boolean;
   delegatedUsage?: () => readonly ModelUsage[];
-  delegatedSessions?:
-    ReadonlyMap<string, string> | (() => ReadonlyMap<string, string>);
+  delegatedSessions?: () => ReadonlyMap<string, string>;
   continued?: AgentSessionMessageMetadata;
 };
 
@@ -107,11 +106,7 @@ export const createMessageMetadata = ({
       if (durationMs !== undefined) {
         meta.toolDurations = { [part.toolCallId]: Math.round(durationMs) };
       }
-      const sessions =
-        typeof delegatedSessions === "function"
-          ? delegatedSessions()
-          : delegatedSessions;
-      const delegatedSessionId = sessions?.get(part.toolCallId);
+      const delegatedSessionId = delegatedSessions?.().get(part.toolCallId);
       if (delegatedSessionId !== undefined) {
         meta.delegatedSessions = {
           [part.toolCallId]: delegatedSessionId,

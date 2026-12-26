@@ -398,7 +398,8 @@ export const createSubAgentDelegate = (
             throw error;
           }
           if (toolCallId !== undefined) {
-            parentRun?.recordDelegatedSession?.(toolCallId, runId);
+            parentRun?.setDelegatedSession(toolCallId, runId);
+            yield { entries: [] } satisfies SubAgentActivity;
           }
         }
 
@@ -495,6 +496,12 @@ export const createSubAgentDelegate = (
           for await (const message of started.drive.snapshots) {
             latest = message;
             lastSnapshot = message;
+            if (
+              finalSnapshot &&
+              message.parts.length > finalSnapshot.parts.length
+            ) {
+              finalSnapshot = undefined;
+            }
             const messages = [taskMessage, message];
             if (sink && hasOutput(message)) {
               fireAndLog(

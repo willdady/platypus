@@ -25,7 +25,7 @@ export type ParentRunContext = {
   scope: WorkspaceScope;
   timeouts?: RunTimeouts;
   setDelegateUsage: (delegateRunId: RunId, stats: RunStats) => void;
-  recordDelegatedSession?: (toolCallId: string, agentSessionId: string) => void;
+  setDelegatedSession: (toolCallId: string, agentSessionId: string) => void;
 };
 
 export type RunStatus = "running" | "succeeded" | "failed" | "cancelled";

@@ -102,7 +102,7 @@ export class AgentRunner {
     onActivity: (event: ToolActivityEvent) => void,
     signal: AbortSignal,
     setDelegateUsage: ParentRunContext["setDelegateUsage"],
-    recordDelegatedSession: ParentRunContext["recordDelegatedSession"],
+    setDelegatedSession: ParentRunContext["setDelegatedSession"],
     fallbackAllowed: boolean,
   ): Promise<Turn> {
     const { runId, ...turnRequest } = input;
@@ -126,7 +126,7 @@ export class AgentRunner {
           scope,
           timeouts,
           setDelegateUsage,
-          recordDelegatedSession,
+          setDelegatedSession,
         },
         signal,
       },

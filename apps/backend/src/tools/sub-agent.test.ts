@@ -1277,6 +1277,7 @@ describe("createSubAgentDelegate", () => {
           scope: parentScope,
           timeouts: { perStepTimeoutMs: 600_000, perRunTimeoutMs: 3_600_000 },
           setDelegateUsage: () => undefined,
+          setDelegatedSession: () => undefined,
         },
       });
 

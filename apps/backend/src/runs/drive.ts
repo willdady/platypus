@@ -934,7 +934,6 @@ export const driveOnce = async (
   const scope: RunEventScope | undefined = recorder
     ? { recorder, parentEventId: null }
     : undefined;
-  scope?.recorder.beginStream();
 
   const {
     prompt: _prompt,

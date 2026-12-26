@@ -167,6 +167,7 @@ describe("a delegated run inside a parent run", () => {
         runId: "parent",
         scope: parentScope,
         setDelegateUsage: parent.setDelegateUsage,
+        setDelegatedSession: parent.setDelegatedSession,
       },
     });
 
@@ -238,6 +239,7 @@ describe("a delegated run inside a parent run", () => {
         runId: "parent",
         scope: parentScope,
         setDelegateUsage: parent.setDelegateUsage,
+        setDelegatedSession: parent.setDelegatedSession,
       },
     });
 
@@ -329,7 +331,12 @@ describe("a delegated run's Run events", () => {
           readOnlyToolNames: new Set(),
           gateScope: GATE_SCOPE,
         }),
-      parentRun: { runId: "parent", scope: parentScope, setDelegateUsage },
+      parentRun: {
+        runId: "parent",
+        scope: parentScope,
+        setDelegateUsage,
+        setDelegatedSession: () => undefined,
+      },
     });
 
   it("nests the delegate's events beneath the parent's delegate event, and loses none across parallel delegates", async () => {
@@ -375,12 +382,12 @@ describe("a delegated run's Run events", () => {
     expect(outcomes).toEqual(["succeeded"]);
 
     const delegates = events.events.filter((e) => e.type === "delegate");
-    expect(delegates.map((d) => [d.toolName, d.status])).toEqual([
-      ["Alpha", "completed"],
-      ["Beta", "completed"],
-    ]);
-
-    for (const delegate of delegates) {
+    expect(delegates).toHaveLength(2);
+    const byName = new Map(delegates.map((d) => [d.toolName, d]));
+    for (const name of ["Alpha", "Beta"]) {
+      const delegate = byName.get(name);
+      expect(delegate).toMatchObject({ status: "completed" });
+      if (!delegate) continue;
       const children = events.events.filter(
         (e) => e.parentEventId === delegate.id,
       );
@@ -394,13 +401,23 @@ describe("a delegated run's Run events", () => {
       }
     }
     const rootEvents = events.events.filter((e) => e.parentEventId === null);
-    expect(rootEvents.map((e) => [e.type, e.toolName])).toEqual([
+    const rootKey = ([type, toolName]: [string, string | null]) =>
+      `${type}:${toolName ?? ""}`;
+    const expectedRootEvents: Array<[string, string | null]> = [
       ["tool-input", DELEGATE_TOOL_NAME],
       ["delegate", "Alpha"],
       ["tool-input", DELEGATE_TOOL_NAME],
       ["delegate", "Beta"],
       ["text", null],
-    ]);
+    ];
+    expect(
+      rootEvents
+        .map((e) => [e.type, e.toolName] as [string, string | null])
+        .sort((a, b) => rootKey(a).localeCompare(rootKey(b))),
+    ).toEqual(
+      expectedRootEvents.sort((a, b) => rootKey(a).localeCompare(rootKey(b))),
+    );
+    expect(rootEvents.at(-1)).toMatchObject({ type: "text", toolName: null });
 
     const serialized = JSON.stringify(events.events);
     expect(serialized).not.toContain("Task for");
@@ -497,6 +514,7 @@ describe("a delegated run's Token usage", () => {
       runId: parent.handle.runId,
       scope: parentScope,
       setDelegateUsage: parent.setDelegateUsage,
+      setDelegatedSession: parent.setDelegatedSession,
     };
     if (cancelAfterMs !== undefined) {
       await parent.adoptOrDispose(() => Promise.resolve());

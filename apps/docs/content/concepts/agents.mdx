@@ -62,11 +62,12 @@ its prompt from the same fragments as a Turn — including the Organization,
 Workspace and User context, User Contexts, timezone, and Sandbox orientation when
 it has the Sandbox Tools. A delegated run receives only the parent's task
 description, never its conversation. Each delegated task is saved as its own
-Session of the Sub-Agent, with the Session that delegated it as its parent,
-from the moment it starts; it is read-only to you and stays out of your own
-Sessions, Memory and recaps. When the run that delegated to it was given Memory,
-it also receives your User facts, fitted to its own text budget, with no Session
-recaps and no past-Session or fact Tools; it creates no recap and no User fact.
+Session of the Agent that did it, from the moment it starts, also if it fails.
+It holds the task and the reply; you can't reply to it, and it stays out of your
+own Sessions, Memory and recaps. When the run that delegated to it was given
+Memory, it also receives your User facts, fitted to its own text budget, with no
+Session recaps and no past-Session or fact Tools; it creates no recap and no
+User fact.
 It gets no Sub-Agent catalogue, cannot delegate further, and its Provider's
 security guardrails are always last. See [what a Sub-Agent run does and doesn't
 get](/building-with-platypus/agents#what-a-sub-agent-run-does-and-doesnt-get).
