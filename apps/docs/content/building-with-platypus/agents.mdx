@@ -294,6 +294,26 @@ Those notes then appear once, in the **Response**.
   restate the findings, not point back to earlier messages.
 </Callout>
 
+### Stopping a delegated task
+
+The Workspace Owner can stop one delegated task and leave the rest of the reply
+running. While a task runs, **Stop** appears beside **Open session** on its row
+in the parent Session and on the delegated Session's own page; the row button is
+named **Stop {Agent name}** so several tasks can be told apart. Press it once:
+it stays disabled until the task ends.
+
+The delegated Session ends as cancelled with whatever it wrote so far. Its row
+reads **Stopped**, not completed or failed, and its **Response** shows the
+partial text with the line **You stopped this task before it finished.** — or
+that line alone when it wrote nothing. The parent Agent is told the User stopped
+the task before it finished, so the text above is partial, and not to delegate
+it again unless the User asks; it carries on with the rest of its work. The
+parent gets that note on the same step and on later turns, even when the text
+was shortened, and a stopped task is not counted as a failed Tool call.
+
+Stopping the parent reply itself still stops every task it delegated. Use a
+task's own **Stop** button to stop just that one.
+
 ### Looking back at delegated tasks
 
 A parent Agent can look back at the work it delegated instead of relying on the

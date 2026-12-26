@@ -4743,6 +4743,44 @@ describe("a delegated task's Session", () => {
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
+  it("stops a running delegated task from its Session page", async () => {
+    const fetchMock = stubAcceptedSave({ message: "Cancellation requested" });
+    renderDelegated({ status: "running" });
+
+    const stop = screen.getByRole("button", { name: "Stop" });
+    fireEvent.click(stop);
+
+    expect(stop).toBeDisabled();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "http://test/organizations/org1/workspaces/ws1/sessions/agent-session-1/cancel",
+    );
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: "POST" });
+    await waitFor(() => expect(harness.agentSessionMutate).toHaveBeenCalled());
+    expect(stop).toBeDisabled();
+  });
+
+  it("shows a failed stop and enables the button again", async () => {
+    stubRejectedSave("Stop refused", 403);
+    renderDelegated({ status: "running" });
+
+    const stop = screen.getByRole("button", { name: "Stop" });
+    fireEvent.click(stop);
+
+    await waitFor(() =>
+      expect(harness.toastError).toHaveBeenCalledWith("Stop refused"),
+    );
+    expect(stop).not.toBeDisabled();
+  });
+
+  it("hides Stop from someone who does not own the Workspace", () => {
+    renderDelegated({ status: "running", ownsWorkspace: false });
+
+    expect(
+      screen.queryByRole("button", { name: "Stop" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("polls a running delegated Session through the normal Session read and stops when it settles", () => {
     renderDelegated({ status: "running" });
 

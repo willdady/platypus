@@ -272,6 +272,11 @@ export type SubAgentActivity = {
    * named the same way the run path names it on a Session message.
    */
   stoppedAtStepLimit?: true;
+  /**
+   * Set when the User stopped this delegated task before it finished, so it is
+   * not a failed Tool call and `text` is whatever it had written so far.
+   */
+  stoppedByUser?: true;
 };
 
 /**

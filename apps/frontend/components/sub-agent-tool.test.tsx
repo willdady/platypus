@@ -1,12 +1,36 @@
-import { describe, it, expect } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import type { ToolUIPart } from "ai";
 
+import {
+  authState,
+  authMock,
+  stubPendingSave,
+  stubRejectedSave,
+  toastError,
+  toastMock,
+} from "@/test/test-utils";
 import {
   SubAgentTool,
   SUB_AGENT_CUT_SHORT_NOTICE,
   SUB_AGENT_STEP_LIMIT_NOTICE,
+  SUB_AGENT_STOPPED_NOTICE,
 } from "./sub-agent-tool";
+
+vi.mock("@/components/auth-provider", () => authMock);
+vi.mock("sonner", () => toastMock);
+
+afterEach(() => {
+  authState.ownsWorkspace = undefined;
+  toastError.mockReset();
+  vi.unstubAllGlobals();
+});
 
 function delegateCall(toolMetadata?: Record<string, unknown>): ToolUIPart {
   return {
@@ -477,6 +501,176 @@ describe("SubAgentTool delegated Session link", () => {
 
     expect(
       screen.queryByRole("link", { name: "Open session" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("SubAgentTool stopped task", () => {
+  const stoppedPart = (
+    output: Record<string, unknown>,
+    overrides: Partial<ToolUIPart> = {},
+  ): ToolUIPart =>
+    ({
+      type: "tool-delegate",
+      toolCallId: "call-1",
+      state: "output-available",
+      input: { subAgent: "Research Bot", task: "Find the release date" },
+      output,
+      ...overrides,
+    }) as unknown as ToolUIPart;
+
+  const renderExpanded = (toolPart: ToolUIPart) => {
+    render(<SubAgentTool toolPart={toolPart} />);
+    fireEvent.click(screen.getByRole("button"));
+  };
+
+  it("shows every button's Stopped state and the partial response", () => {
+    renderExpanded(
+      stoppedPart({
+        entries: [],
+        text: "It shipped in March.",
+        stoppedByUser: true,
+      }),
+    );
+
+    expect(screen.getByText("Stopped")).toBeInTheDocument();
+    expect(screen.queryByText("Completed")).not.toBeInTheDocument();
+    expect(screen.queryByText("Error")).not.toBeInTheDocument();
+    expect(screen.getByText("Response")).toBeInTheDocument();
+    expect(screen.getByText("It shipped in March.")).toBeInTheDocument();
+    expect(screen.getByText(SUB_AGENT_STOPPED_NOTICE)).toBeInTheDocument();
+  });
+
+  it("shows only the stopped line when nothing was written", () => {
+    renderExpanded(stoppedPart({ entries: [], stoppedByUser: true }));
+
+    expect(screen.getByText("Stopped")).toBeInTheDocument();
+    expect(screen.getByText(SUB_AGENT_STOPPED_NOTICE)).toBeInTheDocument();
+    expect(screen.queryByText("Task completed.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Working...")).not.toBeInTheDocument();
+  });
+});
+
+describe("SubAgentTool Stop button", () => {
+  const scope = { orgId: "org1", workspaceId: "ws1" };
+  const metadata = { delegatedSessions: { "call-1": "delegated-1" } };
+  const runningPart = (preliminary = true): ToolUIPart =>
+    ({
+      type: "tool-delegate",
+      toolCallId: "call-1",
+      state: "output-available",
+      ...(preliminary ? { preliminary: true } : {}),
+      input: { subAgent: "Research Bot", task: "Find the release date" },
+      output: { entries: [] },
+    }) as unknown as ToolUIPart;
+
+  it("posts a cancel for the delegated Session and disables the button while it runs", async () => {
+    authState.ownsWorkspace = true;
+    const { fetchMock } = stubPendingSave({
+      message: "Cancellation requested",
+    });
+    render(
+      <SubAgentTool
+        toolPart={runningPart()}
+        messageMetadata={metadata}
+        scope={scope}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button"));
+
+    const stop = screen.getByRole("button", { name: "Stop Research Bot" });
+    fireEvent.click(stop);
+
+    expect(stop).toBeDisabled();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "http://test/organizations/org1/workspaces/ws1/sessions/delegated-1/cancel",
+    );
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: "POST" });
+  });
+
+  it("shows the failure and re-enables the button", async () => {
+    authState.ownsWorkspace = true;
+    stubRejectedSave("Stop refused", 403);
+    render(
+      <SubAgentTool
+        toolPart={runningPart()}
+        messageMetadata={metadata}
+        scope={scope}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button"));
+
+    const stop = screen.getByRole("button", { name: "Stop Research Bot" });
+    fireEvent.click(stop);
+
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith("Stop refused"),
+    );
+    expect(stop).not.toBeDisabled();
+  });
+
+  it("does not report an error when the task ended with the request", async () => {
+    authState.ownsWorkspace = true;
+    let respond!: (response: Response) => void;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            respond = resolve;
+          }),
+      ),
+    );
+    const { rerender } = render(
+      <SubAgentTool
+        toolPart={runningPart()}
+        messageMetadata={metadata}
+        scope={scope}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button"));
+    fireEvent.click(screen.getByRole("button", { name: "Stop Research Bot" }));
+
+    rerender(
+      <SubAgentTool
+        toolPart={
+          {
+            type: "tool-delegate",
+            toolCallId: "call-1",
+            state: "output-available",
+            input: { subAgent: "Research Bot", task: "Find the release date" },
+            output: { entries: [], text: "Done.", stoppedByUser: true },
+          } as unknown as ToolUIPart
+        }
+        messageMetadata={metadata}
+        scope={scope}
+      />,
+    );
+    respond({
+      ok: false,
+      status: 403,
+      statusText: "Forbidden",
+      json: () => Promise.resolve({ error: "Stop refused" }),
+    } as unknown as Response);
+    await waitFor(() => expect(toastError).not.toHaveBeenCalled());
+    await Promise.resolve();
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("is hidden from someone who does not own the Workspace", () => {
+    authState.ownsWorkspace = false;
+    render(
+      <SubAgentTool
+        toolPart={runningPart()}
+        messageMetadata={metadata}
+        scope={scope}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button"));
+
+    expect(
+      screen.queryByRole("button", { name: "Stop Research Bot" }),
     ).not.toBeInTheDocument();
   });
 });

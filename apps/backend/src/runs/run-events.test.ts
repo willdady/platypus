@@ -565,6 +565,29 @@ describe("recordUiChunk", () => {
     expect(recorder.events[0].status).toBe("cancelled");
   });
 
+  it("records a delegation stopped by the user as cancelled, not failed", () => {
+    const { scope, recorder } = scopeOf();
+
+    recordUiChunk(scope, {
+      type: "tool-input-available",
+      toolCallId: "tc1",
+      toolName: DELEGATE_TOOL_NAME,
+      input: { subAgent: "Researcher", task: "find everything" },
+    });
+    recordUiChunk(scope, {
+      type: "tool-output-available",
+      toolCallId: "tc1",
+      output: { entries: [], text: "Partial", stoppedByUser: true },
+    });
+
+    expect(recorder.events[0]).toMatchObject({
+      type: "delegate",
+      toolName: "Researcher",
+      status: "cancelled",
+    });
+    expect(recorder.failedToolCalls).toBe(0);
+  });
+
   it("records a delegation as a delegate event named for its target", () => {
     const { scope, recorder } = scopeOf();
 

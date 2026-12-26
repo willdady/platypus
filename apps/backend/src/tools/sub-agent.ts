@@ -59,6 +59,24 @@ export const SUB_AGENT_TRUNCATION_NOTE =
 export const SUB_AGENT_STEP_LIMIT_NOTE =
   "[Incomplete: the sub-agent's loop was stopped at its step limit while it was still working, so the result above is as far as it got and may contain no answer at all. Treat it as partial — do not present it as the sub-agent's complete finding. Delegate the remainder as a narrower task if you need it.]";
 
+export const SUB_AGENT_STOPPED_NOTE =
+  "[Stopped: the user stopped this task before it finished, so anything above is partial. Do not delegate it again unless the user asks. Carry on with the rest of the work.]";
+
+const capWithNote = (
+  value: string,
+  note: string,
+  maxChars: number,
+  label: string,
+): string => {
+  if (maxChars <= 0) return "";
+  if (value.length === 0) return capContextText(note, maxChars, label);
+  const separator = "\n\n";
+  const textBudget = maxChars - note.length - separator.length;
+  if (textBudget <= 0) return capContextText(note, maxChars, label);
+  const capped = capContextText(value, textBudget, label);
+  return capped.length === 0 ? note : `${capped}${separator}${note}`;
+};
+
 const fireAndLog = (
   work: Promise<unknown>,
   message: string,
@@ -545,6 +563,29 @@ export const createSubAgentDelegate = (
         const text =
           (answer ?? allText) || summarizeToolResult(finalToolResult(latest));
 
+        const stoppedByUser =
+          outcome.status === "cancelled" &&
+          !parentSignal?.aborted &&
+          !runRegistry.stopping;
+        if (stoppedByUser) {
+          logger.info(
+            {
+              runId,
+              subAgentId: id,
+              subAgentName: name,
+              parentRunId: parentRun?.runId,
+              writtenChars: allText.length,
+            },
+            "Sub-agent stopped by the user",
+          );
+          yield {
+            entries: [],
+            ...(allText ? { text: allText } : {}),
+            stoppedByUser: true,
+          } satisfies SubAgentActivity;
+          return;
+        }
+
         if (outcome.failure) {
           const cancelled = outcome.status === "cancelled";
           logger[cancelled ? "warn" : "error"](
@@ -626,32 +667,68 @@ const errorWithMessage = (error: unknown, message: string): Error => {
   return clone;
 };
 
-registerToolResultReshaper(DELEGATE_TOOL_NAME, ({ value, capDefault }) => {
-  if (
-    !value ||
-    typeof value !== "object" ||
-    Array.isArray(value) ||
-    !("entries" in value)
-  ) {
-    return capDefault(value);
-  }
-  const limits = {
-    ...("truncatedByTokenLimit" in value && value.truncatedByTokenLimit === true
-      ? { truncatedByTokenLimit: true }
-      : {}),
-    ...("stoppedAtStepLimit" in value && value.stoppedAtStepLimit === true
-      ? { stoppedAtStepLimit: true }
-      : {}),
-  };
-  const text =
-    "text" in value && typeof value.text === "string"
-      ? value.text
-      : "Task completed.";
-  return capDefault(
-    { text, ...limits },
-    { preserve: limits, notice: "[truncated: Sub-Agent result]" },
-  );
-});
+registerToolResultReshaper(
+  DELEGATE_TOOL_NAME,
+  ({ value, maxChars, capDefault }) => {
+    if (
+      !value ||
+      typeof value !== "object" ||
+      Array.isArray(value) ||
+      !("entries" in value)
+    ) {
+      return capDefault(value);
+    }
+    const stoppedByUser =
+      "stoppedByUser" in value && value.stoppedByUser === true;
+    const limits = {
+      ...("truncatedByTokenLimit" in value &&
+      value.truncatedByTokenLimit === true
+        ? { truncatedByTokenLimit: true }
+        : {}),
+      ...("stoppedAtStepLimit" in value && value.stoppedAtStepLimit === true
+        ? { stoppedAtStepLimit: true }
+        : {}),
+      ...(stoppedByUser ? { stoppedByUser: true } : {}),
+    };
+    const rawText =
+      "text" in value && typeof value.text === "string"
+        ? value.text
+        : stoppedByUser
+          ? ""
+          : "Task completed.";
+    if (!stoppedByUser) {
+      return capDefault(
+        { text: rawText, ...limits },
+        { preserve: limits, notice: "[truncated: Sub-Agent result]" },
+      );
+    }
+    const overhead = JSON.stringify({ text: "", ...limits }).length;
+    let budget = Math.max(0, maxChars - overhead);
+    let text = capWithNote(
+      rawText,
+      SUB_AGENT_STOPPED_NOTE,
+      budget,
+      "Sub-Agent result",
+    );
+    let candidate = { text, ...limits };
+    for (let i = 0; i < 4; i++) {
+      const excess = JSON.stringify(candidate).length - maxChars;
+      if (excess <= 0 || budget <= 0) break;
+      budget = Math.max(0, budget - excess - 8);
+      text = capWithNote(
+        rawText,
+        SUB_AGENT_STOPPED_NOTE,
+        budget,
+        "Sub-Agent result",
+      );
+      candidate = { text, ...limits };
+    }
+    return capDefault(candidate, {
+      preserve: limits,
+      notice: "[truncated: Sub-Agent result]",
+    });
+  },
+);
 
 export const createDelegateTool = (
   delegates: SubAgentDelegate[],
@@ -717,20 +794,23 @@ export const createDelegateTool = (
       /* eslint-disable @typescript-eslint/no-unnecessary-condition -- a
          delegate that yields nothing leaves `output` undefined, though the SDK
          types it as present */
-      const value = output?.text ?? "Task completed.";
-      const note = output?.truncatedByTokenLimit
-        ? SUB_AGENT_TRUNCATION_NOTE
-        : output?.stoppedAtStepLimit
-          ? SUB_AGENT_STEP_LIMIT_NOTE
-          : undefined;
+      const stoppedByUser = output?.stoppedByUser === true;
+      const value = stoppedByUser
+        ? (output?.text ?? "")
+        : (output?.text ?? "Task completed.");
+      const note = stoppedByUser
+        ? SUB_AGENT_STOPPED_NOTE
+        : output?.truncatedByTokenLimit
+          ? SUB_AGENT_TRUNCATION_NOTE
+          : output?.stoppedAtStepLimit
+            ? SUB_AGENT_STEP_LIMIT_NOTE
+            : undefined;
       /* eslint-enable @typescript-eslint/no-unnecessary-condition */
       return {
         type: "text" as const,
-        value: capContextText(
-          note ? `${value}\n\n${note}`.trim() : value,
-          textBudgetChars,
-          "Sub-Agent result",
-        ),
+        value: note
+          ? capWithNote(value, note, textBudgetChars, "Sub-Agent result")
+          : capContextText(value, textBudgetChars, "Sub-Agent result"),
       };
     },
   });

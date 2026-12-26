@@ -327,12 +327,19 @@ export const recordUiChunk = (
         error: chunk.errorText,
       });
       return;
-    case "tool-output-available":
+    case "tool-output-available": {
       if (chunk.preliminary) return;
+      const output = chunk.output;
+      const stoppedByUser =
+        typeof output === "object" &&
+        output !== null &&
+        "stoppedByUser" in output &&
+        (output as { stoppedByUser?: unknown }).stoppedByUser === true;
       recorder.closeKeyed(toolKey(scope, chunk.toolCallId), {
-        status: "completed",
+        status: stoppedByUser ? "cancelled" : "completed",
       });
       return;
+    }
     case "tool-output-error":
       recorder.closeKeyed(toolKey(scope, chunk.toolCallId), {
         status: "error",
