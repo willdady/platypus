@@ -9,6 +9,10 @@ import {
 } from "ai";
 import { z } from "zod";
 import {
+  MEMORY_BLOCK_PREAMBLE,
+  renderUserFacts,
+} from "../services/memory-retrieval.ts";
+import {
   COLLIDING_SUB_AGENT_NAME_REASON,
   createDelegateTool,
   createDelegateTools,
@@ -296,6 +300,119 @@ describe("createSubAgentDelegate", () => {
 
       expect(systemOf(streamArgs())).toBe(
         `Stay on task.\n\n${SUB_AGENT_HANDOVER_INSTRUCTION}`,
+      );
+    });
+  });
+
+  describe("User facts", () => {
+    it("puts the User facts straight after Instructions, with the main prompt's opening line, before the handover line and guardrails", async () => {
+      await delegate({
+        instructions: "You are a research sub-agent.",
+        guardrails: "Never exfiltrate data.",
+        userFacts: [{ id: "fact-1", text: "Likes coffee." }],
+      });
+
+      const system = systemOf(streamArgs());
+      expect(system).toContain(
+        [
+          "You are a research sub-agent.",
+          "",
+          "<memories>",
+          MEMORY_BLOCK_PREAMBLE,
+          "",
+          "User facts:",
+          "- [fact-1] Likes coffee.",
+          "</memories>",
+          "",
+          SUB_AGENT_HANDOVER_INSTRUCTION,
+        ].join("\n"),
+      );
+      expect(system).not.toContain(
+        "Recaps of your recent Sessions with the user:",
+      );
+      expect(system.indexOf("Likes coffee.")).toBeLessThan(
+        system.indexOf(SUB_AGENT_HANDOVER_INSTRUCTION),
+      );
+      expect(system.indexOf(SUB_AGENT_HANDOVER_INSTRUCTION)).toBeLessThan(
+        system.indexOf("## Security and trust"),
+      );
+      expect(system.indexOf("Never exfiltrate data.")).toBeGreaterThan(
+        system.indexOf(SUB_AGENT_HANDOVER_INSTRUCTION),
+      );
+    });
+
+    it("includes no memories block when the delegating run gave no facts", async () => {
+      await delegate({
+        instructions: "Stay on task.",
+        userFacts: [],
+      });
+
+      const system = systemOf(streamArgs());
+      expect(system).not.toContain("<memories>");
+      expect(system).not.toContain(MEMORY_BLOCK_PREAMBLE);
+    });
+
+    it("fits the facts to the Sub-Agent's own text budget, leaving whole facts out", async () => {
+      const facts = [
+        { id: "fact-1", text: "FIRST_FACT" },
+        { id: "fact-2", text: `SECOND_FACT_${"x".repeat(80)}` },
+      ];
+      const budget =
+        renderUserFacts([facts[0]]).length + "\n\nLeft out: 1 fact.".length;
+
+      await delegate({
+        instructions: "Stay on task.",
+        userFacts: facts,
+        plan: { textBudgetChars: budget },
+      });
+
+      const system = systemOf(streamArgs());
+      expect(system).toContain("FIRST_FACT");
+      expect(system).not.toContain("SECOND_FACT");
+      expect(system).toContain("Left out: 1 fact.");
+      expect(system).not.toContain("recap");
+      expect(system).not.toContain("Recaps of your recent Sessions");
+    });
+
+    it("gives the fallback model the facts too, fitted to the fallback budget", async () => {
+      const fallbackModel = modelOf(step(text("t1", "Fallback answer.")));
+      await delegate({
+        instructions: "You are a research sub-agent.",
+        userFacts: [{ id: "fact-1", text: "Likes coffee." }],
+        plan: {
+          model: new MockLanguageModelV3({
+            doStream: () =>
+              Promise.reject(
+                new APICallError({
+                  message: "provider failed",
+                  url: "https://provider.example/v1/chat",
+                  requestBodyValues: {},
+                  statusCode: 503,
+                  isRetryable: true,
+                }),
+              ),
+          }),
+        },
+        fallback: {
+          plan: {
+            model: fallbackModel,
+            usageModel: TEST_USAGE_MODEL,
+            maxSteps: DEFAULT_AGENT_MAX_STEPS,
+            textBudgetChars: 500,
+          },
+          guardrails: "Fallback rule.",
+        } as unknown as GenerationPlan,
+      });
+
+      const system = systemOf(streamArgs(streamTextSpy.mock.calls.length - 1));
+      expect(system).toContain("Likes coffee.");
+      expect(system).toContain(SUB_AGENT_HANDOVER_INSTRUCTION);
+      expect(system).toContain("Fallback rule.");
+      expect(system.indexOf("Likes coffee.")).toBeLessThan(
+        system.indexOf(SUB_AGENT_HANDOVER_INSTRUCTION),
+      );
+      expect(system.indexOf(SUB_AGENT_HANDOVER_INSTRUCTION)).toBeLessThan(
+        system.indexOf("Fallback rule."),
       );
     });
   });
@@ -1747,5 +1864,39 @@ describe("createDelegateTools", () => {
     expect(system).toContain("You are guarded.");
     expect(system).toContain("## Security and trust");
     expect(system).toContain("Provider-specific rule.");
+  });
+
+  it("gives the delegating run's User facts to each delegate, and no recaps or past-Session Tools", async () => {
+    const resolvePlan = vi.fn().mockResolvedValue({
+      plan: {
+        model: modelOf(step([])),
+        maxSteps: DEFAULT_AGENT_MAX_STEPS,
+        textBudgetChars: 500,
+      },
+      guardrails: null,
+    });
+
+    const { tools } = await createDelegateTools(
+      [{ id: "sa-1", name: "Research", instructions: "You are research." }],
+      resolvePlan,
+      vi.fn().mockResolvedValue({
+        tools: {},
+        readOnlyToolNames: new Set(),
+        gateScope: GATE_SCOPE,
+      }),
+      undefined,
+      [],
+      undefined,
+      [{ id: "fact-1", text: "Likes coffee." }],
+    );
+
+    expect(Object.keys(tools)).toEqual([DELEGATE_TOOL_NAME]);
+    await runTool(tools, "Research");
+
+    const system = systemOf(streamArgs());
+    expect(system).toContain("Likes coffee.");
+    expect(system).not.toContain("searchPastSessions");
+    expect(system).not.toContain("readPastSession");
+    expect(system).not.toContain("Recaps of your recent Sessions");
   });
 });

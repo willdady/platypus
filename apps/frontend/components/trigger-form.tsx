@@ -471,7 +471,7 @@ function TriggerForm({
                   className="pt-2"
                   name="includeMemories"
                   label="Include Memories"
-                  description="Add your User facts and recent Session recaps to this trigger's system prompt. Off by default, so a run isn't influenced by session activity unrelated to it."
+                  description="Give this trigger's runs your User facts and the agent's recent session recaps, and let the agent search and open its past sessions."
                   checked={formData.includeMemories}
                   onCheckedChange={(checked) =>
                     setFormData((prev) => ({
@@ -485,7 +485,7 @@ function TriggerForm({
                   className="pt-2"
                   name="extractMemories"
                   label="Extract Memories"
-                  description="Let this trigger's runs feed your memories. Off by default, since a run carries no preferences of yours."
+                  description="Write a recap of each run, which this agent can find later. Runs never create User facts."
                   checked={formData.extractMemories}
                   onCheckedChange={(checked) =>
                     setFormData((prev) => ({

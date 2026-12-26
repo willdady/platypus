@@ -57,6 +57,9 @@ another, and fact-checking to a third.
 
 A Sub-Agent brings its own model, Instructions and tools — but **not** its
 Skills, and none of the surrounding context. A delegated run receives the parent's
-task description and nothing else: no Memories, no Workspace or user Context, no
-Session history, and no ability to delegate further. See [what a Sub-Agent run does
-and doesn't get](/building-with-platypus/agents#what-a-sub-agent-run-does-and-doesnt-get).
+task description. When the run that delegated to it was given Memory, it also
+receives your User facts, straight after its Instructions, with no Session recaps
+and no past-Session Tools; it creates no recap and no User fact. It gets no
+Workspace or user Context and no Session history, and cannot delegate further.
+See [what a Sub-Agent run does and doesn't
+get](/building-with-platypus/agents#what-a-sub-agent-run-does-and-doesnt-get).

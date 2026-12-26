@@ -92,10 +92,14 @@ const userContextFragment: Fragment = (ctx) => {
   return parts.join("\n\n");
 };
 
-const memoriesBlockFragment: Fragment = (ctx) => {
-  if (!ctx.memoriesBlock.trim()) return null;
-  return `<memories>\n${ctx.memoriesBlock.trim()}\n</memories>`;
-};
+export function renderMemoriesBlock(memoriesBlock: string): string | null {
+  const block = memoriesBlock.trim();
+  if (!block) return null;
+  return `<memories>\n${block}\n</memories>`;
+}
+
+const memoriesBlockFragment: Fragment = (ctx) =>
+  renderMemoriesBlock(ctx.memoriesBlock);
 
 const factToolsFragment: Fragment = (ctx) => {
   if (!ctx.factTools) return null;
