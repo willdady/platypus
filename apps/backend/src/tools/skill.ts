@@ -10,6 +10,11 @@ import type { SkillLoadResult } from "@platypus/schemas";
 import { skillLoadResult } from "../services/skill-sandbox.ts";
 import { normaliseBundlePath } from "../services/skill-bundle-format.ts";
 import type { RowOf } from "../services/scoped-resource.ts";
+import type { Tool } from "ai";
+import {
+  LOAD_SKILL_TOOL_NAME,
+  READ_SKILL_FILE_TOOL_NAME,
+} from "./turn-tool-names.ts";
 
 export const SKILL_FILE_READ_MAX_BYTES = 1024 * 1024;
 
@@ -119,3 +124,26 @@ export const createReadSkillFileTool = (
       return { path: normalised, content: data.toString("utf8") };
     },
   });
+
+export const addSkillTools = (
+  tools: Record<string, Tool>,
+  args: {
+    orgId: string;
+    workspaceId: string;
+    permittedSkillIds: string[];
+    hasSandboxToolSet: boolean;
+  },
+): void => {
+  if (args.permittedSkillIds.length === 0) return;
+  tools[LOAD_SKILL_TOOL_NAME] = createLoadSkillTool(
+    args.orgId,
+    args.workspaceId,
+    args.permittedSkillIds,
+    args.hasSandboxToolSet,
+  );
+  tools[READ_SKILL_FILE_TOOL_NAME] = createReadSkillFileTool(
+    args.orgId,
+    args.workspaceId,
+    args.permittedSkillIds,
+  );
+};

@@ -290,36 +290,43 @@ list.
 
 ### What a Sub-Agent run does and doesn't get
 
-A Sub-Agent run is not a Turn, and it gets far less than the same Agent gets in
-a Session. What it does get is everything that belongs to the Agent itself: its
-own **model**, its own **Instructions** verbatim, its granted **Tool sets**, its
-**Max steps** and **sampling parameters**, and its Provider's **security
-guardrails**. When the run that delegated to it was given Memory, it also gets
-the Workspace's **User facts** straight after its Instructions, with no Session
-recaps, fitted to its own text budget by leaving out whole facts that do not fit.
-Between the Instructions and the guardrails, Platypus adds one line of its own:
-its final message is all the parent sees. Plus the `task` string the parent
-wrote.
+A Sub-Agent run builds its system prompt from the same fragments as a Turn, for
+the Agent doing the delegated task. It gets:
+
+- its own **model**, **Instructions**, granted **Tool sets**, **Skills**,
+  **Max steps**, **sampling parameters**, and its Provider's **security
+  guardrails** last. With no Instructions, Platypus tells it to complete the task
+  it is given.
+- the **Organization** and **Workspace** context, its own **Agent identity**, and
+  the same **User Contexts** and User timezone the delegating run was given.
+- a **User** line saying who the run is for: for a run with nobody watching, it
+  says the run is on behalf of the Workspace Owner; when the delegating run
+  belongs to an A2A client, it names that client instead.
+- **Sandbox** orientation when it has the Sandbox Tools.
+- the **`task`** string the parent wrote.
+- when the delegating run was given Memory, the Workspace's **User facts**, with
+  no Session recaps, fitted to its own text budget by leaving out whole facts
+  that do not fit. It never gets `searchPastSessions`, `readPastSession`,
+  `rememberFact` or `forgetFact`.
+- one line of Platypus's own, straight before the guardrails, telling it that its
+  final message is all the parent sees.
 
 An Agent generates the same way wherever it runs. Set Temperature on an Agent
 and a delegated run uses it, exactly as a Turn would.
 
-Everything else is absent:
+What stays out:
 
-| Not passed to a Sub-Agent     | Consequence                                                                                                                                                                           |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Skills**                    | Attaching a Skill to an Agent used as a Sub-Agent does nothing in that run — no catalogue is injected and `loadSkill` isn't offered. Fold the know-how into its Instructions instead. |
-| **Contexts**                  | No user Context and no Workspace Context.                                                                                                                                             |
-| **Session recaps and tools**  | No Session recaps, and no `searchPastSessions` or `readPastSession`. It never creates a recap or a User fact.                                                                         |
-| **Workspace / user identity** | No Workspace id or user name in the prompt. Tools needing one still work; the prompt won't mention it.                                                                                |
-| **Session history**           | The Sub-Agent sees only the `task` string, never the conversation it came from.                                                                                                       |
-| **Its own Sub-Agents**        | Delegation is one level deep — see below.                                                                                                                                             |
+| Not passed to a Sub-Agent    | Consequence                                                                                                                                 |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Session history**          | The Sub-Agent sees only the `task` string, never the parent's conversation or its messages.                                                 |
+| **Session recaps and tools** | No Session recaps, and no `searchPastSessions`, `readPastSession`, `rememberFact` or `forgetFact`. It never creates a recap or a User fact. |
+| **Its own Sub-Agents**       | Delegation is one level deep — see below. Its own Sub-Agents are not listed and it gets no `delegate` Tool.                                 |
 
 <Callout type="warning">
-  Because the parent's `task` string is the Sub-Agent's entire view of the
-  world, write Sub-Agent **Instructions so they stand alone**, and expect the
-  parent to restate context it wants carried across. A Sub-Agent that "forgets
-  what we were talking about" is working as designed.
+  The parent's `task` string is still the Sub-Agent's only view of the parent's
+  conversation. Write Sub-Agent **Instructions so they stand alone**, and expect
+  the parent to restate context it wants carried across. A Sub-Agent that
+  "forgets what we were talking about" is working as designed.
 </Callout>
 
 <Callout type="warning">
