@@ -26,12 +26,15 @@ let db: BackendModule["db"];
 let client: pg.Client;
 let createUserFact: UserFactService["createUserFact"];
 let listUserFacts: UserFactService["listUserFacts"];
+let rememberAgentFact: UserFactService["rememberAgentFact"];
+let forgetAgentFacts: UserFactService["forgetAgentFacts"];
 let ready = false;
 
 beforeAll(async () => {
   scratch = await createScratchPostgres("user_fact");
   process.env.DATABASE_URL = scratch.url;
-  ({ createUserFact, listUserFacts } = await import("./user-fact.ts"));
+  ({ createUserFact, listUserFacts, rememberAgentFact, forgetAgentFacts } =
+    await import("./user-fact.ts"));
   ({ db, pool } = await import("../index.ts"));
   client = new pg.Client({ connectionString: scratch.url });
   await client.connect();
@@ -153,5 +156,82 @@ describe("createUserFact at the Workspace limit", () => {
 
     await expect(call).rejects.toThrow(NotFoundError);
     expect((await listUserFacts(db, { workspaceId: "ws-1" })).length).toBe(99);
+  });
+});
+
+describe("Agent fact writes under the Workspace lock", () => {
+  it("does not delete a fact the User edits while forgetAgentFacts waits for the lock", async () => {
+    await client.query(
+      `UPDATE "user_fact" SET "author" = 'agent', "text" = 'Old fact'
+       WHERE "id" = 'fact-1'`,
+    );
+    await client.query("BEGIN");
+    await client.query(
+      `SELECT "id" FROM "workspace" WHERE "id" = 'ws-1' FOR UPDATE`,
+    );
+    const call = forgetAgentFacts(
+      db,
+      { workspaceId: "ws-1", ownerId: "u1", agentSessionId: "current" },
+      { factIds: ["fact-1"], terms: [] },
+    );
+    void call.catch(() => {});
+    try {
+      expect(await waitForBlockedBy(call)).toBe("blocked");
+      await client.query(
+        `UPDATE "user_fact" SET "author" = 'user', "text" = 'User edit'
+         WHERE "id" = 'fact-1'`,
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    }
+
+    const outcome = await call;
+    expect(outcome.deleted).toEqual([]);
+    expect(outcome.notDeleted).toEqual([
+      expect.objectContaining({ id: "fact-1", text: "User edit" }),
+    ]);
+    const { rows } = await client.query<{
+      text: string;
+      author: string;
+    }>(`SELECT "text", "author" FROM "user_fact" WHERE "id" = 'fact-1'`);
+    expect(rows).toEqual([{ text: "User edit", author: "user" }]);
+  });
+
+  it("does not replace a fact the User edits while rememberAgentFact waits for the lock", async () => {
+    await client.query(
+      `UPDATE "user_fact" SET "author" = 'agent', "text" = 'Old fact'
+       WHERE "id" = 'fact-1'`,
+    );
+    await client.query("BEGIN");
+    await client.query(
+      `SELECT "id" FROM "workspace" WHERE "id" = 'ws-1' FOR UPDATE`,
+    );
+    const call = rememberAgentFact(
+      db,
+      { workspaceId: "ws-1", ownerId: "u1", agentSessionId: "current" },
+      { text: "Agent edit", replaceFactId: "fact-1" },
+    );
+    void call.catch(() => {});
+    try {
+      expect(await waitForBlockedBy(call)).toBe("blocked");
+      await client.query(
+        `UPDATE "user_fact" SET "author" = 'user', "text" = 'User edit'
+         WHERE "id" = 'fact-1'`,
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    }
+
+    const outcome = await call;
+    expect(outcome.status).toBe("userAuthored");
+    const { rows } = await client.query<{
+      text: string;
+      author: string;
+    }>(`SELECT "text", "author" FROM "user_fact" WHERE "id" = 'fact-1'`);
+    expect(rows).toEqual([{ text: "User edit", author: "user" }]);
   });
 });

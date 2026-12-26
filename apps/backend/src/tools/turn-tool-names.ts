@@ -17,6 +17,19 @@ export const PAST_SESSION_TOOL_NAMES: readonly string[] = [
   READ_PAST_SESSION_TOOL_NAME,
 ];
 
+export const REMEMBER_FACT_TOOL_NAME = "rememberFact";
+
+export const FORGET_FACT_TOOL_NAME = "forgetFact";
+
+export const MEMORY_FACT_TOOL_NAMES: readonly string[] = [
+  REMEMBER_FACT_TOOL_NAME,
+  FORGET_FACT_TOOL_NAME,
+];
+
+export const FACT_TOOL_NAMES = MEMORY_FACT_TOOL_NAMES;
+
+export const USER_FACT_TOOL_NAMES = MEMORY_FACT_TOOL_NAMES;
+
 export const WEB_BACKEND_TOOL_NAMES: readonly string[] = [
   WEB_SEARCH_TOOL_NAME,
   READ_URL_TOOL_NAME,
@@ -32,4 +45,5 @@ export const RESERVED_TURN_TOOL_NAMES: readonly string[] = [
   DELEGATE_TOOL_NAME,
   ...SKILL_TOOL_NAMES,
   ...PAST_SESSION_TOOL_NAMES,
+  ...MEMORY_FACT_TOOL_NAMES,
 ];

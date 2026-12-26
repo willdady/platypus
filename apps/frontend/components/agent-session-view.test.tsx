@@ -4066,3 +4066,56 @@ describe("suggesting a new Session on return to a long one", () => {
     expect(harness.cacheMutate).not.toHaveBeenCalled();
   });
 });
+
+describe("User fact Tools refresh the Memory page data", () => {
+  const factToolMessage = (name: string, state: string) =>
+    ({
+      id: "a-fact",
+      role: "assistant",
+      parts: [
+        {
+          type: `tool-${name}`,
+          toolCallId: "fact-call-1",
+          state,
+          input: {},
+          output: {},
+        },
+      ],
+    }) as unknown as PlatypusUIMessage;
+
+  it.each(["rememberFact", "forgetFact"])(
+    "revalidates the user-facts list after %s completes",
+    async (name) => {
+      harness.turn.messages = [factToolMessage(name, "output-available")];
+      renderAgentSession();
+
+      await waitFor(() =>
+        expect(harness.cacheMutate).toHaveBeenCalledWith(expect.any(Function)),
+      );
+      const matchers = harness.cacheMutate.mock.calls.map(
+        ([matcher]) => matcher as (key: unknown) => boolean,
+      );
+      const matches = matchers.find((matcher) =>
+        matcher("http://test/organizations/org1/workspaces/ws1/user-facts"),
+      );
+      expect(matches).toBeDefined();
+      expect(
+        matches!(
+          "http://test/organizations/org1/workspaces/ws1/user-facts?limit=100",
+        ),
+      ).toBe(true);
+      expect(
+        matches!("http://test/organizations/org1/workspaces/ws1/user-facts/f1"),
+      ).toBe(false);
+    },
+  );
+
+  it("does not refresh while the fact Tool is still running", () => {
+    harness.turn.messages = [
+      factToolMessage("rememberFact", "input-available"),
+    ];
+    renderAgentSession();
+
+    expect(harness.cacheMutate).not.toHaveBeenCalled();
+  });
+});

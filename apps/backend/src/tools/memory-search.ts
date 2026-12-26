@@ -97,3 +97,10 @@ export const createPastSessionTools = ({
   }
   return tools;
 };
+
+export {
+  createFactTools,
+  createMemoryFactTools,
+  createMemoryFactsTools,
+  createUserFactTools,
+} from "./memory-facts.ts";

@@ -8,6 +8,7 @@ import { generateEmbedding } from "./embedding.ts";
 import { errorLogFields } from "./error-log-fields.ts";
 import type { ProviderRow } from "./provider-write.ts";
 import { resolveScoped } from "./scoped-resource.ts";
+import { loadAgentSessionLabels } from "./agent-session-label.ts";
 
 export const PAST_SESSION_SEARCH_CANDIDATES = 50;
 export const PAST_SESSION_SEARCH_MAX_TERMS = 10;
@@ -39,6 +40,18 @@ export type PastSessionRow = {
   a2a_client_name: string | null;
 };
 
+type PastSessionQueryRow = PastSessionRow & {
+  active_leaf_id: string | null;
+  created_at: string;
+  trigger_started_at: string | null;
+};
+
+export type PastSessionKeywordResult = {
+  id: string;
+  label: string;
+  lastActiveAt: string;
+};
+
 export type SearchPastSessionsArgs = {
   orgId: string;
   workspaceId: string;
@@ -50,7 +63,7 @@ export type SearchPastSessionsArgs = {
   signal?: AbortSignal;
 };
 
-const termsOf = (query: string): string[] => {
+export const searchTermsOf = (query: string): string[] => {
   const seen = new Set<string>();
   const terms: string[] = [];
   for (const raw of query.trim().split(/\s+/)) {
@@ -62,6 +75,8 @@ const termsOf = (query: string): string[] => {
   }
   return terms;
 };
+
+const termsOf = searchTermsOf;
 
 const isIdentifier = (term: string): boolean =>
   term.length >= 3 && /[\d_\-./:#]/.test(term);
@@ -139,7 +154,10 @@ const rowColumns = sql`
   t."name" AS trigger_name,
   s."a2a_endpoint_id" AS a2a_endpoint_id,
   s."a2a_token_id" AS a2a_token_id,
-  s."a2a_client_name" AS a2a_client_name
+  s."a2a_client_name" AS a2a_client_name,
+  s."active_leaf_id" AS active_leaf_id,
+  to_char(s."created_at", 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
+  to_char(tr."started_at", 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS trigger_started_at
 `;
 
 const sessionJoins = sql`
@@ -152,7 +170,8 @@ const sessionJoins = sql`
 const keywordRows = async (
   args: Omit<SearchPastSessionsArgs, "signal">,
   terms: string[],
-): Promise<PastSessionRow[]> => {
+  options: { allTerms?: boolean; limit?: number } = {},
+): Promise<PastSessionQueryRow[]> => {
   if (terms.length === 0) return [];
   const score = sql`(${sql.join(
     terms.map(
@@ -161,14 +180,16 @@ const keywordRows = async (
     ),
     sql` + `,
   )})`;
+  const allTerms = options.allTerms ?? false;
   const result = await db.execute(sql`
     SELECT ${rowColumns}, ${score} AS score
     ${sessionJoins}
     WHERE ${scopeSql(args)} AND ${score} > 0
+      ${allTerms ? sql`AND ${score} = ${terms.length}` : sql``}
     ORDER BY score DESC, last_active_at DESC, id ASC
-    LIMIT ${PAST_SESSION_SEARCH_CANDIDATES}
+    LIMIT ${options.limit ?? PAST_SESSION_SEARCH_CANDIDATES}
   `);
-  return result.rows as unknown as PastSessionRow[];
+  return result.rows as unknown as PastSessionQueryRow[];
 };
 
 const embeddingProviderFor = async (
@@ -297,4 +318,37 @@ export const searchPastSessionRecaps = async (
   return combineSearchResults(byKeyword, byMeaning, terms, args.limit).map(
     formatResult,
   );
+};
+
+export const searchPastSessionRecapsByKeyword = async (
+  args: Omit<SearchPastSessionsArgs, "signal">,
+): Promise<PastSessionKeywordResult[]> => {
+  const terms = termsOf(args.query);
+  if (terms.length === 0) return [];
+  const rows = await keywordRows(args, terms, {
+    allTerms: true,
+    limit: args.limit,
+  });
+  if (rows.length === 0) return [];
+  const labels = await loadAgentSessionLabels(
+    rows.map((row) => ({
+      id: row.id,
+      activeLeafId: row.active_leaf_id,
+      createdAt: new Date(row.created_at),
+      triggerLabel:
+        row.trigger_run_id && row.trigger_name
+          ? {
+              triggerName: row.trigger_name,
+              startedAt: row.trigger_started_at
+                ? new Date(row.trigger_started_at)
+                : null,
+            }
+          : null,
+    })),
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    label: labels.get(row.id)?.label ?? row.id,
+    lastActiveAt: row.last_active_at,
+  }));
 };

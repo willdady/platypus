@@ -17,6 +17,8 @@ import { useChat } from "@ai-sdk/react";
 import { useSWRConfig } from "swr";
 import {
   DefaultChatTransport,
+  getToolName,
+  isToolUIPart,
   lastAssistantMessageIsCompleteWithApprovalResponses,
 } from "ai";
 import { BotMessageSquare, GlobeIcon, Info, PaperclipIcon } from "lucide-react";
@@ -237,6 +239,11 @@ export function AgentSessionView({
     refreshArtifacts();
     refreshAgentSessionList();
   }, [refreshArtifacts, refreshAgentSessionList]);
+  const refreshMemoryFacts = useCallback(() => {
+    void mutateCache((key) =>
+      matchesCollectionList(key, backendUrl || "", "user-facts", scope),
+    ).catch(() => {});
+  }, [mutateCache, backendUrl, scope]);
   const searchParams = useSearchParams();
   const artifactParam = searchParams.get(ARTIFACT_PARAM);
   const openArtifact = useMemo(
@@ -358,6 +365,24 @@ export function AgentSessionView({
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     experimental_throttle: 50,
   });
+
+  const seenMemoryFactCalls = useRef(new Set<string>());
+  useEffect(() => {
+    let refreshed = false;
+    for (const message of messages) {
+      for (const part of message.parts) {
+        if (!isToolUIPart(part)) continue;
+        const toolName = getToolName(part);
+        if (toolName !== "rememberFact" && toolName !== "forgetFact") continue;
+        if (part.state !== "output-available") continue;
+        const key = `${agentSessionId}:${part.toolCallId}`;
+        if (seenMemoryFactCalls.current.has(key)) continue;
+        seenMemoryFactCalls.current.add(key);
+        refreshed = true;
+      }
+    }
+    if (refreshed) refreshMemoryFacts();
+  }, [messages, agentSessionId, refreshMemoryFacts]);
 
   const openArtifactPart = useMemo(
     () =>
