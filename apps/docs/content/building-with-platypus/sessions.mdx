@@ -991,7 +991,7 @@ Press **Queue**, or **⌘+Enter** (**Ctrl+Enter** on Windows and Linux), to save
 
 A message sent either way keeps its text, attached files, **Upload to Sandbox** files and the current **Search** setting. The message box clears only once the message is saved. If saving fails, everything stays in the box and the error is shown. Built-in commands such as `/compact` can't be queued or sent during a reply, and Skill commands can't be sent during a reply: the text stays in the box and Platypus tells you what to do.
 
-Saved messages appear in a waiting list directly above the message box, separate from the conversation, with steering messages first. Each row shows the start of its text, or its file names when it has no text, and says whether it is **Waiting for the next step** or **Queued**. Its ⋮ menu can change one into the other. The Workspace Owner can also **Edit** a row in place or **Remove** it. While editing, **Enter** adds a line break, **⌘+Enter** (**Ctrl+Enter** on Windows and Linux) saves, and **Escape** cancels. Someone who is not the Owner sees the list without its menu. If a message was answered before you save or remove it, Platypus says so and refreshes the list.
+Saved messages appear in a waiting list directly above the message box, separate from the conversation, with steering messages first. Each row shows the start of its text, or its file names when it has no text, and says whether it is **Waiting for the next step** or **Queued**. Its ⋮ menu can switch it between the two: **Queue** changes a steering message to queued, and **Send with next step** changes a queued message back. The Workspace Owner can also **Edit** a row in place or **Remove** it. While editing, **Enter** adds a line break, **⌘+Enter** (**Ctrl+Enter** on Windows and Linux) saves, and **Escape** cancels. Someone who is not the Owner sees the list without those buttons or the menu. If a message was answered before you save or remove it, Platypus says so and refreshes the list.
 
 A message the Agent has read moves into the reply and leaves the waiting list. It shows where it was read and appears in one place only, without **Edit**, **Delete** or **Regenerate** of its own. The reply's text and Tool groups do not continue across it, and **Copy** on the reply leaves your words out. **Regenerate** leaves the steering message out too. Its files are listed in the [Files panel](#finding-every-file-in-a-session) with the Session's other attachments. A running Tool finishes before the Agent reads the message.
 
@@ -1079,8 +1079,8 @@ read-only: the input is replaced with a note saying only the Workspace Owner can
 send messages, and the per-message **Edit**, **Delete** and **Regenerate**
 actions and the arrows between Alternatives are not offered. They can read the
 whole conversation, including tool calls, and copy from it; they cannot change
-it or continue it. A waiting list is visible to them, without its row menu. An
-Org Admin who does not own the Workspace still sees the
+it or continue it. A waiting list is visible to them, without **Edit**,
+**Remove** or the row menu. An Org Admin who does not own the Workspace still sees the
 Agent list and its Sessions, but gets no message box, **New session**,
 pinning or delete.
 

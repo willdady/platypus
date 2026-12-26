@@ -126,10 +126,11 @@ describe("queueing a message", () => {
     const fetchMock = stubAcceptedSave({ id: "queued" }, 201);
     const inbox = setup();
 
-    const outcome = await inbox.queueEntry({
+    const outcome = await inbox.saveEntry({
       id: "queued",
       parts: [{ type: "text", text: "next" }] as InboxEntryView["parts"],
       search: true,
+      delivery: "queue",
     });
 
     expect(outcome.outcome).toBe("success");
@@ -149,10 +150,11 @@ describe("queueing a message", () => {
     stubRejectedSave("Inbox refused", 403);
     const inbox = setup();
 
-    const outcome = await inbox.queueEntry({
+    const outcome = await inbox.saveEntry({
       id: "queued",
       parts: [{ type: "text", text: "next" }] as InboxEntryView["parts"],
       search: false,
+      delivery: "queue",
     });
 
     expect(outcome).toMatchObject({

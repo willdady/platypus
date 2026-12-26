@@ -46,6 +46,7 @@ import {
   type CappedFilePart,
   type CustomUITools,
   type PlatypusUIMessage,
+  type SandboxUpload,
 } from "@platypus/schemas";
 import {
   isImageAttachment,
@@ -148,6 +149,48 @@ function isSteeringPart(
   return isSteeringMessagePart(part);
 }
 
+function SandboxUploadRow({ upload }: { upload: SandboxUpload }) {
+  return (
+    <div
+      className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"
+      role="group"
+      aria-label={`Sandbox upload ${upload.path}`}
+    >
+      <FileIcon className="size-4 shrink-0 text-muted-foreground" />
+      <span className="font-mono font-medium">{upload.path}</span>
+      <span className="text-muted-foreground text-xs">
+        {formatFileSize(upload.size)}
+      </span>
+      <span className="rounded bg-muted px-1 text-muted-foreground text-xs">
+        Sandbox
+      </span>
+    </div>
+  );
+}
+
+function MessageImageContent({
+  file,
+  eager,
+  fallbackAlt,
+}: {
+  file: FileUIPart;
+  eager: boolean;
+  fallbackAlt: string;
+}) {
+  return (
+    <MessageContent className="max-w-full">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={file.url}
+        alt={file.filename || fallbackAlt}
+        className="max-w-full rounded-lg border"
+        loading={eager ? "eager" : "lazy"}
+        decoding="async"
+      />
+    </MessageContent>
+  );
+}
+
 function SteeringMessageContent({
   part,
   eagerImages,
@@ -162,12 +205,7 @@ function SteeringMessageContent({
   const imageFiles = files.filter(isImageAttachment);
   const attachmentFiles = files.filter((file) => !isImageAttachment(file));
   return (
-    <div
-      role="group"
-      aria-label="Your message"
-      className="flex flex-col gap-2"
-      data-steering-message-id={part.id}
-    >
+    <div role="group" aria-label="Your message" className="flex flex-col gap-2">
       {attachmentFiles.length > 0 && (
         <MessageAttachments>
           {attachmentFiles.map((file, index) => (
@@ -178,21 +216,10 @@ function SteeringMessageContent({
       {uploads.length > 0 && (
         <MessageAttachments>
           {uploads.map((upload, index) => (
-            <div
+            <SandboxUploadRow
               key={`${part.id}-sandbox-${index}`}
-              className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"
-              role="group"
-              aria-label={`Sandbox upload ${upload.path}`}
-            >
-              <FileIcon className="size-4 shrink-0 text-muted-foreground" />
-              <span className="font-mono font-medium">{upload.path}</span>
-              <span className="text-muted-foreground text-xs">
-                {formatFileSize(upload.size)}
-              </span>
-              <span className="rounded bg-muted px-1 text-muted-foreground text-xs">
-                Sandbox
-              </span>
-            </div>
+              upload={upload}
+            />
           ))}
         </MessageAttachments>
       )}
@@ -207,16 +234,11 @@ function SteeringMessageContent({
       )}
       {imageFiles.map((file, index) => (
         <Message key={`${part.id}-image-${index}`} from="user">
-          <MessageContent className="max-w-full">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={file.url}
-              alt={file.filename || "Attached image"}
-              className="max-w-full rounded-lg border"
-              loading={eagerImages ? "eager" : "lazy"}
-              decoding="async"
-            />
-          </MessageContent>
+          <MessageImageContent
+            file={file}
+            eager={eagerImages}
+            fallbackAlt="Attached image"
+          />
         </Message>
       ))}
     </div>
@@ -307,8 +329,6 @@ function isGroupablePart(
 ): part is MessageToolPart | DynamicToolUIPart | ReasoningUIPart {
   return isGroupableToolPart(part) || isReasoningPart(part);
 }
-
-// why: steering is the User's message, so it ends any tool group or text run
 
 function toolCallName(part: MessageToolPart | DynamicToolUIPart): string {
   if (isDynamicToolPart(part)) return part.toolName;
@@ -638,16 +658,11 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
         from={message.role}
         avatar={assistantAvatar(i)}
       >
-        <MessageContent className="max-w-full">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={filePart.url}
-            alt={filePart.filename || "Generated image"}
-            className="max-w-full rounded-lg border"
-            loading={isLastMessage ? "eager" : "lazy"}
-            decoding="async"
-          />
-        </MessageContent>
+        <MessageImageContent
+          file={filePart}
+          eager={isLastMessage}
+          fallbackAlt="Generated image"
+        />
       </Message>
     )),
   ];
@@ -719,21 +734,10 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
         // why: a link would serve the path's current bytes, not the upload (ADR-0028)
         <MessageAttachments key={`${message.id}-sandbox-uploads`}>
           {sandboxUploads.map((upload, i) => (
-            <div
+            <SandboxUploadRow
               key={`${message.id}-sandbox-${i}`}
-              className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"
-              role="group"
-              aria-label={`Sandbox upload ${upload.path}`}
-            >
-              <FileIcon className="size-4 shrink-0 text-muted-foreground" />
-              <span className="font-mono font-medium">{upload.path}</span>
-              <span className="text-muted-foreground text-xs">
-                {formatFileSize(upload.size)}
-              </span>
-              <span className="rounded bg-muted px-1 text-muted-foreground text-xs">
-                Sandbox
-              </span>
-            </div>
+              upload={upload}
+            />
           ))}
         </MessageAttachments>
       )}

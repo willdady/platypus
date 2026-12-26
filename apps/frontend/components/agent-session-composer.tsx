@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ChatStatus } from "ai";
 import type { PromptInputMessage } from "./ai-elements/prompt-input";
-import { AgentSessionQueueButton } from "./agent-session-queue-button";
-import { AgentSessionSteerButton } from "./agent-session-steer-button";
+import { AgentSessionSaveButton } from "./agent-session-save-button";
 import { Composer } from "./composer";
 import { SlashCommandPicker } from "./slash-command-picker";
 import { useSlashCommands } from "@/hooks/use-slash-commands";
@@ -135,12 +134,12 @@ export function AgentSessionComposer({
         footerContent={footerContent}
         steer={
           replyInFlight && hasContent && onSteer ? (
-            <AgentSessionSteerButton />
+            <AgentSessionSaveButton kind="steer" />
           ) : null
         }
         queue={
           replyInFlight && hasContent && onQueue ? (
-            <AgentSessionQueueButton />
+            <AgentSessionSaveButton kind="queue" />
           ) : null
         }
         submit={submit}

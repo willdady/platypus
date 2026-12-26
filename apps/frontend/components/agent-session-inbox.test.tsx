@@ -10,19 +10,7 @@ import type { PlatypusUIMessage } from "@platypus/schemas";
 import { AgentSessionInbox } from "./agent-session-inbox";
 import type { InboxEntryView } from "@/lib/agent-session-inbox";
 import { reportPdf } from "@/test/agent-session-test-fixtures";
-import { setupUser } from "@/test/test-utils";
-
-async function openRowMenu(name: string) {
-  await setupUser().click(
-    screen.getByRole("button", { name: `Actions for ${name}` }),
-  );
-}
-
-async function openFirstRowMenu() {
-  const [trigger] = screen.getAllByRole("button", { name: /Actions for/ });
-  if (!trigger) throw new Error("No row menu");
-  await setupUser().click(trigger);
-}
+import { openRowMenu } from "@/test/list-test-harness";
 
 function entry(
   id: string,
@@ -78,18 +66,27 @@ describe("AgentSessionInbox", () => {
     expect(rows[1]).toHaveTextContent("report.pdf");
     expect(rows[1]).toHaveTextContent("Queued");
     expect(
+      within(rows[0]).getByRole("button", { name: "Edit" }),
+    ).toBeInTheDocument();
+    expect(
+      within(rows[0]).getByRole("button", { name: "Remove" }),
+    ).toBeInTheDocument();
+    expect(
       within(rows[0]).getByRole("button", {
         name: "Actions for First steering message",
       }),
     ).toBeInTheDocument();
   });
 
-  it("shows the list without a row menu to someone who cannot edit", () => {
+  it("shows the list without Edit, Remove or the row menu to someone who cannot edit", () => {
     renderInbox([entry("one", [{ type: "text", text: "Waiting" }])], {
       canEdit: false,
     });
 
     expect(screen.getByText("Waiting")).toBeInTheDocument();
+    for (const name of ["Edit", "Remove"]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
     expect(
       screen.queryByRole("button", { name: /Actions for/ }),
     ).not.toBeInTheDocument();
@@ -110,10 +107,12 @@ describe("AgentSessionInbox", () => {
     );
 
     await openRowMenu("Steer me");
-    expect(screen.getByRole("menuitem", { name: "Edit" })).toBeInTheDocument();
     expect(
-      screen.getByRole("menuitem", { name: "Remove" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("menuitem", { name: "Edit" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: "Remove" }),
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("menuitem", { name: "Queue" }));
     await waitFor(() =>
       expect(onChangeDelivery).toHaveBeenCalledWith(
@@ -138,8 +137,7 @@ describe("AgentSessionInbox", () => {
     const onSave = vi.fn().mockResolvedValue(true);
     renderInbox([entry("one", [{ type: "text", text: "Old" }])], { onSave });
 
-    await openRowMenu("Old");
-    fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     const input = screen.getByRole("textbox", { name: "Edit message" });
     expect(input).toHaveValue("Old");
 
@@ -166,8 +164,7 @@ describe("AgentSessionInbox", () => {
       onSave,
     });
 
-    await openFirstRowMenu();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     const input = screen.getByRole("textbox", { name: "Edit message" });
     expect(input).toHaveValue(multiline);
 
@@ -185,8 +182,7 @@ describe("AgentSessionInbox", () => {
     const onSave = vi.fn().mockResolvedValue(true);
     renderInbox([entry("one", [{ type: "text", text: "Old" }])], { onSave });
 
-    await openFirstRowMenu();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     const input = screen.getByRole("textbox", { name: "Edit message" });
     fireEvent.change(input, { target: { value: "Line one\nLine two" } });
 
@@ -207,8 +203,7 @@ describe("AgentSessionInbox", () => {
     const onSave = vi.fn().mockResolvedValue(false);
     renderInbox([entry("one", [{ type: "text", text: "Old" }])], { onSave });
 
-    await openFirstRowMenu();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Edit message" }), {
       target: { value: "Draft" },
     });
@@ -223,8 +218,7 @@ describe("AgentSessionInbox", () => {
   it("cancels an edit from the keyboard without stopping the reply", async () => {
     renderInbox([entry("one", [{ type: "text", text: "Old" }])]);
 
-    await openFirstRowMenu();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     const input = screen.getByRole("textbox", { name: "Edit message" });
     const event = new KeyboardEvent("keydown", {
       key: "Escape",
@@ -239,14 +233,13 @@ describe("AgentSessionInbox", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("removes an entry from the menu", async () => {
+  it("removes an entry from the row", async () => {
     const onRemove = vi.fn().mockResolvedValue(true);
     renderInbox([entry("one", [{ type: "text", text: "Waiting" }])], {
       onRemove,
     });
 
-    await openRowMenu("Waiting");
-    fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
 
     await waitFor(() =>
       expect(onRemove).toHaveBeenCalledWith(

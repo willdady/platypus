@@ -1,18 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
-import type { PlatypusUIMessage } from "@platypus/schemas";
 import { SteeringMessageAnnouncer } from "./steering-message-announcer";
 
-function replyWithSteering(ids: string[]): PlatypusUIMessage {
-  return {
-    id: "a1",
-    role: "assistant",
-    parts: ids.map((id) => ({
-      type: "steering-message" as const,
-      id,
-      parts: [{ type: "text" as const, text: id }],
-    })),
-  };
+function ids(...values: string[]) {
+  return new Set(values);
 }
 
 function status() {
@@ -20,45 +11,49 @@ function status() {
 }
 
 describe("SteeringMessageAnnouncer", () => {
-  it("says nothing for a reply that already contains a read message", () => {
+  it("says nothing for a reply loaded with a read message", () => {
     render(
-      <SteeringMessageAnnouncer messages={[replyWithSteering(["one"])]} />,
+      <SteeringMessageAnnouncer entryIds={ids("one")} waitingIds={ids()} />,
     );
 
     expect(status()).toHaveTextContent("");
   });
 
-  it("announces once when a steering message appears in the reply", () => {
+  it("announces once when a waiting message is read in the reply", () => {
     const { rerender } = render(
-      <SteeringMessageAnnouncer messages={[replyWithSteering([])]} />,
+      <SteeringMessageAnnouncer entryIds={ids()} waitingIds={ids("one")} />,
     );
-
     rerender(
-      <SteeringMessageAnnouncer messages={[replyWithSteering(["one"])]} />,
+      <SteeringMessageAnnouncer entryIds={ids("one")} waitingIds={ids()} />,
     );
     expect(status()).toHaveTextContent("Your message was read by the Agent.");
 
     rerender(
-      <SteeringMessageAnnouncer
-        messages={[
-          {
-            ...replyWithSteering(["one"]),
-            parts: [{ type: "text", text: "later" }],
-          },
-        ]}
-      />,
+      <SteeringMessageAnnouncer entryIds={ids("one")} waitingIds={ids()} />,
     );
     expect(status()).toHaveTextContent("Your message was read by the Agent.");
+  });
+
+  it("does not announce a message that was never waiting in this tab", () => {
+    const { rerender } = render(
+      <SteeringMessageAnnouncer entryIds={ids()} waitingIds={ids()} />,
+    );
+
+    rerender(
+      <SteeringMessageAnnouncer entryIds={ids("one")} waitingIds={ids()} />,
+    );
+
+    expect(status()).toHaveTextContent("");
   });
 
   it("clears the announcement after a moment so a later message announces too", () => {
     vi.useFakeTimers();
     try {
       const { rerender } = render(
-        <SteeringMessageAnnouncer messages={[replyWithSteering([])]} />,
+        <SteeringMessageAnnouncer entryIds={ids()} waitingIds={ids("one")} />,
       );
       rerender(
-        <SteeringMessageAnnouncer messages={[replyWithSteering(["one"])]} />,
+        <SteeringMessageAnnouncer entryIds={ids("one")} waitingIds={ids()} />,
       );
       expect(status()).toHaveTextContent("Your message was read by the Agent.");
 

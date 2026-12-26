@@ -421,6 +421,10 @@ export function AgentSessionView({
     () => inboxEntries.filter((entry) => !steeringEntryIds.has(entry.id)),
     [inboxEntries, steeringEntryIds],
   );
+  const inboxWaitingIds = useMemo(
+    () => new Set(inboxEntries.map((entry) => entry.id)),
+    [inboxEntries],
+  );
   const [restoreDraft, setRestoreDraft] = useState<InboxRestore | null>(null);
   const restoreSequence = useRef(0);
   const handleRestoreApplied = useCallback((id: number) => {
@@ -1210,22 +1214,25 @@ export function AgentSessionView({
     if (!message.text && !hasAttachments) {
       return;
     }
-    if (!hasAttachments) {
+    if (delivery === "steer") {
       const builtIn = builtInCommandOf(message.text);
       if (builtIn) {
         throw new Error(
-          delivery === "steer"
-            ? `Built-in commands like /${builtIn.name} can't be used during a reply. Use Queue to save it for the next Turn.`
-            : `Built-in commands like /${builtIn.name} can't be queued. Stop the reply first or remove the command.`,
+          `Built-in commands like /${builtIn.name} can't be used during a reply.`,
         );
       }
-      if (delivery === "steer") {
-        const skill = skillCommandOf(message.text, agentSkills);
-        if (skill) {
-          throw new Error(
-            `Skill commands like /${skill.name} can't be sent during a reply. Use Queue instead.`,
-          );
-        }
+      const skill = skillCommandOf(message.text, agentSkills);
+      if (skill) {
+        throw new Error(
+          `Skill commands like /${skill.name} can't be sent during a reply. Use Queue instead.`,
+        );
+      }
+    } else if (!hasAttachments) {
+      const builtIn = builtInCommandOf(message.text);
+      if (builtIn) {
+        throw new Error(
+          `Built-in commands like /${builtIn.name} can't be queued. Stop the reply first or remove the command.`,
+        );
       }
     }
     const uploads = await sendableUploads(message);
@@ -1419,7 +1426,11 @@ export function AgentSessionView({
           <ConversationScrollButton />
         </Conversation>
         <TurnAnnouncer status={effectiveStatus} />
-        <SteeringMessageAnnouncer key={agentSessionId} messages={messages} />
+        <SteeringMessageAnnouncer
+          key={agentSessionId}
+          entryIds={steeringEntryIds}
+          waitingIds={inboxWaitingIds}
+        />
         <div className="grid shrink-0 gap-4 p-4">
           <div className="flex justify-center min-w-0">
             <div

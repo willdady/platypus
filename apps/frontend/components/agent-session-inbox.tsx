@@ -133,36 +133,47 @@ export function AgentSessionInbox({
                     </span>
                   </div>
                   {canEdit && (
-                    <RowActionsMenu
-                      name={summary}
-                      size="icon-sm"
-                      edit={{
-                        onSelect: () => {
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
                           setEditingId(entry.id);
                           setDraft(messageText(entry.parts));
-                        },
-                      }}
-                      actions={[
-                        entry.delivery === "steer"
-                          ? {
-                              label: "Queue",
-                              icon: <ListPlusIcon />,
-                              onSelect: () =>
-                                void changeEntryDelivery(entry, "queue"),
-                            }
-                          : {
-                              label: "Send with next step",
-                              icon: <SendIcon />,
-                              onSelect: () =>
-                                void changeEntryDelivery(entry, "steer"),
-                            },
-                      ]}
-                      remove={{
-                        label: "Remove",
-                        disabled: removing,
-                        onSelect: () => void removeEntry(entry),
-                      }}
-                    />
+                        }}
+                      >
+                        Edit
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={removing}
+                        onClick={() => void removeEntry(entry)}
+                      >
+                        Remove
+                      </Button>
+                      <RowActionsMenu
+                        name={summary}
+                        size="icon-sm"
+                        actions={[
+                          entry.delivery === "steer"
+                            ? {
+                                label: "Queue",
+                                icon: <ListPlusIcon />,
+                                onSelect: () =>
+                                  void changeEntryDelivery(entry, "queue"),
+                              }
+                            : {
+                                label: "Send with next step",
+                                icon: <SendIcon />,
+                                onSelect: () =>
+                                  void changeEntryDelivery(entry, "steer"),
+                              },
+                        ]}
+                      />
+                    </div>
                   )}
                 </>
               )}

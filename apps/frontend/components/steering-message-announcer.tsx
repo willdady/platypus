@@ -1,36 +1,46 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import type { PlatypusUIMessage } from "@platypus/schemas";
-import { steeringEntryIdsFromMessages } from "@/lib/steering-messages";
+import { useEffect, useRef, useState } from "react";
 
 export function SteeringMessageAnnouncer({
-  messages,
+  entryIds,
+  waitingIds,
 }: {
-  messages: readonly PlatypusUIMessage[];
+  entryIds: ReadonlySet<string>;
+  waitingIds: ReadonlySet<string>;
 }) {
-  const ids = useMemo(() => steeringEntryIdsFromMessages(messages), [messages]);
-  const [seen, setSeen] = useState(ids);
-  const [announcement, setAnnouncement] = useState("");
-  const fresh = [...ids].filter((id) => !seen.has(id));
-  if (fresh.length > 0) {
-    setSeen(new Set([...seen, ...ids]));
-    setAnnouncement(
-      fresh.length === 1
-        ? "Your message was read by the Agent."
-        : `${fresh.length} messages were read by the Agent.`,
-    );
-  }
+  const wasWaiting = useRef(new Set<string>());
+  const announced = useRef(new Set<string>());
+  const [announcement, setAnnouncement] = useState({ text: "", sequence: 0 });
 
   useEffect(() => {
-    if (!announcement) return;
-    const timer = setTimeout(() => setAnnouncement(""), 1000);
+    for (const id of waitingIds) wasWaiting.current.add(id);
+    const read = [...entryIds].filter(
+      (id) => wasWaiting.current.has(id) && !announced.current.has(id),
+    );
+    if (read.length === 0) return;
+    for (const id of read) announced.current.add(id);
+    setAnnouncement((current) => ({
+      text:
+        read.length === 1
+          ? "Your message was read by the Agent."
+          : `${read.length} messages were read by the Agent.`,
+      sequence: current.sequence + 1,
+    }));
+  }, [entryIds, waitingIds]);
+
+  useEffect(() => {
+    if (!announcement.text) return;
+    const timer = setTimeout(
+      () => setAnnouncement((current) => ({ ...current, text: "" })),
+      1000,
+    );
     return () => clearTimeout(timer);
-  }, [announcement]);
+  }, [announcement.text]);
 
   return (
     <div role="status" aria-live="polite" className="sr-only">
-      {announcement}
+      <span key={announcement.sequence}>{announcement.text}</span>
     </div>
   );
 }

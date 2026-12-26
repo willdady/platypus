@@ -84,15 +84,6 @@ export function useAgentSessionInbox({
     [agentSessionUrl, refresh],
   );
 
-  const queueEntry = useCallback(
-    (entry: {
-      id: string;
-      parts: PlatypusUIMessage["parts"];
-      search: boolean;
-    }) => saveEntry({ ...entry, delivery: "queue" }),
-    [saveEntry],
-  );
-
   const updateEntry = useCallback(
     async (entry: InboxEntryView, text: string): Promise<boolean> => {
       const parts = partsForInboxEdit(entry.parts, text);
@@ -176,7 +167,6 @@ export function useAgentSessionInbox({
     entries,
     refresh,
     saveEntry,
-    queueEntry,
     updateEntry,
     changeDelivery,
     removeEntry,

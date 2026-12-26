@@ -5041,6 +5041,7 @@ describe("queueing a message while a reply runs", () => {
     harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
     harness.turn.status = "streaming";
     harness.turn.messages = [message("u1", "q"), message("a1", "a")];
+    harness.sandboxUploads = [{ path: "data.csv", size: 12 }];
     renderAgentSession();
     const textarea = screen.getByRole("textbox");
     fireEvent.change(textarea, { target: { value: "/compact" } });
@@ -5076,6 +5077,7 @@ describe("queueing a message while a reply runs", () => {
       results: [{ id: "s1", name: "write-release-note" }],
     });
     harness.turn.status = "streaming";
+    harness.sandboxUploads = [{ path: "data.csv", size: 12 }];
     renderAgentSession();
     const textarea = screen.getByRole("textbox");
     fireEvent.change(textarea, {
@@ -5212,6 +5214,9 @@ describe("queueing a message while a reply runs", () => {
     renderAgentSession();
 
     expect(screen.getByText("Owner's message")).toBeInTheDocument();
+    for (const name of ["Edit", "Remove"]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
     expect(
       screen.queryByRole("button", { name: /Actions for/ }),
     ).not.toBeInTheDocument();
@@ -5294,9 +5299,7 @@ describe("queueing a message while a reply runs", () => {
     });
     renderAgentSession();
 
-    const trigger = screen.getByRole("button", { name: "Actions for Old" });
-    fireEvent.click(trigger);
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     fireEvent.change(screen.getByLabelText("Edit message"), {
       target: { value: "New" },
     });
