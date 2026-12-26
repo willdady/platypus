@@ -26,10 +26,6 @@ export const MEMORY_FACT_TOOL_NAMES: readonly string[] = [
   FORGET_FACT_TOOL_NAME,
 ];
 
-export const FACT_TOOL_NAMES = MEMORY_FACT_TOOL_NAMES;
-
-export const USER_FACT_TOOL_NAMES = MEMORY_FACT_TOOL_NAMES;
-
 export const WEB_BACKEND_TOOL_NAMES: readonly string[] = [
   WEB_SEARCH_TOOL_NAME,
   READ_URL_TOOL_NAME,

@@ -76,8 +76,6 @@ export const searchTermsOf = (query: string): string[] => {
   return terms;
 };
 
-const termsOf = searchTermsOf;
-
 const isIdentifier = (term: string): boolean =>
   term.length >= 3 && /[\d_\-./:#]/.test(term);
 
@@ -309,7 +307,7 @@ export const searchPastSessionRecaps = async (
   args: SearchPastSessionsArgs,
 ): Promise<PastSessionSearchResult[]> => {
   const { signal: _signal, ...queryArgs } = args;
-  const terms = termsOf(args.query);
+  const terms = searchTermsOf(args.query);
   if (terms.length === 0) return [];
   const [byKeyword, byMeaning] = await Promise.all([
     keywordRows(queryArgs, terms),
@@ -323,7 +321,7 @@ export const searchPastSessionRecaps = async (
 export const searchPastSessionRecapsByKeyword = async (
   args: Omit<SearchPastSessionsArgs, "signal">,
 ): Promise<PastSessionKeywordResult[]> => {
-  const terms = termsOf(args.query);
+  const terms = searchTermsOf(args.query);
   if (terms.length === 0) return [];
   const rows = await keywordRows(args, terms, {
     allTerms: true,

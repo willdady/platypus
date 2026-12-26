@@ -116,11 +116,6 @@ export const createMemoryFactTools = ({
     execute: async ({ factIds, subject }) =>
       asToolResult(async () => {
         const terms = searchTermsOf(subject);
-        const outcome = await forgetAgentFacts(
-          db,
-          { workspaceId, ownerId, agentSessionId: sessionId },
-          { factIds, terms },
-        );
         const sessions = await searchPastSessionRecapsByKeyword({
           orgId,
           workspaceId,
@@ -130,6 +125,11 @@ export const createMemoryFactTools = ({
           query: subject,
           limit: FORGET_FACT_SESSION_LIMIT,
         });
+        const outcome = await forgetAgentFacts(
+          db,
+          { workspaceId, ownerId, agentSessionId: sessionId },
+          { factIds, terms },
+        );
         return {
           deleted: outcome.deleted,
           notDeleted: outcome.notDeleted,
@@ -158,11 +158,3 @@ export const createMemoryFactTools = ({
 };
 
 export const createFactTools = createMemoryFactTools;
-
-export const createMemoryFactsTools = createMemoryFactTools;
-
-export const createUserFactTools = createMemoryFactTools;
-
-export const rememberFactSchema = rememberFactInputSchema;
-
-export const forgetFactSchema = forgetFactInputSchema;

@@ -38,6 +38,21 @@ const scopedFact = (factId: string, scope: UserFactScope) =>
     eq(userFactTable.workspaceId, scope.workspaceId),
   );
 
+const lockWorkspace = async (
+  tx: Tx,
+  workspaceId: string,
+  ownerId?: string,
+): Promise<void> => {
+  const [workspace] = await tx
+    .select({ id: workspaceTable.id, ownerId: workspaceTable.ownerId })
+    .from(workspaceTable)
+    .where(eq(workspaceTable.id, workspaceId))
+    .for("update");
+  if (!workspace || (ownerId !== undefined && workspace.ownerId !== ownerId)) {
+    throw new NotFoundError("Workspace not found");
+  }
+};
+
 export async function listUserFacts(
   database: UserFactDatabase,
   scope: UserFactScope,
@@ -63,14 +78,7 @@ export async function createUserFact(
   const text = normalizeText(input.text);
 
   return await database.transaction(async (tx) => {
-    const [workspace] = await tx
-      .select({ id: workspaceTable.id, ownerId: workspaceTable.ownerId })
-      .from(workspaceTable)
-      .where(eq(workspaceTable.id, scope.workspaceId))
-      .for("update");
-    if (!workspace || workspace.ownerId !== scope.ownerId) {
-      throw new NotFoundError("Workspace not found");
-    }
+    await lockWorkspace(tx, scope.workspaceId, scope.ownerId);
 
     const existing = oneRow(
       await tx
@@ -110,11 +118,7 @@ export async function updateUserFact(
 ): Promise<UserFactRow> {
   const text = normalizeText(input.text);
   const [fact] = await database.transaction(async (tx) => {
-    await tx
-      .select({ id: workspaceTable.id })
-      .from(workspaceTable)
-      .where(eq(workspaceTable.id, scope.workspaceId))
-      .for("update");
+    await lockWorkspace(tx, scope.workspaceId);
     return await tx
       .update(userFactTable)
       .set({ text, author: "user", updatedAt: new Date() })
@@ -131,11 +135,7 @@ export async function deleteUserFact(
   factId: string,
 ): Promise<void> {
   await database.transaction(async (tx) => {
-    await tx
-      .select({ id: workspaceTable.id })
-      .from(workspaceTable)
-      .where(eq(workspaceTable.id, scope.workspaceId))
-      .for("update");
+    await lockWorkspace(tx, scope.workspaceId);
     const [fact] = await tx
       .delete(userFactTable)
       .where(scopedFact(factId, scope))
@@ -158,21 +158,6 @@ export type RememberAgentFactOutcome =
       status: "limit";
       replaceableFacts: Array<{ id: string; text: string }>;
     };
-
-const lockWorkspace = async (
-  tx: Tx,
-  workspaceId: string,
-  ownerId: string,
-): Promise<void> => {
-  const [workspace] = await tx
-    .select({ id: workspaceTable.id, ownerId: workspaceTable.ownerId })
-    .from(workspaceTable)
-    .where(eq(workspaceTable.id, workspaceId))
-    .for("update");
-  if (!workspace || workspace.ownerId !== ownerId) {
-    throw new NotFoundError("Workspace not found");
-  }
-};
 
 export async function rememberAgentFact(
   database: UserFactDatabase,
