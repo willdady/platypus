@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSWRConfig } from "swr";
 import { useBackendUrl } from "@/components/auth-provider";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import {
@@ -12,15 +12,7 @@ import {
   scopedUrl,
   type WorkspaceScope,
 } from "@/lib/api-write";
-import { fetcher } from "@/lib/utils";
-
-type DelegatedCount =
-  | {
-      readonly agentSessionId: string;
-      readonly status: "ready";
-      readonly count: number;
-    }
-  | { readonly agentSessionId: string; readonly status: "failed" };
+import { useScopedSWR } from "@/hooks/use-scoped-swr";
 
 type AgentSessionDeleteDialogProps = {
   readonly open: boolean;
@@ -33,67 +25,50 @@ type AgentSessionDeleteDialogProps = {
   readonly error?: string | null;
 };
 
-function AgentSessionDeleteDialogContent(props: AgentSessionDeleteDialogProps) {
-  const {
-    open,
-    onOpenChange,
-    scope,
-    agentSessionId,
-    name,
-    onConfirm,
-    loading,
-    error,
-  } = props;
+export function AgentSessionDeleteDialog({
+  open,
+  onOpenChange,
+  scope,
+  agentSessionId,
+  name,
+  onConfirm,
+  loading,
+  error,
+}: AgentSessionDeleteDialogProps) {
   const backendUrl = useBackendUrl();
-  const { orgId, workspaceId } = scope;
-  const [delegated, setDelegated] = useState<DelegatedCount | null>(null);
-
-  useEffect(() => {
-    if (!open || !agentSessionId) return;
-    let cancelled = false;
-    const load = async () => {
-      try {
-        if (!backendUrl) throw new Error("No backend URL");
-        const data = await fetcher<{ totalCount: number }>(
-          scopedUrl(
-            backendUrl,
-            agentSessionListEntity({
-              parentAgentSessionId: agentSessionId,
-              limit: 1,
-            }),
-            { orgId, workspaceId },
-          ),
-        );
-        if (!cancelled) {
-          setDelegated({
-            agentSessionId,
-            status: "ready",
-            count: data.totalCount,
-          });
-        }
-      } catch {
-        if (!cancelled) {
-          setDelegated({ agentSessionId, status: "failed" });
-        }
-      }
-    };
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [open, agentSessionId, backendUrl, orgId, workspaceId]);
-
-  const current =
-    open && agentSessionId && delegated?.agentSessionId === agentSessionId
-      ? delegated
+  const { cache } = useSWRConfig();
+  const entity = agentSessionId
+    ? agentSessionListEntity({ parentAgentSessionId: agentSessionId, limit: 1 })
+    : "sessions";
+  const countKey =
+    open && agentSessionId && backendUrl
+      ? scopedUrl(backendUrl, entity, scope)
       : null;
-  const loadingCount = open && Boolean(agentSessionId) && current === null;
-  const consequence =
-    current?.status === "failed"
-      ? agentSessionDeleteConsequence(null)
-      : current?.status === "ready"
-        ? agentSessionDeleteConsequence(current.count)
-        : AGENT_SESSION_DELETE_CONSEQUENCE;
+  const {
+    data,
+    error: countError,
+    isValidating,
+  } = useScopedSWR<{
+    totalCount: number;
+  }>(entity, open && agentSessionId ? scope : null, {
+    dedupingInterval: 0,
+    revalidateOnMount: true,
+    shouldRetryOnError: false,
+  });
+
+  const hasFreshCount = !countError && !isValidating && data !== undefined;
+  const loadingCount =
+    open && Boolean(agentSessionId) && !hasFreshCount && !countError;
+  const consequence = countError
+    ? agentSessionDeleteConsequence(null)
+    : data
+      ? agentSessionDeleteConsequence(data.totalCount)
+      : AGENT_SESSION_DELETE_CONSEQUENCE;
+
+  const handleOpenChange = (next: boolean) => {
+    if (!next && countKey) cache.delete(countKey);
+    onOpenChange(next);
+  };
 
   return (
     <DeleteConfirmDialog
@@ -102,19 +77,10 @@ function AgentSessionDeleteDialogContent(props: AgentSessionDeleteDialogProps) {
       consequence={consequence}
       confirmDisabled={loadingCount}
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={handleOpenChange}
       onConfirm={onConfirm}
       loading={loading}
       error={error}
-    />
-  );
-}
-
-export function AgentSessionDeleteDialog(props: AgentSessionDeleteDialogProps) {
-  return (
-    <AgentSessionDeleteDialogContent
-      key={`${props.open ? "open" : "closed"}:${props.agentSessionId ?? ""}`}
-      {...props}
     />
   );
 }
