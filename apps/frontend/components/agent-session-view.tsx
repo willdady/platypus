@@ -22,7 +22,14 @@ import {
   isToolUIPart,
   lastAssistantMessageIsCompleteWithApprovalResponses,
 } from "ai";
-import { BotMessageSquare, GlobeIcon, Info, PaperclipIcon } from "lucide-react";
+import {
+  BotMessageSquare,
+  GlobeIcon,
+  Info,
+  PaperclipIcon,
+  SquareIcon,
+} from "lucide-react";
+import { nanoid } from "nanoid";
 import { AnimatePresence } from "motion/react";
 import {
   useEffect,
@@ -31,6 +38,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
 import type {
@@ -153,7 +161,14 @@ import { startSessionRecap } from "@/lib/agent-session-recap";
 import { toast } from "sonner";
 import { copyWithToast } from "@/lib/clipboard";
 import { AgentSessionComposer } from "./agent-session-composer";
+import { AgentSessionInbox } from "./agent-session-inbox";
 import { AgentSessionStopButton } from "./agent-session-stop-button";
+import { useAgentSessionInbox } from "@/hooks/use-agent-session-inbox";
+import {
+  draftFromReturnedEntries,
+  inboxPartsFromMessage,
+  type InboxRestore,
+} from "@/lib/agent-session-inbox";
 import { agentSessionLabel } from "@/lib/agent-session-label";
 import { AgentSessionSkeleton } from "./agent-session-skeleton";
 import { ListError } from "./list-state";
@@ -381,6 +396,43 @@ export function AgentSessionView({
     experimental_throttle: 50,
   });
 
+  const {
+    entries: inboxEntries,
+    refresh: refreshInbox,
+    queueEntry: queueInboxEntry,
+    updateEntry: updateInboxEntry,
+    removeEntry: removeInboxEntry,
+  } = useAgentSessionInbox({
+    scope,
+    agentSessionId,
+    agentSessionUrl,
+    ownTurnLive: isTurnInFlight(status),
+  });
+  const [restoreDraft, setRestoreDraft] = useState<InboxRestore | null>(null);
+  const restoreSequence = useRef(0);
+  const handleInboxReturned = useCallback(
+    (entries: Parameters<typeof draftFromReturnedEntries>[0]) => {
+      refreshInbox();
+      if (entries.length === 0) return;
+      const draft = draftFromReturnedEntries(entries);
+      if (
+        !draft.text &&
+        draft.files.length === 0 &&
+        draft.sandboxUploads.length === 0
+      ) {
+        return;
+      }
+      restoreSequence.current += 1;
+      setRestoreDraft({ ...draft, id: restoreSequence.current });
+    },
+    [refreshInbox],
+  );
+
+  const handleTurnFinish = useCallback(() => {
+    refreshAgentSessionAfterTurn();
+    refreshInbox();
+  }, [refreshAgentSessionAfterTurn, refreshInbox]);
+
   const seenMemoryFactCalls = useRef(new Set<string>());
   useEffect(() => {
     let refreshed = false;
@@ -453,7 +505,8 @@ export function AgentSessionView({
     setMessages,
     status,
     error,
-    onTurnFinish: refreshAgentSessionAfterTurn,
+    inboxWaiting: inboxEntries.length > 0,
+    onTurnFinish: handleTurnFinish,
     onAgentSessionChanged: refreshAgentSessionList,
   });
   useStreamingFavicon(runMayBeLive(runBelief));
@@ -587,6 +640,12 @@ export function AgentSessionView({
     void mutateAgents().catch(() => {});
   }, [isAgentInfoDialogOpen, mutateAgents]);
 
+  useEffect(() => {
+    if (status === "streaming" && agentSessionData === null) {
+      refreshAgentSession();
+    }
+  }, [agentSessionData, refreshAgentSession, status]);
+
   const turnInFlight = isTurnInFlight(effectiveStatus);
   const { stop: stopDelegatedTask, stopPending: delegatedTaskStopPending } =
     useStopAgentSession({
@@ -685,6 +744,7 @@ export function AgentSessionView({
     backendUrl,
     scope,
     agentSessionId,
+    onInboxReturned: handleInboxReturned,
   });
 
   const { show: showLongSessionNotice, markMessageSent } = useLongSessionNotice(
@@ -1075,9 +1135,7 @@ export function AgentSessionView({
   ];
 
   const handleSubmit = async (message: PromptInputMessage) => {
-    if (turnInFlight) {
-      return turn.cancel();
-    }
+    if (turnInFlight) return;
     const builtIn = message.files?.length
       ? null
       : builtInCommandOf(message.text);
@@ -1086,12 +1144,57 @@ export function AgentSessionView({
       return;
     }
     const sandboxFiles = message.sandboxFiles ?? [];
-    if (!message.text && !message.files?.length && !sandboxFiles.length) {
+    const existingUploads = message.sandboxUploads ?? [];
+    if (
+      !message.text &&
+      !message.files?.length &&
+      !sandboxFiles.length &&
+      !existingUploads.length
+    ) {
       return;
     }
-    const uploads = await sandboxUploads.upload(sandboxFiles);
+    const uploads = [
+      ...existingUploads,
+      ...(await sandboxUploads.upload(sandboxFiles)),
+    ];
     if (!turn.send({ ...message, sandboxUploads: uploads })) {
       throw new Error("The turn did not start");
+    }
+    markMessageSent();
+  };
+
+  const handleQueue = async (message: PromptInputMessage) => {
+    const files = message.files ?? [];
+    const sandboxFiles = message.sandboxFiles ?? [];
+    const existingUploads = message.sandboxUploads ?? [];
+    if (
+      !message.text &&
+      !files.length &&
+      !sandboxFiles.length &&
+      !existingUploads.length
+    ) {
+      return;
+    }
+    const builtIn =
+      files.length || sandboxFiles.length || existingUploads.length
+        ? null
+        : builtInCommandOf(message.text);
+    if (builtIn) {
+      throw new Error(
+        `Built-in commands like /${builtIn.name} can't be queued. Stop the reply first or remove the command.`,
+      );
+    }
+    const uploads = [
+      ...existingUploads,
+      ...(await sandboxUploads.upload(sandboxFiles)),
+    ];
+    const outcome = await queueInboxEntry({
+      id: nanoid(),
+      parts: inboxPartsFromMessage(message, uploads),
+      search,
+    });
+    if (outcome.outcome !== "success") {
+      throw new Error(outcome.message);
     }
     markMessageSent();
   };
@@ -1278,6 +1381,12 @@ export function AgentSessionView({
               )}
               data-testid="agent-session-column"
             >
+              <AgentSessionInbox
+                entries={inboxEntries}
+                canEdit={canInteract}
+                onSave={updateInboxEntry}
+                onRemove={removeInboxEntry}
+              />
               {isRecoveringRun && <AgentSessionReconnectingNotice />}
               {(summarisingStatus || compacting) && (
                 // why: the live region here, because the transcript's copy sits inside the busy log
@@ -1288,6 +1397,9 @@ export function AgentSessionView({
               {canInteract ? (
                 <AgentSessionComposer
                   onSubmit={handleSubmit}
+                  onQueue={agentSessionData ? handleQueue : undefined}
+                  replyInFlight={turnInFlight}
+                  restore={restoreDraft}
                   canUploadToSandbox={canUploadToSandbox}
                   commands={slashCommands}
                   slashEnabled={slashCommands.length > 0}
@@ -1299,7 +1411,7 @@ export function AgentSessionView({
                         "What would you like to know?"
                   }
                   status={composerStatus}
-                  disabled={runHeldElsewhere || compacting}
+                  disabled={compacting}
                   passthroughFileTypes={
                     resolvedModel?.passthroughFileTypes ?? []
                   }
@@ -1401,8 +1513,30 @@ export function AgentSessionView({
                     // why: a tooltip closes on Escape and would swallow the press meant to stop
                     <PromptInputSubmit
                       status={composerStatus}
-                      {...(turnInFlight && { "aria-label": "Stop (Esc)" })}
-                    />
+                      {...(turnInFlight && {
+                        type: "button",
+                        onClick: (
+                          event: ReactMouseEvent<HTMLButtonElement>,
+                        ) => {
+                          // why: the button turns into the submit button when the run ends, so cancel the click's default action
+                          event.preventDefault();
+                          cancel();
+                        },
+                        "aria-label": "Stop (Esc)",
+                      })}
+                      className={
+                        turnInFlight
+                          ? "w-8 justify-center gap-1.5 px-0 md:w-auto md:px-2.5"
+                          : undefined
+                      }
+                    >
+                      {turnInFlight ? (
+                        <>
+                          <SquareIcon className="size-4" />
+                          <span className="hidden md:inline">Stop</span>
+                        </>
+                      ) : undefined}
+                    </PromptInputSubmit>
                   }
                 />
               ) : (

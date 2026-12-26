@@ -3,13 +3,18 @@
 import { useRef, useState, type ReactNode } from "react";
 import type { ChatStatus } from "ai";
 import type { PromptInputMessage } from "./ai-elements/prompt-input";
+import { AgentSessionQueueButton } from "./agent-session-queue-button";
 import { Composer } from "./composer";
 import { SlashCommandPicker } from "./slash-command-picker";
 import { useSlashCommands } from "@/hooks/use-slash-commands";
+import type { InboxRestore } from "@/lib/agent-session-inbox";
 import type { SlashCommand } from "@/lib/slash-commands";
 
 type AgentSessionComposerProps = {
   onSubmit: (message: PromptInputMessage) => void | Promise<void>;
+  onQueue?: (message: PromptInputMessage) => void | Promise<void>;
+  replyInFlight: boolean;
+  restore?: InboxRestore | null;
   canUploadToSandbox: boolean;
   commands: SlashCommand[];
   slashEnabled: boolean;
@@ -28,6 +33,9 @@ type AgentSessionComposerProps = {
 // why: a keystroke re-renders only the composer, never the transcript
 export function AgentSessionComposer({
   onSubmit,
+  onQueue,
+  replyInFlight,
+  restore,
   canUploadToSandbox,
   commands,
   slashEnabled,
@@ -44,6 +52,18 @@ export function AgentSessionComposer({
 }: AgentSessionComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [inputValue, setInputValue] = useState("");
+  const [attachmentCount, setAttachmentCount] = useState(0);
+  const [appliedRestoreId, setAppliedRestoreId] = useState<number | null>(null);
+
+  if (restore && appliedRestoreId !== restore.id) {
+    setAppliedRestoreId(restore.id);
+    if (restore.text.length > 0) {
+      setInputValue((current) =>
+        current.length > 0 ? `${restore.text}\n\n${current}` : restore.text,
+      );
+    }
+  }
+
   const slash = useSlashCommands({
     commands,
     enabled: slashEnabled,
@@ -51,6 +71,8 @@ export function AgentSessionComposer({
     onChange: setInputValue,
     textareaRef,
   });
+
+  const hasContent = inputValue.length > 0 || attachmentCount > 0;
 
   return (
     <>
@@ -60,6 +82,16 @@ export function AgentSessionComposer({
           await onSubmit(message);
           setInputValue("");
         }}
+        onQueue={
+          onQueue
+            ? async (message) => {
+                await onQueue(message);
+                setInputValue("");
+              }
+            : undefined
+        }
+        incomingRestore={restore}
+        onAttachmentsChange={setAttachmentCount}
         canUploadToSandbox={canUploadToSandbox}
         globalDrop
         passthroughFileTypes={passthroughFileTypes}
@@ -75,12 +107,18 @@ export function AgentSessionComposer({
           placeholder,
           autoFocus: true,
           status,
+          replyInFlight,
           disabled,
         }}
         onTranscriptionChange={setInputValue}
         tools={tools}
         notice={notice}
         footerContent={footerContent}
+        queue={
+          replyInFlight && hasContent && onQueue ? (
+            <AgentSessionQueueButton />
+          ) : null
+        }
         submit={submit}
       />
     </>

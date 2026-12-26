@@ -1,0 +1,284 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { PromptInputMessage } from "./ai-elements/prompt-input";
+import { AgentSessionComposer } from "./agent-session-composer";
+import type { InboxRestore } from "@/lib/agent-session-inbox";
+import { reportPdf } from "@/test/agent-session-test-fixtures";
+import { resetSharedSpies, toastError } from "@/test/test-utils";
+
+function setup({
+  onSubmit = vi.fn<(message: PromptInputMessage) => void | Promise<void>>(),
+  onQueue,
+  replyInFlight = false,
+  restore = null,
+}: {
+  onSubmit?: (message: PromptInputMessage) => void | Promise<void>;
+  onQueue?: (message: PromptInputMessage) => void | Promise<void>;
+  replyInFlight?: boolean;
+  restore?: InboxRestore | null;
+} = {}) {
+  const view = render(
+    <AgentSessionComposer
+      onSubmit={onSubmit}
+      onQueue={onQueue}
+      replyInFlight={replyInFlight}
+      restore={restore}
+      canUploadToSandbox={false}
+      commands={[]}
+      slashEnabled={false}
+      placeholder="Ask anything"
+      status={replyInFlight ? "streaming" : "ready"}
+      disabled={false}
+      passthroughFileTypes={[]}
+      submit={
+        replyInFlight ? (
+          <button type="button">Stop</button>
+        ) : (
+          <button type="submit">Send</button>
+        )
+      }
+    />,
+  );
+  return {
+    ...view,
+    textarea: screen.getByLabelText("Message"),
+    rerenderWith: (props: Parameters<typeof setup>[0]) =>
+      view.rerender(
+        <AgentSessionComposer
+          onSubmit={props?.onSubmit ?? onSubmit}
+          onQueue={props?.onQueue ?? onQueue}
+          replyInFlight={props?.replyInFlight ?? replyInFlight}
+          restore={props?.restore ?? restore}
+          canUploadToSandbox={false}
+          commands={[]}
+          slashEnabled={false}
+          placeholder="Ask anything"
+          status={
+            (props?.replyInFlight ?? replyInFlight) ? "streaming" : "ready"
+          }
+          disabled={false}
+          passthroughFileTypes={[]}
+          submit={
+            (props?.replyInFlight ?? replyInFlight) ? (
+              <button type="button">Stop</button>
+            ) : (
+              <button type="submit">Send</button>
+            )
+          }
+        />,
+      ),
+  };
+}
+
+const createObjectURL = vi.fn(() => "blob:test");
+const revokeObjectURL = vi.fn();
+
+beforeEach(() => {
+  resetSharedSpies();
+  createObjectURL.mockClear();
+  revokeObjectURL.mockClear();
+  URL.createObjectURL = createObjectURL;
+  URL.revokeObjectURL = revokeObjectURL;
+});
+
+afterEach(() => {
+  Reflect.deleteProperty(URL, "createObjectURL");
+  Reflect.deleteProperty(URL, "revokeObjectURL");
+});
+
+describe("Queue while a reply runs", () => {
+  it("shows Queue only when the message box has content", () => {
+    setup({ replyInFlight: true, onQueue: vi.fn() });
+
+    expect(
+      screen.queryByRole("button", { name: "Queue" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Message"), {
+      target: { value: "later" },
+    });
+
+    expect(screen.getByRole("button", { name: "Queue" })).toBeInTheDocument();
+  });
+
+  it("shows Queue when a file is attached without text", () => {
+    setup({ replyInFlight: true, onQueue: vi.fn() });
+
+    const input = screen.getByLabelText<HTMLInputElement>("Upload files");
+    fireEvent.change(input, {
+      target: { files: [new File(["hi"], "note.txt", { type: "text/plain" })] },
+    });
+
+    expect(screen.getByRole("button", { name: "Queue" })).toBeInTheDocument();
+  });
+
+  it("queues the text and clears the box only once it is saved", async () => {
+    const onQueue = vi.fn().mockResolvedValue(undefined);
+    const onSubmit = vi.fn();
+    setup({ replyInFlight: true, onQueue, onSubmit });
+    fireEvent.change(screen.getByLabelText("Message"), {
+      target: { value: "queued" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+
+    await waitFor(() =>
+      expect(onQueue).toHaveBeenCalledWith(
+        expect.objectContaining({ text: "queued" }),
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText("Message")).toHaveValue(""),
+    );
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("keeps the text and attachments when queueing fails", async () => {
+    const onQueue = vi.fn().mockRejectedValue(new Error("Server said no"));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        blob: async () => new Blob(["hi"], { type: "text/plain" }),
+      }),
+    );
+    setup({ replyInFlight: true, onQueue });
+    fireEvent.change(screen.getByLabelText("Message"), {
+      target: { value: "keep me" },
+    });
+    const input = screen.getByLabelText<HTMLInputElement>("Upload files");
+    fireEvent.change(input, {
+      target: { files: [new File(["hi"], "note.txt", { type: "text/plain" })] },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+
+    await waitFor(() => expect(onQueue).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith("Server said no"),
+    );
+    expect(screen.getByLabelText("Message")).toHaveValue("keep me");
+    expect(screen.getByText("note.txt")).toBeInTheDocument();
+  });
+});
+
+describe("the Queue shortcut", () => {
+  it("queues during a reply", async () => {
+    const onQueue = vi.fn().mockResolvedValue(undefined);
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    setup({ replyInFlight: true, onQueue, onSubmit });
+    const textarea = screen.getByLabelText("Message");
+    fireEvent.change(textarea, { target: { value: "queued" } });
+
+    fireEvent.keyDown(textarea, { key: "Enter", metaKey: true });
+
+    await waitFor(() =>
+      expect(onQueue).toHaveBeenCalledWith(
+        expect.objectContaining({ text: "queued" }),
+      ),
+    );
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("sends when nothing is running", async () => {
+    const onQueue = vi.fn().mockResolvedValue(undefined);
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    setup({ replyInFlight: false, onQueue, onSubmit });
+    const textarea = screen.getByLabelText("Message");
+    fireEvent.change(textarea, { target: { value: "sent" } });
+
+    fireEvent.keyDown(textarea, { key: "Enter", ctrlKey: true });
+
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ text: "sent" }),
+      ),
+    );
+    expect(onQueue).not.toHaveBeenCalled();
+  });
+
+  it("does nothing while composing IME input", () => {
+    const onQueue = vi.fn();
+    setup({ replyInFlight: true, onQueue });
+    const textarea = screen.getByLabelText("Message");
+    fireEvent.change(textarea, { target: { value: "にほんご" } });
+
+    fireEvent.keyDown(textarea, {
+      key: "Enter",
+      metaKey: true,
+      isComposing: true,
+    });
+
+    expect(onQueue).not.toHaveBeenCalled();
+  });
+
+  it("does not send on a plain Enter during a reply", () => {
+    const onQueue = vi.fn();
+    const onSubmit = vi.fn();
+    setup({ replyInFlight: true, onQueue, onSubmit });
+    const textarea = screen.getByLabelText("Message");
+    fireEvent.change(textarea, { target: { value: "waiting" } });
+
+    fireEvent.keyDown(textarea, { key: "Enter" });
+
+    expect(onQueue).not.toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("leaves plain Enter to add a new line on a phone", () => {
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      matches: query.includes("max-width"),
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    }));
+    const onSubmit = vi.fn();
+    setup({ replyInFlight: false, onSubmit });
+    const textarea = screen.getByLabelText("Message");
+    fireEvent.change(textarea, { target: { value: "line" } });
+
+    fireEvent.keyDown(textarea, { key: "Enter" });
+
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+});
+
+describe("restoring messages returned by Stop", () => {
+  it("puts returned text before the draft and returned attachments back in the box", async () => {
+    const onSubmit = vi.fn();
+    const view = setup({ onSubmit });
+    fireEvent.change(screen.getByLabelText("Message"), {
+      target: { value: "my draft" },
+    });
+
+    view.rerenderWith({
+      onSubmit,
+      restore: {
+        id: 1,
+        text: "first\n\nsecond",
+        files: [reportPdf],
+        sandboxUploads: [{ path: "data.csv", size: 12 }],
+      },
+    });
+
+    const textarea = screen.getByLabelText("Message");
+    expect(textarea).toHaveValue("first\n\nsecond\n\nmy draft");
+    expect(screen.getAllByText("report.pdf").length).toBeGreaterThan(0);
+    expect(screen.getByText("data.csv")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          text: "first\n\nsecond\n\nmy draft",
+          files: [reportPdf],
+          sandboxUploads: [{ path: "data.csv", size: 12 }],
+        }),
+      ),
+    );
+  });
+});
