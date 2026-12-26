@@ -13,6 +13,7 @@ import {
 } from "../db/schema.ts";
 import {
   deferCloserRegistrar,
+  openSubAgentToolSession,
   openToolSession,
   type ToolSession,
   type ToolSessionQueries,
@@ -38,6 +39,7 @@ import {
   type DelegatedPromptContext,
   type SubAgentCatalogueEntry,
   type SubAgentFailure,
+  type SubAgentToolLoad,
 } from "../tools/sub-agent.ts";
 import {
   renderSystemPrompt,
@@ -999,18 +1001,23 @@ const loadSubAgents = async (
       toolSetIds: string[],
       sessionId: string,
       nestedBudget?: number,
+      toolLoad?: SubAgentToolLoad,
     ) => {
-      const nested = await session.nest(
+      const opened = await openSubAgentToolSession(
+        session,
+        scope,
         { id: subAgentId, toolSetIds },
         sessionId,
         nestedBudget,
+        queries,
+        toolLoad ?? { closeWithParentSession: true },
       );
       return {
-        tools: nested.tools,
-        readOnlyToolNames: nested.readOnlyToolNames,
-        gateScope: nested.gateScope,
-        dispose: nested.dispose,
-        unloadedToolSets: nested.unloadedToolSets,
+        tools: opened.tools,
+        readOnlyToolNames: opened.readOnlyToolNames,
+        gateScope: opened.gateScope,
+        dispose: opened.dispose,
+        unloadedToolSets: opened.unloadedToolSets,
       };
     },
     promptContext,

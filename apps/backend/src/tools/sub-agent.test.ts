@@ -1661,6 +1661,117 @@ describe("createSubAgentDelegate", () => {
     });
   });
 
+  describe("a Task's own lifetime", () => {
+    const startOptions = {
+      cancelWithParent: false,
+      closeToolsWithParentSession: false,
+    } as const;
+
+    it("closes its own Tool session exactly once when it succeeds", async () => {
+      const dispose = vi.fn().mockResolvedValue(undefined);
+      const delegate = createSubAgentDelegate(
+        buildOptions({
+          plan: { model: modelOf(step(text("t1", "Done."))) },
+          loadTools: () =>
+            Promise.resolve({
+              tools: {},
+              readOnlyToolNames: new Set(),
+              gateScope: GATE_SCOPE,
+              dispose,
+            }),
+        }),
+      );
+
+      const task = delegate.start("Do it", startOptions);
+      await expect(task.outcome).resolves.toEqual({
+        status: "succeeded",
+        text: "Done.",
+      });
+      expect(dispose).toHaveBeenCalledTimes(1);
+    });
+
+    it("closes its own Tool session exactly once when it fails", async () => {
+      const dispose = vi.fn().mockResolvedValue(undefined);
+      const delegate = createSubAgentDelegate(
+        buildOptions({
+          plan: {
+            model: new MockLanguageModelV3({
+              doStream: () => Promise.reject(new Error("Model exploded")),
+            }),
+          },
+          loadTools: () =>
+            Promise.resolve({
+              tools: {},
+              readOnlyToolNames: new Set(),
+              gateScope: GATE_SCOPE,
+              dispose,
+            }),
+        }),
+      );
+
+      const task = delegate.start("Fail", startOptions);
+      const outcome = await task.outcome;
+      expect(outcome.status).toBe("failed");
+      expect(outcome.failure).toContain("Model exploded");
+      expect(dispose).toHaveBeenCalledTimes(1);
+    });
+
+    it("closes its own Tool session exactly once when it is stopped", async () => {
+      const entered = Promise.withResolvers<void>();
+      const dispose = vi.fn().mockResolvedValue(undefined);
+      const delegate = createSubAgentDelegate(
+        buildOptions({
+          plan: {
+            model: modelOf(
+              step(toolCall("tc1", "work", "{}"), { unified: "tool-calls" }),
+            ),
+          },
+          loadTools: () =>
+            Promise.resolve({
+              tools: {
+                work: {
+                  inputSchema: z.object({}),
+                  execute: (_args, options) => {
+                    entered.resolve();
+                    return new Promise((_resolve, reject) => {
+                      options.abortSignal?.addEventListener(
+                        "abort",
+                        () => reject(new Error("aborted")),
+                        { once: true },
+                      );
+                    });
+                  },
+                },
+              },
+              readOnlyToolNames: new Set(),
+              gateScope: GATE_SCOPE,
+              dispose,
+            }),
+        }),
+      );
+
+      const task = delegate.start("Stop me", startOptions);
+      await entered.promise;
+      expect(runRegistry.cancel(task.sessionId)).toBe(true);
+      const outcome = await task.outcome;
+      expect(outcome.status).toBe("stoppedByUser");
+      expect(dispose).toHaveBeenCalledTimes(1);
+    });
+
+    it("resolves the outcome, without rejecting, when loading Tools fails", async () => {
+      const delegate = createSubAgentDelegate(
+        buildOptions({
+          loadTools: () => Promise.reject(new Error("Tools unavailable")),
+        }),
+      );
+
+      const task = delegate.start("No tools", startOptions);
+      const outcome = await task.outcome;
+      expect(outcome.status).toBe("failed");
+      expect(outcome.failure).toContain("Tools unavailable");
+    });
+  });
+
   describe("stopped by the user", () => {
     const blockingTools = (entered: PromiseWithResolvers<void>) =>
       toolsOf({
@@ -2138,6 +2249,9 @@ describe("createDelegateTool — dispatch", () => {
     const throwingDelegate = {
       id: "sa-err",
       name: "Research Agent",
+      start: () => {
+        throw new Error("start stub should not be called");
+      },
       run: async function* () {
         await Promise.resolve();
         yield { entries: [] } satisfies SubAgentActivity;

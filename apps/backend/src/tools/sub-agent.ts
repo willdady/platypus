@@ -8,7 +8,7 @@ import {
 } from "ai";
 import { z } from "zod";
 import { logger } from "../logger.ts";
-import { startRun } from "../runs/run-lifecycle.ts";
+import { startRun, type RunLifecycle } from "../runs/run-lifecycle.ts";
 import { driveDelegate, failBeforeDrive } from "../runs/drive.ts";
 import type { RunPlan } from "../runs/run-plan.ts";
 import { capContextText } from "../services/context-text.ts";
@@ -186,12 +186,54 @@ export type SubAgentSkills = {
   permittedSkillIds: string[];
 };
 
+export type SubAgentToolLoad = {
+  // why: nested Tools close with the parent's Tool session instead of the Task opening its own
+  closeWithParentSession: boolean;
+  // why: the Task's own run signal, used when it opens a Tool session of its own
+  signal?: AbortSignal;
+};
+
+export type SubAgentTaskStatus =
+  "succeeded" | "failed" | "stoppedByUser" | "cancelledWithParent";
+
+export type SubAgentTaskOutcome = {
+  status: SubAgentTaskStatus;
+  text: string;
+  failure?: string;
+  // why: the failure message includes every step's text, while the tool activity carries the final answer
+  partialText?: string;
+  // why: a failure before the Session starts throws its own message and yields no final activity
+  beforeStart?: true;
+  truncatedByTokenLimit?: true;
+  stoppedAtStepLimit?: true;
+};
+
+export type StartSubAgentTaskOptions = {
+  abortSignal?: AbortSignal;
+  events?: RunEventScope;
+  toolCallId?: string;
+  // why: the caller chooses whether the parent's abort cancels this Task with its parent
+  cancelWithParent: boolean;
+  // why: the caller chooses whether these Tools close with the parent's Tool session
+  closeToolsWithParentSession: boolean;
+};
+
+export type SubAgentTask = {
+  sessionId: string;
+  outcome: Promise<SubAgentTaskOutcome>;
+  progress: AsyncIterable<SubAgentActivity>;
+  cancel: () => Promise<void>;
+};
+
 interface SubAgentDelegateOptions {
   id: string;
   name: string;
   description?: string;
   instructions?: string;
-  loadTools: (sessionId: string) => Promise<LoadedSubAgentTools>;
+  loadTools: (
+    sessionId: string,
+    load: SubAgentToolLoad,
+  ) => Promise<LoadedSubAgentTools>;
   loadSkills: () => Promise<SubAgentSkills>;
   hasSandboxToolSet: boolean;
   promptContext: DelegatedPromptContext;
@@ -206,6 +248,7 @@ export type SubAgentDelegate = {
   id: string;
   name: string;
   description?: string;
+  start: (task: string, options: StartSubAgentTaskOptions) => SubAgentTask;
   run: (
     task: string,
     options: {
@@ -214,6 +257,102 @@ export type SubAgentDelegate = {
       toolCallId?: string;
     },
   ) => AsyncGenerator<SubAgentActivity>;
+};
+
+const createProgressChannel = (): {
+  progress: AsyncIterable<SubAgentActivity>;
+  publish: (activity: SubAgentActivity) => void;
+  close: () => void;
+} => {
+  const queue: SubAgentActivity[] = [];
+  let wake: (() => void) | undefined;
+  let closed = false;
+
+  const wakeReader = (): void => {
+    const waiting = wake;
+    wake = undefined;
+    waiting?.();
+  };
+
+  const publish = (activity: SubAgentActivity): void => {
+    if (closed) return;
+    queue.push(activity);
+    wakeReader();
+  };
+
+  const close = (): void => {
+    if (closed) return;
+    closed = true;
+    wakeReader();
+  };
+
+  const progress: AsyncIterable<SubAgentActivity> = {
+    async *[Symbol.asyncIterator]() {
+      for (;;) {
+        const next = queue.shift();
+        if (next !== undefined) {
+          yield next;
+          continue;
+        }
+        if (closed) return;
+        await new Promise<void>((resolve) => {
+          wake = resolve;
+        });
+      }
+    },
+  };
+
+  return { progress, publish, close };
+};
+
+const taskFinalActivity = (outcome: SubAgentTaskOutcome): SubAgentActivity => {
+  if (outcome.status === "stoppedByUser") {
+    return {
+      entries: [],
+      ...(outcome.text ? { text: outcome.text } : {}),
+      stoppedByUser: true,
+    };
+  }
+  return {
+    entries: [],
+    text: outcome.text,
+    ...(outcome.truncatedByTokenLimit ? { truncatedByTokenLimit: true } : {}),
+    ...(outcome.stoppedAtStepLimit ? { stoppedAtStepLimit: true } : {}),
+  };
+};
+
+const taskFailureError = (
+  name: string,
+  outcome: SubAgentTaskOutcome,
+): Error | undefined => {
+  if (outcome.status !== "failed" && outcome.status !== "cancelledWithParent") {
+    return undefined;
+  }
+  const reason = outcome.failure ?? "Stopped before finishing.";
+  if (outcome.beforeStart) return new Error(reason);
+  return new Error(
+    `Sub-agent "${name}" did not complete: ${reason}` +
+      (outcome.partialText
+        ? `\n\nPartial output before the failure:\n${outcome.partialText}`
+        : ""),
+  );
+};
+
+const watchSubAgentTask = async function* (
+  name: string,
+  task: SubAgentTask,
+): AsyncGenerator<SubAgentActivity> {
+  let settled = false;
+  try {
+    for await (const activity of task.progress) yield activity;
+    const outcome = await task.outcome;
+    settled = true;
+    if (!outcome.beforeStart) yield taskFinalActivity(outcome);
+    const failure = taskFailureError(name, outcome);
+    if (failure) throw failure;
+  } finally {
+    if (!settled) await task.cancel();
+  }
 };
 
 export const createSubAgentDelegate = (
@@ -240,12 +379,12 @@ export const createSubAgentDelegate = (
     instructions: instructions ?? null,
   };
 
-  const load = async (sessionId: string) => {
+  const load = async (sessionId: string, loadOptions: SubAgentToolLoad) => {
     const skillsPromise = loadSkills();
     void skillsPromise.catch(() => undefined);
     let loadedTools: LoadedSubAgentTools | undefined;
     try {
-      loadedTools = await loadTools(sessionId);
+      loadedTools = await loadTools(sessionId, loadOptions);
       const skillSet = await skillsPromise;
       const tools = { ...loadedTools.tools };
       addSkillTools(tools, {
@@ -301,48 +440,54 @@ export const createSubAgentDelegate = (
     }
   };
 
-  return {
-    id,
-    name,
-    description,
-    run: async function* (
-      task,
-      { abortSignal: parentSignal, events, toolCallId },
-    ): AsyncGenerator<SubAgentActivity> {
-      const runId = randomUUID();
-      const scope = parentRun
-        ? workspaceScopeForSubAgent(parentRun.scope, parentRun.runId)
-        : undefined;
-      const nextMessageId = createIdGenerator({ prefix: "msg", size: 16 });
-      const taskMessage: PlatypusUIMessage = {
-        id: nextMessageId(),
-        role: "user",
-        parts: [{ type: "text", text: task }],
-      };
-      const replyMessageId = nextMessageId();
-      const sink = parentRun
-        ? new AgentSessionSink({
-            orgId: parentRun.scope.orgId,
-            workspaceId: parentRun.scope.workspaceId,
-            ownerId: actorUserId(parentRun.scope.principal),
-            message: taskMessage,
-            parentId: null,
-            newAgentSession: {
-              agentId: id,
-              parentAgentSessionId: parentRun.runId,
-            },
-          })
-        : undefined;
+  const start = (
+    task: string,
+    {
+      abortSignal: parentSignal,
+      events,
+      toolCallId,
+      cancelWithParent,
+      closeToolsWithParentSession,
+    }: StartSubAgentTaskOptions,
+  ): SubAgentTask => {
+    const runId = randomUUID();
+    const scope = parentRun
+      ? workspaceScopeForSubAgent(parentRun.scope, parentRun.runId)
+      : undefined;
+    const nextMessageId = createIdGenerator({ prefix: "msg", size: 16 });
+    const taskMessage: PlatypusUIMessage = {
+      id: nextMessageId(),
+      role: "user",
+      parts: [{ type: "text", text: task }],
+    };
+    const replyMessageId = nextMessageId();
+    const sink = parentRun
+      ? new AgentSessionSink({
+          orgId: parentRun.scope.orgId,
+          workspaceId: parentRun.scope.workspaceId,
+          ownerId: actorUserId(parentRun.scope.principal),
+          message: taskMessage,
+          parentId: null,
+          newAgentSession: {
+            agentId: id,
+            parentAgentSessionId: parentRun.runId,
+          },
+        })
+      : undefined;
 
-      let rawFinishReason: string | undefined;
-      let lastSnapshot: PlatypusUIMessage | undefined;
-      let finalSnapshot: PlatypusUIMessage | undefined;
-      const messagesForFinish = (): PlatypusUIMessage[] => {
-        const reply = finalSnapshot ?? lastSnapshot;
-        return reply ? [taskMessage, reply] : [taskMessage];
-      };
+    let rawFinishReason: string | undefined;
+    let lastSnapshot: PlatypusUIMessage | undefined;
+    let finalSnapshot: PlatypusUIMessage | undefined;
+    const messagesForFinish = (): PlatypusUIMessage[] => {
+      const reply = finalSnapshot ?? lastSnapshot;
+      return reply ? [taskMessage, reply] : [taskMessage];
+    };
+    const channel = createProgressChannel();
+    const abandonment = { done: false };
 
-      const run = startRun({
+    let run: RunLifecycle;
+    try {
+      run = startRun({
         runId,
         timeouts: parentRun?.timeouts,
         log: {
@@ -386,13 +531,30 @@ export const createSubAgentDelegate = (
           );
         },
       });
+    } catch (error) {
+      channel.close();
+      return {
+        sessionId: runId,
+        outcome: Promise.resolve({
+          status: "failed",
+          text: "",
+          failure: describeSdkError(error),
+          beforeStart: true,
+        }),
+        progress: channel.progress,
+        cancel: () => Promise.resolve(),
+      };
+    }
 
-      const cancelWithParent = () => runRegistry.cancel(runId);
-      parentSignal?.addEventListener("abort", cancelWithParent, {
+    const cancelWithParentRun = () => runRegistry.cancel(runId);
+    if (cancelWithParent && parentSignal) {
+      parentSignal.addEventListener("abort", cancelWithParentRun, {
         once: true,
       });
-      if (parentSignal?.aborted) cancelWithParent();
+      if (parentSignal.aborted) cancelWithParentRun();
+    }
 
+    const work = (async (): Promise<SubAgentTaskOutcome> => {
       try {
         if (sink) {
           try {
@@ -409,11 +571,16 @@ export const createSubAgentDelegate = (
             } else {
               await run.finish("failed", toError(error));
             }
-            throw error;
+            return {
+              status: "failed",
+              text: "",
+              failure: describeSdkError(error),
+              beforeStart: true,
+            };
           }
           if (toolCallId !== undefined) {
             parentRun?.setDelegatedSession(toolCallId, runId);
-            yield { entries: [] } satisfies SubAgentActivity;
+            channel.publish({ entries: [] });
           }
         }
 
@@ -430,7 +597,10 @@ export const createSubAgentDelegate = (
             fallback: fallbackTurn,
             dispose,
             unloadedToolSets,
-          } = await load(runId);
+          } = await load(runId, {
+            closeWithParentSession: closeToolsWithParentSession,
+            signal: run.handle.signal,
+          });
           if (dispose && !(await run.adoptOrDispose(dispose))) {
             const { error } = run.statusFromSignal();
             throw (
@@ -504,7 +674,7 @@ export const createSubAgentDelegate = (
         }
 
         if ("drive" in started) {
-          let lastYielded = JSON.stringify([]);
+          let lastPublished = JSON.stringify([]);
           let outputSeen = false;
           for await (const message of started.drive.snapshots) {
             latest = message;
@@ -543,9 +713,9 @@ export const createSubAgentDelegate = (
             const latestEntry = activityEntries(message).at(-1);
             const entries = latestEntry ? [latestEntry] : [];
             const rendered = JSON.stringify(entries);
-            if (rendered === lastYielded) continue;
-            lastYielded = rendered;
-            yield { entries } satisfies SubAgentActivity;
+            if (rendered === lastPublished) continue;
+            lastPublished = rendered;
+            channel.publish({ entries });
           }
         }
 
@@ -564,11 +734,14 @@ export const createSubAgentDelegate = (
         const text =
           (answer ?? allText) || summarizeToolResult(finalToolResult(latest));
 
+        const parentCancelled =
+          cancelWithParent && parentSignal?.aborted === true;
         const stoppedByUser =
           outcome.status === "cancelled" &&
-          !parentSignal?.aborted &&
+          !parentCancelled &&
+          !abandonment.done &&
           !runRegistry.stopping;
-        if (stoppedByUser) {
+        if (!abandonment.done && stoppedByUser) {
           logger.info(
             {
               runId,
@@ -579,32 +752,43 @@ export const createSubAgentDelegate = (
             },
             "Sub-agent stopped by the user",
           );
-          yield {
-            entries: [],
-            ...(allText ? { text: allText } : {}),
-            stoppedByUser: true,
-          } satisfies SubAgentActivity;
-          return;
+          return {
+            status: "stoppedByUser",
+            text: allText,
+          };
         }
 
-        if (outcome.failure) {
-          const cancelled = outcome.status === "cancelled";
-          logger[cancelled ? "warn" : "error"](
-            { runId, subAgentName: name, error: outcome.failure },
-            `Sub-agent "${name}" did not finish`,
-          );
-          yield {
-            entries: [],
+        const cancelledWithParent =
+          abandonment.done ||
+          (outcome.status === "cancelled" && parentCancelled);
+        if (outcome.failure || cancelledWithParent) {
+          if (!abandonment.done) {
+            const cancelled = outcome.status === "cancelled";
+            logger[cancelled ? "warn" : "error"](
+              { runId, subAgentName: name, error: outcome.failure },
+              `Sub-agent "${name}" did not finish`,
+            );
+          }
+          const failure =
+            outcome.failure ??
+            (cancelledWithParent ? "Stopped before finishing." : undefined);
+          return {
+            status: cancelledWithParent ? "cancelledWithParent" : "failed",
             text,
+            ...(failure ? { failure } : {}),
+            ...(allText ? { partialText: allText } : {}),
             ...(truncatedByTokenLimit ? { truncatedByTokenLimit: true } : {}),
             ...(stoppedAtStepLimit ? { stoppedAtStepLimit: true } : {}),
-          } satisfies SubAgentActivity;
-          throw new Error(
-            `Sub-agent "${name}" did not complete: ${outcome.failure}` +
-              (allText
-                ? `\n\nPartial output before the failure:\n${allText}`
-                : ""),
-          );
+          };
+        }
+
+        if (outcome.status === "cancelled") {
+          return {
+            status: "failed",
+            text,
+            failure: "Stopped before finishing.",
+            ...(allText ? { partialText: allText } : {}),
+          };
         }
 
         if (truncatedByTokenLimit) {
@@ -621,18 +805,68 @@ export const createSubAgentDelegate = (
           );
         }
 
-        yield {
-          entries: [],
+        return {
+          status: "succeeded",
           text,
           ...(truncatedByTokenLimit ? { truncatedByTokenLimit: true } : {}),
           ...(stoppedAtStepLimit ? { stoppedAtStepLimit: true } : {}),
-        } satisfies SubAgentActivity;
+        };
       } finally {
-        parentSignal?.removeEventListener("abort", cancelWithParent);
-        // why: finish is once-only; this lands only if the consumer abandons the generator
-        await run.finish("cancelled");
+        if (cancelWithParent) {
+          parentSignal?.removeEventListener("abort", cancelWithParentRun);
+        }
+        channel.close();
       }
-    },
+    })().catch(async (error): Promise<SubAgentTaskOutcome> => {
+      logger.error(
+        { err: error, runId, subAgentId: id, subAgentName: name },
+        `Sub-agent "${name}" ended unexpectedly`,
+      );
+      await run.finish("failed", toError(error));
+      return {
+        status: "failed",
+        text: "",
+        failure: describeSdkError(error),
+      };
+    });
+
+    const cancel = async (): Promise<void> => {
+      abandonment.done = true;
+      run.handle.abort(new Error(`Run '${runId}' cancelled`));
+      await run.finish("cancelled");
+      channel.close();
+    };
+
+    return {
+      sessionId: runId,
+      outcome: work,
+      progress: channel.progress,
+      cancel,
+    };
+  };
+
+  const run: SubAgentDelegate["run"] = async function* (
+    task,
+    { abortSignal: parentSignal, events, toolCallId },
+  ) {
+    yield* watchSubAgentTask(
+      name,
+      start(task, {
+        abortSignal: parentSignal,
+        events,
+        toolCallId,
+        cancelWithParent: true,
+        closeToolsWithParentSession: true,
+      }),
+    );
+  };
+
+  return {
+    id,
+    name,
+    description,
+    start,
+    run,
   };
 };
 
@@ -820,6 +1054,7 @@ export const createDelegateTools = async <
     toolSetIds: string[],
     sessionId: string,
     textBudgetChars?: number,
+    toolLoad?: SubAgentToolLoad,
   ) => Promise<LoadedSubAgentTools>,
   promptContext: DelegatedPromptContext,
   loadSkillsFn: (subAgent: T) => Promise<SubAgentSkills>,
@@ -868,10 +1103,17 @@ export const createDelegateTools = async <
               fallback?.plan.textBudgetChars ?? plan.textBudgetChars,
             );
       const toolSetIds = subAgent.toolSetIds;
-      const loadTools = (sessionId: string) =>
-        textBudgetChars === undefined
-          ? loadToolsFn(subAgent.id, toolSetIds, sessionId)
-          : loadToolsFn(subAgent.id, toolSetIds, sessionId, textBudgetChars);
+      const loadTools = (sessionId: string, toolLoad: SubAgentToolLoad) => {
+        const args: Parameters<typeof loadToolsFn> =
+          toolLoad.closeWithParentSession
+            ? textBudgetChars === undefined
+              ? [subAgent.id, toolSetIds, sessionId]
+              : [subAgent.id, toolSetIds, sessionId, textBudgetChars]
+            : textBudgetChars === undefined
+              ? [subAgent.id, toolSetIds, sessionId, undefined, toolLoad]
+              : [subAgent.id, toolSetIds, sessionId, textBudgetChars, toolLoad];
+        return loadToolsFn(...args);
+      };
 
       delegates.push(
         createSubAgentDelegate({

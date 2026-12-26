@@ -1028,6 +1028,9 @@ describe("a Tool gate's result stage", () => {
       id: "sub-1",
       name: "Researcher",
       description: "Researches.",
+      start: () => {
+        throw new Error("start stub should not be called");
+      },
       run: async function* () {
         ran = true;
         await Promise.resolve();
@@ -1123,6 +1126,9 @@ describe("a Tool gate's result stage", () => {
       id: "sub-1",
       name: "Researcher",
       description: "Researches.",
+      start: () => {
+        throw new Error("start stub should not be called");
+      },
       run: async function* () {
         await Promise.resolve();
         yield { entries: [{ type: "failed", status: "error", error: "x" }] };

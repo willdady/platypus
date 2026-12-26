@@ -21,6 +21,15 @@ import { startRun } from "../runs/run-lifecycle.ts";
 import { runRegistry } from "../runs/run-registry.ts";
 import { driveOnce } from "../runs/drive.ts";
 import { AgentSessionSink } from "../runs/sinks/agent-session-sink.ts";
+import {
+  openSubAgentToolSession,
+  openToolSession,
+  type ToolSessionQueries,
+  type ToolSessionScope,
+} from "./tool-session.ts";
+import { composeToolSet, registerToolSet } from "./index.ts";
+import { CORE_BUILTIN_OWNER } from "../plugins/registry.ts";
+import { makePluginContext } from "../test-utils.ts";
 import { archiveAgent } from "../services/agent.ts";
 import { detachResource } from "../services/attachment.ts";
 import { listArtifacts } from "../services/artifact.ts";
@@ -127,6 +136,32 @@ const GATE_SCOPE = {
   toolSetIds: new Map<string, string>(),
   readOnlyHints: new Map<string, "read-only" | "writes">(),
 };
+
+const LIFETIME_TOOLSET_ID = "test.delegated-task-lifetime-2592";
+const workHandler = vi.hoisted(() => ({
+  current: undefined as ((signal?: AbortSignal) => Promise<string>) | undefined,
+}));
+
+registerToolSet(
+  LIFETIME_TOOLSET_ID,
+  composeToolSet({
+    id: LIFETIME_TOOLSET_ID,
+    pluginName: CORE_BUILTIN_OWNER,
+    isCore: true,
+    plugin: makePluginContext(),
+    contribution: {
+      name: "Delegated task lifetime test",
+      category: "Test",
+      description: "A blocking Tool for delegated task lifetime tests",
+      tools: {
+        work: {
+          inputSchema: z.object({}),
+          execute: () => workHandler.current?.() ?? Promise.resolve("worked"),
+        },
+      },
+    },
+  }),
+);
 
 const parentScope: WorkspaceScope = workspaceScope(
   orgScope({ principal: { kind: "user", userId: "u1", name: "Ada" } }, "org-1"),
@@ -1510,6 +1545,180 @@ describe("a delegated task's Session", () => {
     release.resolve();
     await running;
     await expect(detach()).resolves.toBeUndefined();
+  });
+});
+
+describe("a delegated task's own lifetime", () => {
+  const toolScope: ToolSessionScope = {
+    orgId: "org-1",
+    workspaceId: "ws-1",
+    userId: "u1",
+    frontendUrl: "http://localhost:3000",
+    sessionId: "parent-1",
+    timezone: "Australia/Melbourne",
+  };
+  const queries: ToolSessionQueries = {
+    getMcp: () => Promise.resolve(null),
+    saveMcpToolListing: () => Promise.resolve(),
+    setMcpFetchFailedAt: () => Promise.resolve(),
+  };
+
+  const withOwnToolSession = async <T>(
+    model: MockLanguageModelV3,
+    work: (signal?: AbortSignal) => Promise<string>,
+    test: (ctx: {
+      delegate: ReturnType<typeof createSubAgentDelegate>;
+      dispose: ReturnType<typeof vi.fn>;
+      parentAbort: AbortController;
+      parentSession: Awaited<ReturnType<typeof openToolSession>>;
+    }) => Promise<T>,
+  ): Promise<T> => {
+    workHandler.current = work;
+    const parentAbort = new AbortController();
+    const parentSession = await openToolSession(toolScope, undefined, queries, {
+      signal: parentAbort.signal,
+      interactive: true,
+    });
+    const dispose = vi.fn();
+    const delegate = createSubAgentDelegate(
+      delegateOptions(parentRunOf(), {
+        plan: {
+          model,
+          usageModel: TEST_USAGE_MODEL,
+          maxSteps: DEFAULT_AGENT_MAX_STEPS,
+        },
+        loadTools: async (sessionId, load) => {
+          const opened = await openSubAgentToolSession(
+            parentSession,
+            toolScope,
+            { id: "child-agent", toolSetIds: [LIFETIME_TOOLSET_ID] },
+            sessionId,
+            undefined,
+            queries,
+            load,
+          );
+          return {
+            tools: opened.tools,
+            readOnlyToolNames: opened.readOnlyToolNames,
+            gateScope: opened.gateScope,
+            unloadedToolSets: opened.unloadedToolSets,
+            dispose: async () => {
+              dispose();
+              await opened.dispose();
+            },
+          };
+        },
+      }),
+    );
+    try {
+      return await test({ delegate, dispose, parentAbort, parentSession });
+    } finally {
+      workHandler.current = undefined;
+      await parentSession.dispose();
+    }
+  };
+
+  it("finishes its delegated Session with its reply saved when nobody reads its progress", async () => {
+    const delegate = createSubAgentDelegate(
+      delegateOptions(parentRunOf(), {
+        plan: {
+          model: modelOf(step(text("t1", "Unwatched answer."))),
+          usageModel: TEST_USAGE_MODEL,
+          maxSteps: DEFAULT_AGENT_MAX_STEPS,
+        },
+      }),
+    );
+
+    const task = delegate.start("Work alone", {
+      cancelWithParent: true,
+      closeToolsWithParentSession: true,
+    });
+    const outcome = await task.outcome;
+
+    expect(outcome).toEqual({
+      status: "succeeded",
+      text: "Unwatched answer.",
+    });
+    const [child] = await sessions();
+    expect(child.status).toBe("succeeded");
+    const reply = (await messages(child.id)).find(
+      (row) => row.role === "assistant",
+    );
+    expect(textOf(reply)).toBe("Unwatched answer.");
+  });
+
+  it("finishes with both options off after its parent Turn ends and its parent Tool session closes", async () => {
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    await withOwnToolSession(
+      toolThenAnswerModel(),
+      async () => {
+        entered.resolve();
+        await release.promise;
+        return "worked";
+      },
+      async ({ delegate, dispose, parentAbort, parentSession }) => {
+        const task = delegate.start("Outlive the parent", {
+          abortSignal: parentAbort.signal,
+          cancelWithParent: false,
+          closeToolsWithParentSession: false,
+        });
+        await entered.promise;
+        parentAbort.abort(new Error("Parent turn ended"));
+        await parentSession.dispose();
+        release.resolve();
+
+        const outcome = await task.outcome;
+        expect(outcome).toEqual({ status: "succeeded", text: "Done." });
+        expect(dispose).toHaveBeenCalledTimes(1);
+        const [child] = await sessions();
+        expect(child.status).toBe("succeeded");
+      },
+    );
+  });
+
+  it("closes its own Tool session exactly once when it fails", async () => {
+    await withOwnToolSession(
+      failingModel("Child model failed"),
+      () => Promise.resolve("unused"),
+      async ({ delegate, dispose }) => {
+        const task = delegate.start("Fail", {
+          cancelWithParent: false,
+          closeToolsWithParentSession: false,
+        });
+        const outcome = await task.outcome;
+        expect(outcome.status).toBe("failed");
+        expect(dispose).toHaveBeenCalledTimes(1);
+      },
+    );
+  });
+
+  it("closes its own Tool session exactly once when it is stopped", async () => {
+    const entered = Promise.withResolvers<void>();
+    await withOwnToolSession(
+      modelOf(step(toolCall("tc1", "work"), "tool-calls")),
+      (signal) => {
+        entered.resolve();
+        return new Promise((_resolve, reject) => {
+          signal?.addEventListener(
+            "abort",
+            () => reject(new Error("aborted")),
+            { once: true },
+          );
+        });
+      },
+      async ({ delegate, dispose }) => {
+        const task = delegate.start("Stop me", {
+          cancelWithParent: false,
+          closeToolsWithParentSession: false,
+        });
+        await entered.promise;
+        expect(runRegistry.cancel(task.sessionId)).toBe(true);
+        const outcome = await task.outcome;
+        expect(outcome.status).toBe("stoppedByUser");
+        expect(dispose).toHaveBeenCalledTimes(1);
+      },
+    );
   });
 });
 
