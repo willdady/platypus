@@ -481,6 +481,39 @@ describe("Session Inbox routes", () => {
     ).toHaveLength(1);
   });
 
+  it("lists waiting task results beside waiting user entries", async () => {
+    asOwner();
+    await seedSession("own-1", { status: "succeeded" });
+    await seedSession("child-1", {
+      status: "succeeded",
+      parentAgentSessionId: "own-1",
+    });
+    await seedEntry("own-1", "user-1", { position: 1 });
+    await pg.query(
+      `INSERT INTO "agent_session_inbox"
+         ("agent_session_id", "id", "position", "kind", "delivery", "parts",
+          "search", "state", "task_agent_session_id", "task_outcome")
+       VALUES ('own-1', 'task-1', 2, 'task_result', NULL,
+               '[{"type":"text","text":"task result"}]'::jsonb, false,
+               'waiting', 'child-1', 'succeeded')`,
+    );
+
+    const list = await app.request(`${BASE}/own-1/inbox`);
+    expect(list.status).toBe(200);
+    expect(await list.json()).toMatchObject({
+      results: [
+        { id: "user-1", kind: "user", state: "waiting" },
+        {
+          id: "task-1",
+          kind: "task_result",
+          state: "waiting",
+          taskAgentSessionId: "child-1",
+          taskOutcome: "succeeded",
+        },
+      ],
+    });
+  });
+
   it("answers not found when editing or removing a task result", async () => {
     asOwner();
     await seedSession("own-1", { status: "succeeded" });

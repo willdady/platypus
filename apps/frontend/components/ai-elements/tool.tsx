@@ -239,6 +239,7 @@ export type ToolHeaderProps = {
   state: ToolUIPart["state"];
   stopped?: boolean;
   started?: boolean;
+  statusLabel?: string;
   durationMs?: number;
   className?: string;
   // why: cleared only drops it from the next model call; the result is still here
@@ -249,16 +250,18 @@ export function ToolStatus({
   state,
   stopped = false,
   started = false,
+  statusLabel,
 }: {
   state: ToolUIPart["state"];
   stopped?: boolean;
   started?: boolean;
+  statusLabel?: string;
 }) {
   if (started) {
     return (
       <span className="inline-flex shrink-0 items-center gap-1 text-xs">
         <ClockIcon className="size-3.5" />
-        Started
+        {statusLabel ?? "Started"}
       </span>
     );
   }
@@ -266,7 +269,7 @@ export function ToolStatus({
     return (
       <span className="inline-flex shrink-0 items-center gap-1 text-xs">
         <BanIcon className="size-3.5 text-muted-foreground" />
-        Stopped
+        {statusLabel ?? "Stopped"}
       </span>
     );
   }
@@ -293,7 +296,7 @@ export function ToolStatus({
   return (
     <span className="inline-flex shrink-0 items-center gap-1 text-xs">
       {icons[state]}
-      {labels[state]}
+      {statusLabel ?? labels[state]}
     </span>
   );
 }
@@ -326,6 +329,7 @@ export function ToolHeader({
   state,
   stopped,
   started,
+  statusLabel,
   durationMs,
   cleared,
   ...props
@@ -355,7 +359,12 @@ export function ToolHeader({
       </span>
       <ToolDuration durationMs={durationMs} />
       {cleared && state === "output-available" && <ClearedResultBadge />}
-      <ToolStatus state={state} stopped={stopped} started={started} />
+      <ToolStatus
+        state={state}
+        stopped={stopped}
+        started={started}
+        statusLabel={statusLabel}
+      />
       <ChevronDownIcon
         className={cn(
           "size-4 shrink-0 transition-transform",

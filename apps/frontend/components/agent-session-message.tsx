@@ -39,7 +39,7 @@ import type {
 import { isToolUIPart, type ChatStatus } from "ai";
 import remarkBreaks from "remark-breaks";
 import { defaultRemarkPlugins } from "streamdown";
-import type { Agent } from "@platypus/schemas";
+import type { Agent, AgentSessionStatus } from "@platypus/schemas";
 import {
   formatFileSize,
   isPresentableUrl,
@@ -70,6 +70,7 @@ import {
   RefreshCwIcon,
 } from "lucide-react";
 import { toolCallDurationMs } from "@/lib/tool-duration";
+import { delegatedSessionIdFor } from "@/lib/delegated-sessions";
 import type { AlternativePosition } from "@/lib/agent-session-alternatives";
 import { isTurnInFlight as isInFlight } from "@/lib/turn-recovery";
 import { ResponseMetricsPopover } from "./response-metrics-popover";
@@ -78,6 +79,7 @@ import { TurnStatus } from "./turn-status";
 import { MessagePartBoundary } from "./message-part-boundary";
 import { LoadSkillTool, ReadSkillFileTool } from "./load-skill-tool";
 import { SubAgentTool } from "./sub-agent-tool";
+import { TaskResult } from "./task-result";
 import {
   ArtifactToolCard,
   isArtifactToolPart,
@@ -253,6 +255,12 @@ function isTranscriptSummaryStatusPart(
   part: MessagePart,
 ): part is PartOfType<"data-transcript-summary-status"> {
   return part.type === "data-transcript-summary-status";
+}
+
+function isTaskResultPart(
+  part: MessagePart,
+): part is PartOfType<"data-task-result"> {
+  return part.type === "data-task-result";
 }
 
 function isDynamicToolPart(part: MessagePart): part is DynamicToolUIPart {
@@ -456,6 +464,8 @@ type AgentSessionMessageProps = {
   onOpenArtifact?: (target: ArtifactOpenTarget) => void;
   // why: absent until the parent Session's delegated Sessions have loaded in full
   delegatedSessionIds?: ReadonlySet<string>;
+  delegatedSessionStatuses?: ReadonlyMap<string, AgentSessionStatus>;
+  waitingResultIds?: ReadonlySet<string>;
   // why: the notice points at Upload to Sandbox only where the composer offers it
   canUploadToSandbox?: boolean;
 };
@@ -479,6 +489,8 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
   artifactScope,
   onOpenArtifact,
   delegatedSessionIds,
+  delegatedSessionStatuses,
+  waitingResultIds,
   canUploadToSandbox = false,
 }: AgentSessionMessageProps) {
   // why: the editor shows them itself, so rendering them here duplicates them
@@ -549,6 +561,13 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
         </TurnStatus>
       ) : null,
     ),
+    partRenderer(isTaskResultPart, (part, i) => (
+      <TaskResult
+        key={`${message.id}-${i}`}
+        data={part.data}
+        scope={artifactScope}
+      />
+    )),
     partRenderer(isSteeringPart, (steeringPart, i) => (
       <SteeringMessageContent
         key={`${message.id}-${i}`}
@@ -630,17 +649,33 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
         onOpen={(target) => onOpenArtifact?.(target)}
       />
     )),
-    partRenderer(isSubAgentToolPart, (part, i) => (
-      <SubAgentTool
-        key={`${message.id}-${i}`}
-        toolPart={part}
-        messageMetadata={message.metadata}
-        cleared={staleToolCallIds?.has(part.toolCallId)}
-        scope={artifactScope}
-        delegatedSessionIds={delegatedSessionIds}
-        isAwaitedReply={isAwaitedReply}
-      />
-    )),
+    partRenderer(isSubAgentToolPart, (part, i) => {
+      const delegatedSessionId = delegatedSessionIdFor(
+        message.metadata,
+        part.toolCallId,
+      );
+      return (
+        <SubAgentTool
+          key={`${message.id}-${i}`}
+          toolPart={part}
+          messageMetadata={message.metadata}
+          cleared={staleToolCallIds?.has(part.toolCallId)}
+          scope={artifactScope}
+          delegatedSessionIds={delegatedSessionIds}
+          delegatedSessionStatus={
+            delegatedSessionId
+              ? delegatedSessionStatuses?.get(delegatedSessionId)
+              : undefined
+          }
+          waitingResult={
+            delegatedSessionId
+              ? (waitingResultIds?.has(delegatedSessionId) ?? false)
+              : false
+          }
+          isAwaitedReply={isAwaitedReply}
+        />
+      );
+    }),
     partRenderer(isGenericToolPart, (toolPart, i) => {
       const toolInput = toolPart.input as Record<string, unknown> | undefined;
       const toolLabel = (toolInput?.label ?? toolInput?.name) as

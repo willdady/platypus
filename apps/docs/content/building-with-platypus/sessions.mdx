@@ -403,18 +403,43 @@ message that delegated the task or switch to another message, the result waits
 until you switch back. Trigger runs and A2A Sessions still wait for their tasks
 to finish.
 
-A Sub-Agent's row expands to show the **Task** it was given, its **Activity**,
-its **Response**, and an **Open session** link. The link opens the task's own
-Session in the same tab for every state — running, finished, failed or stopped.
-If the task's Session has been deleted, the row shows no link once the Session
-list has loaded; until then it keeps the link. A task that has only started
-shows that state and the **Open session** link, not a "did not finish" notice.
+In your own Session, the Sub-Agent's row takes its state from the task's
+Session:
 
-While a task runs, the row shows only its current activity — one row that
-changes as the Sub-Agent moves on. The **Response** stays in the row when it
-finishes, so you don't need to open anything to read the answer. The full
-record of every step is in the delegated Session, and the parent Session's
-message no longer keeps a separate copy of the list.
+| The task's Session | The row shows                                                                        |
+| ------------------ | ------------------------------------------------------------------------------------ |
+| Running            | **Running**, with **Open session** and **Stop**                                      |
+| Finished           | **Finished**, with **Open session**                                                  |
+| Failed             | **Failed**, with **Open session** and **This task did not finish.**                  |
+| Stopped            | **Stopped**, with **Open session** and **You stopped this task before it finished.** |
+| Deleted            | **Deleted**, with no link and no **Stop**                                            |
+
+In your own Session, the row shows the task's **Task** description, its state,
+**Open session** and, while it runs for the Workspace Owner, **Stop**. **Open
+session** opens the task's own Session in the same tab, where the full record
+of every step is kept. A Trigger run, an A2A Session and an older reply show
+the task's **Activity** and **Response** in the row.
+
+While a finished task's result has not been delivered yet, its row says **The
+Agent will get this result with the next message.** The waiting list above the
+message box lists only your own queued messages, never task results.
+
+A result is drawn in the reply where the Agent received it, as a collapsed
+block naming the Agent, how the task ended — **Finished**, **Failed** or
+**Stopped** — and **Open session**. Expanding the block shows the result as
+Markdown. It is not a message from you, so it has no **Edit** or **Delete** of
+its own, and **Copy** on the reply leaves it out.
+
+While at least one task of the Session is running, a line directly above the
+waiting list and the message box says how many are running — for example **2
+tasks running**. Open it to list each task with its Agent's name, the start of
+the task, **Open session** and **Stop**. Only the Workspace Owner sees
+**Stop**; everyone who can read the Session sees the line and the list. The
+line refreshes every few seconds while a task runs, even after the reply has
+ended, and hides when none is running. It lists every running task of the
+Session even when the reply that delegated it is not on screen. A screen reader
+is told when a task ends. The tasks keep running if you close the tab or stop
+the reply.
 
 The delegated Session is read-only. At the top it says **Delegated by {Agent
 name}**, linking back to the Session that asked for the task, or to the Trigger
@@ -430,21 +455,22 @@ work. An Org Admin who does not own the Workspace can open it too.
 
 Only the Workspace Owner can stop one delegated task and leave the rest of the
 reply running. A **Stop** button sits beside **Open session** on the task's row
-in the parent Session while it runs, and in the same place as the A2A Session
-**Stop** on the delegated Session's own page. The row button is named **Stop
-{Agent name}** so several running tasks can be told apart. After you press it,
-the button stays disabled until the task ends.
+in the parent Session while it runs, and in each row of the running tasks line
+above the message box. Both stop only the task they belong to; the buttons are
+named **Stop {Agent name}** so several running tasks can be told apart. After
+you press one, it stays disabled until that task ends.
 
-The task's Session ends as cancelled and keeps whatever it had written. Its
-row's state reads **Stopped**, and its **Response** holds the partial text with
-the line **You stopped this task before it finished.** If it wrote nothing, the
-row shows only that line. The parent Agent is told the User stopped the task,
-that what came back is partial, and to carry on with the rest of its work
-without delegating that task again unless you ask. A stopped task is not counted
-as a failed Tool call.
+The task's Session ends as cancelled and keeps whatever it had written. In your
+own Session, its row's state reads **Stopped** with **You stopped this task
+before it finished.**, and the result block in the reply holds whatever partial
+text was written, marked as stopped. The parent Agent is told the User stopped
+the task, that what came back is partial, and to carry on with the rest of its
+work without delegating that task again unless you ask. A stopped task is not
+counted as a failed Tool call.
 
-In your own Session, stopping the reply leaves its tasks running; each still
-finishes and saves its result, which joins the first model call of your next
+In your own Session, stopping the reply leaves its tasks running; the running
+tasks line stays until they end, and each still finishes and saves its result,
+which joins a reply still being written or the first model call of your next
 message. A Trigger run or A2A Session still stops every task it delegated along
 with the reply, and their rows read **Stopped** too with the line **This task
 did not finish.** Use the task's **Stop** button when you want only that task

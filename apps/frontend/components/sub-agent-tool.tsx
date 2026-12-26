@@ -3,6 +3,7 @@
 import type { ToolUIPart } from "ai";
 import Link from "next/link";
 import type {
+  AgentSessionStatus,
   SubAgentActivity,
   SubAgentActivityEntry,
 } from "@platypus/schemas";
@@ -101,7 +102,8 @@ export const SUB_AGENT_STOPPED_NOTICE =
 
 export const SUB_AGENT_UNFINISHED_NOTICE = "This task did not finish.";
 
-export const SUB_AGENT_STARTED_NOTICE = "Task started.";
+export const SUB_AGENT_WAITING_RESULT_NOTICE =
+  "The Agent will get this result with the next message.";
 
 function ResponseBlock({ text, notice }: { text?: string; notice?: string }) {
   return (
@@ -129,6 +131,9 @@ type SubAgentToolProps = {
   scope?: { orgId: string; workspaceId: string };
   // why: absent until the parent Session's delegated Sessions have loaded in full
   delegatedSessionIds?: ReadonlySet<string>;
+  // why: a background Task's row reads its state from the delegated Session, not the Tool output
+  delegatedSessionStatus?: AgentSessionStatus;
+  waitingResult?: boolean;
   // why: a dead reply keeps its last preliminary row, so only an in-flight last assistant message has a running task
   isAwaitedReply?: boolean;
 };
@@ -139,6 +144,8 @@ export function SubAgentTool({
   cleared,
   scope,
   delegatedSessionIds,
+  delegatedSessionStatus,
+  waitingResult = false,
   isAwaitedReply = false,
 }: SubAgentToolProps) {
   const input = toolPart.input as { task?: string };
@@ -163,6 +170,12 @@ export function SubAgentTool({
   const activity = isSubAgentActivity(output) ? output : null;
   const stoppedByUser = activity?.stoppedByUser === true;
   const started = activity?.started === true;
+  const backgroundStatus: AgentSessionStatus | "deleted" | undefined = started
+    ? delegatedSessionDeleted
+      ? "deleted"
+      : delegatedSessionStatus
+    : undefined;
+  const backgroundRunning = backgroundStatus === "running";
   // why: a preliminary result has state output-available, so the output's terminal markers decide whether it is still running
   const activityRunning =
     activity !== null &&
@@ -175,6 +188,7 @@ export function SubAgentTool({
     (toolPart.state === "output-available" && toolPart.preliminary === true) ||
     activityRunning;
   const isRunning = awaitsResult && isAwaitedReply;
+  const rowRunning = started ? backgroundRunning : isRunning;
   const unfinished =
     awaitsResult && !isAwaitedReply && !denied && errorText == null;
 
@@ -210,24 +224,41 @@ export function SubAgentTool({
       ? activity.text !== undefined || stoppedByUser
       : !isRunning && output != null);
 
+  const backgroundState: ToolUIPart["state"] =
+    backgroundStatus === "succeeded"
+      ? "output-available"
+      : backgroundStatus === "failed" || backgroundStatus === "deleted"
+        ? "output-error"
+        : "input-available";
   const effectiveState: ToolUIPart["state"] = denied
     ? "output-denied"
     : errorText
       ? "output-error"
-      : isComplete
-        ? "output-available"
-        : isRunning || activity
-          ? "input-available"
-          : toolPart.state;
+      : started
+        ? backgroundState
+        : isComplete
+          ? "output-available"
+          : isRunning || activity
+            ? "input-available"
+            : toolPart.state;
+  const statusLabel = started
+    ? backgroundStatus === "succeeded"
+      ? "Finished"
+      : backgroundStatus === "failed"
+        ? "Failed"
+        : backgroundStatus === "deleted"
+          ? "Deleted"
+          : undefined
+    : undefined;
 
   const { stop, stopPending } = useStopAgentSession({
     scope,
     agentSessionId: delegatedSessionId,
-    running: isRunning,
+    running: rowRunning,
   });
   const canStop =
     ownsWorkspace &&
-    isRunning &&
+    rowRunning &&
     scope !== undefined &&
     delegatedSessionId !== undefined &&
     !delegatedSessionDeleted;
@@ -238,13 +269,22 @@ export function SubAgentTool({
         type="tool-delegate"
         title={subAgentName}
         state={effectiveState}
-        stopped={stoppedByUser || unfinished}
-        started={started}
-        durationMs={toolCallDurationMs(
-          toolPart.toolMetadata,
-          messageMetadata,
-          toolPart.toolCallId,
-        )}
+        stopped={
+          started
+            ? backgroundStatus === "cancelled" || backgroundStatus === "deleted"
+            : stoppedByUser || unfinished
+        }
+        started={started && backgroundStatus === undefined}
+        statusLabel={statusLabel}
+        durationMs={
+          started
+            ? undefined
+            : toolCallDurationMs(
+                toolPart.toolMetadata,
+                messageMetadata,
+                toolPart.toolCallId,
+              )
+        }
         cleared={cleared}
       />
 
@@ -258,7 +298,21 @@ export function SubAgentTool({
           </div>
         </div>
 
-        {errorText ? (
+        {started ? (
+          <div className="flex flex-col gap-2">
+            {backgroundStatus === "failed" && (
+              <TurnNotice>{SUB_AGENT_UNFINISHED_NOTICE}</TurnNotice>
+            )}
+            {backgroundStatus === "cancelled" && (
+              <TurnNotice>{SUB_AGENT_STOPPED_NOTICE}</TurnNotice>
+            )}
+            {waitingResult &&
+              backgroundStatus !== "running" &&
+              backgroundStatus !== "deleted" && (
+                <TurnNotice>{SUB_AGENT_WAITING_RESULT_NOTICE}</TurnNotice>
+              )}
+          </div>
+        ) : errorText ? (
           <div className="flex flex-col gap-2">
             <h4 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
               Error
@@ -281,38 +335,37 @@ export function SubAgentTool({
               <ResponseBlock text={responseText} notice={responseNotice} />
             ) : null}
           </>
-        ) : started ? (
-          <TurnNotice>{SUB_AGENT_STARTED_NOTICE}</TurnNotice>
         ) : !isComplete ? (
           <Shimmer className="text-sm">Working...</Shimmer>
         ) : responseText || responseNotice ? (
           <ResponseBlock text={responseText} notice={responseNotice} />
         ) : null}
 
-        {(delegatedSessionHref || canStop) && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            {delegatedSessionHref && (
-              <Link
-                href={delegatedSessionHref}
-                className="text-sm text-primary underline underline-offset-4 hover:text-primary/80"
-              >
-                Open session
-              </Link>
-            )}
-            {canStop && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={stopPending}
-                aria-label={`Stop ${subAgentName}`}
-                onClick={() => void stop()}
-              >
-                Stop
-              </Button>
-            )}
-          </div>
-        )}
+        {(delegatedSessionHref || canStop) &&
+          !(started && backgroundStatus === "deleted") && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              {delegatedSessionHref && (
+                <Link
+                  href={delegatedSessionHref}
+                  className="text-sm text-primary underline underline-offset-4 hover:text-primary/80"
+                >
+                  Open session
+                </Link>
+              )}
+              {canStop && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={stopPending}
+                  aria-label={`Stop ${subAgentName}`}
+                  onClick={() => void stop()}
+                >
+                  Stop
+                </Button>
+              )}
+            </div>
+          )}
       </ToolContent>
     </Tool>
   );

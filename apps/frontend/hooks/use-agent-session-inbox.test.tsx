@@ -102,7 +102,7 @@ describe("reading the inbox", () => {
       data: unknown,
     ) => number;
 
-    expect(refreshInterval({ results: [{ id: "one" }] })).toBe(
+    expect(refreshInterval({ results: [entry("one")] })).toBe(
       INBOX_POLL_INTERVAL_MS,
     );
     expect(refreshInterval({ results: [] })).toBe(0);
@@ -111,7 +111,24 @@ describe("reading the inbox", () => {
     const liveRefreshInterval = inboxRead().config?.refreshInterval as (
       data: unknown,
     ) => number;
-    expect(liveRefreshInterval({ results: [{ id: "one" }] })).toBe(0);
+    expect(liveRefreshInterval({ results: [entry("one")] })).toBe(0);
+  });
+
+  it("does not poll for waiting task results", () => {
+    setup(false);
+    const refreshInterval = inboxRead().config?.refreshInterval as (
+      data: unknown,
+    ) => number;
+    const waitingResult: InboxEntryView = {
+      ...entry("task_result_child-1"),
+      kind: "task_result",
+      delivery: null,
+      state: "waiting",
+      taskAgentSessionId: "child-1",
+      taskOutcome: "succeeded",
+    };
+
+    expect(refreshInterval({ results: [waitingResult] })).toBe(0);
   });
 
   it("returns the waiting entries from the read", () => {
