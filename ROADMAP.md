@@ -59,6 +59,9 @@ and the work is tracked under the
   away, and creating a first Agent gets much quicker.
 - **Delegated work is visible.** A task handed to another Agent gets its own Session, which
   you can open, watch and stop.
+- **Delegated work runs in the background.** In your own Sessions, a Sub-Agent task
+  starts and the Agent carries on; its result arrives later as a message from Platypus.
+  Trigger runs and A2A Sessions still wait for their tasks.
 - **Memory follows the Agent.** Each Agent recalls its own past Sessions, and all Agents in
   a Workspace share what they know about you, which you can see and edit. See
   [ADR-0060](docs/adr/0060-an-agent-remembers-by-session-recap-and-shares-user-facts.md).
@@ -147,12 +150,6 @@ streaming or by push notification, not by holding a request open. See the
 The first hosted sandbox-as-a-service backend.
 
 ## Later / Exploring
-
-### Background delegation
-
-Today an Agent waits for its Sub-Agent to finish before it can reply to you. We want an
-Agent to hand work off, keep talking, and pick up the result when it's ready. This follows
-5.0, and is discussed in [#1109](https://github.com/willdady/platypus/issues/1109).
 
 ### Deterministic, code-driven workflows
 

@@ -8,6 +8,7 @@ import {
   MEMORY_BLOCK_PREAMBLE,
   renderMemorySnapshot,
 } from "./services/memory-retrieval.ts";
+import { SUB_AGENT_STARTED_NOTE } from "./services/task-result.ts";
 
 type AgentRecord = typeof agentTable.$inferSelect;
 
@@ -567,6 +568,19 @@ describe("renderSystemPrompt — ordering snapshots", () => {
 
       Each task description MUST be entirely self-contained — sub-agents cannot see the parent conversation, other tasks, or any prior context. Include all relevant information directly in each task description. Wait for the sub-agent to complete before using its result."
     `);
+  });
+
+  it("tells an own Session that delegation returns at once using the shared started note", () => {
+    const out = renderSystemPrompt({
+      ...baseCtx(),
+      subAgents: [{ name: "Helper", description: "Helps." }],
+      backgroundDelegation: true,
+    });
+
+    expect(out).toContain(SUB_AGENT_STARTED_NOTE);
+    expect(out).not.toContain(
+      "Wait for the sub-agent to complete before using its result.",
+    );
   });
 });
 

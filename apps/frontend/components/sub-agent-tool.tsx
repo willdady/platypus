@@ -101,6 +101,8 @@ export const SUB_AGENT_STOPPED_NOTICE =
 
 export const SUB_AGENT_UNFINISHED_NOTICE = "This task did not finish.";
 
+export const SUB_AGENT_STARTED_NOTICE = "Task started.";
+
 function ResponseBlock({ text, notice }: { text?: string; notice?: string }) {
   return (
     <div className="flex flex-col gap-2">
@@ -160,9 +162,13 @@ export function SubAgentTool({
       : undefined;
   const activity = isSubAgentActivity(output) ? output : null;
   const stoppedByUser = activity?.stoppedByUser === true;
+  const started = activity?.started === true;
   // why: a preliminary result has state output-available, so the output's terminal markers decide whether it is still running
   const activityRunning =
-    activity !== null && activity.text === undefined && !stoppedByUser;
+    activity !== null &&
+    activity.text === undefined &&
+    !stoppedByUser &&
+    !started;
   const awaitsResult =
     toolPart.state === "input-streaming" ||
     toolPart.state === "input-available" ||
@@ -199,6 +205,7 @@ export function SubAgentTool({
   const isComplete =
     errorText != null ||
     unfinished ||
+    started ||
     (activity
       ? activity.text !== undefined || stoppedByUser
       : !isRunning && output != null);
@@ -232,6 +239,7 @@ export function SubAgentTool({
         title={subAgentName}
         state={effectiveState}
         stopped={stoppedByUser || unfinished}
+        started={started}
         durationMs={toolCallDurationMs(
           toolPart.toolMetadata,
           messageMetadata,
@@ -273,6 +281,8 @@ export function SubAgentTool({
               <ResponseBlock text={responseText} notice={responseNotice} />
             ) : null}
           </>
+        ) : started ? (
+          <TurnNotice>{SUB_AGENT_STARTED_NOTICE}</TurnNotice>
         ) : !isComplete ? (
           <Shimmer className="text-sm">Working...</Shimmer>
         ) : responseText || responseNotice ? (

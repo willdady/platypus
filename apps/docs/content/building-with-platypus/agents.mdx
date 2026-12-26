@@ -258,8 +258,11 @@ to delegate to.
 At run time the parent gets a single **`delegate` tool**, however many
 Sub-Agents you switched on, plus a list of them — name and Description — in its
 instructions. It picks one by name and hands it a task; that runs the Sub-Agent
-(with its own model, Instructions, and tools) and returns the result. This lets
-a coordinator Agent stay focused while specialists do the detailed work.
+(with its own model, Instructions, and tools). In your own Session the task runs
+in the background and its result arrives later as a message from Platypus, so
+the parent can carry on with other work in the same reply. In a Trigger run or
+an A2A Session the parent waits for the result before carrying on. This lets a
+coordinator Agent stay focused while specialists do the detailed work.
 
 Each delegated task is saved as its own Session of the Agent that did it, from
 the moment it starts, also if it fails. It holds the task and the reply. You
@@ -275,7 +278,11 @@ can't reply to it, and it stays out of your own Sessions and Memory.
 
 The result is the Sub-Agent's **final message**: the text of the last step in
 which it wrote any. That is all the parent Agent receives, and it is what the
-**Response** shows when you expand the Sub-Agent's row in the Session. The
+**Response** shows when you expand the Sub-Agent's row in the Session. In your
+own Session that final message is delivered to the parent as a result message
+from Platypus — it joins the reply if the Agent is still writing, or the first
+model call of your next message when it is idle; it never starts a reply on its
+own. The
 short notes it writes on the way ("File found. Now the inventory script.") never
 reach the parent and are kept in its own Session, not in the parent's row. While
 the task runs, the row's **Activity** shows only its latest step; when it ends,
@@ -297,9 +304,10 @@ Those notes then appear once, in the **Response**.
 ### Stopping a delegated task
 
 The Workspace Owner can stop one delegated task and leave the rest of the reply
-running; stopping the reply itself still stops every task it delegated. The
-parent Agent is told the User stopped the task, so it carries on with the rest
-of its work without starting that task again. See [Stopping a delegated
+running. Stopping a reply in your own Session leaves its tasks running; stopping
+a Trigger run or an A2A Session still stops every task it delegated. The parent
+Agent is told the User stopped the task, so it carries on with the rest of its
+work without starting that task again. See [Stopping a delegated
 task](/building-with-platypus/sessions#stopping-a-delegated-task) for the
 buttons, what a stopped row shows, and the full result handed back.
 
@@ -404,11 +412,13 @@ next turn.
   other Sub-Agent on the same parent shares its name.
 </Callout>
 
-If the Sub-Agent builds but its run then fails part-way, the delegate tool
-reports an **error** rather than a short answer. Everything the Sub-Agent had
-written before the failure, its notes included, comes back with it, so the
-parent can say what was done and what wasn't instead of passing a half-finished
-reply off as the result.
+If the Sub-Agent builds but its run then fails part-way, the result is a
+failure rather than a short answer. Everything the Sub-Agent had written before
+the failure, its notes included, comes back with it, so the parent can say what
+was done and what wasn't instead of passing a half-finished reply off as the
+result. In a Trigger run or an A2A Session the delegate tool reports that as an
+**error** immediately; in your own Session the Task's result arrives later as a
+message saying the task failed.
 
 ### When a Sub-Agent answer stops early
 

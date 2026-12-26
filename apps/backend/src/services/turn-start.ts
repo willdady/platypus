@@ -231,6 +231,12 @@ const startTurnInner = async (
   const agentSessionSummaries = await loadAgentSessionSummaries(agentSessionId);
 
   const turnId = turn.turnId;
+  const a2a = isA2aAgentSession(existingAgentSession[0] ?? newAgentSession);
+  // why: a new Session is only ever created as an A2A one; anything else is own
+  const ownsInbox =
+    existingAgentSession[0] !== undefined
+      ? isOwnInboxSession(existingAgentSession[0])
+      : newAgentSession === undefined;
   const input: RunInput = {
     runId: agentSessionId,
     turnId,
@@ -239,14 +245,8 @@ const startTurnInner = async (
     agentSessionSummaries,
     memorySnapshot,
     includeMemories,
+    ownSession: ownsInbox,
   };
-
-  const a2a = isA2aAgentSession(existingAgentSession[0] ?? newAgentSession);
-  // why: a new Session is only ever created as an A2A one; anything else is own
-  const ownsInbox =
-    existingAgentSession[0] !== undefined
-      ? isOwnInboxSession(existingAgentSession[0])
-      : newAgentSession === undefined;
   const sink = new AgentSessionSink({
     orgId: scope.orgId,
     workspaceId: scope.workspaceId,

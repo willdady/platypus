@@ -11,8 +11,14 @@ import {
   steeringEntryIdsFromParts,
   type SteeringMessagePart,
 } from "./steering-message-parts.ts";
+import { taskResultIdsFromParts } from "./task-result.ts";
 
 export { steeringEntryIdsFromParts };
+
+export const deliveredInboxEntryIdsFromParts = (parts: unknown): string[] => [
+  ...steeringEntryIdsFromParts(parts),
+  ...taskResultIdsFromParts(parts),
+];
 
 export const markInboxEntriesDelivered = async ({
   database,
@@ -47,10 +53,10 @@ export const savedSteeringEntryIds = async ({
   ids: readonly string[];
 }): Promise<Set<string>> => {
   if (ids.length === 0) return new Set();
-  const conditions = ids.map(
-    (id) =>
-      sql`${agentSessionMessageTable.parts} @> ${JSON.stringify([{ type: "steering-message", id }])}::jsonb`,
-  );
+  const conditions = ids.flatMap((id) => [
+    sql`${agentSessionMessageTable.parts} @> ${JSON.stringify([{ type: "steering-message", id }])}::jsonb`,
+    sql`${agentSessionMessageTable.parts} @> ${JSON.stringify([{ type: "data-task-result", id }])}::jsonb`,
+  ]);
   const rows = await database
     .select({ parts: agentSessionMessageTable.parts })
     .from(agentSessionMessageTable)
@@ -63,7 +69,7 @@ export const savedSteeringEntryIds = async ({
   const wanted = new Set(ids);
   const found = new Set<string>();
   for (const row of rows) {
-    for (const id of steeringEntryIdsFromParts(row.parts)) {
+    for (const id of deliveredInboxEntryIdsFromParts(row.parts)) {
       if (wanted.has(id)) found.add(id);
     }
   }

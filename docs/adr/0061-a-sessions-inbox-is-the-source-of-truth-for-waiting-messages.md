@@ -55,3 +55,17 @@ wake steering.
 - **Starting a Turn directly from the request that added the entry.** Rejected:
   the request ends before the current reply does, and two requests would race
   to claim the Session from outside the transaction that writes the message.
+
+> **Update (2026-12-26): A Task's result is an Inbox entry.** A background Task
+> in the User's own Session saves one `task_result` entry to its parent's Inbox
+> in the same transaction that saves the delegated Session's end, unique per
+> delegated Session. It is delivered at the same moments as a `steer` entry and
+> in position order with them, or joins the first model call of the User's next
+> Turn, but never starts a Turn and never becomes a User message. The reply saves
+> it as a `data-task-result` part in place, converted to a labelled User-role
+> message for the model and shown as that Agent's result wherever the Session is
+> read later; Memory never learns a User fact from it. A result is deliverable
+> only while a message on the parent's Active path records the delegated Session
+> in its `delegatedSessions` metadata, or in the reply being written; otherwise
+> it waits for the User to switch back. Its text is cut to the parent's text
+> budget when delivered, with today's notice.

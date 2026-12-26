@@ -718,6 +718,15 @@ const replaceSteeringChunkParts = (steering: SteeringAttempt) =>
   >({
     transform(chunk, controller) {
       if (chunk.type === "steering-message") {
+        const result = steering.taskResult(chunk.id);
+        if (result) {
+          controller.enqueue({
+            type: "data-task-result",
+            id: chunk.id,
+            data: result,
+          });
+          return;
+        }
         const entryParts = steering.steeringParts(chunk.id);
         if (entryParts) {
           controller.enqueue({
@@ -732,6 +741,27 @@ const replaceSteeringChunkParts = (steering: SteeringAttempt) =>
       }
       controller.enqueue(chunk);
     },
+  });
+
+const replaceTaskResultPartsInMessages = (
+  messages: PlatypusUIMessage[],
+  steering: SteeringAttempt,
+): PlatypusUIMessage[] =>
+  messages.map((message) => {
+    let changed = false;
+    const parts = message.parts.map((part) => {
+      if (part.type !== "steering-message") return part;
+      const result = steering.taskResult(part.id);
+      if (!result) return part;
+      changed = true;
+      return {
+        type: "data-task-result" as const,
+        id: part.id,
+        data: result,
+      };
+    });
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- set in a callback, which TS narrowing does not track
+    return changed ? { ...message, parts } : message;
   });
 
 const runStreamedDrive = (
@@ -806,7 +836,10 @@ const runStreamedDrive = (
             toolDurations && toolDurations.size > 0
               ? applyToolDurations(finalMessages, toolDurations)
               : finalMessages;
-          handoverMessages = normalizeWebToolParts(withDurations);
+          const normalized = normalizeWebToolParts(withDurations);
+          handoverMessages = steeringAttempt
+            ? replaceTaskResultPartsInMessages(normalized, steeringAttempt)
+            : normalized;
           onFinal?.(handoverMessages);
         },
       });

@@ -481,6 +481,50 @@ describe("Session Inbox routes", () => {
     ).toHaveLength(1);
   });
 
+  it("answers not found when editing or removing a task result", async () => {
+    asOwner();
+    await seedSession("own-1", { status: "succeeded" });
+    await seedSession("child-1", {
+      status: "succeeded",
+      parentAgentSessionId: "own-1",
+    });
+    await pg.query(
+      `INSERT INTO "agent_session_inbox"
+         ("agent_session_id", "id", "position", "kind", "delivery", "parts",
+          "search", "state", "task_agent_session_id", "task_outcome")
+       VALUES ('own-1', 'task-1', 1, 'task_result', NULL,
+               '[{"type":"text","text":"task result"}]'::jsonb, false,
+               'waiting', 'child-1', 'succeeded')`,
+    );
+
+    const patch = await app.request(`${BASE}/own-1/inbox/task-1`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        parts: [{ type: "text", text: "edited" }],
+      }),
+    });
+    expect(patch.status).toBe(404);
+    expect(await patch.json()).toEqual({ error: "Inbox entry not found" });
+
+    const remove = await app.request(`${BASE}/own-1/inbox/task-1`, {
+      method: "DELETE",
+    });
+    expect(remove.status).toBe(404);
+    expect(await remove.json()).toEqual({ error: "Inbox entry not found" });
+
+    const row = await pg.query<{ parts: unknown; state: string }>(
+      `SELECT "parts", "state" FROM "agent_session_inbox"
+       WHERE "agent_session_id" = 'own-1' AND "id" = 'task-1'`,
+    );
+    expect(row.rows).toEqual([
+      {
+        parts: [{ type: "text", text: "task result" }],
+        state: "waiting",
+      },
+    ]);
+  });
+
   it("refuses edits and removal of delivered and taken entries", async () => {
     asOwner();
     await seedSession("own-1", { runClaim: "claim-1" });
