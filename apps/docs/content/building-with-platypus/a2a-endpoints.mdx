@@ -420,8 +420,10 @@ registered.
 Two switches on the endpoint decide how its conversations touch your Memories.
 Both are **off** by default, because whoever holds a token may not be you.
 
-- **Include Memories** adds your recent Memory summaries to the Agent's system
-  prompt on the endpoint's runs. Off, the runs carry no summaries.
+- **Include Memories** adds your Workspace's **User facts** and the Agent's last
+  five Session recaps from your own Sessions to the Agent's system prompt on the
+  endpoint's runs. Off, the runs carry none of it. With Memory off in the
+  Workspace, the endpoint gets nothing either way.
 - **Extract Memories** lets the endpoint's Sessions feed their Session recaps,
   including turns the Owner added to them before 5.0. Off, Platypus never reads
   them for Memory.
@@ -435,7 +437,9 @@ Both are **off** by default, because whoever holds a token may not be you.
 </Callout>
 
 **Include Memories** applies from the endpoint's next run, in its existing
-Sessions as well as new ones. Turning **Extract Memories** on applies to the
+Sessions as well as new ones, and turning Memory off in the Workspace removes
+the block from the next Turn too. Recaps of A2A Sessions and Trigger runs are
+never among the five. Turning **Extract Memories** on applies to the
 endpoint's existing Sessions too, not only new ones. A Session started on an endpoint
 you later delete stays out of Session recaps.
 

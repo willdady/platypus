@@ -1,14 +1,9 @@
 import { type Skill } from "@platypus/schemas";
 import type { agent as agentTable } from "./db/schema.ts";
 import { DELEGATE_TOOL_NAME } from "./tools/turn-tool-names.ts";
-import type { MemorySummary } from "./services/memory-retrieval.ts";
 import { renderSecurityGuardrails } from "./security-prompt.ts";
 
 type AgentRecord = typeof agentTable.$inferSelect;
-
-export type SystemPromptTurnContext = {
-  memories: MemorySummary[];
-};
 
 export type SystemPromptStableContext = {
   workspace: { id: string; context?: string };

@@ -48,12 +48,6 @@ beforeAll(async () => {
       [id, `${id}:0`],
     );
   }
-  await pg.query(
-    `INSERT INTO "memory_daily_summary"
-       ("id", "user_id", "workspace_id", "summary_date", "summary")
-     VALUES ('daily-1', 'u1', 'ws-1', current_date, 'Old daily summary')`,
-  );
-
   await applyMigration(pg, MIGRATION);
 }, 120_000);
 
@@ -106,13 +100,6 @@ describe(MIGRATION, () => {
       { id: "failed:0", memory_excluded: true },
       { id: "processing:0", memory_excluded: false },
     ]);
-  });
-
-  it("keeps the daily summaries table and its rows", async () => {
-    const { rows } = await pg.query(
-      `SELECT "id", "summary" FROM "memory_daily_summary"`,
-    );
-    expect(rows).toEqual([{ id: "daily-1", summary: "Old daily summary" }]);
   });
 
   it("stores one recap per Session and deletes it with the Session", async () => {

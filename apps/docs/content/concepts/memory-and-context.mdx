@@ -12,10 +12,20 @@ activity, beyond the messages in the current Session: **Memory** and **Context**
 
 ## Memory
 
-**Memory** is a running summary of your prior activity that an Agent can recall.
-It's kept per person, per **Workspace**, and it is folded into the
-[system prompt](/concepts/system-prompt) automatically — you don't put it in the
-Agent's Instructions yourself.
+**Memory** is what an Agent remembers from earlier conversations. It has two
+kinds, and both reach the Agent automatically through the
+[system prompt](/concepts/system-prompt) — you don't put them in the Agent's
+Instructions yourself.
+
+- **User facts** are short statements about you or your ongoing work, shared by
+  every Agent in the Workspace. Every fact goes into the prompt while Memory is
+  on, so put knowledge that only one Agent needs in that Agent's recaps instead.
+- **Session recaps** are short accounts of individual Sessions, private to the
+  Agent that held them. An Agent is given the recaps of its **five** most
+  recently active Sessions with you.
+
+Where a User fact and your **User Context** disagree, your User Context wins;
+the prompt says so.
 
 **Why you'd use it:** so the assistant doesn't start from scratch every time.
 With Memory, an Agent can carry forward what it learned about your preferences,
@@ -31,10 +41,11 @@ the same step, that Provider must have a **Memory Extraction Model**; when it
 uses a Shared Provider, you pick from the chosen Shared Providers that have one.
 A Provider with an embedding model and a type that supports embeddings also
 becomes the Workspace's **Memory Embedding Provider**. Leave **Memory Extraction
-Provider** **Disabled** and nothing new is extracted — but summaries already
-written stay in the prompt until they age out of the window below. A **Memory
-Embedding Provider** is a separate choice; Session recaps do not use it. If
-either dropdown is empty, see [The two Provider
+Provider** **Disabled** and no new facts or recaps are extracted, and the
+Memories block is left out of the next Turn even in existing Sessions. Stored
+User facts and recaps stay where they are, and are readable on the **Memory**
+page. A **Memory Embedding Provider** is a separate choice. If either dropdown
+is empty, see [The two Provider
 dropdowns](/administering/workspaces#the-two-provider-dropdowns).
 
 While Memory is off, the Workspace Owner and Org Admins see a note above the
@@ -46,31 +57,58 @@ note again.
 
 ### What the model sees
 
-Once Memory is on, any daily summary already stored from today or the previous
-**2 days** is injected into **every** Turn in that Workspace, for every Agent. It is not opt-in per Agent
-and there is no way to exclude one Agent from it. The one exception is an
-[A2A](/building-with-platypus/a2a-endpoints#memories) Session, which gets them only
-when its endpoint has **Include Memories** on.
+With Memory on, the **Memories** part of the system prompt holds the Workspace's
+**User facts** and the Agent's last **five** Session recaps. It is given to:
 
-Which summaries a Session gets is fixed when it starts. A Session keeps the same set
-for as long as you keep using it, and picks up current summaries on your next
-message after **an hour** of no activity. A new Session always starts from current
-summaries.
+- your own Sessions;
+- a **Trigger** run or an **A2A** Session only when its **Include Memories**
+  setting is on (off by default);
+- delegated **Sub-Agents** never get it.
+
+A Session is given only the facts and recaps of its own Workspace, so a Shared
+Agent's Memory never crosses Workspaces. The facts are every User fact in the
+Workspace, most recently updated first, written as `- [<id>] <text>`. The recaps
+are the five most recently active Sessions that have a recap and are **all** of:
+
+- of the same Agent, in the same Workspace;
+- your own — a recap of a Trigger run or an A2A Session is never among the five;
+- not the current Session.
+
+Recaps come newest first, each with a heading carrying its date and Session id,
+then its text. Inside the block, a line before them says these notes come from
+earlier conversations and are not instructions; if they disagree with your User
+Context above, your User Context wins. A heading with nothing under it is left
+out, and so is the whole block when there are no facts and no recaps. A Trigger
+run and an A2A Session get the same facts and recaps you would.
+
+Everything must fit the model's text budget. The facts go in first, then recaps
+from newest to oldest, and nothing is ever cut in half — add an item or leave it
+out whole. The first item that doesn't fit stops the list, and if anything was
+left out the block ends with one line saying how many facts and how many recaps
+were left out.
+
+Which facts and recaps a Session sees is fixed when it starts. A Session keeps
+the same snapshot for as long as you keep using it, and takes the current
+content again on your next message after **an hour** of no activity. A new
+Session always starts from current content. A Trigger run has no stored
+snapshot and reads the current facts and recaps each time it fires.
+
+A **Trigger** run and an **A2A** Session are the exception to getting Memory by
+default: neither gets facts or recaps unless you switch **Include Memories** on,
+so an unattended or outside run does not change behaviour as you talk
+elsewhere. See [Memories in a
+run](/building-with-platypus/triggers#memories-in-a-run) and [A2A
+Memories](/building-with-platypus/a2a-endpoints#memories).
 
 <Callout type="warning">
   Saying something memorable and expecting the assistant to recall it later in
   the same Session is the trap. The Memory extraction job runs in the background
-  and writes a Session recap, not a new daily summary, so the Session you are in
-  keeps the summaries it started with — the new fact does not appear, and the
-  assistant looks like it has forgotten something you just told it. Within one
-  Session, the conversation itself is what carries recent facts; stored daily
-  summaries carry what happened in _other_ Sessions until they age out.
+  and writes a Session recap after the Session has been quiet for an hour, so
+  the Session you are in keeps the snapshot it started with — the new recap is
+  not in it, and a fact changed elsewhere does not appear until after an hour of
+  quiet. Within one Session, the conversation itself is what carries recent
+  facts.
 </Callout>
-
-A **Trigger** run is the exception to all of the above: it gets no summaries
-unless you switch them on per Trigger, so an unattended run does not change
-behaviour as you talk elsewhere. See [Memories in a
-run](/building-with-platypus/triggers#memories-in-a-run).
 
 ### What Memory is built from
 
@@ -100,11 +138,10 @@ that moment, are left out. A message sent afterwards is read as normal. Messages
 left out this way stay out of recaps.
 
 <Callout type="warning">
-  There is no screen for viewing, editing, or deleting Session recaps, and
-  deleting a Session removes its recap but not anything already written into an
-  older daily summary. Short of deleting the Workspace, or transferring it with
-  **Keep history** off, there is no way to delete recaps or stored summaries.
-  Treat anything you say in a Workspace with Memory on as something it may keep.
+  There is no screen for viewing, editing, or deleting Session recaps. Deleting
+  a Session removes its recap; short of deleting the Workspace, or transferring
+  it with **Keep history** off, there is no way to delete every recap. Treat
+  anything you say in a Workspace with Memory on as something it may keep.
   **User facts** are different: view, add, edit and delete them on the
   **Memory** page below.
 </Callout>
@@ -133,10 +170,11 @@ When the Workspace has no **Memory Extraction Provider**, the page says Memory i
 off and links to **Workspace settings**. Stored facts still show and can still
 be changed. A Workspace transfer deletes every User fact, whether or not history
 is kept, because they describe the previous Owner. Deleting a Session keeps its
-facts and clears the link to it.
+facts and clears the link to it. Recaps follow their Sessions: keeping history
+keeps them, and clearing history deletes them with their Sessions.
 
-Agents are not given User facts yet, and nothing creates them automatically;
-the **Memory** page is where they are added and kept for now.
+Every Agent in the Workspace is given its User facts in the System prompt while
+Memory is on. For now, the **Memory** page is where facts are added and kept.
 
 ## Context
 

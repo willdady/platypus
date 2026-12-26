@@ -1,11 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { asDb, mockDb, resetMockDb, seedDb } from "../test-utils.ts";
 
-vi.mock("./embedding-invalidation.ts", () => ({
-  handleEmbeddingConfigChange: vi.fn().mockResolvedValue(undefined),
-  nullifyEmbeddingsForProvider: vi.fn().mockResolvedValue(undefined),
-}));
-
 vi.mock("./model-alias-migration.ts", () => ({
   currentProviderModels: vi.fn().mockResolvedValue(null),
   deMigrateOrphanedAliases: vi.fn().mockResolvedValue([]),
@@ -20,10 +15,6 @@ import type {
   ProviderCreateFields,
   ProviderUpdateFields,
 } from "./provider-write.ts";
-import {
-  handleEmbeddingConfigChange,
-  nullifyEmbeddingsForProvider,
-} from "./embedding-invalidation.ts";
 import {
   currentProviderModels,
   deMigrateOrphanedAliases,
@@ -58,8 +49,6 @@ describe("provider-write module", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetMockDb();
-    vi.mocked(handleEmbeddingConfigChange).mockResolvedValue(undefined);
-    vi.mocked(nullifyEmbeddingsForProvider).mockResolvedValue(undefined);
     vi.mocked(currentProviderModels).mockResolvedValue(null);
     vi.mocked(deMigrateOrphanedAliases).mockResolvedValue([]);
     mockDb.transaction.mockImplementation((cb) => cb(tx));
@@ -185,11 +174,6 @@ describe("provider-write module", () => {
 
       expect(result).toEqual({ row: updated, aliasRepoints: [] });
       expect(mockDb.transaction).toHaveBeenCalledOnce();
-      expect(handleEmbeddingConfigChange).toHaveBeenCalledWith(
-        "p1",
-        { embeddingModelId: undefined, embeddingDimensions: undefined },
-        tx,
-      );
       expect(mockDb.where).toHaveBeenLastCalledWith(
         workspaceScopedWhere("provider", "p1", "ws-1"),
       );
@@ -218,7 +202,6 @@ describe("provider-write module", () => {
         'Model "gpt-3.5" is not one of this Provider\'s models.',
       );
       expect(mockDb.update).not.toHaveBeenCalled();
-      expect(handleEmbeddingConfigChange).not.toHaveBeenCalled();
     });
 
     it("rejects when shrinking modelIds strands an unchanged pointer", async () => {
@@ -308,11 +291,6 @@ describe("provider-write module", () => {
         embeddingModelId: null,
         embeddingDimensions: null,
       };
-      expect(handleEmbeddingConfigChange).toHaveBeenCalledWith(
-        "p1",
-        clearedEmbedding,
-        tx,
-      );
       expect(mockDb.set).toHaveBeenCalledWith(
         expect.objectContaining({
           providerType: "Anthropic",
@@ -335,7 +313,6 @@ describe("provider-write module", () => {
           updateFields(),
         ),
       ).rejects.toThrow(NotFoundError);
-      expect(handleEmbeddingConfigChange).not.toHaveBeenCalled();
       expect(mockDb.update).not.toHaveBeenCalled();
     });
 
@@ -353,7 +330,6 @@ describe("provider-write module", () => {
           updateFields(),
         ),
       ).rejects.toThrow(LockedError);
-      expect(handleEmbeddingConfigChange).not.toHaveBeenCalled();
       expect(mockDb.update).not.toHaveBeenCalled();
     });
 
@@ -377,11 +353,6 @@ describe("provider-write module", () => {
       );
 
       expect(result).toEqual({ row: updated, aliasRepoints: [] });
-      expect(handleEmbeddingConfigChange).toHaveBeenCalledWith(
-        "p1",
-        { embeddingModelId: undefined, embeddingDimensions: undefined },
-        tx,
-      );
       expect(mockDb.where).toHaveBeenLastCalledWith(
         orgScopedWhere("provider", "p1", "org-1"),
       );
@@ -397,7 +368,6 @@ describe("provider-write module", () => {
           updateFields(),
         ),
       ).rejects.toThrow(NotFoundError);
-      expect(handleEmbeddingConfigChange).not.toHaveBeenCalled();
       expect(mockDb.update).not.toHaveBeenCalled();
     });
 
@@ -480,7 +450,6 @@ describe("provider-write module", () => {
       await expect(updating).rejects.toThrow(
         'Cannot switch to Anthropic: this provider is used for memory embeddings by 2 workspaces ("Support", "Billing"). Switch them to another embedding provider first.',
       );
-      expect(handleEmbeddingConfigChange).not.toHaveBeenCalled();
       expect(fake.tables.provider[0]?.providerType).toBe("OpenAI");
     });
 
@@ -557,14 +526,13 @@ describe("provider-write module", () => {
   });
 
   describe("deleteProvider", () => {
-    it("deletes a workspace-scoped provider and invalidates embeddings, without de-migrating aliases", async () => {
+    it("deletes a workspace-scoped provider without de-migrating aliases", async () => {
       mockDb.limit.mockResolvedValueOnce([{ id: "p1", workspaceId: "ws-1" }]);
       mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
 
       await deleteProvider({ kind: "workspace", ctx: workspaceCtx }, "p1");
 
       expect(mockDb.transaction).toHaveBeenCalledOnce();
-      expect(nullifyEmbeddingsForProvider).toHaveBeenCalledWith("p1", tx);
       expect(deMigrateOrphanedAliases).not.toHaveBeenCalled();
       expect(mockDb.where).toHaveBeenLastCalledWith(
         workspaceScopedWhere("provider", "p1", "ws-1"),
@@ -581,7 +549,6 @@ describe("provider-write module", () => {
       await expect(
         deleteProvider({ kind: "workspace", ctx: workspaceCtx }, "p1"),
       ).rejects.toThrow(LockedError);
-      expect(nullifyEmbeddingsForProvider).not.toHaveBeenCalled();
       expect(mockDb.delete).not.toHaveBeenCalled();
     });
 
@@ -604,7 +571,6 @@ describe("provider-write module", () => {
         'Cannot delete: this provider is used by 1 agent ("Helper"). Delete it or switch it to another provider first.',
       );
       expect(fake.tables.provider).toHaveLength(1);
-      expect(nullifyEmbeddingsForProvider).not.toHaveBeenCalled();
     });
 
     it("still counts an archived Agent and marks it archived in the conflict", async () => {
@@ -652,7 +618,6 @@ describe("provider-write module", () => {
         'Cannot delete: this provider is used by 1 agent ("Fallback user"). Delete it or switch it to another provider first.',
       );
       expect(fake.tables.provider).toHaveLength(1);
-      expect(nullifyEmbeddingsForProvider).not.toHaveBeenCalled();
     });
 
     it("throws ConflictError naming the Agents that still use an organization-scoped provider", async () => {
@@ -670,7 +635,6 @@ describe("provider-write module", () => {
         'Cannot delete: this provider is used by 2 agents ("Shared", "Local"). Delete them or switch them to another provider first.',
       );
       expect(fake.tables.provider).toHaveLength(1);
-      expect(nullifyEmbeddingsForProvider).not.toHaveBeenCalled();
     });
 
     it("deletes an organization-scoped provider once it is confirmed deletable", async () => {
@@ -679,7 +643,6 @@ describe("provider-write module", () => {
 
       await deleteProvider({ kind: "organization", orgId: "org-1" }, "p1");
 
-      expect(nullifyEmbeddingsForProvider).toHaveBeenCalledWith("p1", tx);
       expect(mockDb.where).toHaveBeenLastCalledWith(
         orgScopedWhere("provider", "p1", "org-1"),
       );
@@ -691,7 +654,6 @@ describe("provider-write module", () => {
       await expect(
         deleteProvider({ kind: "organization", orgId: "org-1" }, "p1"),
       ).rejects.toThrow(ConflictError);
-      expect(nullifyEmbeddingsForProvider).not.toHaveBeenCalled();
     });
 
     it("throws NotFoundError when the organization-scoped delete matches no row", async () => {

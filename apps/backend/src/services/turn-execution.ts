@@ -35,12 +35,12 @@ import {
 import {
   renderSystemPrompt,
   type SystemPromptStableContext,
-  type SystemPromptTurnContext,
 } from "../system-prompt.ts";
 import {
-  formatSummariesForSystemPrompt,
-  retrieveRecentSummaries,
-  type MemorySummary,
+  parseMemorySnapshot,
+  renderMemorySnapshot,
+  retrieveMemorySnapshot,
+  type MemorySnapshot,
 } from "./memory-retrieval.ts";
 import {
   AGENT_REQUIRED_MESSAGE,
@@ -101,7 +101,6 @@ import {
   type GenerationSource,
 } from "../runs/agent-plan.ts";
 import type { RunPlan } from "../runs/run-plan.ts";
-import { capContextText } from "./context-text.ts";
 import { NotFoundError, ValidationError } from "../errors.ts";
 import { env } from "../env.ts";
 
@@ -190,11 +189,11 @@ export type TurnQueries = ToolSessionQueries & {
     userId: string,
     workspaceId: string,
   ): Promise<{ global?: string; workspace?: string }>;
-  getRecentMemories(
-    userId: string,
-    workspaceId: string,
-    referenceDate: Date,
-  ): Promise<MemorySummary[]>;
+  getMemorySnapshot(args: {
+    agentId: string;
+    workspaceId: string;
+    excludeAgentSessionId?: string;
+  }): Promise<MemorySnapshot>;
   getSandboxEnvKeys(workspaceId: string): Promise<string[]>;
 };
 
@@ -349,8 +348,8 @@ export const drizzleTurnQueries: TurnQueries = {
     return { global, workspace };
   },
 
-  async getRecentMemories(userId, workspaceId, referenceDate) {
-    return retrieveRecentSummaries(userId, workspaceId, referenceDate);
+  async getMemorySnapshot(args) {
+    return retrieveMemorySnapshot(args);
   },
 
   async getSandboxEnvKeys(workspaceId) {
@@ -485,14 +484,16 @@ export const prepareTurn = async (
 
     const searchResolution = resolveSearchMode(request.search, provider);
 
-    const includeMemories = input.includeMemories;
+    // why: Memory off in the Workspace suppresses the block even if a snapshot was stored earlier
+    const includeMemories =
+      input.includeMemories && workspace.memoryExtractionProviderId != null;
 
     const [
       session,
       { skills, permittedSkillIds },
       { subAgents, unavailableSubAgents, subAgentTools },
       userContexts,
-      memories,
+      memoriesBlock,
       sandboxEnvKeys,
       searchTools,
     ] = await Promise.all([
@@ -509,11 +510,12 @@ export const prepareTurn = async (
       queries.getUserContexts(user.id, workspaceId),
       resolveMemories(
         queries,
-        user.id,
+        agent.id,
         workspaceId,
+        input.sessionId,
         input.memorySnapshot,
-        input.memoriesReferenceDate,
         includeMemories,
+        textBudgetChars,
       ),
       queries.getSandboxEnvKeys(workspaceId),
       resolveSearchTools(
@@ -543,8 +545,6 @@ export const prepareTurn = async (
     Object.assign(tools, searchTools);
     Object.assign(tools, subAgentTools);
 
-    const turn: SystemPromptTurnContext = { memories };
-
     const stable: SystemPromptStableContext = {
       workspace: { id: workspaceId, context: workspace.context ?? undefined },
       agent,
@@ -555,15 +555,7 @@ export const prepareTurn = async (
         workspaceContext: userContexts.workspace,
         timezone: profileTimezone ?? undefined,
       },
-      memoriesBlock: includeMemories
-        ? input.memorySnapshot !== undefined
-          ? capContextText(
-              input.memorySnapshot,
-              textBudgetChars,
-              "Memory summaries",
-            )
-          : formatSummariesForSystemPrompt(turn.memories, textBudgetChars)
-        : "",
+      memoriesBlock,
       fsDownloadAvailable: Object.hasOwn(tools, "fsDownload"),
       sandboxToolsAvailable: Object.hasOwn(tools, "shellExec"),
       skills,
@@ -730,15 +722,24 @@ export const validateTurnAttachments = async (
 
 const resolveMemories = async (
   queries: TurnQueries,
-  userId: string,
+  agentId: string,
   workspaceId: string,
+  sessionId: string,
   memorySnapshot: string | undefined,
-  referenceDate: Date,
   includeMemories: boolean,
-): Promise<MemorySummary[]> => {
-  if (memorySnapshot !== undefined) return [];
-  if (!includeMemories) return [];
-  return queries.getRecentMemories(userId, workspaceId, referenceDate);
+  textBudgetChars: number,
+): Promise<string> => {
+  if (!includeMemories) return "";
+  if (memorySnapshot !== undefined) {
+    const parsed = parseMemorySnapshot(memorySnapshot);
+    if (parsed) return renderMemorySnapshot(parsed, textBudgetChars);
+  }
+  const snapshot = await queries.getMemorySnapshot({
+    agentId,
+    workspaceId,
+    excludeAgentSessionId: sessionId,
+  });
+  return renderMemorySnapshot(snapshot, textBudgetChars);
 };
 
 const resolveFallbackOrLog = async (

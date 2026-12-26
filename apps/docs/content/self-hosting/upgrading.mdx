@@ -222,17 +222,23 @@ every Agent's grants, keeping every other Tool set in place and in order. Agents
 get no memory tools, and the System prompt no longer names any.
 
 **Memory Summary Retention** is gone from the Workspace form and the API.
-The extraction job no longer writes daily memory summaries. Once a Session has
-been quiet for an hour, it writes a **Session recap** for that Session instead.
-Daily summaries already stored stay in the System prompt until they age out,
-and no new ones are written. On upgrade, recaps start afresh from the recent
-Sessions Memory reads — only a few recent Sessions of each Agent, see [What
-Memory is built from](/concepts/memory-and-context#what-memory-is-built-from)
-for the limit. Agents are not given recaps yet.
+**Daily summaries are deleted on upgrade and not converted** to User facts or
+Session recaps. Stored Memory snapshots are cleared too, so each existing
+Session takes a fresh snapshot on its next Turn.
+
+The extraction job now builds Memory in the background from at most five
+Sessions per Agent, active in the last **30 days**. Once a Session has been quiet
+for an hour, it writes a **Session recap** for that Session; see [What Memory is
+built from](/concepts/memory-and-context#what-memory-is-built-from) for the
+limit and what is left out.
+
+While Memory is on, the System prompt's **Memories** block holds the Workspace's
+**User facts** and the Agent's last five recaps of your own Sessions. A Trigger
+run or A2A Session gets it only with **Include Memories** on, and turning Memory
+off removes it from the next Turn. A delegated Sub-Agent gets none.
 
 **Memory Extraction Model**, its Job settings, and the Workspace's **Memory
-Extraction Provider** and **Memory Embedding Provider** stay; Session recaps do
-not use the **Memory Embedding Provider**.
+Extraction Provider** and **Memory Embedding Provider** stay.
 
 ### Chats are stored under new names
 

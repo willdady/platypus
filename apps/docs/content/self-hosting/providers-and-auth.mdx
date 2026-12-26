@@ -228,15 +228,15 @@ and behind a proxy Platypus has no way to infer any of them — model names ther
 are whatever the operator chose. So each entry in `modelIds` is an object, and
 everything on it beyond the id is **declared, not guessed**:
 
-| Per-model field         | Meaning                                                                                                                                                                                           |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                    | The model id sent to the vendor.                                                                                                                                                                  |
-| `alias`                 | Optional stable name an Agent selects this model by, so repointing it upgrades every Agent using it at once. See [Model aliases](/concepts/providers#model-aliases).                              |
-| `contextWindow`         | The vendor's published **total** token capacity for this model — the whole window, not a cap on the reply. 1,000–10,000,000 tokens. Empty means undeclared, which is normal.                      |
-| `passthroughFileTypes`  | The media types this model ingests **natively**. Empty means none: the model receives files only as text. See [Declaring native file types](#declaring-native-file-types).                        |
-| `maxExtractedTextChars` | Character cap for a single text contribution, including files, tool results, and Memory summaries. The default is 50,000 characters. A small declared Context window can lower the effective cap. |
-| `maxOutputTokens`       | The most this model may produce in a single reply. Empty sends nothing and leaves the vendor's own default in place. See [Capping a single reply](#capping-a-single-reply).                       |
-| `reasoning`             | The model's Reasoning map: which reasoning controls Agents get, and the request fields each sends. See [Declaring a Reasoning map](#declaring-a-reasoning-map).                                   |
+| Per-model field         | Meaning                                                                                                                                                                                 |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                    | The model id sent to the vendor.                                                                                                                                                        |
+| `alias`                 | Optional stable name an Agent selects this model by, so repointing it upgrades every Agent using it at once. See [Model aliases](/concepts/providers#model-aliases).                    |
+| `contextWindow`         | The vendor's published **total** token capacity for this model — the whole window, not a cap on the reply. 1,000–10,000,000 tokens. Empty means undeclared, which is normal.            |
+| `passthroughFileTypes`  | The media types this model ingests **natively**. Empty means none: the model receives files only as text. See [Declaring native file types](#declaring-native-file-types).              |
+| `maxExtractedTextChars` | Character cap for a single text contribution, including files, tool results, and Memory. The default is 50,000 characters. A small declared Context window can lower the effective cap. |
+| `maxOutputTokens`       | The most this model may produce in a single reply. Empty sends nothing and leaves the vendor's own default in place. See [Capping a single reply](#capping-a-single-reply).             |
+| `reasoning`             | The model's Reasoning map: which reasoning controls Agents get, and the request fields each sends. See [Declaring a Reasoning map](#declaring-a-reasoning-map).                         |
 
 Every field is optional except the id, and a Provider set up before any of them
 existed keeps working with none of them set.

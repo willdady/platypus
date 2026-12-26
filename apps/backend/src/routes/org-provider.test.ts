@@ -303,14 +303,13 @@ describe("Organization Provider Routes", () => {
       expect(idsOf(fake)).toEqual(["p-other-org", "p-ws"]);
     });
 
-    it("invalidates memory embeddings before deleting, without de-migrating aliases", async () => {
+    it("deletes the provider row without de-migrating aliases", async () => {
       mockSession();
       const fake = world("admin");
 
       const res = await remove();
 
       expect(res.status).toBe(200);
-      expect(fake.execute).toHaveBeenCalledTimes(1);
       expect(idsOf(fake)).not.toContain("p1");
     });
 

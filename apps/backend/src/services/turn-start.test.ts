@@ -1,12 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockStream, mockExistingAgentSession, mockAgentLookup } = vi.hoisted(
-  () => ({
-    mockStream: vi.fn(),
-    mockExistingAgentSession: vi.fn(),
-    mockAgentLookup: vi.fn(),
-  }),
-);
+const {
+  mockStream,
+  mockExistingAgentSession,
+  mockAgentLookup,
+  mockWorkspaceMemory,
+} = vi.hoisted(() => ({
+  mockStream: vi.fn(),
+  mockExistingAgentSession: vi.fn(),
+  mockAgentLookup: vi.fn(),
+  mockWorkspaceMemory: vi.fn(),
+}));
 
 vi.mock("../index.ts", () => ({
   db: {
@@ -20,7 +24,10 @@ vi.mock("../index.ts", () => ({
                 "workspaceId" in selection &&
                 "archivedAt" in selection)
                 ? mockAgentLookup
-                : mockExistingAgentSession,
+                : typeof selection === "object" &&
+                    "memoryExtractionProviderId" in selection
+                  ? mockWorkspaceMemory
+                  : mockExistingAgentSession,
             orderBy: vi.fn(() => ({ limit: mockExistingAgentSession })),
           })),
         })),
@@ -47,19 +54,27 @@ vi.mock("./slash-command.ts", () => ({
 }));
 vi.mock("./memory-retrieval.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./memory-retrieval.ts")>()),
-  retrieveRecentSummaries: vi.fn(() => Promise.resolve([])),
-  formatSummariesForSystemPrompt: vi.fn(() => "fresh-block"),
+  retrieveMemorySnapshot: vi.fn(),
 }));
 
 import { startTurn } from "./turn-start.ts";
 import { ConflictError } from "../errors.ts";
 import {
-  retrieveRecentSummaries,
-  formatSummariesForSystemPrompt,
+  retrieveMemorySnapshot,
+  serializeMemorySnapshot,
+  type MemorySnapshot,
 } from "./memory-retrieval.ts";
 import type { WorkspaceScope } from "../scope.ts";
 import type { RunInput } from "../runs/types.ts";
 import { currentRunSource } from "../event-causation.ts";
+
+const freshSnapshot: MemorySnapshot = {
+  facts: [{ id: "fact-1", text: "Likes coffee." }],
+  recaps: [
+    { agentSessionId: "s1", date: "2026-04-29", text: "Talked about plans." },
+  ],
+};
+const freshSnapshotJson = serializeMemorySnapshot(freshSnapshot);
 
 const runInput = () =>
   (mockStream.mock.calls[0][0] as { input: RunInput }).input;
@@ -94,7 +109,11 @@ describe("startTurn", () => {
     mockAgentLookup
       .mockReset()
       .mockResolvedValue([{ id: "a1", workspaceId: "w1" }]);
+    mockWorkspaceMemory
+      .mockReset()
+      .mockResolvedValue([{ memoryExtractionProviderId: "p1" }]);
     mockStream.mockResolvedValue(new Response("ok"));
+    vi.mocked(retrieveMemorySnapshot).mockResolvedValue(freshSnapshot);
   });
 
   it("runs the turn with its Session as the ambient run source", async () => {
@@ -122,30 +141,42 @@ describe("startTurn", () => {
   it("retrieves and pins Memories when included", async () => {
     await start(true);
 
-    expect(retrieveRecentSummaries).toHaveBeenCalledWith(
-      "u1",
-      "w1",
-      expect.any(Date),
-    );
+    expect(retrieveMemorySnapshot).toHaveBeenCalledWith({
+      agentId: "a1",
+      workspaceId: "w1",
+      excludeAgentSessionId: "chat-1",
+    });
     const input = runInput();
-    expect(input.memorySnapshot).toBe("fresh-block");
+    expect(input.memorySnapshot).toBe(freshSnapshotJson);
     expect(input.includeMemories).toBe(true);
+  });
+
+  it("skips Memories when Memory is off in the Workspace, leaving any snapshot in place", async () => {
+    mockWorkspaceMemory.mockResolvedValueOnce([
+      { memoryExtractionProviderId: null },
+    ]);
+
+    await start(true);
+
+    expect(retrieveMemorySnapshot).not.toHaveBeenCalled();
+    expect(runInput().memorySnapshot).toBeUndefined();
+    expect(runInput().includeMemories).toBe(false);
   });
 
   it("skips Memories retrieval altogether when excluded", async () => {
     await start(false);
 
-    expect(retrieveRecentSummaries).not.toHaveBeenCalled();
+    expect(retrieveMemorySnapshot).not.toHaveBeenCalled();
     const input = runInput();
     expect(input.memorySnapshot).toBeUndefined();
     expect(input.includeMemories).toBe(false);
   });
 
-  it("keeps the pinned block when a long previous turn ended recently, even after the day's summary is rewritten", async () => {
+  it("keeps the pinned snapshot when a long previous turn ended recently, even after stored Memories change", async () => {
     const now = Date.now();
     mockExistingAgentSession.mockResolvedValueOnce([
       {
-        memorySnapshot: "pinned-block",
+        memorySnapshot: freshSnapshotJson,
         lastTurnAt: new Date(now - 66 * 60 * 1000),
         runHeartbeatAt: new Date(now - 27 * 60 * 1000),
         status: "idle",
@@ -156,9 +187,8 @@ describe("startTurn", () => {
     ]);
     await start(true);
 
-    expect(runInput().memorySnapshot).toBe("pinned-block");
-    expect(retrieveRecentSummaries).not.toHaveBeenCalled();
-    expect(formatSummariesForSystemPrompt).not.toHaveBeenCalled();
+    expect(runInput().memorySnapshot).toBe(freshSnapshotJson);
+    expect(retrieveMemorySnapshot).not.toHaveBeenCalled();
   });
 
   it("refuses a turn in a Session whose stored Agent is detached", async () => {
@@ -285,7 +315,7 @@ describe("startTurn", () => {
 
       await start(true, "a2a");
 
-      expect(retrieveRecentSummaries).not.toHaveBeenCalled();
+      expect(retrieveMemorySnapshot).not.toHaveBeenCalled();
       expect(runInput()).toMatchObject({
         memorySnapshot: undefined,
         includeMemories: false,
@@ -300,7 +330,7 @@ describe("startTurn", () => {
       await start(true, "a2a");
 
       expect(runInput()).toMatchObject({
-        memorySnapshot: "fresh-block",
+        memorySnapshot: freshSnapshotJson,
         includeMemories: true,
       });
     });
@@ -312,7 +342,7 @@ describe("startTurn", () => {
 
       await start(true, "a2a");
 
-      expect(retrieveRecentSummaries).not.toHaveBeenCalled();
+      expect(retrieveMemorySnapshot).not.toHaveBeenCalled();
       expect(runInput()).toMatchObject({
         includeMemories: false,
       });

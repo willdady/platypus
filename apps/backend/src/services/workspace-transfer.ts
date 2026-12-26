@@ -6,7 +6,6 @@ import {
   agentSession as agentSessionTable,
   mcp as mcpTable,
   mcpOauthState as mcpOauthStateTable,
-  memoryDailySummary as memoryTable,
   notification as notificationTable,
   organizationMember,
   sandbox as sandboxTable,
@@ -83,8 +82,8 @@ const noticeBody = ({ transferredBy, keepHistory }: WorkspaceTransferInput) =>
   [
     `${transferredBy} transferred this Workspace to you.`,
     keepHistory
-      ? "Its Sessions and Memories came with it."
-      : "Its Sessions, Memories and Notifications were cleared.",
+      ? "Its Sessions and their recaps came with it."
+      : "Its Sessions, their recaps and its Notifications were cleared.",
     "Its User facts were deleted.",
     "Every Trigger is switched off, and every Inbound Trigger and A2A token was revoked: turn on and issue the ones you want.",
     "MCP servers that sign in need authorizing again.",
@@ -188,17 +187,7 @@ export const applyWorkspaceTransfer = async (
     .where(eq(userFactTable.workspaceId, workspaceId));
 
   let clearedAgentSessionIds: string[] = [];
-  if (keepHistory) {
-    await tx
-      .update(memoryTable)
-      .set({ userId: newOwnerId, updatedAt: now })
-      .where(
-        and(
-          eq(memoryTable.workspaceId, workspaceId),
-          eq(memoryTable.userId, workspace.ownerId),
-        ),
-      );
-  } else {
+  if (!keepHistory) {
     clearedAgentSessionIds = (
       await tx
         .delete(agentSessionTable)
@@ -208,9 +197,6 @@ export const applyWorkspaceTransfer = async (
     await tx
       .delete(triggerRunTable)
       .where(inArray(triggerRunTable.triggerId, triggerIds));
-    await tx
-      .delete(memoryTable)
-      .where(eq(memoryTable.workspaceId, workspaceId));
     await tx
       .delete(notificationTable)
       .where(eq(notificationTable.workspaceId, workspaceId));

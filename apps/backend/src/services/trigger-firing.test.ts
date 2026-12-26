@@ -704,16 +704,6 @@ describe("fireTrigger", () => {
       },
     );
 
-    it("stamps the memories reference date at firing time", async () => {
-      const trigger = makeTrigger();
-      world(trigger);
-      drive("succeeded");
-
-      await fireTrigger(trigger, { kind: "cron" });
-
-      expect(generateArgs().input.memoriesReferenceDate).toEqual(NOW);
-    });
-
     it("propagates a search override from the trigger to the run input", async () => {
       const trigger = makeTrigger({ search: true });
       world(trigger);

@@ -140,7 +140,9 @@ export class AgentSessionSink implements RunSink {
       const now = new Date();
       const running = {
         status: "running" as const,
-        memorySnapshot: ctx.memorySnapshot ?? null,
+        ...(ctx.memorySnapshot !== undefined
+          ? { memorySnapshot: ctx.memorySnapshot }
+          : {}),
         lastTurnAt: now,
         runHeartbeatAt: now,
         runClaim: this.claimToken,

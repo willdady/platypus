@@ -22,10 +22,6 @@ import {
   providerModelNotListedMessage,
 } from "./model-capability.ts";
 import {
-  handleEmbeddingConfigChange,
-  nullifyEmbeddingsForProvider,
-} from "./embedding-invalidation.ts";
-import {
   currentProviderModels,
   deMigrateOrphanedAliases,
 } from "./model-alias-migration.ts";
@@ -178,15 +174,6 @@ export async function updateProvider(
       providerType,
       tx,
     );
-    await handleEmbeddingConfigChange(
-      providerId,
-      {
-        embeddingModelId: stripped.embeddingModelId,
-        embeddingDimensions: stripped.embeddingDimensions,
-      },
-      tx,
-    );
-
     const previousModels = await currentProviderModels(providerId, tx);
 
     const [row] = await tx
@@ -254,8 +241,6 @@ export async function deleteProvider(
       where = orgScopedWhere("provider", providerId, scope.orgId);
     }
     await requireNoAgents(providerId, tx);
-
-    await nullifyEmbeddingsForProvider(providerId, tx);
 
     const result = await tx.delete(providerTable).where(where).returning();
 

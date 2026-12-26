@@ -75,12 +75,11 @@ These only appear once the Workspace exists, and each lists Providers available 
 that Workspace.
 
 - **Memory Extraction Provider** — **this is the switch that turns Memory on.**
-  Leave it **Disabled** and nothing new is extracted. Daily summaries already
-  stored stay in the prompt until they age out, and new extraction writes a
-  Session recap instead — see [Turning Memory
-  on](/concepts/memory-and-context#turning-memory-on).
-- **Memory Embedding Provider** — a separate Provider choice, not used by
-  Session recaps. Separate from extraction; you can have one without the other.
+  Leave it **Disabled** and the next Turn gets no User facts or Session recaps,
+  and nothing new is extracted; stored facts and recaps stay. See [Turning
+  Memory on](/concepts/memory-and-context#turning-memory-on).
+- **Memory Embedding Provider** — a separate Provider choice. Separate from
+  extraction; you can have one without the other.
 
 <Callout type="warning">
   The two memory dropdowns only list Providers that have the relevant model
@@ -133,10 +132,9 @@ points you to inviting someone.
 
 Pick the **New owner**, and whether to **Keep history** (on by default):
 
-- **Keep history** on — Sessions stay, and the old owner's Memories in this
-  Workspace move to the new owner.
-- **Keep history** off — the Workspace's Sessions, with their files and A2A tasks,
-  its Trigger runs, its Memories and its Notifications are deleted.
+- **Keep history** on — Sessions and their recaps stay.
+- **Keep history** off — the Workspace's Sessions, with their files, recaps and
+  A2A tasks, its Trigger runs and its Notifications are deleted.
 
 Either way, Boards, cards and Sandbox files are kept, and every **User fact** in
 the Workspace is deleted because they describe the previous owner. **Next**
