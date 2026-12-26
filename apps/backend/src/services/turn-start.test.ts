@@ -151,7 +151,7 @@ describe("startTurn", () => {
     expect(input.includeMemories).toBe(true);
   });
 
-  it("skips Memories when Memory is off in the Workspace, leaving any snapshot in place", async () => {
+  it("skips Memories when Memory is off in the Workspace", async () => {
     mockWorkspaceMemory.mockResolvedValueOnce([
       { memoryExtractionProviderId: null },
     ]);

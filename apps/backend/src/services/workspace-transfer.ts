@@ -187,7 +187,12 @@ export const applyWorkspaceTransfer = async (
     .where(eq(userFactTable.workspaceId, workspaceId));
 
   let clearedAgentSessionIds: string[] = [];
-  if (!keepHistory) {
+  if (keepHistory) {
+    await tx
+      .update(agentSessionTable)
+      .set({ memorySnapshot: null })
+      .where(eq(agentSessionTable.workspaceId, workspaceId));
+  } else {
     clearedAgentSessionIds = (
       await tx
         .delete(agentSessionTable)

@@ -72,10 +72,10 @@ beforeEach(async () => {
     INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id") VALUES
       ('agent-1', 'ws-1', 'p-1', 'Helper', 'Helps', 'm'),
       ('agent-2', 'ws-2', 'p-2', 'Helper', 'Helps', 'm');
-    INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "status") VALUES
-      ('chat-run', 'ws-1', 'agent-1', 'running'),
-      ('chat-done', 'ws-1', 'agent-1', 'succeeded'),
-      ('chat-2', 'ws-2', 'agent-2', 'running');
+    INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "status", "memory_snapshot") VALUES
+      ('chat-run', 'ws-1', 'agent-1', 'running', 'snapshot-run'),
+      ('chat-done', 'ws-1', 'agent-1', 'succeeded', 'snapshot-done'),
+      ('chat-2', 'ws-2', 'agent-2', 'running', 'snapshot-2');
     INSERT INTO "user_fact" ("id", "workspace_id", "text", "author", "agent_session_id") VALUES
       ('fact-1', 'ws-1', 'Talked about invoices', 'user', 'chat-done'),
       ('fact-2', 'ws-2', 'Elsewhere', 'agent', null);
@@ -377,6 +377,24 @@ describe("transferWorkspace, whatever the history choice", () => {
 });
 
 describe("transferWorkspace, keeping history", () => {
+  it("clears every kept Session's memory snapshot so the previous Owner's facts are not reused", async () => {
+    await transfer("u-new", true);
+
+    expect(
+      await rows(
+        `SELECT "id", "memory_snapshot" FROM "agent_session" WHERE "workspace_id" = 'ws-1' ORDER BY "id"`,
+      ),
+    ).toEqual([
+      { id: "chat-done", memory_snapshot: null },
+      { id: "chat-run", memory_snapshot: null },
+    ]);
+    expect(
+      await rows(
+        `SELECT "memory_snapshot" FROM "agent_session" WHERE "id" = 'chat-2'`,
+      ),
+    ).toEqual([{ memory_snapshot: "snapshot-2" }]);
+  });
+
   it("keeps the Sessions and Notifications, and their recaps follow their Sessions", async () => {
     await transfer("u-new", true);
 

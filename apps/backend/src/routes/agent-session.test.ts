@@ -2518,6 +2518,53 @@ describe("Session Routes", () => {
           });
         });
 
+        it("gets current Memories on a Turn a minute after one with Memory off, which clears the stored snapshot", async () => {
+          vi.useFakeTimers({ toFake: ["Date"] });
+          const t0 = new Date("2026-08-30T12:00:00.000Z");
+          vi.setSystemTime(t0);
+          const fresh: MemorySnapshot = {
+            facts: [{ id: "fact-current", text: "Current fact" }],
+            recaps: [],
+          };
+          vi.mocked(retrieveMemorySnapshot).mockResolvedValue(fresh);
+          mockSession();
+          const fake = seedAgentSession();
+          Object.assign(fake.tables.agent_session[0], {
+            memorySnapshot: "old-snapshot",
+            lastTurnAt: t0,
+            runHeartbeatAt: t0,
+          });
+          fake.tables.workspace[0].memoryExtractionProviderId = null;
+          startsTurn();
+
+          const first = await post({ message: message("u3"), parentId: "a2" });
+
+          expect(first.status).toBe(200);
+          expect(mockPrepareTurn.mock.calls[0][0]).toMatchObject({
+            includeMemories: false,
+            memorySnapshot: undefined,
+          });
+          expect(fake.tables.agent_session[0].memorySnapshot).toBeNull();
+
+          fake.tables.workspace[0].memoryExtractionProviderId =
+            "memory-provider";
+          vi.setSystemTime(new Date(t0.getTime() + 60_000));
+          startsTurn();
+
+          const second = await post({ message: message("u4"), parentId: "a2" });
+
+          expect(second.status).toBe(200);
+          expect(retrieveMemorySnapshot).toHaveBeenCalledTimes(1);
+          expect(mockPrepareTurn.mock.calls[1][0]).toMatchObject({
+            includeMemories: true,
+            memorySnapshot: serializeMemorySnapshot(fresh),
+          });
+          expect(fake.tables.agent_session[0].memorySnapshot).toBe(
+            serializeMemorySnapshot(fresh),
+          );
+          vi.useRealTimers();
+        });
+
         it("refuses the Owner in an A2A Session before reading Memories", async () => {
           mockSession();
           const fake = seedAgentSession();

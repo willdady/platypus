@@ -202,24 +202,13 @@ export function renderMemorySnapshot(
     }
   }
 
-  const keptFacts = [...includedFacts];
-  const keptRecaps = [...includedRecaps];
-  for (;;) {
-    const block = renderMemoryParts(
-      keptFacts,
-      keptRecaps,
-      totalFacts - keptFacts.length,
-      totalRecaps - keptRecaps.length,
-    );
-    if (block.length <= maxChars) return block;
-    if (keptRecaps.length > 0) {
-      keptRecaps.pop();
-    } else if (keptFacts.length > 0) {
-      keptFacts.pop();
-    } else {
-      return "";
-    }
-  }
+  const block = renderMemoryParts(
+    includedFacts,
+    includedRecaps,
+    totalFacts - includedFacts.length,
+    totalRecaps - includedRecaps.length,
+  );
+  return block.length <= maxChars ? block : "";
 }
 
 export const MEMORY_SNAPSHOT_RE_PIN_HORIZON_MS = 60 * 60 * 1000;

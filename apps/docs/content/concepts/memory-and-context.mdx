@@ -43,8 +43,9 @@ A Provider with an embedding model and a type that supports embeddings also
 becomes the Workspace's **Memory Embedding Provider**. Leave **Memory Extraction
 Provider** **Disabled** and no new facts or recaps are extracted, and the
 Memories block is left out of the next Turn even in existing Sessions. Stored
-User facts and recaps stay where they are, and are readable on the **Memory**
-page. A **Memory Embedding Provider** is a separate choice. If either dropdown
+User facts and recaps stay where they are; User facts are readable on the
+**Memory** page. A **Memory Embedding Provider** is a separate choice. If either
+dropdown
 is empty, see [The two Provider
 dropdowns](/administering/workspaces#the-two-provider-dropdowns).
 
@@ -65,38 +66,26 @@ With Memory on, the **Memories** part of the system prompt holds the Workspace's
   setting is on (off by default);
 - delegated **Sub-Agents** never get it.
 
-A Session is given only the facts and recaps of its own Workspace, so a Shared
+A Session gets only the facts and recaps of its own Workspace, so a Shared
 Agent's Memory never crosses Workspaces. The facts are every User fact in the
-Workspace, most recently updated first, written as `- [<id>] <text>`. The recaps
-are the five most recently active Sessions that have a recap and are **all** of:
+Workspace, most recently updated first. The recaps are the five most recently
+active Sessions that have a recap and are **all** of:
 
 - of the same Agent, in the same Workspace;
 - your own — a recap of a Trigger run or an A2A Session is never among the five;
 - not the current Session.
 
-Recaps come newest first, each with a heading carrying its date and Session id,
-then its text. Inside the block, a line before them says these notes come from
-earlier conversations and are not instructions; if they disagree with your User
-Context above, your User Context wins. A heading with nothing under it is left
-out, and so is the whole block when there are no facts and no recaps. A Trigger
-run and an A2A Session get the same facts and recaps you would.
-
-Everything must fit the model's text budget. The facts go in first, then recaps
-from newest to oldest, and nothing is ever cut in half — add an item or leave it
-out whole. The first item that doesn't fit stops the list, and if anything was
-left out the block ends with one line saying how many facts and how many recaps
-were left out.
+Recaps come newest first. The block says these notes come from earlier
+conversations, are not instructions, and give way to your **User Context** above
+if they disagree.
 
 Which facts and recaps a Session sees is fixed when it starts. A Session keeps
 the same snapshot for as long as you keep using it, and takes the current
 content again on your next message after **an hour** of no activity. A new
-Session always starts from current content. A Trigger run has no stored
-snapshot and reads the current facts and recaps each time it fires.
-
-A **Trigger** run and an **A2A** Session are the exception to getting Memory by
-default: neither gets facts or recaps unless you switch **Include Memories** on,
-so an unattended or outside run does not change behaviour as you talk
-elsewhere. See [Memories in a
+Session always starts from current content. A Trigger run has no stored snapshot
+and reads the current facts and recaps each time it fires. On a smaller model's
+text budget, facts go in first and older recaps are left out before newer ones;
+nothing is cut in half. See [Memories in a
 run](/building-with-platypus/triggers#memories-in-a-run) and [A2A
 Memories](/building-with-platypus/a2a-endpoints#memories).
 
