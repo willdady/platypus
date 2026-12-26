@@ -100,6 +100,10 @@ export interface RunSink {
     runId: RunId;
     messages: PlatypusUIMessage[];
   }): Promise<void>;
+  onSteeringDelivered?(ctx: {
+    runId: RunId;
+    messages: PlatypusUIMessage[];
+  }): Promise<void>;
   onFinish(ctx: {
     runId: RunId;
     status: RunStatus;

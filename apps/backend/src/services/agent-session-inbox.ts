@@ -29,11 +29,16 @@ import {
   validateTurnAttachments,
 } from "./turn-execution.ts";
 import { awaitsApproval, loadActivePath } from "./agent-session-messages.ts";
+import { isOwnInboxSession } from "./own-inbox-session.ts";
 import {
   deleteUnreferencedStoredFileKeys,
   partsHaveDataUrl,
   storedFileKeysFromParts,
 } from "./agent-session-inbox-files.ts";
+import {
+  markInboxEntriesDelivered,
+  savedSteeringEntryIds,
+} from "./steering-message.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import type { WorkspaceScope } from "../scope.ts";
 import { errorMessage } from "../utils/error-message.ts";
@@ -435,15 +440,6 @@ export const markWaitingInboxRemovedForSession = async (
   return orderInboxRows(updated);
 };
 
-export const isOwnInboxSession = (session: {
-  triggerRunId?: string | null;
-  a2aEndpointId?: string | null;
-  parentAgentSessionId?: string | null;
-}): boolean =>
-  !session.triggerRunId &&
-  !session.a2aEndpointId &&
-  !session.parentAgentSessionId;
-
 const discardResponse = (response: Response, agentSessionId: string): void => {
   const body = response.body;
   if (!body) return;
@@ -523,10 +519,18 @@ const startNextTurnFromInboxInner = async ({
         ),
       )
       .limit(1);
-    if (existingMessage) {
-      await setWaitingEntry(db, agentSessionId, entry.id, {
-        state: "delivered",
-        updatedAt: new Date(),
+    const savedSteering = existingMessage
+      ? new Set([entry.id])
+      : await savedSteeringEntryIds({
+          database: db,
+          agentSessionId,
+          ids: [entry.id],
+        });
+    if (savedSteering.has(entry.id)) {
+      await markInboxEntriesDelivered({
+        database: db,
+        agentSessionId,
+        ids: [entry.id],
       });
       continue;
     }

@@ -1,5 +1,4 @@
 import { eq } from "drizzle-orm";
-import type { PlatypusUIMessage } from "../types.ts";
 import { db, type Executor } from "../index.ts";
 import {
   agentSessionInbox as agentSessionInboxTable,
@@ -13,6 +12,7 @@ import {
   reducedImageStorageKey,
 } from "../storage/keys.ts";
 import { logger } from "../logger.ts";
+import { isSteeringMessagePart } from "./steering-message-parts.ts";
 
 type InboxFileScope = {
   orgId: string;
@@ -21,21 +21,23 @@ type InboxFileScope = {
 };
 
 export const storedFileKeysFromParts = (parts: unknown): string[] => {
-  if (!Array.isArray(parts)) return [];
   const keys = new Set<string>();
-  for (const part of parts) {
-    if (
-      typeof part !== "object" ||
-      part === null ||
-      (part as { type?: unknown }).type !== "file"
-    ) {
-      continue;
+  const visit = (value: unknown): void => {
+    if (!Array.isArray(value)) return;
+    for (const part of value) {
+      if (typeof part !== "object" || part === null) continue;
+      if (isSteeringMessagePart(part)) {
+        visit(part.parts);
+        continue;
+      }
+      if ((part as { type?: unknown }).type !== "file") continue;
+      const url = (part as { url?: unknown }).url;
+      if (typeof url !== "string") continue;
+      const key = canonicalStorageKeyFromUrl(url);
+      if (key !== undefined) keys.add(key);
     }
-    const url = (part as { url?: unknown }).url;
-    if (typeof url !== "string") continue;
-    const key = canonicalStorageKeyFromUrl(url);
-    if (key !== undefined) keys.add(key);
-  }
+  };
+  visit(parts);
   return [...keys];
 };
 
@@ -116,10 +118,16 @@ export const deleteUnreferencedStoredFileKeys = async ({
   );
 };
 
-export const partsHaveDataUrl = (parts: PlatypusUIMessage["parts"]): boolean =>
-  parts.some(
-    (part) =>
-      part.type === "file" &&
-      typeof part.url === "string" &&
-      part.url.startsWith("data:"),
-  );
+export const partsHaveDataUrl = (parts: unknown): boolean => {
+  if (!Array.isArray(parts)) return false;
+  return parts.some((part) => {
+    if (isSteeringMessagePart(part)) return partsHaveDataUrl(part.parts);
+    return (
+      typeof part === "object" &&
+      part !== null &&
+      (part as { type?: unknown }).type === "file" &&
+      typeof (part as { url?: unknown }).url === "string" &&
+      (part as { url: string }).url.startsWith("data:")
+    );
+  });
+};

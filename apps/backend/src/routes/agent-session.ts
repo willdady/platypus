@@ -61,6 +61,7 @@ import {
   switchActivePath,
   type StoredAgentSessionMessage,
 } from "../services/agent-session-messages.ts";
+import { isOwnInboxSession } from "../services/own-inbox-session.ts";
 import {
   compactTranscript,
   loadAgentSessionSummaries,
@@ -80,7 +81,6 @@ import {
 import { loadDelegatedBy } from "../services/agent-session-delegated.ts";
 import {
   createInboxEntry,
-  isOwnInboxSession,
   listWaitingInboxEntries,
   markWaitingInboxRemovedForSession,
   removeInboxEntry,

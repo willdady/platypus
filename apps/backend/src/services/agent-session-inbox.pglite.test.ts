@@ -752,4 +752,109 @@ describe("the Session Inbox", () => {
     });
     expect(mockLogger.error).not.toHaveBeenCalled();
   });
+  it("answers a waiting steer entry whose claim died before its reply was saved", async () => {
+    await seedSession({
+      status: "running",
+      runClaim: "dead-claim",
+      runHeartbeatAt: new Date(Date.now() - 2 * 60 * 1000),
+    });
+    await pg.query(
+      `INSERT INTO "agent_session_inbox"
+         ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state", "taken_by")
+       VALUES ($1, 'entry-1', 1, 'user', 'steer', '[{"type":"text","text":"hi"}]'::jsonb, 'waiting', 'dead-claim')`,
+      [SESSION],
+    );
+
+    await recoverStuckAgentSessions();
+    expect(await statusOf()).toBe("failed");
+    await startWaitingInboxTurns();
+
+    await vi.waitFor(async () => {
+      expect((await inboxRows())[0]?.state).toBe("delivered");
+    });
+    expect(harness.calls).toHaveLength(1);
+    expect(harness.calls[0]?.messages.at(-1)?.id).toBe("entry-1");
+  });
+
+  it("marks an entry delivered without a Turn when a saved message already has its steering part", async () => {
+    await seedSession();
+    await seedMessage("m1", null, "assistant", [
+      {
+        type: "steering-message",
+        id: "entry-1",
+        parts: [{ type: "text", text: "already saved" }],
+      },
+    ]);
+    await pg.query(
+      `INSERT INTO "agent_session_inbox"
+         ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
+       VALUES ($1, 'entry-1', 1, 'user', 'steer', '[{"type":"text","text":"already saved"}]'::jsonb, 'waiting')`,
+      [SESSION],
+    );
+
+    const outcome = await startNextTurnFromInbox({
+      agentSessionId: SESSION,
+      workspaceId: WORKSPACE,
+    });
+
+    expect(outcome).toBe("none");
+    expect(harness.calls).toHaveLength(0);
+    expect((await inboxRows())[0]?.state).toBe("delivered");
+    expect(await messageIds()).toEqual(["m1"]);
+  });
+
+  it("writes one User message and one reply when two instances race for a steer entry", async () => {
+    await seedSession();
+    await pg.query(
+      `INSERT INTO "agent_session_inbox"
+         ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
+       VALUES ($1, 'entry-1', 1, 'user', 'steer', '[{"type":"text","text":"hi"}]'::jsonb, 'waiting')`,
+      [SESSION],
+    );
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let arrivals = 0;
+    let chain = Promise.resolve();
+    harness.impl = async (params) => {
+      harness.calls.push(params.input);
+      arrivals += 1;
+      await gate;
+      const run = chain.then(async () => {
+        await completeTurn(params, "succeeded");
+      });
+      chain = run.catch(() => undefined);
+      await run;
+      return new Response("stream");
+    };
+
+    const first = startNextTurnFromInbox({
+      agentSessionId: SESSION,
+      workspaceId: WORKSPACE,
+    });
+    const second = startNextTurnFromInbox({
+      agentSessionId: SESSION,
+      workspaceId: WORKSPACE,
+    });
+    await vi.waitFor(() => expect(arrivals).toBe(2));
+    release();
+
+    const outcomes = await Promise.all([first, second]);
+    expect(outcomes.filter((outcome) => outcome === "started")).toHaveLength(1);
+    expect(outcomes).not.toContain("failed");
+    const userMessages = await pg.query<{ count: number }>(
+      `SELECT count(*)::int AS "count" FROM "agent_session_message"
+       WHERE "agent_session_id" = $1 AND "id" = 'entry-1'`,
+      [SESSION],
+    );
+    expect(userMessages.rows[0]?.count).toBe(1);
+    const replies = await pg.query<{ count: number }>(
+      `SELECT count(*)::int AS "count" FROM "agent_session_message"
+       WHERE "agent_session_id" = $1 AND "role" = 'assistant'`,
+      [SESSION],
+    );
+    expect(replies.rows[0]?.count).toBe(1);
+    expect((await inboxRows())[0]?.state).toBe("delivered");
+  });
 });

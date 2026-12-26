@@ -4,6 +4,7 @@ import {
 } from "@platypus/schemas";
 import type { CappedFilePart } from "@platypus/schemas";
 import type { PlatypusUIMessage } from "../types.ts";
+import { isSteeringMessagePart } from "./steering-message-parts.ts";
 import { classifyFilePart } from "./file-classification.ts";
 import { fenceContextData, fitBoundedPrefix } from "./context-text.ts";
 import {
@@ -279,7 +280,66 @@ export type NormalizedFileParts = {
 
 type MessagePart = NonNullable<PlatypusUIMessage["parts"]>[number];
 
-type NormalizedPart = { part: MessagePart; capped?: CappedFilePart };
+type NormalizedPart = {
+  part: MessagePart;
+  cappedFileParts: CappedFilePart[];
+};
+
+const normalizePart = async (
+  part: MessagePart,
+  passthroughFileTypes: string[],
+  options: { maxExtractedTextChars: number },
+): Promise<NormalizedPart> => {
+  if (isSteeringMessagePart(part)) {
+    const nested = await Promise.all(
+      part.parts.map((nestedPart) =>
+        normalizePart(nestedPart as MessagePart, passthroughFileTypes, options),
+      ),
+    );
+    return {
+      part: {
+        ...part,
+        parts: nested.map(({ part: nestedPart }) => nestedPart),
+      } as MessagePart,
+      cappedFileParts: nested.flatMap(({ cappedFileParts }) => cappedFileParts),
+    };
+  }
+
+  if (!isFilePart(part)) return { part, cappedFileParts: [] };
+
+  const url = typeof part.url === "string" ? part.url : "";
+  const bytes = decodeDataUrl(url)?.bytes;
+  const unfetchable = isUnresolvedReference(url);
+
+  const outcome = classifyFilePart(part, passthroughFileTypes, bytes);
+
+  if (outcome === "passthrough") {
+    return {
+      part: unfetchable
+        ? omittedFilePlaceholder(part.filename, "unavailable")
+        : part,
+      cappedFileParts: [],
+    };
+  }
+
+  if (outcome === "text" || outcome === "extract") {
+    if (!bytes)
+      return {
+        part: omittedFilePlaceholder(part.filename, "unavailable"),
+        cappedFileParts: [],
+      };
+    const forModel = await fileTextForModel(bytes, part, outcome, options);
+    return {
+      part: { type: "text" as const, text: forModel.text },
+      cappedFileParts: forModel.capped ? [forModel.capped] : [],
+    };
+  }
+
+  return {
+    part: omittedFilePlaceholder(part.filename, "unsupported"),
+    cappedFileParts: [],
+  };
+};
 
 export const normalizeFileParts = async (
   messages: PlatypusUIMessage[],
@@ -291,49 +351,17 @@ export const normalizeFileParts = async (
       if (!Array.isArray(message.parts))
         return { message, cappedFileParts: [] as CappedFilePart[] };
       const parts = await Promise.all(
-        message.parts.map(async (part): Promise<NormalizedPart> => {
-          if (!isFilePart(part)) return { part };
-
-          const url = typeof part.url === "string" ? part.url : "";
-          const bytes = decodeDataUrl(url)?.bytes;
-          const unfetchable = isUnresolvedReference(url);
-
-          const outcome = classifyFilePart(part, passthroughFileTypes, bytes);
-
-          if (outcome === "passthrough") {
-            return {
-              part: unfetchable
-                ? omittedFilePlaceholder(part.filename, "unavailable")
-                : part,
-            };
-          }
-
-          if (outcome === "text" || outcome === "extract") {
-            if (!bytes)
-              return {
-                part: omittedFilePlaceholder(part.filename, "unavailable"),
-              };
-            const forModel = await fileTextForModel(
-              bytes,
-              part,
-              outcome,
-              options,
-            );
-            return {
-              part: { type: "text" as const, text: forModel.text },
-              ...(forModel.capped ? { capped: forModel.capped } : {}),
-            };
-          }
-
-          return {
-            part: omittedFilePlaceholder(part.filename, "unsupported"),
-          };
-        }),
+        message.parts.map((part) =>
+          normalizePart(part, passthroughFileTypes, options),
+        ),
       );
       return {
-        message: { ...message, parts: parts.map(({ part }) => part) },
-        cappedFileParts: parts.flatMap(({ capped }) =>
-          capped ? [capped] : [],
+        message: {
+          ...message,
+          parts: parts.map(({ part }) => part),
+        },
+        cappedFileParts: parts.flatMap(
+          ({ cappedFileParts }) => cappedFileParts,
         ),
       };
     }),

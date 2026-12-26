@@ -18,6 +18,11 @@ import {
   AGENT_SESSION_BUSY_MESSAGE,
   stillAwaits,
 } from "../../services/agent-session-messages.ts";
+import {
+  markInboxEntriesDelivered,
+  rewriteSteeringPartsForStorage,
+  steeringEntryIdsFromParts,
+} from "../../services/steering-message.ts";
 import { afterTurn } from "../../services/agent-session-summary.ts";
 import { extractFiles } from "../../storage/utils.ts";
 import { storable } from "../../utils/storable.ts";
@@ -94,7 +99,7 @@ export class AgentSessionSink implements RunSink {
   private replyWritten = false;
   private claimed = false;
   // why: a turn id can't fence, a regenerate reuses it
-  private readonly claimToken = randomUUID();
+  readonly claimToken = randomUUID();
   private lost = false;
   private released = false;
   private heartbeat?: ReturnType<typeof setInterval>;
@@ -337,12 +342,23 @@ export class AgentSessionSink implements RunSink {
     return Promise.resolve();
   }
 
+  private async flushReply(messages: PlatypusUIMessage[]): Promise<void> {
+    this.latestMessages = messages;
+    await this.flusher?.flush();
+  }
+
   async onOutput(ctx: {
     runId: RunId;
     messages: PlatypusUIMessage[];
   }): Promise<void> {
-    this.latestMessages = ctx.messages;
-    await this.flusher?.flush();
+    await this.flushReply(ctx.messages);
+  }
+
+  async onSteeringDelivered(ctx: {
+    runId: RunId;
+    messages: PlatypusUIMessage[];
+  }): Promise<void> {
+    await this.flushReply(ctx.messages);
   }
 
   async onFinish(ctx: {
@@ -537,8 +553,13 @@ export class AgentSessionSink implements RunSink {
     try {
       await transactionWithFollowUp(db, async (tx) => {
         if (reply) {
-          const content = storable({
+          const parts = await rewriteSteeringPartsForStorage({
             parts: reply.parts,
+            agentSessionId: this.runId,
+            database: tx,
+          });
+          const content = storable({
+            parts,
             metadata: reply.metadata ?? null,
           });
           const updated = await tx
@@ -560,6 +581,11 @@ export class AgentSessionSink implements RunSink {
               ...content,
             });
           }
+          await markInboxEntriesDelivered({
+            database: tx,
+            agentSessionId: this.runId,
+            ids: steeringEntryIdsFromParts(parts),
+          });
         }
 
         await this.updateHeldAgentSession(tx, dbValues);
