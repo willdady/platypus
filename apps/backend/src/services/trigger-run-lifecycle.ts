@@ -468,14 +468,9 @@ export const retainTriggerRuns = async (
   scope?: TriggerRunScope,
 ): Promise<void> => {
   const { windowSeconds, suppressedRunsToKeep } = triggerBreakerConfig();
-  const { deletedCount, deletedSessionIds } = await db.transaction(
-    async (tx) => {
-      let count = 0;
-      const runIds: string[] = [];
-      const delegatedIds: string[] = [];
-
-      if (maxRunsToKeep > 0) {
-        const newest = await tx
+  const newest =
+    maxRunsToKeep > 0
+      ? await db
           .select({ id: triggerRunTable.id })
           .from(triggerRunTable)
           .where(
@@ -485,52 +480,61 @@ export const retainTriggerRuns = async (
             ),
           )
           .orderBy(desc(triggerRunTable.startedAt))
-          .limit(maxRunsToKeep);
+          .limit(maxRunsToKeep)
+      : [];
+  const suppressed = await db
+    .select({ id: triggerRunTable.id })
+    .from(triggerRunTable)
+    .where(
+      and(
+        eq(triggerRunTable.triggerId, triggerId),
+        eq(triggerRunTable.status, "suppressed"),
+      ),
+    )
+    .orderBy(desc(triggerRunTable.startedAt))
+    .limit(suppressedRunsToKeep);
 
-        if (newest.length >= maxRunsToKeep) {
-          const since = new Date(Date.now() - windowSeconds * 1000);
-          const deletable = and(
-            eq(triggerRunTable.triggerId, triggerId),
-            ne(triggerRunTable.status, "suppressed"),
-            notLiveTriggerRun(),
-            lte(triggerRunTable.startedAt, since),
-            notInArray(
-              triggerRunTable.id,
-              newest.map((row) => row.id),
-            ),
-          );
-          const doomedRunIds = (
-            await tx
-              .select({ id: triggerRunTable.id })
-              .from(triggerRunTable)
-              .where(deletable)
-              .for("update")
-          ).map(({ id }) => id);
-          delegatedIds.push(
-            ...(await delegatedAgentSessionIds(tx, doomedRunIds)),
-          );
-          const removed = await tx
-            .delete(triggerRunTable)
+  const needsRunPrune = maxRunsToKeep > 0 && newest.length >= maxRunsToKeep;
+  const needsSuppressedPrune = suppressed.length >= suppressedRunsToKeep;
+  if (!needsRunPrune && !needsSuppressedPrune) return;
+
+  const { deletedCount, deletedSessionIds } = await db.transaction(
+    async (tx) => {
+      let count = 0;
+      const runIds: string[] = [];
+      const delegatedIds: string[] = [];
+
+      if (needsRunPrune) {
+        const since = new Date(Date.now() - windowSeconds * 1000);
+        const deletable = and(
+          eq(triggerRunTable.triggerId, triggerId),
+          ne(triggerRunTable.status, "suppressed"),
+          notLiveTriggerRun(),
+          lte(triggerRunTable.startedAt, since),
+          notInArray(
+            triggerRunTable.id,
+            newest.map((row) => row.id),
+          ),
+        );
+        const doomedRunIds = (
+          await tx
+            .select({ id: triggerRunTable.id })
+            .from(triggerRunTable)
             .where(deletable)
-            .returning({ id: triggerRunTable.id });
-          count += removed.length;
-          runIds.push(...removed.map(({ id }) => id));
-        }
+            .for("update")
+        ).map(({ id }) => id);
+        delegatedIds.push(
+          ...(await delegatedAgentSessionIds(tx, doomedRunIds)),
+        );
+        const removed = await tx
+          .delete(triggerRunTable)
+          .where(deletable)
+          .returning({ id: triggerRunTable.id });
+        count += removed.length;
+        runIds.push(...removed.map(({ id }) => id));
       }
 
-      const suppressed = await tx
-        .select({ id: triggerRunTable.id })
-        .from(triggerRunTable)
-        .where(
-          and(
-            eq(triggerRunTable.triggerId, triggerId),
-            eq(triggerRunTable.status, "suppressed"),
-          ),
-        )
-        .orderBy(desc(triggerRunTable.startedAt))
-        .limit(suppressedRunsToKeep);
-
-      if (suppressed.length >= suppressedRunsToKeep) {
+      if (needsSuppressedPrune) {
         const suppressedDeletable = and(
           eq(triggerRunTable.triggerId, triggerId),
           eq(triggerRunTable.status, "suppressed"),
