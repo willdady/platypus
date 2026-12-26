@@ -125,7 +125,10 @@ if you removed a model they named directly.
 
 <Callout type="info">
   Changing a Provider's **Embedding Model ID** or **Embedding Dimensions**
-  clears no stored memory embeddings.
+  clears nothing. Stored Memory embeddings made with the old settings are
+  ignored, and Memory search uses keywords only for any Workspace using this
+  Provider until its recaps are embedded again by the background job.
+
 </Callout>
 
 <Callout type="warning">

@@ -26,7 +26,12 @@ import {
 import {
   LOAD_SKILL_TOOL_NAME,
   READ_SKILL_FILE_TOOL_NAME,
+  READ_PAST_SESSION_TOOL_NAME,
+  SEARCH_PAST_SESSIONS_TOOL_NAME,
 } from "../tools/turn-tool-names.ts";
+import { createPastSessionTools } from "../tools/memory-search.ts";
+import type { MemorySearchCaller } from "./memory-search.ts";
+import type { Principal } from "../scope.ts";
 import {
   createDelegateTools,
   type SubAgentCatalogueEntry,
@@ -147,6 +152,7 @@ export type PrepareTurnInput = TurnInput & {
   frontendUrl: string;
   runMode: "interactive" | "headless";
   a2aClientName?: string;
+  principal?: Principal;
   onActivity?: (event: ToolActivityEvent) => void;
   run?: ParentRunContext;
   signal?: AbortSignal;
@@ -411,6 +417,18 @@ const resolveSearchTools = async (
   return registration.buildTurnTools(turnCtx, signal);
 };
 
+const resolveMemoryCaller = (
+  principal: Principal | undefined,
+): MemorySearchCaller | null => {
+  if (!principal) return null;
+  if (principal.kind === "user") return { kind: "user" };
+  if (principal.kind === "trigger") return { kind: "trigger" };
+  if (principal.kind === "a2a") {
+    return { kind: "a2a", tokenId: principal.tokenId };
+  }
+  return null;
+};
+
 export const prepareTurn = async (
   input: PrepareTurnInput,
   queries: TurnQueries,
@@ -426,6 +444,7 @@ export const prepareTurn = async (
     frontendUrl,
     runMode,
     a2aClientName,
+    principal,
     onActivity,
     run,
     signal,
@@ -545,6 +564,23 @@ export const prepareTurn = async (
     Object.assign(tools, searchTools);
     Object.assign(tools, subAgentTools);
 
+    const memoryCaller = resolveMemoryCaller(principal);
+    const pastSessionCaller = includeMemories ? memoryCaller : null;
+    const includePastSessionTools = pastSessionCaller !== null;
+    if (pastSessionCaller) {
+      Object.assign(
+        tools,
+        createPastSessionTools({
+          orgId,
+          workspaceId,
+          agentId: agent.id,
+          sessionId: input.sessionId,
+          textBudgetChars,
+          caller: pastSessionCaller,
+        }),
+      );
+    }
+
     const stable: SystemPromptStableContext = {
       workspace: { id: workspaceId, context: workspace.context ?? undefined },
       agent,
@@ -556,6 +592,12 @@ export const prepareTurn = async (
         timezone: profileTimezone ?? undefined,
       },
       memoriesBlock,
+      pastSessionTools: includePastSessionTools
+        ? {
+            search: Object.hasOwn(tools, SEARCH_PAST_SESSIONS_TOOL_NAME),
+            read: Object.hasOwn(tools, READ_PAST_SESSION_TOOL_NAME),
+          }
+        : undefined,
       fsDownloadAvailable: Object.hasOwn(tools, "fsDownload"),
       sandboxToolsAvailable: Object.hasOwn(tools, "shellExec"),
       skills,

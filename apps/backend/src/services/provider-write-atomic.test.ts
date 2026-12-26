@@ -50,10 +50,23 @@ beforeEach(async () => {
         ('p1', 'ws-1', 'Primary', 'OpenAI', 'k', 'm', 'embed-small', 3, '[]'),
         ('p2', 'ws-1', 'Secondary', 'OpenAI', 'k', 'm', NULL, NULL, '[]');
     UPDATE "workspace" SET "memory_embedding_provider_id" = 'p1' WHERE "id" = 'ws-1';
+    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
+      VALUES ('agent-1', 'ws-1', 'p1', 'Helper', 'Helps', 'm');
+    INSERT INTO "agent_session" ("id", "workspace_id", "agent_id")
+      VALUES ('session-1', 'ws-1', 'agent-1');
+    INSERT INTO "agent_session_recap" ("agent_session_id", "recap", "covered_messages", "embedding")
+      VALUES ('session-1', 'Talked about orders', '[]', '[0.1,0.2,0.3]');
   `);
 });
 
 const UNIQUE_VIOLATION = "23505";
+
+const embeddings = async () =>
+  (
+    await pg.query<{ embedding: unknown }>(
+      `SELECT "embedding" FROM "agent_session_recap" ORDER BY "agent_session_id"`,
+    )
+  ).rows.map((r) => r.embedding);
 
 const provider = async (id: string) =>
   (
@@ -83,7 +96,26 @@ describe("updateProvider", () => {
     ]);
   });
 
-  it("refuses switching to Anthropic when a Workspace uses the Provider for memory embeddings", async () => {
+  it("leaves stored embeddings untouched when the embedding model or dimensions change", async () => {
+    await updateProvider(workspaceScope, "p1", {
+      name: "Primary",
+      providerType: "OpenAI",
+      apiKey: "k",
+      apiMode: "responses",
+      searchSource: "native",
+      modelIds: [],
+      memoryExtractionModelId: "m",
+      embeddingModelId: "embed-large",
+      embeddingDimensions: 3072,
+    });
+
+    expect(await embeddings()).not.toContain(null);
+    expect(await provider("p1")).toEqual([
+      { name: "Primary", embedding_model_id: "embed-large" },
+    ]);
+  });
+
+  it("refuses switching to Anthropic and keeps embeddings when a Workspace uses the Provider for memory embeddings", async () => {
     await expect(
       updateProvider(workspaceScope, "p1", {
         name: "Primary",
@@ -98,6 +130,7 @@ describe("updateProvider", () => {
       'Cannot switch to Anthropic: this provider is used for memory embeddings by 1 workspace ("Support"). Switch it to another embedding provider first.',
     );
 
+    expect(await embeddings()).not.toContain(null);
     expect(await provider("p1")).toEqual([
       { name: "Primary", embedding_model_id: "embed-small" },
     ]);

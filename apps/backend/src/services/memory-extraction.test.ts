@@ -34,6 +34,7 @@ vi.mock("./provider.ts", async (importActual) => ({
 
 const { processMemoryExtractionBatch, BATCH_DEADLINE_MS, SUMMARY_TIMEOUT_MS } =
   await import("./memory-extraction.ts");
+const { deleteUserFact } = await import("./user-fact.ts");
 
 const T0 = new Date("2026-09-01T12:00:00.000Z");
 const minutes = (n: number) => new Date(T0.getTime() + n * 60_000);
@@ -84,8 +85,9 @@ beforeEach(async () => {
   mockOpenProvider.mockReturnValue({
     languageModel: vi.fn(() => ({ id: "model" })),
   });
-  mockGenerateText.mockResolvedValue({ text: "Updated recap" });
+  mockGenerateText.mockResolvedValue({ text: reply("Updated recap") });
   await pg.exec(`
+    DELETE FROM "user_fact";
     DELETE FROM "agent_session";
     DELETE FROM "agent_session_recap";
     DELETE FROM "agent_session_message";
@@ -243,6 +245,45 @@ const seedRecap = async (
   );
 };
 
+type FactRow = {
+  id: string;
+  workspace_id: string;
+  text: string;
+  author: string;
+  agent_session_id: string | null;
+};
+
+const seedFact = async (
+  id: string,
+  text: string,
+  author: string,
+  agentSessionId: string | null = null,
+) => {
+  await pg.query(
+    `INSERT INTO "user_fact"
+       ("id", "workspace_id", "text", "author", "agent_session_id", "created_at", "updated_at")
+     VALUES ($1, 'ws-1', $2, $3, $4, $5, $5)`,
+    [id, text, author, agentSessionId, OLDER],
+  );
+};
+
+const factRows = async () =>
+  (
+    await pg.query<FactRow>(
+      `SELECT "id", "workspace_id", "text", "author", "agent_session_id"
+       FROM "user_fact" WHERE "workspace_id" = 'ws-1' ORDER BY "id"`,
+    )
+  ).rows;
+
+const memoryFactsReadAt = async (sessionId: string, messageId: string) =>
+  (
+    await pg.query<{ memory_facts_read_at: Date | null }>(
+      `SELECT "memory_facts_read_at" FROM "agent_session_message"
+       WHERE "agent_session_id" = $1 AND "id" = $2`,
+      [sessionId, messageId],
+    )
+  ).rows[0]?.memory_facts_read_at ?? null;
+
 const sessionRow = async (id = "s1") =>
   (
     await pg.query<Record<string, unknown>>(
@@ -263,6 +304,14 @@ const recapRow = async (id = "s1") =>
       [id],
     )
   ).rows[0];
+
+const reply = (recap: string, facts?: unknown): string => {
+  const factsSection =
+    facts === undefined
+      ? ""
+      : `\n<facts>\n${typeof facts === "string" ? facts : JSON.stringify(facts)}\n</facts>`;
+  return `<recap>\n${recap}\n</recap>${factsSection}`;
+};
 
 const prompts = () =>
   mockGenerateText.mock.calls.map(
@@ -378,7 +427,7 @@ describe("processMemoryExtractionBatch", () => {
 
   it("folds only a continued Session's new messages into its previous recap", async () => {
     await seedConversation();
-    mockGenerateText.mockResolvedValueOnce({ text: "First recap" });
+    mockGenerateText.mockResolvedValueOnce({ text: reply("First recap") });
     await run();
 
     const turnAt = minutes(10);
@@ -407,7 +456,7 @@ describe("processMemoryExtractionBatch", () => {
     );
 
     mockGenerateText.mockClear();
-    mockGenerateText.mockResolvedValueOnce({ text: "Second recap" });
+    mockGenerateText.mockResolvedValueOnce({ text: reply("Second recap") });
     vi.setSystemTime(minutes(80));
     await run();
 
@@ -428,7 +477,7 @@ describe("processMemoryExtractionBatch", () => {
 
   it("rebuilds from the start when a message already read was edited", async () => {
     await seedConversation();
-    mockGenerateText.mockResolvedValueOnce({ text: "Old recap" });
+    mockGenerateText.mockResolvedValueOnce({ text: reply("Old recap") });
     await run();
 
     const editedAt = minutes(10);
@@ -447,7 +496,7 @@ describe("processMemoryExtractionBatch", () => {
     );
 
     mockGenerateText.mockClear();
-    mockGenerateText.mockResolvedValueOnce({ text: "Rebuilt recap" });
+    mockGenerateText.mockResolvedValueOnce({ text: reply("Rebuilt recap") });
     vi.setSystemTime(minutes(80));
     await run();
 
@@ -462,7 +511,7 @@ describe("processMemoryExtractionBatch", () => {
   it("rebuilds without a message deleted after it was read", async () => {
     const messages = defaultMessages("s1", 2);
     await seedConversation({}, messages);
-    mockGenerateText.mockResolvedValueOnce({ text: "Old recap" });
+    mockGenerateText.mockResolvedValueOnce({ text: reply("Old recap") });
     await run();
 
     const deletedAt = minutes(60);
@@ -474,7 +523,7 @@ describe("processMemoryExtractionBatch", () => {
     );
 
     mockGenerateText.mockClear();
-    mockGenerateText.mockResolvedValueOnce({ text: "Rebuilt recap" });
+    mockGenerateText.mockResolvedValueOnce({ text: reply("Rebuilt recap") });
     vi.setSystemTime(minutes(120));
     await run();
 
@@ -489,7 +538,7 @@ describe("processMemoryExtractionBatch", () => {
 
   it("rebuilds from the new Active path when switching away from what was read", async () => {
     await seedConversation();
-    mockGenerateText.mockResolvedValueOnce({ text: "Old recap" });
+    mockGenerateText.mockResolvedValueOnce({ text: reply("Old recap") });
     await run();
 
     const switchedAt = minutes(10);
@@ -517,7 +566,7 @@ describe("processMemoryExtractionBatch", () => {
     );
 
     mockGenerateText.mockClear();
-    mockGenerateText.mockResolvedValueOnce({ text: "Rebuilt recap" });
+    mockGenerateText.mockResolvedValueOnce({ text: reply("Rebuilt recap") });
     vi.setSystemTime(minutes(80));
     await run();
 
@@ -538,7 +587,7 @@ describe("processMemoryExtractionBatch", () => {
 
   it("rebuilds when an already read message's text grew, as after an approval", async () => {
     await seedConversation();
-    mockGenerateText.mockResolvedValueOnce({ text: "Old recap" });
+    mockGenerateText.mockResolvedValueOnce({ text: reply("Old recap") });
     await run();
 
     const approvalAt = minutes(10);
@@ -558,7 +607,7 @@ describe("processMemoryExtractionBatch", () => {
     );
 
     mockGenerateText.mockClear();
-    mockGenerateText.mockResolvedValueOnce({ text: "Rebuilt recap" });
+    mockGenerateText.mockResolvedValueOnce({ text: reply("Rebuilt recap") });
     vi.setSystemTime(minutes(80));
     await run();
 
@@ -675,7 +724,7 @@ describe("processMemoryExtractionBatch", () => {
     let calls = 0;
     mockGenerateText.mockImplementation(() => {
       calls++;
-      return Promise.resolve({ text: `Recap part ${calls}` });
+      return Promise.resolve({ text: reply(`Recap part ${calls}`) });
     });
 
     await run();
@@ -758,8 +807,9 @@ describe("processMemoryExtractionBatch", () => {
   });
 
   it.each([
-    ["empty", "   "],
-    ["over 6,000 characters", "x".repeat(6_001)],
+    ["an empty recap section", reply("   ")],
+    ["no recap section", "Updated recap"],
+    ["a recap over 6,000 characters", reply("x".repeat(6_001))],
   ])(
     "fails an attempt without changing an existing recap when the model replies with %s",
     async (_case, text) => {
@@ -799,7 +849,7 @@ describe("processMemoryExtractionBatch", () => {
     );
     await seedConversation({}, messages);
     mockGenerateText
-      .mockResolvedValueOnce({ text: "First part" })
+      .mockResolvedValueOnce({ text: reply("First part") })
       .mockRejectedValueOnce(new Error("LLM down"));
 
     await run();
@@ -826,7 +876,7 @@ describe("processMemoryExtractionBatch", () => {
     });
 
     mockGenerateText.mockClear();
-    mockGenerateText.mockResolvedValueOnce({ text: "Rest part" });
+    mockGenerateText.mockResolvedValueOnce({ text: reply("Rest part") });
     vi.setSystemTime(minutes(61));
     await run();
 
@@ -945,7 +995,7 @@ describe("processMemoryExtractionBatch", () => {
     await seedConversation({ id: "left" });
     mockGenerateText.mockImplementationOnce(() => {
       vi.setSystemTime(new Date(T0.getTime() + BATCH_DEADLINE_MS));
-      return Promise.resolve({ text: "Updated recap" });
+      return Promise.resolve({ text: reply("Updated recap") });
     });
 
     await run();
@@ -990,14 +1040,14 @@ describe("processMemoryExtractionBatch", () => {
     expect(prompts()).toHaveLength(1);
     expect((await sessionRow()).memory_claim).not.toBeNull();
 
-    release({ text: "First recap" });
+    release({ text: reply("First recap") });
     await first;
 
     expect((await recapRow()).recap).toBe("First recap");
     expect(prompts()[0]).not.toContain("session:s1 q1");
 
     mockGenerateText.mockClear();
-    mockGenerateText.mockResolvedValueOnce({ text: "Second recap" });
+    mockGenerateText.mockResolvedValueOnce({ text: reply("Second recap") });
     vi.setSystemTime(minutes(61));
     await run();
 
@@ -1078,7 +1128,7 @@ describe("processMemoryExtractionBatch", () => {
       [turnAt],
     );
 
-    mockGenerateText.mockResolvedValueOnce({ text: "Second recap" });
+    mockGenerateText.mockResolvedValueOnce({ text: reply("Second recap") });
     vi.setSystemTime(minutes(61));
     await processMemoryExtractionBatch();
     expect(prompts()).toHaveLength(2);
@@ -1088,7 +1138,7 @@ describe("processMemoryExtractionBatch", () => {
       memory_claim: null,
     });
 
-    release({ text: "Stale recap" });
+    release({ text: reply("Stale recap") });
     await first;
 
     expect((await recapRow()).recap).toBe("Second recap");
@@ -1177,7 +1227,9 @@ describe("processMemoryExtractionBatch", () => {
 
   it("logs no recap text when saving the recap fails", async () => {
     await seedConversation();
-    mockGenerateText.mockResolvedValueOnce({ text: "SECRET RECAP TEXT" });
+    mockGenerateText.mockResolvedValueOnce({
+      text: reply("SECRET RECAP TEXT"),
+    });
     await pg.exec(
       `ALTER TABLE "agent_session_recap" ADD CONSTRAINT "test_fail_recap" CHECK (false)`,
     );
@@ -1211,7 +1263,7 @@ describe("processMemoryExtractionBatch", () => {
     await seedConversation();
     mockGenerateText.mockImplementationOnce(async () => {
       await pg.query(`DELETE FROM "agent_session" WHERE "id" = 's1'`);
-      return { text: "Updated recap" };
+      return { text: reply("Updated recap") };
     });
 
     await expect(processMemoryExtractionBatch()).resolves.toBeUndefined();
@@ -1319,7 +1371,9 @@ describe("processMemoryExtractionBatch", () => {
       { id: "s1:0", role: "user", text: "SECRET USER WORDS" },
       { id: "s1:1", role: "assistant", text: "SECRET REPLY WORDS" },
     ]);
-    mockGenerateText.mockResolvedValueOnce({ text: "SECRET RECAP WORDS" });
+    mockGenerateText.mockResolvedValueOnce({
+      text: reply("SECRET RECAP WORDS"),
+    });
 
     await run();
 
@@ -1345,6 +1399,481 @@ describe("processMemoryExtractionBatch", () => {
 
     expect(prompts()).toHaveLength(0);
     expect(await recapRow()).toBeUndefined();
+  });
+
+  describe("User facts", () => {
+    it("learns a fact from a User message and links it to the Session", async () => {
+      await seedConversation({}, [
+        { id: "s1:0", role: "user", text: "I prefer dark mode" },
+        { id: "s1:1", role: "assistant", text: "Noted" },
+      ]);
+      mockGenerateText.mockResolvedValueOnce({
+        text: reply("A recap", [{ op: "add", text: "Prefers dark mode" }]),
+      });
+
+      await run();
+
+      expect(section("unread-user-messages")).toBe("user: I prefer dark mode");
+      expect(section("current-facts")).toContain("No facts yet.");
+      expect(section("current-facts")).toContain("Free places: 100");
+      expect(await factRows()).toEqual([
+        {
+          id: expect.any(String) as unknown,
+          workspace_id: "ws-1",
+          text: "Prefers dark mode",
+          author: "job",
+          agent_session_id: "s1",
+        },
+      ]);
+      expect(await memoryFactsReadAt("s1", "s1:0")).toBeInstanceOf(Date);
+      expect(await memoryFactsReadAt("s1", "s1:1")).toBeNull();
+    });
+
+    it("sends only unread User messages in the section facts may come from", async () => {
+      await seedConversation({}, [
+        { id: "s1:0", role: "user", text: "USER WORDS" },
+        {
+          id: "s1:1",
+          role: "assistant",
+          parts: [
+            { type: "text", text: "ASSISTANT WORDS" },
+            { type: "tool-result", output: "TOOL WORDS" },
+          ],
+        },
+      ]);
+      mockGenerateText.mockResolvedValueOnce({ text: reply("A recap") });
+
+      await run();
+
+      expect(section("unread-user-messages")).toBe("user: USER WORDS");
+      expect(section("unread-user-messages")).not.toContain("ASSISTANT WORDS");
+      expect(section("unread-user-messages")).not.toContain("TOOL WORDS");
+      expect(prompts()[0]).toContain(
+        "Facts may come only from the unread user messages section",
+      );
+      expect(section("new-messages")).not.toContain("TOOL WORDS");
+    });
+
+    it("never asks for facts or applies them for Trigger runs and A2A Sessions", async () => {
+      await pg.exec(`
+        INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config", "extract_memories")
+          VALUES ('t-on', 'ws-1', 'agent-1', 'cron', 'On', 'Go', '{}', true);
+        INSERT INTO "trigger_run" ("id", "trigger_id", "status")
+          VALUES ('run-on', 't-on', 'success');
+        INSERT INTO "a2a_endpoint"
+          ("id", "workspace_id", "agent_id", "name", "description", "extract_memories")
+          VALUES ('ep-on', 'ws-1', 'agent-1', 'On', 'Helps', true);
+      `);
+      await seedFact("fact-1", "Lives in Paris", "job");
+      await seedConversation({ id: "trigger-on", triggerRunId: "run-on" }, [
+        { id: "trigger-on:0", role: "user", text: "USER WORDS" },
+        { id: "trigger-on:1", role: "assistant", text: "reply" },
+      ]);
+      await seedConversation({ id: "a2a-on", a2aEndpointId: "ep-on" }, [
+        { id: "a2a-on:0", role: "user", text: "USER WORDS" },
+        { id: "a2a-on:1", role: "assistant", text: "reply" },
+      ]);
+      mockGenerateText.mockResolvedValue({
+        text: reply("A recap", [
+          { op: "add", text: "Should not be added" },
+          { op: "update", id: "fact-1", text: "Should not change" },
+          { op: "remove", id: "fact-1" },
+        ]),
+      });
+
+      await run();
+
+      expect(prompts()).toHaveLength(2);
+      for (const prompt of prompts()) {
+        expect(prompt).not.toContain("<unread-user-messages>");
+        expect(prompt).not.toContain("<current-facts>");
+      }
+      expect(await factRows()).toEqual([
+        {
+          id: "fact-1",
+          workspace_id: "ws-1",
+          text: "Lives in Paris",
+          author: "job",
+          agent_session_id: null,
+        },
+      ]);
+      expect(await memoryFactsReadAt("trigger-on", "trigger-on:0")).toBeNull();
+      expect(await memoryFactsReadAt("a2a-on", "a2a-on:0")).toBeNull();
+    });
+
+    it("updates and removes only facts the job or an Agent wrote", async () => {
+      await seedFact("fact-user", "User wrote this", "user");
+      await seedFact("fact-agent", "Agent wrote this", "agent");
+      await seedFact("fact-job", "Job wrote this", "job");
+      await seedConversation();
+      mockGenerateText.mockResolvedValueOnce({
+        text: reply("A recap", [
+          { op: "update", id: "fact-user", text: "Changed" },
+          { op: "remove", id: "fact-user" },
+          { op: "update", id: "fact-agent", text: "Agent fact updated" },
+          { op: "remove", id: "fact-job" },
+        ]),
+      });
+
+      await run();
+
+      expect(await factRows()).toEqual([
+        {
+          id: "fact-agent",
+          workspace_id: "ws-1",
+          text: "Agent fact updated",
+          author: "job",
+          agent_session_id: "s1",
+        },
+        {
+          id: "fact-user",
+          workspace_id: "ws-1",
+          text: "User wrote this",
+          author: "user",
+          agent_session_id: null,
+        },
+      ]);
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agentSessionId: "s1",
+          droppedFactChanges: 2,
+        }),
+        "Dropped User fact changes from the model reply",
+      );
+    });
+
+    it("drops one invalid entry without stopping the valid ones", async () => {
+      await seedFact("fact-1", "Old text", "agent");
+      await seedConversation();
+      mockGenerateText.mockResolvedValueOnce({
+        text: reply("A recap", [
+          { op: "add", text: "   " },
+          { op: "add", text: "x".repeat(501) },
+          { op: "update", id: "missing", text: "Unknown id" },
+          { op: "replace", text: "Unknown op" },
+          { op: "update", id: "fact-1", text: "New text" },
+          { op: "add", text: "A new fact" },
+        ]),
+      });
+
+      await run();
+
+      expect(await factRows()).toEqual(
+        expect.arrayContaining([
+          {
+            id: "fact-1",
+            workspace_id: "ws-1",
+            text: "New text",
+            author: "job",
+            agent_session_id: "s1",
+          },
+          {
+            id: expect.any(String) as unknown,
+            workspace_id: "ws-1",
+            text: "A new fact",
+            author: "job",
+            agent_session_id: "s1",
+          },
+        ]),
+      );
+      expect(await factRows()).toHaveLength(2);
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agentSessionId: "s1",
+          droppedFactChanges: 4,
+        }),
+        "Dropped User fact changes from the model reply",
+      );
+      const logged = JSON.stringify([
+        ...mockLogger.info.mock.calls,
+        ...mockLogger.debug.mock.calls,
+        ...mockLogger.warn.mock.calls,
+        ...mockLogger.error.mock.calls,
+        ...mockLogger.fatal.mock.calls,
+      ]);
+      expect(logged).not.toContain("A new fact");
+      expect(logged).not.toContain("New text");
+      expect(logged).not.toContain("x".repeat(20));
+    });
+
+    it.each([
+      ["missing", reply("A recap")],
+      ["not valid JSON", reply("A recap", "[not json")],
+      ["not a list", reply("A recap", JSON.stringify({ op: "add" }))],
+    ])(
+      "saves the recap and leaves every fact when the facts section is %s",
+      async (_case, text) => {
+        await seedFact("fact-1", "Existing fact", "job");
+        await seedConversation();
+        mockGenerateText.mockResolvedValueOnce({ text });
+
+        await run();
+
+        expect(await recapRow()).toMatchObject({ recap: "A recap" });
+        expect(await factRows()).toEqual([
+          {
+            id: "fact-1",
+            workspace_id: "ws-1",
+            text: "Existing fact",
+            author: "job",
+            agent_session_id: null,
+          },
+        ]);
+        expect(await memoryFactsReadAt("s1", "s1:0")).toBeInstanceOf(Date);
+      },
+    );
+
+    it("logs an unusable facts section with its length and not its text", async () => {
+      await seedConversation();
+      const unusable = "[SECRET FACTS NOT JSON";
+      mockGenerateText.mockResolvedValueOnce({
+        text: reply("A recap", unusable),
+      });
+
+      await run();
+
+      expect(await recapRow()).toMatchObject({ recap: "A recap" });
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        { agentSessionId: "s1", factsSectionLength: unusable.length },
+        "Unusable User facts section in memory extraction reply",
+      );
+      const logged = JSON.stringify([
+        ...mockLogger.info.mock.calls,
+        ...mockLogger.debug.mock.calls,
+        ...mockLogger.warn.mock.calls,
+        ...mockLogger.error.mock.calls,
+        ...mockLogger.fatal.mock.calls,
+      ]);
+      expect(logged).not.toContain(unusable);
+      expect(logged).not.toContain("SECRET FACTS");
+    });
+
+    it("sends a message whole and saves the recap when stored facts leave no room for facts", async () => {
+      await setProvider([
+        { id: "gpt-4o-mini", passthroughFileTypes: [], contextWindow: 16_384 },
+      ]);
+      await pg.exec(`
+        INSERT INTO "user_fact" ("id", "workspace_id", "text", "author")
+          SELECT 'fact-' || lpad(n::text, 3, '0'), 'ws-1', repeat('f', 500), 'job'
+          FROM generate_series(0, 99) AS n;
+      `);
+      const message = `Full message ${"m".repeat(20_000)}`;
+      await seedConversation({}, [
+        { id: "s1:0", role: "user", text: message },
+        { id: "s1:1", role: "assistant", text: "reply" },
+      ]);
+      mockGenerateText.mockResolvedValueOnce({ text: reply("A recap") });
+
+      await run();
+
+      expect(prompts()).toHaveLength(1);
+      const prompt = prompts()[0] ?? "";
+      expect(prompt.length).toBeLessThanOrEqual(32_768);
+      expect(section("new-messages")).toContain(message);
+      expect(section("new-messages")).not.toContain("[truncated]");
+      expect(prompt).not.toContain("<current-facts>");
+      expect(prompt).not.toContain("<unread-user-messages>");
+      expect(await recapRow()).toMatchObject({ recap: "A recap" });
+      expect(await memoryFactsReadAt("s1", "s1:0")).toBeNull();
+      expect(await factRows()).toHaveLength(100);
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agentSessionId: "s1",
+          messageIds: ["s1:0"],
+          messageCount: 1,
+          factCount: 100,
+        }),
+        "Memory recap extraction left User facts out of a call for lack of room",
+      );
+    });
+
+    it("leaves facts out of a call without cutting a message that cannot fit alongside them", async () => {
+      await setProvider([
+        { id: "gpt-4o-mini", passthroughFileTypes: [], contextWindow: 16_384 },
+      ]);
+      await seedFact("fact-1", "Prefers tea", "job");
+      const message = `Only fits without facts ${"m".repeat(20_000)}`;
+      await seedConversation({}, [
+        { id: "s1:0", role: "user", text: message },
+        { id: "s1:1", role: "assistant", text: "reply" },
+      ]);
+      mockGenerateText.mockResolvedValueOnce({ text: reply("A recap") });
+
+      await run();
+
+      expect(prompts()).toHaveLength(1);
+      const prompt = prompts()[0] ?? "";
+      expect(prompt.length).toBeLessThanOrEqual(32_768);
+      expect(section("new-messages")).toContain(message);
+      expect(section("new-messages")).not.toContain("[truncated]");
+      expect(prompt).not.toContain("<current-facts>");
+      expect(prompt).not.toContain("<unread-user-messages>");
+      expect(await recapRow()).toMatchObject({ recap: "A recap" });
+      expect(await memoryFactsReadAt("s1", "s1:0")).toBeNull();
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agentSessionId: "s1",
+          messageIds: ["s1:0"],
+          messageCount: 1,
+          factCount: 1,
+        }),
+        "Memory recap extraction left User facts out of a call for lack of room",
+      );
+    });
+
+    it("stops adding at 100 facts after applying removes", async () => {
+      await pg.exec(`
+        INSERT INTO "user_fact" ("id", "workspace_id", "text", "author")
+          SELECT 'fact-' || n, 'ws-1', 'Fact ' || n, 'agent'
+          FROM generate_series(0, 99) AS n;
+      `);
+      await seedConversation();
+      mockGenerateText.mockResolvedValueOnce({
+        text: reply("A recap", [
+          { op: "remove", id: "fact-0" },
+          { op: "add", text: "Added one" },
+          { op: "add", text: "Added two" },
+        ]),
+      });
+
+      await run();
+
+      const rows = await factRows();
+      expect(rows).toHaveLength(100);
+      expect(rows.some((row) => row.id === "fact-0")).toBe(false);
+      expect(rows.some((row) => row.text === "Added one")).toBe(true);
+      expect(rows.some((row) => row.text === "Added two")).toBe(false);
+    });
+
+    it("changes nothing at 100 facts when they all belong to the User", async () => {
+      await pg.exec(`
+        INSERT INTO "user_fact" ("id", "workspace_id", "text", "author")
+          SELECT 'fact-' || n, 'ws-1', 'Fact ' || n, 'user'
+          FROM generate_series(0, 99) AS n;
+      `);
+      await seedConversation();
+      const before = await factRows();
+      mockGenerateText.mockResolvedValueOnce({
+        text: reply("A recap", [
+          { op: "remove", id: "fact-0" },
+          { op: "add", text: "Added one" },
+          { op: "add", text: "Added two" },
+        ]),
+      });
+
+      await run();
+
+      expect(await factRows()).toEqual(before);
+    });
+
+    it("does not ask for facts again when rebuilding a recap from already-read messages", async () => {
+      await seedConversation();
+      mockGenerateText.mockResolvedValueOnce({
+        text: reply("First recap", [{ op: "add", text: "Learned once" }]),
+      });
+      await run();
+
+      const editedAt = minutes(10);
+      vi.setSystemTime(editedAt);
+      await pg.query(
+        `UPDATE "agent_session_message"
+         SET "parts" = $1::jsonb
+         WHERE "agent_session_id" = 's1' AND "id" = 's1:1'`,
+        [JSON.stringify([{ type: "text", text: "edited reply" }])],
+      );
+      await pg.query(
+        `UPDATE "agent_session"
+         SET "last_turn_at" = $1
+         WHERE "id" = 's1'`,
+        [editedAt],
+      );
+      mockGenerateText.mockClear();
+      mockGenerateText.mockResolvedValueOnce({
+        text: reply("Rebuilt recap", [
+          { op: "add", text: "Should not be added" },
+        ]),
+      });
+      vi.setSystemTime(minutes(80));
+
+      await run();
+
+      expect(section("new-messages")).toBe(
+        "user: session:s1 q0\n\nassistant: edited reply",
+      );
+      expect(prompts()[0]).not.toContain("<unread-user-messages>");
+      expect(prompts()[0]).not.toContain("<current-facts>");
+      expect((await factRows()).map((row) => row.text)).toEqual([
+        "Learned once",
+      ]);
+      expect(await recapRow()).toMatchObject({ recap: "Rebuilt recap" });
+    });
+
+    it("keeps a deleted fact deleted when its Session is next read", async () => {
+      await seedConversation({}, [
+        { id: "s1:0", role: "user", text: "I love jazz" },
+        { id: "s1:1", role: "assistant", text: "Nice" },
+      ]);
+      await seedFact("fact-1", "Loves jazz", "job", "s1");
+      const { db: testDb } = await import("../index.ts");
+
+      await deleteUserFact(testDb, { workspaceId: "ws-1" }, "fact-1");
+      expect(await memoryFactsReadAt("s1", "s1:0")).toBeInstanceOf(Date);
+      expect(await memoryFactsReadAt("s1", "s1:1")).toBeInstanceOf(Date);
+
+      mockGenerateText.mockResolvedValueOnce({
+        text: reply("A recap", [{ op: "add", text: "Loves jazz" }]),
+      });
+      await run();
+
+      expect(prompts()[0]).not.toContain("<unread-user-messages>");
+      expect(await factRows()).toEqual([]);
+    });
+
+    it("shows facts saved by an earlier call in the next call of a long Session", async () => {
+      await setProvider([
+        { id: "gpt-4o-mini", passthroughFileTypes: [], contextWindow: 16_384 },
+      ]);
+      const messages = padded(
+        Array.from({ length: 6 }, (_, i) => ({
+          id: `s1:${i}`,
+          role: i % 2 === 0 ? ("user" as const) : ("assistant" as const),
+          text: `m${i} `,
+        })),
+        6_000,
+      );
+      await seedConversation({}, messages);
+      let calls = 0;
+      mockGenerateText.mockImplementation(() => {
+        calls++;
+        return Promise.resolve({
+          text: reply(
+            `Recap ${calls}`,
+            calls === 1
+              ? [{ op: "add", text: "Prefers tea" }]
+              : [{ op: "add", text: "Works in Paris" }],
+          ),
+        });
+      });
+
+      await run();
+
+      expect(prompts()).toHaveLength(2);
+      expect(section("current-facts", 0)).toContain("No facts yet.");
+      expect(section("current-facts", 1)).toContain("Prefers tea");
+      expect(section("current-facts", 1)).toContain("Free places: 99");
+      const firstFact = (await factRows()).find(
+        (row) => row.text === "Prefers tea",
+      );
+      expect(firstFact).toBeDefined();
+      expect(section("current-facts", 1)).toContain(`id: ${firstFact!.id}`);
+      expect(section("unread-user-messages", 1)).toContain("m4");
+      expect(section("unread-user-messages", 1)).not.toContain("m0");
+      expect(section("unread-user-messages", 1)).not.toContain("m2");
+      expect((await factRows()).map((row) => row.text).sort()).toEqual([
+        "Prefers tea",
+        "Works in Paris",
+      ]);
+    });
   });
 
   describe("Job settings", () => {

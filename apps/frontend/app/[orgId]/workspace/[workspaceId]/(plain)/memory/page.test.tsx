@@ -121,7 +121,9 @@ describe("MemoryPage", () => {
 
     expect(screen.getByText("No facts yet")).toBeInTheDocument();
     expect(
-      screen.getByText("Only the Workspace owner can add one."),
+      screen.getByText(
+        "Facts are learned from the Workspace Owner's Sessions. Only the Workspace Owner can add one.",
+      ),
     ).toBeInTheDocument();
   });
 
@@ -165,6 +167,11 @@ describe("MemoryPage", () => {
     mockMemoryReads([]);
     const fetchMock = stubAcceptedSave(factRow({ text: "New fact" }), 201);
     renderMemory();
+    expect(
+      screen.getByText(
+        "Facts are learned from your Sessions, or you can add one yourself.",
+      ),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     const dialog = screen.getByRole("dialog");

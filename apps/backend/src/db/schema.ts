@@ -3,6 +3,7 @@ import {
   index,
   unique,
   uniqueIndex,
+  customType,
   foreignKey,
   primaryKey,
   check,
@@ -50,6 +51,24 @@ import type {
   ListToolsResult,
   OAuthAuthorizationServerInformation,
 } from "@ai-sdk/mcp";
+
+const unboundVector = customType<{
+  data: number[];
+  driverParam: string;
+}>({
+  dataType() {
+    return "vector";
+  },
+  toDriver(value: number[]): string {
+    return JSON.stringify(value);
+  },
+  fromDriver(value: unknown): number[] {
+    if (typeof value === "string") {
+      return JSON.parse(value) as number[];
+    }
+    return value as number[];
+  },
+});
 
 export const organization = pgTable(
   "organization",
@@ -315,6 +334,7 @@ export const agentSessionMessage = pgTable(
     metadata: t.jsonb("metadata").$type<AgentSessionMessageMetadata>(),
     deletedAt: t.timestamp("deleted_at"),
     memoryExcluded: t.boolean("memory_excluded").notNull().default(false),
+    memoryFactsReadAt: t.timestamp("memory_facts_read_at"),
     createdAt: t.timestamp("created_at").notNull().defaultNow(),
   }),
   (t) => [
@@ -377,6 +397,11 @@ export const agentSessionRecap = pgTable("agent_session_recap", (t) => ({
     .jsonb("covered_messages")
     .$type<AgentSessionRecapCoveredMessage[]>()
     .notNull(),
+  // why: no fixed dimensions and no HNSW index; dimensions vary per Workspace and search filters before measuring distance
+  embedding: unboundVector("embedding"),
+  embeddingProviderId: t.text("embedding_provider_id"),
+  embeddingModelId: t.text("embedding_model_id"),
+  embeddingDimensions: t.integer("embedding_dimensions"),
   createdAt: t.timestamp("created_at").notNull().defaultNow(),
   updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }));

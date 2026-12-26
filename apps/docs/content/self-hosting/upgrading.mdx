@@ -218,8 +218,11 @@ matters, move the Agent to a cheaper model.
 ### The Memory Tool set and Memory Summary Retention are gone
 
 The **Memory** Tool set is no longer offered, and upgrading removes it from
-every Agent's grants, keeping every other Tool set in place and in order. Agents
-get no memory tools, and the System prompt no longer names any.
+every Agent's grants, keeping every other Tool set in place and in order. Every
+Agent instead gets `searchPastSessions` and `readPastSession` on its own when
+Memory is on; an A2A endpoint's runs get `searchPastSessions` alone when its
+**Include Memories** is on. No Tool set is needed, and the tools are absent with
+Memory off, in a delegated Sub-Agent task, or with **Include Memories** off.
 
 **Memory Summary Retention** is gone from the Workspace form and the API.
 **Daily summaries are deleted on upgrade and not converted** to User facts or
@@ -230,7 +233,13 @@ The extraction job now builds Memory in the background from at most five
 Sessions per Agent, active in the last **30 days**. Once a Session has been quiet
 for an hour, it writes a **Session recap** for that Session; see [What Memory is
 built from](/concepts/memory-and-context#what-memory-is-built-from) for the
-limit and what is left out.
+limit and what is left out. Agents can search those recaps and open the Session
+behind a match.
+
+The extraction job also learns **User facts** from what the User wrote in their
+own Sessions, up to the Workspace's **100-fact** limit. Trigger runs and A2A
+Sessions never add, change or remove one. A fact deleted on the **Memory** page
+does not come back when its Session's recap is rebuilt.
 
 While Memory is on, the System prompt's **Memories** block holds the Workspace's
 **User facts** and the Agent's last five recaps of your own Sessions. A Trigger
@@ -238,7 +247,10 @@ run or A2A Session gets it only with **Include Memories** on, and turning Memory
 off removes it from the next Turn. A delegated Sub-Agent gets none.
 
 **Memory Extraction Model**, its Job settings, and the Workspace's **Memory
-Extraction Provider** and **Memory Embedding Provider** stay.
+Extraction Provider** and **Memory Embedding Provider** stay. Session recaps now
+use the **Memory Embedding Provider** so search works by meaning. Changing its
+embedding model or dimensions clears nothing: old embeddings are ignored and
+search falls back to keywords until the background job re-embeds the recaps.
 
 ### Chats are stored under new names
 

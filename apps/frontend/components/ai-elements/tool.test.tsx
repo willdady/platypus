@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentProps, ReactNode } from "react";
+import { BrainIcon } from "lucide-react";
 import {
+  getToolIcon,
   humanizeToolType,
   Tool,
   ToolContent,
@@ -20,6 +22,15 @@ describe("humanizeToolType", () => {
     ["web_search", "Web search"],
   ])("renders %s as %s", (type, expected) => {
     expect(humanizeToolType(type)).toBe(expected);
+  });
+
+  it("gives both past Session tools readable names and the Brain icon", () => {
+    expect(humanizeToolType("tool-searchPastSessions")).toBe(
+      "Search past sessions",
+    );
+    expect(humanizeToolType("tool-readPastSession")).toBe("Read past session");
+    expect(getToolIcon("tool-searchPastSessions")).toBe(BrainIcon);
+    expect(getToolIcon("tool-readPastSession")).toBe(BrainIcon);
   });
 });
 

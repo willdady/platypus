@@ -5,7 +5,7 @@ import {
   migratedPglite,
 } from "./migrated-pglite.test-fixtures.ts";
 
-const MIGRATION = "0129_drop_daily_summaries";
+const MIGRATION = "0131_drop_daily_summaries";
 
 let pg: PGlite;
 
