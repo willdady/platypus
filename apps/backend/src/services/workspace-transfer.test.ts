@@ -375,6 +375,29 @@ describe("transferWorkspace, whatever the history choice", () => {
     },
   );
 
+  it("marks the previous Owner's waiting Inbox entries removed, leaving the new Owner's own", async () => {
+    await pg.query(
+      `INSERT INTO "agent_session_inbox"
+         ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
+       VALUES ('chat-run', 'in-1', 1, 'user', 'steer', '[]', 'waiting'),
+              ('chat-done', 'in-2', 2, 'user', 'queue', '[]', 'waiting'),
+              ('chat-done', 'in-3', 3, 'user', 'queue', '[]', 'delivered'),
+              ('chat-2', 'in-4', 1, 'user', 'steer', '[]', 'waiting')`,
+    );
+
+    await transfer("u-new", true);
+
+    const inbox = await rows(
+      `SELECT "id", "state" FROM "agent_session_inbox" ORDER BY "id"`,
+    );
+    expect(inbox).toEqual([
+      { id: "in-1", state: "removed" },
+      { id: "in-2", state: "removed" },
+      { id: "in-3", state: "delivered" },
+      { id: "in-4", state: "waiting" },
+    ]);
+  });
+
   it("marks every message in the Workspace's Sessions read when history is kept", async () => {
     await pg.query(
       `INSERT INTO "agent_session_message"

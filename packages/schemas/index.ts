@@ -463,6 +463,12 @@ export const formatFileSize = (bytes: number): string => {
  * metadata, which only the server writes. The backend also runs it through the
  * AI SDK's `validateUIMessages`, which knows each part's shape.
  */
+const turnMessagePartsSchema = z.array(
+  z.looseObject({
+    type: z.enum(["text", "file", "data-sandbox-upload"]),
+  }),
+);
+
 export const turnSubmitSchema = z.discriminatedUnion("trigger", [
   turnInputSchema
     .extend({
@@ -470,11 +476,7 @@ export const turnSubmitSchema = z.discriminatedUnion("trigger", [
       message: z.strictObject({
         id: z.string().min(1),
         role: z.literal("user"),
-        parts: z.array(
-          z.looseObject({
-            type: z.enum(["text", "file", "data-sandbox-upload"]),
-          }),
-        ),
+        parts: turnMessagePartsSchema,
       }),
       // Always stated, null for a Session's first message: the server never
       // guesses what a message follows.
@@ -527,6 +529,76 @@ export const agentSessionCompactSchema = z.strictObject({
 });
 
 export type TurnSubmitData = z.infer<typeof turnSubmitSchema>;
+
+// Agent Session inbox (issue #2593): a message saved for a Session while its
+// Agent is replying, to become a Turn of its own when the reply ends.
+
+export const agentSessionInboxKindSchema = z.enum(["user", "task_result"]);
+export type AgentSessionInboxKind = z.infer<typeof agentSessionInboxKindSchema>;
+
+export const agentSessionInboxDeliverySchema = z.enum(["steer", "queue"]);
+export type AgentSessionInboxDelivery = z.infer<
+  typeof agentSessionInboxDeliverySchema
+>;
+
+export const agentSessionInboxStateSchema = z.enum([
+  "waiting",
+  "delivered",
+  "removed",
+]);
+export type AgentSessionInboxState = z.infer<
+  typeof agentSessionInboxStateSchema
+>;
+
+export const agentSessionInboxEntrySchema = z.object({
+  id: z.string(),
+  agentSessionId: z.string(),
+  position: z.number().int(),
+  kind: agentSessionInboxKindSchema,
+  delivery: agentSessionInboxDeliverySchema.nullable(),
+  // Typed like a stored message, not restated: the AI SDK validates part shapes.
+  parts: z.custom<PlatypusUIMessage["parts"]>(),
+  search: z.boolean(),
+  state: agentSessionInboxStateSchema,
+  taskAgentSessionId: z.string().nullable(),
+  taskOutcome: z.string().nullable(),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+});
+
+export type AgentSessionInboxEntry = z.infer<
+  typeof agentSessionInboxEntrySchema
+>;
+
+export const agentSessionInboxListSchema = z.object({
+  results: z.array(agentSessionInboxEntrySchema),
+});
+
+export const agentSessionInboxCreateSchema = strictRequest(
+  z.object({
+    id: z.string().min(1),
+    parts: turnMessagePartsSchema,
+    delivery: agentSessionInboxDeliverySchema,
+    search: z.boolean().optional(),
+  }),
+);
+
+export type AgentSessionInboxCreate = z.infer<
+  typeof agentSessionInboxCreateSchema
+>;
+
+export const agentSessionInboxUpdateSchema = strictRequest(
+  z.object({
+    parts: turnMessagePartsSchema.optional(),
+    delivery: agentSessionInboxDeliverySchema.optional(),
+  }),
+).refine((data) => data.parts !== undefined || data.delivery !== undefined, {
+  message: "Provide the parts or the delivery to change.",
+});
+
+export type AgentSessionInboxUpdate = z.infer<
+  typeof agentSessionInboxUpdateSchema
+>;
 
 export const agentSessionListItemSchema = agentSessionSchema
   .pick({

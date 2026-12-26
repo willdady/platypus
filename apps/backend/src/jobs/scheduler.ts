@@ -52,6 +52,7 @@ import { turnIdForLeaf } from "../services/a2a-task-state.ts";
 import { env } from "../env.ts";
 import { errorMessage } from "../utils/error-message.ts";
 import { oneRow } from "../db/one-row.ts";
+import { startWaitingInboxTurns } from "../services/agent-session-inbox.ts";
 
 export function scheduleAligned(
   name: string,
@@ -433,6 +434,10 @@ export function startScheduler(): () => void {
         } catch (error) {
           logger.error({ error }, "Session recovery sweep failed");
         }
+        // why: a restart loses in-process run-end kicks, so waiting Inbox entries are found here
+        void startWaitingInboxTurns().catch((error: unknown) => {
+          logger.error({ error }, "Starting waiting Inbox Turns failed");
+        });
         // why: due Triggers fire before any delivery sweep, and the sweep runs in the background so it never holds the lock
         try {
           await processDueTriggers();

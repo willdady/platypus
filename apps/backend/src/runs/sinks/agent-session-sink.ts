@@ -72,7 +72,10 @@ export type AgentSessionSinkParams = {
   agentId?: string;
   onEnded?: (status: RunStatus) => void;
   onEnding?: (tx: FollowUpTx, status: RunStatus) => Promise<unknown>;
-  onClaimed?: (tx: Tx) => Promise<void>;
+  onClaimed?: (
+    tx: Tx,
+    claimed: { activeLeafId: string | null },
+  ) => Promise<void>;
   // why: a lost-claim cancel must name the turn so a newer turn reusing the run id is not aborted
   turnId?: string;
   // why: resource release (e.g. the in-process A2A slot) is independent of the terminal status report and must run on every exit, including a lost claim
@@ -169,6 +172,8 @@ export class AgentSessionSink implements RunSink {
           activeLeafId: agentSessionTable.activeLeafId,
         });
       if (!message) this.leafBefore = updated[0]?.activeLeafId;
+      // why: captured before this turn replaces it, so a caller can detect a race
+      const activeLeafId = updated[0]?.activeLeafId ?? null;
 
       if (updated.length === 0) {
         try {
@@ -236,7 +241,7 @@ export class AgentSessionSink implements RunSink {
           ),
         );
 
-      await this.params.onClaimed?.(tx);
+      await this.params.onClaimed?.(tx, { activeLeafId });
     });
     this.claimed = true;
     this.startHeartbeat();
