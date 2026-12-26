@@ -46,9 +46,12 @@ import { formatRelativeTime } from "@/lib/relative-time";
 import { workspaceRoutes } from "@/lib/routes";
 
 function authorLabel(author: UserFact["author"], isOwner: boolean): string {
-  if (author === "agent") return "An Agent";
-  if (author === "job") return "Background job";
-  return isOwner ? "You" : "Workspace Owner";
+  if (author === "job") return "Learned automatically from a session";
+  if (author === "agent")
+    return isOwner
+      ? "You asked an agent to remember this"
+      : "The Workspace Owner asked an agent to remember this";
+  return isOwner ? "Written by you" : "Written by the Workspace Owner";
 }
 
 function FactDialog({

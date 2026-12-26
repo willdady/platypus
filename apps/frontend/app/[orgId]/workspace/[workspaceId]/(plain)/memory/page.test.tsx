@@ -93,9 +93,13 @@ describe("MemoryPage", () => {
 
     expect(screen.getByText("Prefers concise answers")).toBeInTheDocument();
     expect(screen.getByText("**Works** on invoices")).toBeInTheDocument();
-    expect(screen.getByText("You")).toBeInTheDocument();
-    expect(screen.getByText("An Agent")).toBeInTheDocument();
-    expect(screen.getByText("Background job")).toBeInTheDocument();
+    expect(screen.getByText("Written by you")).toBeInTheDocument();
+    expect(
+      screen.getByText("You asked an agent to remember this"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Learned automatically from a session"),
+    ).toBeInTheDocument();
     expect(screen.getAllByText(/Updated/)).toHaveLength(3);
     expect(screen.getByText("3 of 100")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "View session" })).toHaveAttribute(
@@ -109,8 +113,10 @@ describe("MemoryPage", () => {
     mockMemoryReads([factRow()]);
     renderMemory();
 
-    expect(screen.getByText("Workspace Owner")).toBeInTheDocument();
-    expect(screen.queryByText("You")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Written by the Workspace Owner"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Written by you")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Add fact" }),
     ).not.toBeInTheDocument();

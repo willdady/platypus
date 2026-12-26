@@ -234,11 +234,18 @@ anything longer is refused rather than shortened.
 A Workspace holds up to **100 facts**, whoever wrote them.
 
 Open **Memory** in the Workspace navigation, between **Artifacts** and
-**Workspace settings**. Each fact shows its text as plain text, who wrote it —
-**You**, **An Agent** or **Background job** — when it last changed, and a link
-to the Session that produced it when there is one. When someone other than the
-Workspace Owner opens the page, **You** reads **Workspace Owner** instead. The
-page shows the count, such as "12 of 100".
+**Workspace settings**. Each fact shows its text as plain text, how it got there,
+when it last changed, and a link to the Session that produced it when there is
+one. The page shows the Workspace Owner one of these:
+
+- **Written by you** — you added the fact, or edited it.
+- **You asked an agent to remember this** — an Agent saved it in a Session when
+  you asked.
+- **Learned automatically from a session** — Memory picked it up from what you
+  said, without being asked.
+
+Anyone else sees **the Workspace Owner** in place of **you**. The page shows the
+count, such as "12 of 100".
 
 The Workspace Owner can add, edit and delete facts. Editing a fact written by an
 Agent or background job makes the Owner its author. Deleting one asks for
@@ -269,16 +276,17 @@ Every Agent in the Workspace is given its User facts in the System prompt while
 Memory is on.
 
 In your own Session with Memory on, you can also ask the Agent to remember or
-forget something. Asking it to remember saves a User fact marked **An Agent**,
-with a link to that Session; it can replace a fact written by an Agent or the
-background job. Asking it to forget deletes the facts you name that an Agent or
-the background job wrote, and lists the facts written by you that it could not
-delete, so you can delete them on the **Memory** page instead. It also tells you
-which earlier Session recaps still mention it and that deleting a Session
-removes its recap, and that the current conversation still contains it. A fact
-forgotten this way does not come back when the background job reads that
-Session. At the **100-fact** limit the Agent can replace one of its own or the
-background job's facts, or tell you to delete one on the **Memory** page first.
+forget something. Asking it to remember saves a User fact marked **You asked an
+agent to remember this**, with a link to that Session; it can replace a fact
+written by an Agent or the background job. Asking it to forget deletes the facts
+you name that an Agent or the background job wrote, and lists the facts written
+by you that it could not delete, so you can delete them on the **Memory** page
+instead. It also tells you which earlier Session recaps still mention it and
+that deleting a Session removes its recap, and that the current conversation
+still contains it. A fact forgotten this way does not come back when the
+background job reads that Session. At the **100-fact** limit the Agent can
+replace one of its own or the background job's facts, or tell you to delete one
+on the **Memory** page first.
 
 These two Tools are only offered to you in your own Session. They are absent in
 Trigger runs, A2A Sessions and delegated Sub-Agent tasks, and with Memory off.

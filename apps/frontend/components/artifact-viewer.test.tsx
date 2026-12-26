@@ -3,10 +3,7 @@ import type { ComponentProps } from "react";
 import { act, render, screen, fireEvent } from "@testing-library/react";
 import { formatDateTime } from "@/lib/format-date";
 
-const { artifactHook, versionsHook, copy, scopedList } = vi.hoisted(() => ({
-  scopedList: vi.fn<
-    (entity?: unknown, scope?: unknown) => { results: unknown[] }
-  >(() => ({ results: [] })),
+const { artifactHook, versionsHook, copy } = vi.hoisted(() => ({
   artifactHook:
     vi.fn<
       (
@@ -38,10 +35,6 @@ vi.mock("@/hooks/use-artifact", async (importOriginal) => {
   };
 });
 vi.mock("@/lib/clipboard", () => ({ copyWithToast: copy }));
-vi.mock("@/hooks/use-scoped-list", () => ({
-  useScopedList: (entity?: unknown, scope?: unknown) =>
-    scopedList(entity, scope),
-}));
 vi.mock("@/components/auth-provider", () => ({
   useAuth: () => ({ user: { id: "u1" }, isPending: false }),
   useBackendUrl: () => "http://test",
@@ -134,8 +127,6 @@ function renderViewer(
 }
 
 beforeEach(() => {
-  scopedList.mockReset();
-  scopedList.mockReturnValue({ results: [] });
   artifactHook.mockReset();
   artifactHook.mockReturnValue({ data: markdown, isLoading: false });
   versionsHook.mockReset();
@@ -148,7 +139,7 @@ afterEach(() => {
 });
 
 describe("ArtifactViewer", () => {
-  it("shows Created by linking to the available Agent", () => {
+  it("names the creating Agent as plain text", () => {
     artifactHook.mockReturnValue({
       data: {
         ...markdown,
@@ -160,100 +151,12 @@ describe("ArtifactViewer", () => {
       },
       isLoading: false,
     });
-    scopedList.mockReturnValue({
-      results: [{ id: "agent-1", name: "Helper" }],
-    });
 
     renderViewer({ showCreator: true });
 
-    expect(screen.getByText(/Created by/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Helper" })).toHaveAttribute(
-      "href",
-      "/org-1/workspace/ws-1/agents/agent-1",
-    );
-  });
-
-  it("shows Created by linking to the archived Agent's Sessions", () => {
-    artifactHook.mockReturnValue({
-      data: {
-        ...markdown,
-        artifact: {
-          ...markdown.artifact,
-          createdByAgentId: "agent-old",
-          createdByAgentName: "Old Helper",
-        },
-      },
-      isLoading: false,
-    });
-    scopedList.mockImplementation((entity?: unknown) =>
-      entity === "agents?archived=true"
-        ? { results: [{ id: "agent-old", name: "Old Helper" }] }
-        : { results: [] },
-    );
-
-    renderViewer({ showCreator: true });
-
-    expect(screen.getByRole("link", { name: "Old Helper" })).toHaveAttribute(
-      "href",
-      "/org-1/workspace/ws-1/agents/agent-old/sessions?sessions=agent-old",
-    );
-  });
-
-  it("shows Created by linking to the detached Agent's Sessions using its name", () => {
-    artifactHook.mockReturnValue({
-      data: {
-        ...markdown,
-        artifact: {
-          ...markdown.artifact,
-          createdByAgentId: "agent-detached",
-          createdByAgentName: "Detached Helper",
-        },
-      },
-      isLoading: false,
-    });
-    scopedList.mockImplementation((entity?: unknown) =>
-      entity === "agents?archived=true"
-        ? {
-            results: [
-              {
-                id: "agent-detached",
-                name: "Detached Helper",
-                reason: "detached",
-              },
-            ],
-          }
-        : { results: [] },
-    );
-
-    renderViewer({ showCreator: true });
-
+    expect(screen.getByText("Created by Helper")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Detached Helper" }),
-    ).toHaveAttribute(
-      "href",
-      "/org-1/workspace/ws-1/agents/agent-detached/sessions?sessions=agent-detached",
-    );
-  });
-
-  it("shows Created by as plain text when a detached Agent has no Sessions here", () => {
-    artifactHook.mockReturnValue({
-      data: {
-        ...markdown,
-        artifact: {
-          ...markdown.artifact,
-          createdByAgentId: "agent-gone",
-          createdByAgentName: "Detached Helper",
-        },
-      },
-      isLoading: false,
-    });
-
-    renderViewer({ showCreator: true });
-
-    expect(screen.getByText(/Created by/)).toBeInTheDocument();
-    expect(screen.getByText("Detached Helper")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("link", { name: "Detached Helper" }),
+      screen.queryByRole("link", { name: /Helper/ }),
     ).not.toBeInTheDocument();
   });
 
@@ -267,18 +170,18 @@ describe("ArtifactViewer", () => {
     artifactHook.mockReturnValue({
       data: {
         ...markdown,
-        artifact: { ...markdown.artifact, createdByAgentId: "agent-1" },
+        artifact: {
+          ...markdown.artifact,
+          createdByAgentId: "agent-1",
+          createdByAgentName: "Helper",
+        },
       },
       isLoading: false,
-    });
-    scopedList.mockReturnValue({
-      results: [{ id: "agent-1", name: "Helper" }],
     });
 
     renderViewer();
 
     expect(screen.queryByText(/Created by/)).not.toBeInTheDocument();
-    expect(scopedList).toHaveBeenCalledTimes(2);
   });
 
   it("shows the title, type and version with the rendered preview", () => {

@@ -107,6 +107,7 @@ export function useAgentSessionPages({
 
   return {
     results,
+    totalCount: lastPage?.totalCount,
     error,
     setSize,
     mutate,
