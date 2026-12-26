@@ -137,6 +137,8 @@ const toolIcons: Record<string, LucideIcon> = {
   read_url: GlobeIcon,
   searchPastSessions: BrainIcon,
   readPastSession: BrainIcon,
+  rememberFact: BrainIcon,
+  forgetFact: BrainIcon,
   // why: one delegate tool for every Sub-Agent, drawn like its activity rows
   delegate: BotIcon,
   shellExec: TerminalIcon,

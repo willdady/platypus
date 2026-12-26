@@ -244,10 +244,18 @@ own Sessions, up to the Workspace's **100-fact** limit. Trigger runs and A2A
 Sessions never add, change or remove one. A fact deleted on the **Memory** page
 does not come back when its Session's recap is rebuilt.
 
+In the User's own Session with Memory on, the Agent also gets `rememberFact` and
+`forgetFact`: asking it to remember saves a User fact, and asking it to forget
+deletes facts written by an Agent or the background job, never one the User wrote
+or edited. Both are absent in Trigger runs, A2A Sessions, delegated Sub-Agent
+tasks and with Memory off. Forgetting a fact also stops the background job from
+learning it again from earlier messages in that Session.
+
 While Memory is on, the System prompt's **Memories** block holds the Workspace's
 **User facts** and the Agent's last five recaps of your own Sessions. A Trigger
 run or A2A Session gets it only with **Include Memories** on, and turning Memory
-off removes it from the next Turn. A delegated Sub-Agent gets none.
+off removes it from the next Turn. A delegated Sub-Agent gets the User facts
+when the run that delegated to it was given Memory, and no recaps.
 
 **Memory Extraction Model**, its Job settings, and the Workspace's **Memory
 Extraction Provider** and **Memory Embedding Provider** stay. Session recaps now

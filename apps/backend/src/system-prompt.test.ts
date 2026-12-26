@@ -650,3 +650,36 @@ describe("renderSystemPrompt — sandbox fragment", () => {
     expect(withIt).toMatch(/never write a link/i);
   });
 });
+
+describe("renderSystemPrompt — User fact Tools", () => {
+  it("adds no line when the fact Tools are absent", () => {
+    expect(renderSystemPrompt(baseCtx())).not.toContain("rememberFact");
+    expect(renderSystemPrompt(baseCtx())).not.toContain("forgetFact");
+    expect(renderSystemPrompt(baseCtx())).not.toContain("beats the facts");
+  });
+
+  it("adds one line when the fact Tools are present, saying a newer Tool result beats the facts above", () => {
+    const out = renderSystemPrompt({
+      ...baseCtx(),
+      memoriesBlock: memoryBlock(),
+      factTools: { remember: true, forget: true },
+    });
+    expect(out).toContain(
+      "A newer Tool result beats the facts listed above (rememberFact or forgetFact).",
+    );
+    expect(out.indexOf("<memories>")).toBeLessThan(
+      out.indexOf("beats the facts listed above"),
+    );
+  });
+
+  it("names only the Tool the turn has", () => {
+    const out = renderSystemPrompt({
+      ...baseCtx(),
+      factTools: { remember: true, forget: false },
+    });
+    expect(out).toContain(
+      "A newer Tool result beats the facts listed above (rememberFact).",
+    );
+    expect(out).not.toContain("forgetFact");
+  });
+});

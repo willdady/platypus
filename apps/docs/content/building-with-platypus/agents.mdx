@@ -294,23 +294,26 @@ A Sub-Agent run is not a Turn, and it gets far less than the same Agent gets in
 a Session. What it does get is everything that belongs to the Agent itself: its
 own **model**, its own **Instructions** verbatim, its granted **Tool sets**, its
 **Max steps** and **sampling parameters**, and its Provider's **security
-guardrails**. Between the Instructions and the guardrails, Platypus adds one
-line of its own: its final message is all the parent sees. Plus the `task`
-string the parent wrote.
+guardrails**. When the run that delegated to it was given Memory, it also gets
+the Workspace's **User facts** straight after its Instructions, with no Session
+recaps, fitted to its own text budget by leaving out whole facts that do not fit.
+Between the Instructions and the guardrails, Platypus adds one line of its own:
+its final message is all the parent sees. Plus the `task` string the parent
+wrote.
 
 An Agent generates the same way wherever it runs. Set Temperature on an Agent
 and a delegated run uses it, exactly as a Turn would.
 
 Everything else is absent:
 
-| Not passed to a Sub-Agent | Consequence                                                                                                                                                                           |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Skills**                | Attaching a Skill to an Agent used as a Sub-Agent does nothing in that run — no catalogue is injected and `loadSkill` isn't offered. Fold the know-how into its Instructions instead. |
-| **Memories and Context**  | No user Context, no Workspace Context, no User facts or Session recaps, and no `searchPastSessions` or `readPastSession`.                                                             |
-
-| **Workspace / user identity** | No Workspace id or user name in the prompt. Tools needing one still work; the prompt won't mention it. |
-| **Session history** | The Sub-Agent sees only the `task` string, never the conversation it came from. |
-| **Its own Sub-Agents** | Delegation is one level deep — see below. |
+| Not passed to a Sub-Agent     | Consequence                                                                                                                                                                           |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Skills**                    | Attaching a Skill to an Agent used as a Sub-Agent does nothing in that run — no catalogue is injected and `loadSkill` isn't offered. Fold the know-how into its Instructions instead. |
+| **Contexts**                  | No user Context and no Workspace Context.                                                                                                                                             |
+| **Session recaps and tools**  | No Session recaps, and no `searchPastSessions` or `readPastSession`. It never creates a recap or a User fact.                                                                         |
+| **Workspace / user identity** | No Workspace id or user name in the prompt. Tools needing one still work; the prompt won't mention it.                                                                                |
+| **Session history**           | The Sub-Agent sees only the `task` string, never the conversation it came from.                                                                                                       |
+| **Its own Sub-Agents**        | Delegation is one level deep — see below.                                                                                                                                             |
 
 <Callout type="warning">
   Because the parent's `task` string is the Sub-Agent's entire view of the

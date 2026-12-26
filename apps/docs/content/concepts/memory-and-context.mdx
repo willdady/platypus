@@ -64,7 +64,23 @@ With Memory on, the **Memories** part of the system prompt holds the Workspace's
 - your own Sessions;
 - a **Trigger** run or an **A2A** Session only when its **Include Memories**
   setting is on (off by default);
-- delegated **Sub-Agents** never get it.
+- a delegated **Sub-Agent** when the run that delegated to it was given Memory
+  — your **User facts** only, with no recaps and no past-Session Tools.
+
+Which runs take part:
+
+| Run                                  | Is given                                              | Past Sessions it can reach              | Creates                             |
+| ------------------------------------ | ----------------------------------------------------- | --------------------------------------- | ----------------------------------- |
+| Your own Session                     | User facts, the Agent's last five recaps              | Its Agent's earlier Sessions            | Recap and User facts                |
+| Delegated task                       | User facts, when the run that delegated it has Memory | None                                    | Nothing                             |
+| Trigger run, **Include Memories** on | User facts, the Agent's last five recaps              | Its Agent's earlier Sessions            | Recap, with **Extract Memories** on |
+| A2A Session, **Include Memories** on | User facts, the Agent's last five recaps              | Its past recaps, without other clients' | Recap, with **Extract Memories** on |
+
+A delegated task from a Trigger run or an A2A Session follows that run's
+**Include Memories** setting. A Trigger run or A2A Session with it off gets
+nothing, and creates a recap only with **Extract Memories** on. Recaps of
+Trigger runs and A2A Sessions are never among the five; search reaches them
+only when **Include Memories** is on.
 
 A Session gets only the facts and recaps of its own Workspace, so a Shared
 Agent's Memory never crosses Workspaces. The facts are every User fact in the
@@ -105,13 +121,13 @@ excluded from Memory. Later messages in the new Session never wait, and Trigger
 runs and A2A Sessions never wait or get an excerpt.
 
 <Callout type="warning">
-  Saying something memorable and expecting the assistant to recall it later in
-  the same Session is the trap. The Memory extraction job runs in the background
-  and writes a Session recap after the Session has been quiet for an hour, so
-  the Session you are in keeps the snapshot it started with — the new recap is
-  not in it, and a fact changed elsewhere does not appear until after an hour of
-  quiet. Within one Session, the conversation itself is what carries recent
-  facts.
+  The Memory extraction job runs in the background and writes a Session recap
+  after the Session has been quiet for an hour, so the Session you are in keeps
+  the snapshot it started with — a new recap is not in it, and a fact changed
+  elsewhere does not appear until after an hour of quiet. In your own Session
+  with Memory on, you can instead ask the Agent to remember or forget something;
+  its Tool result tells it what changed right away, and the change shows on the
+  **Memory** page at once.
 </Callout>
 
 ### What Memory is built from
@@ -225,6 +241,24 @@ The extraction job creates facts automatically from the User's own words, and
 the Workspace Owner can still add, edit and delete them on the **Memory** page.
 Every Agent in the Workspace is given its User facts in the System prompt while
 Memory is on.
+
+In your own Session with Memory on, you can also ask the Agent to remember or
+forget something. Asking it to remember saves a User fact marked **An Agent**,
+with a link to that Session; it can replace a fact written by an Agent or the
+background job. Asking it to forget deletes the facts you name that an Agent or
+the background job wrote, and lists the facts written by you that it could not
+delete, so you can delete them on the **Memory** page instead. It also tells you
+which earlier Session recaps still mention it and that deleting a Session
+removes its recap, and that the current conversation still contains it. A fact
+forgotten this way does not come back when the background job reads that
+Session. At the **100-fact** limit the Agent can replace one of its own or the
+background job's facts, or tell you to delete one on the **Memory** page first.
+
+These two Tools are only offered to you in your own Session. They are absent in
+Trigger runs, A2A Sessions and delegated Sub-Agent tasks, and with Memory off.
+The current Session's System prompt keeps the facts it started with; the Tool
+result is how the conversation knows what changed, and other Agents see the
+change in their next Session or after an hour of quiet.
 
 ## Context
 

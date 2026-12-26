@@ -106,3 +106,14 @@ when no Sandbox is configured no longer produces the orientation block, because
 the tools are absent from the turn. The fragment's wording is byte-identical on
 the turns where it still appears, so the stable-prefix argument above is
 unaffected.
+
+## Note: delegated Agents and User facts after ADR-0060
+
+ADR-0060 narrows the rule above that a Sub-Agent is given only its Instructions
+(or the canned line) and its guardrails. When the run that delegates was given
+Memory, a Sub-Agent is also given the Workspace's **User facts**, rendered as a
+`<memories>` block straight after its Instructions with the same opening line as
+the main prompt, but with no recaps. The facts are the ones the delegating
+run used, fitted to the Sub-Agent's own text budget by leaving out whole facts,
+and sit before the handover line and the guardrails, which remain last. A Sub-Agent still gets none of the other fragments, no past-Session
+Tools, and creates no recap or User fact. The text above is left as written.

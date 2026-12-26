@@ -201,13 +201,13 @@ export function createTriggerTools(
       .boolean()
       .optional()
       .describe(
-        "If true, the trigger's runs include the user's User facts and recent Session recaps in the system prompt. Defaults to false, so a run's prompt does not vary with unrelated Session activity.",
+        "Give this trigger's runs your User facts and the agent's recent session recaps, and let the agent search and open its past sessions.",
       ),
     extractMemories: z
       .boolean()
       .optional()
       .describe(
-        "If true, memories are extracted from the trigger's run transcripts as they are from Sessions. Defaults to false: a run has no user whose preferences a memory would capture.",
+        "Write a recap of each run, which this agent can find later. Runs never create User facts.",
       ),
   };
 

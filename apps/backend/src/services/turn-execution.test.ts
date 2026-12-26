@@ -100,6 +100,22 @@ vi.mock("../storage/utils.ts", async () => {
   return { ...actual, inlineFileUrls: mockInlineFileUrls };
 });
 
+const { delegateToolsCalls } = vi.hoisted(() => ({
+  delegateToolsCalls: [] as unknown[][],
+}));
+vi.mock("../tools/sub-agent.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../tools/sub-agent.ts")>();
+  return {
+    ...actual,
+    createDelegateTools: (
+      ...args: Parameters<typeof actual.createDelegateTools>
+    ) => {
+      delegateToolsCalls.push(args);
+      return actual.createDelegateTools(...args);
+    },
+  };
+});
+
 import {
   prepareTurn,
   validateTurnAttachments,
@@ -3456,6 +3472,242 @@ describe("validateTurnAttachments", () => {
   });
 });
 
+describe("User facts for delegated Agents", () => {
+  const parent = {
+    ...baseAgent,
+    subAgentIds: ["sub-1"],
+  };
+  const subAgent = {
+    ...baseAgent,
+    id: "sub-1",
+    name: "Research Agent",
+    description: "Looks things up.",
+    instructions: "Research carefully.",
+  };
+  const snapshot: MemorySnapshot = {
+    facts: [{ id: "fact-1", text: "Likes coffee." }],
+    recaps: [
+      {
+        agentSessionId: "old-session",
+        date: "2026-04-29",
+        text: "Talked about plans.",
+      },
+    ],
+  };
+
+  const setup = (
+    options: {
+      workspace?: typeof baseWorkspace;
+      memories?: MemorySnapshot;
+    } = {},
+  ) => {
+    const base = createInMemoryTurnQueries({
+      workspaces: [options.workspace ?? baseWorkspace],
+      agents: [parent, subAgent],
+      providers: [baseProvider],
+      memories: [
+        {
+          agentId: parent.id,
+          workspaceId: "ws-1",
+          snapshot: options.memories ?? snapshot,
+        },
+      ],
+    });
+    const reads: unknown[] = [];
+    const queries = {
+      ...base,
+      getMemorySnapshot(args: {
+        agentId: string;
+        workspaceId: string;
+        excludeAgentSessionId?: string;
+      }) {
+        reads.push(args);
+        return base.getMemorySnapshot(args);
+      },
+    };
+    return { queries, reads };
+  };
+
+  const factsPassedToDelegates = () =>
+    delegateToolsCalls.map((args) => args.at(-1));
+
+  const run = (
+    overrides: Partial<Parameters<typeof prepareTurn>[0]>,
+    queries: TurnQueries,
+  ) =>
+    prepareTurn(
+      {
+        ...baseInput,
+        request: { agentId: parent.id },
+        principal: { kind: "user", userId: "user-1", name: "Test User" },
+        ...overrides,
+      },
+      queries,
+    );
+
+  beforeEach(() => {
+    delegateToolsCalls.length = 0;
+  });
+
+  it("gives a delegated Agent the User facts from the User Session's pinned snapshot and no recaps", async () => {
+    const live: MemorySnapshot = {
+      facts: [{ id: "fact-live", text: "Live fact." }],
+      recaps: [],
+    };
+    const { queries, reads } = setup({ memories: live });
+
+    const turn = await run(
+      { memorySnapshot: serializeMemorySnapshot(snapshot) },
+      queries,
+    );
+
+    expect(reads).toEqual([]);
+    expect(factsPassedToDelegates()).toEqual([snapshot.facts]);
+    expect(turn.stream.tools).toHaveProperty("delegate");
+    await turn.dispose();
+  });
+
+  it("a Trigger run with Include Memories on reads the facts once and gives the same facts to its delegated Agent", async () => {
+    const { queries, reads } = setup();
+
+    const turn = await run(
+      {
+        runMode: "headless",
+        includeMemories: true,
+        principal: {
+          kind: "trigger",
+          triggerId: "tr-1",
+          onBehalfOfUserId: "user-1",
+          name: "Owner",
+        },
+      },
+      queries,
+    );
+
+    expect(reads).toHaveLength(1);
+    expect(factsPassedToDelegates()).toEqual([snapshot.facts]);
+    expect(turn.stream.system).toContain("Likes coffee.");
+    expect(turn.stream.system).toContain("Talked about plans.");
+    await turn.dispose();
+  });
+
+  it("a Trigger run with Include Memories off gives its delegated Agent no facts and reads no Memory", async () => {
+    const { queries, reads } = setup();
+
+    const turn = await run(
+      {
+        runMode: "headless",
+        includeMemories: false,
+        principal: {
+          kind: "trigger",
+          triggerId: "tr-1",
+          onBehalfOfUserId: "user-1",
+          name: "Owner",
+        },
+      },
+      queries,
+    );
+
+    expect(reads).toEqual([]);
+    expect(factsPassedToDelegates()).toEqual([[]]);
+    await turn.dispose();
+  });
+
+  it("an A2A Session with Include Memories on gives its delegated Agent the User facts", async () => {
+    const { queries, reads } = setup();
+
+    const turn = await run(
+      {
+        runMode: "headless",
+        includeMemories: true,
+        a2aClientName: "Client One",
+        principal: {
+          kind: "a2a",
+          endpointId: "ep-1",
+          tokenId: "tok-1",
+          name: "Client One",
+          onBehalfOfUserId: "user-1",
+        },
+      },
+      queries,
+    );
+
+    expect(reads).toHaveLength(1);
+    expect(factsPassedToDelegates()).toEqual([snapshot.facts]);
+    await turn.dispose();
+  });
+
+  it("an A2A Session with Include Memories off gives its delegated Agent no facts", async () => {
+    const { queries, reads } = setup();
+
+    const turn = await run(
+      {
+        runMode: "headless",
+        includeMemories: false,
+        a2aClientName: "Client One",
+        principal: {
+          kind: "a2a",
+          endpointId: "ep-1",
+          tokenId: "tok-1",
+          name: "Client One",
+          onBehalfOfUserId: "user-1",
+        },
+      },
+      queries,
+    );
+
+    expect(reads).toEqual([]);
+    expect(factsPassedToDelegates()).toEqual([[]]);
+    await turn.dispose();
+  });
+
+  it("gives a delegated Agent no facts while Memory is off in the Workspace", async () => {
+    const { queries, reads } = setup({
+      workspace: { ...baseWorkspace, memoryExtractionProviderId: null },
+    });
+
+    const turn = await run({ includeMemories: true }, queries);
+
+    expect(reads).toEqual([]);
+    expect(factsPassedToDelegates()).toEqual([[]]);
+    await turn.dispose();
+  });
+
+  it("rejects a failed Memory read for an Agent with no Sub-Agents without an unhandled rejection", async () => {
+    const failure = new Error("Memory read failed");
+    const base = createInMemoryTurnQueries({
+      workspaces: [baseWorkspace],
+      agents: [baseAgent],
+      providers: [baseProvider],
+    });
+    const queries = {
+      ...base,
+      getMemorySnapshot: () => Promise.reject(failure),
+    };
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      await expect(
+        prepareTurn(
+          {
+            ...baseInput,
+            request: { agentId: baseAgent.id },
+            includeMemories: true,
+          },
+          queries,
+        ),
+      ).rejects.toBe(failure);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+  });
+});
+
 describe("past Session Memory tools", () => {
   const memoryOnWorkspace = {
     ...baseWorkspace,
@@ -3571,6 +3823,121 @@ describe("past Session Memory tools", () => {
 
     expect(turn.stream.tools).not.toHaveProperty("searchPastSessions");
     expect(turn.stream.tools).not.toHaveProperty("readPastSession");
+    await turn.dispose();
+  });
+});
+
+describe("User fact Tools", () => {
+  const memoryOnWorkspace = {
+    ...baseWorkspace,
+    memoryExtractionProviderId: "p1",
+  };
+
+  const turnWith = (
+    input: Record<string, unknown> = {},
+    workspace:
+      typeof baseWorkspace | typeof memoryOnWorkspace = memoryOnWorkspace,
+  ) =>
+    prepareTurn(
+      {
+        ...baseInput,
+        request: { agentId: baseAgent.id },
+        ...input,
+      },
+      createInMemoryTurnQueries({
+        workspaces: [workspace],
+        agents: [baseAgent],
+        providers: [baseProvider],
+      }),
+    );
+
+  const userPrincipal = {
+    kind: "user" as const,
+    userId: "user-1",
+    name: "Test User",
+  };
+
+  it("offers both Tools to the User's own Session with Memory on and adds their prompt line", async () => {
+    const turn = await turnWith({ principal: userPrincipal });
+
+    expect(turn.stream.tools).toHaveProperty("rememberFact");
+    expect(turn.stream.tools).toHaveProperty("forgetFact");
+    expect(turn.stream.system).toContain("rememberFact");
+    expect(turn.stream.system).toContain("forgetFact");
+    expect(turn.stream.system).toContain("beats the facts listed above");
+    await turn.dispose();
+  });
+
+  it("offers neither Tool with Memory off and leaves the prompt line out", async () => {
+    const turn = await turnWith(
+      { principal: userPrincipal },
+      { ...baseWorkspace, memoryExtractionProviderId: null },
+    );
+
+    expect(turn.stream.tools).not.toHaveProperty("rememberFact");
+    expect(turn.stream.tools).not.toHaveProperty("forgetFact");
+    expect(turn.stream.system).not.toContain("rememberFact");
+    expect(turn.stream.system).not.toContain("forgetFact");
+    await turn.dispose();
+  });
+
+  it("offers neither Tool when includeMemories is off", async () => {
+    const turn = await turnWith({
+      includeMemories: false,
+      principal: userPrincipal,
+    });
+
+    expect(turn.stream.tools).not.toHaveProperty("rememberFact");
+    expect(turn.stream.tools).not.toHaveProperty("forgetFact");
+    await turn.dispose();
+  });
+
+  it.each([
+    [
+      "a Trigger run",
+      {
+        kind: "trigger" as const,
+        triggerId: "tr-1",
+        onBehalfOfUserId: "user-1",
+        name: "Owner",
+      },
+    ],
+    [
+      "an A2A Session",
+      {
+        kind: "a2a" as const,
+        endpointId: "ep-1",
+        tokenId: "tok-1",
+        name: "Client One",
+        onBehalfOfUserId: "user-1",
+      },
+    ],
+    [
+      "a delegated Sub-Agent",
+      {
+        kind: "subAgent" as const,
+        parentRunId: "parent",
+        rootPrincipal: userPrincipal,
+      },
+    ],
+  ])(
+    "offers neither Tool to %s with includeMemories on",
+    async (_, principal) => {
+      const turn = await turnWith({ runMode: "headless", principal });
+
+      expect(turn.stream.tools).not.toHaveProperty("rememberFact");
+      expect(turn.stream.tools).not.toHaveProperty("forgetFact");
+      expect(turn.stream.system).not.toContain("rememberFact");
+      expect(turn.stream.system).not.toContain("forgetFact");
+      await turn.dispose();
+    },
+  );
+
+  it("offers neither Tool when the run has no principal", async () => {
+    const turn = await turnWith({ runMode: "headless" });
+
+    expect(turn.stream.tools).not.toHaveProperty("rememberFact");
+    expect(turn.stream.tools).not.toHaveProperty("forgetFact");
     await turn.dispose();
   });
 });

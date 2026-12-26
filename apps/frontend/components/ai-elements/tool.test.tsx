@@ -32,6 +32,13 @@ describe("humanizeToolType", () => {
     expect(getToolIcon("tool-searchPastSessions")).toBe(BrainIcon);
     expect(getToolIcon("tool-readPastSession")).toBe(BrainIcon);
   });
+
+  it("gives both User fact tools readable names and the Brain icon", () => {
+    expect(humanizeToolType("tool-rememberFact")).toBe("Remember fact");
+    expect(humanizeToolType("tool-forgetFact")).toBe("Forget fact");
+    expect(getToolIcon("tool-rememberFact")).toBe(BrainIcon);
+    expect(getToolIcon("tool-forgetFact")).toBe(BrainIcon);
+  });
 });
 
 describe("Tool disclosure", () => {
