@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { InferUIMessageChunk, Tool } from "ai";
 import {
+  isStoppedByUser,
   RUN_EVENT_ERROR_MAX_BYTES,
   type ModelSwitch,
   type RunEvent,
@@ -327,12 +328,13 @@ export const recordUiChunk = (
         error: chunk.errorText,
       });
       return;
-    case "tool-output-available":
+    case "tool-output-available": {
       if (chunk.preliminary) return;
       recorder.closeKeyed(toolKey(scope, chunk.toolCallId), {
-        status: "completed",
+        status: isStoppedByUser(chunk.output) ? "cancelled" : "completed",
       });
       return;
+    }
     case "tool-output-error":
       recorder.closeKeyed(toolKey(scope, chunk.toolCallId), {
         status: "error",

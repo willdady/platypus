@@ -16,6 +16,7 @@ import { humanizeToolName } from "@platypus/schemas";
 import type { ToolUIPart } from "ai";
 import {
   ArrowRightLeftIcon,
+  BanIcon,
   BellIcon,
   BotIcon,
   BrainIcon,
@@ -236,13 +237,28 @@ export type ToolHeaderProps = {
   label?: string;
   type: ToolUIPart["type"] | "dynamic-tool";
   state: ToolUIPart["state"];
+  stopped?: boolean;
   durationMs?: number;
   className?: string;
   // why: cleared only drops it from the next model call; the result is still here
   cleared?: boolean;
 };
 
-export function ToolStatus({ state }: { state: ToolUIPart["state"] }) {
+export function ToolStatus({
+  state,
+  stopped = false,
+}: {
+  state: ToolUIPart["state"];
+  stopped?: boolean;
+}) {
+  if (stopped) {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1 text-xs">
+        <BanIcon className="size-3.5 text-muted-foreground" />
+        Stopped
+      </span>
+    );
+  }
   const labels: Record<ToolUIPart["state"], string> = {
     "input-streaming": "Pending",
     "input-available": "Running",
@@ -297,6 +313,7 @@ export function ToolHeader({
   label,
   type,
   state,
+  stopped,
   durationMs,
   cleared,
   ...props
@@ -326,7 +343,7 @@ export function ToolHeader({
       </span>
       <ToolDuration durationMs={durationMs} />
       {cleared && state === "output-available" && <ClearedResultBadge />}
-      <ToolStatus state={state} />
+      <ToolStatus state={state} stopped={stopped} />
       <ChevronDownIcon
         className={cn(
           "size-4 shrink-0 transition-transform",

@@ -7,7 +7,10 @@ import type {
   SubAgentActivityEntry,
 } from "@platypus/schemas";
 import { ActivityRow, type ActivityRowEntry } from "./activity-row";
+import { Button } from "./ui/button";
 import { TurnNotice } from "./turn-notice";
+import { useAuth } from "./auth-provider";
+import { useStopAgentSession } from "@/hooks/use-stop-agent-session";
 import {
   Message,
   MessageContent,
@@ -93,17 +96,22 @@ function compactEntries(entries: SubAgentActivityEntry[]): ActivityRowEntry[] {
   return result;
 }
 
-function ResponseBlock({ text, notice }: { text: string; notice?: string }) {
+export const SUB_AGENT_STOPPED_NOTICE =
+  "You stopped this task before it finished.";
+
+function ResponseBlock({ text, notice }: { text?: string; notice?: string }) {
   return (
     <div className="flex flex-col gap-2">
       <h4 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
         Response
       </h4>
-      <Message from="assistant">
-        <MessageContent className="max-w-full">
-          <MessageResponse>{text}</MessageResponse>
-        </MessageContent>
-      </Message>
+      {text ? (
+        <Message from="assistant">
+          <MessageContent className="max-w-full">
+            <MessageResponse>{text}</MessageResponse>
+          </MessageContent>
+        </Message>
+      ) : null}
       {notice && <TurnNotice>{notice}</TurnNotice>}
     </div>
   );
@@ -117,6 +125,8 @@ type SubAgentToolProps = {
   scope?: { orgId: string; workspaceId: string };
   // why: absent until the parent Session's delegated Sessions have loaded in full
   delegatedSessionIds?: ReadonlySet<string>;
+  // why: a dead reply keeps its last preliminary row, so only an in-flight last assistant message can stop a task
+  isAwaitedReply?: boolean;
 };
 
 export function SubAgentTool({
@@ -125,6 +135,7 @@ export function SubAgentTool({
   cleared,
   scope,
   delegatedSessionIds,
+  isAwaitedReply = false,
 }: SubAgentToolProps) {
   const input = toolPart.input as { task?: string };
   const output = toolPart.output as SubAgentActivity | string | null;
@@ -145,19 +156,29 @@ export function SubAgentTool({
           delegatedSessionId,
         )
       : undefined;
+  const activity = isSubAgentActivity(output) ? output : null;
+  const stoppedByUser = activity?.stoppedByUser === true;
+  // why: a preliminary result has state output-available, so the output's terminal markers decide whether it is still running
+  const activityRunning =
+    activity !== null && activity.text === undefined && !stoppedByUser;
   const isRunning =
     toolPart.state === "input-streaming" ||
-    toolPart.state === "input-available";
+    toolPart.state === "input-available" ||
+    (toolPart.state === "output-available" && toolPart.preliminary === true) ||
+    activityRunning;
 
-  const activity = isSubAgentActivity(output) ? output : null;
+  const { ownsWorkspace } = useAuth();
   const legacyText = typeof output === "string" ? output : null;
-  const responseText = activity?.text ?? legacyText;
+  const responseText = activity?.text ?? legacyText ?? undefined;
   // why: a finish names either the output ceiling or a step limit, never both
   const cutShortNotice = activity?.truncatedByTokenLimit
     ? SUB_AGENT_CUT_SHORT_NOTICE
     : activity?.stoppedAtStepLimit
       ? SUB_AGENT_STEP_LIMIT_NOTICE
       : undefined;
+  const responseNotice = stoppedByUser
+    ? SUB_AGENT_STOPPED_NOTICE
+    : cutShortNotice;
   const compacted = useMemo(
     () => (activity ? compactEntries(activity.entries) : []),
     [activity],
@@ -165,7 +186,9 @@ export function SubAgentTool({
 
   const isComplete =
     errorText != null ||
-    (activity ? activity.text != null : !isRunning && output != null);
+    (activity
+      ? activity.text !== undefined || stoppedByUser
+      : !isRunning && output != null);
 
   const effectiveState: ToolUIPart["state"] = denied
     ? "output-denied"
@@ -177,12 +200,26 @@ export function SubAgentTool({
           ? "input-available"
           : toolPart.state;
 
+  const { stop, stopPending } = useStopAgentSession({
+    scope,
+    agentSessionId: delegatedSessionId,
+    running: isRunning,
+  });
+  const canStop =
+    ownsWorkspace &&
+    isAwaitedReply &&
+    isRunning &&
+    scope !== undefined &&
+    delegatedSessionId !== undefined &&
+    !delegatedSessionDeleted;
+
   return (
     <Tool>
       <ToolHeader
         type="tool-delegate"
         title={subAgentName}
         state={effectiveState}
+        stopped={stoppedByUser}
         durationMs={toolCallDurationMs(
           toolPart.toolMetadata,
           messageMetadata,
@@ -220,23 +257,39 @@ export function SubAgentTool({
                 <ActivityRow key={i} entry={entry} />
               ))}
             </div>
-            {responseText ? (
-              <ResponseBlock text={responseText} notice={cutShortNotice} />
+            {responseText || responseNotice ? (
+              <ResponseBlock text={responseText} notice={responseNotice} />
             ) : null}
           </>
         ) : !isComplete ? (
           <Shimmer className="text-sm">Working...</Shimmer>
-        ) : responseText ? (
-          <ResponseBlock text={responseText} notice={cutShortNotice} />
+        ) : responseText || responseNotice ? (
+          <ResponseBlock text={responseText} notice={responseNotice} />
         ) : null}
 
-        {delegatedSessionHref && (
-          <Link
-            href={delegatedSessionHref}
-            className="self-start text-sm text-primary underline underline-offset-4 hover:text-primary/80"
-          >
-            Open session
-          </Link>
+        {(delegatedSessionHref || canStop) && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {delegatedSessionHref && (
+              <Link
+                href={delegatedSessionHref}
+                className="text-sm text-primary underline underline-offset-4 hover:text-primary/80"
+              >
+                Open session
+              </Link>
+            )}
+            {canStop && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={stopPending}
+                aria-label={`Stop ${subAgentName}`}
+                onClick={() => void stop()}
+              >
+                Stop
+              </Button>
+            )}
+          </div>
         )}
       </ToolContent>
     </Tool>

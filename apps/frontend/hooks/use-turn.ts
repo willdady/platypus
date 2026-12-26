@@ -4,10 +4,10 @@ import type { SandboxUpload } from "@platypus/schemas";
 import { toast } from "sonner";
 import type { PromptInputMessage } from "@/components/ai-elements/prompt-input";
 import type { ModelSelection } from "@/hooks/use-model-selection";
-import { writeAt, scopedPath, type Scope } from "@/lib/api-write";
+import type { Scope } from "@/lib/api-write";
+import { cancelAgentSession } from "@/lib/agent-session-cancel";
 import { turnRequest, type TurnRequest } from "@/lib/turn";
 import { ATTACHMENTS_ONLY_TEXT } from "@/lib/message-parts";
-import { joinUrl } from "@/lib/utils";
 
 type TurnOptions = { body: Record<string, unknown> };
 
@@ -141,17 +141,13 @@ export function useTurn<T extends UIMessage>({
 
   const cancel = useCallback(() => {
     // why: stop() doesn't cancel the server run; the POST does, and a failure is toasted
-    void writeAt(
-      joinUrl(
-        backendUrl || "",
-        `${scopedPath("sessions", scope)}/${agentSessionId}/cancel`,
-      ),
-      { method: "POST" },
-    ).then((outcome) => {
-      if (outcome.outcome !== "success") {
-        toast.error(outcome.message);
-      }
-    });
+    void cancelAgentSession(backendUrl, scope, agentSessionId).then(
+      (outcome) => {
+        if (outcome.outcome !== "success") {
+          toast.error(outcome.message);
+        }
+      },
+    );
     stop();
   }, [backendUrl, agentSessionId, scope, stop]);
 

@@ -22,6 +22,7 @@ import {
   type SubAgentDelegate,
   type SubAgentSkills,
   SUB_AGENT_STEP_LIMIT_NOTE,
+  SUB_AGENT_STOPPED_NOTE,
   SUB_AGENT_TRUNCATION_NOTE,
 } from "./sub-agent.ts";
 import type { GenerationPlan } from "../runs/agent-plan.ts";
@@ -1657,6 +1658,236 @@ describe("createSubAgentDelegate", () => {
 
       expect(yielded.at(-1)!).not.toHaveProperty("stoppedAtStepLimit");
       expect(yielded.at(-1)!.text).toBe("One card.");
+    });
+  });
+
+  describe("stopped by the user", () => {
+    const blockingTools = (entered: PromiseWithResolvers<void>) =>
+      toolsOf({
+        work: {
+          inputSchema: z.object({}),
+          execute: (_args, options) => {
+            entered.resolve();
+            return new Promise((_resolve, reject) => {
+              options.abortSignal?.addEventListener(
+                "abort",
+                () => reject(new Error("aborted")),
+                { once: true },
+              );
+            });
+          },
+        },
+      });
+
+    const stopDelegate = async ({
+      beforeCancel,
+      withText = true,
+    }: {
+      beforeCancel?: (runId: string) => void;
+      withText?: boolean;
+    } = {}) => {
+      const entered = Promise.withResolvers<void>();
+      const options = buildOptions({
+        plan: {
+          model: modelOf(
+            step(
+              [
+                ...(withText ? text("t1", "Partial answer.") : []),
+                ...toolCall("tc1", "work", "{}"),
+              ],
+              { unified: "tool-calls" },
+            ),
+          ),
+        },
+        loadTools: blockingTools(entered),
+      });
+      const tool = delegateToolFor(options);
+      const register = vi.spyOn(runRegistry, "register");
+      const gen = tool.execute(
+        { subAgent: options.name, task: "Do something" },
+        {} as ToolExecutionOptions<Record<string, unknown>>,
+      ) as AsyncGenerator<SubAgentActivity>;
+      const yielded: SubAgentActivity[] = [];
+      const running = (async () => {
+        for await (const value of gen) yielded.push(structuredClone(value));
+      })();
+      await entered.promise;
+      const runId = register.mock.calls.at(-1)?.[0];
+      register.mockRestore();
+      if (!runId) throw new Error("no delegated run registered");
+      beforeCancel?.(runId);
+      expect(runRegistry.cancel(runId)).toBe(true);
+      await running;
+      return { tool, yielded };
+    };
+
+    it("returns the partial text normally instead of throwing", async () => {
+      const { tool, yielded } = await stopDelegate();
+
+      const final = yielded.at(-1)!;
+      expect(final).toEqual({
+        entries: [],
+        text: "Partial answer.",
+        stoppedByUser: true,
+      });
+      const value = modelText(tool, final);
+      expect(value).toContain("Partial answer.");
+      expect(value).toContain(SUB_AGENT_STOPPED_NOTE);
+    });
+
+    it("yields no text when the task was stopped before writing anything", async () => {
+      const { tool, yielded } = await stopDelegate({ withText: false });
+
+      const final = yielded.at(-1)!;
+      expect(final).toEqual({ entries: [], stoppedByUser: true });
+      expect(final).not.toHaveProperty("text");
+      expect(modelText(tool, final)).toBe(SUB_AGENT_STOPPED_NOTE);
+    });
+
+    it("keeps the note in the parent model's output when the text is shortened", () => {
+      const tool = createDelegateTool(
+        [createSubAgentDelegate(buildOptions())],
+        undefined,
+        300,
+      );
+      const value = modelText(tool, {
+        entries: [],
+        text: `${"x".repeat(1_000)}TAIL`,
+        stoppedByUser: true,
+      });
+
+      expect(value.length).toBeLessThanOrEqual(300);
+      expect(value).toContain(SUB_AGENT_STOPPED_NOTE);
+      expect(value).not.toContain("TAIL");
+    });
+
+    it("reshapes a replayed stopped result so later Turns still tell the model", async () => {
+      const [capped] = await capModelToolResults(
+        [
+          {
+            role: "tool",
+            content: [
+              {
+                type: "tool-result",
+                toolCallId: "tc-replay",
+                toolName: DELEGATE_TOOL_NAME,
+                output: {
+                  type: "json",
+                  value: {
+                    entries: [],
+                    text: `${"a".repeat(1_000)}REPLAY_END`,
+                    stoppedByUser: true,
+                  },
+                },
+              },
+            ],
+          },
+        ],
+        500,
+      );
+      if (capped.role !== "tool") throw new Error("expected tool message");
+      const part = capped.content[0];
+      if (part.type !== "tool-result" || part.output.type !== "json")
+        throw new Error("expected json tool result");
+      const value = part.output.value as {
+        text: string;
+        note?: string;
+        entries?: unknown;
+        stoppedByUser?: boolean;
+      };
+      expect(value.entries).toBeUndefined();
+      expect(value.stoppedByUser).toBe(true);
+      expect(value.note).toBe(SUB_AGENT_STOPPED_NOTE);
+      expect(value.text).not.toContain("REPLAY_END");
+      expect(JSON.stringify(capped).length).toBeLessThan(900);
+    });
+
+    it("keeps the stopped note when nothing was written and omits text", async () => {
+      const [capped] = await capModelToolResults(
+        [
+          {
+            role: "tool",
+            content: [
+              {
+                type: "tool-result",
+                toolCallId: "tc-replay-empty",
+                toolName: DELEGATE_TOOL_NAME,
+                output: {
+                  type: "json",
+                  value: { entries: [], stoppedByUser: true },
+                },
+              },
+            ],
+          },
+        ],
+        500,
+      );
+      if (capped.role !== "tool") throw new Error("expected tool message");
+      const part = capped.content[0];
+      if (part.type !== "tool-result" || part.output.type !== "json")
+        throw new Error("expected json tool result");
+      const value = part.output.value as {
+        text?: string;
+        note?: string;
+        stoppedByUser?: boolean;
+      };
+      expect(value.stoppedByUser).toBe(true);
+      expect(value.note).toBe(SUB_AGENT_STOPPED_NOTE);
+      expect(value).not.toHaveProperty("text");
+    });
+
+    it("keeps the note in a replayed stopped result whose text escapes heavily", async () => {
+      const [capped] = await capModelToolResults(
+        [
+          {
+            role: "tool",
+            content: [
+              {
+                type: "tool-result",
+                toolCallId: "tc-escaped",
+                toolName: DELEGATE_TOOL_NAME,
+                output: {
+                  type: "json",
+                  value: {
+                    entries: [],
+                    text: `"\\${"\n"}`.repeat(400) + "ESCAPED_END",
+                    stoppedByUser: true,
+                  },
+                },
+              },
+            ],
+          },
+        ],
+        320,
+      );
+      if (capped.role !== "tool") throw new Error("expected tool message");
+      const part = capped.content[0];
+      if (part.type !== "tool-result" || part.output.type !== "json")
+        throw new Error("expected json tool result");
+      const value = part.output.value as {
+        text: string;
+        note?: string;
+        stoppedByUser?: boolean;
+      };
+      expect(value.stoppedByUser).toBe(true);
+      expect(value.note).toBe(SUB_AGENT_STOPPED_NOTE);
+      expect(value.text).not.toContain("ESCAPED_END");
+      expect(JSON.stringify(value).length).toBeLessThanOrEqual(320);
+    });
+
+    it("still throws when the backend is shutting down", async () => {
+      const stopping = vi
+        .spyOn(runRegistry, "stopping", "get")
+        .mockReturnValue(false);
+      try {
+        await expect(
+          stopDelegate({
+            beforeCancel: () => stopping.mockReturnValue(true),
+          }),
+        ).rejects.toThrow(/Stopped before finishing/);
+      } finally {
+        stopping.mockRestore();
+      }
     });
   });
 

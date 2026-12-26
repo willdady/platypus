@@ -96,6 +96,7 @@ import {
 } from "./context-meter";
 import { useMessageEditing } from "@/hooks/use-message-editing";
 import { useTurn } from "@/hooks/use-turn";
+import { useStopAgentSession } from "@/hooks/use-stop-agent-session";
 import { useMutation } from "@/hooks/use-mutation";
 import { Dialog, DialogTrigger } from "./ui/dialog";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
@@ -152,6 +153,7 @@ import { startSessionRecap } from "@/lib/agent-session-recap";
 import { toast } from "sonner";
 import { copyWithToast } from "@/lib/clipboard";
 import { AgentSessionComposer } from "./agent-session-composer";
+import { AgentSessionStopButton } from "./agent-session-stop-button";
 import { agentSessionLabel } from "@/lib/agent-session-label";
 import { AgentSessionSkeleton } from "./agent-session-skeleton";
 import { ListError } from "./list-state";
@@ -586,6 +588,13 @@ export function AgentSessionView({
   }, [isAgentInfoDialogOpen, mutateAgents]);
 
   const turnInFlight = isTurnInFlight(effectiveStatus);
+  const { stop: stopDelegatedTask, stopPending: delegatedTaskStopPending } =
+    useStopAgentSession({
+      scope,
+      agentSessionId,
+      running: turnInFlight,
+      onStopped: refreshAgentSession,
+    });
   const messagesHaveDelegatedSessions = hasDelegatedSessions(messages);
   const { data: delegatedSessionsData, mutate: mutateDelegatedSessions } =
     useScopedSWR<{
@@ -1416,15 +1425,16 @@ export function AgentSessionView({
                         )}
                     </div>
                     {a2aClientReadOnly && canSendMessages && turnInFlight && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={cancel}
-                      >
-                        Stop
-                      </Button>
+                      <AgentSessionStopButton onClick={cancel} />
                     )}
+                    {delegatedTaskReadOnly &&
+                      canSendMessages &&
+                      turnInFlight && (
+                        <AgentSessionStopButton
+                          disabled={delegatedTaskStopPending}
+                          onClick={stopDelegatedTask}
+                        />
+                      )}
                   </div>
                 </div>
               )}

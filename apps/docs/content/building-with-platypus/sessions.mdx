@@ -414,6 +414,26 @@ stopped.** There is no **New session**, editing, regenerating, message delete,
 in any other Session, and while the task runs the page refreshes with its new
 work. An Org Admin who does not own the Workspace can open it too.
 
+## Stopping a delegated task
+
+Only the Workspace Owner can stop one delegated task and leave the rest of the
+reply running. A **Stop** button sits beside **Open session** on the task's row
+in the parent Session while it runs, and in the same place as the A2A Session
+**Stop** on the delegated Session's own page. The row button is named **Stop
+{Agent name}** so several running tasks can be told apart. After you press it,
+the button stays disabled until the task ends.
+
+The task's Session ends as cancelled and keeps whatever it had written. Its
+row's state reads **Stopped**, and its **Response** holds the partial text with
+the line **You stopped this task before it finished.** If it wrote nothing, the
+row shows only that line. The parent Agent is told the User stopped the task,
+that what came back is partial, and to carry on with the rest of its work
+without delegating that task again unless you ask. A stopped task is not counted
+as a failed Tool call.
+
+Stopping the reply itself still stops every task it delegated along with it.
+Use the task's **Stop** button when you want only that task stopped.
+
 ## Approving a tool call
 
 When your Operator has enabled a Tool gate, a gate can ask for a person to
@@ -982,10 +1002,12 @@ untouched.
 <Callout type="info">
   Pressing stop, or **Escape**, **cancels the run on the server**, not only your
   connection to it. The Agent stops working, the tokens stop being spent, and
-  the partial reply is kept. Closing the tab does none of that — the run carries
-  on and finishes. A tool call that was mid-way can take up to five seconds to
-  wind down. Wait until the Session shows as stopped before you send your next
-  message; one sent sooner is refused.
+  the partial reply is kept. That includes every delegated task the reply
+  started; to stop one delegated task alone, use its **Stop** button instead.
+  Closing the tab does none of that — the run carries on and finishes. A tool
+  call that was mid-way can take up to five seconds to wind down. Wait until the
+  Session shows as stopped before you send your next message; one sent sooner is
+  refused.
 </Callout>
 
 ## Trying another model

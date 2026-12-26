@@ -31,6 +31,7 @@ import {
   createDelegateTool,
   createDelegateTools,
   createSubAgentDelegate,
+  SUB_AGENT_STOPPED_NOTE,
   type LoadedSubAgentTools,
 } from "./sub-agent.ts";
 import { DELEGATE_TOOL_NAME } from "./turn-tool-names.ts";
@@ -754,7 +755,12 @@ describe("a delegated task's Session", () => {
     expect(child.status).toBe("running");
     expect(runRegistry.cancel(child.id)).toBe(true);
     const result = await running;
-    expect(result.error).toBeInstanceOf(Error);
+    expect(result.error).toBeUndefined();
+    expect(result.yielded.at(-1)).toEqual({
+      entries: [],
+      text: "Own work",
+      stoppedByUser: true,
+    });
     expect(child.status).toBe("running");
     const [stopped] = await sessions();
     expect(stopped.status).toBe("cancelled");
@@ -766,6 +772,217 @@ describe("a delegated task's Session", () => {
       "Own work",
     );
     release.resolve();
+  });
+
+  it("ends cancelled with no text when stopped before it wrote anything", async () => {
+    const entered = Promise.withResolvers<void>();
+    const delegate = createSubAgentDelegate(
+      delegateOptions(parentRunOf(), {
+        plan: {
+          model: modelOf(step(toolCall("tc1", "work"), "tool-calls")),
+          usageModel: TEST_USAGE_MODEL,
+          maxSteps: DEFAULT_AGENT_MAX_STEPS,
+        },
+        loadTools: () =>
+          Promise.resolve(
+            loadedTools({
+              work: {
+                inputSchema: z.object({}),
+                execute: (_args, options) => {
+                  entered.resolve();
+                  return new Promise((_resolve, reject) => {
+                    options.abortSignal?.addEventListener(
+                      "abort",
+                      () => reject(new Error("aborted")),
+                      { once: true },
+                    );
+                  });
+                },
+              },
+            }),
+          ),
+      }),
+    );
+
+    const running = drain(delegate.run("No text yet", {}));
+    await entered.promise;
+    const [child] = await sessions();
+    expect(runRegistry.cancel(child.id)).toBe(true);
+    const result = await running;
+    expect(result.error).toBeUndefined();
+    expect(result.yielded.at(-1)).toEqual({
+      entries: [],
+      stoppedByUser: true,
+    });
+    const [stopped] = await sessions();
+    expect(stopped.status).toBe("cancelled");
+    const rows = await messages(child.id);
+    expect(rows.find((row) => row.role === "user")?.parts).toEqual([
+      { type: "text", text: "No text yet" },
+    ]);
+    expect(textOf(rows.find((row) => row.role === "assistant"))).toBe("");
+  });
+
+  it("stops one of two running tasks, leaving the other and its parent running", async () => {
+    const quickEntered = Promise.withResolvers<void>();
+    const quickRelease = Promise.withResolvers<void>();
+    const slowEntered = Promise.withResolvers<void>();
+    const parent = startRun({
+      runId: "parent-1",
+      onTerminate: () => undefined,
+    });
+    const delegated = new Map<string, string>();
+    const parentRun = parentRunOf("parent-1", {
+      setDelegateUsage: parent.setDelegateUsage,
+      setDelegatedSession: (toolCallId, sessionId) => {
+        delegated.set(toolCallId, sessionId);
+        parent.setDelegatedSession(toolCallId, sessionId);
+      },
+    });
+    const quick = createSubAgentDelegate(
+      delegateOptions(parentRun, {
+        id: "child-agent",
+        name: "Quick",
+        plan: {
+          model: modelOf(
+            step(
+              [...text("q1", "Quick working."), ...toolCall("qwork", "work")],
+              "tool-calls",
+            ),
+            step(text("q2", "Quick done.")),
+          ),
+          usageModel: TEST_USAGE_MODEL,
+          maxSteps: DEFAULT_AGENT_MAX_STEPS,
+        },
+        loadTools: () =>
+          Promise.resolve(
+            loadedTools({
+              work: {
+                inputSchema: z.object({}),
+                execute: async () => {
+                  quickEntered.resolve();
+                  await quickRelease.promise;
+                  return "worked";
+                },
+              },
+            }),
+          ),
+      }),
+    );
+    const slow = createSubAgentDelegate(
+      delegateOptions(parentRun, {
+        id: "child-agent-2",
+        name: "Slow",
+        plan: {
+          model: modelOf(step(toolCall("tc1", "work"), "tool-calls")),
+          usageModel: TEST_USAGE_MODEL,
+          maxSteps: DEFAULT_AGENT_MAX_STEPS,
+        },
+        loadTools: () =>
+          Promise.resolve(
+            loadedTools({
+              work: {
+                inputSchema: z.object({}),
+                execute: (_args, options) => {
+                  slowEntered.resolve();
+                  return new Promise((_resolve, reject) => {
+                    options.abortSignal?.addEventListener(
+                      "abort",
+                      () => reject(new Error("aborted")),
+                      { once: true },
+                    );
+                  });
+                },
+              },
+            }),
+          ),
+      }),
+    );
+    const tool = createDelegateTool([quick, slow]);
+    const prompts: unknown[] = [];
+    const parentModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        prompts.push(options.prompt);
+        return Promise.resolve({
+          stream: simulateReadableStream({
+            chunks:
+              prompts.length === 1
+                ? step(
+                    [
+                      ...toolCall(
+                        "d0",
+                        DELEGATE_TOOL_NAME,
+                        JSON.stringify({
+                          subAgent: "Quick",
+                          task: "Be quick",
+                        }),
+                      ),
+                      ...toolCall(
+                        "d1",
+                        DELEGATE_TOOL_NAME,
+                        JSON.stringify({
+                          subAgent: "Slow",
+                          task: "Take a while",
+                        }),
+                      ),
+                    ],
+                    "tool-calls",
+                  )
+                : step(text("p1", "Parent done.")),
+          }),
+        });
+      },
+    });
+    const drive = driveOnce({
+      plan: {
+        model: parentModel,
+        tools: { [DELEGATE_TOOL_NAME]: tool },
+        usageModel: TEST_USAGE_MODEL,
+        maxSteps: 3,
+      },
+      run: parent,
+      prompt: "Fan out",
+    });
+    await Promise.all([quickEntered.promise, slowEntered.promise]);
+    const quickSessionId = delegated.get("d0");
+    const slowSessionId = delegated.get("d1");
+    expect(quickSessionId).toBeDefined();
+    expect(slowSessionId).toBeDefined();
+    const running = await sessions();
+    expect(running.find((row) => row.id === quickSessionId)?.status).toBe(
+      "running",
+    );
+    expect(running.find((row) => row.id === slowSessionId)?.status).toBe(
+      "running",
+    );
+
+    expect(runRegistry.cancel(slowSessionId!)).toBe(true);
+    await vi.waitFor(
+      async () => {
+        const rows = await sessions();
+        expect(rows.find((row) => row.id === slowSessionId)?.status).toBe(
+          "cancelled",
+        );
+        expect(rows.find((row) => row.id === quickSessionId)?.status).toBe(
+          "running",
+        );
+      },
+      { timeout: 6_500 },
+    );
+    expect(parent.handle.signal.aborted).toBe(false);
+
+    quickRelease.resolve();
+    const result = await drive;
+    expect(result.text).toBe("Parent done.");
+    expect(parent.handle.signal.aborted).toBe(false);
+    const rows = await sessions();
+    expect(rows.find((row) => row.id === slowSessionId)?.status).toBe(
+      "cancelled",
+    );
+    expect(rows.find((row) => row.id === quickSessionId)?.status).toBe(
+      "succeeded",
+    );
+    expect(JSON.stringify(prompts[1])).toContain(SUB_AGENT_STOPPED_NOTE);
   });
 
   it("ends cancelled when the parent abandons its Tool call, keeping its text", async () => {
