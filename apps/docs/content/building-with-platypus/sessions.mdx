@@ -428,8 +428,7 @@ row's state reads **Stopped**, and its **Response** holds the partial text with
 the line **You stopped this task before it finished.** If it wrote nothing, the
 row shows only that line. The parent Agent is told the User stopped the task,
 that what came back is partial, and to carry on with the rest of its work
-without delegating that task again unless you ask — on that step and on later
-turns, even when the partial text was shortened. A stopped task is not counted
+without delegating that task again unless you ask. A stopped task is not counted
 as a failed Tool call.
 
 Stopping the reply itself still stops every task it delegated along with it.

@@ -1791,14 +1791,49 @@ describe("createSubAgentDelegate", () => {
         throw new Error("expected json tool result");
       const value = part.output.value as {
         text: string;
+        note?: string;
         entries?: unknown;
         stoppedByUser?: boolean;
       };
       expect(value.entries).toBeUndefined();
       expect(value.stoppedByUser).toBe(true);
-      expect(value.text).toContain(SUB_AGENT_STOPPED_NOTE);
+      expect(value.note).toBe(SUB_AGENT_STOPPED_NOTE);
       expect(value.text).not.toContain("REPLAY_END");
       expect(JSON.stringify(capped).length).toBeLessThan(900);
+    });
+
+    it("keeps the stopped note when nothing was written and omits text", async () => {
+      const [capped] = await capModelToolResults(
+        [
+          {
+            role: "tool",
+            content: [
+              {
+                type: "tool-result",
+                toolCallId: "tc-replay-empty",
+                toolName: DELEGATE_TOOL_NAME,
+                output: {
+                  type: "json",
+                  value: { entries: [], stoppedByUser: true },
+                },
+              },
+            ],
+          },
+        ],
+        500,
+      );
+      if (capped.role !== "tool") throw new Error("expected tool message");
+      const part = capped.content[0];
+      if (part.type !== "tool-result" || part.output.type !== "json")
+        throw new Error("expected json tool result");
+      const value = part.output.value as {
+        text?: string;
+        note?: string;
+        stoppedByUser?: boolean;
+      };
+      expect(value.stoppedByUser).toBe(true);
+      expect(value.note).toBe(SUB_AGENT_STOPPED_NOTE);
+      expect(value).not.toHaveProperty("text");
     });
 
     it("keeps the note in a replayed stopped result whose text escapes heavily", async () => {
@@ -1831,10 +1866,11 @@ describe("createSubAgentDelegate", () => {
         throw new Error("expected json tool result");
       const value = part.output.value as {
         text: string;
+        note?: string;
         stoppedByUser?: boolean;
       };
       expect(value.stoppedByUser).toBe(true);
-      expect(value.text).toContain(SUB_AGENT_STOPPED_NOTE);
+      expect(value.note).toBe(SUB_AGENT_STOPPED_NOTE);
       expect(value.text).not.toContain("ESCAPED_END");
       expect(JSON.stringify(value).length).toBeLessThanOrEqual(320);
     });

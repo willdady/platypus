@@ -522,6 +522,7 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
         cleared={staleToolCallIds?.has(part.toolCallId)}
         scope={artifactScope}
         delegatedSessionIds={delegatedSessionIds}
+        isAwaitedReply={isAwaitedReply}
       />
     )),
     partRenderer(isGenericToolPart, (toolPart, i) => {

@@ -574,6 +574,7 @@ describe("SubAgentTool Stop button", () => {
         toolPart={runningPart()}
         messageMetadata={metadata}
         scope={scope}
+        isAwaitedReply
       />,
     );
     fireEvent.click(screen.getByRole("button"));
@@ -597,6 +598,7 @@ describe("SubAgentTool Stop button", () => {
         toolPart={runningPart()}
         messageMetadata={metadata}
         scope={scope}
+        isAwaitedReply
       />,
     );
     fireEvent.click(screen.getByRole("button"));
@@ -627,6 +629,7 @@ describe("SubAgentTool Stop button", () => {
         toolPart={runningPart()}
         messageMetadata={metadata}
         scope={scope}
+        isAwaitedReply
       />,
     );
     fireEvent.click(screen.getByRole("button"));
@@ -645,6 +648,7 @@ describe("SubAgentTool Stop button", () => {
         }
         messageMetadata={metadata}
         scope={scope}
+        isAwaitedReply
       />,
     );
     respond({
@@ -658,6 +662,40 @@ describe("SubAgentTool Stop button", () => {
     expect(toastError).not.toHaveBeenCalled();
   });
 
+  it("shows Stop on a preliminary row while its reply is in flight", () => {
+    authState.ownsWorkspace = true;
+    render(
+      <SubAgentTool
+        toolPart={runningPart()}
+        messageMetadata={metadata}
+        scope={scope}
+        isAwaitedReply
+      />,
+    );
+    fireEvent.click(screen.getByRole("button"));
+
+    expect(
+      screen.getByRole("button", { name: "Stop Research Bot" }),
+    ).toBeInTheDocument();
+  });
+
+  it("hides Stop on a preliminary row once its reply has ended", () => {
+    authState.ownsWorkspace = true;
+    render(
+      <SubAgentTool
+        toolPart={runningPart()}
+        messageMetadata={metadata}
+        scope={scope}
+        isAwaitedReply={false}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button"));
+
+    expect(
+      screen.queryByRole("button", { name: "Stop Research Bot" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("is hidden from someone who does not own the Workspace", () => {
     authState.ownsWorkspace = false;
     render(
@@ -665,6 +703,7 @@ describe("SubAgentTool Stop button", () => {
         toolPart={runningPart()}
         messageMetadata={metadata}
         scope={scope}
+        isAwaitedReply
       />,
     );
     fireEvent.click(screen.getByRole("button"));

@@ -668,83 +668,37 @@ const errorWithMessage = (error: unknown, message: string): Error => {
   return clone;
 };
 
-registerToolResultReshaper(
-  DELEGATE_TOOL_NAME,
-  ({ value, maxChars, capDefault }) => {
-    if (
-      !value ||
-      typeof value !== "object" ||
-      Array.isArray(value) ||
-      !("entries" in value)
-    ) {
-      return capDefault(value);
-    }
-    const stoppedByUser = isStoppedByUser(value);
-    const limits = {
-      ...("truncatedByTokenLimit" in value &&
-      value.truncatedByTokenLimit === true
-        ? { truncatedByTokenLimit: true }
-        : {}),
-      ...("stoppedAtStepLimit" in value && value.stoppedAtStepLimit === true
-        ? { stoppedAtStepLimit: true }
-        : {}),
-      ...(stoppedByUser ? { stoppedByUser: true } : {}),
-    };
-    const rawText =
-      "text" in value && typeof value.text === "string"
-        ? value.text
-        : stoppedByUser
-          ? ""
-          : "Task completed.";
-    if (!stoppedByUser) {
-      return capDefault(
-        { text: rawText, ...limits },
-        { preserve: limits, notice: "[truncated: Sub-Agent result]" },
-      );
-    }
-
-    // why: measure the JSON-escaped text, so escaping cannot push the stopped note out of the budget
-    const escapedLength = (text: string): number =>
-      JSON.stringify(text).length - 2;
-    const envelopeChars = JSON.stringify({ text: "", ...limits }).length;
-    const textChars = maxChars - envelopeChars;
-    const noteCost = escapedLength(SUB_AGENT_STOPPED_NOTE);
-    if (textChars < noteCost) {
-      return capDefault(
-        { text: rawText, ...limits },
-        { preserve: limits, notice: "[truncated: Sub-Agent result]" },
-      );
-    }
-    const separatorCost = escapedLength("\n\n");
-    const maxBaseChars = Math.max(0, textChars - noteCost - separatorCost);
-    const textOf = (base: string): string =>
-      base ? `${base}\n\n${SUB_AGENT_STOPPED_NOTE}` : SUB_AGENT_STOPPED_NOTE;
-    const fits = (base: string): boolean =>
-      escapedLength(textOf(base)) <= textChars;
-    let low = 0;
-    let high = maxBaseChars;
-    let best = "";
-    while (low <= high) {
-      const mid = Math.floor((low + high) / 2);
-      const base =
-        mid === 0 ? "" : capContextText(rawText, mid, "Sub-Agent result");
-      if (fits(base)) {
-        best = base;
-        low = mid + 1;
-      } else {
-        high = mid - 1;
-      }
-    }
-    const candidate = { text: textOf(best), ...limits };
-    if (JSON.stringify(candidate).length <= maxChars) {
-      return Promise.resolve(candidate);
-    }
-    return capDefault(candidate, {
-      preserve: limits,
-      notice: "[truncated: Sub-Agent result]",
-    });
-  },
-);
+registerToolResultReshaper(DELEGATE_TOOL_NAME, ({ value, capDefault }) => {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    !("entries" in value)
+  ) {
+    return capDefault(value);
+  }
+  const stoppedByUser = isStoppedByUser(value);
+  const limits = {
+    ...("truncatedByTokenLimit" in value && value.truncatedByTokenLimit === true
+      ? { truncatedByTokenLimit: true }
+      : {}),
+    ...("stoppedAtStepLimit" in value && value.stoppedAtStepLimit === true
+      ? { stoppedAtStepLimit: true }
+      : {}),
+    ...(stoppedByUser
+      ? { stoppedByUser: true, note: SUB_AGENT_STOPPED_NOTE }
+      : {}),
+  };
+  const rawText =
+    "text" in value && typeof value.text === "string" ? value.text : undefined;
+  const payload = stoppedByUser
+    ? { ...(rawText !== undefined ? { text: rawText } : {}), ...limits }
+    : { text: rawText ?? "Task completed.", ...limits };
+  return capDefault(payload, {
+    preserve: limits,
+    notice: "[truncated: Sub-Agent result]",
+  });
+});
 
 export const createDelegateTool = (
   delegates: SubAgentDelegate[],

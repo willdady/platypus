@@ -125,6 +125,8 @@ type SubAgentToolProps = {
   scope?: { orgId: string; workspaceId: string };
   // why: absent until the parent Session's delegated Sessions have loaded in full
   delegatedSessionIds?: ReadonlySet<string>;
+  // why: a dead reply keeps its last preliminary row, so only an in-flight last assistant message can stop a task
+  isAwaitedReply?: boolean;
 };
 
 export function SubAgentTool({
@@ -133,6 +135,7 @@ export function SubAgentTool({
   cleared,
   scope,
   delegatedSessionIds,
+  isAwaitedReply = false,
 }: SubAgentToolProps) {
   const input = toolPart.input as { task?: string };
   const output = toolPart.output as SubAgentActivity | string | null;
@@ -204,6 +207,7 @@ export function SubAgentTool({
   });
   const canStop =
     ownsWorkspace &&
+    isAwaitedReply &&
     isRunning &&
     scope !== undefined &&
     delegatedSessionId !== undefined &&
