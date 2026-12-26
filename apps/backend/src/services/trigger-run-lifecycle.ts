@@ -35,6 +35,7 @@ import {
   type TriggerRunScope,
 } from "./trigger-run-files.ts";
 import { triggerBreakerConfig } from "./trigger-breaker.ts";
+import { delegatedAgentSessionIds } from "./delegated-agent-sessions.ts";
 import {
   announceTriggerRunsEnded,
   endedTriggerRunColumns,
@@ -467,28 +468,28 @@ export const retainTriggerRuns = async (
   scope?: TriggerRunScope,
 ): Promise<void> => {
   const { windowSeconds, suppressedRunsToKeep } = triggerBreakerConfig();
-  let deletedCount = 0;
-  const deletedRunIds: string[] = [];
+  const { deletedCount, deletedSessionIds } = await db.transaction(
+    async (tx) => {
+      let count = 0;
+      const runIds: string[] = [];
+      const delegatedIds: string[] = [];
 
-  if (maxRunsToKeep > 0) {
-    const newest = await db
-      .select({ id: triggerRunTable.id })
-      .from(triggerRunTable)
-      .where(
-        and(
-          eq(triggerRunTable.triggerId, triggerId),
-          ne(triggerRunTable.status, "suppressed"),
-        ),
-      )
-      .orderBy(desc(triggerRunTable.startedAt))
-      .limit(maxRunsToKeep);
+      if (maxRunsToKeep > 0) {
+        const newest = await tx
+          .select({ id: triggerRunTable.id })
+          .from(triggerRunTable)
+          .where(
+            and(
+              eq(triggerRunTable.triggerId, triggerId),
+              ne(triggerRunTable.status, "suppressed"),
+            ),
+          )
+          .orderBy(desc(triggerRunTable.startedAt))
+          .limit(maxRunsToKeep);
 
-    if (newest.length >= maxRunsToKeep) {
-      const since = new Date(Date.now() - windowSeconds * 1000);
-      const removed = await db
-        .delete(triggerRunTable)
-        .where(
-          and(
+        if (newest.length >= maxRunsToKeep) {
+          const since = new Date(Date.now() - windowSeconds * 1000);
+          const deletable = and(
             eq(triggerRunTable.triggerId, triggerId),
             ne(triggerRunTable.status, "suppressed"),
             notLiveTriggerRun(),
@@ -497,48 +498,66 @@ export const retainTriggerRuns = async (
               triggerRunTable.id,
               newest.map((row) => row.id),
             ),
+          );
+          const doomedRunIds = (
+            await tx
+              .select({ id: triggerRunTable.id })
+              .from(triggerRunTable)
+              .where(deletable)
+          ).map(({ id }) => id);
+          delegatedIds.push(
+            ...(await delegatedAgentSessionIds(tx, doomedRunIds)),
+          );
+          const removed = await tx
+            .delete(triggerRunTable)
+            .where(deletable)
+            .returning({ id: triggerRunTable.id });
+          count += removed.length;
+          runIds.push(...removed.map(({ id }) => id));
+        }
+      }
+
+      const suppressed = await tx
+        .select({ id: triggerRunTable.id })
+        .from(triggerRunTable)
+        .where(
+          and(
+            eq(triggerRunTable.triggerId, triggerId),
+            eq(triggerRunTable.status, "suppressed"),
           ),
         )
-        .returning({ id: triggerRunTable.id });
-      deletedCount += removed.length;
-      deletedRunIds.push(...removed.map(({ id }) => id));
-    }
-  }
+        .orderBy(desc(triggerRunTable.startedAt))
+        .limit(suppressedRunsToKeep);
 
-  const suppressed = await db
-    .select({ id: triggerRunTable.id })
-    .from(triggerRunTable)
-    .where(
-      and(
-        eq(triggerRunTable.triggerId, triggerId),
-        eq(triggerRunTable.status, "suppressed"),
-      ),
-    )
-    .orderBy(desc(triggerRunTable.startedAt))
-    .limit(suppressedRunsToKeep);
+      if (suppressed.length >= suppressedRunsToKeep) {
+        const removedSuppressed = await tx
+          .delete(triggerRunTable)
+          .where(
+            and(
+              eq(triggerRunTable.triggerId, triggerId),
+              eq(triggerRunTable.status, "suppressed"),
+              notInArray(
+                triggerRunTable.id,
+                suppressed.map((row) => row.id),
+              ),
+            ),
+          )
+          .returning({ id: triggerRunTable.id });
+        count += removedSuppressed.length;
+      }
 
-  if (suppressed.length >= suppressedRunsToKeep) {
-    const removedSuppressed = await db
-      .delete(triggerRunTable)
-      .where(
-        and(
-          eq(triggerRunTable.triggerId, triggerId),
-          eq(triggerRunTable.status, "suppressed"),
-          notInArray(
-            triggerRunTable.id,
-            suppressed.map((row) => row.id),
-          ),
-        ),
-      )
-      .returning({ id: triggerRunTable.id });
-    deletedCount += removedSuppressed.length;
-  }
+      return {
+        deletedCount: count,
+        deletedSessionIds: [...runIds, ...delegatedIds],
+      };
+    },
+  );
 
   if (deletedCount > 0) {
     if (scope) {
-      await deleteTriggerRunFiles(scope, deletedRunIds);
+      await deleteTriggerRunFiles(scope, deletedSessionIds);
     } else {
-      await deleteTriggerRunFilesForTrigger(triggerId, deletedRunIds);
+      await deleteTriggerRunFilesForTrigger(triggerId, deletedSessionIds);
     }
 
     logger.info(

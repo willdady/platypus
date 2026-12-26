@@ -34,6 +34,7 @@ import {
 } from "./workspace-resource.ts";
 import { oneRow } from "../db/one-row.ts";
 import { deleteTriggerRunFiles } from "./trigger-run-files.ts";
+import { delegatedAgentSessionIds } from "./delegated-agent-sessions.ts";
 
 const INBOUND_TOKEN_PREFIX = "pit_";
 
@@ -452,7 +453,7 @@ export const deleteTrigger = async (
   { allowInbound }: TriggerWriteOptions,
 ): Promise<boolean> => {
   const ref = { id: triggerId, workspaceId: ctx.workspaceId };
-  const runIds = await db.transaction(async (tx) => {
+  const fileSessionIds = await db.transaction(async (tx) => {
     const [existing] = await tx
       .select()
       .from(triggerTable)
@@ -464,22 +465,23 @@ export const deleteTrigger = async (
       throw new ValidationError(INBOUND_ONLY_IN_UI);
     }
 
-    const ids = (
+    const runIds = (
       await tx
         .select({ id: triggerRunTable.id })
         .from(triggerRunTable)
         .where(eq(triggerRunTable.triggerId, triggerId))
     ).map(({ id }) => id);
+    const delegatedIds = await delegatedAgentSessionIds(tx, runIds);
 
     await tx.delete(triggerTable).where(ownedWhere("trigger", ref));
-    return ids;
+    return [...runIds, ...delegatedIds];
   });
 
-  if (!runIds) return false;
+  if (!fileSessionIds) return false;
 
   await deleteTriggerRunFiles(
     { orgId: ctx.orgId, workspaceId: ctx.workspaceId },
-    runIds,
+    fileSessionIds,
   );
   return true;
 };

@@ -9,7 +9,7 @@ import { Loader2, MessageSquare, XIcon } from "lucide-react";
 import type { AgentSessionListItem } from "@platypus/schemas";
 import { A2aClientIcon } from "@/components/a2a-client-icon";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
-import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
+import { AgentSessionDeleteDialog } from "@/components/agent-session-delete-dialog";
 import { LoadingRegion, SkeletonLine } from "@/components/list-skeletons";
 import { ListError, ListState } from "@/components/list-state";
 import { RowActionsMenu } from "@/components/row-actions-menu";
@@ -19,10 +19,7 @@ import { useSidePanelCoversSession } from "@/hooks/use-side-panel-covers-session
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { agentListsAndSessionListsMatcher } from "@/lib/agent-scope-refresh";
 import { a2aClientOf } from "@/lib/agent-session-a2a";
-import {
-  AGENT_SESSION_DELETE_CONSEQUENCE,
-  deleteAgentSession,
-} from "@/lib/agent-session-delete";
+import { deleteAgentSession } from "@/lib/agent-session-delete";
 import { agentSessionLabel } from "@/lib/agent-session-label";
 import { AGENT_SESSION_LIST_POLL_INTERVAL_MS } from "@/lib/agent-session-list-poll";
 import {
@@ -375,12 +372,13 @@ export function AgentSessionsPanel({
           </div>
         )}
       </div>
-      <DeleteConfirmDialog
-        noun="session"
+      <AgentSessionDeleteDialog
+        key={deleteFlow.target?.id ?? "closed"}
+        scope={scope}
+        agentSessionId={deleteFlow.target?.id}
         name={
           deleteFlow.target ? agentSessionLabel(deleteFlow.target) : undefined
         }
-        consequence={AGENT_SESSION_DELETE_CONSEQUENCE}
         {...deleteFlow.dialogProps}
       />
     </section>

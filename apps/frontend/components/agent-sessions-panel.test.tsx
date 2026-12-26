@@ -60,6 +60,10 @@ function respond(input: RequestInfo | URL, init?: RequestInit) {
     }
     return Promise.resolve(response);
   }
+  const parentAgentSessionId = url.searchParams.get("parentAgentSessionId");
+  if (parentAgentSessionId) {
+    return Promise.resolve(Response.json({ results: [], totalCount: 0 }));
+  }
   const status = url.searchParams.get("status");
   const matching = sessions.filter(
     (session) => !status || session.status === status,
@@ -237,7 +241,9 @@ describe("AgentSessionsPanel", () => {
         /Its files are deleted too\. Artifacts it created are kept\./,
       ),
     ).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    const button = within(dialog).getByRole("button", { name: "Delete" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
     return dialog;
   }
 

@@ -12,6 +12,7 @@ import {
   type Store,
 } from "../test-utils.ts";
 import { mockLogger } from "../test-setup.ts";
+import type { FakeDbOptions } from "../fake-db.ts";
 import { getStorage } from "../storage/index.ts";
 
 const { mockPrepareTurn, mockValidateTurnAttachments, mockCancelRun } =
@@ -2224,47 +2225,50 @@ describe("Session Routes", () => {
         { type: "file", mediaType: "image/png", url: `storage://${key}` },
       ];
 
-      const seed = () =>
-        seedDb({
-          organization_member: [
-            {
-              id: "m1",
-              userId: "user-1",
-              organizationId: orgId,
-              role: "member",
-            },
-          ],
-          workspace: [
-            { id: workspaceId, organizationId: orgId, ownerId: "user-1" },
-          ],
-          agent_session: [
-            { id: "chat-1", workspaceId, activeLeafId: "u1" },
-            { id: "chat-10", workspaceId, activeLeafId: null },
-          ],
-          agent_session_message: [
-            {
-              agentSessionId: "chat-1",
-              id: "u1",
-              parentId: null,
-              role: "user",
-            },
-            {
-              agentSessionId: "chat-1",
-              id: "u1-edited",
-              parentId: null,
-              role: "user",
-              parts: withFile(orphan),
-            },
-            {
-              agentSessionId: "chat-1",
-              id: "u2",
-              parentId: "u1",
-              role: "user",
-              parts: withFile(deleted),
-              deletedAt: new Date(),
-            },
-          ],
-        });
+      const seed = (options?: FakeDbOptions) =>
+        seedDb(
+          {
+            organization_member: [
+              {
+                id: "m1",
+                userId: "user-1",
+                organizationId: orgId,
+                role: "member",
+              },
+            ],
+            workspace: [
+              { id: workspaceId, organizationId: orgId, ownerId: "user-1" },
+            ],
+            agent_session: [
+              { id: "chat-1", workspaceId, activeLeafId: "u1" },
+              { id: "chat-10", workspaceId, activeLeafId: null },
+            ],
+            agent_session_message: [
+              {
+                agentSessionId: "chat-1",
+                id: "u1",
+                parentId: null,
+                role: "user",
+              },
+              {
+                agentSessionId: "chat-1",
+                id: "u1-edited",
+                parentId: null,
+                role: "user",
+                parts: withFile(orphan),
+              },
+              {
+                agentSessionId: "chat-1",
+                id: "u2",
+                parentId: "u1",
+                role: "user",
+                parts: withFile(deleted),
+                deletedAt: new Date(),
+              },
+            ],
+          },
+          options,
+        );
 
       it("removes everything under the Session's prefix and nothing under a sibling's", async () => {
         mockSession();
@@ -2307,14 +2311,12 @@ describe("Session Routes", () => {
 
       it("leaves storage untouched when the row delete fails", async () => {
         mockSession();
-        const fake = seed();
-        await putStoredFiles([orphan]);
-        vi.spyOn(
-          fake.handle as { delete: () => never },
-          "delete",
-        ).mockImplementation(() => {
-          throw dbError("08006", "db down");
+        seed({
+          onQuery: (query) => {
+            if (query.kind === "delete") throw dbError("08006", "db down");
+          },
         });
+        await putStoredFiles([orphan]);
 
         const res = await app.request(`${baseUrl}/chat-1`, {
           method: "DELETE",

@@ -925,6 +925,7 @@ describe("Workspace Routes", () => {
       const inside = [
         "org-1/ws-1/chat-1/msg-1/0-aaaaaaaa.png",
         "org-1/ws-1/chat-2/msg-1/0-bbbbbbbb.png",
+        "org-1/ws-1/del-1/msg-1/0-dddddddd.png",
       ];
       const avatar = "agents/agent-1/avatar-a.webp";
       const outside = [
@@ -972,6 +973,21 @@ describe("Workspace Routes", () => {
         for (const key of outside) {
           expect(await isStored(key)).toBe(true);
         }
+      });
+
+      it("removes a delegated Session's files with its Workspace", async () => {
+        mockSession({ id: "user-1", role: "user" });
+        seed();
+        await putStoredFiles(inside);
+
+        const res = await app.request("/organizations/org-1/workspaces/ws-1", {
+          method: "DELETE",
+        });
+
+        expect(res.status).toBe(200);
+        expect(await isStored("org-1/ws-1/del-1/msg-1/0-dddddddd.png")).toBe(
+          false,
+        );
       });
 
       it("leaves storage untouched when the DB delete fails", async () => {

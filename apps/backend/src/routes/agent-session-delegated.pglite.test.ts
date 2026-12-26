@@ -11,6 +11,8 @@ import type { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
 import { DELEGATED_AGENT_SESSION_READ_ONLY_MESSAGE } from "../services/agent-session-write-guard.ts";
+import { getStorage } from "../storage/index.ts";
+import { mockLogger } from "../test-setup.ts";
 
 const { holder } = vi.hoisted(() => ({
   holder: { db: undefined as ReturnType<typeof drizzle> | undefined },
@@ -40,10 +42,13 @@ beforeAll(async () => {
   await pg.exec(`
     INSERT INTO "user" ("id", "name", "email", "email_verified", "created_at", "updated_at")
       VALUES ('user-1', 'Jane', 'jane@example.com', true, now(), now()),
-             ('user-2', 'Nina', 'nina@example.com', true, now(), now());
+             ('user-2', 'Nina', 'nina@example.com', true, now(), now()),
+             ('user-3', 'Ada', 'ada@example.com', true, now(), now());
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
     INSERT INTO "organization_member" ("id", "organization_id", "user_id", "role")
-      VALUES ('m1', 'org-1', 'user-1', 'admin'), ('m2', 'org-1', 'user-2', 'member');
+      VALUES ('m1', 'org-1', 'user-1', 'admin'),
+             ('m2', 'org-1', 'user-2', 'member'),
+             ('m3', 'org-1', 'user-3', 'admin');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'user-1', 'Support'),
              ('ws-2', 'org-1', 'user-1', 'Other');
@@ -572,6 +577,164 @@ describe("delegated Sessions API", () => {
         (await pg.query(`SELECT "id" FROM "agent_session" WHERE "id" = 'a2a'`))
           .rows,
       ).toEqual([{ id: "a2a" }]);
+    });
+  });
+
+  describe("deleting Sessions with delegated tasks", () => {
+    const deletePrefix = () =>
+      vi.spyOn(getStorage(), "deletePrefix").mockResolvedValue(undefined);
+
+    it("refuses to delete a parent while a delegated Session runs, and allows it once the heartbeat is stale", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const prefix = deletePrefix();
+      await pg.query(
+        `INSERT INTO "artifact"
+           ("id", "workspace_id", "source_agent_session_id", "created_by_agent_id",
+            "title", "type", "created_at", "updated_at")
+         VALUES ('art-delegated', 'ws-1', 'del-interactive', 'child-agent', 'Kept', 'markdown', now(), now())`,
+      );
+
+      const live = await app.request(`${BASE}/ui`, { method: "DELETE" });
+      expect(live.status).toBe(409);
+      expect(await live.json()).toEqual({
+        error: "A reply is still being written in this Session",
+      });
+      expect(prefix).not.toHaveBeenCalled();
+
+      await pg.query(
+        `UPDATE "agent_session"
+         SET "run_heartbeat_at" = now() - interval '10 minutes'
+         WHERE "id" = 'del-running'`,
+      );
+
+      const stale = await app.request(`${BASE}/ui`, { method: "DELETE" });
+      expect(stale.status).toBe(200);
+      expect(await stale.json()).toEqual({ message: "Session deleted" });
+      expect(
+        (
+          await pg.query<{ id: string }>(
+            `SELECT "id" FROM "agent_session" WHERE "workspace_id" = 'ws-1' ORDER BY "id"`,
+          )
+        ).rows.map(({ id }) => id),
+      ).toEqual([
+        "a2a",
+        "a2a-running",
+        "del-a2a",
+        "del-trigger",
+        "run-1",
+        "ui-running",
+      ]);
+      expect(
+        (
+          await pg.query(
+            `SELECT "id", "source_agent_session_id" FROM "artifact" WHERE "id" = 'art-delegated'`,
+          )
+        ).rows,
+      ).toEqual([{ id: "art-delegated", source_agent_session_id: null }]);
+      expect(prefix.mock.calls.map(([value]) => value).sort()).toEqual([
+        "org-1/ws-1/del-interactive/",
+        "org-1/ws-1/del-running/",
+        "org-1/ws-1/ui/",
+      ]);
+      prefix.mockRestore();
+    });
+
+    it("logs a storage failure and still deletes the parent and its delegated Sessions", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      await pg.query(
+        `UPDATE "agent_session"
+         SET "run_heartbeat_at" = now() - interval '10 minutes'
+         WHERE "id" = 'del-running'`,
+      );
+      const prefix = deletePrefix();
+      prefix.mockRejectedValue(new Error("storage down"));
+
+      const res = await app.request(`${BASE}/ui`, { method: "DELETE" });
+
+      expect(res.status).toBe(200);
+      expect(
+        (
+          await pg.query(
+            `SELECT "id" FROM "agent_session" WHERE "id" IN ('ui', 'del-interactive', 'del-running')`,
+          )
+        ).rows,
+      ).toEqual([]);
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ prefix: "org-1/ws-1/ui/" }),
+        "Failed to delete files from storage",
+      );
+      prefix.mockRestore();
+    });
+
+    it.each([
+      ["del-a2a", "a2a"],
+      ["del-trigger", "run-1"],
+    ])(
+      "deletes %s alone, keeping its parent %s, the parent's messages and its Artifacts",
+      async (delegatedId, parentId) => {
+        mockSession({ id: "user-1", role: "user" });
+        const prefix = deletePrefix();
+        await pg.query(
+          `INSERT INTO "agent_session_message"
+             ("agent_session_id", "id", "role", "parts")
+           VALUES ($1, 'parent-message', 'user', '[{"type":"text","text":"keep"}]'::jsonb)`,
+          [parentId],
+        );
+        await pg.query(
+          `INSERT INTO "artifact"
+             ("id", "workspace_id", "source_agent_session_id", "created_by_agent_id",
+              "title", "type", "created_at", "updated_at")
+           VALUES ('art-kept', 'ws-1', $1, 'child-agent', 'Kept', 'markdown', now(), now())`,
+          [delegatedId],
+        );
+
+        const res = await app.request(`${BASE}/${delegatedId}`, {
+          method: "DELETE",
+        });
+
+        expect(res.status).toBe(200);
+        expect(
+          (
+            await pg.query(
+              `SELECT "id" FROM "agent_session" WHERE "id" IN ($1, $2)`,
+              [delegatedId, parentId],
+            )
+          ).rows,
+        ).toEqual([{ id: parentId }]);
+        expect(
+          (
+            await pg.query(
+              `SELECT "id" FROM "agent_session_message" WHERE "agent_session_id" = $1`,
+              [parentId],
+            )
+          ).rows,
+        ).toEqual([{ id: "parent-message" }]);
+        expect(
+          (
+            await pg.query(
+              `SELECT "id", "source_agent_session_id" FROM "artifact" WHERE "id" = 'art-kept'`,
+            )
+          ).rows,
+        ).toEqual([{ id: "art-kept", source_agent_session_id: null }]);
+        expect(prefix.mock.calls.map(([value]) => value)).toEqual([
+          `org-1/ws-1/${delegatedId}/`,
+        ]);
+        prefix.mockRestore();
+      },
+    );
+
+    it("refuses an Org Admin who does not own the Workspace", async () => {
+      mockSession({ id: "user-3", role: "user" });
+      const prefix = deletePrefix();
+
+      const res = await app.request(`${BASE}/del-a2a`, { method: "DELETE" });
+
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({
+        error: "Only the workspace owner can perform this action",
+      });
+      expect(prefix).not.toHaveBeenCalled();
+      prefix.mockRestore();
     });
   });
 

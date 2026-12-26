@@ -339,6 +339,20 @@ describe("Organization Routes", () => {
       }
     });
 
+    it("removes a delegated Session's files with its Organization", async () => {
+      mockSession({ id: "admin-1", role: "user" });
+      seed();
+      const delegated = "org-1/ws-1/del-1/msg-1/0-dddddddd.png";
+      await putStoredFiles([delegated]);
+
+      const res = await app.request("/organizations/org-1", {
+        method: "DELETE",
+      });
+
+      expect(res.status).toBe(200);
+      expect(await isStored(delegated)).toBe(false);
+    });
+
     describe("Sandbox teardown", () => {
       // why: the registry keeps every registration, so each case names its own backend
       let seq = 0;

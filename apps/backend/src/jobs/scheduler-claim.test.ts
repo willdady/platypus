@@ -34,6 +34,8 @@ vi.mock("../services/trigger-firing.ts", () => ({
 
 const { processDueTriggers, reapFiredOneOffTriggers, recoverStuckTriggers } =
   await import("./scheduler.ts");
+const { retainTriggerRuns } =
+  await import("../services/trigger-run-lifecycle.ts");
 
 const NOW = new Date("2026-08-30T12:00:30.000Z");
 const minutesAgo = (m: number) => new Date(NOW.getTime() - m * 60_000);
@@ -68,7 +70,9 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   mockFireTrigger.mockResolvedValue("ran");
-  await pg.exec(`DELETE FROM "trigger_run"; DELETE FROM "trigger";`);
+  await pg.exec(
+    `DELETE FROM "agent_session"; DELETE FROM "trigger_run"; DELETE FROM "trigger";`,
+  );
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -326,6 +330,79 @@ describe("recoverStuckTriggers", () => {
   });
 });
 
+describe("retainTriggerRuns delegated Sessions", () => {
+  it("deletes the stored files of pruned runs' delegated Sessions and leaves other Sessions' files alone", async () => {
+    await seedTrigger("t-retain", { maxRunsToKeep: 1 });
+    await db.insert(triggerRunTable).values([
+      {
+        id: "run-old",
+        triggerId: "t-retain",
+        status: "success",
+        startedAt: minutesAgo(180),
+        completedAt: minutesAgo(179),
+      },
+      {
+        id: "run-new",
+        triggerId: "t-retain",
+        status: "success",
+        startedAt: minutesAgo(1),
+        completedAt: minutesAgo(1),
+      },
+    ]);
+    await db.insert(agentSessionTable).values([
+      {
+        id: "run-old",
+        workspaceId: "ws-1",
+        agentId: "agent-1",
+        triggerRunId: "run-old",
+        status: "succeeded",
+      },
+      {
+        id: "del-old",
+        workspaceId: "ws-1",
+        agentId: "agent-1",
+        parentAgentSessionId: "run-old",
+        status: "succeeded",
+      },
+      {
+        id: "run-new",
+        workspaceId: "ws-1",
+        agentId: "agent-1",
+        triggerRunId: "run-new",
+        status: "succeeded",
+      },
+      {
+        id: "other",
+        workspaceId: "ws-1",
+        agentId: "agent-1",
+        status: "succeeded",
+      },
+    ]);
+    const deletePrefix = vi
+      .spyOn(getStorage(), "deletePrefix")
+      .mockResolvedValue(undefined);
+
+    await retainTriggerRuns("t-retain", 1, {
+      orgId: "org-1",
+      workspaceId: "ws-1",
+    });
+
+    expect(deletePrefix.mock.calls.map(([prefix]) => prefix).sort()).toEqual([
+      "org-1/ws-1/del-old/",
+      "org-1/ws-1/run-old/",
+    ]);
+    expect(
+      (
+        await db
+          .select({ id: triggerRunTable.id })
+          .from(triggerRunTable)
+          .orderBy(triggerRunTable.id)
+      ).map(({ id }) => id),
+    ).toEqual(["run-new"]);
+    deletePrefix.mockRestore();
+  });
+});
+
 describe("reapFiredOneOffTriggers", () => {
   const daysAgo = (d: number) => minutesAgo(d * 24 * 60);
   const seedFired = async (
@@ -375,6 +452,43 @@ describe("reapFiredOneOffTriggers", () => {
     await reapFiredOneOffTriggers();
 
     expect(deletePrefix).toHaveBeenCalledWith("org-1/ws-1/run-ok/");
+    deletePrefix.mockRestore();
+  });
+
+  it("deletes the stored files of reaped runs' delegated Sessions, and nothing else", async () => {
+    await seedFired("ok", { status: "success", completedAt: daysAgo(8) });
+    await db.insert(agentSessionTable).values([
+      {
+        id: "run-ok",
+        workspaceId: "ws-1",
+        agentId: "agent-1",
+        triggerRunId: "run-ok",
+        status: "succeeded",
+      },
+      {
+        id: "del-ok",
+        workspaceId: "ws-1",
+        agentId: "agent-1",
+        parentAgentSessionId: "run-ok",
+        status: "succeeded",
+      },
+      {
+        id: "other",
+        workspaceId: "ws-1",
+        agentId: "agent-1",
+        status: "succeeded",
+      },
+    ]);
+    const deletePrefix = vi
+      .spyOn(getStorage(), "deletePrefix")
+      .mockResolvedValue(undefined);
+
+    await reapFiredOneOffTriggers();
+
+    expect(deletePrefix.mock.calls.map(([prefix]) => prefix).sort()).toEqual([
+      "org-1/ws-1/del-ok/",
+      "org-1/ws-1/run-ok/",
+    ]);
     deletePrefix.mockRestore();
   });
 

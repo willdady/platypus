@@ -1027,6 +1027,44 @@ describe("trigger module", () => {
       deletePrefix.mockRestore();
     });
 
+    it("deletes the stored files of the Trigger's delegated Sessions, and nothing else", async () => {
+      world({
+        trigger: [triggerRow()],
+        trigger_run: [{ id: "run-1", triggerId: "trig-1" }],
+        agent_session: [
+          {
+            id: "run-1",
+            workspaceId: "ws-1",
+            agentId: "agent-1",
+            parentAgentSessionId: null,
+          },
+          {
+            id: "del-1",
+            workspaceId: "ws-1",
+            agentId: "agent-1",
+            parentAgentSessionId: "run-1",
+          },
+          {
+            id: "other",
+            workspaceId: "ws-1",
+            agentId: "agent-1",
+            parentAgentSessionId: null,
+          },
+        ],
+      });
+      const deletePrefix = vi
+        .spyOn(getStorage(), "deletePrefix")
+        .mockResolvedValue(undefined);
+
+      expect(await deleteTrigger(ctx, "trig-1", asTool)).toBe(true);
+
+      expect(deletePrefix.mock.calls.map(([prefix]) => prefix).sort()).toEqual([
+        "org-1/ws-1/del-1/",
+        "org-1/ws-1/run-1/",
+      ]);
+      deletePrefix.mockRestore();
+    });
+
     it("leaves another workspace's run files alone", async () => {
       world({
         trigger: [triggerRow({ workspaceId: "ws-2" })],

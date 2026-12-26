@@ -455,6 +455,12 @@ describe("transferWorkspace, keeping history", () => {
 
 describe("transferWorkspace, clearing history", () => {
   it("deletes the Sessions, Trigger-run transcripts, their recaps and Notifications", async () => {
+    await pg.query(
+      `INSERT INTO "agent_session"
+         ("id", "workspace_id", "agent_id", "status", "parent_agent_session_id")
+       VALUES ('del-done', 'ws-1', 'agent-1', 'succeeded', 'chat-done')`,
+    );
+
     await transfer("u-new", false);
 
     expect(await ids("agent_session")).toEqual(["chat-2"]);
@@ -477,6 +483,7 @@ describe("transferWorkspace, clearing history", () => {
     expect(deleteStoredPrefix.mock.calls.map(([p]) => p).sort()).toEqual([
       "org-1/ws-1/chat-done/",
       "org-1/ws-1/chat-run/",
+      "org-1/ws-1/del-done/",
     ]);
   });
 });

@@ -23,6 +23,7 @@ import { agentSessionStorageKeyPrefix } from "../storage/keys.ts";
 import { deleteStoredPrefix } from "../storage/utils.ts";
 import { errorMessage } from "../utils/error-message.ts";
 import { stopRevokedA2aWork } from "./a2a-cancel.ts";
+import { delegatedAgentSessionIds } from "./delegated-agent-sessions.ts";
 import { revokedTokenFields } from "./bearer-token.ts";
 import { OAUTH_TOKEN_CLEAR_FIELDS } from "./mcp-oauth-provider.ts";
 import { createPlatypusNotification } from "./notification.ts";
@@ -206,12 +207,22 @@ export const applyWorkspaceTransfer = async (
         ),
       );
   } else {
-    clearedAgentSessionIds = (
+    const workspaceSessionIds = (
       await tx
-        .delete(agentSessionTable)
+        .select({ id: agentSessionTable.id })
+        .from(agentSessionTable)
         .where(eq(agentSessionTable.workspaceId, workspaceId))
-        .returning({ id: agentSessionTable.id })
     ).map(({ id }) => id);
+    const delegatedIds = await delegatedAgentSessionIds(
+      tx,
+      workspaceSessionIds,
+    );
+    clearedAgentSessionIds = [
+      ...new Set([...workspaceSessionIds, ...delegatedIds]),
+    ];
+    await tx
+      .delete(agentSessionTable)
+      .where(eq(agentSessionTable.workspaceId, workspaceId));
     await tx
       .delete(triggerRunTable)
       .where(inArray(triggerRunTable.triggerId, triggerIds));

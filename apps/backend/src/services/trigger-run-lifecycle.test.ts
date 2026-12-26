@@ -19,14 +19,23 @@ import type { EventTriggerEventPayload } from "@platypus/schemas";
 
 vi.mock("nanoid", { spy: true });
 
-const { mockAnnounce, mockDeletePrefix } = vi.hoisted(() => ({
-  mockAnnounce: vi.fn(),
-  mockDeletePrefix: vi.fn<(prefix: string) => Promise<void>>(),
-}));
+const { mockAnnounce, mockDeletePrefix, delegatedAgentSessionIds } = vi.hoisted(
+  () => ({
+    mockAnnounce: vi.fn(),
+    mockDeletePrefix: vi.fn<(prefix: string) => Promise<void>>(),
+    delegatedAgentSessionIds: vi.fn<
+      (ids: readonly string[]) => Promise<string[]>
+    >(() => Promise.resolve([])),
+  }),
+);
 
 vi.mock("./trigger-run-announce.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./trigger-run-announce.ts")>()),
   announceTriggerRunsEnded: mockAnnounce,
+}));
+
+vi.mock("./delegated-agent-sessions.ts", () => ({
+  delegatedAgentSessionIds,
 }));
 
 vi.mock("../storage/index.ts", () => ({
@@ -1405,17 +1414,22 @@ describe("retainTriggerRuns", () => {
   const stubRetention = ({
     newest,
     suppressed,
+    doomed = [],
     deleted = [],
     deletedSuppressed = [],
   }: {
     newest: { id: string }[];
     suppressed: { id: string }[];
+    doomed?: { id: string }[];
     deleted?: { id: string }[];
     deletedSuppressed?: { id: string }[];
   }) => {
     mockDb.limit
       .mockResolvedValueOnce(newest)
       .mockResolvedValueOnce(suppressed);
+    if (newest.length > 0) {
+      mockDb.where.mockReturnValueOnce(mockDb).mockResolvedValueOnce(doomed);
+    }
     mockDb.returning
       .mockResolvedValueOnce(deleted)
       .mockResolvedValueOnce(deletedSuppressed);
@@ -1436,6 +1450,8 @@ describe("retainTriggerRuns", () => {
   beforeEach(() => {
     resetMockDb();
     vi.clearAllMocks();
+    delegatedAgentSessionIds.mockReset();
+    delegatedAgentSessionIds.mockResolvedValue([]);
     mockDeletePrefix.mockResolvedValue(undefined);
   });
 
@@ -1470,7 +1486,7 @@ describe("retainTriggerRuns", () => {
     expect(deleteWhere().params).toEqual(
       expect.arrayContaining(["newest", "newer"]),
     );
-    expect(mockDb.select).toHaveBeenCalledTimes(2);
+    expect(mockDb.select).toHaveBeenCalledTimes(3);
   });
 
   it("derives the kept window from the configured breaker window", async () => {
@@ -1551,6 +1567,34 @@ describe("retainTriggerRuns", () => {
     expect(
       mockDeletePrefix.mock.calls.map(([prefix]) => prefix).sort(),
     ).toEqual(["org-1/ws-1/run-1/", "org-1/ws-1/run-2/"]);
+  });
+
+  it("deletes the stored files of pruned runs' delegated Sessions too", async () => {
+    stubRetention({
+      newest: [{ id: "newest" }],
+      suppressed: [],
+      doomed: [{ id: "run-1" }, { id: "run-2" }],
+      deleted: [{ id: "run-1" }, { id: "run-2" }],
+    });
+    delegatedAgentSessionIds.mockResolvedValueOnce(["del-1", "del-2"]);
+
+    await retainTriggerRuns("trigger-1", 1, {
+      orgId: "org-1",
+      workspaceId: "ws-1",
+    });
+
+    expect(delegatedAgentSessionIds).toHaveBeenCalledWith(expect.anything(), [
+      "run-1",
+      "run-2",
+    ]);
+    expect(
+      mockDeletePrefix.mock.calls.map(([prefix]) => prefix).sort(),
+    ).toEqual([
+      "org-1/ws-1/del-1/",
+      "org-1/ws-1/del-2/",
+      "org-1/ws-1/run-1/",
+      "org-1/ws-1/run-2/",
+    ]);
   });
 
   it("logs a storage failure without failing the prune", async () => {
