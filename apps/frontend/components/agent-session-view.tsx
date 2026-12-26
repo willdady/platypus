@@ -61,11 +61,7 @@ import { cn, joinUrl, optionalFetcher } from "@/lib/utils";
 import { orgRoutes, SESSIONS_TRAY_PARAM, workspaceRoutes } from "@/lib/routes";
 import { agentSessionColumnClass } from "@/lib/artifact-panel-split";
 import { isTurnInFlight, runMayBeLive } from "@/lib/turn-recovery";
-import {
-  matchesCollectionList,
-  scopedPath,
-  scopedUrl,
-} from "@/lib/api-write";
+import { matchesCollectionList, scopedPath, scopedUrl } from "@/lib/api-write";
 import { useDelegatedTasks } from "@/hooks/use-delegated-tasks";
 import { useSandboxUploads } from "@/hooks/use-sandbox-uploads";
 import { Button } from "@/components/ui/button";
@@ -704,6 +700,12 @@ export function AgentSessionView({
     inboxEntries,
     turnInFlight,
   });
+  const previousRunningTaskCount = useRef(runningTasks.length);
+  useEffect(() => {
+    const previous = previousRunningTaskCount.current;
+    previousRunningTaskCount.current = runningTasks.length;
+    if (runningTasks.length < previous) refreshInbox();
+  }, [runningTasks.length, refreshInbox]);
   const previousTurnStatus = useRef(effectiveStatus);
   useEffect(() => {
     const previous = previousTurnStatus.current;

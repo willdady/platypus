@@ -8,10 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type {
-  AgentSessionStatus,
-  PlatypusUIMessage,
-} from "@platypus/schemas";
+import type { AgentSessionStatus, PlatypusUIMessage } from "@platypus/schemas";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { agentSessionListEntity, type Scope } from "@/lib/api-write";
 import { AGENT_SESSION_LIST_POLL_INTERVAL_MS } from "@/lib/agent-session-list-poll";
@@ -19,6 +16,7 @@ import { hasDelegatedSessions } from "@/lib/delegated-sessions";
 import {
   delegatedTaskInfoById,
   waitingTaskResultSessionIds,
+  type DelegatedTaskInfo,
 } from "@/lib/delegated-tasks";
 import type { InboxEntryView } from "@/lib/agent-session-inbox";
 
@@ -101,12 +99,10 @@ export function useDelegatedTasks({
     : EMPTY_ROWS;
 
   const anyRunning =
-    allRows.some((row) => row.status === "running") ||
-    runningRows.length > 0;
+    allRows.some((row) => row.status === "running") || runningRows.length > 0;
   useEffect(() => {
-    setPollInterval(
-      anyRunning ? AGENT_SESSION_LIST_POLL_INTERVAL_MS : 0,
-    );
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPollInterval(anyRunning ? AGENT_SESSION_LIST_POLL_INTERVAL_MS : 0);
   }, [anyRunning]);
 
   const refresh = useCallback(() => {
@@ -202,8 +198,11 @@ export function useDelegatedTasks({
     return [...byId.values()];
   }, [allRows, runningRows]);
 
-  const taskInfo = useMemo(
-    () => (active ? delegatedTaskInfoById(messages) : new Map()),
+  const taskInfo = useMemo<Map<string, DelegatedTaskInfo>>(
+    () =>
+      active
+        ? delegatedTaskInfoById(messages)
+        : new Map<string, DelegatedTaskInfo>(),
     [active, messages],
   );
   const agentNames = useMemo(

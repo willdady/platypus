@@ -38,7 +38,9 @@ describe("RunningTasks", () => {
 
     expect(screen.getByText("Research Bot")).toBeInTheDocument();
     expect(
-      screen.getByText("Find the release date and list every source it appears in"),
+      screen.getByText(
+        "Find the release date and list every source it appears in",
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText("Writer")).toBeInTheDocument();
     expect(screen.getByText("Draft the release note")).toBeInTheDocument();
@@ -50,7 +52,7 @@ describe("RunningTasks", () => {
   });
 
   it("uses the singular count for one task", () => {
-    render(<RunningTasks tasks={[tasks[0]!]} scope={scope} canStop={false} />);
+    render(<RunningTasks tasks={[tasks[0]]} scope={scope} canStop={false} />);
 
     expect(screen.getByText("1 task running")).toBeInTheDocument();
   });
@@ -84,9 +86,7 @@ describe("RunningTasks", () => {
     fireEvent.click(stop);
 
     expect(stop).toBeDisabled();
-    expect(
-      screen.getByRole("button", { name: "Stop Writer" }),
-    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Stop Writer" })).toBeEnabled();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(fetchMock.mock.calls[0]?.[0]).toBe(
       "http://test/organizations/org1/workspaces/ws1/sessions/task-1/cancel",
@@ -98,7 +98,7 @@ describe("RunningTasks", () => {
     const { rerender } = render(
       <RunningTasks tasks={tasks} scope={scope} canStop />,
     );
-    rerender(<RunningTasks tasks={[tasks[0]!]} scope={scope} canStop />);
+    rerender(<RunningTasks tasks={[tasks[0]]} scope={scope} canStop />);
     expect(screen.getByRole("status")).toHaveTextContent(
       "A task ended. 1 task running.",
     );

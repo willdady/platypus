@@ -14,10 +14,7 @@ import {
   type ChatStatus,
   type FileUIPart,
 } from "ai";
-import type {
-  AgentSessionStatus,
-  PlatypusUIMessage,
-} from "@platypus/schemas";
+import type { AgentSessionStatus, PlatypusUIMessage } from "@platypus/schemas";
 import { alternativesRow, reportPdf } from "@/test/agent-session-test-fixtures";
 import {
   navigationMock,
@@ -4773,8 +4770,7 @@ describe("the delegated Session list", () => {
 });
 
 describe("background tasks in the Session", () => {
-  const LIST_SUFFIX =
-    "sessions?parentAgentSessionId=agent-session-1&limit=100";
+  const LIST_SUFFIX = "sessions?parentAgentSessionId=agent-session-1&limit=100";
   const RUNNING_SUFFIX =
     "sessions?parentAgentSessionId=agent-session-1&status=running&limit=100";
 
@@ -4828,9 +4824,9 @@ describe("background tasks in the Session", () => {
     expect(screen.getByText("Find the release date")).toBeInTheDocument();
     expect(screen.getByText("Draft the release note")).toBeInTheDocument();
     expect(
-      screen.getAllByRole("link", { name: "Open session" }).map((link) =>
-        link.getAttribute("href"),
-      ),
+      screen
+        .getAllByRole("link", { name: "Open session" })
+        .map((link) => link.getAttribute("href")),
     ).toEqual([
       "/org1/workspace/ws1/sessions/s1",
       "/org1/workspace/ws1/sessions/s2",
@@ -4879,7 +4875,7 @@ describe("background tasks in the Session", () => {
     renderAgentSession();
     fireEvent.click(screen.getByRole("button", { name: /2 tasks running/ }));
     const stops = screen.getAllByRole("button", { name: "Stop Agent" });
-    fireEvent.click(stops[0]!);
+    fireEvent.click(stops[0]);
 
     expect(stops[0]).toBeDisabled();
     expect(stops[1]).toBeEnabled();
@@ -4923,6 +4919,35 @@ describe("background tasks in the Session", () => {
     expect(screen.getByText("1 task running")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /1 task running/ }));
     expect(screen.getByText("A long running task")).toBeInTheDocument();
+  });
+
+  it("refreshes the Inbox when a running Task ends so a waiting result shows", async () => {
+    const messages = [delegatedMessage("a1", "call-1", "s1")];
+    const listKey = `http://test/organizations/org1/workspaces/ws1/${LIST_SUFFIX}`;
+    harness.turn.messages = messages;
+    sessionWith(messages);
+    harness.responses.set(listKey, {
+      data: {
+        results: [{ id: "s1", status: "running", agentId: "a1" }],
+        totalCount: 1,
+      },
+      isLoading: false,
+      mutate: harness.delegatedSessionsMutate,
+    });
+
+    const view = renderAgentSession();
+    harness.inboxMutate.mockClear();
+    harness.responses.set(listKey, {
+      data: {
+        results: [{ id: "s1", status: "succeeded", agentId: "a1" }],
+        totalCount: 1,
+      },
+      isLoading: false,
+      mutate: harness.delegatedSessionsMutate,
+    });
+    view.rerender(agentSessionView());
+
+    await waitFor(() => expect(harness.inboxMutate).toHaveBeenCalled());
   });
 
   it("keeps waiting task results out of the waiting list and passes them to rows", () => {
@@ -4973,9 +4998,9 @@ describe("background tasks in the Session", () => {
     expect(lastAgentSessionMessageProps?.waitingResultIds).toEqual(
       new Set(["s1"]),
     );
-    expect(lastAgentSessionMessageProps?.delegatedSessionStatuses?.get("s1")).toBe(
-      "succeeded",
-    );
+    expect(
+      lastAgentSessionMessageProps?.delegatedSessionStatuses?.get("s1"),
+    ).toBe("succeeded");
   });
 });
 

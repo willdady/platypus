@@ -273,8 +273,7 @@ export function SubAgentTool({
         state={effectiveState}
         stopped={
           started
-            ? backgroundStatus === "cancelled" ||
-              backgroundStatus === "deleted"
+            ? backgroundStatus === "cancelled" || backgroundStatus === "deleted"
             : stoppedByUser || unfinished
         }
         statusLabel={statusLabel}
@@ -304,7 +303,8 @@ export function SubAgentTool({
             {backgroundStatus === "cancelled" && (
               <TurnNotice>{SUB_AGENT_STOPPED_NOTICE}</TurnNotice>
             )}
-            {waitingResult && backgroundStatus !== "running" &&
+            {waitingResult &&
+              backgroundStatus !== "running" &&
               backgroundStatus !== "deleted" && (
                 <TurnNotice>{SUB_AGENT_WAITING_RESULT_NOTICE}</TurnNotice>
               )}
@@ -340,29 +340,29 @@ export function SubAgentTool({
 
         {(delegatedSessionHref || canStop) &&
           !(started && backgroundStatus === "deleted") && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            {delegatedSessionHref && (
-              <Link
-                href={delegatedSessionHref}
-                className="text-sm text-primary underline underline-offset-4 hover:text-primary/80"
-              >
-                Open session
-              </Link>
-            )}
-            {canStop && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={stopPending}
-                aria-label={`Stop ${subAgentName}`}
-                onClick={() => void stop()}
-              >
-                Stop
-              </Button>
-            )}
-          </div>
-        )}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              {delegatedSessionHref && (
+                <Link
+                  href={delegatedSessionHref}
+                  className="text-sm text-primary underline underline-offset-4 hover:text-primary/80"
+                >
+                  Open session
+                </Link>
+              )}
+              {canStop && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={stopPending}
+                  aria-label={`Stop ${subAgentName}`}
+                  onClick={() => void stop()}
+                >
+                  Stop
+                </Button>
+              )}
+            </div>
+          )}
       </ToolContent>
     </Tool>
   );

@@ -35,9 +35,7 @@ export function useAgentSessionInbox({
       fetcher: optionalFetcher,
       refreshInterval: (data) =>
         inboxPollIntervalMs({
-          waiting: (data?.results ?? []).some(
-            (entry) => entry.kind === "user",
-          ),
+          waiting: (data?.results ?? []).some((entry) => entry.kind === "user"),
           ownTurnLive,
         }),
     },

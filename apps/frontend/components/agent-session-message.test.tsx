@@ -2339,9 +2339,7 @@ describe("AgentSessionMessage task results", () => {
     },
   };
 
-  const replyWithResult = (
-    extraParts: MessagePart[] = [],
-  ): PlatypusUIMessage =>
+  const replyWithResult = (extraParts: MessagePart[] = []): PlatypusUIMessage =>
     ({
       id: "a1",
       role: "assistant",
@@ -2362,9 +2360,7 @@ describe("AgentSessionMessage task results", () => {
     expect(screen.getByText("Started it.")).toBeInTheDocument();
     expect(screen.getByText("Done.")).toBeInTheDocument();
     expect(screen.getByText("Result from Research Bot")).toBeInTheDocument();
-    expect(
-      screen.queryByText("It shipped in March."),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("It shipped in March.")).not.toBeInTheDocument();
 
     fireEvent.click(
       screen.getByRole("button", { name: /Result from Research Bot/ }),
@@ -2444,9 +2440,7 @@ describe("AgentSessionMessage task results", () => {
     expect(screen.getByText("Finished")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Research Bot/ }));
     expect(
-      screen.getByText(
-        "The Agent will get this result with the next message.",
-      ),
+      screen.getByText("The Agent will get this result with the next message."),
     ).toBeInTheDocument();
   });
 });

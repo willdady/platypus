@@ -1,7 +1,4 @@
-import type {
-  PlatypusUIMessage,
-  TaskResultOutcome,
-} from "@platypus/schemas";
+import type { PlatypusUIMessage, TaskResultOutcome } from "@platypus/schemas";
 import type { InboxEntryView } from "./agent-session-inbox";
 
 export type DelegatedTaskInfo = { agentName?: string; task?: string };
@@ -15,10 +12,7 @@ function subAgentNameFromToolType(toolName: string): string | undefined {
     .trim();
 }
 
-/**
- * The task text and Sub-Agent name recorded in a parent Session's own
- * delegation parts, keyed by the delegated Session id held in message metadata.
- */
+// why: the task text and Sub-Agent name live in the parent's delegation parts, not the delegated Session
 export function delegatedTaskInfoById(
   messages: readonly PlatypusUIMessage[],
 ): Map<string, DelegatedTaskInfo> {
@@ -36,8 +30,7 @@ export function delegatedTaskInfoById(
       if (part && "input" in part) {
         const type = part.type;
         const input = part.input as
-          | { subAgent?: string; task?: string }
-          | undefined;
+          { subAgent?: string; task?: string } | undefined;
         if (type === "tool-delegate") {
           const name = input?.subAgent?.trim();
           if (name) info.agentName = name;
@@ -53,7 +46,7 @@ export function delegatedTaskInfoById(
   return bySession;
 }
 
-/** Delegated Sessions whose result part is already saved in the Transcript. */
+// why: a result already saved in the Transcript no longer waits in the Inbox
 export function deliveredTaskResultSessionIds(
   messages: readonly PlatypusUIMessage[],
 ): Set<string> {
@@ -70,11 +63,7 @@ export function deliveredTaskResultSessionIds(
   return delivered;
 }
 
-/**
- * Finished Tasks whose result is still waiting in the parent's Inbox. A saved
- * `data-task-result` part counts as delivered, so a stale Inbox read never
- * keeps the row saying the result is waiting.
- */
+// why: subtract saved parts so a stale Inbox read never keeps the row saying the result waits
 export function waitingTaskResultSessionIds(
   entries: readonly InboxEntryView[],
   messages: readonly PlatypusUIMessage[],

@@ -13,10 +13,7 @@ import {
   CollapsibleTrigger,
 } from "./ui/collapsible";
 import { MessageResponse } from "./ai-elements/message";
-import {
-  toolRowClassName,
-  toolRowIconSlotClassName,
-} from "./ai-elements/tool";
+import { toolRowClassName, toolRowIconSlotClassName } from "./ai-elements/tool";
 
 export function TaskResult({
   data,
@@ -48,9 +45,7 @@ export function TaskResult({
           <span className={toolRowIconSlotClassName}>
             <BotIcon className="size-4" />
           </span>
-          <span className="min-w-0 truncate">
-            Result from {data.agentName}
-          </span>
+          <span className="min-w-0 truncate">Result from {data.agentName}</span>
           <span className="inline-flex shrink-0 items-center gap-1 text-xs">
             {TASK_RESULT_OUTCOME_LABEL[data.outcome]}
           </span>

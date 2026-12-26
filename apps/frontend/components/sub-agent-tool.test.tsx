@@ -601,7 +601,6 @@ describe("SubAgentTool in a reply that has ended", () => {
     expect(screen.getByText("Completed")).toBeInTheDocument();
     expect(screen.queryByText("Stopped")).not.toBeInTheDocument();
   });
-
 });
 
 describe("SubAgentTool background task rows", () => {
@@ -633,41 +632,50 @@ describe("SubAgentTool background task rows", () => {
   };
 
   it.each([
-    ["running", "running", "Running", undefined],
-    ["succeeded", "succeeded", "Finished", undefined],
-    [
-      "failed",
-      "failed",
-      "Failed",
-      SUB_AGENT_UNFINISHED_NOTICE,
-    ],
-    [
-      "cancelled",
-      "cancelled",
-      "Stopped",
-      SUB_AGENT_STOPPED_NOTICE,
-    ],
+    ["running", "running", "Running"],
+    ["succeeded", "succeeded", "Finished"],
   ] as const)(
     "reads a %s delegated Session from its status",
-    (_label, status, header, notice) => {
+    (_label, status, header) => {
       authState.ownsWorkspace = false;
       renderExpanded({ delegatedSessionStatus: status });
 
       expect(screen.getByText(header)).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "Open session" })).toHaveAttribute(
-        "href",
-        "/org1/workspace/ws1/sessions/delegated-1",
-      );
-      if (notice) {
-        expect(screen.getByText(notice)).toBeInTheDocument();
-      } else {
-        expect(
-          screen.queryByText(SUB_AGENT_UNFINISHED_NOTICE),
-        ).not.toBeInTheDocument();
-        expect(screen.queryByText(SUB_AGENT_STOPPED_NOTICE)).not.toBeInTheDocument();
-      }
+      expect(
+        screen.getByRole("link", { name: "Open session" }),
+      ).toHaveAttribute("href", "/org1/workspace/ws1/sessions/delegated-1");
+      expect(
+        screen.queryByText(SUB_AGENT_UNFINISHED_NOTICE),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(SUB_AGENT_STOPPED_NOTICE),
+      ).not.toBeInTheDocument();
     },
   );
+
+  it("shows a failed task did not finish", () => {
+    authState.ownsWorkspace = false;
+    renderExpanded({ delegatedSessionStatus: "failed" });
+
+    expect(screen.getByText("Failed")).toBeInTheDocument();
+    expect(screen.getByText(SUB_AGENT_UNFINISHED_NOTICE)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open session" })).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/sessions/delegated-1",
+    );
+  });
+
+  it("shows a stopped task was stopped", () => {
+    authState.ownsWorkspace = false;
+    renderExpanded({ delegatedSessionStatus: "cancelled" });
+
+    expect(screen.getByText("Stopped")).toBeInTheDocument();
+    expect(screen.getByText(SUB_AGENT_STOPPED_NOTICE)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open session" })).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/sessions/delegated-1",
+    );
+  });
 
   it("shows Stop on a running row for the Workspace Owner only", () => {
     authState.ownsWorkspace = true;
@@ -712,7 +720,9 @@ describe("SubAgentTool background task rows", () => {
     renderExpanded({
       delegatedSessionStatus: "succeeded",
       toolPart: backgroundPart({
-        entries: [{ type: "tool-call", toolName: "webFetch", status: "completed" }],
+        entries: [
+          { type: "tool-call", toolName: "webFetch", status: "completed" },
+        ],
         text: "It shipped in March.",
         started: true,
       }),
@@ -751,12 +761,12 @@ describe("SubAgentTool background task rows", () => {
       </>,
     );
     const triggers = screen.getAllByRole("button", { name: /Research Bot/ });
-    fireEvent.click(triggers[0]!);
-    fireEvent.click(triggers[1]!);
+    fireEvent.click(triggers[0]);
+    fireEvent.click(triggers[1]);
     const stops = screen.getAllByRole("button", {
       name: "Stop Research Bot",
     });
-    fireEvent.click(stops[0]!);
+    fireEvent.click(stops[0]);
 
     expect(stops[0]).toBeDisabled();
     expect(stops[1]).toBeEnabled();
