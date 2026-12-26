@@ -48,6 +48,7 @@ beforeAll(async () => {
         ('ws-arch', 'ws-1', NULL, 'p1', 'Delta Archived', 'Helps', 'm', NULL, now()),
         ('attached', NULL, 'org-1', 'p1', 'Attached', 'Helps', 'm', NULL, NULL),
         ('det-trigger', NULL, 'org-1', 'p1', 'Trigger Only', 'Helps', 'm', NULL, NULL),
+        ('det-delegated', NULL, 'org-1', 'p1', 'Zeta Delegated', 'Helps', 'm', NULL, NULL),
         ('det-none', NULL, 'org-1', 'p1', 'No Sessions', 'Helps', 'm', NULL, NULL),
         ('foreign', NULL, 'org-2', 'p1', 'Foreign', 'Helps', 'm', NULL, NULL);
     INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config")
@@ -102,6 +103,12 @@ describe("detached Agents on the migrated schema", () => {
     await insertSession("s4", "attached");
     await insertSession("s5", "foreign");
     await insertSession("s6", "det-trigger", { triggerRunId: "run-1" });
+    await insertSession("s-parent", "attached");
+    await pg.query(
+      `INSERT INTO "agent_session"
+         ("id", "workspace_id", "agent_id", "parent_agent_session_id", "created_at", "updated_at", "run_heartbeat_at")
+       VALUES ('s-delegated', 'ws-1', 'det-delegated', 's-parent', now(), now(), now())`,
+    );
 
     const rows = await listArchivedAgents(
       { kind: "workspace", ctx: { orgId: "org-1", workspaceId: "ws-1" } },
@@ -113,6 +120,7 @@ describe("detached Agents on the migrated schema", () => {
       ["det", "detached"],
       ["ws-arch", "archived"],
       ["det-arch", "detached"],
+      ["det-delegated", "detached"],
     ]);
     expect(rows[1]).toEqual({
       id: "det",
@@ -145,6 +153,31 @@ describe("detached Agents on the migrated schema", () => {
     expect(await state("det-arch")).toBe("detached");
     expect(await state("attached")).toBeNull();
     expect(await state("ws-arch")).toBe("archived");
+  });
+
+  it("refuses detaching while a delegated Session is replying here", async () => {
+    await pg.exec(`
+      INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+        VALUES ('att', 'ws-1', 'agent', 'det');
+    `);
+    await insertSession("parent", "attached");
+    await pg.query(
+      `INSERT INTO "agent_session"
+         ("id", "workspace_id", "agent_id", "status", "parent_agent_session_id", "created_at", "updated_at", "run_heartbeat_at")
+       VALUES ('delegated', 'ws-1', 'det', 'running', 'parent', now(), now(), now())`,
+    );
+
+    await expect(
+      detachResource({ kind: "workspace" }, "org-1", {
+        resourceType: "agent",
+        resourceId: "det",
+        workspaceId: "ws-1",
+      }),
+    ).rejects.toThrow(
+      new ConflictError(
+        "This Agent is replying in this Workspace. Stop it or wait until it finishes, then detach it",
+      ),
+    );
   });
 
   it("refuses detaching while a Session is replying here, and ignores a stale heartbeat", async () => {

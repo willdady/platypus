@@ -60,20 +60,23 @@ type SeedSession = {
   lastMemoryProcessedAt?: number | null;
   triggerRunId?: string;
   a2aEndpointId?: string;
+  parentAgentSessionId?: string;
 };
 
 const seedSession = async (session: SeedSession) => {
   await pg.query(
     `INSERT INTO "agent_session"
        ("id", "workspace_id", "agent_id", "trigger_run_id", "a2a_endpoint_id",
+        "parent_agent_session_id",
         "last_turn_at", "created_at", "last_memory_processed_at")
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
     [
       session.id,
       session.workspaceId ?? "ws-1",
       session.agentId ?? "a-1",
       session.triggerRunId ?? null,
       session.a2aEndpointId ?? null,
+      session.parentAgentSessionId ?? null,
       session.lastTurnAt === null
         ? null
         : ago(session.lastTurnAt ?? session.activeAt),
@@ -131,6 +134,11 @@ describe("applyMemoryLimitOnEnable", () => {
       { id: "old", activeAt: MEMORY_RECENT_SESSION_DAYS + 1, createdAt: 40 },
       { id: "trigger", activeAt: 0.01, triggerRunId: "run-1" },
       { id: "a2a", activeAt: 0.01, a2aEndpointId: "ep-1" },
+      {
+        id: "delegated",
+        activeAt: 0.01,
+        parentAgentSessionId: "recent-1",
+      },
     ];
     for (const session of outside) {
       await seedSession(session);

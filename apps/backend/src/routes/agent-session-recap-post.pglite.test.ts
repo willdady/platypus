@@ -95,6 +95,7 @@ const seedConversation = async (
     status?: string;
     triggerRunId?: string | null;
     a2aEndpointId?: string | null;
+    parentAgentSessionId?: string | null;
     lastTurnAt?: string | null;
     lastMemoryProcessedAt?: string | null;
     memoryCursorId?: string | null;
@@ -106,16 +107,18 @@ const seedConversation = async (
   await pg.query(
     `INSERT INTO "agent_session"
        ("id", "workspace_id", "agent_id", "status", "trigger_run_id", "a2a_endpoint_id",
+        "parent_agent_session_id",
         "last_turn_at", "last_memory_processed_at", "memory_cursor_id",
         "memory_extraction_status", "memory_claim", "memory_claimed_at")
-     VALUES ($1, 'ws-1', 'agent-1', $2, $3, $4,
-             COALESCE($5::timestamp, now() - interval '2 hours'),
-             $6, $7, $8, $9, $10)`,
+     VALUES ($1, 'ws-1', 'agent-1', $2, $3, $4, $5,
+             COALESCE($6::timestamp, now() - interval '2 hours'),
+             $7, $8, $9, $10, $11)`,
     [
       id,
       overrides.status ?? "succeeded",
       overrides.triggerRunId ?? null,
       overrides.a2aEndpointId ?? null,
+      overrides.parentAgentSessionId ?? null,
       overrides.lastTurnAt === undefined ? null : overrides.lastTurnAt,
       overrides.lastMemoryProcessedAt ?? null,
       overrides.memoryCursorId ?? null,
@@ -197,7 +200,7 @@ describe("POST /:agentSessionId/recap", () => {
     }
   });
 
-  it("does nothing for a Trigger run or an A2A Session", async () => {
+  it("does nothing for a Trigger run, an A2A Session or a delegated Session", async () => {
     await pg.exec(`
       INSERT INTO "trigger"
         ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config", "extract_memories")
@@ -207,16 +210,20 @@ describe("POST /:agentSessionId/recap", () => {
         ("id", "workspace_id", "agent_id", "name", "description", "extract_memories")
         VALUES ('ep-1', 'ws-1', 'agent-1', 'E', 'Helps', true);
     `);
+    await seedConversation("parent");
     await seedConversation("trigger", { triggerRunId: "run-1" });
     await seedConversation("a2a", { a2aEndpointId: "ep-1" });
+    await seedConversation("delegated", { parentAgentSessionId: "parent" });
 
     expect((await postRecap("trigger")).status).toBe(202);
     expect((await postRecap("a2a")).status).toBe(202);
+    expect((await postRecap("delegated")).status).toBe(202);
     await pause();
 
     expect(mockGenerateText).not.toHaveBeenCalled();
     expect(await recapOf("trigger")).toBeUndefined();
     expect(await recapOf("a2a")).toBeUndefined();
+    expect(await recapOf("delegated")).toBeUndefined();
   });
 
   it("does nothing when Memory is off", async () => {

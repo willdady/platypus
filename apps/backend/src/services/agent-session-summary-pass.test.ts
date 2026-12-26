@@ -101,6 +101,27 @@ describe("takeTranscriptSummary", () => {
     resetMockDb();
   });
 
+  it("writes no summary for a delegated Session", async () => {
+    const fake = seedDb({
+      agent_session: [{ id: "delegated", parentAgentSessionId: "parent" }],
+      agent_session_summary: [],
+    });
+    const prompts: PromptMessage[][] = [];
+
+    const row = await takeTranscriptSummary({
+      agentSessionId: "delegated",
+      model: { model: summaryModel(prompts), modelId: "openai:gpt" },
+      path: sixTurns(),
+      triggeredFromOccupancy: 8_200,
+      previousSummary: undefined,
+      readingSummaryId: undefined,
+    });
+
+    expect(row).toBeUndefined();
+    expect(prompts).toEqual([]);
+    expect(fake.tables.agent_session_summary).toHaveLength(0);
+  });
+
   it("writes exactly one agent_session_summary row and no agent_session_message row", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-02-01T00:00:00Z"));

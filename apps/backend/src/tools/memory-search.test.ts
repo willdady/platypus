@@ -97,6 +97,7 @@ type SessionSeed = {
   createdAt?: string;
   triggerRunId?: string | null;
   a2aEndpointId?: string | null;
+  parentAgentSessionId?: string | null;
   a2aTokenId?: string | null;
   a2aClientName?: string | null;
 };
@@ -114,8 +115,9 @@ const seedSession = async (seed: SessionSeed) => {
   await pg.query(
     `INSERT INTO "agent_session"
        ("id", "workspace_id", "agent_id", "last_turn_at", "created_at",
-        "trigger_run_id", "a2a_endpoint_id", "a2a_token_id", "a2a_client_name")
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        "trigger_run_id", "a2a_endpoint_id", "parent_agent_session_id",
+        "a2a_token_id", "a2a_client_name")
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
     [
       seed.id,
       seed.workspaceId ?? "ws-1",
@@ -126,6 +128,7 @@ const seedSession = async (seed: SessionSeed) => {
       seed.createdAt ?? "2026-01-01T00:00:00.000Z",
       seed.triggerRunId ?? null,
       seed.a2aEndpointId ?? null,
+      seed.parentAgentSessionId ?? null,
       seed.a2aTokenId ?? null,
       seed.a2aClientName ?? null,
     ],
@@ -323,6 +326,25 @@ describe("searchPastSessions", () => {
     expect((await search({ query: "needle" })).map((r) => r.id)).toEqual([
       "match",
     ]);
+  });
+
+  it("leaves delegated Sessions out of keyword and semantic search results", async () => {
+    await seedSession({ id: "parent" });
+    await seedSession({ id: "delegated", parentAgentSessionId: "parent" });
+    await seedRecap({
+      sessionId: "delegated",
+      recap: "needle in a delegated task",
+      embedding: "[1,0,0]",
+      providerId: "p-embed",
+      modelId: "embed-small",
+      dimensions: 3,
+    });
+    await seedRecapIn("own-match", "needle in my own Session");
+
+    expect((await search({ query: "needle" })).map((r) => r.id)).toEqual([
+      "own-match",
+    ]);
+    expect(await search({ query: "delegated" })).toEqual([]);
   });
 
   it("returns keyword results and logs a warning without the query when embedding fails", async () => {
@@ -541,6 +563,18 @@ describe("readPastSession", () => {
     });
     expect(result.messages).toHaveLength(1);
     expect(result.nextCursor).toBeNull();
+  });
+
+  it("reports a delegated Session as not found", async () => {
+    await seedSession({ id: "parent" });
+    await seedSession({ id: "delegated", parentAgentSessionId: "parent" });
+    await seedMessages("delegated", "m1", "secret");
+
+    expect(
+      await callTool(tool().readPastSession, {
+        agentSessionId: "delegated",
+      }),
+    ).toEqual({ error: "Session not found" });
   });
 
   it("returns the same not-found error for another Agent, another Workspace, the current Session and a missing id", async () => {

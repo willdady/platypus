@@ -19,7 +19,7 @@ export const agentWorkspaceActivity = async (
     .select({
       agentId: agentSessionTable.agentId,
       lastActiveAt:
-        sql<Date | null>`max(case when ${agentSessionTable.triggerRunId} is null and ${agentSessionTable.a2aEndpointId} is null then coalesce(${agentSessionTable.lastTurnAt}, ${agentSessionTable.createdAt}) else null end)`.mapWith(
+        sql<Date | null>`max(case when ${agentSessionTable.triggerRunId} is null and ${agentSessionTable.a2aEndpointId} is null and ${agentSessionTable.parentAgentSessionId} is null then coalesce(${agentSessionTable.lastTurnAt}, ${agentSessionTable.createdAt}) else null end)`.mapWith(
           agentSessionTable.lastTurnAt,
         ),
       running: sql<number>`max(case when ${agentSessionTable.status} = ${"running"} and not(${agentSessionRunStale(cutoff)}) then 1 else 0 end)`,
