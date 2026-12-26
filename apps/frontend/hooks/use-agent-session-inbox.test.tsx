@@ -143,10 +143,11 @@ describe("queueing a message", () => {
     const fetchMock = stubAcceptedSave({ id: "queued" }, 201);
     const inbox = setup();
 
-    const outcome = await inbox.queueEntry({
+    const outcome = await inbox.saveEntry({
       id: "queued",
       parts: [{ type: "text", text: "next" }] as InboxEntryView["parts"],
       search: true,
+      delivery: "queue",
     });
 
     expect(outcome.outcome).toBe("success");
@@ -166,10 +167,11 @@ describe("queueing a message", () => {
     stubRejectedSave("Inbox refused", 403);
     const inbox = setup();
 
-    const outcome = await inbox.queueEntry({
+    const outcome = await inbox.saveEntry({
       id: "queued",
       parts: [{ type: "text", text: "next" }] as InboxEntryView["parts"],
       search: false,
+      delivery: "queue",
     });
 
     expect(outcome).toMatchObject({
@@ -177,6 +179,30 @@ describe("queueing a message", () => {
       message: "Inbox refused",
     });
     expect(read.mutate).not.toHaveBeenCalled();
+  });
+
+  it("saves a steering message through the same path with delivery steer", async () => {
+    const fetchMock = stubAcceptedSave({ id: "steered" }, 201);
+    const inbox = setup();
+
+    const outcome = await inbox.saveEntry({
+      id: "steered",
+      parts: [{ type: "text", text: "change it" }] as InboxEntryView["parts"],
+      search: true,
+      delivery: "steer",
+    });
+
+    expect(outcome.outcome).toBe("success");
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${SESSION_URL}/inbox`);
+    expect(init).toMatchObject({ method: "POST" });
+    expect(sentBody(init)).toEqual({
+      id: "steered",
+      parts: [{ type: "text", text: "change it" }],
+      delivery: "steer",
+      search: true,
+    });
+    await waitFor(() => expect(read.mutate).toHaveBeenCalled());
   });
 });
 
@@ -218,6 +244,49 @@ describe("editing a waiting entry", () => {
     const saved = await inbox.updateEntry(entry("one"), "new");
 
     expect(saved).toBe(false);
+    expect(toastError).toHaveBeenCalledWith("Nope");
+    expect(read.mutate).not.toHaveBeenCalled();
+  });
+});
+
+describe("changing a waiting entry's delivery", () => {
+  it("patches only the delivery and refreshes", async () => {
+    const fetchMock = stubAcceptedSave({ ...entry("one"), delivery: "steer" });
+    const inbox = setup();
+
+    const changed = await inbox.changeDelivery(entry("one"), "steer");
+
+    expect(changed).toBe(true);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${SESSION_URL}/inbox/one`);
+    expect(init).toMatchObject({ method: "PATCH" });
+    expect(sentBody(init)).toEqual({ delivery: "steer" });
+    expect(toastSuccess).toHaveBeenCalledWith(
+      "Message will wait for the next step",
+    );
+    await waitFor(() => expect(read.mutate).toHaveBeenCalled());
+  });
+
+  it("says so and refreshes when the entry was delivered in the meantime", async () => {
+    stubRejectedSave("This Inbox entry is no longer waiting", 409);
+    const inbox = setup();
+
+    const changed = await inbox.changeDelivery(entry("one"), "queue");
+
+    expect(changed).toBe(true);
+    expect(toastError).toHaveBeenCalledWith(
+      "This Inbox entry is no longer waiting",
+    );
+    expect(read.mutate).toHaveBeenCalled();
+  });
+
+  it("keeps the list as it was and reports another failure", async () => {
+    stubRejectedSave("Nope", 500);
+    const inbox = setup();
+
+    const changed = await inbox.changeDelivery(entry("one"), "queue");
+
+    expect(changed).toBe(false);
     expect(toastError).toHaveBeenCalledWith("Nope");
     expect(read.mutate).not.toHaveBeenCalled();
   });

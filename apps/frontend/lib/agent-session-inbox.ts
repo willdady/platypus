@@ -11,6 +11,7 @@ import {
   messageSandboxUploads,
   messageText,
 } from "./message-parts";
+import { builtInCommandOf, skillCommandOf } from "./slash-commands";
 
 export type InboxEntryView = {
   id: string;
@@ -33,6 +34,12 @@ export type InboxRestore = {
   files: FileUIPart[];
   sandboxUploads: SandboxUpload[];
 };
+
+export function inboxEntryDeliveryLabel(
+  entry: Pick<InboxEntryView, "delivery">,
+): string {
+  return entry.delivery === "steer" ? "Waiting for the next step" : "Queued";
+}
 
 export function inboxEntrySummary(parts: PlatypusUIMessage["parts"]): string {
   const text = messageText(parts).replace(/\s+/g, " ").trim();
@@ -79,6 +86,46 @@ export function partsForInboxEdit(
 ): PlatypusUIMessage["parts"] {
   const nonText = parts.filter((part) => part.type !== "text");
   return text ? [...nonText, { type: "text", text }] : nonText;
+}
+
+export function inboxPartsHaveAttachments(
+  parts: PlatypusUIMessage["parts"],
+): boolean {
+  return (
+    messageAttachments(parts).length > 0 ||
+    messageSandboxUploads(parts).length > 0
+  );
+}
+
+export function inboxCommandRefusal({
+  delivery,
+  text,
+  hasAttachments,
+  skills,
+}: {
+  delivery: AgentSessionInboxDelivery;
+  text: string;
+  hasAttachments: boolean;
+  skills: readonly { name: string }[];
+}): string | null {
+  if (delivery === "steer") {
+    const builtIn = builtInCommandOf(text);
+    if (builtIn) {
+      return `Built-in commands like /${builtIn.name} can't be used during a reply.`;
+    }
+    const skill = skillCommandOf(text, skills);
+    if (skill) {
+      return `Skill commands like /${skill.name} can't be sent during a reply. Use Queue instead.`;
+    }
+    return null;
+  }
+  if (!hasAttachments) {
+    const builtIn = builtInCommandOf(text);
+    if (builtIn) {
+      return `Built-in commands like /${builtIn.name} can't be queued. Stop the reply first or remove the command.`;
+    }
+  }
+  return null;
 }
 
 export function isMacPlatform(): boolean {

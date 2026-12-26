@@ -7,6 +7,7 @@ import {
   type PlatypusUIMessage,
 } from "@platypus/schemas";
 import { setErrorReporter } from "@/lib/error-reporting";
+import { reportPdf } from "@/test/agent-session-test-fixtures";
 import { authMock } from "@/test/test-utils";
 
 const { artifactReads } = vi.hoisted(() => ({
@@ -2207,6 +2208,105 @@ describe("AgentSessionMessage offered files", () => {
   });
 });
 
+describe("AgentSessionMessage steering messages", () => {
+  const call = (id: string, toolName: string) =>
+    ({
+      type: "dynamic-tool",
+      toolName,
+      toolCallId: id,
+      state: "output-available",
+      input: {},
+      output: "ok",
+    }) as unknown as MessagePart;
+
+  const steering = (
+    id: string,
+    parts: Array<
+      | { type: "text"; text: string }
+      | typeof reportPdf
+      | Record<string, unknown>
+    >,
+  ) =>
+    ({
+      type: "steering-message",
+      id,
+      parts,
+    }) as unknown as MessagePart;
+
+  it("draws the steering text, files and Sandbox uploads inside the reply where it was read", () => {
+    renderMessage({
+      id: "a1",
+      role: "assistant",
+      parts: [
+        { type: "text", text: "Before" },
+        steering("entry-1", [
+          { type: "text", text: "Use Paris, Texas." },
+          reportPdf,
+          {
+            type: "text",
+            text: "User uploaded `data.csv` (12 B) to the Sandbox",
+            sandboxUpload: { path: "data.csv", size: 12 },
+          },
+        ]),
+        { type: "text", text: "After" },
+      ],
+    });
+
+    const block = screen.getByRole("group", { name: "Your message" });
+    expect(block).toHaveTextContent("Use Paris, Texas.");
+    expect(block).toHaveTextContent("report.pdf");
+    expect(block).not.toHaveTextContent("User uploaded");
+    expect(
+      within(block).getByRole("group", { name: "Sandbox upload data.csv" }),
+    ).toHaveTextContent("12 B");
+    expect(screen.getByText("Before")).toBeInTheDocument();
+    expect(screen.getByText("After")).toBeInTheDocument();
+    expect(
+      within(block).queryByRole("button", {
+        name: /Edit|Delete|Regenerate/,
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("ends a tool group at a steering message", () => {
+    renderMessage({
+      id: "a1",
+      role: "assistant",
+      parts: [
+        call("c1", "alpha"),
+        steering("entry-1", [{ type: "text", text: "Between" }]),
+        call("c2", "beta"),
+      ],
+    });
+
+    expect(
+      screen
+        .queryAllByRole("button", { name: /^\d+ tool calls?:/ })
+        .map((header) => header.ariaLabel),
+    ).toEqual(["1 tool call: alpha", "1 tool call: beta"]);
+  });
+
+  it("leaves the steering message's words out of the reply's Copy", () => {
+    const onCopyMessage = vi.fn();
+    renderMessage(
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          { type: "text", text: "Before " },
+          steering("entry-1", [{ type: "text", text: "Secret words" }]),
+          { type: "text", text: "After" },
+        ],
+      },
+      { onCopyMessage },
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+
+    expect(onCopyMessage).toHaveBeenCalledWith("Before After", "a1");
+  });
+});
+
 describe("AgentSessionMessage line breaks", () => {
   const text = "first line\nsecond line";
 
@@ -2274,6 +2374,30 @@ describe("AgentSessionMessage task results", () => {
       "href",
       "/org1/workspace/ws1/sessions/child-1",
     );
+  });
+
+  it("ends a tool group at a task result", () => {
+    const call = (id: string, toolName: string) =>
+      ({
+        type: "dynamic-tool",
+        toolName,
+        toolCallId: id,
+        state: "output-available",
+        input: {},
+        output: "ok",
+      }) as unknown as MessagePart;
+
+    renderMessage({
+      id: "a1",
+      role: "assistant",
+      parts: [call("c1", "alpha"), resultPart, call("c2", "beta")],
+    } as unknown as PlatypusUIMessage);
+
+    expect(
+      screen
+        .queryAllByRole("button", { name: /^\d+ tool calls?:/ })
+        .map((header) => header.ariaLabel),
+    ).toEqual(["1 tool call: alpha", "1 tool call: beta"]);
   });
 
   it("draws a result while the reply is still streaming", () => {

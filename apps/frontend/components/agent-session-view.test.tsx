@@ -96,6 +96,7 @@ const { harness } = vi.hoisted(() => ({
     sandboxUploads: [] as { path: string; size: number }[],
     attachmentCount: 0,
     queueCurrent: null as null | (() => void),
+    steerCurrent: null as null | (() => void),
     incomingRestore: null as null | {
       id: number;
       text: string;
@@ -259,6 +260,7 @@ vi.mock("@/components/ai-elements/prompt-input", () => ({
     children,
     onSubmit,
     onQueue,
+    onSteer,
     incomingRestore,
     onAttachmentsChange,
   }: {
@@ -270,6 +272,12 @@ vi.mock("@/components/ai-elements/prompt-input", () => ({
       sandboxUploads?: { path: string; size: number }[];
     }) => Promise<void> | void;
     onQueue?: (message: {
+      text: string;
+      files: FileUIPart[];
+      sandboxFiles: File[];
+      sandboxUploads?: { path: string; size: number }[];
+    }) => Promise<void> | void;
+    onSteer?: (message: {
       text: string;
       files: FileUIPart[];
       sandboxFiles: File[];
@@ -288,11 +296,21 @@ vi.mock("@/components/ai-elements/prompt-input", () => ({
     useEffect(() => {
       onAttachmentsChange?.(harness.attachmentCount);
     }, [onAttachmentsChange]);
-    harness.queueCurrent = () => {
-      if (!onQueue) return;
+    const callSave = (
+      save:
+        | ((message: {
+            text: string;
+            files: FileUIPart[];
+            sandboxFiles: File[];
+            sandboxUploads?: { path: string; size: number }[];
+          }) => Promise<void> | void)
+        | undefined,
+      fallback: string,
+    ) => {
+      if (!save) return;
       const text = harness.currentText || "Hello";
       void Promise.resolve(
-        onQueue({
+        save({
           text,
           files: [],
           sandboxFiles: harness.sandboxFiles,
@@ -302,12 +320,14 @@ vi.mock("@/components/ai-elements/prompt-input", () => ({
         }),
       ).catch((error: unknown) => {
         harness.toastError(
-          error instanceof Error && error.message
-            ? error.message
-            : "Your message couldn't be queued. Try again.",
+          error instanceof Error && error.message ? error.message : fallback,
         );
       });
     };
+    harness.queueCurrent = () =>
+      callSave(onQueue, "Your message couldn't be queued. Try again.");
+    harness.steerCurrent = () =>
+      callSave(onSteer, "Your message couldn't be sent. Try again.");
     return (
       <form
         data-testid="prompt-form"
@@ -354,6 +374,7 @@ vi.mock("@/components/ai-elements/prompt-input", () => ({
     chips: [],
     remove: vi.fn(),
     queue: () => harness.queueCurrent?.(),
+    steer: () => harness.steerCurrent?.(),
   }),
   PromptInputButton: ({
     children,
@@ -1715,6 +1736,7 @@ beforeEach(() => {
   harness.sandboxUploads = [];
   harness.attachmentCount = 0;
   harness.queueCurrent = null;
+  harness.steerCurrent = null;
   harness.incomingRestore = null;
   harness.incomingRestoreCurrent = null;
   harness.currentText = "";
@@ -5221,7 +5243,7 @@ describe("queueing a message while a reply runs", () => {
     agentId: "a1",
   });
 
-  it("shows Stop alone when the box is empty and Queue once it has text", () => {
+  it("shows Stop alone when the box is empty and Send and Queue once it has text", () => {
     harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
     harness.turn.status = "streaming";
     renderAgentSession();
@@ -5232,13 +5254,102 @@ describe("queueing a message while a reply runs", () => {
     expect(
       screen.queryByRole("button", { name: "Queue" }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Send" }),
+    ).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByRole("textbox"), {
       target: { value: "follow up" },
     });
 
     expect(screen.getByRole("button", { name: "Queue" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
     expect(screen.getByTestId("submit")).toBe(stop);
+  });
+
+  it("sends the text to POST /inbox with delivery steer and clears the box once saved", async () => {
+    const fetchMock = stubAcceptedSave({ id: "steered" }, 201);
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    harness.turn.status = "streaming";
+    renderAgentSession();
+    const textarea = screen.getByRole("textbox");
+    fireEvent.change(textarea, { target: { value: "change direction" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(
+      `http://test/organizations/org1/workspaces/ws1/sessions/${AGENT_SESSION_ID}/inbox`,
+    );
+    expect(init).toMatchObject({ method: "POST" });
+    const body = sentBody(init);
+    expect(body).toMatchObject({
+      delivery: "steer",
+      search: false,
+      parts: [{ type: "text", text: "change direction" }],
+    });
+    expect(typeof body.id).toBe("string");
+    await waitFor(() => expect(textarea).toHaveValue(""));
+  });
+
+  it("does not steer a built-in command during a reply and keeps it in the box", async () => {
+    const fetchMock = stubAcceptedSave({ id: "steered" }, 201);
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    harness.turn.status = "streaming";
+    harness.turn.messages = [message("u1", "q"), message("a1", "a")];
+    harness.sandboxUploads = [{ path: "data.csv", size: 12 }];
+    renderAgentSession();
+    const textarea = screen.getByRole("textbox");
+    fireEvent.change(textarea, { target: { value: "/compact" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() =>
+      expect(harness.toastError).toHaveBeenCalledWith(
+        "Built-in commands like /compact can't be used during a reply.",
+      ),
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(textarea).toHaveValue("/compact");
+  });
+
+  it("does not steer a Skill command during a reply and tells you to use Queue", async () => {
+    const fetchMock = stubAcceptedSave({ id: "steered" }, 201);
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    harness.data.set("/agents", {
+      results: [
+        {
+          id: "a1",
+          name: "Agent",
+          providerId: "p1",
+          modelId: "m1",
+          toolSetIds: [],
+          skillIds: ["s1"],
+          subAgentIds: [],
+        },
+      ],
+    });
+    harness.data.set("/skills", {
+      results: [{ id: "s1", name: "write-release-note" }],
+    });
+    harness.turn.status = "streaming";
+    harness.sandboxUploads = [{ path: "data.csv", size: 12 }];
+    renderAgentSession();
+    const textarea = screen.getByRole("textbox");
+    fireEvent.change(textarea, {
+      target: { value: "/write-release-note for 3.6" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() =>
+      expect(harness.toastError).toHaveBeenCalledWith(
+        "Skill commands like /write-release-note can't be sent during a reply. Use Queue instead.",
+      ),
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(textarea).toHaveValue("/write-release-note for 3.6");
   });
 
   it("queues the text to POST /inbox with delivery queue and clears the box once saved", async () => {
@@ -5351,7 +5462,7 @@ describe("queueing a message while a reply runs", () => {
     expect(screen.getByTestId("submit")).toHaveAccessibleName("Stop (Esc)");
   });
 
-  it("shows the waiting list without Edit, Remove or Queue to an Org Admin who is not the Owner", () => {
+  it("shows the waiting list without a row menu or Queue to an Org Admin who is not the Owner", () => {
     harness.auth.ownsWorkspace = false;
     harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
     harness.data.set(`/sessions/${AGENT_SESSION_ID}/inbox`, {
@@ -5360,16 +5471,81 @@ describe("queueing a message while a reply runs", () => {
     renderAgentSession();
 
     expect(screen.getByText("Owner's message")).toBeInTheDocument();
+    for (const name of ["Edit", "Remove"]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
     expect(
-      screen.queryByRole("button", { name: "Edit" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Remove" }),
+      screen.queryByRole("button", { name: /Actions for/ }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Queue" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("shows both kinds in the waiting list and drops a steering entry once its part is in the conversation", () => {
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}/inbox`, {
+      results: [
+        {
+          ...waitingEntry("steer-one", "Steer me"),
+          delivery: "steer",
+        },
+        waitingEntry("queue-one", "Queue me"),
+      ],
+    });
+    const view = renderAgentSession();
+
+    expect(screen.getByText("Waiting for the next step")).toBeInTheDocument();
+    expect(screen.getByText("Queued")).toBeInTheDocument();
+
+    harness.turn.messages = [
+      message("u1", "q"),
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          { type: "text", text: "Before" },
+          {
+            type: "steering-message",
+            id: "steer-one",
+            parts: [{ type: "text", text: "Steer me" }],
+          },
+          { type: "text", text: "After" },
+        ],
+      },
+    ];
+    view.rerender(agentSessionView());
+
+    expect(screen.queryByText("Steer me")).not.toBeInTheDocument();
+    expect(screen.getByText("Queue me")).toBeInTheDocument();
+  });
+
+  it("changes a waiting entry between steering and queueing with PATCH", async () => {
+    const fetchMock = stubAcceptedSave({
+      ...waitingEntry("one", "Old"),
+      delivery: "steer",
+    });
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}/inbox`, {
+      results: [waitingEntry("one", "Old")],
+    });
+    renderAgentSession();
+
+    const trigger = screen.getByRole("button", { name: "Actions for Old" });
+    fireEvent.click(trigger);
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Send with next step" }),
+    );
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(
+      `http://test/organizations/org1/workspaces/ws1/sessions/${AGENT_SESSION_ID}/inbox/one`,
+    );
+    expect(init).toMatchObject({ method: "PATCH" });
+    expect(sentBody(init)).toEqual({ delivery: "steer" });
+    await waitFor(() => expect(harness.inboxMutate).toHaveBeenCalled());
   });
 
   it("edits a waiting entry with PATCH", async () => {
@@ -5398,6 +5574,73 @@ describe("queueing a message while a reply runs", () => {
     await waitFor(() =>
       expect(screen.queryByLabelText("Edit message")).not.toBeInTheDocument(),
     );
+  });
+
+  it("refuses to switch a queued Skill command to steering and keeps the row queued", async () => {
+    const fetchMock = stubAcceptedSave(waitingEntry("one", "New"));
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    harness.data.set("/agents", {
+      results: [
+        {
+          id: "a1",
+          name: "Agent",
+          providerId: "p1",
+          modelId: "m1",
+          toolSetIds: [],
+          skillIds: ["s1"],
+          subAgentIds: [],
+        },
+      ],
+    });
+    harness.data.set("/skills", {
+      results: [{ id: "s1", name: "write-release-note" }],
+    });
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}/inbox`, {
+      results: [waitingEntry("one", "/write-release-note for 3.6")],
+    });
+    renderAgentSession();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Actions for /write-release-note for 3.6",
+      }),
+    );
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Send with next step" }),
+    );
+
+    await waitFor(() =>
+      expect(harness.toastError).toHaveBeenCalledWith(
+        "Skill commands like /write-release-note can't be sent during a reply. Use Queue instead.",
+      ),
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByText("Queued")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Waiting for the next step"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("refuses to save a steering row edited into a command and keeps the editor open", async () => {
+    const fetchMock = stubAcceptedSave(waitingEntry("one", "New"));
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}/inbox`, {
+      results: [{ ...waitingEntry("one", "Old"), delivery: "steer" as const }],
+    });
+    renderAgentSession();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const input = screen.getByLabelText("Edit message");
+    fireEvent.change(input, { target: { value: "/compact" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(harness.toastError).toHaveBeenCalledWith(
+        "Built-in commands like /compact can't be used during a reply.",
+      ),
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Edit message")).toHaveValue("/compact");
   });
 
   it("returns what Stop removes to the box, before the draft", async () => {
@@ -5445,6 +5688,53 @@ describe("queueing a message while a reply runs", () => {
     expect(harness.inboxMutate).toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(harness.incomingRestoreCurrent).toBeNull());
+  });
+
+  it("returns unread steering messages to the box but not one already read in the reply", async () => {
+    const fetchMock = stubAcceptedSave({
+      message: "Cancellation requested",
+      returned: [
+        {
+          ...waitingEntry("steer-unread", "unread steering"),
+          delivery: "steer",
+        },
+        {
+          ...waitingEntry("steer-read", "already read"),
+          delivery: "steer",
+        },
+      ],
+    });
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    harness.turn.status = "streaming";
+    harness.turn.messages = [
+      message("u1", "q"),
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "steering-message",
+            id: "steer-read",
+            parts: [{ type: "text", text: "already read" }],
+          },
+        ],
+      },
+    ];
+    renderAgentSession();
+    const textarea = screen.getByRole("textbox");
+    fireEvent.change(textarea, { target: { value: "Draft" } });
+
+    fireEvent.click(screen.getByTestId("submit"));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(textarea).toHaveValue("unread steering\n\nDraft"),
+    );
+    expect(harness.incomingRestore).toMatchObject({
+      text: "unread steering",
+      files: [],
+      sandboxUploads: [],
+    });
   });
 
   it("keeps the message in the box if a submit arrives during a reply", () => {
