@@ -4,6 +4,7 @@ import {
   a2aEndpoint as a2aEndpointTable,
   a2aToken as a2aTokenTable,
   agentSession as agentSessionTable,
+  agentSessionMessage as agentSessionMessageTable,
   mcp as mcpTable,
   mcpOauthState as mcpOauthStateTable,
   memoryDailySummary as memoryTable,
@@ -189,6 +190,18 @@ export const applyWorkspaceTransfer = async (
 
   let clearedAgentSessionIds: string[] = [];
   if (keepHistory) {
+    await tx
+      .update(agentSessionMessageTable)
+      .set({ memoryFactsReadAt: now })
+      .where(
+        inArray(
+          agentSessionMessageTable.agentSessionId,
+          tx
+            .select({ id: agentSessionTable.id })
+            .from(agentSessionTable)
+            .where(eq(agentSessionTable.workspaceId, workspaceId)),
+        ),
+      );
     await tx
       .update(memoryTable)
       .set({ userId: newOwnerId, updatedAt: now })
