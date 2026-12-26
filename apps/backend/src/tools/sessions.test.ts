@@ -266,6 +266,69 @@ describe("createAgentSessionTools", () => {
       ).not.toContain("chat-agent");
     });
 
+    it("includes delegated Sessions, names the Agent that asked on them only, and filters by the Agent that did the work", async () => {
+      seedDb({
+        agent_session: [
+          agentSessionRow("chat-parent", {
+            agentId: "agent-1",
+            lastTurnAt: at(4),
+          }),
+          agentSessionRow("chat-delegated", {
+            agentId: "agent-2",
+            parentAgentSessionId: "chat-parent",
+            lastTurnAt: at(3),
+          }),
+          agentSessionRow("chat-other", {
+            agentId: "agent-3",
+            lastTurnAt: at(2),
+          }),
+        ],
+        agent: [
+          { id: "agent-1", name: "Parent Agent" },
+          { id: "agent-2", name: "Child Agent" },
+          { id: "agent-3", name: "Other Agent" },
+        ],
+      });
+
+      const tools = createTools();
+      const { sessions: agentSessions } = await callOkTool(
+        tools.listSessions,
+        {},
+      );
+      expect(agentSessions.map((agentSession) => agentSession.id)).toEqual([
+        "chat-parent",
+        "chat-delegated",
+        "chat-other",
+      ]);
+      expect(
+        agentSessions.find(
+          (agentSession) => agentSession.id === "chat-delegated",
+        ),
+      ).toMatchObject({
+        agentName: "Child Agent",
+        delegatedByAgentName: "Parent Agent",
+      });
+      expect(
+        agentSessions.find((agentSession) => agentSession.id === "chat-parent"),
+      ).not.toHaveProperty("delegatedByAgentName");
+      expect(
+        agentSessions.find((agentSession) => agentSession.id === "chat-other"),
+      ).not.toHaveProperty("delegatedByAgentName");
+
+      const byChild = await callOkTool(tools.listSessions, {
+        agentId: "agent-2",
+      });
+      expect(byChild.sessions.map((agentSession) => agentSession.id)).toEqual([
+        "chat-delegated",
+      ]);
+      const byParent = await callOkTool(tools.listSessions, {
+        agentId: "agent-1",
+      });
+      expect(byParent.sessions.map((agentSession) => agentSession.id)).toEqual([
+        "chat-parent",
+      ]);
+    });
+
     it("leaves out the invoking Trigger run's Session", async () => {
       seedAgentSessions();
 
@@ -387,6 +450,45 @@ describe("createAgentSessionTools", () => {
       });
       expect(result.session).not.toHaveProperty("title");
       expect(result.nextCursor).toBeNull();
+    });
+
+    it("names the Agent that delegated a delegated Session, and leaves the field off other Sessions", async () => {
+      seedDb({
+        agent_session: [
+          agentSessionRow("chat-parent", { agentId: "agent-1" }),
+          agentSessionRow("chat-delegated", {
+            agentId: "agent-2",
+            parentAgentSessionId: "chat-parent",
+            activeLeafId: "m1",
+          }),
+          agentSessionRow("chat-plain", {
+            agentId: "agent-2",
+            activeLeafId: "m2",
+          }),
+        ],
+        agent: [
+          { id: "agent-1", name: "Parent Agent" },
+          { id: "agent-2", name: "Child Agent" },
+        ],
+        agent_session_message: [
+          messageRow("chat-delegated", "m1", null, "user", 1),
+          messageRow("chat-plain", "m2", null, "user", 2),
+        ],
+      });
+
+      const tools = createTools();
+      const delegated = await callOkTool(tools.readTranscript, {
+        agentSessionId: "chat-delegated",
+      });
+      expect(delegated.session).toMatchObject({
+        id: "chat-delegated",
+        agentName: "Child Agent",
+        delegatedByAgentName: "Parent Agent",
+      });
+      const plain = await callOkTool(tools.readTranscript, {
+        agentSessionId: "chat-plain",
+      });
+      expect(plain.session).not.toHaveProperty("delegatedByAgentName");
     });
 
     it("names no Agent for a Session with none", async () => {

@@ -3930,6 +3930,128 @@ describe("shared context and Skills for delegated Agents", () => {
   });
 });
 
+describe("delegated task tools", () => {
+  type TestAgent = Omit<typeof baseAgent, "subAgentIds"> & {
+    subAgentIds: string[];
+  };
+  const parent: TestAgent = {
+    ...baseAgent,
+    subAgentIds: ["sub-1"],
+  };
+  const userPrincipal = {
+    kind: "user" as const,
+    userId: "user-1",
+    name: "Test User",
+  };
+  const triggerPrincipal = {
+    kind: "trigger" as const,
+    triggerId: "tr-1",
+    onBehalfOfUserId: "user-1",
+    name: "Owner",
+  };
+
+  const turnWith = (
+    input: Record<string, unknown> = {},
+    {
+      agent = parent,
+      workspace = baseWorkspace,
+    }: {
+      agent?: TestAgent;
+      workspace?: typeof baseWorkspace;
+    } = {},
+  ) =>
+    prepareTurn(
+      {
+        ...baseInput,
+        request: { agentId: agent.id },
+        ...input,
+      },
+      createInMemoryTurnQueries({
+        workspaces: [workspace],
+        agents: [agent],
+        providers: [baseProvider],
+      }),
+    );
+
+  const hasTools = (turn: Awaited<ReturnType<typeof prepareTurn>>) =>
+    Object.hasOwn(turn.stream.tools, "listDelegatedTasks") &&
+    Object.hasOwn(turn.stream.tools, "readDelegatedTask");
+
+  const line =
+    "Use listDelegatedTasks to find tasks you delegated earlier, and readDelegatedTask to see how one was done.";
+
+  it("offers both Tools to the User's own Session when the Agent has a Sub-Agent saved, even unusable and with Memory off", async () => {
+    const turn = await turnWith(
+      { principal: userPrincipal, includeMemories: false },
+      { workspace: { ...baseWorkspace, memoryExtractionProviderId: null } },
+    );
+
+    expect(hasTools(turn)).toBe(true);
+    expect(turn.stream.system).toContain(line);
+    await turn.dispose();
+  });
+
+  it("offers both Tools to a Trigger run when the Agent has a Sub-Agent saved", async () => {
+    const turn = await turnWith({
+      runMode: "headless",
+      principal: triggerPrincipal,
+      includeMemories: false,
+    });
+
+    expect(hasTools(turn)).toBe(true);
+    expect(turn.stream.system).toContain(line);
+    await turn.dispose();
+  });
+
+  it("offers neither Tool to an Agent with no Sub-Agents and leaves its prompt unchanged", async () => {
+    const turn = await turnWith(
+      { principal: userPrincipal },
+      { agent: { ...baseAgent, subAgentIds: [] } },
+    );
+
+    expect(hasTools(turn)).toBe(false);
+    expect(turn.stream.system).not.toContain("listDelegatedTasks");
+    expect(turn.stream.system).not.toContain("readDelegatedTask");
+    await turn.dispose();
+  });
+
+  it.each([
+    [
+      "an A2A Session",
+      {
+        runMode: "headless",
+        a2aClientName: "Client One",
+        principal: {
+          kind: "a2a" as const,
+          endpointId: "ep-1",
+          tokenId: "tok-1",
+          name: "Client One",
+          onBehalfOfUserId: "user-1",
+        },
+      },
+    ],
+    [
+      "a delegated Agent",
+      {
+        runMode: "headless",
+        principal: {
+          kind: "subAgent" as const,
+          parentRunId: "parent",
+          rootPrincipal: userPrincipal,
+        },
+      },
+    ],
+    ["a run with no principal", { runMode: "headless" }],
+  ])("offers neither Tool to %s", async (_, input) => {
+    const turn = await turnWith(input);
+
+    expect(hasTools(turn)).toBe(false);
+    expect(turn.stream.system).not.toContain("listDelegatedTasks");
+    expect(turn.stream.system).not.toContain("readDelegatedTask");
+    await turn.dispose();
+  });
+});
+
 describe("User fact Tools", () => {
   const memoryOnWorkspace = {
     ...baseWorkspace,
