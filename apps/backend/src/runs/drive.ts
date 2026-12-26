@@ -787,17 +787,14 @@ const runStreamedDrive = (
   } = opts;
 
   const noProgress = detectorFor(behavior.unattended);
-  const trailingAssistant =
-    startNewMessage && given.at(-1)?.role === "assistant"
-      ? given.at(-1)
-      : undefined;
-  const continued = trailingAssistant
+  const continued = startNewMessage
     ? undefined
     : withoutCutShortFlags(
         given.at(-1)?.role === "assistant" ? given.at(-1) : undefined,
       );
-  const originalMessages = trailingAssistant
-    ? given.slice(0, -1)
+  // why: an automatic Turn must never continue any assistant already on the path
+  const originalMessages = startNewMessage
+    ? []
     : continued
       ? [...given.slice(0, -1), continued]
       : given;
@@ -843,11 +840,9 @@ const runStreamedDrive = (
         noProgress,
         onEnd: (finalMessages) => {
           finalHandedOver = true;
-          const lastFinal = finalMessages.at(-1);
-          const fullFinalMessages =
-            trailingAssistant && lastFinal
-              ? [...finalMessages.slice(0, -1), trailingAssistant, lastFinal]
-              : finalMessages;
+          const fullFinalMessages = startNewMessage
+            ? [...given, ...finalMessages]
+            : finalMessages;
           const withDurations =
             toolDurations && toolDurations.size > 0
               ? applyToolDurations(fullFinalMessages, toolDurations)

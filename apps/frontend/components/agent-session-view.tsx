@@ -98,6 +98,7 @@ import {
 } from "./context-meter";
 import { useMessageEditing } from "@/hooks/use-message-editing";
 import { useTurn } from "@/hooks/use-turn";
+import { resultWaitingForAutomaticReply } from "@/lib/turn-recovery";
 import { useStopAgentSession } from "@/hooks/use-stop-agent-session";
 import { useMutation } from "@/hooks/use-mutation";
 import { Dialog, DialogTrigger } from "./ui/dialog";
@@ -403,6 +404,8 @@ export function AgentSessionView({
     () => steeringEntryIdsFromMessages(messages),
     [messages],
   );
+  const [taskRunning, setTaskRunning] = useState(false);
+  const [resultWaiting, setResultWaiting] = useState(false);
   const {
     entries: inboxEntries,
     refresh: refreshInbox,
@@ -415,6 +418,8 @@ export function AgentSessionView({
     agentSessionId,
     agentSessionUrl,
     ownTurnLive: isTurnInFlight(status),
+    taskRunning,
+    resultWaiting,
   });
   const waitingInboxEntries = useMemo(
     () =>
@@ -505,7 +510,6 @@ export function AgentSessionView({
     filesData.uploads.length +
     filesData.offered.length;
 
-  const [taskRunning, setTaskRunning] = useState(false);
   const {
     agentSessionData,
     isAgentSessionLoading,
@@ -531,9 +535,17 @@ export function AgentSessionView({
     error,
     inboxWaiting: waitingInboxEntries.length > 0,
     taskRunning,
+    resultWaiting,
     onTurnFinish: handleTurnFinish,
     onAgentSessionChanged: refreshAgentSessionList,
   });
+  const resultWaitingNow = resultWaitingForAutomaticReply({
+    sessionStatus: agentSessionData?.status,
+    automaticRepliesPaused: agentSessionData?.automaticRepliesPaused,
+    messages,
+    inboxEntries,
+  });
+  if (resultWaiting !== resultWaitingNow) setResultWaiting(resultWaitingNow);
   useStreamingFavicon(runMayBeLive(runBelief));
 
   const [hasSeenStoredAgentSession, setHasSeenStoredAgentSession] = useState(
@@ -1546,7 +1558,7 @@ export function AgentSessionView({
                           className={COMPOSER_NOTICE_SLOT}
                         >
                           {agentSessionData.automaticRepliesPaused === "limit"
-                            ? "Task results are waiting. This Agent has replied automatically as often as it may and will read them with your next message."
+                            ? "Task results are waiting. This Agent has reached its limit for automatic replies and will read them with your next message."
                             : "Task results are waiting. The Agent will read them with your next message."}
                         </ComposerNotice>
                       )}

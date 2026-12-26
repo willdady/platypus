@@ -404,7 +404,9 @@ through.
 | `MAX_AUTOMATIC_TURNS`      | How many automatic replies an Agent may write in a row after finished background tasks. `0` turns automatic replies off. | `10`                   | No       |
 
 A value that isn't a number, or is zero, falls back to the default without
-warning, except `MAX_AUTOMATIC_TURNS`, where `0` turns automatic replies off.
+warning. `MAX_AUTOMATIC_TURNS` is read as a whole number of 0 or more: an empty
+value uses `10`, `0` turns automatic replies off, and any other value that is
+not a whole number of 0 or more stops the backend at boot, naming the variable.
 
 When a background Task finishes in the User's own Session and the Session is
 idle, the Agent replies to its result by itself, with no User message above the

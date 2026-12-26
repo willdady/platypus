@@ -5,7 +5,8 @@ import { MockLanguageModelV3 } from "ai/test";
 import { z } from "zod";
 import { startRun } from "./run-lifecycle.ts";
 import { RunEventRecorder } from "./run-events.ts";
-import { driveDelegate, driveOnce } from "./drive.ts";
+import { driveAgentSession, driveDelegate, driveOnce } from "./drive.ts";
+import type { PlatypusUIMessage } from "../types.ts";
 import type { RunPlan } from "./run-plan.ts";
 import type { RunStatus } from "./types.ts";
 import { TEST_USAGE_MODEL } from "./run-plan.test-fixtures.ts";
@@ -421,4 +422,55 @@ describe("driveOnce with a Fallback model", () => {
       );
     },
   );
+
+  describe("driveAgentSession with startNewMessage and a Fallback model", () => {
+    it("keeps the existing path and gives the new message a fresh id", async () => {
+      const id = runId();
+      const { run, outcome } = startRecorded(id);
+      const originalMessages: PlatypusUIMessage[] = [
+        { id: "u-1", role: "user", parts: [{ type: "text", text: "Start" }] },
+        {
+          id: "a-1",
+          role: "assistant",
+          parts: [{ type: "text", text: "Done." }],
+        },
+        {
+          id: "auto-1",
+          role: "assistant",
+          metadata: { automatic: true },
+          parts: [{ type: "text", text: "Auto one." }],
+        },
+      ];
+      const drive = driveAgentSession({
+        plan: planOf(failingModel(apiError(503)), {
+          usageModel: { providerId: "p1", model: "m1" },
+        }),
+        fallback: {
+          plan: planOf(textModel(), {
+            usageModel: { providerId: "p2", model: "m2" },
+          }),
+          system: "fallback prompt",
+        },
+        run,
+        modelMessages: [{ role: "user", content: "continue" }],
+        originalMessages,
+        startNewMessage: true,
+        facts: { automatic: true },
+      });
+      for await (const _message of drive.snapshots) void _message;
+      const result = await drive.done;
+      await drive.response.cancel();
+
+      expect(result.status).toBe("succeeded");
+      const messages = result.messages ?? [];
+      expect(messages).toHaveLength(4);
+      expect(messages.slice(0, 3)).toEqual(originalMessages);
+      const reply = messages[3];
+      expect(reply.role).toBe("assistant");
+      expect(reply.id).not.toBe("a-1");
+      expect(reply.id).not.toBe("auto-1");
+      expect(reply.metadata?.automatic).toBe(true);
+      expect(outcome[0]?.status).toBe("succeeded");
+    });
+  });
 });

@@ -736,8 +736,20 @@ export class AgentSessionSink implements RunSink {
 
     let reply: PlatypusUIMessage | undefined;
     try {
+      // why: an automatic reply with only its delivered result and no model output is not saved
+      const emptyAutomatic =
+        last?.role === "assistant" &&
+        last.metadata?.automatic === true &&
+        !last.parts.some(
+          (part) =>
+            part.type !== "data-task-result" &&
+            part.type !== "steering-message" &&
+            part.type !== "step-start",
+        );
       reply =
-        last?.role === "assistant" ? await this.storeFiles(last) : undefined;
+        last?.role === "assistant" && !emptyAutomatic
+          ? await this.storeFiles(last)
+          : undefined;
     } catch (error) {
       logger.error(
         { error, agentSessionId: this.runId },

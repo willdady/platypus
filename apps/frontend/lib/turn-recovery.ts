@@ -3,8 +3,13 @@ import type {
   AgentSessionStatus as RunStatus,
   PlatypusUIMessage,
 } from "@platypus/schemas";
+import { isToolUIPart } from "ai";
 import type { ChatStatus as TurnStatus } from "ai";
+import { AGENT_SESSION_LIST_POLL_INTERVAL_MS } from "./agent-session-list-poll";
+import type { InboxEntryView } from "./agent-session-inbox";
 import type { Serialized } from "./api-write";
+import { waitingTaskResultSessionIds } from "./delegated-tasks";
+import { delegatedSessionIdsFromMessages } from "./delegated-sessions";
 
 export const TURN_POLL_INTERVAL_MS = 1_000;
 
@@ -13,11 +18,47 @@ export const INBOX_POLL_INTERVAL_MS = 1_000;
 export function inboxPollIntervalMs({
   waiting,
   ownTurnLive,
+  taskRunning = false,
+  resultWaiting = false,
 }: {
   waiting: boolean;
   ownTurnLive: boolean;
+  taskRunning?: boolean;
+  resultWaiting?: boolean;
 }): number {
-  return waiting && !ownTurnLive ? INBOX_POLL_INTERVAL_MS : 0;
+  if (ownTurnLive) return 0;
+  if (waiting) return INBOX_POLL_INTERVAL_MS;
+  return taskRunning || resultWaiting ? AGENT_SESSION_LIST_POLL_INTERVAL_MS : 0;
+}
+
+export function awaitsToolApproval(
+  messages: readonly PlatypusUIMessage[],
+): boolean {
+  const last = messages.at(-1);
+  if (!last || last.role !== "assistant") return false;
+  return last.parts.some(
+    (part) => isToolUIPart(part) && part.state === "approval-requested",
+  );
+}
+
+export function resultWaitingForAutomaticReply({
+  sessionStatus,
+  automaticRepliesPaused,
+  messages,
+  inboxEntries,
+}: {
+  sessionStatus: RunStatus | undefined;
+  automaticRepliesPaused?: "limit" | "stopped" | null;
+  messages: readonly PlatypusUIMessage[];
+  inboxEntries: readonly InboxEntryView[];
+}): boolean {
+  if (automaticRepliesPaused != null) return false;
+  if (sessionStatus === "failed") return false;
+  if (awaitsToolApproval(messages)) return false;
+  const waiting = waitingTaskResultSessionIds(inboxEntries, messages);
+  if (waiting.size === 0) return false;
+  const delegated = delegatedSessionIdsFromMessages(messages);
+  return [...waiting].some((id) => delegated.has(id));
 }
 
 export function isRunOver(status: RunStatus | undefined): boolean {
@@ -54,10 +95,12 @@ export function turnPollIntervalMs(
   belief: RunBelief,
   inboxWaiting = false,
   taskRunning = false,
+  resultWaiting = false,
 ): number {
   if (isTurnInFlight(belief.turnStatus)) return 0;
   if (isRunHeldElsewhere(belief)) return TURN_POLL_INTERVAL_MS;
-  return inboxWaiting || taskRunning ? TURN_POLL_INTERVAL_MS : 0;
+  if (inboxWaiting) return TURN_POLL_INTERVAL_MS;
+  return taskRunning || resultWaiting ? AGENT_SESSION_LIST_POLL_INTERVAL_MS : 0;
 }
 
 export type TurnErrorTreatment = "none" | "recovering" | "failure";

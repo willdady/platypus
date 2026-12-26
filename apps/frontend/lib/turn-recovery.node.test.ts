@@ -4,10 +4,13 @@ import type {
   PlatypusUIMessage,
 } from "@platypus/schemas";
 import type { ChatStatus as TurnStatus } from "ai";
+import { AGENT_SESSION_LIST_POLL_INTERVAL_MS } from "./agent-session-list-poll";
+import type { InboxEntryView } from "./agent-session-inbox";
 import {
   TURN_POLL_INTERVAL_MS,
   INBOX_POLL_INTERVAL_MS,
   inboxPollIntervalMs,
+  resultWaitingForAutomaticReply,
   turnPollIntervalMs,
   classifyTurnError,
   composerTurnStatus,
@@ -108,6 +111,21 @@ describe("turnPollIntervalMs", () => {
     expect(turnPollIntervalMs(belief("running", "streaming"), true)).toBe(0);
     expect(turnPollIntervalMs(belief("running", "submitted"), true)).toBe(0);
   });
+
+  it("polls an idle Session every 3 seconds while a Task runs or a result can start a reply", () => {
+    expect(turnPollIntervalMs(belief("succeeded", "ready"), false, true)).toBe(
+      AGENT_SESSION_LIST_POLL_INTERVAL_MS,
+    );
+    expect(
+      turnPollIntervalMs(belief("succeeded", "ready"), false, false, true),
+    ).toBe(AGENT_SESSION_LIST_POLL_INTERVAL_MS);
+    expect(
+      turnPollIntervalMs(belief("succeeded", "ready"), true, true, true),
+    ).toBe(TURN_POLL_INTERVAL_MS);
+    expect(turnPollIntervalMs(belief("running", "ready"), false, true)).toBe(
+      TURN_POLL_INTERVAL_MS,
+    );
+  });
 });
 
 describe("inboxPollIntervalMs", () => {
@@ -120,6 +138,118 @@ describe("inboxPollIntervalMs", () => {
   it("stops when nothing waits or this tab streams", () => {
     expect(inboxPollIntervalMs({ waiting: false, ownTurnLive: false })).toBe(0);
     expect(inboxPollIntervalMs({ waiting: true, ownTurnLive: true })).toBe(0);
+  });
+
+  it("polls the waiting list every 3 seconds for a running Task or a result waiting for a reply", () => {
+    expect(
+      inboxPollIntervalMs({
+        waiting: false,
+        ownTurnLive: false,
+        taskRunning: true,
+      }),
+    ).toBe(AGENT_SESSION_LIST_POLL_INTERVAL_MS);
+    expect(
+      inboxPollIntervalMs({
+        waiting: false,
+        ownTurnLive: false,
+        resultWaiting: true,
+      }),
+    ).toBe(AGENT_SESSION_LIST_POLL_INTERVAL_MS);
+    expect(
+      inboxPollIntervalMs({
+        waiting: true,
+        ownTurnLive: false,
+        taskRunning: true,
+        resultWaiting: true,
+      }),
+    ).toBe(INBOX_POLL_INTERVAL_MS);
+    expect(
+      inboxPollIntervalMs({
+        waiting: true,
+        ownTurnLive: true,
+        taskRunning: true,
+      }),
+    ).toBe(0);
+  });
+});
+
+describe("resultWaitingForAutomaticReply", () => {
+  const delegated = (
+    id: string,
+    sessions: Record<string, string>,
+  ): PlatypusUIMessage => ({
+    id,
+    role: "assistant",
+    parts: [{ type: "text", text: id }],
+    metadata: { delegatedSessions: sessions },
+  });
+
+  const resultEntry = (sessionId: string): InboxEntryView => ({
+    id: `task_result_${sessionId}`,
+    agentSessionId: "session-1",
+    position: 1,
+    kind: "task_result",
+    delivery: null,
+    parts: [{ type: "text", text: "Result" }],
+    search: false,
+    state: "waiting",
+    taskAgentSessionId: sessionId,
+    taskOutcome: "succeeded",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  });
+
+  const base = () => ({
+    sessionStatus: "succeeded" as const,
+    automaticRepliesPaused: null,
+    messages: [user("u1"), delegated("a1", { "call-1": "s1" })],
+    inboxEntries: [resultEntry("s1")],
+  });
+
+  it("is true only for a waiting result whose task is on the shown path and can still start", () => {
+    expect(resultWaitingForAutomaticReply(base())).toBe(true);
+    expect(
+      resultWaitingForAutomaticReply({
+        ...base(),
+        automaticRepliesPaused: "limit",
+      }),
+    ).toBe(false);
+    expect(
+      resultWaitingForAutomaticReply({
+        ...base(),
+        automaticRepliesPaused: "stopped",
+      }),
+    ).toBe(false);
+    expect(
+      resultWaitingForAutomaticReply({ ...base(), sessionStatus: "failed" }),
+    ).toBe(false);
+    expect(
+      resultWaitingForAutomaticReply({
+        ...base(),
+        messages: [user("u1"), delegated("a1", { "call-1": "other" })],
+      }),
+    ).toBe(false);
+    const approval = {
+      id: "a1",
+      role: "assistant" as const,
+      parts: [
+        {
+          type: "dynamic-tool" as const,
+          toolName: "wipe",
+          toolCallId: "tc1",
+          state: "approval-requested" as const,
+          input: {},
+          approval: { id: "ap1", requestReason: "Risky." },
+        },
+      ],
+      metadata: { delegatedSessions: { "call-1": "s1" } },
+    } as PlatypusUIMessage;
+    expect(
+      resultWaitingForAutomaticReply({
+        ...base(),
+        messages: [user("u1"), approval],
+      }),
+    ).toBe(false);
   });
 });
 

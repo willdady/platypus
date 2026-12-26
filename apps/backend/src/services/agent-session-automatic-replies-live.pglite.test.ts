@@ -231,11 +231,13 @@ const seedParentPath = async ({
   status = "succeeded",
   lastTurnAt = new Date(Date.now() - 60_000),
   tasks = ["child-1"],
+  insertResults = true,
 }: {
   providerType?: string;
   status?: string;
   lastTurnAt?: Date | null;
   tasks?: string[];
+  insertResults?: boolean;
 } = {}) => {
   await pg.query(
     `UPDATE "provider" SET "provider_type" = $1 WHERE "id" = 'p1'`,
@@ -283,17 +285,21 @@ const seedParentPath = async ({
     `UPDATE "agent_session" SET "active_leaf_id" = 'a-1' WHERE "id" = $1`,
     [SESSION],
   );
-  for (const [index, taskId] of tasks.entries()) {
-    await insertTaskResultInboxEntry(
-      holder.db! as unknown as Parameters<typeof insertTaskResultInboxEntry>[0],
-      {
-        parentAgentSessionId: SESSION,
-        workspaceId: WORKSPACE,
-        taskAgentSessionId: taskId,
-        outcome: "succeeded",
-        text: `Task ${index + 1} result.`,
-      },
-    );
+  if (insertResults) {
+    for (const [index, taskId] of tasks.entries()) {
+      await insertTaskResultInboxEntry(
+        holder.db! as unknown as Parameters<
+          typeof insertTaskResultInboxEntry
+        >[0],
+        {
+          parentAgentSessionId: SESSION,
+          workspaceId: WORKSPACE,
+          taskAgentSessionId: taskId,
+          outcome: "succeeded",
+          text: `Task ${index + 1} result.`,
+        },
+      );
+    }
   }
 };
 
@@ -330,8 +336,10 @@ const inboxRows = async () =>
       kind: string;
       position: number;
       task_agent_session_id: string | null;
+      task_outcome: string | null;
     }>(
-      `SELECT "id", "state", "kind", "position", "task_agent_session_id"
+      `SELECT "id", "state", "kind", "position", "task_agent_session_id",
+              "task_outcome"
        FROM "agent_session_inbox"
        WHERE "agent_session_id" = $1 ORDER BY "position"`,
       [SESSION],
@@ -391,6 +399,84 @@ const getSession = async () => {
   const response = await app.request(`${BASE}/${SESSION}`);
   expect(response.status).toBe(200);
   return (await response.json()) as { automaticRepliesPaused?: unknown };
+};
+
+type StoredMessageRow = {
+  id: string;
+  parent_id: string | null;
+  role: string;
+  parts: unknown;
+  metadata: unknown;
+};
+
+const storedMessageRows = async () =>
+  (
+    await pg.query<StoredMessageRow>(
+      `SELECT "id", "parent_id", "role", "parts", "metadata"
+       FROM "agent_session_message"
+       WHERE "agent_session_id" = $1
+       ORDER BY "created_at", "id"`,
+      [SESSION],
+    )
+  ).rows;
+
+const storedMessageRow = async (id: string) => {
+  const row = (await storedMessageRows()).find(
+    (candidate) => candidate.id === id,
+  );
+  if (!row) throw new Error(`Missing message row ${id}`);
+  return structuredClone(row);
+};
+
+const activeLeafId = async () =>
+  (
+    await pg.query<{ active_leaf_id: string | null }>(
+      `SELECT "active_leaf_id" FROM "agent_session" WHERE "id" = $1`,
+      [SESSION],
+    )
+  ).rows[0]?.active_leaf_id;
+
+const insertResult = async (taskId: string, text: string) => {
+  const saved = await insertTaskResultInboxEntry(
+    holder.db! as unknown as Parameters<typeof insertTaskResultInboxEntry>[0],
+    {
+      parentAgentSessionId: SESSION,
+      workspaceId: WORKSPACE,
+      taskAgentSessionId: taskId,
+      outcome: "succeeded",
+      text,
+    },
+  );
+  expect(saved).toBe(true);
+};
+
+const runAutomaticFromResult = async (taskId: string, text: string) => {
+  await insertResult(taskId, text);
+  const outcome = await startNextTurnFromInbox({
+    agentSessionId: SESSION,
+    workspaceId: WORKSPACE,
+  });
+  expect(outcome).toBe("started");
+  await waitForStatus("succeeded");
+  await vi.waitFor(async () => {
+    expect(
+      (await inboxRows()).find((row) => row.task_agent_session_id === taskId)
+        ?.state,
+    ).toBe("delivered");
+  });
+};
+
+const expectParentChain = (
+  rows: readonly StoredMessageRow[],
+  ids: readonly string[],
+) => {
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  expect(rows).toHaveLength(ids.length);
+  expect(byId.get(ids[0] ?? "")?.parent_id ?? null).toBeNull();
+  for (let index = 1; index < ids.length; index += 1) {
+    expect(byId.get(ids[index] ?? "")?.parent_id).toBe(ids[index - 1]);
+  }
+  return byId;
 };
 
 describe("automatic replies with the real AgentRunner", () => {
@@ -475,6 +561,331 @@ describe("automatic replies with the real AgentRunner", () => {
       expect(userTexts(secondPrompt).at(-1)).toBe("What was the result?");
     },
   );
+
+  it("keeps the path and earlier replies intact across two automatic replies in a row", async () => {
+    await seedParentPath({
+      tasks: ["child-1", "child-2"],
+      insertResults: false,
+    });
+    let call = 0;
+    const parentModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        providerState.parentPrompts.push(options.prompt);
+        call += 1;
+        return textReply(`Automatic reply ${call}.`, `p${call}`);
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    providerState.models.set("parent-model", parentModel);
+
+    await runAutomaticFromResult("child-1", "First task result.");
+    const afterFirst = await activeMessages();
+    const auto1 = afterFirst.at(-1);
+    if (!auto1) throw new Error("Expected the first automatic reply");
+    expect(afterFirst.map((message) => message.id)).toEqual([
+      "u-1",
+      "a-1",
+      auto1.id,
+    ]);
+    const a1Before = await storedMessageRow("a-1");
+    const auto1Before = await storedMessageRow(auto1.id);
+
+    await runAutomaticFromResult("child-2", "Second task result.");
+    const afterSecond = await activeMessages();
+    const auto2 = afterSecond.at(-1);
+    if (!auto2) throw new Error("Expected the second automatic reply");
+    expect(afterSecond.map((message) => message.id)).toEqual([
+      "u-1",
+      "a-1",
+      auto1.id,
+      auto2.id,
+    ]);
+    expect(new Set(afterSecond.map((message) => message.id)).size).toBe(4);
+    const rows = await storedMessageRows();
+    expectParentChain(
+      rows,
+      afterSecond.map((message) => message.id),
+    );
+    expect(await storedMessageRow("a-1")).toEqual(a1Before);
+    expect(await storedMessageRow(auto1.id)).toEqual(auto1Before);
+    const auto2Row = await storedMessageRow(auto2.id);
+    expect(auto2Row.parent_id).toBe(auto1.id);
+    expect(auto2Row.metadata).toMatchObject({ automatic: true });
+    expect(
+      auto2.parts.some(
+        (part) =>
+          part.type === "data-task-result" && part.id === "task_result_child-2",
+      ),
+    ).toBe(true);
+    expect(
+      auto1.parts.some(
+        (part) =>
+          part.type === "data-task-result" && part.id === "task_result_child-1",
+      ),
+    ).toBe(true);
+  });
+
+  it("keeps the path intact across three automatic replies in a row", async () => {
+    await seedParentPath({
+      tasks: ["child-1", "child-2", "child-3"],
+      insertResults: false,
+    });
+    let call = 0;
+    const parentModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        providerState.parentPrompts.push(options.prompt);
+        call += 1;
+        return textReply(`Automatic reply ${call}.`, `p${call}`);
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    providerState.models.set("parent-model", parentModel);
+
+    const snapshots = new Map<string, StoredMessageRow>();
+    const autoIds: string[] = [];
+    for (let index = 1; index <= 3; index += 1) {
+      await runAutomaticFromResult(`child-${index}`, `Task ${index} result.`);
+      const messages = await activeMessages();
+      autoIds.push(messages.at(-1)!.id);
+      for (const [id, before] of snapshots) {
+        expect(await storedMessageRow(id)).toEqual(before);
+      }
+      for (const message of messages) {
+        if (!snapshots.has(message.id)) {
+          snapshots.set(message.id, await storedMessageRow(message.id));
+        }
+      }
+    }
+    const messages = await activeMessages();
+    expect(messages.map((message) => message.id)).toEqual([
+      "u-1",
+      "a-1",
+      ...autoIds,
+    ]);
+    const rows = await storedMessageRows();
+    expectParentChain(
+      rows,
+      messages.map((message) => message.id),
+    );
+    expect(new Set(messages.map((message) => message.id)).size).toBe(5);
+  });
+
+  it("starts ten automatic replies from results by default and the eleventh waits", async () => {
+    const tasks = Array.from(
+      { length: 11 },
+      (_, index) => `child-${index + 1}`,
+    );
+    await seedParentPath({ tasks, insertResults: false });
+    let call = 0;
+    const parentModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        providerState.parentPrompts.push(options.prompt);
+        call += 1;
+        return textReply(`Automatic reply ${call}.`, `p${call}`);
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    providerState.models.set("parent-model", parentModel);
+
+    const autoIds: string[] = [];
+    for (let index = 1; index <= 10; index += 1) {
+      await runAutomaticFromResult(`child-${index}`, `Task ${index} result.`);
+      const reply = (await activeMessages()).at(-1);
+      if (!reply) throw new Error("Expected an automatic reply");
+      autoIds.push(reply.id);
+    }
+    expect(providerState.parentPrompts).toHaveLength(10);
+    const beforeEleventh = await storedMessageRows();
+    const beforeEleventhIds = (await activeMessages()).map(
+      (message) => message.id,
+    );
+    expect(beforeEleventhIds).toEqual(["u-1", "a-1", ...autoIds]);
+    expectParentChain(beforeEleventh, beforeEleventhIds);
+
+    await insertResult("child-11", "Task 11 result.");
+    expect(
+      await startNextTurnFromInbox({
+        agentSessionId: SESSION,
+        workspaceId: WORKSPACE,
+      }),
+    ).toBe("none");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(providerState.parentPrompts).toHaveLength(10);
+    expect(await storedMessageRows()).toEqual(beforeEleventh);
+    expect(
+      (await inboxRows()).find(
+        (row) => row.task_agent_session_id === "child-11",
+      ),
+    ).toMatchObject({ state: "waiting", task_outcome: "succeeded" });
+    expect((await getSession()).automaticRepliesPaused).toBe("limit");
+  });
+
+  it("leaves a-1 and the active leaf untouched when an automatic reply is stopped before output", async () => {
+    await seedParentPath({ insertResults: false });
+    const entered = Promise.withResolvers<void>();
+    const parentModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        entered.resolve();
+        return Promise.resolve({
+          stream: new ReadableStream<LanguageModelV3StreamPart>({
+            start(controller) {
+              const abort = () =>
+                controller.error(
+                  options.abortSignal?.reason ?? new Error("aborted"),
+                );
+              if (options.abortSignal?.aborted) abort();
+              else
+                options.abortSignal?.addEventListener("abort", abort, {
+                  once: true,
+                });
+            },
+          }),
+        });
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    providerState.models.set("parent-model", parentModel);
+    const a1Before = await storedMessageRow("a-1");
+    await insertResult("child-1", "Task 1 result.");
+
+    expect(
+      await startNextTurnFromInbox({
+        agentSessionId: SESSION,
+        workspaceId: WORKSPACE,
+      }),
+    ).toBe("started");
+    await entered.promise;
+    const cancel = await app.request(`${BASE}/${SESSION}/cancel`, {
+      method: "POST",
+    });
+    expect(cancel.status).toBe(200);
+    await waitForStatus("cancelled");
+    expect(await storedMessageRow("a-1")).toEqual(a1Before);
+    expect(await activeLeafId()).toBe("a-1");
+    expect((await storedMessageRows()).map((row) => row.id).sort()).toEqual([
+      "a-1",
+      "u-1",
+    ]);
+  });
+
+  it("leaves a-1 and the active leaf untouched when an automatic reply fails before output", async () => {
+    await seedParentPath({ insertResults: false });
+    const parentModel = new MockLanguageModelV3({
+      doStream: () =>
+        Promise.resolve({
+          stream: new ReadableStream<LanguageModelV3StreamPart>({
+            start(controller) {
+              controller.error(new Error("failed before output"));
+            },
+          }),
+        }),
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    providerState.models.set("parent-model", parentModel);
+    const a1Before = await storedMessageRow("a-1");
+    await insertResult("child-1", "Task 1 result.");
+
+    const outcome = await startNextTurnFromInbox({
+      agentSessionId: SESSION,
+      workspaceId: WORKSPACE,
+    });
+    expect(outcome).not.toBe("none");
+    await waitForStatus("failed");
+    expect(await storedMessageRow("a-1")).toEqual(a1Before);
+    expect(await activeLeafId()).toBe("a-1");
+    expect((await storedMessageRows()).map((row) => row.id).sort()).toEqual([
+      "a-1",
+      "u-1",
+    ]);
+  });
+
+  it("reads a compacted Session in an automatic reply and the next User Turn", async () => {
+    await seedParentPath();
+    const summaryText = "Compacted summary 2600.";
+    let calls = 0;
+    const parentModel = new MockLanguageModelV3({
+      doGenerate: () =>
+        Promise.resolve({
+          content: [{ type: "text" as const, text: summaryText }],
+          finishReason: { unified: "stop" as const, raw: "stop" },
+          usage: USAGE,
+          warnings: [],
+        }),
+      doStream: (options) => {
+        providerState.parentPrompts.push(options.prompt);
+        calls += 1;
+        return textReply(`Reply ${calls}.`, `p${calls}`);
+      },
+    });
+    providerState.models.set("parent-model", parentModel);
+
+    const compact = await app.request(`${BASE}/${SESSION}/compact`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(compact.status).toBe(201);
+    expect(await compact.json()).toMatchObject({ text: summaryText });
+
+    expect(
+      await startNextTurnFromInbox({
+        agentSessionId: SESSION,
+        workspaceId: WORKSPACE,
+      }),
+    ).toBe("started");
+    await waitForStatus("succeeded");
+    await vi.waitFor(async () => {
+      expect((await inboxRows())[0]?.state).toBe("delivered");
+    });
+    const automaticPrompt = providerState.parentPrompts[0] ?? [];
+    const automaticNonSystem = automaticPrompt.filter(
+      (message) => message.role !== "system",
+    );
+    expect(automaticNonSystem[0]?.role).toBe("user");
+    expect(textOfMessage(automaticNonSystem[0] ?? { content: "" })).toContain(
+      summaryText,
+    );
+    expect(occurrences(automaticPrompt, summaryText)).toBe(1);
+    expect(occurrences(automaticPrompt, "Task 1 result.")).toBe(1);
+    expect(occurrences(automaticPrompt, RESULT_LINE)).toBe(1);
+    expect(userTexts(automaticPrompt)).not.toContain("Start");
+    expect(
+      userTexts(automaticPrompt).some((text) => text.includes("Started it.")),
+    ).toBe(false);
+    expect(
+      (await activeMessages()).some((message) =>
+        message.id.endsWith("-summary"),
+      ),
+    ).toBe(false);
+
+    const autoReply = (await activeMessages()).at(-1);
+    if (!autoReply) throw new Error("Expected an automatic reply");
+    const next = await startUserTurn("u-2", "Next question", autoReply.id);
+    await waitForStatus("succeeded");
+    await next.body?.cancel();
+    expect(providerState.parentPrompts).toHaveLength(2);
+    const nextPrompt = providerState.parentPrompts[1] ?? [];
+    const nextNonSystem = nextPrompt.filter(
+      (message) => message.role !== "system",
+    );
+    expect(nextNonSystem[0]?.role).toBe("user");
+    expect(textOfMessage(nextNonSystem[0] ?? { content: "" })).toContain(
+      summaryText,
+    );
+    expect(occurrences(nextPrompt, summaryText)).toBe(1);
+    expect(occurrences(nextPrompt, "Task 1 result.")).toBe(1);
+    expect(occurrences(nextPrompt, RESULT_LINE)).toBe(1);
+    expect(userTexts(nextPrompt)).not.toContain("Start");
+    expect(
+      userTexts(nextPrompt).some((text) => text.includes("Started it.")),
+    ).toBe(false);
+    expect(userTexts(nextPrompt).at(-1)).toBe("Next question");
+    expect(
+      (await activeMessages()).some((message) =>
+        message.id.endsWith("-summary"),
+      ),
+    ).toBe(false);
+  });
 
   it("puts two results waiting together into one automatic Turn, in order", async () => {
     await seedParentPath({ tasks: ["child-1", "child-2"] });
