@@ -73,6 +73,7 @@ import {
   summarisingStatusOf,
 } from "@/lib/agent-session-summary";
 import { TranscriptSummaryDivider } from "./transcript-summary-divider";
+import { SessionRecap } from "./session-recap";
 import { TurnStatus } from "./turn-status";
 import { useStableSet } from "@/hooks/use-stable-set";
 import { useTimeout } from "@/hooks/use-timeout";
@@ -1058,6 +1059,12 @@ export function AgentSessionView({
                   <p className="text-center text-xs text-muted-foreground">
                     Over A2A from {agentSessionData.a2aClientName}
                   </p>
+                )}
+                {agentSessionData?.recap && (
+                  <SessionRecap
+                    key={agentSessionId}
+                    recap={agentSessionData.recap}
+                  />
                 )}
                 {messages.map((message, messageIndex) => (
                   // why: containment on the last message too, or its height is lost and scroll resets

@@ -336,6 +336,14 @@ const agentSessionLabelTextSchema = z
   .min(1)
   .max(AGENT_SESSION_LABEL_TEXT_MAX_LENGTH);
 
+// The Session's recap (ADR-0060), returned only on `GET /:agentSessionId`.
+export const agentSessionRecapSchema = z.object({
+  text: z.string(),
+  updatedAt: z.date(),
+});
+
+export type AgentSessionRecap = z.infer<typeof agentSessionRecapSchema>;
+
 export const agentSessionSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
@@ -358,6 +366,9 @@ export const agentSessionSchema = z.object({
   // the composer meter's last reading predates a summary. Read-only in the
   // product: nothing here is ever edited or deleted except with the Session.
   summaries: z.array(transcriptSummarySchema).optional(),
+  // The Session's recap, or null when it has none. Left out of the Sessions
+  // list.
+  recap: agentSessionRecapSchema.nullable().optional(),
   status: agentSessionStatusSchema,
   agentId: z.string().optional(),
   // The name of the A2A token whose client started this Session (ADR-0032),

@@ -1,7 +1,10 @@
 import { Hono } from "hono";
 import { validate } from "../validate.ts";
 import { db } from "../index.ts";
-import { agentSession as agentSessionTable } from "../db/schema.ts";
+import {
+  agentSession as agentSessionTable,
+  agentSessionRecap as agentSessionRecapTable,
+} from "../db/schema.ts";
 import { ConflictError, UpstreamError } from "../errors.ts";
 import { logger } from "../logger.ts";
 import { errorLogFields } from "../services/error-log-fields.ts";
@@ -221,6 +224,14 @@ agentSession.get(
       agentSessionRow.activeLeafId,
     );
     const summaries = await loadAgentSessionSummaries(agentSessionId);
+    const [recap] = await db
+      .select({
+        text: agentSessionRecapTable.recap,
+        updatedAt: agentSessionRecapTable.updatedAt,
+      })
+      .from(agentSessionRecapTable)
+      .where(eq(agentSessionRecapTable.agentSessionId, agentSessionId))
+      .limit(1);
     const label = await agentSessionLabelForLoaded({
       agentSession: agentSessionRow,
       messages,
@@ -235,6 +246,7 @@ agentSession.get(
       messages: servedMessages(messages, backendBaseUrl()),
       tree,
       summaries,
+      recap: recap ?? null,
     });
   },
 );

@@ -238,6 +238,28 @@ describe("Session Routes", () => {
       });
     });
 
+    it("leaves the recap out of the Sessions list", async () => {
+      mockSession();
+      seedTenant({
+        agent_session: [{ id: "chat-1", workspaceId, activeLeafId: null }],
+        agent_session_recap: [
+          {
+            agentSessionId: "chat-1",
+            recap: "The recap.",
+            coveredMessages: [],
+          },
+        ],
+      });
+
+      const res = await app.request(baseUrl);
+
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        results: Record<string, unknown>[];
+      };
+      expect(body.results[0]).not.toHaveProperty("recap");
+    });
+
     it("labels file-only Sessions by the first file name and empty Sessions readably", async () => {
       mockSession();
       seedTenant({
@@ -1188,6 +1210,66 @@ describe("Session Routes", () => {
       expect(body).not.toHaveProperty("lastTurnAt");
       expect(body).not.toHaveProperty("runHeartbeatAt");
       expect(body).not.toHaveProperty("a2aEndpointId");
+    });
+
+    it("returns the Session recap, or null when it has none", async () => {
+      mockSession();
+      const updatedAt = new Date("2026-03-01T12:00:00.000Z");
+      seedTenant({
+        agent_session: [
+          { id: "chat-recap", workspaceId, activeLeafId: null },
+          { id: "chat-none", workspaceId, activeLeafId: null },
+        ],
+        agent_session_recap: [
+          {
+            agentSessionId: "chat-recap",
+            recap: "First line\nSecond line",
+            coveredMessages: [],
+            createdAt: updatedAt,
+            updatedAt,
+          },
+        ],
+      });
+
+      const withRecap = await app.request(`${baseUrl}/chat-recap`);
+      expect(withRecap.status).toBe(200);
+      expect(await withRecap.json()).toMatchObject({
+        recap: {
+          text: "First line\nSecond line",
+          updatedAt: updatedAt.toISOString(),
+        },
+      });
+
+      const withoutRecap = await app.request(`${baseUrl}/chat-none`);
+      expect(withoutRecap.status).toBe(200);
+      expect(await withoutRecap.json()).toMatchObject({ recap: null });
+    });
+
+    it("shows the recap to an Org Admin who does not own the Workspace", async () => {
+      mockSession();
+      const updatedAt = new Date("2026-03-01T12:00:00.000Z");
+      seedTenant(
+        {
+          agent_session: [{ id: "chat-1", workspaceId, activeLeafId: null }],
+          agent_session_recap: [
+            {
+              agentSessionId: "chat-1",
+              recap: "The recap.",
+              coveredMessages: [],
+              createdAt: updatedAt,
+              updatedAt,
+            },
+          ],
+        },
+        "user-2",
+      );
+
+      const res = await app.request(`${baseUrl}/chat-1`);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        recap: { text: "The recap." },
+      });
     });
   });
 
