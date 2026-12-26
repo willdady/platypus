@@ -307,15 +307,21 @@ export type ReadSessionTranscriptArgs = {
   access: TranscriptReadAccess;
 };
 
-const loadDelegatedByAgentNames = async (
+type ParentSessionAgent = {
+  agentId: string;
+  agentName: string | null;
+};
+
+const loadParentSessionAgents = async (
   parentAgentSessionIds: string[],
   workspaceId: string,
-): Promise<Map<string, string>> => {
+): Promise<Map<string, ParentSessionAgent>> => {
   const wanted = [...new Set(parentAgentSessionIds)];
   if (wanted.length === 0) return new Map();
   const rows = await db
     .select({
       id: agentSessionTable.id,
+      agentId: agentSessionTable.agentId,
       agentName: agentTable.name,
     })
     .from(agentSessionTable)
@@ -327,7 +333,10 @@ const loadDelegatedByAgentNames = async (
       ),
     );
   return new Map(
-    rows.flatMap((row) => (row.agentName ? [[row.id, row.agentName]] : [])),
+    rows.map((row) => [
+      row.id,
+      { agentId: row.agentId, agentName: row.agentName },
+    ]),
   );
 };
 
@@ -380,20 +389,9 @@ export const readSessionTranscript = async ({
 
   let parentAgentName: string | null = null;
   if (row.parentAgentSessionId != null) {
-    const [parent] = await db
-      .select({
-        agentId: agentSessionTable.agentId,
-        agentName: agentTable.name,
-      })
-      .from(agentSessionTable)
-      .leftJoin(agentTable, eq(agentTable.id, agentSessionTable.agentId))
-      .where(
-        and(
-          eq(agentSessionTable.id, row.parentAgentSessionId),
-          eq(agentSessionTable.workspaceId, workspaceId),
-        ),
-      )
-      .limit(1);
+    const parent = (
+      await loadParentSessionAgents([row.parentAgentSessionId], workspaceId)
+    ).get(row.parentAgentSessionId);
     if (
       access.kind === "delegated" &&
       (!parent || parent.agentId !== access.agentId)
@@ -510,7 +508,7 @@ export const createAgentSessionTools = (
 ) => {
   const listSessions = tool({
     description:
-      "List the Sessions in this workspace, newest activity first, with an optional Agent, Trigger or time filter. Use readTranscript to read one.",
+      "List the Sessions in this workspace, including delegated tasks, newest activity first, with an optional Agent, Trigger or time filter. Use readTranscript to read one.",
     inputSchema: listSessionsInputSchema,
     execute: async ({ agentId, triggerId, since, limit, offset }) => {
       const pageSize = limit ?? 20;
@@ -572,7 +570,7 @@ export const createAgentSessionTools = (
               : null,
         })),
       );
-      const delegatedBy = await loadDelegatedByAgentNames(
+      const parentAgents = await loadParentSessionAgents(
         rows.flatMap((row) =>
           row.parentAgentSessionId ? [row.parentAgentSessionId] : [],
         ),
@@ -582,7 +580,7 @@ export const createAgentSessionTools = (
       return listSessionsOutputSchema.parse({
         sessions: rows.map((row) => {
           const delegatedByAgentName = row.parentAgentSessionId
-            ? delegatedBy.get(row.parentAgentSessionId)
+            ? parentAgents.get(row.parentAgentSessionId)?.agentName
             : undefined;
           return {
             id: row.id,

@@ -1,4 +1,4 @@
-import { tool, type Tool } from "ai";
+import { tool } from "ai";
 import { z } from "zod";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import {
@@ -71,7 +71,7 @@ export const createDelegatedTaskTools = ({
   agentId,
   sessionId,
   textBudgetChars,
-}: CreateDelegatedTaskToolsArgs): Record<string, Tool> => {
+}: CreateDelegatedTaskToolsArgs) => {
   const listDelegatedTasks = tool({
     description:
       "List the tasks this Agent delegated, newest first, with each delegated Session's id, the Agent that did it, the task's first line as its label shows it, its status and when it was created. Use readDelegatedTask to read one. Returns an empty list when this Agent has delegated nothing.",

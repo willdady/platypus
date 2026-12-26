@@ -225,9 +225,9 @@ const readPage = async (
   agentSessionId: string,
   over: Partial<CreateDelegatedTaskToolsArgs> = {},
 ): Promise<TranscriptPage> =>
-  (await callOkTool(tool(over).readDelegatedTask, {
+  await callOkTool(tool(over).readDelegatedTask, {
     agentSessionId,
-  })) as TranscriptPage;
+  });
 
 describe("listDelegatedTasks", () => {
   it("lists the calling Agent's delegated tasks newest first with the task's label line", async () => {
@@ -337,8 +337,8 @@ describe("readDelegatedTask", () => {
       id: agentSessionId,
       agentName: "Researcher",
       delegatedByAgentName: "Parent Agent",
-      label: expect.stringContaining(task),
     });
+    expect(result.session.label).toContain(task);
     expect(result.messages).toHaveLength(1);
     expect(result.nextCursor).toBeNull();
   });
@@ -397,7 +397,8 @@ describe("readDelegatedTask", () => {
         AGENT_SESSION_TRANSCRIPT_PAGE_MAX_MESSAGES,
       );
       for (const message of page.messages) {
-        seen.push((message as { parts: { text: string }[] }).parts[0]!.text);
+        const part = message.parts[0];
+        if (part.type === "text") seen.push(part.text);
       }
       pages += 1;
       if (!page.nextCursor) break;

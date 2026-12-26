@@ -3828,7 +3828,10 @@ describe("past Session Memory tools", () => {
 });
 
 describe("delegated task tools", () => {
-  const parent = {
+  type TestAgent = Omit<typeof baseAgent, "subAgentIds"> & {
+    subAgentIds: string[];
+  };
+  const parent: TestAgent = {
     ...baseAgent,
     subAgentIds: ["sub-1"],
   };
@@ -3850,7 +3853,7 @@ describe("delegated task tools", () => {
       agent = parent,
       workspace = baseWorkspace,
     }: {
-      agent?: typeof baseAgent;
+      agent?: TestAgent;
       workspace?: typeof baseWorkspace;
     } = {},
   ) =>

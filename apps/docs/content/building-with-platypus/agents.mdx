@@ -303,7 +303,8 @@ Sub-Agents can be used that turn:
 
 It can reach only the delegated Sessions whose parent Session belongs to it in
 the same Workspace, including tasks it delegated from earlier Sessions, Trigger
-runs and A2A Sessions. Any other Session is reported as not found. An Agent
+runs and A2A Sessions. Any other Session cannot be read and is treated as not
+found. An Agent
 with no Sub-Agents does not get these tools, a delegated Agent does not get
 them, and an A2A Session does not get them — an A2A client cannot see or read
 delegated Sessions.
