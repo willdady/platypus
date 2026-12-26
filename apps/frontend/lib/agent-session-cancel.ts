@@ -24,3 +24,22 @@ export function cancelAgentSession(
     { method: "POST" },
   );
 }
+
+export type StopAgentSessionTasksResponse = {
+  stopped: number;
+  failed: number;
+};
+
+export function stopAgentSessionTasks(
+  backendUrl: string | undefined,
+  scope: Scope,
+  agentSessionId: string,
+): Promise<WriteOutcome<StopAgentSessionTasksResponse>> {
+  return writeAt(
+    joinUrl(
+      backendUrl || "",
+      `${scopedPath("sessions", scope)}/${agentSessionId}/tasks/cancel`,
+    ),
+    { method: "POST" },
+  );
+}
