@@ -36,7 +36,6 @@ const workspaceScope = {
 
 beforeEach(async () => {
   await pg.exec(`
-    DROP TRIGGER IF EXISTS race_agent ON "memory_daily_summary";
     DELETE FROM "agent";
     DELETE FROM "provider";
     DELETE FROM "organization";
@@ -51,18 +50,21 @@ beforeEach(async () => {
         ('p1', 'ws-1', 'Primary', 'OpenAI', 'k', 'm', 'embed-small', 3, '[]'),
         ('p2', 'ws-1', 'Secondary', 'OpenAI', 'k', 'm', NULL, NULL, '[]');
     UPDATE "workspace" SET "memory_embedding_provider_id" = 'p1' WHERE "id" = 'ws-1';
-    INSERT INTO "memory_daily_summary" ("id", "user_id", "workspace_id", "summary_date", "summary", "embedding")
-      VALUES ('s1', 'u1', 'ws-1', '2026-10-01', 'Talked about orders', '[0.1,0.2,0.3]');
+    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
+      VALUES ('agent-1', 'ws-1', 'p1', 'Helper', 'Helps', 'm');
+    INSERT INTO "agent_session" ("id", "workspace_id", "agent_id")
+      VALUES ('session-1', 'ws-1', 'agent-1');
+    INSERT INTO "agent_session_recap" ("agent_session_id", "recap", "covered_messages", "embedding")
+      VALUES ('session-1', 'Talked about orders', '[]', '[0.1,0.2,0.3]');
   `);
 });
 
 const UNIQUE_VIOLATION = "23505";
-const RESTRICT_VIOLATION = "23001";
 
 const embeddings = async () =>
   (
     await pg.query<{ embedding: unknown }>(
-      `SELECT "embedding" FROM "memory_daily_summary" ORDER BY "id"`,
+      `SELECT "embedding" FROM "agent_session_recap" ORDER BY "agent_session_id"`,
     )
   ).rows.map((r) => r.embedding);
 
@@ -75,7 +77,7 @@ const provider = async (id: string) =>
   ).rows;
 
 describe("updateProvider", () => {
-  it("keeps embeddings and the Provider row when an embedding-model change fails on a duplicate name", async () => {
+  it("keeps the Provider row when an embedding-model change fails on a duplicate name", async () => {
     await expect(
       updateProvider(workspaceScope, "p1", {
         name: "Secondary",
@@ -89,7 +91,6 @@ describe("updateProvider", () => {
       }),
     ).rejects.toMatchObject({ cause: { code: UNIQUE_VIOLATION } });
 
-    expect(await embeddings()).not.toContain(null);
     expect(await provider("p1")).toEqual([
       { name: "Primary", embedding_model_id: "embed-small" },
     ]);
@@ -137,48 +138,9 @@ describe("updateProvider", () => {
 });
 
 describe("deleteProvider", () => {
-  const raceAnAgentIn = () =>
-    pg.exec(`
-      CREATE OR REPLACE FUNCTION race_agent() RETURNS trigger AS $$
-      BEGIN
-        INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
-          VALUES ('late', 'ws-1', 'p1', 'Late', 'Late', 'm');
-        RETURN NULL;
-      END $$ LANGUAGE plpgsql;
-      CREATE TRIGGER race_agent AFTER UPDATE ON "memory_daily_summary"
-        FOR EACH STATEMENT EXECUTE FUNCTION race_agent();
-    `);
+  it("deletes the Provider row when no Agent uses it", async () => {
+    await deleteProvider(workspaceScope, "p2");
 
-  it("nullifies the Workspace's memory embeddings when the delete succeeds", async () => {
-    await deleteProvider(workspaceScope, "p1");
-
-    expect(await embeddings()).toEqual([null]);
-    expect(await provider("p1")).toEqual([]);
-  });
-
-  it("keeps embeddings and the Provider row when the delete fails on an Agent created after the in-use check", async () => {
-    await raceAnAgentIn();
-
-    await expect(deleteProvider(workspaceScope, "p1")).rejects.toMatchObject({
-      cause: { code: RESTRICT_VIOLATION },
-    });
-
-    expect(await embeddings()).not.toContain(null);
-    expect(await provider("p1")).toHaveLength(1);
-  });
-
-  it("keeps embeddings and a Shared Provider row when an Organization-scope delete fails the same way", async () => {
-    await pg.exec(`
-      UPDATE "provider" SET "organization_id" = 'org-1', "workspace_id" = NULL
-        WHERE "id" = 'p1';
-    `);
-    await raceAnAgentIn();
-
-    await expect(
-      deleteProvider({ kind: "organization", orgId: "org-1" }, "p1"),
-    ).rejects.toMatchObject({ cause: { code: RESTRICT_VIOLATION } });
-
-    expect(await embeddings()).not.toContain(null);
-    expect(await provider("p1")).toHaveLength(1);
+    expect(await provider("p2")).toEqual([]);
   });
 });

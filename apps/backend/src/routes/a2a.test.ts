@@ -1360,13 +1360,37 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       seedConversation();
       Object.assign(rows("a2a_endpoint")[0], settings);
       rows("workspace")[0].memoryExtractionProviderId = "p-1";
-      tables.memory_daily_summary = [
+      const when = new Date("2026-04-29T12:00:00Z");
+      tables.agent_session = [
         {
-          id: "sum-1",
-          userId: "owner-1",
+          id: "owner-session",
           workspaceId: "ws-1",
-          summaryDate: new Date().toISOString().slice(0, 10),
-          summary: "Olive is planning a trip to Lisbon",
+          agentId: "agent-1",
+          triggerRunId: null,
+          a2aEndpointId: null,
+          lastTurnAt: when,
+          createdAt: when,
+          runHeartbeatAt: when,
+          updatedAt: when,
+        },
+      ];
+      tables.agent_session_recap = [
+        {
+          agentSessionId: "owner-session",
+          recap: "Olive is planning a trip to Lisbon",
+          coveredMessages: [],
+          createdAt: when,
+          updatedAt: when,
+        },
+      ];
+      tables.user_fact = [
+        {
+          id: "fact-1",
+          workspaceId: "ws-1",
+          text: "Olive prefers trains",
+          author: "user",
+          createdAt: when,
+          updatedAt: when,
         },
       ];
     };
@@ -1380,13 +1404,28 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       expect(rows("agent_session")[0].memorySnapshot ?? null).toBeNull();
     });
 
-    it("puts the Owner's Memories in the System prompt when includeMemories is on", async () => {
+    it("puts the Owner's User facts and recent recaps in the System prompt when includeMemories is on", async () => {
       seedMemories({ includeMemories: true, extractMemories: false });
 
       await send({ messageId: "msg-a" });
 
       expect(JSON.stringify(model.prompts[0])).toContain(
         "Olive is planning a trip to Lisbon",
+      );
+      expect(JSON.stringify(model.prompts[0])).toContain(
+        "Olive prefers trains",
+      );
+    });
+
+    it("leaves the Owner's Memories out when Memory is off in the Workspace", async () => {
+      seedMemories({ includeMemories: true, extractMemories: false });
+      rows("workspace")[0].memoryExtractionProviderId = null;
+
+      await send({ messageId: "msg-a" });
+
+      expect(JSON.stringify(model.prompts[0])).not.toContain("Lisbon");
+      expect(JSON.stringify(model.prompts[0])).not.toContain(
+        "Olive prefers trains",
       );
     });
   });

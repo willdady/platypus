@@ -201,7 +201,7 @@ export function createTriggerTools(
       .boolean()
       .optional()
       .describe(
-        "If true, the trigger's runs include the user's recent memory summaries in the system prompt. Defaults to false, so a run's prompt does not vary with unrelated Session activity.",
+        "If true, the trigger's runs include the user's User facts and recent Session recaps in the system prompt. Defaults to false, so a run's prompt does not vary with unrelated Session activity.",
       ),
     extractMemories: z
       .boolean()

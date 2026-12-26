@@ -2058,7 +2058,7 @@ const BACKEND_CONSTANTS = [
     source: "apps/backend/src/services/memory-session-limit.ts",
     name: "MEMORY_RECENT_SESSION_DAYS",
     phrase: (days: number) => `in the last **${days} days**`,
-    files: ["concepts/memory-and-context.mdx"],
+    files: ["concepts/memory-and-context.mdx", "self-hosting/upgrading.mdx"],
     cost: "A User expects an idle Session older than the stated window to be read when Memory is turned on.",
   },
   {
@@ -2071,10 +2071,11 @@ const BACKEND_CONSTANTS = [
   },
   {
     source: "apps/backend/src/services/memory-retrieval.ts",
-    name: "MEMORY_SUMMARY_WINDOW_DAYS",
-    phrase: (days: number) => `**${days} days**`,
+    name: "MEMORY_RECAP_LIMIT",
+    phrase: (count: number) =>
+      `last **${NUMBER_WORDS[count] ?? count}** Session recaps`,
     files: ["concepts/memory-and-context.mdx"],
-    cost: "A reader who switched Memory off expects old summaries to leave the prompt on the stated schedule.",
+    cost: "A reader expecting a different number of recaps in the prompt than the Agent is actually given.",
   },
   {
     source: "apps/backend/src/services/file-extraction.ts",

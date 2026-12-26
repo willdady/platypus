@@ -168,8 +168,9 @@ default 10), optionally
 enable **Web Search** (web search on the resolved Provider — its built-in tool,
 or a Web-search backend selected on it; see [Providers &
 models](/concepts/providers#web-search)), and leave **Enabled** on. Expand
-**Advanced settings** if the run needs your Memory summaries, or should feed
-your Memories — see [Memories in a run](#memories-in-a-run). Click **Save** (**Update** when editing). A new
+**Advanced settings** if the run needs your User facts and recent Session
+recaps, or should feed your Memories — see [Memories in a
+run](#memories-in-a-run). Click **Save** (**Update** when editing). A new
 Inbound trigger then shows its token and endpoint once, in **Copy the token
 now**. Copy both, then click **I've copied it**, the only way to close it.
 
@@ -312,17 +313,20 @@ page](/reference/backend-configuration#the-run-rate-breaker).
 
 ### Memories in a run
 
-A Trigger run does not carry your Memory summaries. **Advanced settings →
-Include Memories** on the Trigger adds them, and it is **off** by default. With
+A Trigger run does not carry your Memory. **Advanced settings → Include
+Memories** on the Trigger adds your Workspace's **User facts** and the Agent's
+last **five** Session recaps from your own Sessions, and it is **off** by
+default. With Memory off in the Workspace, a run gets nothing either way. With
 it on, the run also gets `searchPastSessions` and `readPastSession`, so it can
 search this Agent's earlier Session recaps and open the Session behind a match.
 With it off, the run gets neither tool.
 
-Off is the default because it keeps a firing repeatable: a search reads
+Off is the default because it keeps a firing repeatable. A run has no stored
+snapshot: each firing reads the current facts and recaps, and a search reads
 whichever Sessions exist at that moment, while the Instruction, Agent and
-cadence stay the same. Turn it on where the Instruction is about you — a daily
-briefing, a summary written in your voice — and leave it off for a narrow,
-repetitive job.
+cadence stay the same. Recaps of Trigger runs and A2A Sessions are never among
+the five. Turn it on where the Instruction is about you — a daily briefing, a
+summary written in your voice — and leave it off for a narrow, repetitive job.
 
 **Advanced settings → Extract Memories** works the other way round: it lets the
 Trigger's [run Transcripts](#the-runs-transcript) feed its Session recap, as

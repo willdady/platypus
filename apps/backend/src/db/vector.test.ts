@@ -11,37 +11,25 @@ afterAll(() => pg.close());
 
 beforeEach(async () => {
   await pg.exec(`
-    DELETE FROM "memory_daily_summary";
-    DELETE FROM "workspace";
-    DELETE FROM "organization";
-    DELETE FROM "user";
-    INSERT INTO "user" ("id", "name", "email", "email_verified", "created_at", "updated_at")
-      VALUES ('u1', 'Jane', 'jane@example.com', true, now(), now());
-    INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
-    INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
-      VALUES ('ws-1', 'org-1', 'u1', 'Support');
+    DROP TABLE IF EXISTS vector_probe;
+    CREATE TEMP TABLE vector_probe ("id" text PRIMARY KEY, "embedding" vector);
   `);
 });
 
-const insertSummary = (
-  id: string,
-  date: string,
-  embedding: string,
-): Promise<unknown> =>
+const insert = (id: string, embedding: string): Promise<unknown> =>
   pg.query(
-    `INSERT INTO "memory_daily_summary" ("id", "user_id", "workspace_id", "summary_date", "summary", "embedding")
-     VALUES ($1, 'u1', 'ws-1', $2, $1, $3::vector)`,
-    [id, date, embedding],
+    `INSERT INTO vector_probe ("id", "embedding") VALUES ($1, $2::vector)`,
+    [id, embedding],
   );
 
 describe("vectors on the migrated schema", () => {
   it("stores vectors and returns them ordered by cosine distance", async () => {
-    await insertSummary("aligned", "2026-01-01", "[1,0,0]");
-    await insertSummary("orthogonal", "2026-01-02", "[0,1,0]");
-    await insertSummary("diagonal", "2026-01-03", "[1,1,0]");
+    await insert("aligned", "[1,0,0]");
+    await insert("orthogonal", "[0,1,0]");
+    await insert("diagonal", "[1,1,0]");
 
     const { rows } = await pg.query<{ id: string }>(
-      `SELECT "id" FROM "memory_daily_summary" ORDER BY "embedding" <=> $1::vector`,
+      `SELECT "id" FROM vector_probe ORDER BY "embedding" <=> $1::vector`,
       ["[1,0,0]"],
     );
 
@@ -53,13 +41,13 @@ describe("vectors on the migrated schema", () => {
   });
 
   it("holds different dimensions in one column and filters by vector_dims before measuring distance", async () => {
-    await insertSummary("small", "2026-01-01", "[1,0]");
-    await insertSummary("large-a", "2026-01-02", "[1,0,0]");
-    await insertSummary("large-b", "2026-01-03", "[0,1,0]");
+    await insert("small", "[1,0]");
+    await insert("large-a", "[1,0,0]");
+    await insert("large-b", "[0,1,0]");
 
     const { rows: dimensions } = await pg.query<{ id: string; dims: number }>(
       `SELECT "id", vector_dims("embedding") AS dims
-       FROM "memory_daily_summary" ORDER BY "id"`,
+       FROM vector_probe ORDER BY "id"`,
     );
     expect(dimensions).toEqual([
       { id: "large-a", dims: 3 },
@@ -68,7 +56,7 @@ describe("vectors on the migrated schema", () => {
     ]);
 
     const { rows } = await pg.query<{ id: string }>(
-      `SELECT "id" FROM "memory_daily_summary"
+      `SELECT "id" FROM vector_probe
        WHERE vector_dims("embedding") = 3
        ORDER BY "embedding" <=> '[1,0,0]'::vector`,
     );

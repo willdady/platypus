@@ -21,7 +21,6 @@ import {
   firstUnlistedProviderPointer,
   providerModelNotListedMessage,
 } from "./model-capability.ts";
-import { nullifyEmbeddingsForProvider } from "./embedding-invalidation.ts";
 import {
   currentProviderModels,
   deMigrateOrphanedAliases,
@@ -242,8 +241,6 @@ export async function deleteProvider(
       where = orgScopedWhere("provider", providerId, scope.orgId);
     }
     await requireNoAgents(providerId, tx);
-
-    await nullifyEmbeddingsForProvider(providerId, tx);
 
     const result = await tx.delete(providerTable).where(where).returning();
 

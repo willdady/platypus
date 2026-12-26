@@ -212,7 +212,7 @@ function A2aEndpointForm({
           <FormSwitchField
             name="includeMemories"
             label="Include Memories"
-            description="Add your recent memory summaries to the agent's system prompt on this endpoint's runs. Leave off if anyone other than you holds a token."
+            description="Add your User facts and recent Session recaps to the agent's system prompt on this endpoint's runs. Leave off if anyone other than you holds a token."
             checked={formData.includeMemories}
             onCheckedChange={(checked) => setField("includeMemories", checked)}
             disabled={isSubmitting || readOnly}

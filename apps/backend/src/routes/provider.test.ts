@@ -772,7 +772,6 @@ describe("Provider Routes", () => {
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ message: "Provider deleted" });
       expect(fake.tables.provider).toHaveLength(0);
-      expect(fake.execute).toHaveBeenCalledTimes(1);
     });
 
     it("should 409 naming the agents that still use the provider", async () => {

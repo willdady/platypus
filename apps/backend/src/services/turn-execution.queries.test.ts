@@ -2,9 +2,9 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { z } from "zod";
 import { resetMockDb, seedDb, type Row } from "../test-utils.ts";
 
-const { mockCreateMCPClient, mockRetrieveRecentSummaries } = vi.hoisted(() => ({
+const { mockCreateMCPClient, mockRetrieveMemorySnapshot } = vi.hoisted(() => ({
   mockCreateMCPClient: vi.fn(),
-  mockRetrieveRecentSummaries: vi.fn(),
+  mockRetrieveMemorySnapshot: vi.fn(),
 }));
 vi.mock("@ai-sdk/mcp", () => ({
   createMCPClient: mockCreateMCPClient,
@@ -12,7 +12,7 @@ vi.mock("@ai-sdk/mcp", () => ({
 }));
 vi.mock("./memory-retrieval.ts", async (importActual) => ({
   ...(await importActual<typeof import("./memory-retrieval.ts")>()),
-  retrieveRecentSummaries: mockRetrieveRecentSummaries,
+  retrieveMemorySnapshot: mockRetrieveMemorySnapshot,
 }));
 
 import { drizzleTurnQueries, prepareTurn } from "./turn-execution.ts";
@@ -149,7 +149,6 @@ const turnFor = (agentId: string, overrides: Record<string, unknown> = {}) =>
       frontendUrl: "http://localhost:3000",
       request: { agentId },
       memorySnapshot: "",
-      memoriesReferenceDate: new Date("2026-05-03T12:00:00Z"),
       runMode: "interactive",
       includeMemories: true,
       ...overrides,
@@ -295,21 +294,21 @@ describe("prepareTurn on the Drizzle-backed queries", () => {
       agent("caller", ws1, { toolSetIds: [SANDBOX_TOOLSET_ID] }),
     ]);
     fake.tables.sandbox = [];
-    const referenceDate = new Date("2026-05-03T12:00:00Z");
-    mockRetrieveRecentSummaries.mockResolvedValue([
-      { summaryDate: "2026-05-02", summary: "Likes coffee." },
-    ]);
+    fake.tables.workspace[0].memoryExtractionProviderId = "p1";
+    mockRetrieveMemorySnapshot.mockResolvedValue({
+      facts: [{ id: "fact-1", text: "Likes coffee." }],
+      recaps: [],
+    });
 
     const turn = await turnFor("caller", {
       memorySnapshot: undefined,
-      memoriesReferenceDate: referenceDate,
     });
 
-    expect(mockRetrieveRecentSummaries).toHaveBeenCalledWith(
-      "user-1",
-      "ws-1",
-      referenceDate,
-    );
+    expect(mockRetrieveMemorySnapshot).toHaveBeenCalledWith({
+      agentId: "caller",
+      workspaceId: "ws-1",
+      excludeAgentSessionId: "chat-1",
+    });
     expect(turn.stream.system).toContain("Likes coffee.");
     expect(turn.stream.system).not.toContain("## Sandbox");
     expect(turn.stream.system).not.toContain("persistent Linux sandbox");
