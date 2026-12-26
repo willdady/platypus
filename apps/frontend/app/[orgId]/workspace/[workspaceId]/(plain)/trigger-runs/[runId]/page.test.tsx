@@ -322,14 +322,12 @@ describe("TriggerRunDetailPage", () => {
     const list = screen.getByRole("list", { name: "Delegated tasks" });
     const items = within(list).getAllByRole("listitem");
     expect(items).toHaveLength(2);
-    expect(within(items[0]!).getByRole("link")).toHaveTextContent("First task");
-    expect(within(items[0]!).getByText("to Worker")).toBeInTheDocument();
-    expect(within(items[0]!).getByText("Failed")).toBeInTheDocument();
-    expect(within(items[1]!).getByRole("link")).toHaveTextContent(
-      "Second task",
-    );
-    expect(within(items[1]!).getByText("to Old Worker")).toBeInTheDocument();
-    expect(items[0]!.querySelector("a")).toHaveAttribute(
+    expect(within(items[0]).getByRole("link")).toHaveTextContent("First task");
+    expect(within(items[0]).getByText("to Worker")).toBeInTheDocument();
+    expect(within(items[0]).getByText("Failed")).toBeInTheDocument();
+    expect(within(items[1]).getByRole("link")).toHaveTextContent("Second task");
+    expect(within(items[1]).getByText("to Old Worker")).toBeInTheDocument();
+    expect(within(items[0]).getByRole("link")).toHaveAttribute(
       "href",
       "/org-1/workspace/ws-1/sessions/task-1",
     );

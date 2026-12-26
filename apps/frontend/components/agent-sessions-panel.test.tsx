@@ -208,6 +208,13 @@ describe("AgentSessionsPanel", () => {
     expect(within(recent).getByText("Telegram")).toBeInTheDocument();
   });
 
+  it("leaves Failed and Stopped labels to the Delegated tasks tab", async () => {
+    sessions = [row("c1", { status: "failed" })];
+    renderFresh(tray());
+    await screen.findByRole("link", { name: /Label c1/ });
+    expect(screen.queryByText("Failed")).not.toBeInTheDocument();
+  });
+
   it("keeps the tray open on a pick, or closes it when it covers the Session", async () => {
     sessions = [row("c2")];
     const view = renderFresh(tray());
@@ -368,14 +375,15 @@ describe("AgentSessionsPanel delegated tasks", () => {
     const items = within(list).getAllByRole("listitem");
     expect(items).toHaveLength(3);
     expect(
-      within(items[0]!).getByRole("link", { name: /Label d2/ }),
+      within(items[0]).getByRole("link", { name: /Label d2/ }),
     ).toHaveTextContent("from Parent Agent");
     expect(
-      within(items[0]!).getByRole("img", { name: "Replying" }),
+      within(items[0]).getByRole("img", { name: "Replying" }),
     ).toBeInTheDocument();
-    expect(within(items[1]!).getByText("Failed")).toBeInTheDocument();
-    expect(within(items[2]!).getByText("Stopped")).toBeInTheDocument();
-    expect(within(items[0]!).getByRole("link").getAttribute("href")).toBe(
+    expect(within(items[1]).getByText("Failed")).toBeInTheDocument();
+    expect(within(items[2]).getByText("Stopped")).toBeInTheDocument();
+    expect(within(items[0]).getByRole("link")).toHaveAttribute(
+      "href",
       `${BASE}/sessions/d2?sessions=a1`,
     );
     expect(requests).toContain(

@@ -30,14 +30,12 @@ export function useAgentSessionPages({
   scope,
   params,
   pageSize = AGENT_SESSION_PAGE_SIZE,
-  enabled = true,
   fetchAll = false,
   refreshInterval,
 }: {
   scope: Scope | null;
   params: AgentSessionPageParams;
   pageSize?: number;
-  enabled?: boolean;
   fetchAll?: boolean;
   refreshInterval?: SWRInfiniteConfiguration<
     AgentSessionPage,
@@ -49,7 +47,7 @@ export function useAgentSessionPages({
   const { agentId, kind, parentAgentSessionId, status } = params;
   const getKey = useCallback(
     (index: number, previous: AgentSessionPage | null) => {
-      if (!enabled || !backendUrl || !user || !scope) return null;
+      if (!backendUrl || !user || !scope) return null;
       if (previous && index * pageSize >= previous.totalCount) return null;
       return scopedUrl(
         backendUrl,
@@ -65,7 +63,6 @@ export function useAgentSessionPages({
       );
     },
     [
-      enabled,
       backendUrl,
       user,
       scope,
@@ -76,12 +73,14 @@ export function useAgentSessionPages({
       status,
     ],
   );
-  const { data, error, size, setSize, mutate, isLoading, isValidating } =
-    useSWRInfinite<AgentSessionPage, unknown>(getKey, fetcher, {
-      revalidateAll: true,
-      refreshWhenHidden: false,
-      ...(refreshInterval === undefined ? {} : { refreshInterval }),
-    });
+  const { data, error, size, setSize, mutate } = useSWRInfinite<
+    AgentSessionPage,
+    unknown
+  >(getKey, fetcher, {
+    revalidateAll: true,
+    refreshWhenHidden: false,
+    ...(refreshInterval === undefined ? {} : { refreshInterval }),
+  });
 
   const pages = data ?? [];
   const seen = new Set<string>();
@@ -92,7 +91,6 @@ export function useAgentSessionPages({
       seen.add(id);
       return true;
     });
-  const totalCount = pages[0]?.totalCount ?? 0;
   const lastPage = pages.at(-1);
   const loaded = data !== undefined;
   const hasMore =
@@ -108,16 +106,10 @@ export function useAgentSessionPages({
   }, [fetchAll, loaded, hasMore, isLoadingMore, setSize]);
 
   return {
-    data,
-    pages,
     results,
-    totalCount,
     error,
-    size,
     setSize,
     mutate,
-    isLoading,
-    isValidating,
     loaded,
     hasMore,
     isLoadingMore,

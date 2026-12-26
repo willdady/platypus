@@ -19,6 +19,7 @@ export function AgentSessionRow({
   current = false,
   trayAgentId,
   counterpart,
+  showStateLabel = false,
   canDelete = false,
   onDelete,
 }: {
@@ -27,20 +28,22 @@ export function AgentSessionRow({
   current?: boolean;
   trayAgentId?: string;
   counterpart?: string;
+  showStateLabel?: boolean;
   canDelete?: boolean;
   onDelete?: (session: SessionListRow) => void;
 }) {
   const name = agentSessionLabel(session);
   const client = a2aClientOf(session);
   const trailing = counterpart ?? client;
-  const stateLabel =
-    session.status === "failed"
+  const stateLabel = !showStateLabel
+    ? null
+    : session.status === "failed"
       ? "Failed"
       : session.status === "cancelled"
         ? "Stopped"
         : null;
   const linkClassName =
-    "flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm";
+    "flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-sm";
   const content = (
     <>
       {client && <A2aClientIcon client={client} />}

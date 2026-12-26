@@ -8,10 +8,9 @@ import {
   type ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
-import { useSWRConfig } from "swr";
 import { Loader2, MessageSquare, XIcon } from "lucide-react";
 import type { AgentSessionListItem } from "@platypus/schemas";
-import { useAuth, useBackendUrl } from "@/components/auth-provider";
+import { useAuth } from "@/components/auth-provider";
 import { AgentSessionDeleteDialog } from "@/components/agent-session-delete-dialog";
 import {
   AgentSessionRow,
@@ -19,23 +18,21 @@ import {
 } from "@/components/agent-session-row";
 import { LoadingRegion, SkeletonLine } from "@/components/list-skeletons";
 import { ListError, ListState } from "@/components/list-state";
-import { SessionsTrayLink } from "@/components/sessions-tray-link";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useAgentSessionPages } from "@/hooks/use-agent-session-pages";
-import { useDeleteFlow } from "@/hooks/use-delete-flow";
+import {
+  AGENT_SESSION_PAGE_SIZE,
+  useAgentSessionPages,
+} from "@/hooks/use-agent-session-pages";
+import { useAgentSessionDeleteFlow } from "@/hooks/use-agent-session-delete-flow";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
-import { agentListsAndSessionListsMatcher } from "@/lib/agent-scope-refresh";
-import { deleteAgentSession } from "@/lib/agent-session-delete";
 import { agentSessionLabel } from "@/lib/agent-session-label";
 import { AGENT_SESSION_LIST_POLL_INTERVAL_MS } from "@/lib/agent-session-list-poll";
 import { agentSessionListEntity, type Scope } from "@/lib/api-write";
 import { canChangeAgentSession } from "@/lib/authorization";
 import { withSessionsTray, workspaceRoutes } from "@/lib/routes";
 
-export { SessionsTrayLink };
-
-const PAGE_SIZE = 30;
+const PAGE_SIZE = AGENT_SESSION_PAGE_SIZE;
 const MAX_SHOWN_COUNT = 99;
 
 type SessionList = { results: AgentSessionListItem[]; totalCount: number };
@@ -148,9 +145,7 @@ export function AgentSessionsPanel({
   onClose: () => void;
 }) {
   const router = useRouter();
-  const backendUrl = useBackendUrl();
-  const { user, ownsWorkspace } = useAuth();
-  const { mutate: mutateCache } = useSWRConfig();
+  const { ownsWorkspace } = useAuth();
   const canDelete = canChangeAgentSession(ownsWorkspace);
   const routes = workspaceRoutes(scope.orgId, scope.workspaceId);
   const [chosenTab, setChosenTab] = useState<TrayTab | null>(null);
@@ -161,7 +156,6 @@ export function AgentSessionsPanel({
     params: { agentId },
     pageSize: PAGE_SIZE,
   });
-
   const activeTabRef = useRef<TrayTab>("sessions");
   const delegatedPaging = useAgentSessionPages({
     scope,
@@ -184,7 +178,9 @@ export function AgentSessionsPanel({
     );
   const activeTab: TrayTab =
     chosenTab ?? (openIsDelegated ? "delegated" : "sessions");
-  activeTabRef.current = activeTab;
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
   const hasDelegated = delegatedPaging.results.length > 0;
 
   // why: a global refresh skips infinite lists, so this one follows the turn and the running Sessions itself
@@ -202,17 +198,10 @@ export function AgentSessionsPanel({
     if (tab === "delegated") void delegatedPaging.mutate();
   };
 
-  const deleteFlow = useDeleteFlow<SessionListRow>({
-    delete: (session, url) => deleteAgentSession(url, scope, session.id),
-    mutate: () => {
-      if (!backendUrl) return;
-      return Promise.all([
-        sessionsPaging.mutate(),
-        delegatedPaging.mutate(),
-        mutateCache(agentListsAndSessionListsMatcher(backendUrl, scope)),
-      ]);
-    },
-    onSuccess: (session) => {
+  const deleteFlow = useAgentSessionDeleteFlow({
+    scope,
+    refreshLists: () => [sessionsPaging.mutate(), delegatedPaging.mutate()],
+    onDeleted: (session) => {
       if (session.id !== agentSessionId) return;
       router.push(withSessionsTray(routes.agents.sessions(agentId), agentId));
     },
@@ -234,26 +223,24 @@ export function AgentSessionsPanel({
 
   const activePaging =
     activeTab === "delegated" ? delegatedPaging : sessionsPaging;
+  const {
+    hasMore: activeHasMore,
+    isLoadingMore: activeIsLoadingMore,
+    setSize: activeSetSize,
+  } = activePaging;
   const loadMoreRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const button = loadMoreRef.current;
-    if (!button || activePaging.isLoadingMore) return;
+    if (!button || activeIsLoadingMore) return;
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry?.isIntersecting)
-          void activePaging.setSize((current) => current + 1);
+        if (entry?.isIntersecting) void activeSetSize((current) => current + 1);
       },
       { root: listRef.current, rootMargin: "200px" },
     );
     observer.observe(button);
     return () => observer.disconnect();
-  }, [
-    activeTab,
-    activePaging.hasMore,
-    activePaging.isLoadingMore,
-    activePaging.size,
-    activePaging.setSize,
-  ]);
+  }, [activeHasMore, activeIsLoadingMore, activeSetSize]);
 
   const list = (label: string, sessions: SessionListRow[]) => (
     <div>
@@ -290,80 +277,74 @@ export function AgentSessionsPanel({
       </Button>
     ) : null;
 
-  const sessionsContent =
-    !sessionsPaging.loaded && sessionsPaging.error ? (
+  const pagedContent = (
+    paging: typeof sessionsPaging,
+    { subject, loadingLabel }: { subject: string; loadingLabel: string },
+    content: ReactNode,
+  ) =>
+    !paging.loaded && paging.error ? (
       <ListError
-        error={sessionsPaging.error}
-        subject="sessions"
-        onRetry={() => void sessionsPaging.mutate()}
+        error={paging.error}
+        subject={subject}
+        onRetry={() => void paging.mutate()}
       />
-    ) : !sessionsPaging.loaded ? (
-      <LoadingRegion
-        label="Loading sessions"
-        className="flex flex-col gap-5 px-2"
-      >
+    ) : !paging.loaded ? (
+      <LoadingRegion label={loadingLabel} className="flex flex-col gap-5 px-2">
         {Array.from({ length: 6 }, (_, index) => (
           <SkeletonLine key={index} />
         ))}
       </LoadingRegion>
     ) : (
-      <div className="flex flex-col gap-6">
-        {isNewSession && (
-          <p
-            aria-current="page"
-            className="flex h-9 shrink-0 items-center rounded-md bg-accent px-2 text-sm font-medium"
-          >
-            New session
-          </p>
-        )}
-        {replying.length > 0 && list("Replying now", replying)}
-        {recent.length > 0 && list("Recent", recent)}
-        {!isNewSession && !replying.length && !recent.length && (
-          <ListState variant="empty">No sessions yet.</ListState>
-        )}
-        {loadMoreButton(sessionsPaging)}
-      </div>
+      content
     );
 
-  const delegatedContent =
-    !delegatedPaging.loaded && delegatedPaging.error ? (
-      <ListError
-        error={delegatedPaging.error}
-        subject="delegated tasks"
-        onRetry={() => void delegatedPaging.mutate()}
-      />
-    ) : !delegatedPaging.loaded ? (
-      <LoadingRegion
-        label="Loading delegated tasks"
-        className="flex flex-col gap-5 px-2"
-      >
-        {Array.from({ length: 6 }, (_, index) => (
-          <SkeletonLine key={index} />
+  const sessionsContent = pagedContent(
+    sessionsPaging,
+    { subject: "sessions", loadingLabel: "Loading sessions" },
+    <div className="flex flex-col gap-6">
+      {isNewSession && (
+        <p
+          aria-current="page"
+          className="flex h-9 shrink-0 items-center rounded-md bg-accent px-2 text-sm font-medium"
+        >
+          New session
+        </p>
+      )}
+      {replying.length > 0 && list("Replying now", replying)}
+      {recent.length > 0 && list("Recent", recent)}
+      {!isNewSession && !replying.length && !recent.length && (
+        <ListState variant="empty">No sessions yet.</ListState>
+      )}
+      {loadMoreButton(sessionsPaging)}
+    </div>,
+  );
+
+  const delegatedContent = pagedContent(
+    delegatedPaging,
+    { subject: "delegated tasks", loadingLabel: "Loading delegated tasks" },
+    <div className="flex flex-col gap-6">
+      <ul aria-label="Delegated tasks" className="flex flex-col gap-0.5">
+        {delegatedPaging.results.map((session) => (
+          <AgentSessionRow
+            key={session.id}
+            session={session}
+            href={routes.sessions.detail(session.id)}
+            current={session.id === agentSessionId}
+            trayAgentId={agentId}
+            counterpart={
+              session.delegatedBy
+                ? `from ${session.delegatedBy.agentName}`
+                : undefined
+            }
+            showStateLabel
+            canDelete={canDelete}
+            onDelete={deleteFlow.request}
+          />
         ))}
-      </LoadingRegion>
-    ) : (
-      <div className="flex flex-col gap-6">
-        <ul aria-label="Delegated tasks" className="flex flex-col gap-0.5">
-          {delegatedPaging.results.map((session) => (
-            <AgentSessionRow
-              key={session.id}
-              session={session}
-              href={routes.sessions.detail(session.id)}
-              current={session.id === agentSessionId}
-              trayAgentId={agentId}
-              counterpart={
-                session.delegatedBy
-                  ? `from ${session.delegatedBy.agentName}`
-                  : undefined
-              }
-              canDelete={canDelete}
-              onDelete={deleteFlow.request}
-            />
-          ))}
-        </ul>
-        {loadMoreButton(delegatedPaging)}
-      </div>
-    );
+      </ul>
+      {loadMoreButton(delegatedPaging)}
+    </div>,
+  );
 
   const header = (tabs?: ReactNode) => (
     <div className="flex flex-col gap-3 border-b px-4 py-3">
