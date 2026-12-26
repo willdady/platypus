@@ -69,6 +69,7 @@ export type CancelOptions = {
 export class RunRegistry {
   private readonly entries = new Map<RunId, Entry>();
   private readonly idleWaiters = new Set<() => void>();
+  private readonly cancelWaiters = new Map<RunId, Set<() => void>>();
   private stopRequested = false;
 
   private stop(entry: Entry, reason: Error): void {
@@ -184,13 +185,35 @@ export class RunRegistry {
     };
   }
 
+  onCancel(runId: RunId, listener: () => void): () => void {
+    let listeners = this.cancelWaiters.get(runId);
+    if (!listeners) {
+      listeners = new Set();
+      this.cancelWaiters.set(runId, listeners);
+    }
+    listeners.add(listener);
+    return () => {
+      const current = this.cancelWaiters.get(runId);
+      if (!current) return;
+      current.delete(listener);
+      if (current.size === 0) this.cancelWaiters.delete(runId);
+    };
+  }
+
   cancel(runId: RunId, options: CancelOptions = {}): boolean {
     const entry = this.entries.get(runId);
-    if (!entry || entry.finished) return false;
-    if (options.turnId !== undefined && entry.turnId !== options.turnId) {
-      return false;
+    if (entry) {
+      if (entry.finished) return false;
+      if (options.turnId !== undefined && entry.turnId !== options.turnId) {
+        return false;
+      }
+      this.stop(entry, new Error(`Run '${runId}' cancelled`));
+      return true;
     }
-    this.stop(entry, new Error(`Run '${runId}' cancelled`));
+    if (options.turnId !== undefined) return false;
+    const listeners = this.cancelWaiters.get(runId);
+    if (!listeners || listeners.size === 0) return false;
+    for (const listener of [...listeners]) listener();
     return true;
   }
 

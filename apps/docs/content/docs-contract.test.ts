@@ -2078,6 +2078,21 @@ const BACKEND_CONSTANTS = [
     cost: "A reader expecting a different number of recaps in the prompt than the Agent is actually given.",
   },
   {
+    source: "apps/backend/src/services/memory-recap-claim.ts",
+    name: "MEMORY_RECAP_WAIT_TIMEOUT_MS",
+    phrase: (ms: number) =>
+      ms === 5_000 ? "five seconds" : `${ms / 1_000} seconds`,
+    files: ["concepts/memory-and-context.mdx", "self-hosting/upgrading.mdx"],
+    cost: "A reader planning on a new Session's first message waits for a recap for the wrong time.",
+  },
+  {
+    source: "apps/backend/src/services/memory-retrieval.ts",
+    name: "MEMORY_RECAP_EXCERPT_CHARS",
+    phrase: (chars: number) => `${chars.toLocaleString("en-US")} characters`,
+    files: ["concepts/memory-and-context.mdx"],
+    cost: "A reader expecting a longer excerpt from a session with no recap yet gets less than the page claims.",
+  },
+  {
     source: "apps/backend/src/services/file-extraction.ts",
     name: "MAX_EXTRACTION_INPUT_BYTES",
     phrase: (bytes: number) => `**${bytes / 1024 / 1024} MiB**`,

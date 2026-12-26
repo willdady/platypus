@@ -20,7 +20,12 @@ vi.mock("../index.ts", () => ({
   },
 }));
 
-const { retrieveMemorySnapshot } = await import("./memory-retrieval.ts");
+const {
+  retrieveMemorySnapshot,
+  findPreviousAgentSession,
+  retrieveSessionRecapExcerpt,
+  renderMemorySnapshot,
+} = await import("./memory-retrieval.ts");
 
 let pg: PGlite;
 beforeAll(async () => {
@@ -186,6 +191,134 @@ describe("retrieveMemorySnapshot on the migrated schema", () => {
         text: "Recap 3",
       },
     ]);
+  });
+
+  it("finds the Agent's most recently active own Session in the Workspace", async () => {
+    await pg.exec(`
+      INSERT INTO "a2a_endpoint"
+        ("id", "workspace_id", "agent_id", "name", "description")
+        VALUES ('ep-1', 'ws-1', 'agent-1', 'Endpoint', 'Helps');
+    `);
+    await session("older", { lastTurnAt: "2026-04-01T12:00:00Z" });
+    await session("newer", { lastTurnAt: "2026-05-01T12:00:00Z" });
+    await session("trigger-run", {
+      lastTurnAt: "2026-06-01T12:00:00Z",
+      triggerRunId: "run-1",
+    });
+    await session("a2a-session", {
+      lastTurnAt: "2026-06-01T12:00:00Z",
+      a2aEndpointId: "ep-1",
+    });
+    await session("other-agent", {
+      lastTurnAt: "2026-06-01T12:00:00Z",
+      agentId: "agent-2",
+    });
+    await session("other-workspace", {
+      lastTurnAt: "2026-06-01T12:00:00Z",
+      workspaceId: "ws-2",
+    });
+    await session("current", { lastTurnAt: "2026-07-01T12:00:00Z" });
+
+    const previous = await findPreviousAgentSession({
+      agentId: "agent-1",
+      workspaceId: "ws-1",
+      excludeAgentSessionId: "current",
+    });
+
+    expect(previous?.id).toBe("newer");
+  });
+
+  it("builds an excerpt from readable messages on the Active path only", async () => {
+    await pg.exec(`
+      INSERT INTO "agent_session"
+        ("id", "workspace_id", "agent_id", "last_turn_at")
+        VALUES ('prev', 'ws-1', 'agent-1', '2026-05-03T12:00:00Z');
+      INSERT INTO "agent_session_message"
+        ("agent_session_id", "id", "parent_id", "role", "parts", "memory_excluded", "deleted_at")
+      VALUES
+        ('prev', 'm1', NULL, 'user', '[{"type":"text","text":"first question"}]'::jsonb, false, NULL),
+        ('prev', 'm2', 'm1', 'assistant', '[{"type":"text","text":"EXCLUDED ANSWER"}]'::jsonb, true, NULL),
+        ('prev', 'm3', 'm2', 'user', '[{"type":"text","text":"DELETED QUESTION"}]'::jsonb, false, now()),
+        ('prev', 'm4', 'm3', 'assistant', '[{"type":"text","text":"last answer"}]'::jsonb, false, NULL),
+        ('prev', 'm5', 'm1', 'assistant', '[{"type":"text","text":"OTHER BRANCH"}]'::jsonb, false, NULL);
+      UPDATE "agent_session" SET "active_leaf_id" = 'm4' WHERE "id" = 'prev';
+    `);
+
+    const excerpt = await retrieveSessionRecapExcerpt({
+      id: "prev",
+      activeLeafId: "m4",
+      lastTurnAt: new Date("2026-05-03T12:00:00Z"),
+      createdAt: new Date("2026-05-01T12:00:00Z"),
+    });
+
+    expect(excerpt).toEqual({
+      agentSessionId: "prev",
+      date: "2026-05-03",
+      text: "user: first question\n\nassistant: last answer",
+      excerpt: true,
+    });
+    expect(renderMemorySnapshot({ facts: [], recaps: [excerpt!] })).toContain(
+      "excerpt from the end of that Session",
+    );
+  });
+
+  it("takes the last 2,000 characters at a message boundary when possible", async () => {
+    const earlier = "a".repeat(1_000);
+    const latest = "b".repeat(1_000);
+    await pg.query(
+      `INSERT INTO "agent_session"
+         ("id", "workspace_id", "agent_id")
+       VALUES ('prev', 'ws-1', 'agent-1')`,
+    );
+    await pg.query(
+      `INSERT INTO "agent_session_message"
+         ("agent_session_id", "id", "parent_id", "role", "parts")
+       VALUES
+         ('prev', 'm1', NULL, 'user', $1::jsonb),
+         ('prev', 'm2', 'm1', 'user', $2::jsonb),
+         ('prev', 'm3', 'm2', 'assistant', $3::jsonb)`,
+      [
+        JSON.stringify([{ type: "text", text: earlier }]),
+        JSON.stringify([{ type: "text", text: earlier }]),
+        JSON.stringify([{ type: "text", text: latest }]),
+      ],
+    );
+    await pg.query(
+      `UPDATE "agent_session" SET "active_leaf_id" = 'm3' WHERE "id" = 'prev'`,
+    );
+
+    const excerpt = await retrieveSessionRecapExcerpt({
+      id: "prev",
+      activeLeafId: "m3",
+      lastTurnAt: null,
+      createdAt: new Date("2026-05-01T12:00:00Z"),
+    });
+
+    expect(excerpt?.text).toBe(`assistant: ${latest}`);
+    expect(excerpt?.text.length).toBeLessThanOrEqual(2_000);
+  });
+
+  it("gives no excerpt when every message is excluded", async () => {
+    await pg.exec(`
+      INSERT INTO "agent_session"
+        ("id", "workspace_id", "agent_id")
+        VALUES ('prev', 'ws-1', 'agent-1');
+      INSERT INTO "agent_session_message"
+        ("agent_session_id", "id", "parent_id", "role", "parts", "memory_excluded")
+      VALUES
+        ('prev', 'm1', NULL, 'user', '[{"type":"text","text":"secret"}]'::jsonb, true),
+        ('prev', 'm2', 'm1', 'assistant', '[{"type":"text","text":"secret reply"}]'::jsonb, true);
+      UPDATE "agent_session" SET "active_leaf_id" = 'm2' WHERE "id" = 'prev';
+    `);
+
+    expect(
+      await retrieveSessionRecapExcerpt({
+        id: "prev",
+        activeLeafId: "m2",
+        lastTurnAt: null,
+        createdAt: new Date("2026-05-01T12:00:00Z"),
+      }),
+    ).toBeNull();
   });
 
   it("keeps a Shared Agent's facts and recaps inside this Workspace only", async () => {

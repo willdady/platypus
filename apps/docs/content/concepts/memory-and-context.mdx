@@ -89,6 +89,18 @@ nothing is cut in half. See [Memories in a
 run](/building-with-platypus/triggers#memories-in-a-run) and [A2A
 Memories](/building-with-platypus/a2a-endpoints#memories).
 
+When you start a new Session from an open one with **New session**, the Session
+you leave starts its recap at once, and the new Session opens without waiting
+for it. The first message in that new Session waits up to **five seconds** for
+the recap to finish, so the Agent can carry forward the last few minutes. If it
+does not finish in time, the Agent gets the last recap written for that Session.
+If there is no recap at all yet, it gets an excerpt from the end of that Session
+instead: up to the last **2,000 characters** of its readable text, labelled as an
+excerpt and counted as one of the Agent's five recaps. Readable text is what the
+recap job reads — text on the Active path that is not deleted and not marked as
+excluded from Memory. Later messages in the new Session never wait, and Trigger
+runs and A2A Sessions never wait or get an excerpt.
+
 <Callout type="warning">
   Saying something memorable and expecting the assistant to recall it later in
   the same Session is the trap. The Memory extraction job runs in the background
@@ -104,10 +116,12 @@ Memories](/building-with-platypus/a2a-endpoints#memories).
 Memory reads only the text of your Sessions, never attached files or tool
 results. Once a Session has been quiet for an hour, the Memory extraction job
 writes one **Session recap** for it: the topic, decisions, outcome and open
-items, in at most about 300 words of plain text. Names, identifiers, file names
-and error codes are kept exactly. A recap is stored with its Session and deleted
-with it. A Session the Agent never answered with text gets none, and a Session
-you continue later folds only its new messages into the recap already written.
+items, in at most about 300 words of plain text. Pressing **New session** to
+leave a Session starts its recap at once, without changing that hour rule for
+the background job. Names, identifiers, file names and error codes are kept
+exactly. A recap is stored with its Session and deleted with it. A Session the
+Agent never answered with text gets none, and a Session you continue later folds
+only its new messages into the recap already written.
 
 Only messages on the **Active path** are read. If a message already read was
 edited, deleted or switched away from, the recap is rebuilt from the first

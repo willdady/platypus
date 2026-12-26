@@ -17,13 +17,24 @@ import {
 } from "../runs/sinks/agent-session-sink.ts";
 import type { RunInput } from "../runs/types.ts";
 import { turnTimeouts } from "../runs/turn-timeouts.ts";
-import { actorUserId, type WorkspaceScope } from "../scope.ts";
 import {
+  actorUserId,
+  rootPrincipalOf,
+  type Principal,
+  type WorkspaceScope,
+} from "../scope.ts";
+import {
+  findPreviousAgentSession,
+  MEMORY_RECAP_LIMIT,
   parseMemorySnapshot,
   resolveMemoryPin,
   retrieveMemorySnapshot,
+  retrieveSessionRecapExcerpt,
   serializeMemorySnapshot,
+  type MemorySnapshot,
 } from "./memory-retrieval.ts";
+import { waitForRecapClaimToEnd } from "./memory-recap-claim.ts";
+import { runRegistry } from "../runs/run-registry.ts";
 import { seedUserInvokedSkill } from "./slash-command.ts";
 import { loadAgentSessionSummaries } from "./agent-session-summary.ts";
 import { resolveTurn } from "./agent-session-messages.ts";
@@ -51,6 +62,7 @@ export const startTurn = async (params: {
   >;
   onRelease?: () => void;
   onClaimed?: AgentSessionSinkParams["onClaimed"];
+  signal?: AbortSignal;
 }): Promise<Response> => {
   const {
     scope,
@@ -62,6 +74,7 @@ export const startTurn = async (params: {
     newAgentSession,
     onRelease,
     onClaimed,
+    signal,
   } = params;
 
   // why: idleness is the later of lastTurnAt and runHeartbeatAt; extraction bumps updatedAt off-turn
@@ -142,6 +155,43 @@ export const startTurn = async (params: {
 
   const now = new Date();
 
+  const resolvePreviousSession = async () => {
+    if (existingAgentSession.length > 0) return null;
+    if (!includeMemories) return null;
+    const principal = (scope as { principal?: Principal }).principal;
+    if (!principal) return null;
+    if (rootPrincipalOf(principal).kind !== "user") return null;
+
+    const cancelled = new AbortController();
+    const abort = () => cancelled.abort(signal?.reason);
+    if (signal?.aborted) abort();
+    else signal?.addEventListener("abort", abort, { once: true });
+    const releaseCancel = runRegistry.onCancel(agentSessionId, () =>
+      cancelled.abort(new Error(`Run '${agentSessionId}' cancelled`)),
+    );
+    try {
+      const previous = await findPreviousAgentSession({
+        agentId,
+        workspaceId: scope.workspaceId,
+        excludeAgentSessionId: agentSessionId,
+      });
+      if (!previous) return null;
+      await waitForRecapClaimToEnd(previous.id, {
+        signal: cancelled.signal,
+      });
+      if (cancelled.signal.aborted) {
+        const reason: unknown = cancelled.signal.reason;
+        throw reason instanceof Error
+          ? reason
+          : new Error(`Run '${agentSessionId}' cancelled`);
+      }
+      return previous;
+    } finally {
+      releaseCancel();
+      signal?.removeEventListener("abort", abort);
+    }
+  };
+
   const resolveMemorySnapshot = async () => {
     const agentSession = existingAgentSession[0];
     const pin = agentSession
@@ -153,13 +203,25 @@ export const startTurn = async (params: {
         })
       : { reuse: false as const };
     if (pin.reuse && parseMemorySnapshot(pin.snapshot)) return pin.snapshot;
-    return serializeMemorySnapshot(
-      await retrieveMemorySnapshot({
-        agentId,
-        workspaceId: scope.workspaceId,
-        excludeAgentSessionId: agentSessionId,
-      }),
-    );
+    const previous = await resolvePreviousSession();
+    let snapshot: MemorySnapshot = await retrieveMemorySnapshot({
+      agentId,
+      workspaceId: scope.workspaceId,
+      excludeAgentSessionId: agentSessionId,
+    });
+    if (
+      previous &&
+      !snapshot.recaps.some((recap) => recap.agentSessionId === previous.id)
+    ) {
+      const excerpt = await retrieveSessionRecapExcerpt(previous);
+      if (excerpt) {
+        snapshot = {
+          ...snapshot,
+          recaps: [excerpt, ...snapshot.recaps].slice(0, MEMORY_RECAP_LIMIT),
+        };
+      }
+    }
+    return serializeMemorySnapshot(snapshot);
   };
   const memorySnapshot = includeMemories
     ? await resolveMemorySnapshot()

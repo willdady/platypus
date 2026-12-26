@@ -3,6 +3,9 @@ import { validate } from "../validate.ts";
 import { db } from "../index.ts";
 import { agentSession as agentSessionTable } from "../db/schema.ts";
 import { ConflictError, UpstreamError } from "../errors.ts";
+import { logger } from "../logger.ts";
+import { errorLogFields } from "../services/error-log-fields.ts";
+import { processMemoryExtractionSession } from "../services/memory-extraction.ts";
 import {
   agentSessionActiveLeafSchema,
   agentSessionCompactSchema,
@@ -250,7 +253,37 @@ agentSession.post(
       includeMemories: true,
       origin: backendBaseUrl(),
       caller: "owner",
+      signal: c.req.raw.signal,
     });
+  },
+);
+
+agentSession.post(
+  "/:agentSessionId/recap",
+  requireAuth,
+  requireOrgAccess(),
+  requireWorkspaceAccess,
+  requireWorkspaceOwner,
+  async (c) => {
+    const agentSessionId = c.req.param("agentSessionId");
+    const { workspaceId } = workspaceScopeOf(c);
+
+    await requireOwned(db, "agentSession", {
+      id: agentSessionId,
+      workspaceId,
+    });
+
+    void processMemoryExtractionSession(agentSessionId, {
+      skipQuiet: true,
+      requireOwnSession: true,
+    }).catch((error: unknown) => {
+      logger.error(
+        { ...errorLogFields(error), agentSessionId },
+        "Error starting Session recap",
+      );
+    });
+
+    return c.json({ message: "Recap started" }, 202);
   },
 );
 

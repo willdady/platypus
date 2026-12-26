@@ -50,6 +50,7 @@ import type { ScopeContext } from "../scope.ts";
 import { withDeadline } from "../utils/abort-race.ts";
 import { errorLogFields } from "./error-log-fields.ts";
 import { embedPendingSessionRecaps } from "./memory-embedding.ts";
+import { MEMORY_RECAP_CLAIM_TTL_MS } from "./memory-recap-claim.ts";
 
 const DEFAULT_BUDGET_TOKENS = 32_000;
 
@@ -60,7 +61,7 @@ const SUMMARY_MAX_RETRIES = 1;
 export const BATCH_DEADLINE_MS = 10 * 60_000;
 
 const QUIET_MS = 60 * 60_000;
-const CLAIM_TTL_MS = 10 * 60_000;
+const CLAIM_TTL_MS = MEMORY_RECAP_CLAIM_TTL_MS;
 const MAX_ATTEMPTS = 3;
 const MAX_RECAP_CHARS = 6_000;
 const MAX_RECAP_WORDS = 300;
@@ -753,7 +754,10 @@ type AgentSessionToProcess = {
 };
 
 const visibleProvidersFor = (
-  workspaces: (typeof workspaceTable.$inferSelect)[],
+  workspaces: Pick<
+    typeof workspaceTable.$inferSelect,
+    "id" | "organizationId" | "memoryExtractionProviderId"
+  >[],
 ) => {
   const contexts: ScopeContext[] = workspaces.map((workspace) => ({
     orgId: workspace.organizationId,
@@ -867,28 +871,122 @@ const findAgentSessionsToProcess = async (): Promise<
   return result;
 };
 
+export type ProcessMemoryExtractionOptions = {
+  extractionProvider?: typeof providerTable.$inferSelect;
+  skipQuiet?: boolean;
+  requireOwnSession?: boolean;
+};
+
+const processOptions = (
+  input?: ProcessMemoryExtractionOptions | typeof providerTable.$inferSelect,
+): ProcessMemoryExtractionOptions =>
+  input && "providerType" in input
+    ? { extractionProvider: input }
+    : (input ?? {});
+
 export const processMemoryExtractionSession = async (
   agentSessionId: string,
-  extractionProvider: typeof providerTable.$inferSelect,
+  optionsOrProvider?:
+    ProcessMemoryExtractionOptions | typeof providerTable.$inferSelect,
 ): Promise<void> => {
+  const options = processOptions(optionsOrProvider);
+  const now = new Date();
+  const quietBeforeIso = new Date(now.getTime() - QUIET_MS).toISOString();
   const [session] = await db
     .select({
       workspaceId: agentSessionTable.workspaceId,
+      status: agentSessionTable.status,
       triggerRunId: agentSessionTable.triggerRunId,
       a2aEndpointId: agentSessionTable.a2aEndpointId,
+      changed: sql<boolean>`${changedSql}`,
+      quiet: sql<boolean>`${activeAtSql} <= ${quietBeforeIso}::timestamp`,
+      retryAllowed: sql<boolean>`(
+        ${agentSessionTable.memoryExtractionStatus} IS DISTINCT FROM 'completed'
+        AND ${agentSessionTable.memoryAttempts} < ${MAX_ATTEMPTS}
+        AND ${agentSessionTable.lastMemoryProcessedAt} IS NOT NULL
+        AND ${agentSessionTable.lastMemoryProcessedAt} <= ${quietBeforeIso}::timestamp
+      )`,
+      notRecentlyFailed: sql<boolean>`(
+        ${agentSessionTable.memoryExtractionStatus} IS DISTINCT FROM 'failed'
+        OR (
+          ${agentSessionTable.lastMemoryProcessedAt} IS NOT NULL
+          AND ${agentSessionTable.lastMemoryProcessedAt} <= ${quietBeforeIso}::timestamp
+        )
+      )`,
     })
     .from(agentSessionTable)
     .where(eq(agentSessionTable.id, agentSessionId))
     .limit(1);
   if (!session) return;
+  if (session.status === "running") return;
+  if (
+    options.requireOwnSession &&
+    (session.triggerRunId !== null || session.a2aEndpointId !== null)
+  ) {
+    return;
+  }
+
   const [workspace] = await db
-    .select({ ownerId: workspaceTable.ownerId })
+    .select({
+      id: workspaceTable.id,
+      organizationId: workspaceTable.organizationId,
+      ownerId: workspaceTable.ownerId,
+      memoryExtractionProviderId: workspaceTable.memoryExtractionProviderId,
+    })
     .from(workspaceTable)
     .where(eq(workspaceTable.id, session.workspaceId))
     .limit(1);
   if (!workspace) return;
+  if (!workspace.memoryExtractionProviderId) return;
 
-  const claim = await claimAgentSession(agentSessionId, new Date());
+  const changed = session.changed === true;
+  if (!options.skipQuiet) {
+    if (session.quiet !== true) return;
+    if (session.notRecentlyFailed !== true) return;
+    if (!changed && session.retryAllowed !== true) return;
+  } else if (!changed) {
+    return;
+  }
+
+  if (session.triggerRunId !== null) {
+    const [run] = await db
+      .select({ extractMemories: triggerTable.extractMemories })
+      .from(triggerRunTable)
+      .innerJoin(triggerTable, eq(triggerTable.id, triggerRunTable.triggerId))
+      .where(eq(triggerRunTable.id, session.triggerRunId))
+      .limit(1);
+    if (!run?.extractMemories) return;
+  } else if (session.a2aEndpointId !== null) {
+    const [endpoint] = await db
+      .select({ extractMemories: a2aEndpointTable.extractMemories })
+      .from(a2aEndpointTable)
+      .where(eq(a2aEndpointTable.id, session.a2aEndpointId))
+      .limit(1);
+    if (!endpoint?.extractMemories) return;
+  }
+
+  let extractionProvider = options.extractionProvider;
+  if (
+    !extractionProvider ||
+    extractionProvider.id !== workspace.memoryExtractionProviderId
+  ) {
+    const visible = await visibleProvidersFor([workspace]);
+    extractionProvider = visible
+      .get(workspace.id)
+      ?.get(workspace.memoryExtractionProviderId)?.row;
+    if (!extractionProvider) {
+      logger.warn(
+        {
+          workspaceId: workspace.id,
+          providerId: workspace.memoryExtractionProviderId,
+        },
+        "Memory extraction skipped: provider is not visible in this workspace",
+      );
+      return;
+    }
+  }
+
+  const claim = await claimAgentSession(agentSessionId, now);
   if (!claim) {
     logger.debug(
       { agentSessionId },
@@ -950,10 +1048,9 @@ export const processMemoryExtractionBatch = async (
           return;
         }
 
-        await processMemoryExtractionSession(
-          agentSession.id,
+        await processMemoryExtractionSession(agentSession.id, {
           extractionProvider,
-        );
+        });
       }
     }
 
