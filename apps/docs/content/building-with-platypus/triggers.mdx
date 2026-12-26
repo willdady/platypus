@@ -315,19 +315,21 @@ page](/reference/backend-configuration#the-run-rate-breaker).
 A Trigger run does not carry your Memory summaries. **Advanced settings →
 Include Memories** on the Trigger adds them, and it is **off** by default.
 
-Off is the default because it keeps a firing repeatable. Summaries are written
-in the background from the Sessions you hold elsewhere, so a Trigger with them on
-composes a different system prompt from one day to the next while its
-Instruction, its Agent and its cadence have not changed. Turn them on where the
-Instruction is about you — a daily briefing, a summary written in your voice —
-and leave them off for a narrow, repetitive job.
+Off is the default because it keeps a firing repeatable. Memory Extraction now
+writes Session recaps rather than new daily summaries, and a run is not given
+recaps. A Trigger with **Include Memories** on only reads the daily summaries
+already stored from Sessions you hold elsewhere; as those age out, its system
+prompt can change from one day to the next while its Instruction, its Agent and
+its cadence have not changed. Turn them on where the Instruction is about you —
+a daily briefing, a summary written in your voice — and leave them off for a
+narrow, repetitive job.
 
 **Advanced settings → Extract Memories** works the other way round: it lets the
-Trigger's [run Transcripts](#the-runs-transcript) feed your Memories, as your
-own Sessions do. It is **off** by default, because a run carries no preferences of
-yours to capture: with it on, whatever an event payload or an Inbound caller put
-in front of the Agent can land in your Memories. Turning it on applies to the
-Trigger's runs that are still kept, not only new ones.
+Trigger's [run Transcripts](#the-runs-transcript) feed its Session recap, as
+your own Sessions do. It is **off** by default, because a run carries no
+preferences of yours to capture: with it on, whatever an event payload or an
+Inbound caller put in front of the Agent can land in that recap. Turning it on
+applies to the Trigger's runs that are still kept, not only new ones.
 
 ## Event payloads
 

@@ -422,22 +422,22 @@ Both are **off** by default, because whoever holds a token may not be you.
 
 - **Include Memories** adds your recent Memory summaries to the Agent's system
   prompt on the endpoint's runs. Off, the runs carry no summaries.
-- **Extract Memories** lets the endpoint's Sessions feed your Memories,
+- **Extract Memories** lets the endpoint's Sessions feed their Session recaps,
   including turns the Owner added to them before 5.0. Off, Platypus never reads
-  them for Memories.
+  them for Memory.
 
 <Callout type="warning">
   A messaging gateway can put a stranger in front of the Agent: anyone in a
   group chat the client sits in. With **Include Memories** on, the Agent can
   repeat your personal context to them; with **Extract Memories** on, what they
-  say lands in your Memories. Turn either on only for an endpoint whose tokens
+  say lands in a Session recap. Turn either on only for an endpoint whose tokens
   are held by you alone.
 </Callout>
 
 **Include Memories** applies from the endpoint's next run, in its existing
 Sessions as well as new ones. Turning **Extract Memories** on applies to the
 endpoint's existing Sessions too, not only new ones. A Session started on an endpoint
-you later delete stays out of your Memories.
+you later delete stays out of Session recaps.
 
 ## Deleting
 
