@@ -2,6 +2,7 @@ import { beforeEach, describe, it, expect, vi } from "vitest";
 import {
   render,
   screen,
+  act,
   fireEvent,
   waitFor,
   within,
@@ -396,7 +397,7 @@ describe("AgentSessionFilesPanel", () => {
     expect(download).toHaveAttribute("download", "spec.pdf");
     expect(download).toHaveTextContent(/^$/);
 
-    fireEvent.focus(download);
+    act(() => download.focus());
     expect(screen.getByRole("tooltip")).toHaveTextContent("Download");
   });
 

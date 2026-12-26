@@ -669,11 +669,11 @@ describe("ArtifactViewer", () => {
       ["Download Artifact", "button"],
     ] as const) {
       const control = screen.getByRole(role, { name });
-      fireEvent.focus(control);
+      act(() => control.focus());
 
       expect(screen.getByRole("tooltip")).toHaveTextContent(name);
 
-      fireEvent.blur(control);
+      act(() => control.blur());
       expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
     }
   });

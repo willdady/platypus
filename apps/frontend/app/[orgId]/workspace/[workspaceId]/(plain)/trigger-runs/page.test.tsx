@@ -6,6 +6,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { Suspense } from "react";
 import type { TriggerRunStats, TriggerRunWithTrigger } from "@platypus/schemas";
 
@@ -541,7 +542,7 @@ describe("Trigger runs stats", () => {
       ]);
 
       expect(screen.getByText(/100 in \/ 4\.1K out/)).toBeInTheDocument();
-      fireEvent.focus(screen.getByText(/100 in \/ 4\.1K out/));
+      await userEvent.hover(screen.getByText(/100 in \/ 4\.1K out/));
 
       expect(
         await screen.findByText("of which 2.7K read from cache"),
