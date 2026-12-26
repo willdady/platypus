@@ -607,7 +607,7 @@ describe("SubAgentTool Stop button", () => {
     await waitFor(() =>
       expect(toastError).toHaveBeenCalledWith("Stop refused"),
     );
-    expect(stop).not.toBeDisabled();
+    expect(stop).toBeEnabled();
   });
 
   it("does not report an error when the task ended with the request", async () => {

@@ -1801,6 +1801,44 @@ describe("createSubAgentDelegate", () => {
       expect(JSON.stringify(capped).length).toBeLessThan(900);
     });
 
+    it("keeps the note in a replayed stopped result whose text escapes heavily", async () => {
+      const [capped] = await capModelToolResults(
+        [
+          {
+            role: "tool",
+            content: [
+              {
+                type: "tool-result",
+                toolCallId: "tc-escaped",
+                toolName: DELEGATE_TOOL_NAME,
+                output: {
+                  type: "json",
+                  value: {
+                    entries: [],
+                    text: `"\\${"\n"}`.repeat(400) + "ESCAPED_END",
+                    stoppedByUser: true,
+                  },
+                },
+              },
+            ],
+          },
+        ],
+        320,
+      );
+      if (capped.role !== "tool") throw new Error("expected tool message");
+      const part = capped.content[0];
+      if (part.type !== "tool-result" || part.output.type !== "json")
+        throw new Error("expected json tool result");
+      const value = part.output.value as {
+        text: string;
+        stoppedByUser?: boolean;
+      };
+      expect(value.stoppedByUser).toBe(true);
+      expect(value.text).toContain(SUB_AGENT_STOPPED_NOTE);
+      expect(value.text).not.toContain("ESCAPED_END");
+      expect(JSON.stringify(value).length).toBeLessThanOrEqual(320);
+    });
+
     it("still throws when the backend is shutting down", async () => {
       const stopping = vi
         .spyOn(runRegistry, "stopping", "get")

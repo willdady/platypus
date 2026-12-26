@@ -4770,7 +4770,7 @@ describe("a delegated task's Session", () => {
     await waitFor(() =>
       expect(harness.toastError).toHaveBeenCalledWith("Stop refused"),
     );
-    expect(stop).not.toBeDisabled();
+    expect(stop).toBeEnabled();
   });
 
   it("hides Stop from someone who does not own the Workspace", () => {

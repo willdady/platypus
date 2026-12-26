@@ -279,6 +279,14 @@ export type SubAgentActivity = {
   stoppedByUser?: true;
 };
 
+export const isStoppedByUser = (
+  value: unknown,
+): value is { stoppedByUser: true } =>
+  typeof value === "object" &&
+  value !== null &&
+  "stoppedByUser" in value &&
+  (value as { stoppedByUser?: unknown }).stoppedByUser === true;
+
 /**
  * Tools whose input/output shapes are consumed by bespoke UI.
  *

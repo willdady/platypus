@@ -155,8 +155,7 @@ export function SubAgentTool({
       : undefined;
   const activity = isSubAgentActivity(output) ? output : null;
   const stoppedByUser = activity?.stoppedByUser === true;
-  // why: a preliminary yielded result has state `output-available`, so the
-  // output's own terminal markers decide whether the task is still running
+  // why: a preliminary result has state output-available, so the output's terminal markers decide whether it is still running
   const activityRunning =
     activity !== null && activity.text === undefined && !stoppedByUser;
   const isRunning =
@@ -199,8 +198,8 @@ export function SubAgentTool({
           : toolPart.state;
 
   const { stop, stopPending } = useStopAgentSession({
-    scope: scope ?? {},
-    agentSessionId: delegatedSessionId ?? "",
+    scope,
+    agentSessionId: delegatedSessionId,
     running: isRunning,
   });
   const canStop =

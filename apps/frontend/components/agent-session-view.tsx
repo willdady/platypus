@@ -153,6 +153,7 @@ import { startSessionRecap } from "@/lib/agent-session-recap";
 import { toast } from "sonner";
 import { copyWithToast } from "@/lib/clipboard";
 import { AgentSessionComposer } from "./agent-session-composer";
+import { AgentSessionStopButton } from "./agent-session-stop-button";
 import { agentSessionLabel } from "@/lib/agent-session-label";
 import { AgentSessionSkeleton } from "./agent-session-skeleton";
 import { ListError } from "./list-state";
@@ -1424,27 +1425,15 @@ export function AgentSessionView({
                         )}
                     </div>
                     {a2aClientReadOnly && canSendMessages && turnInFlight && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={cancel}
-                      >
-                        Stop
-                      </Button>
+                      <AgentSessionStopButton onClick={cancel} />
                     )}
                     {delegatedTaskReadOnly &&
                       canSendMessages &&
                       turnInFlight && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
+                        <AgentSessionStopButton
                           disabled={delegatedTaskStopPending}
-                          onClick={() => void stopDelegatedTask()}
-                        >
-                          Stop
-                        </Button>
+                          onClick={stopDelegatedTask}
+                        />
                       )}
                   </div>
                 </div>

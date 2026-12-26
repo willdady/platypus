@@ -15,6 +15,7 @@ import { capContextText } from "../services/context-text.ts";
 import { registerToolResultReshaper } from "../services/tool-result.ts";
 import {
   DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
+  isStoppedByUser,
   SANDBOX_TOOLSET_ID,
   type ConcreteModelId,
   type Skill,
@@ -678,8 +679,7 @@ registerToolResultReshaper(
     ) {
       return capDefault(value);
     }
-    const stoppedByUser =
-      "stoppedByUser" in value && value.stoppedByUser === true;
+    const stoppedByUser = isStoppedByUser(value);
     const limits = {
       ...("truncatedByTokenLimit" in value &&
       value.truncatedByTokenLimit === true
@@ -702,26 +702,42 @@ registerToolResultReshaper(
         { preserve: limits, notice: "[truncated: Sub-Agent result]" },
       );
     }
-    const overhead = JSON.stringify({ text: "", ...limits }).length;
-    let budget = Math.max(0, maxChars - overhead);
-    let text = capWithNote(
-      rawText,
-      SUB_AGENT_STOPPED_NOTE,
-      budget,
-      "Sub-Agent result",
-    );
-    let candidate = { text, ...limits };
-    for (let i = 0; i < 4; i++) {
-      const excess = JSON.stringify(candidate).length - maxChars;
-      if (excess <= 0 || budget <= 0) break;
-      budget = Math.max(0, budget - excess - 8);
-      text = capWithNote(
-        rawText,
-        SUB_AGENT_STOPPED_NOTE,
-        budget,
-        "Sub-Agent result",
+
+    // why: measure the JSON-escaped text, so escaping cannot push the stopped note out of the budget
+    const escapedLength = (text: string): number =>
+      JSON.stringify(text).length - 2;
+    const envelopeChars = JSON.stringify({ text: "", ...limits }).length;
+    const textChars = maxChars - envelopeChars;
+    const noteCost = escapedLength(SUB_AGENT_STOPPED_NOTE);
+    if (textChars < noteCost) {
+      return capDefault(
+        { text: rawText, ...limits },
+        { preserve: limits, notice: "[truncated: Sub-Agent result]" },
       );
-      candidate = { text, ...limits };
+    }
+    const separatorCost = escapedLength("\n\n");
+    const maxBaseChars = Math.max(0, textChars - noteCost - separatorCost);
+    const textOf = (base: string): string =>
+      base ? `${base}\n\n${SUB_AGENT_STOPPED_NOTE}` : SUB_AGENT_STOPPED_NOTE;
+    const fits = (base: string): boolean =>
+      escapedLength(textOf(base)) <= textChars;
+    let low = 0;
+    let high = maxBaseChars;
+    let best = "";
+    while (low <= high) {
+      const mid = Math.floor((low + high) / 2);
+      const base =
+        mid === 0 ? "" : capContextText(rawText, mid, "Sub-Agent result");
+      if (fits(base)) {
+        best = base;
+        low = mid + 1;
+      } else {
+        high = mid - 1;
+      }
+    }
+    const candidate = { text: textOf(best), ...limits };
+    if (JSON.stringify(candidate).length <= maxChars) {
+      return Promise.resolve(candidate);
     }
     return capDefault(candidate, {
       preserve: limits,
@@ -794,7 +810,7 @@ export const createDelegateTool = (
       /* eslint-disable @typescript-eslint/no-unnecessary-condition -- a
          delegate that yields nothing leaves `output` undefined, though the SDK
          types it as present */
-      const stoppedByUser = output?.stoppedByUser === true;
+      const stoppedByUser = isStoppedByUser(output);
       const value = stoppedByUser
         ? (output?.text ?? "")
         : (output?.text ?? "Task completed.");
