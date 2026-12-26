@@ -43,6 +43,7 @@ const { processMemoryExtractionBatch, BATCH_DEADLINE_MS } =
 const { RECAP_EMBED_BATCH_LIMIT } = await import("./memory-embedding.ts");
 
 const T0 = new Date("2026-09-01T12:00:00.000Z");
+const reply = (recap: string) => `<recap>\n${recap}\n</recap>`;
 
 let pg: PGlite;
 
@@ -82,12 +83,15 @@ afterAll(() => pg.close());
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  mockOpenProvider.mockReset();
+  mockGenerateText.mockReset();
+  mockGenerateEmbedding.mockReset();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(T0);
   mockOpenProvider.mockReturnValue({
     languageModel: vi.fn(() => ({ id: "model" })),
   });
-  mockGenerateText.mockResolvedValue({ text: "New recap" });
+  mockGenerateText.mockResolvedValue({ text: reply("New recap") });
   mockGenerateEmbedding.mockResolvedValue([0.1, 0.2, 0.3]);
   await pg.exec(`
     DELETE FROM "agent_session";
@@ -269,7 +273,7 @@ describe("embedding Session recaps", () => {
       modelId: "old-model",
       dimensions: 3,
     });
-    mockGenerateText.mockResolvedValueOnce({ text: "Fresh recap" });
+    mockGenerateText.mockResolvedValueOnce({ text: reply("Fresh recap") });
     mockGenerateEmbedding.mockResolvedValueOnce([0, 0, 1]);
 
     await processMemoryExtractionBatch();
@@ -285,7 +289,9 @@ describe("embedding Session recaps", () => {
 
   it("keeps the saved recap without an embedding when embedding it fails", async () => {
     await seedQuietConversation("s1");
-    mockGenerateText.mockResolvedValueOnce({ text: "SECRET FRESH RECAP" });
+    mockGenerateText.mockResolvedValueOnce({
+      text: reply("SECRET FRESH RECAP"),
+    });
     mockGenerateEmbedding.mockRejectedValueOnce(
       Object.assign(new Error("upstream failed"), {
         statusCode: 500,
