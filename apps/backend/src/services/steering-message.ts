@@ -4,10 +4,10 @@ import {
   agentSessionInbox as agentSessionInboxTable,
   agentSessionMessage as agentSessionMessageTable,
 } from "../db/schema.ts";
-import { canonicalStorageKeyFromUrl } from "../storage/file-reference.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import {
   isSteeringMessagePart,
+  replaceSteeringPartParts,
   steeringEntryIdsFromParts,
   type SteeringMessagePart,
 } from "./steering-message-parts.ts";
@@ -70,53 +70,14 @@ export const savedSteeringEntryIds = async ({
   return found;
 };
 
-type StoredFilePart = {
-  type: "file";
-  url: string;
-  mediaType?: string;
-  filename?: string;
-};
-
-const isStoredFilePart = (part: unknown): part is StoredFilePart =>
-  typeof part === "object" &&
-  part !== null &&
-  (part as { type?: unknown }).type === "file" &&
-  typeof (part as { url?: unknown }).url === "string" &&
-  canonicalStorageKeyFromUrl((part as { url: string }).url) !== undefined;
-
 const rewriteSteeringPart = (
   part: SteeringMessagePart,
   entryParts: unknown,
-): SteeringMessagePart => {
-  if (!Array.isArray(entryParts)) return part;
-  const source = entryParts as readonly unknown[];
+): SteeringMessagePart => ({
+  ...part,
   // why: normalization keeps one converted part per Inbox part, so the indices line up
-  const parts = part.parts.map((nested, index) => {
-    if (
-      typeof nested !== "object" ||
-      nested === null ||
-      (nested as { type?: unknown }).type !== "file"
-    ) {
-      return nested;
-    }
-    const entryPart = source[index];
-    if (!isStoredFilePart(entryPart)) return nested;
-    const { providerReference: _providerReference, ...rest } = nested as {
-      providerReference?: unknown;
-    };
-    return {
-      ...rest,
-      ...(typeof entryPart.mediaType === "string"
-        ? { mediaType: entryPart.mediaType }
-        : {}),
-      ...(typeof entryPart.filename === "string"
-        ? { filename: entryPart.filename }
-        : {}),
-      url: entryPart.url,
-    };
-  });
-  return { ...part, parts };
-};
+  parts: replaceSteeringPartParts(part.parts, entryParts),
+});
 
 export const rewriteSteeringPartsForStorage = async ({
   parts,

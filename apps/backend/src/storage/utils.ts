@@ -145,35 +145,44 @@ export function rewriteStorageUrls(
   messages: PlatypusUIMessage[],
   baseUrl: string,
 ): PlatypusUIMessage[] {
+  const rewritePart = (unknownPart: unknown): unknown => {
+    if (isSteeringMessagePart(unknownPart)) {
+      return {
+        ...unknownPart,
+        parts: unknownPart.parts.map(rewritePart),
+      };
+    }
+    const part = unknownPart as PlatypusUIMessage["parts"][number];
+    if (
+      part.type !== "file" ||
+      !("url" in part) ||
+      typeof part.url !== "string"
+    ) {
+      return part;
+    }
+
+    const key = canonicalStorageKeyFromUrl(part.url);
+    if (key === undefined) {
+      return part;
+    }
+
+    return {
+      ...part,
+      url: servedUrlForKey(key, baseUrl),
+    };
+  };
+
   return messages.map((message) => {
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- stored jsonb is typed, not validated; an older row may lack parts
     if (!message.parts || !Array.isArray(message.parts)) {
       return message;
     }
 
-    const processedParts = message.parts.map((part) => {
-      if (
-        part.type !== "file" ||
-        !("url" in part) ||
-        typeof part.url !== "string"
-      ) {
-        return part;
-      }
-
-      const key = canonicalStorageKeyFromUrl(part.url);
-      if (key === undefined) {
-        return part;
-      }
-
-      return {
-        ...part,
-        url: servedUrlForKey(key, baseUrl),
-      };
-    });
+    const processedParts = message.parts.map(rewritePart);
 
     return {
       ...message,
-      parts: processedParts,
+      parts: processedParts as PlatypusUIMessage["parts"],
     };
   });
 }

@@ -14,6 +14,7 @@ import type {
   LanguageModelV3CallOptions,
   LanguageModelV3StreamPart,
 } from "@ai-sdk/provider";
+import { APICallError } from "ai";
 import { MockLanguageModelV3, convertArrayToReadableStream } from "ai/test";
 import { z } from "zod";
 import type { ConcreteModelId } from "@platypus/schemas";
@@ -216,7 +217,7 @@ const { deleteUnreferencedStoredFileKeys } =
 const { getStorage } = await import("../storage/index.ts");
 const { default: app } = await import("../server.ts");
 const { agentRunner } = await import("../runs/agent-runner.ts");
-const { driveDelegate } = await import("../runs/drive.ts");
+const { driveAgentSession, driveDelegate } = await import("../runs/drive.ts");
 const { startRun } = await import("../runs/run-lifecycle.ts");
 const { AgentSessionSink } =
   await import("../runs/sinks/agent-session-sink.ts");
@@ -406,6 +407,81 @@ const storedPartsText = async () => {
   return [...messages.rows, ...inbox.rows].map((row) => row.parts);
 };
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object";
+
+const sseChunksOf = (body: string): Array<Record<string, unknown>> =>
+  body
+    .split("\n")
+    .filter((line) => line.startsWith("data: "))
+    .flatMap((line) => {
+      const payload = line.slice("data: ".length).trim();
+      if (payload === "[DONE]") return [];
+      try {
+        const parsed: unknown = JSON.parse(payload);
+        return isRecord(parsed) ? [parsed] : [];
+      } catch {
+        return [];
+      }
+    });
+
+const toolOutputText = (output: unknown): string => {
+  if (typeof output === "string") return output;
+  if (
+    typeof output === "object" &&
+    output !== null &&
+    "value" in output &&
+    typeof (output as { value?: unknown }).value === "string"
+  ) {
+    return (output as { value: string }).value;
+  }
+  return JSON.stringify(output);
+};
+
+const promptShape = (prompt: LanguageModelV3CallOptions["prompt"]) =>
+  prompt.map((message) => {
+    if (message.role === "system") {
+      return { role: "system", content: message.content };
+    }
+    if (message.role === "user") {
+      if (typeof message.content === "string") {
+        return { role: "user", content: [message.content] };
+      }
+      return {
+        role: "user",
+        content: message.content.map((part) =>
+          part.type === "text" ? part.text : `file:${part.mediaType}`,
+        ),
+      };
+    }
+    if (message.role === "assistant") {
+      if (typeof message.content === "string") {
+        return { role: "assistant", content: message.content };
+      }
+      return {
+        role: "assistant",
+        content: message.content.map((part) =>
+          part.type === "text"
+            ? `text:${part.text}`
+            : part.type === "tool-call"
+              ? `tool-call:${part.toolName}`
+              : part.type,
+        ),
+      };
+    }
+    return {
+      role: message.role,
+      content:
+        typeof message.content === "string"
+          ? message.content
+          : message.content.map((part) =>
+              part.type === "tool-result"
+                ? `tool-result:${part.toolName}:${toolOutputText(part.output)}`
+                : part.type,
+            ),
+    };
+  });
+
 describe("steering a running reply with the real AgentRunner", () => {
   it("joins a reply that is still writing its final answer for another step", async () => {
     await seedSession();
@@ -480,6 +556,39 @@ describe("steering a running reply with the real AgentRunner", () => {
     await vi.waitFor(async () =>
       expect(await sessionStatus()).toBe("succeeded"),
     );
+  });
+
+  it("takes a steer entry whose taken_by came from a dead run", async () => {
+    await seedSession();
+    let releaseReply!: () => void;
+    const replyGate = new Promise<void>((resolve) => {
+      releaseReply = resolve;
+    });
+    providerState.doStream = (options) =>
+      providerState.prompts.length === 1
+        ? heldReply("First answer.", "t1", replyGate, options.abortSignal)
+        : textReply("Second answer.", "t2");
+
+    await startLiveTurn();
+    await vi.waitFor(() => expect(providerState.prompts).toHaveLength(1));
+    await steerEntry("entry-stale", "after the crash");
+    await pg.query(
+      `UPDATE "agent_session_inbox"
+       SET "taken_by" = 'dead-run-claim'
+       WHERE "agent_session_id" = $1 AND "id" = 'entry-stale'`,
+      [SESSION],
+    );
+    releaseReply();
+
+    await vi.waitFor(
+      async () => {
+        expect(providerState.prompts).toHaveLength(2);
+        expect((await inboxStates())[0]?.state).toBe("delivered");
+        expect(await sessionStatus()).toBe("succeeded");
+      },
+      { timeout: 10_000 },
+    );
+    expect(userTextsOf(1)).toEqual(["hello", "after the crash"]);
   });
 
   it("joins several messages in the order they were sent", async () => {
@@ -714,7 +823,8 @@ describe("steering a running reply with the real AgentRunner", () => {
       "base64",
     );
 
-    await startLiveTurn();
+    const response = await startLiveTurn();
+    const liveText = response.text();
     await vi.waitFor(() => expect(providerState.prompts).toHaveLength(1));
     await steerEntry("entry-files", "look at these", [
       {
@@ -739,6 +849,36 @@ describe("steering a running reply with the real AgentRunner", () => {
         expect(await sessionStatus()).toBe("succeeded");
       },
       { timeout: 10_000 },
+    );
+
+    const liveChunks = sseChunksOf(await liveText);
+    const liveSteering = liveChunks.find(
+      (chunk) =>
+        chunk.type === "steering-message" && chunk.id === "entry-files",
+    );
+    const liveParts = (liveSteering?.parts ?? []) as Array<
+      Record<string, unknown>
+    >;
+    expect(liveParts).toHaveLength(3);
+    expect(liveParts[0]).toEqual({ type: "text", text: "look at these" });
+    expect(liveParts[1]).toMatchObject({
+      type: "file",
+      mediaType: "image/png",
+      filename: "pixel.png",
+    });
+    expect(liveParts[2]).toMatchObject({
+      type: "file",
+      mediaType: "text/plain",
+      filename: "note.txt",
+    });
+    const liveSerialised = JSON.stringify(liveParts);
+    expect(liveSerialised).not.toContain("data:");
+    expect(liveSerialised).not.toContain("storage://");
+    expect(String(liveParts[1]?.url)).toMatch(
+      /^http:\/\/localhost:4001\/files\//,
+    );
+    expect(String(liveParts[2]?.url)).toMatch(
+      /^http:\/\/localhost:4001\/files\//,
     );
 
     const steeringUser = promptOf(1).at(-1);
@@ -772,22 +912,68 @@ describe("steering a running reply with the real AgentRunner", () => {
     if (steeringPart?.type !== "steering-message") {
       throw new Error("Expected the saved steering part");
     }
-    const keyPart = steeringPart.parts.find((part) => part.type === "file");
-    if (keyPart?.type !== "file") {
-      throw new Error("Expected a stored steering file");
-    }
-    expect(keyPart).toMatchObject({ type: "file", mediaType: "image/png" });
-    expect(keyPart.url).toContain("storage://");
-    const key = keyPart.url.slice("storage://".length);
+    const storedParts = steeringPart.parts as Array<Record<string, unknown>>;
+    expect(storedParts).toHaveLength(3);
+    expect(storedParts[0]).toEqual({ type: "text", text: "look at these" });
+    expect(storedParts[1]).toMatchObject({
+      type: "file",
+      mediaType: "image/png",
+      filename: "pixel.png",
+    });
+    expect(storedParts[2]).toMatchObject({
+      type: "file",
+      mediaType: "text/plain",
+      filename: "note.txt",
+    });
+    expect(String(storedParts[1]?.url)).toMatch(/^storage:\/\//);
+    expect(String(storedParts[2]?.url)).toMatch(/^storage:\/\//);
+    const imageKey = String(storedParts[1]?.url).slice("storage://".length);
+    const noteKey = String(storedParts[2]?.url).slice("storage://".length);
+    expect(imageKey).not.toBe(noteKey);
+
+    const reloaded = await app.request(`${BASE}/${SESSION}`);
+    expect(reloaded.status).toBe(200);
+    const reloadedBody = (await reloaded.json()) as {
+      messages: Array<{
+        role: string;
+        parts: Array<Record<string, unknown>>;
+      }>;
+    };
+    const reloadedReply = reloadedBody.messages.at(-1);
+    const reloadedSteering = reloadedReply?.parts.find(
+      (part) => part.type === "steering-message" && part.id === "entry-files",
+    );
+    const reloadedParts = (reloadedSteering?.parts ?? []) as Array<
+      Record<string, unknown>
+    >;
+    expect(reloadedParts[1]).toMatchObject({
+      type: "file",
+      mediaType: "image/png",
+      filename: "pixel.png",
+    });
+    expect(reloadedParts[2]).toMatchObject({
+      type: "file",
+      mediaType: "text/plain",
+      filename: "note.txt",
+    });
+    expect(String(reloadedParts[1]?.url)).toMatch(
+      /^http:\/\/localhost:4001\/files\//,
+    );
+    expect(String(reloadedParts[2]?.url)).toMatch(
+      /^http:\/\/localhost:4001\/files\//,
+    );
+    expect(JSON.stringify(reloadedParts)).not.toContain("storage://");
+
     await pg.query(
       `DELETE FROM "agent_session_inbox" WHERE "agent_session_id" = $1`,
       [SESSION],
     );
     await deleteUnreferencedStoredFileKeys({
       scope: writeScope(),
-      keys: [key],
+      keys: [imageKey, noteKey],
     });
-    expect(await getStorage().get(key)).not.toBeNull();
+    expect(await getStorage().get(imageKey)).not.toBeNull();
+    expect(await getStorage().get(noteKey)).not.toBeNull();
 
     const next = await startLiveTurn({
       id: "u-next",
@@ -1039,7 +1225,12 @@ describe("steering a running reply with the real AgentRunner", () => {
   });
 
   it("claims a waiting steering entry once when two instances read it together", async () => {
-    await seedSession();
+    await pg.query(
+      `INSERT INTO "agent_session"
+         ("id", "workspace_id", "agent_id", "status", "run_claim", "run_heartbeat_at")
+       VALUES ($1, $2, $3, 'running', 'instance-a', now())`,
+      [SESSION, WORKSPACE, AGENT],
+    );
     await pg.query(
       `INSERT INTO "agent_session_inbox"
          ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
@@ -1056,7 +1247,7 @@ describe("steering a running reply with the real AgentRunner", () => {
       textBudgetChars: 50_000,
     };
     const first = createInboxSteering({ ...base, claimToken: "instance-a" });
-    const second = createInboxSteering({ ...base, claimToken: "instance-b" });
+    const second = createInboxSteering({ ...base, claimToken: "instance-a" });
 
     await Promise.all([
       first.startAttempt().readInbox(),
@@ -1066,7 +1257,69 @@ describe("steering a running reply with the real AgentRunner", () => {
     const rows = await inboxStates();
     expect(rows).toHaveLength(1);
     expect(rows[0]?.state).toBe("waiting");
-    expect(["instance-a", "instance-b"]).toContain(rows[0]?.taken_by);
+    expect(rows[0]?.taken_by).toBe("instance-a");
+  });
+
+  it("takes a waiting steer entry left taken by a dead run while the Session holds this claim", async () => {
+    await pg.query(
+      `INSERT INTO "agent_session"
+         ("id", "workspace_id", "agent_id", "status", "run_claim", "run_heartbeat_at")
+       VALUES ($1, $2, $3, 'running', 'live-claim', now())`,
+      [SESSION, WORKSPACE, AGENT],
+    );
+    await pg.query(
+      `INSERT INTO "agent_session_inbox"
+         ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state", "taken_by")
+       VALUES ($1, 'entry-stale', 1, 'user', 'steer',
+               '[{"type":"text","text":"after crash"}]'::jsonb, 'waiting', 'dead-claim')`,
+      [SESSION],
+    );
+    const steering = createInboxSteering({
+      orgId: ORG,
+      workspaceId: WORKSPACE,
+      agentSessionId: SESSION,
+      claimToken: "live-claim",
+      origin: "http://backend",
+      passthroughFileTypes: ["image/*"],
+      textBudgetChars: 50_000,
+    });
+
+    await steering.startAttempt().readInbox();
+
+    expect(await inboxStates()).toEqual([
+      { id: "entry-stale", state: "waiting", taken_by: "live-claim" },
+    ]);
+  });
+
+  it("takes no steer entry once the Session no longer holds this run's claim", async () => {
+    await pg.query(
+      `INSERT INTO "agent_session"
+         ("id", "workspace_id", "agent_id", "status", "run_claim", "run_heartbeat_at")
+       VALUES ($1, $2, $3, 'running', 'current-claim', now())`,
+      [SESSION, WORKSPACE, AGENT],
+    );
+    await pg.query(
+      `INSERT INTO "agent_session_inbox"
+         ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
+       VALUES ($1, 'entry-lost', 1, 'user', 'steer',
+               '[{"type":"text","text":"not mine"}]'::jsonb, 'waiting')`,
+      [SESSION],
+    );
+    const steering = createInboxSteering({
+      orgId: ORG,
+      workspaceId: WORKSPACE,
+      agentSessionId: SESSION,
+      claimToken: "stale-claim",
+      origin: "http://backend",
+      passthroughFileTypes: ["image/*"],
+      textBudgetChars: 50_000,
+    });
+
+    await steering.startAttempt().readInbox();
+
+    expect(await inboxStates()).toEqual([
+      { id: "entry-lost", state: "waiting", taken_by: null },
+    ]);
   });
 
   it("never reads the Inbox for an A2A Session", async () => {
@@ -1251,5 +1504,190 @@ describe("steering a running reply with the real AgentRunner", () => {
     expect(
       newReply?.parts.some((part) => part.type === "steering-message"),
     ).toBe(false);
+  });
+
+  const providerDown = () =>
+    new APICallError({
+      message: "provider down",
+      url: "https://provider.example/v1",
+      requestBodyValues: {},
+      statusCode: 401,
+      isRetryable: false,
+    });
+
+  const seedClaimedSession = async (claim: string) => {
+    await pg.query(
+      `INSERT INTO "agent_session"
+         ("id", "workspace_id", "agent_id", "status", "run_claim", "run_heartbeat_at")
+       VALUES ($1, $2, $3, 'running', $4, now())`,
+      [SESSION, WORKSPACE, AGENT, claim],
+    );
+  };
+
+  const toolLookup = () => ({
+    lookup: {
+      inputSchema: z.object({}),
+      execute: () => Promise.resolve("lookup result"),
+    },
+  });
+
+  const runFallbackDrive = async ({
+    primary,
+    fallbackPrompts,
+    claimToken,
+  }: {
+    primary: MockLanguageModelV3;
+    fallbackPrompts: LanguageModelV3CallOptions["prompt"][];
+    claimToken: string;
+  }) => {
+    const fallback = new MockLanguageModelV3({
+      doStream: (options) => {
+        fallbackPrompts.push(options.prompt);
+        return textReply("Fallback answer.", "fb1");
+      },
+      doGenerate: () => Promise.reject(new Error("no generation in tests")),
+    });
+    const run = startRun({
+      runId: `fallback-drive-${Math.random().toString(36).slice(2)}`,
+      onTerminate: () => {},
+    });
+    const steering = createInboxSteering({
+      orgId: ORG,
+      workspaceId: WORKSPACE,
+      agentSessionId: SESSION,
+      claimToken,
+      origin: "http://backend",
+      passthroughFileTypes: ["image/*"],
+      textBudgetChars: 50_000,
+    });
+    const drive = driveAgentSession({
+      plan: {
+        model: primary,
+        usageModel: { providerId: "p1", model: "m1" },
+        tools: toolLookup(),
+        system: "primary prompt",
+        maxSteps: 4,
+        gateScope: {
+          orgId: ORG,
+          workspaceId: WORKSPACE,
+          attended: true,
+          toolSetIds: new Map(),
+          readOnlyHints: new Map(),
+        },
+      },
+      fallback: {
+        plan: {
+          model: fallback,
+          usageModel: { providerId: "p2", model: "m2" },
+          maxSteps: 4,
+        },
+        system: "fallback prompt",
+      },
+      run,
+      modelMessages: [{ role: "user", content: "start" }],
+      steering,
+    });
+    const reading = (async () => {
+      for await (const _chunk of drive.response) void _chunk;
+    })();
+    for await (const _message of drive.snapshots) void _message;
+    const result = await drive.done;
+    await reading;
+    return result;
+  };
+
+  it("keeps a steering message in the Fallback prompt when the primary fails on the step it joined", async () => {
+    await seedClaimedSession("fallback-claim");
+    const fallbackPrompts: LanguageModelV3CallOptions["prompt"][] = [];
+    let primaryCalls = 0;
+    const primary = new MockLanguageModelV3({
+      doStream: async () => {
+        primaryCalls += 1;
+        if (primaryCalls === 1) {
+          await pg.query(
+            `INSERT INTO "agent_session_inbox"
+               ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
+             VALUES ($1, 'entry-fallback-1', 1, 'user', 'steer',
+                     '[{"type":"text","text":"steer before failure"}]'::jsonb, 'waiting')`,
+            [SESSION],
+          );
+          return {
+            stream: convertArrayToReadableStream(
+              toolCallChunks("lookup", "tc1"),
+            ),
+          };
+        }
+        throw providerDown();
+      },
+      doGenerate: () => Promise.reject(new Error("no generation in tests")),
+    });
+
+    const result = await runFallbackDrive({
+      primary,
+      fallbackPrompts,
+      claimToken: "fallback-claim",
+    });
+
+    expect(result.status).toBe("succeeded");
+    expect(fallbackPrompts).toHaveLength(1);
+    expect(promptShape(fallbackPrompts[0] ?? [])).toEqual([
+      { role: "system", content: "fallback prompt" },
+      { role: "user", content: ["start"] },
+      { role: "assistant", content: ["tool-call:lookup"] },
+      { role: "tool", content: ["tool-result:lookup:lookup result"] },
+      { role: "user", content: ["steer before failure"] },
+    ]);
+  });
+
+  it("keeps a steering message before its completed step in the Fallback prompt", async () => {
+    await seedClaimedSession("fallback-claim");
+    const fallbackPrompts: LanguageModelV3CallOptions["prompt"][] = [];
+    let primaryCalls = 0;
+    const primary = new MockLanguageModelV3({
+      doStream: async () => {
+        primaryCalls += 1;
+        if (primaryCalls === 1) {
+          await pg.query(
+            `INSERT INTO "agent_session_inbox"
+               ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
+             VALUES ($1, 'entry-fallback-2', 1, 'user', 'steer',
+                     '[{"type":"text","text":"steer on completed step"}]'::jsonb, 'waiting')`,
+            [SESSION],
+          );
+          return {
+            stream: convertArrayToReadableStream(
+              toolCallChunks("lookup", "tc1"),
+            ),
+          };
+        }
+        if (primaryCalls === 2) {
+          return {
+            stream: convertArrayToReadableStream(
+              toolCallChunks("lookup", "tc2"),
+            ),
+          };
+        }
+        throw providerDown();
+      },
+      doGenerate: () => Promise.reject(new Error("no generation in tests")),
+    });
+
+    const result = await runFallbackDrive({
+      primary,
+      fallbackPrompts,
+      claimToken: "fallback-claim",
+    });
+
+    expect(result.status).toBe("succeeded");
+    expect(fallbackPrompts).toHaveLength(1);
+    expect(promptShape(fallbackPrompts[0] ?? [])).toEqual([
+      { role: "system", content: "fallback prompt" },
+      { role: "user", content: ["start"] },
+      { role: "assistant", content: ["tool-call:lookup"] },
+      { role: "tool", content: ["tool-result:lookup:lookup result"] },
+      { role: "user", content: ["steer on completed step"] },
+      { role: "assistant", content: ["tool-call:lookup"] },
+      { role: "tool", content: ["tool-result:lookup:lookup result"] },
+    ]);
   });
 });

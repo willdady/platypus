@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   createIdGenerator,
   readUIMessageStream,
@@ -5,6 +6,7 @@ import {
   toUIMessageStream,
   type InferUIMessageChunk,
   type ModelMessage,
+  type UserModelMessage,
 } from "ai";
 import { logger } from "../logger.ts";
 import type { PlatypusUIMessage } from "../types.ts";
@@ -58,7 +60,12 @@ import {
 } from "./web-tool-normalize.ts";
 import { replaySeededParts } from "./replay-seeded-parts.ts";
 import { withAgentCausation, withChildCausation } from "../event-causation.ts";
-import type { DriveSteering } from "./steering.ts";
+import type {
+  DeliveredSteeringMessage,
+  DriveSteering,
+  SteeringAttempt,
+} from "./steering.ts";
+import { replaceSteeringPartParts } from "../services/steering-message-parts.ts";
 
 type DriveConversation =
   | { prompt: string; modelMessages?: never }
@@ -216,12 +223,13 @@ type ModelLoopOptions = DriveBase &
   DriveConversation &
   Omit<
     AgentSessionDriveOptions,
-    "onFinal" | keyof DriveBase | keyof DriveConversation
+    "onFinal" | keyof DriveBase | keyof DriveConversation | "steering"
   > & {
     noProgress: NoProgressDetector | null;
     continued?: PlatypusUIMessage;
     onEnd?: (messages: PlatypusUIMessage[]) => void;
     maxRetries?: number;
+    steering?: SteeringAttempt;
   };
 
 type LoopStats = Parameters<typeof computeStats>[0];
@@ -235,7 +243,9 @@ type LoopStep = LoopStats["steps"][number] & {
       cacheWriteTokens?: number;
     };
   };
+  stepNumber?: number;
   response?: { messages?: ModelMessage[] };
+  experimental_steeringMessages?: UserModelMessage[];
 };
 
 export type ModelLoopOutcome = {
@@ -251,6 +261,7 @@ export type ModelLoopOutcome = {
   failureError?: unknown;
   stepMessages: ModelMessage[];
   completedSteps: LoopStep[];
+  deliveredSteering: DeliveredSteeringMessage[];
 };
 
 const withCutoffs = (
@@ -311,7 +322,6 @@ const modelLoop = ({
     InferUIMessageChunk<PlatypusUIMessage>,
     InferUIMessageChunk<PlatypusUIMessage>
   >();
-  const steeringAttempt = steering?.startAttempt();
 
   const start = () => {
     // why: stamped just before streamText; any later undercounts the model time
@@ -323,7 +333,7 @@ const modelLoop = ({
         noProgress,
         overflowRecovery,
       ),
-      ...(steeringAttempt ? steeringAttempt.streamOptions() : {}),
+      ...(steering ? steering.streamOptions() : {}),
       onStepEnd: async (step: RunStep) => {
         completedSteps.push(step as LoopStep);
         stepMessages.push(
@@ -333,7 +343,7 @@ const modelLoop = ({
         onStepFinish?.(step);
         run.onStep(step);
         // why: streamText awaits this before deciding whether another step runs
-        if (steeringAttempt) await steeringAttempt.readInbox();
+        if (steering) await steering.readInbox();
       },
       onChunk: () => {
         run.onStreamChunk();
@@ -382,10 +392,10 @@ const modelLoop = ({
     return result;
   };
 
-  const started = steeringAttempt
+  const started = steering
     ? (async () => {
         // why: waiting entries join the first model call, so read before streamText starts
-        await steeringAttempt.readInbox();
+        await steering.readInbox();
         return start();
       })()
     : Promise.resolve(start());
@@ -401,6 +411,7 @@ const modelLoop = ({
       truncated,
       stoppedAtStepLimit: !noProgress?.tripped() && stoppedAtStepLimit,
     };
+    const deliveredSteering = [...(steering?.deliveredMessages() ?? [])];
     try {
       const result = await started;
       const [text, finishReason, rawFinishReason, steps, totalUsage] =
@@ -420,6 +431,7 @@ const modelLoop = ({
         totalUsage,
         stepMessages,
         completedSteps,
+        deliveredSteering,
       };
     } catch (error) {
       return {
@@ -431,6 +443,7 @@ const modelLoop = ({
         totalUsage: {},
         stepMessages,
         completedSteps,
+        deliveredSteering,
         rejection: { error },
       };
     }
@@ -527,25 +540,88 @@ const capFailure = (message: string): string =>
     ? message
     : `${message.slice(0, FALLBACK_FAILURE_MAX_LENGTH)}…`;
 
+const fallbackConversationMessages = ({
+  conversation,
+  outcome,
+}: {
+  conversation: DriveConversation;
+  outcome: ModelLoopOutcome;
+}): ModelMessage[] => {
+  const base = conversationMessages(conversation);
+  const completed = outcome.completedSteps;
+  const delivered = outcome.deliveredSteering;
+  const hasStepDetail = completed.some(
+    (step) =>
+      step.stepNumber !== undefined ||
+      (step.response?.messages?.length ?? 0) > 0 ||
+      (step.experimental_steeringMessages?.length ?? 0) > 0,
+  );
+  if (!hasStepDetail) {
+    return [
+      ...base,
+      ...outcome.stepMessages,
+      ...delivered.map((d) => d.message),
+    ];
+  }
+
+  const deliveredByStep = new Map<number, DeliveredSteeringMessage[]>();
+  for (const delivery of delivered) {
+    const list = deliveredByStep.get(delivery.stepNumber) ?? [];
+    list.push(delivery);
+    deliveredByStep.set(delivery.stepNumber, list);
+  }
+  const consumed = new Set<string>();
+  const messages = [...base];
+  const ordered = [...completed].sort(
+    (left, right) => (left.stepNumber ?? 0) - (right.stepNumber ?? 0),
+  );
+  ordered.forEach((step, index) => {
+    const stepNumber = step.stepNumber ?? index;
+    const tracked = deliveredByStep.get(stepNumber) ?? [];
+    for (const delivery of tracked) consumed.add(delivery.id);
+    const steering: UserModelMessage[] = tracked.map(
+      (delivery) => delivery.message,
+    );
+    for (const message of step.experimental_steeringMessages ?? []) {
+      if (!steering.some((existing) => isDeepStrictEqual(existing, message))) {
+        steering.push(message);
+      }
+    }
+    const responses = step.response?.messages ?? [];
+    for (const message of steering) {
+      // why: if a step's response already carries it, keep that copy instead of duplicating
+      if (responses.some((response) => isDeepStrictEqual(response, message))) {
+        continue;
+      }
+      messages.push(message);
+    }
+    messages.push(...responses);
+  });
+  for (const delivery of delivered) {
+    if (consumed.has(delivery.id)) continue;
+    messages.push(delivery.message);
+  }
+  return messages;
+};
+
 const switchToFallback = ({
   plan,
   conversation,
   fallback,
-  stepMessages,
+  outcome,
   stepsUsed,
 }: {
   plan: RunPlan;
   conversation: DriveConversation;
   fallback: FallbackTurn;
-  stepMessages: ModelMessage[];
+  outcome: ModelLoopOutcome;
   stepsUsed: number;
 }): { plan: RunPlan; conversation: DriveConversation } => ({
   plan: fallbackPlan(plan, fallback, stepsUsed),
   conversation: {
-    modelMessages: sanitizeMessagesForFallback([
-      ...conversationMessages(conversation),
-      ...stepMessages,
-    ]),
+    modelMessages: sanitizeMessagesForFallback(
+      fallbackConversationMessages({ conversation, outcome }),
+    ),
   },
 });
 
@@ -610,7 +686,7 @@ export const attemptSequence = (opts: {
           plan,
           conversation,
           fallback: decision.fallback,
-          stepMessages: outcome.stepMessages,
+          outcome,
           stepsUsed: steps.length,
         }));
         return { next: true };
@@ -635,6 +711,29 @@ export const attemptSequence = (opts: {
   };
 };
 
+const replaceSteeringChunkParts = (steering: SteeringAttempt) =>
+  new TransformStream<
+    InferUIMessageChunk<PlatypusUIMessage>,
+    InferUIMessageChunk<PlatypusUIMessage>
+  >({
+    transform(chunk, controller) {
+      if (chunk.type === "steering-message") {
+        const entryParts = steering.steeringParts(chunk.id);
+        if (entryParts) {
+          controller.enqueue({
+            ...chunk,
+            parts: replaceSteeringPartParts(chunk.parts, entryParts) as Extract<
+              InferUIMessageChunk<PlatypusUIMessage>,
+              { type: "steering-message" }
+            >["parts"],
+          });
+          return;
+        }
+      }
+      controller.enqueue(chunk);
+    },
+  });
+
 const runStreamedDrive = (
   opts: AgentSessionDriveOptions,
   behavior: StreamedBehavior,
@@ -650,6 +749,7 @@ const runStreamedDrive = (
     fallback,
     prompt: givenPrompt,
     modelMessages: givenMessages,
+    steering,
     ...loopOpts
   } = opts;
 
@@ -688,9 +788,11 @@ const runStreamedDrive = (
     consume: ReadableStream<InferUIMessageChunk<PlatypusUIMessage>>;
   } => {
     const { conversation, ...attempt } = attempts.current();
+    const steeringAttempt = steering?.startAttempt();
     const build = () =>
       modelLoop({
         ...loopOpts,
+        ...(steeringAttempt ? { steering: steeringAttempt } : {}),
         ...conversation,
         ...attempt,
         run,
@@ -713,8 +815,13 @@ const runStreamedDrive = (
         ? withChildCausation(causation.agentId, build)
         : withAgentCausation(causation.agentId, build);
 
+    const withSteering = steeringAttempt
+      ? loop.chunks.pipeThrough(replaceSteeringChunkParts(steeringAttempt))
+      : loop.chunks;
     // why: the SDK reuses a continued message id but re-emits none of its parts
-    const withSeeded = loop.chunks.pipeThrough(replaySeededParts(foldMessages));
+    const withSeeded = withSteering.pipeThrough(
+      replaySeededParts(foldMessages),
+    );
 
     const consume = split(
       events ? withSeeded.pipeThrough(recordRunEvents(events)) : withSeeded,

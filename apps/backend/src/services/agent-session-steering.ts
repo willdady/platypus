@@ -1,14 +1,19 @@
 import { convertToModelMessages, type UserModelMessage } from "ai";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, exists, isNull, ne, or } from "drizzle-orm";
 import { db } from "../index.ts";
-import { agentSessionInbox as agentSessionInboxTable } from "../db/schema.ts";
-import { inlineFileUrls } from "../storage/utils.ts";
+import {
+  agentSession as agentSessionTable,
+  agentSessionInbox as agentSessionInboxTable,
+} from "../db/schema.ts";
+import { inlineFileUrls, rewriteStorageUrls } from "../storage/utils.ts";
+import { backendBaseUrl } from "../base-urls.ts";
 import { normalizeFileParts } from "./file-gate.ts";
 import { convertDataPart } from "../sandbox/upload-note.ts";
 import {
   createRunSteering,
   type DriveSteering,
   type RunSteering,
+  type SteeringAttempt,
 } from "../runs/steering.ts";
 import {
   markInboxEntriesDelivered,
@@ -88,7 +93,31 @@ export const createInboxSteering = (
     }
   };
 
-  const readInboxInner = async (steering: RunSteering): Promise<void> => {
+  const sessionHoldsClaim = () =>
+    exists(
+      db
+        .select({ id: agentSessionTable.id })
+        .from(agentSessionTable)
+        .where(
+          and(
+            eq(agentSessionTable.id, agentSessionId),
+            eq(agentSessionTable.runClaim, claimToken),
+          ),
+        ),
+    );
+
+  const servedPartsFor = (
+    entry: Pick<InboxRow, "id" | "parts">,
+  ): InboxRow["parts"] =>
+    rewriteStorageUrls(
+      [{ id: entry.id, role: "user", parts: entry.parts }],
+      backendBaseUrl(),
+    )[0]?.parts ?? entry.parts;
+
+  const readInboxInner = async (
+    steering: RunSteering,
+    partsById: Map<string, InboxRow["parts"]>,
+  ): Promise<void> => {
     const taken = await db
       .update(agentSessionInboxTable)
       .set({ takenBy: claimToken, updatedAt: new Date() })
@@ -98,7 +127,11 @@ export const createInboxSteering = (
           eq(agentSessionInboxTable.kind, "user"),
           eq(agentSessionInboxTable.delivery, "steer"),
           eq(agentSessionInboxTable.state, "waiting"),
-          isNull(agentSessionInboxTable.takenBy),
+          or(
+            isNull(agentSessionInboxTable.takenBy),
+            ne(agentSessionInboxTable.takenBy, claimToken),
+          ),
+          sessionHoldsClaim(),
         ),
       )
       .returning();
@@ -158,6 +191,7 @@ export const createInboxSteering = (
         continue;
       }
 
+      partsById.set(entry.id, servedPartsFor(entry));
       void steering.steer(message, entry.id).then(
         async (outcome) => {
           if (outcome.type === "delivered") return;
@@ -179,13 +213,16 @@ export const createInboxSteering = (
   };
 
   return {
-    startAttempt: () => {
+    startAttempt: (): SteeringAttempt => {
       const steering = createRunSteering();
+      const partsById = new Map<string, InboxRow["parts"]>();
       return {
         streamOptions: steering.streamOptions,
+        deliveredMessages: steering.deliveredMessages,
+        steeringParts: (entryId) => partsById.get(entryId),
         readInbox: async () => {
           try {
-            await readInboxInner(steering);
+            await readInboxInner(steering, partsById);
           } catch (error) {
             logger.error(
               { agentSessionId, ...errorLogFields(error) },

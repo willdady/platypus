@@ -204,6 +204,8 @@ describe("an overflow right after a tool step (R3)", () => {
     const driveSteering: DriveSteering = {
       startAttempt: () => ({
         streamOptions: steering.streamOptions,
+        deliveredMessages: () => [],
+        steeringParts: () => undefined,
         readInbox: () => {
           reads += 1;
           if (reads === 2) {

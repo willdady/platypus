@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APICallError } from "ai";
+import { APICallError, type UserModelMessage } from "ai";
 import { MockLanguageModelV3 } from "ai/test";
 import { startRun } from "./run-lifecycle.ts";
 import { RunEventRecorder } from "./run-events.ts";
@@ -40,6 +40,7 @@ const outcomeOf = (
     totalUsage: {},
     stepMessages: [{ role: "assistant", content: "earlier step" }],
     completedSteps: steps,
+    deliveredSteering: [],
     ...(opts.error
       ? {
           failure: (opts.error as Error).message,
@@ -104,6 +105,67 @@ describe("attemptSequence", () => {
       { role: "assistant", content: "earlier step" },
     ]);
     expect(run.stats.fallback).toEqual({ from: PRIMARY, to: FALLBACK });
+  });
+
+  it("places delivered steering after earlier steps and before its own step response", () => {
+    const { attempts } = sequence();
+    const steering = {
+      role: "user",
+      content: [{ type: "text", text: "steering" }],
+    } satisfies UserModelMessage;
+    const outcome: ModelLoopOutcome = {
+      ...outcomeOf({ error: apiError(503) }),
+      stepMessages: [],
+      completedSteps: [
+        {
+          toolCalls: [],
+          stepNumber: 0,
+          response: {
+            messages: [
+              { role: "assistant", content: [{ type: "text", text: "first" }] },
+            ],
+          },
+          experimental_steeringMessages: [steering],
+        },
+      ],
+      deliveredSteering: [{ id: "entry-1", message: steering, stepNumber: 0 }],
+    };
+
+    attempts.settle(outcome);
+
+    expect(attempts.current().conversation.modelMessages).toEqual([
+      { role: "user", content: "hi" },
+      steering,
+      { role: "assistant", content: [{ type: "text", text: "first" }] },
+    ]);
+  });
+
+  it("does not duplicate a steering message a completed step's response already carries", () => {
+    const { attempts } = sequence();
+    const steering = {
+      role: "user",
+      content: [{ type: "text", text: "steering" }],
+    } satisfies UserModelMessage;
+    const outcome: ModelLoopOutcome = {
+      ...outcomeOf({ error: apiError(503) }),
+      stepMessages: [],
+      completedSteps: [
+        {
+          toolCalls: [],
+          stepNumber: 0,
+          response: { messages: [steering] },
+          experimental_steeringMessages: [steering],
+        },
+      ],
+      deliveredSteering: [{ id: "entry-1", message: steering, stepNumber: 0 }],
+    };
+
+    attempts.settle(outcome);
+
+    expect(attempts.current().conversation.modelMessages).toEqual([
+      { role: "user", content: "hi" },
+      steering,
+    ]);
   });
 
   it("records the switch as a model-switch Run event", () => {
