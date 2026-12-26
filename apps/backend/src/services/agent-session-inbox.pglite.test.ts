@@ -562,6 +562,53 @@ describe("the Session Inbox", () => {
     expect(harness.calls[0]?.messages.at(-1)?.id).toBe("entry-1");
   });
 
+  it("skips an entry whose id an ordinary Turn already used and answers the entry behind it", async () => {
+    await seedSession();
+    await pg.query(
+      `INSERT INTO "agent_session_inbox"
+         ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
+       VALUES ($1, 'used-by-turn', 1, 'user', 'queue', '[{"type":"text","text":"from inbox"}]'::jsonb, 'waiting'),
+              ($1, 'behind', 2, 'user', 'queue', '[{"type":"text","text":"behind"}]'::jsonb, 'waiting')`,
+      [SESSION],
+    );
+
+    await startTurn({
+      scope: ownerScope(),
+      agentSessionId: SESSION,
+      request: {
+        trigger: "submit",
+        agentId: AGENT,
+        message: {
+          id: "used-by-turn",
+          role: "user",
+          parts: [{ type: "text", text: "ordinary turn" }],
+        },
+        parentId: null,
+      },
+      includeMemories: true,
+      origin: "http://backend",
+      caller: "owner",
+    });
+
+    await vi.waitFor(async () => {
+      expect((await inboxRows()).map(({ state }) => state)).toEqual([
+        "delivered",
+        "delivered",
+      ]);
+    });
+    expect(harness.calls).toHaveLength(2);
+    expect(harness.calls[1]?.messages.at(-1)?.id).toBe("behind");
+    const used = await pg.query<{ parts: unknown[] }>(
+      `SELECT "parts" FROM "agent_session_message"
+       WHERE "agent_session_id" = $1 AND "id" = 'used-by-turn'`,
+      [SESSION],
+    );
+    expect(used.rows).toEqual([
+      { parts: [{ type: "text", text: "ordinary turn" }] },
+    ]);
+    expect(await messageIds()).toContain("behind");
+  });
+
   it("starts nothing while a Tool approval is waiting, then answers after the approval reply ends", async () => {
     const asked = {
       type: "tool-wipe",

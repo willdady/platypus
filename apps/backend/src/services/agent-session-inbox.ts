@@ -9,6 +9,7 @@ import { db, type Executor, type Tx } from "../index.ts";
 import {
   agentSession as agentSessionTable,
   agentSessionInbox as agentSessionInboxTable,
+  agentSessionMessage as agentSessionMessageTable,
   user as userTable,
   workspace as workspaceTable,
 } from "../db/schema.ts";
@@ -219,7 +220,7 @@ const lockInboxRow = async (
 };
 
 const setWaitingEntry = async (
-  tx: Tx,
+  database: Executor | Tx,
   agentSessionId: string,
   id: string,
   values: Partial<
@@ -229,7 +230,7 @@ const setWaitingEntry = async (
     >
   >,
 ): Promise<InboxRow | undefined> => {
-  const [updated] = await tx
+  const [updated] = await database
     .update(agentSessionInboxTable)
     .set(values)
     .where(
@@ -294,6 +295,22 @@ export const createInboxEntry = async (
         )
         .limit(1);
       if (existing) return { row: existing, created: false };
+
+      const [existingMessage] = await tx
+        .select({ id: agentSessionMessageTable.id })
+        .from(agentSessionMessageTable)
+        .where(
+          and(
+            eq(agentSessionMessageTable.agentSessionId, scope.agentSessionId),
+            eq(agentSessionMessageTable.id, input.id),
+          ),
+        )
+        .limit(1);
+      if (existingMessage) {
+        throw new ConflictError(
+          "A message with this id already exists in this Session",
+        );
+      }
 
       const [highest] = await tx
         .select({ position: max(agentSessionInboxTable.position) })
@@ -484,7 +501,8 @@ const startNextTurnFromInboxInner = async ({
   agentSessionId: string;
   workspaceId: string;
 }): Promise<StartNextInboxOutcome> => {
-  for (let attempt = 0; attempt < MAX_CLAIM_RETRIES; attempt += 1) {
+  let claimAttempts = 0;
+  while (claimAttempts < MAX_CLAIM_RETRIES) {
     const session = await loadInboxSession(agentSessionId, workspaceId);
     if (!session || !isOwnInboxSession(session)) return "none";
     if (agentSessionRunIsLive(session)) return "live";
@@ -494,6 +512,24 @@ const startNextTurnFromInboxInner = async ({
     );
     const entry = entries[0];
     if (!entry) return "none";
+
+    const [existingMessage] = await db
+      .select({ id: agentSessionMessageTable.id })
+      .from(agentSessionMessageTable)
+      .where(
+        and(
+          eq(agentSessionMessageTable.agentSessionId, agentSessionId),
+          eq(agentSessionMessageTable.id, entry.id),
+        ),
+      )
+      .limit(1);
+    if (existingMessage) {
+      await setWaitingEntry(db, agentSessionId, entry.id, {
+        state: "delivered",
+        updatedAt: new Date(),
+      });
+      continue;
+    }
 
     const { messages } = await loadActivePath(
       agentSessionId,
@@ -574,9 +610,15 @@ const startNextTurnFromInboxInner = async ({
       discardResponse(response, agentSessionId);
       return "started";
     } catch (error) {
-      if (error instanceof InboxClaimRetryError) continue;
+      if (error instanceof InboxClaimRetryError) {
+        claimAttempts += 1;
+        continue;
+      }
       // why: another instance wrote this entry's message first; retry re-reads
-      if (isUniqueViolation(error)) continue;
+      if (isUniqueViolation(error)) {
+        claimAttempts += 1;
+        continue;
+      }
       if (error instanceof ConflictError) return "busy";
       logger.error(
         {

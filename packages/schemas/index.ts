@@ -454,6 +454,12 @@ export const formatFileSize = (bytes: number): string => {
   return `${value.toFixed(1).replace(/\.0$/, "")} ${units[unit]}`;
 };
 
+const turnMessagePartsSchema = z.array(
+  z.looseObject({
+    type: z.enum(["text", "file", "data-sandbox-upload"]),
+  }),
+);
+
 /**
  * A Turn: a new user message and the id it follows, the id of a reply
  * to regenerate, or the answers to a reply's tool approvals. An answer is only
@@ -463,12 +469,6 @@ export const formatFileSize = (bytes: number): string => {
  * metadata, which only the server writes. The backend also runs it through the
  * AI SDK's `validateUIMessages`, which knows each part's shape.
  */
-const turnMessagePartsSchema = z.array(
-  z.looseObject({
-    type: z.enum(["text", "file", "data-sandbox-upload"]),
-  }),
-);
-
 export const turnSubmitSchema = z.discriminatedUnion("trigger", [
   turnInputSchema
     .extend({
@@ -530,8 +530,8 @@ export const agentSessionCompactSchema = z.strictObject({
 
 export type TurnSubmitData = z.infer<typeof turnSubmitSchema>;
 
-// Agent Session inbox (issue #2593): a message saved for a Session while its
-// Agent is replying, to become a Turn of its own when the reply ends.
+// Agent Session inbox: a message saved for a Session while its Agent is
+// replying, to become a Turn of its own when the reply ends.
 
 export const agentSessionInboxKindSchema = z.enum(["user", "task_result"]);
 export type AgentSessionInboxKind = z.infer<typeof agentSessionInboxKindSchema>;

@@ -430,6 +430,55 @@ describe("Session Inbox routes", () => {
     expect(removeRemoved.status).toBe(409);
   });
 
+  it("refuses an id already used by a message, but returns a saved entry with that id", async () => {
+    asOwner();
+    await seedSession("own-1");
+    await pg.query(
+      `INSERT INTO "agent_session_message"
+         ("agent_session_id", "id", "parent_id", "role", "parts")
+       VALUES ('own-1', 'used-by-message', NULL, 'user', '[{"type":"text","text":"hi"}]'::jsonb)`,
+    );
+
+    const conflict = await postEntry("own-1", textEntry("used-by-message"));
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toEqual({
+      error: "A message with this id already exists in this Session",
+    });
+    expect(
+      (
+        await pg.query(
+          `SELECT 1 FROM "agent_session_inbox"
+           WHERE "agent_session_id" = 'own-1' AND "id" = 'used-by-message'`,
+        )
+      ).rows,
+    ).toEqual([]);
+
+    await seedEntry("own-1", "delivered-1", { state: "delivered" });
+    await pg.query(
+      `INSERT INTO "agent_session_message"
+         ("agent_session_id", "id", "parent_id", "role", "parts")
+       VALUES ('own-1', 'delivered-1', NULL, 'user', '[{"type":"text","text":"hi"}]'::jsonb)`,
+    );
+    const duplicate = await postEntry("own-1", {
+      ...textEntry("delivered-1", "changed"),
+      delivery: "steer",
+    });
+    expect(duplicate.status).toBe(200);
+    expect(await duplicate.json()).toMatchObject({
+      id: "delivered-1",
+      state: "delivered",
+      delivery: "queue",
+      parts: [{ type: "text", text: "delivered-1" }],
+    });
+    expect(
+      (
+        await pg.query(
+          `SELECT 1 FROM "agent_session_inbox" WHERE "agent_session_id" = 'own-1'`,
+        )
+      ).rows,
+    ).toHaveLength(1);
+  });
+
   it("refuses edits and removal of delivered and taken entries", async () => {
     asOwner();
     await seedSession("own-1", { runClaim: "claim-1" });

@@ -15,7 +15,7 @@ Each entry is delivered once. Starting its Turn claims the Session and inserts
 the User message in the same transaction that marks the entry `delivered`, so
 two backend instances racing for the same Session produce one reply and one
 User message; the loser leaves the row waiting and logs no error. A Turn is
-refused while a Tool approval is answered or another run is live, and the entry
+refused while a Tool approval is waiting for an answer or another run is live, and the entry
 waits until that run has ended. `steer` entries go before `queue` entries, and
 within each the lowest position goes first.
 
