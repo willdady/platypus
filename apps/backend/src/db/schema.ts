@@ -273,6 +273,10 @@ export const agentSession = pgTable(
     triggerRunId: t
       .text("trigger_run_id")
       .references((): AnyPgColumn => triggerRun.id, { onDelete: "cascade" }),
+    // why: set for a delegated Session, whose parent is the Session whose Agent delegated the task
+    parentAgentSessionId: t
+      .text("parent_agent_session_id")
+      .references((): AnyPgColumn => agentSession.id, { onDelete: "cascade" }),
 
     createdAt: t.timestamp("created_at").notNull().defaultNow(),
     updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -296,9 +300,12 @@ export const agentSession = pgTable(
       .where(sql`${t.status} = 'running'`),
     index("idx_agent_session_a2a_token_id").on(t.a2aTokenId),
     index("idx_agent_session_trigger_run_id").on(t.triggerRunId),
+    index("idx_agent_session_parent_agent_session_id").on(
+      t.parentAgentSessionId,
+    ),
     check(
       "agent_session_one_binding",
-      sql`${t.a2aEndpointId} is null or ${t.triggerRunId} is null`,
+      sql`num_nonnulls(${t.a2aEndpointId}, ${t.triggerRunId}, ${t.parentAgentSessionId}) <= 1`,
     ),
     foreignKey({
       name: "agent_session_active_leaf_fk",

@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { validate } from "../validate.ts";
 import { db } from "../index.ts";
 import {
+  agent as agentTable,
   agentSession as agentSessionTable,
   agentSessionRecap as agentSessionRecapTable,
 } from "../db/schema.ts";
@@ -15,7 +16,7 @@ import {
   agentSessionListQuerySchema,
   turnSubmitSchema,
 } from "@platypus/schemas";
-import { and, asc, count, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { requireAuth } from "../middleware/authentication.ts";
 import {
   requireOrgAccess,
@@ -80,10 +81,52 @@ const servedMessages = (
     ),
   );
 
+type DelegatedBy = {
+  agentSessionId: string;
+  agentId: string;
+  agentName: string;
+  triggerRunId: string | null;
+};
+
+const loadDelegatedBy = async (
+  parentAgentSessionIds: string[],
+  workspaceId: string,
+): Promise<Map<string, DelegatedBy>> => {
+  const wanted = [...new Set(parentAgentSessionIds)];
+  if (wanted.length === 0) return new Map();
+  const rows = await db
+    .select({
+      id: agentSessionTable.id,
+      agentId: agentSessionTable.agentId,
+      triggerRunId: agentSessionTable.triggerRunId,
+      agentName: agentTable.name,
+    })
+    .from(agentSessionTable)
+    .innerJoin(agentTable, eq(agentTable.id, agentSessionTable.agentId))
+    .where(
+      and(
+        inArray(agentSessionTable.id, wanted),
+        eq(agentSessionTable.workspaceId, workspaceId),
+      ),
+    );
+  return new Map(
+    rows.map((row) => [
+      row.id,
+      {
+        agentSessionId: row.id,
+        agentId: row.agentId,
+        agentName: row.agentName,
+        triggerRunId: row.triggerRunId,
+      },
+    ]),
+  );
+};
+
 const agentSessionResponse = (
   agentSession: typeof agentSessionTable.$inferSelect,
   label: AgentSessionLabelEntry,
   agentState: AgentSessionAgentState = null,
+  delegatedBy?: DelegatedBy,
 ) => {
   const {
     memorySnapshot: _memorySnapshot,
@@ -101,11 +144,13 @@ const agentSessionResponse = (
     a2aEndpointId,
     a2aClientName,
     triggerRunId,
+    parentAgentSessionId,
     ...response
   } = agentSession;
   return {
     ...response,
     lastActiveAt: lastActiveAtOf(agentSession),
+    ...(delegatedBy ? { delegatedBy } : {}),
     ...(isA2aAgentSession({ a2aEndpointId })
       ? {
           readOnlyReason: "a2a_client" as const,
@@ -113,11 +158,13 @@ const agentSessionResponse = (
         }
       : triggerRunId
         ? { readOnlyReason: "trigger_run" as const }
-        : agentState === "detached"
-          ? { readOnlyReason: "agent_detached" as const }
-          : agentState === "archived"
-            ? { readOnlyReason: "agent_archived" as const }
-            : {}),
+        : parentAgentSessionId
+          ? { readOnlyReason: "delegated_task" as const }
+          : agentState === "detached"
+            ? { readOnlyReason: "agent_detached" as const }
+            : agentState === "archived"
+              ? { readOnlyReason: "agent_archived" as const }
+              : {}),
     ...(label.labelText !== undefined
       ? { labelText: label.labelText }
       : { label: label.label }),
@@ -142,17 +189,29 @@ agentSession.get(
   validate("query", agentSessionListQuerySchema),
   async (c) => {
     const { workspaceId } = workspaceScopeOf(c);
-    const { limit, offset, agentId, kind, status } = c.req.valid("query");
+    const { limit, offset, agentId, kind, status, parentAgentSessionId } =
+      c.req.valid("query");
+
+    const delegatedOfParent = parentAgentSessionId
+      ? eq(agentSessionTable.parentAgentSessionId, parentAgentSessionId)
+      : kind === "delegated"
+        ? isNotNull(agentSessionTable.parentAgentSessionId)
+        : isNull(agentSessionTable.parentAgentSessionId);
+    const kindClause =
+      parentAgentSessionId || kind === "delegated"
+        ? undefined
+        : kind === "a2a"
+          ? isNotNull(agentSessionTable.a2aEndpointId)
+          : kind === "interactive"
+            ? isNull(agentSessionTable.a2aEndpointId)
+            : undefined;
 
     const whereClause = and(
       eq(agentSessionTable.workspaceId, workspaceId),
       isNull(agentSessionTable.triggerRunId),
+      delegatedOfParent,
+      kindClause,
       ...(agentId ? [eq(agentSessionTable.agentId, agentId)] : []),
-      ...(kind === "a2a"
-        ? [isNotNull(agentSessionTable.a2aEndpointId)]
-        : kind === "interactive"
-          ? [isNull(agentSessionTable.a2aEndpointId)]
-          : []),
       ...(status ? [eq(agentSessionTable.status, status)] : []),
     );
 
@@ -164,6 +223,7 @@ agentSession.get(
         agentId: agentSessionTable.agentId,
         a2aClientName: agentSessionTable.a2aClientName,
         a2aEndpointId: agentSessionTable.a2aEndpointId,
+        parentAgentSessionId: agentSessionTable.parentAgentSessionId,
         lastTurnAt: agentSessionTable.lastTurnAt,
         createdAt: agentSessionTable.createdAt,
         updatedAt: agentSessionTable.updatedAt,
@@ -175,6 +235,12 @@ agentSession.get(
       .offset(offset);
 
     const labels = await loadAgentSessionLabels(records);
+    const delegatedBy = await loadDelegatedBy(
+      records.flatMap((record) =>
+        record.parentAgentSessionId ? [record.parentAgentSessionId] : [],
+      ),
+      workspaceId,
+    );
 
     const { totalCount } = oneRow(
       await db
@@ -189,21 +255,28 @@ agentSession.get(
           a2aClientName,
           a2aEndpointId,
           activeLeafId: _activeLeafId,
+          parentAgentSessionId,
           lastTurnAt,
           ...record
-        }) => ({
-          ...record,
-          lastActiveAt: lastActiveAtOf({
-            lastTurnAt,
-            createdAt: record.createdAt,
-          }),
-          labelText: agentSessionLabelTextFromLookup(labels, record),
-          ...(a2aClientName
-            ? { a2aClientName }
-            : a2aEndpointId
-              ? { a2aClientName: null }
-              : {}),
-        }),
+        }) => {
+          const by = parentAgentSessionId
+            ? delegatedBy.get(parentAgentSessionId)
+            : undefined;
+          return {
+            ...record,
+            lastActiveAt: lastActiveAtOf({
+              lastTurnAt,
+              createdAt: record.createdAt,
+            }),
+            labelText: agentSessionLabelTextFromLookup(labels, record),
+            ...(by ? { delegatedBy: by } : {}),
+            ...(a2aClientName
+              ? { a2aClientName }
+              : a2aEndpointId
+                ? { a2aClientName: null }
+                : {}),
+          };
+        },
       ),
       totalCount,
     });
@@ -245,8 +318,16 @@ agentSession.get(
       agentSessionRow,
       workspaceId,
     );
+    const delegatedBy = agentSessionRow.parentAgentSessionId
+      ? (
+          await loadDelegatedBy(
+            [agentSessionRow.parentAgentSessionId],
+            workspaceId,
+          )
+        ).get(agentSessionRow.parentAgentSessionId)
+      : undefined;
     return c.json({
-      ...agentSessionResponse(agentSessionRow, label, agentState),
+      ...agentSessionResponse(agentSessionRow, label, agentState, delegatedBy),
       messages: servedMessages(messages, backendBaseUrl()),
       tree,
       summaries,

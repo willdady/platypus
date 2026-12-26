@@ -9,7 +9,10 @@ import {
 import { randomUUID } from "node:crypto";
 import { desc, eq } from "drizzle-orm";
 import { db } from "../index.ts";
-import { agentSessionSummary } from "../db/schema.ts";
+import {
+  agentSession as agentSessionTable,
+  agentSessionSummary,
+} from "../db/schema.ts";
 import { clearStaleToolResults } from "../runs/tool-result-clearing.ts";
 import { LOAD_SKILL_TOOL_NAME } from "../tools/turn-tool-names.ts";
 import {
@@ -455,6 +458,13 @@ export const takeTranscriptSummary = async (
 
   let anchorIndex = summaryAnchorIndex(path, keptTurns);
   if (anchorIndex === undefined) return undefined;
+
+  const [sourceSession] = await db
+    .select({ parentAgentSessionId: agentSessionTable.parentAgentSessionId })
+    .from(agentSessionTable)
+    .where(eq(agentSessionTable.id, agentSessionId))
+    .limit(1);
+  if (sourceSession?.parentAgentSessionId) return undefined;
 
   type SummaryInput = {
     anchorIndex: number;

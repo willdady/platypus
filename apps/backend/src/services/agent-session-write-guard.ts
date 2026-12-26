@@ -13,6 +13,9 @@ const AGENT_SESSION_READ_ONLY_MESSAGE = "A Trigger run's Session is read-only";
 export const A2A_AGENT_SESSION_READ_ONLY_MESSAGE =
   "This Session belongs to an A2A client and can't be changed here";
 
+export const DELEGATED_AGENT_SESSION_READ_ONLY_MESSAGE =
+  "This Session belongs to a delegated task and can't be changed here";
+
 export const AGENT_SESSION_NO_AGENT_MESSAGE =
   "This Session has no Agent and cannot be continued";
 
@@ -38,14 +41,23 @@ export const refuseA2aAgentSession = (
     throw new ConflictError(A2A_AGENT_SESSION_READ_ONLY_MESSAGE);
 };
 
+export const refuseDelegatedAgentSession = (
+  agentSession: { parentAgentSessionId?: string | null } | undefined,
+): void => {
+  if (agentSession?.parentAgentSessionId != null)
+    throw new ConflictError(DELEGATED_AGENT_SESSION_READ_ONLY_MESSAGE);
+};
+
 export const refuseUnwritableAgentSession = (
   agentSession: {
     triggerRunId: string | null;
     a2aEndpointId?: string | null;
+    parentAgentSessionId?: string | null;
   },
   caller: AgentSessionCaller,
 ): void => {
   refuseTriggerRunAgentSession(agentSession);
+  refuseDelegatedAgentSession(agentSession);
   if (caller === "owner") refuseA2aAgentSession(agentSession);
 };
 

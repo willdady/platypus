@@ -925,6 +925,13 @@
       "when": 1798246261149,
       "tag": "0131_drop_daily_summaries",
       "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1798254461838,
+      "tag": "0132_perpetual_purifiers",
+      "breakpoints": true
     }
   ]
 }

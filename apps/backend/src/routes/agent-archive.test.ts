@@ -281,6 +281,42 @@ describe("Agent archive API", () => {
       expect(archived.status).toBe(200);
     });
 
+    it("refuses archiving an Agent with a replying delegated Session", async () => {
+      mockSession();
+      const fake = world({
+        rows: {
+          agent_session: [
+            {
+              id: "parent",
+              workspaceId,
+              agentId: "agent-2",
+              status: "succeeded",
+              runHeartbeatAt: new Date(),
+            },
+            {
+              id: "delegated",
+              workspaceId,
+              agentId: "agent-1",
+              status: "running",
+              runHeartbeatAt: new Date(),
+              parentAgentSessionId: "parent",
+            },
+          ],
+        },
+      });
+
+      const res = await request("PUT", `${wsBase}/agent-1/archive`);
+
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({
+        error:
+          "This Agent is replying. Stop it or wait until it finishes, then archive it",
+      });
+      expect(
+        fake.tables.agent.find((a) => a.id === "agent-1")?.archivedAt,
+      ).toBeNull();
+    });
+
     it("keeps the first date when archiving an already archived Agent", async () => {
       mockSession();
       const first = new Date("2026-01-01T00:00:00.000Z");

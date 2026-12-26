@@ -1,4 +1,14 @@
-import { and, count, desc, eq, inArray, max, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  exists,
+  inArray,
+  max,
+  or,
+  sql,
+} from "drizzle-orm";
 import { nanoid } from "nanoid";
 import {
   ARTIFACT_CONTENT_TOO_LARGE_MESSAGE,
@@ -12,6 +22,7 @@ import {
 } from "@platypus/schemas";
 import {
   agent as agentTable,
+  agentSession as agentSessionTable,
   artifact as artifactTable,
   artifactVersion as artifactVersionTable,
 } from "../db/schema.ts";
@@ -415,7 +426,24 @@ export async function listArtifacts(
     term ? sql`${artifactTable.title} ILIKE ${`%${term}%`}` : undefined,
     query.type ? eq(artifactTable.type, query.type) : undefined,
     query.sourceAgentSessionId
-      ? eq(artifactTable.sourceAgentSessionId, query.sourceAgentSessionId)
+      ? or(
+          eq(artifactTable.sourceAgentSessionId, query.sourceAgentSessionId),
+          exists(
+            database
+              .select({ id: agentSessionTable.id })
+              .from(agentSessionTable)
+              .where(
+                and(
+                  eq(agentSessionTable.id, artifactTable.sourceAgentSessionId),
+                  eq(
+                    agentSessionTable.parentAgentSessionId,
+                    query.sourceAgentSessionId,
+                  ),
+                  eq(agentSessionTable.workspaceId, scope.workspaceId),
+                ),
+              ),
+          ),
+        )
       : undefined,
   );
 

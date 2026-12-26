@@ -84,6 +84,7 @@ const startTurnInner = async (
       runHeartbeatAt: agentSessionTable.runHeartbeatAt,
       updatedAt: agentSessionTable.updatedAt,
       a2aEndpointId: agentSessionTable.a2aEndpointId,
+      parentAgentSessionId: agentSessionTable.parentAgentSessionId,
       activeLeafId: agentSessionTable.activeLeafId,
       triggerRunId: agentSessionTable.triggerRunId,
       agentId: agentSessionTable.agentId,
