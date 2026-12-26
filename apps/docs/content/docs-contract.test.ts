@@ -2425,6 +2425,13 @@ const BACKEND_CONSTANTS = [
     files: ["self-hosting/production.mdx", "self-hosting/upgrading.mdx"],
     cost: "An Operator sizes a proxy limit for `/auth/get-session` against a bound the backend does not use.",
   },
+  {
+    source: "apps/frontend/lib/agent-session-list-poll.ts",
+    name: "AGENT_SESSION_LIST_POLL_INTERVAL_MS",
+    phrase: (ms: number) => `${ms / 1_000} seconds`,
+    files: ["building-with-platypus/sessions.mdx"],
+    cost: "A User watching Delegated tasks expects the tray to refresh while a task runs at the cadence the page states.",
+  },
 ] as const;
 
 describe("backend constants the concept pages quote", () => {

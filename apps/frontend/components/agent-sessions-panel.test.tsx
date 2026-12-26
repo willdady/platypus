@@ -39,7 +39,17 @@ import {
 const SCOPE = { orgId: "org1", workspaceId: "ws1" };
 const BASE = "/org1/workspace/ws1";
 
-type Row = { id: string; status: string; a2aClientName?: string | null };
+type Row = {
+  id: string;
+  status: string;
+  a2aClientName?: string | null;
+  delegatedBy?: {
+    agentSessionId: string;
+    agentId: string;
+    agentName: string;
+    triggerRunId: string | null;
+  };
+};
 let sessions: Row[] = [];
 let deleteResponse: () => Response;
 const requests: string[] = [];
@@ -47,6 +57,22 @@ const intersect = vi.hoisted(() => ({ reveal: () => {} }));
 
 function row(id: string, over: Partial<Row> = {}): Row {
   return { id, status: "succeeded", ...over };
+}
+
+function delegatedRow(
+  id: string,
+  over: Partial<Row> = {},
+  agentName = "Parent Agent",
+): Row {
+  return row(id, {
+    delegatedBy: {
+      agentSessionId: "parent-1",
+      agentId: "parent-agent",
+      agentName,
+      triggerRunId: null,
+    },
+    ...over,
+  });
 }
 
 function respond(input: RequestInfo | URL, init?: RequestInit) {
@@ -65,9 +91,17 @@ function respond(input: RequestInfo | URL, init?: RequestInit) {
     return Promise.resolve(Response.json({ results: [], totalCount: 0 }));
   }
   const status = url.searchParams.get("status");
-  const matching = sessions.filter(
-    (session) => !status || session.status === status,
-  );
+  const kind = url.searchParams.get("kind");
+  const matching = sessions
+    .filter((session) => {
+      if (kind === "delegated") return Boolean(session.delegatedBy);
+      if (kind === "interactive") {
+        return !session.a2aClientName && !session.delegatedBy;
+      }
+      if (kind === "a2a") return Boolean(session.a2aClientName);
+      return !session.delegatedBy;
+    })
+    .filter((session) => !status || session.status === status);
   const offset = Number(url.searchParams.get("offset") ?? 0);
   const limit = Number(url.searchParams.get("limit"));
   return Promise.resolve(
@@ -127,7 +161,10 @@ function renderFresh(ui: React.ReactElement) {
     </SWRConfig>
   );
   const view = render(wrap(ui));
-  return { rerender: (next: React.ReactElement) => view.rerender(wrap(next)) };
+  return {
+    rerender: (next: React.ReactElement) => view.rerender(wrap(next)),
+    unmount: () => view.unmount(),
+  };
 }
 
 beforeEach(() => {
@@ -150,6 +187,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -172,6 +210,13 @@ describe("AgentSessionsPanel", () => {
       within(recent).getByRole("link", { name: /Label c1/ }),
     ).toHaveAttribute("aria-current", "page");
     expect(within(recent).getByText("Telegram")).toBeInTheDocument();
+  });
+
+  it("leaves Failed and Stopped labels to the Delegated tasks tab", async () => {
+    sessions = [row("c1", { status: "failed" })];
+    renderFresh(tray());
+    await screen.findByRole("link", { name: /Label c1/ });
+    expect(screen.queryByText("Failed")).not.toBeInTheDocument();
   });
 
   it("keeps the tray open on a pick, or closes it when it covers the Session", async () => {
@@ -303,6 +348,327 @@ describe("AgentSessionsPanel", () => {
   });
 });
 
+describe("AgentSessionsPanel delegated tasks", () => {
+  it("shows no tabs when the Agent has no delegated tasks", async () => {
+    sessions = [row("c1")];
+    renderFresh(tray());
+    await screen.findByRole("link", { name: /Label c1/ });
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+  });
+
+  it("lists delegated tasks newest first under the Delegated tasks tab with their state and asking Agent", async () => {
+    sessions = [
+      row("c1"),
+      delegatedRow("d2", { status: "running" }),
+      delegatedRow("d1", { status: "failed" }),
+      delegatedRow("d0", { status: "cancelled" }),
+    ];
+    renderFresh(tray({ agentId: "list-delegated" }));
+
+    const sessionsTab = await screen.findByRole("tab", { name: "Sessions" });
+    expect(sessionsTab).toHaveAttribute("aria-selected", "true");
+    expect(
+      screen.getByRole("tab", { name: "Delegated tasks" }),
+    ).toHaveAttribute("aria-selected", "false");
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Delegated tasks" }), {
+      button: 0,
+    });
+    const list = await screen.findByRole("list", { name: "Delegated tasks" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items).toHaveLength(3);
+    expect(
+      within(items[0]).getByRole("link", { name: /Label d2/ }),
+    ).toHaveTextContent("from Parent Agent");
+    expect(
+      within(items[0]).getByRole("img", { name: "Replying" }),
+    ).toBeInTheDocument();
+    expect(within(items[1]).getByText("Failed")).toBeInTheDocument();
+    expect(within(items[2]).getByText("Stopped")).toBeInTheDocument();
+    expect(within(items[0]).getByRole("link")).toHaveAttribute(
+      "href",
+      `${BASE}/sessions/d2?sessions=list-delegated`,
+    );
+    expect(requests).toContain(
+      "GET /organizations/org1/workspaces/ws1/sessions?agentId=list-delegated&kind=delegated&limit=30&offset=0",
+    );
+  });
+
+  it("opens on Delegated tasks when the open Session is delegated, and keeps the User's choice while open", async () => {
+    sessions = [row("c1"), delegatedRow("d1")];
+    const view = renderFresh(
+      tray({
+        agentId: "inline-choice",
+        agentSessionId: "d1",
+        openSessionIsDelegated: true,
+      }),
+    );
+    expect(
+      await screen.findByRole("tab", { name: "Delegated tasks" }),
+    ).toHaveAttribute("aria-selected", "true");
+    expect(
+      await screen.findByRole("list", { name: "Delegated tasks" }),
+    ).toBeInTheDocument();
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Sessions" }), {
+      button: 0,
+    });
+    expect(screen.getByRole("tab", { name: "Sessions" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    view.rerender(
+      tray({
+        agentId: "inline-choice",
+        agentSessionId: "d1",
+        openSessionIsDelegated: true,
+      }),
+    );
+    expect(screen.getByRole("tab", { name: "Sessions" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("remembers the chosen tab across a tray remount until the tray closes", async () => {
+    sessions = [row("c1"), delegatedRow("d1")];
+    const agent = "remember-choice";
+    const first = renderFresh(tray({ agentId: agent }));
+    await screen.findByRole("tab", { name: "Delegated tasks" });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Delegated tasks" }), {
+      button: 0,
+    });
+    await screen.findByRole("list", { name: "Delegated tasks" });
+    first.unmount();
+
+    const second = renderFresh(tray({ agentId: agent, agentSessionId: "c2" }));
+    expect(
+      await screen.findByRole("tab", { name: "Delegated tasks" }),
+    ).toHaveAttribute("aria-selected", "true");
+    second.unmount();
+
+    const closed = renderFresh(button({ agentId: agent, pressed: false }));
+    closed.unmount();
+
+    renderFresh(tray({ agentId: agent }));
+    expect(
+      await screen.findByRole("tab", { name: "Sessions" }),
+    ).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("polls delegated tasks every 3 seconds while the tab shows a running task, and stops when hidden or finished", async () => {
+    sessions = [row("c1"), delegatedRow("d1", { status: "running" })];
+    const agent = "poll-agent";
+    renderFresh(tray({ agentId: agent }));
+    await screen.findByRole("tab", { name: "Delegated tasks" });
+    const delegatedCalls = () =>
+      requests.filter(
+        (request) =>
+          request.startsWith("GET ") &&
+          request.includes(`agentId=${agent}`) &&
+          request.includes("kind=delegated"),
+      ).length;
+    await waitFor(() => expect(delegatedCalls()).toBe(1));
+
+    vi.useFakeTimers();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Delegated tasks" }), {
+      button: 0,
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(delegatedCalls()).toBe(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+    expect(delegatedCalls()).toBe(3);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+    expect(delegatedCalls()).toBe(4);
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Sessions" }), {
+      button: 0,
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    const stopped = delegatedCalls();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9_000);
+    });
+    expect(delegatedCalls()).toBe(stopped);
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Delegated tasks" }), {
+      button: 0,
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    sessions = [row("c1"), delegatedRow("d1", { status: "succeeded" })];
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+    const finished = delegatedCalls();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9_000);
+    });
+    expect(delegatedCalls()).toBe(finished);
+  });
+
+  it("keeps a separate scroll position for each tab", async () => {
+    sessions = [row("c1"), delegatedRow("d1")];
+    renderFresh(tray({ agentId: "scroll-agent" }));
+    await screen.findByRole("tab", { name: "Delegated tasks" });
+    const scroller = screen.getByTestId("agent-sessions-scroll");
+    scroller.scrollTop = 100;
+    fireEvent.scroll(scroller);
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Delegated tasks" }), {
+      button: 0,
+    });
+    await screen.findByRole("list", { name: "Delegated tasks" });
+    await waitFor(() => expect(scroller.scrollTop).toBe(0));
+    scroller.scrollTop = 250;
+    fireEvent.scroll(scroller);
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Sessions" }), {
+      button: 0,
+    });
+    await waitFor(() => expect(scroller.scrollTop).toBe(100));
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Delegated tasks" }), {
+      button: 0,
+    });
+    await waitFor(() => expect(scroller.scrollTop).toBe(250));
+  });
+
+  it("returns to the Sessions tab and its Load more when the last delegated task is deleted", async () => {
+    sessions = [
+      ...Array.from({ length: 60 }, (_, index) => row(`c${index}`)),
+      delegatedRow("d1"),
+    ];
+    renderFresh(
+      tray({
+        agentId: "last-delegated",
+        agentSessionId: "d1",
+        openSessionIsDelegated: true,
+      }),
+    );
+    const delegatedList = await screen.findByRole("list", {
+      name: "Delegated tasks",
+    });
+    const trigger = within(delegatedList).getByRole("button", {
+      name: /^Actions for .*Label d1$/,
+    });
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    const dialog = screen.getByRole("dialog");
+    const deleteButton = within(dialog).getByRole("button", { name: "Delete" });
+    await waitFor(() => expect(deleteButton).toBeEnabled());
+    fireEvent.click(deleteButton);
+
+    await waitFor(() =>
+      expect(screen.queryByRole("tablist")).not.toBeInTheDocument(),
+    );
+    await screen.findByRole("list", { name: "Recent" });
+    await screen.findByRole("button", { name: "Load more" });
+    expect(screen.getAllByRole("listitem")).toHaveLength(30);
+    act(() => intersect.reveal());
+    await waitFor(() =>
+      expect(screen.getAllByRole("listitem")).toHaveLength(60),
+    );
+  });
+
+  it("refreshes the delegated list when its tab is chosen", async () => {
+    sessions = [row("c1"), delegatedRow("d1")];
+    renderFresh(tray({ agentId: "refresh-delegated" }));
+    await screen.findByRole("tab", { name: "Delegated tasks" });
+    const delegatedCalls = () =>
+      requests.filter(
+        (request) =>
+          request.startsWith("GET ") && request.includes("kind=delegated"),
+      ).length;
+    await waitFor(() => expect(delegatedCalls()).toBe(1));
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Delegated tasks" }), {
+      button: 0,
+    });
+    await waitFor(() => expect(delegatedCalls()).toBe(2));
+  });
+
+  it("loads more delegated tasks as the end comes into view", async () => {
+    sessions = [
+      ...Array.from({ length: 30 }, (_, index) => row(`c${index}`)),
+      ...Array.from({ length: 60 }, (_, index) => delegatedRow(`d${index}`)),
+    ];
+    renderFresh(tray({ openSessionIsDelegated: true }));
+    await screen.findByRole("button", { name: "Load more" });
+    expect(
+      within(
+        screen.getByRole("list", { name: "Delegated tasks" }),
+      ).getAllByRole("listitem"),
+    ).toHaveLength(30);
+
+    act(() => intersect.reveal());
+    await waitFor(() =>
+      expect(
+        within(
+          screen.getByRole("list", { name: "Delegated tasks" }),
+        ).getAllByRole("listitem"),
+      ).toHaveLength(60),
+    );
+  });
+
+  it("deletes a delegated task and sends the open one to the Agent's page", async () => {
+    sessions = [row("c1"), delegatedRow("d1"), delegatedRow("d2")];
+    renderFresh(tray({ agentSessionId: "d2", openSessionIsDelegated: true }));
+    const trigger = await screen.findByRole("button", {
+      name: /^Actions for .*Label d2$/,
+    });
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    const dialog = screen.getByRole("dialog");
+    const deleteButton = within(dialog).getByRole("button", { name: "Delete" });
+    await waitFor(() => expect(deleteButton).toBeEnabled());
+    fireEvent.click(deleteButton);
+
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith(
+        `${BASE}/agents/a1/sessions?sessions=a1`,
+      ),
+    );
+    expect(requests).toContain(
+      "DELETE /organizations/org1/workspaces/ws1/sessions/d2",
+    );
+  });
+
+  it("disables Delete while a delegated task is running", async () => {
+    sessions = [row("c1"), delegatedRow("d1", { status: "running" })];
+    renderFresh(tray({ openSessionIsDelegated: true }));
+    const trigger = await screen.findByRole("button", {
+      name: /^Actions for .*Label d1$/,
+    });
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    expect(screen.getByRole("menuitem", { name: "Delete" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
+  it("offers no Delete to someone who does not own the Workspace", async () => {
+    auth.ownsWorkspace = false;
+    sessions = [row("c1"), delegatedRow("d1")];
+    renderFresh(tray({ openSessionIsDelegated: true }));
+    await screen.findByRole("list", { name: "Delegated tasks" });
+    expect(
+      screen.queryByRole("button", { name: /^Actions for/ }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("AgentSessionsButton", () => {
   it("shows the count, capped at 99+, with the full number for screen readers", async () => {
     sessions = Array.from({ length: 120 }, (_, index) => row(`c${index}`));
@@ -327,5 +693,22 @@ describe("AgentSessionsButton", () => {
     expect(
       await screen.findByTestId("agent-sessions-spinner"),
     ).toBeInTheDocument();
+  });
+
+  it("leaves delegated tasks out of its count and spinner", async () => {
+    sessions = [
+      row("c1"),
+      delegatedRow("d1", { status: "running" }),
+      delegatedRow("d2"),
+    ];
+    renderFresh(button());
+    expect(
+      await screen.findByRole("button", {
+        name: "Sessions with this agent, 1",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("agent-sessions-spinner"),
+    ).not.toBeInTheDocument();
   });
 });

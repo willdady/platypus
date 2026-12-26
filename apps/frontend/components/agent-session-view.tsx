@@ -143,8 +143,8 @@ import { AgentSessionReconnectingNotice } from "./agent-session-reconnecting-not
 import {
   AgentSessionsButton,
   AgentSessionsPanel,
-  SessionsTrayLink,
 } from "./agent-sessions-panel";
+import { SessionsTrayLink } from "./sessions-tray-link";
 import { LongSessionNotice } from "./long-session-notice";
 import { MemoryOffNotice } from "./memory-off-notice";
 import { useLongSessionNotice } from "@/hooks/use-long-session-notice";
@@ -850,6 +850,7 @@ export function AgentSessionView({
         agentSessionId={agentSessionId}
         isNewSession={agentSessionData === null}
         turnInFlight={turnInFlight}
+        openSessionIsDelegated={delegatedTaskReadOnly || Boolean(delegatedBy)}
         onClose={closeArtifact}
       />
     ) : null;

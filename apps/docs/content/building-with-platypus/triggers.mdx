@@ -266,10 +266,11 @@ result the Agent produced, written as the run goes. A run that fails or is
 cancelled keeps what it wrote up to that point. A _Suppressed_ run never started,
 so it has none.
 
-The run page shows the **Response** and **Timeline**. Its ⋮ menu also offers
-**View session**, which opens the run's Session for the full Transcript. That
-Session is read-only in the app and is deleted with its run. It is the record
-[Extract Memories](#memories-in-a-run) reads.
+The run page shows the **Response** when the run left one, then its
+**Delegated tasks** when it delegated any, then the **Timeline**. Its ⋮ menu
+also offers **View session**, which opens the run's Session for the full
+Transcript. That Session is read-only in the app and is deleted with its run.
+It is the record [Extract Memories](#memories-in-a-run) reads.
 
 - **It isn't in the sidebar or the Agent's list of Sessions.** The sidebar lists
   Agents, and the list holds an Agent's interactive and A2A Sessions, so a Trigger firing every few
@@ -677,13 +678,22 @@ happened behind the scenes.
 ### Inspect a run
 
 Clicking a row opens the run's own page: the same row at the top, then the
-**Response** when the run left one, then the run's **Timeline**. The Response
-is the final text the Agent produced, and the first thing to read when you
-want to know what a headless run concluded; the Timeline below it explains
-why. A _Suppressed_ row has no page to open, because no
-Agent ran; its three-dot menu still works. On the run's page, the row's
-three-dot menu adds **View trigger's runs**, which goes back to Trigger runs
-filtered to that Trigger.
+**Response** when the run left one, its **Delegated tasks** when it delegated
+any, then the run's **Timeline**. The Response is the final text the Agent
+produced, and the first thing to read when you want to know what a headless run
+concluded; the Timeline below it explains why. A _Suppressed_ row has no page to
+open, because no Agent ran; its three-dot menu still works. On the run's page,
+the row's three-dot menu adds **View trigger's runs**, which goes back to
+Trigger runs filtered to that Trigger.
+
+**Delegated tasks** lists what the run asked Sub-Agents to do, oldest first,
+so it reads in the order of the run. Each row shows the date and first line of
+the task, then **to {Agent name}** for the Agent that did the work. A running
+task shows the **Replying** spinner, a failed one **Failed** and a stopped one
+**Stopped**. Pick a row to open that task's Session. The Workspace Owner can
+delete a task from its row's ⋮ menu, except while it runs. The section updates
+with the run while it runs and refreshes once when the run ends; when the run
+delegated nothing, the section is left out.
 
 The timeline answers "where did this run's time go?". It is a waterfall: one
 line per thing the Agent did, laid out against the run's whole span, so a long

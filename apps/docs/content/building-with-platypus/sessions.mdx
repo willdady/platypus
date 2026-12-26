@@ -923,13 +923,26 @@ now**. The open Session is highlighted, and an empty new one reads **New
 session**. An A2A Session also shows a network icon and the client's name, or
 **A2A client** when none was recorded. A Trigger run's Session is not listed.
 
+When other Agents have delegated tasks to this Agent, two tabs sit under the
+tray's heading: **Sessions** and **Delegated tasks**. Without any, the tray has
+no tabs. **Delegated tasks** lists the tasks done by this Agent, most recently
+active first, loading more as you scroll. A row shows the date and first line
+of the task, then **from {Agent name}** for the Agent that asked for it. A
+running task shows the **Replying** spinner, a failed one **Failed** and a
+stopped one **Stopped**. The tray opens on **Delegated tasks** when the Session
+you are viewing is itself a delegated task, and on **Sessions** otherwise; your
+choice holds until you close the tray. While **Delegated tasks** is showing, it
+refreshes every 3 seconds if a listed task is running, and otherwise it
+refreshes when the tray opens or you choose the tab.
+
 Pick a Session to open it. The list stays open so you can move through several;
 where there is no room beside the conversation, as on a phone, it covers the
 conversation and closes when you pick.
 
-The button shows a spinner while another Session is replying. The list keeps
-itself up to date while a reply runs, and refreshes when a turn starts or ends
-in this tab.
+The button shows a spinner while another Session is replying. Its number and
+spinner count only your own and A2A Sessions, never delegated tasks. The list
+keeps itself up to date while a reply runs, and refreshes when a turn starts or
+ends in this tab.
 
 ### Deleting a Session
 
@@ -937,8 +950,9 @@ Deleting is permanent. The confirmation says that the Session's files are
 deleted and its Artifacts are kept, and when the Session delegated tasks it
 says how many delegated tasks are deleted with it. The Workspace Owner can
 delete any Session, including the open one, from the ⋮ menu on its row in
-**Sessions with this agent**. Anyone else who can reach the Session sees no
-delete action.
+**Sessions with this agent**, and can delete a delegated task from its row in
+**Delegated tasks** the same way. **Delete** is disabled while a task is
+running. Anyone else who can reach the Session sees no delete action.
 
 You can't delete a Session while a reply is being written or a task it
 delegated is running, even if that is happening in another tab. Wait for the
