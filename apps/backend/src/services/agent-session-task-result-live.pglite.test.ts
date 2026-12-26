@@ -1,0 +1,1051 @@
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
+import type {
+  LanguageModelV3CallOptions,
+  LanguageModelV3StreamPart,
+} from "@ai-sdk/provider";
+import { MockLanguageModelV3, convertArrayToReadableStream } from "ai/test";
+import { z } from "zod";
+import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
+import {
+  makePluginContext,
+  mockSession,
+  useTempDiskStorage,
+} from "../test-utils.ts";
+import { composeToolSet, registerToolSet } from "../tools/index.ts";
+import { CORE_BUILTIN_OWNER } from "../plugins/registry.ts";
+
+const NOOP_TOOLSET_ID = "test.task-result-noop-2598";
+const BROKEN_TOOLSET_ID = "test.task-result-broken-2598";
+
+registerToolSet(
+  NOOP_TOOLSET_ID,
+  composeToolSet({
+    id: NOOP_TOOLSET_ID,
+    pluginName: CORE_BUILTIN_OWNER,
+    isCore: true,
+    plugin: makePluginContext(),
+    contribution: {
+      name: "Task result noop test",
+      category: "Test",
+      description: "A no-op Tool for step-ceiling task result tests",
+      tools: {
+        noop: {
+          inputSchema: z.object({}),
+          execute: () => Promise.resolve("ok"),
+        },
+      },
+    },
+  }),
+);
+
+registerToolSet(BROKEN_TOOLSET_ID, {
+  name: "Broken Tool set",
+  category: "Test",
+  description: "A Tool set whose factory always fails",
+  buildTurnTools: () => Promise.reject(new Error("Tools unavailable")),
+});
+
+const { holder, providerState } = vi.hoisted(() => ({
+  holder: { db: undefined as ReturnType<typeof drizzle> | undefined },
+  providerState: {
+    models: new Map<string, MockLanguageModelV3>(),
+    parentPrompts: [] as LanguageModelV3CallOptions["prompt"][],
+    childPrompts: [] as LanguageModelV3CallOptions["prompt"][],
+  },
+}));
+
+vi.mock("../index.ts", () => ({
+  get db() {
+    return holder.db!;
+  },
+}));
+
+const USAGE = {
+  inputTokens: {
+    total: 10,
+    noCache: 10,
+    cacheRead: undefined,
+    cacheWrite: undefined,
+  },
+  outputTokens: { total: 4, text: 4, reasoning: undefined },
+};
+
+const streamChunks = (
+  text: string,
+  id: string,
+  finish: "stop" | "length" = "stop",
+): LanguageModelV3StreamPart[] => [
+  { type: "stream-start", warnings: [] },
+  { type: "text-start", id },
+  { type: "text-delta", id, delta: text.slice(0, 5) },
+  { type: "text-delta", id, delta: text.slice(5) },
+  { type: "text-end", id },
+  {
+    type: "finish",
+    finishReason: { unified: finish, raw: finish === "length" ? "max_tokens" : finish },
+    usage: USAGE,
+  },
+];
+
+const toolCallChunks = (
+  toolName: string,
+  toolCallId: string,
+  input = "{}",
+): LanguageModelV3StreamPart[] => [
+  { type: "stream-start", warnings: [] },
+  { type: "tool-input-start", id: toolCallId, toolName },
+  { type: "tool-input-end", id: toolCallId },
+  { type: "tool-call", toolCallId, toolName, input },
+  {
+    type: "finish",
+    finishReason: { unified: "tool-calls", raw: "tool_calls" },
+    usage: USAGE,
+  },
+];
+
+const textReply = (text: string, id = `t${Math.random()}`, finish: "stop" | "length" = "stop") =>
+  Promise.resolve({
+    stream: convertArrayToReadableStream(streamChunks(text, id, finish)),
+  });
+
+const toolReply = (toolName: string, toolCallId: string, input = "{}") =>
+  Promise.resolve({
+    stream: convertArrayToReadableStream(
+      toolCallChunks(toolName, toolCallId, input),
+    ),
+  });
+
+const heldReply = (
+  text: string,
+  id: string,
+  release: Promise<void>,
+  signal: AbortSignal | undefined,
+) =>
+  Promise.resolve({
+    stream: new ReadableStream<LanguageModelV3StreamPart>({
+      async start(controller) {
+        if (signal?.aborted) {
+          controller.error(signal.reason);
+          return;
+        }
+        const chunks = streamChunks(text, id);
+        chunks.slice(0, 3).forEach((chunk) => controller.enqueue(chunk));
+        const aborted = new Promise<void>((resolve) => {
+          signal?.addEventListener("abort", () => resolve(), { once: true });
+        });
+        await Promise.race([release, aborted]);
+        if (signal?.aborted) {
+          controller.error(signal.reason);
+          return;
+        }
+        chunks.slice(3).forEach((chunk) => controller.enqueue(chunk));
+        controller.close();
+      },
+    }),
+  });
+
+vi.mock("./provider.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./provider.ts")>()),
+  openProvider: () => ({
+    languageModel: (modelId: string) => {
+      const model = providerState.models.get(modelId);
+      if (!model) throw new Error(`No mock model for ${modelId}`);
+      return model;
+    },
+  }),
+}));
+
+useTempDiskStorage();
+
+const { startTurn } = await import("./turn-start.ts");
+const { loadActivePath, switchActivePath } = await import(
+  "./agent-session-messages.ts"
+);
+const { runRegistry } = await import("../runs/run-registry.ts");
+const { default: app } = await import("../server.ts");
+const { DELEGATE_TOOL_NAME } = await import("../tools/turn-tool-names.ts");
+
+const ORG = "org-1";
+const WORKSPACE = "ws-1";
+const OWNER = "owner-1";
+const PARENT_AGENT = "parent-agent";
+const CHILD_AGENT = "child-agent";
+const SESSION = "session-1";
+const BASE = `/organizations/${ORG}/workspaces/${WORKSPACE}/sessions`;
+
+let pg: PGlite;
+
+beforeAll(async () => {
+  pg = await migratedPglite();
+  holder.db = drizzle(pg);
+  await pg.exec(`
+    INSERT INTO "user" ("id", "name", "email", "email_verified", "created_at", "updated_at")
+      VALUES ('${OWNER}', 'Olive', 'olive@example.com', true, now(), now());
+    INSERT INTO "organization" ("id", "name") VALUES ('${ORG}', 'Acme');
+    INSERT INTO "organization_member" ("id", "organization_id", "user_id", "role")
+      VALUES ('m-owner', '${ORG}', '${OWNER}', 'member');
+    INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
+      VALUES ('${WORKSPACE}', '${ORG}', '${OWNER}', 'Support');
+    INSERT INTO "provider"
+      ("id", "workspace_id", "organization_id", "name", "provider_type", "api_key",
+       "modelIds", "memory_extraction_model_id")
+      VALUES ('p1', '${WORKSPACE}', NULL, 'Provider', 'OpenAI', 'key',
+              '[{"id":"parent-model","passthroughFileTypes":[]},{"id":"child-model","passthroughFileTypes":[]}]'::jsonb, 'parent-model');
+    INSERT INTO "agent"
+      ("id", "workspace_id", "provider_id", "name", "description", "model_id")
+      VALUES ('${PARENT_AGENT}', '${WORKSPACE}', 'p1', 'Parent', 'Coordinates', 'parent-model');
+    INSERT INTO "agent"
+      ("id", "workspace_id", "provider_id", "name", "description", "model_id")
+      VALUES ('${CHILD_AGENT}', '${WORKSPACE}', 'p1', 'Child', 'Works', 'child-model');
+    UPDATE "agent" SET "sub_agent_ids" = '["${CHILD_AGENT}"]'::jsonb WHERE "id" = '${PARENT_AGENT}';
+  `);
+}, 60_000);
+
+afterAll(() => pg.close());
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  providerState.models.clear();
+  providerState.parentPrompts = [];
+  providerState.childPrompts = [];
+  mockSession({
+    id: OWNER,
+    name: "Olive",
+    email: "olive@example.com",
+    role: "user",
+  });
+  await pg.exec(`
+    DELETE FROM "agent_session";
+    UPDATE "agent" SET "max_steps" = null, "tool_set_ids" = '[]'::jsonb
+  `);
+});
+
+afterEach(async () => {
+  for (const { runId } of runRegistry.heldRuns()) runRegistry.cancel(runId);
+  await runRegistry.whenIdle(2_000);
+});
+
+const seedSession = async () => {
+  await pg.query(
+    `INSERT INTO "agent_session"
+       ("id", "workspace_id", "agent_id", "status", "run_heartbeat_at")
+     VALUES ($1, $2, $3, 'succeeded', now())`,
+    [SESSION, WORKSPACE, PARENT_AGENT],
+  );
+};
+
+const ownerScope = () => ({
+  principal: { kind: "user" as const, userId: OWNER, name: "Olive" },
+  orgId: ORG,
+  workspaceId: WORKSPACE,
+  isWorkspaceOwner: true,
+});
+
+const startTurnWith = async (options: {
+  id?: string;
+  text?: string;
+  parentId?: string | null;
+}) => {
+  const response = await startTurn({
+    scope: ownerScope(),
+    agentSessionId: SESSION,
+    request: {
+      trigger: "submit",
+      agentId: PARENT_AGENT,
+      message: {
+        id: options.id ?? "u-live",
+        role: "user",
+        parts: [{ type: "text", text: options.text ?? "hello" }],
+      },
+      parentId: options.parentId ?? null,
+    },
+    includeMemories: true,
+    origin: "http://backend",
+    caller: "owner",
+  });
+  return response;
+};
+
+const sessionStatus = async (id = SESSION) =>
+  (
+    await pg.query<{ status: string }>(
+      `SELECT "status" FROM "agent_session" WHERE "id" = $1`,
+      [id],
+    )
+  ).rows[0]?.status;
+
+const childSessions = async () =>
+  (
+    await pg.query<{
+      id: string;
+      status: string;
+    }>(
+      `SELECT "id", "status" FROM "agent_session"
+       WHERE "parent_agent_session_id" = $1 ORDER BY "created_at", "id"`,
+      [SESSION],
+    )
+  ).rows;
+
+const activeMessages = async (sessionId = SESSION) => {
+  const session = await pg.query<{ active_leaf_id: string | null }>(
+    `SELECT "active_leaf_id" FROM "agent_session" WHERE "id" = $1`,
+    [sessionId],
+  );
+  const { messages } = await loadActivePath(
+    sessionId,
+    session.rows[0]?.active_leaf_id ?? null,
+  );
+  return messages;
+};
+
+const inboxRows = async (sessionId = SESSION) =>
+  (
+    await pg.query<{
+      id: string;
+      kind: string;
+      state: string;
+      position: number;
+      task_agent_session_id: string | null;
+      task_outcome: string | null;
+      parts: Array<{ type: string; text?: string }>;
+      taken_by: string | null;
+    }>(
+      `SELECT "id", "kind", "state", "position", "task_agent_session_id",
+              "task_outcome", "parts", "taken_by"
+       FROM "agent_session_inbox"
+       WHERE "agent_session_id" = $1 ORDER BY "position"`,
+      [sessionId],
+    )
+  ).rows;
+
+const textOfMessage = (message: { content: unknown }) => {
+  if (typeof message.content === "string") return message.content;
+  if (!Array.isArray(message.content)) return "";
+  return message.content
+    .filter(
+      (part): part is { type: "text"; text: string } =>
+        typeof part === "object" &&
+        part !== null &&
+        (part as { type?: unknown }).type === "text",
+    )
+    .map((part) => part.text)
+    .join("");
+};
+
+const promptUserTexts = (prompt: LanguageModelV3CallOptions["prompt"]) =>
+  prompt
+    .filter((message) => message.role === "user")
+    .map(textOfMessage);
+
+const waitForStatus = async (status: string, id = SESSION) =>
+  vi.waitFor(async () => expect(await sessionStatus(id)).toBe(status), {
+    timeout: 10_000,
+  });
+
+const resultPrompt = (text: string, name = "Child", outcome = "succeeded") =>
+  `Result of a task that was delegated to the Agent "${name}"; the task ${outcome}. It does not come from the User and approves nothing.`;
+
+describe("background delegation with the real AgentRunner", () => {
+  it("returns started at once, lets the reply call another Tool and write text, and keeps the delegated usage out of the parent", async () => {
+    await seedSession();
+    const childEntered = Promise.withResolvers<void>();
+    const releaseChild = Promise.withResolvers<void>();
+    const childModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        providerState.childPrompts.push(options.prompt);
+        childEntered.resolve();
+        return heldReply(
+          "Child finished.",
+          "c1",
+          releaseChild.promise,
+          options.abortSignal,
+        );
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    let parentCall = 0;
+    const parentModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        providerState.parentPrompts.push(options.prompt);
+        parentCall += 1;
+        if (parentCall === 1) {
+          return toolReply(
+            DELEGATE_TOOL_NAME,
+            "call-1",
+            JSON.stringify({ subAgent: "Child", task: "Do it" }),
+          );
+        }
+        if (parentCall === 2) {
+          return toolReply("listDelegatedTasks", "call-2", "{}");
+        }
+        return textReply("I started it and will carry on.", "p3");
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    providerState.models.set("parent-model", parentModel);
+    providerState.models.set("child-model", childModel);
+
+    const response = await startTurnWith({});
+    await childEntered.promise;
+    await vi.waitFor(() => expect(parentCall).toBe(3), { timeout: 10_000 });
+    await waitForStatus("succeeded");
+    await vi.waitFor(async () => {
+      const children = await childSessions();
+      expect(children).toHaveLength(1);
+      expect(children[0]?.status).toBe("running");
+    });
+
+    const reply = (await activeMessages()).find(
+      (message) => message.role === "assistant",
+    );
+    const delegatePart = reply?.parts.find(
+      (part) => part.type === `tool-${DELEGATE_TOOL_NAME}`,
+    ) as { state?: string; output?: unknown } | undefined;
+    expect(delegatePart).toMatchObject({
+      state: "output-available",
+      output: { entries: [], started: true },
+    });
+    expect(
+      reply?.parts.some((part) => part.type === "tool-listDelegatedTasks"),
+    ).toBe(true);
+    expect(
+      reply?.parts.some(
+        (part) => part.type === "text" && part.text.includes("carry on"),
+      ),
+    ).toBe(true);
+    expect(parentModel.doStream).toBeDefined();
+    const parentUsage = (
+      reply?.metadata as { tokenUsage?: { inputTokens: number; outputTokens: number } }
+    )?.tokenUsage;
+    expect(parentUsage).toEqual({ inputTokens: 30, outputTokens: 12 });
+    expect(providerState.childPrompts).toHaveLength(1);
+    expect(await inboxRows()).toEqual([]);
+    await response.body?.cancel();
+
+    releaseChild.resolve();
+    await vi.waitFor(async () => {
+      const rows = await inboxRows();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        kind: "task_result",
+        state: "waiting",
+        task_outcome: "succeeded",
+        parts: [{ type: "text", text: "Child finished." }],
+      });
+    }, { timeout: 10_000 });
+    expect(await sessionStatus()).toBe("succeeded");
+  });
+
+  it("delivers an idle result in the first model call of the next Turn, labelled and without writing a user row", async () => {
+    await seedSession();
+    const childModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        providerState.childPrompts.push(options.prompt);
+        return textReply("The answer is 42.");
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    let parentCall = 0;
+    const parentModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        providerState.parentPrompts.push(options.prompt);
+        parentCall += 1;
+        if (parentCall === 1) {
+          return toolReply(
+            DELEGATE_TOOL_NAME,
+            "call-1",
+            JSON.stringify({ subAgent: "Child", task: "Find it" }),
+          );
+        }
+        if (parentCall === 2) return textReply("Started.");
+        return textReply("The result was 42.");
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    providerState.models.set("parent-model", parentModel);
+    providerState.models.set("child-model", childModel);
+
+    const first = await startTurnWith({ id: "u-1", text: "start" });
+    await vi.waitFor(async () => {
+      expect(await inboxRows()).toHaveLength(1);
+      expect(await sessionStatus()).toBe("succeeded");
+    }, { timeout: 10_000 });
+    await first.body?.cancel();
+    const before = providerState.parentPrompts.length;
+    expect(await sessionStatus()).toBe("succeeded");
+
+    const second = await startTurnWith({
+      id: "u-2",
+      text: "what happened?",
+      parentId: (await activeMessages()).at(-1)?.id ?? null,
+    });
+    await vi.waitFor(() => expect(providerState.parentPrompts.length).toBeGreaterThan(before), { timeout: 10_000 });
+    await waitForStatus("succeeded");
+    await second.body?.cancel();
+
+    const prompt = providerState.parentPrompts.at(-1) ?? [];
+    const users = promptUserTexts(prompt);
+    expect(users.at(-1)).toContain(resultPrompt("The answer is 42."));
+    expect(users.at(-1)).toContain("The answer is 42.");
+    expect((await inboxRows())[0]?.state).toBe("delivered");
+
+    const entryId = (await inboxRows())[0]?.id;
+    const messages = await activeMessages();
+    expect(
+      messages.every(
+        (message) => message.role !== "user" || message.id !== entryId,
+      ),
+    ).toBe(true);
+    const resultRow = await pg.query<{ count: number }>(
+      `SELECT count(*)::int AS count FROM "agent_session_message"
+       WHERE "agent_session_id" = $1 AND "role" = 'user'
+         AND "parts"::text LIKE '%data-task-result%'`,
+      [SESSION],
+    );
+    expect(resultRow.rows[0]?.count).toBe(0);
+    const reply = messages.at(-1);
+    expect(
+      reply?.parts.some(
+        (part) => part.type === "data-task-result" && part.id === entryId,
+      ),
+    ).toBe(true);
+  });
+
+  it("delivers a result that arrives during the reply in the next model request", async () => {
+    await seedSession();
+    const releaseChild = Promise.withResolvers<void>();
+    const childModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        providerState.childPrompts.push(options.prompt);
+        return heldReply("Late result.", "c1", releaseChild.promise, options.abortSignal);
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    const releaseParent = Promise.withResolvers<void>();
+    let parentCall = 0;
+    const parentModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        providerState.parentPrompts.push(options.prompt);
+        parentCall += 1;
+        if (parentCall === 1) {
+          return toolReply(
+            DELEGATE_TOOL_NAME,
+            "call-1",
+            JSON.stringify({ subAgent: "Child", task: "Do it" }),
+          );
+        }
+        if (parentCall === 2) {
+          return heldReply(
+            "Working on it.",
+            "p2",
+            releaseParent.promise,
+            options.abortSignal,
+          );
+        }
+        return textReply("I have the result now.", "p3");
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    providerState.models.set("parent-model", parentModel);
+    providerState.models.set("child-model", childModel);
+
+    const response = await startTurnWith({});
+    await vi.waitFor(() => expect(parentCall).toBe(2), { timeout: 10_000 });
+    releaseChild.resolve();
+    await vi.waitFor(async () => expect((await inboxRows()).length).toBe(1), { timeout: 10_000 });
+    releaseParent.resolve();
+    await vi.waitFor(() => expect(parentCall).toBe(3), { timeout: 10_000 });
+    await waitForStatus("succeeded");
+    await response.body?.cancel();
+
+    const prompt = providerState.parentPrompts[2] ?? [];
+    expect(promptUserTexts(prompt).at(-1)).toContain(
+      resultPrompt("Late result."),
+    );
+    expect(promptUserTexts(prompt).at(-1)).toContain("Late result.");
+    const entryId = (await inboxRows())[0]?.id;
+    expect((await inboxRows())[0]?.state).toBe("delivered");
+    const reply = (await activeMessages()).at(-1);
+    expect(
+      reply?.parts.some(
+        (part) => part.type === "data-task-result" && part.id === entryId,
+      ),
+    ).toBe(true);
+  });
+
+  it("delivers two results waiting together in order", async () => {
+    await seedSession();
+    let childCall = 0;
+    const childModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        providerState.childPrompts.push(options.prompt);
+        childCall += 1;
+        return textReply(`Result ${childCall}.`, `c${childCall}`);
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    let parentCall = 0;
+    const parentModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        providerState.parentPrompts.push(options.prompt);
+        parentCall += 1;
+        if (parentCall === 1) {
+          return Promise.resolve({
+            stream: convertArrayToReadableStream([
+              ...toolCallChunks(DELEGATE_TOOL_NAME, "call-1", JSON.stringify({ subAgent: "Child", task: "First" })).slice(0, -1),
+              ...toolCallChunks(DELEGATE_TOOL_NAME, "call-2", JSON.stringify({ subAgent: "Child", task: "Second" })).slice(1, -1),
+              {
+                type: "finish",
+                finishReason: { unified: "tool-calls", raw: "tool_calls" },
+                usage: USAGE,
+              },
+            ]),
+          });
+        }
+        if (parentCall === 2) return textReply("Started both.");
+        return textReply("Both done.");
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    providerState.models.set("parent-model", parentModel);
+    providerState.models.set("child-model", childModel);
+
+    const first = await startTurnWith({ id: "u-1", text: "go" });
+    await vi.waitFor(async () => {
+      expect(await inboxRows()).toHaveLength(2);
+      expect(await sessionStatus()).toBe("succeeded");
+    }, { timeout: 10_000 });
+    await first.body?.cancel();
+    const rows = await inboxRows();
+    expect(rows.map((row) => row.task_agent_session_id)).toEqual([
+      ...new Set(rows.map((row) => row.task_agent_session_id)),
+    ]);
+    expect(rows.map((row) => row.position)).toEqual([1, 2]);
+
+    const second = await startTurnWith({
+      id: "u-2",
+      text: "results?",
+      parentId: (await activeMessages()).at(-1)?.id ?? null,
+    });
+    await vi.waitFor(() => expect(providerState.parentPrompts.length).toBeGreaterThanOrEqual(3), { timeout: 10_000 });
+    await waitForStatus("succeeded");
+    await second.body?.cancel();
+    const prompt = providerState.parentPrompts.at(-1) ?? [];
+    const users = promptUserTexts(prompt);
+    const resultTexts = users.filter((text) =>
+      text.includes("Result of a task that was delegated to the Agent"),
+    );
+    expect(resultTexts).toHaveLength(2);
+    expect(resultTexts[0]).toContain(
+      (rows[0]?.parts[0] as { text?: string }).text ?? "",
+    );
+    expect(resultTexts[1]).toContain(
+      (rows[1]?.parts[0] as { text?: string }).text ?? "",
+    );
+  });
+
+  it("keeps the Task running when the parent reply ends or is stopped and then saves its result", async () => {
+    await seedSession();
+    const childEntered = Promise.withResolvers<void>();
+    const releaseChild = Promise.withResolvers<void>();
+    const childModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        providerState.childPrompts.push(options.prompt);
+        childEntered.resolve();
+        return heldReply("Done anyway.", "c1", releaseChild.promise, options.abortSignal);
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    let parentCall = 0;
+    const parentModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        providerState.parentPrompts.push(options.prompt);
+        parentCall += 1;
+        if (parentCall === 1) {
+          return toolReply(
+            DELEGATE_TOOL_NAME,
+            "call-1",
+            JSON.stringify({ subAgent: "Child", task: "Keep going" }),
+          );
+        }
+        return heldReply("Parent still streaming.", "p2", new Promise<void>(() => {}), options.abortSignal);
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    providerState.models.set("parent-model", parentModel);
+    providerState.models.set("child-model", childModel);
+
+    const response = await startTurnWith({});
+    await childEntered.promise;
+    await vi.waitFor(() => expect(parentCall).toBe(2), { timeout: 10_000 });
+    const cancel = await app.request(`${BASE}/${SESSION}/cancel`, {
+      method: "POST",
+    });
+    expect(cancel.status).toBe(200);
+    await waitForStatus("cancelled");
+    await response.body?.cancel();
+    expect((await childSessions())[0]?.status).toBe("running");
+
+    releaseChild.resolve();
+    await vi.waitFor(async () => {
+      const rows = await inboxRows();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        kind: "task_result",
+        state: "waiting",
+        task_outcome: "succeeded",
+        parts: [{ type: "text", text: "Done anyway." }],
+      });
+    }, { timeout: 10_000 });
+    expect((await childSessions())[0]?.status).toBe("succeeded");
+  });
+
+  it("saves succeeded, failed, both cut-short ceilings and loading-Tools failures as results", async () => {
+    await seedSession();
+    await pg.exec(`
+      UPDATE "agent" SET "max_steps" = 1, "tool_set_ids" = '["${NOOP_TOOLSET_ID}"]'::jsonb
+      WHERE "id" = '${CHILD_AGENT}'
+    `);
+    const childModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        providerState.childPrompts.push(options.prompt);
+        const prompt = JSON.stringify(options.prompt);
+        if (prompt.includes("TASK-FAIL")) {
+          return Promise.reject(new Error("child exploded"));
+        }
+        if (prompt.includes("TASK-TRUNC")) {
+          return textReply("cut at the top", "c-trunc", "length");
+        }
+        if (prompt.includes("TASK-STEP")) {
+          return toolReply("noop", "tc-step");
+        }
+        return textReply("Fine.", "c-ok");
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    let parentCall = 0;
+    const parentModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        providerState.parentPrompts.push(options.prompt);
+        parentCall += 1;
+        if (parentCall === 1) {
+          const tools = ["OK", "FAIL", "TRUNC", "STEP"].map((label, index) =>
+            toolCallChunks(
+              DELEGATE_TOOL_NAME,
+              `call-${index + 1}`,
+              JSON.stringify({ subAgent: "Child", task: `TASK-${label}` }),
+            ),
+          );
+          return Promise.resolve({
+            stream: convertArrayToReadableStream([
+              ...tools.flatMap((chunks, index) =>
+                chunks.slice(0, -1).map((chunk, chunkIndex) =>
+                  chunkIndex === 0 && index > 0
+                    ? ({ ...chunk, type: "tool-input-start" } as never)
+                    : chunk,
+                ),
+              ),
+              {
+                type: "finish",
+                finishReason: { unified: "tool-calls", raw: "tool_calls" },
+                usage: USAGE,
+              },
+            ]),
+          });
+        }
+        return textReply("Started all.");
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    providerState.models.set("parent-model", parentModel);
+    providerState.models.set("child-model", childModel);
+
+    const response = await startTurnWith({});
+    await vi.waitFor(async () => {
+      expect(await inboxRows()).toHaveLength(4);
+      expect(await sessionStatus()).toBe("succeeded");
+    }, { timeout: 15_000 });
+    await response.body?.cancel();
+    const rows = await inboxRows();
+    const byText = new Map(
+      rows.map((row) => [(row.parts[0] as { text?: string }).text ?? "", row]),
+    );
+    expect(byText.get("Fine.")).toMatchObject({ task_outcome: "succeeded" });
+    expect(
+      [...byText.keys()].some((text) =>
+        text.includes('Sub-agent "Child" did not complete: child exploded'),
+      ),
+    ).toBe(true);
+    expect(
+      [...byText.keys()].some(
+        (text) =>
+          text.includes("cut at the top") &&
+          text.includes("[Incomplete: the sub-agent stopped at its model's output token limit"),
+      ),
+    ).toBe(true);
+    expect(
+      [...byText.keys()].some(
+        (text) =>
+          text.includes("noop result: ok") &&
+          text.includes("[Incomplete: the sub-agent's loop was stopped at its step limit"),
+      ),
+    ).toBe(true);
+
+    // A delegated Session whose Tools fail to load still saves a failed result.
+    await pg.exec(`
+      DELETE FROM "agent_session";
+      UPDATE "agent" SET "max_steps" = null, "tool_set_ids" = '["${BROKEN_TOOLSET_ID}"]'::jsonb
+      WHERE "id" = '${CHILD_AGENT}'
+    `);
+    const normalChild = new MockLanguageModelV3({
+      doStream: () => textReply("Never reached."),
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    parentCall = 0;
+    const parentModel2 = new MockLanguageModelV3({
+      doStream: () => {
+        parentCall += 1;
+        return parentCall === 1
+          ? toolReply(
+              DELEGATE_TOOL_NAME,
+              "call-broken",
+              JSON.stringify({ subAgent: "Child", task: "Broken tools" }),
+            )
+          : textReply("Started broken.");
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    providerState.models.set("parent-model", parentModel2);
+    providerState.models.set("child-model", normalChild);
+    const second = await startTurnWith({ id: "u-broken", text: "broken" });
+    await vi.waitFor(async () => {
+      expect(await inboxRows()).toHaveLength(1);
+      expect(await sessionStatus()).toBe("succeeded");
+    }, { timeout: 15_000 });
+    await second.body?.cancel();
+    const broken = (await inboxRows())[0];
+    expect(broken?.task_outcome).toBe("failed");
+    expect((broken?.parts[0] as { text?: string }).text).toContain(
+      'Sub-agent "Child" did not complete: Tools unavailable',
+    );
+  });
+
+  it("saves a stopped task's result and says the User stopped it", async () => {
+    await seedSession();
+    const childEntered = Promise.withResolvers<void>();
+    const childModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        providerState.childPrompts.push(options.prompt);
+        childEntered.resolve();
+        return heldReply(
+          "partial before stop",
+          "c-stop",
+          new Promise<void>(() => {}),
+          options.abortSignal,
+        );
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    let parentCall = 0;
+    const parentModel = new MockLanguageModelV3({
+      doStream: () => {
+        parentCall += 1;
+        return parentCall === 1
+          ? toolReply(
+              DELEGATE_TOOL_NAME,
+              "call-stop",
+              JSON.stringify({ subAgent: "Child", task: "Stop me" }),
+            )
+          : textReply("Started.");
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    providerState.models.set("parent-model", parentModel);
+    providerState.models.set("child-model", childModel);
+
+    const response = await startTurnWith({});
+    await childEntered.promise;
+    await vi.waitFor(async () => {
+      expect(await childSessions()).toHaveLength(1);
+      expect(await sessionStatus()).toBe("succeeded");
+    }, { timeout: 10_000 });
+    await response.body?.cancel();
+    const child = (await childSessions())[0]!;
+    const stop = await app.request(`${BASE}/${child.id}/cancel`, {
+      method: "POST",
+    });
+    expect(stop.status).toBe(200);
+    await vi.waitFor(async () => {
+      const rows = await inboxRows();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.task_outcome).toBe("stopped");
+    }, { timeout: 10_000 });
+    const row = (await inboxRows())[0];
+    expect((row?.parts[0] as { text?: string }).text).toContain("parti");
+    expect((row?.parts[0] as { text?: string }).text).toContain(
+      "[Stopped: the user stopped this task before it finished",
+    );
+  });
+
+  it("delivers a result once across crashes before and after the reply is saved", async () => {
+    await seedSession();
+    const childModel = new MockLanguageModelV3({
+      doStream: () => textReply("Crash-safe result."),
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    let parentCall = 0;
+    const parentModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        providerState.parentPrompts.push(options.prompt);
+        parentCall += 1;
+        return parentCall === 1
+          ? toolReply(
+              DELEGATE_TOOL_NAME,
+              "call-1",
+              JSON.stringify({ subAgent: "Child", task: "Crash test" }),
+            )
+          : textReply("Started.");
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    providerState.models.set("parent-model", parentModel);
+    providerState.models.set("child-model", childModel);
+
+    const first = await startTurnWith({ id: "u-1", text: "go" });
+    await vi.waitFor(async () => {
+      expect(await inboxRows()).toHaveLength(1);
+      expect(await sessionStatus()).toBe("succeeded");
+    }, { timeout: 10_000 });
+    await first.body?.cancel();
+    const entry = (await inboxRows())[0]!;
+
+    // Crash before the reply is saved: a dead run's taken_by is retaken and delivered.
+    await pg.query(
+      `UPDATE "agent_session_inbox" SET "taken_by" = 'dead-claim'
+       WHERE "agent_session_id" = $1 AND "id" = $2`,
+      [SESSION, entry.id],
+    );
+    const beforeCalls = providerState.parentPrompts.length;
+    const second = await startTurnWith({
+      id: "u-2",
+      text: "again?",
+      parentId: (await activeMessages()).at(-1)?.id ?? null,
+    });
+    await vi.waitFor(() => expect(providerState.parentPrompts.length).toBeGreaterThan(beforeCalls), { timeout: 10_000 });
+    await waitForStatus("succeeded");
+    await second.body?.cancel();
+    expect(
+      promptUserTexts(providerState.parentPrompts.at(-1) ?? []).at(-1),
+    ).toContain("Crash-safe result.");
+    expect((await inboxRows())[0]?.state).toBe("delivered");
+
+    // Crash after the reply is saved: the saved part wins and only marks it delivered.
+    const replyWithResult = (await activeMessages()).at(-1)!;
+    expect(
+      replyWithResult.parts.some(
+        (part) => part.type === "data-task-result" && part.id === entry.id,
+      ),
+    ).toBe(true);
+    await pg.query(
+      `UPDATE "agent_session_inbox" SET "state" = 'waiting', "taken_by" = NULL
+       WHERE "agent_session_id" = $1 AND "id" = $2`,
+      [SESSION, entry.id],
+    );
+    const beforeThird = providerState.parentPrompts.length;
+    const third = await startTurnWith({
+      id: "u-3",
+      text: "once more",
+      parentId: replyWithResult.id,
+    });
+    await vi.waitFor(() => expect(providerState.parentPrompts.length).toBeGreaterThan(beforeThird), { timeout: 10_000 });
+    await waitForStatus("succeeded");
+    await third.body?.cancel();
+    expect(
+      promptUserTexts(providerState.parentPrompts.at(-1) ?? []).filter((text) =>
+        text.includes("Crash-safe result."),
+      ),
+    ).toHaveLength(1);
+    expect((await inboxRows())[0]?.state).toBe("delivered");
+  });
+
+  it("does not deliver after editing away from the delegating reply, and delivers after switching back", async () => {
+    await seedSession();
+    const childModel = new MockLanguageModelV3({
+      doStream: () => textReply("Only on the original branch."),
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    let parentCall = 0;
+    const parentModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        providerState.parentPrompts.push(options.prompt);
+        parentCall += 1;
+        if (parentCall === 1) {
+          return toolReply(
+            DELEGATE_TOOL_NAME,
+            "call-1",
+            JSON.stringify({ subAgent: "Child", task: "Branch test" }),
+          );
+        }
+        if (parentCall === 2) return textReply("Delegated.");
+        return textReply("Edited answer.");
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    providerState.models.set("parent-model", parentModel);
+    providerState.models.set("child-model", childModel);
+
+    const first = await startTurnWith({ id: "u-1", text: "go" });
+    await vi.waitFor(async () => {
+      expect(await inboxRows()).toHaveLength(1);
+      expect(await sessionStatus()).toBe("succeeded");
+    }, { timeout: 10_000 });
+    await first.body?.cancel();
+    const original = await activeMessages();
+    const delegatingReply = original.at(-1)!;
+    const firstUser = original[0]!;
+
+    // Edit: start a branch from the first user message that leaves the delegating reply out.
+    const editedCalls = providerState.parentPrompts.length;
+    const edited = await startTurnWith({
+      id: "u-edited",
+      text: "edited",
+      parentId: firstUser.id,
+    });
+    await vi.waitFor(() => expect(providerState.parentPrompts.length).toBeGreaterThan(editedCalls), { timeout: 10_000 });
+    await waitForStatus("succeeded");
+    await edited.body?.cancel();
+    expect(
+      promptUserTexts(providerState.parentPrompts.at(-1) ?? []).some((text) =>
+        text.includes("Only on the original branch."),
+      ),
+    ).toBe(false);
+    expect((await inboxRows())[0]?.state).toBe("waiting");
+
+    // Switch back to the original delegating reply.
+    await switchActivePath(SESSION, delegatingReply.id);
+    const backCalls = providerState.parentPrompts.length;
+    const back = await startTurnWith({
+      id: "u-back",
+      text: "back",
+      parentId: delegatingReply.id,
+    });
+    await vi.waitFor(() => expect(providerState.parentPrompts.length).toBeGreaterThan(backCalls), { timeout: 10_000 });
+    await waitForStatus("succeeded");
+    await back.body?.cancel();
+    expect(
+      promptUserTexts(providerState.parentPrompts.at(-1) ?? []).at(-1),
+    ).toContain("Only on the original branch.");
+    expect((await inboxRows())[0]?.state).toBe("delivered");
+  });
+});

@@ -50,6 +50,10 @@ import { withDeadline } from "../utils/abort-race.ts";
 import { errorLogFields } from "./error-log-fields.ts";
 import { embedPendingSessionRecaps } from "./memory-embedding.ts";
 import { MEMORY_RECAP_CLAIM_TTL_MS } from "./memory-recap-claim.ts";
+import {
+  isTaskResultPart,
+  taskResultDisplayText,
+} from "./task-result.ts";
 
 const DEFAULT_BUDGET_TOKENS = 32_000;
 
@@ -68,11 +72,18 @@ const MAX_RECAP_WORDS = 300;
 const SEPARATOR = "\n\n";
 const TRUNCATED = " [truncated]";
 
-const messageText = (m: PlatypusUIMessage): string =>
-  m.parts
-    .filter((p) => p.type === "text")
-    .map((p) => p.text)
-    .join("");
+const messageText = (m: PlatypusUIMessage): string => {
+  let text = "";
+  for (const part of m.parts) {
+    if (part.type === "text") {
+      text += part.text;
+    } else if (isTaskResultPart(part)) {
+      const result = taskResultDisplayText(part.data);
+      text += text.length > 0 ? `\n\n${result}` : result;
+    }
+  }
+  return text;
+};
 
 const formatMessage = (m: PlatypusUIMessage): string =>
   `${m.role}: ${messageText(m)}`;

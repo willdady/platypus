@@ -3,6 +3,7 @@ import type {
   ArtifactType,
   CachedInputTokens,
   SandboxUpload,
+  TaskResultData,
 } from "./index.ts";
 
 /**
@@ -257,6 +258,11 @@ export type SubAgentActivityEntry = {
  */
 export type SubAgentActivity = {
   entries: SubAgentActivityEntry[];
+  /**
+   * Set when the delegation started in the background and its result will arrive
+   * later as a message from Platypus, so the reply carries on without waiting.
+   */
+  started?: true;
   /** The final answer: the last step that wrote text, else the last tool result. */
   text?: string;
   /**
@@ -350,11 +356,12 @@ export type CustomUITools = {
  */
 export type TranscriptSummaryStatusData = { text: string };
 
-/** The data parts a message may carry: a User's Sandbox uploads, and the
- *  turn's server-emitted status rows. */
+/** The data parts a message may carry: a User's Sandbox uploads, the turn's
+ *  server-emitted status rows, and a delegated task's result. */
 export type PlatypusDataTypes = {
   "sandbox-upload": SandboxUpload;
   "transcript-summary-status": TranscriptSummaryStatusData;
+  "task-result": TaskResultData;
 };
 
 export type PlatypusUIMessage = UIMessage<

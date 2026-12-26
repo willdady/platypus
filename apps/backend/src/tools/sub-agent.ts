@@ -45,6 +45,21 @@ import { AgentSessionSink } from "../runs/sinks/agent-session-sink.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import { DELEGATE_TOOL_NAME } from "./turn-tool-names.ts";
 import type { ToolGateScope } from "../tool-gates/index.ts";
+import {
+  SUB_AGENT_STARTED_NOTE,
+  SUB_AGENT_STEP_LIMIT_NOTE,
+  SUB_AGENT_STOPPED_NOTE,
+  SUB_AGENT_TRUNCATION_NOTE,
+  finalToolResultOf,
+  stepTextsOf,
+} from "../services/task-result.ts";
+
+export {
+  SUB_AGENT_STARTED_NOTE,
+  SUB_AGENT_STEP_LIMIT_NOTE,
+  SUB_AGENT_STOPPED_NOTE,
+  SUB_AGENT_TRUNCATION_NOTE,
+};
 
 export type LoadedSubAgentTools = {
   tools: Record<string, Tool>;
@@ -53,15 +68,6 @@ export type LoadedSubAgentTools = {
   dispose?: () => Promise<void>;
   unloadedToolSets?: readonly UnloadedToolSet[];
 };
-
-export const SUB_AGENT_TRUNCATION_NOTE =
-  "[Incomplete: the sub-agent stopped at its model's output token limit, so the answer above breaks off part-way. Treat it as partial — do not present it as the sub-agent's complete finding. Delegate the remainder as a narrower task if you need it.]";
-
-export const SUB_AGENT_STEP_LIMIT_NOTE =
-  "[Incomplete: the sub-agent's loop was stopped at its step limit while it was still working, so the result above is as far as it got and may contain no answer at all. Treat it as partial — do not present it as the sub-agent's complete finding. Delegate the remainder as a narrower task if you need it.]";
-
-export const SUB_AGENT_STOPPED_NOTE =
-  "[Stopped: the user stopped this task before it finished, so anything above is partial. Do not delegate it again unless the user asks. Carry on with the rest of the work.]";
 
 const capWithNote = (
   value: string,
@@ -84,18 +90,6 @@ const fireAndLog = (
   fields: Record<string, unknown>,
 ): void => {
   void work.catch((err) => logger.error({ err, ...fields }, message));
-};
-
-type ToolResultSummary = { toolName?: string; output: unknown };
-
-const summarizeToolResult = (
-  toolResult: ToolResultSummary | undefined,
-): string => {
-  if (!toolResult) return "";
-  const { toolName, output } = toolResult;
-  const rendered = typeof output === "string" ? output : JSON.stringify(output);
-  const label = toolName ? `${toolName} result` : "Tool result";
-  return `${label}: ${rendered}`;
 };
 
 const activityEntries = (
@@ -137,37 +131,14 @@ const activityEntries = (
   return entries;
 };
 
-type StepText = { step: number; text: string };
-
-// why: one text entry per step; the last step that wrote text is the answer
-const stepTexts = (message: PlatypusUIMessage | undefined): string[] => {
-  const steps: StepText[] = [];
-  let step = 0;
-  for (const part of message?.parts ?? []) {
-    if (part.type === "step-start") step += 1;
-    if (part.type !== "text") continue;
-    const text = part.text.trim();
-    if (!text) continue;
-    const last = steps.at(-1);
-    if (last?.step === step) last.text += `\n\n${text}`;
-    else steps.push({ step, text });
-  }
-  return steps.map((entry) => entry.text);
-};
-
-const finalToolResult = (
-  message: PlatypusUIMessage | undefined,
-): ToolResultSummary | undefined => {
-  const parts = message?.parts ?? [];
-  for (const part of [...parts].reverse()) {
-    if (isToolUIPart(part) && part.state === "output-available") {
-      return {
-        toolName: getToolName(part),
-        output: part.output,
-      };
-    }
-  }
-  return undefined;
+const summarizeToolResult = (
+  toolResult: ReturnType<typeof finalToolResultOf>,
+): string => {
+  if (!toolResult) return "";
+  const { toolName, output } = toolResult;
+  const rendered = typeof output === "string" ? output : JSON.stringify(output);
+  const label = toolName ? `${toolName} result` : "Tool result";
+  return `${label}: ${rendered}`;
 };
 
 export type DelegatedPromptContext = {
@@ -218,9 +189,14 @@ export type StartSubAgentTaskOptions = {
   closeToolsWithParentSession: boolean;
 };
 
+export type SubAgentTaskReady =
+  | { ok: true }
+  | { ok: false; outcome: SubAgentTaskOutcome };
+
 export type SubAgentTask = {
   sessionId: string;
   outcome: Promise<SubAgentTaskOutcome>;
+  ready: Promise<SubAgentTaskReady>;
   progress: AsyncIterable<SubAgentActivity>;
   cancel: () => Promise<void>;
 };
@@ -242,6 +218,7 @@ interface SubAgentDelegateOptions {
   parentRun?: ParentRunContext;
   fallback?: GenerationPlan;
   userFacts?: MemoryFact[];
+  backgroundDelegation?: boolean;
 }
 
 export type SubAgentDelegate = {
@@ -372,6 +349,7 @@ export const createSubAgentDelegate = (
     parentRun,
     fallback,
     userFacts,
+    backgroundDelegation = false,
   } = options;
   const delegatedAgent = {
     id,
@@ -472,6 +450,7 @@ export const createSubAgentDelegate = (
             agentId: id,
             parentAgentSessionId: parentRun.runId,
           },
+          ...(backgroundDelegation ? { taskResultAgentName: name } : {}),
         })
       : undefined;
 
@@ -484,6 +463,7 @@ export const createSubAgentDelegate = (
     };
     const channel = createProgressChannel();
     const abandonment = { done: false };
+    const ready = Promise.withResolvers<SubAgentTaskReady>();
 
     let run: RunLifecycle;
     try {
@@ -498,9 +478,11 @@ export const createSubAgentDelegate = (
           workspaceId: scope?.workspaceId,
           actorUserId: scope ? actorUserId(scope.principal) : undefined,
         },
-        onStepProgress: (stats) => parentRun?.setDelegateUsage(runId, stats),
+        onStepProgress: (stats) => {
+          if (!backgroundDelegation) parentRun?.setDelegateUsage(runId, stats);
+        },
         onTerminate: async ({ status, error, stats }) => {
-          parentRun?.setDelegateUsage(runId, stats);
+          if (!backgroundDelegation) parentRun?.setDelegateUsage(runId, stats);
           if (sink) {
             try {
               await sink.onFinish({
@@ -533,14 +515,17 @@ export const createSubAgentDelegate = (
       });
     } catch (error) {
       channel.close();
+      const outcome: SubAgentTaskOutcome = {
+        status: "failed",
+        text: "",
+        failure: describeSdkError(error),
+        beforeStart: true,
+      };
+      ready.resolve({ ok: false, outcome });
       return {
         sessionId: runId,
-        outcome: Promise.resolve({
-          status: "failed",
-          text: "",
-          failure: describeSdkError(error),
-          beforeStart: true,
-        }),
+        outcome: Promise.resolve(outcome),
+        ready: ready.promise,
         progress: channel.progress,
         cancel: () => Promise.resolve(),
       };
@@ -571,18 +556,21 @@ export const createSubAgentDelegate = (
             } else {
               await run.finish("failed", toError(error));
             }
-            return {
+            const outcome: SubAgentTaskOutcome = {
               status: "failed",
               text: "",
               failure: describeSdkError(error),
               beforeStart: true,
             };
+            ready.resolve({ ok: false, outcome });
+            return outcome;
           }
           if (toolCallId !== undefined) {
             parentRun?.setDelegatedSession(toolCallId, runId);
             channel.publish({ entries: [] });
           }
         }
+        ready.resolve({ ok: true });
 
         let latest: PlatypusUIMessage | undefined;
         let started:
@@ -725,14 +713,14 @@ export const createSubAgentDelegate = (
             : await failBeforeDrive(run, started.setupError);
 
         // why: a cut-short run never wrote its final message, so every note goes back as the partial answer
-        const written = stepTexts(latest);
+        const written = stepTextsOf(latest);
         const allText = written.join("\n\n");
         const truncatedByTokenLimit = outcome.truncated;
         const stoppedAtStepLimit = outcome.stoppedAtStepLimit;
         const cutShort = truncatedByTokenLimit || stoppedAtStepLimit;
         const answer = cutShort ? undefined : written.at(-1);
         const text =
-          (answer ?? allText) || summarizeToolResult(finalToolResult(latest));
+          (answer ?? allText) || summarizeToolResult(finalToolResultOf(latest));
 
         const parentCancelled =
           cancelWithParent && parentSignal?.aborted === true;
@@ -823,11 +811,13 @@ export const createSubAgentDelegate = (
         `Sub-agent "${name}" ended unexpectedly`,
       );
       await run.finish("failed", toError(error));
-      return {
+      const outcome: SubAgentTaskOutcome = {
         status: "failed",
         text: "",
         failure: describeSdkError(error),
       };
+      ready.resolve({ ok: false, outcome });
+      return outcome;
     });
 
     const cancel = async (): Promise<void> => {
@@ -840,6 +830,7 @@ export const createSubAgentDelegate = (
     return {
       sessionId: runId,
       outcome: work,
+      ready: ready.promise,
       progress: channel.progress,
       cancel,
     };
@@ -911,6 +902,9 @@ registerToolResultReshaper(DELEGATE_TOOL_NAME, ({ value, capDefault }) => {
   ) {
     return capDefault(value);
   }
+  if ("started" in value && value.started === true) {
+    return capDefault({ entries: [], started: true });
+  }
   const stoppedByUser = isStoppedByUser(value);
   const limits = {
     ...("truncatedByTokenLimit" in value && value.truncatedByTokenLimit === true
@@ -938,6 +932,7 @@ export const createDelegateTool = (
   delegates: SubAgentDelegate[],
   refusals: Map<string, { name: string; reason: string }> = new Map(),
   textBudgetChars = DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
+  backgroundDelegation = false,
 ) => {
   const byKey = new Map(delegates.map((d) => [targetKey(d.name), d]));
   const names = delegates.map((d) => d.name);
@@ -978,6 +973,27 @@ export const createDelegateTool = (
       }
 
       try {
+        if (backgroundDelegation) {
+          const startedTask = delegate.start(task, {
+            abortSignal,
+            events: runEventScopeOf(options),
+            toolCallId: options.toolCallId,
+            cancelWithParent: false,
+            closeToolsWithParentSession: false,
+          });
+          // why: the background task keeps running; drain progress so its queue cannot grow
+          void (async () => {
+            for await (const _activity of startedTask.progress) void _activity;
+          })().catch(() => undefined);
+          void startedTask.outcome.catch(() => undefined);
+          const ready = await startedTask.ready;
+          if (!ready.ok) {
+            const failure = taskFailureError(delegate.name, ready.outcome);
+            if (failure) throw failure;
+          }
+          yield { entries: [], started: true };
+          return;
+        }
         yield* delegate.run(task, {
           abortSignal,
           events: runEventScopeOf(options),
@@ -998,6 +1014,16 @@ export const createDelegateTool = (
       /* eslint-disable @typescript-eslint/no-unnecessary-condition -- a
          delegate that yields nothing leaves `output` undefined, though the SDK
          types it as present */
+      if (output?.started === true) {
+        return {
+          type: "text" as const,
+          value: capContextText(
+            SUB_AGENT_STARTED_NOTE,
+            textBudgetChars,
+            "Sub-Agent result",
+          ),
+        };
+      }
       const stoppedByUser = isStoppedByUser(output);
       const value = stoppedByUser
         ? (output?.text ?? "")
@@ -1062,6 +1088,7 @@ export const createDelegateTools = async <
   alreadyUnavailable: SubAgentFailure[] = [],
   parentTextBudget?: number,
   userFacts: MemoryFact[] = [],
+  backgroundDelegation = false,
 ): Promise<{
   tools: Record<string, Tool>;
   catalogue: SubAgentCatalogueEntry[];
@@ -1131,6 +1158,7 @@ export const createDelegateTools = async <
           guardrails,
           parentRun,
           userFacts,
+          backgroundDelegation,
           ...(fallback ? { fallback } : {}),
         }),
       );
@@ -1164,6 +1192,7 @@ export const createDelegateTools = async <
             delegates,
             refusals,
             parentTextBudget,
+            backgroundDelegation,
           ),
         }
       : {},

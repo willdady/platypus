@@ -43,6 +43,7 @@ import {
   type GenerationSource,
 } from "../runs/agent-plan.ts";
 import { DeadlineExceededError, withDeadline } from "../utils/abort-race.ts";
+import { withTaskResultsForModel } from "./task-result.ts";
 
 export type AgentSessionSummaryRow = typeof agentSessionSummary.$inferSelect;
 
@@ -481,7 +482,11 @@ export const takeTranscriptSummary = async (
     return {
       anchorIndex: index,
       ...(priorText !== undefined ? { priorText } : {}),
-      modelMessages: await clearedModelMessages(messages, readOnlyToolNames),
+      modelMessages: await clearedModelMessages(
+        messages,
+        readOnlyToolNames,
+        model.textBudgetChars ?? DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
+      ),
     };
   };
 
@@ -616,10 +621,14 @@ const defaultSummaryId = (): string => `sum_${randomUUID()}`;
 
 const clearedModelMessages = async (
   messages: PlatypusUIMessage[],
-  readOnlyToolNames?: ReadonlySet<string>,
+  readOnlyToolNames: ReadonlySet<string> | undefined,
+  textBudgetChars: number,
 ): Promise<ModelMessage[]> =>
   clearStaleToolResults(
-    await convertToModelMessages(messages, { ignoreIncompleteToolCalls: true }),
+    await convertToModelMessages(
+      withTaskResultsForModel(messages, textBudgetChars),
+      { ignoreIncompleteToolCalls: true },
+    ),
     { keepRecent: 0, batchSize: TOOL_CLEARING_BATCH },
     (toolName) => readOnlyToolNames?.has(toolName) ?? false,
   );

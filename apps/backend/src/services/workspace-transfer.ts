@@ -212,7 +212,6 @@ export const applyWorkspaceTransfer = async (
                 agentSessionInboxTable.agentSessionId,
                 workspaceSessions.map(({ id }) => id),
               ),
-              eq(agentSessionInboxTable.kind, "user"),
               eq(agentSessionInboxTable.state, "waiting"),
             ),
           )

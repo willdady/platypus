@@ -33,6 +33,10 @@ import {
   canonicalStorageKeyFromUrl,
   decodeDataUrl,
 } from "../storage/file-reference.ts";
+import {
+  isTaskResultPart,
+  taskResultDisplayText,
+} from "../services/task-result.ts";
 
 const NOT_FOUND = "Session not found";
 const OWN_TRANSCRIPT = "A Session cannot read its own Transcript.";
@@ -259,6 +263,12 @@ const transcriptPart = async (
     };
   }
   if (type === "reasoning") return null;
+
+  if (type === "data-task-result") {
+    return isTaskResultPart(part)
+      ? { type: "text", text: taskResultDisplayText(part.data) }
+      : null;
+  }
 
   if (type === "file") {
     return {

@@ -1,5 +1,9 @@
 import { convertToModelMessages, type UserModelMessage } from "ai";
-import { and, eq, exists, isNull, ne, or } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, ne, or } from "drizzle-orm";
+import {
+  taskResultOutcomeSchema,
+  type TaskResultData,
+} from "@platypus/schemas";
 import { db } from "../index.ts";
 import {
   agentSession as agentSessionTable,
@@ -21,6 +25,12 @@ import {
 } from "./steering-message.ts";
 import { errorLogFields } from "./error-log-fields.ts";
 import { logger } from "../logger.ts";
+import type { PlatypusUIMessage } from "../types.ts";
+import {
+  inboxTextOfParts,
+  loadTaskResultAgentNames,
+  taskResultToModelMessage,
+} from "./task-result.ts";
 
 type InboxRow = typeof agentSessionInboxTable.$inferSelect;
 
@@ -32,6 +42,8 @@ export type InboxSteeringOptions = {
   origin: string;
   passthroughFileTypes: readonly string[];
   textBudgetChars: number;
+  activePathMessages?: readonly PlatypusUIMessage[];
+  liveDelegatedSessionIds?: () => Iterable<string>;
 };
 
 const messageForEntry = async (
@@ -114,11 +126,22 @@ export const createInboxSteering = (
       backendBaseUrl(),
     )[0]?.parts ?? entry.parts;
 
+  const delegatedSessionIds = (): Set<string> => {
+    const ids = new Set<string>();
+    for (const message of options.activePathMessages ?? []) {
+      const mapping = message.metadata?.delegatedSessions;
+      if (mapping) for (const id of Object.values(mapping)) ids.add(id);
+    }
+    for (const id of options.liveDelegatedSessionIds?.() ?? []) ids.add(id);
+    return ids;
+  };
+
   const readInboxInner = async (
     steering: RunSteering,
     partsById: Map<string, InboxRow["parts"]>,
+    taskResultsById: Map<string, TaskResultData>,
   ): Promise<void> => {
-    const taken = await db
+    const takenUsers = await db
       .update(agentSessionInboxTable)
       .set({ takenBy: claimToken, updatedAt: new Date() })
       .where(
@@ -135,6 +158,54 @@ export const createInboxSteering = (
         ),
       )
       .returning();
+
+    const eligibleDelegatedIds = delegatedSessionIds();
+    const taskCandidates = await db
+      .select({
+        id: agentSessionInboxTable.id,
+        taskAgentSessionId: agentSessionInboxTable.taskAgentSessionId,
+      })
+      .from(agentSessionInboxTable)
+      .where(
+        and(
+          eq(agentSessionInboxTable.agentSessionId, agentSessionId),
+          eq(agentSessionInboxTable.kind, "task_result"),
+          eq(agentSessionInboxTable.state, "waiting"),
+          or(
+            isNull(agentSessionInboxTable.takenBy),
+            ne(agentSessionInboxTable.takenBy, claimToken),
+          ),
+        ),
+      );
+    const eligibleTaskIds = taskCandidates
+      .filter(
+        (row) =>
+          row.taskAgentSessionId !== null &&
+          eligibleDelegatedIds.has(row.taskAgentSessionId),
+      )
+      .map((row) => row.id);
+    const takenTasks =
+      eligibleTaskIds.length === 0
+        ? []
+        : await db
+            .update(agentSessionInboxTable)
+            .set({ takenBy: claimToken, updatedAt: new Date() })
+            .where(
+              and(
+                eq(agentSessionInboxTable.agentSessionId, agentSessionId),
+                eq(agentSessionInboxTable.kind, "task_result"),
+                eq(agentSessionInboxTable.state, "waiting"),
+                inArray(agentSessionInboxTable.id, eligibleTaskIds),
+                or(
+                  isNull(agentSessionInboxTable.takenBy),
+                  ne(agentSessionInboxTable.takenBy, claimToken),
+                ),
+                sessionHoldsClaim(),
+              ),
+            )
+            .returning();
+
+    const taken = [...takenUsers, ...takenTasks];
     if (taken.length === 0) return;
     taken.sort(
       (left, right) =>
@@ -154,6 +225,13 @@ export const createInboxSteering = (
       throw error;
     }
 
+    const taskAgentNames = await loadTaskResultAgentNames(
+      db,
+      takenTasks
+        .map((entry) => entry.taskAgentSessionId)
+        .filter((id): id is string => id !== null),
+    );
+
     for (const entry of taken) {
       if (saved.has(entry.id)) {
         try {
@@ -172,6 +250,47 @@ export const createInboxSteering = (
             "Failed to mark a saved steering Inbox entry delivered",
           );
         }
+        continue;
+      }
+
+      if (entry.kind === "task_result") {
+        const outcome = taskResultOutcomeSchema.safeParse(entry.taskOutcome);
+        const taskAgentSessionId = entry.taskAgentSessionId;
+        if (!outcome.success || taskAgentSessionId === null) {
+          await releaseTakenBy(entry.id);
+          logger.error(
+            { agentSessionId, inboxEntryId: entry.id },
+            "Failed to prepare a task result Inbox entry",
+          );
+          continue;
+        }
+        const data: TaskResultData = {
+          agentSessionId: taskAgentSessionId,
+          agentName:
+            taskAgentNames.get(taskAgentSessionId) ??
+            "the delegated Agent",
+          outcome: outcome.data,
+          text: inboxTextOfParts(entry.parts),
+        };
+        const message = taskResultToModelMessage(data, options.textBudgetChars);
+        taskResultsById.set(entry.id, data);
+        void steering.steer(message, entry.id).then(
+          async (delivery) => {
+            if (delivery.type === "delivered") return;
+            await releaseTakenBy(entry.id);
+          },
+          async (error: unknown) => {
+            await releaseTakenBy(entry.id);
+            logger.error(
+              {
+                agentSessionId,
+                inboxEntryId: entry.id,
+                ...errorLogFields(error),
+              },
+              "Failed to steer a task result into a running reply",
+            );
+          },
+        );
         continue;
       }
 
@@ -216,13 +335,15 @@ export const createInboxSteering = (
     startAttempt: (): SteeringAttempt => {
       const steering = createRunSteering();
       const partsById = new Map<string, InboxRow["parts"]>();
+      const taskResultsById = new Map<string, TaskResultData>();
       return {
         streamOptions: steering.streamOptions,
         deliveredMessages: steering.deliveredMessages,
         steeringParts: (entryId) => partsById.get(entryId),
+        taskResult: (entryId) => taskResultsById.get(entryId),
         readInbox: async () => {
           try {
-            await readInboxInner(steering, partsById);
+            await readInboxInner(steering, partsById, taskResultsById);
           } catch (error) {
             logger.error(
               { agentSessionId, ...errorLogFields(error) },
