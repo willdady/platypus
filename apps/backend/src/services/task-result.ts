@@ -13,6 +13,7 @@ import {
 } from "../db/schema.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import { capContextText } from "./context-text.ts";
+import { storable } from "../utils/storable.ts";
 
 export const SUB_AGENT_TRUNCATION_NOTE =
   "[Incomplete: the sub-agent stopped at its model's output token limit, so the answer above breaks off part-way. Treat it as partial — do not present it as the sub-agent's complete finding. Delegate the remainder as a narrower task if you need it.]";
@@ -29,7 +30,7 @@ export const SUB_AGENT_STARTED_NOTE =
 export const appendSubAgentNote = (text: string, note: string): string =>
   text.length === 0 ? note : `${text}\n\n${note}`;
 
-const stepTexts = (message: PlatypusUIMessage | undefined): string[] => {
+export const stepTexts = (message: PlatypusUIMessage | undefined): string[] => {
   const steps: Array<{ step: number; text: string }> = [];
   let step = 0;
   for (const part of message?.parts ?? []) {
@@ -46,7 +47,7 @@ const stepTexts = (message: PlatypusUIMessage | undefined): string[] => {
 
 export type SubAgentToolResultSummary = { toolName?: string; output: unknown };
 
-const summarizeToolResult = (
+export const summarizeToolResult = (
   toolResult: SubAgentToolResultSummary | undefined,
 ): string => {
   if (!toolResult) return "";
@@ -63,7 +64,7 @@ const isToolResultPart = (
   { state: "output-available" }
 > => "state" in part && part.state === "output-available";
 
-const finalToolResult = (
+export const finalToolResult = (
   message: PlatypusUIMessage | undefined,
 ): SubAgentToolResultSummary | undefined => {
   const parts = message?.parts ?? [];
@@ -80,8 +81,23 @@ const finalToolResult = (
   return undefined;
 };
 
-export const stepTextsOf = stepTexts;
-export const finalToolResultOf = finalToolResult;
+export const subAgentFailureText = ({
+  name,
+  failure,
+  partialText,
+}: {
+  name: string;
+  failure?: string;
+  partialText?: string;
+}): string => {
+  const reason = failure ?? "Stopped before finishing.";
+  return (
+    `Sub-agent "${name}" did not complete: ${reason}` +
+    (partialText
+      ? `\n\nPartial output before the failure:\n${partialText}`
+      : "")
+  );
+};
 
 export const taskResultForSessionEnd = ({
   status,
@@ -90,6 +106,7 @@ export const taskResultForSessionEnd = ({
   truncatedByTokenLimit,
   stoppedAtStepLimit,
   agentName,
+  stopping = false,
 }: {
   status: "succeeded" | "failed" | "cancelled" | "running";
   reply: PlatypusUIMessage | undefined;
@@ -97,11 +114,22 @@ export const taskResultForSessionEnd = ({
   truncatedByTokenLimit?: boolean;
   stoppedAtStepLimit?: boolean;
   agentName: string;
+  stopping?: boolean;
 }): { outcome: TaskResultOutcome; text: string } => {
   const written = stepTexts(reply);
   const allText = written.join("\n\n");
 
   if (status === "cancelled") {
+    if (stopping) {
+      return {
+        outcome: "failed",
+        text: subAgentFailureText({
+          name: agentName,
+          failure: "Stopped before finishing.",
+          partialText: allText,
+        }),
+      };
+    }
     return {
       outcome: "stopped",
       text: appendSubAgentNote(allText, SUB_AGENT_STOPPED_NOTE),
@@ -109,13 +137,13 @@ export const taskResultForSessionEnd = ({
   }
 
   if (status !== "succeeded") {
-    const reason = failure ?? "Stopped before finishing.";
-    const partial = allText
-      ? `\n\nPartial output before the failure:\n${allText}`
-      : "";
     return {
       outcome: "failed",
-      text: `Sub-agent "${agentName}" did not complete: ${reason}${partial}`,
+      text: subAgentFailureText({
+        name: agentName,
+        failure,
+        partialText: allText,
+      }),
     };
   }
 
@@ -316,7 +344,7 @@ export const insertTaskResultInboxEntry = async (
     position: (highest?.position ?? 0) + 1,
     kind: "task_result",
     delivery: null,
-    parts: [{ type: "text", text }],
+    parts: storable([{ type: "text", text }]),
     search: false,
     state: "waiting",
     takenBy: null,

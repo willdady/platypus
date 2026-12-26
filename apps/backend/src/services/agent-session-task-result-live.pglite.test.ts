@@ -18,6 +18,7 @@ import { APICallError } from "ai";
 import { MockLanguageModelV3, convertArrayToReadableStream } from "ai/test";
 import { z } from "zod";
 import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
+import { mockLogger } from "../test-setup.ts";
 import {
   makePluginContext,
   mockSession,
@@ -1139,6 +1140,210 @@ describe("background delegation with the real AgentRunner", () => {
       promptUserTexts(providerState.parentPrompts.at(-1) ?? []).at(-1),
     ).toContain("Only on the original branch.");
     expect((await inboxRows())[0]?.state).toBe("delivered");
+  });
+
+  it("saves a reply, status and result when the task's final text contains a NUL character", async () => {
+    await seedSession();
+    const childModel = new MockLanguageModelV3({
+      doStream: () => textReply("Before\u0000After."),
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    let parentCall = 0;
+    const parentModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        providerState.parentPrompts.push(options.prompt);
+        parentCall += 1;
+        if (parentCall === 1) {
+          return toolReply(
+            DELEGATE_TOOL_NAME,
+            "call-nul",
+            JSON.stringify({ subAgent: "Child", task: "NUL test" }),
+          );
+        }
+        if (parentCall === 2) return textReply("Started.");
+        return textReply("Got it.");
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    providerState.models.set("parent-model", parentModel);
+    providerState.models.set("child-model", childModel);
+
+    const first = await startTurnWith({ id: "u-nul-1", text: "go" });
+    await vi.waitFor(
+      async () => {
+        expect(await inboxRows()).toHaveLength(1);
+        expect(await sessionStatus()).toBe("succeeded");
+      },
+      { timeout: 10_000 },
+    );
+    await first.body?.cancel();
+    const child = (await childSessions())[0];
+    expect(child.status).toBe("succeeded");
+    const childMessages = await activeMessages(child.id);
+    const childReply = childMessages.find(
+      (message) => message.role === "assistant",
+    );
+    expect(JSON.stringify(childReply?.parts)).toContain("BeforeAfter.");
+    expect(JSON.stringify(childReply?.parts)).not.toContain("\u0000");
+    const rows = await inboxRows();
+    expect(rows[0]).toMatchObject({
+      kind: "task_result",
+      state: "waiting",
+      task_outcome: "succeeded",
+    });
+    expect((rows[0]?.parts[0] as { text?: string }).text).toBe("BeforeAfter.");
+
+    const second = await startTurnWith({
+      id: "u-nul-2",
+      text: "what now?",
+      parentId: childReply && (await activeMessages()).at(-1)?.id,
+    });
+    await vi.waitFor(() => expect(parentCall).toBeGreaterThanOrEqual(3), {
+      timeout: 10_000,
+    });
+    await waitForStatus("succeeded");
+    await second.body?.cancel();
+    const users = promptUserTexts(providerState.parentPrompts.at(-1) ?? []);
+    expect(users.at(-1)).toContain(resultPrompt("BeforeAfter."));
+    expect(users.at(-1)).not.toContain("\u0000");
+    expect((await inboxRows())[0]?.state).toBe("delivered");
+  });
+
+  it("still ends the delegated Session when saving its result fails, and logs ids only", async () => {
+    await seedSession();
+    await pg.exec(`
+      CREATE FUNCTION "fail_task_result_insert"() RETURNS trigger AS $$
+      BEGIN
+        IF (NEW."kind" = 'task_result') THEN
+          RAISE EXCEPTION 'task result insert failed';
+        END IF;
+        RETURN NEW;
+      END;
+      $$ LANGUAGE plpgsql;
+      CREATE TRIGGER "fail_task_result_insert"
+        BEFORE INSERT ON "agent_session_inbox"
+        FOR EACH ROW EXECUTE FUNCTION "fail_task_result_insert"();
+    `);
+    try {
+      const childModel = new MockLanguageModelV3({
+        doStream: () => textReply("Result not storable."),
+        doGenerate: () => Promise.reject(new Error("no generation")),
+      });
+      let parentCall = 0;
+      const parentModel = new MockLanguageModelV3({
+        doStream: () => {
+          parentCall += 1;
+          return parentCall === 1
+            ? toolReply(
+                DELEGATE_TOOL_NAME,
+                "call-fail-insert",
+                JSON.stringify({ subAgent: "Child", task: "Fail insert" }),
+              )
+            : textReply("Started.");
+        },
+        doGenerate: () => Promise.reject(new Error("no generation")),
+      });
+      providerState.models.set("parent-model", parentModel);
+      providerState.models.set("child-model", childModel);
+
+      const response = await startTurnWith({});
+      await waitForStatus("succeeded");
+      await vi.waitFor(
+        async () => {
+          const children = await childSessions();
+          expect(children).toHaveLength(1);
+          expect(children[0]?.status).toBe("failed");
+        },
+        { timeout: 10_000 },
+      );
+      await response.body?.cancel();
+      const child = (await childSessions())[0];
+      expect(await inboxRows()).toEqual([]);
+      const logged = vi
+        .mocked(mockLogger.error)
+        .mock.calls.find((call) => call[1] === "Task result was not saved");
+      expect(logged?.[0]).toEqual({
+        agentSessionId: child.id,
+        parentAgentSessionId: SESSION,
+      });
+    } finally {
+      await pg.exec(`
+        DROP TRIGGER IF EXISTS "fail_task_result_insert" ON "agent_session_inbox";
+        DROP FUNCTION IF EXISTS "fail_task_result_insert"();
+      `);
+    }
+  });
+
+  it("saves a shutdown cancellation as failed, not as the User stopping the task", async () => {
+    await seedSession();
+    const childEntered = Promise.withResolvers<void>();
+    const childModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        childEntered.resolve();
+        return heldReply(
+          "partial before shutdown",
+          "c-shutdown",
+          new Promise<void>(() => {}),
+          options.abortSignal,
+        );
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    let parentCall = 0;
+    const parentModel = new MockLanguageModelV3({
+      doStream: () => {
+        parentCall += 1;
+        return parentCall === 1
+          ? toolReply(
+              DELEGATE_TOOL_NAME,
+              "call-shutdown",
+              JSON.stringify({ subAgent: "Child", task: "Shutdown test" }),
+            )
+          : textReply("Started.");
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    providerState.models.set("parent-model", parentModel);
+    providerState.models.set("child-model", childModel);
+
+    const response = await startTurnWith({});
+    await childEntered.promise;
+    await vi.waitFor(
+      async () => {
+        expect(await childSessions()).toHaveLength(1);
+        expect(await sessionStatus()).toBe("succeeded");
+      },
+      { timeout: 10_000 },
+    );
+    await response.body?.cancel();
+    const child = (await childSessions())[0];
+    const stopping = vi
+      .spyOn(runRegistry, "stopping", "get")
+      .mockReturnValue(true);
+    try {
+      const stop = await app.request(`${BASE}/${child.id}/cancel`, {
+        method: "POST",
+      });
+      expect(stop.status).toBe(200);
+      await vi.waitFor(
+        async () => {
+          const rows = await inboxRows();
+          expect(rows).toHaveLength(1);
+          expect(rows[0]?.task_outcome).toBe("failed");
+        },
+        { timeout: 10_000 },
+      );
+    } finally {
+      stopping.mockRestore();
+    }
+    const row = (await inboxRows())[0];
+    const text = (row.parts[0] as { text?: string }).text ?? "";
+    expect(text).toContain(
+      'Sub-agent "Child" did not complete: Stopped before finishing.',
+    );
+    expect(text).toContain("parti");
+    expect(text).not.toContain("the user stopped this task");
+    expect(text).not.toContain("Do not delegate it again");
   });
 
   it("keeps a delivered task result once, in place, in the Fallback prompt", async () => {

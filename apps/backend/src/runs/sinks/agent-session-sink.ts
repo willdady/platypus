@@ -476,6 +476,7 @@ export class AgentSessionSink implements RunSink {
       truncatedByTokenLimit: ending?.stats?.truncatedByTokenLimit === true,
       stoppedAtStepLimit: ending?.stats?.stoppedAtStepLimit === true,
       agentName,
+      stopping: runRegistry.stopping,
     });
     await insertTaskResultInboxEntry(tx, {
       parentAgentSessionId,
@@ -512,8 +513,17 @@ export class AgentSessionSink implements RunSink {
         { error, agentSessionId: this.runId },
         "Error writing terminal status",
       );
+      const parentAgentSessionId = this.taskResultParentSessionId();
+      if (parentAgentSessionId) {
+        logger.error(
+          { agentSessionId: this.runId, parentAgentSessionId },
+          "Task result was not saved",
+        );
+      }
     }
-    if (!this.params.onEnding) return "ended";
+    if (!this.params.onEnding && !this.taskResultParentSessionId()) {
+      return "ended";
+    }
     try {
       await transactionWithFollowUp(db, (tx) => write(tx, false));
     } catch (error) {

@@ -50,8 +50,10 @@ import {
   SUB_AGENT_STEP_LIMIT_NOTE,
   SUB_AGENT_STOPPED_NOTE,
   SUB_AGENT_TRUNCATION_NOTE,
-  finalToolResultOf,
-  stepTextsOf,
+  finalToolResult,
+  stepTexts,
+  subAgentFailureText,
+  summarizeToolResult,
 } from "../services/task-result.ts";
 
 export {
@@ -129,16 +131,6 @@ const activityEntries = (
     }
   }
   return entries;
-};
-
-const summarizeToolResult = (
-  toolResult: ReturnType<typeof finalToolResultOf>,
-): string => {
-  if (!toolResult) return "";
-  const { toolName, output } = toolResult;
-  const rendered = typeof output === "string" ? output : JSON.stringify(output);
-  const label = toolName ? `${toolName} result` : "Tool result";
-  return `${label}: ${rendered}`;
 };
 
 export type DelegatedPromptContext = {
@@ -304,13 +296,15 @@ const taskFailureError = (
   if (outcome.status !== "failed" && outcome.status !== "cancelledWithParent") {
     return undefined;
   }
-  const reason = outcome.failure ?? "Stopped before finishing.";
-  if (outcome.beforeStart) return new Error(reason);
+  if (outcome.beforeStart) {
+    return new Error(outcome.failure ?? "Stopped before finishing.");
+  }
   return new Error(
-    `Sub-agent "${name}" did not complete: ${reason}` +
-      (outcome.partialText
-        ? `\n\nPartial output before the failure:\n${outcome.partialText}`
-        : ""),
+    subAgentFailureText({
+      name,
+      failure: outcome.failure,
+      partialText: outcome.partialText,
+    }),
   );
 };
 
@@ -712,14 +706,14 @@ export const createSubAgentDelegate = (
             : await failBeforeDrive(run, started.setupError);
 
         // why: a cut-short run never wrote its final message, so every note goes back as the partial answer
-        const written = stepTextsOf(latest);
+        const written = stepTexts(latest);
         const allText = written.join("\n\n");
         const truncatedByTokenLimit = outcome.truncated;
         const stoppedAtStepLimit = outcome.stoppedAtStepLimit;
         const cutShort = truncatedByTokenLimit || stoppedAtStepLimit;
         const answer = cutShort ? undefined : written.at(-1);
         const text =
-          (answer ?? allText) || summarizeToolResult(finalToolResultOf(latest));
+          (answer ?? allText) || summarizeToolResult(finalToolResult(latest));
 
         const parentCancelled =
           cancelWithParent && parentSignal?.aborted === true;
