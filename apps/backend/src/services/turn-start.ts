@@ -6,6 +6,7 @@ import { db } from "../index.ts";
 import {
   a2aEndpoint as a2aEndpointTable,
   agentSession as agentSessionTable,
+  workspace as workspaceTable,
 } from "../db/schema.ts";
 import { ownedWhere } from "./workspace-resource.ts";
 import { agentRunner } from "../runs/agent-runner.ts";
@@ -18,9 +19,10 @@ import type { RunInput } from "../runs/types.ts";
 import { turnTimeouts } from "../runs/turn-timeouts.ts";
 import { actorUserId, type WorkspaceScope } from "../scope.ts";
 import {
-  formatSummariesForSystemPrompt,
+  parseMemorySnapshot,
   resolveMemoryPin,
-  retrieveRecentSummaries,
+  retrieveMemorySnapshot,
+  serializeMemorySnapshot,
 } from "./memory-retrieval.ts";
 import { seedUserInvokedSkill } from "./slash-command.ts";
 import { loadAgentSessionSummaries } from "./agent-session-summary.ts";
@@ -135,7 +137,8 @@ export const startTurn = async (params: {
 
   const includeMemories =
     callerIncludesMemories &&
-    (await agentSessionAllowsMemories(existingAgentSession[0]));
+    (await agentSessionAllowsMemories(existingAgentSession[0])) &&
+    (await workspaceAllowsMemories(scope.workspaceId));
 
   const now = new Date();
 
@@ -149,16 +152,14 @@ export const startTurn = async (params: {
           now,
         })
       : { reuse: false as const };
-    return pin.reuse
-      ? pin.block
-      : formatSummariesForSystemPrompt(
-          await retrieveRecentSummaries(
-            actorUserId(scope.principal),
-            scope.workspaceId,
-            now,
-          ),
-          Infinity,
-        );
+    if (pin.reuse && parseMemorySnapshot(pin.snapshot)) return pin.snapshot;
+    return serializeMemorySnapshot(
+      await retrieveMemorySnapshot({
+        agentId,
+        workspaceId: scope.workspaceId,
+        excludeAgentSessionId: agentSessionId,
+      }),
+    );
   };
   const memorySnapshot = includeMemories
     ? await resolveMemorySnapshot()
@@ -182,7 +183,6 @@ export const startTurn = async (params: {
     messages,
     agentSessionSummaries,
     memorySnapshot,
-    memoriesReferenceDate: now,
     includeMemories,
   };
 
@@ -223,6 +223,19 @@ export const startTurn = async (params: {
       },
     }),
   );
+};
+
+const workspaceAllowsMemories = async (
+  workspaceId: string,
+): Promise<boolean> => {
+  const [workspace] = await db
+    .select({
+      memoryExtractionProviderId: workspaceTable.memoryExtractionProviderId,
+    })
+    .from(workspaceTable)
+    .where(eq(workspaceTable.id, workspaceId))
+    .limit(1);
+  return workspace?.memoryExtractionProviderId != null;
 };
 
 const agentSessionAllowsMemories = async (

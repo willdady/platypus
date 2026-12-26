@@ -152,8 +152,8 @@ export function TransferWorkspaceAction({
                     : "loses access immediately."}
                 </li>
                 <li>
-                  {historyOutcome(keepHistory, nameOf(newOwnerId))} Boards,
-                  cards and Sandbox files are kept.
+                  {historyOutcome(keepHistory)} Boards, cards and Sandbox files
+                  are kept.
                 </li>
                 <li>
                   Every Trigger is switched off, and every Inbound Trigger and

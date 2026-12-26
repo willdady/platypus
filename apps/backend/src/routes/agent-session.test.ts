@@ -36,9 +36,10 @@ import { recoverStuckAgentSessions } from "../jobs/scheduler.ts";
 import { NotFoundError, ValidationError } from "../errors.ts";
 import { FileValidationError } from "../services/file-gate.ts";
 import {
-  retrieveRecentSummaries,
-  formatSummariesForSystemPrompt,
+  retrieveMemorySnapshot,
   resolveMemoryPin,
+  serializeMemorySnapshot,
+  type MemorySnapshot,
 } from "../services/memory-retrieval.ts";
 
 vi.mock("ai", async () => {
@@ -88,9 +89,9 @@ vi.mock("@ai-sdk/mcp", () => ({
   }),
 }));
 
-vi.mock("../services/memory-retrieval.ts", () => ({
-  retrieveRecentSummaries: vi.fn().mockResolvedValue([]),
-  formatSummariesForSystemPrompt: vi.fn().mockReturnValue(""),
+vi.mock("../services/memory-retrieval.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../services/memory-retrieval.ts")>()),
+  retrieveMemorySnapshot: vi.fn().mockResolvedValue({ facts: [], recaps: [] }),
   resolveMemoryPin: vi.fn().mockReturnValue({ reuse: false }),
 }));
 
@@ -132,7 +133,14 @@ const seedTenant = (rows: Store = {}, owner = "user-1") =>
       organization_member: [
         { id: "m1", userId: "user-1", organizationId: "org-1", role: "admin" },
       ],
-      workspace: [{ id: "ws-1", organizationId: "org-1", ownerId: owner }],
+      workspace: [
+        {
+          id: "ws-1",
+          organizationId: "org-1",
+          ownerId: owner,
+          memoryExtractionProviderId: "memory-provider",
+        },
+      ],
       agent: [
         {
           id: "agent-1",
@@ -164,8 +172,10 @@ describe("Session Routes", () => {
       output: { title: "Generated Title" },
     } as never);
     vi.mocked(resolveMemoryPin).mockReturnValue({ reuse: false });
-    vi.mocked(retrieveRecentSummaries).mockResolvedValue([]);
-    vi.mocked(formatSummariesForSystemPrompt).mockReturnValue("");
+    vi.mocked(retrieveMemorySnapshot).mockResolvedValue({
+      facts: [],
+      recaps: [],
+    });
   });
 
   const orgId = "org-1";
@@ -1921,10 +1931,11 @@ describe("Session Routes", () => {
       seedTenant();
 
       vi.mocked(resolveMemoryPin).mockReturnValue({ reuse: false });
-      vi.mocked(retrieveRecentSummaries).mockResolvedValue([
-        { summaryDate: "2026-04-29", summary: "Likes coffee." },
-      ]);
-      vi.mocked(formatSummariesForSystemPrompt).mockReturnValue("pinned-fresh");
+      const fresh: MemorySnapshot = {
+        facts: [{ id: "fact-1", text: "Likes coffee." }],
+        recaps: [],
+      };
+      vi.mocked(retrieveMemorySnapshot).mockResolvedValue(fresh);
       mockPrepareTurn.mockResolvedValue(validTurn);
 
       await app.request(`${baseUrl}/chat-a/turns`, {
@@ -1941,12 +1952,12 @@ describe("Session Routes", () => {
       const inputArg = mockPrepareTurn.mock.calls[0][0] as {
         memorySnapshot?: string;
       };
-      expect(inputArg.memorySnapshot).toBe("pinned-fresh");
-      expect(retrieveRecentSummaries).toHaveBeenCalledWith(
-        "user-1",
-        "ws-1",
-        expect.any(Date),
-      );
+      expect(inputArg.memorySnapshot).toBe(serializeMemorySnapshot(fresh));
+      expect(retrieveMemorySnapshot).toHaveBeenCalledWith({
+        agentId: "agent-1",
+        workspaceId: "ws-1",
+        excludeAgentSessionId: "chat-a",
+      });
     });
 
     it("reuses the pinned snapshot when the Session has not idled past the horizon (ADR-0020)", async () => {
@@ -1955,13 +1966,17 @@ describe("Session Routes", () => {
         name: "Test User",
         email: "test@example.com",
       });
+      const pinned = serializeMemorySnapshot({
+        facts: [{ id: "fact-1", text: "Likes coffee." }],
+        recaps: [],
+      });
       seedTenant({
         agent_session: [
           {
             id: "chat-b",
             workspaceId,
             agentId: "agent-1",
-            memorySnapshot: "pinned-block",
+            memorySnapshot: pinned,
             lastTurnAt: new Date(),
           },
         ],
@@ -1978,7 +1993,7 @@ describe("Session Routes", () => {
 
       vi.mocked(resolveMemoryPin).mockReturnValue({
         reuse: true,
-        block: "pinned-block",
+        snapshot: pinned,
       });
 
       mockPrepareTurn.mockResolvedValue(validTurn);
@@ -1997,8 +2012,8 @@ describe("Session Routes", () => {
       const inputArg = mockPrepareTurn.mock.calls[0][0] as {
         memorySnapshot?: string;
       };
-      expect(inputArg.memorySnapshot).toBe("pinned-block");
-      expect(retrieveRecentSummaries).not.toHaveBeenCalled();
+      expect(inputArg.memorySnapshot).toBe(pinned);
+      expect(retrieveMemorySnapshot).not.toHaveBeenCalled();
     });
 
     it("seeds a loadSkill pair for a message that opens with a slash command", async () => {
@@ -2579,10 +2594,57 @@ describe("Session Routes", () => {
           const res = await post({ message: message("u3"), parentId: "a2" });
 
           expect(res.status).toBe(200);
-          expect(retrieveRecentSummaries).toHaveBeenCalled();
+          expect(retrieveMemorySnapshot).toHaveBeenCalled();
           expect(memoryInput()).toMatchObject({
             includeMemories: true,
           });
+        });
+
+        it("gets current Memories on a Turn a minute after one with Memory off, which clears the stored snapshot", async () => {
+          vi.useFakeTimers({ toFake: ["Date"] });
+          const t0 = new Date("2026-08-30T12:00:00.000Z");
+          vi.setSystemTime(t0);
+          const fresh: MemorySnapshot = {
+            facts: [{ id: "fact-current", text: "Current fact" }],
+            recaps: [],
+          };
+          vi.mocked(retrieveMemorySnapshot).mockResolvedValue(fresh);
+          mockSession();
+          const fake = seedAgentSession();
+          Object.assign(fake.tables.agent_session[0], {
+            memorySnapshot: "old-snapshot",
+            lastTurnAt: t0,
+            runHeartbeatAt: t0,
+          });
+          fake.tables.workspace[0].memoryExtractionProviderId = null;
+          startsTurn();
+
+          const first = await post({ message: message("u3"), parentId: "a2" });
+
+          expect(first.status).toBe(200);
+          expect(mockPrepareTurn.mock.calls[0][0]).toMatchObject({
+            includeMemories: false,
+            memorySnapshot: undefined,
+          });
+          expect(fake.tables.agent_session[0].memorySnapshot).toBeNull();
+
+          fake.tables.workspace[0].memoryExtractionProviderId =
+            "memory-provider";
+          vi.setSystemTime(new Date(t0.getTime() + 60_000));
+          startsTurn();
+
+          const second = await post({ message: message("u4"), parentId: "a2" });
+
+          expect(second.status).toBe(200);
+          expect(retrieveMemorySnapshot).toHaveBeenCalledTimes(1);
+          expect(mockPrepareTurn.mock.calls[1][0]).toMatchObject({
+            includeMemories: true,
+            memorySnapshot: serializeMemorySnapshot(fresh),
+          });
+          expect(fake.tables.agent_session[0].memorySnapshot).toBe(
+            serializeMemorySnapshot(fresh),
+          );
+          vi.useRealTimers();
         });
 
         it("refuses the Owner in an A2A Session before reading Memories", async () => {
@@ -2600,7 +2662,7 @@ describe("Session Routes", () => {
             error:
               "This Session belongs to an A2A client and can't be changed here",
           });
-          expect(retrieveRecentSummaries).not.toHaveBeenCalled();
+          expect(retrieveMemorySnapshot).not.toHaveBeenCalled();
           expect(mockPrepareTurn).not.toHaveBeenCalled();
         });
       });

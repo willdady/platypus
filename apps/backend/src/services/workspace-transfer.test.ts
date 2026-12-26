@@ -72,16 +72,16 @@ beforeEach(async () => {
     INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id") VALUES
       ('agent-1', 'ws-1', 'p-1', 'Helper', 'Helps', 'm'),
       ('agent-2', 'ws-2', 'p-2', 'Helper', 'Helps', 'm');
-    INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "status") VALUES
-      ('chat-run', 'ws-1', 'agent-1', 'running'),
-      ('chat-done', 'ws-1', 'agent-1', 'succeeded'),
-      ('chat-2', 'ws-2', 'agent-2', 'running');
+    INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "status", "memory_snapshot") VALUES
+      ('chat-run', 'ws-1', 'agent-1', 'running', 'snapshot-run'),
+      ('chat-done', 'ws-1', 'agent-1', 'succeeded', 'snapshot-done'),
+      ('chat-2', 'ws-2', 'agent-2', 'running', 'snapshot-2');
     INSERT INTO "user_fact" ("id", "workspace_id", "text", "author", "agent_session_id") VALUES
       ('fact-1', 'ws-1', 'Talked about invoices', 'user', 'chat-done'),
       ('fact-2', 'ws-2', 'Elsewhere', 'agent', null);
-    INSERT INTO "memory_daily_summary" ("id", "user_id", "workspace_id", "summary_date", "summary") VALUES
-      ('mem-1', 'u-old', 'ws-1', '2026-10-01', 'Talked about invoices'),
-      ('mem-2', 'u-old', 'ws-2', '2026-10-01', 'Elsewhere');
+    INSERT INTO "agent_session_recap" ("agent_session_id", "recap", "covered_messages") VALUES
+      ('chat-done', 'Recap of the done Session', '[]'),
+      ('chat-2', 'Recap of the other Workspace Session', '[]');
     INSERT INTO "notification" ("id", "workspace_id", "agent_id", "body") VALUES
       ('n-1', 'ws-1', 'agent-1', 'Done'),
       ('n-2', 'ws-2', 'agent-2', 'Done');
@@ -359,7 +359,7 @@ describe("transferWorkspace, whatever the history choice", () => {
       `SELECT "agent_id", "body" FROM "notification" WHERE "workspace_id" = 'ws-1' AND "agent_id" IS NULL`,
     )) as { agent_id: null; body: string }[];
     expect(notice.body).toContain("Ada transferred this Workspace to you");
-    expect(notice.body).toContain("Sessions and Memories came with it");
+    expect(notice.body).toContain("Sessions and their recaps came with it");
     expect(notice.body).toContain("User facts were deleted");
     expect(notice.body).toContain("Trigger is switched off");
     expect(notice.body).toContain("token was revoked");
@@ -406,7 +406,25 @@ describe("transferWorkspace, whatever the history choice", () => {
 });
 
 describe("transferWorkspace, keeping history", () => {
-  it("keeps the Sessions and Notifications, and moves the old Owner's Memories to the new Owner", async () => {
+  it("clears every kept Session's memory snapshot so the previous Owner's facts are not reused", async () => {
+    await transfer("u-new", true);
+
+    expect(
+      await rows(
+        `SELECT "id", "memory_snapshot" FROM "agent_session" WHERE "workspace_id" = 'ws-1' ORDER BY "id"`,
+      ),
+    ).toEqual([
+      { id: "chat-done", memory_snapshot: null },
+      { id: "chat-run", memory_snapshot: null },
+    ]);
+    expect(
+      await rows(
+        `SELECT "memory_snapshot" FROM "agent_session" WHERE "id" = 'chat-2'`,
+      ),
+    ).toEqual([{ memory_snapshot: "snapshot-2" }]);
+  });
+
+  it("keeps the Sessions and Notifications, and their recaps follow their Sessions", async () => {
     await transfer("u-new", true);
 
     expect(await ids("agent_session")).toEqual([
@@ -422,11 +440,11 @@ describe("transferWorkspace, keeping history", () => {
     ]);
     expect(
       await rows(
-        `SELECT "id", "user_id" FROM "memory_daily_summary" ORDER BY "id"`,
+        `SELECT "agent_session_id" FROM "agent_session_recap" ORDER BY "agent_session_id"`,
       ),
     ).toEqual([
-      { id: "mem-1", user_id: "u-new" },
-      { id: "mem-2", user_id: "u-old" },
+      { agent_session_id: "chat-2" },
+      { agent_session_id: "chat-done" },
     ]);
     expect(await ids("notification", `"agent_id" IS NOT NULL`)).toEqual([
       "n-1",
@@ -436,12 +454,16 @@ describe("transferWorkspace, keeping history", () => {
 });
 
 describe("transferWorkspace, clearing history", () => {
-  it("deletes the Sessions, Trigger-run transcripts, Memories and Notifications", async () => {
+  it("deletes the Sessions, Trigger-run transcripts, their recaps and Notifications", async () => {
     await transfer("u-new", false);
 
     expect(await ids("agent_session")).toEqual(["chat-2"]);
     expect(await ids("trigger_run")).toEqual(["run-2"]);
-    expect(await ids("memory_daily_summary")).toEqual(["mem-2"]);
+    expect(
+      await rows(
+        `SELECT "agent_session_id" FROM "agent_session_recap" ORDER BY "agent_session_id"`,
+      ),
+    ).toEqual([{ agent_session_id: "chat-2" }]);
     expect(await ids("notification", `"agent_id" IS NOT NULL`)).toEqual([
       "n-2",
     ]);
@@ -449,7 +471,7 @@ describe("transferWorkspace, clearing history", () => {
       `SELECT "body" FROM "notification" WHERE "workspace_id" = 'ws-1'`,
     )) as { body: string }[];
     expect(notice.body).toContain(
-      "Sessions, Memories and Notifications were cleared",
+      "Its Sessions, their recaps and its Notifications were cleared",
     );
     expect(notice.body).toContain("User facts were deleted");
     expect(deleteStoredPrefix.mock.calls.map(([p]) => p).sort()).toEqual([

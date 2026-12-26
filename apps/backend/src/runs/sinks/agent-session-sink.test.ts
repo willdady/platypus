@@ -186,6 +186,31 @@ describe("AgentSessionSink", () => {
       expect(fake.tables.agent_session_message).toHaveLength(3);
     });
 
+    it("stores the Memory snapshot the turn supplies", async () => {
+      const fake = seedAgentSession();
+
+      await submitSink().onStart({
+        runId: "chat-1",
+        messages: [u0, a0, u1],
+        memorySnapshot: "snapshot-json",
+      });
+
+      expect(rowOf(fake, "agent_session", "chat-1")?.memorySnapshot).toBe(
+        "snapshot-json",
+      );
+    });
+
+    it("clears a Session's stored Memory snapshot when the turn supplies none", async () => {
+      const fake = seedAgentSession();
+      const row = rowOf(fake, "agent_session", "chat-1");
+      if (!row) throw new Error("Expected the seeded Session");
+      row.memorySnapshot = "pinned-snapshot";
+
+      await submitSink().onStart({ runId: "chat-1", messages: [u0, a0, u1] });
+
+      expect(rowOf(fake, "agent_session", "chat-1")?.memorySnapshot).toBeNull();
+    });
+
     it("creates a new Session with its first message", async () => {
       const fake = seedDb({
         workspace,

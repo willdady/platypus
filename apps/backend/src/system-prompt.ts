@@ -5,14 +5,9 @@ import {
   READ_PAST_SESSION_TOOL_NAME,
   SEARCH_PAST_SESSIONS_TOOL_NAME,
 } from "./tools/turn-tool-names.ts";
-import type { MemorySummary } from "./services/memory-retrieval.ts";
 import { renderSecurityGuardrails } from "./security-prompt.ts";
 
 type AgentRecord = typeof agentTable.$inferSelect;
-
-export type SystemPromptTurnContext = {
-  memories: MemorySummary[];
-};
 
 export type SystemPromptStableContext = {
   workspace: { id: string; context?: string };

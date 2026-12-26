@@ -51,7 +51,6 @@ export type TurnInput = {
   messages: PlatypusUIMessage[];
   agentSessionSummaries?: AgentSessionSummaryRow[];
   memorySnapshot?: string;
-  memoriesReferenceDate: Date;
   includeMemories: boolean;
 };
 

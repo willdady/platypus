@@ -123,7 +123,10 @@ import { FileValidationError } from "./file-gate.ts";
 import { buildTestPdf } from "./file-extraction.test-fixtures.ts";
 import { createInMemoryTurnQueries as createBaseTurnQueries } from "./turn-execution.test-fixtures.ts";
 import type { TurnQueries } from "./turn-execution.ts";
-import { formatSummariesForSystemPrompt } from "./memory-retrieval.ts";
+import {
+  serializeMemorySnapshot,
+  type MemorySnapshot,
+} from "./memory-retrieval.ts";
 import type { ProviderRow } from "./provider-write.ts";
 import { makeProviderRow } from "./provider-row.test-fixtures.ts";
 import type { PlatypusUIMessage } from "../types.ts";
@@ -186,7 +189,7 @@ const baseWorkspace = {
   ownerId: "user-1",
   name: "Test Workspace",
   context: null,
-  memoryExtractionProviderId: null,
+  memoryExtractionProviderId: "memory-provider" as string | null,
   memoryEmbeddingProviderId: null,
   memoryNoteDismissed: false,
   providerSelfManagement: false,
@@ -206,7 +209,6 @@ const baseInput = {
   messages: [],
   origin: "http://localhost:4000",
   frontendUrl: "http://localhost:3000",
-  memoriesReferenceDate: new Date("2026-05-03T12:00:00Z"),
   runMode: "interactive" as const,
   includeMemories: true,
 };
@@ -237,11 +239,15 @@ describe("session-execution", () => {
           ],
         },
       ];
+      const snapshot: MemorySnapshot = {
+        facts: [{ id: "fact-1", text: `${"m".repeat(600)}MEMORY_END` }],
+        recaps: [],
+      };
       const turn = await prepareTurn(
         {
           ...baseInput,
           request: { agentId: baseAgent.id },
-          memorySnapshot: `${"m".repeat(600)}MEMORY_END`,
+          memorySnapshot: serializeMemorySnapshot(snapshot),
         },
         createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
@@ -251,11 +257,8 @@ describe("session-execution", () => {
 
       const system = turn.stream.system;
       if (system === undefined) throw new Error("Expected a system prompt");
-      const truncation = system.match(
-        /\[truncated: Memory summaries; kept (\d+) of 610 characters\]/,
-      );
-      if (!truncation) throw new Error("Expected a truncated Memory snapshot");
-      expect(Number(truncation[1])).toBeLessThanOrEqual(300);
+      expect(system).toContain("<memories>");
+      expect(system).toContain("Left out: 1 fact and 0 recaps.");
       expect(system).not.toContain("MEMORY_END");
       await turn.dispose();
     });
@@ -369,34 +372,33 @@ describe("session-execution", () => {
       await expect(turn.dispose()).resolves.toBeUndefined();
     });
 
+    const memorySnapshot = (text: string): MemorySnapshot => ({
+      facts: [{ id: "fact-1", text }],
+      recaps: [],
+    });
+
     it("keeps the system prompt byte-identical across turns that reuse a pinned Memories snapshot, regardless of live retrieval (ADR-0020)", async () => {
-      const day = new Date();
-      const memoryA = {
-        id: "m1",
-        userId: "user-1",
-        workspaceId: "ws-1",
-        summaryDate: "2026-04-29",
-        summary: "Likes coffee.",
-        embedding: null,
-        createdAt: day,
-        updatedAt: day,
-      };
-      const memoryB = { ...memoryA, summary: "Prefers tea." };
+      const memoryA = memorySnapshot("Likes coffee.");
+      const memoryB = memorySnapshot("Prefers tea.");
 
       const queriesLiveB = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [baseAgent],
         providers: [baseProvider],
-        memories: [memoryB],
+        memories: [
+          { agentId: baseAgent.id, workspaceId: "ws-1", snapshot: memoryB },
+        ],
       });
       const queriesLiveA = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [baseAgent],
         providers: [baseProvider],
-        memories: [memoryA],
+        memories: [
+          { agentId: baseAgent.id, workspaceId: "ws-1", snapshot: memoryA },
+        ],
       });
 
-      const pinned = formatSummariesForSystemPrompt([memoryA]);
+      const pinned = serializeMemorySnapshot(memoryA);
 
       const turnA = await prepareTurn(
         {
@@ -423,29 +425,23 @@ describe("session-execution", () => {
     });
 
     it("(control) without a pin, differing live retrieval DOES change the prefix — the pin is what stabilises it", async () => {
-      const day = new Date();
-      const memoryA = {
-        id: "m1",
-        userId: "user-1",
-        workspaceId: "ws-1",
-        summaryDate: "2026-04-29",
-        summary: "Likes coffee.",
-        embedding: null,
-        createdAt: day,
-        updatedAt: day,
-      };
-      const memoryB = { ...memoryA, summary: "Prefers tea." };
+      const memoryA = memorySnapshot("Likes coffee.");
+      const memoryB = memorySnapshot("Prefers tea.");
       const queriesA = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [baseAgent],
         providers: [baseProvider],
-        memories: [memoryA],
+        memories: [
+          { agentId: baseAgent.id, workspaceId: "ws-1", snapshot: memoryA },
+        ],
       });
       const queriesB = createInMemoryTurnQueries({
         workspaces: [baseWorkspace],
         agents: [baseAgent],
         providers: [baseProvider],
-        memories: [memoryB],
+        memories: [
+          { agentId: baseAgent.id, workspaceId: "ws-1", snapshot: memoryB },
+        ],
       });
 
       const turnA = await prepareTurn(
@@ -462,81 +458,72 @@ describe("session-execution", () => {
       await turnB.dispose();
     });
 
-    it("anchors a headless run's retrieval window to the caller's reference date, not a clock read (ADR-0020)", async () => {
-      const referenceDate = new Date("2026-05-03T12:00:00Z");
-      const seen: Date[] = [];
+    const recordingMemoryQueries = (workspaces = [baseWorkspace]) => {
+      const snapshot: MemorySnapshot = {
+        facts: [{ id: "fact-1", text: "Likes coffee." }],
+        recaps: [
+          {
+            agentSessionId: "session-1",
+            date: "2026-04-29",
+            text: "Talked about plans.",
+          },
+        ],
+      };
       const queries = createInMemoryTurnQueries({
-        workspaces: [baseWorkspace],
+        workspaces,
         agents: [baseAgent],
         providers: [baseProvider],
+        memories: [{ agentId: baseAgent.id, workspaceId: "ws-1", snapshot }],
       });
-      const recording = {
-        ...queries,
-        getRecentMemories(userId: string, workspaceId: string, ref: Date) {
-          seen.push(ref);
-          return queries.getRecentMemories(userId, workspaceId, ref);
-        },
-      };
-
-      const turnA = await prepareTurn(
-        {
-          ...baseInput,
-          request: { agentId: baseAgent.id },
-          memoriesReferenceDate: referenceDate,
-        },
-        recording,
-      );
-      const turnB = await prepareTurn(
-        {
-          ...baseInput,
-          request: { agentId: baseAgent.id },
-          memoriesReferenceDate: referenceDate,
-        },
-        recording,
-      );
-
-      expect(turnB.stream.system).toBe(turnA.stream.system);
-      expect(seen).toEqual([referenceDate, referenceDate]);
-      await turnA.dispose();
-      await turnB.dispose();
-    });
-
-    const coffeeMemory = () => {
-      const day = new Date("2026-04-29T00:00:00Z");
+      const retrieved: Array<{
+        agentId: string;
+        workspaceId: string;
+        excludeAgentSessionId?: string;
+      }> = [];
       return {
-        id: "m1",
-        userId: "user-1",
-        workspaceId: "ws-1",
-        summaryDate: "2026-04-29",
-        summary: "Likes coffee.",
-        embedding: null,
-        createdAt: day,
-        updatedAt: day,
-      };
-    };
-
-    const recordingMemoryQueries = () => {
-      const queries = createInMemoryTurnQueries({
-        workspaces: [baseWorkspace],
-        agents: [baseAgent],
-        providers: [baseProvider],
-        memories: [coffeeMemory()],
-      });
-      const retrievedFor: string[] = [];
-      return {
-        retrievedFor,
+        retrieved,
+        snapshot,
         queries: {
           ...queries,
-          getRecentMemories(userId: string, workspaceId: string, ref: Date) {
-            retrievedFor.push(userId);
-            return queries.getRecentMemories(userId, workspaceId, ref);
+          getMemorySnapshot(args: {
+            agentId: string;
+            workspaceId: string;
+            excludeAgentSessionId?: string;
+          }) {
+            retrieved.push(args);
+            return queries.getMemorySnapshot(args);
           },
         },
       };
     };
 
+    it("a headless run with no pin reads current Memories for the current Session and Agent", async () => {
+      const { queries, retrieved } = recordingMemoryQueries();
+
+      const turn = await prepareTurn(
+        {
+          ...baseInput,
+          runMode: "headless",
+          request: { agentId: baseAgent.id },
+        },
+        queries,
+      );
+
+      expect(retrieved).toEqual([
+        {
+          agentId: baseAgent.id,
+          workspaceId: "ws-1",
+          excludeAgentSessionId: "chat-1",
+        },
+      ]);
+      expect(turn.stream.system).toContain("<memories>");
+      expect(turn.stream.system).toContain("Likes coffee.");
+      expect(turn.stream.system).toContain("Talked about plans.");
+      await turn.dispose();
+    });
+
     it("a run with memory injection off composes no <memories> block and issues no retrieval", async () => {
-      const { queries, retrievedFor } = recordingMemoryQueries();
+      const { queries, retrieved } = recordingMemoryQueries();
 
       const turn = await prepareTurn(
         {
@@ -547,14 +534,14 @@ describe("session-execution", () => {
         queries,
       );
 
-      expect(retrievedFor).toEqual([]);
+      expect(retrieved).toEqual([]);
       expect(turn.stream.system).not.toContain("<memories>");
       expect(turn.stream.system).not.toContain("Likes coffee.");
       await turn.dispose();
     });
 
     it("(control) the same run with memory injection left on retrieves and composes the block", async () => {
-      const { queries, retrievedFor } = recordingMemoryQueries();
+      const { queries, retrieved } = recordingMemoryQueries();
 
       const turn = await prepareTurn(
         {
@@ -565,44 +552,83 @@ describe("session-execution", () => {
         queries,
       );
 
-      expect(retrievedFor).toEqual(["user-1"]);
+      expect(retrieved).toHaveLength(1);
       expect(turn.stream.system).toContain("<memories>");
       expect(turn.stream.system).toContain("Likes coffee.");
       await turn.dispose();
     });
 
     it("the flag beats a pin: off composes no block even where a snapshot was supplied", async () => {
-      const { queries, retrievedFor } = recordingMemoryQueries();
+      const { queries, retrieved, snapshot } = recordingMemoryQueries();
 
       const turn = await prepareTurn(
         {
           ...baseInput,
           request: { agentId: baseAgent.id },
-          memorySnapshot: formatSummariesForSystemPrompt([coffeeMemory()]),
+          memorySnapshot: serializeMemorySnapshot(snapshot),
           includeMemories: false,
         },
         queries,
       );
 
-      expect(retrievedFor).toEqual([]);
+      expect(retrieved).toEqual([]);
+      expect(turn.stream.system).not.toContain("<memories>");
+      expect(turn.stream.system).not.toContain("Likes coffee.");
+      await turn.dispose();
+    });
+
+    it("Memory off in the Workspace composes no block even with includeMemories on and a stored snapshot", async () => {
+      const { queries, retrieved, snapshot } = recordingMemoryQueries([
+        { ...baseWorkspace, memoryExtractionProviderId: null },
+      ]);
+
+      const turn = await prepareTurn(
+        {
+          ...baseInput,
+          request: { agentId: baseAgent.id },
+          memorySnapshot: serializeMemorySnapshot(snapshot),
+          includeMemories: true,
+        },
+        queries,
+      );
+
+      expect(retrieved).toEqual([]);
       expect(turn.stream.system).not.toContain("<memories>");
       expect(turn.stream.system).not.toContain("Likes coffee.");
       await turn.dispose();
     });
 
     it("a pin is still consumed verbatim when the flag is left alone", async () => {
-      const { queries, retrievedFor } = recordingMemoryQueries();
+      const { queries, retrieved, snapshot } = recordingMemoryQueries();
 
       const turn = await prepareTurn(
         {
           ...baseInput,
           request: { agentId: baseAgent.id },
-          memorySnapshot: formatSummariesForSystemPrompt([coffeeMemory()]),
+          memorySnapshot: serializeMemorySnapshot(snapshot),
         },
         queries,
       );
 
-      expect(retrievedFor).toEqual([]);
+      expect(retrieved).toEqual([]);
+      expect(turn.stream.system).toContain("Likes coffee.");
+      await turn.dispose();
+    });
+
+    it("re-takes current Memories when a stored snapshot is not valid JSON", async () => {
+      const { queries, retrieved } = recordingMemoryQueries();
+
+      const turn = await prepareTurn(
+        {
+          ...baseInput,
+          request: { agentId: baseAgent.id },
+          memorySnapshot: "old rendered text",
+        },
+        queries,
+      );
+
+      expect(retrieved).toHaveLength(1);
+      expect(turn.stream.system).toContain("<memories>");
       expect(turn.stream.system).toContain("Likes coffee.");
       await turn.dispose();
     });
@@ -3469,7 +3495,7 @@ describe("past Session Memory tools", () => {
   it("offers neither tool with Memory off", async () => {
     const turn = await turnWith(
       { principal: { kind: "user", userId: "user-1", name: "Test User" } },
-      baseWorkspace,
+      { ...baseWorkspace, memoryExtractionProviderId: null },
     );
 
     expect(turn.stream.tools).not.toHaveProperty("searchPastSessions");

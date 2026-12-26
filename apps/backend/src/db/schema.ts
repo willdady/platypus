@@ -935,37 +935,6 @@ export const context = pgTable(
   ],
 );
 
-export const memoryDailySummary = pgTable(
-  "memory_daily_summary",
-  (t) => ({
-    id: t.text("id").primaryKey(),
-    userId: t
-      .text("user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    workspaceId: t
-      .text("workspace_id")
-      .notNull()
-      .references(() => workspace.id, { onDelete: "cascade" }),
-    summaryDate: t.date("summary_date").notNull(),
-    summary: t.text("summary").notNull(),
-    // why: no HNSW index; dimensions vary per Workspace, and reads are scoped per user
-    embedding: unboundVector("embedding"),
-    createdAt: t.timestamp("created_at").notNull().defaultNow(),
-    updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
-  }),
-  (t) => [
-    unique("unique_daily_summary_user_workspace_date").on(
-      t.userId,
-      t.workspaceId,
-      t.summaryDate,
-    ),
-    index("idx_daily_summary_user_workspace").on(t.userId, t.workspaceId),
-    index("idx_daily_summary_date").on(t.summaryDate),
-    index("idx_daily_summary_workspace_id").on(t.workspaceId),
-  ],
-);
-
 export const trigger = pgTable(
   "trigger",
   (t) => ({

@@ -7,7 +7,7 @@ import type {
 } from "../db/schema.ts";
 import type { ProviderRow } from "./provider-write.ts";
 import type { AttachmentResourceType } from "@platypus/schemas";
-import type { MemorySummary } from "./memory-retrieval.ts";
+import type { MemorySnapshot } from "./memory-retrieval.ts";
 
 type AgentRow = typeof agentTable.$inferSelect;
 type WorkspaceRow = typeof workspaceTable.$inferSelect;
@@ -39,7 +39,11 @@ export type TurnQueriesFixtures = {
     content: string;
   }>;
   userTimezones?: Record<string, string>;
-  memories?: Array<MemorySummary & { userId: string; workspaceId: string }>;
+  memories?: Array<{
+    agentId: string;
+    workspaceId: string;
+    snapshot: MemorySnapshot;
+  }>;
   sandboxEnvKeys?: Record<string, string[]>;
 };
 
@@ -182,12 +186,19 @@ export const createInMemoryTurnQueries = (
       return Promise.resolve({ global, workspace });
     },
 
-    getRecentMemories(userId, workspaceId, _referenceDate) {
-      return Promise.resolve(
-        (fx.memories ?? [])
-          .filter((m) => m.userId === userId && m.workspaceId === workspaceId)
-          .map(({ summaryDate, summary }) => ({ summaryDate, summary })),
+    getMemorySnapshot({ agentId, workspaceId, excludeAgentSessionId }) {
+      const found = (fx.memories ?? []).find(
+        (m) => m.agentId === agentId && m.workspaceId === workspaceId,
       );
+      if (!found) return Promise.resolve({ facts: [], recaps: [] });
+      return Promise.resolve({
+        ...found.snapshot,
+        recaps: excludeAgentSessionId
+          ? found.snapshot.recaps.filter(
+              (recap) => recap.agentSessionId !== excludeAgentSessionId,
+            )
+          : found.snapshot.recaps,
+      });
     },
 
     getSandboxEnvKeys(workspaceId) {

@@ -5,8 +5,8 @@ import {
 } from "./system-prompt.ts";
 import type { agent as agentTable } from "./db/schema.ts";
 import {
-  formatSummariesForSystemPrompt,
-  type MemorySummary,
+  MEMORY_BLOCK_PREAMBLE,
+  renderMemorySnapshot,
 } from "./services/memory-retrieval.ts";
 
 type AgentRecord = typeof agentTable.$inferSelect;
@@ -60,13 +60,11 @@ const agentRecord = (
   ...overrides,
 });
 
-const memorySummary = (
-  summary: string,
-  summaryDate = "2026-04-01",
-): MemorySummary => ({
-  summaryDate,
-  summary,
-});
+const memoryBlock = (text = "Asked about pricing.", date = "2026-04-29") =>
+  renderMemorySnapshot({
+    facts: [],
+    recaps: [{ agentSessionId: "session-1", date, text }],
+  });
 
 describe("renderSystemPrompt — instructions", () => {
   it("uses the agent's instructions when agent is set", () => {
@@ -277,9 +275,7 @@ describe("renderSystemPrompt — memories block", () => {
 
   it("renders the <memories> block when the block text has content", () => {
     const ctx = baseCtx();
-    ctx.memoriesBlock = formatSummariesForSystemPrompt([
-      memorySummary("Asked about pricing.", "2026-04-29"),
-    ]);
+    ctx.memoriesBlock = memoryBlock();
     const out = renderSystemPrompt(ctx);
     expect(out).toContain("<memories>");
     expect(out).toContain("### 2026-04-29");
@@ -291,20 +287,15 @@ describe("renderSystemPrompt — memories block", () => {
 describe("renderSystemPrompt — stability (ADR-0020)", () => {
   it("renders the pinned Memories block verbatim, never re-deriving it", () => {
     const ctx = baseCtx();
-    ctx.memoriesBlock =
-      "Recent memory summaries from previous conversations:\n\n### 2026-04-29\nAsked about pricing.";
+    ctx.memoriesBlock = memoryBlock();
     const out = renderSystemPrompt(ctx);
-    expect(out).toContain(
-      "<memories>\nRecent memory summaries from previous conversations:\n\n### 2026-04-29\nAsked about pricing.\n</memories>",
-    );
+    expect(out).toContain(`<memories>\n${ctx.memoriesBlock}\n</memories>`);
   });
 
   it("is a pure function of the stable context — repeated renders are byte-identical", () => {
     const ctx = baseCtx();
     ctx.agent = agentRecord({ toolSetIds: ["sandbox"] });
-    ctx.memoriesBlock = formatSummariesForSystemPrompt([
-      memorySummary("Asked about pricing."),
-    ]);
+    ctx.memoriesBlock = memoryBlock("Asked about pricing.", "2026-04-01");
     ctx.subAgents = [{ name: "Helper", description: "Helps." }];
     ctx.unavailableSubAgents = [{ id: "sub-1", name: "Dashboard Agent" }];
     ctx.sandboxToolsAvailable = true;
@@ -485,9 +476,7 @@ describe("renderSystemPrompt — ordering snapshots", () => {
     ctx.workspace.context = "Books domain.";
     ctx.user.globalContext = "Likes haiku.";
     ctx.user.workspaceContext = "PM on books.";
-    ctx.memoriesBlock = formatSummariesForSystemPrompt([
-      memorySummary("Asked about pricing.", "2026-04-29"),
-    ]);
+    ctx.memoriesBlock = memoryBlock();
     ctx.skills = [{ name: "research", description: "Look things up" }];
     ctx.subAgents = [{ name: "Helper", description: "Helps." }];
 
@@ -513,9 +502,11 @@ describe("renderSystemPrompt — ordering snapshots", () => {
       </userWorkspaceContext>
 
       <memories>
-      Recent memory summaries from previous conversations:
+      ${MEMORY_BLOCK_PREAMBLE}
 
-      ### 2026-04-29
+      Recaps of your recent Sessions with the user:
+
+      ### 2026-04-29 (session-1)
       Asked about pricing.
       </memories>
 

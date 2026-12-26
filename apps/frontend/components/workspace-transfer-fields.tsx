@@ -15,10 +15,10 @@ export function transferRecipients(
   return members.filter((m) => m.userId !== ownerId && !m.isBanned);
 }
 
-export function historyOutcome(keepHistory: boolean, newOwner: string) {
+export function historyOutcome(keepHistory: boolean) {
   return keepHistory
-    ? `Sessions stay, and their Memories move to ${newOwner}. User facts are deleted.`
-    : "Sessions, Memories, Notifications and User facts are deleted.";
+    ? "Sessions and their recaps stay. User facts are deleted."
+    : "Sessions, their recaps, Notifications and User facts are deleted.";
 }
 
 export function NoRecipientHint({ orgId }: { orgId: string }) {
@@ -73,7 +73,7 @@ export function TransferFields({
         align="end"
         name={`${idPrefix}-keepHistory`}
         label="Keep history"
-        description={historyOutcome(keepHistory, "the new owner")}
+        description={historyOutcome(keepHistory)}
         checked={keepHistory}
         onCheckedChange={(checked) => onChange({ keepHistory: checked })}
         disabled={disabled}
