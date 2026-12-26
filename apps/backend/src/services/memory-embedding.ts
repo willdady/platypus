@@ -120,10 +120,17 @@ export const embedPendingSessionRecaps = async ({
     const providerId = workspace.memoryEmbeddingProviderId;
     if (!providerId) continue;
     const provider = visible.get(workspace.id)?.get(providerId)?.row;
-    if (!provider || !provider.embeddingModelId) {
+    if (!provider) {
       logger.warn(
         { workspaceId: workspace.id, providerId },
         "Memory recap embedding skipped: the embedding Provider is not visible in this workspace",
+      );
+      continue;
+    }
+    if (!provider.embeddingModelId) {
+      logger.warn(
+        { workspaceId: workspace.id, providerId },
+        "Memory recap embedding skipped: the embedding Provider has no embedding model configured",
       );
       continue;
     }

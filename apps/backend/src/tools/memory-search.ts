@@ -27,7 +27,6 @@ export type CreatePastSessionToolsArgs = {
   sessionId: string;
   textBudgetChars: number;
   caller: MemorySearchCaller;
-  includeRead: boolean;
 };
 
 export const createPastSessionTools = ({
@@ -37,11 +36,12 @@ export const createPastSessionTools = ({
   sessionId,
   textBudgetChars,
   caller,
-  includeRead,
 }: CreatePastSessionToolsArgs): Record<string, Tool> => {
   const searchPastSessions = tool({
     description:
-      "Search the recaps of this Agent's earlier Sessions in this Workspace, by keyword and, when the Workspace has a Memory Embedding Provider, by meaning. Returns each matching Session's id, the date it was last active, its recap and where it came from. Use readPastSession to open one. Returns an empty list when nothing matches.",
+      "Search the recaps of this Agent's earlier Sessions in this Workspace, by keyword and, when the Workspace has a Memory Embedding Provider, by meaning. Returns each matching Session's id, the date it was last active, its recap and where it came from. " +
+      (caller.kind === "a2a" ? "" : "Use readPastSession to open one. ") +
+      "Returns an empty list when nothing matches.",
     inputSchema: z.object({
       query: z.string().describe("What to search for"),
       limit: z
@@ -70,7 +70,7 @@ export const createPastSessionTools = ({
   const tools: Record<string, Tool> = {
     [SEARCH_PAST_SESSIONS_TOOL_NAME]: searchPastSessions,
   };
-  if (includeRead && caller.kind !== "a2a") {
+  if (caller.kind !== "a2a") {
     tools[READ_PAST_SESSION_TOOL_NAME] = tool({
       description:
         "Read one page of an earlier Session's Transcript, oldest message first. A page " +

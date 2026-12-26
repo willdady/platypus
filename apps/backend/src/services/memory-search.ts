@@ -197,14 +197,28 @@ const semanticRows = async (
   if (!query.trim()) return [];
   const provider = await embeddingProviderFor(args.orgId, args.workspaceId);
   if (!provider || !provider.embeddingModelId) return [];
+  let vector: number[];
   try {
-    const vector = await generateEmbedding(
+    vector = await generateEmbedding(
       provider,
       provider.embeddingModelId as ConcreteModelId,
       query,
       args.sessionId,
       args.signal,
     );
+  } catch (error) {
+    logger.warn(
+      {
+        ...errorLogFields(error),
+        workspaceId: args.workspaceId,
+        agentSessionId: args.sessionId,
+        providerId: provider.id,
+      },
+      "Memory search could not embed the query; using keyword search only",
+    );
+    return [];
+  }
+  try {
     const result = await db.execute(sql`
       WITH eligible AS MATERIALIZED (
         SELECT ${rowColumns}, r."embedding" AS embedding
@@ -233,7 +247,7 @@ const semanticRows = async (
         agentSessionId: args.sessionId,
         providerId: provider.id,
       },
-      "Memory search could not embed the query; using keyword search only",
+      "Memory search by meaning failed; using keyword search only",
     );
     return [];
   }

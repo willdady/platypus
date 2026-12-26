@@ -95,6 +95,25 @@ describe("updateProvider", () => {
     ]);
   });
 
+  it("leaves stored embeddings untouched when the embedding model or dimensions change", async () => {
+    await updateProvider(workspaceScope, "p1", {
+      name: "Primary",
+      providerType: "OpenAI",
+      apiKey: "k",
+      apiMode: "responses",
+      searchSource: "native",
+      modelIds: [],
+      memoryExtractionModelId: "m",
+      embeddingModelId: "embed-large",
+      embeddingDimensions: 3072,
+    });
+
+    expect(await embeddings()).not.toContain(null);
+    expect(await provider("p1")).toEqual([
+      { name: "Primary", embedding_model_id: "embed-large" },
+    ]);
+  });
+
   it("refuses switching to Anthropic and keeps embeddings when a Workspace uses the Provider for memory embeddings", async () => {
     await expect(
       updateProvider(workspaceScope, "p1", {

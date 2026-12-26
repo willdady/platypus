@@ -419,6 +419,27 @@ const resolveSearchTools = async (
   return registration.buildTurnTools(turnCtx, signal);
 };
 
+const resolveMemoryCaller = (args: {
+  principal?: Principal;
+  runMode: "interactive" | "headless";
+  a2aClientName?: string;
+  a2aTokenId?: string;
+}): MemorySearchCaller | null => {
+  if (args.principal) {
+    if (args.principal.kind === "user") return { kind: "user" };
+    if (args.principal.kind === "trigger") return { kind: "trigger" };
+    if (args.principal.kind === "a2a") {
+      return { kind: "a2a", tokenId: args.principal.tokenId };
+    }
+    return null;
+  }
+  if (args.runMode === "interactive") return { kind: "user" };
+  if (args.a2aClientName !== undefined) {
+    return { kind: "a2a", tokenId: args.a2aTokenId ?? "" };
+  }
+  return { kind: "trigger" };
+};
+
 export const prepareTurn = async (
   input: PrepareTurnInput,
   queries: TurnQueries,
@@ -554,19 +575,12 @@ export const prepareTurn = async (
 
     const turn: SystemPromptTurnContext = { memories };
 
-    const memoryCaller: MemorySearchCaller | null = principal
-      ? principal.kind === "user"
-        ? { kind: "user" }
-        : principal.kind === "trigger"
-          ? { kind: "trigger" }
-          : principal.kind === "a2a"
-            ? { kind: "a2a", tokenId: principal.tokenId }
-            : null
-      : runMode === "interactive"
-        ? { kind: "user" }
-        : a2aClientName !== undefined
-          ? { kind: "a2a", tokenId: a2aTokenId ?? "" }
-          : { kind: "trigger" };
+    const memoryCaller = resolveMemoryCaller({
+      principal,
+      runMode,
+      a2aClientName,
+      a2aTokenId,
+    });
     const pastSessionCaller =
       includeMemories && workspace.memoryExtractionProviderId
         ? memoryCaller
@@ -582,7 +596,6 @@ export const prepareTurn = async (
           sessionId: input.sessionId,
           textBudgetChars,
           caller: pastSessionCaller,
-          includeRead: pastSessionCaller.kind !== "a2a",
         }),
       );
     }

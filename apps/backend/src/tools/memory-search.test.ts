@@ -186,7 +186,6 @@ const tool = (
     sessionId: "current",
     textBudgetChars: 20_000,
     caller: { kind: "user" },
-    includeRead: true,
     ...over,
   });
 
@@ -490,18 +489,13 @@ describe("searchPastSessions", () => {
     ]);
   });
 
-  it("does not give an A2A run readPastSession", () => {
-    expect(
-      Object.keys(tool({ caller: { kind: "a2a", tokenId: "tok-1" } })),
-    ).toEqual(["searchPastSessions"]);
-    expect(
-      Object.keys(
-        tool({
-          caller: { kind: "a2a", tokenId: "tok-1" },
-          includeRead: false,
-        }),
-      ),
-    ).toEqual(["searchPastSessions"]);
+  it("does not give an A2A run readPastSession, nor tell it to call one", () => {
+    const tools = tool({ caller: { kind: "a2a", tokenId: "tok-1" } });
+
+    expect(Object.keys(tools)).toEqual(["searchPastSessions"]);
+    expect(tools.searchPastSessions.description).not.toContain(
+      "readPastSession",
+    );
   });
 });
 
