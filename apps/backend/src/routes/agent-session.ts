@@ -45,6 +45,10 @@ import { cancelRun } from "../runs/run-cancel.ts";
 import { runRegistry } from "../runs/run-registry.ts";
 import { agentSessionRunIsLive } from "../runs/agent-session-run-heartbeat.ts";
 import { AGENT_SESSION_BUSY_MESSAGE } from "../runs/sinks/agent-session-sink.ts";
+import {
+  anyAgentSessionRunIsLive,
+  delegatedAgentSessionIds,
+} from "../services/delegated-agent-sessions.ts";
 import { startTurn } from "../services/turn-start.ts";
 import { normalizeWebToolParts } from "../runs/web-tool-normalize.ts";
 import {
@@ -387,19 +391,35 @@ agentSession.delete(
     const agentSessionId = c.req.param("agentSessionId");
     const { orgId, workspaceId } = workspaceScopeOf(c);
 
-    refuseWhileRunning(
-      await requireDeletableAgentSession(db, {
-        id: agentSessionId,
-        workspaceId,
-      }),
-    );
+    const deletedSessionIds = await db.transaction(async (tx) => {
+      refuseWhileRunning(
+        await requireDeletableAgentSession(tx, {
+          id: agentSessionId,
+          workspaceId,
+        }),
+      );
+      const delegatedIds = await delegatedAgentSessionIds(tx, [agentSessionId]);
+      if (await anyAgentSessionRunIsLive(tx, delegatedIds)) {
+        throw new ConflictError(AGENT_SESSION_BUSY_MESSAGE);
+      }
 
-    await db
-      .delete(agentSessionTable)
-      .where(ownedWhere("agentSession", { id: agentSessionId, workspaceId }));
+      await tx
+        .delete(agentSessionTable)
+        .where(ownedWhere("agentSession", { id: agentSessionId, workspaceId }));
 
-    await deleteStoredPrefix(
-      agentSessionStorageKeyPrefix({ orgId, workspaceId, agentSessionId }),
+      return [agentSessionId, ...delegatedIds];
+    });
+
+    await Promise.all(
+      deletedSessionIds.map((id) =>
+        deleteStoredPrefix(
+          agentSessionStorageKeyPrefix({
+            orgId,
+            workspaceId,
+            agentSessionId: id,
+          }),
+        ),
+      ),
     );
 
     return c.json({ message: "Session deleted" });

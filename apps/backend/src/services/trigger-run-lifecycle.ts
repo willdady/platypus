@@ -35,6 +35,7 @@ import {
   type TriggerRunScope,
 } from "./trigger-run-files.ts";
 import { triggerBreakerConfig } from "./trigger-breaker.ts";
+import { delegatedAgentSessionIds } from "./delegated-agent-sessions.ts";
 import {
   announceTriggerRunsEnded,
   endedTriggerRunColumns,
@@ -468,7 +469,7 @@ export const retainTriggerRuns = async (
 ): Promise<void> => {
   const { windowSeconds, suppressedRunsToKeep } = triggerBreakerConfig();
   let deletedCount = 0;
-  const deletedRunIds: string[] = [];
+  const deletedSessionIds: string[] = [];
 
   if (maxRunsToKeep > 0) {
     const newest = await db
@@ -485,23 +486,38 @@ export const retainTriggerRuns = async (
 
     if (newest.length >= maxRunsToKeep) {
       const since = new Date(Date.now() - windowSeconds * 1000);
-      const removed = await db
-        .delete(triggerRunTable)
-        .where(
-          and(
-            eq(triggerRunTable.triggerId, triggerId),
-            ne(triggerRunTable.status, "suppressed"),
-            notLiveTriggerRun(),
-            lte(triggerRunTable.startedAt, since),
-            notInArray(
-              triggerRunTable.id,
-              newest.map((row) => row.id),
-            ),
+      const pruned = await db.transaction(async (tx) => {
+        const deletable = and(
+          eq(triggerRunTable.triggerId, triggerId),
+          ne(triggerRunTable.status, "suppressed"),
+          notLiveTriggerRun(),
+          lte(triggerRunTable.startedAt, since),
+          notInArray(
+            triggerRunTable.id,
+            newest.map((row) => row.id),
           ),
-        )
-        .returning({ id: triggerRunTable.id });
-      deletedCount += removed.length;
-      deletedRunIds.push(...removed.map(({ id }) => id));
+        );
+        const doomedRunIds = (
+          await tx
+            .select({ id: triggerRunTable.id })
+            .from(triggerRunTable)
+            .where(deletable)
+            .for("update")
+        ).map(({ id }) => id);
+        if (doomedRunIds.length === 0) {
+          return { removedRunIds: [], delegatedIds: [] };
+        }
+        const delegatedIds = await delegatedAgentSessionIds(tx, doomedRunIds);
+        const removedRunIds = (
+          await tx
+            .delete(triggerRunTable)
+            .where(inArray(triggerRunTable.id, doomedRunIds))
+            .returning({ id: triggerRunTable.id })
+        ).map(({ id }) => id);
+        return { removedRunIds, delegatedIds };
+      });
+      deletedCount += pruned.removedRunIds.length;
+      deletedSessionIds.push(...pruned.removedRunIds, ...pruned.delegatedIds);
     }
   }
 
@@ -536,9 +552,9 @@ export const retainTriggerRuns = async (
 
   if (deletedCount > 0) {
     if (scope) {
-      await deleteTriggerRunFiles(scope, deletedRunIds);
+      await deleteTriggerRunFiles(scope, deletedSessionIds);
     } else {
-      await deleteTriggerRunFilesForTrigger(triggerId, deletedRunIds);
+      await deleteTriggerRunFilesForTrigger(triggerId, deletedSessionIds);
     }
 
     logger.info(

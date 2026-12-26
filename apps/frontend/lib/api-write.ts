@@ -276,6 +276,7 @@ export async function detachResource(
 export function agentSessionListEntity(params?: {
   readonly agentId?: string;
   readonly kind?: "interactive" | "a2a";
+  readonly parentAgentSessionId?: string;
   readonly status?: "running";
   readonly limit?: number;
   readonly offset?: number;
@@ -283,6 +284,9 @@ export function agentSessionListEntity(params?: {
   const query = new URLSearchParams();
   if (params?.agentId) query.set("agentId", params.agentId);
   if (params?.kind) query.set("kind", params.kind);
+  if (params?.parentAgentSessionId) {
+    query.set("parentAgentSessionId", params.parentAgentSessionId);
+  }
   if (params?.status) query.set("status", params.status);
   if (params?.limit !== undefined) query.set("limit", String(params.limit));
   if (params?.offset !== undefined) query.set("offset", String(params.offset));

@@ -24,6 +24,7 @@ import {
   deleteTriggerRunFiles,
   type TriggerRunScope,
 } from "../services/trigger-run-files.ts";
+import { delegatedAgentSessionIds } from "../services/delegated-agent-sessions.ts";
 import {
   failAbandonedTriggerRuns,
   liveTriggerRun,
@@ -263,47 +264,63 @@ export async function reapFiredOneOffTriggers(): Promise<void> {
       .where(expired);
     if (expiring.length === 0) return [];
 
+    const records = new Map<
+      string,
+      {
+        triggerId: string;
+        orgId: string;
+        workspaceId: string;
+        runIds: string[];
+        delegatedIds: string[];
+      }
+    >();
+    for (const { triggerId, runId, orgId, workspaceId } of expiring) {
+      const record = records.get(triggerId) ?? {
+        triggerId,
+        orgId,
+        workspaceId,
+        runIds: [],
+        delegatedIds: [],
+      };
+      if (runId) record.runIds.push(runId);
+      records.set(triggerId, record);
+    }
+    for (const record of records.values()) {
+      record.delegatedIds = await delegatedAgentSessionIds(tx, record.runIds);
+    }
+
     const deleted = await tx
       .delete(triggerTable)
-      .where(
-        and(
-          expired,
-          inArray(triggerTable.id, [
-            ...new Set(expiring.map(({ triggerId }) => triggerId)),
-          ]),
-        ),
-      )
+      .where(and(expired, inArray(triggerTable.id, [...records.keys()])))
       .returning({ id: triggerTable.id });
     const deletedIds = new Set(deleted.map(({ id }) => id));
-    return expiring.filter(({ triggerId }) => deletedIds.has(triggerId));
+    return [...records.values()].filter(({ triggerId }) =>
+      deletedIds.has(triggerId),
+    );
   });
 
   if (reaped.length === 0) return;
 
-  const runsByScope = new Map<
+  const sessionsByScope = new Map<
     string,
-    { scope: TriggerRunScope; runIds: string[] }
+    { scope: TriggerRunScope; sessionIds: string[] }
   >();
-  for (const { runId, orgId, workspaceId } of reaped) {
-    if (!runId) continue;
+  for (const { orgId, workspaceId, runIds, delegatedIds } of reaped) {
     const key = `${orgId}/${workspaceId}`;
-    const group = runsByScope.get(key) ?? {
+    const group = sessionsByScope.get(key) ?? {
       scope: { orgId, workspaceId },
-      runIds: [],
+      sessionIds: [],
     };
-    group.runIds.push(runId);
-    runsByScope.set(key, group);
+    group.sessionIds.push(...runIds, ...delegatedIds);
+    sessionsByScope.set(key, group);
   }
   await Promise.all(
-    [...runsByScope.values()].map(({ scope, runIds }) =>
-      deleteTriggerRunFiles(scope, runIds),
+    [...sessionsByScope.values()].map(({ scope, sessionIds }) =>
+      deleteTriggerRunFiles(scope, sessionIds),
     ),
   );
 
-  logger.info(
-    { count: new Set(reaped.map(({ triggerId }) => triggerId)).size },
-    "Reaped expired One-off Triggers",
-  );
+  logger.info({ count: reaped.length }, "Reaped expired One-off Triggers");
 }
 
 export async function recoverStuckAgentSessions(): Promise<void> {
