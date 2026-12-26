@@ -11,9 +11,12 @@ import { renderSecurityGuardrails } from "./security-prompt.ts";
 
 type AgentRecord = typeof agentTable.$inferSelect;
 
+export const SUB_AGENT_HANDOVER_INSTRUCTION =
+  "Your final message is your whole handover. The agent that gave you this task sees only that message, not your earlier messages, your tool calls or their results, so put every finding it needs into it.";
+
 export type SystemPromptStableContext = {
   workspace: { id: string; context?: string };
-  agent: AgentRecord | null;
+  agent: Pick<AgentRecord, "id" | "name" | "instructions"> | null;
   user: {
     id: string;
     name: string;
@@ -34,14 +37,18 @@ export type SystemPromptStableContext = {
   organizationIdentityContext?: string | null;
   runMode: "interactive" | "headless";
   a2aClientName?: string;
+  delegatedTask?: boolean;
 };
 
 type Fragment = (ctx: SystemPromptStableContext) => string | null;
 
 const instructionsFragment: Fragment = (ctx) => {
-  const instructions = ctx.agent?.instructions;
-  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- blank instructions fall back to the default
-  return instructions?.trim() || "You are a helpful AI assistant.";
+  const instructions = ctx.agent?.instructions?.trim();
+  if (instructions) return instructions;
+  if (ctx.delegatedTask && ctx.agent) {
+    return `You are a specialized sub-agent named "${ctx.agent.name}". Complete the task you are given thoroughly and accurately.`;
+  }
+  return "You are a helpful AI assistant.";
 };
 
 const agentIdentityFragment: Fragment = (ctx) => {
@@ -198,6 +205,9 @@ To give the user a file — especially a binary or large one — call \`fsDownlo
 Shell commands time out (default 60s, hard cap 600s). For long jobs, run them in the background and poll for completion.`;
 };
 
+const handoverFragment: Fragment = (ctx) =>
+  ctx.delegatedTask ? SUB_AGENT_HANDOVER_INSTRUCTION : null;
+
 const securityFragment: Fragment = (ctx) =>
   renderSecurityGuardrails(ctx.securityGuardrails);
 
@@ -214,6 +224,7 @@ const FRAGMENTS: Fragment[] = [
   skillsFragment,
   subAgentsFragment,
   sandboxFragment,
+  handoverFragment,
   securityFragment,
 ];
 
