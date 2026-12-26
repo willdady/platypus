@@ -1,5 +1,5 @@
 {
-  "id": "8e17ebe3-1dc1-40e9-84e9-6df8a2f5a1dc",
+  "id": "0cb69bc8-6791-4cb8-aa10-a18deafd9bf3",
   "prevId": "2abf4803-c43f-4489-a257-c80320f1ba6c",
   "version": "7",
   "dialect": "postgresql",
@@ -1301,6 +1301,12 @@
           "notNull": true,
           "default": false
         },
+        "memory_facts_read_at": {
+          "name": "memory_facts_read_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp",
@@ -1397,30 +1403,6 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true
-        },
-        "embedding": {
-          "name": "embedding",
-          "type": "vector",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "embedding_provider_id": {
-          "name": "embedding_provider_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "embedding_model_id": {
-          "name": "embedding_model_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "embedding_dimensions": {
-          "name": "embedding_dimensions",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_at": {
           "name": "created_at",

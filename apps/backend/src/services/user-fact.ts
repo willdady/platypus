@@ -13,6 +13,7 @@ import {
 } from "../db/schema.ts";
 import { oneRow } from "../db/one-row.ts";
 import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
+import { markSessionMessagesFactsRead } from "./memory-fact-changes.ts";
 
 type UserFactDatabase = typeof db;
 
@@ -108,11 +109,18 @@ export async function updateUserFact(
   input: { text: string },
 ): Promise<UserFactRow> {
   const text = normalizeText(input.text);
-  const [fact] = await database
-    .update(userFactTable)
-    .set({ text, author: "user", updatedAt: new Date() })
-    .where(scopedFact(factId, scope))
-    .returning();
+  const [fact] = await database.transaction(async (tx) => {
+    await tx
+      .select({ id: workspaceTable.id })
+      .from(workspaceTable)
+      .where(eq(workspaceTable.id, scope.workspaceId))
+      .for("update");
+    return await tx
+      .update(userFactTable)
+      .set({ text, author: "user", updatedAt: new Date() })
+      .where(scopedFact(factId, scope))
+      .returning();
+  });
   if (!fact) throw new NotFoundError("User fact not found");
   return fact;
 }
@@ -122,9 +130,22 @@ export async function deleteUserFact(
   scope: UserFactScope,
   factId: string,
 ): Promise<void> {
-  const [fact] = await database
-    .delete(userFactTable)
-    .where(scopedFact(factId, scope))
-    .returning({ id: userFactTable.id });
-  if (!fact) throw new NotFoundError("User fact not found");
+  await database.transaction(async (tx) => {
+    await tx
+      .select({ id: workspaceTable.id })
+      .from(workspaceTable)
+      .where(eq(workspaceTable.id, scope.workspaceId))
+      .for("update");
+    const [fact] = await tx
+      .delete(userFactTable)
+      .where(scopedFact(factId, scope))
+      .returning({
+        id: userFactTable.id,
+        agentSessionId: userFactTable.agentSessionId,
+      });
+    if (!fact) throw new NotFoundError("User fact not found");
+    if (fact.agentSessionId) {
+      await markSessionMessagesFactsRead(tx, [fact.agentSessionId], new Date());
+    }
+  });
 }

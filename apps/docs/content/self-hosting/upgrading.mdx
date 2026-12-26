@@ -234,6 +234,11 @@ Memory is built from](/concepts/memory-and-context#what-memory-is-built-from)
 for the limit. Agents can search those recaps and open the Session behind a
 match.
 
+The extraction job also learns **User facts** from what the User wrote in their
+own Sessions, up to the Workspace's **100-fact** limit. Trigger runs and A2A
+Sessions never add, change or remove one. A fact deleted on the **Memory** page
+does not come back when its Session's recap is rebuilt.
+
 **Memory Extraction Model**, its Job settings, and the Workspace's **Memory
 Extraction Provider** and **Memory Embedding Provider** stay. Session recaps now
 use the **Memory Embedding Provider** so search works by meaning. Changing its

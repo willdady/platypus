@@ -334,6 +334,7 @@ export const agentSessionMessage = pgTable(
     metadata: t.jsonb("metadata").$type<AgentSessionMessageMetadata>(),
     deletedAt: t.timestamp("deleted_at"),
     memoryExcluded: t.boolean("memory_excluded").notNull().default(false),
+    memoryFactsReadAt: t.timestamp("memory_facts_read_at"),
     createdAt: t.timestamp("created_at").notNull().defaultNow(),
   }),
   (t) => [
