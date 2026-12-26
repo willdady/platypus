@@ -4,6 +4,7 @@ import {
   a2aEndpoint as a2aEndpointTable,
   a2aToken as a2aTokenTable,
   agentSession as agentSessionTable,
+  agentSessionMessage as agentSessionMessageTable,
   mcp as mcpTable,
   mcpOauthState as mcpOauthStateTable,
   memoryDailySummary as memoryTable,
@@ -183,9 +184,25 @@ export const applyWorkspaceTransfer = async (
     .set({ userEnv: {}, updatedAt: now })
     .where(eq(sandboxTable.workspaceId, workspaceId));
 
-  await tx
+  const deletedFactSources = await tx
     .delete(userFactTable)
-    .where(eq(userFactTable.workspaceId, workspaceId));
+    .where(eq(userFactTable.workspaceId, workspaceId))
+    .returning({ agentSessionId: userFactTable.agentSessionId });
+  const factSourceSessionIds = [
+    ...new Set(
+      deletedFactSources
+        .map(({ agentSessionId }) => agentSessionId)
+        .filter((id): id is string => id !== null),
+    ),
+  ];
+  if (factSourceSessionIds.length > 0) {
+    await tx
+      .update(agentSessionMessageTable)
+      .set({ memoryFactsReadAt: now })
+      .where(
+        inArray(agentSessionMessageTable.agentSessionId, factSourceSessionIds),
+      );
+  }
 
   let clearedAgentSessionIds: string[] = [];
   if (keepHistory) {

@@ -230,6 +230,12 @@ Sessions Memory reads — only a few recent Sessions of each Agent, see [What
 Memory is built from](/concepts/memory-and-context#what-memory-is-built-from)
 for the limit. Agents are not given recaps yet.
 
+The same extraction job also learns **User facts** from unread messages the User
+wrote in their own Sessions, up to the Workspace's **100-fact** limit. Facts
+come only from the User's own words: Trigger runs and A2A Sessions never add,
+change or remove one. A fact deleted on the **Memory** page does not come back
+when its Session's recap is rebuilt.
+
 **Memory Extraction Model**, its Job settings, and the Workspace's **Memory
 Extraction Provider** and **Memory Embedding Provider** stay; Session recaps do
 not use the **Memory Embedding Provider**.

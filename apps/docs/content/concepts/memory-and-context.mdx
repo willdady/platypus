@@ -93,6 +93,18 @@ run](/building-with-platypus/triggers#memories-in-a-run)'s Transcript only when
 its Trigger has **Extract Memories** on. Of a message's Alternatives, only the
 one on screen is read.
 
+The same extraction call also learns **User facts** from what the User wrote. It
+sees only unread User messages on the **Active path** of the User's own
+Sessions — never an assistant message, a Tool result, a Trigger run or an A2A
+Session. When a reply proposes fact changes, the job applies them in the same
+transaction that saves the recap, then marks those User messages read so a
+rebuilt recap does not learn from them again. It saves lasting preferences,
+circumstances and ongoing work, and changes only facts written by the
+background job or an Agent. A fact the User wrote or edited is left alone.
+Adding stops at the Workspace's **100-fact** limit. Deleting a fact on the
+**Memory** page marks every message in the Session linked to it as read, so the
+deleted fact does not come back when its recap is rebuilt.
+
 When Memory is turned on, it reads at most **five** old Sessions per Agent in
 that Workspace, counting only the User's own Sessions active in the last **30
 days**. Older Sessions, and every Trigger run or A2A Session that existed at
@@ -135,8 +147,9 @@ be changed. A Workspace transfer deletes every User fact, whether or not history
 is kept, because they describe the previous Owner. Deleting a Session keeps its
 facts and clears the link to it.
 
-Agents are not given User facts yet, and nothing creates them automatically;
-the **Memory** page is where they are added and kept for now.
+The extraction job creates facts automatically from the User's own words, and
+the Workspace Owner can still add, edit and delete them on the **Memory** page.
+Agents are not given User facts yet.
 
 ## Context
 

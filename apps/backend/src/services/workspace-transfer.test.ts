@@ -374,6 +374,33 @@ describe("transferWorkspace, whatever the history choice", () => {
       expect(await ids("user_fact")).toEqual(["fact-2"]);
     },
   );
+
+  it("marks the messages in a Session whose fact was deleted as read", async () => {
+    await pg.query(
+      `INSERT INTO "agent_session_message"
+         ("agent_session_id", "id", "role", "parts")
+       VALUES ('chat-done', 'msg-1', 'user', '[]'),
+              ('chat-done', 'msg-2', 'assistant', '[]'),
+              ('chat-run', 'run-msg', 'user', '[]')`,
+    );
+
+    await transfer("u-new", true);
+
+    const { rows: readRows } = await pg.query<{
+      id: string;
+      memory_facts_read_at: Date | null;
+    }>(
+      `SELECT "id", "memory_facts_read_at" FROM "agent_session_message"
+       ORDER BY "id"`,
+    );
+    expect(readRows).toEqual(
+      expect.arrayContaining([
+        { id: "msg-1", memory_facts_read_at: expect.any(Date) as unknown },
+        { id: "msg-2", memory_facts_read_at: expect.any(Date) as unknown },
+        { id: "run-msg", memory_facts_read_at: null },
+      ]),
+    );
+  });
 });
 
 describe("transferWorkspace, keeping history", () => {

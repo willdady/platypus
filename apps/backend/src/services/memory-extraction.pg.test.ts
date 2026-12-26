@@ -177,6 +177,69 @@ const sessionRow = async (id: string) =>
     )
   ).rows[0];
 
+const reply = (recap: string, facts?: unknown): string => {
+  const factsSection =
+    facts === undefined
+      ? ""
+      : `\n<facts>\n${typeof facts === "string" ? facts : JSON.stringify(facts)}\n</facts>`;
+  return `<recap>\n${recap}\n</recap>${factsSection}`;
+};
+
+const waitForBlockedBy = async (
+  call: Promise<unknown>,
+): Promise<"blocked" | "ran" | "failed"> => {
+  const { rows } = await client.query<{ pid: number }>(
+    "SELECT pg_backend_pid() AS pid",
+  );
+  const pid = rows[0].pid;
+  let watching = true;
+  const waitForWaiter = async (): Promise<"blocked" | "ran"> => {
+    while (watching) {
+      const { rows: waiting } = await client.query<{ count: number }>(
+        `SELECT count(*)::int AS count FROM pg_stat_activity
+           WHERE $1 = ANY(pg_blocking_pids(pid))`,
+        [pid],
+      );
+      if (waiting[0].count > 0) return "blocked";
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    return "ran";
+  };
+  try {
+    return await Promise.race([
+      call.then(
+        () => "ran" as const,
+        () => "failed" as const,
+      ),
+      waitForWaiter(),
+    ]);
+  } finally {
+    watching = false;
+  }
+};
+
+const factRows = async () =>
+  (
+    await client.query<{
+      id: string;
+      text: string;
+      author: string;
+      agent_session_id: string | null;
+    }>(
+      `SELECT "id", "text", "author", "agent_session_id"
+         FROM "user_fact" ORDER BY "id"`,
+    )
+  ).rows;
+
+const messageFactsReadAt = async (messageId: string) =>
+  (
+    await client.query<{ memory_facts_read_at: Date | null }>(
+      `SELECT "memory_facts_read_at" FROM "agent_session_message"
+         WHERE "agent_session_id" = 's1' AND "id" = $1`,
+      [messageId],
+    )
+  ).rows[0]?.memory_facts_read_at ?? null;
+
 describe("processMemoryExtractionBatch timezone handling", () => {
   it("does not process a Session active 30 minutes ago when TZ is ahead of UTC", async () => {
     expect(new Date().getTimezoneOffset()).toBeLessThan(0);
@@ -213,5 +276,96 @@ describe("processMemoryExtractionBatch timezone handling", () => {
       memory_extraction_status: "processing",
       memory_claim: "live-claim",
     });
+  });
+});
+
+describe("processMemoryExtractionBatch fact changes under concurrency", () => {
+  it("drops fact proposals when a fact is deleted while the job waits on the Workspace lock", async () => {
+    await seedConversation("s1");
+    await client.query(
+      `INSERT INTO "user_fact" ("id", "workspace_id", "text", "author", "agent_session_id")
+       VALUES ('fact-1', 'ws-1', 'Old fact', 'job', 's1')`,
+    );
+    let release!: (value: { text: string }) => void;
+    const hanging = new Promise<{ text: string }>((resolve) => {
+      release = resolve;
+    });
+    mockGenerateText.mockImplementationOnce(() => hanging);
+
+    const job = processMemoryExtractionBatch();
+    await vi.waitFor(() => expect(mockGenerateText).toHaveBeenCalledTimes(1));
+
+    await client.query("BEGIN");
+    await client.query(
+      `SELECT "id" FROM "workspace" WHERE "id" = 'ws-1' FOR UPDATE`,
+    );
+    release({
+      text: reply("Updated recap", [
+        { op: "add", text: "Should not be added" },
+        { op: "update", id: "fact-1", text: "Should not change" },
+      ]),
+    });
+    try {
+      expect(await waitForBlockedBy(job)).toBe("blocked");
+      await client.query(`DELETE FROM "user_fact" WHERE "id" = 'fact-1'`);
+      await client.query(
+        `UPDATE "agent_session_message"
+           SET "memory_facts_read_at" = now()
+           WHERE "agent_session_id" = 's1'`,
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    }
+    await job;
+
+    expect(await factRows()).toEqual([]);
+    expect(await messageFactsReadAt("s1:0")).toBeInstanceOf(Date);
+    expect(await sessionRow("s1")).toMatchObject({
+      memory_extraction_status: "completed",
+    });
+    expect(
+      (
+        await client.query<{ recap: string }>(
+          `SELECT "recap" FROM "agent_session_recap" WHERE "agent_session_id" = 's1'`,
+        )
+      ).rows[0]?.recap,
+    ).toBe("Updated recap");
+  });
+
+  it("drops fact proposals when the Workspace Owner changes while the job runs", async () => {
+    await seedConversation("s1");
+    await client.query(
+      `INSERT INTO "user" ("id", "name", "email", "email_verified", "created_at", "updated_at")
+       VALUES ('u2', 'Nina', 'nina@example.com', true, now(), now())`,
+    );
+    let release!: (value: { text: string }) => void;
+    const hanging = new Promise<{ text: string }>((resolve) => {
+      release = resolve;
+    });
+    mockGenerateText.mockImplementationOnce(() => hanging);
+
+    const job = processMemoryExtractionBatch();
+    await vi.waitFor(() => expect(mockGenerateText).toHaveBeenCalledTimes(1));
+    await client.query(
+      `UPDATE "workspace" SET "owner_id" = 'u2' WHERE "id" = 'ws-1'`,
+    );
+    release({
+      text: reply("Updated recap", [
+        { op: "add", text: "Not for the new Owner" },
+      ]),
+    });
+    await job;
+
+    expect(await factRows()).toEqual([]);
+    expect(await messageFactsReadAt("s1:0")).toBeInstanceOf(Date);
+    expect(
+      (
+        await client.query<{ recap: string }>(
+          `SELECT "recap" FROM "agent_session_recap" WHERE "agent_session_id" = 's1'`,
+        )
+      ).rows[0]?.recap,
+    ).toBe("Updated recap");
   });
 });

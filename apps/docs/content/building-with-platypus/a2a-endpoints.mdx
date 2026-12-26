@@ -424,7 +424,8 @@ Both are **off** by default, because whoever holds a token may not be you.
   prompt on the endpoint's runs. Off, the runs carry no summaries.
 - **Extract Memories** lets the endpoint's Sessions feed their Session recaps,
   including turns the Owner added to them before 5.0. Off, Platypus never reads
-  them for Memory.
+  them for Memory. An endpoint's Sessions never create, change or remove **User
+  facts**.
 
 <Callout type="warning">
   A messaging gateway can put a stranger in front of the Agent: anyone in a
