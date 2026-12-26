@@ -135,6 +135,32 @@ const toolReply = (toolName: string, toolCallId: string, input = "{}") =>
     ),
   });
 
+const delegateCallsReply = (
+  calls: Array<{ callId: string; task: string }>,
+): Promise<{
+  stream: ReadableStream<LanguageModelV3StreamPart>;
+}> =>
+  Promise.resolve({
+    stream: convertArrayToReadableStream([
+      { type: "stream-start", warnings: [] },
+      ...calls.flatMap(({ callId, task }): LanguageModelV3StreamPart[] => [
+        { type: "tool-input-start", id: callId, toolName: DELEGATE_TOOL_NAME },
+        { type: "tool-input-end", id: callId },
+        {
+          type: "tool-call",
+          toolCallId: callId,
+          toolName: DELEGATE_TOOL_NAME,
+          input: JSON.stringify({ subAgent: "Child", task }),
+        },
+      ]),
+      {
+        type: "finish",
+        finishReason: { unified: "tool-calls", raw: "tool_calls" },
+        usage: USAGE,
+      },
+    ]),
+  });
+
 const heldReply = (
   text: string,
   id: string,
@@ -972,6 +998,108 @@ describe("background delegation with the real AgentRunner", () => {
     expect((row.parts[0] as { text?: string }).text).toContain(
       "[Stopped: the user stopped this task before it finished",
     );
+  });
+
+  it("stops all running tasks while the reply carries on, and reports each as stopped", async () => {
+    await seedSession();
+    const childEntered = [0, 1, 2].map(() => Promise.withResolvers<void>());
+    let childCall = 0;
+    const childModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        providerState.childPrompts.push(options.prompt);
+        const index = childCall;
+        childCall += 1;
+        childEntered[index]?.resolve();
+        return heldReply(
+          `partial ${index}`,
+          `c-stop-all-${index}`,
+          new Promise<void>(() => {}),
+          options.abortSignal,
+        );
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    const releaseParent = Promise.withResolvers<void>();
+    let parentCall = 0;
+    const parentModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        providerState.parentPrompts.push(options.prompt);
+        parentCall += 1;
+        if (parentCall === 1) {
+          return delegateCallsReply([
+            { callId: "call-a", task: "TASK-A" },
+            { callId: "call-b", task: "TASK-B" },
+            { callId: "call-c", task: "TASK-C" },
+          ]);
+        }
+        return heldReply(
+          "Parent carries on.",
+          `p-stop-all-${parentCall}`,
+          releaseParent.promise,
+          options.abortSignal,
+        );
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    providerState.models.set("parent-model", parentModel);
+    providerState.models.set("child-model", childModel);
+
+    const response = await startTurnWith({ id: "u-stop-all" });
+    await Promise.all(childEntered.map((entered) => entered.promise));
+    await vi.waitFor(
+      async () => {
+        expect(await childSessions()).toHaveLength(3);
+        expect(parentCall).toBe(2);
+      },
+      { timeout: 10_000 },
+    );
+
+    const stop = await app.request(`${BASE}/${SESSION}/tasks/cancel`, {
+      method: "POST",
+    });
+    expect(stop.status).toBe(200);
+    expect(await stop.json()).toEqual({ stopped: 3, failed: 0 });
+    await vi.waitFor(
+      async () => {
+        const children = await childSessions();
+        expect(children.map((child) => child.status)).toEqual([
+          "cancelled",
+          "cancelled",
+          "cancelled",
+        ]);
+        expect(await inboxRows()).toHaveLength(3);
+      },
+      { timeout: 10_000 },
+    );
+
+    const rows = await inboxRows();
+    for (const row of rows) {
+      expect(row).toMatchObject({
+        kind: "task_result",
+        state: "waiting",
+        task_outcome: "stopped",
+      });
+      expect((row.parts[0] as { text?: string }).text).toContain(
+        "[Stopped: the user stopped this task before it finished",
+      );
+    }
+    expect(await sessionStatus()).toBe("running");
+    expect(parentCall).toBe(2);
+
+    releaseParent.resolve();
+    await waitForStatus("succeeded");
+    await response.body?.cancel();
+    expect(parentCall).toBe(3);
+    const carriedOnPrompt = providerState.parentPrompts.at(-1) ?? [];
+    const resultLines = promptUserTexts(carriedOnPrompt).filter((text) =>
+      text.includes("the task was stopped by the User"),
+    );
+    expect(resultLines).toHaveLength(3);
+    expect((await inboxRows()).map((row) => row.state)).toEqual([
+      "delivered",
+      "delivered",
+      "delivered",
+    ]);
   });
 
   it("delivers a result once across crashes before and after the reply is saved", async () => {

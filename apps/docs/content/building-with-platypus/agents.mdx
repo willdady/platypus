@@ -318,12 +318,15 @@ the row.
 
 The Workspace Owner can stop one delegated task and leave the rest of the reply
 running, from the task's row or from the running tasks line above the message
-box. Each stops only its own task. Stopping a reply in your own Session leaves
-its tasks running; stopping a Trigger run or an A2A Session still stops every
-task it delegated. The parent Agent is told the User stopped the task, so it
-carries on with the rest of its work without starting that task again. See
+box. Each stops only its own task. When at least two tasks are running in your
+own Session, **Stop all tasks** on the running tasks line stops all of them and
+leaves the reply running. Stopping a reply in your own Session still leaves its
+tasks running; stopping a Trigger run or an A2A Session stops every task it
+delegated. The parent Agent is told the User stopped each task, so it carries on
+with the rest of its work without starting that task again. See
 [Stopping a delegated task](/building-with-platypus/sessions#stopping-a-delegated-task)
-for the buttons, what a stopped row shows, and the full result handed back.
+for the three ways to stop, what a stopped row shows, and the full result handed
+back.
 
 ### Looking back at delegated tasks
 

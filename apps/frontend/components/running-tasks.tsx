@@ -10,6 +10,7 @@ import {
   CollapsibleTrigger,
 } from "./ui/collapsible";
 import { useStopAgentSession } from "@/hooks/use-stop-agent-session";
+import { useStopAgentSessionTasks } from "@/hooks/use-stop-agent-session-tasks";
 import { useEndedTaskIds } from "@/hooks/use-ended-task-ids";
 import { workspaceRoutes } from "@/lib/routes";
 import type { Scope } from "@/lib/api-write";
@@ -80,20 +81,33 @@ export function RunningTasks({
   tasks,
   scope,
   canStop,
+  canStopAll = canStop,
   onStopped,
-  sessionKey = "",
+  agentSessionId,
 }: {
   tasks: readonly RunningTask[];
   scope: Scope;
   canStop: boolean;
+  canStopAll?: boolean;
   onStopped?: () => void;
-  sessionKey?: string;
+  agentSessionId: string;
 }) {
   const ended = useEndedTaskIds(
     tasks.map((task) => task.id),
-    sessionKey,
+    agentSessionId,
   );
   const [announcement, setAnnouncement] = useState({ text: "", sequence: 0 });
+  const { stopAll, stopping } = useStopAgentSessionTasks({
+    scope,
+    agentSessionId,
+    taskIds: tasks.map((task) => task.id),
+    onStopped,
+    onStarted: () =>
+      setAnnouncement((current) => ({
+        text: "Stopping tasks.",
+        sequence: current.sequence + 1,
+      })),
+  });
   const lastEndedSequence = useRef(0);
   useEffect(() => {
     if (ended.sequence === lastEndedSequence.current) return;
@@ -141,17 +155,32 @@ export function RunningTasks({
           className="mb-2 min-w-0 rounded-md border bg-muted/40 px-3 py-1.5 text-sm"
           data-testid="running-tasks"
         >
-          <CollapsibleTrigger className="group flex w-full min-w-0 items-center gap-2 text-left text-muted-foreground transition-colors hover:text-foreground">
-            <ClockIcon className="size-4 shrink-0 animate-pulse" />
-            <span className="min-w-0 flex-1">{countLabel}</span>
-            <ChevronDownIcon
-              className={cn(
-                "size-4 shrink-0 transition-transform",
-                "group-data-[state=open]:rotate-180",
-              )}
-              data-testid="running-tasks-chevron"
-            />
-          </CollapsibleTrigger>
+          <div className="flex min-w-0 items-center gap-2">
+            <CollapsibleTrigger className="group flex min-w-0 flex-1 items-center gap-2 text-left text-muted-foreground transition-colors hover:text-foreground">
+              <ClockIcon className="size-4 shrink-0 animate-pulse" />
+              <span className="min-w-0 flex-1">{countLabel}</span>
+              <ChevronDownIcon
+                className={cn(
+                  "size-4 shrink-0 transition-transform",
+                  "group-data-[state=open]:rotate-180",
+                )}
+                data-testid="running-tasks-chevron"
+              />
+            </CollapsibleTrigger>
+            {canStopAll && tasks.length >= 2 && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={stopping}
+                aria-busy={stopping || undefined}
+                className="shrink-0 whitespace-nowrap"
+                onClick={stopAll}
+              >
+                {stopping ? "Stopping tasks…" : "Stop all tasks"}
+              </Button>
+            )}
+          </div>
           <CollapsibleContent className="mt-2">
             <ul className="flex flex-col gap-1.5">
               {tasks.map((task) => (

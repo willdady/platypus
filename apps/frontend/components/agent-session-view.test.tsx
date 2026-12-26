@@ -4928,22 +4928,60 @@ describe("background tasks in the Session", () => {
 
   it("shows the running tasks line to an Org Admin without Stop", () => {
     harness.auth.ownsWorkspace = false;
-    const messages = [delegatedMessage("a1", "call-1", "s1")];
+    const messages = [
+      delegatedMessage("a1", "call-1", "s1"),
+      delegatedMessage("a2", "call-2", "s2"),
+    ];
     harness.turn.messages = messages;
     sessionWith(messages);
     harness.data.set(LIST_SUFFIX, {
-      results: [{ id: "s1", status: "running", agentId: "a1" }],
-      totalCount: 1,
+      results: [
+        { id: "s1", status: "running", agentId: "a1" },
+        { id: "s2", status: "running", agentId: "a1" },
+      ],
+      totalCount: 2,
     });
 
     renderAgentSession();
-    fireEvent.click(screen.getByRole("button", { name: /1 task running/ }));
 
     expect(
-      screen.getByRole("link", { name: "Open session" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("button", { name: "Stop all tasks" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /2 tasks running/ }));
+
+    expect(screen.getAllByRole("link", { name: "Open session" })).toHaveLength(
+      2,
+    );
     expect(
       screen.queryByRole("button", { name: "Stop Agent" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides Stop all tasks in a Trigger run", () => {
+    const messages = [
+      delegatedMessage("a1", "call-1", "s1"),
+      delegatedMessage("a2", "call-2", "s2"),
+    ];
+    harness.turn.messages = messages;
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages,
+      agentId: "a1",
+      readOnlyReason: "trigger_run",
+    });
+    harness.data.set(LIST_SUFFIX, {
+      results: [
+        { id: "s1", status: "running", agentId: "a1" },
+        { id: "s2", status: "running", agentId: "a1" },
+      ],
+      totalCount: 2,
+    });
+
+    renderAgentSession();
+
+    expect(screen.getByText("2 tasks running")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Stop all tasks" }),
     ).not.toBeInTheDocument();
   });
 
