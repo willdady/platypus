@@ -572,7 +572,7 @@ function message(id: string, text: string): PlatypusUIMessage {
   };
 }
 
-function agentSessionView() {
+function agentSessionView(agentSessionId = AGENT_SESSION_ID) {
   return (
     <HeaderActionsProvider>
       <header data-testid="agent-session-top-bar">
@@ -583,14 +583,14 @@ function agentSessionView() {
       <AgentSessionView
         orgId="org1"
         workspaceId="ws1"
-        agentSessionId={AGENT_SESSION_ID}
+        agentSessionId={agentSessionId}
       />
     </HeaderActionsProvider>
   );
 }
 
-function renderAgentSession() {
-  return render(agentSessionView());
+function renderAgentSession(agentSessionId = AGENT_SESSION_ID) {
+  return render(agentSessionView(agentSessionId));
 }
 
 describe("Session Artifact panel", () => {
@@ -1165,6 +1165,40 @@ describe("a Session recap", () => {
       screen.queryByRole("region", { name: "Session recap" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/Session recap/)).not.toBeInTheDocument();
+  });
+
+  it("shows the next Session's recap open after collapsing the previous one", async () => {
+    const secondSessionId = "agent-session-2";
+    const view = renderWith(recap);
+
+    const firstToggle = within(
+      await screen.findByRole("region", { name: "Session recap" }),
+    ).getByRole("button", { name: /Session recap/ });
+    fireEvent.click(firstToggle);
+    expect(firstToggle).toHaveAttribute("aria-expanded", "false");
+
+    const secondMessages = turns();
+    harness.data.set(`/sessions/${secondSessionId}`, {
+      status: "succeeded",
+      messages: secondMessages,
+      tree: secondMessages.map((message, i) => ({
+        id: message.id,
+        parentId: secondMessages[i - 1]?.id ?? null,
+      })),
+      recap: { ...recap, text: "The second Session's recap." },
+    });
+    harness.turn.messages = secondMessages;
+    view.rerender(agentSessionView(secondSessionId));
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("region", { name: "Session recap" }),
+      ).toHaveTextContent("The second Session's recap."),
+    );
+    expect(
+      screen.getByRole("button", { name: /Session recap/ }),
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("The second Session's recap.")).toBeVisible();
   });
 
   it.each([

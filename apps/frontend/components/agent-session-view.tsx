@@ -1046,7 +1046,10 @@ export function AgentSessionView({
                   </p>
                 )}
                 {agentSessionData?.recap && (
-                  <SessionRecap recap={agentSessionData.recap} />
+                  <SessionRecap
+                    key={agentSessionId}
+                    recap={agentSessionData.recap}
+                  />
                 )}
                 {messages.map((message, messageIndex) => (
                   // why: containment on the last message too, or its height is lost and scroll resets
