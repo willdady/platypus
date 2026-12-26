@@ -1,1 +1,0 @@
-ALTER TABLE "agent_session_message" ADD COLUMN "memory_facts_read_at" timestamp;

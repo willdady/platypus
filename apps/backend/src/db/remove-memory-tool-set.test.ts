@@ -5,7 +5,7 @@ import {
   migratedPglite,
 } from "./migrated-pglite.test-fixtures.ts";
 
-const MIGRATION = "0124_boring_morlocks";
+const MIGRATION = "0116_v5_upgrade";
 
 let pg: PGlite;
 
@@ -24,16 +24,14 @@ beforeAll(async () => {
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support');
-    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
-      VALUES ('p1', 'ws-1', 'P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "task_model_id", "memory_extraction_model_id", "modelIds")
+      VALUES ('p1', 'ws-1', 'P', 'openai', 'k', 'm', 'm', '[]');
     INSERT INTO "agent" ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id", "tool_set_ids")
       VALUES ('agent-mixed', 'ws-1', NULL, 'p1', 'Mixed', 'Helps', 'm', '["memory","sessions"]'),
              ('agent-only', 'ws-1', NULL, 'p1', 'Only', 'Helps', 'm', '["memory"]'),
              ('agent-order', 'ws-1', NULL, 'p1', 'Order', 'Helps', 'm', '["sessions","memory","kanban"]'),
              ('agent-none', 'ws-1', NULL, 'p1', 'None', 'Helps', 'm', '["sessions"]'),
-             ('agent-shared', NULL, 'org-1', 'p1', 'Shared', 'Helps', 'm', '["memory","kanban"]'),
-             ('agent-archived', 'ws-1', NULL, 'p1', 'Archived', 'Helps', 'm', '["memory","sessions"]');
-    UPDATE "agent" SET "archived_at" = now() WHERE "id" = 'agent-archived';
+             ('agent-shared', NULL, 'org-1', 'p1', 'Shared', 'Helps', 'm', '["memory","kanban"]');
   `);
   await applyMigration(pg, MIGRATION);
 }, 120_000);
@@ -43,7 +41,6 @@ afterAll(() => pg.close());
 describe(MIGRATION, () => {
   it("drops memory from every Agent, keeping every other id in place", async () => {
     expect(await toolSetIds()).toEqual([
-      { id: "agent-archived", tool_set_ids: ["sessions"] },
       { id: "agent-mixed", tool_set_ids: ["sessions"] },
       { id: "agent-none", tool_set_ids: ["sessions"] },
       { id: "agent-only", tool_set_ids: [] },

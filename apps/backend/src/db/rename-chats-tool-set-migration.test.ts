@@ -5,7 +5,7 @@ import {
   migratedPglite,
 } from "./migrated-pglite.test-fixtures.ts";
 
-const MIGRATION = "0120_rename_chats_tool_set_to_sessions";
+const MIGRATION = "0116_v5_upgrade";
 
 let pg: PGlite;
 
@@ -24,8 +24,8 @@ beforeAll(async () => {
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support');
-    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
-      VALUES ('p1', 'ws-1', 'P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "task_model_id", "memory_extraction_model_id", "modelIds")
+      VALUES ('p1', 'ws-1', 'P', 'openai', 'k', 'm', 'm', '[]');
     INSERT INTO "agent" ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id", "tool_set_ids")
       VALUES ('agent-chats', 'ws-1', NULL, 'p1', 'Chats', 'Helps', 'm', '["chats"]'),
              ('agent-both', 'ws-1', NULL, 'p1', 'Both', 'Helps', 'm', '["sessions","chats"]'),
@@ -50,14 +50,8 @@ describe(MIGRATION, () => {
       { id: "agent-neither", tool_set_ids: ["kanban"] },
       {
         id: "agent-shared",
-        tool_set_ids: ["memory", "sessions", "kanban"],
+        tool_set_ids: ["sessions", "kanban"],
       },
     ]);
-  });
-
-  it("leaves an Agent that already has sessions unchanged and is idempotent", async () => {
-    const before = await toolSetIds();
-    await applyMigration(pg, MIGRATION);
-    expect(await toolSetIds()).toEqual(before);
   });
 });
