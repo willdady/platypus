@@ -8,6 +8,7 @@ import type { Scope } from "@/lib/api-write";
 import { cancelAgentSession } from "@/lib/agent-session-cancel";
 import { turnRequest, type TurnRequest } from "@/lib/turn";
 import { ATTACHMENTS_ONLY_TEXT } from "@/lib/message-parts";
+import type { InboxEntryView } from "@/lib/agent-session-inbox";
 
 type TurnOptions = { body: Record<string, unknown> };
 
@@ -59,6 +60,7 @@ export type UseTurnInput<T extends UIMessage> = {
   backendUrl: string | undefined;
   scope: Scope;
   agentSessionId: string;
+  onInboxReturned?: (entries: InboxEntryView[]) => void;
 };
 
 export function useTurn<T extends UIMessage>({
@@ -76,6 +78,7 @@ export function useTurn<T extends UIMessage>({
   backendUrl,
   scope,
   agentSessionId,
+  onInboxReturned,
 }: UseTurnInput<T>) {
   const request = useMemo<TurnRequest>(
     () => turnRequest({ selection, search }),
@@ -145,11 +148,16 @@ export function useTurn<T extends UIMessage>({
       (outcome) => {
         if (outcome.outcome !== "success") {
           toast.error(outcome.message);
+          return;
         }
+        const returned = Array.isArray(outcome.data.returned)
+          ? (outcome.data.returned as InboxEntryView[])
+          : [];
+        onInboxReturned?.(returned);
       },
     );
     stop();
-  }, [backendUrl, agentSessionId, scope, stop]);
+  }, [backendUrl, agentSessionId, onInboxReturned, scope, stop]);
 
   return { send, regenerate, resendEdited, respond, cancel };
 }

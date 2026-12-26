@@ -645,4 +645,48 @@ describe("readPastSession", () => {
         .success,
     ).toBe(true);
   });
+  it("shows steering in an earlier Session as the User's, in place", async () => {
+    await seedSession({ id: "earlier", agentId: "agent-1" });
+    await pg.query(
+      `INSERT INTO "agent_session_message"
+         ("agent_session_id", "id", "parent_id", "role", "parts", "created_at")
+       VALUES
+         ('earlier', 'm1', NULL, 'user', $1::jsonb, now()),
+         ('earlier', 'm2', 'm1', 'assistant', $2::jsonb, now())`,
+      [
+        JSON.stringify([{ type: "text", text: "question" }]),
+        JSON.stringify([
+          { type: "text", text: "before steer" },
+          {
+            type: "steering-message",
+            id: "entry-1",
+            parts: [{ type: "text", text: "steer words" }],
+          },
+          { type: "text", text: "after steer" },
+        ]),
+      ],
+    );
+    await pg.query(
+      `UPDATE "agent_session" SET "active_leaf_id" = 'm2'
+       WHERE "id" = 'earlier'`,
+    );
+
+    const page = await readPage({}, "earlier");
+
+    expect(
+      page.messages.map((message) => (message as { role: string }).role),
+    ).toEqual(["user", "assistant", "user", "assistant"]);
+    expect(
+      page.messages.map((message) =>
+        (message as { parts: Array<{ text?: string }> }).parts.map(
+          (part) => part.text,
+        ),
+      ),
+    ).toEqual([
+      ["question"],
+      ["before steer"],
+      ["steer words"],
+      ["after steer"],
+    ]);
+  });
 });

@@ -100,6 +100,8 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
+  delete process.env.STORAGE_PUBLIC_URL;
 });
 
 type SessionOverrides = {
@@ -639,6 +641,108 @@ describe("Session Inbox routes", () => {
     });
     expect(removed.status).toBe(200);
     expect(await getStorage().get(newKey)).toBeNull();
+  });
+
+  it.each([
+    ["without STORAGE_PUBLIC_URL", undefined],
+    ["with STORAGE_PUBLIC_URL", "https://cdn.example.com"],
+  ])(
+    "keeps the stored file reference after a text-only edit %s",
+    async (_, publicUrl) => {
+      if (publicUrl) vi.stubEnv("STORAGE_PUBLIC_URL", publicUrl);
+      asOwner();
+      await seedSession("own-1");
+      const created = await postEntry("own-1", {
+        id: "text-edit",
+        parts: [
+          { type: "text", text: "before" },
+          {
+            type: "file",
+            mediaType: "text/plain",
+            filename: "note.txt",
+            url: `data:text/plain;base64,${Buffer.from("keep me").toString("base64")}`,
+          },
+        ],
+        delivery: "queue",
+      });
+      expect(created.status).toBe(201);
+      const served = (await created.json()) as {
+        parts: Array<{ type: string; url?: string }>;
+      };
+      const servedUrl = served.parts[1]?.url ?? "";
+      if (publicUrl) {
+        expect(servedUrl).toContain(`${publicUrl}/`);
+      } else {
+        expect(servedUrl).toContain("/files/");
+      }
+      expect(servedUrl).not.toContain("storage://");
+
+      const beforeRow = await pg.query<{ parts: Array<{ url?: string }> }>(
+        `SELECT "parts" FROM "agent_session_inbox"
+         WHERE "agent_session_id" = 'own-1' AND "id" = 'text-edit'`,
+      );
+      const storedUrl = beforeRow.rows[0]?.parts[1]?.url ?? "";
+      expect(storedUrl).toMatch(/^storage:\/\//);
+      const key = storedUrl.slice("storage://".length);
+      expect(await getStorage().get(key)).not.toBeNull();
+
+      const edited = await app.request(`${BASE}/own-1/inbox/text-edit`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          parts: [
+            { type: "text", text: "after" },
+            {
+              type: "file",
+              mediaType: "text/plain",
+              filename: "note.txt",
+              url: servedUrl,
+            },
+          ],
+        }),
+      });
+      expect(edited.status).toBe(200);
+      const afterRow = await pg.query<{
+        parts: Array<{ type: string; url?: string }>;
+      }>(
+        `SELECT "parts" FROM "agent_session_inbox"
+         WHERE "agent_session_id" = 'own-1' AND "id" = 'text-edit'`,
+      );
+      expect(afterRow.rows[0]?.parts).toEqual([
+        { type: "text", text: "after" },
+        {
+          type: "file",
+          mediaType: "text/plain",
+          filename: "note.txt",
+          url: storedUrl,
+        },
+      ]);
+      expect(await getStorage().get(key)).not.toBeNull();
+    },
+  );
+
+  it("leaves a file URL outside the Session's storage prefix as it is", async () => {
+    asOwner();
+    await seedSession("own-1");
+    const externalUrl = "https://example.com/other.pdf";
+    const created = await postEntry("own-1", {
+      id: "external-file",
+      parts: [
+        {
+          type: "file",
+          mediaType: "application/pdf",
+          filename: "other.pdf",
+          url: externalUrl,
+        },
+      ],
+      delivery: "queue",
+    });
+    expect(created.status).toBe(201);
+    const row = await pg.query<{ parts: Array<{ url?: string }> }>(
+      `SELECT "parts" FROM "agent_session_inbox"
+       WHERE "agent_session_id" = 'own-1' AND "id" = 'external-file'`,
+    );
+    expect(row.rows[0]?.parts[0]?.url).toBe(externalUrl);
   });
 
   it("keeps a removed entry's file when a message still uses it", async () => {

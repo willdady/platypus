@@ -23,6 +23,7 @@ import {
   PromptInputTextarea,
   PromptInputTools,
   type PromptInputMessage,
+  type PromptInputRestore,
 } from "./ai-elements/prompt-input";
 import {
   Tooltip,
@@ -39,6 +40,7 @@ export type ComposerTextareaProps = {
   onKeyDown?: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
   placeholder?: string;
   status?: ChatStatus;
+  replyInFlight?: boolean;
   disabled?: boolean;
   className?: string;
   autoFocus?: boolean;
@@ -48,6 +50,9 @@ export type ComposerTextareaProps = {
 type ComposerProps = {
   // why: a rejected promise keeps the attachments, so the user can retry
   onSubmit: (message: PromptInputMessage) => void | Promise<void>;
+  onQueue?: (message: PromptInputMessage) => void | Promise<void>;
+  incomingRestore?: PromptInputRestore | null;
+  onAttachmentsChange?: (count: number) => void;
   canUploadToSandbox?: boolean;
   passthroughFileTypes: string[];
   maxExtractedTextChars?: number;
@@ -59,11 +64,15 @@ type ComposerProps = {
   tools?: ReactNode;
   notice?: ReactNode;
   footerContent?: ReactNode;
+  queue?: ReactNode;
   submit: ReactNode;
 };
 
 export function Composer({
   onSubmit,
+  onQueue,
+  incomingRestore,
+  onAttachmentsChange,
   canUploadToSandbox,
   passthroughFileTypes,
   maxExtractedTextChars,
@@ -75,6 +84,7 @@ export function Composer({
   tools,
   notice,
   footerContent,
+  queue,
   submit,
 }: ComposerProps) {
   const { ref: textareaRef, ...textareaProps } = textarea;
@@ -83,6 +93,9 @@ export function Composer({
     <PromptInput
       className={className}
       onSubmit={onSubmit}
+      onQueue={onQueue}
+      incomingRestore={incomingRestore}
+      onAttachmentsChange={onAttachmentsChange}
       initialAttachments={initialAttachments}
       globalDrop={globalDrop}
     >
@@ -130,7 +143,10 @@ export function Composer({
           {tools}
         </PromptInputTools>
         {footerContent}
-        {submit}
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          {queue}
+          {submit}
+        </div>
       </PromptInputFooter>
     </PromptInput>
   );

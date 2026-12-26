@@ -43,7 +43,7 @@ import {
   type GenerationSource,
 } from "../runs/agent-plan.ts";
 import { DeadlineExceededError, withDeadline } from "../utils/abort-race.ts";
-import { withTaskResultsForModel } from "./task-result.ts";
+import { splitStoredMessage } from "./agent-session-message-pieces.ts";
 
 export type AgentSessionSummaryRow = typeof agentSessionSummary.$inferSelect;
 
@@ -482,11 +482,7 @@ export const takeTranscriptSummary = async (
     return {
       anchorIndex: index,
       ...(priorText !== undefined ? { priorText } : {}),
-      modelMessages: await clearedModelMessages(
-        messages,
-        readOnlyToolNames,
-        model.textBudgetChars ?? DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
-      ),
+      modelMessages: await clearedModelMessages(messages, readOnlyToolNames),
     };
   };
 
@@ -619,16 +615,25 @@ export const takeTranscriptSummary = async (
 
 const defaultSummaryId = (): string => `sum_${randomUUID()}`;
 
+const withSpeakerPieces = (
+  messages: PlatypusUIMessage[],
+): PlatypusUIMessage[] =>
+  messages.flatMap((message) =>
+    splitStoredMessage(message).map((piece) => ({
+      id: message.id,
+      role: piece.speaker,
+      parts: piece.parts,
+    })),
+  );
+
 const clearedModelMessages = async (
   messages: PlatypusUIMessage[],
-  readOnlyToolNames: ReadonlySet<string> | undefined,
-  textBudgetChars: number,
+  readOnlyToolNames?: ReadonlySet<string>,
 ): Promise<ModelMessage[]> =>
   clearStaleToolResults(
-    await convertToModelMessages(
-      withTaskResultsForModel(messages, textBudgetChars),
-      { ignoreIncompleteToolCalls: true },
-    ),
+    await convertToModelMessages(withSpeakerPieces(messages), {
+      ignoreIncompleteToolCalls: true,
+    }),
     { keepRecent: 0, batchSize: TOOL_CLEARING_BATCH },
     (toolName) => readOnlyToolNames?.has(toolName) ?? false,
   );

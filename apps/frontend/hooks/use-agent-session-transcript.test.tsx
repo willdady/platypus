@@ -52,6 +52,7 @@ function setup(
     messages?: PlatypusUIMessage[];
     status?: ChatStatus;
     error?: Error | undefined;
+    inboxWaiting?: boolean;
   } = {},
 ) {
   const state = {
@@ -59,6 +60,7 @@ function setup(
     status: initial.status ?? "ready",
     error: initial.error,
   };
+  const inboxWaiting = initial.inboxWaiting ?? false;
   const setMessages = vi.fn(
     (
       update:
@@ -88,6 +90,7 @@ function setup(
         setMessages,
         status: current.status,
         error: current.error,
+        inboxWaiting,
         onTurnFinish,
         onAgentSessionChanged,
       }),
@@ -232,6 +235,18 @@ describe("polling a live run", () => {
     setup();
 
     expect(pollFor({ status: "succeeded" })).toBe(0);
+  });
+
+  it("polls an idle Session while entries are waiting for the next Turn", () => {
+    setup({ inboxWaiting: true });
+
+    expect(pollFor({ status: "succeeded" })).toBe(TURN_POLL_INTERVAL_MS);
+  });
+
+  it("does not poll under this tab's own stream while entries wait", () => {
+    setup({ status: "streaming", inboxWaiting: true });
+
+    expect(pollFor({ status: "running" })).toBe(0);
   });
 
   it("applies new work from a running delegated Session and stops polling when it ends", () => {
@@ -482,6 +497,41 @@ describe("applying a fetched snapshot", () => {
     const h = setup({ status: "streaming" });
 
     expect(h.setMessages).not.toHaveBeenCalled();
+  });
+
+  it("moves from this tab's stream to the next queued Turn without blanking or repeating", () => {
+    const u1 = message("u1", "q");
+    const a1 = message("a1", "the complete answer");
+    read.data = {
+      status: "running",
+      messages: [u1, message("a1", "the answer")],
+    };
+    const h = setup({ status: "streaming", messages: [u1, a1] });
+
+    h.setStatus("ready");
+    expect(h.setMessages).not.toHaveBeenCalled();
+
+    const next = [
+      u1,
+      a1,
+      message("u2", "queued"),
+      message("a2", "next answer"),
+    ];
+    h.readLands({ status: "running", messages: next });
+    expect(applied(h, [u1, a1])).toEqual(next);
+
+    const stale = [u1, a1, message("u2", "queued"), message("a2", "next ans")];
+    h.readLands({ status: "running", messages: stale });
+    expect(applied(h, next)).toEqual(next);
+
+    const grown = [
+      u1,
+      a1,
+      message("u2", "queued"),
+      message("a2", "next answer and more"),
+    ];
+    h.readLands({ status: "running", messages: grown });
+    expect(applied(h, next)).toEqual(grown);
   });
 });
 

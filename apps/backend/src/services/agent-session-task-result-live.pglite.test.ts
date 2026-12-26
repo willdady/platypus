@@ -14,6 +14,7 @@ import type {
   LanguageModelV3CallOptions,
   LanguageModelV3StreamPart,
 } from "@ai-sdk/provider";
+import { APICallError } from "ai";
 import { MockLanguageModelV3, convertArrayToReadableStream } from "ai/test";
 import { z } from "zod";
 import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
@@ -175,6 +176,9 @@ const { loadActivePath, switchActivePath } = await import(
 const { runRegistry } = await import("../runs/run-registry.ts");
 const { default: app } = await import("../server.ts");
 const { DELEGATE_TOOL_NAME } = await import("../tools/turn-tool-names.ts");
+const { createInboxSteering } = await import("./agent-session-steering.ts");
+const { driveAgentSession } = await import("../runs/drive.ts");
+const { startRun } = await import("../runs/run-lifecycle.ts");
 
 const ORG = "org-1";
 const WORKSPACE = "ws-1";
@@ -417,7 +421,9 @@ describe("background delegation with the real AgentRunner", () => {
       output: { entries: [], started: true },
     });
     expect(
-      reply?.parts.some((part) => part.type === "tool-listDelegatedTasks"),
+      reply?.parts.some(
+        (part) => (part.type as string) === "tool-listDelegatedTasks",
+      ),
     ).toBe(true);
     expect(
       reply?.parts.some(
@@ -1047,5 +1053,132 @@ describe("background delegation with the real AgentRunner", () => {
       promptUserTexts(providerState.parentPrompts.at(-1) ?? []).at(-1),
     ).toContain("Only on the original branch.");
     expect((await inboxRows())[0]?.state).toBe("delivered");
+  });
+
+  it("keeps a delivered task result once, in place, in the Fallback prompt", async () => {
+    const childId = "child-fallback-1";
+    await pg.query(
+      `INSERT INTO "agent_session"
+         ("id", "workspace_id", "agent_id", "status", "run_claim", "run_heartbeat_at")
+       VALUES ($1, $2, $3, 'running', 'fallback-claim', now())`,
+      [SESSION, WORKSPACE, PARENT_AGENT],
+    );
+    await pg.query(
+      `INSERT INTO "agent_session"
+         ("id", "workspace_id", "agent_id", "status", "parent_agent_session_id", "run_heartbeat_at")
+       VALUES ($1, $2, $3, 'succeeded', $4, now())`,
+      [childId, WORKSPACE, CHILD_AGENT, SESSION],
+    );
+    const fallbackPrompts: LanguageModelV3CallOptions["prompt"][] = [];
+    let primaryCalls = 0;
+    const primary = new MockLanguageModelV3({
+      doStream: async () => {
+        primaryCalls += 1;
+        if (primaryCalls === 1) {
+          await pg.query(
+            `INSERT INTO "agent_session_inbox"
+               ("agent_session_id", "id", "position", "kind", "delivery", "parts",
+                "state", "task_agent_session_id", "task_outcome")
+             VALUES ($1, 'task_result_child-fallback-1', 1, 'task_result', NULL,
+                     '[{"type":"text","text":"Fallback result."}]'::jsonb,
+                     'waiting', $2, 'succeeded')`,
+            [SESSION, childId],
+          );
+          return toolReply("lookup", "tc1");
+        }
+        throw new APICallError({
+          message: "provider down",
+          url: "https://provider.example/v1",
+          requestBodyValues: {},
+          statusCode: 401,
+          isRetryable: false,
+        });
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    const fallback = new MockLanguageModelV3({
+      doStream: (options) => {
+        fallbackPrompts.push(options.prompt);
+        return textReply("Fallback answer.", "fb1");
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    const run = startRun({
+      runId: `task-result-fallback-${Math.random().toString(36).slice(2)}`,
+      onTerminate: () => {},
+    });
+    const steering = createInboxSteering({
+      orgId: ORG,
+      workspaceId: WORKSPACE,
+      agentSessionId: SESSION,
+      claimToken: "fallback-claim",
+      origin: "http://backend",
+      passthroughFileTypes: [],
+      textBudgetChars: 50_000,
+      activePathMessages: [
+        {
+          id: "a0",
+          role: "assistant",
+          parts: [{ type: "text", text: "delegated" }],
+          metadata: { delegatedSessions: { "call-1": childId } },
+        },
+      ],
+    });
+    const drive = driveAgentSession({
+      plan: {
+        model: primary,
+        usageModel: { providerId: "p1", model: "parent-model" },
+        tools: {
+          lookup: {
+            inputSchema: z.object({}),
+            execute: () => Promise.resolve("lookup result"),
+          },
+        },
+        system: "primary prompt",
+        maxSteps: 4,
+        gateScope: {
+          orgId: ORG,
+          workspaceId: WORKSPACE,
+          attended: true,
+          toolSetIds: new Map(),
+          readOnlyHints: new Map(),
+        },
+      },
+      fallback: {
+        plan: {
+          model: fallback,
+          usageModel: { providerId: "p1", model: "child-model" },
+          maxSteps: 4,
+        },
+        system: "fallback prompt",
+      },
+      run,
+      modelMessages: [{ role: "user", content: "start" }],
+      steering,
+    });
+    const reading = (async () => {
+      for await (const _chunk of drive.response) void _chunk;
+    })();
+    for await (const _message of drive.snapshots) void _message;
+    const result = await drive.done;
+    await reading;
+
+    expect(result.status).toBe("succeeded");
+    expect(fallbackPrompts).toHaveLength(1);
+    const prompt = fallbackPrompts[0] ?? [];
+    expect(prompt.map((message) => message.role)).toEqual([
+      "system",
+      "user",
+      "assistant",
+      "tool",
+      "user",
+    ]);
+    const users = promptUserTexts(prompt);
+    expect(users).toHaveLength(2);
+    expect(users[0]).toBe("start");
+    expect(users[1]).toContain(resultPrompt("Fallback result."));
+    expect(
+      users.filter((text) => text.includes("Fallback result.")),
+    ).toHaveLength(1);
   });
 });

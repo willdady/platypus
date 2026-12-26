@@ -29,7 +29,6 @@ import {
   workspace as workspaceTable,
 } from "../db/schema.ts";
 import { logger } from "../logger.ts";
-import type { PlatypusUIMessage } from "../types.ts";
 import { openProvider } from "./provider.ts";
 import { jobCallSettings, jobMaxOutputTokens } from "./reasoning.ts";
 import { CHARS_PER_TOKEN, jobInputBudgetChars } from "./job-input-budget.ts";
@@ -51,9 +50,9 @@ import { errorLogFields } from "./error-log-fields.ts";
 import { embedPendingSessionRecaps } from "./memory-embedding.ts";
 import { MEMORY_RECAP_CLAIM_TTL_MS } from "./memory-recap-claim.ts";
 import {
-  isTaskResultPart,
-  taskResultDisplayText,
-} from "./task-result.ts";
+  pieceText,
+  splitStoredMessage,
+} from "./agent-session-message-pieces.ts";
 
 const DEFAULT_BUDGET_TOKENS = 32_000;
 
@@ -71,22 +70,6 @@ const MAX_RECAP_WORDS = 300;
 
 const SEPARATOR = "\n\n";
 const TRUNCATED = " [truncated]";
-
-const messageText = (m: PlatypusUIMessage): string => {
-  let text = "";
-  for (const part of m.parts) {
-    if (part.type === "text") {
-      text += part.text;
-    } else if (isTaskResultPart(part)) {
-      const result = taskResultDisplayText(part.data);
-      text += text.length > 0 ? `\n\n${result}` : result;
-    }
-  }
-  return text;
-};
-
-const formatMessage = (m: PlatypusUIMessage): string =>
-  `${m.role}: ${messageText(m)}`;
 
 type PromptFact = Pick<
   typeof userFactTable.$inferSelect,
@@ -422,19 +405,33 @@ const processAgentSession = async (
   const readable = messages
     .filter((message) => !excludedIds.has(message.id))
     .map((message) => {
-      const text = messageText(message);
+      const pieces = splitStoredMessage(message).map((piece) => {
+        const text = pieceText(piece.parts);
+        return {
+          speaker: piece.speaker,
+          chars: text.length,
+          line: `${piece.speaker}: ${text}`,
+        };
+      });
+      const unread =
+        !factsReadIds.has(message.id) &&
+        pieces.some((piece) => piece.speaker === "user");
       return {
         id: message.id,
-        role: message.role,
-        chars: text.length,
-        line: formatMessage(message),
-        unreadFacts: message.role === "user" && !factsReadIds.has(message.id),
+        chars: pieces.reduce((sum, piece) => sum + piece.chars, 0),
+        line: pieces.map((piece) => piece.line).join(SEPARATOR),
+        unreadFacts: unread,
+        unreadLine: pieces
+          .filter((piece) => piece.speaker === "user")
+          .map((piece) => piece.line)
+          .join(SEPARATOR),
+        hasAssistantText: pieces.some(
+          (piece) => piece.speaker === "assistant" && piece.chars > 0,
+        ),
       };
     });
 
-  const hasAssistantText = readable.some(
-    (message) => message.role === "assistant" && message.chars > 0,
-  );
+  const hasAssistantText = readable.some((message) => message.hasAssistantText);
   if (!hasAssistantText) {
     await completeWithoutRecap(agentSessionId, token);
     return;
@@ -553,7 +550,8 @@ const processAgentSession = async (
         const nextUnreadLength =
           unreadLength +
           (unreadInPrompt
-            ? (unreadCount > 0 ? SEPARATOR.length : 0) + message.line.length
+            ? (unreadCount > 0 ? SEPARATOR.length : 0) +
+              message.unreadLine.length
             : 0);
         const base = nextUnreadCount > 0 ? baseWithFacts : baseWithoutFacts;
         const total =
@@ -576,6 +574,7 @@ const processAgentSession = async (
 
     let included = fitted.included;
     let truncatedLine: string | null = null;
+    let truncatedUnreadLine: string | null = null;
     if (included === 0) {
       const first = pending[0];
       if (!first)
@@ -584,9 +583,13 @@ const processAgentSession = async (
       const base = unreadInPrompt ? baseWithFacts : baseWithoutFacts;
       const renderedCount = unreadInPrompt ? 2 : 1;
       const available = Math.floor((budgetChars - base) / renderedCount);
-      truncatedLine =
-        first.line.slice(0, Math.max(0, available - TRUNCATED.length)) +
-        TRUNCATED;
+      const cut = (value: string) =>
+        value.length <= available
+          ? value
+          : value.slice(0, Math.max(0, available - TRUNCATED.length)) +
+            TRUNCATED;
+      truncatedLine = cut(first.line);
+      truncatedUnreadLine = unreadInPrompt ? cut(first.unreadLine) : null;
       included = 1;
       logger.warn(
         {
@@ -603,9 +606,14 @@ const processAgentSession = async (
     const renderedLines = chunk.map((message, index) =>
       truncatedLine !== null && index === 0 ? truncatedLine : message.line,
     );
+    const renderedUnreadLines = chunk.map((message, index) =>
+      truncatedUnreadLine !== null && index === 0
+        ? truncatedUnreadLine
+        : message.unreadLine,
+    );
     const newText = renderedLines.join(SEPARATOR);
     const unreadLines = askFactsAllowed
-      ? renderedLines.filter((_line, index) => chunk[index]?.unreadFacts)
+      ? renderedUnreadLines.filter((_line, index) => chunk[index]?.unreadFacts)
       : [];
     const askFacts = unreadLines.length > 0;
     const unreadMessagesInChunk = chunk.filter(

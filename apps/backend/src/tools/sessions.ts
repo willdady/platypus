@@ -24,6 +24,7 @@ import {
 import { loadDelegatedBy } from "../services/agent-session-delegated.ts";
 import { fenceContextData, maxFittingCount } from "../services/context-text.ts";
 import { registerToolResultReshaper } from "../services/tool-result.ts";
+import { splitStoredMessage } from "../services/agent-session-message-pieces.ts";
 import { getStorage } from "../storage/index.ts";
 import {
   agentSessionStorageKeyPrefix,
@@ -33,10 +34,6 @@ import {
   canonicalStorageKeyFromUrl,
   decodeDataUrl,
 } from "../storage/file-reference.ts";
-import {
-  isTaskResultPart,
-  taskResultDisplayText,
-} from "../services/task-result.ts";
 
 const NOT_FOUND = "Session not found";
 const OWN_TRANSCRIPT = "A Session cannot read its own Transcript.";
@@ -193,7 +190,7 @@ export const readTranscriptInputSchema = z.object({
     ),
 });
 
-type Cursor = { agentSessionId: string; afterId: string };
+type Cursor = { agentSessionId: string; afterId: string; afterPiece?: number };
 
 const encodeCursor = (cursor: Cursor): string =>
   Buffer.from(JSON.stringify(cursor), "utf8").toString("base64url");
@@ -203,11 +200,17 @@ const decodeCursor = (value: string): Cursor | null => {
     const parsed = JSON.parse(
       Buffer.from(value, "base64url").toString("utf8"),
     ) as Partial<Cursor> | null;
+    const afterPiece = parsed?.afterPiece;
     return typeof parsed?.agentSessionId === "string" &&
-      typeof parsed.afterId === "string"
+      typeof parsed.afterId === "string" &&
+      (afterPiece === undefined ||
+        (typeof afterPiece === "number" &&
+          Number.isInteger(afterPiece) &&
+          afterPiece >= 0))
       ? {
           agentSessionId: parsed.agentSessionId,
           afterId: parsed.afterId,
+          ...(afterPiece !== undefined ? { afterPiece } : {}),
         }
       : null;
   } catch {
@@ -263,12 +266,6 @@ const transcriptPart = async (
     };
   }
   if (type === "reasoning") return null;
-
-  if (type === "data-task-result") {
-    return isTaskResultPart(part)
-      ? { type: "text", text: taskResultDisplayText(part.data) }
-      : null;
-  }
 
   if (type === "file") {
     return {
@@ -418,7 +415,8 @@ export const readSessionTranscript = async ({
     agentSessionId: row.id,
   });
 
-  let start = 0;
+  let startMessage = 0;
+  let startPiece = 0;
   if (decoded) {
     const index = messages.findIndex(
       (message) => message.id === decoded.afterId,
@@ -428,58 +426,78 @@ export const readSessionTranscript = async ({
         error: `The cursor no longer matches this Session's Active path. Call ${toolName} again without a cursor to start from the beginning.`,
       };
     }
-    start = index + 1;
+    if (decoded.afterPiece === undefined) {
+      startMessage = index + 1;
+    } else {
+      startMessage = index;
+      startPiece = decoded.afterPiece + 1;
+    }
   }
 
   const page: TranscriptMessage[] = [];
   let bytes = 0;
   let chars = 0;
   let nextCursor: string | null = null;
-  for (let index = start; index < messages.length; index++) {
-    if (page.length >= AGENT_SESSION_TRANSCRIPT_PAGE_MAX_MESSAGES) break;
-
+  outer: for (let index = startMessage; index < messages.length; index++) {
     const message = messages[index];
     if (!message) break;
-    const parts = (
-      await Promise.all(
-        message.parts.map((part) => transcriptPart(part, agentSessionPrefix)),
-      )
-    ).filter(
-      (part): part is z.infer<typeof transcriptPartSchema> => part !== null,
-    );
-    const shaped = {
-      role: message.role,
-      createdAt: message.createdAt,
-      parts,
-    };
-    const candidateCursor =
-      index + 1 < messages.length
-        ? encodeCursor({ agentSessionId: row.id, afterId: message.id })
-        : null;
-    const envelope = JSON.stringify({
-      session: agentSession,
-      messages: [],
-      nextCursor: candidateCursor,
-    });
-    const separator = page.length > 0 ? 1 : 0;
-    const maxChars = textBudgetChars - envelope.length - chars - separator;
-    const maxBytes =
-      AGENT_SESSION_TRANSCRIPT_PAGE_MAX_BYTES - bytes - separator;
-    const serialized = JSON.stringify(shaped);
-    const messageBytes = Buffer.byteLength(serialized);
+    const pieces = splitStoredMessage(message);
+    const firstPiece = index === startMessage ? startPiece : 0;
+    for (
+      let pieceIndex = firstPiece;
+      pieceIndex < pieces.length;
+      pieceIndex++
+    ) {
+      if (page.length >= AGENT_SESSION_TRANSCRIPT_PAGE_MAX_MESSAGES)
+        break outer;
+      const piece = pieces[pieceIndex];
+      if (!piece) break;
+      const parts = (
+        await Promise.all(
+          piece.parts.map((part) => transcriptPart(part, agentSessionPrefix)),
+        )
+      ).filter(
+        (part): part is z.infer<typeof transcriptPartSchema> => part !== null,
+      );
+      const shaped = {
+        role: piece.speaker,
+        createdAt: message.createdAt,
+        parts,
+      };
+      const lastPiece = pieceIndex + 1 === pieces.length;
+      const candidateCursor =
+        index + 1 < messages.length || !lastPiece
+          ? encodeCursor({
+              agentSessionId: row.id,
+              afterId: message.id,
+              ...(lastPiece ? {} : { afterPiece: pieceIndex }),
+            })
+          : null;
+      const envelope = JSON.stringify({
+        session: agentSession,
+        messages: [],
+        nextCursor: candidateCursor,
+      });
+      const separator = page.length > 0 ? 1 : 0;
+      const maxChars = textBudgetChars - envelope.length - chars - separator;
+      const maxBytes =
+        AGENT_SESSION_TRANSCRIPT_PAGE_MAX_BYTES - bytes - separator;
+      const serialized = JSON.stringify(shaped);
+      const messageBytes = Buffer.byteLength(serialized);
 
-    if (serialized.length > maxChars || messageBytes > maxBytes) {
-      if (page.length > 0) break;
-      const preview = reduceTranscriptMessage(shaped, maxChars, maxBytes);
-      if (!preview) return TRANSCRIPT_BUDGET_ERROR;
-      page.push(preview);
+      if (serialized.length > maxChars || messageBytes > maxBytes) {
+        if (page.length > 0) break outer;
+        const preview = reduceTranscriptMessage(shaped, maxChars, maxBytes);
+        if (!preview) return TRANSCRIPT_BUDGET_ERROR;
+        page.push(preview);
+        nextCursor = candidateCursor;
+        break outer;
+      }
+      page.push(shaped);
+      bytes += messageBytes + separator;
+      chars += serialized.length + separator;
       nextCursor = candidateCursor;
-      break;
     }
-    page.push(shaped);
-    bytes += messageBytes + separator;
-    chars += serialized.length + separator;
-    nextCursor = candidateCursor;
   }
 
   const result = { session: agentSession, messages: page, nextCursor };

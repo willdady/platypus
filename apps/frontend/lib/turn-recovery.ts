@@ -6,7 +6,19 @@ import type {
 import type { ChatStatus as TurnStatus } from "ai";
 import type { Serialized } from "./api-write";
 
-export const TURN_POLL_INTERVAL_MS = 3_000;
+export const TURN_POLL_INTERVAL_MS = 1_000;
+
+export const INBOX_POLL_INTERVAL_MS = 1_000;
+
+export function inboxPollIntervalMs({
+  waiting,
+  ownTurnLive,
+}: {
+  waiting: boolean;
+  ownTurnLive: boolean;
+}): number {
+  return waiting && !ownTurnLive ? INBOX_POLL_INTERVAL_MS : 0;
+}
 
 export function isRunOver(status: RunStatus | undefined): boolean {
   return (
@@ -38,8 +50,13 @@ export function isRunHeldElsewhere(belief: RunBelief): boolean {
   return runMayBeLive(belief) && !isTurnInFlight(belief.turnStatus);
 }
 
-export function turnPollIntervalMs(belief: RunBelief): number {
-  return isRunHeldElsewhere(belief) ? TURN_POLL_INTERVAL_MS : 0;
+export function turnPollIntervalMs(
+  belief: RunBelief,
+  inboxWaiting = false,
+): number {
+  if (isTurnInFlight(belief.turnStatus)) return 0;
+  if (isRunHeldElsewhere(belief)) return TURN_POLL_INTERVAL_MS;
+  return inboxWaiting ? TURN_POLL_INTERVAL_MS : 0;
 }
 
 export type TurnErrorTreatment = "none" | "recovering" | "failure";

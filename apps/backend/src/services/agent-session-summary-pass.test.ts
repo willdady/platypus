@@ -584,4 +584,114 @@ describe("the in-flight registry", () => {
     await expect(pass).resolves.toBeUndefined();
     expect(starts).not.toHaveBeenCalled();
   });
+  it("marks steering text as the User's in its source, in place, without changing what it covers", async () => {
+    seedSummaryTable();
+    const prompts: PromptMessage[][] = [];
+    const path = sixTurns();
+    const anchor = path[3];
+    path[3] = {
+      ...anchor,
+      parts: [
+        { type: "text", text: "before steer" },
+        {
+          type: "steering-message",
+          id: "entry-1",
+          parts: [{ type: "text", text: "steer words" }],
+        } as unknown as PlatypusUIMessage["parts"][number],
+        { type: "text", text: "after steer" },
+      ],
+    };
+    const row = await takeTranscriptSummary({
+      agentSessionId: "chat-1",
+      model: { model: summaryModel(prompts), modelId: "openai:gpt" },
+      path,
+      triggeredFromOccupancy: 8_200,
+      previousSummary: undefined,
+      readingSummaryId: undefined,
+    });
+
+    expect(row?.anchorId).toBe("a2");
+    expect(row?.coveredIds).toEqual(["u1", "a1", "u2", "a2"]);
+    const messages = prompts[0] ?? [];
+    const indexOfUser = messages.findIndex(
+      (message) =>
+        message.role === "user" &&
+        message.content.some((part) => part.text === "steer words"),
+    );
+    expect(indexOfUser).toBeGreaterThan(0);
+    const before = messages[indexOfUser - 1];
+    expect(before.role).toBe("assistant");
+    expect(before.content.some((part) => part.text === "before steer")).toBe(
+      true,
+    );
+    const after = messages[indexOfUser + 1];
+    expect(after.role).toBe("assistant");
+    expect(after.content.some((part) => part.text === "after steer")).toBe(
+      true,
+    );
+  });
+
+  it("shows a task result as the Agent's result in its source, in place", async () => {
+    seedSummaryTable();
+    const prompts: PromptMessage[][] = [];
+    const path = sixTurns();
+    const anchor = path[3];
+    path[3] = {
+      ...anchor,
+      parts: [
+        { type: "text", text: "before result" },
+        {
+          type: "data-task-result",
+          id: "task_result_child-1",
+          data: {
+            agentSessionId: "child-1",
+            agentName: "Child",
+            outcome: "succeeded",
+            text: "found it",
+          },
+        } as unknown as PlatypusUIMessage["parts"][number],
+        { type: "text", text: "after result" },
+      ],
+    };
+    const row = await takeTranscriptSummary({
+      agentSessionId: "chat-1",
+      model: { model: summaryModel(prompts), modelId: "openai:gpt" },
+      path,
+      triggeredFromOccupancy: 8_200,
+      previousSummary: undefined,
+      readingSummaryId: undefined,
+    });
+
+    expect(row?.anchorId).toBe("a2");
+    const messages = prompts[0] ?? [];
+    const indexOfResult = messages.findIndex(
+      (message) =>
+        message.role === "assistant" &&
+        message.content.some((part) =>
+          part.text.includes(
+            'Result from Agent "Child" (succeeded): found it',
+          ),
+        ),
+    );
+    expect(indexOfResult).toBeGreaterThan(0);
+    expect(
+      messages.some(
+        (message) =>
+          message.role === "user" &&
+          message.content.some((part) =>
+            part.text.includes('Result from Agent "Child"'),
+          ),
+      ),
+    ).toBe(false);
+    const before = messages[indexOfResult - 1];
+    expect(before.role).toBe("assistant");
+    expect(before.content.some((part) => part.text === "before result")).toBe(
+      true,
+    );
+    const after = messages[indexOfResult + 1];
+    expect(after.role).toBe("assistant");
+    expect(after.content.some((part) => part.text === "after result")).toBe(
+      true,
+    );
+  });
 });

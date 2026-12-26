@@ -444,25 +444,28 @@ export class AgentSessionSink implements RunSink {
       : undefined;
   }
 
-  private async lockWorkspaceForTaskResult(tx: FollowUpTx): Promise<void> {
-    if (!this.taskResultParentSessionId()) return;
+  private async lockWorkspaceForTaskResult(tx: FollowUpTx): Promise<boolean> {
+    if (!this.taskResultParentSessionId()) return true;
     // why: a Workspace transfer or delete takes its lock first, so this cannot deadlock with either
-    await tx
-      .select({ id: workspaceTable.id })
+    const [workspace] = await tx
+      .select({ ownerId: workspaceTable.ownerId })
       .from(workspaceTable)
       .where(eq(workspaceTable.id, this.params.workspaceId))
       .for("share");
+    // why: a transferred Workspace stops the task without delivering a result to its new Owner
+    return workspace?.ownerId === this.params.ownerId;
   }
 
   private async runEnding(
     tx: FollowUpTx,
     status: RunStatus,
     ending: AgentSessionSinkEnding | undefined,
+    deliverTaskResult: boolean,
   ): Promise<void> {
     await this.params.onEnding?.(tx, status, ending);
     const parentAgentSessionId = this.taskResultParentSessionId();
     const agentName = this.params.taskResultAgentName;
-    if (!parentAgentSessionId || !agentName) return;
+    if (!deliverTaskResult || !parentAgentSessionId || !agentName) return;
     const reply = [...(ending?.messages ?? [])]
       .reverse()
       .find((message) => message.role === "assistant");
@@ -489,13 +492,17 @@ export class AgentSessionSink implements RunSink {
     ending?: AgentSessionSinkEnding,
   ): Promise<"ended" | "lost"> {
     const write = async (tx: FollowUpTx, recordEnd: boolean) => {
-      if (recordEnd) await this.lockWorkspaceForTaskResult(tx);
+      const deliverTaskResult = recordEnd
+        ? await this.lockWorkspaceForTaskResult(tx)
+        : false;
       await this.updateHeldAgentSession(tx, {
         status,
         ...this.restoredLeaf(),
         updatedAt: new Date(),
       });
-      if (recordEnd) await this.runEnding(tx, status, ending);
+      if (recordEnd) {
+        await this.runEnding(tx, status, ending, deliverTaskResult);
+      }
     };
     try {
       await transactionWithFollowUp(db, (tx) => write(tx, true));
@@ -631,7 +638,9 @@ export class AgentSessionSink implements RunSink {
 
     try {
       await transactionWithFollowUp(db, async (tx) => {
-        if (args.ending) await this.lockWorkspaceForTaskResult(tx);
+        const deliverTaskResult = args.ending
+          ? await this.lockWorkspaceForTaskResult(tx)
+          : false;
         if (reply) {
           const parts = await rewriteSteeringPartsForStorage({
             parts: reply.parts,
@@ -671,11 +680,16 @@ export class AgentSessionSink implements RunSink {
         await this.updateHeldAgentSession(tx, dbValues);
 
         if (args.ending) {
-          await this.runEnding(tx, args.status, {
-            messages: args.messages,
-            ...(args.error ? { error: args.error } : {}),
-            ...(args.stats ? { stats: args.stats } : {}),
-          });
+          await this.runEnding(
+            tx,
+            args.status,
+            {
+              messages: args.messages,
+              ...(args.error ? { error: args.error } : {}),
+              ...(args.stats ? { stats: args.stats } : {}),
+            },
+            deliverTaskResult,
+          );
         }
       });
       if (reply) this.replyWritten = true;

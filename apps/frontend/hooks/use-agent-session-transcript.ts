@@ -38,6 +38,7 @@ export type UseAgentSessionTranscriptInput = {
   ) => void;
   status: TurnStatus;
   error: Error | undefined;
+  inboxWaiting?: boolean;
   onTurnFinish?: () => void;
   onAgentSessionChanged?: () => void;
 };
@@ -52,6 +53,7 @@ export function useAgentSessionTranscript({
   setMessages,
   status,
   error,
+  inboxWaiting = false,
   onTurnFinish,
   onAgentSessionChanged,
 }: UseAgentSessionTranscriptInput) {
@@ -71,11 +73,14 @@ export function useAgentSessionTranscript({
     {
       fetcher: optionalFetcher,
       refreshInterval: (data) =>
-        turnPollIntervalMs({
-          runStatus: data?.status,
-          turnStatus: status,
-          turnEstablished,
-        }),
+        turnPollIntervalMs(
+          {
+            runStatus: data?.status,
+            turnStatus: status,
+            turnEstablished,
+          },
+          inboxWaiting,
+        ),
     },
   );
 

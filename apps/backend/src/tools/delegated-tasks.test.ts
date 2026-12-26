@@ -435,4 +435,53 @@ describe("readDelegatedTask", () => {
       capToolResult(page, "readDelegatedTask", 20_000),
     ).resolves.toEqual(page);
   });
+  it("shows steering in a delegated task's reply as the User's, in place", async () => {
+    await seedSession({
+      id: "del-steer",
+      agentId: "child-agent",
+      parentAgentSessionId: "parent-interactive",
+      createdAt: "2026-03-11T00:00:00.000Z",
+    });
+    await pg.query(
+      `INSERT INTO "agent_session_message"
+         ("agent_session_id", "id", "parent_id", "role", "parts", "created_at")
+       VALUES
+         ('del-steer', 'task', NULL, 'user', $1::jsonb, now() - interval '2 minutes'),
+         ('del-steer', 'reply', 'task', 'assistant', $2::jsonb, now() - interval '1 minute')`,
+      [
+        JSON.stringify([{ type: "text", text: "Read the report" }]),
+        JSON.stringify([
+          { type: "text", text: "before steer" },
+          {
+            type: "steering-message",
+            id: "entry-1",
+            parts: [{ type: "text", text: "steer words" }],
+          },
+          { type: "text", text: "after steer" },
+        ]),
+      ],
+    );
+    await pg.query(
+      `UPDATE "agent_session" SET "active_leaf_id" = 'reply'
+       WHERE "id" = 'del-steer'`,
+    );
+
+    const page = await readPage("del-steer");
+
+    expect(
+      page.messages.map((message) => (message as { role: string }).role),
+    ).toEqual(["user", "assistant", "user", "assistant"]);
+    expect(
+      page.messages.map((message) =>
+        (message as { parts: Array<{ text?: string }> }).parts.map(
+          (part) => part.text,
+        ),
+      ),
+    ).toEqual([
+      ["Read the report"],
+      ["before steer"],
+      ["steer words"],
+      ["after steer"],
+    ]);
+  });
 });

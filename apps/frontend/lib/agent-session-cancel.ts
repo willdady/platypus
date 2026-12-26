@@ -6,11 +6,16 @@ import {
 } from "./api-write";
 import { joinUrl } from "./utils";
 
+export type CancelAgentSessionResponse = {
+  message: string;
+  returned?: unknown;
+};
+
 export function cancelAgentSession(
   backendUrl: string | undefined,
   scope: Scope,
   agentSessionId: string,
-): Promise<WriteOutcome<unknown>> {
+): Promise<WriteOutcome<CancelAgentSessionResponse>> {
   return writeAt(
     joinUrl(
       backendUrl || "",

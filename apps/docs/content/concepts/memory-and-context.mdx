@@ -147,6 +147,15 @@ edited, deleted or switched away from, the recap is rebuilt from the first
 message without it. A long Session is read in several passes. After three failed
 attempts the job leaves the Session alone until the Session changes.
 
+Text you send while the Agent is still replying — saved inside the reply as a
+steering message — counts as your words wherever the Session is read later. It
+appears as yours, in the place it was read, in a recap, the excerpt from the
+Session you just left, a past-Session search result by keyword or meaning, and
+the Transcript Tools. The background job learns from it once and never from the
+Agent's text around it. A reply you delete, or one left out of Memory, takes its
+steering text with it. A Session's label still comes from its first message,
+never from steering.
+
 When a Session has a stored recap, it shows at the top of its Transcript even if
 Memory is off; see [Reading a Session's
 recap](/building-with-platypus/sessions#reading-a-sessions-recap).
@@ -158,9 +167,10 @@ its Trigger has **Extract Memories** on. Of a message's Alternatives, only the
 one on screen is read.
 
 The background job also learns **User facts** from what the User wrote in the
-User's own Sessions. It reads both sides of the conversation for the recap, but
-it takes facts only from what the User wrote — never from assistant messages or
-Tool results, and never from Trigger runs or A2A Sessions. It saves lasting
+User's own Sessions, including steering text saved inside a reply. It reads both
+sides of the conversation for the recap, but it takes facts only from what the
+User wrote — never from the Agent's own words or Tool results, and never from
+Trigger runs or A2A Sessions. It saves lasting
 preferences, circumstances and ongoing work. It may change only facts written
 by the background job or an Agent; a fact the User wrote or edited is never
 changed or removed. Adding stops at the Workspace's **100-fact** limit, and a

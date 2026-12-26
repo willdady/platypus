@@ -25,7 +25,11 @@ import {
 } from "@/hooks/use-speech-to-text";
 import { isImageAttachment } from "@/lib/message-parts";
 import { cn } from "@/lib/utils";
-import { SANDBOX_TRANSFER_MAX_BYTES, formatFileSize } from "@platypus/schemas";
+import {
+  SANDBOX_TRANSFER_MAX_BYTES,
+  formatFileSize,
+  type SandboxUpload,
+} from "@platypus/schemas";
 import type { ChatStatus, FileUIPart } from "ai";
 import {
   BoxIcon,
@@ -63,10 +67,12 @@ import {
 } from "react";
 
 export type SandboxFile = { id: string; file: File };
+export type ExistingSandboxUpload = { id: string; upload: SandboxUpload };
+
+type SandboxChip = { kind: "sandbox"; id: string; name: string; size: number };
 
 type AttachmentChip =
-  | { kind: "file"; file: FileUIPart & { id: string } }
-  | { kind: "sandbox"; file: SandboxFile };
+  { kind: "file"; file: FileUIPart & { id: string } } | SandboxChip;
 
 type AttachmentsContext = {
   files: (FileUIPart & { id: string })[];
@@ -78,6 +84,8 @@ type AttachmentsContext = {
   openFileDialog: () => void;
   openSandboxFileDialog: () => void;
   fileInputRef: RefObject<HTMLInputElement | null>;
+  queue?: () => void;
+  queuePending?: boolean;
 };
 
 const PromptInputAttachmentsContext = createContext<AttachmentsContext | null>(
@@ -92,6 +100,16 @@ export function usePromptInputAttachments() {
     );
   }
   return context;
+}
+
+function submitForm(form: HTMLFormElement | null) {
+  const submitButton = form?.querySelector(
+    'button[type="submit"]',
+  ) as HTMLButtonElement | null;
+  if (submitButton?.disabled) {
+    return;
+  }
+  form?.requestSubmit();
 }
 
 function fileMatchesAccept(file: File, accept: string): boolean {
@@ -217,13 +235,13 @@ export function PromptInputAttachment({
   );
 }
 
-export function PromptInputSandboxUpload({ data }: { data: SandboxFile }) {
+export function PromptInputSandboxUpload({ data }: { data: SandboxChip }) {
   const attachments = usePromptInputAttachments();
 
   return (
     <div
       className="group relative flex h-8 cursor-default select-none items-center gap-1.5 rounded-md border border-border px-1.5 font-medium text-sm"
-      title={`${data.file.name} (${formatFileSize(data.file.size)})`}
+      title={`${data.name} (${formatFileSize(data.size)})`}
     >
       <div className="relative size-5 shrink-0">
         <div className="absolute inset-0 flex size-5 items-center justify-center text-muted-foreground transition-opacity group-hover:opacity-0">
@@ -242,7 +260,7 @@ export function PromptInputSandboxUpload({ data }: { data: SandboxFile }) {
           <XIcon />
         </Button>
       </div>
-      <span className="truncate">{data.file.name}</span>
+      <span className="truncate">{data.name}</span>
       <span className="rounded bg-muted px-1 text-muted-foreground text-xs">
         Sandbox
       </span>
@@ -277,7 +295,7 @@ export function PromptInputAttachments({
         chip.kind === "file" ? (
           <Fragment key={chip.file.id}>{children(chip.file)}</Fragment>
         ) : (
-          <PromptInputSandboxUpload data={chip.file} key={chip.file.id} />
+          <PromptInputSandboxUpload data={chip} key={chip.id} />
         ),
       )}
     </div>
@@ -333,6 +351,13 @@ export type PromptInputMessage = {
   text: string;
   files: FileUIPart[];
   sandboxFiles?: File[];
+  sandboxUploads?: SandboxUpload[];
+};
+
+export type PromptInputRestore = {
+  id: number;
+  files: FileUIPart[];
+  sandboxUploads: SandboxUpload[];
 };
 
 export type PromptInputError = {
@@ -352,6 +377,9 @@ export type PromptInputProps = Omit<
     message: PromptInputMessage,
     event: FormEvent<HTMLFormElement>,
   ) => void | Promise<void>;
+  onQueue?: (message: PromptInputMessage) => void | Promise<void>;
+  incomingRestore?: PromptInputRestore | null;
+  onAttachmentsChange?: (count: number) => void;
 };
 
 export function PromptInput({
@@ -361,6 +389,9 @@ export function PromptInput({
   globalDrop,
   onError,
   onSubmit,
+  onQueue,
+  incomingRestore,
+  onAttachmentsChange,
   children,
   ...props
 }: PromptInputProps) {
@@ -373,6 +404,39 @@ export function PromptInput({
   );
 
   const [sandboxFiles, setSandboxFiles] = useState<SandboxFile[]>([]);
+  const [existingUploads, setExistingUploads] = useState<
+    ExistingSandboxUpload[]
+  >([]);
+  const [appliedRestoreId, setAppliedRestoreId] = useState<number | null>(null);
+  const [queuePending, setQueuePending] = useState(false);
+  const queueInFlight = useRef(false);
+
+  if (incomingRestore && appliedRestoreId !== incomingRestore.id) {
+    setAppliedRestoreId(incomingRestore.id);
+    if (incomingRestore.files.length > 0) {
+      setItems((prev) =>
+        prev.concat(
+          incomingRestore.files.map((file) => ({ ...file, id: nanoid() })),
+        ),
+      );
+    }
+    if (incomingRestore.sandboxUploads.length > 0) {
+      setExistingUploads((prev) =>
+        prev.concat(
+          incomingRestore.sandboxUploads.map((upload) => ({
+            id: nanoid(),
+            upload,
+          })),
+        ),
+      );
+    }
+  }
+
+  const attachmentCount =
+    files.length + sandboxFiles.length + existingUploads.length;
+  useEffect(() => {
+    onAttachmentsChange?.(attachmentCount);
+  }, [attachmentCount, onAttachmentsChange]);
 
   const openFileDialog = useCallback(() => {
     inputRef.current?.click();
@@ -437,9 +501,12 @@ export function PromptInput({
 
   const remove = useCallback((id: string) => {
     setSandboxFiles((prev) => prev.filter((file) => file.id !== id));
+    setExistingUploads((prev) =>
+      prev.filter((attachment) => attachment.id !== id),
+    );
     setItems((prev) => {
       const found = prev.find((file) => file.id === id);
-      if (found?.url) {
+      if (found?.url?.startsWith("blob:")) {
         URL.revokeObjectURL(found.url);
       }
       return prev.filter((file) => file.id !== id);
@@ -448,9 +515,10 @@ export function PromptInput({
 
   const clear = useCallback(() => {
     setSandboxFiles([]);
+    setExistingUploads([]);
     setItems((prev) => {
       for (const file of prev) {
-        if (file.url) {
+        if (file.url?.startsWith("blob:")) {
           URL.revokeObjectURL(file.url);
         }
       }
@@ -516,7 +584,7 @@ export function PromptInput({
   useEffect(
     () => () => {
       for (const f of liveFilesRef.current) {
-        if (f.url) URL.revokeObjectURL(f.url);
+        if (f.url?.startsWith("blob:")) URL.revokeObjectURL(f.url);
       }
     },
     [],
@@ -539,25 +607,137 @@ export function PromptInput({
     });
   };
 
-  const reportFailure = (code: PromptInputError["code"], message: string) => {
-    const failure = { code, message };
-    if (onError) {
-      onError(failure);
-    } else {
-      toast.error(message);
-    }
-  };
+  const reportFailure = useCallback(
+    (code: PromptInputError["code"], message: string) => {
+      const failure = { code, message };
+      if (onError) {
+        onError(failure);
+      } else {
+        toast.error(message);
+      }
+    },
+    [onError],
+  );
 
-  const reportConversionFailure = () => {
+  const reportConversionFailure = useCallback(() => {
     reportFailure(
       "conversion",
       "Couldn't read an attachment. Remove it and try again.",
     );
-  };
+  }, [reportFailure]);
 
-  const reportSendFailure = () => {
+  const reportSendFailure = useCallback(() => {
     reportFailure("submit", "Your message couldn't be sent. Try again.");
-  };
+  }, [reportFailure]);
+
+  const reportQueueFailure = useCallback(
+    (error?: unknown) => {
+      reportFailure(
+        "submit",
+        error instanceof Error && error.message
+          ? error.message
+          : "Your message couldn't be queued. Try again.",
+      );
+    },
+    [reportFailure],
+  );
+
+  const submit = useCallback(
+    (intent: "send" | "queue", event?: FormEvent<HTMLFormElement>) => {
+      const form = formRef.current;
+      if (!form) return;
+      if (intent === "queue") {
+        if (!onQueue || queueInFlight.current) return;
+        queueInFlight.current = true;
+        setQueuePending(true);
+      }
+      const finishQueue = () => {
+        if (intent !== "queue") return;
+        queueInFlight.current = false;
+        setQueuePending(false);
+      };
+
+      const formData = new FormData(form);
+      const text = (formData.get("message") as string) || "";
+
+      // why: no reset() — each textarea is controlled and its owner clears it on success
+      Promise.all(
+        files.map(async ({ id, ...item }) => {
+          if (item.url && item.url.startsWith("blob:")) {
+            return {
+              ...item,
+              url: await convertBlobUrlToDataUrl(item.url),
+            };
+          }
+          return item;
+        }),
+      ).then(
+        (convertedFiles: FileUIPart[]) => {
+          const message: PromptInputMessage = {
+            text,
+            files: convertedFiles,
+            sandboxFiles: sandboxFiles.map(({ file }) => file),
+            ...(existingUploads.length > 0
+              ? {
+                  sandboxUploads: existingUploads.map(({ upload }) => upload),
+                }
+              : {}),
+          };
+          try {
+            const result =
+              intent === "queue" && onQueue
+                ? onQueue(message)
+                : onSubmit(message, event as FormEvent<HTMLFormElement>);
+
+            if (result instanceof Promise) {
+              // why: no clear() on failure so the user can retry the send
+              if (intent === "queue") {
+                result.then(
+                  () => {
+                    finishQueue();
+                    clear();
+                  },
+                  (error: unknown) => {
+                    finishQueue();
+                    reportQueueFailure(error);
+                  },
+                );
+              } else {
+                result.then(clear, reportSendFailure);
+              }
+            } else {
+              finishQueue();
+              clear();
+            }
+          } catch (error) {
+            // why: no clear() on failure so the user can retry the send
+            if (intent === "queue") {
+              finishQueue();
+              reportQueueFailure(error);
+            } else {
+              reportSendFailure();
+            }
+          }
+        },
+        // why: only the conversion rejection goes here; a failed send reports itself
+        () => {
+          finishQueue();
+          reportConversionFailure();
+        },
+      );
+    },
+    [
+      files,
+      sandboxFiles,
+      existingUploads,
+      onQueue,
+      onSubmit,
+      clear,
+      reportConversionFailure,
+      reportQueueFailure,
+      reportSendFailure,
+    ],
+  );
 
   const ctx = useMemo<AttachmentsContext>(
     () => ({
@@ -567,7 +747,15 @@ export function PromptInput({
         ...files.map((file): AttachmentChip => ({ kind: "file", file })),
         ...sandboxFiles.map((file): AttachmentChip => ({
           kind: "sandbox",
-          file,
+          id: file.id,
+          name: file.file.name,
+          size: file.file.size,
+        })),
+        ...existingUploads.map((attachment): AttachmentChip => ({
+          kind: "sandbox",
+          id: attachment.id,
+          name: attachment.upload.path,
+          size: attachment.upload.size,
         })),
       ],
       add,
@@ -576,10 +764,15 @@ export function PromptInput({
       openFileDialog,
       openSandboxFileDialog,
       fileInputRef: inputRef,
+      ...(onQueue ? { queue: () => submit("queue"), queuePending } : {}),
     }),
     [
       files,
       sandboxFiles,
+      existingUploads,
+      onQueue,
+      queuePending,
+      submit,
       add,
       remove,
       clear,
@@ -590,47 +783,7 @@ export function PromptInput({
 
   const handleSubmit: FormEventHandler<HTMLFormElement> = (event) => {
     event.preventDefault();
-
-    const formData = new FormData(event.currentTarget);
-    const text = (formData.get("message") as string) || "";
-
-    // why: no reset() — each textarea is controlled and its owner clears it on success
-    Promise.all(
-      files.map(async ({ id, ...item }) => {
-        if (item.url && item.url.startsWith("blob:")) {
-          return {
-            ...item,
-            url: await convertBlobUrlToDataUrl(item.url),
-          };
-        }
-        return item;
-      }),
-    ).then(
-      (convertedFiles: FileUIPart[]) => {
-        try {
-          const result = onSubmit(
-            {
-              text,
-              files: convertedFiles,
-              sandboxFiles: sandboxFiles.map(({ file }) => file),
-            },
-            event,
-          );
-
-          if (result instanceof Promise) {
-            // why: no clear() on failure so the user can retry the send
-            result.then(clear, reportSendFailure);
-          } else {
-            clear();
-          }
-        } catch {
-          // why: no clear() on failure so the user can retry the send
-          reportSendFailure();
-        }
-      },
-      // why: only the conversion rejection goes here; a failed send reports itself
-      reportConversionFailure,
-    );
+    submit("send", event);
   };
 
   return (
@@ -682,12 +835,14 @@ export type PromptInputTextareaProps = ComponentProps<
   typeof InputGroupTextarea
 > & {
   status?: ChatStatus;
+  replyInFlight?: boolean;
 };
 
 export function PromptInputTextarea({
   className,
   placeholder = "What would you like to know?",
   status,
+  replyInFlight = false,
   onKeyDown,
   ...props
 }: PromptInputTextareaProps) {
@@ -705,6 +860,16 @@ export function PromptInputTextarea({
       if (isComposing || e.nativeEvent.isComposing) {
         return;
       }
+      const busy = status === "streaming" || status === "submitted";
+      if (e.metaKey || e.ctrlKey) {
+        e.preventDefault();
+        if (replyInFlight) {
+          attachments.queue?.();
+          return;
+        }
+        if (!busy) submitForm(e.currentTarget.form);
+        return;
+      }
       if (isMobile) {
         // why: on a phone Enter always inserts a newline; the submit button sends
         return;
@@ -712,27 +877,24 @@ export function PromptInputTextarea({
       if (e.shiftKey) {
         return;
       }
-      if (status === "streaming" || status === "submitted") {
+      if (replyInFlight) {
+        e.preventDefault();
+        return;
+      }
+      if (busy) {
         return;
       }
       e.preventDefault();
-
-      const form = e.currentTarget.form;
-      const submitButton = form?.querySelector(
-        'button[type="submit"]',
-      ) as HTMLButtonElement | null;
-      if (submitButton?.disabled) {
-        return;
-      }
-
-      form?.requestSubmit();
+      submitForm(e.currentTarget.form);
     }
 
     if (e.key === "Backspace" && e.currentTarget.value === "") {
       const lastChip = attachments.chips.at(-1);
       if (lastChip) {
         e.preventDefault();
-        attachments.remove(lastChip.file.id);
+        attachments.remove(
+          lastChip.kind === "file" ? lastChip.file.id : lastChip.id,
+        );
       }
     }
   };
