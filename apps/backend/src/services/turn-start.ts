@@ -17,13 +17,19 @@ import {
 } from "../runs/sinks/agent-session-sink.ts";
 import type { RunInput } from "../runs/types.ts";
 import { turnTimeouts } from "../runs/turn-timeouts.ts";
-import { actorUserId, type WorkspaceScope } from "../scope.ts";
+import { actorUserId, rootPrincipalOf, type WorkspaceScope } from "../scope.ts";
 import {
+  findPreviousAgentSession,
+  MEMORY_RECAP_LIMIT,
   parseMemorySnapshot,
   resolveMemoryPin,
   retrieveMemorySnapshot,
+  retrieveSessionRecapExcerpt,
   serializeMemorySnapshot,
+  type MemorySnapshot,
 } from "./memory-retrieval.ts";
+import { waitForRecapClaimToEnd } from "./memory-recap-claim.ts";
+import { runRegistry } from "../runs/run-registry.ts";
 import { seedUserInvokedSkill } from "./slash-command.ts";
 import { loadAgentSessionSummaries } from "./agent-session-summary.ts";
 import { resolveTurn } from "./agent-session-messages.ts";
@@ -38,7 +44,7 @@ import {
   type AgentSessionCaller,
 } from "./agent-session-write-guard.ts";
 
-export const startTurn = async (params: {
+type StartTurnParams = {
   scope: WorkspaceScope;
   agentSessionId: string;
   request: TurnSubmitData;
@@ -51,7 +57,12 @@ export const startTurn = async (params: {
   >;
   onRelease?: () => void;
   onClaimed?: AgentSessionSinkParams["onClaimed"];
-}): Promise<Response> => {
+};
+
+const startTurnInner = async (
+  params: StartTurnParams,
+  pendingCancel: AbortController,
+): Promise<Response> => {
   const {
     scope,
     agentSessionId,
@@ -142,6 +153,30 @@ export const startTurn = async (params: {
 
   const now = new Date();
 
+  const checkCancelled = () => {
+    if (!pendingCancel.signal.aborted) return;
+    throw new ConflictError(`Run '${agentSessionId}' cancelled`);
+  };
+
+  const resolvePreviousSession = async () => {
+    checkCancelled();
+    if (existingAgentSession.length > 0) return null;
+    if (!includeMemories) return null;
+    if (rootPrincipalOf(scope.principal).kind !== "user") return null;
+
+    const previous = await findPreviousAgentSession({
+      agentId,
+      workspaceId: scope.workspaceId,
+      excludeAgentSessionId: agentSessionId,
+    });
+    if (!previous) return null;
+    await waitForRecapClaimToEnd(previous.id, {
+      signal: pendingCancel.signal,
+    });
+    checkCancelled();
+    return previous;
+  };
+
   const resolveMemorySnapshot = async () => {
     const agentSession = existingAgentSession[0];
     const pin = agentSession
@@ -153,17 +188,32 @@ export const startTurn = async (params: {
         })
       : { reuse: false as const };
     if (pin.reuse && parseMemorySnapshot(pin.snapshot)) return pin.snapshot;
-    return serializeMemorySnapshot(
-      await retrieveMemorySnapshot({
-        agentId,
-        workspaceId: scope.workspaceId,
-        excludeAgentSessionId: agentSessionId,
-      }),
-    );
+    const previous = await resolvePreviousSession();
+    checkCancelled();
+    let snapshot: MemorySnapshot = await retrieveMemorySnapshot({
+      agentId,
+      workspaceId: scope.workspaceId,
+      excludeAgentSessionId: agentSessionId,
+    });
+    checkCancelled();
+    if (
+      previous &&
+      !snapshot.recaps.some((recap) => recap.agentSessionId === previous.id)
+    ) {
+      const excerpt = await retrieveSessionRecapExcerpt(previous);
+      if (excerpt) {
+        snapshot = {
+          ...snapshot,
+          recaps: [excerpt, ...snapshot.recaps].slice(0, MEMORY_RECAP_LIMIT),
+        };
+      }
+    }
+    return serializeMemorySnapshot(snapshot);
   };
   const memorySnapshot = includeMemories
     ? await resolveMemorySnapshot()
     : undefined;
+  checkCancelled();
 
   // why: seeded into RunInput so the pair persists; model messages would re-seed every turn
   const messages = await seedUserInvokedSkill({
@@ -223,6 +273,23 @@ export const startTurn = async (params: {
       },
     }),
   );
+};
+
+export const startTurn = async (params: StartTurnParams): Promise<Response> => {
+  const pendingCancel = new AbortController();
+  const release = runRegistry.onCancel(
+    params.agentSessionId,
+    params.scope.workspaceId,
+    () =>
+      pendingCancel.abort(
+        new ConflictError(`Run '${params.agentSessionId}' cancelled`),
+      ),
+  );
+  try {
+    return await startTurnInner(params, pendingCancel);
+  } finally {
+    release();
+  }
 };
 
 const workspaceAllowsMemories = async (

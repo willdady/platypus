@@ -69,6 +69,10 @@ export type CancelOptions = {
 export class RunRegistry {
   private readonly entries = new Map<RunId, Entry>();
   private readonly idleWaiters = new Set<() => void>();
+  private readonly cancelWaiters = new Map<
+    RunId,
+    Map<string, Set<() => void>>
+  >();
   private stopRequested = false;
 
   private stop(entry: Entry, reason: Error): void {
@@ -182,6 +186,44 @@ export class RunRegistry {
         armStep(e);
       },
     };
+  }
+
+  onCancel(
+    runId: RunId,
+    workspaceId: string,
+    listener: () => void,
+  ): () => void {
+    let byWorkspace = this.cancelWaiters.get(runId);
+    if (!byWorkspace) {
+      byWorkspace = new Map();
+      this.cancelWaiters.set(runId, byWorkspace);
+    }
+    let listeners = byWorkspace.get(workspaceId);
+    if (!listeners) {
+      listeners = new Set();
+      byWorkspace.set(workspaceId, listeners);
+    }
+    listeners.add(listener);
+    return () => {
+      const currentByWorkspace = this.cancelWaiters.get(runId);
+      if (!currentByWorkspace) return;
+      const current = currentByWorkspace.get(workspaceId);
+      if (!current) return;
+      current.delete(listener);
+      if (current.size === 0) currentByWorkspace.delete(workspaceId);
+      if (currentByWorkspace.size === 0) this.cancelWaiters.delete(runId);
+    };
+  }
+
+  hasPending(runId: RunId, workspaceId: string): boolean {
+    return (this.cancelWaiters.get(runId)?.get(workspaceId)?.size ?? 0) > 0;
+  }
+
+  cancelPending(runId: RunId, workspaceId: string): boolean {
+    const listeners = this.cancelWaiters.get(runId)?.get(workspaceId);
+    if (!listeners || listeners.size === 0) return false;
+    for (const listener of [...listeners]) listener();
+    return true;
   }
 
   cancel(runId: RunId, options: CancelOptions = {}): boolean {

@@ -3665,6 +3665,74 @@ describe("the New session header action", () => {
     screen.queryByRole("link", { name: "New session" }) ??
     screen.queryByRole("button", { name: "New session" });
 
+  it("starts a recap of the Session being left without waiting", () => {
+    harness.data.set("/workspaces/ws1", {
+      id: "ws1",
+      ownerId: "u1",
+      memoryExtractionProviderId: "p-extract",
+    });
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: [],
+      agentId: "as",
+    });
+    harness.turn.messages = [message("u1", "Hello")];
+    const fetchMock = stubAcceptedSave({ message: "Recap started" }, 202);
+    renderWithHeader();
+
+    fireEvent.click(newSession()!);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      `http://test/organizations/org1/workspaces/ws1/sessions/${AGENT_SESSION_ID}/recap`,
+      expect.objectContaining({
+        method: "POST",
+        credentials: "include",
+        keepalive: true,
+      }),
+    );
+  });
+
+  it("does not start a recap when Memory is off", () => {
+    harness.data.set("/workspaces/ws1", {
+      id: "ws1",
+      ownerId: "u1",
+      memoryExtractionProviderId: null,
+    });
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: [],
+      agentId: "as",
+    });
+    harness.turn.messages = [message("u1", "Hello")];
+    const fetchMock = stubAcceptedSave({ message: "Recap started" }, 202);
+    renderWithHeader();
+
+    fireEvent.click(newSession()!);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("shows nothing when starting the recap fails", async () => {
+    harness.data.set("/workspaces/ws1", {
+      id: "ws1",
+      ownerId: "u1",
+      memoryExtractionProviderId: "p-extract",
+    });
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: [],
+      agentId: "as",
+    });
+    harness.turn.messages = [message("u1", "Hello")];
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    renderWithHeader();
+
+    fireEvent.click(newSession()!);
+
+    expect(harness.toastError).not.toHaveBeenCalled();
+    expect(harness.toastInfo).not.toHaveBeenCalled();
+  });
+
   it("links to an empty screen for the Session's Agent when it has messages", () => {
     harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
       status: "succeeded",
@@ -4081,6 +4149,27 @@ describe("suggesting a new Session on return to a long one", () => {
     expect(noticeLink()).toHaveAttribute(
       "href",
       "/org1/workspace/ws1/sessions?agentId=a1",
+    );
+  });
+
+  it("starts a recap of the long Session when its New session link is clicked", () => {
+    harness.data.set("/workspaces/ws1", {
+      id: "ws1",
+      ownerId: "u1",
+      memoryExtractionProviderId: "p-extract",
+    });
+    renderLongSession();
+    const fetchMock = stubAcceptedSave({ message: "Recap started" }, 202);
+
+    fireEvent.click(noticeLink());
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      `http://test/organizations/org1/workspaces/ws1/sessions/${AGENT_SESSION_ID}/recap`,
+      expect.objectContaining({
+        method: "POST",
+        credentials: "include",
+        keepalive: true,
+      }),
     );
   });
 
