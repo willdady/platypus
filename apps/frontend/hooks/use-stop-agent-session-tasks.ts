@@ -14,11 +14,13 @@ export function useStopAgentSessionTasks({
   agentSessionId,
   taskIds,
   onStarted,
+  onStopped,
 }: {
   scope?: Scope;
   agentSessionId?: string;
   taskIds: readonly string[];
   onStarted?: () => void;
+  onStopped?: () => void;
 }) {
   const backendUrl = useBackendUrl();
   const [stopping, setStopping] = useState<Stopping | null>(null);
@@ -37,10 +39,9 @@ export function useStopAgentSessionTasks({
       agentSessionId,
     );
     if (outcome.outcome === "success") {
-      // why: a partial stop leaves a task running that this count cannot track, so let the User try again now
-      setStopping(
-        outcome.data.stopped >= requested.size ? { taskIds: requested } : null,
-      );
+      onStopped?.();
+      // why: only a failed cancel leaves a task running that this press will not stop
+      setStopping(outcome.data.failed > 0 ? null : { taskIds: requested });
       return;
     }
     toast.error(outcome.message);

@@ -554,7 +554,7 @@ agentSession.post(
       agentSessionId,
       workspaceId,
     );
-    if (taskIds.length === 0) return c.json({ stopped: 0 });
+    if (taskIds.length === 0) return c.json({ stopped: 0, failed: 0 });
 
     const results = await Promise.allSettled(
       taskIds.map((taskId) => cancelRun(taskId)),
@@ -577,7 +577,7 @@ agentSession.post(
     if (stopped === 0) {
       return c.json({ error: "Could not stop the tasks" }, 500);
     }
-    return c.json({ stopped });
+    return c.json({ stopped, failed: taskIds.length - stopped });
   },
 );
 

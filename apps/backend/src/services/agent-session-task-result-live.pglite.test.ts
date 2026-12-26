@@ -1056,7 +1056,7 @@ describe("background delegation with the real AgentRunner", () => {
       method: "POST",
     });
     expect(stop.status).toBe(200);
-    expect(await stop.json()).toEqual({ stopped: 3 });
+    expect(await stop.json()).toEqual({ stopped: 3, failed: 0 });
     await vi.waitFor(
       async () => {
         const children = await childSessions();

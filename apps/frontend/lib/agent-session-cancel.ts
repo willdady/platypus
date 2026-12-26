@@ -27,6 +27,7 @@ export function cancelAgentSession(
 
 export type StopAgentSessionTasksResponse = {
   stopped: number;
+  failed: number;
 };
 
 export function stopAgentSessionTasks(

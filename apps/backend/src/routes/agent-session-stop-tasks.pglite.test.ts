@@ -124,7 +124,7 @@ describe("POST /sessions/:agentSessionId/tasks/cancel", () => {
     const res = await stopTasks("ui");
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ stopped: 3 });
+    expect(await res.json()).toEqual({ stopped: 3, failed: 0 });
     expect(cancelMock.mock.calls.map(([id]) => id).sort()).toEqual([
       "task-1",
       "task-2",
@@ -150,7 +150,7 @@ describe("POST /sessions/:agentSessionId/tasks/cancel", () => {
     const res = await stopTasks("ui");
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ stopped: 105 });
+    expect(await res.json()).toEqual({ stopped: 105, failed: 0 });
     expect(cancelMock).toHaveBeenCalledTimes(105);
     expect(new Set(cancelMock.mock.calls.map(([id]) => id)).size).toBe(105);
   });
@@ -169,7 +169,7 @@ describe("POST /sessions/:agentSessionId/tasks/cancel", () => {
 
     const res = await stopTasks("ui");
 
-    expect(await res.json()).toEqual({ stopped: 1 });
+    expect(await res.json()).toEqual({ stopped: 1, failed: 0 });
     expect(cancelMock.mock.calls).toEqual([["task-ui"]]);
   });
 
@@ -185,7 +185,7 @@ describe("POST /sessions/:agentSessionId/tasks/cancel", () => {
     const res = await stopTasks("ui");
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ stopped: 0 });
+    expect(await res.json()).toEqual({ stopped: 0, failed: 0 });
     expect(cancelMock).not.toHaveBeenCalled();
   });
 
@@ -204,7 +204,7 @@ describe("POST /sessions/:agentSessionId/tasks/cancel", () => {
 
     const res = await stopTasks("ui");
 
-    expect(await res.json()).toEqual({ stopped: 1 });
+    expect(await res.json()).toEqual({ stopped: 1, failed: 0 });
     expect(cancelMock.mock.calls).toEqual([["task-1"]]);
     const late = (
       await pg.query<{ status: string }>(
@@ -237,7 +237,7 @@ describe("POST /sessions/:agentSessionId/tasks/cancel", () => {
     const res = await stopTasks("ui");
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ stopped: 2 });
+    expect(await res.json()).toEqual({ stopped: 2, failed: 1 });
     expect(cancelMock).toHaveBeenCalledTimes(3);
     expect(mockLogger.warn).toHaveBeenCalledWith(
       expect.objectContaining({

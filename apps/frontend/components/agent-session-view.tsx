@@ -1456,7 +1456,6 @@ export function AgentSessionView({
                 }
                 agentSessionId={agentSessionId}
                 onStopped={refreshDelegatedTasks}
-                sessionKey={agentSessionId}
               />
               <AgentSessionInbox
                 entries={waitingInboxEntries}

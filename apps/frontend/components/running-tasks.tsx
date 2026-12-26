@@ -83,7 +83,6 @@ export function RunningTasks({
   canStop,
   canStopAll = canStop,
   onStopped,
-  sessionKey = "",
   agentSessionId,
 }: {
   tasks: readonly RunningTask[];
@@ -91,18 +90,18 @@ export function RunningTasks({
   canStop: boolean;
   canStopAll?: boolean;
   onStopped?: () => void;
-  sessionKey?: string;
-  agentSessionId?: string;
+  agentSessionId: string;
 }) {
   const ended = useEndedTaskIds(
     tasks.map((task) => task.id),
-    sessionKey,
+    agentSessionId,
   );
   const [announcement, setAnnouncement] = useState({ text: "", sequence: 0 });
   const { stopAll, stopping } = useStopAgentSessionTasks({
     scope,
     agentSessionId,
     taskIds: tasks.map((task) => task.id),
+    onStopped,
     onStarted: () =>
       setAnnouncement((current) => ({
         text: "Stopping tasks.",
@@ -168,7 +167,7 @@ export function RunningTasks({
                 data-testid="running-tasks-chevron"
               />
             </CollapsibleTrigger>
-            {canStopAll && agentSessionId && tasks.length >= 2 && (
+            {canStopAll && tasks.length >= 2 && (
               <Button
                 type="button"
                 size="sm"
