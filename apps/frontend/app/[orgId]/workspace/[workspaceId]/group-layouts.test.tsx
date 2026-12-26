@@ -1,9 +1,11 @@
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+
+const nav = vi.hoisted(() => ({ pathname: "" }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ back: vi.fn(), push: vi.fn() }),
-  usePathname: () => "/org1/workspace/ws1",
+  usePathname: () => nav.pathname,
 }));
 vi.mock("@/components/app-sidebar", () => ({
   AppSidebar: () => <nav data-testid="app-sidebar" />,
@@ -26,6 +28,10 @@ import SidebarLayout from "./(sidebar)/layout";
 import PlainLayout from "./(plain)/layout";
 
 const params = Promise.resolve({ orgId: "org1", workspaceId: "ws1" });
+
+beforeEach(() => {
+  nav.pathname = "/org1/workspace/ws1/agents/a1";
+});
 
 describe("Workspace (sidebar) layout", () => {
   it("draws the app sidebar and its trigger above the header", async () => {
@@ -60,5 +66,14 @@ describe("Workspace (plain) layout", () => {
       screen.getByRole("link", { name: "Workspace home" }),
     ).toHaveAttribute("href", "/org1/workspace/ws1");
     expect(screen.getByText("page")).toBeInTheDocument();
+  });
+
+  it("has no Back on the Workspace home, which is where Back leads", async () => {
+    nav.pathname = "/org1/workspace/ws1";
+    render(await PlainLayout({ children: <p>page</p>, params }));
+
+    expect(
+      screen.queryByRole("button", { name: "Back" }),
+    ).not.toBeInTheDocument();
   });
 });

@@ -1,5 +1,4 @@
 import { UserMenu } from "@/components/user-menu";
-import { ModeToggle } from "@/components/mode-toggle";
 import { NotificationsDropdown } from "@/components/notifications-dropdown";
 import { type Scope } from "@/lib/api-write";
 
@@ -25,7 +24,6 @@ export function Header({
           orgId={scope?.orgId}
           workspaceId={scope?.workspaceId}
         />
-        <ModeToggle />
         <UserMenu />
         {endContent}
       </div>

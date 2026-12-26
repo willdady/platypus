@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ItemActions } from "@/components/ui/item";
 import { Button } from "@/components/ui/button";
+import { ArchivedAgentsSection } from "@/components/archived-agents-section";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { ArchiveAgentDialog } from "@/components/archive-agent-dialog";
 import { CloneDialog } from "@/components/clone-dialog";
@@ -44,7 +45,9 @@ import {
   canManageSharedResource,
   canPinAgent,
 } from "@/lib/authorization";
-import { ListError } from "@/components/list-state";
+import { ListError, ListState } from "@/components/list-state";
+import { ListToolbar } from "@/components/list-toolbar";
+import { SearchInput } from "@/components/search-input";
 import {
   AttachSharedAction,
   DetachSharedDialog,
@@ -58,13 +61,14 @@ import { pickKeys, sortByName } from "@/lib/utils";
 import { FirstAgentForm } from "@/components/first-agent-form";
 import { ListFooter, ListPagination } from "@/components/list-pagination";
 import { shouldOfferFirstAgent } from "@/lib/first-agent";
+import { filterAgentsByName } from "@/lib/agent-sidebar";
 import {
   usePromoteShared,
   useSharedDetach,
 } from "@/hooks/use-shared-resource-actions";
-import { useListParams } from "@/hooks/use-list-params";
+import { useListParams, useSearchParamInput } from "@/hooks/use-list-params";
 import { useOptimisticRows } from "@/hooks/use-optimistic-rows";
-import { orgRoutes, workspaceRoutes } from "@/lib/routes";
+import { orgRoutes, withSessionsTray, workspaceRoutes } from "@/lib/routes";
 
 type SerializedAgent = Serialized<AgentResponse>;
 
@@ -120,6 +124,8 @@ export function AgentsList({
     null,
   );
   const { page: pageItems } = useListParams("agentsPage");
+  const { value: nameFilter, onValueChange: setNameFilter } =
+    useSearchParamInput("agentQuery", "agentsPage");
 
   const scope: Scope = { orgId, workspaceId };
   const routes = workspaceRoutes(orgId, workspaceId);
@@ -176,8 +182,9 @@ export function AgentsList({
   };
 
   const agents = sortByName(pins.apply(allAgents));
-  const { pinned: pinnedAgents, unpinned: unpinnedAgents } =
-    splitPinned(agents);
+  const { pinned: pinnedAgents, unpinned: unpinnedAgents } = splitPinned(
+    filterAgentsByName(agents, nameFilter),
+  );
   const page = pageItems(unpinnedAgents, AGENTS_PAGE_SIZE);
 
   const canManageShared = canManageSharedResource(actor, workspaceId);
@@ -380,6 +387,17 @@ export function AgentsList({
 
   return (
     <>
+      {(isLoading || agents.length > 0) && (
+        <ListToolbar>
+          <SearchInput
+            placeholder="Search agents..."
+            aria-label="Search agents"
+            value={nameFilter}
+            onValueChange={setNameFilter}
+            className="w-full sm:w-64"
+          />
+        </ListToolbar>
+      )}
       <EntityCardList
         items={page.items}
         groups={
@@ -414,7 +432,9 @@ export function AgentsList({
           </>
         }
         empty={
-          offerFirstAgent ? (
+          agents.length > 0 ? (
+            <ListState variant="empty">No agents match your search.</ListState>
+          ) : offerFirstAgent ? (
             <FirstAgentForm
               orgId={orgId}
               workspaceId={workspaceId}
@@ -458,6 +478,15 @@ export function AgentsList({
           {actions}
         </ListFooter>
       )}
+
+      <ArchivedAgentsSection
+        scope={scope}
+        canRestore={ownsWorkspace}
+        hrefOf={(agentId) =>
+          withSessionsTray(routes.agents.sessions(agentId), agentId)
+        }
+        onRestored={() => mutate()}
+      />
 
       <DetachSharedDialog
         detach={orgAgentDetach}

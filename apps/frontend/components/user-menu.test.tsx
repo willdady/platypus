@@ -31,6 +31,9 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
 }));
 
+const theme = vi.hoisted(() => ({ theme: "system", setTheme: vi.fn() }));
+vi.mock("next-themes", () => ({ useTheme: () => theme }));
+
 import { UserMenu } from "./user-menu";
 
 beforeEach(() => {
@@ -110,5 +113,28 @@ describe("UserMenu", () => {
     });
     expect(administration).toHaveAttribute("href", "/admin/users");
     expect(settings).not.toContainElement(administration);
+  });
+
+  it("picks the theme, marking the current one", () => {
+    authState.user = { id: "u1", name: "Ada", email: "ada@example.com" };
+    render(<UserMenu />);
+    openMenu();
+
+    const group = screen.getByRole("group", { name: "Theme" });
+    expect(
+      within(group)
+        .getAllByRole("menuitemradio")
+        .map((item) => [
+          item.textContent?.trim(),
+          item.getAttribute("aria-checked"),
+        ]),
+    ).toEqual([
+      ["Light", "false"],
+      ["Dark", "false"],
+      ["System", "true"],
+    ]);
+
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Dark" }));
+    expect(theme.setTheme).toHaveBeenCalledWith("dark");
   });
 });

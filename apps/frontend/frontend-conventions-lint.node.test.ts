@@ -265,11 +265,6 @@ const EXEMPT_LEGITIMATE_USES = [
     message: PROBES[2].message,
   },
   {
-    reason: "the theme picker",
-    file: "components/mode-toggle.tsx",
-    message: PROBES[2].message,
-  },
-  {
     reason: "the header's settings links",
     file: "components/header.tsx",
     message: PROBES[2].message,
@@ -306,7 +301,7 @@ const EXEMPT_LEGITIMATE_USES = [
   },
   {
     reason: "a summary stat's value placeholder",
-    file: "app/[orgId]/workspace/[workspaceId]/(sidebar)/page.tsx",
+    file: "app/[orgId]/workspace/[workspaceId]/(plain)/page.tsx",
     message: PROBES[1].message,
   },
   {

@@ -18,6 +18,7 @@ export function WorkspaceBackButton({
   const section = workspaceSection(pathname, routes);
 
   if (
+    pathname === routes.root ||
     pathname === routes.boards.root ||
     pathname === routes.artifacts.root ||
     pathname === routes.memory.root

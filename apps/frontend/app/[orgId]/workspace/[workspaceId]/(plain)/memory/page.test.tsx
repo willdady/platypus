@@ -112,7 +112,7 @@ describe("MemoryPage", () => {
     expect(screen.getByText("Workspace Owner")).toBeInTheDocument();
     expect(screen.queryByText("You")).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Add" }),
+      screen.queryByRole("button", { name: "Add fact" }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Actions for/ }),
@@ -162,7 +162,7 @@ describe("MemoryPage", () => {
     renderMemory();
 
     expect(screen.getByText("100 of 100")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add fact" })).toBeDisabled();
     expect(
       screen.getByText(/Delete a fact before adding another/),
     ).toBeInTheDocument();
@@ -178,7 +178,7 @@ describe("MemoryPage", () => {
       ),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add fact" }));
     const dialog = screen.getByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Fact"), {
       target: { value: "  New fact  " },
@@ -247,13 +247,23 @@ describe("MemoryPage", () => {
     expect(init.method).toBe("DELETE");
   });
 
-  it("shows Delete all in the page header for the Workspace Owner even with no facts", () => {
+  it("shows Delete all right before Add fact", () => {
+    mockMemoryReads([factRow()]);
+    renderMemory();
+
+    const names = screen
+      .getAllByRole("button")
+      .map((button) => button.textContent?.trim());
+    expect(names.slice(0, 2)).toEqual(["Delete all", "Add fact"]);
+  });
+
+  it("offers Delete all with no facts, since recaps can exist without them", () => {
     mockMemoryReads([]);
     renderMemory();
 
-    const header = screen.getByTestId("page-header");
-    const button = within(header).getByRole("button", { name: "Delete all" });
-    expect(button).toHaveClass("bg-destructive");
+    expect(
+      screen.getByRole("button", { name: "Delete all" }),
+    ).toBeInTheDocument();
   });
 
   it("hides Delete all from someone who does not own the Workspace", () => {
@@ -280,6 +290,9 @@ describe("MemoryPage", () => {
       ),
     ).toBeInTheDocument();
 
+    fireEvent.change(within(dialog).getByRole("textbox"), {
+      target: { value: "Delete all memory" },
+    });
     await setupUser().click(
       within(dialog).getByRole("button", { name: "Delete all" }),
     );
@@ -317,6 +330,9 @@ describe("MemoryPage", () => {
 
     await setupUser().click(screen.getByRole("button", { name: "Delete all" }));
     const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("textbox"), {
+      target: { value: "Delete all memory" },
+    });
     await setupUser().click(
       within(dialog).getByRole("button", { name: "Delete all" }),
     );

@@ -911,7 +911,7 @@ export function AgentSessionView({
         </Button>
       )
     ) : null;
-  // why: a hidden, archived or detached Agent's row sits in a collapsed section, so only the header names it
+  // why: a hidden Agent's row sits in a collapsed section and an archived or detached one has none, so only the header names it
   const namedInSidebar =
     sidebarOpen &&
     !isMobile &&
