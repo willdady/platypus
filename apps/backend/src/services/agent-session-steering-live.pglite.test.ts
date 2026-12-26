@@ -1012,6 +1012,103 @@ describe("steering a running reply with the real AgentRunner", () => {
     );
   });
 
+  it("keeps a steering Sandbox upload as a marked text part, not the User's words", async () => {
+    await seedSession();
+    let releaseReply!: () => void;
+    const replyGate = new Promise<void>((resolve) => {
+      releaseReply = resolve;
+    });
+    providerState.doStream = (options) =>
+      providerState.prompts.length === 1
+        ? heldReply("First.", "t1", replyGate, options.abortSignal)
+        : textReply("After upload.", "t2");
+
+    const uploadNote = "User uploaded `data.csv` (12 B) to the Sandbox";
+    const uploadPart = {
+      type: "text",
+      text: uploadNote,
+      sandboxUpload: { path: "data.csv", size: 12 },
+    };
+    const response = await startLiveTurn();
+    const liveText = response.text();
+    await vi.waitFor(() => expect(providerState.prompts).toHaveLength(1));
+    await steerEntry("entry-sandbox", "look at the upload", [
+      {
+        type: "data-sandbox-upload",
+        data: { path: "data.csv", size: 12 },
+      },
+    ]);
+    releaseReply();
+
+    await vi.waitFor(
+      async () => {
+        expect(providerState.prompts).toHaveLength(2);
+        expect((await inboxStates())[0]?.state).toBe("delivered");
+        expect(await sessionStatus()).toBe("succeeded");
+      },
+      { timeout: 10_000 },
+    );
+
+    expect(textOfUserMessage(promptOf(1).at(-1)!)).toContain(uploadNote);
+
+    const liveChunks = sseChunksOf(await liveText);
+    const liveSteering = liveChunks.find(
+      (chunk) =>
+        chunk.type === "steering-message" && chunk.id === "entry-sandbox",
+    );
+    expect(liveSteering?.parts).toEqual([
+      { type: "text", text: "look at the upload" },
+      uploadPart,
+    ]);
+
+    const reply = (await activeMessages())[1];
+    const steeringPart = reply.parts.find(
+      (part) => part.type === "steering-message" && part.id === "entry-sandbox",
+    );
+    expect(steeringPart).toMatchObject({ type: "steering-message" });
+    if (steeringPart?.type !== "steering-message") {
+      throw new Error("Expected the saved steering part");
+    }
+    expect(steeringPart.parts).toEqual([
+      { type: "text", text: "look at the upload" },
+      uploadPart,
+    ]);
+
+    const reloaded = await app.request(`${BASE}/${SESSION}`);
+    expect(reloaded.status).toBe(200);
+    const reloadedBody = (await reloaded.json()) as {
+      messages: Array<{
+        role: string;
+        parts: Array<Record<string, unknown>>;
+      }>;
+    };
+    const reloadedReply = reloadedBody.messages.at(-1);
+    const reloadedSteering = reloadedReply?.parts.find(
+      (part) => part.type === "steering-message" && part.id === "entry-sandbox",
+    );
+    expect(reloadedSteering?.parts).toEqual([
+      { type: "text", text: "look at the upload" },
+      uploadPart,
+    ]);
+    expect(JSON.stringify(reloadedSteering)).not.toContain(
+      "data-sandbox-upload",
+    );
+
+    const next = await startLiveTurn({
+      id: "u-next",
+      text: "next",
+      parentId: reply.id,
+    });
+    await vi.waitFor(() => expect(providerState.prompts).toHaveLength(3), {
+      timeout: 10_000,
+    });
+    expect(userTextsOf(2)).toContain(`look at the upload${uploadNote}`);
+    await next.body?.cancel();
+    await vi.waitFor(async () =>
+      expect(await sessionStatus()).toBe("succeeded"),
+    );
+  });
+
   it("leaves a steering message out when regenerating the reply", async () => {
     await seedSession();
     let releaseReply!: () => void;

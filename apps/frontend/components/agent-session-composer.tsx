@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ChatStatus } from "ai";
 import type { PromptInputMessage } from "./ai-elements/prompt-input";
-import { AgentSessionQueueButton } from "./agent-session-queue-button";
+import { AgentSessionSaveButton } from "./agent-session-save-button";
 import { Composer } from "./composer";
 import { SlashCommandPicker } from "./slash-command-picker";
 import { useSlashCommands } from "@/hooks/use-slash-commands";
@@ -13,6 +13,7 @@ import type { SlashCommand } from "@/lib/slash-commands";
 type AgentSessionComposerProps = {
   onSubmit: (message: PromptInputMessage) => void | Promise<void>;
   onQueue?: (message: PromptInputMessage) => void | Promise<void>;
+  onSteer?: (message: PromptInputMessage) => void | Promise<void>;
   replyInFlight: boolean;
   restore?: InboxRestore | null;
   onRestoreApplied?: (id: number) => void;
@@ -35,6 +36,7 @@ type AgentSessionComposerProps = {
 export function AgentSessionComposer({
   onSubmit,
   onQueue,
+  onSteer,
   replyInFlight,
   restore,
   onRestoreApplied,
@@ -98,6 +100,14 @@ export function AgentSessionComposer({
               }
             : undefined
         }
+        onSteer={
+          onSteer
+            ? async (message) => {
+                await onSteer(message);
+                setInputValue("");
+              }
+            : undefined
+        }
         incomingRestore={restore}
         onAttachmentsChange={setAttachmentCount}
         canUploadToSandbox={canUploadToSandbox}
@@ -122,9 +132,14 @@ export function AgentSessionComposer({
         tools={tools}
         notice={notice}
         footerContent={footerContent}
+        steer={
+          replyInFlight && hasContent && onSteer ? (
+            <AgentSessionSaveButton kind="steer" />
+          ) : null
+        }
         queue={
           replyInFlight && hasContent && onQueue ? (
-            <AgentSessionQueueButton />
+            <AgentSessionSaveButton kind="queue" />
           ) : null
         }
         submit={submit}

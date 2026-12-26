@@ -1,5 +1,8 @@
 import type { PlatypusUIMessage } from "../types.ts";
-import { isSteeringMessagePart } from "./steering-message-parts.ts";
+import {
+  isSteeringMessagePart,
+  isSteeringSandboxUploadNotePart,
+} from "./steering-message-parts.ts";
 import { isTaskResultPart, taskResultDisplayText } from "./task-result.ts";
 
 export type MessageSpeaker = "user" | "assistant";
@@ -28,7 +31,12 @@ const specialPieceOf = (
   part: unknown,
 ): { speaker: MessageSpeaker; parts: readonly unknown[] } | undefined => {
   if (isSteeringMessagePart(part)) {
-    return { speaker: "user", parts: part.parts };
+    return {
+      speaker: "user",
+      parts: part.parts.filter(
+        (nested) => !isSteeringSandboxUploadNotePart(nested),
+      ),
+    };
   }
   // why: a task result is the Agent's result, never the User's words, so facts are never learned from it
   if (isTaskResultPart(part)) {

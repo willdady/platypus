@@ -1,0 +1,46 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+export function SteeringMessageAnnouncer({
+  entryIds,
+  waitingIds,
+}: {
+  entryIds: ReadonlySet<string>;
+  waitingIds: ReadonlySet<string>;
+}) {
+  const wasWaiting = useRef(new Set<string>());
+  const announced = useRef(new Set<string>());
+  const [announcement, setAnnouncement] = useState({ text: "", sequence: 0 });
+
+  useEffect(() => {
+    for (const id of waitingIds) wasWaiting.current.add(id);
+    const read = [...entryIds].filter(
+      (id) => wasWaiting.current.has(id) && !announced.current.has(id),
+    );
+    if (read.length === 0) return;
+    for (const id of read) announced.current.add(id);
+    setAnnouncement((current) => ({
+      text:
+        read.length === 1
+          ? "Your message was read by the Agent."
+          : `${read.length} messages were read by the Agent.`,
+      sequence: current.sequence + 1,
+    }));
+  }, [entryIds, waitingIds]);
+
+  useEffect(() => {
+    if (!announcement.text) return;
+    const timer = setTimeout(
+      () => setAnnouncement((current) => ({ ...current, text: "" })),
+      1000,
+    );
+    return () => clearTimeout(timer);
+  }, [announcement.text]);
+
+  return (
+    <div role="status" aria-live="polite" className="sr-only">
+      <span key={announcement.sequence}>{announcement.text}</span>
+    </div>
+  );
+}

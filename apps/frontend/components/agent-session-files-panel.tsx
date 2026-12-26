@@ -11,6 +11,10 @@ import { type Scope, type Serialized } from "@/lib/api-write";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { messageAttachments } from "@/lib/message-parts";
 import {
+  isSteeringMessagePart,
+  sandboxUploadOfSteeringPart,
+} from "@/lib/steering-messages";
+import {
   isEmbeddedFile,
   isEmbeddedText,
   openEmbeddedText,
@@ -45,22 +49,44 @@ export function agentSessionFilesData(
   const parts: NonNullable<PlatypusUIMessage["parts"]> = [];
   const latestUploadSize = new Map<string, number>();
   const offeredBackUnchanged = new Map<string, boolean>();
+  const addAttachment = (part: {
+    filename?: string;
+    url: string;
+    mediaType?: string;
+  }) => {
+    attachments.push({
+      name: part.filename ?? "Attachment",
+      url: part.url,
+      mediaType: part.mediaType,
+    });
+  };
+  const addUpload = (upload: SandboxUpload) => {
+    uploads.push(upload);
+    latestUploadSize.set(fileKey(upload.path), upload.size);
+  };
   for (const message of messages) {
     if (message.role === "user") {
-      for (const part of messageAttachments(message.parts)) {
-        attachments.push({
-          name: part.filename ?? "Attachment",
-          url: part.url,
-          mediaType: part.mediaType,
-        });
-      }
+      for (const part of messageAttachments(message.parts)) addAttachment(part);
     }
     for (const part of message.parts ?? []) {
       parts.push(part);
-      if (message.role === "user" && part.type === "data-sandbox-upload") {
-        const upload = part.data;
-        uploads.push(upload);
-        latestUploadSize.set(fileKey(upload.path), upload.size);
+      if (isSteeringMessagePart(part)) {
+        const steeringParts = part.parts as unknown as NonNullable<
+          PlatypusUIMessage["parts"]
+        >;
+        for (const steeringPart of steeringParts) {
+          if (steeringPart.type === "file") {
+            addAttachment(steeringPart);
+          } else {
+            const upload = sandboxUploadOfSteeringPart(steeringPart);
+            if (upload) addUpload(upload);
+          }
+        }
+      } else if (
+        message.role === "user" &&
+        part.type === "data-sandbox-upload"
+      ) {
+        addUpload(part.data);
       } else if (
         part.type === "tool-fsDownload" &&
         part.state === "output-available"
