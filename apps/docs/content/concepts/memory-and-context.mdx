@@ -233,6 +233,20 @@ anything longer is refused rather than shortened.
 
 A Workspace holds up to **100 facts**, whoever wrote them.
 
+The same fact is kept once. Capitals, spacing, quotes and sentence punctuation
+don't count as a difference:
+
+- **You add a fact that was learned automatically or saved by an Agent** — the
+  one already there takes your wording and becomes yours.
+- **You add a fact you already wrote** — it is refused.
+- **An Agent or the background job saves a fact that is already there** — no
+  second copy is made, and a fact you wrote stays as you wrote it.
+
+The same thing said in different words is left to the Agent or the background
+job to spot. When facts have changed since an Agent's Session took its snapshot,
+the Agent is shown the changes before it can add another. Copies saved earlier
+stay until you delete them.
+
 Open **Memory** in the Workspace navigation, between **Artifacts** and
 **Workspace settings**. Each fact shows its text as plain text, how it got there,
 when it last changed, and a link to the Session that produced it when there is

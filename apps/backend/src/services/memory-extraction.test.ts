@@ -1550,6 +1550,84 @@ describe("processMemoryExtractionBatch", () => {
       expect(await memoryFactsReadAt("a2a-on", "a2a-on:0")).toBeNull();
     });
 
+    it("does not add a fact that is already saved, or twice in one reply", async () => {
+      await seedFact("fact-user", "Lives in Melbourne, Australia", "user");
+      await seedConversation();
+      mockGenerateText.mockResolvedValueOnce({
+        text: reply("A recap", [
+          { op: "add", text: "lives in Melbourne Australia." },
+          { op: "add", text: "Drinks tea" },
+          { op: "add", text: "Drinks tea." },
+        ]),
+      });
+
+      await run();
+
+      expect((await factRows()).map((row) => row.text).sort()).toEqual([
+        "Drinks tea",
+        "Lives in Melbourne, Australia",
+      ]);
+    });
+
+    it("removes a fact it rewords into one that is already saved", async () => {
+      await seedFact("fact-user", "Lives in Perth", "user");
+      await seedFact("fact-job", "Lives in Sydney", "job");
+      await seedConversation();
+      mockGenerateText.mockResolvedValueOnce({
+        text: reply("A recap", [
+          { op: "update", id: "fact-job", text: "Lives in Perth." },
+        ]),
+      });
+
+      await run();
+
+      expect(await factRows()).toEqual([
+        expect.objectContaining({ id: "fact-user", text: "Lives in Perth" }),
+      ]);
+    });
+
+    it("asks again with the current facts when one is saved while the model replies", async () => {
+      await seedConversation();
+      mockGenerateText
+        .mockImplementationOnce(async () => {
+          await seedFact("fact-agent", "Lives in Melbourne, aged 45", "agent");
+          return {
+            text: reply("Stale recap", [
+              { op: "add", text: "Is 45 and lives in Melbourne" },
+            ]),
+          };
+        })
+        .mockResolvedValueOnce({ text: reply("A recap", []) });
+
+      await run();
+
+      expect(section("current-facts", 0)).toContain("No facts yet.");
+      expect(section("current-facts", 1)).toContain(
+        "Lives in Melbourne, aged 45",
+      );
+      expect((await factRows()).map((row) => row.id)).toEqual(["fact-agent"]);
+      expect(await memoryFactsReadAt("s1", "s1:0")).toBeInstanceOf(Date);
+    });
+
+    it("leaves the messages for the next run when facts keep changing", async () => {
+      await seedConversation();
+      let calls = 0;
+      mockGenerateText.mockImplementation(async () => {
+        calls++;
+        await seedFact(`fact-${calls}`, `Saved meanwhile ${calls}`, "agent");
+        return { text: reply("A recap", [{ op: "add", text: "Drinks tea" }]) };
+      });
+
+      await run();
+
+      expect(calls).toBe(2);
+      expect((await factRows()).map((row) => row.id)).toEqual([
+        "fact-1",
+        "fact-2",
+      ]);
+      expect(await memoryFactsReadAt("s1", "s1:0")).toBeNull();
+    });
+
     it("updates and removes only facts the job or an Agent wrote", async () => {
       await seedFact("fact-user", "User wrote this", "user");
       await seedFact("fact-agent", "Agent wrote this", "agent");

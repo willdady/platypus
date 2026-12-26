@@ -390,6 +390,14 @@ describe("processMemoryExtractionBatch fact changes under concurrency", () => {
       release = resolve;
     });
     mockGenerateText.mockImplementationOnce(() => hanging);
+    // why: the edit makes the job ask again with the facts as they now are
+    mockGenerateText.mockResolvedValueOnce({
+      text: reply("Updated recap", [
+        { op: "update", id: "fact-1", text: "Job edit" },
+        { op: "remove", id: "fact-1" },
+        { op: "add", text: "Fresh fact" },
+      ]),
+    });
 
     const job = processMemoryExtractionBatch();
     await vi.waitFor(() => expect(mockGenerateText).toHaveBeenCalledTimes(1));
@@ -404,6 +412,8 @@ describe("processMemoryExtractionBatch fact changes under concurrency", () => {
       ]),
     });
     await job;
+
+    expect(mockGenerateText).toHaveBeenCalledTimes(2);
 
     expect(await factRows()).toEqual(
       expect.arrayContaining([

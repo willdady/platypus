@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import {
   USER_FACT_MAX_PER_WORKSPACE,
@@ -6,11 +6,15 @@ import {
   userFactTextSchema,
   type UserFactAuthor,
 } from "@platypus/schemas";
-import type { db } from "../index.ts";
+import type { db, Tx } from "../index.ts";
 import { userFact as userFactTable } from "../db/schema.ts";
 import { oneRow } from "../db/one-row.ts";
 import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
-import { markSessionMessagesFactsRead } from "./memory-fact-changes.ts";
+import {
+  factsChangedSince,
+  findSameFact,
+  markSessionMessagesFactsRead,
+} from "./memory-fact-changes.ts";
 import { lockWorkspace } from "./workspace-lock.ts";
 
 type UserFactDatabase = typeof db;
@@ -37,7 +41,7 @@ const scopedFact = (factId: string, scope: UserFactScope) =>
   );
 
 export async function listUserFacts(
-  database: UserFactDatabase,
+  database: UserFactDatabase | Tx,
   scope: UserFactScope,
 ): Promise<UserFactRow[]> {
   return database
@@ -63,19 +67,28 @@ export async function createUserFact(
   return await database.transaction(async (tx) => {
     await lockWorkspace(tx, scope.workspaceId, scope.ownerId);
 
-    const existing = oneRow(
-      await tx
-        .select({ count: count() })
-        .from(userFactTable)
-        .where(eq(userFactTable.workspaceId, scope.workspaceId)),
-    );
-    if (existing.count >= USER_FACT_MAX_PER_WORKSPACE) {
+    const now = new Date();
+    const facts = await listUserFacts(tx, scope);
+    const same = findSameFact(facts, text);
+    if (same?.author === "user") {
+      throw new ConflictError("You already have this fact.");
+    }
+    if (same) {
+      return oneRow(
+        await tx
+          .update(userFactTable)
+          .set({ text, author: "user", updatedAt: now })
+          .where(scopedFact(same.id, scope))
+          .returning(),
+      );
+    }
+
+    if (facts.length >= USER_FACT_MAX_PER_WORKSPACE) {
       throw new ConflictError(
         `This Workspace already has ${USER_FACT_MAX_PER_WORKSPACE} facts. Delete a fact first.`,
       );
     }
 
-    const now = new Date();
     return oneRow(
       await tx
         .insert(userFactTable)
@@ -140,12 +153,21 @@ export type RememberAgentFactOutcome =
   | {
       status: "limit";
       replaceableFacts: Array<{ id: string; text: string }>;
+    }
+  | {
+      status: "factsChanged";
+      changedFacts: Array<{ id: string; text: string; author: UserFactAuthor }>;
     };
 
 export async function rememberAgentFact(
   database: UserFactDatabase,
   scope: UserFactCreateScope & { agentSessionId: string },
-  input: { text: string; replaceFactId?: string },
+  input: {
+    text: string;
+    replaceFactId?: string;
+    // why: when given, a new fact waits until the Agent has seen what changed since
+    seenFacts?: ReadonlyArray<{ id: string; text: string }>;
+  },
 ): Promise<RememberAgentFactOutcome> {
   const text = normalizeText(input.text);
 
@@ -153,16 +175,27 @@ export async function rememberAgentFact(
     await lockWorkspace(tx, scope.workspaceId, scope.ownerId);
     const now = new Date();
 
-    if (input.replaceFactId !== undefined) {
-      const [fact] = await tx
-        .select()
-        .from(userFactTable)
-        .where(scopedFact(input.replaceFactId, scope))
-        .for("update");
-      if (!fact) return { status: "notFound" };
-      if (fact.author === "user") {
-        return { status: "userAuthored", fact };
-      }
+    const facts = await listUserFacts(tx, scope);
+
+    const target = facts.find((fact) => fact.id === input.replaceFactId);
+    if (input.replaceFactId !== undefined && !target) {
+      return { status: "notFound" };
+    }
+    if (target?.author === "user") {
+      return { status: "userAuthored", fact: target };
+    }
+
+    const same = findSameFact(
+      facts.filter((fact) => fact.id !== target?.id),
+      text,
+    );
+    if (same && target) {
+      await tx.delete(userFactTable).where(scopedFact(target.id, scope));
+    }
+    if (same?.author === "user") return { status: "saved", fact: same };
+
+    const replaced = same ?? target;
+    if (replaced) {
       const updated = oneRow(
         await tx
           .update(userFactTable)
@@ -172,30 +205,33 @@ export async function rememberAgentFact(
             agentSessionId: scope.agentSessionId,
             updatedAt: now,
           })
-          .where(scopedFact(fact.id, scope))
+          .where(scopedFact(replaced.id, scope))
           .returning(),
       );
       return { status: "saved", fact: updated };
     }
 
-    const existing = oneRow(
-      await tx
-        .select({ count: count() })
-        .from(userFactTable)
-        .where(eq(userFactTable.workspaceId, scope.workspaceId)),
-    );
-    if (existing.count >= USER_FACT_MAX_PER_WORKSPACE) {
-      const replaceableFacts = await tx
-        .select({ id: userFactTable.id, text: userFactTable.text })
-        .from(userFactTable)
-        .where(
-          and(
-            eq(userFactTable.workspaceId, scope.workspaceId),
-            inArray(userFactTable.author, ["agent", "job"]),
-          ),
+    if (facts.length >= USER_FACT_MAX_PER_WORKSPACE) {
+      return {
+        status: "limit",
+        replaceableFacts: facts
+          .filter((fact) => fact.author !== "user")
+          .map(({ id, text }) => ({ id, text })),
+      };
+    }
+
+    if (input.seenFacts) {
+      const changedFacts = factsChangedSince(facts, input.seenFacts)
+        // why: what this Agent saved in this Session is already in its conversation
+        .filter(
+          (fact) =>
+            fact.author !== "agent" ||
+            fact.agentSessionId !== scope.agentSessionId,
         )
-        .orderBy(desc(userFactTable.updatedAt), desc(userFactTable.id));
-      return { status: "limit", replaceableFacts };
+        .map(({ id, text, author }) => ({ id, text, author }));
+      if (changedFacts.length > 0) {
+        return { status: "factsChanged", changedFacts };
+      }
     }
 
     const fact = oneRow(
