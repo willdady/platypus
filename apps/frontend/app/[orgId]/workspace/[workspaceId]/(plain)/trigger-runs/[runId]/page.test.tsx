@@ -359,21 +359,79 @@ describe("TriggerRunDetailPage", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("fetches further pages until every delegated task is shown", async () => {
+  it("shows a running task's spinner and a stopped task on the run page", async () => {
     state.data = { run: run(), events: [] };
     delegatedState.pages = [
       {
-        results: Array.from({ length: 100 }, (_, index) =>
-          task(`task-${index}`, { createdAt: `2026-01-01T00:00:${index}Z` }),
-        ),
-        totalCount: 101,
+        results: [
+          task("task-2", {
+            labelText: "Running task",
+            status: "running",
+            createdAt: "2026-01-01T00:00:02Z",
+          }),
+          task("task-1", {
+            labelText: "Stopped task",
+            status: "cancelled",
+            createdAt: "2026-01-01T00:00:01Z",
+          }),
+        ],
+        totalCount: 2,
       },
     ];
+    state.agents = [{ id: "worker", name: "Worker" }];
+
+    await renderPage();
+
+    const list = await screen.findByRole("list", { name: "Delegated tasks" });
+    const items = within(list).getAllByRole("listitem");
+    expect(within(items[0]).getByText("Stopped")).toBeInTheDocument();
+    expect(
+      within(items[1]).getByRole("img", { name: "Replying" }),
+    ).toBeInTheDocument();
+    expect(within(items[1]).getByText("to Worker")).toBeInTheDocument();
+  });
+
+  it("fetches further pages and shows every delegated task oldest first", async () => {
+    state.data = { run: run(), events: [] };
+    const at = (index: number) =>
+      new Date(Date.UTC(2026, 0, 1) + index * 1_000).toISOString();
+    const all = Array.from({ length: 102 }, (_, index) =>
+      task(`task-${index}`, {
+        labelText: `Task ${index}`,
+        createdAt: at(index),
+      }),
+    );
+    const firstPage = {
+      results: [...all].reverse().slice(0, 100),
+      totalCount: 102,
+    };
+    const secondPage = { results: [all[1], all[0]], totalCount: 102 };
+    delegatedState.pages = [firstPage];
+    delegatedState.setSize.mockImplementation((argument: unknown) => {
+      delegatedState.size =
+        typeof argument === "function"
+          ? (argument as (current: number) => number)(delegatedState.size)
+          : (argument as number);
+      return Promise.resolve();
+    });
 
     await renderPage();
 
     await waitFor(() =>
       expect(delegatedState.setSize).toHaveBeenCalledWith(expect.any(Function)),
+    );
+    delegatedState.pages = [firstPage, secondPage];
+    act(() => rerender?.());
+
+    const list = await screen.findByRole("list", { name: "Delegated tasks" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items).toHaveLength(102);
+    expect(within(items[0]).getByRole("link")).toHaveTextContent("Task 0");
+    expect(within(items[1]).getByRole("link")).toHaveTextContent("Task 1");
+    expect(within(items[100]).getByRole("link")).toHaveTextContent("Task 100");
+    expect(within(items[101]).getByRole("link")).toHaveTextContent("Task 101");
+    expect(delegatedState.keys[1]).toBe(
+      "https://backend.example/organizations/org-1/workspaces/ws-1/sessions?parentAgentSessionId=run-1&limit=100&offset=100",
     );
   });
 

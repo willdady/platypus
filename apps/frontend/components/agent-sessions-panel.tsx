@@ -40,7 +40,33 @@ type TrayTab = "sessions" | "delegated";
 
 // why: opening a Session remounts the view, so these outlive it to keep the button and the tray still
 const lastCountByWorkspace = new Map<string, number>();
-const scrollTopByAgent = new Map<string, number>();
+const scrollTopByAgentTab = new Map<string, number>();
+const chosenTabByAgent = new Map<string, TrayTab>();
+function scrollKeyOf(agentId: string, tab: TrayTab) {
+  return `${agentId}:${tab}`;
+}
+
+function trayTabFor({
+  chosenTab,
+  openSessionIsDelegated,
+  agentSessionId,
+  delegatedSessions,
+}: {
+  chosenTab: TrayTab | null;
+  openSessionIsDelegated: boolean;
+  agentSessionId: string;
+  delegatedSessions: readonly SessionListRow[];
+}): TrayTab {
+  if (delegatedSessions.length === 0) return "sessions";
+  if (chosenTab) return chosenTab;
+  const openIsDelegated =
+    openSessionIsDelegated ||
+    delegatedSessions.some(
+      (session) =>
+        session.id === agentSessionId && session.delegatedBy !== undefined,
+    );
+  return openIsDelegated ? "delegated" : "sessions";
+}
 
 function useRunningSessions(agentId: string | undefined, scope: Scope) {
   return useScopedSWR<SessionList>(
@@ -96,6 +122,9 @@ export function AgentSessionsButton({
     if (loadedCount !== undefined)
       lastCountByWorkspace.set(workspaceKey, loadedCount);
   }, [loadedCount, workspaceKey]);
+  useEffect(() => {
+    if (!pressed && agentId) chosenTabByAgent.delete(agentId);
+  }, [pressed, agentId]);
   const count = loadedCount ?? lastCountByWorkspace.get(workspaceKey) ?? 0;
   const othersReplying = running?.results.some(
     (session) => session.id !== agentSessionId,
@@ -148,7 +177,9 @@ export function AgentSessionsPanel({
   const { ownsWorkspace } = useAuth();
   const canDelete = canChangeAgentSession(ownsWorkspace);
   const routes = workspaceRoutes(scope.orgId, scope.workspaceId);
-  const [chosenTab, setChosenTab] = useState<TrayTab | null>(null);
+  const [chosenTab, setChosenTab] = useState<TrayTab | null>(
+    () => chosenTabByAgent.get(agentId) ?? null,
+  );
 
   const { data: running } = useRunningSessions(agentId, scope);
   const sessionsPaging = useAgentSessionPages({
@@ -156,31 +187,31 @@ export function AgentSessionsPanel({
     params: { agentId },
     pageSize: PAGE_SIZE,
   });
-  const activeTabRef = useRef<TrayTab>("sessions");
   const delegatedPaging = useAgentSessionPages({
     scope,
     params: { agentId, kind: "delegated" },
     pageSize: PAGE_SIZE,
-    refreshInterval: (latest) =>
-      activeTabRef.current === "delegated" &&
-      latest?.some((page) =>
-        page.results.some((session) => session.status === "running"),
-      )
+    refreshInterval: (latest) => {
+      const delegatedSessions = latest?.flatMap((page) => page.results) ?? [];
+      const activeTab = trayTabFor({
+        chosenTab,
+        openSessionIsDelegated,
+        agentSessionId,
+        delegatedSessions,
+      });
+      return activeTab === "delegated" &&
+        delegatedSessions.some((session) => session.status === "running")
         ? AGENT_SESSION_LIST_POLL_INTERVAL_MS
-        : 0,
+        : 0;
+    },
   });
 
-  const openIsDelegated =
-    openSessionIsDelegated ||
-    delegatedPaging.results.some(
-      (session) =>
-        session.id === agentSessionId && session.delegatedBy !== undefined,
-    );
-  const activeTab: TrayTab =
-    chosenTab ?? (openIsDelegated ? "delegated" : "sessions");
-  useEffect(() => {
-    activeTabRef.current = activeTab;
-  }, [activeTab]);
+  const activeTab = trayTabFor({
+    chosenTab,
+    openSessionIsDelegated,
+    agentSessionId,
+    delegatedSessions: delegatedPaging.results,
+  });
   const hasDelegated = delegatedPaging.results.length > 0;
 
   // why: a global refresh skips infinite lists, so this one follows the turn and the running Sessions itself
@@ -195,6 +226,7 @@ export function AgentSessionsPanel({
     if (lastSelectedTab.current === tab) return;
     lastSelectedTab.current = tab;
     setChosenTab(tab);
+    chosenTabByAgent.set(agentId, tab);
     if (tab === "delegated") void delegatedPaging.mutate();
   };
 
@@ -214,15 +246,16 @@ export function AgentSessionsPanel({
     ({ id }) => !seen.has(id) && Boolean(seen.add(id)),
   );
 
-  const listRef = useRef<HTMLDivElement>(null);
-  const loaded = sessionsPaging.loaded;
-  useLayoutEffect(() => {
-    if (loaded && listRef.current)
-      listRef.current.scrollTop = scrollTopByAgent.get(agentId) ?? 0;
-  }, [loaded, agentId]);
-
   const activePaging =
     activeTab === "delegated" ? delegatedPaging : sessionsPaging;
+  const listRef = useRef<HTMLDivElement>(null);
+  const scrollKey = scrollKeyOf(agentId, activeTab);
+  const activeLoaded = activePaging.loaded;
+  useLayoutEffect(() => {
+    if (activeLoaded && listRef.current)
+      listRef.current.scrollTop = scrollTopByAgentTab.get(scrollKey) ?? 0;
+  }, [activeLoaded, scrollKey, hasDelegated]);
+
   const {
     hasMore: activeHasMore,
     isLoadingMore: activeIsLoadingMore,
@@ -366,9 +399,10 @@ export function AgentSessionsPanel({
   const body = (content: ReactNode) => (
     <div
       ref={listRef}
+      data-testid="agent-sessions-scroll"
       className="flex-1 overflow-y-auto p-2 pt-4"
       onScroll={(event) =>
-        scrollTopByAgent.set(agentId, event.currentTarget.scrollTop)
+        scrollTopByAgentTab.set(scrollKey, event.currentTarget.scrollTop)
       }
     >
       {content}
