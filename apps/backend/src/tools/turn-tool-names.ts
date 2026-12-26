@@ -17,6 +17,15 @@ export const PAST_SESSION_TOOL_NAMES: readonly string[] = [
   READ_PAST_SESSION_TOOL_NAME,
 ];
 
+export const LIST_DELEGATED_TASKS_TOOL_NAME = "listDelegatedTasks";
+
+export const READ_DELEGATED_TASK_TOOL_NAME = "readDelegatedTask";
+
+export const DELEGATED_TASK_TOOL_NAMES: readonly string[] = [
+  LIST_DELEGATED_TASKS_TOOL_NAME,
+  READ_DELEGATED_TASK_TOOL_NAME,
+];
+
 export const REMEMBER_FACT_TOOL_NAME = "rememberFact";
 
 export const FORGET_FACT_TOOL_NAME = "forgetFact";
@@ -41,5 +50,6 @@ export const RESERVED_TURN_TOOL_NAMES: readonly string[] = [
   DELEGATE_TOOL_NAME,
   ...SKILL_TOOL_NAMES,
   ...PAST_SESSION_TOOL_NAMES,
+  ...DELEGATED_TASK_TOOL_NAMES,
   ...MEMORY_FACT_TOOL_NAMES,
 ];

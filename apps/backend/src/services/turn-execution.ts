@@ -22,11 +22,14 @@ import { SANDBOX_TOOLSET_ID } from "../tools/index.ts";
 import { addSkillTools } from "../tools/skill.ts";
 import {
   FORGET_FACT_TOOL_NAME,
+  LIST_DELEGATED_TASKS_TOOL_NAME,
+  READ_DELEGATED_TASK_TOOL_NAME,
   READ_PAST_SESSION_TOOL_NAME,
   REMEMBER_FACT_TOOL_NAME,
   SEARCH_PAST_SESSIONS_TOOL_NAME,
 } from "../tools/turn-tool-names.ts";
 import { createPastSessionTools } from "../tools/memory-search.ts";
+import { createDelegatedTaskTools } from "../tools/delegated-tasks.ts";
 import { createMemoryFactTools } from "../tools/memory-facts.ts";
 import type { MemorySearchCaller } from "./memory-search.ts";
 import type { Principal } from "../scope.ts";
@@ -601,6 +604,22 @@ export const prepareTurn = async (
       );
     }
 
+    const includeDelegatedTaskTools =
+      agent.subAgentIds.length > 0 &&
+      (principal?.kind === "user" || principal?.kind === "trigger");
+    if (includeDelegatedTaskTools) {
+      Object.assign(
+        tools,
+        createDelegatedTaskTools({
+          orgId,
+          workspaceId,
+          agentId: agent.id,
+          sessionId: input.sessionId,
+          textBudgetChars,
+        }),
+      );
+    }
+
     const includeMemoryFactTools =
       includeMemories && principal?.kind === "user";
     if (includeMemoryFactTools) {
@@ -634,6 +653,9 @@ export const prepareTurn = async (
             read: Object.hasOwn(tools, READ_PAST_SESSION_TOOL_NAME),
           }
         : undefined,
+      delegatedTaskTools:
+        Object.hasOwn(tools, LIST_DELEGATED_TASKS_TOOL_NAME) &&
+        Object.hasOwn(tools, READ_DELEGATED_TASK_TOOL_NAME),
       factTools: includeMemoryFactTools
         ? {
             remember: Object.hasOwn(tools, REMEMBER_FACT_TOOL_NAME),

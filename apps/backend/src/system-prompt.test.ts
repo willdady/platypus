@@ -409,6 +409,43 @@ describe("renderSystemPrompt — sub-agents", () => {
   });
 });
 
+describe("renderSystemPrompt — delegated task look-back line", () => {
+  const line =
+    "Use listDelegatedTasks to find tasks you delegated earlier, and readDelegatedTask to see how one was done.";
+
+  it("leaves the prompt unchanged for an Agent with no Sub-Agents", () => {
+    const out = renderSystemPrompt(baseCtx());
+    expect(out).not.toContain("listDelegatedTasks");
+    expect(out).not.toContain("readDelegatedTask");
+  });
+
+  it("shows just the line when the Sub-Agents part would otherwise be empty", () => {
+    const ctx = baseCtx();
+    ctx.delegatedTaskTools = true;
+    const out = renderSystemPrompt(ctx);
+    expect(out).toContain(line);
+    expect(out).not.toContain("## Available Sub-Agents");
+    expect(out).not.toContain("## Unavailable Sub-Agents");
+    expect(out.endsWith(line)).toBe(true);
+  });
+
+  it("adds the line at the end of the Sub-Agents part after loaded and unavailable Sub-Agents", () => {
+    const ctx = baseCtx();
+    ctx.delegatedTaskTools = true;
+    ctx.subAgents = [{ name: "Helper", description: "Helps." }];
+    ctx.unavailableSubAgents = [
+      { id: "sub-1", name: "Dashboard Agent", reason: "failed to load" },
+    ];
+    const out = renderSystemPrompt(ctx);
+    expect(out).toContain("- **Helper**: Helps.");
+    expect(out).toContain("## Unavailable Sub-Agents");
+    expect(out.indexOf(line)).toBeGreaterThan(
+      out.indexOf("- **Dashboard Agent**"),
+    );
+    expect(out.endsWith(line)).toBe(true);
+  });
+});
+
 describe("renderSystemPrompt — headless run mode", () => {
   it("does not surface agent identity in interactive mode", () => {
     const ctx = baseCtx();

@@ -21,6 +21,7 @@ import {
   agentSessionLabelFromLookup,
   loadAgentSessionLabels,
 } from "../services/agent-session-label.ts";
+import { loadDelegatedBy } from "../services/agent-session-delegated.ts";
 import { fenceContextData, maxFittingCount } from "../services/context-text.ts";
 import { registerToolResultReshaper } from "../services/tool-result.ts";
 import { getStorage } from "../storage/index.ts";
@@ -41,6 +42,7 @@ const TRANSCRIPT_BUDGET_ERROR = {
 
 const attributionSchema = z.object({
   agentName: z.string().optional(),
+  delegatedByAgentName: z.string().optional(),
 });
 
 type AgentSessionAttribution = z.infer<typeof attributionSchema>;
@@ -145,12 +147,13 @@ const reshapeTranscriptPage: Parameters<
 
 registerToolResultReshaper("readTranscript", reshapeTranscriptPage);
 registerToolResultReshaper("readPastSession", reshapeTranscriptPage);
+registerToolResultReshaper("readDelegatedTask", reshapeTranscriptPage);
 
 const listSessionsInputSchema = z.object({
   agentId: z
     .string()
     .optional()
-    .describe("Only Sessions last run with this Agent"),
+    .describe("Only Sessions this Agent ran, including delegated tasks it did"),
   triggerId: z
     .string()
     .optional()
@@ -290,7 +293,9 @@ const attributionOf = (row: {
   row.agentName ? { agentName: row.agentName } : {};
 
 export type TranscriptReadAccess =
-  { kind: "transcript" } | { kind: "past"; agentId: string };
+  | { kind: "transcript" }
+  | { kind: "past"; agentId: string }
+  | { kind: "delegated"; agentId: string };
 
 export type ReadSessionTranscriptArgs = {
   orgId: string;
@@ -338,14 +343,29 @@ export const readSessionTranscript = async ({
   const own =
     row.id === sessionId ||
     (row.triggerRunId !== null && row.triggerRunId === sessionId);
-  if (access.kind === "transcript") {
-    if (own) return { error: OWN_TRANSCRIPT };
-  } else if (
-    own ||
-    row.parentAgentSessionId != null ||
-    row.agentId !== access.agentId
-  ) {
-    return { error: NOT_FOUND };
+  const parent = row.parentAgentSessionId
+    ? (await loadDelegatedBy([row.parentAgentSessionId], workspaceId)).get(
+        row.parentAgentSessionId,
+      )
+    : undefined;
+  switch (access.kind) {
+    case "transcript":
+      if (own) return { error: OWN_TRANSCRIPT };
+      break;
+    case "past":
+      if (
+        own ||
+        row.parentAgentSessionId != null ||
+        row.agentId !== access.agentId
+      ) {
+        return { error: NOT_FOUND };
+      }
+      break;
+    case "delegated":
+      if (!parent || parent.agentId !== access.agentId) {
+        return { error: NOT_FOUND };
+      }
+      break;
   }
 
   const decoded = cursor ? decodeCursor(cursor) : null;
@@ -365,6 +385,9 @@ export const readSessionTranscript = async ({
     label: label.label,
     status: row.status,
     ...attributionOf(row),
+    ...(row.parentAgentSessionId != null && parent?.agentName
+      ? { delegatedByAgentName: parent.agentName }
+      : {}),
   };
   const agentSessionPrefix = agentSessionStorageKeyPrefix({
     orgId,
@@ -450,7 +473,7 @@ export const createAgentSessionTools = (
 ) => {
   const listSessions = tool({
     description:
-      "List the Sessions in this workspace, newest activity first, with an optional Agent, Trigger or time filter. Use readTranscript to read one.",
+      "List the Sessions in this workspace, including delegated tasks, newest activity first, with an optional Agent, Trigger or time filter. Use readTranscript to read one.",
     inputSchema: listSessionsInputSchema,
     execute: async ({ agentId, triggerId, since, limit, offset }) => {
       const pageSize = limit ?? 20;
@@ -475,6 +498,7 @@ export const createAgentSessionTools = (
           createdAt: agentSessionTable.createdAt,
           lastTurnAt: agentSessionTable.lastTurnAt,
           agentName: agentTable.name,
+          parentAgentSessionId: agentSessionTable.parentAgentSessionId,
           triggerRunId: agentSessionTable.triggerRunId,
           a2aClientName: agentSessionTable.a2aClientName,
           triggerId: triggerTable.id,
@@ -511,18 +535,30 @@ export const createAgentSessionTools = (
               : null,
         })),
       );
+      const delegatedBy = await loadDelegatedBy(
+        rows.flatMap((row) =>
+          row.parentAgentSessionId ? [row.parentAgentSessionId] : [],
+        ),
+        workspaceId,
+      );
 
       return listSessionsOutputSchema.parse({
-        sessions: rows.map((row) => ({
-          id: row.id,
-          label: agentSessionLabelFromLookup(labels, row).label,
-          createdAt: row.createdAt,
-          lastTurnAt: row.lastTurnAt,
-          ...attributionOf(row),
-          ...(row.triggerId ? { triggerId: row.triggerId } : {}),
-          ...(row.triggerRunId ? { triggerRunId: row.triggerRunId } : {}),
-          ...(row.a2aClientName ? { a2aClientName: row.a2aClientName } : {}),
-        })),
+        sessions: rows.map((row) => {
+          const delegatedByAgentName = row.parentAgentSessionId
+            ? delegatedBy.get(row.parentAgentSessionId)?.agentName
+            : undefined;
+          return {
+            id: row.id,
+            label: agentSessionLabelFromLookup(labels, row).label,
+            createdAt: row.createdAt,
+            lastTurnAt: row.lastTurnAt,
+            ...attributionOf(row),
+            ...(delegatedByAgentName ? { delegatedByAgentName } : {}),
+            ...(row.triggerId ? { triggerId: row.triggerId } : {}),
+            ...(row.triggerRunId ? { triggerRunId: row.triggerRunId } : {}),
+            ...(row.a2aClientName ? { a2aClientName: row.a2aClientName } : {}),
+          };
+        }),
       });
     },
   });

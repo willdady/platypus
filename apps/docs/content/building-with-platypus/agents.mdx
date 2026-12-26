@@ -288,6 +288,26 @@ list.
   restate the findings, not point back to earlier messages.
 </Callout>
 
+### Looking back at delegated tasks
+
+A parent Agent can look back at the work it delegated instead of relying on the
+answer it got at the time. While it has at least one Sub-Agent saved, its Turn
+gets two built-in tools, whether or not Memory is on and even if none of its
+Sub-Agents can be used that turn:
+
+- `listDelegatedTasks` lists the tasks it delegated, newest first, with the
+  Agent that did each one, the task's first line, its status and when it was
+  created.
+- `readDelegatedTask` reads one delegated Session's Transcript a page at a
+  time, so the parent can check how an answer was reached.
+
+It can reach only the delegated Sessions whose parent Session belongs to it in
+the same Workspace, including tasks it delegated from earlier Sessions, Trigger
+runs and A2A Sessions. Any other Session cannot be read and is treated as not
+found. An Agent with no Sub-Agents does not get these tools, a delegated Agent
+does not get them, and an A2A Session does not get them — an A2A client cannot
+see or read delegated Sessions.
+
 ### What a Sub-Agent run does and doesn't get
 
 A Sub-Agent run builds its system prompt from the same fragments as a Turn, for
