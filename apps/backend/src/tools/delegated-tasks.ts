@@ -1,6 +1,7 @@
 import { tool } from "ai";
 import { z } from "zod";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import {
   AGENT_SESSION_TRANSCRIPT_PAGE_MAX_BYTES,
   AGENT_SESSION_TRANSCRIPT_PAGE_MAX_MESSAGES,
@@ -80,18 +81,7 @@ export const createDelegatedTaskTools = ({
       const pageSize = limit ?? LIST_DELEGATED_TASKS_DEFAULT_LIMIT;
       const skip = offset ?? 0;
 
-      const parents = await db
-        .select({ id: agentSessionTable.id })
-        .from(agentSessionTable)
-        .where(
-          and(
-            eq(agentSessionTable.workspaceId, workspaceId),
-            eq(agentSessionTable.agentId, agentId),
-          ),
-        );
-      const parentIds = parents.map((parent) => parent.id);
-      if (parentIds.length === 0) return { tasks: [] };
-
+      const parentSession = alias(agentSessionTable, "parent_session");
       const rows = await db
         .select({
           id: agentSessionTable.id,
@@ -101,11 +91,16 @@ export const createDelegatedTaskTools = ({
           agentName: agentTable.name,
         })
         .from(agentSessionTable)
+        .innerJoin(
+          parentSession,
+          eq(parentSession.id, agentSessionTable.parentAgentSessionId),
+        )
         .leftJoin(agentTable, eq(agentTable.id, agentSessionTable.agentId))
         .where(
           and(
             eq(agentSessionTable.workspaceId, workspaceId),
-            inArray(agentSessionTable.parentAgentSessionId, parentIds),
+            eq(parentSession.agentId, agentId),
+            eq(parentSession.workspaceId, workspaceId),
           ),
         )
         .orderBy(desc(agentSessionTable.createdAt), desc(agentSessionTable.id))

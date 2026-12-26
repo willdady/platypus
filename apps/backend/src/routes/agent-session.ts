@@ -2,7 +2,6 @@ import { Hono } from "hono";
 import { validate } from "../validate.ts";
 import { db } from "../index.ts";
 import {
-  agent as agentTable,
   agentSession as agentSessionTable,
   agentSessionRecap as agentSessionRecapTable,
 } from "../db/schema.ts";
@@ -17,7 +16,7 @@ import {
   turnSubmitSchema,
   type AgentSessionDelegatedBy,
 } from "@platypus/schemas";
-import { and, asc, count, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, count, eq, isNotNull, isNull } from "drizzle-orm";
 import { requireAuth } from "../middleware/authentication.ts";
 import {
   requireOrgAccess,
@@ -70,6 +69,7 @@ import {
   lastActiveAtDescSql,
   lastActiveAtOf,
 } from "../services/agent-session-activity.ts";
+import { loadDelegatedBy } from "../services/agent-session-delegated.ts";
 
 const servedMessages = (
   messages: StoredAgentSessionMessage[],
@@ -83,40 +83,6 @@ const servedMessages = (
   );
 
 type DelegatedBy = AgentSessionDelegatedBy;
-
-const loadDelegatedBy = async (
-  parentAgentSessionIds: string[],
-  workspaceId: string,
-): Promise<Map<string, DelegatedBy>> => {
-  const wanted = [...new Set(parentAgentSessionIds)];
-  if (wanted.length === 0) return new Map();
-  const rows = await db
-    .select({
-      id: agentSessionTable.id,
-      agentId: agentSessionTable.agentId,
-      triggerRunId: agentSessionTable.triggerRunId,
-      agentName: agentTable.name,
-    })
-    .from(agentSessionTable)
-    .innerJoin(agentTable, eq(agentTable.id, agentSessionTable.agentId))
-    .where(
-      and(
-        inArray(agentSessionTable.id, wanted),
-        eq(agentSessionTable.workspaceId, workspaceId),
-      ),
-    );
-  return new Map(
-    rows.map((row) => [
-      row.id,
-      {
-        agentSessionId: row.id,
-        agentId: row.agentId,
-        agentName: row.agentName,
-        triggerRunId: row.triggerRunId,
-      },
-    ]),
-  );
-};
 
 const agentSessionResponse = (
   agentSession: typeof agentSessionTable.$inferSelect,

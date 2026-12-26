@@ -1,6 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
-import { and, desc, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, ne, or, sql } from "drizzle-orm";
 import {
   AGENT_SESSION_TRANSCRIPT_PAGE_MAX_BYTES,
   AGENT_SESSION_TRANSCRIPT_PAGE_MAX_MESSAGES,
@@ -21,6 +21,7 @@ import {
   agentSessionLabelFromLookup,
   loadAgentSessionLabels,
 } from "../services/agent-session-label.ts";
+import { loadDelegatedBy } from "../services/agent-session-delegated.ts";
 import { fenceContextData, maxFittingCount } from "../services/context-text.ts";
 import { registerToolResultReshaper } from "../services/tool-result.ts";
 import { getStorage } from "../storage/index.ts";
@@ -307,39 +308,6 @@ export type ReadSessionTranscriptArgs = {
   access: TranscriptReadAccess;
 };
 
-type ParentSessionAgent = {
-  agentId: string;
-  agentName: string | null;
-};
-
-const loadParentSessionAgents = async (
-  parentAgentSessionIds: string[],
-  workspaceId: string,
-): Promise<Map<string, ParentSessionAgent>> => {
-  const wanted = [...new Set(parentAgentSessionIds)];
-  if (wanted.length === 0) return new Map();
-  const rows = await db
-    .select({
-      id: agentSessionTable.id,
-      agentId: agentSessionTable.agentId,
-      agentName: agentTable.name,
-    })
-    .from(agentSessionTable)
-    .leftJoin(agentTable, eq(agentTable.id, agentSessionTable.agentId))
-    .where(
-      and(
-        inArray(agentSessionTable.id, wanted),
-        eq(agentSessionTable.workspaceId, workspaceId),
-      ),
-    );
-  return new Map(
-    rows.map((row) => [
-      row.id,
-      { agentId: row.agentId, agentName: row.agentName },
-    ]),
-  );
-};
-
 export const readSessionTranscript = async ({
   orgId,
   workspaceId,
@@ -375,32 +343,29 @@ export const readSessionTranscript = async ({
   const own =
     row.id === sessionId ||
     (row.triggerRunId !== null && row.triggerRunId === sessionId);
-  if (access.kind === "transcript") {
-    if (own) return { error: OWN_TRANSCRIPT };
-  } else if (access.kind === "past") {
-    if (
-      own ||
-      row.parentAgentSessionId != null ||
-      row.agentId !== access.agentId
-    ) {
-      return { error: NOT_FOUND };
-    }
-  }
-
-  let parentAgentName: string | null = null;
-  if (row.parentAgentSessionId != null) {
-    const parent = (
-      await loadParentSessionAgents([row.parentAgentSessionId], workspaceId)
-    ).get(row.parentAgentSessionId);
-    if (
-      access.kind === "delegated" &&
-      (!parent || parent.agentId !== access.agentId)
-    ) {
-      return { error: NOT_FOUND };
-    }
-    parentAgentName = parent?.agentName ?? null;
-  } else if (access.kind === "delegated") {
-    return { error: NOT_FOUND };
+  const parent = row.parentAgentSessionId
+    ? (await loadDelegatedBy([row.parentAgentSessionId], workspaceId)).get(
+        row.parentAgentSessionId,
+      )
+    : undefined;
+  switch (access.kind) {
+    case "transcript":
+      if (own) return { error: OWN_TRANSCRIPT };
+      break;
+    case "past":
+      if (
+        own ||
+        row.parentAgentSessionId != null ||
+        row.agentId !== access.agentId
+      ) {
+        return { error: NOT_FOUND };
+      }
+      break;
+    case "delegated":
+      if (!parent || parent.agentId !== access.agentId) {
+        return { error: NOT_FOUND };
+      }
+      break;
   }
 
   const decoded = cursor ? decodeCursor(cursor) : null;
@@ -420,8 +385,8 @@ export const readSessionTranscript = async ({
     label: label.label,
     status: row.status,
     ...attributionOf(row),
-    ...(row.parentAgentSessionId != null && parentAgentName
-      ? { delegatedByAgentName: parentAgentName }
+    ...(row.parentAgentSessionId != null && parent?.agentName
+      ? { delegatedByAgentName: parent.agentName }
       : {}),
   };
   const agentSessionPrefix = agentSessionStorageKeyPrefix({
@@ -570,7 +535,7 @@ export const createAgentSessionTools = (
               : null,
         })),
       );
-      const parentAgents = await loadParentSessionAgents(
+      const delegatedBy = await loadDelegatedBy(
         rows.flatMap((row) =>
           row.parentAgentSessionId ? [row.parentAgentSessionId] : [],
         ),
@@ -580,7 +545,7 @@ export const createAgentSessionTools = (
       return listSessionsOutputSchema.parse({
         sessions: rows.map((row) => {
           const delegatedByAgentName = row.parentAgentSessionId
-            ? parentAgents.get(row.parentAgentSessionId)?.agentName
+            ? delegatedBy.get(row.parentAgentSessionId)?.agentName
             : undefined;
           return {
             id: row.id,
