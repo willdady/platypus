@@ -15,6 +15,7 @@ import {
   agentSessionCompactSchema,
   agentSessionListQuerySchema,
   turnSubmitSchema,
+  type AgentSessionDelegatedBy,
 } from "@platypus/schemas";
 import { and, asc, count, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { requireAuth } from "../middleware/authentication.ts";
@@ -81,12 +82,7 @@ const servedMessages = (
     ),
   );
 
-type DelegatedBy = {
-  agentSessionId: string;
-  agentId: string;
-  agentName: string;
-  triggerRunId: string | null;
-};
+type DelegatedBy = AgentSessionDelegatedBy;
 
 const loadDelegatedBy = async (
   parentAgentSessionIds: string[],

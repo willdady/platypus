@@ -905,7 +905,7 @@ export const processMemoryExtractionSession = async (
     .where(eq(agentSessionTable.id, agentSessionId))
     .limit(1);
   if (!session) return;
-  if (session.parentAgentSessionId !== null) return;
+  if (session.parentAgentSessionId != null) return;
   if (session.status === "running") return;
   if (
     options.requireOwnSession &&

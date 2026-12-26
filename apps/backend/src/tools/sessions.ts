@@ -342,7 +342,7 @@ export const readSessionTranscript = async ({
     if (own) return { error: OWN_TRANSCRIPT };
   } else if (
     own ||
-    row.parentAgentSessionId !== null ||
+    row.parentAgentSessionId != null ||
     row.agentId !== access.agentId
   ) {
     return { error: NOT_FOUND };
