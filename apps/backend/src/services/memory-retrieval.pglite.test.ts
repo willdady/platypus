@@ -399,4 +399,36 @@ describe("retrieveMemorySnapshot on the migrated schema", () => {
       excerpt: true,
     });
   });
+
+  it("shows a task result in an excerpt as the Agent's result, in place", async () => {
+    await pg.exec(`
+      INSERT INTO "agent_session"
+        ("id", "workspace_id", "agent_id", "last_turn_at")
+        VALUES ('prev', 'ws-1', 'agent-1', '2026-05-03T12:00:00Z');
+      INSERT INTO "agent_session_message"
+        ("agent_session_id", "id", "parent_id", "role", "parts", "memory_excluded", "deleted_at")
+      VALUES
+        ('prev', 'm1', NULL, 'user', '[{"type":"text","text":"first question"}]'::jsonb, false, NULL),
+        ('prev', 'm2', 'm1', 'assistant', '[{"type":"text","text":"before result"},{"type":"data-task-result","id":"task_result_child-1","data":{"agentSessionId":"child-1","agentName":"Child","outcome":"succeeded","text":"found it"}},{"type":"text","text":"after result"}]'::jsonb, false, NULL);
+      UPDATE "agent_session" SET "active_leaf_id" = 'm2' WHERE "id" = 'prev';
+    `);
+
+    const excerpt = await retrieveSessionRecapExcerpt({
+      id: "prev",
+      activeLeafId: "m2",
+      lastTurnAt: new Date("2026-05-03T12:00:00Z"),
+      createdAt: new Date("2026-05-01T12:00:00Z"),
+    });
+
+    expect(excerpt).toEqual({
+      agentSessionId: "prev",
+      date: "2026-05-03",
+      text:
+        "user: first question\n\n" +
+        "assistant: before result\n\n" +
+        'assistant: Result from Agent "Child" (succeeded): found it\n\n' +
+        "assistant: after result",
+      excerpt: true,
+    });
+  });
 });

@@ -1,5 +1,6 @@
 import type { PlatypusUIMessage } from "../types.ts";
 import { isSteeringMessagePart } from "./steering-message-parts.ts";
+import { isTaskResultPart, taskResultDisplayText } from "./task-result.ts";
 
 export type MessageSpeaker = "user" | "assistant";
 
@@ -28,6 +29,13 @@ const specialPieceOf = (
 ): { speaker: MessageSpeaker; parts: readonly unknown[] } | undefined => {
   if (isSteeringMessagePart(part)) {
     return { speaker: "user", parts: part.parts };
+  }
+  // why: a task result is the Agent's result, never the User's words, so facts are never learned from it
+  if (isTaskResultPart(part)) {
+    return {
+      speaker: "assistant",
+      parts: [{ type: "text", text: taskResultDisplayText(part.data) }],
+    };
   }
   return undefined;
 };

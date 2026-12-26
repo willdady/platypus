@@ -72,3 +72,11 @@ project does not have.
 
 - **How Sessions are remembered.** The intent is a summary per Session, private to its Agent, plus User facts shared across the Workspace, replacing daily summaries. That needs its own design and ADR.
 - **Background delegation** ([#1109](https://github.com/willdady/platypus/issues/1109)). A parent still waits for its delegate in 5.0.
+
+> **Update (2026-12-26): Delegation in the User's own Session runs in the background.**
+> Where this ADR says a parent still waits for its delegate, read: in the User's
+> own Session, delegating starts the Task in its own lifetime and the parent
+> carries on at once; the Task's result is saved to the parent's Inbox and joins
+> the running reply or the User's next Turn. Trigger runs and A2A Sessions still
+> wait for their Tasks and cancel them with the parent. The Session's kind
+> decides, never the model or a setting (#2598).

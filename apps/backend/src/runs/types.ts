@@ -58,6 +58,8 @@ export type TurnInput = {
 export type RunInput = {
   runId: RunId;
   turnId?: string;
+  // why: only the User's own Session delegates in the background and reads an Inbox
+  ownSession?: boolean;
 } & TurnInput;
 
 export type TurnFacts = {

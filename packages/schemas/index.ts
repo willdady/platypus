@@ -530,6 +530,25 @@ export const agentSessionCompactSchema = z.strictObject({
 
 export type TurnSubmitData = z.infer<typeof turnSubmitSchema>;
 
+// A delegated task's result, delivered to its parent Session as a message from
+// Platypus rather than as a User message.
+
+export const taskResultOutcomeSchema = z.enum([
+  "succeeded",
+  "failed",
+  "stopped",
+]);
+export type TaskResultOutcome = z.infer<typeof taskResultOutcomeSchema>;
+
+export const taskResultDataSchema = z.object({
+  agentSessionId: z.string().min(1),
+  agentName: z.string().min(1),
+  outcome: taskResultOutcomeSchema,
+  text: z.string(),
+});
+
+export type TaskResultData = z.infer<typeof taskResultDataSchema>;
+
 // Agent Session inbox: a message saved for a Session while its Agent is
 // replying, to become a Turn of its own when the reply ends.
 

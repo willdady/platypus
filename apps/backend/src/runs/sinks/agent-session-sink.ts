@@ -19,10 +19,14 @@ import {
   stillAwaits,
 } from "../../services/agent-session-messages.ts";
 import {
+  deliveredInboxEntryIdsFromParts,
   markInboxEntriesDelivered,
   rewriteSteeringPartsForStorage,
-  steeringEntryIdsFromParts,
 } from "../../services/steering-message.ts";
+import {
+  insertTaskResultInboxEntry,
+  taskResultForSessionEnd,
+} from "../../services/task-result.ts";
 import { afterTurn } from "../../services/agent-session-summary.ts";
 import { extractFiles } from "../../storage/utils.ts";
 import { storable } from "../../utils/storable.ts";
@@ -51,6 +55,12 @@ type WriteOutcome = "written" | "failed" | "lost";
 // why: re-exported so existing importers keep using the sink module as the busy-message source
 export { AGENT_SESSION_BUSY_MESSAGE };
 
+export type AgentSessionSinkEnding = {
+  messages: PlatypusUIMessage[];
+  error?: Error;
+  stats?: RunStats;
+};
+
 export type AgentSessionSinkParams = {
   orgId: string;
   workspaceId: string;
@@ -75,8 +85,14 @@ export type AgentSessionSinkParams = {
       };
   // why: the Agent is fixed before a reply exists, so a turn that fails before resolving still keeps it
   agentId?: string;
+  // why: a background delegated task saves its result to its parent Session in the transaction that ends it
+  taskResultAgentName?: string;
   onEnded?: (status: RunStatus) => void;
-  onEnding?: (tx: FollowUpTx, status: RunStatus) => Promise<unknown>;
+  onEnding?: (
+    tx: FollowUpTx,
+    status: RunStatus,
+    ending?: AgentSessionSinkEnding,
+  ) => Promise<unknown>;
   onClaimed?: (
     tx: Tx,
     claimed: { activeLeafId: string | null },
@@ -384,11 +400,20 @@ export class AgentSessionSink implements RunSink {
           status: ctx.status,
           messages: ctx.messages,
           ending: true,
+          ...(ctx.error ? { error: ctx.error } : {}),
+          stats: ctx.stats,
         });
         if (outcome === "failed") status = "failed";
       }
       if (outcome === "lost") return;
-      if (outcome === "failed" && (await this.writeStatus(status)) === "lost") {
+      if (
+        outcome === "failed" &&
+        (await this.writeStatus(status, {
+          messages: ctx.messages,
+          ...(ctx.error ? { error: ctx.error } : {}),
+          stats: ctx.stats,
+        })) === "lost"
+      ) {
         return;
       }
       const written = outcome === "written";
@@ -411,14 +436,73 @@ export class AgentSessionSink implements RunSink {
     );
   }
 
-  private async writeStatus(status: RunStatus): Promise<"ended" | "lost"> {
+  private taskResultParentSessionId(): string | undefined {
+    if (!this.params.taskResultAgentName) return undefined;
+    const created = this.params.newAgentSession;
+    return created && "parentAgentSessionId" in created
+      ? created.parentAgentSessionId
+      : undefined;
+  }
+
+  private async lockWorkspaceForTaskResult(tx: FollowUpTx): Promise<boolean> {
+    if (!this.taskResultParentSessionId()) return true;
+    // why: a Workspace transfer or delete takes its lock first, so this cannot deadlock with either
+    const [workspace] = await tx
+      .select({ ownerId: workspaceTable.ownerId })
+      .from(workspaceTable)
+      .where(eq(workspaceTable.id, this.params.workspaceId))
+      .for("share");
+    // why: a transferred Workspace stops the task without delivering a result to its new Owner
+    return workspace?.ownerId === this.params.ownerId;
+  }
+
+  private async runEnding(
+    tx: FollowUpTx,
+    status: RunStatus,
+    ending: AgentSessionSinkEnding | undefined,
+    deliverTaskResult: boolean,
+  ): Promise<void> {
+    await this.params.onEnding?.(tx, status, ending);
+    const parentAgentSessionId = this.taskResultParentSessionId();
+    const agentName = this.params.taskResultAgentName;
+    if (!deliverTaskResult || !parentAgentSessionId || !agentName) return;
+    const reply = [...(ending?.messages ?? [])]
+      .reverse()
+      .find((message) => message.role === "assistant");
+    const result = taskResultForSessionEnd({
+      status,
+      reply,
+      failure: ending?.error?.message,
+      truncatedByTokenLimit: ending?.stats?.truncatedByTokenLimit === true,
+      stoppedAtStepLimit: ending?.stats?.stoppedAtStepLimit === true,
+      agentName,
+      stopping: runRegistry.stopping,
+    });
+    await insertTaskResultInboxEntry(tx, {
+      parentAgentSessionId,
+      workspaceId: this.params.workspaceId,
+      taskAgentSessionId: this.runId,
+      outcome: result.outcome,
+      text: result.text,
+    });
+  }
+
+  private async writeStatus(
+    status: RunStatus,
+    ending?: AgentSessionSinkEnding,
+  ): Promise<"ended" | "lost"> {
     const write = async (tx: FollowUpTx, recordEnd: boolean) => {
+      const deliverTaskResult = recordEnd
+        ? await this.lockWorkspaceForTaskResult(tx)
+        : false;
       await this.updateHeldAgentSession(tx, {
         status,
         ...this.restoredLeaf(),
         updatedAt: new Date(),
       });
-      if (recordEnd) await this.params.onEnding?.(tx, status);
+      if (recordEnd) {
+        await this.runEnding(tx, status, ending, deliverTaskResult);
+      }
     };
     try {
       await transactionWithFollowUp(db, (tx) => write(tx, true));
@@ -429,8 +513,17 @@ export class AgentSessionSink implements RunSink {
         { error, agentSessionId: this.runId },
         "Error writing terminal status",
       );
+      const parentAgentSessionId = this.taskResultParentSessionId();
+      if (parentAgentSessionId) {
+        logger.error(
+          { agentSessionId: this.runId, parentAgentSessionId },
+          "Task result was not saved",
+        );
+      }
     }
-    if (!this.params.onEnding) return "ended";
+    if (!this.params.onEnding && !this.taskResultParentSessionId()) {
+      return "ended";
+    }
     try {
       await transactionWithFollowUp(db, (tx) => write(tx, false));
     } catch (error) {
@@ -521,6 +614,8 @@ export class AgentSessionSink implements RunSink {
     status: RunStatus;
     messages: PlatypusUIMessage[];
     ending?: boolean;
+    error?: Error;
+    stats?: RunStats;
   }): Promise<WriteOutcome> {
     if (!this.plan) return "failed";
     if (this.lost) return "lost";
@@ -552,6 +647,9 @@ export class AgentSessionSink implements RunSink {
 
     try {
       await transactionWithFollowUp(db, async (tx) => {
+        const deliverTaskResult = args.ending
+          ? await this.lockWorkspaceForTaskResult(tx)
+          : false;
         if (reply) {
           const parts = await rewriteSteeringPartsForStorage({
             parts: reply.parts,
@@ -584,13 +682,24 @@ export class AgentSessionSink implements RunSink {
           await markInboxEntriesDelivered({
             database: tx,
             agentSessionId: this.runId,
-            ids: steeringEntryIdsFromParts(parts),
+            ids: deliveredInboxEntryIdsFromParts(parts),
           });
         }
 
         await this.updateHeldAgentSession(tx, dbValues);
 
-        if (args.ending) await this.params.onEnding?.(tx, args.status);
+        if (args.ending) {
+          await this.runEnding(
+            tx,
+            args.status,
+            {
+              messages: args.messages,
+              ...(args.error ? { error: args.error } : {}),
+              ...(args.stats ? { stats: args.stats } : {}),
+            },
+            deliverTaskResult,
+          );
+        }
       });
       if (reply) this.replyWritten = true;
       return "written";

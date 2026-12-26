@@ -24,7 +24,8 @@ import { RunEventRecorder } from "./run-events.ts";
 import { withStreamKeepalive } from "./stream-keepalive.ts";
 import { hasOutput, holdFirstOutput } from "./first-output.ts";
 import { createInboxSteering } from "../services/agent-session-steering.ts";
-import { steeringEntryIdsFromParts } from "../services/steering-message.ts";
+import { deliveredInboxEntryIdsFromParts } from "../services/steering-message.ts";
+import { withTaskResultsForModel } from "../services/task-result.ts";
 import { DEFAULT_MAX_EXTRACTED_TEXT_CHARS } from "@platypus/schemas";
 import type {
   ParentRunContext,
@@ -134,6 +135,7 @@ export class AgentRunner {
           setDelegatedSession,
         },
         signal,
+        ownSession: input.ownSession === true,
       },
       drizzleTurnQueries,
     );
@@ -258,10 +260,16 @@ export class AgentRunner {
         };
         await sink.onResolved({ runId: input.runId, plan });
 
-        return convertToModelMessages(turn.stream.messages, {
-          ignoreIncompleteToolCalls: true,
-          convertDataPart,
-        });
+        return convertToModelMessages(
+          withTaskResultsForModel(
+            turn.stream.messages,
+            turn.stream.textBudgetChars ?? DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
+          ),
+          {
+            ignoreIncompleteToolCalls: true,
+            convertDataPart,
+          },
+        );
       },
     );
 
@@ -314,6 +322,8 @@ export class AgentRunner {
           passthroughFileTypes: turn.passthroughFileTypes,
           textBudgetChars:
             turn.stream.textBudgetChars ?? DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
+          activePathMessages: input.messages,
+          liveDelegatedSessionIds: () => run.delegatedSessions().values(),
         })
       : undefined;
 
@@ -350,7 +360,7 @@ export class AgentRunner {
       try {
         for await (const message of drive.snapshots) {
           state.messages = foldSnapshot(input.messages, message);
-          for (const id of steeringEntryIdsFromParts(message.parts)) {
+          for (const id of deliveredInboxEntryIdsFromParts(message.parts)) {
             if (savedSteeringIds.has(id)) continue;
             savedSteeringIds.add(id);
             if (params.sink.onSteeringDelivered) {

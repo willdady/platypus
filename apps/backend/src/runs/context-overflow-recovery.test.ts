@@ -206,6 +206,7 @@ describe("an overflow right after a tool step (R3)", () => {
         streamOptions: steering.streamOptions,
         deliveredMessages: () => [],
         steeringParts: () => undefined,
+        taskResult: () => undefined,
         readInbox: () => {
           reads += 1;
           if (reads === 2) {

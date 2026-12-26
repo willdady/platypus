@@ -997,6 +997,47 @@ describe("createAgentSessionTools", () => {
       );
     });
 
+    it("shows a task result as the Agent's result, in place between the parts of a reply", async () => {
+      seedAgentSession({}, [
+        messageRow("chat-1", "u1", null, "user", 1, [text("question")]),
+        messageRow("chat-1", "a1", "u1", "assistant", 2, [
+          text("before result"),
+          {
+            type: "data-task-result",
+            id: "task_result_child-1",
+            data: {
+              agentSessionId: "child-1",
+              agentName: "Child",
+              outcome: "succeeded",
+              text: "found it",
+            },
+          },
+          text("after result"),
+        ]),
+      ]);
+
+      const result = await callOkTool(createTools().readTranscript, {
+        agentSessionId: "chat-1",
+      });
+
+      expect(result.messages.map((message) => message.role)).toEqual([
+        "user",
+        "assistant",
+        "assistant",
+        "assistant",
+      ]);
+      expect(
+        result.messages.map((message) =>
+          message.parts.map((part) => (part.type === "text" ? part.text : "")),
+        ),
+      ).toEqual([
+        ["question"],
+        ["before result"],
+        ['Result from Agent "Child" (succeeded): found it'],
+        ["after result"],
+      ]);
+    });
+
     it("continues a split reply across a page boundary without losing or repeating a piece", async () => {
       const steeringPart = (id: string, value: string) => ({
         type: "steering-message",

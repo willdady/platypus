@@ -238,6 +238,7 @@ export type ToolHeaderProps = {
   type: ToolUIPart["type"] | "dynamic-tool";
   state: ToolUIPart["state"];
   stopped?: boolean;
+  started?: boolean;
   durationMs?: number;
   className?: string;
   // why: cleared only drops it from the next model call; the result is still here
@@ -247,10 +248,20 @@ export type ToolHeaderProps = {
 export function ToolStatus({
   state,
   stopped = false,
+  started = false,
 }: {
   state: ToolUIPart["state"];
   stopped?: boolean;
+  started?: boolean;
 }) {
+  if (started) {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1 text-xs">
+        <ClockIcon className="size-3.5" />
+        Started
+      </span>
+    );
+  }
   if (stopped) {
     return (
       <span className="inline-flex shrink-0 items-center gap-1 text-xs">
@@ -314,6 +325,7 @@ export function ToolHeader({
   type,
   state,
   stopped,
+  started,
   durationMs,
   cleared,
   ...props
@@ -343,7 +355,7 @@ export function ToolHeader({
       </span>
       <ToolDuration durationMs={durationMs} />
       {cleared && state === "output-available" && <ClearedResultBadge />}
-      <ToolStatus state={state} stopped={stopped} />
+      <ToolStatus state={state} stopped={stopped} started={started} />
       <ChevronDownIcon
         className={cn(
           "size-4 shrink-0 transition-transform",

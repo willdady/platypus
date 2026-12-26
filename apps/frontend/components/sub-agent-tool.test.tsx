@@ -600,6 +600,36 @@ describe("SubAgentTool in a reply that has ended", () => {
     expect(screen.getByText("Completed")).toBeInTheDocument();
     expect(screen.queryByText("Stopped")).not.toBeInTheDocument();
   });
+
+  it("shows a background task as Started with its Open session link, not unfinished", () => {
+    render(
+      <SubAgentTool
+        toolPart={
+          {
+            type: "tool-delegate",
+            toolCallId: "call-1",
+            state: "output-available",
+            input: { subAgent: "Research Bot", task: "Find the release date" },
+            output: { entries: [], started: true },
+          } as unknown as ToolUIPart
+        }
+        messageMetadata={{ delegatedSessions: { "call-1": "delegated-1" } }}
+        scope={{ orgId: "org1", workspaceId: "ws1" }}
+      />,
+    );
+
+    expect(screen.getByText("Started")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button"));
+    expect(screen.getByRole("link", { name: "Open session" })).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/sessions/delegated-1",
+    );
+    expect(
+      screen.queryByText(SUB_AGENT_UNFINISHED_NOTICE),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Stopped")).not.toBeInTheDocument();
+    expect(screen.queryByText("Completed")).not.toBeInTheDocument();
+  });
 });
 
 describe("SubAgentTool Stop button", () => {

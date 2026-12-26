@@ -10,6 +10,7 @@ import {
   SEARCH_PAST_SESSIONS_TOOL_NAME,
 } from "./tools/turn-tool-names.ts";
 import { renderSecurityGuardrails } from "./security-prompt.ts";
+import { SUB_AGENT_STARTED_NOTE } from "./services/task-result.ts";
 
 type AgentRecord = typeof agentTable.$inferSelect;
 
@@ -41,6 +42,7 @@ export type SystemPromptStableContext = {
   runMode: "interactive" | "headless";
   a2aClientName?: string;
   delegatedTask?: boolean;
+  backgroundDelegation?: boolean;
 };
 
 type Fragment = (ctx: SystemPromptStableContext) => string | null;
@@ -159,7 +161,11 @@ You can delegate specialized tasks to the following sub-agents. Call the \`${DEL
 
 ${lines.join("\n")}
 
-Each task description MUST be entirely self-contained — sub-agents cannot see the parent conversation, other tasks, or any prior context. Include all relevant information directly in each task description. Wait for the sub-agent to complete before using its result.`);
+Each task description MUST be entirely self-contained — sub-agents cannot see the parent conversation, other tasks, or any prior context. Include all relevant information directly in each task description. ${
+      ctx.backgroundDelegation
+        ? `Each delegation returns at once. ${SUB_AGENT_STARTED_NOTE}`
+        : "Wait for the sub-agent to complete before using its result."
+    }`);
   }
 
   if (unavailable.length) {

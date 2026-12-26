@@ -630,4 +630,69 @@ describe("the in-flight registry", () => {
       true,
     );
   });
+
+  it("shows a task result as the Agent's result in its source, in place", async () => {
+    seedSummaryTable();
+    const prompts: PromptMessage[][] = [];
+    const path = sixTurns();
+    const anchor = path[3];
+    path[3] = {
+      ...anchor,
+      parts: [
+        { type: "text", text: "before result" },
+        {
+          type: "data-task-result",
+          id: "task_result_child-1",
+          data: {
+            agentSessionId: "child-1",
+            agentName: "Child",
+            outcome: "succeeded",
+            text: "found it",
+          },
+        } as unknown as PlatypusUIMessage["parts"][number],
+        { type: "text", text: "after result" },
+      ],
+    };
+    const row = await takeTranscriptSummary({
+      agentSessionId: "chat-1",
+      model: { model: summaryModel(prompts), modelId: "openai:gpt" },
+      path,
+      triggeredFromOccupancy: 8_200,
+      previousSummary: undefined,
+      readingSummaryId: undefined,
+    });
+
+    expect(row?.anchorId).toBe("a2");
+    const messages = prompts[0] ?? [];
+    const indexOfResult = messages.findIndex(
+      (message) =>
+        message.role === "assistant" &&
+        message.content.some(
+          (part) =>
+            part.text?.includes(
+              'Result from Agent "Child" (succeeded): found it',
+            ) === true,
+        ),
+    );
+    expect(indexOfResult).toBeGreaterThan(0);
+    expect(
+      messages.some(
+        (message) =>
+          message.role === "user" &&
+          message.content.some(
+            (part) => part.text?.includes('Result from Agent "Child"') === true,
+          ),
+      ),
+    ).toBe(false);
+    const before = messages[indexOfResult - 1];
+    expect(before.role).toBe("assistant");
+    expect(before.content.some((part) => part.text === "before result")).toBe(
+      true,
+    );
+    const after = messages[indexOfResult + 1];
+    expect(after.role).toBe("assistant");
+    expect(after.content.some((part) => part.text === "after result")).toBe(
+      true,
+    );
+  });
 });

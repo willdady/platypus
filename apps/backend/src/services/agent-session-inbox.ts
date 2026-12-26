@@ -243,6 +243,7 @@ const lockInboxRow = async (
       and(
         eq(agentSessionInboxTable.agentSessionId, agentSessionId),
         eq(agentSessionInboxTable.id, id),
+        eq(agentSessionInboxTable.kind, "user"),
       ),
     )
     .for("update")

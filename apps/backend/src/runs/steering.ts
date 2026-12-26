@@ -1,4 +1,5 @@
 import { experimental_createSteering, type UserModelMessage } from "ai";
+import type { TaskResultData } from "@platypus/schemas";
 import type { PlatypusUIMessage } from "../types.ts";
 
 export type DeliveredSteeringMessage = {
@@ -29,6 +30,7 @@ export type SteeringAttempt = {
   streamOptions: RunSteering["streamOptions"];
   deliveredMessages: () => readonly DeliveredSteeringMessage[];
   steeringParts: (entryId: string) => PlatypusUIMessage["parts"] | undefined;
+  taskResult: (entryId: string) => TaskResultData | undefined;
 };
 
 export type DriveSteering = {

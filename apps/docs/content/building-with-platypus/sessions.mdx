@@ -393,11 +393,22 @@ number on the page and the first one to look at on a slow turn.
 
 ## Opening a delegated task
 
+In your own Session, delegating a task returns to the Agent at once. The Agent
+can write text and call other Tools in the same reply while the task runs, and
+the task keeps its own step ceiling and time limits. When it ends, its result is
+delivered to the parent as a message from Platypus: it joins the reply if one is
+still running, or joins the first model call of your next message when the
+Session is idle. A result never starts a reply on its own. If you edit the
+message that delegated the task or switch to another message, the result waits
+until you switch back. Trigger runs and A2A Sessions still wait for their tasks
+to finish.
+
 A Sub-Agent's row expands to show the **Task** it was given, its **Activity**,
 its **Response**, and an **Open session** link. The link opens the task's own
 Session in the same tab for every state — running, finished, failed or stopped.
 If the task's Session has been deleted, the row shows no link once the Session
-list has loaded; until then it keeps the link.
+list has loaded; until then it keeps the link. A task that has only started
+shows that state and the **Open session** link, not a "did not finish" notice.
 
 While a task runs, the row shows only its current activity — one row that
 changes as the Sub-Agent moves on. The **Response** stays in the row when it
@@ -432,9 +443,12 @@ that what came back is partial, and to carry on with the rest of its work
 without delegating that task again unless you ask. A stopped task is not counted
 as a failed Tool call.
 
-Stopping the reply itself still stops every task it delegated along with it.
-Their rows read **Stopped** too, with the line **This task did not finish.**
-Use the task's **Stop** button when you want only that task stopped.
+In your own Session, stopping the reply leaves its tasks running; each still
+finishes and saves its result, which joins the first model call of your next
+message. A Trigger run or A2A Session still stops every task it delegated along
+with the reply, and their rows read **Stopped** too with the line **This task
+did not finish.** Use the task's **Stop** button when you want only that task
+stopped: its result says you stopped it and carries the partial text.
 
 ## Approving a tool call
 
@@ -471,8 +485,10 @@ into whichever of these it has a reading for:
 - **Input**, **Output**, **Total** tokens — how many tokens this reply was
   billed for. If it took several passes through the model (it called a Tool
   and then answered, say), this is the total across every one of them, not
-  just the last. It includes the tokens of any Sub-Agents the reply delegated
-  to, even where they run on a different model. The **Input** figure already includes any tokens the Provider
+  just the last. A task delegated from your own Session runs in the background
+  and keeps its tokens on its own delegated Session, so they are not added
+  here; a Trigger run or A2A Session still includes the tokens of its
+  Sub-Agents, even where they run on a different model. The **Input** figure already includes any tokens the Provider
   served from its cache, which are billed at a fraction of the uncached rate,
   so under it a smaller line names how much of the Input was **read from
   cache** (and, where the Provider reports one, how much was **written to
@@ -1034,12 +1050,12 @@ running turn is left untouched.
 <Callout type="info">
   Pressing stop, or **Escape**, **cancels the run on the server**, not only your
   connection to it. The Agent stops working, the tokens stop being spent, and
-  the partial reply is kept. That includes every delegated task the reply
-  started; to stop one delegated task alone, use its **Stop** button instead.
-  Closing the tab does none of that — the run carries on and finishes. A tool
-  call that was mid-way can take up to five seconds to wind down. Wait until the
-  Session shows as stopped before you send your next message; one sent sooner is
-  refused.
+  the partial reply is kept. In your own Session, its delegated tasks keep
+  running; in a Trigger run or A2A Session, they stop too. To stop one delegated
+  task alone, use its **Stop** button. Closing the tab does none of that — the
+  run carries on and finishes. A tool call that was mid-way can take up to five
+  seconds to wind down. Wait until the Session shows as stopped before you send
+  your next message; one sent sooner is refused.
 </Callout>
 
 ## Trying another model

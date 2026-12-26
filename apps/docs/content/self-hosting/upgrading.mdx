@@ -350,6 +350,21 @@ it ends; the stored parent message no longer keeps the full Activity list.
 Delegations saved before the upgrade are not turned into Sessions: their rows
 keep their stored Activity list and have no **Open session** link.
 
+### Delegated tasks run in the background in your own Sessions
+
+In your own Session, delegating to a Sub-Agent now returns at once and the
+Agent carries on. The Task keeps its own step ceiling and time limits, and when
+it ends its result is delivered to the parent as a message from Platypus — in
+the running reply if there is one, or in the first model call of your next
+message. It never starts a reply on its own, and it waits while you have edited
+or switched away from the message that delegated it. Stopping the reply leaves
+its tasks running; stopping one task still works and says you stopped it.
+
+A background task's tokens stay on its delegated Session and are no longer
+added to the parent reply's **Token usage**. Trigger runs and A2A Sessions still
+wait for their Sub-Agents and still include their tokens. A task result is never
+saved as a message you wrote, and Memory never learns a User fact from it.
+
 ## Coming from 4.10
 
 ### Provider settings the Provider type cannot use are refused

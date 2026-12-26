@@ -164,6 +164,7 @@ export type PrepareTurnInput = TurnInput & {
   run?: ParentRunContext;
   signal?: AbortSignal;
   fallbackAllowed?: boolean;
+  ownSession?: boolean;
 };
 
 export type TurnQueries = ToolSessionQueries & {
@@ -456,6 +457,7 @@ export const prepareTurn = async (
     run,
     signal,
     fallbackAllowed = false,
+    ownSession = false,
   } = input;
 
   const workspace = await queries.getWorkspace(workspaceId);
@@ -576,6 +578,7 @@ export const prepareTurn = async (
         fallbackAllowed,
         userFacts,
         delegatedPromptContext,
+        ownSession,
       );
 
     // why: a cancelled turn serves none because it is torn down, not because search was unavailable
@@ -674,6 +677,7 @@ export const prepareTurn = async (
       sandboxEnvKeys,
       runMode,
       a2aClientName,
+      backgroundDelegation: ownSession,
       securityGuardrails: context.guardrails,
       organizationIdentityContext: organization?.identityContext,
     };
@@ -945,6 +949,7 @@ const loadSubAgents = async (
   fallbackAllowed: boolean,
   userFacts: MemoryFact[],
   promptContext: DelegatedPromptContext,
+  backgroundDelegation = false,
 ): Promise<{
   subAgents: SubAgentCatalogueEntry[];
   unavailableSubAgents: SubAgentFailure[];
@@ -1029,6 +1034,7 @@ const loadSubAgents = async (
     unresolved,
     scope.textBudgetChars,
     userFacts,
+    backgroundDelegation,
   );
 
   return {
