@@ -259,68 +259,45 @@ export type SubAgentDelegate = {
   ) => AsyncGenerator<SubAgentActivity>;
 };
 
-type ProgressSubscriber = {
-  queue: SubAgentActivity[];
-  wake?: () => void;
-};
-
 const createProgressChannel = (): {
   progress: AsyncIterable<SubAgentActivity>;
   publish: (activity: SubAgentActivity) => void;
   close: () => void;
 } => {
-  const subscribers = new Set<ProgressSubscriber>();
-  const buffered: SubAgentActivity[] = [];
-  let subscribed = false;
+  const queue: SubAgentActivity[] = [];
+  let wake: (() => void) | undefined;
   let closed = false;
 
-  const notify = (subscriber: ProgressSubscriber): void => {
-    const wake = subscriber.wake;
-    subscriber.wake = undefined;
-    wake?.();
+  const wakeReader = (): void => {
+    const waiting = wake;
+    wake = undefined;
+    waiting?.();
   };
 
   const publish = (activity: SubAgentActivity): void => {
     if (closed) return;
-    if (subscribers.size === 0) {
-      if (!subscribed) buffered.push(activity);
-      return;
-    }
-    for (const subscriber of subscribers) {
-      subscriber.queue.push(activity);
-      notify(subscriber);
-    }
+    queue.push(activity);
+    wakeReader();
   };
 
   const close = (): void => {
     if (closed) return;
     closed = true;
-    for (const subscriber of subscribers) notify(subscriber);
+    wakeReader();
   };
 
   const progress: AsyncIterable<SubAgentActivity> = {
     async *[Symbol.asyncIterator]() {
-      const subscriber: ProgressSubscriber = { queue: [] };
-      if (!subscribed) {
-        subscriber.queue.push(...buffered);
-        buffered.length = 0;
-        subscribed = true;
-      }
-      subscribers.add(subscriber);
-      try {
-        for (;;) {
-          const next = subscriber.queue.shift();
-          if (next !== undefined) {
-            yield next;
-            continue;
-          }
-          if (closed) return;
-          await new Promise<void>((resolve) => {
-            subscriber.wake = resolve;
-          });
+      for (;;) {
+        const next = queue.shift();
+        if (next !== undefined) {
+          yield next;
+          continue;
         }
-      } finally {
-        subscribers.delete(subscriber);
+        if (closed) return;
+        await new Promise<void>((resolve) => {
+          wake = resolve;
+        });
       }
     },
   };
@@ -1001,14 +978,11 @@ export const createDelegateTool = (
       }
 
       try {
-        const started = delegate.start(task, {
+        yield* delegate.run(task, {
           abortSignal,
           events: runEventScopeOf(options),
           toolCallId: options.toolCallId,
-          cancelWithParent: true,
-          closeToolsWithParentSession: true,
         });
-        yield* watchSubAgentTask(delegate.name, started);
       } catch (error) {
         const message = errorMessage(error);
         const capped = capContextText(

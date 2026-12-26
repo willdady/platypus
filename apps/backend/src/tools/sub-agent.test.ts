@@ -2249,16 +2249,9 @@ describe("createDelegateTool — dispatch", () => {
     const throwingDelegate = {
       id: "sa-err",
       name: "Research Agent",
-      start: () => ({
-        sessionId: "sa-err-session",
-        outcome: Promise.resolve({ status: "succeeded" as const, text: "" }),
-        progress: (async function* () {
-          await Promise.resolve();
-          yield { entries: [] } satisfies SubAgentActivity;
-          throw new CustomDelegateError(`${"e".repeat(200)}ERR_END`);
-        })(),
-        cancel: () => Promise.resolve(),
-      }),
+      start: () => {
+        throw new Error("start stub should not be called");
+      },
       run: async function* () {
         await Promise.resolve();
         yield { entries: [] } satisfies SubAgentActivity;
