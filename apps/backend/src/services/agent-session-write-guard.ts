@@ -1,13 +1,12 @@
-import { ConflictError, NotFoundError } from "../errors.ts";
+import { ConflictError } from "../errors.ts";
 import type { db, Tx } from "../index.ts";
 import { and, eq } from "drizzle-orm";
 import {
   agent as agentTable,
-  agentSession as agentSessionTable,
   attachment as attachmentTable,
 } from "../db/schema.ts";
 import { isA2aAgentSession } from "./a2a-task-state.ts";
-import { ownedWhere, requireOwned } from "./workspace-resource.ts";
+import { requireOwned } from "./workspace-resource.ts";
 
 const AGENT_SESSION_READ_ONLY_MESSAGE = "A Trigger run's Session is read-only";
 
@@ -138,14 +137,10 @@ export const requireDeletableAgentSession = async (
   database: typeof db | Tx,
   ref: { id: string; workspaceId: string },
 ) => {
-  // why: delete holds the parent Session row, so a Task starting at the same moment either waits or blocks the delete
-  const [agentSession] = await database
-    .select()
-    .from(agentSessionTable)
-    .where(ownedWhere("agentSession", ref))
-    .for("update")
-    .limit(1);
-  if (!agentSession) throw new NotFoundError("Session not found");
+  const agentSession = await requireOwned(database, "agentSession", ref, {
+    // why: delete holds the parent Session row, so a Task starting at the same moment either waits or blocks the delete
+    forUpdate: true,
+  });
   refuseTriggerRunAgentSession(agentSession);
   return agentSession;
 };

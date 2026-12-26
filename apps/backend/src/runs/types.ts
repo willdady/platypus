@@ -113,5 +113,6 @@ export interface RunSink {
     stats: RunStats;
     error?: Error;
     finalText?: string;
+    stoppedByShutdown?: boolean;
   }): Promise<void>;
 }

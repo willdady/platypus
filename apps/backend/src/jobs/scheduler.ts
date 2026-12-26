@@ -15,7 +15,6 @@ import { db } from "../index.ts";
 import {
   a2aTask as a2aTaskTable,
   agentSession as agentSessionTable,
-  agentSessionMessage as agentSessionMessageTable,
   trigger as triggerTable,
   triggerRun as triggerRunTable,
   workspace as workspaceTable,
@@ -55,12 +54,9 @@ import { errorMessage } from "../utils/error-message.ts";
 import { oneRow } from "../db/one-row.ts";
 import { startWaitingInboxTurns } from "../services/agent-session-inbox.ts";
 import {
-  insertTaskResultInboxEntry,
-  loadTaskResultAgentNames,
-  taskResultForSessionEnd,
+  recordRecoveredTaskResults,
+  type RecoveredTaskResult,
 } from "../services/task-result.ts";
-import type { Tx } from "../index.ts";
-import type { PlatypusUIMessage } from "../types.ts";
 
 export function scheduleAligned(
   name: string,
@@ -339,63 +335,6 @@ type StuckSessionCandidate = {
   parentAgentSessionId: string | null;
 };
 
-type RecoveredTask = {
-  id: string;
-  activeLeafId: string | null;
-  parentAgentSessionId: string;
-};
-
-const loadRecoveredTaskReply = async (
-  tx: Tx,
-  agentSessionId: string,
-  activeLeafId: string | null,
-): Promise<PlatypusUIMessage | undefined> => {
-  if (!activeLeafId) return undefined;
-  const [message] = await tx
-    .select({
-      id: agentSessionMessageTable.id,
-      role: agentSessionMessageTable.role,
-      parts: agentSessionMessageTable.parts,
-    })
-    .from(agentSessionMessageTable)
-    .where(
-      and(
-        eq(agentSessionMessageTable.agentSessionId, agentSessionId),
-        eq(agentSessionMessageTable.id, activeLeafId),
-      ),
-    )
-    .limit(1);
-  if (!message || message.role !== "assistant") return undefined;
-  return { id: message.id, role: "assistant", parts: message.parts };
-};
-
-const writeRecoveredTaskResults = async (
-  tx: Tx,
-  workspaceId: string,
-  rows: readonly RecoveredTask[],
-): Promise<void> => {
-  const names = await loadTaskResultAgentNames(
-    tx,
-    rows.map(({ id }) => id),
-  );
-  for (const row of rows) {
-    const reply = await loadRecoveredTaskReply(tx, row.id, row.activeLeafId);
-    const result = taskResultForSessionEnd({
-      status: "failed",
-      reply,
-      agentName: names.get(row.id) ?? "the delegated Agent",
-      restarted: true,
-    });
-    await insertTaskResultInboxEntry(tx, {
-      parentAgentSessionId: row.parentAgentSessionId,
-      workspaceId,
-      taskAgentSessionId: row.id,
-      outcome: result.outcome,
-      text: result.text,
-    });
-  }
-};
-
 const recoverWorkspaceStuckSessions = async (
   workspaceId: string,
   candidates: readonly StuckSessionCandidate[],
@@ -411,12 +350,21 @@ const recoverWorkspaceStuckSessions = async (
       .limit(1);
     if (!workspace) return [];
 
+    const ordered = [
+      ...candidates.filter(
+        (candidate) => candidate.parentAgentSessionId !== null,
+      ),
+      ...candidates.filter(
+        (candidate) => candidate.parentAgentSessionId === null,
+      ),
+    ];
     const updated: {
       id: string;
       activeLeafId: string | null;
       parentAgentSessionId: string | null;
     }[] = [];
-    for (const candidate of candidates) {
+    // why: delegated Sessions take their lock before any parent Session, matching a Task ending
+    for (const candidate of ordered) {
       const [row] = await tx
         .update(agentSessionTable)
         .set({ status: "failed", runClaim: null, updatedAt: new Date() })
@@ -437,7 +385,7 @@ const recoverWorkspaceStuckSessions = async (
       if (row) updated.push(row);
     }
 
-    const tasks: RecoveredTask[] = [];
+    const tasks: RecoveredTaskResult[] = [];
     for (const row of updated) {
       if (row.parentAgentSessionId) {
         tasks.push({
@@ -448,7 +396,7 @@ const recoverWorkspaceStuckSessions = async (
       }
     }
     if (tasks.length > 0) {
-      await writeRecoveredTaskResults(tx, workspaceId, tasks);
+      await recordRecoveredTaskResults(tx, workspaceId, tasks);
     }
     return updated.map(({ id, activeLeafId }) => ({ id, activeLeafId }));
   });

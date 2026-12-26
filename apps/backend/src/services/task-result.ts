@@ -10,6 +10,7 @@ import {
   agent as agentTable,
   agentSession as agentSessionTable,
   agentSessionInbox as agentSessionInboxTable,
+  agentSessionMessage as agentSessionMessageTable,
 } from "../db/schema.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import { capContextText } from "./context-text.ts";
@@ -318,7 +319,7 @@ export const insertTaskResultInboxEntry = async (
     outcome: TaskResultOutcome;
     text: string;
   },
-): Promise<boolean> => {
+): Promise<void> => {
   // why: same lock as createInboxEntry, so the next position is serialized per parent Session
   const [parent] = await database
     .select({
@@ -337,14 +338,14 @@ export const insertTaskResultInboxEntry = async (
     .for("update")
     .limit(1);
   // why: only the User's own Session receives background Task results
-  if (!parent || !isOwnInboxSession(parent)) return false;
+  if (!parent || !isOwnInboxSession(parent)) return;
 
   const [existing] = await database
     .select({ id: agentSessionInboxTable.id })
     .from(agentSessionInboxTable)
     .where(eq(agentSessionInboxTable.taskAgentSessionId, taskAgentSessionId))
     .limit(1);
-  if (existing) return false;
+  if (existing) return;
 
   const [highest] = await database
     .select({ position: max(agentSessionInboxTable.position) })
@@ -366,5 +367,61 @@ export const insertTaskResultInboxEntry = async (
     createdAt: now,
     updatedAt: now,
   });
-  return true;
+};
+
+const loadTaskResultReply = async (
+  database: Executor,
+  agentSessionId: string,
+  activeLeafId: string | null,
+): Promise<PlatypusUIMessage | undefined> => {
+  if (!activeLeafId) return undefined;
+  const [message] = await database
+    .select({
+      id: agentSessionMessageTable.id,
+      role: agentSessionMessageTable.role,
+      parts: agentSessionMessageTable.parts,
+    })
+    .from(agentSessionMessageTable)
+    .where(
+      and(
+        eq(agentSessionMessageTable.agentSessionId, agentSessionId),
+        eq(agentSessionMessageTable.id, activeLeafId),
+      ),
+    )
+    .limit(1);
+  if (!message || message.role !== "assistant") return undefined;
+  return { id: message.id, role: "assistant", parts: message.parts };
+};
+
+export type RecoveredTaskResult = {
+  id: string;
+  activeLeafId: string | null;
+  parentAgentSessionId: string;
+};
+
+export const recordRecoveredTaskResults = async (
+  database: Executor,
+  workspaceId: string,
+  rows: readonly RecoveredTaskResult[],
+): Promise<void> => {
+  const names = await loadTaskResultAgentNames(
+    database,
+    rows.map(({ id }) => id),
+  );
+  for (const row of rows) {
+    const reply = await loadTaskResultReply(database, row.id, row.activeLeafId);
+    const result = taskResultForSessionEnd({
+      status: "failed",
+      reply,
+      agentName: names.get(row.id) ?? "the delegated Agent",
+      restarted: true,
+    });
+    await insertTaskResultInboxEntry(database, {
+      parentAgentSessionId: row.parentAgentSessionId,
+      workspaceId,
+      taskAgentSessionId: row.id,
+      outcome: result.outcome,
+      text: result.text,
+    });
+  }
 };

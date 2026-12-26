@@ -749,6 +749,53 @@ describe("the Session Inbox", () => {
     expect(messageIdsOfTurns()).toEqual(["entry-1"]);
   });
 
+  it("leaves the entry waiting while the Shared Agent is detached and answers it after attach", async () => {
+    await seedSession();
+    await pg.exec(`
+      INSERT INTO "provider"
+        ("id", "workspace_id", "organization_id", "name", "provider_type", "api_key",
+         "modelIds", "memory_extraction_model_id")
+        VALUES ('p-shared', NULL, '${ORG}', 'Shared', 'OpenAI', 'key', '[]', 'm');
+      UPDATE "agent"
+      SET "workspace_id" = NULL, "organization_id" = '${ORG}', "provider_id" = 'p-shared'
+      WHERE "id" = '${AGENT}';
+      INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+        VALUES ('att-agent', '${WORKSPACE}', 'agent', '${AGENT}');
+      INSERT INTO "agent_session_inbox"
+        ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
+        VALUES ('${SESSION}', 'entry-1', 1, 'user', 'queue', '[{"type":"text","text":"hi"}]'::jsonb, 'waiting');
+    `);
+    try {
+      await pg.exec(`DELETE FROM "attachment" WHERE "id" = 'att-agent'`);
+      const outcome = await startNextTurnFromInbox({
+        agentSessionId: SESSION,
+        workspaceId: WORKSPACE,
+      });
+      expect(outcome).toBe("busy");
+      expect((await inboxRows())[0]?.state).toBe("waiting");
+      expect(await messageIds()).toEqual([]);
+
+      await pg.exec(`
+        INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+          VALUES ('att-agent', '${WORKSPACE}', 'agent', '${AGENT}');
+      `);
+      await startWaitingInboxTurns();
+      await vi.waitFor(async () => {
+        expect((await inboxRows())[0]?.state).toBe("delivered");
+      });
+      expect(harness.calls).toHaveLength(1);
+      expect(messageIdsOfTurns()).toEqual(["entry-1"]);
+    } finally {
+      await pg.exec(`
+        UPDATE "agent"
+        SET "workspace_id" = '${WORKSPACE}', "organization_id" = NULL, "provider_id" = 'p1'
+        WHERE "id" = '${AGENT}';
+        DELETE FROM "attachment";
+        DELETE FROM "provider" WHERE "id" = 'p-shared';
+      `);
+    }
+  });
+
   it("logs no error when another instance wins the claim", async () => {
     await seedSession();
     const finish = await startLiveRun("u-live");

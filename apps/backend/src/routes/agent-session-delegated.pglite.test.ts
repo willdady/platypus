@@ -805,6 +805,31 @@ describe("delegated Sessions API", () => {
       ]);
     });
 
+    it("recovers stale delegated Sessions of A2A and Trigger parents without saving a parent result", async () => {
+      await pg.query(
+        `INSERT INTO "agent_session"
+           ("id", "workspace_id", "agent_id", "status", "parent_agent_session_id", "run_heartbeat_at")
+         VALUES ('del-a2a-stale', 'ws-1', 'child-agent', 'running', 'a2a', now() - interval '10 minutes'),
+                ('del-trigger-stale', 'ws-1', 'child-agent', 'running', 'run-1', now() - interval '10 minutes')`,
+      );
+
+      await recoverStuckAgentSessions();
+
+      const rows = await pg.query<{ id: string; status: string }>(
+        `SELECT "id", "status" FROM "agent_session"
+         WHERE "id" IN ('del-a2a-stale', 'del-trigger-stale') ORDER BY "id"`,
+      );
+      expect(rows.rows).toEqual([
+        { id: "del-a2a-stale", status: "failed" },
+        { id: "del-trigger-stale", status: "failed" },
+      ]);
+      const inbox = await pg.query(
+        `SELECT "id" FROM "agent_session_inbox"
+         WHERE "agent_session_id" IN ('a2a', 'run-1')`,
+      );
+      expect(inbox.rows).toEqual([]);
+    });
+
     it("detects and stops a Workspace's live delegated run", async () => {
       await pg.exec(`
         UPDATE "agent_session"

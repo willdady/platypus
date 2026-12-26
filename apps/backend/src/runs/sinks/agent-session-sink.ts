@@ -433,6 +433,7 @@ export class AgentSessionSink implements RunSink {
     messages: PlatypusUIMessage[];
     stats: RunStats;
     error?: Error;
+    stoppedByShutdown?: boolean;
   }): Promise<void> {
     try {
       if (!this.claimed) return;
@@ -442,6 +443,7 @@ export class AgentSessionSink implements RunSink {
 
       if (this.lost) return;
 
+      const stoppedByShutdown = ctx.stoppedByShutdown ?? runRegistry.stopping;
       let status = ctx.status;
       let outcome: WriteOutcome = "failed";
       if (this.plan) {
@@ -450,6 +452,7 @@ export class AgentSessionSink implements RunSink {
           status: ctx.status,
           messages: ctx.messages,
           ending: true,
+          stoppedByShutdown,
           ...(ctx.error ? { error: ctx.error } : {}),
           stats: ctx.stats,
         });
@@ -458,11 +461,15 @@ export class AgentSessionSink implements RunSink {
       if (outcome === "lost") return;
       if (
         outcome === "failed" &&
-        (await this.writeStatus(status, {
-          messages: ctx.messages,
-          ...(ctx.error ? { error: ctx.error } : {}),
-          stats: ctx.stats,
-        })) === "lost"
+        (await this.writeStatus(
+          status,
+          {
+            messages: ctx.messages,
+            ...(ctx.error ? { error: ctx.error } : {}),
+            stats: ctx.stats,
+          },
+          stoppedByShutdown,
+        )) === "lost"
       ) {
         return;
       }
@@ -525,11 +532,22 @@ export class AgentSessionSink implements RunSink {
     return ownParent && workspace.ownerId === this.params.ownerId;
   }
 
+  private endingStatus(
+    status: RunStatus,
+    deliverTaskResult: boolean,
+    stoppedByShutdown: boolean,
+  ): RunStatus {
+    return deliverTaskResult && stoppedByShutdown && status === "cancelled"
+      ? "failed"
+      : status;
+  }
+
   private async runEnding(
     tx: FollowUpTx,
     status: RunStatus,
     ending: AgentSessionSinkEnding | undefined,
     deliverTaskResult: boolean,
+    stoppedByShutdown: boolean,
   ): Promise<void> {
     await this.params.onEnding?.(tx, status, ending);
     const parentAgentSessionId = this.taskResultParentSessionId();
@@ -545,7 +563,7 @@ export class AgentSessionSink implements RunSink {
       truncatedByTokenLimit: ending?.stats?.truncatedByTokenLimit === true,
       stoppedAtStepLimit: ending?.stats?.stoppedAtStepLimit === true,
       agentName,
-      stopping: runRegistry.stopping,
+      stopping: stoppedByShutdown,
     });
     await insertTaskResultInboxEntry(tx, {
       parentAgentSessionId,
@@ -559,25 +577,30 @@ export class AgentSessionSink implements RunSink {
   private async writeStatus(
     status: RunStatus,
     ending?: AgentSessionSinkEnding,
+    stoppedByShutdown: boolean = false,
   ): Promise<"ended" | "lost"> {
     const write = async (tx: FollowUpTx, recordEnd: boolean) => {
       const deliverTaskResult = recordEnd
         ? await this.deliversTaskResult(tx)
         : false;
-      const storedStatus =
-        recordEnd &&
-        deliverTaskResult &&
-        status === "cancelled" &&
-        runRegistry.stopping
-          ? "failed"
-          : status;
+      const storedStatus = this.endingStatus(
+        status,
+        recordEnd && deliverTaskResult,
+        stoppedByShutdown,
+      );
       await this.updateHeldAgentSession(tx, {
         status: storedStatus,
         ...this.restoredLeaf(),
         updatedAt: new Date(),
       });
       if (recordEnd) {
-        await this.runEnding(tx, status, ending, deliverTaskResult);
+        await this.runEnding(
+          tx,
+          status,
+          ending,
+          deliverTaskResult,
+          stoppedByShutdown,
+        );
       }
     };
     try {
@@ -690,6 +713,7 @@ export class AgentSessionSink implements RunSink {
     status: RunStatus;
     messages: PlatypusUIMessage[];
     ending?: boolean;
+    stoppedByShutdown?: boolean;
     error?: Error;
     stats?: RunStats;
   }): Promise<WriteOutcome> {
@@ -762,13 +786,12 @@ export class AgentSessionSink implements RunSink {
           });
         }
 
-        const storedStatus =
-          args.ending &&
-          deliverTaskResult &&
-          args.status === "cancelled" &&
-          runRegistry.stopping
-            ? "failed"
-            : args.status;
+        const stoppedByShutdown = args.stoppedByShutdown ?? false;
+        const storedStatus = this.endingStatus(
+          args.status,
+          !!args.ending && deliverTaskResult,
+          stoppedByShutdown,
+        );
         await this.updateHeldAgentSession(tx, {
           ...dbValues,
           status: storedStatus,
@@ -784,6 +807,7 @@ export class AgentSessionSink implements RunSink {
               ...(args.stats ? { stats: args.stats } : {}),
             },
             deliverTaskResult,
+            stoppedByShutdown,
           );
         }
       });

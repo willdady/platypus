@@ -125,13 +125,12 @@ export const resolveOwned = async <T extends WorkspaceResourceType>(
   database: Database,
   type: T,
   ref: OwnedRef<T>,
+  options: { forUpdate?: boolean } = {},
 ): Promise<RowOf[T] | null> => {
   const { table } = REGISTRY[type];
-  const rows = await database
-    .select()
-    .from(table)
-    .where(ownedWhere(type, ref))
-    .limit(1);
+  const base = database.select().from(table).where(ownedWhere(type, ref));
+  const query = options.forUpdate ? base.for("update") : base;
+  const rows = await query.limit(1);
   return (rows[0] as RowOf[T] | undefined) ?? null;
 };
 
@@ -139,8 +138,9 @@ export const requireOwned = async <T extends WorkspaceResourceType>(
   database: Database,
   type: T,
   ref: OwnedRef<T>,
+  options: { forUpdate?: boolean } = {},
 ): Promise<RowOf[T]> => {
-  const row = await resolveOwned(database, type, ref);
+  const row = await resolveOwned(database, type, ref, options);
   if (!row) {
     const { label, notFoundMessage } = REGISTRY[type];
     throw new NotFoundError(notFoundMessage ?? `${label} not found`);
