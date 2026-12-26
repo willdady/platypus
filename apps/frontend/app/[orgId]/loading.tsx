@@ -100,7 +100,10 @@ export default function OrganizationLoading() {
               variant="header"
               fallbackHref={orgRoutes(orgId).settings.root}
             />
-            <HeaderHomeButton />
+            <HeaderHomeButton
+              href={orgRoutes(orgId).root}
+              label="Organization home"
+            />
           </div>
         }
         contentClassName="p-2"
@@ -121,7 +124,12 @@ export default function OrganizationLoading() {
   return (
     <SettingsShell
       menu={<OrgListSidebar currentOrgId={orgId} />}
-      headerLeft={<HeaderHomeButton />}
+      headerLeft={
+        <HeaderHomeButton
+          href={orgRoutes(orgId).root}
+          label="Organization home"
+        />
+      }
       columnWidth="narrow"
       menuWidth="wide"
       contentClassName="px-3"

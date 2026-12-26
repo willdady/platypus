@@ -50,7 +50,10 @@ export default async function OrgSettingsLayout({
               variant="header"
               fallbackHref={orgRoutes(orgId).settings.root}
             />
-            <HeaderHomeButton />
+            <HeaderHomeButton
+              href={orgRoutes(orgId).root}
+              label="Organization home"
+            />
           </div>
         }
         contentClassName="p-2"

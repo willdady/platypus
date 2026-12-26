@@ -61,6 +61,19 @@ afterEach(() => {
 });
 
 describe("OrganizationLoading", () => {
+  it.each(["/org2", "/org2/settings"])(
+    "keeps Home in the current organization on %s",
+    (pathname) => {
+      nav.pathname = pathname;
+
+      render(<OrganizationLoading />);
+
+      expect(
+        screen.getByRole("link", { name: "Organization home" }),
+      ).toHaveAttribute("href", "/org2");
+    },
+  );
+
   it("draws the Organization home from the cache, not placeholders", () => {
     render(<OrganizationLoading />);
 
