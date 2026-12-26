@@ -190,8 +190,7 @@ export type StartSubAgentTaskOptions = {
 };
 
 export type SubAgentTaskReady =
-  | { ok: true }
-  | { ok: false; outcome: SubAgentTaskOutcome };
+  { ok: true } | { ok: false; outcome: SubAgentTaskOutcome };
 
 export type SubAgentTask = {
   sessionId: string;

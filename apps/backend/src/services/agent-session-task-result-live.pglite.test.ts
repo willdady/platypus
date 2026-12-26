@@ -94,7 +94,10 @@ const streamChunks = (
   { type: "text-end", id },
   {
     type: "finish",
-    finishReason: { unified: finish, raw: finish === "length" ? "max_tokens" : finish },
+    finishReason: {
+      unified: finish,
+      raw: finish === "length" ? "max_tokens" : finish,
+    },
     usage: USAGE,
   },
 ];
@@ -115,7 +118,11 @@ const toolCallChunks = (
   },
 ];
 
-const textReply = (text: string, id = `t${Math.random()}`, finish: "stop" | "length" = "stop") =>
+const textReply = (
+  text: string,
+  id = `t${Math.random()}`,
+  finish: "stop" | "length" = "stop",
+) =>
   Promise.resolve({
     stream: convertArrayToReadableStream(streamChunks(text, id, finish)),
   });
@@ -170,9 +177,8 @@ vi.mock("./provider.ts", async (importOriginal) => ({
 useTempDiskStorage();
 
 const { startTurn } = await import("./turn-start.ts");
-const { loadActivePath, switchActivePath } = await import(
-  "./agent-session-messages.ts"
-);
+const { loadActivePath, switchActivePath } =
+  await import("./agent-session-messages.ts");
 const { runRegistry } = await import("../runs/run-registry.ts");
 const { default: app } = await import("../server.ts");
 const { DELEGATE_TOOL_NAME } = await import("../tools/turn-tool-names.ts");
@@ -348,9 +354,7 @@ const textOfMessage = (message: { content: unknown }) => {
 };
 
 const promptUserTexts = (prompt: LanguageModelV3CallOptions["prompt"]) =>
-  prompt
-    .filter((message) => message.role === "user")
-    .map(textOfMessage);
+  prompt.filter((message) => message.role === "user").map(textOfMessage);
 
 const waitForStatus = async (status: string, id = SESSION) =>
   vi.waitFor(async () => expect(await sessionStatus(id)).toBe(status), {
@@ -431,25 +435,26 @@ describe("background delegation with the real AgentRunner", () => {
       ),
     ).toBe(true);
     expect(parentModel.doStream).toBeDefined();
-    const parentUsage = (
-      reply?.metadata as { tokenUsage?: { inputTokens: number; outputTokens: number } }
-    )?.tokenUsage;
+    const parentUsage = reply?.metadata?.tokenUsage;
     expect(parentUsage).toEqual({ inputTokens: 30, outputTokens: 12 });
     expect(providerState.childPrompts).toHaveLength(1);
     expect(await inboxRows()).toEqual([]);
     await response.body?.cancel();
 
     releaseChild.resolve();
-    await vi.waitFor(async () => {
-      const rows = await inboxRows();
-      expect(rows).toHaveLength(1);
-      expect(rows[0]).toMatchObject({
-        kind: "task_result",
-        state: "waiting",
-        task_outcome: "succeeded",
-        parts: [{ type: "text", text: "Child finished." }],
-      });
-    }, { timeout: 10_000 });
+    await vi.waitFor(
+      async () => {
+        const rows = await inboxRows();
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({
+          kind: "task_result",
+          state: "waiting",
+          task_outcome: "succeeded",
+          parts: [{ type: "text", text: "Child finished." }],
+        });
+      },
+      { timeout: 10_000 },
+    );
     expect(await sessionStatus()).toBe("succeeded");
   });
 
@@ -483,10 +488,13 @@ describe("background delegation with the real AgentRunner", () => {
     providerState.models.set("child-model", childModel);
 
     const first = await startTurnWith({ id: "u-1", text: "start" });
-    await vi.waitFor(async () => {
-      expect(await inboxRows()).toHaveLength(1);
-      expect(await sessionStatus()).toBe("succeeded");
-    }, { timeout: 10_000 });
+    await vi.waitFor(
+      async () => {
+        expect(await inboxRows()).toHaveLength(1);
+        expect(await sessionStatus()).toBe("succeeded");
+      },
+      { timeout: 10_000 },
+    );
     await first.body?.cancel();
     const before = providerState.parentPrompts.length;
     expect(await sessionStatus()).toBe("succeeded");
@@ -496,7 +504,10 @@ describe("background delegation with the real AgentRunner", () => {
       text: "what happened?",
       parentId: (await activeMessages()).at(-1)?.id ?? null,
     });
-    await vi.waitFor(() => expect(providerState.parentPrompts.length).toBeGreaterThan(before), { timeout: 10_000 });
+    await vi.waitFor(
+      () => expect(providerState.parentPrompts.length).toBeGreaterThan(before),
+      { timeout: 10_000 },
+    );
     await waitForStatus("succeeded");
     await second.body?.cancel();
 
@@ -534,7 +545,12 @@ describe("background delegation with the real AgentRunner", () => {
     const childModel = new MockLanguageModelV3({
       doStream: (options) => {
         providerState.childPrompts.push(options.prompt);
-        return heldReply("Late result.", "c1", releaseChild.promise, options.abortSignal);
+        return heldReply(
+          "Late result.",
+          "c1",
+          releaseChild.promise,
+          options.abortSignal,
+        );
       },
       doGenerate: () => Promise.reject(new Error("no generation")),
     });
@@ -569,7 +585,9 @@ describe("background delegation with the real AgentRunner", () => {
     const response = await startTurnWith({});
     await vi.waitFor(() => expect(parentCall).toBe(2), { timeout: 10_000 });
     releaseChild.resolve();
-    await vi.waitFor(async () => expect((await inboxRows()).length).toBe(1), { timeout: 10_000 });
+    await vi.waitFor(async () => expect((await inboxRows()).length).toBe(1), {
+      timeout: 10_000,
+    });
     releaseParent.resolve();
     await vi.waitFor(() => expect(parentCall).toBe(3), { timeout: 10_000 });
     await waitForStatus("succeeded");
@@ -609,8 +627,16 @@ describe("background delegation with the real AgentRunner", () => {
         if (parentCall === 1) {
           return Promise.resolve({
             stream: convertArrayToReadableStream([
-              ...toolCallChunks(DELEGATE_TOOL_NAME, "call-1", JSON.stringify({ subAgent: "Child", task: "First" })).slice(0, -1),
-              ...toolCallChunks(DELEGATE_TOOL_NAME, "call-2", JSON.stringify({ subAgent: "Child", task: "Second" })).slice(1, -1),
+              ...toolCallChunks(
+                DELEGATE_TOOL_NAME,
+                "call-1",
+                JSON.stringify({ subAgent: "Child", task: "First" }),
+              ).slice(0, -1),
+              ...toolCallChunks(
+                DELEGATE_TOOL_NAME,
+                "call-2",
+                JSON.stringify({ subAgent: "Child", task: "Second" }),
+              ).slice(1, -1),
               {
                 type: "finish",
                 finishReason: { unified: "tool-calls", raw: "tool_calls" },
@@ -628,10 +654,13 @@ describe("background delegation with the real AgentRunner", () => {
     providerState.models.set("child-model", childModel);
 
     const first = await startTurnWith({ id: "u-1", text: "go" });
-    await vi.waitFor(async () => {
-      expect(await inboxRows()).toHaveLength(2);
-      expect(await sessionStatus()).toBe("succeeded");
-    }, { timeout: 10_000 });
+    await vi.waitFor(
+      async () => {
+        expect(await inboxRows()).toHaveLength(2);
+        expect(await sessionStatus()).toBe("succeeded");
+      },
+      { timeout: 10_000 },
+    );
     await first.body?.cancel();
     const rows = await inboxRows();
     expect(rows.map((row) => row.task_agent_session_id)).toEqual([
@@ -644,7 +673,11 @@ describe("background delegation with the real AgentRunner", () => {
       text: "results?",
       parentId: (await activeMessages()).at(-1)?.id ?? null,
     });
-    await vi.waitFor(() => expect(providerState.parentPrompts.length).toBeGreaterThanOrEqual(3), { timeout: 10_000 });
+    await vi.waitFor(
+      () =>
+        expect(providerState.parentPrompts.length).toBeGreaterThanOrEqual(3),
+      { timeout: 10_000 },
+    );
     await waitForStatus("succeeded");
     await second.body?.cancel();
     const prompt = providerState.parentPrompts.at(-1) ?? [];
@@ -669,7 +702,12 @@ describe("background delegation with the real AgentRunner", () => {
       doStream: (options) => {
         providerState.childPrompts.push(options.prompt);
         childEntered.resolve();
-        return heldReply("Done anyway.", "c1", releaseChild.promise, options.abortSignal);
+        return heldReply(
+          "Done anyway.",
+          "c1",
+          releaseChild.promise,
+          options.abortSignal,
+        );
       },
       doGenerate: () => Promise.reject(new Error("no generation")),
     });
@@ -685,7 +723,12 @@ describe("background delegation with the real AgentRunner", () => {
             JSON.stringify({ subAgent: "Child", task: "Keep going" }),
           );
         }
-        return heldReply("Parent still streaming.", "p2", new Promise<void>(() => {}), options.abortSignal);
+        return heldReply(
+          "Parent still streaming.",
+          "p2",
+          new Promise<void>(() => {}),
+          options.abortSignal,
+        );
       },
       doGenerate: () => Promise.reject(new Error("no generation")),
     });
@@ -704,16 +747,19 @@ describe("background delegation with the real AgentRunner", () => {
     expect((await childSessions())[0]?.status).toBe("running");
 
     releaseChild.resolve();
-    await vi.waitFor(async () => {
-      const rows = await inboxRows();
-      expect(rows).toHaveLength(1);
-      expect(rows[0]).toMatchObject({
-        kind: "task_result",
-        state: "waiting",
-        task_outcome: "succeeded",
-        parts: [{ type: "text", text: "Done anyway." }],
-      });
-    }, { timeout: 10_000 });
+    await vi.waitFor(
+      async () => {
+        const rows = await inboxRows();
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({
+          kind: "task_result",
+          state: "waiting",
+          task_outcome: "succeeded",
+          parts: [{ type: "text", text: "Done anyway." }],
+        });
+      },
+      { timeout: 10_000 },
+    );
     expect((await childSessions())[0]?.status).toBe("succeeded");
   });
 
@@ -756,11 +802,13 @@ describe("background delegation with the real AgentRunner", () => {
           return Promise.resolve({
             stream: convertArrayToReadableStream([
               ...tools.flatMap((chunks, index) =>
-                chunks.slice(0, -1).map((chunk, chunkIndex) =>
-                  chunkIndex === 0 && index > 0
-                    ? ({ ...chunk, type: "tool-input-start" } as never)
-                    : chunk,
-                ),
+                chunks
+                  .slice(0, -1)
+                  .map((chunk, chunkIndex) =>
+                    chunkIndex === 0 && index > 0
+                      ? ({ ...chunk, type: "tool-input-start" } as never)
+                      : chunk,
+                  ),
               ),
               {
                 type: "finish",
@@ -778,10 +826,13 @@ describe("background delegation with the real AgentRunner", () => {
     providerState.models.set("child-model", childModel);
 
     const response = await startTurnWith({});
-    await vi.waitFor(async () => {
-      expect(await inboxRows()).toHaveLength(4);
-      expect(await sessionStatus()).toBe("succeeded");
-    }, { timeout: 15_000 });
+    await vi.waitFor(
+      async () => {
+        expect(await inboxRows()).toHaveLength(4);
+        expect(await sessionStatus()).toBe("succeeded");
+      },
+      { timeout: 15_000 },
+    );
     await response.body?.cancel();
     const rows = await inboxRows();
     const byText = new Map(
@@ -797,18 +848,22 @@ describe("background delegation with the real AgentRunner", () => {
       [...byText.keys()].some(
         (text) =>
           text.includes("cut at the top") &&
-          text.includes("[Incomplete: the sub-agent stopped at its model's output token limit"),
+          text.includes(
+            "[Incomplete: the sub-agent stopped at its model's output token limit",
+          ),
       ),
     ).toBe(true);
     expect(
       [...byText.keys()].some(
         (text) =>
           text.includes("noop result: ok") &&
-          text.includes("[Incomplete: the sub-agent's loop was stopped at its step limit"),
+          text.includes(
+            "[Incomplete: the sub-agent's loop was stopped at its step limit",
+          ),
       ),
     ).toBe(true);
 
-    // A delegated Session whose Tools fail to load still saves a failed result.
+    // why: a delegated Session whose Tools fail to load still saves a failed result
     await pg.exec(`
       DELETE FROM "agent_session";
       UPDATE "agent" SET "max_steps" = null, "tool_set_ids" = '["${BROKEN_TOOLSET_ID}"]'::jsonb
@@ -835,14 +890,17 @@ describe("background delegation with the real AgentRunner", () => {
     providerState.models.set("parent-model", parentModel2);
     providerState.models.set("child-model", normalChild);
     const second = await startTurnWith({ id: "u-broken", text: "broken" });
-    await vi.waitFor(async () => {
-      expect(await inboxRows()).toHaveLength(1);
-      expect(await sessionStatus()).toBe("succeeded");
-    }, { timeout: 15_000 });
+    await vi.waitFor(
+      async () => {
+        expect(await inboxRows()).toHaveLength(1);
+        expect(await sessionStatus()).toBe("succeeded");
+      },
+      { timeout: 15_000 },
+    );
     await second.body?.cancel();
     const broken = (await inboxRows())[0];
-    expect(broken?.task_outcome).toBe("failed");
-    expect((broken?.parts[0] as { text?: string }).text).toContain(
+    expect(broken.task_outcome).toBe("failed");
+    expect((broken.parts[0] as { text?: string }).text).toContain(
       'Sub-agent "Child" did not complete: Tools unavailable',
     );
   });
@@ -882,24 +940,30 @@ describe("background delegation with the real AgentRunner", () => {
 
     const response = await startTurnWith({});
     await childEntered.promise;
-    await vi.waitFor(async () => {
-      expect(await childSessions()).toHaveLength(1);
-      expect(await sessionStatus()).toBe("succeeded");
-    }, { timeout: 10_000 });
+    await vi.waitFor(
+      async () => {
+        expect(await childSessions()).toHaveLength(1);
+        expect(await sessionStatus()).toBe("succeeded");
+      },
+      { timeout: 10_000 },
+    );
     await response.body?.cancel();
-    const child = (await childSessions())[0]!;
+    const child = (await childSessions())[0];
     const stop = await app.request(`${BASE}/${child.id}/cancel`, {
       method: "POST",
     });
     expect(stop.status).toBe(200);
-    await vi.waitFor(async () => {
-      const rows = await inboxRows();
-      expect(rows).toHaveLength(1);
-      expect(rows[0]?.task_outcome).toBe("stopped");
-    }, { timeout: 10_000 });
+    await vi.waitFor(
+      async () => {
+        const rows = await inboxRows();
+        expect(rows).toHaveLength(1);
+        expect(rows[0]?.task_outcome).toBe("stopped");
+      },
+      { timeout: 10_000 },
+    );
     const row = (await inboxRows())[0];
-    expect((row?.parts[0] as { text?: string }).text).toContain("parti");
-    expect((row?.parts[0] as { text?: string }).text).toContain(
+    expect((row.parts[0] as { text?: string }).text).toContain("parti");
+    expect((row.parts[0] as { text?: string }).text).toContain(
       "[Stopped: the user stopped this task before it finished",
     );
   });
@@ -929,14 +993,17 @@ describe("background delegation with the real AgentRunner", () => {
     providerState.models.set("child-model", childModel);
 
     const first = await startTurnWith({ id: "u-1", text: "go" });
-    await vi.waitFor(async () => {
-      expect(await inboxRows()).toHaveLength(1);
-      expect(await sessionStatus()).toBe("succeeded");
-    }, { timeout: 10_000 });
+    await vi.waitFor(
+      async () => {
+        expect(await inboxRows()).toHaveLength(1);
+        expect(await sessionStatus()).toBe("succeeded");
+      },
+      { timeout: 10_000 },
+    );
     await first.body?.cancel();
-    const entry = (await inboxRows())[0]!;
+    const entry = (await inboxRows())[0];
 
-    // Crash before the reply is saved: a dead run's taken_by is retaken and delivered.
+    // why: crash before the reply is saved; a dead run's taken_by is retaken and delivered
     await pg.query(
       `UPDATE "agent_session_inbox" SET "taken_by" = 'dead-claim'
        WHERE "agent_session_id" = $1 AND "id" = $2`,
@@ -948,7 +1015,11 @@ describe("background delegation with the real AgentRunner", () => {
       text: "again?",
       parentId: (await activeMessages()).at(-1)?.id ?? null,
     });
-    await vi.waitFor(() => expect(providerState.parentPrompts.length).toBeGreaterThan(beforeCalls), { timeout: 10_000 });
+    await vi.waitFor(
+      () =>
+        expect(providerState.parentPrompts.length).toBeGreaterThan(beforeCalls),
+      { timeout: 10_000 },
+    );
     await waitForStatus("succeeded");
     await second.body?.cancel();
     expect(
@@ -956,7 +1027,7 @@ describe("background delegation with the real AgentRunner", () => {
     ).toContain("Crash-safe result.");
     expect((await inboxRows())[0]?.state).toBe("delivered");
 
-    // Crash after the reply is saved: the saved part wins and only marks it delivered.
+    // why: crash after the reply is saved; the saved part wins and only marks it delivered
     const replyWithResult = (await activeMessages()).at(-1)!;
     expect(
       replyWithResult.parts.some(
@@ -974,7 +1045,11 @@ describe("background delegation with the real AgentRunner", () => {
       text: "once more",
       parentId: replyWithResult.id,
     });
-    await vi.waitFor(() => expect(providerState.parentPrompts.length).toBeGreaterThan(beforeThird), { timeout: 10_000 });
+    await vi.waitFor(
+      () =>
+        expect(providerState.parentPrompts.length).toBeGreaterThan(beforeThird),
+      { timeout: 10_000 },
+    );
     await waitForStatus("succeeded");
     await third.body?.cancel();
     expect(
@@ -1012,23 +1087,30 @@ describe("background delegation with the real AgentRunner", () => {
     providerState.models.set("child-model", childModel);
 
     const first = await startTurnWith({ id: "u-1", text: "go" });
-    await vi.waitFor(async () => {
-      expect(await inboxRows()).toHaveLength(1);
-      expect(await sessionStatus()).toBe("succeeded");
-    }, { timeout: 10_000 });
+    await vi.waitFor(
+      async () => {
+        expect(await inboxRows()).toHaveLength(1);
+        expect(await sessionStatus()).toBe("succeeded");
+      },
+      { timeout: 10_000 },
+    );
     await first.body?.cancel();
     const original = await activeMessages();
     const delegatingReply = original.at(-1)!;
-    const firstUser = original[0]!;
+    const firstUser = original[0];
 
-    // Edit: start a branch from the first user message that leaves the delegating reply out.
+    // why: edit starts a branch from the first user message that leaves the delegating reply out
     const editedCalls = providerState.parentPrompts.length;
     const edited = await startTurnWith({
       id: "u-edited",
       text: "edited",
       parentId: firstUser.id,
     });
-    await vi.waitFor(() => expect(providerState.parentPrompts.length).toBeGreaterThan(editedCalls), { timeout: 10_000 });
+    await vi.waitFor(
+      () =>
+        expect(providerState.parentPrompts.length).toBeGreaterThan(editedCalls),
+      { timeout: 10_000 },
+    );
     await waitForStatus("succeeded");
     await edited.body?.cancel();
     expect(
@@ -1038,7 +1120,7 @@ describe("background delegation with the real AgentRunner", () => {
     ).toBe(false);
     expect((await inboxRows())[0]?.state).toBe("waiting");
 
-    // Switch back to the original delegating reply.
+    // why: switch back to the original delegating reply
     await switchActivePath(SESSION, delegatingReply.id);
     const backCalls = providerState.parentPrompts.length;
     const back = await startTurnWith({
@@ -1046,7 +1128,11 @@ describe("background delegation with the real AgentRunner", () => {
       text: "back",
       parentId: delegatingReply.id,
     });
-    await vi.waitFor(() => expect(providerState.parentPrompts.length).toBeGreaterThan(backCalls), { timeout: 10_000 });
+    await vi.waitFor(
+      () =>
+        expect(providerState.parentPrompts.length).toBeGreaterThan(backCalls),
+      { timeout: 10_000 },
+    );
     await waitForStatus("succeeded");
     await back.body?.cancel();
     expect(

@@ -760,9 +760,8 @@ const replaceTaskResultPartsInMessages = (
         data: result,
       };
     });
-    return changed
-      ? { ...message, parts: parts as PlatypusUIMessage["parts"] }
-      : message;
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- set in a callback, which TS narrowing does not track
+    return changed ? { ...message, parts } : message;
   });
 
 const runStreamedDrive = (

@@ -667,10 +667,11 @@ describe("the in-flight registry", () => {
     const indexOfResult = messages.findIndex(
       (message) =>
         message.role === "assistant" &&
-        message.content.some((part) =>
-          part.text.includes(
-            'Result from Agent "Child" (succeeded): found it',
-          ),
+        message.content.some(
+          (part) =>
+            part.text?.includes(
+              'Result from Agent "Child" (succeeded): found it',
+            ) === true,
         ),
     );
     expect(indexOfResult).toBeGreaterThan(0);
@@ -678,8 +679,8 @@ describe("the in-flight registry", () => {
       messages.some(
         (message) =>
           message.role === "user" &&
-          message.content.some((part) =>
-            part.text.includes('Result from Agent "Child"'),
+          message.content.some(
+            (part) => part.text?.includes('Result from Agent "Child"') === true,
           ),
       ),
     ).toBe(false);

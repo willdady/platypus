@@ -2443,9 +2443,7 @@ updated recap
         {
           id: "s1:1",
           role: "assistant",
-          parts: [
-            taskResult("Remember I live in Austin"),
-          ],
+          parts: [taskResult("Remember I live in Austin")],
         },
       ]);
       mockGenerateText.mockImplementationOnce((options: { prompt: string }) => {

@@ -473,8 +473,7 @@ export class AgentSessionSink implements RunSink {
       status,
       reply,
       failure: ending?.error?.message,
-      truncatedByTokenLimit:
-        ending?.stats?.truncatedByTokenLimit === true,
+      truncatedByTokenLimit: ending?.stats?.truncatedByTokenLimit === true,
       stoppedAtStepLimit: ending?.stats?.stoppedAtStepLimit === true,
       agentName,
     });

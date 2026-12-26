@@ -267,8 +267,7 @@ export const createInboxSteering = (
         const data: TaskResultData = {
           agentSessionId: taskAgentSessionId,
           agentName:
-            taskAgentNames.get(taskAgentSessionId) ??
-            "the delegated Agent",
+            taskAgentNames.get(taskAgentSessionId) ?? "the delegated Agent",
           outcome: outcome.data,
           text: inboxTextOfParts(entry.parts),
         };

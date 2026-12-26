@@ -1,9 +1,6 @@
 import type { PlatypusUIMessage } from "../types.ts";
 import { isSteeringMessagePart } from "./steering-message-parts.ts";
-import {
-  isTaskResultPart,
-  taskResultDisplayText,
-} from "./task-result.ts";
+import { isTaskResultPart, taskResultDisplayText } from "./task-result.ts";
 
 export type MessageSpeaker = "user" | "assistant";
 

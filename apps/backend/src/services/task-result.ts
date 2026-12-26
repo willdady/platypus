@@ -119,7 +119,7 @@ export const taskResultForSessionEnd = ({
     };
   }
 
-  const cutShort = truncatedByTokenLimit || stoppedAtStepLimit;
+  const cutShort = [truncatedByTokenLimit, stoppedAtStepLimit].some(Boolean);
   const answer = cutShort ? undefined : written.at(-1);
   const text =
     (answer ?? allText) || summarizeToolResult(finalToolResult(reply));
@@ -301,9 +301,7 @@ export const insertTaskResultInboxEntry = async (
   const [existing] = await database
     .select({ id: agentSessionInboxTable.id })
     .from(agentSessionInboxTable)
-    .where(
-      eq(agentSessionInboxTable.taskAgentSessionId, taskAgentSessionId),
-    )
+    .where(eq(agentSessionInboxTable.taskAgentSessionId, taskAgentSessionId))
     .limit(1);
   if (existing) return;
 
