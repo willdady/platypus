@@ -251,6 +251,9 @@ export const agentSession = pgTable(
       .text("memory_extraction_status")
       .default("pending"),
     memoryCursorId: t.text("memory_cursor_id"),
+    memoryAttempts: t.integer("memory_attempts").notNull().default(0),
+    memoryClaim: t.text("memory_claim"),
+    memoryClaimedAt: t.timestamp("memory_claimed_at"),
 
     memorySnapshot: t.text("memory_snapshot"),
 
@@ -380,6 +383,22 @@ export const agentSessionSummary = pgTable(
     }).onDelete("cascade"),
   ],
 );
+
+export type AgentSessionRecapCoveredMessage = { id: string; chars: number };
+
+export const agentSessionRecap = pgTable("agent_session_recap", (t) => ({
+  agentSessionId: t
+    .text("agent_session_id")
+    .primaryKey()
+    .references((): AnyPgColumn => agentSession.id, { onDelete: "cascade" }),
+  recap: t.text("recap").notNull(),
+  coveredMessages: t
+    .jsonb("covered_messages")
+    .$type<AgentSessionRecapCoveredMessage[]>()
+    .notNull(),
+  createdAt: t.timestamp("created_at").notNull().defaultNow(),
+  updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}));
 
 export const userFact = pgTable(
   "user_fact",

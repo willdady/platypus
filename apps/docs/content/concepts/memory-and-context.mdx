@@ -33,8 +33,8 @@ A Provider with an embedding model and a type that supports embeddings also
 becomes the Workspace's **Memory Embedding Provider**. Leave **Memory Extraction
 Provider** **Disabled** and nothing new is extracted — but summaries already
 written stay in the prompt until they age out of the window below. A **Memory
-Embedding Provider** is a separate choice, used to generate embeddings for
-memory summaries. If either dropdown is empty, see [The two Provider
+Embedding Provider** is a separate choice; Session recaps do not use it. If
+either dropdown is empty, see [The two Provider
 dropdowns](/administering/workspaces#the-two-provider-dropdowns).
 
 While Memory is off, the Workspace Owner and Org Admins see a note above the
@@ -46,8 +46,8 @@ note again.
 
 ### What the model sees
 
-Once Memory is on, today's summary and those from the previous **2 days** are injected into
-**every** Turn in that Workspace, for every Agent. It is not opt-in per Agent
+Once Memory is on, any daily summary already stored from today or the previous
+**2 days** is injected into **every** Turn in that Workspace, for every Agent. It is not opt-in per Agent
 and there is no way to exclude one Agent from it. The one exception is an
 [A2A](/building-with-platypus/a2a-endpoints#memories) Session, which gets them only
 when its endpoint has **Include Memories** on.
@@ -59,14 +59,12 @@ summaries.
 
 <Callout type="warning">
   Saying something memorable and expecting the assistant to recall it later in
-  the same Session is the trap. Extraction runs in the background and writes a
-  summary of today, but the Session you are in keeps the summaries it started
-  with — so the new fact never appears, and the assistant looks like it has
-  forgotten something you just told it. Within one Session, the conversation
-  itself is what carries recent facts; summaries carry what happened in _other_
-  Sessions. To pull in fresh summaries, start a new Session once the next
-  background extraction pass has run (see
-  [`MEMORY_EXTRACTION_INTERVAL_MS`](/reference/backend-configuration#background-workers)).
+  the same Session is the trap. The Memory extraction job runs in the background
+  and writes a Session recap, not a new daily summary, so the Session you are in
+  keeps the summaries it started with — the new fact does not appear, and the
+  assistant looks like it has forgotten something you just told it. Within one
+  Session, the conversation itself is what carries recent facts; stored daily
+  summaries carry what happened in _other_ Sessions until they age out.
 </Callout>
 
 A **Trigger** run is the exception to all of the above: it gets no summaries
@@ -76,28 +74,39 @@ run](/building-with-platypus/triggers#memories-in-a-run).
 
 ### What Memory is built from
 
-Memory is extracted from the text of your Sessions, and only that. Attached files
-and tool results are never remembered. An
-[A2A](/building-with-platypus/a2a-endpoints#memories) Session is read only when its
-endpoint has **Extract Memories** on, and a [Trigger
+Memory reads only the text of your Sessions, never attached files or tool
+results. Once a Session has been quiet for an hour, the Memory extraction job
+writes one **Session recap** for it: the topic, decisions, outcome and open
+items, in at most about 300 words of plain text. Names, identifiers, file names
+and error codes are kept exactly. A recap is stored with its Session and deleted
+with it. A Session the Agent never answered with text gets none, and a Session
+you continue later folds only its new messages into the recap already written.
+
+Only messages on the **Active path** are read. If a message already read was
+edited, deleted or switched away from, the recap is rebuilt from the first
+message without it. A long Session is read in several passes. After three failed
+attempts the job leaves the Session alone until the Session changes.
+
+An [A2A](/building-with-platypus/a2a-endpoints#memories) Session is read only
+when its endpoint has **Extract Memories** on, and a [Trigger
 run](/building-with-platypus/triggers#memories-in-a-run)'s Transcript only when
-its Trigger has **Extract Memories** on. Of a message's
-Alternatives, only the one on screen is read — but anything extracted before
-you switched away from it stays remembered.
+its Trigger has **Extract Memories** on. Of a message's Alternatives, only the
+one on screen is read.
 
 When Memory is turned on, it reads at most **five** old Sessions per Agent in
 that Workspace, counting only the User's own Sessions active in the last **30
 days**. Older Sessions, and every Trigger run or A2A Session that existed at
-that moment, are left out. A message sent afterwards is read as normal.
+that moment, are left out. A message sent afterwards is read as normal. Messages
+left out this way stay out of recaps.
 
 <Callout type="warning">
-  There is no screen for viewing, editing, or deleting the daily summaries
-  Memory writes, and deleting a Session does not remove what was already
-  extracted from it. Asking the assistant to forget something only changes
-  today's summary. Short of deleting the Workspace, or transferring it with
-  **Keep history** off, there is no way to delete summaries. Treat anything you
-  say in a Workspace with Memory on as something it may keep. **User facts** are
-  different: view, add, edit and delete them on the **Memory** page below.
+  There is no screen for viewing, editing, or deleting Session recaps, and
+  deleting a Session removes its recap but not anything already written into an
+  older daily summary. Short of deleting the Workspace, or transferring it with
+  **Keep history** off, there is no way to delete recaps or stored summaries.
+  Treat anything you say in a Workspace with Memory on as something it may keep.
+  **User facts** are different: view, add, edit and delete them on the
+  **Memory** page below.
 </Callout>
 
 ## User facts and the Memory page

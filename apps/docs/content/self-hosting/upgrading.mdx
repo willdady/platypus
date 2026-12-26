@@ -222,15 +222,17 @@ every Agent's grants, keeping every other Tool set in place and in order. Agents
 get no memory tools, and the System prompt no longer names any.
 
 **Memory Summary Retention** is gone from the Workspace form and the API.
-Daily memory summaries themselves are unchanged: the extraction job still
-writes them and they still reach the System prompt.
-
-On upgrade, Memory reads only a few recent Sessions of each Agent — see
-[What Memory is built from](/concepts/memory-and-context#what-memory-is-built-from)
-for the limit.
+The extraction job no longer writes daily memory summaries. Once a Session has
+been quiet for an hour, it writes a **Session recap** for that Session instead.
+Daily summaries already stored stay in the System prompt until they age out,
+and no new ones are written. On upgrade, recaps start afresh from the recent
+Sessions Memory reads — only a few recent Sessions of each Agent, see [What
+Memory is built from](/concepts/memory-and-context#what-memory-is-built-from)
+for the limit. Agents are not given recaps yet.
 
 **Memory Extraction Model**, its Job settings, and the Workspace's **Memory
-Extraction Provider** and **Memory Embedding Provider** stay.
+Extraction Provider** and **Memory Embedding Provider** stay; Session recaps do
+not use the **Memory Embedding Provider**.
 
 ### Chats are stored under new names
 
