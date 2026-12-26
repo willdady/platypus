@@ -841,6 +841,7 @@ export function AgentSessionView({
         agentSessionId={agentSessionId}
         isNewSession={agentSessionData === null}
         turnInFlight={turnInFlight}
+        openSessionIsDelegated={delegatedTaskReadOnly || Boolean(delegatedBy)}
         onClose={closeArtifact}
       />
     ) : null;

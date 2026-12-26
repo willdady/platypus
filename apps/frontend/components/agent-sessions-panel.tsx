@@ -1,42 +1,45 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, type ComponentProps } from "react";
-import Link from "next/link";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useRouter } from "next/navigation";
 import { useSWRConfig } from "swr";
-import useSWRInfinite from "swr/infinite";
 import { Loader2, MessageSquare, XIcon } from "lucide-react";
 import type { AgentSessionListItem } from "@platypus/schemas";
-import { A2aClientIcon } from "@/components/a2a-client-icon";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import { AgentSessionDeleteDialog } from "@/components/agent-session-delete-dialog";
+import {
+  AgentSessionRow,
+  type SessionListRow,
+} from "@/components/agent-session-row";
 import { LoadingRegion, SkeletonLine } from "@/components/list-skeletons";
 import { ListError, ListState } from "@/components/list-state";
-import { RowActionsMenu } from "@/components/row-actions-menu";
+import { SessionsTrayLink } from "@/components/sessions-tray-link";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useAgentSessionPages } from "@/hooks/use-agent-session-pages";
 import { useDeleteFlow } from "@/hooks/use-delete-flow";
-import { useSidePanelCoversSession } from "@/hooks/use-side-panel-covers-session";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { agentListsAndSessionListsMatcher } from "@/lib/agent-scope-refresh";
-import { a2aClientOf } from "@/lib/agent-session-a2a";
 import { deleteAgentSession } from "@/lib/agent-session-delete";
 import { agentSessionLabel } from "@/lib/agent-session-label";
 import { AGENT_SESSION_LIST_POLL_INTERVAL_MS } from "@/lib/agent-session-list-poll";
-import {
-  agentSessionListEntity,
-  scopedUrl,
-  type Scope,
-  type Serialized,
-} from "@/lib/api-write";
+import { agentSessionListEntity, type Scope } from "@/lib/api-write";
 import { canChangeAgentSession } from "@/lib/authorization";
 import { withSessionsTray, workspaceRoutes } from "@/lib/routes";
-import { cn, fetcher } from "@/lib/utils";
+
+export { SessionsTrayLink };
 
 const PAGE_SIZE = 30;
 const MAX_SHOWN_COUNT = 99;
 
 type SessionList = { results: AgentSessionListItem[]; totalCount: number };
-type SessionRow = Serialized<AgentSessionListItem>;
+type TrayTab = "sessions" | "delegated";
 
 // why: opening a Session remounts the view, so these outlive it to keep the button and the tray still
 const lastCountByWorkspace = new Map<string, number>();
@@ -47,7 +50,7 @@ function useRunningSessions(agentId: string | undefined, scope: Scope) {
     agentSessionListEntity({ agentId, status: "running", limit: 100 }),
     agentId ? scope : null,
     {
-      refreshInterval: (latest?: Serialized<SessionList>) =>
+      refreshInterval: (latest) =>
         latest?.results.length ? AGENT_SESSION_LIST_POLL_INTERVAL_MS : 0,
     },
   );
@@ -60,26 +63,6 @@ function useRefreshOnChange(value: unknown, refresh: () => void) {
     previous.current = value;
     refresh();
   });
-}
-
-// why: a tray that covers the Session closes on a pick, or the pick would change nothing on screen
-export function SessionsTrayLink({
-  href,
-  agentId,
-  trayOpen,
-  ...props
-}: Omit<ComponentProps<typeof Link>, "href"> & {
-  href: string;
-  agentId: string;
-  trayOpen: boolean;
-}) {
-  const covers = useSidePanelCoversSession();
-  return (
-    <Link
-      href={trayOpen && !covers ? withSessionsTray(href, agentId) : href}
-      {...props}
-    />
-  );
 }
 
 export function AgentSessionsButton({
@@ -153,6 +136,7 @@ export function AgentSessionsPanel({
   agentSessionId,
   isNewSession,
   turnInFlight,
+  openSessionIsDelegated = false,
   onClose,
 }: {
   scope: Scope & { workspaceId: string };
@@ -160,6 +144,7 @@ export function AgentSessionsPanel({
   agentSessionId: string;
   isNewSession: boolean;
   turnInFlight: boolean;
+  openSessionIsDelegated?: boolean;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -168,41 +153,62 @@ export function AgentSessionsPanel({
   const { mutate: mutateCache } = useSWRConfig();
   const canDelete = canChangeAgentSession(ownsWorkspace);
   const routes = workspaceRoutes(scope.orgId, scope.workspaceId);
+  const [chosenTab, setChosenTab] = useState<TrayTab | null>(null);
 
   const { data: running } = useRunningSessions(agentId, scope);
-  const { data, error, size, setSize, mutate } = useSWRInfinite<
-    Serialized<SessionList>,
-    unknown
-  >(
-    (index: number, previous: Serialized<SessionList> | null) => {
-      if (!backendUrl || !user) return null;
-      if (previous && index * PAGE_SIZE >= previous.totalCount) return null;
-      return scopedUrl(
-        backendUrl,
-        agentSessionListEntity({
-          agentId,
-          limit: PAGE_SIZE,
-          offset: index * PAGE_SIZE,
-        }),
-        scope,
-      );
-    },
-    fetcher,
-    { revalidateAll: true },
-  );
+  const sessionsPaging = useAgentSessionPages({
+    scope,
+    params: { agentId },
+    pageSize: PAGE_SIZE,
+  });
+
+  const activeTabRef = useRef<TrayTab>("sessions");
+  const delegatedPaging = useAgentSessionPages({
+    scope,
+    params: { agentId, kind: "delegated" },
+    pageSize: PAGE_SIZE,
+    refreshInterval: (latest) =>
+      activeTabRef.current === "delegated" &&
+      latest?.some((page) =>
+        page.results.some((session) => session.status === "running"),
+      )
+        ? AGENT_SESSION_LIST_POLL_INTERVAL_MS
+        : 0,
+  });
+
+  const openIsDelegated =
+    openSessionIsDelegated ||
+    delegatedPaging.results.some(
+      (session) =>
+        session.id === agentSessionId && session.delegatedBy !== undefined,
+    );
+  const activeTab: TrayTab =
+    chosenTab ?? (openIsDelegated ? "delegated" : "sessions");
+  activeTabRef.current = activeTab;
+  const hasDelegated = delegatedPaging.results.length > 0;
+
   // why: a global refresh skips infinite lists, so this one follows the turn and the running Sessions itself
   const runningIds = running?.results.map((session) => session.id).join();
   useRefreshOnChange(
     `${turnInFlight}|${runningIds ?? ""}`,
-    () => void mutate(),
+    () => void sessionsPaging.mutate(),
   );
 
-  const deleteFlow = useDeleteFlow<SessionRow>({
+  const lastSelectedTab = useRef<TrayTab | null>(null);
+  const selectTab = (tab: TrayTab) => {
+    if (lastSelectedTab.current === tab) return;
+    lastSelectedTab.current = tab;
+    setChosenTab(tab);
+    if (tab === "delegated") void delegatedPaging.mutate();
+  };
+
+  const deleteFlow = useDeleteFlow<SessionListRow>({
     delete: (session, url) => deleteAgentSession(url, scope, session.id),
     mutate: () => {
       if (!backendUrl) return;
       return Promise.all([
-        mutate(),
+        sessionsPaging.mutate(),
+        delegatedPaging.mutate(),
         mutateCache(agentListsAndSessionListsMatcher(backendUrl, scope)),
       ]);
     },
@@ -215,101 +221,153 @@ export function AgentSessionsPanel({
   const replying = running?.results ?? [];
   // why: pages are read by offset, so a Session that moves up mid-read can appear in two of them
   const seen = new Set(replying.map((session) => session.id));
-  const recent = (data?.flatMap((page) => page.results) ?? []).filter(
+  const recent = sessionsPaging.results.filter(
     ({ id }) => !seen.has(id) && Boolean(seen.add(id)),
   );
-  const hasMore =
-    data !== undefined &&
-    data.length * PAGE_SIZE < (data.at(-1)?.totalCount ?? 0);
-  const isLoadingMore = data !== undefined && data.length < size;
 
   const listRef = useRef<HTMLDivElement>(null);
-  const loaded = data !== undefined;
+  const loaded = sessionsPaging.loaded;
   useLayoutEffect(() => {
     if (loaded && listRef.current)
       listRef.current.scrollTop = scrollTopByAgent.get(agentId) ?? 0;
   }, [loaded, agentId]);
 
+  const activePaging =
+    activeTab === "delegated" ? delegatedPaging : sessionsPaging;
   const loadMoreRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const button = loadMoreRef.current;
-    if (!button || isLoadingMore) return;
+    if (!button || activePaging.isLoadingMore) return;
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry?.isIntersecting) void setSize((current) => current + 1);
+        if (entry?.isIntersecting)
+          void activePaging.setSize((current) => current + 1);
       },
       { root: listRef.current, rootMargin: "200px" },
     );
     observer.observe(button);
     return () => observer.disconnect();
-  }, [hasMore, isLoadingMore, size, setSize]);
+  }, [
+    activeTab,
+    activePaging.hasMore,
+    activePaging.isLoadingMore,
+    activePaging.size,
+    activePaging.setSize,
+  ]);
 
-  const rowClass = (current: boolean) =>
-    cn(
-      "group/session flex items-center gap-1 rounded-md pr-1 hover:bg-accent focus-within:bg-accent",
-      current && "bg-accent font-medium",
-    );
-  const list = (label: string, sessions: SessionRow[]) => (
+  const list = (label: string, sessions: SessionListRow[]) => (
     <div>
       <h3 className="mb-2 px-2 text-muted-foreground text-xs font-medium uppercase">
         {label}
       </h3>
       <ul aria-label={label} className="flex flex-col gap-0.5">
-        {sessions.map((session) => {
-          const current = session.id === agentSessionId;
-          const name = agentSessionLabel(session);
-          const client = a2aClientOf(session);
-          return (
-            <li key={session.id} className={rowClass(current)}>
-              <SessionsTrayLink
-                href={routes.sessions.detail(session.id)}
-                agentId={agentId}
-                trayOpen
-                aria-current={current ? "page" : undefined}
-                className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-sm"
-              >
-                {client && <A2aClientIcon client={client} />}
-                <span className="min-w-0 flex-1 truncate">{name}</span>
-                {client && (
-                  <span className="max-w-24 shrink-0 truncate text-xs text-muted-foreground">
-                    {client}
-                  </span>
-                )}
-                {session.status === "running" && (
-                  <Loader2
-                    role="img"
-                    aria-label="Replying"
-                    className="size-3 shrink-0 animate-spin text-muted-foreground"
-                  />
-                )}
-              </SessionsTrayLink>
-              {canDelete && (
-                <div
-                  className={cn(
-                    "group-hover/session:opacity-100 group-focus-within/session:opacity-100 has-data-[state=open]:opacity-100 pointer-coarse:opacity-100",
-                    !current && "opacity-0",
-                  )}
-                >
-                  <RowActionsMenu
-                    name={name}
-                    size="icon-xs"
-                    remove={{ onSelect: () => deleteFlow.request(session) }}
-                  />
-                </div>
-              )}
-            </li>
-          );
-        })}
+        {sessions.map((session) => (
+          <AgentSessionRow
+            key={session.id}
+            session={session}
+            href={routes.sessions.detail(session.id)}
+            current={session.id === agentSessionId}
+            trayAgentId={agentId}
+            canDelete={canDelete}
+            onDelete={deleteFlow.request}
+          />
+        ))}
       </ul>
     </div>
   );
 
-  return (
-    <section
-      aria-label="Agent sessions"
-      className="flex size-full flex-col overflow-hidden"
-    >
-      <div className="flex items-center justify-between border-b px-4 py-3">
+  const loadMoreButton = (paging: typeof sessionsPaging) =>
+    paging.hasMore ? (
+      <Button
+        ref={loadMoreRef}
+        variant="ghost"
+        size="sm"
+        className="self-center"
+        disabled={paging.isLoadingMore}
+        onClick={() => void paging.setSize((current) => current + 1)}
+      >
+        Load more
+      </Button>
+    ) : null;
+
+  const sessionsContent =
+    !sessionsPaging.loaded && sessionsPaging.error ? (
+      <ListError
+        error={sessionsPaging.error}
+        subject="sessions"
+        onRetry={() => void sessionsPaging.mutate()}
+      />
+    ) : !sessionsPaging.loaded ? (
+      <LoadingRegion
+        label="Loading sessions"
+        className="flex flex-col gap-5 px-2"
+      >
+        {Array.from({ length: 6 }, (_, index) => (
+          <SkeletonLine key={index} />
+        ))}
+      </LoadingRegion>
+    ) : (
+      <div className="flex flex-col gap-6">
+        {isNewSession && (
+          <p
+            aria-current="page"
+            className="flex h-9 shrink-0 items-center rounded-md bg-accent px-2 text-sm font-medium"
+          >
+            New session
+          </p>
+        )}
+        {replying.length > 0 && list("Replying now", replying)}
+        {recent.length > 0 && list("Recent", recent)}
+        {!isNewSession && !replying.length && !recent.length && (
+          <ListState variant="empty">No sessions yet.</ListState>
+        )}
+        {loadMoreButton(sessionsPaging)}
+      </div>
+    );
+
+  const delegatedContent =
+    !delegatedPaging.loaded && delegatedPaging.error ? (
+      <ListError
+        error={delegatedPaging.error}
+        subject="delegated tasks"
+        onRetry={() => void delegatedPaging.mutate()}
+      />
+    ) : !delegatedPaging.loaded ? (
+      <LoadingRegion
+        label="Loading delegated tasks"
+        className="flex flex-col gap-5 px-2"
+      >
+        {Array.from({ length: 6 }, (_, index) => (
+          <SkeletonLine key={index} />
+        ))}
+      </LoadingRegion>
+    ) : (
+      <div className="flex flex-col gap-6">
+        <ul aria-label="Delegated tasks" className="flex flex-col gap-0.5">
+          {delegatedPaging.results.map((session) => (
+            <AgentSessionRow
+              key={session.id}
+              session={session}
+              href={routes.sessions.detail(session.id)}
+              current={session.id === agentSessionId}
+              trayAgentId={agentId}
+              counterpart={
+                session.delegatedBy
+                  ? `from ${session.delegatedBy.agentName}`
+                  : undefined
+              }
+              canDelete={canDelete}
+              onDelete={deleteFlow.request}
+            />
+          ))}
+        </ul>
+        {loadMoreButton(delegatedPaging)}
+      </div>
+    );
+
+  const header = (tabs?: ReactNode) => (
+    <div className="flex flex-col gap-3 border-b px-4 py-3">
+      <div className="flex items-center justify-between">
         <h2 className="font-medium text-sm">Sessions with this agent</h2>
         <Button
           size="icon-xs"
@@ -320,58 +378,56 @@ export function AgentSessionsPanel({
           <XIcon />
         </Button>
       </div>
-      <div
-        ref={listRef}
-        className="flex-1 overflow-y-auto p-2 pt-4"
-        onScroll={(event) =>
-          scrollTopByAgent.set(agentId, event.currentTarget.scrollTop)
-        }
-      >
-        {!data && error ? (
-          <ListError
-            error={error}
-            subject="sessions"
-            onRetry={() => void mutate()}
-          />
-        ) : !data ? (
-          <LoadingRegion
-            label="Loading sessions"
-            className="flex flex-col gap-5 px-2"
-          >
-            {Array.from({ length: 6 }, (_, index) => (
-              <SkeletonLine key={index} />
-            ))}
-          </LoadingRegion>
-        ) : (
-          <div className="flex flex-col gap-6">
-            {isNewSession && (
-              <p
-                aria-current="page"
-                className="flex h-9 shrink-0 items-center rounded-md bg-accent px-2 text-sm font-medium"
-              >
-                New session
-              </p>
-            )}
-            {replying.length > 0 && list("Replying now", replying)}
-            {recent.length > 0 && list("Recent", recent)}
-            {!isNewSession && !replying.length && !recent.length && (
-              <ListState variant="empty">No sessions yet.</ListState>
-            )}
-            {hasMore && (
-              <Button
-                ref={loadMoreRef}
-                variant="ghost"
-                size="sm"
-                className="self-center"
-                disabled={isLoadingMore}
-                onClick={() => void setSize((current) => current + 1)}
-              >
-                Load more
-              </Button>
-            )}
-          </div>
-        )}
-      </div>
+      {tabs}
+    </div>
+  );
+
+  const body = (content: ReactNode) => (
+    <div
+      ref={listRef}
+      className="flex-1 overflow-y-auto p-2 pt-4"
+      onScroll={(event) =>
+        scrollTopByAgent.set(agentId, event.currentTarget.scrollTop)
+      }
+    >
+      {content}
+    </div>
+  );
+
+  return (
+    <section
+      aria-label="Agent sessions"
+      className="flex size-full flex-col overflow-hidden"
+    >
+      {hasDelegated ? (
+        <Tabs
+          value={activeTab}
+          onValueChange={(value) => selectTab(value as TrayTab)}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          {header(
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="sessions">Sessions</TabsTrigger>
+              <TabsTrigger value="delegated">Delegated tasks</TabsTrigger>
+            </TabsList>,
+          )}
+          {body(
+            <>
+              <TabsContent value="sessions" className="mt-0">
+                {sessionsContent}
+              </TabsContent>
+              <TabsContent value="delegated" className="mt-0">
+                {delegatedContent}
+              </TabsContent>
+            </>,
+          )}
+        </Tabs>
+      ) : (
+        <>
+          {header()}
+          {body(sessionsContent)}
+        </>
+      )}
       <AgentSessionDeleteDialog
         scope={scope}
         agentSessionId={deleteFlow.target?.id}

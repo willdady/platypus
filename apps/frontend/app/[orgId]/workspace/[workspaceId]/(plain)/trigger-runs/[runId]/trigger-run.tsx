@@ -1,10 +1,19 @@
 "use client";
 
-import { use, useCallback, useRef } from "react";
+import { use, useCallback, useEffect, useMemo, useRef } from "react";
 import type { ReactNode } from "react";
+import { useSWRConfig } from "swr";
+import type {
+  AgentResponse,
+  ArchivedAgent,
+  RunEvent,
+  TriggerRunDetailResponse,
+} from "@platypus/schemas";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { useRevalidateOnRestore } from "@/hooks/use-revalidate-on-restore";
-import type { RunEvent, TriggerRunDetailResponse } from "@platypus/schemas";
+import { useScopedList } from "@/hooks/use-scoped-list";
+import { useAgentSessionPages } from "@/hooks/use-agent-session-pages";
+import { useDeleteFlow } from "@/hooks/use-delete-flow";
 import { TriggerRunRow } from "@/components/trigger-run-row";
 import { RunTimeline } from "@/components/run-timeline";
 import {
@@ -16,11 +25,22 @@ import { FetchErrorNotice } from "@/components/fetch-error-notice";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TriggerRunRowSkeleton } from "@/components/trigger-run-row-skeleton";
 import { LoadingRegion } from "@/components/list-skeletons";
+import { AgentSessionDeleteDialog } from "@/components/agent-session-delete-dialog";
+import {
+  AgentSessionRow,
+  type SessionListRow,
+} from "@/components/agent-session-row";
+import { PageHeader } from "@/components/page-header";
+import { useAuth, useBackendUrl } from "@/components/auth-provider";
+import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
+import { agentListsAndSessionListsMatcher } from "@/lib/agent-scope-refresh";
+import { deleteAgentSession } from "@/lib/agent-session-delete";
+import { agentSessionLabel } from "@/lib/agent-session-label";
+import type { Serialized } from "@/lib/api-write";
+import { canChangeAgentSession } from "@/lib/authorization";
 import { fetcher } from "@/lib/utils";
 import { workspaceRoutes } from "@/lib/routes";
 import { mergeRunEvents, nextSinceSeq } from "@/lib/run-timeline";
-import type { Serialized } from "@/lib/api-write";
-import { PageHeader } from "@/components/page-header";
 
 export const RUN_DETAIL_POLL_MS = 5_000;
 
@@ -41,6 +61,11 @@ function TriggerRunDetailPage({
   params: Promise<{ orgId: string; workspaceId: string; runId: string }>;
 }) {
   const { orgId, workspaceId, runId } = use(params);
+  const scope = useMemo(() => ({ orgId, workspaceId }), [orgId, workspaceId]);
+  const backendUrl = useBackendUrl();
+  const { ownsWorkspace } = useAuth();
+  const { mutate: mutateCache } = useSWRConfig();
+  const canDelete = canChangeAgentSession(ownsWorkspace);
 
   // why: the fetcher reads this across polls; SWR's returned data is what renders
   const heldEvents = useRef<RunEvent[]>([]);
@@ -59,7 +84,7 @@ function TriggerRunDetailPage({
 
   const { data, error, mutate } = useScopedSWR<TriggerRunDetailResponse>(
     `trigger-runs/${runId}`,
-    { orgId, workspaceId },
+    scope,
     {
       fetcher: fetchIncrementally,
       refreshInterval: (latest) =>
@@ -72,6 +97,60 @@ function TriggerRunDetailPage({
   );
 
   useRevalidateOnRestore(() => void mutate());
+
+  const runIsLive =
+    data?.run.status === "running" || data?.run.status === "pending";
+  const delegated = useAgentSessionPages({
+    scope,
+    params: { parentAgentSessionId: runId },
+    pageSize: 100,
+    fetchAll: true,
+    refreshInterval: runIsLive ? RUN_DETAIL_POLL_MS : 0,
+  });
+  const wasRunLive = useRef(runIsLive);
+  useEffect(() => {
+    const ended = wasRunLive.current && !runIsLive;
+    wasRunLive.current = runIsLive;
+    if (ended) void delegated.mutate();
+  }, [runIsLive, delegated.mutate]);
+
+  const hasDelegatedTasks = delegated.results.length > 0;
+  const { results: agents } = useScopedList<AgentResponse>(
+    "agents",
+    hasDelegatedTasks ? scope : null,
+  );
+  const { results: archivedAgents } = useScopedList<ArchivedAgent>(
+    ARCHIVED_AGENTS_ENTITY,
+    hasDelegatedTasks ? scope : null,
+  );
+  const agentNames = useMemo(
+    () =>
+      new Map(
+        [...agents, ...archivedAgents].map((agent) => [agent.id, agent.name]),
+      ),
+    [agents, archivedAgents],
+  );
+  const delegatedTasks = useMemo(
+    () =>
+      [...delegated.results]
+        .reverse()
+        .sort(
+          (a, b) =>
+            new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+        ),
+    [delegated.results],
+  );
+
+  const deleteFlow = useDeleteFlow<SessionListRow>({
+    delete: (session, url) => deleteAgentSession(url, scope, session.id),
+    mutate: () => {
+      if (!backendUrl) return;
+      return Promise.all([
+        delegated.mutate(),
+        mutateCache(agentListsAndSessionListsMatcher(backendUrl, scope)),
+      ]);
+    },
+  });
 
   return (
     <div className="flex justify-center py-8">
@@ -117,6 +196,39 @@ function TriggerRunDetailPage({
               </section>
             )}
 
+            {delegatedTasks.length > 0 && (
+              <section>
+                <SectionHeading>Delegated tasks</SectionHeading>
+                <div className="border rounded-lg p-1">
+                  <ul
+                    aria-label="Delegated tasks"
+                    className="flex flex-col gap-0.5"
+                  >
+                    {delegatedTasks.map((task) => {
+                      const agentName = task.agentId
+                        ? agentNames.get(task.agentId)
+                        : undefined;
+                      return (
+                        <AgentSessionRow
+                          key={task.id}
+                          session={task}
+                          href={workspaceRoutes(
+                            orgId,
+                            workspaceId,
+                          ).sessions.detail(task.id)}
+                          counterpart={
+                            agentName ? `to ${agentName}` : undefined
+                          }
+                          canDelete={canDelete}
+                          onDelete={deleteFlow.request}
+                        />
+                      );
+                    })}
+                  </ul>
+                </div>
+              </section>
+            )}
+
             <section>
               <SectionHeading>Timeline</SectionHeading>
               <RunTimeline
@@ -143,6 +255,14 @@ function TriggerRunDetailPage({
           </LoadingRegion>
         )}
       </div>
+      <AgentSessionDeleteDialog
+        scope={scope}
+        agentSessionId={deleteFlow.target?.id}
+        name={
+          deleteFlow.target ? agentSessionLabel(deleteFlow.target) : undefined
+        }
+        {...deleteFlow.dialogProps}
+      />
     </div>
   );
 }
