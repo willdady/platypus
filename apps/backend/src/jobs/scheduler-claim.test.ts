@@ -492,6 +492,72 @@ describe("reapFiredOneOffTriggers", () => {
     deletePrefix.mockRestore();
   });
 
+  it("does not delete another expiring Trigger's delegated files when that Trigger is not deleted", async () => {
+    await seedFired("gone", { status: "success", completedAt: daysAgo(8) });
+    await seedFired("skip", { status: "success", completedAt: daysAgo(8) });
+    await db.insert(agentSessionTable).values([
+      {
+        id: "run-gone",
+        workspaceId: "ws-1",
+        agentId: "agent-1",
+        triggerRunId: "run-gone",
+        status: "succeeded",
+      },
+      {
+        id: "del-gone",
+        workspaceId: "ws-1",
+        agentId: "agent-1",
+        parentAgentSessionId: "run-gone",
+        status: "succeeded",
+      },
+      {
+        id: "run-skip",
+        workspaceId: "ws-1",
+        agentId: "agent-1",
+        triggerRunId: "run-skip",
+        status: "succeeded",
+      },
+      {
+        id: "del-skip",
+        workspaceId: "ws-1",
+        agentId: "agent-1",
+        parentAgentSessionId: "run-skip",
+        status: "succeeded",
+      },
+    ]);
+    const deletePrefix = vi
+      .spyOn(getStorage(), "deletePrefix")
+      .mockResolvedValue(undefined);
+    await pg.exec(`
+      CREATE FUNCTION "skip_trigger_delete"() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF OLD.id = 'skip' THEN
+          RETURN NULL;
+        END IF;
+        RETURN OLD;
+      END $$;
+      CREATE TRIGGER "skip_trigger_delete"
+        BEFORE DELETE ON "trigger"
+        FOR EACH ROW EXECUTE FUNCTION "skip_trigger_delete"();
+    `);
+    const prefixes: string[] = [];
+    try {
+      await reapFiredOneOffTriggers();
+      prefixes.push(
+        ...deletePrefix.mock.calls.map(([prefix]) => prefix).sort(),
+      );
+    } finally {
+      await pg.exec(`
+        DROP TRIGGER "skip_trigger_delete" ON "trigger";
+        DROP FUNCTION "skip_trigger_delete"();
+      `);
+      deletePrefix.mockRestore();
+    }
+
+    expect(await remaining()).toEqual(["skip"]);
+    expect(prefixes).toEqual(["org-1/ws-1/del-gone/", "org-1/ws-1/run-gone/"]);
+  });
+
   it("removes a reaped One-off's runs through the Trigger cascade", async () => {
     await seedFired("cascaded", { status: "success", completedAt: daysAgo(8) });
     expect(await runs()).toEqual(["run-cascaded"]);
