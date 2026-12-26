@@ -8,12 +8,12 @@ import {
 } from "@platypus/schemas";
 import type { db } from "../index.ts";
 import {
-  agentSessionMessage as agentSessionMessageTable,
   userFact as userFactTable,
   workspace as workspaceTable,
 } from "../db/schema.ts";
 import { oneRow } from "../db/one-row.ts";
 import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
+import { markSessionMessagesFactsRead } from "./memory-fact-changes.ts";
 
 type UserFactDatabase = typeof db;
 
@@ -145,12 +145,7 @@ export async function deleteUserFact(
       });
     if (!fact) throw new NotFoundError("User fact not found");
     if (fact.agentSessionId) {
-      await tx
-        .update(agentSessionMessageTable)
-        .set({ memoryFactsReadAt: new Date() })
-        .where(
-          eq(agentSessionMessageTable.agentSessionId, fact.agentSessionId),
-        );
+      await markSessionMessagesFactsRead(tx, [fact.agentSessionId], new Date());
     }
   });
 }

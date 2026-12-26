@@ -4,7 +4,6 @@ import {
   a2aEndpoint as a2aEndpointTable,
   a2aToken as a2aTokenTable,
   agentSession as agentSessionTable,
-  agentSessionMessage as agentSessionMessageTable,
   mcp as mcpTable,
   mcpOauthState as mcpOauthStateTable,
   memoryDailySummary as memoryTable,
@@ -33,6 +32,7 @@ import {
   triggerRunsEnded,
 } from "./trigger-run-lifecycle.ts";
 import { transactionWithFollowUp, type FollowUpTx } from "../db/transaction.ts";
+import { markSessionMessagesFactsRead } from "./memory-fact-changes.ts";
 
 export type WorkspaceTransferInput = {
   orgId: string;
@@ -195,14 +195,7 @@ export const applyWorkspaceTransfer = async (
         .filter((id): id is string => id !== null),
     ),
   ];
-  if (factSourceSessionIds.length > 0) {
-    await tx
-      .update(agentSessionMessageTable)
-      .set({ memoryFactsReadAt: now })
-      .where(
-        inArray(agentSessionMessageTable.agentSessionId, factSourceSessionIds),
-      );
-  }
+  await markSessionMessagesFactsRead(tx, factSourceSessionIds, now);
 
   let clearedAgentSessionIds: string[] = [];
   if (keepHistory) {

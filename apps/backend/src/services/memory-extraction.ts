@@ -125,7 +125,6 @@ ${unreadUserText}
 - Never add something the User asked to forget
 - Only update or remove facts whose author is job or agent; never change a fact the User wrote
 - Return an empty list when there is nothing to change, which is usual
-- Use at most the number of free places shown for new facts
 - Reply with plain text in exactly this format, with no preamble or explanation:
 <recap>
 updated recap
@@ -313,16 +312,19 @@ const saveRecap = async ({
   parsedDroppedFactChanges,
 }: SaveRecapInput): Promise<SaveRecapResult> =>
   db.transaction(async (tx) => {
+    const unsaved: SaveRecapResult = {
+      saved: false,
+      droppedFactChanges: parsedDroppedFactChanges,
+    };
+    const asksFacts = unreadMessageIds.length > 0;
     let ownerMatches = true;
-    if (unreadMessageIds.length > 0) {
+    if (asksFacts) {
       const [workspace] = await tx
         .select({ ownerId: workspaceTable.ownerId })
         .from(workspaceTable)
         .where(eq(workspaceTable.id, workspaceId))
         .for("update");
-      if (!workspace) {
-        return { saved: false, droppedFactChanges: parsedDroppedFactChanges };
-      }
+      if (!workspace) return unsaved;
       ownerMatches = workspace.ownerId === expectedOwnerId;
     }
 
@@ -331,12 +333,10 @@ const saveRecap = async ({
       .set({ memoryClaimedAt: now })
       .where(claimWhere(agentSessionId, token))
       .returning({ id: agentSessionTable.id });
-    if (refreshed.length === 0) {
-      return { saved: false, droppedFactChanges: parsedDroppedFactChanges };
-    }
+    if (refreshed.length === 0) return unsaved;
 
     let droppedFactChanges = parsedDroppedFactChanges;
-    if (unreadMessageIds.length > 0) {
+    if (asksFacts) {
       const readSinceCall =
         !ownerMatches ||
         (await someMessagesHaveFactsRead(tx, agentSessionId, unreadMessageIds));
@@ -505,6 +505,7 @@ const processAgentSession = async (
           facts,
         }).length
       : baseWithoutFacts;
+    const canAskFacts = scope.learnsFacts && baseWithFacts < budgetChars;
 
     if (contextWindow !== undefined && baseWithoutFacts >= budgetChars) {
       logger.warn(
@@ -528,10 +529,11 @@ const processAgentSession = async (
     for (const message of pending) {
       const nextNewLength =
         newLength + (included > 0 ? SEPARATOR.length : 0) + message.line.length;
-      const nextUnreadCount = unreadCount + (message.unreadFacts ? 1 : 0);
+      const unreadInPrompt = message.unreadFacts && canAskFacts;
+      const nextUnreadCount = unreadCount + (unreadInPrompt ? 1 : 0);
       const nextUnreadLength =
         unreadLength +
-        (message.unreadFacts
+        (unreadInPrompt
           ? (unreadCount > 0 ? SEPARATOR.length : 0) + message.line.length
           : 0);
       const base = nextUnreadCount > 0 ? baseWithFacts : baseWithoutFacts;
@@ -549,9 +551,10 @@ const processAgentSession = async (
       const first = pending[0];
       if (!first)
         throw new Error("Memory recap extraction included no message");
-      const base = first.unreadFacts ? baseWithFacts : baseWithoutFacts;
-      const copies = first.unreadFacts ? 2 : 1;
-      const available = Math.floor((budgetChars - base) / copies);
+      const unreadInPrompt = first.unreadFacts && canAskFacts;
+      const base = unreadInPrompt ? baseWithFacts : baseWithoutFacts;
+      const renderedCount = unreadInPrompt ? 2 : 1;
+      const available = Math.floor((budgetChars - base) / renderedCount);
       truncatedLine =
         first.line.slice(0, Math.max(0, available - TRUNCATED.length)) +
         TRUNCATED;
@@ -572,10 +575,10 @@ const processAgentSession = async (
       truncatedLine !== null && index === 0 ? truncatedLine : message.line,
     );
     const newText = renderedLines.join(SEPARATOR);
-    const unreadLines = chunk.flatMap((message, index) =>
-      message.unreadFacts ? [renderedLines[index]!] : [],
-    );
-    const askFacts = scope.learnsFacts && unreadLines.length > 0;
+    const unreadLines = canAskFacts
+      ? renderedLines.filter((_line, index) => chunk[index]?.unreadFacts)
+      : [];
+    const askFacts = unreadLines.length > 0;
     const unreadMessages = askFacts
       ? chunk.filter((message) => message.unreadFacts)
       : [];
@@ -694,7 +697,7 @@ const processAgentSession = async (
           agentSessionId,
           droppedFactChanges: saveResult.droppedFactChanges,
         },
-        "Dropped invalid User fact changes from the model reply",
+        "Dropped User fact changes from the model reply",
       );
     }
 

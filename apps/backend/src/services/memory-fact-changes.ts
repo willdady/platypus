@@ -9,9 +9,7 @@ import {
 import type { FactChange } from "./memory-reply.ts";
 
 export type ApplyFactChangesResult = {
-  applied: number;
   dropped: number;
-  skippedAtLimit: number;
 };
 
 export const applyFactChanges = async (
@@ -24,11 +22,7 @@ export const applyFactChanges = async (
   },
 ): Promise<ApplyFactChangesResult> => {
   const { workspaceId, agentSessionId, now, changes } = input;
-  const result: ApplyFactChangesResult = {
-    applied: 0,
-    dropped: 0,
-    skippedAtLimit: 0,
-  };
+  const result: ApplyFactChangesResult = { dropped: 0 };
   if (changes.length === 0) return result;
 
   const facts = await tx
@@ -51,7 +45,6 @@ export const applyFactChanges = async (
     }
     await tx.delete(userFactTable).where(scopedFact(change.id));
     factsById.delete(change.id);
-    result.applied++;
   }
 
   for (const change of changes) {
@@ -71,16 +64,12 @@ export const applyFactChanges = async (
       })
       .where(scopedFact(change.id));
     factsById.set(change.id, { ...fact, author: "job" });
-    result.applied++;
   }
 
   let factCount = factsById.size;
   for (const change of changes) {
     if (change.op !== "add") continue;
-    if (factCount >= USER_FACT_MAX_PER_WORKSPACE) {
-      result.skippedAtLimit++;
-      continue;
-    }
+    if (factCount >= USER_FACT_MAX_PER_WORKSPACE) continue;
     await tx.insert(userFactTable).values({
       id: nanoid(),
       workspaceId,
@@ -91,7 +80,6 @@ export const applyFactChanges = async (
       updatedAt: now,
     });
     factCount++;
-    result.applied++;
   }
 
   return result;
@@ -134,4 +122,16 @@ export const markMessagesFactsRead = async (
         isNull(agentSessionMessageTable.memoryFactsReadAt),
       ),
     );
+};
+
+export const markSessionMessagesFactsRead = async (
+  tx: Tx,
+  agentSessionIds: string[],
+  now: Date,
+): Promise<void> => {
+  if (agentSessionIds.length === 0) return;
+  await tx
+    .update(agentSessionMessageTable)
+    .set({ memoryFactsReadAt: now })
+    .where(inArray(agentSessionMessageTable.agentSessionId, agentSessionIds));
 };

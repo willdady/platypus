@@ -28,11 +28,15 @@ vi.unmock("../auth.ts");
 
 type BackendModule = typeof import("../index.ts");
 type MemoryExtractionService = typeof import("./memory-extraction.ts");
+type UserFactService = typeof import("./user-fact.ts");
 
 let scratch: ScratchPostgres;
 let pool: BackendModule["pool"];
+let db: BackendModule["db"];
 let client: pg.Client;
 let processMemoryExtractionBatch: MemoryExtractionService["processMemoryExtractionBatch"];
+let deleteUserFact: UserFactService["deleteUserFact"];
+let updateUserFact: UserFactService["updateUserFact"];
 let previousTz: string | undefined;
 let ready = false;
 
@@ -41,8 +45,9 @@ beforeAll(async () => {
   process.env.TZ = "Australia/Melbourne";
   scratch = await createScratchPostgres("memory_extraction_tz");
   process.env.DATABASE_URL = scratch.url;
-  ({ pool } = await import("../index.ts"));
+  ({ pool, db } = await import("../index.ts"));
   ({ processMemoryExtractionBatch } = await import("./memory-extraction.ts"));
+  ({ deleteUserFact, updateUserFact } = await import("./user-fact.ts"));
   client = new pg.Client({ connectionString: scratch.url });
   await client.connect();
   ready = true;
@@ -332,6 +337,85 @@ describe("processMemoryExtractionBatch fact changes under concurrency", () => {
         )
       ).rows[0]?.recap,
     ).toBe("Updated recap");
+  });
+
+  it("drops proposals after deleteUserFact deletes a linked fact while the job runs", async () => {
+    await seedConversation("s1");
+    await client.query(
+      `INSERT INTO "user_fact" ("id", "workspace_id", "text", "author", "agent_session_id")
+       VALUES ('fact-1', 'ws-1', 'Old fact', 'job', 's1')`,
+    );
+    let release!: (value: { text: string }) => void;
+    const hanging = new Promise<{ text: string }>((resolve) => {
+      release = resolve;
+    });
+    mockGenerateText.mockImplementationOnce(() => hanging);
+
+    const job = processMemoryExtractionBatch();
+    await vi.waitFor(() => expect(mockGenerateText).toHaveBeenCalledTimes(1));
+    await deleteUserFact(db, { workspaceId: "ws-1" }, "fact-1");
+    release({
+      text: reply("Updated recap", [
+        { op: "add", text: "Should not be added" },
+        { op: "remove", id: "fact-1" },
+      ]),
+    });
+    await job;
+
+    expect(await factRows()).toEqual([]);
+    expect(await messageFactsReadAt("s1:0")).toBeInstanceOf(Date);
+    expect(
+      (
+        await client.query<{ recap: string }>(
+          `SELECT "recap" FROM "agent_session_recap" WHERE "agent_session_id" = 's1'`,
+        )
+      ).rows[0]?.recap,
+    ).toBe("Updated recap");
+  });
+
+  it("never changes or removes a fact the User edits while the job runs", async () => {
+    await seedConversation("s1");
+    await client.query(
+      `INSERT INTO "user_fact" ("id", "workspace_id", "text", "author", "agent_session_id")
+       VALUES ('fact-1', 'ws-1', 'Old fact', 'job', 's1')`,
+    );
+    let release!: (value: { text: string }) => void;
+    const hanging = new Promise<{ text: string }>((resolve) => {
+      release = resolve;
+    });
+    mockGenerateText.mockImplementationOnce(() => hanging);
+
+    const job = processMemoryExtractionBatch();
+    await vi.waitFor(() => expect(mockGenerateText).toHaveBeenCalledTimes(1));
+    await updateUserFact(db, { workspaceId: "ws-1" }, "fact-1", {
+      text: "User edit",
+    });
+    release({
+      text: reply("Updated recap", [
+        { op: "update", id: "fact-1", text: "Job edit" },
+        { op: "remove", id: "fact-1" },
+        { op: "add", text: "Fresh fact" },
+      ]),
+    });
+    await job;
+
+    expect(await factRows()).toEqual(
+      expect.arrayContaining([
+        {
+          id: "fact-1",
+          text: "User edit",
+          author: "user",
+          agent_session_id: "s1",
+        },
+        {
+          id: expect.any(String) as unknown,
+          text: "Fresh fact",
+          author: "job",
+          agent_session_id: "s1",
+        },
+      ]),
+    );
+    expect(await factRows()).toHaveLength(2);
   });
 
   it("drops fact proposals when the Workspace Owner changes while the job runs", async () => {

@@ -1538,7 +1538,7 @@ describe("processMemoryExtractionBatch", () => {
           agentSessionId: "s1",
           droppedFactChanges: 2,
         }),
-        "Dropped invalid User fact changes from the model reply",
+        "Dropped User fact changes from the model reply",
       );
     });
 
@@ -1582,7 +1582,7 @@ describe("processMemoryExtractionBatch", () => {
           agentSessionId: "s1",
           droppedFactChanges: 4,
         }),
-        "Dropped invalid User fact changes from the model reply",
+        "Dropped User fact changes from the model reply",
       );
       const logged = JSON.stringify([
         ...mockLogger.info.mock.calls,
