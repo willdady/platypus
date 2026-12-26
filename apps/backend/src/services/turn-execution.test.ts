@@ -3826,3 +3826,118 @@ describe("past Session Memory tools", () => {
     await turn.dispose();
   });
 });
+
+describe("User fact Tools", () => {
+  const memoryOnWorkspace = {
+    ...baseWorkspace,
+    memoryExtractionProviderId: "p1",
+  };
+
+  const turnWith = (
+    input: Record<string, unknown> = {},
+    workspace:
+      typeof baseWorkspace | typeof memoryOnWorkspace = memoryOnWorkspace,
+  ) =>
+    prepareTurn(
+      {
+        ...baseInput,
+        request: { agentId: baseAgent.id },
+        ...input,
+      },
+      createInMemoryTurnQueries({
+        workspaces: [workspace],
+        agents: [baseAgent],
+        providers: [baseProvider],
+      }),
+    );
+
+  const userPrincipal = {
+    kind: "user" as const,
+    userId: "user-1",
+    name: "Test User",
+  };
+
+  it("offers both Tools to the User's own Session with Memory on and adds their prompt line", async () => {
+    const turn = await turnWith({ principal: userPrincipal });
+
+    expect(turn.stream.tools).toHaveProperty("rememberFact");
+    expect(turn.stream.tools).toHaveProperty("forgetFact");
+    expect(turn.stream.system).toContain("rememberFact");
+    expect(turn.stream.system).toContain("forgetFact");
+    expect(turn.stream.system).toContain("beats the facts listed above");
+    await turn.dispose();
+  });
+
+  it("offers neither Tool with Memory off and leaves the prompt line out", async () => {
+    const turn = await turnWith(
+      { principal: userPrincipal },
+      { ...baseWorkspace, memoryExtractionProviderId: null },
+    );
+
+    expect(turn.stream.tools).not.toHaveProperty("rememberFact");
+    expect(turn.stream.tools).not.toHaveProperty("forgetFact");
+    expect(turn.stream.system).not.toContain("rememberFact");
+    expect(turn.stream.system).not.toContain("forgetFact");
+    await turn.dispose();
+  });
+
+  it("offers neither Tool when includeMemories is off", async () => {
+    const turn = await turnWith({
+      includeMemories: false,
+      principal: userPrincipal,
+    });
+
+    expect(turn.stream.tools).not.toHaveProperty("rememberFact");
+    expect(turn.stream.tools).not.toHaveProperty("forgetFact");
+    await turn.dispose();
+  });
+
+  it.each([
+    [
+      "a Trigger run",
+      {
+        kind: "trigger" as const,
+        triggerId: "tr-1",
+        onBehalfOfUserId: "user-1",
+        name: "Owner",
+      },
+    ],
+    [
+      "an A2A Session",
+      {
+        kind: "a2a" as const,
+        endpointId: "ep-1",
+        tokenId: "tok-1",
+        name: "Client One",
+        onBehalfOfUserId: "user-1",
+      },
+    ],
+    [
+      "a delegated Sub-Agent",
+      {
+        kind: "subAgent" as const,
+        parentRunId: "parent",
+        rootPrincipal: userPrincipal,
+      },
+    ],
+  ])(
+    "offers neither Tool to %s with includeMemories on",
+    async (_, principal) => {
+      const turn = await turnWith({ runMode: "headless", principal });
+
+      expect(turn.stream.tools).not.toHaveProperty("rememberFact");
+      expect(turn.stream.tools).not.toHaveProperty("forgetFact");
+      expect(turn.stream.system).not.toContain("rememberFact");
+      expect(turn.stream.system).not.toContain("forgetFact");
+      await turn.dispose();
+    },
+  );
+
+  it("offers neither Tool when the run has no principal", async () => {
+    const turn = await turnWith({ runMode: "headless" });
+
+    expect(turn.stream.tools).not.toHaveProperty("rememberFact");
+    expect(turn.stream.tools).not.toHaveProperty("forgetFact");
+    await turn.dispose();
+  });
+});

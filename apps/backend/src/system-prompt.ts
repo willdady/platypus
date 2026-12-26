@@ -2,7 +2,9 @@ import { type Skill } from "@platypus/schemas";
 import type { agent as agentTable } from "./db/schema.ts";
 import {
   DELEGATE_TOOL_NAME,
+  FORGET_FACT_TOOL_NAME,
   READ_PAST_SESSION_TOOL_NAME,
+  REMEMBER_FACT_TOOL_NAME,
   SEARCH_PAST_SESSIONS_TOOL_NAME,
 } from "./tools/turn-tool-names.ts";
 import { renderSecurityGuardrails } from "./security-prompt.ts";
@@ -20,6 +22,7 @@ export type SystemPromptStableContext = {
     timezone?: string;
   };
   memoriesBlock: string;
+  factTools?: { remember: boolean; forget: boolean };
   pastSessionTools?: { search: boolean; read: boolean };
   fsDownloadAvailable: boolean;
   sandboxToolsAvailable: boolean;
@@ -97,6 +100,15 @@ export function renderMemoriesBlock(memoriesBlock: string): string | null {
 
 const memoriesBlockFragment: Fragment = (ctx) =>
   renderMemoriesBlock(ctx.memoriesBlock);
+
+const factToolsFragment: Fragment = (ctx) => {
+  if (!ctx.factTools) return null;
+  const names: string[] = [];
+  if (ctx.factTools.remember) names.push(REMEMBER_FACT_TOOL_NAME);
+  if (ctx.factTools.forget) names.push(FORGET_FACT_TOOL_NAME);
+  if (names.length === 0) return null;
+  return `A newer Tool result beats the facts listed above (${names.join(" or ")}).`;
+};
 
 const pastSessionsFragment: Fragment = (ctx) => {
   if (!ctx.pastSessionTools?.search) return null;
@@ -197,6 +209,7 @@ const FRAGMENTS: Fragment[] = [
   userFragment,
   userContextFragment,
   memoriesBlockFragment,
+  factToolsFragment,
   pastSessionsFragment,
   skillsFragment,
   subAgentsFragment,
