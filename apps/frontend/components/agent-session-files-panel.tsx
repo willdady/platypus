@@ -10,7 +10,10 @@ import { LoadingRegion, SkeletonLine } from "@/components/list-skeletons";
 import { type Scope, type Serialized } from "@/lib/api-write";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { messageAttachments } from "@/lib/message-parts";
-import { isSteeringMessagePart } from "@/lib/steering-messages";
+import {
+  isSteeringMessagePart,
+  sandboxUploadOfSteeringPart,
+} from "@/lib/steering-messages";
 import {
   isEmbeddedFile,
   isEmbeddedText,
@@ -74,8 +77,9 @@ export function agentSessionFilesData(
         for (const steeringPart of steeringParts) {
           if (steeringPart.type === "file") {
             addAttachment(steeringPart);
-          } else if (steeringPart.type === "data-sandbox-upload") {
-            addUpload(steeringPart.data);
+          } else {
+            const upload = sandboxUploadOfSteeringPart(steeringPart);
+            if (upload) addUpload(upload);
           }
         }
       } else if (

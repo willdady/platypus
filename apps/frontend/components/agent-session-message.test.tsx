@@ -2221,7 +2221,11 @@ describe("AgentSessionMessage steering messages", () => {
 
   const steering = (
     id: string,
-    parts: Array<{ type: "text"; text: string } | typeof reportPdf>,
+    parts: Array<
+      | { type: "text"; text: string }
+      | typeof reportPdf
+      | Record<string, unknown>
+    >,
   ) =>
     ({
       type: "steering-message",
@@ -2229,7 +2233,7 @@ describe("AgentSessionMessage steering messages", () => {
       parts,
     }) as unknown as MessagePart;
 
-  it("draws the steering text and files inside the reply where it was read", () => {
+  it("draws the steering text, files and Sandbox uploads inside the reply where it was read", () => {
     renderMessage({
       id: "a1",
       role: "assistant",
@@ -2238,6 +2242,11 @@ describe("AgentSessionMessage steering messages", () => {
         steering("entry-1", [
           { type: "text", text: "Use Paris, Texas." },
           reportPdf,
+          {
+            type: "text",
+            text: "User uploaded `data.csv` (12 B) to the Sandbox",
+            sandboxUpload: { path: "data.csv", size: 12 },
+          },
         ]),
         { type: "text", text: "After" },
       ],
@@ -2246,6 +2255,10 @@ describe("AgentSessionMessage steering messages", () => {
     const block = screen.getByRole("group", { name: "Your message" });
     expect(block).toHaveTextContent("Use Paris, Texas.");
     expect(block).toHaveTextContent("report.pdf");
+    expect(block).not.toHaveTextContent("User uploaded");
+    expect(
+      within(block).getByRole("group", { name: "Sandbox upload data.csv" }),
+    ).toHaveTextContent("12 B");
     expect(screen.getByText("Before")).toBeInTheDocument();
     expect(screen.getByText("After")).toBeInTheDocument();
     expect(

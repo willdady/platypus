@@ -1,4 +1,8 @@
-import type { PlatypusUIMessage } from "@platypus/schemas";
+import {
+  sandboxUploadSchema,
+  type PlatypusUIMessage,
+  type SandboxUpload,
+} from "@platypus/schemas";
 import type { FileUIPart, TextUIPart } from "ai";
 
 export type SteeringMessagePart = {
@@ -17,6 +21,38 @@ export function isSteeringMessagePart(
     typeof candidate.id === "string" &&
     Array.isArray(candidate.parts)
   );
+}
+
+export function sandboxUploadOfSteeringPart(
+  part: unknown,
+): SandboxUpload | null {
+  if (typeof part !== "object" || part === null) return null;
+  const candidate = part as { type?: unknown; sandboxUpload?: unknown };
+  if (candidate.type !== "text") return null;
+  const parsed = sandboxUploadSchema.safeParse(candidate.sandboxUpload);
+  return parsed.success ? parsed.data : null;
+}
+
+export function steeringMessageText(parts: readonly unknown[]): string {
+  return parts
+    .filter(
+      (part) =>
+        typeof part === "object" &&
+        part !== null &&
+        (part as { type?: unknown }).type === "text" &&
+        sandboxUploadOfSteeringPart(part) === null,
+    )
+    .map((part) => (part as TextUIPart).text)
+    .join("");
+}
+
+export function steeringMessageUploads(
+  parts: readonly unknown[],
+): SandboxUpload[] {
+  return parts.flatMap((part) => {
+    const upload = sandboxUploadOfSteeringPart(part);
+    return upload ? [upload] : [];
+  });
 }
 
 export function steeringEntryIdsFromMessages(

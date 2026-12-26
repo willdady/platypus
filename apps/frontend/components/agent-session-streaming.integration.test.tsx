@@ -198,6 +198,11 @@ describe("Session streaming", () => {
                 url: "http://localhost:4196/files/spec.pdf",
                 mediaType: "application/pdf",
               },
+              {
+                type: "text",
+                text: "User uploaded `data.csv` (12 B) to the Sandbox",
+                sandboxUpload: { path: "data.csv", size: 12 },
+              },
             ],
           },
           { type: "text", text: "After" },
@@ -228,6 +233,10 @@ describe("Session streaming", () => {
     const group = await screen.findByRole("group", { name: "Your message" });
     expect(group).toHaveTextContent("Steer from reload");
     expect(group).toHaveTextContent("spec.pdf");
+    expect(group).not.toHaveTextContent("User uploaded");
+    expect(
+      within(group).getByRole("group", { name: "Sandbox upload data.csv" }),
+    ).toHaveTextContent("12 B");
     expect(
       within(group).queryByRole("button", { name: "Edit" }),
     ).not.toBeInTheDocument();

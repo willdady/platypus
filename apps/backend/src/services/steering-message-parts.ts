@@ -34,7 +34,33 @@ export const isEntryFilePart = (part: unknown): part is EntryFilePart =>
   (part as { type?: unknown }).type === "file" &&
   typeof (part as { url?: unknown }).url === "string";
 
-// why: the stored and live steering part keeps a file as the Inbox entry's own file part
+export type EntrySandboxUploadPart = {
+  type: "data-sandbox-upload";
+  data: unknown;
+  [key: string]: unknown;
+};
+
+export const isEntrySandboxUploadPart = (
+  part: unknown,
+): part is EntrySandboxUploadPart =>
+  typeof part === "object" &&
+  part !== null &&
+  (part as { type?: unknown }).type === "data-sandbox-upload" &&
+  "data" in part;
+
+const isTextPart = (
+  part: unknown,
+): part is { type: "text"; [key: string]: unknown } =>
+  typeof part === "object" &&
+  part !== null &&
+  (part as { type?: unknown }).type === "text";
+
+export const isSteeringSandboxUploadNotePart = (
+  part: unknown,
+): part is { type: "text"; sandboxUpload: unknown } =>
+  isTextPart(part) && "sandboxUpload" in part;
+
+// why: the stored and live steering part keeps files as the entry's own file part and marks a sandbox upload note
 export const replaceSteeringPartParts = (
   currentParts: readonly unknown[],
   entryParts: unknown,
@@ -43,6 +69,10 @@ export const replaceSteeringPartParts = (
   const source = entryParts as readonly unknown[];
   return currentParts.map((current, index) => {
     const entryPart = source[index];
-    return isEntryFilePart(entryPart) ? { ...entryPart } : current;
+    if (isEntryFilePart(entryPart)) return { ...entryPart };
+    if (isEntrySandboxUploadPart(entryPart) && isTextPart(current)) {
+      return { ...current, sandboxUpload: entryPart.data };
+    }
+    return current;
   });
 };

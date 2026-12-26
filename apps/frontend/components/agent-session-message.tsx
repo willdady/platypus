@@ -55,7 +55,11 @@ import {
   messageText,
   toolErrorText,
 } from "@/lib/message-parts";
-import { isSteeringMessagePart } from "@/lib/steering-messages";
+import {
+  isSteeringMessagePart,
+  steeringMessageText,
+  steeringMessageUploads,
+} from "@/lib/steering-messages";
 import {
   FileIcon,
   ChevronLeftIcon,
@@ -199,9 +203,9 @@ function SteeringMessageContent({
   eagerImages: boolean;
 }) {
   const nested = part.parts as unknown as Parameters<typeof messageText>[0];
-  const text = messageText(nested);
+  const text = steeringMessageText(part.parts);
   const files = messageAttachments(nested);
-  const uploads = messageSandboxUploads(nested);
+  const uploads = steeringMessageUploads(part.parts);
   const imageFiles = files.filter(isImageAttachment);
   const attachmentFiles = files.filter((file) => !isImageAttachment(file));
   return (

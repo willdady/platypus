@@ -5050,7 +5050,7 @@ describe("queueing a message while a reply runs", () => {
 
     await waitFor(() =>
       expect(harness.toastError).toHaveBeenCalledWith(
-        expect.stringContaining("can't be used during a reply"),
+        "Built-in commands like /compact can't be used during a reply.",
       ),
     );
     expect(fetchMock).not.toHaveBeenCalled();
@@ -5088,7 +5088,7 @@ describe("queueing a message while a reply runs", () => {
 
     await waitFor(() =>
       expect(harness.toastError).toHaveBeenCalledWith(
-        expect.stringContaining("Use Queue"),
+        "Skill commands like /write-release-note can't be sent during a reply. Use Queue instead.",
       ),
     );
     expect(fetchMock).not.toHaveBeenCalled();
@@ -5317,6 +5317,73 @@ describe("queueing a message while a reply runs", () => {
     await waitFor(() =>
       expect(screen.queryByLabelText("Edit message")).not.toBeInTheDocument(),
     );
+  });
+
+  it("refuses to switch a queued Skill command to steering and keeps the row queued", async () => {
+    const fetchMock = stubAcceptedSave(waitingEntry("one", "New"));
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    harness.data.set("/agents", {
+      results: [
+        {
+          id: "a1",
+          name: "Agent",
+          providerId: "p1",
+          modelId: "m1",
+          toolSetIds: [],
+          skillIds: ["s1"],
+          subAgentIds: [],
+        },
+      ],
+    });
+    harness.data.set("/skills", {
+      results: [{ id: "s1", name: "write-release-note" }],
+    });
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}/inbox`, {
+      results: [waitingEntry("one", "/write-release-note for 3.6")],
+    });
+    renderAgentSession();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Actions for /write-release-note for 3.6",
+      }),
+    );
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Send with next step" }),
+    );
+
+    await waitFor(() =>
+      expect(harness.toastError).toHaveBeenCalledWith(
+        "Skill commands like /write-release-note can't be sent during a reply. Use Queue instead.",
+      ),
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByText("Queued")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Waiting for the next step"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("refuses to save a steering row edited into a command and keeps the editor open", async () => {
+    const fetchMock = stubAcceptedSave(waitingEntry("one", "New"));
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}/inbox`, {
+      results: [{ ...waitingEntry("one", "Old"), delivery: "steer" as const }],
+    });
+    renderAgentSession();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const input = screen.getByLabelText("Edit message");
+    fireEvent.change(input, { target: { value: "/compact" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(harness.toastError).toHaveBeenCalledWith(
+        "Built-in commands like /compact can't be used during a reply.",
+      ),
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Edit message")).toHaveValue("/compact");
   });
 
   it("returns what Stop removes to the box, before the draft", async () => {

@@ -167,9 +167,13 @@ import { AgentSessionStopButton } from "./agent-session-stop-button";
 import { SteeringMessageAnnouncer } from "./steering-message-announcer";
 import { useAgentSessionInbox } from "@/hooks/use-agent-session-inbox";
 import { steeringEntryIdsFromMessages } from "@/lib/steering-messages";
+import { messageText } from "@/lib/message-parts";
 import {
   draftFromReturnedEntries,
+  inboxCommandRefusal,
   inboxPartsFromMessage,
+  inboxPartsHaveAttachments,
+  partsForInboxEdit,
   type InboxRestore,
 } from "@/lib/agent-session-inbox";
 import { agentSessionLabel } from "@/lib/agent-session-label";
@@ -178,7 +182,6 @@ import { ListError } from "./list-state";
 import { SessionNotFound } from "./session-not-found";
 import {
   builtInCommandOf,
-  skillCommandOf,
   skillsForAgent,
   type SlashCommand,
 } from "@/lib/slash-commands";
@@ -1214,26 +1217,14 @@ export function AgentSessionView({
     if (!message.text && !hasAttachments) {
       return;
     }
-    if (delivery === "steer") {
-      const builtIn = builtInCommandOf(message.text);
-      if (builtIn) {
-        throw new Error(
-          `Built-in commands like /${builtIn.name} can't be used during a reply.`,
-        );
-      }
-      const skill = skillCommandOf(message.text, agentSkills);
-      if (skill) {
-        throw new Error(
-          `Skill commands like /${skill.name} can't be sent during a reply. Use Queue instead.`,
-        );
-      }
-    } else if (!hasAttachments) {
-      const builtIn = builtInCommandOf(message.text);
-      if (builtIn) {
-        throw new Error(
-          `Built-in commands like /${builtIn.name} can't be queued. Stop the reply first or remove the command.`,
-        );
-      }
+    const refusal = inboxCommandRefusal({
+      delivery,
+      text: message.text,
+      hasAttachments,
+      skills: agentSkills,
+    });
+    if (refusal) {
+      throw new Error(refusal);
     }
     const uploads = await sendableUploads(message);
     const outcome = await saveInboxEntry({
@@ -1252,6 +1243,44 @@ export function AgentSessionView({
     handleSaveWaiting(message, "queue");
   const handleSteer = (message: PromptInputMessage) =>
     handleSaveWaiting(message, "steer");
+
+  const handleUpdateInboxEntry = async (
+    entry: Parameters<typeof updateInboxEntry>[0],
+    text: string,
+  ) => {
+    const refusal = inboxCommandRefusal({
+      delivery: entry.delivery === "steer" ? "steer" : "queue",
+      text,
+      hasAttachments: inboxPartsHaveAttachments(
+        partsForInboxEdit(entry.parts, text),
+      ),
+      skills: agentSkills,
+    });
+    if (refusal) {
+      toast.error(refusal);
+      return false;
+    }
+    return updateInboxEntry(entry, text);
+  };
+
+  const handleChangeInboxDelivery = async (
+    entry: Parameters<typeof changeInboxDelivery>[0],
+    delivery: AgentSessionInboxDelivery,
+  ) => {
+    if (delivery === "steer") {
+      const refusal = inboxCommandRefusal({
+        delivery,
+        text: messageText(entry.parts),
+        hasAttachments: inboxPartsHaveAttachments(entry.parts),
+        skills: agentSkills,
+      });
+      if (refusal) {
+        toast.error(refusal);
+        return false;
+      }
+    }
+    return changeInboxDelivery(entry, delivery);
+  };
 
   return (
     <AgentSessionArtifactSplit
@@ -1450,8 +1479,8 @@ export function AgentSessionView({
               <AgentSessionInbox
                 entries={waitingInboxEntries}
                 canEdit={canInteract}
-                onSave={updateInboxEntry}
-                onChangeDelivery={changeInboxDelivery}
+                onSave={handleUpdateInboxEntry}
+                onChangeDelivery={handleChangeInboxDelivery}
                 onRemove={removeInboxEntry}
               />
               {canInteract ? (

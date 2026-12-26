@@ -270,7 +270,11 @@ describe("agentSessionFilesData", () => {
               url: "https://files/steer.pdf",
               mediaType: "application/pdf",
             },
-            upload("data.csv", 12),
+            {
+              type: "text",
+              text: "User uploaded `data.csv` (12 B) to the Sandbox",
+              sandboxUpload: { path: "data.csv", size: 12 },
+            },
             { type: "text", text: "With files" },
           ],
         } as unknown as MessagePart,
