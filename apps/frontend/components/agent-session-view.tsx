@@ -33,7 +33,6 @@ import { nanoid } from "nanoid";
 import { AnimatePresence } from "motion/react";
 import {
   useEffect,
-  useLayoutEffect,
   useCallback,
   useMemo,
   useRef,
@@ -62,13 +61,11 @@ import { orgRoutes, SESSIONS_TRAY_PARAM, workspaceRoutes } from "@/lib/routes";
 import { agentSessionColumnClass } from "@/lib/artifact-panel-split";
 import { isTurnInFlight, runMayBeLive } from "@/lib/turn-recovery";
 import {
-  agentSessionListEntity,
   matchesCollectionList,
   scopedPath,
   scopedUrl,
 } from "@/lib/api-write";
-import { AGENT_SESSION_LIST_POLL_INTERVAL_MS } from "@/lib/agent-session-list-poll";
-import { hasDelegatedSessions } from "@/lib/delegated-sessions";
+import { useDelegatedTasks } from "@/hooks/use-delegated-tasks";
 import { useSandboxUploads } from "@/hooks/use-sandbox-uploads";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -162,6 +159,7 @@ import { toast } from "sonner";
 import { copyWithToast } from "@/lib/clipboard";
 import { AgentSessionComposer } from "./agent-session-composer";
 import { AgentSessionInbox } from "./agent-session-inbox";
+import { RunningTasks } from "./running-tasks";
 import { AgentSessionStopButton } from "./agent-session-stop-button";
 import { useAgentSessionInbox } from "@/hooks/use-agent-session-inbox";
 import {
@@ -408,6 +406,10 @@ export function AgentSessionView({
     agentSessionUrl,
     ownTurnLive: isTurnInFlight(status),
   });
+  const waitingEntries = useMemo(
+    () => inboxEntries.filter((entry) => entry.kind === "user"),
+    [inboxEntries],
+  );
   const [restoreDraft, setRestoreDraft] = useState<InboxRestore | null>(null);
   const restoreSequence = useRef(0);
   const handleRestoreApplied = useCallback((id: number) => {
@@ -508,7 +510,7 @@ export function AgentSessionView({
     setMessages,
     status,
     error,
-    inboxWaiting: inboxEntries.length > 0,
+    inboxWaiting: waitingEntries.length > 0,
     onTurnFinish: handleTurnFinish,
     onAgentSessionChanged: refreshAgentSessionList,
   });
@@ -651,13 +653,13 @@ export function AgentSessionView({
 
   const hadWaitingEntries = useRef(false);
   useEffect(() => {
-    const waiting = inboxEntries.length > 0;
+    const waiting = waitingEntries.length > 0;
     if (hadWaitingEntries.current && !waiting) {
       // why: a claimed entry starts its Turn as the Inbox empties; catch that Turn now
       refreshAgentSession();
     }
     hadWaitingEntries.current = waiting;
-  }, [inboxEntries.length, refreshAgentSession]);
+  }, [waitingEntries.length, refreshAgentSession]);
 
   const turnInFlight = isTurnInFlight(effectiveStatus);
   const { stop: stopDelegatedTask, stopPending: delegatedTaskStopPending } =
@@ -667,66 +669,21 @@ export function AgentSessionView({
       running: turnInFlight,
       onStopped: refreshAgentSession,
     });
-  const messagesHaveDelegatedSessions = hasDelegatedSessions(messages);
-  const { data: delegatedSessionsData, mutate: mutateDelegatedSessions } =
-    useScopedSWR<{
-      results: Array<{ id: string }>;
-      totalCount: number;
-    }>(
-      agentSessionListEntity({
-        parentAgentSessionId: agentSessionId,
-        limit: 100,
-      }),
-      messagesHaveDelegatedSessions ? scope : null,
-      {
-        refreshInterval: turnInFlight ? AGENT_SESSION_LIST_POLL_INTERVAL_MS : 0,
-        dedupingInterval: 0,
-        revalidateOnFocus: false,
-        revalidateOnReconnect: false,
-      },
-    );
-  const delegatedSessionIdKey = useMemo(() => {
-    if (!delegatedSessionsData) return undefined;
-    if (
-      delegatedSessionsData.totalCount !== delegatedSessionsData.results.length
-    ) {
-      return undefined;
-    }
-    return delegatedSessionsData.results
-      .map((session) => session.id)
-      .join("\n");
-  }, [delegatedSessionsData]);
-  const delegatedSessionIds = useMemo(
-    () =>
-      delegatedSessionIdKey === undefined
-        ? undefined
-        : new Set(
-            delegatedSessionIdKey.split("\n").filter((id) => id.length > 0),
-          ),
-    [delegatedSessionIdKey],
-  );
-  const previousDelegatedTurnInFlight = useRef(turnInFlight);
-  const [delegatedSessionsRefreshPending, setDelegatedSessionsRefreshPending] =
-    useState(false);
-  const delegatedRefreshSequence = useRef(0);
-  useLayoutEffect(() => {
-    const wasRunning = previousDelegatedTurnInFlight.current;
-    previousDelegatedTurnInFlight.current = turnInFlight;
-    if (!wasRunning || turnInFlight || !messagesHaveDelegatedSessions) return;
-    const sequence = ++delegatedRefreshSequence.current;
-    setDelegatedSessionsRefreshPending(true);
-    void Promise.resolve(mutateDelegatedSessions())
-      .catch(() => {})
-      .finally(() => {
-        if (delegatedRefreshSequence.current === sequence) {
-          setDelegatedSessionsRefreshPending(false);
-        }
-      });
-  }, [turnInFlight, messagesHaveDelegatedSessions, mutateDelegatedSessions]);
-  const lastMessageDelegatedSessionIds =
-    turnInFlight || delegatedSessionsRefreshPending
-      ? undefined
-      : delegatedSessionIds;
+  const {
+    delegatedSessionIds,
+    lastMessageDelegatedSessionIds,
+    delegatedSessionStatuses,
+    runningTasks,
+    waitingResultIds,
+    refresh: refreshDelegatedTasks,
+  } = useDelegatedTasks({
+    scope,
+    agentSessionId,
+    messages,
+    agents,
+    inboxEntries,
+    turnInFlight,
+  });
   const previousTurnStatus = useRef(effectiveStatus);
   useEffect(() => {
     const previous = previousTurnStatus.current;
@@ -1367,6 +1324,8 @@ export function AgentSessionView({
                           ? lastMessageDelegatedSessionIds
                           : delegatedSessionIds
                       }
+                      delegatedSessionStatuses={delegatedSessionStatuses}
+                      waitingResultIds={waitingResultIds}
                       canUploadToSandbox={canInteract && canUploadToSandbox}
                       onApprovalResponse={
                         canInteract &&
@@ -1405,8 +1364,14 @@ export function AgentSessionView({
                   {summarisingStatus ?? COMPACTING_STATUS}
                 </TurnStatus>
               )}
+              <RunningTasks
+                tasks={runningTasks}
+                scope={scope}
+                canStop={ownsWorkspace}
+                onStopped={refreshDelegatedTasks}
+              />
               <AgentSessionInbox
-                entries={inboxEntries}
+                entries={waitingEntries}
                 canEdit={canInteract}
                 onSave={updateInboxEntry}
                 onRemove={removeInboxEntry}

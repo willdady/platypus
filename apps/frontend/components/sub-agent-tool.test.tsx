@@ -22,6 +22,7 @@ import {
   SUB_AGENT_STEP_LIMIT_NOTICE,
   SUB_AGENT_STOPPED_NOTICE,
   SUB_AGENT_UNFINISHED_NOTICE,
+  SUB_AGENT_WAITING_RESULT_NOTICE,
 } from "./sub-agent-tool";
 
 vi.mock("@/components/auth-provider", () => authMock);
@@ -601,34 +602,210 @@ describe("SubAgentTool in a reply that has ended", () => {
     expect(screen.queryByText("Stopped")).not.toBeInTheDocument();
   });
 
-  it("shows a background task as Started with its Open session link, not unfinished", () => {
+});
+
+describe("SubAgentTool background task rows", () => {
+  const scope = { orgId: "org1", workspaceId: "ws1" };
+  const metadata = { delegatedSessions: { "call-1": "delegated-1" } };
+  const backgroundPart = (
+    output: Record<string, unknown> = { entries: [], started: true },
+  ): ToolUIPart =>
+    ({
+      type: "tool-delegate",
+      toolCallId: "call-1",
+      state: "output-available",
+      input: { subAgent: "Research Bot", task: "Find the release date" },
+      output,
+    }) as unknown as ToolUIPart;
+
+  const renderExpanded = (
+    props: Partial<React.ComponentProps<typeof SubAgentTool>> = {},
+  ) => {
     render(
+      <SubAgentTool
+        toolPart={backgroundPart()}
+        messageMetadata={metadata}
+        scope={scope}
+        {...props}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button"));
+  };
+
+  it.each([
+    ["running", "running", "Running", undefined],
+    ["succeeded", "succeeded", "Finished", undefined],
+    [
+      "failed",
+      "failed",
+      "Failed",
+      SUB_AGENT_UNFINISHED_NOTICE,
+    ],
+    [
+      "cancelled",
+      "cancelled",
+      "Stopped",
+      SUB_AGENT_STOPPED_NOTICE,
+    ],
+  ] as const)(
+    "reads a %s delegated Session from its status",
+    (_label, status, header, notice) => {
+      authState.ownsWorkspace = false;
+      renderExpanded({ delegatedSessionStatus: status });
+
+      expect(screen.getByText(header)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Open session" })).toHaveAttribute(
+        "href",
+        "/org1/workspace/ws1/sessions/delegated-1",
+      );
+      if (notice) {
+        expect(screen.getByText(notice)).toBeInTheDocument();
+      } else {
+        expect(
+          screen.queryByText(SUB_AGENT_UNFINISHED_NOTICE),
+        ).not.toBeInTheDocument();
+        expect(screen.queryByText(SUB_AGENT_STOPPED_NOTICE)).not.toBeInTheDocument();
+      }
+    },
+  );
+
+  it("shows Stop on a running row for the Workspace Owner only", () => {
+    authState.ownsWorkspace = true;
+    renderExpanded({ delegatedSessionStatus: "running" });
+    expect(
+      screen.getByRole("button", { name: "Stop Research Bot" }),
+    ).toBeInTheDocument();
+  });
+
+  it("hides Stop from someone who does not own the Workspace", () => {
+    authState.ownsWorkspace = false;
+    renderExpanded({ delegatedSessionStatus: "running" });
+    expect(
+      screen.queryByRole("button", { name: "Stop Research Bot" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides Stop on finished rows", () => {
+    authState.ownsWorkspace = true;
+    renderExpanded({ delegatedSessionStatus: "succeeded" });
+    expect(
+      screen.queryByRole("button", { name: "Stop Research Bot" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows no link and no Stop once the delegated Session is deleted", () => {
+    authState.ownsWorkspace = true;
+    renderExpanded({
+      delegatedSessionStatus: "running",
+      delegatedSessionIds: new Set(["another-session"]),
+    });
+    expect(screen.getByText("Deleted")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Open session" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Stop Research Bot" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows no Activity or Response even when older output carries them", () => {
+    renderExpanded({
+      delegatedSessionStatus: "succeeded",
+      toolPart: backgroundPart({
+        entries: [{ type: "tool-call", toolName: "webFetch", status: "completed" }],
+        text: "It shipped in March.",
+        started: true,
+      }),
+    });
+
+    expect(screen.queryByText("Activity")).not.toBeInTheDocument();
+    expect(screen.queryByText("Response")).not.toBeInTheDocument();
+    expect(screen.queryByText("It shipped in March.")).not.toBeInTheDocument();
+  });
+
+  it("stops only the running task whose row Stop was pressed", async () => {
+    authState.ownsWorkspace = true;
+    const { fetchMock } = stubPendingSave({
+      message: "Cancellation requested",
+    });
+    const row = (toolCallId: string, sessionId: string) => (
       <SubAgentTool
         toolPart={
           {
             type: "tool-delegate",
-            toolCallId: "call-1",
+            toolCallId,
             state: "output-available",
             input: { subAgent: "Research Bot", task: "Find the release date" },
             output: { entries: [], started: true },
           } as unknown as ToolUIPart
         }
-        messageMetadata={{ delegatedSessions: { "call-1": "delegated-1" } }}
-        scope={{ orgId: "org1", workspaceId: "ws1" }}
+        messageMetadata={{ delegatedSessions: { [toolCallId]: sessionId } }}
+        delegatedSessionStatus="running"
+        scope={scope}
+      />
+    );
+    render(
+      <>
+        {row("call-1", "delegated-1")}
+        {row("call-2", "delegated-2")}
+      </>,
+    );
+    const triggers = screen.getAllByRole("button", { name: /Research Bot/ });
+    fireEvent.click(triggers[0]!);
+    fireEvent.click(triggers[1]!);
+    const stops = screen.getAllByRole("button", {
+      name: "Stop Research Bot",
+    });
+    fireEvent.click(stops[0]!);
+
+    expect(stops[0]).toBeDisabled();
+    expect(stops[1]).toBeEnabled();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "http://test/organizations/org1/workspaces/ws1/sessions/delegated-1/cancel",
+    );
+  });
+
+  it("says the Agent will get a finished result with the next message while it waits", () => {
+    renderExpanded({
+      delegatedSessionStatus: "succeeded",
+      waitingResult: true,
+    });
+
+    expect(
+      screen.getByText(SUB_AGENT_WAITING_RESULT_NOTICE),
+    ).toBeInTheDocument();
+  });
+
+  it("does not say the result is waiting while the task still runs", () => {
+    renderExpanded({
+      delegatedSessionStatus: "running",
+      waitingResult: true,
+    });
+
+    expect(
+      screen.queryByText(SUB_AGENT_WAITING_RESULT_NOTICE),
+    ).not.toBeInTheDocument();
+  });
+
+  it("leaves a row without the started flag looking as before", () => {
+    render(
+      <SubAgentTool
+        toolPart={delegateCall()}
+        delegatedSessionStatus="failed"
+        waitingResult
       />,
     );
-
-    expect(screen.getByText("Started")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button"));
-    expect(screen.getByRole("link", { name: "Open session" })).toHaveAttribute(
-      "href",
-      "/org1/workspace/ws1/sessions/delegated-1",
-    );
+
+    expect(screen.getByText("Completed")).toBeInTheDocument();
+    expect(screen.getByText("It shipped in March.")).toBeInTheDocument();
     expect(
       screen.queryByText(SUB_AGENT_UNFINISHED_NOTICE),
     ).not.toBeInTheDocument();
-    expect(screen.queryByText("Stopped")).not.toBeInTheDocument();
-    expect(screen.queryByText("Completed")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(SUB_AGENT_WAITING_RESULT_NOTICE),
+    ).not.toBeInTheDocument();
   });
 });
 

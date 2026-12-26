@@ -2226,3 +2226,103 @@ describe("AgentSessionMessage line breaks", () => {
     expect(screen.getByText(/first line/).innerHTML).not.toContain("<br>");
   });
 });
+
+describe("AgentSessionMessage task results", () => {
+  const resultPart = {
+    type: "data-task-result",
+    id: "task_result_child-1",
+    data: {
+      agentSessionId: "child-1",
+      agentName: "Research Bot",
+      outcome: "succeeded",
+      text: "It shipped in March.",
+    },
+  };
+
+  const replyWithResult = (
+    extraParts: MessagePart[] = [],
+  ): PlatypusUIMessage =>
+    ({
+      id: "a1",
+      role: "assistant",
+      parts: [
+        { type: "text", text: "Started it." },
+        ...extraParts,
+        resultPart,
+        { type: "text", text: "Done." },
+      ],
+    }) as unknown as PlatypusUIMessage;
+
+  it("draws the result where the Agent received it and expands its Markdown", () => {
+    renderMessage(replyWithResult(), {
+      artifactScope: { orgId: "org1", workspaceId: "ws1" },
+    });
+
+    expect(screen.getByTestId("task-result")).toBeInTheDocument();
+    expect(screen.getByText("Started it.")).toBeInTheDocument();
+    expect(screen.getByText("Done.")).toBeInTheDocument();
+    expect(screen.getByText("Result from Research Bot")).toBeInTheDocument();
+    expect(
+      screen.queryByText("It shipped in March."),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Result from Research Bot/ }),
+    );
+    expect(screen.getByText("It shipped in March.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open session" })).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/sessions/child-1",
+    );
+  });
+
+  it("draws a result while the reply is still streaming", () => {
+    renderMessage(replyWithResult(), {
+      status: "streaming",
+      artifactScope: { orgId: "org1", workspaceId: "ws1" },
+    });
+
+    expect(screen.getByTestId("task-result")).toBeInTheDocument();
+    expect(screen.getByText("Result from Research Bot")).toBeInTheDocument();
+  });
+
+  it("leaves the result text out when copying the reply", () => {
+    const onCopyMessage = vi.fn();
+    renderMessage(replyWithResult(), { onCopyMessage });
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+
+    expect(onCopyMessage).toHaveBeenCalledWith("Started it.Done.", "a1");
+  });
+
+  it("reads a background task row's state from the delegated Session", () => {
+    const message = {
+      id: "a1",
+      role: "assistant",
+      metadata: { delegatedSessions: { "call-1": "child-1" } },
+      parts: [
+        {
+          type: "tool-delegate",
+          toolCallId: "call-1",
+          state: "output-available",
+          input: { subAgent: "Research Bot", task: "Find it" },
+          output: { entries: [], started: true },
+        },
+      ],
+    } as unknown as PlatypusUIMessage;
+
+    renderMessage(message, {
+      delegatedSessionStatuses: new Map([["child-1", "succeeded"]]),
+      waitingResultIds: new Set(["child-1"]),
+      artifactScope: { orgId: "org1", workspaceId: "ws1" },
+    });
+
+    expect(screen.getByText("Finished")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Research Bot/ }));
+    expect(
+      screen.getByText(
+        "The Agent will get this result with the next message.",
+      ),
+    ).toBeInTheDocument();
+  });
+});
