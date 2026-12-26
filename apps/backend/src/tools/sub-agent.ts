@@ -7,19 +7,31 @@ import { driveDelegate, failBeforeDrive } from "../runs/drive.ts";
 import type { RunPlan } from "../runs/run-plan.ts";
 import { capContextText } from "../services/context-text.ts";
 import { registerToolResultReshaper } from "../services/tool-result.ts";
-import { DEFAULT_MAX_EXTRACTED_TEXT_CHARS } from "@platypus/schemas";
-import { renderMemoriesBlock } from "../system-prompt.ts";
+import {
+  DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
+  SANDBOX_TOOLSET_ID,
+  type Skill,
+} from "@platypus/schemas";
+import {
+  renderSystemPrompt,
+  SUB_AGENT_HANDOVER_INSTRUCTION,
+  type SystemPromptStableContext,
+} from "../system-prompt.ts";
 import {
   renderUserFacts,
   type MemoryFact,
 } from "../services/memory-retrieval.ts";
+import { createLoadSkillTool, createReadSkillFileTool } from "./skill.ts";
+import {
+  LOAD_SKILL_TOOL_NAME,
+  READ_SKILL_FILE_TOOL_NAME,
+} from "./turn-tool-names.ts";
 import { errorMessage } from "../utils/error-message.ts";
 import type { GenerationPlan } from "../runs/agent-plan.ts";
 import { runRegistry } from "../runs/run-registry.ts";
 import { describeSdkError } from "../runs/stream-error.ts";
 import { runEventScopeOf, type RunEventScope } from "../runs/run-events.ts";
 import type { ParentRunContext } from "../runs/types.ts";
-import { renderSecurityGuardrails } from "../security-prompt.ts";
 import { actorUserId, workspaceScopeForSubAgent } from "../scope.ts";
 import { wrapToolsWithActivity } from "../services/tool-activity.ts";
 import type { PlatypusUIMessage } from "../types.ts";
@@ -54,8 +66,7 @@ const summarizeToolResult = (
   return `${label}: ${rendered}`;
 };
 
-export const SUB_AGENT_HANDOVER_INSTRUCTION =
-  "Your final message is your whole handover. The agent that gave you this task sees only that message, not your earlier messages, your tool calls or their results, so put every finding it needs into it.";
+export { SUB_AGENT_HANDOVER_INSTRUCTION };
 
 // why: the answer step's text is the Response, so it is left off its rows rather than shown twice
 const activityEntries = (
@@ -134,12 +145,37 @@ const finalToolResult = (
   return undefined;
 };
 
+export type DelegatedPromptContext = {
+  orgId: string;
+  workspace: { id: string; context?: string };
+  user: SystemPromptStableContext["user"];
+  organizationIdentityContext?: string | null;
+  sandboxEnvKeys?: string[];
+  a2aClientName?: string;
+};
+
+export type SubAgentSkills = {
+  skills: Array<Pick<Skill, "name" | "description">>;
+  permittedSkillIds: string[];
+};
+
+const EMPTY_SKILLS: SubAgentSkills = { skills: [], permittedSkillIds: [] };
+
+const EMPTY_PROMPT_CONTEXT: DelegatedPromptContext = {
+  orgId: "",
+  workspace: { id: "" },
+  user: { id: "", name: "" },
+};
+
 interface SubAgentDelegateOptions {
   id: string;
   name: string;
   description?: string;
   instructions?: string;
   loadTools: () => Promise<LoadedSubAgentTools>;
+  loadSkills?: () => Promise<SubAgentSkills>;
+  hasSandboxToolSet?: boolean;
+  promptContext?: DelegatedPromptContext;
   plan: Omit<RunPlan, "system" | "tools">;
   guardrails?: string | null;
   parentRun?: ParentRunContext;
@@ -169,34 +205,87 @@ export const createSubAgentDelegate = (
     description,
     instructions,
     loadTools,
+    loadSkills,
+    hasSandboxToolSet = false,
+    promptContext,
     plan,
     guardrails,
     parentRun,
     fallback,
     userFacts,
   } = options;
-
-  const baseInstructions =
-    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty string falls back too
-    instructions ||
-    `You are a specialized sub-agent named "${name}". Complete the task you are given thoroughly and accurately.`;
-  const compose = (
-    providerGuardrails: string | null | undefined,
-    textBudgetChars: number | undefined,
-  ): string => {
-    const factsBlock = userFacts?.length
-      ? renderMemoriesBlock(renderUserFacts(userFacts, textBudgetChars))
-      : null;
-    return [
-      baseInstructions,
-      factsBlock,
-      SUB_AGENT_HANDOVER_INSTRUCTION,
-      renderSecurityGuardrails(providerGuardrails),
-    ]
-      .filter(Boolean)
-      .join("\n\n");
+  const context = promptContext ?? EMPTY_PROMPT_CONTEXT;
+  const delegatedAgent = {
+    id,
+    name,
+    instructions: instructions ?? null,
   };
-  const composedInstructions = compose(guardrails, plan.textBudgetChars);
+
+  let loaded:
+    | Promise<{
+        tools: Record<string, Tool>;
+        readOnlyToolNames: ReadonlySet<string>;
+        gateScope: ToolGateScope;
+        system: string;
+        fallbackSystem: string | undefined;
+      }>
+    | undefined;
+
+  const load = () =>
+    (loaded ??= (async () => {
+      const [loadedTools, skillSet] = await Promise.all([
+        loadTools(),
+        loadSkills ? loadSkills() : Promise.resolve(EMPTY_SKILLS),
+      ]);
+      const tools = { ...loadedTools.tools };
+      const readOnlyToolNames = new Set(loadedTools.readOnlyToolNames);
+      if (skillSet.permittedSkillIds.length > 0) {
+        tools[LOAD_SKILL_TOOL_NAME] = createLoadSkillTool(
+          context.orgId,
+          context.workspace.id,
+          skillSet.permittedSkillIds,
+          hasSandboxToolSet,
+        );
+        tools[READ_SKILL_FILE_TOOL_NAME] = createReadSkillFileTool(
+          context.orgId,
+          context.workspace.id,
+          skillSet.permittedSkillIds,
+        );
+        readOnlyToolNames.add(LOAD_SKILL_TOOL_NAME);
+        readOnlyToolNames.add(READ_SKILL_FILE_TOOL_NAME);
+      }
+      const buildSystem = (
+        providerGuardrails: string | null | undefined,
+        textBudgetChars: number | undefined,
+      ): string =>
+        renderSystemPrompt({
+          workspace: context.workspace,
+          agent: delegatedAgent,
+          user: context.user,
+          memoriesBlock: userFacts?.length
+            ? renderUserFacts(userFacts, textBudgetChars)
+            : "",
+          fsDownloadAvailable: Object.hasOwn(tools, "fsDownload"),
+          sandboxToolsAvailable: Object.hasOwn(tools, "shellExec"),
+          skills: skillSet.skills,
+          subAgents: [],
+          sandboxEnvKeys: context.sandboxEnvKeys,
+          runMode: "headless",
+          a2aClientName: context.a2aClientName,
+          securityGuardrails: providerGuardrails,
+          organizationIdentityContext: context.organizationIdentityContext,
+          delegatedTask: true,
+        });
+      return {
+        tools,
+        readOnlyToolNames,
+        gateScope: loadedTools.gateScope,
+        system: buildSystem(guardrails, plan.textBudgetChars),
+        fallbackSystem: fallback
+          ? buildSystem(fallback.guardrails, fallback.plan.textBudgetChars)
+          : undefined,
+      };
+    })());
 
   return {
     id,
@@ -255,12 +344,18 @@ export const createSubAgentDelegate = (
           { drive: ReturnType<typeof driveDelegate> } | { setupError: string };
 
         try {
-          const { tools, readOnlyToolNames, gateScope } = await loadTools();
+          const {
+            tools,
+            readOnlyToolNames,
+            gateScope,
+            system,
+            fallbackSystem,
+          } = await load();
           const drive = driveDelegate({
             agentId: id,
             plan: {
               ...plan,
-              system: composedInstructions,
+              system,
               tools: wrapToolsWithActivity(tools, run.onActivity),
               readOnlyToolNames,
               gateScope,
@@ -271,10 +366,7 @@ export const createSubAgentDelegate = (
               ? {
                   fallback: {
                     plan: fallback.plan,
-                    system: compose(
-                      fallback.guardrails,
-                      fallback.plan.textBudgetChars,
-                    ),
+                    system: fallbackSystem ?? "",
                   },
                 }
               : {}),
@@ -551,7 +643,7 @@ export const createDelegateTools = async <
     name: string;
     description?: string | null;
     instructions?: string | null;
-    toolSetIds: string[];
+    toolSetIds?: string[];
   },
 >(
   subAgents: T[],
@@ -565,6 +657,8 @@ export const createDelegateTools = async <
   alreadyUnavailable: SubAgentFailure[] = [],
   parentTextBudget?: number,
   userFacts: MemoryFact[] = [],
+  promptContext?: DelegatedPromptContext,
+  loadSkillsFn?: (subAgent: T) => Promise<SubAgentSkills>,
 ): Promise<{
   tools: Record<string, Tool>;
   catalogue: SubAgentCatalogueEntry[];
@@ -609,8 +703,12 @@ export const createDelegateTools = async <
       const loadTools = () =>
         (toolsPromise ??=
           textBudgetChars === undefined
-            ? loadToolsFn(subAgent.id, subAgent.toolSetIds)
-            : loadToolsFn(subAgent.id, subAgent.toolSetIds, textBudgetChars));
+            ? loadToolsFn(subAgent.id, subAgent.toolSetIds ?? [])
+            : loadToolsFn(
+                subAgent.id,
+                subAgent.toolSetIds ?? [],
+                textBudgetChars,
+              ));
 
       delegates.push(
         createSubAgentDelegate({
@@ -621,6 +719,10 @@ export const createDelegateTools = async <
           // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty string falls back too
           instructions: subAgent.instructions || undefined,
           loadTools,
+          loadSkills: loadSkillsFn ? () => loadSkillsFn(subAgent) : undefined,
+          hasSandboxToolSet:
+            subAgent.toolSetIds?.includes(SANDBOX_TOOLSET_ID) ?? false,
+          promptContext,
           plan,
           guardrails,
           parentRun,

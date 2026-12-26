@@ -117,3 +117,18 @@ the main prompt, but with no recaps. The facts are the ones the delegating
 run used, fitted to the Sub-Agent's own text budget by leaving out whole facts,
 and sit before the handover line and the guardrails, which remain last. A Sub-Agent still gets none of the other fragments, no past-Session
 Tools, and creates no recap or User fact. The text above is left as written.
+
+## Note: delegated Agents and the shared fragment list after issue #2574
+
+A Delegated Agent now builds its prompt with `renderSystemPrompt` and the shared
+fragment list rather than a separate composer. It receives its own Instructions
+or the delegated fallback when blank, its own Agent identity, the Organization
+and Workspace context, the User line in the headless or A2A wording, the same
+User Contexts and timezone, only the User facts the delegating run was given, its
+own Skills catalogue and catalogue Tools, Sandbox orientation only when it has
+the Sandbox Tools, a handover line straight before its Provider's guardrails, and
+the guardrails last. It still gets no Sub-Agent catalogue, no Session recaps, no
+past-Session or fact Tools, and never the parent's messages. Delegation stays one
+level deep. ADR-0059 is why this is the contract: a delegated Agent runs its own
+Skills and works with the same context as the Agent it is, not as a reduced copy.
+The text above is left as written.

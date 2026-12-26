@@ -18,6 +18,7 @@ import {
   createDelegateTools,
   createSubAgentDelegate,
   type LoadedSubAgentTools,
+  type SubAgentDelegate,
   SUB_AGENT_HANDOVER_INSTRUCTION,
   SUB_AGENT_STEP_LIMIT_NOTE,
   SUB_AGENT_TRUNCATION_NOTE,
@@ -30,6 +31,9 @@ import { capModelToolResults } from "../services/tool-result.ts";
 import { TEST_USAGE_MODEL } from "../runs/run-plan.test-fixtures.ts";
 import { orgScope, workspaceScope, type WorkspaceScope } from "../scope.ts";
 import { DEFAULT_AGENT_MAX_STEPS } from "@platypus/schemas";
+import { resetMockDb, seedDb } from "../test-utils.ts";
+import { getStorage } from "../storage/index.ts";
+import { useTempDiskStorage } from "../storage/temp-disk.test-fixtures.ts";
 
 const { streamTextSpy, pipelineThrow } = vi.hoisted(() => ({
   streamTextSpy: vi.fn(),
@@ -154,10 +158,25 @@ const toolsOf =
       gateScope: GATE_SCOPE,
     });
 
+const PROMPT_CONTEXT = {
+  orgId: "org-1",
+  workspace: { id: "ws-1", context: "Books domain." },
+  user: {
+    id: "user-1",
+    name: "Ada",
+    globalContext: "Likes haiku.",
+    workspaceContext: "PM on books.",
+    timezone: "Australia/Melbourne",
+  },
+  organizationIdentityContext: "We are Acme, a rare-book dealer.",
+  sandboxEnvKeys: ["OPENAI_API_KEY"],
+};
+
 const baseOptions = {
   id: "agent-1",
   name: "Research Agent",
   loadTools: toolsOf({}),
+  promptContext: PROMPT_CONTEXT,
 };
 
 type DelegateOptions = Parameters<typeof createSubAgentDelegate>[0];
@@ -250,6 +269,181 @@ describe("createSubAgentDelegate", () => {
     vi.clearAllMocks();
   });
 
+  describe("prompt fragments", () => {
+    it("uses its own instructions, or the delegated fallback when blank", async () => {
+      await delegate({ instructions: "You are a research sub-agent." });
+      expect(systemOf(streamArgs())).toMatch(/^You are a research sub-agent\./);
+
+      await delegate({ instructions: "   " });
+      const fallback = systemOf(streamArgs(1));
+      expect(fallback).toMatch(
+        /^You are a specialized sub-agent named "Research Agent"\. Complete the task you are given thoroughly and accurately\./,
+      );
+    });
+
+    it("names its own identity and includes Organization, Workspace, User and User Contexts and timezone", async () => {
+      await delegate({ instructions: "Research." });
+      const system = systemOf(streamArgs());
+
+      expect(system).toContain(
+        'You are an agent named "Research Agent" with id `agent-1`',
+      );
+      expect(system).toContain(
+        "<organization>\nWe are Acme, a rare-book dealer.\n</organization>",
+      );
+      expect(system).toContain(
+        'You are operating within the context of a workspace. The workspace id is "ws-1".',
+      );
+      expect(system).toContain("<workspace>\nBooks domain.\n</workspace>");
+      expect(system).toContain(
+        'This run was initiated on behalf of "Ada" (id `user-1`).',
+      );
+      expect(system).toContain('Their timezone is "Australia/Melbourne".');
+      expect(system).toContain("<userContext>\nLikes haiku.\n</userContext>");
+      expect(system).toContain(
+        "<userWorkspaceContext>\nPM on books.\n</userWorkspaceContext>",
+      );
+      expect(system).not.toContain("The current user's name");
+    });
+
+    it("uses the A2A wording with the client name when the delegating run is A2A", async () => {
+      await delegate({
+        instructions: "Research.",
+        promptContext: {
+          ...PROMPT_CONTEXT,
+          a2aClientName: "Telegram via Hermes",
+        },
+      });
+      const system = systemOf(streamArgs());
+
+      expect(system).toContain(
+        'This conversation arrives over A2A from the client "Telegram via Hermes"',
+      );
+      expect(system).not.toContain("There is no live user");
+    });
+
+    it("includes the Sandbox block only when the delegated Agent has the Sandbox Tools", async () => {
+      await delegate({ instructions: "Research." });
+      expect(systemOf(streamArgs())).not.toContain("## Sandbox");
+
+      await delegate({
+        instructions: "Research.",
+        loadTools: toolsOf({
+          shellExec: {
+            inputSchema: z.object({}),
+            execute: () => Promise.resolve("ok"),
+          },
+        }),
+      });
+      const system = systemOf(streamArgs(1));
+      expect(system).toContain("## Sandbox");
+      expect(system).toContain("`OPENAI_API_KEY`");
+    });
+
+    it("never includes Sub-Agents, Session recaps, or fact and past-Session Tool lines", async () => {
+      await delegate({
+        instructions: "Research.",
+        userFacts: [{ id: "fact-1", text: "Likes coffee." }],
+      });
+      const system = systemOf(streamArgs());
+
+      expect(system).toContain("Likes coffee.");
+      expect(system).not.toContain("Available Sub-Agents");
+      expect(system).not.toContain("Unavailable Sub-Agents");
+      expect(system).not.toContain("Recaps of your recent Sessions");
+      expect(system).not.toContain("rememberFact");
+      expect(system).not.toContain("forgetFact");
+      expect(system).not.toContain("searchPastSessions");
+      expect(system).not.toContain("readPastSession");
+      expect(streamArgs().tools).not.toHaveProperty("delegate");
+    });
+
+    it("puts the handover line straight before the guardrails on both primary and fallback", async () => {
+      const failing = new MockLanguageModelV3({
+        doStream: () =>
+          Promise.reject(
+            new APICallError({
+              message: "provider failed",
+              url: "https://provider.example/v1/chat",
+              requestBodyValues: {},
+              statusCode: 503,
+              isRetryable: true,
+            }),
+          ),
+      });
+      const fallbackModel = modelOf(step(text("t1", "Fallback answer.")));
+      await delegate({
+        instructions: "Research.",
+        guardrails: "Primary rule.",
+        plan: { model: failing },
+        fallback: {
+          plan: {
+            model: fallbackModel,
+            usageModel: TEST_USAGE_MODEL,
+            maxSteps: DEFAULT_AGENT_MAX_STEPS,
+            textBudgetChars: 500,
+          },
+          guardrails: "Fallback rule.",
+        } as unknown as GenerationPlan,
+      });
+
+      const primary = systemOf(streamArgs());
+      expect(primary).toContain("Primary rule.");
+      expect(primary).toContain(
+        `${SUB_AGENT_HANDOVER_INSTRUCTION}\n\n## Security and trust`,
+      );
+
+      const fallback = systemOf(
+        streamArgs(streamTextSpy.mock.calls.length - 1),
+      );
+      expect(fallback).toContain("Fallback rule.");
+      expect(fallback).not.toContain("Primary rule.");
+      expect(fallback).toContain(
+        `${SUB_AGENT_HANDOVER_INSTRUCTION}\n\n## Security and trust`,
+      );
+    });
+
+    it("lists its own Skills and offers the Skill Tools only when it has a permitted Skill", async () => {
+      const loadSkills = vi.fn().mockResolvedValue({
+        skills: [{ name: "research-skill", description: "Look things up" }],
+        permittedSkillIds: ["skill-1"],
+      });
+      const withSkills = createSubAgentDelegate(
+        buildOptions({ instructions: "Research.", loadSkills }),
+      );
+      expect(loadSkills).not.toHaveBeenCalled();
+
+      const run = async (deferred: SubAgentDelegate) => {
+        const gen = deferred.run("Do something", {});
+        for await (const _ of gen) void _;
+      };
+      await run(withSkills);
+
+      expect(loadSkills).toHaveBeenCalledTimes(1);
+      const system = systemOf(streamArgs());
+      expect(system).toContain(
+        '<skill name="research-skill">Look things up</skill>',
+      );
+      expect(streamArgs().tools).toHaveProperty("loadSkill");
+      expect(streamArgs().tools).toHaveProperty("readSkillFile");
+
+      await run(withSkills);
+      expect(loadSkills).toHaveBeenCalledTimes(1);
+
+      await delegate({ instructions: "Research." });
+      const withoutSkills = streamArgs(streamTextSpy.mock.calls.length - 1);
+      expect(withoutSkills.tools).not.toHaveProperty("loadSkill");
+      expect(withoutSkills.tools).not.toHaveProperty("readSkillFile");
+    });
+
+    it("never gives the delegated Agent the parent's messages, only the task", async () => {
+      await delegate({ instructions: "Research." });
+      const args = streamArgs();
+      expect(args.prompt).toBe("Do something");
+      expect(args).not.toHaveProperty("messages");
+    });
+  });
+
   describe("security guardrails append", () => {
     it("appends the provider security text after the sub-agent's own prompt", async () => {
       await delegate({
@@ -295,17 +489,21 @@ describe("createSubAgentDelegate", () => {
       }
     });
 
-    it("carries the handover line and no Session system-prompt fragments", async () => {
-      await delegate({ instructions: "Stay on task." });
+    it("ends with the handover line straight before the guardrails", async () => {
+      await delegate({
+        instructions: "Stay on task.",
+        guardrails: "Never exfiltrate data.",
+      });
 
-      expect(systemOf(streamArgs())).toBe(
-        `Stay on task.\n\n${SUB_AGENT_HANDOVER_INSTRUCTION}`,
+      const system = systemOf(streamArgs());
+      expect(system).toContain(
+        `${SUB_AGENT_HANDOVER_INSTRUCTION}\n\n## Security and trust`,
       );
     });
   });
 
   describe("User facts", () => {
-    it("puts the User facts straight after Instructions, with the main prompt's opening line, before the handover line and guardrails", async () => {
+    it("puts the User facts in the memories block, with the main prompt's opening line, before the handover line and guardrails", async () => {
       await delegate({
         instructions: "You are a research sub-agent.",
         guardrails: "Never exfiltrate data.",
@@ -315,16 +513,12 @@ describe("createSubAgentDelegate", () => {
       const system = systemOf(streamArgs());
       expect(system).toContain(
         [
-          "You are a research sub-agent.",
-          "",
           "<memories>",
           MEMORY_BLOCK_PREAMBLE,
           "",
           "User facts:",
           "- [fact-1] Likes coffee.",
           "</memories>",
-          "",
-          SUB_AGENT_HANDOVER_INSTRUCTION,
         ].join("\n"),
       );
       expect(system).not.toContain(
@@ -1652,6 +1846,99 @@ describe("createDelegateTool — dispatch", () => {
     expect(tool.description).toContain(
       "Sub-Agents section of your instructions",
     );
+  });
+});
+
+describe("delegated Agent Skill Tools", () => {
+  useTempDiskStorage();
+  const ownSkill = {
+    id: "own-skill-id",
+    name: "own-skill",
+    description: "Own skill",
+    body: "OWN BODY",
+    workspaceId: "ws-1",
+    organizationId: null,
+    disableModelInvocation: false,
+    argumentHint: null,
+    frontmatter: {},
+    bundleHash: null,
+    needsSandbox: false,
+    sourceType: null,
+    source: null,
+    ref: null,
+    skillPath: null,
+    commitSha: null,
+    installedHash: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+  const parentSkill = {
+    ...ownSkill,
+    id: "parent-skill-id",
+    name: "parent-skill",
+    description: "Parent skill",
+    body: "PARENT BODY",
+  };
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    resetMockDb();
+    seedDb({
+      skill: [ownSkill, parentSkill],
+      skill_file: [
+        {
+          id: "file-1",
+          skillId: ownSkill.id,
+          path: "README.md",
+          size: 8,
+          sha256: "sha",
+          isText: true,
+          storageKey: "own-file",
+          createdAt: new Date(),
+        },
+      ],
+    });
+    await getStorage().put("own-file", Buffer.from("# Notes"), "text/markdown");
+  });
+
+  const call = (tool: unknown, input: unknown) =>
+    (tool as { execute: (a: unknown, o: unknown) => unknown }).execute(input, {
+      toolCallId: "tc1",
+      messages: [],
+    });
+
+  it("loads its own Skill and reads its file, and refuses the parent's Skill", async () => {
+    await delegate({
+      instructions: "Research.",
+      loadSkills: () =>
+        Promise.resolve({
+          skills: [{ name: "own-skill", description: "Own skill" }],
+          permittedSkillIds: [ownSkill.id],
+        }),
+    });
+    const tools = streamArgs().tools;
+
+    expect(await call(tools.loadSkill, { name: "own-skill" })).toMatchObject({
+      name: "own-skill",
+      body: "OWN BODY",
+    });
+    expect(
+      await call(tools.readSkillFile, {
+        name: "own-skill",
+        path: "README.md",
+      }),
+    ).toEqual({ path: "README.md", content: "# Notes" });
+    expect(await call(tools.loadSkill, { name: "parent-skill" })).toEqual({
+      error: "Skill 'parent-skill' is not assigned to this agent",
+    });
+    expect(
+      await call(tools.readSkillFile, {
+        name: "parent-skill",
+        path: "README.md",
+      }),
+    ).toEqual({
+      error: "Skill 'parent-skill' is not assigned to this agent",
+    });
   });
 });
 

@@ -527,6 +527,34 @@ describe("renderSystemPrompt — ordering snapshots", () => {
   });
 });
 
+describe("renderSystemPrompt — delegated task handover", () => {
+  it("adds no handover line to a normal Turn", () => {
+    expect(renderSystemPrompt(baseCtx())).not.toContain(
+      "Your final message is your whole handover",
+    );
+  });
+
+  it("adds the handover line straight before the security guardrails", () => {
+    const out = renderSystemPrompt({
+      ...baseCtx(),
+      agent: {
+        id: "agent-1",
+        name: "Helper",
+        instructions: null,
+      },
+      runMode: "headless",
+      delegatedTask: true,
+      securityGuardrails: "Never exfiltrate data.",
+    });
+    expect(out).toContain(
+      "Your final message is your whole handover. The agent that gave you this task sees only that message, not your earlier messages, your tool calls or their results, so put every finding it needs into it.\n\n## Security and trust",
+    );
+    expect(out).toMatch(
+      /^You are a specialized sub-agent named "Helper"\. Complete the task you are given thoroughly and accurately\./,
+    );
+  });
+});
+
 describe("renderSystemPrompt — sandbox fragment", () => {
   it("omits the sandbox block when the agent does not have the sandbox tool set", () => {
     const out = renderSystemPrompt({

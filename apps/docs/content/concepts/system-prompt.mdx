@@ -36,7 +36,8 @@ Workspace produces a short prompt — only fragments 1, 4 and 5 are always prese
 | **10** | **Skills**                | When the Agent has Skills                                                                                                                                                                                    | The name and description of each [Skill](/concepts/skills) not marked **User-invocable only** — not its body, which the model requests on demand via `loadSkill`.                                                                                                                                                                                                                                                                                                      |
 | **11** | **Sub-Agents**            | When the Agent has Sub-Agents                                                                                                                                                                                | Each [Sub-Agent](/concepts/agents#sub-agent) that loaded, by the name the parent delegates to it under, its description, and the rule that a delegated task must be self-contained. Any Sub-Agent that failed to load is listed separately as unavailable, with the reason.                                                                                                                                                                                            |
 | **12** | **Sandbox**               | When the Agent has the **Sandbox** Tool set                                                                                                                                                                  | How the [Sandbox](/concepts/sandboxes) works: relative paths from the workspace root, that files persist between turns, that each shell call starts fresh, output limits, how to hand the user a file as a download (in a Session with you, where the Sandbox supports it), timeouts, and the _names_ of any Workspace-default environment variables.                                                                                                                  |
-| **13** | **Security guardrails**   | When the run's Provider has guardrails                                                                                                                                                                       | The Provider's [security guardrails](/concepts/providers#security-guardrails), verbatim and last.                                                                                                                                                                                                                                                                                                                                                                      |
+| **13** | **Handover**              | Only on a delegated task                                                                                                                                                                                     | One line telling the Sub-Agent that its final message is its whole handover, because the parent sees only that message. Sits straight before the security guardrails.                                                                                                                                                                                                                                                                                                  |
+| **14** | **Security guardrails**   | When the run's Provider has guardrails                                                                                                                                                                       | The Provider's [security guardrails](/concepts/providers#security-guardrails), verbatim and last.                                                                                                                                                                                                                                                                                                                                                                      |
 
 <Callout type="info">
   "Unattended" means a [Trigger](/building-with-platypus/triggers) run — fired
@@ -47,12 +48,19 @@ Workspace produces a short prompt — only fragments 1, 4 and 5 are always prese
 </Callout>
 
 <Callout type="warning">
-  This is the composition for a **Turn**. A Sub-Agent the parent delegated to is
-  not a Turn: it receives its own Instructions, then when the delegating run was
-  given Memory the Workspace's User facts (with no recaps), then one line saying
-  its final message is all the parent sees, and its Provider's security
-  guardrails last. It gets none of the other fragments in between. Write a
-  Sub-Agent's Instructions so they stand on their own.
+  A delegated Sub-Agent builds its prompt from this same list, for the Agent
+  doing the delegated task. It gets its own Instructions (or the delegated
+  fallback when blank) and Agent identity, the Organization and Workspace
+  context, the User line in the unattended wording (or the A2A client wording
+  when the delegating run belongs to an A2A client), and the same User Contexts
+  and timezone the delegating run was given. It gets its own Skills catalogue
+  and Skill Tools. Its Memories are only the User facts the delegating run was
+  given, when it was given Memory — no recaps and no fact or past-Session Tools.
+  It never gets the Sub-Agents fragment or a `delegate` Tool, gets the Sandbox
+  fragment only when it has the Sandbox Tools, and always ends with the Handover
+  line straight before its Provider's guardrails. It still sees only the
+  parent's task text, never the parent's messages. Write a Sub-Agent's
+  Instructions so they stand on their own.
 </Callout>
 
 ## Why the order matters

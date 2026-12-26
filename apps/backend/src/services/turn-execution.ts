@@ -37,6 +37,7 @@ import type { MemorySearchCaller } from "./memory-search.ts";
 import type { Principal } from "../scope.ts";
 import {
   createDelegateTools,
+  type DelegatedPromptContext,
   type SubAgentCatalogueEntry,
   type SubAgentFailure,
 } from "../tools/sub-agent.ts";
@@ -524,23 +525,13 @@ export const prepareTurn = async (
     const [
       session,
       { skills, permittedSkillIds },
-      { subAgents, unavailableSubAgents, subAgentTools },
       userContexts,
-      { memoriesBlock },
+      { memoriesBlock, userFacts },
       sandboxEnvKeys,
       searchTools,
     ] = await Promise.all([
       sessionPromise,
       loadSkills(queries, agent, orgId, workspaceId),
-      loadSubAgents(
-        queries,
-        agent,
-        scope,
-        sessionPromise,
-        run,
-        fallbackAllowed,
-        memoryPromise,
-      ),
       queries.getUserContexts(user.id, workspaceId),
       memoryPromise,
       queries.getSandboxEnvKeys(workspaceId),
@@ -557,6 +548,33 @@ export const prepareTurn = async (
         signal,
       ),
     ]);
+
+    const delegatedPromptContext: DelegatedPromptContext = {
+      orgId,
+      workspace: { id: workspaceId, context: workspace.context ?? undefined },
+      user: {
+        id: user.id,
+        name: user.name,
+        globalContext: userContexts.global,
+        workspaceContext: userContexts.workspace,
+        timezone: profileTimezone ?? undefined,
+      },
+      organizationIdentityContext: organization?.identityContext,
+      sandboxEnvKeys,
+      ...(a2aClientName !== undefined ? { a2aClientName } : {}),
+    };
+
+    const { subAgents, unavailableSubAgents, subAgentTools } =
+      await loadSubAgents(
+        queries,
+        agent,
+        scope,
+        session,
+        run,
+        fallbackAllowed,
+        userFacts,
+        delegatedPromptContext,
+      );
 
     // why: a cancelled turn serves none because it is torn down, not because search was unavailable
     const searchUnavailable =
@@ -647,6 +665,7 @@ export const prepareTurn = async (
         })
       : undefined;
 
+    const readOnlyToolNames = new Set(session.readOnlyToolNames);
     if (permittedSkillIds.length > 0) {
       tools[LOAD_SKILL_TOOL_NAME] = createLoadSkillTool(
         orgId,
@@ -659,6 +678,8 @@ export const prepareTurn = async (
         workspaceId,
         permittedSkillIds,
       );
+      readOnlyToolNames.add(LOAD_SKILL_TOOL_NAME);
+      readOnlyToolNames.add(READ_SKILL_FILE_TOOL_NAME);
     }
 
     const wrappedTools = onActivity
@@ -683,7 +704,7 @@ export const prepareTurn = async (
       ...(Object.keys(summaryReasoning).length > 0
         ? { reasoningSettings: summaryReasoning }
         : {}),
-      readOnlyToolNames: session.readOnlyToolNames,
+      readOnlyToolNames,
       signal,
     });
 
@@ -718,7 +739,7 @@ export const prepareTurn = async (
         system: systemPrompt,
         messages: inlinedMessages,
         ...(summaryRead.summaryId ? { summaryId: summaryRead.summaryId } : {}),
-        readOnlyToolNames: session.readOnlyToolNames,
+        readOnlyToolNames,
         gateScope: session.gateScope,
         ...(initialOccupancy !== undefined ? { initialOccupancy } : {}),
         ...(priorOccupancyReadings.length > 0
@@ -907,10 +928,11 @@ const loadSubAgents = async (
   queries: TurnQueries,
   agent: AgentRow | undefined,
   scope: ToolSessionScope,
-  session: Promise<ToolSession>,
+  session: ToolSession,
   run: ParentRunContext | undefined,
   fallbackAllowed: boolean,
-  memory: Promise<{ userFacts: MemoryFact[] }>,
+  userFacts: MemoryFact[],
+  promptContext: DelegatedPromptContext,
 ): Promise<{
   subAgents: SubAgentCatalogueEntry[];
   unavailableSubAgents: SubAgentFailure[];
@@ -966,8 +988,7 @@ const loadSubAgents = async (
       return fallback ? { ...resolved, fallback } : resolved;
     },
     async (subAgentId: string, toolSetIds: string[], nestedBudget?: number) => {
-      const parent = await session;
-      const nested = await parent.nest(
+      const nested = await session.nest(
         { id: subAgentId, toolSetIds },
         nestedBudget,
       );
@@ -980,7 +1001,9 @@ const loadSubAgents = async (
     run,
     unresolved,
     scope.textBudgetChars,
-    (await memory).userFacts,
+    userFacts,
+    promptContext,
+    (subAgent) => loadSkills(queries, subAgent, orgId, workspaceId),
   );
 
   return {
