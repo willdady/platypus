@@ -46,13 +46,20 @@ import {
   type CappedFilePart,
   type CustomUITools,
   type PlatypusUIMessage,
+  type SandboxUpload,
 } from "@platypus/schemas";
 import {
   isImageAttachment,
+  messageAttachments,
   messageSandboxUploads,
   messageText,
   toolErrorText,
 } from "@/lib/message-parts";
+import {
+  isSteeringMessagePart,
+  steeringMessageText,
+  steeringMessageUploads,
+} from "@/lib/steering-messages";
 import {
   FileIcon,
   ChevronLeftIcon,
@@ -138,6 +145,108 @@ function isReasoningPart(part: MessagePart): part is ReasoningUIPart {
 
 function isBlankReasoningPart(part: MessagePart): boolean {
   return isReasoningPart(part) && part.text.trim() === "";
+}
+
+function isSteeringPart(
+  part: MessagePart,
+): part is PartOfType<"steering-message"> {
+  return isSteeringMessagePart(part);
+}
+
+function SandboxUploadRow({ upload }: { upload: SandboxUpload }) {
+  return (
+    <div
+      className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"
+      role="group"
+      aria-label={`Sandbox upload ${upload.path}`}
+    >
+      <FileIcon className="size-4 shrink-0 text-muted-foreground" />
+      <span className="font-mono font-medium">{upload.path}</span>
+      <span className="text-muted-foreground text-xs">
+        {formatFileSize(upload.size)}
+      </span>
+      <span className="rounded bg-muted px-1 text-muted-foreground text-xs">
+        Sandbox
+      </span>
+    </div>
+  );
+}
+
+function MessageImageContent({
+  file,
+  eager,
+  fallbackAlt,
+}: {
+  file: FileUIPart;
+  eager: boolean;
+  fallbackAlt: string;
+}) {
+  return (
+    <MessageContent className="max-w-full">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={file.url}
+        alt={file.filename || fallbackAlt}
+        className="max-w-full rounded-lg border"
+        loading={eager ? "eager" : "lazy"}
+        decoding="async"
+      />
+    </MessageContent>
+  );
+}
+
+function SteeringMessageContent({
+  part,
+  eagerImages,
+}: {
+  part: PartOfType<"steering-message">;
+  eagerImages: boolean;
+}) {
+  const nested = part.parts as unknown as Parameters<typeof messageText>[0];
+  const text = steeringMessageText(part.parts);
+  const files = messageAttachments(nested);
+  const uploads = steeringMessageUploads(part.parts);
+  const imageFiles = files.filter(isImageAttachment);
+  const attachmentFiles = files.filter((file) => !isImageAttachment(file));
+  return (
+    <div role="group" aria-label="Your message" className="flex flex-col gap-2">
+      {attachmentFiles.length > 0 && (
+        <MessageAttachments>
+          {attachmentFiles.map((file, index) => (
+            <MessageAttachment key={`${part.id}-file-${index}`} data={file} />
+          ))}
+        </MessageAttachments>
+      )}
+      {uploads.length > 0 && (
+        <MessageAttachments>
+          {uploads.map((upload, index) => (
+            <SandboxUploadRow
+              key={`${part.id}-sandbox-${index}`}
+              upload={upload}
+            />
+          ))}
+        </MessageAttachments>
+      )}
+      {text && (
+        <Message from="user">
+          <MessageContent className="max-w-full">
+            <MessageResponse remarkPlugins={userRemarkPlugins}>
+              {text}
+            </MessageResponse>
+          </MessageContent>
+        </Message>
+      )}
+      {imageFiles.map((file, index) => (
+        <Message key={`${part.id}-image-${index}`} from="user">
+          <MessageImageContent
+            file={file}
+            eager={eagerImages}
+            fallbackAlt="Attached image"
+          />
+        </Message>
+      ))}
+    </div>
+  );
 }
 
 function isTranscriptSummaryStatusPart(
@@ -440,6 +549,13 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
         </TurnStatus>
       ) : null,
     ),
+    partRenderer(isSteeringPart, (steeringPart, i) => (
+      <SteeringMessageContent
+        key={`${message.id}-${i}`}
+        part={steeringPart}
+        eagerImages={isLastMessage}
+      />
+    )),
     partRenderer(isTextPart, (textPart, i) => (
       <Message
         key={`${message.id}-${i}`}
@@ -546,16 +662,11 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
         from={message.role}
         avatar={assistantAvatar(i)}
       >
-        <MessageContent className="max-w-full">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={filePart.url}
-            alt={filePart.filename || "Generated image"}
-            className="max-w-full rounded-lg border"
-            loading={isLastMessage ? "eager" : "lazy"}
-            decoding="async"
-          />
-        </MessageContent>
+        <MessageImageContent
+          file={filePart}
+          eager={isLastMessage}
+          fallbackAlt="Generated image"
+        />
       </Message>
     )),
   ];
@@ -627,21 +738,10 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
         // why: a link would serve the path's current bytes, not the upload (ADR-0028)
         <MessageAttachments key={`${message.id}-sandbox-uploads`}>
           {sandboxUploads.map((upload, i) => (
-            <div
+            <SandboxUploadRow
               key={`${message.id}-sandbox-${i}`}
-              className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"
-              role="group"
-              aria-label={`Sandbox upload ${upload.path}`}
-            >
-              <FileIcon className="size-4 shrink-0 text-muted-foreground" />
-              <span className="font-mono font-medium">{upload.path}</span>
-              <span className="text-muted-foreground text-xs">
-                {formatFileSize(upload.size)}
-              </span>
-              <span className="rounded bg-muted px-1 text-muted-foreground text-xs">
-                Sandbox
-              </span>
-            </div>
+              upload={upload}
+            />
           ))}
         </MessageAttachments>
       )}

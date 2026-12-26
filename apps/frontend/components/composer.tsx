@@ -51,6 +51,7 @@ type ComposerProps = {
   // why: a rejected promise keeps the attachments, so the user can retry
   onSubmit: (message: PromptInputMessage) => void | Promise<void>;
   onQueue?: (message: PromptInputMessage) => void | Promise<void>;
+  onSteer?: (message: PromptInputMessage) => void | Promise<void>;
   incomingRestore?: PromptInputRestore | null;
   onAttachmentsChange?: (count: number) => void;
   canUploadToSandbox?: boolean;
@@ -65,12 +66,14 @@ type ComposerProps = {
   notice?: ReactNode;
   footerContent?: ReactNode;
   queue?: ReactNode;
+  steer?: ReactNode;
   submit: ReactNode;
 };
 
 export function Composer({
   onSubmit,
   onQueue,
+  onSteer,
   incomingRestore,
   onAttachmentsChange,
   canUploadToSandbox,
@@ -85,6 +88,7 @@ export function Composer({
   notice,
   footerContent,
   queue,
+  steer,
   submit,
 }: ComposerProps) {
   const { ref: textareaRef, ...textareaProps } = textarea;
@@ -94,6 +98,7 @@ export function Composer({
       className={className}
       onSubmit={onSubmit}
       onQueue={onQueue}
+      onSteer={onSteer}
       incomingRestore={incomingRestore}
       onAttachmentsChange={onAttachmentsChange}
       initialAttachments={initialAttachments}
@@ -144,6 +149,7 @@ export function Composer({
         </PromptInputTools>
         {footerContent}
         <div className="ml-auto flex shrink-0 items-center gap-1">
+          {steer}
           {queue}
           {submit}
         </div>
