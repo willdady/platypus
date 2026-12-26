@@ -3429,3 +3429,106 @@ describe("validateTurnAttachments", () => {
     ).resolves.toBeUndefined();
   });
 });
+
+describe("past Session Memory tools", () => {
+  const memoryOnWorkspace = {
+    ...baseWorkspace,
+    memoryExtractionProviderId: "p1",
+  };
+
+  const turnWith = (
+    input: Record<string, unknown> = {},
+    workspace:
+      typeof baseWorkspace | typeof memoryOnWorkspace = memoryOnWorkspace,
+  ) =>
+    prepareTurn(
+      {
+        ...baseInput,
+        request: { agentId: baseAgent.id },
+        ...input,
+      },
+      createInMemoryTurnQueries({
+        workspaces: [workspace],
+        agents: [baseAgent],
+        providers: [baseProvider],
+      }),
+    );
+
+  it("offers both tools to the User's own Session with Memory on and names them in the prompt", async () => {
+    const turn = await turnWith();
+
+    expect(turn.stream.tools).toHaveProperty("searchPastSessions");
+    expect(turn.stream.tools).toHaveProperty("readPastSession");
+    expect(turn.stream.system).toContain("searchPastSessions");
+    expect(turn.stream.system).toContain("readPastSession");
+    await turn.dispose();
+  });
+
+  it("offers neither tool with Memory off", async () => {
+    const turn = await turnWith({}, baseWorkspace);
+
+    expect(turn.stream.tools).not.toHaveProperty("searchPastSessions");
+    expect(turn.stream.tools).not.toHaveProperty("readPastSession");
+    expect(turn.stream.system).not.toContain("searchPastSessions");
+    await turn.dispose();
+  });
+
+  it("offers neither tool when includeMemories is off", async () => {
+    const turn = await turnWith({ includeMemories: false });
+
+    expect(turn.stream.tools).not.toHaveProperty("searchPastSessions");
+    expect(turn.stream.tools).not.toHaveProperty("readPastSession");
+    await turn.dispose();
+  });
+
+  it("offers both tools to a Trigger run with includeMemories on", async () => {
+    const turn = await turnWith({
+      runMode: "headless",
+      principal: {
+        kind: "trigger",
+        triggerId: "tr-1",
+        onBehalfOfUserId: "user-1",
+        name: "Owner",
+      },
+    });
+
+    expect(turn.stream.tools).toHaveProperty("searchPastSessions");
+    expect(turn.stream.tools).toHaveProperty("readPastSession");
+    await turn.dispose();
+  });
+
+  it("offers only searchPastSessions to an A2A Session with includeMemories on", async () => {
+    const turn = await turnWith({
+      runMode: "headless",
+      a2aClientName: "Client One",
+      principal: {
+        kind: "a2a",
+        endpointId: "ep-1",
+        tokenId: "tok-1",
+        name: "Client One",
+        onBehalfOfUserId: "user-1",
+      },
+    });
+
+    expect(turn.stream.tools).toHaveProperty("searchPastSessions");
+    expect(turn.stream.tools).not.toHaveProperty("readPastSession");
+    expect(turn.stream.system).toContain("searchPastSessions");
+    expect(turn.stream.system).not.toContain("readPastSession");
+    await turn.dispose();
+  });
+
+  it("offers neither tool to a delegated Sub-Agent run", async () => {
+    const turn = await turnWith({
+      runMode: "headless",
+      principal: {
+        kind: "subAgent",
+        parentRunId: "parent",
+        rootPrincipal: { kind: "user", userId: "user-1", name: "Test User" },
+      },
+    });
+
+    expect(turn.stream.tools).not.toHaveProperty("searchPastSessions");
+    expect(turn.stream.tools).not.toHaveProperty("readPastSession");
+    await turn.dispose();
+  });
+});

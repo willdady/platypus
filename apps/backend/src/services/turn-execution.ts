@@ -26,7 +26,12 @@ import {
 import {
   LOAD_SKILL_TOOL_NAME,
   READ_SKILL_FILE_TOOL_NAME,
+  READ_PAST_SESSION_TOOL_NAME,
+  SEARCH_PAST_SESSIONS_TOOL_NAME,
 } from "../tools/turn-tool-names.ts";
+import { createPastSessionTools } from "../tools/memory-search.ts";
+import type { MemorySearchCaller } from "./memory-search.ts";
+import type { Principal } from "../scope.ts";
 import {
   createDelegateTools,
   type SubAgentCatalogueEntry,
@@ -148,6 +153,8 @@ export type PrepareTurnInput = TurnInput & {
   frontendUrl: string;
   runMode: "interactive" | "headless";
   a2aClientName?: string;
+  a2aTokenId?: string;
+  principal?: Principal;
   onActivity?: (event: ToolActivityEvent) => void;
   run?: ParentRunContext;
   signal?: AbortSignal;
@@ -427,6 +434,8 @@ export const prepareTurn = async (
     frontendUrl,
     runMode,
     a2aClientName,
+    a2aTokenId,
+    principal,
     onActivity,
     run,
     signal,
@@ -545,6 +554,39 @@ export const prepareTurn = async (
 
     const turn: SystemPromptTurnContext = { memories };
 
+    const memoryCaller: MemorySearchCaller | null = principal
+      ? principal.kind === "user"
+        ? { kind: "user" }
+        : principal.kind === "trigger"
+          ? { kind: "trigger" }
+          : principal.kind === "a2a"
+            ? { kind: "a2a", tokenId: principal.tokenId }
+            : null
+      : runMode === "interactive"
+        ? { kind: "user" }
+        : a2aClientName !== undefined
+          ? { kind: "a2a", tokenId: a2aTokenId ?? "" }
+          : { kind: "trigger" };
+    const pastSessionCaller =
+      includeMemories && workspace.memoryExtractionProviderId
+        ? memoryCaller
+        : null;
+    const includePastSessionTools = pastSessionCaller !== null;
+    if (pastSessionCaller) {
+      Object.assign(
+        tools,
+        createPastSessionTools({
+          orgId,
+          workspaceId,
+          agentId: agent.id,
+          sessionId: input.sessionId,
+          textBudgetChars,
+          caller: pastSessionCaller,
+          includeRead: pastSessionCaller.kind !== "a2a",
+        }),
+      );
+    }
+
     const stable: SystemPromptStableContext = {
       workspace: { id: workspaceId, context: workspace.context ?? undefined },
       agent,
@@ -564,6 +606,12 @@ export const prepareTurn = async (
             )
           : formatSummariesForSystemPrompt(turn.memories, textBudgetChars)
         : "",
+      pastSessionTools: includePastSessionTools
+        ? {
+            search: Object.hasOwn(tools, SEARCH_PAST_SESSIONS_TOOL_NAME),
+            read: Object.hasOwn(tools, READ_PAST_SESSION_TOOL_NAME),
+          }
+        : undefined,
       fsDownloadAvailable: Object.hasOwn(tools, "fsDownload"),
       sandboxToolsAvailable: Object.hasOwn(tools, "shellExec"),
       skills,

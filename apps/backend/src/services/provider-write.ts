@@ -21,10 +21,7 @@ import {
   firstUnlistedProviderPointer,
   providerModelNotListedMessage,
 } from "./model-capability.ts";
-import {
-  handleEmbeddingConfigChange,
-  nullifyEmbeddingsForProvider,
-} from "./embedding-invalidation.ts";
+import { nullifyEmbeddingsForProvider } from "./embedding-invalidation.ts";
 import {
   currentProviderModels,
   deMigrateOrphanedAliases,
@@ -178,15 +175,6 @@ export async function updateProvider(
       providerType,
       tx,
     );
-    await handleEmbeddingConfigChange(
-      providerId,
-      {
-        embeddingModelId: stripped.embeddingModelId,
-        embeddingDimensions: stripped.embeddingDimensions,
-      },
-      tx,
-    );
-
     const previousModels = await currentProviderModels(providerId, tx);
 
     const [row] = await tx

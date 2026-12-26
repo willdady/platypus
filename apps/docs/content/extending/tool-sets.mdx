@@ -195,9 +195,9 @@ a User sees: Widgets create issue
 That happens on every turn, whether or not anything collides, so a tool's name
 never depends on the order an Agent's Tool sets happen to sit in. It is also what
 stops core taking one of your names: a turn assigns `web_search`, `read_url`,
-`delegate` and `loadSkill` onto its tool map _after_ your Tool set, so a set
-contributing a bare `web_search` used to lose it on every turn where search was
-on, with nothing anywhere saying so.
+`delegate`, `loadSkill` and the past Session Memory tools onto its tool map
+_after_ your Tool set, so a set contributing a bare `web_search` used to lose it
+on every turn where search was on, with nothing anywhere saying so.
 
 Do not hand-prefix. `acmeCreateIssue` in a Plugin named `acme` reaches the model
 as `acme__acmeCreateIssue`, which reads worse and spends the budget below twice.

@@ -40,6 +40,8 @@ import { listScopedByIdsForWorkspaces } from "./scoped-resource.ts";
 import { loadActivePath } from "./agent-session-messages.ts";
 import type { ScopeContext } from "../scope.ts";
 import { withDeadline } from "../utils/abort-race.ts";
+import { errorLogFields } from "./error-log-fields.ts";
+import { embedPendingSessionRecaps } from "./memory-embedding.ts";
 
 const DEFAULT_BUDGET_TOKENS = 32_000;
 
@@ -118,27 +120,6 @@ const changedSql = sql`(
 )`;
 
 const activeAtSql = sql`GREATEST(COALESCE("agent_session"."last_turn_at", "agent_session"."created_at"), "agent_session"."run_heartbeat_at")`;
-
-type ErrorLogFields = {
-  errorName: string;
-  errorCode?: string;
-  httpStatus?: number;
-};
-
-const errorLogFields = (error: unknown): ErrorLogFields => {
-  const fields: ErrorLogFields = {
-    errorName: error instanceof Error ? error.name : typeof error,
-  };
-  if (typeof error !== "object" || error === null) return fields;
-  const status = (error as { statusCode?: unknown }).statusCode;
-  if (typeof status === "number") fields.httpStatus = status;
-  const cause = (error as { cause?: unknown }).cause;
-  if (typeof cause === "object" && cause !== null) {
-    const code = (cause as { code?: unknown }).code;
-    if (typeof code === "string") fields.errorCode = code;
-  }
-  return fields;
-};
 
 const claimWhere = (agentSessionId: string, token: string) =>
   and(
@@ -251,6 +232,10 @@ const saveRecap = async (
         agentSessionId,
         recap,
         coveredMessages,
+        embedding: null,
+        embeddingProviderId: null,
+        embeddingModelId: null,
+        embeddingDimensions: null,
         createdAt: now,
         updatedAt: now,
       })
@@ -259,6 +244,10 @@ const saveRecap = async (
         set: {
           recap,
           coveredMessages,
+          embedding: null,
+          embeddingProviderId: null,
+          embeddingModelId: null,
+          embeddingDimensions: null,
           updatedAt: now,
         },
       });
@@ -665,27 +654,46 @@ export const processMemoryExtractionBatch = async (
 
     if (agentSessionsToProcess.length === 0) {
       logger.info("No Sessions to process for memory extraction");
+    } else {
+      logger.info(`Found ${agentSessionsToProcess.length} Sessions to process`);
+
+      for (const {
+        agentSession,
+        extractionProvider,
+      } of agentSessionsToProcess) {
+        if (signal?.aborted) {
+          logger.info(
+            "Memory extraction batch stopped for shutdown, before the next Session",
+          );
+          return;
+        }
+        if (Date.now() >= deadline) {
+          logger.warn(
+            "Memory extraction batch hit its deadline, before the next Session",
+          );
+          return;
+        }
+
+        await processMemoryExtractionSession(
+          agentSession.id,
+          extractionProvider,
+        );
+      }
+    }
+
+    if (signal?.aborted) {
+      logger.info(
+        "Memory extraction batch stopped for shutdown, before embedding recaps",
+      );
       return;
     }
-
-    logger.info(`Found ${agentSessionsToProcess.length} Sessions to process`);
-
-    for (const { agentSession, extractionProvider } of agentSessionsToProcess) {
-      if (signal?.aborted) {
-        logger.info(
-          "Memory extraction batch stopped for shutdown, before the next Session",
-        );
-        return;
-      }
-      if (Date.now() >= deadline) {
-        logger.warn(
-          "Memory extraction batch hit its deadline, before the next Session",
-        );
-        return;
-      }
-
-      await processMemoryExtractionSession(agentSession.id, extractionProvider);
+    if (Date.now() >= deadline) {
+      logger.warn(
+        "Memory extraction batch hit its deadline, before embedding recaps",
+      );
+      return;
     }
+    await embedPendingSessionRecaps({ deadline, signal });
 
     logger.info("Memory extraction batch completed");
   } catch (error) {

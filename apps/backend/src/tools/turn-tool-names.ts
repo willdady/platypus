@@ -8,6 +8,15 @@ export const LOAD_SKILL_TOOL_NAME = "loadSkill";
 
 export const READ_SKILL_FILE_TOOL_NAME = "readSkillFile";
 
+export const SEARCH_PAST_SESSIONS_TOOL_NAME = "searchPastSessions";
+
+export const READ_PAST_SESSION_TOOL_NAME = "readPastSession";
+
+export const PAST_SESSION_TOOL_NAMES: readonly string[] = [
+  SEARCH_PAST_SESSIONS_TOOL_NAME,
+  READ_PAST_SESSION_TOOL_NAME,
+];
+
 export const WEB_BACKEND_TOOL_NAMES: readonly string[] = [
   WEB_SEARCH_TOOL_NAME,
   READ_URL_TOOL_NAME,
@@ -22,4 +31,5 @@ export const RESERVED_TURN_TOOL_NAMES: readonly string[] = [
   ...WEB_BACKEND_TOOL_NAMES,
   DELEGATE_TOOL_NAME,
   ...SKILL_TOOL_NAMES,
+  ...PAST_SESSION_TOOL_NAMES,
 ];

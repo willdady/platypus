@@ -29,12 +29,13 @@ Workspace Owner or an Org Admin can do, or with **Turn on Memory** during the
 Workspace wizard's **Memory** step. When the wizard uses a Provider created in
 the same step, that Provider must have a **Memory Extraction Model**; when it
 uses a Shared Provider, you pick from the chosen Shared Providers that have one.
-A Provider with an embedding model and a type that supports embeddings also
-becomes the Workspace's **Memory Embedding Provider**. Leave **Memory Extraction
-Provider** **Disabled** and nothing new is extracted — but summaries already
-written stay in the prompt until they age out of the window below. A **Memory
-Embedding Provider** is a separate choice; Session recaps do not use it. If
-either dropdown is empty, see [The two Provider
+A Provider with an embedding model and a type that supports embeddings can also
+be chosen as the Workspace's **Memory Embedding Provider**. With one, Agents can
+search past Session recaps by meaning as well as by keyword; without one, that
+search is by keyword only. Leave **Memory Extraction Provider** **Disabled**
+and nothing new is extracted — but summaries already written stay in the
+prompt until they age out of the window below. If either dropdown is empty, see
+[The two Provider
 dropdowns](/administering/workspaces#the-two-provider-dropdowns).
 
 While Memory is off, the Workspace Owner and Org Admins see a note above the
@@ -98,6 +99,47 @@ that Workspace, counting only the User's own Sessions active in the last **30
 days**. Older Sessions, and every Trigger run or A2A Session that existed at
 that moment, are left out. A message sent afterwards is read as normal. Messages
 left out this way stay out of recaps.
+
+### Searching past Sessions
+
+Every Agent can search the recaps of its own earlier Sessions in the same
+Workspace and open the Session behind a match. It needs no Tool set. With Memory
+off in the Workspace, no run gets either tool.
+
+- **`searchPastSessions`** takes a `query` and an optional `limit` (1 to 20,
+  default 5). Each result carries the Session id, the date it was last active,
+  its recap, and where it came from: the User, a Trigger (with its name) or an
+  A2A client (with its name). Recaps from a Trigger run or an A2A Session are
+  marked as untrusted data. A search that matches nothing returns an empty list,
+  not an error.
+- **`readPastSession`** opens one page of an earlier Session's Transcript, with
+  the same paging and output as `readTranscript`.
+
+The User's own Sessions get both tools. A Trigger run gets both when its
+**Include Memories** is on, and an A2A endpoint's runs get `searchPastSessions`
+only when its **Include Memories** is on. Neither is offered in a delegated
+Sub-Agent task. Only the same Agent's Sessions in the same Workspace are
+reachable, never the current Session. An A2A Session may find recaps of your own
+Sessions, Trigger runs, and A2A Sessions started with the same token — never
+another client's or one with no token.
+
+Search works by keyword alone. It splits the query on whitespace into at most ten
+different terms, ignoring case, scores a recap by how many terms it contains as
+a substring, and puts an exact identifier (a term of three or more characters
+containing a digit or any of `_ - . / : #`) above matches that are closer in
+meaning. With a **Memory Embedding Provider**, search also ranks by meaning: it
+embeds the query and compares it with recaps embedded under the Workspace's
+current embedding Provider, model and dimensions. Each recap records the
+settings that made its embedding, and search by meaning uses only embeddings
+whose settings match the current ones and whose length matches the query
+vector.
+
+Changing the embedding model or dimensions clears nothing. Stored embeddings
+made with the old settings are ignored, and keyword search still finds those
+recaps meanwhile. After its Sessions, each run of the memory extraction job
+re-embeds up to **100** recaps that have no embedding or whose recorded settings
+differ from the Workspace's current ones. If the query cannot be embedded, search
+uses keywords alone and returns no error to the model.
 
 <Callout type="warning">
   There is no screen for viewing, editing, or deleting Session recaps, and

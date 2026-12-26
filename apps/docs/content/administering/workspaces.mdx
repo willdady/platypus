@@ -79,8 +79,9 @@ that Workspace.
   stored stay in the prompt until they age out, and new extraction writes a
   Session recap instead — see [Turning Memory
   on](/concepts/memory-and-context#turning-memory-on).
-- **Memory Embedding Provider** — a separate Provider choice, not used by
-  Session recaps. Separate from extraction; you can have one without the other.
+- **Memory Embedding Provider** — the Provider used to embed Session recaps so
+  Agents can search them by meaning. Without one, search uses keywords only.
+  Separate from extraction; you can have one without the other.
 
 <Callout type="warning">
   The two memory dropdowns only list Providers that have the relevant model

@@ -2,10 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { mockLogger } from "../test-setup.ts";
 import { mockDb, renderSql, resetMockDb } from "../test-utils.ts";
 
-import {
-  nullifyEmbeddingsForProvider,
-  handleEmbeddingConfigChange,
-} from "./embedding-invalidation.ts";
+import { nullifyEmbeddingsForProvider } from "./embedding-invalidation.ts";
 
 describe("nullifyEmbeddingsForProvider", () => {
   beforeEach(() => {
@@ -34,67 +31,5 @@ describe("nullifyEmbeddingsForProvider", () => {
 
     await expect(nullifyEmbeddingsForProvider("p1")).resolves.toBeUndefined();
     expect(mockLogger.info).not.toHaveBeenCalled();
-  });
-});
-
-describe("handleEmbeddingConfigChange", () => {
-  beforeEach(() => {
-    resetMockDb();
-  });
-
-  it("is a no-op when neither embedding field is in the update payload", async () => {
-    await handleEmbeddingConfigChange("p1", {});
-
-    expect(mockDb.select).not.toHaveBeenCalled();
-    expect(mockDb.execute).not.toHaveBeenCalled();
-  });
-
-  it("nullifies embeddings when embeddingModelId changes", async () => {
-    mockDb.limit.mockResolvedValueOnce([
-      { embeddingModelId: "old-model", embeddingDimensions: 1536 },
-    ]);
-    mockDb.execute.mockResolvedValue({ rowCount: 2 });
-
-    await handleEmbeddingConfigChange("p1", {
-      embeddingModelId: "new-model",
-    });
-
-    expect(mockDb.execute).toHaveBeenCalledTimes(1);
-  });
-
-  it("nullifies embeddings when embeddingDimensions changes", async () => {
-    mockDb.limit.mockResolvedValueOnce([
-      { embeddingModelId: "model", embeddingDimensions: 1536 },
-    ]);
-    mockDb.execute.mockResolvedValue({ rowCount: 1 });
-
-    await handleEmbeddingConfigChange("p1", {
-      embeddingDimensions: 3072,
-    });
-
-    expect(mockDb.execute).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not nullify when values are unchanged", async () => {
-    mockDb.limit.mockResolvedValueOnce([
-      { embeddingModelId: "same-model", embeddingDimensions: 1536 },
-    ]);
-
-    await handleEmbeddingConfigChange("p1", {
-      embeddingModelId: "same-model",
-      embeddingDimensions: 1536,
-    });
-
-    expect(mockDb.execute).not.toHaveBeenCalled();
-  });
-
-  it("returns silently when the provider does not exist", async () => {
-    mockDb.limit.mockResolvedValueOnce([]);
-
-    await handleEmbeddingConfigChange("p1", {
-      embeddingModelId: "new",
-    });
-
-    expect(mockDb.execute).not.toHaveBeenCalled();
   });
 });

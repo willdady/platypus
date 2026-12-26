@@ -118,6 +118,9 @@ export class AgentRunner {
         fallbackAllowed,
         a2aClientName:
           scope.principal.kind === "a2a" ? scope.principal.name : undefined,
+        a2aTokenId:
+          scope.principal.kind === "a2a" ? scope.principal.tokenId : undefined,
+        principal: scope.principal,
         onActivity,
         run: { runId, scope, timeouts, setDelegateUsage },
         signal,

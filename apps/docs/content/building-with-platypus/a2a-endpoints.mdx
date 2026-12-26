@@ -421,7 +421,11 @@ Two switches on the endpoint decide how its conversations touch your Memories.
 Both are **off** by default, because whoever holds a token may not be you.
 
 - **Include Memories** adds your recent Memory summaries to the Agent's system
-  prompt on the endpoint's runs. Off, the runs carry no summaries.
+  prompt on the endpoint's runs. On these runs it also adds `searchPastSessions`,
+  which can find recaps of your own Sessions, Trigger runs, and A2A Sessions
+  started with the same token — never another client's or one with no token. It
+  does not add `readPastSession`. Off, the runs carry no summaries and neither
+  search tool.
 - **Extract Memories** lets the endpoint's Sessions feed their Session recaps,
   including turns the Owner added to them before 5.0. Off, Platypus never reads
   them for Memory.
@@ -429,9 +433,9 @@ Both are **off** by default, because whoever holds a token may not be you.
 <Callout type="warning">
   A messaging gateway can put a stranger in front of the Agent: anyone in a
   group chat the client sits in. With **Include Memories** on, the Agent can
-  repeat your personal context to them; with **Extract Memories** on, what they
-  say lands in a Session recap. Turn either on only for an endpoint whose tokens
-  are held by you alone.
+  repeat your personal context to them and search your past Session recaps; with
+  **Extract Memories** on, what they say lands in a Session recap. Turn either
+  on only for an endpoint whose tokens are held by you alone.
 </Callout>
 
 **Include Memories** applies from the endpoint's next run, in its existing
