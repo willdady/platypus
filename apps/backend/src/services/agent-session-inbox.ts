@@ -28,7 +28,9 @@ import {
 import { agentSessionStorageKeyPrefix } from "../storage/keys.ts";
 import { extractFiles } from "../storage/utils.ts";
 import { agentSessionRunIsLive } from "../runs/agent-session-run-heartbeat.ts";
-import { startTurn } from "./turn-start.ts";
+import { runRegistry } from "../runs/run-registry.ts";
+import { startTurn, type AutomaticTurnRequest } from "./turn-start.ts";
+import { automaticTurnMayStart } from "./automatic-replies.ts";
 import {
   drizzleTurnQueries,
   validateTurnAttachments,
@@ -489,6 +491,7 @@ const loadInboxSession = async (
       agentId: agentSessionTable.agentId,
       activeLeafId: agentSessionTable.activeLeafId,
       status: agentSessionTable.status,
+      lastTurnAt: agentSessionTable.lastTurnAt,
       runHeartbeatAt: agentSessionTable.runHeartbeatAt,
       triggerRunId: agentSessionTable.triggerRunId,
       a2aEndpointId: agentSessionTable.a2aEndpointId,
@@ -527,15 +530,103 @@ const startNextTurnFromInboxInner = async ({
 }): Promise<StartNextInboxOutcome> => {
   let claimAttempts = 0;
   while (claimAttempts < MAX_CLAIM_RETRIES) {
+    if (runRegistry.stopping) return "none";
     const session = await loadInboxSession(agentSessionId, workspaceId);
     if (!session || !isOwnInboxSession(session)) return "none";
     if (agentSessionRunIsLive(session)) return "live";
 
-    const entries = (await orderedWaiting(db, agentSessionId)).filter(
-      (entry) => entry.kind === "user",
-    );
+    const waiting = await orderedWaiting(db, agentSessionId);
+    const entries = waiting.filter((entry) => entry.kind === "user");
     const entry = entries[0];
-    if (!entry) return "none";
+    if (!entry) {
+      const waitingResults = waiting.filter(
+        (result) => result.kind === "task_result",
+      );
+      if (waitingResults.length === 0) return "none";
+
+      const { messages } = await loadActivePath(
+        agentSessionId,
+        session.activeLeafId,
+      );
+      const last = messages.at(-1);
+      if (last && awaitsApproval(last)) return "approval";
+      if (
+        !automaticTurnMayStart({
+          session,
+          messages,
+          waiting: waitingResults,
+        })
+      ) {
+        return "none";
+      }
+
+      const expectedActiveLeafId = session.activeLeafId ?? null;
+      const scope: WorkspaceScope = {
+        principal: {
+          kind: "user",
+          userId: session.ownerId,
+          name: session.ownerName,
+        },
+        orgId: session.organizationId,
+        workspaceId,
+        isWorkspaceOwner: true,
+      };
+      const request: AutomaticTurnRequest = {
+        trigger: "automatic",
+        agentId: session.agentId,
+        parentId: expectedActiveLeafId,
+        search: false,
+      };
+      try {
+        const response = await startTurn({
+          scope,
+          agentSessionId,
+          request,
+          includeMemories: true,
+          origin: backendBaseUrl(),
+          caller: "owner",
+          flushIntervalMs: 1_000,
+          onClaimed: async (tx, claimed) => {
+            if ((claimed.activeLeafId ?? null) !== expectedActiveLeafId) {
+              throw new InboxClaimRetryError();
+            }
+            // why: a User message saved meanwhile wins this Turn and takes the results with it
+            const [waitingUser] = await tx
+              .select({ id: agentSessionInboxTable.id })
+              .from(agentSessionInboxTable)
+              .where(
+                and(
+                  eq(agentSessionInboxTable.agentSessionId, agentSessionId),
+                  eq(agentSessionInboxTable.kind, "user"),
+                  eq(agentSessionInboxTable.state, "waiting"),
+                ),
+              )
+              .limit(1);
+            if (waitingUser) throw new InboxClaimRetryError();
+          },
+        });
+        discardResponse(response, agentSessionId);
+        return "started";
+      } catch (error) {
+        if (error instanceof InboxClaimRetryError) {
+          claimAttempts += 1;
+          continue;
+        }
+        if (isUniqueViolation(error)) {
+          claimAttempts += 1;
+          continue;
+        }
+        if (error instanceof ConflictError) return "busy";
+        logger.error(
+          {
+            agentSessionId,
+            errorName: error instanceof Error ? error.name : typeof error,
+          },
+          "Failed to start an automatic Turn from the Inbox",
+        );
+        return "failed";
+      }
+    }
 
     const [existingMessage] = await db
       .select({ id: agentSessionMessageTable.id })
@@ -692,6 +783,7 @@ export const startNextTurnFromInbox = async ({
 };
 
 export const startWaitingInboxTurns = async (): Promise<void> => {
+  if (runRegistry.stopping) return;
   const sessions = await db
     .selectDistinct({
       agentSessionId: agentSessionInboxTable.agentSessionId,
@@ -702,12 +794,7 @@ export const startWaitingInboxTurns = async (): Promise<void> => {
       agentSessionTable,
       eq(agentSessionTable.id, agentSessionInboxTable.agentSessionId),
     )
-    .where(
-      and(
-        eq(agentSessionInboxTable.state, "waiting"),
-        eq(agentSessionInboxTable.kind, "user"),
-      ),
-    );
+    .where(eq(agentSessionInboxTable.state, "waiting"));
 
   const results = await Promise.allSettled(
     sessions.map(({ agentSessionId, workspaceId }) =>

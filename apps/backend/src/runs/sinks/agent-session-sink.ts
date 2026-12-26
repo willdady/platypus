@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, ne, or } from "drizzle-orm";
 import { db, type Tx } from "../../index.ts";
 import {
+  afterCommit,
   transactionWithFollowUp,
   type FollowUpTx,
 } from "../../db/transaction.ts";
@@ -27,6 +28,7 @@ import {
   insertTaskResultInboxEntry,
   taskResultForSessionEnd,
 } from "../../services/task-result.ts";
+import { kickNextInboxTurn } from "../../services/next-turn-kick.ts";
 import { isOwnInboxSession } from "../../services/own-inbox-session.ts";
 import {
   agentSessionAgentState,
@@ -565,13 +567,22 @@ export class AgentSessionSink implements RunSink {
       agentName,
       stopping: stoppedByShutdown,
     });
-    await insertTaskResultInboxEntry(tx, {
+    const saved = await insertTaskResultInboxEntry(tx, {
       parentAgentSessionId,
       workspaceId: this.params.workspaceId,
       taskAgentSessionId: this.runId,
       outcome: result.outcome,
       text: result.text,
     });
+    if (saved) {
+      // why: the result may start an automatic Turn, but only after its transaction commits
+      afterCommit(tx, () =>
+        kickNextInboxTurn({
+          agentSessionId: parentAgentSessionId,
+          workspaceId: this.params.workspaceId,
+        }),
+      );
+    }
   }
 
   private async writeStatus(
@@ -725,8 +736,20 @@ export class AgentSessionSink implements RunSink {
 
     let reply: PlatypusUIMessage | undefined;
     try {
+      // why: an automatic reply with only its delivered result and no model output is not saved
+      const emptyAutomatic =
+        last?.role === "assistant" &&
+        last.metadata?.automatic === true &&
+        !last.parts.some(
+          (part) =>
+            part.type !== "data-task-result" &&
+            part.type !== "steering-message" &&
+            part.type !== "step-start",
+        );
       reply =
-        last?.role === "assistant" ? await this.storeFiles(last) : undefined;
+        last?.role === "assistant" && !emptyAutomatic
+          ? await this.storeFiles(last)
+          : undefined;
     } catch (error) {
       logger.error(
         { error, agentSessionId: this.runId },

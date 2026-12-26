@@ -384,6 +384,9 @@ export const agentSessionSchema = z.object({
   // The Session's recap, or null when it has none. Left out of the Sessions
   // list.
   recap: agentSessionRecapSchema.nullable().optional(),
+  // Why an automatic reply is paused while a Task result waits, or null. Left
+  // out of the Sessions list.
+  automaticRepliesPaused: z.enum(["limit", "stopped"]).nullable().optional(),
   status: agentSessionStatusSchema,
   agentId: z.string().optional(),
   // The name of the A2A token whose client started this Session (ADR-0032),

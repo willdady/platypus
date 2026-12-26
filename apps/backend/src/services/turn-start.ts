@@ -1,7 +1,7 @@
 import { AGENT_REQUIRED_MESSAGE, type TurnSubmitData } from "@platypus/schemas";
 import { eq } from "drizzle-orm";
 import { ConflictError, ValidationError } from "../errors.ts";
-import { logger } from "../logger.ts";
+import { kickNextInboxTurn } from "./next-turn-kick.ts";
 import { resolveScoped } from "./scoped-resource.ts";
 import { db } from "../index.ts";
 import {
@@ -46,10 +46,19 @@ import {
   type AgentSessionCaller,
 } from "./agent-session-write-guard.ts";
 
+export type AutomaticTurnRequest = {
+  trigger: "automatic";
+  agentId?: string;
+  parentId: string | null;
+  search?: boolean;
+};
+
+type StartTurnRequest = TurnSubmitData | AutomaticTurnRequest;
+
 type StartTurnParams = {
   scope: WorkspaceScope;
   agentSessionId: string;
-  request: TurnSubmitData;
+  request: StartTurnRequest;
   includeMemories: boolean;
   origin: string;
   caller: AgentSessionCaller;
@@ -135,9 +144,16 @@ const startTurnInner = async (
     agentId = request.agentId;
   }
 
-  const resolvedRequest: TurnSubmitData & { agentId: string } = {
+  const resolvedRequest: StartTurnRequest & { agentId: string } = {
     ...request,
     agentId,
+  };
+  const runRequest = {
+    agentId,
+    ...(request.search !== undefined ? { search: request.search } : {}),
+    ...(request.trigger === "automatic"
+      ? { search: false, automatic: true as const }
+      : {}),
   };
 
   const turn = await resolveTurn({
@@ -240,7 +256,7 @@ const startTurnInner = async (
   const input: RunInput = {
     runId: agentSessionId,
     turnId,
-    request: resolvedRequest,
+    request: runRequest,
     messages,
     agentSessionSummaries,
     memorySnapshot,
@@ -271,21 +287,7 @@ const startTurnInner = async (
         return;
       }
       // why: after the run unregisters, a waiting Inbox entry gets its own Turn
-      setImmediate(() => {
-        void import("./agent-session-inbox.ts")
-          .then(({ startNextTurnFromInbox }) =>
-            startNextTurnFromInbox({
-              agentSessionId,
-              workspaceId: scope.workspaceId,
-            }),
-          )
-          .catch((error: unknown) => {
-            logger.error(
-              { agentSessionId, error },
-              "Failed to start the next Turn from the Inbox",
-            );
-          });
-      });
+      kickNextInboxTurn({ agentSessionId, workspaceId: scope.workspaceId });
     },
   });
 

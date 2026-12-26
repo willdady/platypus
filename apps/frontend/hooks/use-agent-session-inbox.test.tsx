@@ -8,6 +8,7 @@ import {
   toastError,
   toastSuccess,
 } from "@/test/test-utils";
+import { AGENT_SESSION_LIST_POLL_INTERVAL_MS } from "@/lib/agent-session-list-poll";
 import { INBOX_POLL_INTERVAL_MS } from "@/lib/turn-recovery";
 import { useAgentSessionInbox } from "./use-agent-session-inbox";
 
@@ -63,13 +64,17 @@ function entry(id: string, text = "hello"): InboxEntryView {
   };
 }
 
-function setup(ownTurnLive = false) {
+function setup(
+  ownTurnLive = false,
+  extra: { taskRunning?: boolean; resultWaiting?: boolean } = {},
+) {
   const { result } = renderHook(() =>
     useAgentSessionInbox({
       scope: { orgId: "org1", workspaceId: "ws1" },
       agentSessionId: "agent-session-1",
       agentSessionUrl: SESSION_URL,
       ownTurnLive,
+      ...extra,
     }),
   );
   return result.current;
@@ -129,6 +134,32 @@ describe("reading the inbox", () => {
     };
 
     expect(refreshInterval({ results: [waitingResult] })).toBe(0);
+  });
+
+  it("polls the waiting list every 3 seconds while a task runs or a result can start a reply", () => {
+    setup(false, { taskRunning: true });
+    const taskInterval = inboxRead().config?.refreshInterval as (
+      data: unknown,
+    ) => number;
+    expect(taskInterval({ results: [] })).toBe(
+      AGENT_SESSION_LIST_POLL_INTERVAL_MS,
+    );
+
+    setup(false, { resultWaiting: true });
+    const resultInterval = inboxRead().config?.refreshInterval as (
+      data: unknown,
+    ) => number;
+    expect(resultInterval({ results: [] })).toBe(
+      AGENT_SESSION_LIST_POLL_INTERVAL_MS,
+    );
+
+    setup(false, { taskRunning: true, resultWaiting: true });
+    const waitingInterval = inboxRead().config?.refreshInterval as (
+      data: unknown,
+    ) => number;
+    expect(waitingInterval({ results: [entry("one")] })).toBe(
+      INBOX_POLL_INTERVAL_MS,
+    );
   });
 
   it("returns the waiting entries from the read", () => {

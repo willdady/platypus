@@ -57,6 +57,7 @@ import {
   recordRecoveredTaskResults,
   type RecoveredTaskResult,
 } from "../services/task-result.ts";
+import { kickNextInboxTurn } from "../services/next-turn-kick.ts";
 
 export function scheduleAligned(
   name: string,
@@ -339,7 +340,10 @@ const recoverWorkspaceStuckSessions = async (
   workspaceId: string,
   candidates: readonly StuckSessionCandidate[],
   cutoff: Date,
-): Promise<{ id: string; activeLeafId: string | null }[]> =>
+): Promise<{
+  orphaned: { id: string; activeLeafId: string | null }[];
+  resultParentIds: string[];
+}> =>
   db.transaction(async (tx) => {
     // why: a delete or transfer takes the Workspace first, so recovery and delete cannot cross
     const [workspace] = await tx
@@ -348,7 +352,7 @@ const recoverWorkspaceStuckSessions = async (
       .where(eq(workspaceTable.id, workspaceId))
       .for("share")
       .limit(1);
-    if (!workspace) return [];
+    if (!workspace) return { orphaned: [], resultParentIds: [] };
 
     const ordered = [
       ...candidates.filter(
@@ -395,10 +399,14 @@ const recoverWorkspaceStuckSessions = async (
         });
       }
     }
-    if (tasks.length > 0) {
-      await recordRecoveredTaskResults(tx, workspaceId, tasks);
-    }
-    return updated.map(({ id, activeLeafId }) => ({ id, activeLeafId }));
+    const resultParentIds =
+      tasks.length > 0
+        ? await recordRecoveredTaskResults(tx, workspaceId, tasks)
+        : [];
+    return {
+      orphaned: updated.map(({ id, activeLeafId }) => ({ id, activeLeafId })),
+      resultParentIds,
+    };
   });
 
 export async function recoverStuckAgentSessions(): Promise<void> {
@@ -433,9 +441,18 @@ export async function recoverStuckAgentSessions(): Promise<void> {
     a.localeCompare(b),
   )) {
     try {
-      orphaned.push(
-        ...(await recoverWorkspaceStuckSessions(workspaceId, group, cutoff)),
+      const recovered = await recoverWorkspaceStuckSessions(
+        workspaceId,
+        group,
+        cutoff,
       );
+      orphaned.push(...recovered.orphaned);
+      for (const parentAgentSessionId of recovered.resultParentIds) {
+        kickNextInboxTurn({
+          agentSessionId: parentAgentSessionId,
+          workspaceId,
+        });
+      }
     } catch (error) {
       // why: one Workspace's failure must not stop recovery of the Workspaces after it
       logger.error(

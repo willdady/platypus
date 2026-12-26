@@ -127,6 +127,31 @@ describe("isSummaryUsable", () => {
       ),
     ).toBe(true);
   });
+
+  it("stays usable when an automatic reply follows its anchor", () => {
+    const path = [
+      user("u1"),
+      assistant("a1"),
+      { ...assistant("a-auto"), metadata: { automatic: true as const } },
+      user("u2"),
+    ];
+    expect(
+      isSummaryUsable(
+        summaryRow({ anchorId: "a1", coveredIds: ["u1", "a1"] }),
+        path,
+      ),
+    ).toBe(true);
+  });
+
+  it("allows a leaf anchor only when told it is an automatic Turn", () => {
+    const path = [user("u1"), assistant("a1")];
+    const summary = summaryRow({
+      anchorId: "a1",
+      coveredIds: ["u1", "a1"],
+    });
+    expect(isSummaryUsable(summary, path)).toBe(false);
+    expect(isSummaryUsable(summary, path, true)).toBe(true);
+  });
 });
 
 describe("applyTranscriptSummary", () => {
@@ -148,6 +173,32 @@ describe("applyTranscriptSummary", () => {
       expect(firstPart.text).toContain(deep.text);
     }
     expect(messages[1].id).toBe("a5");
+  });
+
+  it("puts a user-role summary ahead of an automatic reply as the first kept message", () => {
+    const path = fiveTurns();
+    const auto = {
+      ...assistant("a-auto"),
+      metadata: { automatic: true as const },
+    };
+    const withAuto = [...path.slice(0, 2), auto, ...path.slice(2)];
+    const summary = summaryRow({
+      anchorId: "a1",
+      coveredIds: ["u1", "a1"],
+    });
+    const applied = applyTranscriptSummary(withAuto, [summary]);
+    expect(applied.summary).toBe(summary);
+    const [summaryMessage, automaticReply] = applied.messages;
+    expect(summaryMessage.role).toBe("user");
+    expect(summaryMessage.id).toBe(`${summary.id}-summary`);
+    const firstPart = summaryMessage.parts[0];
+    expect(firstPart.type).toBe("text");
+    if (firstPart.type === "text") {
+      expect(firstPart.text).toContain(SUMMARY_PART_LABEL);
+      expect(firstPart.text).toContain(summary.text);
+    }
+    expect(automaticReply.id).toBe("a-auto");
+    expect(automaticReply.parts).toEqual(auto.parts);
   });
 
   it("skips a summary a Delete inside its range made unusable and falls back to an earlier one", () => {
@@ -251,6 +302,58 @@ describe("applyTranscriptSummary", () => {
     expect(JSON.stringify(replay)).toContain("body of docs");
   });
 
+  it("puts a leaf-anchored summary in a user message and replays skills after it", () => {
+    const path = [user("u1"), assistant("a1", skillPair("docs"))];
+    const summary = summaryRow({
+      anchorId: "a1",
+      coveredIds: ["u1", "a1"],
+    });
+    const applied = applyTranscriptSummary(path, [summary], undefined, {
+      allowLeafAnchor: true,
+    });
+    expect(applied.summary).toBe(summary);
+    expect(applied.messages.map((message) => message.role)).toEqual([
+      "user",
+      "assistant",
+    ]);
+    const summaryPart = applied.messages[0].parts[0];
+    expect(summaryPart.type).toBe("text");
+    if (summaryPart.type === "text") {
+      expect(summaryPart.text).toContain(SUMMARY_PART_LABEL);
+      expect(summaryPart.text).toContain(summary.text);
+    }
+    expect(applied.messages[1].parts[0]).toMatchObject({
+      type: "tool-loadSkill",
+      input: { name: "docs" },
+    });
+  });
+
+  it("puts a user-role summary before an automatic reply and prepends its replayed skill", () => {
+    const path = [
+      user("u1"),
+      assistant("a1", skillPair("docs")),
+      { ...assistant("a-auto"), metadata: { automatic: true as const } },
+      user("u2"),
+    ];
+    const summary = summaryRow({
+      anchorId: "a1",
+      coveredIds: ["u1", "a1"],
+    });
+    const applied = applyTranscriptSummary(path, [summary]);
+    expect(applied.messages.map((message) => message.role)).toEqual([
+      "user",
+      "assistant",
+      "user",
+    ]);
+    expect(applied.messages[0]?.id).toBe(`${summary.id}-summary`);
+    expect(applied.messages[0]?.parts[0]).toMatchObject({ type: "text" });
+    expect(applied.messages[1]?.id).toBe("a-auto");
+    expect(applied.messages[1]?.parts[0]).toMatchObject({
+      type: "tool-loadSkill",
+      input: { name: "docs" },
+    });
+  });
+
   it("leaves a summary unread when nothing follows its anchor — it cannot ride a kept user message", () => {
     const path = fiveTurns();
     const leaf = summaryRow({
@@ -279,6 +382,16 @@ describe("summaryAnchorIndex", () => {
   it("counts a leaf assistant as ending a turn (the seeded loadSkill leaf)", () => {
     const path = [...fiveTurns(), user("u6"), assistant("a-seed")];
     expect(summaryAnchorIndex(path, 1)).toBe(9);
+  });
+
+  it("counts an automatic reply after an assistant as its own turn end", () => {
+    const automatic = {
+      ...assistant("a-auto"),
+      metadata: { automatic: true as const },
+    };
+    const path = [user("u1"), assistant("a1"), automatic, user("u2")];
+    expect(summaryAnchorIndex(path, 1)).toBe(1);
+    expect(summaryAnchorIndex(path, 0)).toBe(2);
   });
 });
 

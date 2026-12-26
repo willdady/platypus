@@ -397,13 +397,22 @@ tool call never trips it; only a provider that stops responding does. Raise the
 wall-clock timeout if your Agents run long multi-step turns that people wait
 through.
 
-| Variable                   | Purpose                                                                                             | Default                | Required |
-| -------------------------- | --------------------------------------------------------------------------------------------------- | ---------------------- | -------- |
-| `CHAT_PER_STEP_TIMEOUT_MS` | Idle timeout for a Turn; the run is stopped after this long with no streamed output from the model. | `120000` (2 minutes)   | No       |
-| `CHAT_PER_RUN_TIMEOUT_MS`  | Wall-clock timeout for an entire Turn.                                                              | `1800000` (30 minutes) | No       |
+| Variable                   | Purpose                                                                                                                  | Default                | Required |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------- | -------- |
+| `CHAT_PER_STEP_TIMEOUT_MS` | Idle timeout for a Turn; the run is stopped after this long with no streamed output from the model.                      | `120000` (2 minutes)   | No       |
+| `CHAT_PER_RUN_TIMEOUT_MS`  | Wall-clock timeout for an entire Turn.                                                                                   | `1800000` (30 minutes) | No       |
+| `MAX_AUTOMATIC_TURNS`      | How many automatic replies an Agent may write in a row after finished background tasks. `0` turns automatic replies off. | `10`                   | No       |
 
 A value that isn't a number, or is zero, falls back to the default without
-warning.
+warning. `MAX_AUTOMATIC_TURNS` is read as a whole number of 0 or more: an empty
+value uses `10`, `0` turns automatic replies off, and any other value that is
+not a whole number of 0 or more stops the backend at boot, naming the variable.
+
+When a background Task finishes in the User's own Session and the Session is
+idle, the Agent replies to its result by itself, with no User message above the
+reply. Results wait instead when the Session's last run was cancelled or failed
+(until a newer result or a User message arrives), when a Tool approval is
+unanswered, or once `MAX_AUTOMATIC_TURNS` automatic replies have run in a row.
 
 When either bound stops a turn, the reason is shown in the Session rather than the
 answer simply ending.

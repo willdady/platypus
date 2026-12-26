@@ -59,11 +59,13 @@ import { startTurn } from "../services/turn-start.ts";
 import { lockWorkspace } from "../services/workspace-lock.ts";
 import { normalizeWebToolParts } from "../runs/web-tool-normalize.ts";
 import {
+  awaitsApproval,
   deleteMessage,
   loadActivePath,
   switchActivePath,
   type StoredAgentSessionMessage,
 } from "../services/agent-session-messages.ts";
+import { automaticRepliesPausedFor } from "../services/automatic-replies.ts";
 import { isOwnInboxSession } from "../services/own-inbox-session.ts";
 import {
   compactTranscript,
@@ -324,8 +326,21 @@ agentSession.get(
           )
         ).get(agentSessionRow.parentAgentSessionId)
       : undefined;
+    const lastMessage = messages.at(-1);
+    const automaticRepliesPaused =
+      isOwnInboxSession(agentSessionRow) &&
+      agentState === null &&
+      !agentSessionRunIsLive(agentSessionRow) &&
+      !(lastMessage !== undefined && awaitsApproval(lastMessage))
+        ? automaticRepliesPausedFor({
+            session: agentSessionRow,
+            messages,
+            waiting: await listWaitingInboxEntries(agentSessionId),
+          })
+        : null;
     return c.json({
       ...agentSessionResponse(agentSessionRow, label, agentState, delegatedBy),
+      automaticRepliesPaused,
       messages: servedMessages(messages, backendBaseUrl()),
       tree,
       summaries,

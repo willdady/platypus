@@ -192,6 +192,8 @@ type StreamedBehavior = {
 export type AgentSessionDriveOptions = DriveBase &
   DriveConversation & {
     originalMessages?: PlatypusUIMessage[];
+    // why: an automatic Turn has no User message of its own, so it must not continue the reply before it
+    startNewMessage?: boolean;
     facts?: TurnFacts;
     generateMessageId?: () => string;
     toolDurations?: Map<string, number>;
@@ -780,16 +782,22 @@ const runStreamedDrive = (
     prompt: givenPrompt,
     modelMessages: givenMessages,
     steering,
+    startNewMessage = false,
     ...loopOpts
   } = opts;
 
   const noProgress = detectorFor(behavior.unattended);
-  const continued = withoutCutShortFlags(
-    given.at(-1)?.role === "assistant" ? given.at(-1) : undefined,
-  );
-  const originalMessages = continued
-    ? [...given.slice(0, -1), continued]
-    : given;
+  const continued = startNewMessage
+    ? undefined
+    : withoutCutShortFlags(
+        given.at(-1)?.role === "assistant" ? given.at(-1) : undefined,
+      );
+  // why: an automatic Turn must never continue any assistant already on the path
+  const originalMessages = startNewMessage
+    ? []
+    : continued
+      ? [...given.slice(0, -1), continued]
+      : given;
 
   let finalHandedOver = false;
   let latest: PlatypusUIMessage | undefined;
@@ -832,10 +840,13 @@ const runStreamedDrive = (
         noProgress,
         onEnd: (finalMessages) => {
           finalHandedOver = true;
+          const fullFinalMessages = startNewMessage
+            ? [...given, ...finalMessages]
+            : finalMessages;
           const withDurations =
             toolDurations && toolDurations.size > 0
-              ? applyToolDurations(finalMessages, toolDurations)
-              : finalMessages;
+              ? applyToolDurations(fullFinalMessages, toolDurations)
+              : fullFinalMessages;
           const normalized = normalizeWebToolParts(withDurations);
           handoverMessages = steeringAttempt
             ? replaceTaskResultPartsInMessages(normalized, steeringAttempt)

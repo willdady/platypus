@@ -48,6 +48,12 @@ export type AgentSessionMessageMetadata = {
   /** Agent the run resolved; the UI renders its name and avatar. */
   agentId?: string;
   /**
+   * Set on an assistant message written by an **Automatic Turn**, started by a
+   * finished Task's result rather than by the User. Absent on every other
+   * reply.
+   */
+  automatic?: true;
+  /**
    * The turn's terminal finish hit the model's output token ceiling, so the
    * answer stops mid-thought. The UI marks the message as cut short.
    */

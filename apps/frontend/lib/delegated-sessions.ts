@@ -20,3 +20,17 @@ export function hasDelegatedSessions(
     return delegated !== undefined && Object.keys(delegated).length > 0;
   });
 }
+
+export function delegatedSessionIdsFromMessages(
+  messages: readonly PlatypusUIMessage[],
+): Set<string> {
+  const ids = new Set<string>();
+  for (const message of messages) {
+    const mapping = message.metadata?.delegatedSessions;
+    if (!mapping) continue;
+    for (const id of Object.values(mapping)) {
+      if (typeof id === "string" && id.length > 0) ids.add(id);
+    }
+  }
+  return ids;
+}

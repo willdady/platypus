@@ -18,6 +18,7 @@ export type RunId = string;
 export type TurnRequest = {
   agentId: string;
   search?: boolean;
+  automatic?: true;
 };
 
 export type ParentRunContext = {
@@ -64,6 +65,7 @@ export type RunInput = {
 
 export type TurnFacts = {
   agentId?: string;
+  automatic?: true;
   searchUnavailable?: boolean;
   prepDurationMs?: number;
   summaryId?: string;

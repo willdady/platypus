@@ -98,6 +98,7 @@ import {
 } from "./context-meter";
 import { useMessageEditing } from "@/hooks/use-message-editing";
 import { useTurn } from "@/hooks/use-turn";
+import { resultWaitingForAutomaticReply } from "@/lib/turn-recovery";
 import { useStopAgentSession } from "@/hooks/use-stop-agent-session";
 import { useMutation } from "@/hooks/use-mutation";
 import { Dialog, DialogTrigger } from "./ui/dialog";
@@ -156,6 +157,7 @@ import { toast } from "sonner";
 import { copyWithToast } from "@/lib/clipboard";
 import { AgentSessionComposer } from "./agent-session-composer";
 import { AgentSessionInbox } from "./agent-session-inbox";
+import { COMPOSER_NOTICE_SLOT, ComposerNotice } from "./composer-notice";
 import { RunningTasks } from "./running-tasks";
 import { AgentSessionStopButton } from "./agent-session-stop-button";
 import { SteeringMessageAnnouncer } from "./steering-message-announcer";
@@ -402,6 +404,8 @@ export function AgentSessionView({
     () => steeringEntryIdsFromMessages(messages),
     [messages],
   );
+  const [taskRunning, setTaskRunning] = useState(false);
+  const [resultWaiting, setResultWaiting] = useState(false);
   const {
     entries: inboxEntries,
     refresh: refreshInbox,
@@ -414,6 +418,8 @@ export function AgentSessionView({
     agentSessionId,
     agentSessionUrl,
     ownTurnLive: isTurnInFlight(status),
+    taskRunning,
+    resultWaiting,
   });
   const waitingInboxEntries = useMemo(
     () =>
@@ -528,9 +534,18 @@ export function AgentSessionView({
     status,
     error,
     inboxWaiting: waitingInboxEntries.length > 0,
+    taskRunning,
+    resultWaiting,
     onTurnFinish: handleTurnFinish,
     onAgentSessionChanged: refreshAgentSessionList,
   });
+  const resultWaitingNow = resultWaitingForAutomaticReply({
+    sessionStatus: agentSessionData?.status,
+    automaticRepliesPaused: agentSessionData?.automaticRepliesPaused,
+    messages,
+    inboxEntries,
+  });
+  if (resultWaiting !== resultWaitingNow) setResultWaiting(resultWaitingNow);
   useStreamingFavicon(runMayBeLive(runBelief));
 
   const [hasSeenStoredAgentSession, setHasSeenStoredAgentSession] = useState(
@@ -702,6 +717,8 @@ export function AgentSessionView({
     inboxEntries,
     turnInFlight,
   });
+  const anyTaskRunning = runningTasks.length > 0;
+  if (taskRunning !== anyTaskRunning) setTaskRunning(anyTaskRunning);
   const runningTaskIds = useMemo(
     () => runningTasks.map((task) => task.id),
     [runningTasks],
@@ -712,7 +729,8 @@ export function AgentSessionView({
     if (endedRunningTasks.sequence === lastInboxRefreshSequence.current) return;
     lastInboxRefreshSequence.current = endedRunningTasks.sequence;
     refreshInbox();
-  }, [endedRunningTasks.sequence, refreshInbox]);
+    refreshAgentSession();
+  }, [endedRunningTasks.sequence, refreshInbox, refreshAgentSession]);
   const previousTurnStatus = useRef(effectiveStatus);
   useEffect(() => {
     const previous = previousTurnStatus.current;
@@ -1534,6 +1552,16 @@ export function AgentSessionView({
                   }
                   notice={
                     <>
+                      {agentSessionData?.automaticRepliesPaused && (
+                        <ComposerNotice
+                          tone="info"
+                          className={COMPOSER_NOTICE_SLOT}
+                        >
+                          {agentSessionData.automaticRepliesPaused === "limit"
+                            ? "Task results are waiting. This Agent has reached its limit for automatic replies and will read them with your next message."
+                            : "Task results are waiting. The Agent will read them with your next message."}
+                        </ComposerNotice>
+                      )}
                       {messages.length === 0 && (
                         <MemoryOffNotice
                           orgId={orgId}

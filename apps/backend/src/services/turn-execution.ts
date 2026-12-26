@@ -711,6 +711,7 @@ export const prepareTurn = async (
       agentSessionId: run?.runId,
       path: messages,
       summaries: agentSessionSummaries ?? [],
+      allowLeafSummary: request.automatic === true,
       contextWindow: context.plan.contextWindow,
       textBudgetChars,
       model: context.plan.model,

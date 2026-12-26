@@ -22,11 +22,15 @@ export function useAgentSessionInbox({
   agentSessionId,
   agentSessionUrl,
   ownTurnLive,
+  taskRunning = false,
+  resultWaiting = false,
 }: {
   scope: Scope;
   agentSessionId: string;
   agentSessionUrl: string;
   ownTurnLive: boolean;
+  taskRunning?: boolean;
+  resultWaiting?: boolean;
 }) {
   const { data, mutate } = useScopedSWR<InboxListWire | null>(
     `sessions/${agentSessionId}/inbox`,
@@ -37,6 +41,8 @@ export function useAgentSessionInbox({
         inboxPollIntervalMs({
           waiting: (data?.results ?? []).some((entry) => entry.kind === "user"),
           ownTurnLive,
+          taskRunning,
+          resultWaiting,
         }),
     },
   );

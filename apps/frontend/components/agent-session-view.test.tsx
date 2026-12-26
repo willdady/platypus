@@ -25,6 +25,7 @@ import {
 import type { AlternativePosition } from "@/lib/agent-session-alternatives";
 import type { ArtifactOpenTarget } from "./artifact-tool-card";
 import { formatDate } from "@/lib/format-date";
+import { AGENT_SESSION_LIST_POLL_INTERVAL_MS } from "@/lib/agent-session-list-poll";
 
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
@@ -4826,6 +4827,42 @@ describe("the delegated Session list", () => {
   });
 });
 
+it("shows the limit line above the message box while automatic replies are paused", () => {
+  harness.turn.messages = [message("u1", "Earlier")];
+  harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+    status: "succeeded",
+    messages: [message("u1", "Earlier"), message("a1", "Reply")],
+    agentId: "a1",
+    automaticRepliesPaused: "limit",
+  });
+
+  renderAgentSession();
+
+  expect(
+    screen.getByText(
+      "Task results are waiting. This Agent has reached its limit for automatic replies and will read them with your next message.",
+    ),
+  ).toBeInTheDocument();
+});
+
+it("shows the stopped line above the message box after Stop", () => {
+  harness.turn.messages = [message("u1", "Earlier")];
+  harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+    status: "cancelled",
+    messages: [message("u1", "Earlier"), message("a1", "Reply")],
+    agentId: "a1",
+    automaticRepliesPaused: "stopped",
+  });
+
+  renderAgentSession();
+
+  expect(
+    screen.getByText(
+      "Task results are waiting. The Agent will read them with your next message.",
+    ),
+  ).toBeInTheDocument();
+});
+
 describe("background tasks in the Session", () => {
   const LIST_SUFFIX = "sessions?parentAgentSessionId=agent-session-1&limit=100";
   const RUNNING_SUFFIX =
@@ -5081,6 +5118,86 @@ describe("background tasks in the Session", () => {
     view.rerender(agentSessionView());
 
     await waitFor(() => expect(harness.inboxMutate).toHaveBeenCalled());
+  });
+
+  it("keeps re-reading an idle Session with a waiting result and applies the later automatic reply", async () => {
+    const old = [
+      message("u1", "Do it"),
+      delegatedMessage("a1", "call-1", "s1"),
+    ];
+    harness.turn.messages = old;
+    sessionWith(old);
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}/inbox`, {
+      results: [
+        {
+          id: "task_result_s1",
+          agentSessionId: AGENT_SESSION_ID,
+          position: 1,
+          kind: "task_result",
+          delivery: null,
+          parts: [{ type: "text", text: "Task result body" }],
+          search: false,
+          state: "waiting",
+          taskAgentSessionId: "s1",
+          taskOutcome: "succeeded",
+          createdAt: "2026-01-01T00:00:00.000Z",
+          updatedAt: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    });
+
+    const view = renderAgentSession();
+    const sessionInterval = () => {
+      const call = [...harness.swrCalls]
+        .reverse()
+        .find((entry) => entry.key === AGENT_SESSION_KEY);
+      return (call?.config?.refreshInterval as (data: unknown) => number)?.({
+        status: "succeeded",
+        automaticRepliesPaused: null,
+        messages: old,
+      });
+    };
+    await waitFor(() =>
+      expect(sessionInterval()).toBe(AGENT_SESSION_LIST_POLL_INTERVAL_MS),
+    );
+
+    const automatic = {
+      id: "auto-1",
+      role: "assistant" as const,
+      metadata: { automatic: true as const },
+      parts: [
+        { type: "text" as const, text: "Automatic reply." },
+        {
+          type: "data-task-result" as const,
+          id: "task_result_s1",
+          data: {
+            agentSessionId: "s1",
+            agentName: "Research Bot",
+            outcome: "succeeded" as const,
+            text: "Task result body",
+          },
+        },
+      ],
+    };
+    const later = [...old, automatic];
+    harness.responses.set(AGENT_SESSION_KEY, {
+      data: {
+        status: "succeeded",
+        messages: later,
+        agentId: "a1",
+        automaticRepliesPaused: null,
+      },
+      isLoading: false,
+      mutate: harness.agentSessionMutate,
+    });
+    view.rerender(agentSessionView());
+
+    await waitFor(() => {
+      const update = harness.setMessages.mock.calls.at(-1)?.[0] as
+        ((held: PlatypusUIMessage[]) => PlatypusUIMessage[]) | undefined;
+      expect(typeof update).toBe("function");
+      expect(update?.(old)).toEqual(later);
+    });
   });
 
   it("keeps waitingResultIds and delegatedSessionStatuses stable while a reply streams", () => {

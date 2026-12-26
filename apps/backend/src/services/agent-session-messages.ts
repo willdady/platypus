@@ -142,7 +142,8 @@ export type TurnTarget =
       trigger: "respond-to-approvals";
       messageId: string;
       responses: { approvalId: string; approved: boolean }[];
-    };
+    }
+  | { trigger: "automatic"; parentId: string | null };
 
 export type ResolvedTurn = {
   messages: PlatypusUIMessage[];
@@ -229,6 +230,26 @@ export const resolveTurn = async ({
   activeLeafId?: string | null;
   request: TurnTarget;
 }): Promise<ResolvedTurn> => {
+  if (request.trigger === "automatic") {
+    if (!owned) {
+      throw new ConflictError(
+        "Only the User's own Session can start an automatic Turn",
+      );
+    }
+    if (
+      request.parentId !== null &&
+      !(await findMessage(agentSessionId, request.parentId))
+    ) {
+      throw new NotFoundError(`Message '${request.parentId}' not found`);
+    }
+    const { messages } = await loadActivePath(agentSessionId, request.parentId);
+    return {
+      messages,
+      parentId: request.parentId,
+      answered: [],
+    };
+  }
+
   if (request.trigger === "respond-to-approvals") {
     const target = owned
       ? await findMessage(agentSessionId, request.messageId)

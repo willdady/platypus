@@ -39,6 +39,8 @@ export type UseAgentSessionTranscriptInput = {
   status: TurnStatus;
   error: Error | undefined;
   inboxWaiting?: boolean;
+  taskRunning?: boolean;
+  resultWaiting?: boolean;
   onTurnFinish?: () => void;
   onAgentSessionChanged?: () => void;
 };
@@ -54,6 +56,8 @@ export function useAgentSessionTranscript({
   status,
   error,
   inboxWaiting = false,
+  taskRunning = false,
+  resultWaiting = false,
   onTurnFinish,
   onAgentSessionChanged,
 }: UseAgentSessionTranscriptInput) {
@@ -80,6 +84,8 @@ export function useAgentSessionTranscript({
             turnEstablished,
           },
           inboxWaiting,
+          taskRunning,
+          resultWaiting,
         ),
     },
   );

@@ -762,6 +762,14 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
 
   return (
     <Fragment key={message.id}>
+      {message.role === "assistant" && message.metadata?.automatic && (
+        <p
+          className="pl-8 text-muted-foreground text-xs"
+          data-testid="automatic-reply-notice"
+        >
+          Started automatically by a finished task.
+        </p>
+      )}
       {fileParts && fileParts.length > 0 && (
         <MessageAttachments key={`${message.id}-attachments`}>
           {fileParts.map((part, i) => (

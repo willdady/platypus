@@ -106,6 +106,7 @@ export const SUMMARY_PART_LABEL = "[Summary of the earlier conversation]";
 export const isSummaryUsable = (
   summary: Pick<AgentSessionSummaryRow, "anchorId" | "coveredIds">,
   path: PlatypusUIMessage[],
+  allowLeafAnchor = false,
 ): boolean => {
   const anchorIndex = path.findIndex(
     (message) => message.id === summary.anchorId,
@@ -113,7 +114,12 @@ export const isSummaryUsable = (
   if (anchorIndex < 0) return false;
   const live = path.slice(0, anchorIndex + 1).map((message) => message.id);
   if (!sameIds(live, summary.coveredIds)) return false;
-  return path[anchorIndex + 1]?.role === "user";
+  const next = path[anchorIndex + 1];
+  if (next === undefined) return allowLeafAnchor;
+  return (
+    next.role === "user" ||
+    (next.role === "assistant" && next.metadata?.automatic === true)
+  );
 };
 
 const sameIds = (a: readonly string[], b: readonly string[]): boolean =>
@@ -161,16 +167,19 @@ const summarisedSkillLoads = (
   return loads;
 };
 
+const summaryText = (text: string, textBudgetChars: number): string =>
+  `${SUMMARY_PART_LABEL}\n${capContextText(text, textBudgetChars, "transcript summary")}`;
+
 const withSummary = (
   firstKept: PlatypusUIMessage,
-  summaryText: string,
+  summaryTextValue: string,
   textBudgetChars: number,
 ): PlatypusUIMessage => ({
   ...firstKept,
   parts: [
     {
       type: "text",
-      text: `${SUMMARY_PART_LABEL}\n${capContextText(summaryText, textBudgetChars, "transcript summary")}`,
+      text: summaryText(summaryTextValue, textBudgetChars),
     },
     ...firstKept.parts,
   ],
@@ -180,6 +189,7 @@ export const applyTranscriptSummary = (
   path: PlatypusUIMessage[],
   summaries: readonly AgentSessionSummaryRow[],
   textBudgetChars = DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
+  { allowLeafAnchor = false }: { allowLeafAnchor?: boolean } = {},
 ): {
   messages: PlatypusUIMessage[];
   summary: AgentSessionSummaryRow | undefined;
@@ -187,7 +197,7 @@ export const applyTranscriptSummary = (
   const index = new Map(path.map((message, i) => [message.id, i]));
   const usable = summaries
     .filter((summary) => index.has(summary.anchorId))
-    .filter((summary) => isSummaryUsable(summary, path))
+    .filter((summary) => isSummaryUsable(summary, path, allowLeafAnchor))
     .sort(
       (a, b) =>
         depthOf(index, b.anchorId) - depthOf(index, a.anchorId) ||
@@ -197,41 +207,82 @@ export const applyTranscriptSummary = (
   if (!summary) return { messages: path, summary: undefined };
 
   const anchorIndex = depthOf(index, summary.anchorId);
-  const firstKept = path[anchorIndex + 1];
-  if (!firstKept) return { messages: path, summary };
-
   const covered = path.slice(0, anchorIndex + 1);
   const kept = path.slice(anchorIndex + 1);
   const alreadyLoaded = summarisedSkillLoads(kept);
   const replayedSkills = [...summarisedSkillLoads(covered)]
     .filter(([name]) => !alreadyLoaded.has(name))
     .map(([, part]) => part);
-  // why: replay as tool parts so the same result clearing applies after compaction, without placing two assistant messages in a row
-  const [, secondKept, ...restKept] = kept;
-  const tail: PlatypusUIMessage[] =
-    replayedSkills.length === 0
-      ? kept.slice(1)
-      : secondKept?.role === "assistant"
-        ? [
-            {
-              ...secondKept,
-              parts: [...replayedSkills, ...secondKept.parts],
-            },
-            ...restKept,
-          ]
-        : [
-            {
-              id: `${summary.id}-skills`,
-              role: "assistant",
-              parts: replayedSkills,
-            },
-            ...kept.slice(1),
-          ];
+  const firstKept = kept[0];
+  if (firstKept?.role === "user") {
+    // why: replay as tool parts so the same result clearing applies after compaction, without placing two assistant messages in a row
+    const [, secondKept, ...restKept] = kept;
+    const tail: PlatypusUIMessage[] =
+      replayedSkills.length === 0
+        ? kept.slice(1)
+        : secondKept?.role === "assistant"
+          ? [
+              {
+                ...secondKept,
+                parts: [...replayedSkills, ...secondKept.parts],
+              },
+              ...restKept,
+            ]
+          : [
+              {
+                id: `${summary.id}-skills`,
+                role: "assistant",
+                parts: replayedSkills,
+              },
+              ...kept.slice(1),
+            ];
 
-  return {
-    messages: [withSummary(firstKept, summary.text, textBudgetChars), ...tail],
-    summary,
+    return {
+      messages: [
+        withSummary(firstKept, summary.text, textBudgetChars),
+        ...tail,
+      ],
+      summary,
+    };
+  }
+
+  // why: a summary is not the Agent's own words, so it starts the model input as a User-role message
+  const summaryMessage: PlatypusUIMessage = {
+    id: `${summary.id}-summary`,
+    role: "user",
+    parts: [{ type: "text", text: summaryText(summary.text, textBudgetChars) }],
   };
+  if (firstKept === undefined) {
+    return {
+      messages: [
+        summaryMessage,
+        ...(replayedSkills.length > 0
+          ? [
+              {
+                id: `${summary.id}-skills`,
+                role: "assistant" as const,
+                parts: replayedSkills,
+              },
+            ]
+          : []),
+      ],
+      summary,
+    };
+  }
+  if (firstKept.role === "assistant" && replayedSkills.length > 0) {
+    return {
+      messages: [
+        summaryMessage,
+        {
+          ...firstKept,
+          parts: [...replayedSkills, ...firstKept.parts],
+        },
+        ...kept.slice(1),
+      ],
+      summary,
+    };
+  }
+  return { messages: [summaryMessage, ...kept], summary };
 };
 
 export const lastOccupancyReading = (
@@ -286,6 +337,7 @@ export const transcriptSummaryBackstopDue = (args: {
   readingSummaryId: string | undefined;
   summaries: readonly AgentSessionSummaryRow[];
   path: PlatypusUIMessage[];
+  allowLeafAnchor?: boolean;
 }): boolean => {
   const {
     projectedOccupancy,
@@ -294,12 +346,14 @@ export const transcriptSummaryBackstopDue = (args: {
     readingSummaryId,
     summaries,
     path,
+    allowLeafAnchor = false,
   } = args;
   const stale =
     readingSummaryId !== undefined &&
     !summaries.some(
       (summary) =>
-        summary.id === readingSummaryId && isSummaryUsable(summary, path),
+        summary.id === readingSummaryId &&
+        isSummaryUsable(summary, path, allowLeafAnchor),
     );
   const overflowed = overflowedReply(path);
   const overflowDue =
@@ -328,7 +382,9 @@ export const summaryAnchorIndex = (
     .map((message, i) => {
       const next = path[i + 1];
       return message.role === "assistant" &&
-        (i === path.length - 1 || next?.role === "user")
+        (i === path.length - 1 ||
+          next?.role === "user" ||
+          (next?.role === "assistant" && next.metadata?.automatic === true))
         ? i
         : null;
     })
@@ -774,6 +830,7 @@ export const beforeTurn = async (args: {
   reasoningSettings?: ReasoningCallSettings;
   readOnlyToolNames?: ReadonlySet<string>;
   signal?: AbortSignal;
+  allowLeafSummary?: boolean;
 }): Promise<{
   messages: PlatypusUIMessage[];
   summaryId?: string;
@@ -790,9 +847,12 @@ export const beforeTurn = async (args: {
     reasoningSettings,
     readOnlyToolNames,
     signal,
+    allowLeafSummary = false,
   } = args;
   let summaries = args.summaries;
-  let summaryRead = applyTranscriptSummary(path, summaries, textBudgetChars);
+  let summaryRead = applyTranscriptSummary(path, summaries, textBudgetChars, {
+    allowLeafAnchor: allowLeafSummary,
+  });
   const reading = projectedOccupancyOf(path);
   let backstopEngaged = false;
 
@@ -809,6 +869,7 @@ export const beforeTurn = async (args: {
       readingSummaryId: reading?.summaryId,
       summaries,
       path,
+      allowLeafAnchor: allowLeafSummary,
     })
   ) {
     const summaryModel: TranscriptSummaryModel = {
@@ -837,7 +898,9 @@ export const beforeTurn = async (args: {
     );
     if (summary !== undefined) {
       summaries = await loadAgentSessionSummaries(agentSessionId);
-      summaryRead = applyTranscriptSummary(path, summaries, textBudgetChars);
+      summaryRead = applyTranscriptSummary(path, summaries, textBudgetChars, {
+        allowLeafAnchor: allowLeafSummary,
+      });
       backstopEngaged = summaryRead.summary !== undefined;
     }
   }

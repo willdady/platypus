@@ -255,6 +255,7 @@ afterAll(() => pg.close());
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  vi.stubEnv("MAX_AUTOMATIC_TURNS", "0");
   providerState.models.clear();
   providerState.parentPrompts = [];
   providerState.childPrompts = [];
@@ -272,6 +273,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   for (const { runId } of runRegistry.heldRuns()) runRegistry.cancel(runId);
   await runRegistry.whenIdle(2_000);
 });
