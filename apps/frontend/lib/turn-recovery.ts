@@ -55,7 +55,14 @@ export function resultWaitingForAutomaticReply({
   if (automaticRepliesPaused != null) return false;
   if (sessionStatus === "failed") return false;
   if (awaitsToolApproval(messages)) return false;
-  const waiting = waitingTaskResultSessionIds(inboxEntries, messages);
+  // why: a stopped Task's result never starts an automatic reply
+  const replyableEntries = inboxEntries.filter(
+    (entry) =>
+      entry.kind !== "task_result" ||
+      entry.taskOutcome === "succeeded" ||
+      entry.taskOutcome === "failed",
+  );
+  const waiting = waitingTaskResultSessionIds(replyableEntries, messages);
   if (waiting.size === 0) return false;
   const delegated = delegatedSessionIdsFromMessages(messages);
   return [...waiting].some((id) => delegated.has(id));

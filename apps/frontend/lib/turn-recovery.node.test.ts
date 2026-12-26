@@ -206,6 +206,31 @@ describe("resultWaitingForAutomaticReply", () => {
     inboxEntries: [resultEntry("s1")],
   });
 
+  it("ignores a waiting result whose task stopped", () => {
+    expect(
+      resultWaitingForAutomaticReply({
+        ...base(),
+        inboxEntries: [{ ...resultEntry("s1"), taskOutcome: "stopped" }],
+      }),
+    ).toBe(false);
+  });
+
+  it("still waits when a stopped result is joined by a succeeded one", () => {
+    expect(
+      resultWaitingForAutomaticReply({
+        ...base(),
+        messages: [
+          user("u1"),
+          delegated("a1", { "call-1": "s1", "call-2": "s2" }),
+        ],
+        inboxEntries: [
+          { ...resultEntry("s1"), taskOutcome: "stopped" },
+          resultEntry("s2"),
+        ],
+      }),
+    ).toBe(true);
+  });
+
   it("is true only for a waiting result whose task is on the shown path and can still start", () => {
     expect(resultWaitingForAutomaticReply(base())).toBe(true);
     expect(
