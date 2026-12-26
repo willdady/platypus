@@ -3,6 +3,8 @@ import type { agent as agentTable } from "./db/schema.ts";
 import {
   DELEGATE_TOOL_NAME,
   FORGET_FACT_TOOL_NAME,
+  LIST_DELEGATED_TASKS_TOOL_NAME,
+  READ_DELEGATED_TASK_TOOL_NAME,
   READ_PAST_SESSION_TOOL_NAME,
   REMEMBER_FACT_TOOL_NAME,
   SEARCH_PAST_SESSIONS_TOOL_NAME,
@@ -24,6 +26,7 @@ export type SystemPromptStableContext = {
   memoriesBlock: string;
   factTools?: { remember: boolean; forget: boolean };
   pastSessionTools?: { search: boolean; read: boolean };
+  delegatedTaskTools?: boolean;
   fsDownloadAvailable: boolean;
   sandboxToolsAvailable: boolean;
   skills: Array<Pick<Skill, "name" | "description">>;
@@ -126,9 +129,14 @@ const skillsFragment: Fragment = (ctx) => {
   return `You have access to the following skills. When a user's request relates to one of these skills, use the loadSkill tool to retrieve the full skill content before responding.\n\n<skills>\n${skillsXml}\n</skills>`;
 };
 
+const DELEGATED_TASKS_PROMPT = `Use ${LIST_DELEGATED_TASKS_TOOL_NAME} to find tasks you delegated earlier, and ${READ_DELEGATED_TASK_TOOL_NAME} to see how one was done.`;
+
 const subAgentsFragment: Fragment = (ctx) => {
   const unavailable = ctx.unavailableSubAgents ?? [];
-  if (!ctx.subAgents.length && !unavailable.length) return null;
+  const showDelegatedLine = ctx.delegatedTaskTools === true;
+  if (!ctx.subAgents.length && !unavailable.length && !showDelegatedLine) {
+    return null;
+  }
 
   const sections: string[] = [];
 
@@ -166,6 +174,8 @@ ${lines.join("\n")}
 
 Do not try to delegate to them. If a request needs one, tell the user it is unavailable and give the reason above rather than silently working around it.`);
   }
+
+  if (showDelegatedLine) sections.push(DELEGATED_TASKS_PROMPT);
 
   return sections.join("\n\n");
 };

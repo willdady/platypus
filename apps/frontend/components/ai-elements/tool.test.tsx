@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentProps, ReactNode } from "react";
-import { BrainIcon } from "lucide-react";
+import { BotIcon, BrainIcon } from "lucide-react";
 import {
   getToolIcon,
   humanizeToolType,
@@ -38,6 +38,17 @@ describe("humanizeToolType", () => {
     expect(humanizeToolType("tool-forgetFact")).toBe("Forget fact");
     expect(getToolIcon("tool-rememberFact")).toBe(BrainIcon);
     expect(getToolIcon("tool-forgetFact")).toBe(BrainIcon);
+  });
+
+  it("gives both delegated task tools readable names and the Bot icon", () => {
+    expect(humanizeToolType("tool-listDelegatedTasks")).toBe(
+      "List delegated tasks",
+    );
+    expect(humanizeToolType("tool-readDelegatedTask")).toBe(
+      "Read delegated task",
+    );
+    expect(getToolIcon("tool-listDelegatedTasks")).toBe(BotIcon);
+    expect(getToolIcon("tool-readDelegatedTask")).toBe(BotIcon);
   });
 });
 

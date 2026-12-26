@@ -1,6 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
-import { and, desc, eq, gte, isNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import {
   AGENT_SESSION_TRANSCRIPT_PAGE_MAX_BYTES,
   AGENT_SESSION_TRANSCRIPT_PAGE_MAX_MESSAGES,
@@ -41,6 +41,7 @@ const TRANSCRIPT_BUDGET_ERROR = {
 
 const attributionSchema = z.object({
   agentName: z.string().optional(),
+  delegatedByAgentName: z.string().optional(),
 });
 
 type AgentSessionAttribution = z.infer<typeof attributionSchema>;
@@ -145,12 +146,13 @@ const reshapeTranscriptPage: Parameters<
 
 registerToolResultReshaper("readTranscript", reshapeTranscriptPage);
 registerToolResultReshaper("readPastSession", reshapeTranscriptPage);
+registerToolResultReshaper("readDelegatedTask", reshapeTranscriptPage);
 
 const listSessionsInputSchema = z.object({
   agentId: z
     .string()
     .optional()
-    .describe("Only Sessions last run with this Agent"),
+    .describe("Only Sessions this Agent ran, including delegated tasks it did"),
   triggerId: z
     .string()
     .optional()
@@ -290,7 +292,9 @@ const attributionOf = (row: {
   row.agentName ? { agentName: row.agentName } : {};
 
 export type TranscriptReadAccess =
-  { kind: "transcript" } | { kind: "past"; agentId: string };
+  | { kind: "transcript" }
+  | { kind: "past"; agentId: string }
+  | { kind: "delegated"; agentId: string };
 
 export type ReadSessionTranscriptArgs = {
   orgId: string;
@@ -301,6 +305,30 @@ export type ReadSessionTranscriptArgs = {
   textBudgetChars: number;
   toolName: string;
   access: TranscriptReadAccess;
+};
+
+const loadDelegatedByAgentNames = async (
+  parentAgentSessionIds: string[],
+  workspaceId: string,
+): Promise<Map<string, string>> => {
+  const wanted = [...new Set(parentAgentSessionIds)];
+  if (wanted.length === 0) return new Map();
+  const rows = await db
+    .select({
+      id: agentSessionTable.id,
+      agentName: agentTable.name,
+    })
+    .from(agentSessionTable)
+    .leftJoin(agentTable, eq(agentTable.id, agentSessionTable.agentId))
+    .where(
+      and(
+        inArray(agentSessionTable.id, wanted),
+        eq(agentSessionTable.workspaceId, workspaceId),
+      ),
+    );
+  return new Map(
+    rows.flatMap((row) => (row.agentName ? [[row.id, row.agentName]] : [])),
+  );
 };
 
 export const readSessionTranscript = async ({
@@ -340,11 +368,40 @@ export const readSessionTranscript = async ({
     (row.triggerRunId !== null && row.triggerRunId === sessionId);
   if (access.kind === "transcript") {
     if (own) return { error: OWN_TRANSCRIPT };
-  } else if (
-    own ||
-    row.parentAgentSessionId != null ||
-    row.agentId !== access.agentId
-  ) {
+  } else if (access.kind === "past") {
+    if (
+      own ||
+      row.parentAgentSessionId != null ||
+      row.agentId !== access.agentId
+    ) {
+      return { error: NOT_FOUND };
+    }
+  }
+
+  let parentAgentName: string | null = null;
+  if (row.parentAgentSessionId != null) {
+    const [parent] = await db
+      .select({
+        agentId: agentSessionTable.agentId,
+        agentName: agentTable.name,
+      })
+      .from(agentSessionTable)
+      .leftJoin(agentTable, eq(agentTable.id, agentSessionTable.agentId))
+      .where(
+        and(
+          eq(agentSessionTable.id, row.parentAgentSessionId),
+          eq(agentSessionTable.workspaceId, workspaceId),
+        ),
+      )
+      .limit(1);
+    if (
+      access.kind === "delegated" &&
+      (!parent || parent.agentId !== access.agentId)
+    ) {
+      return { error: NOT_FOUND };
+    }
+    parentAgentName = parent?.agentName ?? null;
+  } else if (access.kind === "delegated") {
     return { error: NOT_FOUND };
   }
 
@@ -365,6 +422,9 @@ export const readSessionTranscript = async ({
     label: label.label,
     status: row.status,
     ...attributionOf(row),
+    ...(row.parentAgentSessionId != null && parentAgentName
+      ? { delegatedByAgentName: parentAgentName }
+      : {}),
   };
   const agentSessionPrefix = agentSessionStorageKeyPrefix({
     orgId,
@@ -475,6 +535,7 @@ export const createAgentSessionTools = (
           createdAt: agentSessionTable.createdAt,
           lastTurnAt: agentSessionTable.lastTurnAt,
           agentName: agentTable.name,
+          parentAgentSessionId: agentSessionTable.parentAgentSessionId,
           triggerRunId: agentSessionTable.triggerRunId,
           a2aClientName: agentSessionTable.a2aClientName,
           triggerId: triggerTable.id,
@@ -511,18 +572,30 @@ export const createAgentSessionTools = (
               : null,
         })),
       );
+      const delegatedBy = await loadDelegatedByAgentNames(
+        rows.flatMap((row) =>
+          row.parentAgentSessionId ? [row.parentAgentSessionId] : [],
+        ),
+        workspaceId,
+      );
 
       return listSessionsOutputSchema.parse({
-        sessions: rows.map((row) => ({
-          id: row.id,
-          label: agentSessionLabelFromLookup(labels, row).label,
-          createdAt: row.createdAt,
-          lastTurnAt: row.lastTurnAt,
-          ...attributionOf(row),
-          ...(row.triggerId ? { triggerId: row.triggerId } : {}),
-          ...(row.triggerRunId ? { triggerRunId: row.triggerRunId } : {}),
-          ...(row.a2aClientName ? { a2aClientName: row.a2aClientName } : {}),
-        })),
+        sessions: rows.map((row) => {
+          const delegatedByAgentName = row.parentAgentSessionId
+            ? delegatedBy.get(row.parentAgentSessionId)
+            : undefined;
+          return {
+            id: row.id,
+            label: agentSessionLabelFromLookup(labels, row).label,
+            createdAt: row.createdAt,
+            lastTurnAt: row.lastTurnAt,
+            ...attributionOf(row),
+            ...(delegatedByAgentName ? { delegatedByAgentName } : {}),
+            ...(row.triggerId ? { triggerId: row.triggerId } : {}),
+            ...(row.triggerRunId ? { triggerRunId: row.triggerRunId } : {}),
+            ...(row.a2aClientName ? { a2aClientName: row.a2aClientName } : {}),
+          };
+        }),
       });
     },
   });

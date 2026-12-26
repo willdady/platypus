@@ -1760,6 +1760,8 @@ export const CLEARABLE_TOOL_NAMES: ReadonlySet<string> = new Set([
   "readArtifact",
   "searchPastSessions",
   "readPastSession",
+  "listDelegatedTasks",
+  "readDelegatedTask",
 ]);
 
 /**

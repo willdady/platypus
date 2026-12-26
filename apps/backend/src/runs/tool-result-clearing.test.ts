@@ -71,6 +71,8 @@ describe("isClearableToolName", () => {
     "readTranscript",
     "searchPastSessions",
     "readPastSession",
+    "listDelegatedTasks",
+    "readDelegatedTask",
     "loadSkill",
     "delegate",
   ])("allows the core read-only, disposable-result tool %s", (name) => {
