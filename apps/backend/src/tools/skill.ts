@@ -127,7 +127,6 @@ export const createReadSkillFileTool = (
 
 export const addSkillTools = (
   tools: Record<string, Tool>,
-  readOnlyToolNames: Set<string>,
   args: {
     orgId: string;
     workspaceId: string;
@@ -147,6 +146,4 @@ export const addSkillTools = (
     args.workspaceId,
     args.permittedSkillIds,
   );
-  readOnlyToolNames.add(LOAD_SKILL_TOOL_NAME);
-  readOnlyToolNames.add(READ_SKILL_FILE_TOOL_NAME);
 };

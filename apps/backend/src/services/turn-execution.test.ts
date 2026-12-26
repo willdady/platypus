@@ -3529,7 +3529,7 @@ describe("User facts for delegated Agents", () => {
   };
 
   const factsPassedToDelegates = () =>
-    delegateToolsCalls.map((args) => args[6]);
+    delegateToolsCalls.map((args) => args[8]);
 
   const run = (
     overrides: Partial<Parameters<typeof prepareTurn>[0]>,
@@ -3586,7 +3586,7 @@ describe("User facts for delegated Agents", () => {
 
     expect(reads).toHaveLength(1);
     expect(factsPassedToDelegates()).toEqual([snapshot.facts]);
-    expect(delegateToolsCalls.at(-1)![7]).not.toHaveProperty("a2aClientName");
+    expect(delegateToolsCalls.at(-1)![3]).not.toHaveProperty("a2aClientName");
     expect(turn.stream.system).toContain("Likes coffee.");
     expect(turn.stream.system).toContain("Talked about plans.");
     await turn.dispose();
@@ -3635,7 +3635,7 @@ describe("User facts for delegated Agents", () => {
 
     expect(reads).toHaveLength(1);
     expect(factsPassedToDelegates()).toEqual([snapshot.facts]);
-    expect(delegateToolsCalls.at(-1)![7]).toMatchObject({
+    expect(delegateToolsCalls.at(-1)![3]).toMatchObject({
       a2aClientName: "Client One",
       user: { id: "user-1", name: "Test User" },
     });
@@ -3663,7 +3663,7 @@ describe("User facts for delegated Agents", () => {
 
     expect(reads).toEqual([]);
     expect(factsPassedToDelegates()).toEqual([[]]);
-    expect(delegateToolsCalls.at(-1)![7]).toMatchObject({
+    expect(delegateToolsCalls.at(-1)![3]).toMatchObject({
       a2aClientName: "Client One",
     });
     await turn.dispose();
@@ -3901,7 +3901,7 @@ describe("shared context and Skills for delegated Agents", () => {
     expect(spies.getSkillsByIds).not.toHaveBeenCalled();
 
     const call = delegateToolsCalls.at(-1)!;
-    expect(call[7]).toEqual({
+    expect(call[3]).toEqual({
       orgId: "org-1",
       workspace: { id: "ws-1", context: "Workspace context." },
       user: {
@@ -3915,7 +3915,7 @@ describe("shared context and Skills for delegated Agents", () => {
       sandboxEnvKeys: ["OPENAI_API_KEY"],
     });
 
-    const loadSkills = call[8] as (agent: unknown) => Promise<unknown>;
+    const loadSkills = call[4] as (agent: unknown) => Promise<unknown>;
     await expect(loadSkills(subOne)).resolves.toEqual({
       skills: [{ name: "research-skill", description: "Looks things up." }],
       permittedSkillIds: ["sub-skill-1"],

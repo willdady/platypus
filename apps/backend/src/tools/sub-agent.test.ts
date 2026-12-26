@@ -12,6 +12,7 @@ import {
   MEMORY_BLOCK_PREAMBLE,
   renderUserFacts,
 } from "../services/memory-retrieval.ts";
+import { SUB_AGENT_HANDOVER_INSTRUCTION } from "../system-prompt.ts";
 import {
   COLLIDING_SUB_AGENT_NAME_REASON,
   createDelegateTool,
@@ -19,7 +20,7 @@ import {
   createSubAgentDelegate,
   type LoadedSubAgentTools,
   type SubAgentDelegate,
-  SUB_AGENT_HANDOVER_INSTRUCTION,
+  type SubAgentSkills,
   SUB_AGENT_STEP_LIMIT_NOTE,
   SUB_AGENT_TRUNCATION_NOTE,
 } from "./sub-agent.ts";
@@ -172,11 +173,20 @@ const PROMPT_CONTEXT = {
   sandboxEnvKeys: ["OPENAI_API_KEY"],
 };
 
+const EMPTY_SKILLS: SubAgentSkills = { skills: [], permittedSkillIds: [] };
+const loadNoSkills = () => Promise.resolve(EMPTY_SKILLS);
+
+const DELEGATE_DEFAULTS = {
+  loadSkills: loadNoSkills,
+  hasSandboxToolSet: false,
+  promptContext: PROMPT_CONTEXT,
+};
+
 const baseOptions = {
   id: "agent-1",
   name: "Research Agent",
   loadTools: toolsOf({}),
-  promptContext: PROMPT_CONTEXT,
+  ...DELEGATE_DEFAULTS,
 };
 
 type DelegateOptions = Parameters<typeof createSubAgentDelegate>[0];
@@ -1983,7 +1993,13 @@ describe("createDelegateTools", () => {
     });
 
   it("declares no delegation tool and no catalogue when there are no sub-agents", async () => {
-    const result = await createDelegateTools([], vi.fn(), vi.fn());
+    const result = await createDelegateTools(
+      [],
+      vi.fn(),
+      vi.fn(),
+      PROMPT_CONTEXT,
+      loadNoSkills,
+    );
     expect(result).toEqual({ tools: {}, catalogue: [], failures: [] });
   });
 
@@ -2010,6 +2026,8 @@ describe("createDelegateTools", () => {
       subAgents,
       resolvePlan,
       loadToolsFn,
+      PROMPT_CONTEXT,
+      loadNoSkills,
     );
 
     expect(Object.keys(result.tools)).toEqual([DELEGATE_TOOL_NAME]);
@@ -2037,13 +2055,15 @@ describe("createDelegateTools", () => {
     });
 
     const { tools } = await createDelegateTools(
-      [{ id: "sa-1", name: "Research" }],
+      [{ id: "sa-1", name: "Research", toolSetIds: [] }],
       resolvePlan,
       vi.fn().mockResolvedValue({
         tools: {},
         readOnlyToolNames: new Set(),
         gateScope: GATE_SCOPE,
       }),
+      PROMPT_CONTEXT,
+      loadNoSkills,
     );
     await runTool(tools, "Research");
 
@@ -2053,8 +2073,8 @@ describe("createDelegateTools", () => {
 
   it("continues when a sub-agent fails to initialize, and reports it as a failure", async () => {
     const subAgents = [
-      { id: "sa-1", name: "Failing" },
-      { id: "sa-2", name: "Working" },
+      { id: "sa-1", name: "Failing", toolSetIds: [] },
+      { id: "sa-2", name: "Working", toolSetIds: [] },
     ];
 
     const resolvePlan = vi
@@ -2073,6 +2093,8 @@ describe("createDelegateTools", () => {
         readOnlyToolNames: new Set(),
         gateScope: GATE_SCOPE,
       }),
+      PROMPT_CONTEXT,
+      loadNoSkills,
     );
 
     expect(result.catalogue).toEqual([
@@ -2088,9 +2110,9 @@ describe("createDelegateTools", () => {
 
   it("drops every sub-agent in a name collision rather than picking a winner", async () => {
     const subAgents = [
-      { id: "sa-1", name: "Helper" },
-      { id: "sa-2", name: "helper " },
-      { id: "sa-3", name: "Coder" },
+      { id: "sa-1", name: "Helper", toolSetIds: [] },
+      { id: "sa-2", name: "helper ", toolSetIds: [] },
+      { id: "sa-3", name: "Coder", toolSetIds: [] },
     ];
 
     const resolvePlan = workingPlan();
@@ -2102,6 +2124,8 @@ describe("createDelegateTools", () => {
         readOnlyToolNames: new Set(),
         gateScope: GATE_SCOPE,
       }),
+      PROMPT_CONTEXT,
+      loadNoSkills,
     );
 
     expect(result.catalogue).toEqual([
@@ -2119,9 +2143,11 @@ describe("createDelegateTools", () => {
 
   it("declares no tool when every sub-agent failed", async () => {
     const result = await createDelegateTools(
-      [{ id: "sa-1", name: "Failing" }],
+      [{ id: "sa-1", name: "Failing", toolSetIds: [] }],
       vi.fn().mockRejectedValue(new Error("Model not found")),
       vi.fn(),
+      PROMPT_CONTEXT,
+      loadNoSkills,
     );
 
     expect(result.tools).toEqual({});
@@ -2131,13 +2157,15 @@ describe("createDelegateTools", () => {
 
   it("refuses a sub-agent the caller already reported as unavailable, by id", async () => {
     const result = await createDelegateTools(
-      [{ id: "sa-1", name: "Working" }],
+      [{ id: "sa-1", name: "Working", toolSetIds: [] }],
       workingPlan(),
       vi.fn().mockResolvedValue({
         tools: {},
         readOnlyToolNames: new Set(),
         gateScope: GATE_SCOPE,
       }),
+      PROMPT_CONTEXT,
+      loadNoSkills,
       undefined,
       [{ id: "sub-gone", reason: "not available in this workspace" }],
     );
@@ -2157,13 +2185,22 @@ describe("createDelegateTools", () => {
     });
 
     const { tools } = await createDelegateTools(
-      [{ id: "sa-1", name: "Guarded", instructions: "You are guarded." }],
+      [
+        {
+          id: "sa-1",
+          name: "Guarded",
+          instructions: "You are guarded.",
+          toolSetIds: [],
+        },
+      ],
       resolvePlan,
       vi.fn().mockResolvedValue({
         tools: {},
         readOnlyToolNames: new Set(),
         gateScope: GATE_SCOPE,
       }),
+      PROMPT_CONTEXT,
+      loadNoSkills,
     );
     await runTool(tools, "Guarded");
 
@@ -2184,13 +2221,22 @@ describe("createDelegateTools", () => {
     });
 
     const { tools } = await createDelegateTools(
-      [{ id: "sa-1", name: "Research", instructions: "You are research." }],
+      [
+        {
+          id: "sa-1",
+          name: "Research",
+          instructions: "You are research.",
+          toolSetIds: [],
+        },
+      ],
       resolvePlan,
       vi.fn().mockResolvedValue({
         tools: {},
         readOnlyToolNames: new Set(),
         gateScope: GATE_SCOPE,
       }),
+      PROMPT_CONTEXT,
+      loadNoSkills,
       undefined,
       [],
       undefined,

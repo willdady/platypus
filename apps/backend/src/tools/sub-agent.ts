@@ -14,7 +14,6 @@ import {
 } from "@platypus/schemas";
 import {
   renderSystemPrompt,
-  SUB_AGENT_HANDOVER_INSTRUCTION,
   type SystemPromptStableContext,
 } from "../system-prompt.ts";
 import {
@@ -61,8 +60,6 @@ const summarizeToolResult = (
   const label = toolName ? `${toolName} result` : "Tool result";
   return `${label}: ${rendered}`;
 };
-
-export { SUB_AGENT_HANDOVER_INSTRUCTION };
 
 // why: the answer step's text is the Response, so it is left off its rows rather than shown twice
 const activityEntries = (
@@ -157,23 +154,15 @@ export type SubAgentSkills = {
   permittedSkillIds: string[];
 };
 
-const EMPTY_SKILLS: SubAgentSkills = { skills: [], permittedSkillIds: [] };
-
-const EMPTY_PROMPT_CONTEXT: DelegatedPromptContext = {
-  orgId: "",
-  workspace: { id: "" },
-  user: { id: "", name: "" },
-};
-
 interface SubAgentDelegateOptions {
   id: string;
   name: string;
   description?: string;
   instructions?: string;
   loadTools: () => Promise<LoadedSubAgentTools>;
-  loadSkills?: () => Promise<SubAgentSkills>;
-  hasSandboxToolSet?: boolean;
-  promptContext?: DelegatedPromptContext;
+  loadSkills: () => Promise<SubAgentSkills>;
+  hasSandboxToolSet: boolean;
+  promptContext: DelegatedPromptContext;
   plan: Omit<RunPlan, "system" | "tools">;
   guardrails?: string | null;
   parentRun?: ParentRunContext;
@@ -204,15 +193,14 @@ export const createSubAgentDelegate = (
     instructions,
     loadTools,
     loadSkills,
-    hasSandboxToolSet = false,
-    promptContext,
+    hasSandboxToolSet,
+    promptContext: context,
     plan,
     guardrails,
     parentRun,
     fallback,
     userFacts,
   } = options;
-  const context = promptContext ?? EMPTY_PROMPT_CONTEXT;
   const delegatedAgent = {
     id,
     name,
@@ -233,11 +221,10 @@ export const createSubAgentDelegate = (
     (loaded ??= (async () => {
       const [loadedTools, skillSet] = await Promise.all([
         loadTools(),
-        loadSkills ? loadSkills() : Promise.resolve(EMPTY_SKILLS),
+        loadSkills(),
       ]);
       const tools = { ...loadedTools.tools };
-      const readOnlyToolNames = new Set(loadedTools.readOnlyToolNames);
-      addSkillTools(tools, readOnlyToolNames, {
+      addSkillTools(tools, {
         orgId: context.orgId,
         workspaceId: context.workspace.id,
         permittedSkillIds: skillSet.permittedSkillIds,
@@ -267,7 +254,7 @@ export const createSubAgentDelegate = (
         });
       return {
         tools,
-        readOnlyToolNames,
+        readOnlyToolNames: loadedTools.readOnlyToolNames,
         gateScope: loadedTools.gateScope,
         system: buildSystem(guardrails, plan.textBudgetChars),
         fallback: fallback
@@ -631,7 +618,7 @@ export const createDelegateTools = async <
     name: string;
     description?: string | null;
     instructions?: string | null;
-    toolSetIds?: string[];
+    toolSetIds: string[];
   },
 >(
   subAgents: T[],
@@ -641,12 +628,12 @@ export const createDelegateTools = async <
     toolSetIds: string[],
     textBudgetChars?: number,
   ) => Promise<LoadedSubAgentTools>,
+  promptContext: DelegatedPromptContext,
+  loadSkillsFn: (subAgent: T) => Promise<SubAgentSkills>,
   parentRun?: ParentRunContext,
   alreadyUnavailable: SubAgentFailure[] = [],
   parentTextBudget?: number,
   userFacts: MemoryFact[] = [],
-  promptContext?: DelegatedPromptContext,
-  loadSkillsFn?: (subAgent: T) => Promise<SubAgentSkills>,
 ): Promise<{
   tools: Record<string, Tool>;
   catalogue: SubAgentCatalogueEntry[];
@@ -688,7 +675,7 @@ export const createDelegateTools = async <
               plan.textBudgetChars,
               fallback?.plan.textBudgetChars ?? plan.textBudgetChars,
             );
-      const toolSetIds = subAgent.toolSetIds ?? [];
+      const toolSetIds = subAgent.toolSetIds;
       const loadTools = () =>
         (toolsPromise ??=
           textBudgetChars === undefined
@@ -704,7 +691,7 @@ export const createDelegateTools = async <
           // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty string falls back too
           instructions: subAgent.instructions || undefined,
           loadTools,
-          loadSkills: loadSkillsFn ? () => loadSkillsFn(subAgent) : undefined,
+          loadSkills: () => loadSkillsFn(subAgent),
           hasSandboxToolSet: toolSetIds.includes(SANDBOX_TOOLSET_ID),
           promptContext,
           plan,

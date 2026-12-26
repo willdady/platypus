@@ -660,8 +660,7 @@ export const prepareTurn = async (
         })
       : undefined;
 
-    const readOnlyToolNames = new Set(session.readOnlyToolNames);
-    addSkillTools(tools, readOnlyToolNames, {
+    addSkillTools(tools, {
       orgId,
       workspaceId,
       permittedSkillIds,
@@ -690,7 +689,7 @@ export const prepareTurn = async (
       ...(Object.keys(summaryReasoning).length > 0
         ? { reasoningSettings: summaryReasoning }
         : {}),
-      readOnlyToolNames,
+      readOnlyToolNames: session.readOnlyToolNames,
       signal,
     });
 
@@ -725,7 +724,7 @@ export const prepareTurn = async (
         system: systemPrompt,
         messages: inlinedMessages,
         ...(summaryRead.summaryId ? { summaryId: summaryRead.summaryId } : {}),
-        readOnlyToolNames,
+        readOnlyToolNames: session.readOnlyToolNames,
         gateScope: session.gateScope,
         ...(initialOccupancy !== undefined ? { initialOccupancy } : {}),
         ...(priorOccupancyReadings.length > 0
@@ -984,12 +983,12 @@ const loadSubAgents = async (
         gateScope: nested.gateScope,
       };
     },
+    promptContext,
+    (subAgent) => loadSkills(queries, subAgent, orgId, workspaceId),
     run,
     unresolved,
     scope.textBudgetChars,
     userFacts,
-    promptContext,
-    (subAgent) => loadSkills(queries, subAgent, orgId, workspaceId),
   );
 
   return {
