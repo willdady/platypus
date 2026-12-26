@@ -43,10 +43,17 @@ const OLDER = minutes(-120);
 const OLDEST = minutes(-180);
 
 let pg: PGlite;
+const executedQueries: string[] = [];
 
 beforeAll(async () => {
   pg = await migratedPglite();
-  holder.db = drizzle(pg);
+  holder.db = drizzle(pg, {
+    logger: {
+      logQuery: (query) => {
+        executedQueries.push(query);
+      },
+    },
+  });
   await pg.exec(`
     INSERT INTO "user" ("id", "name", "email", "email_verified", "created_at", "updated_at")
       VALUES ('u1', 'Jane', 'jane@example.com', true, now(), now());
@@ -71,6 +78,7 @@ afterAll(() => pg.close());
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  executedQueries.length = 0;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(T0);
   mockOpenProvider.mockReturnValue({
@@ -85,6 +93,7 @@ beforeEach(async () => {
     DELETE FROM "trigger";
     DELETE FROM "a2a_endpoint";
     DELETE FROM "attachment";
+    DELETE FROM "workspace" WHERE "id" <> 'ws-1';
     UPDATE "workspace"
       SET "memory_extraction_provider_id" = 'p-extract'
       WHERE "id" = 'ws-1';
@@ -751,18 +760,93 @@ describe("processMemoryExtractionBatch", () => {
   it.each([
     ["empty", "   "],
     ["over 6,000 characters", "x".repeat(6_001)],
-  ])("fails an attempt when the model replies with %s", async (_case, text) => {
-    await seedConversation();
-    mockGenerateText.mockResolvedValueOnce({ text });
+  ])(
+    "fails an attempt without changing an existing recap when the model replies with %s",
+    async (_case, text) => {
+      const messages = defaultMessages("s1");
+      await seedConversation({}, messages);
+      const priorCovered = coveredFor("s1", messages.slice(0, 1));
+      await seedRecap("s1", "Existing recap", priorCovered);
+      mockGenerateText.mockResolvedValueOnce({ text });
+
+      await run();
+
+      expect(await recapRow()).toEqual({
+        agent_session_id: "s1",
+        recap: "Existing recap",
+        covered_messages: priorCovered,
+      });
+      expect(await sessionRow()).toMatchObject({
+        memory_extraction_status: "failed",
+        memory_attempts: 1,
+        memory_claim: null,
+        memory_claimed_at: null,
+      });
+    },
+  );
+
+  it("keeps the first part when a later call fails, and retries only the rest", async () => {
+    await setProvider([
+      { id: "gpt-4o-mini", passthroughFileTypes: [], contextWindow: 16_384 },
+    ]);
+    const messages = padded(
+      Array.from({ length: 12 }, (_, i) => ({
+        id: `s1:${i}`,
+        role: i % 2 === 0 ? ("user" as const) : ("assistant" as const),
+        text: `m${i} `,
+      })),
+      3_000,
+    );
+    await seedConversation({}, messages);
+    mockGenerateText
+      .mockResolvedValueOnce({ text: "First part" })
+      .mockRejectedValueOnce(new Error("LLM down"));
 
     await run();
 
-    expect(await recapRow()).toBeUndefined();
+    const firstChunk = section("new-messages", 0).split("\n\n");
+    const firstIndices = firstChunk.map((line) =>
+      Number(/m(\d+)/.exec(line)![1]),
+    );
+    expect(firstIndices.length).toBeGreaterThan(0);
+    expect(firstIndices.length).toBeLessThan(messages.length);
+    expect(await recapRow()).toEqual({
+      agent_session_id: "s1",
+      recap: "First part",
+      covered_messages: messages
+        .slice(0, firstIndices.length)
+        .map((message) => ({
+          id: message.id,
+          chars: (message.text ?? "").length,
+        })),
+    });
     expect(await sessionRow()).toMatchObject({
       memory_extraction_status: "failed",
       memory_attempts: 1,
-      memory_claim: null,
-      memory_claimed_at: null,
+    });
+
+    mockGenerateText.mockClear();
+    mockGenerateText.mockResolvedValueOnce({ text: "Rest part" });
+    vi.setSystemTime(minutes(61));
+    await run();
+
+    expect(prompts()).toHaveLength(1);
+    expect(section("existing-recap")).toBe("First part");
+    const retryIndices = section("new-messages")
+      .split("\n\n")
+      .map((line) => Number(/m(\d+)/.exec(line)![1]));
+    expect(retryIndices).toEqual(
+      messages
+        .slice(firstIndices.length)
+        .map((_, i) => i + firstIndices.length),
+    );
+    expect(await recapRow()).toEqual({
+      agent_session_id: "s1",
+      recap: "Rest part",
+      covered_messages: messages.map((message) => ({
+        id: message.id,
+        chars: (message.text ?? "").length,
+      })),
     });
   });
 
@@ -1016,29 +1100,6 @@ describe("processMemoryExtractionBatch", () => {
     });
   });
 
-  it("waits an hour after a failed attempt finishes, even after a long call", async () => {
-    await seedConversation();
-    mockGenerateText.mockImplementationOnce(() => {
-      vi.setSystemTime(minutes(120));
-      return Promise.reject(new Error("LLM down"));
-    });
-
-    await run();
-    expect((await sessionRow()).memory_extraction_status).toBe("failed");
-    expect((await sessionRow()).memory_attempts).toBe(1);
-
-    mockGenerateText.mockClear();
-    vi.setSystemTime(minutes(150));
-    await run();
-    expect(prompts()).toHaveLength(0);
-
-    vi.setSystemTime(minutes(181));
-    mockGenerateText.mockRejectedValueOnce(new Error("LLM down"));
-    await run();
-    expect(prompts()).toHaveLength(1);
-    expect((await sessionRow()).memory_attempts).toBe(2);
-  });
-
   it("does not log a provider error's request body", async () => {
     await seedConversation({}, [
       { id: "s1:0", role: "user", text: "SECRET PROMPT TEXT" },
@@ -1046,6 +1107,8 @@ describe("processMemoryExtractionBatch", () => {
     ]);
     mockGenerateText.mockRejectedValueOnce(
       Object.assign(new Error("provider failed"), {
+        statusCode: 429,
+        cause: { code: "rate_limited" },
         requestBodyValues: { prompt: "SECRET PROMPT TEXT" },
       }),
     );
@@ -1060,6 +1123,88 @@ describe("processMemoryExtractionBatch", () => {
       ...mockLogger.fatal.mock.calls,
     ]);
     expect(logged).not.toContain("SECRET PROMPT TEXT");
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        errorName: "Error",
+        errorCode: "rate_limited",
+        httpStatus: 429,
+      }),
+      "Memory recap extraction LLM call failed",
+    );
+  });
+
+  it("counts a deletion during the third failed attempt as a change", async () => {
+    await seedConversation(
+      {
+        memoryExtractionStatus: "failed",
+        memoryAttempts: 2,
+        lastMemoryProcessedAt: QUIET,
+        memoryCursorId: "s1:3",
+      },
+      defaultMessages("s1", 2),
+    );
+    let rejectModel!: (error: unknown) => void;
+    const hanging = new Promise<never>((_resolve, reject) => {
+      rejectModel = reject;
+    });
+    mockGenerateText.mockImplementationOnce(() => hanging);
+
+    const attempt = run();
+    await vi.waitFor(() => expect(mockGenerateText).toHaveBeenCalledTimes(1));
+    vi.setSystemTime(minutes(30));
+    await pg.query(
+      `UPDATE "agent_session_message"
+       SET "deleted_at" = $1
+       WHERE "agent_session_id" = 's1' AND "id" = 's1:0'`,
+      [minutes(30)],
+    );
+    rejectModel(new Error("LLM down"));
+    await attempt;
+
+    expect(await sessionRow()).toMatchObject({
+      memory_extraction_status: "failed",
+      memory_attempts: 3,
+    });
+
+    mockGenerateText.mockClear();
+    vi.setSystemTime(minutes(61));
+    mockGenerateText.mockRejectedValueOnce(new Error("LLM down"));
+    await run();
+
+    expect(prompts()).toHaveLength(1);
+    expect((await sessionRow()).memory_attempts).toBe(1);
+  });
+
+  it("logs no recap text when saving the recap fails", async () => {
+    await seedConversation();
+    mockGenerateText.mockResolvedValueOnce({ text: "SECRET RECAP TEXT" });
+    await pg.exec(
+      `ALTER TABLE "agent_session_recap" ADD CONSTRAINT "test_fail_recap" CHECK (false)`,
+    );
+    try {
+      await processMemoryExtractionBatch();
+    } finally {
+      await pg.exec(
+        `ALTER TABLE "agent_session_recap" DROP CONSTRAINT "test_fail_recap"`,
+      );
+    }
+
+    const logged = JSON.stringify([
+      ...mockLogger.info.mock.calls,
+      ...mockLogger.debug.mock.calls,
+      ...mockLogger.warn.mock.calls,
+      ...mockLogger.error.mock.calls,
+      ...mockLogger.fatal.mock.calls,
+    ]);
+    expect(logged).not.toContain("SECRET RECAP TEXT");
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        errorCode: "23514",
+        agentSessionId: "s1",
+      }),
+      "Error processing Session for memory extraction",
+    );
+    expect((await sessionRow()).memory_extraction_status).toBe("failed");
   });
 
   it("writes nothing without an error when the Session is deleted mid-recap", async () => {
@@ -1153,6 +1298,9 @@ describe("processMemoryExtractionBatch", () => {
     expect(await recapRow("trigger-off")).toBeUndefined();
     expect(await recapRow("a2a-off")).toBeUndefined();
     expect(await recapRow("a2a-deleted")).toBeUndefined();
+    expect((await sessionRow("a2a-deleted")).memory_extraction_status).toBe(
+      "pending",
+    );
   });
 
   it("takes the most recently active Sessions first", async () => {
@@ -1328,6 +1476,44 @@ describe("processMemoryExtractionBatch", () => {
       expect(mockOpenProvider).not.toHaveBeenCalled();
       expect(prompts()).toHaveLength(0);
       expect((await sessionRow()).memory_extraction_status).toBe("pending");
+    });
+
+    it("resolves each Workspace's Provider visibility on its own in a fixed number of queries", async () => {
+      await pg.exec(`
+        INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
+          VALUES ('ws-2', 'org-1', 'u1', 'Sales'),
+                 ('ws-3', 'org-1', 'u1', 'Detached');
+        INSERT INTO "provider"
+          ("id", "workspace_id", "organization_id", "name", "provider_type", "api_key",
+           "api_mode", "search_source", "modelIds", "memory_extraction_model_id")
+          VALUES ('p-shared', NULL, 'org-1', 'Shared', 'OpenAI', 'sk-shared',
+                  'responses', 'native', '[]', 'gpt-4o-mini');
+        INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+          VALUES ('att-shared', 'ws-2', 'provider', 'p-shared');
+        UPDATE "workspace"
+          SET "memory_extraction_provider_id" = 'p-shared'
+          WHERE "id" IN ('ws-2', 'ws-3');
+      `);
+      await seedConversation({ id: "mine", workspaceId: "ws-1" });
+      await seedConversation({ id: "shared", workspaceId: "ws-2" });
+      await seedConversation({ id: "detached", workspaceId: "ws-3" });
+
+      executedQueries.length = 0;
+      await run();
+
+      const recapped = prompts()
+        .map((prompt) => /session:(\S+) q0/.exec(prompt)?.[1])
+        .sort();
+      expect(recapped).toEqual(["mine", "shared"]);
+      expect(await recapRow("detached")).toBeUndefined();
+      expect((await sessionRow("detached")).memory_extraction_status).toBe(
+        "pending",
+      );
+      const providerQueries = executedQueries.filter(
+        (query) =>
+          query.includes('"provider"') || query.includes('"attachment"'),
+      );
+      expect(providerQueries).toHaveLength(2);
     });
   });
 });

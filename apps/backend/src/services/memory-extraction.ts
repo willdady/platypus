@@ -39,7 +39,6 @@ import {
 import { listScopedByIdsForWorkspaces } from "./scoped-resource.ts";
 import { loadActivePath } from "./agent-session-messages.ts";
 import type { ScopeContext } from "../scope.ts";
-import { errorMessage } from "../utils/error-message.ts";
 import { withDeadline } from "../utils/abort-race.ts";
 
 const DEFAULT_BUDGET_TOKENS = 32_000;
@@ -120,6 +119,27 @@ const changedSql = sql`(
 
 const activeAtSql = sql`GREATEST(COALESCE("agent_session"."last_turn_at", "agent_session"."created_at"), "agent_session"."run_heartbeat_at")`;
 
+type ErrorLogFields = {
+  errorName: string;
+  errorCode?: string;
+  httpStatus?: number;
+};
+
+const errorLogFields = (error: unknown): ErrorLogFields => {
+  const fields: ErrorLogFields = {
+    errorName: error instanceof Error ? error.name : typeof error,
+  };
+  if (typeof error !== "object" || error === null) return fields;
+  const status = (error as { statusCode?: unknown }).statusCode;
+  if (typeof status === "number") fields.httpStatus = status;
+  const cause = (error as { cause?: unknown }).cause;
+  if (typeof cause === "object" && cause !== null) {
+    const code = (cause as { code?: unknown }).code;
+    if (typeof code === "string") fields.errorCode = code;
+  }
+  return fields;
+};
+
 const claimWhere = (agentSessionId: string, token: string) =>
   and(
     eq(agentSessionTable.id, agentSessionId),
@@ -151,7 +171,6 @@ const failClaim = async (
     .update(agentSessionTable)
     .set({
       memoryExtractionStatus: "failed",
-      lastMemoryProcessedAt: new Date(),
       memoryClaim: null,
       memoryClaimedAt: null,
     })
@@ -172,12 +191,18 @@ const claimAgentSession = async (
       memoryExtractionStatus: "processing",
       memoryClaim: token,
       memoryClaimedAt: now,
+      lastMemoryProcessedAt: now,
+      memoryCursorId: sql`"active_leaf_id"`,
       memoryAttempts: sql<number>`CASE WHEN ${changedSql} THEN 1 ELSE ${agentSessionTable.memoryAttempts} + 1 END`,
     })
     .where(
       and(
         eq(agentSessionTable.id, agentSessionId),
-        sql`(${agentSessionTable.memoryExtractionStatus} IS DISTINCT FROM 'processing' OR ${agentSessionTable.memoryClaimedAt} IS NULL OR ${agentSessionTable.memoryClaimedAt} <= ${claimCutoff})`,
+        or(
+          sql`${agentSessionTable.memoryExtractionStatus} IS DISTINCT FROM 'processing'`,
+          isNull(agentSessionTable.memoryClaimedAt),
+          lte(agentSessionTable.memoryClaimedAt, claimCutoff),
+        ),
       ),
     )
     .returning({
@@ -185,23 +210,6 @@ const claimAgentSession = async (
       activeLeafId: agentSessionTable.activeLeafId,
     });
   return claimed ? { token, activeLeafId: claimed.activeLeafId } : null;
-};
-
-const recordReadStart = async (
-  agentSessionId: string,
-  token: string,
-  activeLeafId: string | null,
-  readAt: Date,
-): Promise<boolean> => {
-  const updated = await db
-    .update(agentSessionTable)
-    .set({
-      lastMemoryProcessedAt: readAt,
-      memoryCursorId: activeLeafId,
-    })
-    .where(claimWhere(agentSessionId, token))
-    .returning({ id: agentSessionTable.id });
-  return updated.length > 0;
 };
 
 const completeWithoutRecap = async (
@@ -263,11 +271,7 @@ const processAgentSession = async (
   activeLeafId: string | null,
   extractionProvider: typeof providerTable.$inferSelect,
 ): Promise<void> => {
-  const readAt = new Date();
   const { messages } = await loadActivePath(agentSessionId, activeLeafId);
-  if (!(await recordReadStart(agentSessionId, token, activeLeafId, readAt))) {
-    return;
-  }
 
   const excludedIds = new Set(
     (
@@ -430,15 +434,13 @@ const processAgentSession = async (
         SUMMARY_TIMEOUT_MS,
       );
     } catch (error) {
-      const message = errorMessage(error);
       logger.error(
         {
-          errorName: error instanceof Error ? error.name : typeof error,
-          errorMessage: message,
+          ...errorLogFields(error),
           agentSessionId,
           modelId,
         },
-        `Memory recap extraction LLM call failed: ${message}`,
+        "Memory recap extraction LLM call failed",
       );
       await failClaim(agentSessionId, token);
       return;
@@ -596,7 +598,7 @@ const findAgentSessionsToProcess = async (): Promise<
           eq(triggerTable.extractMemories, true),
         ),
         ne(agentSessionTable.status, "running"),
-        sql`${activeAtSql} <= ${quietBefore}`,
+        sql`${activeAtSql} <= ${quietBefore.toISOString()}::timestamp`,
         or(
           changedSql,
           and(
@@ -645,7 +647,7 @@ export const processMemoryExtractionSession = async (
     );
   } catch (error) {
     logger.error(
-      { error: errorMessage(error), agentSessionId },
+      { ...errorLogFields(error), agentSessionId },
       "Error processing Session for memory extraction",
     );
     await failClaim(agentSessionId, claim.token);
@@ -687,10 +689,7 @@ export const processMemoryExtractionBatch = async (
 
     logger.info("Memory extraction batch completed");
   } catch (error) {
-    logger.error(
-      { error: errorMessage(error) },
-      "Error in memory extraction batch",
-    );
+    logger.error(errorLogFields(error), "Error in memory extraction batch");
     throw error;
   }
 };
