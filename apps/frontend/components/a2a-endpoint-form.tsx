@@ -14,6 +14,7 @@ import { FormTextField } from "@/components/form-text-field";
 import { FormTextareaField } from "@/components/form-textarea-field";
 import { FormSelectField } from "@/components/form-select-field";
 import { FormSwitchField } from "@/components/form-switch-field";
+import { FieldWarning } from "@/components/field-warning";
 import { FormFooterButtons } from "@/components/form-footer-buttons";
 import { DetailFormState } from "@/components/detail-form-state";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
@@ -212,7 +213,19 @@ function A2aEndpointForm({
           <FormSwitchField
             name="includeMemories"
             label="Include Memories"
-            description="Add your User facts and recent Session recaps to the agent's system prompt on this endpoint's runs. Leave off if anyone other than you holds a token."
+            description={
+              <>
+                Give this endpoint&apos;s sessions your User facts and the
+                agent&apos;s recent session recaps, and let the agent search its
+                past recaps.
+                {formData.includeMemories && (
+                  <FieldWarning className="mt-1">
+                    Anyone holding a token for this endpoint could get the agent
+                    to repeat your User facts and recaps of your sessions.
+                  </FieldWarning>
+                )}
+              </>
+            }
             checked={formData.includeMemories}
             onCheckedChange={(checked) => setField("includeMemories", checked)}
             disabled={isSubmitting || readOnly}
@@ -221,7 +234,7 @@ function A2aEndpointForm({
           <FormSwitchField
             name="extractMemories"
             label="Extract Memories"
-            description="Let this endpoint's sessions feed your memories. Leave off if anyone other than you holds a token."
+            description="Write a recap of each of this endpoint's sessions, which this agent can find later. Clients never create User facts."
             checked={formData.extractMemories}
             onCheckedChange={(checked) => setField("extractMemories", checked)}
             disabled={isSubmitting || readOnly}

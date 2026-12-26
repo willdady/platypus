@@ -251,7 +251,8 @@ learning it again from earlier messages in that Session.
 While Memory is on, the System prompt's **Memories** block holds the Workspace's
 **User facts** and the Agent's last five recaps of your own Sessions. A Trigger
 run or A2A Session gets it only with **Include Memories** on, and turning Memory
-off removes it from the next Turn. A delegated Sub-Agent gets none.
+off removes it from the next Turn. A delegated Sub-Agent gets the User facts
+when the run that delegated to it was given Memory, and no recaps.
 
 **Memory Extraction Model**, its Job settings, and the Workspace's **Memory
 Extraction Provider** and **Memory Embedding Provider** stay. Session recaps now

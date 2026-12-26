@@ -8,6 +8,11 @@ import type { RunPlan } from "../runs/run-plan.ts";
 import { capContextText } from "../services/context-text.ts";
 import { registerToolResultReshaper } from "../services/tool-result.ts";
 import { DEFAULT_MAX_EXTRACTED_TEXT_CHARS } from "@platypus/schemas";
+import { renderMemoriesBlock } from "../system-prompt.ts";
+import {
+  renderUserFacts,
+  type MemoryFact,
+} from "../services/memory-retrieval.ts";
 import { errorMessage } from "../utils/error-message.ts";
 import type { GenerationPlan } from "../runs/agent-plan.ts";
 import { runRegistry } from "../runs/run-registry.ts";
@@ -139,6 +144,7 @@ interface SubAgentDelegateOptions {
   guardrails?: string | null;
   parentRun?: ParentRunContext;
   fallback?: GenerationPlan;
+  userFacts?: MemoryFact[];
 }
 
 export type SubAgentDelegate = {
@@ -167,21 +173,30 @@ export const createSubAgentDelegate = (
     guardrails,
     parentRun,
     fallback,
+    userFacts,
   } = options;
 
   const baseInstructions =
     // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty string falls back too
     instructions ||
     `You are a specialized sub-agent named "${name}". Complete the task you are given thoroughly and accurately.`;
-  const compose = (providerGuardrails: string | null | undefined): string =>
-    [
+  const compose = (
+    providerGuardrails: string | null | undefined,
+    textBudgetChars: number | undefined,
+  ): string => {
+    const factsBlock = userFacts?.length
+      ? renderMemoriesBlock(renderUserFacts(userFacts, textBudgetChars))
+      : null;
+    return [
       baseInstructions,
+      factsBlock,
       SUB_AGENT_HANDOVER_INSTRUCTION,
       renderSecurityGuardrails(providerGuardrails),
     ]
       .filter(Boolean)
       .join("\n\n");
-  const composedInstructions = compose(guardrails);
+  };
+  const composedInstructions = compose(guardrails, plan.textBudgetChars);
 
   return {
     id,
@@ -256,7 +271,10 @@ export const createSubAgentDelegate = (
               ? {
                   fallback: {
                     plan: fallback.plan,
-                    system: compose(fallback.guardrails),
+                    system: compose(
+                      fallback.guardrails,
+                      fallback.plan.textBudgetChars,
+                    ),
                   },
                 }
               : {}),
@@ -546,6 +564,7 @@ export const createDelegateTools = async <
   parentRun?: ParentRunContext,
   alreadyUnavailable: SubAgentFailure[] = [],
   parentTextBudget?: number,
+  userFacts: MemoryFact[] = [],
 ): Promise<{
   tools: Record<string, Tool>;
   catalogue: SubAgentCatalogueEntry[];
@@ -605,6 +624,7 @@ export const createDelegateTools = async <
           plan,
           guardrails,
           parentRun,
+          userFacts,
           ...(fallback ? { fallback } : {}),
         }),
       );

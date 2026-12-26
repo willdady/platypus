@@ -48,6 +48,7 @@ import {
   parseMemorySnapshot,
   renderMemorySnapshot,
   retrieveMemorySnapshot,
+  type MemoryFact,
   type MemorySnapshot,
 } from "./memory-retrieval.ts";
 import {
@@ -510,12 +511,22 @@ export const prepareTurn = async (
     const includeMemories =
       input.includeMemories && workspace.memoryExtractionProviderId != null;
 
+    const memoryPromise = resolveMemories(
+      queries,
+      agent.id,
+      workspaceId,
+      input.sessionId,
+      input.memorySnapshot,
+      includeMemories,
+      textBudgetChars,
+    );
+
     const [
       session,
       { skills, permittedSkillIds },
       { subAgents, unavailableSubAgents, subAgentTools },
       userContexts,
-      memoriesBlock,
+      { memoriesBlock },
       sandboxEnvKeys,
       searchTools,
     ] = await Promise.all([
@@ -528,17 +539,10 @@ export const prepareTurn = async (
         sessionPromise,
         run,
         fallbackAllowed,
+        memoryPromise,
       ),
       queries.getUserContexts(user.id, workspaceId),
-      resolveMemories(
-        queries,
-        agent.id,
-        workspaceId,
-        input.sessionId,
-        input.memorySnapshot,
-        includeMemories,
-        textBudgetChars,
-      ),
+      memoryPromise,
       queries.getSandboxEnvKeys(workspaceId),
       resolveSearchTools(
         searchResolution,
@@ -795,18 +799,21 @@ const resolveMemories = async (
   memorySnapshot: string | undefined,
   includeMemories: boolean,
   textBudgetChars: number,
-): Promise<string> => {
-  if (!includeMemories) return "";
-  if (memorySnapshot !== undefined) {
-    const parsed = parseMemorySnapshot(memorySnapshot);
-    if (parsed) return renderMemorySnapshot(parsed, textBudgetChars);
-  }
-  const snapshot = await queries.getMemorySnapshot({
-    agentId,
-    workspaceId,
-    excludeAgentSessionId: sessionId,
-  });
-  return renderMemorySnapshot(snapshot, textBudgetChars);
+): Promise<{ memoriesBlock: string; userFacts: MemoryFact[] }> => {
+  if (!includeMemories) return { memoriesBlock: "", userFacts: [] };
+  const snapshot =
+    (memorySnapshot !== undefined
+      ? parseMemorySnapshot(memorySnapshot)
+      : null) ??
+    (await queries.getMemorySnapshot({
+      agentId,
+      workspaceId,
+      excludeAgentSessionId: sessionId,
+    }));
+  return {
+    memoriesBlock: renderMemorySnapshot(snapshot, textBudgetChars),
+    userFacts: snapshot.facts,
+  };
 };
 
 const resolveFallbackOrLog = async (
@@ -903,6 +910,7 @@ const loadSubAgents = async (
   session: Promise<ToolSession>,
   run: ParentRunContext | undefined,
   fallbackAllowed: boolean,
+  memory: Promise<{ userFacts: MemoryFact[] }>,
 ): Promise<{
   subAgents: SubAgentCatalogueEntry[];
   unavailableSubAgents: SubAgentFailure[];
@@ -972,6 +980,7 @@ const loadSubAgents = async (
     run,
     unresolved,
     scope.textBudgetChars,
+    (await memory).userFacts,
   );
 
   return {
