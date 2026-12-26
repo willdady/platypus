@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { authMock, stubPendingSave, toastMock } from "@/test/test-utils";
 import { RunningTasks } from "./running-tasks";
 import type { RunningTask } from "@/hooks/use-delegated-tasks";
@@ -57,6 +63,17 @@ describe("RunningTasks", () => {
     expect(screen.getByText("1 task running")).toBeInTheDocument();
   });
 
+  it("turns its chevron icon when opened", () => {
+    render(<RunningTasks tasks={tasks} scope={scope} canStop={false} />);
+    const trigger = screen.getByRole("button", { name: /2 tasks running/ });
+    fireEvent.click(trigger);
+
+    expect(trigger).toHaveClass("group");
+    expect(screen.getByTestId("running-tasks-chevron")).toHaveClass(
+      "group-data-[state=open]:rotate-180",
+    );
+  });
+
   it("shows Stop only when the caller allows it", () => {
     const { rerender } = render(
       <RunningTasks tasks={tasks} scope={scope} canStop={false} />,
@@ -108,5 +125,75 @@ describe("RunningTasks", () => {
       "A task ended. No tasks are running.",
     );
     expect(screen.queryByTestId("running-tasks")).not.toBeInTheDocument();
+  });
+
+  it("announces an ending when one task stops and another starts with the same count", () => {
+    const replacement: RunningTask = {
+      id: "task-3",
+      agentName: "Editor",
+      task: "Check the release note",
+    };
+    const { rerender } = render(
+      <RunningTasks tasks={tasks} scope={scope} canStop />,
+    );
+    rerender(
+      <RunningTasks tasks={[tasks[0], replacement]} scope={scope} canStop />,
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "A task ended. 2 tasks are running.",
+    );
+  });
+
+  it("announces two endings with the same wording again", () => {
+    const replacement: RunningTask = {
+      id: "task-3",
+      agentName: "Editor",
+      task: "Check the release note",
+    };
+    const { rerender } = render(
+      <RunningTasks tasks={tasks} scope={scope} canStop />,
+    );
+    rerender(<RunningTasks tasks={[tasks[0]]} scope={scope} canStop />);
+    const firstSpan = within(screen.getByRole("status")).getByText(
+      "A task ended. 1 task running.",
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "A task ended. 1 task running.",
+    );
+
+    rerender(
+      <RunningTasks tasks={[tasks[0], replacement]} scope={scope} canStop />,
+    );
+    rerender(<RunningTasks tasks={[replacement]} scope={scope} canStop />);
+    const secondSpan = within(screen.getByRole("status")).getByText(
+      "A task ended. 1 task running.",
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "A task ended. 1 task running.",
+    );
+    expect(secondSpan).not.toBe(firstSpan);
+  });
+
+  it("does not announce when switching to another Session", () => {
+    const { rerender } = render(
+      <RunningTasks
+        tasks={tasks}
+        scope={scope}
+        canStop
+        sessionKey="session-1"
+      />,
+    );
+    rerender(
+      <RunningTasks
+        tasks={[tasks[0]]}
+        scope={scope}
+        canStop
+        sessionKey="session-2"
+      />,
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent("");
   });
 });

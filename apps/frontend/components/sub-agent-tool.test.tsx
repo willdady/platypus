@@ -677,6 +677,45 @@ describe("SubAgentTool background task rows", () => {
     );
   });
 
+  it("shows Started with Open session and no Stop when the status is unknown", () => {
+    authState.ownsWorkspace = true;
+    renderExpanded({ delegatedSessionStatus: undefined });
+
+    expect(screen.getByText("Started")).toBeInTheDocument();
+    expect(screen.queryByText("Running")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open session" })).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/sessions/delegated-1",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Stop Research Bot" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows no duration on a background task row", () => {
+    render(
+      <SubAgentTool
+        toolPart={
+          {
+            type: "tool-delegate",
+            toolCallId: "call-1",
+            state: "output-available",
+            input: { subAgent: "Research Bot", task: "Find the release date" },
+            output: { entries: [], started: true },
+            toolMetadata: { durationMs: 6000 },
+          } as unknown as ToolUIPart
+        }
+        messageMetadata={metadata}
+        delegatedSessionStatus="succeeded"
+        scope={scope}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button"));
+
+    expect(screen.getByText("Finished")).toBeInTheDocument();
+    expect(screen.queryByText("6.0s")).not.toBeInTheDocument();
+  });
+
   it("shows Stop on a running row for the Workspace Owner only", () => {
     authState.ownsWorkspace = true;
     renderExpanded({ delegatedSessionStatus: "running" });

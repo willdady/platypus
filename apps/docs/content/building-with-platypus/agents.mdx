@@ -300,9 +300,9 @@ In your own Session, the task's row reads its state from the task's Session —
 for the Workspace Owner. It does not repeat the task's activity or answer; open
 the task's Session or read the result block instead. While any task runs, a
 line above the message box counts them and opens to a list of each with its
-Agent, the start of the task, **Open session** and **Stop**. A reply stored
-before this change, a Trigger run and an A2A Session still show the task's
-**Activity** and **Response** in the row.
+Agent, the start of the task, **Open session** and **Stop**. A Trigger run, an
+A2A Session and an older reply show the task's **Activity** and **Response** in
+the row.
 
 <Callout type="warning">
   A Sub-Agent that states a finding in a note and then ends on "Done." hands the
@@ -436,10 +436,10 @@ message saying the task failed.
 A Sub-Agent writes against its own model's output ceiling, the same one that cuts
 a Session reply short. Hit it and the delegated answer breaks off wherever it got
 to. That is not treated as a failure: the fragment comes back as the delegate's
-result with a note that it is partial, and the parent Agent is told in the same
-breath. In your own Session the result block carries the note **Sub-Agent
-response cut short at the model's output limit.**; in a Trigger run or an A2A
-Session, expanding the Sub-Agent's row shows that line under its response.
+result, marked as partial, and the parent Agent is told in the same breath. In
+your own Session the result block shows that partial text; in a Trigger run or
+an A2A Session, the Sub-Agent's row also says the answer was cut short at the
+model's output limit.
 
 <Callout type="warning">
   The ceiling that applies is the Sub-Agent's own model's, not the parent's — a
@@ -452,14 +452,13 @@ A delegation can also stop early for the other reason: the Sub-Agent ran out of
 _steps_ rather than room to write. Its **Max steps** is its own, the same way its
 output ceiling is, and its last permitted step is told to answer from what it has
 gathered, just as the parent's is. If it calls a tool again instead, the
-delegation stops with work outstanding. The result carries the note
-**Sub-Agent response cut short at the step limit. Raise the Sub-Agent's Max
-steps to let it finish.** (in your own Session, in the result block; in a
-Trigger run or an A2A Session, under the response in the Sub-Agent's row), and
-the parent Agent is told in the same breath that what came back is not a
-finished answer — so it reports a partial result rather than presenting it as
-the finding. Raising the parent's **Max steps** does not change this; the
-Sub-Agent's own field is the one that matters.
+delegation stops with work outstanding. The result is marked as partial, and the
+parent Agent is told in the same breath that what came back is not a finished
+answer — so it reports a partial result rather than presenting it as the
+finding. In your own Session the result block shows that partial text; in a
+Trigger run or an A2A Session, the Sub-Agent's row also says the answer was cut
+short at the step limit. Raising the parent's **Max steps** does not change
+this; the Sub-Agent's own field is the one that matters.
 
 ## Clone an Agent
 

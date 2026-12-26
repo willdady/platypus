@@ -47,6 +47,19 @@ describe("TaskResult", () => {
     expect(screen.getByText(label)).toBeInTheDocument();
   });
 
+  it("turns its chevron icon when expanded", () => {
+    render(<TaskResult data={result()} scope={scope} />);
+    const trigger = screen.getByRole("button", {
+      name: /Result from Research Bot/,
+    });
+    fireEvent.click(trigger);
+
+    expect(trigger).toHaveClass("group");
+    expect(screen.getByTestId("task-result-chevron")).toHaveClass(
+      "group-data-[state=open]:rotate-180",
+    );
+  });
+
   it("renders Markdown when expanded", () => {
     render(
       <TaskResult

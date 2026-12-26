@@ -39,7 +39,7 @@ export function TaskResult({
         <CollapsibleTrigger
           className={cn(
             toolRowClassName,
-            "transition-colors hover:text-foreground",
+            "group transition-colors hover:text-foreground",
           )}
         >
           <span className={toolRowIconSlotClassName}>
@@ -50,7 +50,7 @@ export function TaskResult({
             {TASK_RESULT_OUTCOME_LABEL[data.outcome]}
           </span>
           <ChevronDownIcon
-            className="size-4 shrink-0 transition-transform data-[state=open]:rotate-180"
+            className="size-4 shrink-0 transition-transform group-data-[state=open]:rotate-180"
             data-testid="task-result-chevron"
           />
         </CollapsibleTrigger>

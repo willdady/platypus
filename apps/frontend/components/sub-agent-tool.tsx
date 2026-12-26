@@ -102,8 +102,6 @@ export const SUB_AGENT_STOPPED_NOTICE =
 
 export const SUB_AGENT_UNFINISHED_NOTICE = "This task did not finish.";
 
-export const SUB_AGENT_STARTED_NOTICE = "Task started.";
-
 export const SUB_AGENT_WAITING_RESULT_NOTICE =
   "The Agent will get this result with the next message.";
 
@@ -175,7 +173,7 @@ export function SubAgentTool({
   const backgroundStatus: AgentSessionStatus | "deleted" | undefined = started
     ? delegatedSessionDeleted
       ? "deleted"
-      : (delegatedSessionStatus ?? "running")
+      : delegatedSessionStatus
     : undefined;
   const backgroundRunning = backgroundStatus === "running";
   // why: a preliminary result has state output-available, so the output's terminal markers decide whether it is still running
@@ -276,12 +274,17 @@ export function SubAgentTool({
             ? backgroundStatus === "cancelled" || backgroundStatus === "deleted"
             : stoppedByUser || unfinished
         }
+        started={started && backgroundStatus === undefined}
         statusLabel={statusLabel}
-        durationMs={toolCallDurationMs(
-          toolPart.toolMetadata,
-          messageMetadata,
-          toolPart.toolCallId,
-        )}
+        durationMs={
+          started
+            ? undefined
+            : toolCallDurationMs(
+                toolPart.toolMetadata,
+                messageMetadata,
+                toolPart.toolCallId,
+              )
+        }
         cleared={cleared}
       />
 

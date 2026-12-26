@@ -10,6 +10,7 @@ import {
   CollapsibleTrigger,
 } from "./ui/collapsible";
 import { useStopAgentSession } from "@/hooks/use-stop-agent-session";
+import { useEndedTaskIds } from "@/hooks/use-ended-task-ids";
 import { workspaceRoutes } from "@/lib/routes";
 import type { Scope } from "@/lib/api-write";
 import type { RunningTask } from "@/hooks/use-delegated-tasks";
@@ -80,27 +81,47 @@ export function RunningTasks({
   scope,
   canStop,
   onStopped,
+  sessionKey = "",
 }: {
   tasks: readonly RunningTask[];
   scope: Scope;
   canStop: boolean;
   onStopped?: () => void;
+  sessionKey?: string;
 }) {
-  const [announcement, setAnnouncement] = useState("");
-  const previousCount = useRef(tasks.length);
+  const ended = useEndedTaskIds(
+    tasks.map((task) => task.id),
+    sessionKey,
+  );
+  const [announcement, setAnnouncement] = useState({ text: "", sequence: 0 });
+  const lastEndedSequence = useRef(0);
   useEffect(() => {
-    const previous = previousCount.current;
-    previousCount.current = tasks.length;
-    if (previous > tasks.length) {
-      setAnnouncement(
-        tasks.length === 0
-          ? "A task ended. No tasks are running."
-          : tasks.length === 1
-            ? "A task ended. 1 task running."
-            : `A task ended. ${tasks.length} tasks are running.`,
-      );
-    }
-  }, [tasks.length]);
+    if (ended.sequence === lastEndedSequence.current) return;
+    lastEndedSequence.current = ended.sequence;
+    const endedText =
+      ended.ids.length === 1
+        ? "A task ended."
+        : `${ended.ids.length} tasks ended.`;
+    const remaining =
+      tasks.length === 0
+        ? "No tasks are running."
+        : tasks.length === 1
+          ? "1 task running."
+          : `${tasks.length} tasks are running.`;
+    setAnnouncement((current) => ({
+      text: `${endedText} ${remaining}`,
+      sequence: current.sequence + 1,
+    }));
+  }, [ended.sequence, ended.ids.length, tasks.length]);
+
+  useEffect(() => {
+    if (!announcement.text) return;
+    const timer = setTimeout(
+      () => setAnnouncement((current) => ({ ...current, text: "" })),
+      1000,
+    );
+    return () => clearTimeout(timer);
+  }, [announcement.text, announcement.sequence]);
 
   const countLabel =
     tasks.length === 1 ? "1 task running" : `${tasks.length} tasks running`;
@@ -113,20 +134,20 @@ export function RunningTasks({
         aria-atomic="true"
         className="sr-only"
       >
-        {announcement}
+        <span key={announcement.sequence}>{announcement.text}</span>
       </div>
       {tasks.length > 0 && (
         <Collapsible
           className="mb-2 min-w-0 rounded-md border bg-muted/40 px-3 py-1.5 text-sm"
           data-testid="running-tasks"
         >
-          <CollapsibleTrigger className="flex w-full min-w-0 items-center gap-2 text-left text-muted-foreground transition-colors hover:text-foreground">
+          <CollapsibleTrigger className="group flex w-full min-w-0 items-center gap-2 text-left text-muted-foreground transition-colors hover:text-foreground">
             <ClockIcon className="size-4 shrink-0 animate-pulse" />
             <span className="min-w-0 flex-1">{countLabel}</span>
             <ChevronDownIcon
               className={cn(
                 "size-4 shrink-0 transition-transform",
-                "data-[state=open]:rotate-180",
+                "group-data-[state=open]:rotate-180",
               )}
               data-testid="running-tasks-chevron"
             />

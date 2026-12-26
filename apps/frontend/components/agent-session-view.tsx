@@ -160,6 +160,7 @@ import { RunningTasks } from "./running-tasks";
 import { AgentSessionStopButton } from "./agent-session-stop-button";
 import { SteeringMessageAnnouncer } from "./steering-message-announcer";
 import { useAgentSessionInbox } from "@/hooks/use-agent-session-inbox";
+import { useEndedTaskIds } from "@/hooks/use-ended-task-ids";
 import { steeringEntryIdsFromMessages } from "@/lib/steering-messages";
 import { messageText } from "@/lib/message-parts";
 import {
@@ -695,17 +696,23 @@ export function AgentSessionView({
   } = useDelegatedTasks({
     scope,
     agentSessionId,
+    sessionExists: agentSessionData !== undefined && agentSessionData !== null,
     messages,
     agents,
     inboxEntries,
     turnInFlight,
   });
-  const previousRunningTaskCount = useRef(runningTasks.length);
+  const runningTaskIds = useMemo(
+    () => runningTasks.map((task) => task.id),
+    [runningTasks],
+  );
+  const endedRunningTasks = useEndedTaskIds(runningTaskIds, agentSessionId);
+  const lastInboxRefreshSequence = useRef(0);
   useEffect(() => {
-    const previous = previousRunningTaskCount.current;
-    previousRunningTaskCount.current = runningTasks.length;
-    if (runningTasks.length < previous) refreshInbox();
-  }, [runningTasks.length, refreshInbox]);
+    if (endedRunningTasks.sequence === lastInboxRefreshSequence.current) return;
+    lastInboxRefreshSequence.current = endedRunningTasks.sequence;
+    refreshInbox();
+  }, [endedRunningTasks.sequence, refreshInbox]);
   const previousTurnStatus = useRef(effectiveStatus);
   useEffect(() => {
     const previous = previousTurnStatus.current;
@@ -1437,10 +1444,12 @@ export function AgentSessionView({
                 </TurnStatus>
               )}
               <RunningTasks
+                key={agentSessionId}
                 tasks={runningTasks}
                 scope={scope}
                 canStop={ownsWorkspace}
                 onStopped={refreshDelegatedTasks}
+                sessionKey={agentSessionId}
               />
               <AgentSessionInbox
                 entries={waitingInboxEntries}

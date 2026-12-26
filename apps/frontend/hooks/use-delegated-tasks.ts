@@ -12,7 +12,6 @@ import type { AgentSessionStatus, PlatypusUIMessage } from "@platypus/schemas";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { agentSessionListEntity, type Scope } from "@/lib/api-write";
 import { AGENT_SESSION_LIST_POLL_INTERVAL_MS } from "@/lib/agent-session-list-poll";
-import { hasDelegatedSessions } from "@/lib/delegated-sessions";
 import {
   delegatedTaskInfoById,
   waitingTaskResultSessionIds,
@@ -43,6 +42,7 @@ const EMPTY_ROWS: readonly DelegatedSessionRow[] = [];
 export function useDelegatedTasks({
   scope,
   agentSessionId,
+  sessionExists,
   messages,
   agents,
   inboxEntries,
@@ -50,12 +50,12 @@ export function useDelegatedTasks({
 }: {
   scope: Scope;
   agentSessionId: string;
+  sessionExists: boolean;
   messages: readonly PlatypusUIMessage[];
   agents: readonly { id: string; name: string }[];
   inboxEntries: readonly InboxEntryView[];
   turnInFlight: boolean;
 }) {
-  const active = useMemo(() => hasDelegatedSessions(messages), [messages]);
   const [pollInterval, setPollInterval] = useState(0);
 
   const all = useScopedSWR<DelegatedSessionList>(
@@ -63,7 +63,7 @@ export function useDelegatedTasks({
       parentAgentSessionId: agentSessionId,
       limit: 100,
     }),
-    active ? scope : null,
+    sessionExists ? scope : null,
     {
       refreshInterval: pollInterval,
       dedupingInterval: 0,
@@ -75,7 +75,7 @@ export function useDelegatedTasks({
 
   const allRows = all.data?.results ?? EMPTY_ROWS;
   const needsRunningList =
-    active &&
+    sessionExists &&
     all.data !== undefined &&
     all.data.totalCount > all.data.results.length;
 
@@ -106,11 +106,11 @@ export function useDelegatedTasks({
   }, [anyRunning]);
 
   const refresh = useCallback(() => {
-    if (!active) return Promise.resolve();
+    if (!sessionExists) return Promise.resolve();
     const mutations = [mutateAll()];
     if (needsRunningList) mutations.push(mutateRunning());
     return Promise.allSettled(mutations).then(() => undefined);
-  }, [active, mutateAll, mutateRunning, needsRunningList]);
+  }, [sessionExists, mutateAll, mutateRunning, needsRunningList]);
 
   const delegatedIdsKey = useMemo(() => {
     const ids = new Set<string>();
@@ -125,7 +125,7 @@ export function useDelegatedTasks({
   }, [messages]);
   const previousIdsKey = useRef<string | null>(null);
   useEffect(() => {
-    if (!active) {
+    if (!sessionExists) {
       previousIdsKey.current = null;
       return;
     }
@@ -137,7 +137,7 @@ export function useDelegatedTasks({
       previousIdsKey.current = delegatedIdsKey;
       void refresh();
     }
-  }, [active, delegatedIdsKey, refresh]);
+  }, [sessionExists, delegatedIdsKey, refresh]);
 
   const previousTurnInFlight = useRef(turnInFlight);
   const [refreshPending, setRefreshPending] = useState(false);
@@ -145,13 +145,13 @@ export function useDelegatedTasks({
   useLayoutEffect(() => {
     const wasRunning = previousTurnInFlight.current;
     previousTurnInFlight.current = turnInFlight;
-    if (!wasRunning || turnInFlight || !active) return;
+    if (!wasRunning || turnInFlight || !sessionExists) return;
     const sequence = ++refreshSequence.current;
     setRefreshPending(true);
     void refresh().finally(() => {
       if (refreshSequence.current === sequence) setRefreshPending(false);
     });
-  }, [turnInFlight, active, refresh]);
+  }, [turnInFlight, sessionExists, refresh]);
 
   const delegatedSessionIdKey = useMemo(() => {
     if (!all.data) return undefined;
@@ -170,7 +170,7 @@ export function useDelegatedTasks({
   const lastMessageDelegatedSessionIds =
     turnInFlight || refreshPending ? undefined : delegatedSessionIds;
 
-  const delegatedSessionStatuses = useMemo(() => {
+  const delegatedStatusKey = useMemo(() => {
     const statuses = new Map<string, AgentSessionStatus>();
     for (const row of allRows) {
       if (row.status) statuses.set(row.id, row.status);
@@ -178,8 +178,23 @@ export function useDelegatedTasks({
     for (const row of runningRows) {
       statuses.set(row.id, "running");
     }
-    return statuses;
+    return [...statuses.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([id, status]) => `${id}\u0000${status}`)
+      .join("\n");
   }, [allRows, runningRows]);
+  const delegatedSessionStatuses = useMemo(() => {
+    const statuses = new Map<string, AgentSessionStatus>();
+    if (!delegatedStatusKey) return statuses;
+    for (const line of delegatedStatusKey.split("\n")) {
+      const split = line.lastIndexOf("\u0000");
+      statuses.set(
+        line.slice(0, split),
+        line.slice(split + 1) as AgentSessionStatus,
+      );
+    }
+    return statuses;
+  }, [delegatedStatusKey]);
 
   const runningSessions = useMemo(() => {
     const byId = new Map<string, DelegatedSessionRow>();
@@ -200,10 +215,10 @@ export function useDelegatedTasks({
 
   const taskInfo = useMemo<Map<string, DelegatedTaskInfo>>(
     () =>
-      active
+      messages.length > 0
         ? delegatedTaskInfoById(messages)
         : new Map<string, DelegatedTaskInfo>(),
-    [active, messages],
+    [messages],
   );
   const agentNames = useMemo(
     () => new Map(agents.map((agent) => [agent.id, agent.name])),
@@ -226,9 +241,13 @@ export function useDelegatedTasks({
     [runningSessions, taskInfo, agentNames],
   );
 
+  const waitingResultIdKey = useMemo(() => {
+    const ids = waitingTaskResultSessionIds(inboxEntries, messages);
+    return [...ids].sort().join("\n");
+  }, [inboxEntries, messages]);
   const waitingResultIds = useMemo(
-    () => waitingTaskResultSessionIds(inboxEntries, messages),
-    [inboxEntries, messages],
+    () => new Set(waitingResultIdKey.split("\n").filter((id) => id.length > 0)),
+    [waitingResultIdKey],
   );
 
   return {
