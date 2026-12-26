@@ -5,7 +5,6 @@ import { useBackendUrl } from "@/components/auth-provider";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import {
   AGENT_SESSION_DELETE_CONSEQUENCE,
-  AGENT_SESSION_DELETE_COUNT_FAILED_CONSEQUENCE,
   agentSessionDeleteConsequence,
 } from "@/lib/agent-session-delete";
 import {
@@ -34,31 +33,24 @@ type AgentSessionDeleteDialogProps = {
   readonly error?: string | null;
 };
 
-export function AgentSessionDeleteDialog({
-  open,
-  onOpenChange,
-  scope,
-  agentSessionId,
-  name,
-  onConfirm,
-  loading,
-  error,
-}: AgentSessionDeleteDialogProps) {
+function AgentSessionDeleteDialogContent(props: AgentSessionDeleteDialogProps) {
+  const {
+    open,
+    onOpenChange,
+    scope,
+    agentSessionId,
+    name,
+    onConfirm,
+    loading,
+    error,
+  } = props;
   const backendUrl = useBackendUrl();
   const { orgId, workspaceId } = scope;
   const [delegated, setDelegated] = useState<DelegatedCount | null>(null);
 
   useEffect(() => {
+    if (!open || !agentSessionId) return;
     let cancelled = false;
-    if (!open || !agentSessionId) {
-      void Promise.resolve().then(() => {
-        if (!cancelled) setDelegated(null);
-      });
-      return () => {
-        cancelled = true;
-      };
-    }
-
     const load = async () => {
       try {
         if (!backendUrl) throw new Error("No backend URL");
@@ -98,7 +90,7 @@ export function AgentSessionDeleteDialog({
   const loadingCount = open && Boolean(agentSessionId) && current === null;
   const consequence =
     current?.status === "failed"
-      ? AGENT_SESSION_DELETE_COUNT_FAILED_CONSEQUENCE
+      ? agentSessionDeleteConsequence(null)
       : current?.status === "ready"
         ? agentSessionDeleteConsequence(current.count)
         : AGENT_SESSION_DELETE_CONSEQUENCE;
@@ -114,6 +106,15 @@ export function AgentSessionDeleteDialog({
       onConfirm={onConfirm}
       loading={loading}
       error={error}
+    />
+  );
+}
+
+export function AgentSessionDeleteDialog(props: AgentSessionDeleteDialogProps) {
+  return (
+    <AgentSessionDeleteDialogContent
+      key={`${props.open ? "open" : "closed"}:${props.agentSessionId ?? ""}`}
+      {...props}
     />
   );
 }

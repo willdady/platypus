@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db, type Tx } from "../index.ts";
 import {
   a2aEndpoint as a2aEndpointTable,
@@ -207,18 +207,20 @@ export const applyWorkspaceTransfer = async (
         ),
       );
   } else {
-    const workspaceSessionIds = (
+    const topLevelSessionIds = (
       await tx
         .select({ id: agentSessionTable.id })
         .from(agentSessionTable)
-        .where(eq(agentSessionTable.workspaceId, workspaceId))
+        .where(
+          and(
+            eq(agentSessionTable.workspaceId, workspaceId),
+            isNull(agentSessionTable.parentAgentSessionId),
+          ),
+        )
     ).map(({ id }) => id);
-    const delegatedIds = await delegatedAgentSessionIds(
-      tx,
-      workspaceSessionIds,
-    );
+    const delegatedIds = await delegatedAgentSessionIds(tx, topLevelSessionIds);
     clearedAgentSessionIds = [
-      ...new Set([...workspaceSessionIds, ...delegatedIds]),
+      ...new Set([...topLevelSessionIds, ...delegatedIds]),
     ];
     await tx
       .delete(agentSessionTable)

@@ -24,7 +24,7 @@ const { mockAnnounce, mockDeletePrefix, delegatedAgentSessionIds } = vi.hoisted(
     mockAnnounce: vi.fn(),
     mockDeletePrefix: vi.fn<(prefix: string) => Promise<void>>(),
     delegatedAgentSessionIds: vi.fn<
-      (ids: readonly string[]) => Promise<string[]>
+      (database: unknown, ids: readonly string[]) => Promise<string[]>
     >(() => Promise.resolve([])),
   }),
 );
@@ -1416,23 +1416,27 @@ describe("retainTriggerRuns", () => {
     suppressed,
     doomed = [],
     deleted = [],
+    doomedSuppressed = [],
     deletedSuppressed = [],
   }: {
     newest: { id: string }[];
     suppressed: { id: string }[];
     doomed?: { id: string }[];
     deleted?: { id: string }[];
+    doomedSuppressed?: { id: string }[];
     deletedSuppressed?: { id: string }[];
   }) => {
     mockDb.limit
       .mockResolvedValueOnce(newest)
       .mockResolvedValueOnce(suppressed);
-    if (newest.length > 0) {
-      mockDb.where.mockReturnValueOnce(mockDb).mockResolvedValueOnce(doomed);
+    if (newest.length > 0) mockDb.for.mockResolvedValueOnce(doomed);
+    if (suppressed.length > 0) {
+      mockDb.for.mockResolvedValueOnce(doomedSuppressed);
     }
-    mockDb.returning
-      .mockResolvedValueOnce(deleted)
-      .mockResolvedValueOnce(deletedSuppressed);
+    if (newest.length > 0) {
+      mockDb.returning.mockResolvedValueOnce(deleted);
+    }
+    mockDb.returning.mockResolvedValueOnce(deletedSuppressed);
   };
 
   const deleteWhere = () => {
@@ -1540,6 +1544,7 @@ describe("retainTriggerRuns", () => {
   it("still budgets suppressed rows when maxRunsToKeep is zero", async () => {
     vi.stubEnv("TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP", "1");
     mockDb.limit.mockResolvedValueOnce([{ id: "suppressed-newest" }]);
+    mockDb.for.mockResolvedValueOnce([]);
     mockDb.returning.mockResolvedValueOnce([]);
 
     await retainTriggerRuns("trigger-1", 0);
@@ -1595,6 +1600,29 @@ describe("retainTriggerRuns", () => {
       "org-1/ws-1/run-1/",
       "org-1/ws-1/run-2/",
     ]);
+  });
+
+  it("deletes the stored files of pruned suppressed runs' delegated Sessions too", async () => {
+    vi.stubEnv("TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP", "1");
+    stubRetention({
+      newest: [],
+      suppressed: [{ id: "sup-newest" }],
+      doomedSuppressed: [{ id: "sup-old" }],
+      deletedSuppressed: [{ id: "sup-old" }],
+    });
+    delegatedAgentSessionIds.mockResolvedValueOnce(["del-sup"]);
+
+    await retainTriggerRuns("trigger-1", 10, {
+      orgId: "org-1",
+      workspaceId: "ws-1",
+    });
+
+    expect(delegatedAgentSessionIds).toHaveBeenCalledWith(expect.anything(), [
+      "sup-old",
+    ]);
+    expect(
+      mockDeletePrefix.mock.calls.map(([prefix]) => prefix).sort(),
+    ).toEqual(["org-1/ws-1/del-sup/", "org-1/ws-1/sup-old/"]);
   });
 
   it("logs a storage failure without failing the prune", async () => {

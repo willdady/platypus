@@ -271,22 +271,31 @@ export async function reapFiredOneOffTriggers(): Promise<void> {
         orgId: string;
         workspaceId: string;
         runIds: string[];
-        delegatedIds: string[];
       }
     >();
+    const runIdsByScope = new Map<string, string[]>();
     for (const { triggerId, runId, orgId, workspaceId } of expiring) {
       const record = records.get(triggerId) ?? {
         triggerId,
         orgId,
         workspaceId,
         runIds: [],
-        delegatedIds: [],
       };
-      if (runId) record.runIds.push(runId);
+      if (runId) {
+        record.runIds.push(runId);
+        const scopeKey = `${orgId}/${workspaceId}`;
+        const scopeRunIds = runIdsByScope.get(scopeKey) ?? [];
+        scopeRunIds.push(runId);
+        runIdsByScope.set(scopeKey, scopeRunIds);
+      }
       records.set(triggerId, record);
     }
-    for (const record of records.values()) {
-      record.delegatedIds = await delegatedAgentSessionIds(tx, record.runIds);
+    const delegatedByScope = new Map<string, string[]>();
+    for (const [scopeKey, scopeRunIds] of runIdsByScope) {
+      delegatedByScope.set(
+        scopeKey,
+        await delegatedAgentSessionIds(tx, scopeRunIds),
+      );
     }
 
     const deleted = await tx
@@ -294,9 +303,13 @@ export async function reapFiredOneOffTriggers(): Promise<void> {
       .where(and(expired, inArray(triggerTable.id, [...records.keys()])))
       .returning({ id: triggerTable.id });
     const deletedIds = new Set(deleted.map(({ id }) => id));
-    return [...records.values()].filter(({ triggerId }) =>
-      deletedIds.has(triggerId),
-    );
+    return [...records.values()]
+      .filter(({ triggerId }) => deletedIds.has(triggerId))
+      .map((record) => ({
+        ...record,
+        delegatedIds:
+          delegatedByScope.get(`${record.orgId}/${record.workspaceId}`) ?? [],
+      }));
   });
 
   if (reaped.length === 0) return;

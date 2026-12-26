@@ -504,6 +504,7 @@ export const retainTriggerRuns = async (
               .select({ id: triggerRunTable.id })
               .from(triggerRunTable)
               .where(deletable)
+              .for("update")
           ).map(({ id }) => id);
           delegatedIds.push(
             ...(await delegatedAgentSessionIds(tx, doomedRunIds)),
@@ -530,20 +531,30 @@ export const retainTriggerRuns = async (
         .limit(suppressedRunsToKeep);
 
       if (suppressed.length >= suppressedRunsToKeep) {
+        const suppressedDeletable = and(
+          eq(triggerRunTable.triggerId, triggerId),
+          eq(triggerRunTable.status, "suppressed"),
+          notInArray(
+            triggerRunTable.id,
+            suppressed.map((row) => row.id),
+          ),
+        );
+        const doomedSuppressedIds = (
+          await tx
+            .select({ id: triggerRunTable.id })
+            .from(triggerRunTable)
+            .where(suppressedDeletable)
+            .for("update")
+        ).map(({ id }) => id);
+        delegatedIds.push(
+          ...(await delegatedAgentSessionIds(tx, doomedSuppressedIds)),
+        );
         const removedSuppressed = await tx
           .delete(triggerRunTable)
-          .where(
-            and(
-              eq(triggerRunTable.triggerId, triggerId),
-              eq(triggerRunTable.status, "suppressed"),
-              notInArray(
-                triggerRunTable.id,
-                suppressed.map((row) => row.id),
-              ),
-            ),
-          )
+          .where(suppressedDeletable)
           .returning({ id: triggerRunTable.id });
         count += removedSuppressed.length;
+        runIds.push(...removedSuppressed.map(({ id }) => id));
       }
 
       return {

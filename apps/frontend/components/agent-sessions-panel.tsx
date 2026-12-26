@@ -373,7 +373,6 @@ export function AgentSessionsPanel({
         )}
       </div>
       <AgentSessionDeleteDialog
-        key={deleteFlow.target?.id ?? "closed"}
         scope={scope}
         agentSessionId={deleteFlow.target?.id}
         name={
