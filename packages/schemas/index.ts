@@ -344,6 +344,21 @@ export const agentSessionRecapSchema = z.object({
 
 export type AgentSessionRecap = z.infer<typeof agentSessionRecapSchema>;
 
+/**
+ * The parent Session and its Agent that delegated a delegated Session, with
+ * the parent's Trigger run when the parent is a Trigger run's Session.
+ */
+export const agentSessionDelegatedBySchema = z.object({
+  agentSessionId: z.string(),
+  agentId: z.string(),
+  agentName: z.string(),
+  triggerRunId: z.string().nullable(),
+});
+
+export type AgentSessionDelegatedBy = z.infer<
+  typeof agentSessionDelegatedBySchema
+>;
+
 export const agentSessionSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
@@ -375,13 +390,22 @@ export const agentSessionSchema = z.object({
   // kept after the token is deleted. Absent for a Session started in the UI,
   // null for an A2A Session whose client name was never recorded.
   a2aClientName: z.string().nullable().optional(),
+  // The Session that delegated this delegated task, with its Agent and Trigger
+  // run. Present only on a delegated Session.
+  delegatedBy: agentSessionDelegatedBySchema.optional(),
   // Why the Session cannot be changed from the app (ADR-0059), left out when
   // it can. `a2a_client` means it belongs to the A2A client that started it;
-  // `trigger_run` means it belongs to a Trigger run; `agent_detached` means its
-  // Agent is no longer attached to the Workspace; `agent_archived` means its
-  // Agent is archived.
+  // `trigger_run` means it belongs to a Trigger run; `delegated_task` means it
+  // belongs to a delegated task; `agent_detached` means its Agent is no longer
+  // attached to the Workspace; `agent_archived` means its Agent is archived.
   readOnlyReason: z
-    .enum(["a2a_client", "trigger_run", "agent_detached", "agent_archived"])
+    .enum([
+      "a2a_client",
+      "trigger_run",
+      "delegated_task",
+      "agent_detached",
+      "agent_archived",
+    ])
     .optional(),
   lastActiveAt: z.date(),
   createdAt: z.date(),
@@ -511,6 +535,7 @@ export const agentSessionListItemSchema = agentSessionSchema
     status: true,
     agentId: true,
     a2aClientName: true,
+    delegatedBy: true,
     createdAt: true,
     updatedAt: true,
   })
@@ -5170,10 +5195,12 @@ export const paginationQuerySchema = (defaultLimit: number) =>
     offset: z.coerce.number().int().min(0).default(0),
   });
 
-/** Which Sessions a list shows: one Agent's, one kind, or only the running ones. */
+/** Which Sessions a list shows: one Agent's, one kind, one parent Session's, or only the running ones. */
 export const agentSessionListQuerySchema = paginationQuerySchema(100).extend({
   agentId: z.string().min(1).optional(),
-  kind: z.enum(["interactive", "a2a"]).optional(),
+  kind: z.enum(["interactive", "a2a", "delegated"]).optional(),
+  /** Only the delegated Sessions of this parent Session, whatever `kind` says. */
+  parentAgentSessionId: z.string().min(1).optional(),
   status: z.literal("running").optional(),
 });
 

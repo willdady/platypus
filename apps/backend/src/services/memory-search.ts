@@ -124,6 +124,7 @@ const scopeSql = (args: {
   const conditions = [
     sql`s."workspace_id" = ${args.workspaceId}`,
     sql`s."agent_id" = ${args.agentId}`,
+    sql`s."parent_agent_session_id" IS NULL`,
     sql`s."id" <> ${args.sessionId}`,
     sql`(s."trigger_run_id" IS NULL OR s."trigger_run_id" <> ${args.sessionId})`,
   ];

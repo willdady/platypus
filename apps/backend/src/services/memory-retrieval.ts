@@ -79,6 +79,7 @@ export async function retrieveRecentRecaps(args: {
         eq(agentSessionTable.agentId, args.agentId),
         isNull(agentSessionTable.triggerRunId),
         isNull(agentSessionTable.a2aEndpointId),
+        isNull(agentSessionTable.parentAgentSessionId),
         args.excludeAgentSessionId
           ? ne(agentSessionTable.id, args.excludeAgentSessionId)
           : undefined,
@@ -148,6 +149,7 @@ export async function findPreviousAgentSession(args: {
         eq(agentSessionTable.workspaceId, args.workspaceId),
         isNull(agentSessionTable.triggerRunId),
         isNull(agentSessionTable.a2aEndpointId),
+        isNull(agentSessionTable.parentAgentSessionId),
         ne(agentSessionTable.id, args.excludeAgentSessionId),
       ),
     )

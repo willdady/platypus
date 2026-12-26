@@ -32,8 +32,12 @@ vi.mock("./provider.ts", async (importActual) => ({
   openProvider: mockOpenProvider,
 }));
 
-const { processMemoryExtractionBatch, BATCH_DEADLINE_MS, SUMMARY_TIMEOUT_MS } =
-  await import("./memory-extraction.ts");
+const {
+  processMemoryExtractionBatch,
+  processMemoryExtractionSession,
+  BATCH_DEADLINE_MS,
+  SUMMARY_TIMEOUT_MS,
+} = await import("./memory-extraction.ts");
 const { deleteUserFact } = await import("./user-fact.ts");
 
 const T0 = new Date("2026-09-01T12:00:00.000Z");
@@ -182,6 +186,7 @@ type SessionSeed = {
   memoryClaimedAt?: Date | null;
   triggerRunId?: string | null;
   a2aEndpointId?: string | null;
+  parentAgentSessionId?: string | null;
   runClaim?: string | null;
   activeLeafId?: string | null;
 };
@@ -194,10 +199,11 @@ const seedConversation = async (
   await pg.query(
     `INSERT INTO "agent_session"
        ("id", "workspace_id", "agent_id", "status", "trigger_run_id", "a2a_endpoint_id",
+        "parent_agent_session_id",
         "last_turn_at", "run_heartbeat_at", "created_at", "updated_at",
         "memory_extraction_status", "last_memory_processed_at", "memory_attempts",
         "memory_claim", "memory_claimed_at", "run_claim")
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
     [
       id,
       session.workspaceId ?? "ws-1",
@@ -205,6 +211,7 @@ const seedConversation = async (
       session.status ?? "succeeded",
       session.triggerRunId ?? null,
       session.a2aEndpointId ?? null,
+      session.parentAgentSessionId ?? null,
       session.lastTurnAt === undefined ? QUIET : session.lastTurnAt,
       session.runHeartbeatAt ?? OLDER,
       session.createdAt ?? OLDEST,
@@ -1320,6 +1327,47 @@ describe("processMemoryExtractionBatch", () => {
 
     expect(prompts()).toHaveLength(0);
     expect((await sessionRow()).memory_extraction_status).toBe("pending");
+  });
+
+  it("never processes a delegated Session in the batch or on a direct call", async () => {
+    await seedConversation({ id: "parent" }, []);
+    await seedFact("fact-1", "Lives in Paris", "job");
+    await seedConversation(
+      { id: "delegated", parentAgentSessionId: "parent" },
+      [
+        { id: "delegated:0", role: "user", text: "do the task" },
+        { id: "delegated:1", role: "assistant", text: "done" },
+      ],
+    );
+    mockGenerateText.mockResolvedValue({
+      text: reply("Should not be written", [
+        { op: "add", text: "Should not be added" },
+        { op: "update", id: "fact-1", text: "Should not change" },
+      ]),
+    });
+
+    await run();
+    await processMemoryExtractionSession("delegated");
+    await processMemoryExtractionSession("delegated", {
+      skipQuiet: true,
+      requireOwnSession: true,
+    });
+
+    expect(prompts()).toHaveLength(0);
+    expect(await recapRow("delegated")).toBeUndefined();
+    expect(await factRows()).toEqual([
+      {
+        id: "fact-1",
+        workspace_id: "ws-1",
+        text: "Lives in Paris",
+        author: "job",
+        agent_session_id: null,
+      },
+    ]);
+    const row = await sessionRow("delegated");
+    expect(row.memory_extraction_status).toBe("pending");
+    expect(row.last_memory_processed_at).toBeNull();
+    expect(row.memory_attempts).toBe(0);
   });
 
   it("recaps Trigger runs and A2A Sessions only when extractMemories is on", async () => {

@@ -320,6 +320,7 @@ export const readSessionTranscript = async ({
       activeLeafId: agentSessionTable.activeLeafId,
       agentId: agentSessionTable.agentId,
       triggerRunId: agentSessionTable.triggerRunId,
+      parentAgentSessionId: agentSessionTable.parentAgentSessionId,
       createdAt: agentSessionTable.createdAt,
       agentName: agentTable.name,
     })
@@ -339,7 +340,11 @@ export const readSessionTranscript = async ({
     (row.triggerRunId !== null && row.triggerRunId === sessionId);
   if (access.kind === "transcript") {
     if (own) return { error: OWN_TRANSCRIPT };
-  } else if (own || row.agentId !== access.agentId) {
+  } else if (
+    own ||
+    row.parentAgentSessionId != null ||
+    row.agentId !== access.agentId
+  ) {
     return { error: NOT_FOUND };
   }
 

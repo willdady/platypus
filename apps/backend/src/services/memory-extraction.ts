@@ -850,6 +850,7 @@ const findAgentSessionsToProcess = async (): Promise<
     .where(
       and(
         inArray(agentSessionTable.workspaceId, workspaceIds),
+        isNull(agentSessionTable.parentAgentSessionId),
         or(
           and(
             isNull(agentSessionTable.a2aEndpointId),
@@ -894,6 +895,7 @@ export const processMemoryExtractionSession = async (
       status: agentSessionTable.status,
       triggerRunId: agentSessionTable.triggerRunId,
       a2aEndpointId: agentSessionTable.a2aEndpointId,
+      parentAgentSessionId: agentSessionTable.parentAgentSessionId,
       changed: sql<boolean>`${changedSql}`,
       quiet: sql<boolean>`${activeAtSql} <= ${quietBeforeIso}::timestamp`,
       retryAllowed: sql<boolean>`${retryAllowedSql(quietBeforeIso)}`,
@@ -903,6 +905,7 @@ export const processMemoryExtractionSession = async (
     .where(eq(agentSessionTable.id, agentSessionId))
     .limit(1);
   if (!session) return;
+  if (session.parentAgentSessionId != null) return;
   if (session.status === "running") return;
   if (
     options.requireOwnSession &&

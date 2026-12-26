@@ -64,6 +64,7 @@ const session = async (
     lastTurnAt?: string | null;
     triggerRunId?: string | null;
     a2aEndpointId?: string | null;
+    parentAgentSessionId?: string | null;
     recap?: string | null;
     recapUpdatedAt?: string;
   } = {},
@@ -74,14 +75,24 @@ const session = async (
     lastTurnAt = null,
     triggerRunId = null,
     a2aEndpointId = null,
+    parentAgentSessionId = null,
     recap = `Recap of ${id}`,
     recapUpdatedAt = "2026-04-29T12:00:00Z",
   } = overrides;
   await pg.query(
     `INSERT INTO "agent_session"
-       ("id", "workspace_id", "agent_id", "last_turn_at", "trigger_run_id", "a2a_endpoint_id")
-     VALUES ($1, $2, $3, $4, $5, $6)`,
-    [id, workspaceId, agentId, lastTurnAt, triggerRunId, a2aEndpointId],
+       ("id", "workspace_id", "agent_id", "last_turn_at", "trigger_run_id", "a2a_endpoint_id",
+        "parent_agent_session_id")
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [
+      id,
+      workspaceId,
+      agentId,
+      lastTurnAt,
+      triggerRunId,
+      a2aEndpointId,
+      parentAgentSessionId,
+    ],
   );
   if (recap !== null) {
     await pg.query(
@@ -123,6 +134,7 @@ describe("retrieveMemorySnapshot on the migrated schema", () => {
     await session("other-workspace", { workspaceId: "ws-2" });
     await session("trigger-run", { triggerRunId: "run-1" });
     await session("a2a-session", { a2aEndpointId: "ep-1" });
+    await session("delegated", { parentAgentSessionId: "mine" });
     await session("no-recap", { recap: null });
 
     const snapshot = await retrieveMemorySnapshot({
@@ -208,6 +220,10 @@ describe("retrieveMemorySnapshot on the migrated schema", () => {
     await session("a2a-session", {
       lastTurnAt: "2026-06-01T12:00:00Z",
       a2aEndpointId: "ep-1",
+    });
+    await session("delegated", {
+      lastTurnAt: "2026-07-02T12:00:00Z",
+      parentAgentSessionId: "newer",
     });
     await session("other-agent", {
       lastTurnAt: "2026-06-01T12:00:00Z",

@@ -36,6 +36,7 @@ export const applyMemoryLimitOnEnable = async (
       WHERE s."workspace_id" = ${workspaceId}
         AND s."trigger_run_id" IS NULL
         AND s."a2a_endpoint_id" IS NULL
+        AND s."parent_agent_session_id" IS NULL
         AND COALESCE(s."last_turn_at", s."created_at") >= now() - make_interval(days => ${MEMORY_RECENT_SESSION_DAYS})
     )
     UPDATE "agent_session_message" AS m

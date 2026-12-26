@@ -66,6 +66,9 @@ beforeEach(async () => {
         ('stale-interactive', 'ws-1', 'stale', 'running', NULL, '2026-03-01 00:00:00', now() - interval '10 minutes'),
         ('running-a2a-only', 'ws-1', 'a2a-only', 'running', '2026-04-01 00:00:00', '2026-03-01 00:00:00', now());
     UPDATE "agent_session" SET "a2a_endpoint_id" = 'ep-1' WHERE "id" IN ('fresh-a2a', 'running-a2a-only');
+    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
+      VALUES ('delegated-only', 'ws-1', 'p1', 'Delegated Only', 'Helps', 'm')
+      ON CONFLICT ("id") DO NOTHING;
   `);
 });
 
@@ -88,6 +91,38 @@ describe("agentWorkspaceActivity on PostgreSQL", () => {
     expect(stale?.isRunning).toBe(false);
 
     expect(activity.get("a2a-only")).toEqual({
+      lastActiveAt: null,
+      isRunning: true,
+    });
+  });
+
+  it("ignores a delegated Session's last active time but counts its running state", async () => {
+    await pg.exec(`
+      INSERT INTO "agent_session"
+        ("id", "workspace_id", "agent_id", "status", "last_turn_at", "created_at", "run_heartbeat_at")
+      VALUES
+        ('parent', 'ws-1', 'fresh', 'succeeded', '2026-05-01 00:00:00', '2026-05-01 00:00:00', now()),
+        ('delegated-succeeded', 'ws-1', 'delegated-only', 'succeeded', '2026-05-02 00:00:00', '2026-05-01 00:00:00', now());
+      UPDATE "agent_session"
+      SET "parent_agent_session_id" = 'parent'
+      WHERE "id" = 'delegated-succeeded';
+    `);
+
+    const succeeded = await agentWorkspaceActivity("ws-1");
+    expect(succeeded.get("delegated-only")).toEqual({
+      lastActiveAt: null,
+      isRunning: false,
+    });
+
+    await pg.exec(`
+      INSERT INTO "agent_session"
+        ("id", "workspace_id", "agent_id", "status", "last_turn_at", "created_at", "run_heartbeat_at", "parent_agent_session_id")
+      VALUES
+        ('delegated-running', 'ws-1', 'delegated-only', 'running', '2026-05-03 00:00:00', '2026-05-01 00:00:00', now(), 'parent');
+    `);
+
+    const running = await agentWorkspaceActivity("ws-1");
+    expect(running.get("delegated-only")).toEqual({
       lastActiveAt: null,
       isRunning: true,
     });
