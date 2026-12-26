@@ -10,6 +10,7 @@ import { LoadingRegion, SkeletonLine } from "@/components/list-skeletons";
 import { type Scope, type Serialized } from "@/lib/api-write";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { messageAttachments } from "@/lib/message-parts";
+import { isSteeringMessagePart } from "@/lib/steering-messages";
 import {
   isEmbeddedFile,
   isEmbeddedText,
@@ -57,7 +58,27 @@ export function agentSessionFilesData(
     }
     for (const part of message.parts ?? []) {
       parts.push(part);
-      if (message.role === "user" && part.type === "data-sandbox-upload") {
+      if (isSteeringMessagePart(part)) {
+        const steeringParts = part.parts as unknown as NonNullable<
+          PlatypusUIMessage["parts"]
+        >;
+        for (const steeringPart of steeringParts) {
+          if (steeringPart.type === "file") {
+            attachments.push({
+              name: steeringPart.filename ?? "Attachment",
+              url: steeringPart.url,
+              mediaType: steeringPart.mediaType,
+            });
+          } else if (steeringPart.type === "data-sandbox-upload") {
+            const upload = steeringPart.data;
+            uploads.push(upload);
+            latestUploadSize.set(fileKey(upload.path), upload.size);
+          }
+        }
+      } else if (
+        message.role === "user" &&
+        part.type === "data-sandbox-upload"
+      ) {
         const upload = part.data;
         uploads.push(upload);
         latestUploadSize.set(fileKey(upload.path), upload.size);

@@ -86,6 +86,8 @@ type AttachmentsContext = {
   fileInputRef: RefObject<HTMLInputElement | null>;
   queue?: () => void;
   queuePending?: boolean;
+  steer?: () => void;
+  steerPending?: boolean;
 };
 
 const PromptInputAttachmentsContext = createContext<AttachmentsContext | null>(
@@ -378,6 +380,7 @@ export type PromptInputProps = Omit<
     event: FormEvent<HTMLFormElement>,
   ) => void | Promise<void>;
   onQueue?: (message: PromptInputMessage) => void | Promise<void>;
+  onSteer?: (message: PromptInputMessage) => void | Promise<void>;
   incomingRestore?: PromptInputRestore | null;
   onAttachmentsChange?: (count: number) => void;
 };
@@ -390,6 +393,7 @@ export function PromptInput({
   onError,
   onSubmit,
   onQueue,
+  onSteer,
   incomingRestore,
   onAttachmentsChange,
   children,
@@ -408,8 +412,10 @@ export function PromptInput({
     ExistingSandboxUpload[]
   >([]);
   const [appliedRestoreId, setAppliedRestoreId] = useState<number | null>(null);
-  const [queuePending, setQueuePending] = useState(false);
-  const queueInFlight = useRef(false);
+  const [savePending, setSavePending] = useState<"queue" | "steer" | null>(
+    null,
+  );
+  const saveInFlight = useRef(false);
 
   if (incomingRestore && appliedRestoreId !== incomingRestore.id) {
     setAppliedRestoreId(incomingRestore.id);
@@ -630,31 +636,39 @@ export function PromptInput({
     reportFailure("submit", "Your message couldn't be sent. Try again.");
   }, [reportFailure]);
 
-  const reportQueueFailure = useCallback(
-    (error?: unknown) => {
+  const reportSaveFailure = useCallback(
+    (intent: "queue" | "steer", error?: unknown) => {
       reportFailure(
         "submit",
         error instanceof Error && error.message
           ? error.message
-          : "Your message couldn't be queued. Try again.",
+          : intent === "queue"
+            ? "Your message couldn't be queued. Try again."
+            : "Your message couldn't be sent. Try again.",
       );
     },
     [reportFailure],
   );
 
   const submit = useCallback(
-    (intent: "send" | "queue", event?: FormEvent<HTMLFormElement>) => {
+    (
+      intent: "send" | "queue" | "steer",
+      event?: FormEvent<HTMLFormElement>,
+    ) => {
       const form = formRef.current;
       if (!form) return;
-      if (intent === "queue") {
-        if (!onQueue || queueInFlight.current) return;
-        queueInFlight.current = true;
-        setQueuePending(true);
+      const saveIntent = intent === "queue" || intent === "steer";
+      if (intent === "queue" && !onQueue) return;
+      if (intent === "steer" && !onSteer) return;
+      if (saveIntent) {
+        if (saveInFlight.current) return;
+        saveInFlight.current = true;
+        setSavePending(intent);
       }
-      const finishQueue = () => {
-        if (intent !== "queue") return;
-        queueInFlight.current = false;
-        setQueuePending(false);
+      const finishSave = () => {
+        if (!saveIntent) return;
+        saveInFlight.current = false;
+        setSavePending(null);
       };
 
       const formData = new FormData(form);
@@ -687,33 +701,35 @@ export function PromptInput({
             const result =
               intent === "queue" && onQueue
                 ? onQueue(message)
-                : onSubmit(message, event as FormEvent<HTMLFormElement>);
+                : intent === "steer" && onSteer
+                  ? onSteer(message)
+                  : onSubmit(message, event as FormEvent<HTMLFormElement>);
 
             if (result instanceof Promise) {
               // why: no clear() on failure so the user can retry the send
-              if (intent === "queue") {
+              if (saveIntent) {
                 result.then(
                   () => {
-                    finishQueue();
+                    finishSave();
                     clear();
                   },
                   (error: unknown) => {
-                    finishQueue();
-                    reportQueueFailure(error);
+                    finishSave();
+                    reportSaveFailure(intent, error);
                   },
                 );
               } else {
                 result.then(clear, reportSendFailure);
               }
             } else {
-              finishQueue();
+              finishSave();
               clear();
             }
           } catch (error) {
             // why: no clear() on failure so the user can retry the send
-            if (intent === "queue") {
-              finishQueue();
-              reportQueueFailure(error);
+            if (saveIntent) {
+              finishSave();
+              reportSaveFailure(intent, error);
             } else {
               reportSendFailure();
             }
@@ -721,7 +737,7 @@ export function PromptInput({
         },
         // why: only the conversion rejection goes here; a failed send reports itself
         () => {
-          finishQueue();
+          finishSave();
           reportConversionFailure();
         },
       );
@@ -731,10 +747,11 @@ export function PromptInput({
       sandboxFiles,
       existingUploads,
       onQueue,
+      onSteer,
       onSubmit,
       clear,
       reportConversionFailure,
-      reportQueueFailure,
+      reportSaveFailure,
       reportSendFailure,
     ],
   );
@@ -764,14 +781,20 @@ export function PromptInput({
       openFileDialog,
       openSandboxFileDialog,
       fileInputRef: inputRef,
-      ...(onQueue ? { queue: () => submit("queue"), queuePending } : {}),
+      ...(onQueue
+        ? { queue: () => submit("queue"), queuePending: savePending !== null }
+        : {}),
+      ...(onSteer
+        ? { steer: () => submit("steer"), steerPending: savePending !== null }
+        : {}),
     }),
     [
       files,
       sandboxFiles,
       existingUploads,
       onQueue,
-      queuePending,
+      onSteer,
+      savePending,
       submit,
       add,
       remove,
@@ -871,7 +894,7 @@ export function PromptInputTextarea({
         return;
       }
       if (isMobile) {
-        // why: on a phone Enter always inserts a newline; the submit button sends
+        // why: on a phone Enter always inserts a newline; the buttons send
         return;
       }
       if (e.shiftKey) {
@@ -879,6 +902,7 @@ export function PromptInputTextarea({
       }
       if (replyInFlight) {
         e.preventDefault();
+        attachments.steer?.();
         return;
       }
       if (busy) {

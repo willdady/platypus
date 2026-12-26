@@ -1,11 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ListPlusIcon, SendIcon } from "lucide-react";
+import type { AgentSessionInboxDelivery } from "@platypus/schemas";
 import { Button } from "./ui/button";
+import { RowActionsMenu } from "./row-actions-menu";
 import { Textarea } from "./ui/textarea";
 import { useMutation } from "@/hooks/use-mutation";
 import { messageText } from "@/lib/message-parts";
 import {
+  inboxEntryDeliveryLabel,
   inboxEntrySummary,
   type InboxEntryView,
 } from "@/lib/agent-session-inbox";
@@ -14,11 +18,16 @@ export function AgentSessionInbox({
   entries,
   canEdit,
   onSave,
+  onChangeDelivery,
   onRemove,
 }: {
   entries: readonly InboxEntryView[];
   canEdit: boolean;
   onSave: (entry: InboxEntryView, text: string) => Promise<boolean>;
+  onChangeDelivery: (
+    entry: InboxEntryView,
+    delivery: AgentSessionInboxDelivery,
+  ) => Promise<boolean>;
   onRemove: (entry: InboxEntryView) => Promise<boolean>;
 }) {
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -27,6 +36,11 @@ export function AgentSessionInbox({
   const { run: saveEntry, pending: saving } = useMutation(
     async (entry: InboxEntryView, text: string) => {
       if (await onSave(entry, text)) setEditingId(null);
+    },
+  );
+  const { run: changeEntryDelivery } = useMutation(
+    async (entry: InboxEntryView, delivery: AgentSessionInboxDelivery) => {
+      await onChangeDelivery(entry, delivery);
     },
   );
   const { run: removeEntry, pending: removing } = useMutation(
@@ -110,32 +124,45 @@ export function AgentSessionInbox({
                 </form>
               ) : (
                 <>
-                  <span className="min-w-0 flex-1 truncate" title={summary}>
-                    {summary}
-                  </span>
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <span className="min-w-0 truncate" title={summary}>
+                      {summary}
+                    </span>
+                    <span className="text-muted-foreground text-xs">
+                      {inboxEntryDeliveryLabel(entry)}
+                    </span>
+                  </div>
                   {canEdit && (
-                    <div className="flex shrink-0 items-center gap-1">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
+                    <RowActionsMenu
+                      name={summary}
+                      size="icon-sm"
+                      edit={{
+                        onSelect: () => {
                           setEditingId(entry.id);
                           setDraft(messageText(entry.parts));
-                        }}
-                      >
-                        Edit
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        disabled={removing}
-                        onClick={() => void removeEntry(entry)}
-                      >
-                        Remove
-                      </Button>
-                    </div>
+                        },
+                      }}
+                      actions={[
+                        entry.delivery === "steer"
+                          ? {
+                              label: "Queue",
+                              icon: <ListPlusIcon />,
+                              onSelect: () =>
+                                void changeEntryDelivery(entry, "queue"),
+                            }
+                          : {
+                              label: "Send with next step",
+                              icon: <SendIcon />,
+                              onSelect: () =>
+                                void changeEntryDelivery(entry, "steer"),
+                            },
+                      ]}
+                      remove={{
+                        label: "Remove",
+                        disabled: removing,
+                        onSelect: () => void removeEntry(entry),
+                      }}
+                    />
                   )}
                 </>
               )}

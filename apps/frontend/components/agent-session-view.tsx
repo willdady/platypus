@@ -54,6 +54,7 @@ import {
   isBuiltInAgentSessionCommandName,
   nextTurnOccupancy,
   SANDBOX_TOOLSET_ID,
+  type AgentSessionInboxDelivery,
   type Sandbox,
   type PlatypusUIMessage,
 } from "@platypus/schemas";
@@ -163,7 +164,9 @@ import { copyWithToast } from "@/lib/clipboard";
 import { AgentSessionComposer } from "./agent-session-composer";
 import { AgentSessionInbox } from "./agent-session-inbox";
 import { AgentSessionStopButton } from "./agent-session-stop-button";
+import { SteeringMessageAnnouncer } from "./steering-message-announcer";
 import { useAgentSessionInbox } from "@/hooks/use-agent-session-inbox";
+import { steeringEntryIdsFromMessages } from "@/lib/steering-messages";
 import {
   draftFromReturnedEntries,
   inboxPartsFromMessage,
@@ -175,6 +178,7 @@ import { ListError } from "./list-state";
 import { SessionNotFound } from "./session-not-found";
 import {
   builtInCommandOf,
+  skillCommandOf,
   skillsForAgent,
   type SlashCommand,
 } from "@/lib/slash-commands";
@@ -396,11 +400,16 @@ export function AgentSessionView({
     experimental_throttle: 50,
   });
 
+  const steeringEntryIds = useMemo(
+    () => steeringEntryIdsFromMessages(messages),
+    [messages],
+  );
   const {
     entries: inboxEntries,
     refresh: refreshInbox,
-    queueEntry: queueInboxEntry,
+    saveEntry: saveInboxEntry,
     updateEntry: updateInboxEntry,
+    changeDelivery: changeInboxDelivery,
     removeEntry: removeInboxEntry,
   } = useAgentSessionInbox({
     scope,
@@ -408,6 +417,10 @@ export function AgentSessionView({
     agentSessionUrl,
     ownTurnLive: isTurnInFlight(status),
   });
+  const waitingInboxEntries = useMemo(
+    () => inboxEntries.filter((entry) => !steeringEntryIds.has(entry.id)),
+    [inboxEntries, steeringEntryIds],
+  );
   const [restoreDraft, setRestoreDraft] = useState<InboxRestore | null>(null);
   const restoreSequence = useRef(0);
   const handleRestoreApplied = useCallback((id: number) => {
@@ -416,8 +429,9 @@ export function AgentSessionView({
   const handleInboxReturned = useCallback(
     (entries: Parameters<typeof draftFromReturnedEntries>[0]) => {
       refreshInbox();
-      if (entries.length === 0) return;
-      const draft = draftFromReturnedEntries(entries);
+      const unread = entries.filter((entry) => !steeringEntryIds.has(entry.id));
+      if (unread.length === 0) return;
+      const draft = draftFromReturnedEntries(unread);
       if (
         !draft.text &&
         draft.files.length === 0 &&
@@ -428,7 +442,7 @@ export function AgentSessionView({
       restoreSequence.current += 1;
       setRestoreDraft({ ...draft, id: restoreSequence.current });
     },
-    [refreshInbox],
+    [refreshInbox, steeringEntryIds],
   );
 
   const handleTurnFinish = useCallback(() => {
@@ -508,7 +522,7 @@ export function AgentSessionView({
     setMessages,
     status,
     error,
-    inboxWaiting: inboxEntries.length > 0,
+    inboxWaiting: waitingInboxEntries.length > 0,
     onTurnFinish: handleTurnFinish,
     onAgentSessionChanged: refreshAgentSessionList,
   });
@@ -651,13 +665,13 @@ export function AgentSessionView({
 
   const hadWaitingEntries = useRef(false);
   useEffect(() => {
-    const waiting = inboxEntries.length > 0;
+    const waiting = waitingInboxEntries.length > 0;
     if (hadWaitingEntries.current && !waiting) {
       // why: a claimed entry starts its Turn as the Inbox empties; catch that Turn now
       refreshAgentSession();
     }
     hadWaitingEntries.current = waiting;
-  }, [inboxEntries.length, refreshAgentSession]);
+  }, [waitingInboxEntries.length, refreshAgentSession]);
 
   const turnInFlight = isTurnInFlight(effectiveStatus);
   const { stop: stopDelegatedTask, stopPending: delegatedTaskStopPending } =
@@ -1184,37 +1198,53 @@ export function AgentSessionView({
     markMessageSent();
   };
 
-  const handleQueue = async (message: PromptInputMessage) => {
+  const handleSaveWaiting = async (
+    message: PromptInputMessage,
+    delivery: AgentSessionInboxDelivery,
+  ) => {
     const { files, sandboxFiles, existingUploads } =
       messageSandboxFiles(message);
-    if (
-      !message.text &&
-      !files.length &&
-      !sandboxFiles.length &&
-      !existingUploads.length
-    ) {
+    const hasAttachments = Boolean(
+      files.length || sandboxFiles.length || existingUploads.length,
+    );
+    if (!message.text && !hasAttachments) {
       return;
     }
-    const builtIn =
-      files.length || sandboxFiles.length || existingUploads.length
-        ? null
-        : builtInCommandOf(message.text);
-    if (builtIn) {
-      throw new Error(
-        `Built-in commands like /${builtIn.name} can't be queued. Stop the reply first or remove the command.`,
-      );
+    if (!hasAttachments) {
+      const builtIn = builtInCommandOf(message.text);
+      if (builtIn) {
+        throw new Error(
+          delivery === "steer"
+            ? `Built-in commands like /${builtIn.name} can't be used during a reply. Use Queue to save it for the next Turn.`
+            : `Built-in commands like /${builtIn.name} can't be queued. Stop the reply first or remove the command.`,
+        );
+      }
+      if (delivery === "steer") {
+        const skill = skillCommandOf(message.text, agentSkills);
+        if (skill) {
+          throw new Error(
+            `Skill commands like /${skill.name} can't be sent during a reply. Use Queue instead.`,
+          );
+        }
+      }
     }
     const uploads = await sendableUploads(message);
-    const outcome = await queueInboxEntry({
+    const outcome = await saveInboxEntry({
       id: nanoid(),
       parts: inboxPartsFromMessage(message, uploads),
       search,
+      delivery,
     });
     if (outcome.outcome !== "success") {
       throw new Error(outcome.message);
     }
     markMessageSent();
   };
+
+  const handleQueue = (message: PromptInputMessage) =>
+    handleSaveWaiting(message, "queue");
+  const handleSteer = (message: PromptInputMessage) =>
+    handleSaveWaiting(message, "steer");
 
   return (
     <AgentSessionArtifactSplit
@@ -1389,6 +1419,7 @@ export function AgentSessionView({
           <ConversationScrollButton />
         </Conversation>
         <TurnAnnouncer status={effectiveStatus} />
+        <SteeringMessageAnnouncer key={agentSessionId} messages={messages} />
         <div className="grid shrink-0 gap-4 p-4">
           <div className="flex justify-center min-w-0">
             <div
@@ -1406,15 +1437,17 @@ export function AgentSessionView({
                 </TurnStatus>
               )}
               <AgentSessionInbox
-                entries={inboxEntries}
+                entries={waitingInboxEntries}
                 canEdit={canInteract}
                 onSave={updateInboxEntry}
+                onChangeDelivery={changeInboxDelivery}
                 onRemove={removeInboxEntry}
               />
               {canInteract ? (
                 <AgentSessionComposer
                   onSubmit={handleSubmit}
                   onQueue={agentSessionData ? handleQueue : undefined}
+                  onSteer={agentSessionData ? handleSteer : undefined}
                   replyInFlight={turnInFlight}
                   restore={restoreDraft}
                   onRestoreApplied={handleRestoreApplied}

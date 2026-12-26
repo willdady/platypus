@@ -73,3 +73,13 @@ export function builtInCommandOf(
   const argument = match?.[2]?.trim();
   return argument ? { name, argument } : { name };
 }
+
+export function skillCommandOf<T extends { name: string }>(
+  value: string,
+  skills: readonly T[],
+): T | null {
+  const match = /^\/(\S+)(?:\s|$)/.exec(value.trim());
+  const name = match?.[1];
+  if (name === undefined) return null;
+  return skills.find((skill) => skill.name === name) ?? null;
+}

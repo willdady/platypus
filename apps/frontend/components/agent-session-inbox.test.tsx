@@ -10,6 +10,19 @@ import type { PlatypusUIMessage } from "@platypus/schemas";
 import { AgentSessionInbox } from "./agent-session-inbox";
 import type { InboxEntryView } from "@/lib/agent-session-inbox";
 import { reportPdf } from "@/test/agent-session-test-fixtures";
+import { setupUser } from "@/test/test-utils";
+
+async function openRowMenu(name: string) {
+  await setupUser().click(
+    screen.getByRole("button", { name: `Actions for ${name}` }),
+  );
+}
+
+async function openFirstRowMenu() {
+  const [trigger] = screen.getAllByRole("button", { name: /Actions for/ });
+  if (!trigger) throw new Error("No row menu");
+  await setupUser().click(trigger);
+}
 
 function entry(
   id: string,
@@ -33,63 +46,100 @@ function entry(
   };
 }
 
+function renderInbox(
+  entries: InboxEntryView[],
+  over: Partial<React.ComponentProps<typeof AgentSessionInbox>> = {},
+) {
+  return render(
+    <AgentSessionInbox
+      entries={entries}
+      canEdit
+      onSave={vi.fn()}
+      onChangeDelivery={vi.fn().mockResolvedValue(true)}
+      onRemove={vi.fn()}
+      {...over}
+    />,
+  );
+}
+
 describe("AgentSessionInbox", () => {
-  it("lists each waiting message in order with the start of its text", () => {
-    render(
-      <AgentSessionInbox
-        entries={[
-          entry("one", [{ type: "text", text: "First queued message" }]),
-          entry("two", [reportPdf]),
-        ]}
-        canEdit
-        onSave={vi.fn()}
-        onRemove={vi.fn()}
-      />,
-    );
+  it("lists each waiting message in order with the start of its text and kind", () => {
+    renderInbox([
+      entry("one", [{ type: "text", text: "First steering message" }], {
+        delivery: "steer",
+      }),
+      entry("two", [reportPdf]),
+    ]);
 
     const rows = screen.getAllByRole("listitem");
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toHaveTextContent("First queued message");
+    expect(rows[0]).toHaveTextContent("First steering message");
+    expect(rows[0]).toHaveTextContent("Waiting for the next step");
     expect(rows[1]).toHaveTextContent("report.pdf");
+    expect(rows[1]).toHaveTextContent("Queued");
     expect(
-      within(rows[0]).getByRole("button", { name: "Edit" }),
-    ).toBeInTheDocument();
-    expect(
-      within(rows[0]).getByRole("button", { name: "Remove" }),
+      within(rows[0]).getByRole("button", {
+        name: "Actions for First steering message",
+      }),
     ).toBeInTheDocument();
   });
 
-  it("shows the list without Edit or Remove to someone who cannot edit", () => {
-    render(
-      <AgentSessionInbox
-        entries={[entry("one", [{ type: "text", text: "Waiting" }])]}
-        canEdit={false}
-        onSave={vi.fn()}
-        onRemove={vi.fn()}
-      />,
-    );
+  it("shows the list without a row menu to someone who cannot edit", () => {
+    renderInbox([entry("one", [{ type: "text", text: "Waiting" }])], {
+      canEdit: false,
+    });
 
     expect(screen.getByText("Waiting")).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Edit" }),
+      screen.queryByRole("button", { name: /Actions for/ }),
     ).not.toBeInTheDocument();
+  });
+
+  it("offers the menu actions and switches steering to queue and back", async () => {
+    const onChangeDelivery = vi.fn().mockResolvedValue(true);
+    renderInbox(
+      [
+        entry("steer-one", [{ type: "text", text: "Steer me" }], {
+          delivery: "steer",
+        }),
+        entry("queue-one", [{ type: "text", text: "Queue me" }], {
+          delivery: "queue",
+        }),
+      ],
+      { onChangeDelivery },
+    );
+
+    await openRowMenu("Steer me");
+    expect(screen.getByRole("menuitem", { name: "Edit" })).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Remove" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("menuitem", { name: "Remove" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Queue" }));
+    await waitFor(() =>
+      expect(onChangeDelivery).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "steer-one" }),
+        "queue",
+      ),
+    );
+
+    await openRowMenu("Queue me");
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Send with next step" }),
+    );
+    await waitFor(() =>
+      expect(onChangeDelivery).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "queue-one" }),
+        "steer",
+      ),
+    );
   });
 
   it("edits in the row and saves the new text", async () => {
     const onSave = vi.fn().mockResolvedValue(true);
-    render(
-      <AgentSessionInbox
-        entries={[entry("one", [{ type: "text", text: "Old" }])]}
-        canEdit
-        onSave={onSave}
-        onRemove={vi.fn()}
-      />,
-    );
+    renderInbox([entry("one", [{ type: "text", text: "Old" }])], { onSave });
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await openRowMenu("Old");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
     const input = screen.getByRole("textbox", { name: "Edit message" });
     expect(input).toHaveValue("Old");
 
@@ -112,16 +162,12 @@ describe("AgentSessionInbox", () => {
   it("saves a message with line breaks unchanged", async () => {
     const onSave = vi.fn().mockResolvedValue(true);
     const multiline = "First line\nSecond line\n\nFourth line";
-    render(
-      <AgentSessionInbox
-        entries={[entry("one", [{ type: "text", text: multiline }])]}
-        canEdit
-        onSave={onSave}
-        onRemove={vi.fn()}
-      />,
-    );
+    renderInbox([entry("one", [{ type: "text", text: multiline }])], {
+      onSave,
+    });
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await openFirstRowMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
     const input = screen.getByRole("textbox", { name: "Edit message" });
     expect(input).toHaveValue(multiline);
 
@@ -137,16 +183,10 @@ describe("AgentSessionInbox", () => {
 
   it("saves with Cmd or Ctrl+Enter and leaves plain Enter to add a line break", async () => {
     const onSave = vi.fn().mockResolvedValue(true);
-    render(
-      <AgentSessionInbox
-        entries={[entry("one", [{ type: "text", text: "Old" }])]}
-        canEdit
-        onSave={onSave}
-        onRemove={vi.fn()}
-      />,
-    );
+    renderInbox([entry("one", [{ type: "text", text: "Old" }])], { onSave });
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await openFirstRowMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
     const input = screen.getByRole("textbox", { name: "Edit message" });
     fireEvent.change(input, { target: { value: "Line one\nLine two" } });
 
@@ -165,16 +205,10 @@ describe("AgentSessionInbox", () => {
 
   it("keeps the row open when the save fails", async () => {
     const onSave = vi.fn().mockResolvedValue(false);
-    render(
-      <AgentSessionInbox
-        entries={[entry("one", [{ type: "text", text: "Old" }])]}
-        canEdit
-        onSave={onSave}
-        onRemove={vi.fn()}
-      />,
-    );
+    renderInbox([entry("one", [{ type: "text", text: "Old" }])], { onSave });
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await openFirstRowMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Edit message" }), {
       target: { value: "Draft" },
     });
@@ -186,17 +220,11 @@ describe("AgentSessionInbox", () => {
     );
   });
 
-  it("cancels an edit from the keyboard without stopping the reply", () => {
-    render(
-      <AgentSessionInbox
-        entries={[entry("one", [{ type: "text", text: "Old" }])]}
-        canEdit
-        onSave={vi.fn()}
-        onRemove={vi.fn()}
-      />,
-    );
+  it("cancels an edit from the keyboard without stopping the reply", async () => {
+    renderInbox([entry("one", [{ type: "text", text: "Old" }])]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await openFirstRowMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
     const input = screen.getByRole("textbox", { name: "Edit message" });
     const event = new KeyboardEvent("keydown", {
       key: "Escape",
@@ -211,18 +239,14 @@ describe("AgentSessionInbox", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("removes an entry from the button", async () => {
+  it("removes an entry from the menu", async () => {
     const onRemove = vi.fn().mockResolvedValue(true);
-    render(
-      <AgentSessionInbox
-        entries={[entry("one", [{ type: "text", text: "Waiting" }])]}
-        canEdit
-        onSave={vi.fn()}
-        onRemove={onRemove}
-      />,
-    );
+    renderInbox([entry("one", [{ type: "text", text: "Waiting" }])], {
+      onRemove,
+    });
 
-    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await openRowMenu("Waiting");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
 
     await waitFor(() =>
       expect(onRemove).toHaveBeenCalledWith(

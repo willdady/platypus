@@ -49,10 +49,12 @@ import {
 } from "@platypus/schemas";
 import {
   isImageAttachment,
+  messageAttachments,
   messageSandboxUploads,
   messageText,
   toolErrorText,
 } from "@/lib/message-parts";
+import { isSteeringMessagePart } from "@/lib/steering-messages";
 import {
   FileIcon,
   ChevronLeftIcon,
@@ -140,6 +142,87 @@ function isBlankReasoningPart(part: MessagePart): boolean {
   return isReasoningPart(part) && part.text.trim() === "";
 }
 
+function isSteeringPart(
+  part: MessagePart,
+): part is PartOfType<"steering-message"> {
+  return isSteeringMessagePart(part);
+}
+
+function SteeringMessageContent({
+  part,
+  eagerImages,
+}: {
+  part: PartOfType<"steering-message">;
+  eagerImages: boolean;
+}) {
+  const nested = part.parts as unknown as Parameters<typeof messageText>[0];
+  const text = messageText(nested);
+  const files = messageAttachments(nested);
+  const uploads = messageSandboxUploads(nested);
+  const imageFiles = files.filter(isImageAttachment);
+  const attachmentFiles = files.filter((file) => !isImageAttachment(file));
+  return (
+    <div
+      role="group"
+      aria-label="Your message"
+      className="flex flex-col gap-2"
+      data-steering-message-id={part.id}
+    >
+      {attachmentFiles.length > 0 && (
+        <MessageAttachments>
+          {attachmentFiles.map((file, index) => (
+            <MessageAttachment key={`${part.id}-file-${index}`} data={file} />
+          ))}
+        </MessageAttachments>
+      )}
+      {uploads.length > 0 && (
+        <MessageAttachments>
+          {uploads.map((upload, index) => (
+            <div
+              key={`${part.id}-sandbox-${index}`}
+              className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"
+              role="group"
+              aria-label={`Sandbox upload ${upload.path}`}
+            >
+              <FileIcon className="size-4 shrink-0 text-muted-foreground" />
+              <span className="font-mono font-medium">{upload.path}</span>
+              <span className="text-muted-foreground text-xs">
+                {formatFileSize(upload.size)}
+              </span>
+              <span className="rounded bg-muted px-1 text-muted-foreground text-xs">
+                Sandbox
+              </span>
+            </div>
+          ))}
+        </MessageAttachments>
+      )}
+      {text && (
+        <Message from="user">
+          <MessageContent className="max-w-full">
+            <MessageResponse remarkPlugins={userRemarkPlugins}>
+              {text}
+            </MessageResponse>
+          </MessageContent>
+        </Message>
+      )}
+      {imageFiles.map((file, index) => (
+        <Message key={`${part.id}-image-${index}`} from="user">
+          <MessageContent className="max-w-full">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={file.url}
+              alt={file.filename || "Attached image"}
+              className="max-w-full rounded-lg border"
+              loading={eagerImages ? "eager" : "lazy"}
+              decoding="async"
+            />
+          </MessageContent>
+        </Message>
+      ))}
+    </div>
+  );
+}
+
 function isTranscriptSummaryStatusPart(
   part: MessagePart,
 ): part is PartOfType<"data-transcript-summary-status"> {
@@ -224,6 +307,8 @@ function isGroupablePart(
 ): part is MessageToolPart | DynamicToolUIPart | ReasoningUIPart {
   return isGroupableToolPart(part) || isReasoningPart(part);
 }
+
+// why: steering is the User's message, so it ends any tool group or text run
 
 function toolCallName(part: MessageToolPart | DynamicToolUIPart): string {
   if (isDynamicToolPart(part)) return part.toolName;
@@ -440,6 +525,13 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
         </TurnStatus>
       ) : null,
     ),
+    partRenderer(isSteeringPart, (steeringPart, i) => (
+      <SteeringMessageContent
+        key={`${message.id}-${i}`}
+        part={steeringPart}
+        eagerImages={isLastMessage}
+      />
+    )),
     partRenderer(isTextPart, (textPart, i) => (
       <Message
         key={`${message.id}-${i}`}

@@ -256,6 +256,36 @@ describe("agentSessionFilesData", () => {
 
     expect(data.offered).toEqual([{ path: "r.csv", size: 5 }]);
   });
+
+  it("lists files and Sandbox uploads sent by steering with the Session's attachments", () => {
+    const data = agentSessionFilesData([
+      message("assistant", [
+        {
+          type: "steering-message",
+          id: "entry-1",
+          parts: [
+            {
+              type: "file",
+              filename: "steer.pdf",
+              url: "https://files/steer.pdf",
+              mediaType: "application/pdf",
+            },
+            upload("data.csv", 12),
+            { type: "text", text: "With files" },
+          ],
+        } as unknown as MessagePart,
+      ]),
+    ]);
+
+    expect(data.attachments).toEqual([
+      {
+        name: "steer.pdf",
+        url: "https://files/steer.pdf",
+        mediaType: "application/pdf",
+      },
+    ]);
+    expect(data.uploads).toEqual([{ path: "data.csv", size: 12 }]);
+  });
 });
 
 describe("AgentSessionFilesPanel", () => {

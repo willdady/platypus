@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { toast } from "sonner";
 import type {
+  AgentSessionInboxDelivery,
   AgentSessionInboxEntry,
   PlatypusUIMessage,
 } from "@platypus/schemas";
@@ -58,27 +59,38 @@ export function useAgentSessionInbox({
     [refresh],
   );
 
-  const queueEntry = useCallback(
+  const saveEntry = useCallback(
     async ({
       id,
       parts,
       search,
+      delivery,
     }: {
       id: string;
       parts: PlatypusUIMessage["parts"];
       search: boolean;
+      delivery: AgentSessionInboxDelivery;
     }) => {
       const outcome = await writeAt<AgentSessionInboxEntry>(
         `${agentSessionUrl}/inbox`,
         {
           method: "POST",
-          data: { id, parts, delivery: "queue", search },
+          data: { id, parts, delivery, search },
         },
       );
       if (outcome.outcome === "success") refresh();
       return outcome;
     },
     [agentSessionUrl, refresh],
+  );
+
+  const queueEntry = useCallback(
+    (entry: {
+      id: string;
+      parts: PlatypusUIMessage["parts"];
+      search: boolean;
+    }) => saveEntry({ ...entry, delivery: "queue" }),
+    [saveEntry],
   );
 
   const updateEntry = useCallback(
@@ -90,6 +102,33 @@ export function useAgentSessionInbox({
       );
       if (outcome.outcome === "success") {
         toast.success("Message updated");
+        refresh();
+        return true;
+      }
+      if (outcome.outcome === "conflict" || outcome.outcome === "notFound") {
+        return handleUnavailable(outcome.message);
+      }
+      toast.error(outcome.message);
+      return false;
+    },
+    [agentSessionUrl, handleUnavailable, refresh],
+  );
+
+  const changeDelivery = useCallback(
+    async (
+      entry: InboxEntryView,
+      delivery: AgentSessionInboxDelivery,
+    ): Promise<boolean> => {
+      const outcome = await writeAt<AgentSessionInboxEntry>(
+        `${agentSessionUrl}/inbox/${entry.id}`,
+        { method: "PATCH", data: { delivery } },
+      );
+      if (outcome.outcome === "success") {
+        toast.success(
+          delivery === "steer"
+            ? "Message will wait for the next step"
+            : "Message queued",
+        );
         refresh();
         return true;
       }
@@ -136,8 +175,10 @@ export function useAgentSessionInbox({
   return {
     entries,
     refresh,
+    saveEntry,
     queueEntry,
     updateEntry,
+    changeDelivery,
     removeEntry,
   };
 }

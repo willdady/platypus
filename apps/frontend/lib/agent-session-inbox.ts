@@ -34,6 +34,12 @@ export type InboxRestore = {
   sandboxUploads: SandboxUpload[];
 };
 
+export function inboxEntryDeliveryLabel(
+  entry: Pick<InboxEntryView, "delivery">,
+): string {
+  return entry.delivery === "steer" ? "Waiting for the next step" : "Queued";
+}
+
 export function inboxEntrySummary(parts: PlatypusUIMessage["parts"]): string {
   const text = messageText(parts).replace(/\s+/g, " ").trim();
   if (text) return text;

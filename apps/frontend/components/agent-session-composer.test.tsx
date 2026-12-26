@@ -10,11 +10,13 @@ import { resetSharedSpies, toastError } from "@/test/test-utils";
 function setup({
   onSubmit = vi.fn<(message: PromptInputMessage) => void | Promise<void>>(),
   onQueue,
+  onSteer,
   replyInFlight = false,
   restore = null,
 }: {
   onSubmit?: (message: PromptInputMessage) => void | Promise<void>;
   onQueue?: (message: PromptInputMessage) => void | Promise<void>;
+  onSteer?: (message: PromptInputMessage) => void | Promise<void>;
   replyInFlight?: boolean;
   restore?: InboxRestore | null;
 } = {}) {
@@ -22,6 +24,7 @@ function setup({
     <AgentSessionComposer
       onSubmit={onSubmit}
       onQueue={onQueue}
+      onSteer={onSteer}
       replyInFlight={replyInFlight}
       restore={restore}
       canUploadToSandbox={false}
@@ -48,6 +51,7 @@ function setup({
         <AgentSessionComposer
           onSubmit={props?.onSubmit ?? onSubmit}
           onQueue={props?.onQueue ?? onQueue}
+          onSteer={props?.onSteer ?? onSteer}
           replyInFlight={props?.replyInFlight ?? replyInFlight}
           restore={props?.restore ?? restore}
           canUploadToSandbox={false}
@@ -88,11 +92,14 @@ afterEach(() => {
 });
 
 describe("Queue while a reply runs", () => {
-  it("shows Queue only when the message box has content", () => {
-    setup({ replyInFlight: true, onQueue: vi.fn() });
+  it("shows Send and Queue only when the message box has content", () => {
+    setup({ replyInFlight: true, onQueue: vi.fn(), onSteer: vi.fn() });
 
     expect(
       screen.queryByRole("button", { name: "Queue" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Send" }),
     ).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Message"), {
@@ -100,10 +107,11 @@ describe("Queue while a reply runs", () => {
     });
 
     expect(screen.getByRole("button", { name: "Queue" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
   });
 
-  it("shows Queue when a file is attached without text", () => {
-    setup({ replyInFlight: true, onQueue: vi.fn() });
+  it("shows Queue and Send when a file is attached without text", () => {
+    setup({ replyInFlight: true, onQueue: vi.fn(), onSteer: vi.fn() });
 
     const input = screen.getByLabelText<HTMLInputElement>("Upload files");
     fireEvent.change(input, {
@@ -111,6 +119,45 @@ describe("Queue while a reply runs", () => {
     });
 
     expect(screen.getByRole("button", { name: "Queue" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
+  });
+
+  it("sends the message with the reply on Send and clears the box once saved", async () => {
+    const onSteer = vi.fn().mockResolvedValue(undefined);
+    const onQueue = vi.fn();
+    const onSubmit = vi.fn();
+    setup({ replyInFlight: true, onSteer, onQueue, onSubmit });
+    fireEvent.change(screen.getByLabelText("Message"), {
+      target: { value: "change direction" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() =>
+      expect(onSteer).toHaveBeenCalledWith(
+        expect.objectContaining({ text: "change direction" }),
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText("Message")).toHaveValue(""),
+    );
+    expect(onQueue).not.toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("keeps the text and attachments when sending with the reply fails", async () => {
+    const onSteer = vi.fn().mockRejectedValue(new Error("Skill says queue"));
+    setup({ replyInFlight: true, onSteer, onQueue: vi.fn() });
+    fireEvent.change(screen.getByLabelText("Message"), {
+      target: { value: "keep me" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith("Skill says queue"),
+    );
+    expect(screen.getByLabelText("Message")).toHaveValue("keep me");
   });
 
   it("queues the text and clears the box only once it is saved", async () => {
@@ -222,7 +269,7 @@ describe("the Queue shortcut", () => {
 
   it("does nothing while composing IME input", () => {
     const onQueue = vi.fn();
-    setup({ replyInFlight: true, onQueue });
+    setup({ replyInFlight: true, onQueue, onSteer: vi.fn() });
     const textarea = screen.getByLabelText("Message");
     fireEvent.change(textarea, { target: { value: "にほんご" } });
 
@@ -235,16 +282,21 @@ describe("the Queue shortcut", () => {
     expect(onQueue).not.toHaveBeenCalled();
   });
 
-  it("does not send on a plain Enter during a reply", () => {
+  it("sends with the reply on a plain Enter during a reply", async () => {
     const onQueue = vi.fn();
+    const onSteer = vi.fn().mockResolvedValue(undefined);
     const onSubmit = vi.fn();
-    setup({ replyInFlight: true, onQueue, onSubmit });
+    setup({ replyInFlight: true, onQueue, onSteer, onSubmit });
     const textarea = screen.getByLabelText("Message");
-    fireEvent.change(textarea, { target: { value: "waiting" } });
+    fireEvent.change(textarea, { target: { value: "change direction" } });
 
-    const notPrevented = fireEvent.keyDown(textarea, { key: "Enter" });
+    fireEvent.keyDown(textarea, { key: "Enter" });
 
-    expect(notPrevented).toBe(false);
+    await waitFor(() =>
+      expect(onSteer).toHaveBeenCalledWith(
+        expect.objectContaining({ text: "change direction" }),
+      ),
+    );
     expect(onQueue).not.toHaveBeenCalled();
     expect(onSubmit).not.toHaveBeenCalled();
   });
@@ -268,6 +320,27 @@ describe("the Queue shortcut", () => {
     fireEvent.keyDown(textarea, { key: "Enter" });
 
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("leaves plain Enter to add a new line on a phone during a reply too", () => {
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      matches: query.includes("max-width"),
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    }));
+    const onSteer = vi.fn();
+    setup({ replyInFlight: true, onSteer, onQueue: vi.fn() });
+    const textarea = screen.getByLabelText("Message");
+    fireEvent.change(textarea, { target: { value: "line" } });
+
+    fireEvent.keyDown(textarea, { key: "Enter" });
+
+    expect(onSteer).not.toHaveBeenCalled();
   });
 });
 
