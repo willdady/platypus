@@ -43,8 +43,8 @@ export type SystemPromptStableContext = {
 type Fragment = (ctx: SystemPromptStableContext) => string | null;
 
 const instructionsFragment: Fragment = (ctx) => {
-  const instructions = ctx.agent?.instructions;
-  if (instructions?.trim()) return instructions;
+  const instructions = ctx.agent?.instructions?.trim();
+  if (instructions) return instructions;
   if (ctx.delegatedTask && ctx.agent) {
     return `You are a specialized sub-agent named "${ctx.agent.name}". Complete the task you are given thoroughly and accurately.`;
   }

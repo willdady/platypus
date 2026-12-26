@@ -19,10 +19,7 @@ import {
   type ToolSessionScope,
 } from "../tools/tool-session.ts";
 import { SANDBOX_TOOLSET_ID } from "../tools/index.ts";
-import {
-  createLoadSkillTool,
-  createReadSkillFileTool,
-} from "../tools/skill.ts";
+import { addSkillTools } from "../tools/skill.ts";
 import {
   FORGET_FACT_TOOL_NAME,
   LOAD_SKILL_TOOL_NAME,
@@ -666,21 +663,12 @@ export const prepareTurn = async (
       : undefined;
 
     const readOnlyToolNames = new Set(session.readOnlyToolNames);
-    if (permittedSkillIds.length > 0) {
-      tools[LOAD_SKILL_TOOL_NAME] = createLoadSkillTool(
-        orgId,
-        workspaceId,
-        permittedSkillIds,
-        agent.toolSetIds.includes(SANDBOX_TOOLSET_ID),
-      );
-      tools[READ_SKILL_FILE_TOOL_NAME] = createReadSkillFileTool(
-        orgId,
-        workspaceId,
-        permittedSkillIds,
-      );
-      readOnlyToolNames.add(LOAD_SKILL_TOOL_NAME);
-      readOnlyToolNames.add(READ_SKILL_FILE_TOOL_NAME);
-    }
+    addSkillTools(tools, readOnlyToolNames, {
+      orgId,
+      workspaceId,
+      permittedSkillIds,
+      hasSandboxToolSet: agent.toolSetIds.includes(SANDBOX_TOOLSET_ID),
+    });
 
     const wrappedTools = onActivity
       ? wrapToolsWithActivity(tools, onActivity)

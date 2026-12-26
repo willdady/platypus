@@ -21,17 +21,13 @@ import {
   renderUserFacts,
   type MemoryFact,
 } from "../services/memory-retrieval.ts";
-import { createLoadSkillTool, createReadSkillFileTool } from "./skill.ts";
-import {
-  LOAD_SKILL_TOOL_NAME,
-  READ_SKILL_FILE_TOOL_NAME,
-} from "./turn-tool-names.ts";
+import { addSkillTools } from "./skill.ts";
 import { errorMessage } from "../utils/error-message.ts";
 import type { GenerationPlan } from "../runs/agent-plan.ts";
 import { runRegistry } from "../runs/run-registry.ts";
 import { describeSdkError } from "../runs/stream-error.ts";
 import { runEventScopeOf, type RunEventScope } from "../runs/run-events.ts";
-import type { ParentRunContext } from "../runs/types.ts";
+import type { FallbackTurn, ParentRunContext } from "../runs/types.ts";
 import { actorUserId, workspaceScopeForSubAgent } from "../scope.ts";
 import { wrapToolsWithActivity } from "../services/tool-activity.ts";
 import type { PlatypusUIMessage } from "../types.ts";
@@ -147,12 +143,14 @@ const finalToolResult = (
 
 export type DelegatedPromptContext = {
   orgId: string;
-  workspace: { id: string; context?: string };
-  user: SystemPromptStableContext["user"];
-  organizationIdentityContext?: string | null;
-  sandboxEnvKeys?: string[];
-  a2aClientName?: string;
-};
+} & Pick<
+  SystemPromptStableContext,
+  | "workspace"
+  | "user"
+  | "organizationIdentityContext"
+  | "sandboxEnvKeys"
+  | "a2aClientName"
+>;
 
 export type SubAgentSkills = {
   skills: Array<Pick<Skill, "name" | "description">>;
@@ -227,7 +225,7 @@ export const createSubAgentDelegate = (
         readOnlyToolNames: ReadonlySet<string>;
         gateScope: ToolGateScope;
         system: string;
-        fallbackSystem: string | undefined;
+        fallback: FallbackTurn | undefined;
       }>
     | undefined;
 
@@ -239,21 +237,12 @@ export const createSubAgentDelegate = (
       ]);
       const tools = { ...loadedTools.tools };
       const readOnlyToolNames = new Set(loadedTools.readOnlyToolNames);
-      if (skillSet.permittedSkillIds.length > 0) {
-        tools[LOAD_SKILL_TOOL_NAME] = createLoadSkillTool(
-          context.orgId,
-          context.workspace.id,
-          skillSet.permittedSkillIds,
-          hasSandboxToolSet,
-        );
-        tools[READ_SKILL_FILE_TOOL_NAME] = createReadSkillFileTool(
-          context.orgId,
-          context.workspace.id,
-          skillSet.permittedSkillIds,
-        );
-        readOnlyToolNames.add(LOAD_SKILL_TOOL_NAME);
-        readOnlyToolNames.add(READ_SKILL_FILE_TOOL_NAME);
-      }
+      addSkillTools(tools, readOnlyToolNames, {
+        orgId: context.orgId,
+        workspaceId: context.workspace.id,
+        permittedSkillIds: skillSet.permittedSkillIds,
+        hasSandboxToolSet,
+      });
       const buildSystem = (
         providerGuardrails: string | null | undefined,
         textBudgetChars: number | undefined,
@@ -281,8 +270,14 @@ export const createSubAgentDelegate = (
         readOnlyToolNames,
         gateScope: loadedTools.gateScope,
         system: buildSystem(guardrails, plan.textBudgetChars),
-        fallbackSystem: fallback
-          ? buildSystem(fallback.guardrails, fallback.plan.textBudgetChars)
+        fallback: fallback
+          ? {
+              plan: fallback.plan,
+              system: buildSystem(
+                fallback.guardrails,
+                fallback.plan.textBudgetChars,
+              ),
+            }
           : undefined,
       };
     })());
@@ -349,7 +344,7 @@ export const createSubAgentDelegate = (
             readOnlyToolNames,
             gateScope,
             system,
-            fallbackSystem,
+            fallback: fallbackTurn,
           } = await load();
           const drive = driveDelegate({
             agentId: id,
@@ -362,14 +357,7 @@ export const createSubAgentDelegate = (
             },
             prompt: task,
             run,
-            ...(fallback
-              ? {
-                  fallback: {
-                    plan: fallback.plan,
-                    system: fallbackSystem ?? "",
-                  },
-                }
-              : {}),
+            ...(fallbackTurn ? { fallback: fallbackTurn } : {}),
             onStepFinish: (step) => {
               rawFinishReason = step.rawFinishReason;
             },
@@ -700,15 +688,12 @@ export const createDelegateTools = async <
               plan.textBudgetChars,
               fallback?.plan.textBudgetChars ?? plan.textBudgetChars,
             );
+      const toolSetIds = subAgent.toolSetIds ?? [];
       const loadTools = () =>
         (toolsPromise ??=
           textBudgetChars === undefined
-            ? loadToolsFn(subAgent.id, subAgent.toolSetIds ?? [])
-            : loadToolsFn(
-                subAgent.id,
-                subAgent.toolSetIds ?? [],
-                textBudgetChars,
-              ));
+            ? loadToolsFn(subAgent.id, toolSetIds)
+            : loadToolsFn(subAgent.id, toolSetIds, textBudgetChars));
 
       delegates.push(
         createSubAgentDelegate({
@@ -720,8 +705,7 @@ export const createDelegateTools = async <
           instructions: subAgent.instructions || undefined,
           loadTools,
           loadSkills: loadSkillsFn ? () => loadSkillsFn(subAgent) : undefined,
-          hasSandboxToolSet:
-            subAgent.toolSetIds?.includes(SANDBOX_TOOLSET_ID) ?? false,
+          hasSandboxToolSet: toolSetIds.includes(SANDBOX_TOOLSET_ID),
           promptContext,
           plan,
           guardrails,

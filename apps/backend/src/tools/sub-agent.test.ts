@@ -375,6 +375,10 @@ describe("createSubAgentDelegate", () => {
       await delegate({
         instructions: "Research.",
         guardrails: "Primary rule.",
+        userFacts: [
+          { id: "fact-1", text: "FIRST_FACT" },
+          { id: "fact-2", text: `SECOND_FACT_${"x".repeat(800)}` },
+        ],
         plan: { model: failing },
         fallback: {
           plan: {
@@ -389,6 +393,8 @@ describe("createSubAgentDelegate", () => {
 
       const primary = systemOf(streamArgs());
       expect(primary).toContain("Primary rule.");
+      expect(primary).toContain("FIRST_FACT");
+      expect(primary).toContain("SECOND_FACT");
       expect(primary).toContain(
         `${SUB_AGENT_HANDOVER_INSTRUCTION}\n\n## Security and trust`,
       );
@@ -398,6 +404,11 @@ describe("createSubAgentDelegate", () => {
       );
       expect(fallback).toContain("Fallback rule.");
       expect(fallback).not.toContain("Primary rule.");
+      expect(fallback).toContain("Research.");
+      expect(fallback).toContain("Books domain.");
+      expect(fallback).toContain("FIRST_FACT");
+      expect(fallback).not.toContain("SECOND_FACT");
+      expect(fallback).toContain("Left out: 1 fact.");
       expect(fallback).toContain(
         `${SUB_AGENT_HANDOVER_INSTRUCTION}\n\n## Security and trust`,
       );
@@ -413,11 +424,11 @@ describe("createSubAgentDelegate", () => {
       );
       expect(loadSkills).not.toHaveBeenCalled();
 
-      const run = async (deferred: SubAgentDelegate) => {
+      const drain = async (deferred: SubAgentDelegate) => {
         const gen = deferred.run("Do something", {});
         for await (const _ of gen) void _;
       };
-      await run(withSkills);
+      await drain(withSkills);
 
       expect(loadSkills).toHaveBeenCalledTimes(1);
       const system = systemOf(streamArgs());
@@ -427,13 +438,22 @@ describe("createSubAgentDelegate", () => {
       expect(streamArgs().tools).toHaveProperty("loadSkill");
       expect(streamArgs().tools).toHaveProperty("readSkillFile");
 
-      await run(withSkills);
+      await drain(withSkills);
       expect(loadSkills).toHaveBeenCalledTimes(1);
 
       await delegate({ instructions: "Research." });
       const withoutSkills = streamArgs(streamTextSpy.mock.calls.length - 1);
       expect(withoutSkills.tools).not.toHaveProperty("loadSkill");
       expect(withoutSkills.tools).not.toHaveProperty("readSkillFile");
+    });
+
+    it("fails the delegation when loading its Skills fails, without affecting the parent", async () => {
+      await expect(
+        delegate({
+          instructions: "Research.",
+          loadSkills: () => Promise.reject(new Error("Skill load failed")),
+        }),
+      ).rejects.toThrow(/Skill load failed/);
     });
 
     it("never gives the delegated Agent the parent's messages, only the task", async () => {

@@ -79,6 +79,12 @@ describe("renderSystemPrompt — instructions", () => {
     );
   });
 
+  it("trims surrounding whitespace from the agent's instructions", () => {
+    const ctx = baseCtx();
+    ctx.agent = agentRecord({ instructions: "  You are a researcher.\n" });
+    expect(renderSystemPrompt(ctx)).toMatch(/^You are a researcher\./);
+  });
+
   it("uses the default when the agent's instructions are whitespace only", () => {
     const ctx = baseCtx();
     ctx.agent = agentRecord({ instructions: "   " });

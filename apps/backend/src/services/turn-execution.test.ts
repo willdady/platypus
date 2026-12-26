@@ -3586,6 +3586,7 @@ describe("User facts for delegated Agents", () => {
 
     expect(reads).toHaveLength(1);
     expect(factsPassedToDelegates()).toEqual([snapshot.facts]);
+    expect(delegateToolsCalls.at(-1)![7]).not.toHaveProperty("a2aClientName");
     expect(turn.stream.system).toContain("Likes coffee.");
     expect(turn.stream.system).toContain("Talked about plans.");
     await turn.dispose();
@@ -3634,6 +3635,10 @@ describe("User facts for delegated Agents", () => {
 
     expect(reads).toHaveLength(1);
     expect(factsPassedToDelegates()).toEqual([snapshot.facts]);
+    expect(delegateToolsCalls.at(-1)![7]).toMatchObject({
+      a2aClientName: "Client One",
+      user: { id: "user-1", name: "Test User" },
+    });
     await turn.dispose();
   });
 
@@ -3658,6 +3663,9 @@ describe("User facts for delegated Agents", () => {
 
     expect(reads).toEqual([]);
     expect(factsPassedToDelegates()).toEqual([[]]);
+    expect(delegateToolsCalls.at(-1)![7]).toMatchObject({
+      a2aClientName: "Client One",
+    });
     await turn.dispose();
   });
 
