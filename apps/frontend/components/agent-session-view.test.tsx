@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { memo } from "react";
+import { memo, useEffect } from "react";
 import {
   act,
   render,
@@ -44,6 +44,17 @@ function turnOptions(body: unknown): TurnOptions {
   return { body };
 }
 
+function sentBody(init: RequestInit | undefined): Record<string, unknown> {
+  if (!init || typeof init.body !== "string") {
+    throw new Error("The request carried no JSON body");
+  }
+  const parsed: unknown = JSON.parse(init.body);
+  if (!parsed || typeof parsed !== "object") {
+    throw new Error("The request body was not an object");
+  }
+  return parsed as Record<string, unknown>;
+}
+
 const { harness } = vi.hoisted(() => ({
   harness: {
     swrCalls: [] as SwrCall[],
@@ -76,9 +87,27 @@ const { harness } = vi.hoisted(() => ({
       >(),
     stop: vi.fn(),
     toastError: vi.fn(),
+    toastSuccess: vi.fn(),
     toastInfo: vi.fn(),
     sandboxFiles: [] as File[],
+    sandboxUploads: [] as { path: string; size: number }[],
+    attachmentCount: 0,
+    queueCurrent: null as null | (() => void),
+    incomingRestore: null as null | {
+      id: number;
+      text: string;
+      files: FileUIPart[];
+      sandboxUploads: { path: string; size: number }[];
+    },
+    incomingRestoreCurrent: null as null | {
+      id: number;
+      text: string;
+      files: FileUIPart[];
+      sandboxUploads: { path: string; size: number }[];
+    },
+    currentText: "",
     agentSessionMutate: vi.fn(),
+    inboxMutate: vi.fn(),
     delegatedSessionsMutate: vi.fn(),
     agentsMutate: vi.fn(),
     cacheMutate: vi.fn(),
@@ -152,6 +181,7 @@ vi.mock("swr", () => ({
         data &&
         typeof data === "object" &&
         key.includes("/sessions/") &&
+        !key.endsWith("/inbox") &&
         !("agentId" in data)
       ) {
         data = { ...(data as Record<string, unknown>), agentId: "a1" };
@@ -159,13 +189,15 @@ vi.mock("swr", () => ({
       response = {
         data,
         isLoading: false,
-        mutate: key.includes("/sessions/")
-          ? harness.agentSessionMutate
-          : key.includes("parentAgentSessionId")
-            ? harness.delegatedSessionsMutate
-            : key.endsWith("/agents")
-              ? harness.agentsMutate
-              : vi.fn(),
+        mutate: key.endsWith("/inbox")
+          ? harness.inboxMutate
+          : key.includes("/sessions/")
+            ? harness.agentSessionMutate
+            : key.includes("parentAgentSessionId")
+              ? harness.delegatedSessionsMutate
+              : key.endsWith("/agents")
+                ? harness.agentsMutate
+                : vi.fn(),
       };
       harness.responses.set(key, response);
     }
@@ -199,7 +231,11 @@ vi.mock("@/components/auth-provider", () => ({
   useAuth: () => harness.auth,
 }));
 vi.mock("sonner", () => ({
-  toast: { error: harness.toastError, info: harness.toastInfo },
+  toast: {
+    error: harness.toastError,
+    success: harness.toastSuccess,
+    info: harness.toastInfo,
+  },
 }));
 vi.mock("@/lib/clipboard", () => ({ copyWithToast: async () => true }));
 
@@ -217,29 +253,74 @@ vi.mock("@/components/ai-elements/prompt-input", () => ({
   PromptInput: ({
     children,
     onSubmit,
+    onQueue,
+    incomingRestore,
+    onAttachmentsChange,
   }: {
     children?: React.ReactNode;
     onSubmit: (message: {
       text: string;
       files: FileUIPart[];
       sandboxFiles: File[];
+      sandboxUploads?: { path: string; size: number }[];
     }) => Promise<void> | void;
-  }) => (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        void Promise.resolve(
-          onSubmit({
-            text: "Hello",
-            files: [],
-            sandboxFiles: harness.sandboxFiles,
-          }),
-        ).catch(() => {});
-      }}
-    >
-      {children}
-    </form>
-  ),
+    onQueue?: (message: {
+      text: string;
+      files: FileUIPart[];
+      sandboxFiles: File[];
+      sandboxUploads?: { path: string; size: number }[];
+    }) => Promise<void> | void;
+    incomingRestore?: {
+      id: number;
+      text: string;
+      files: FileUIPart[];
+      sandboxUploads: { path: string; size: number }[];
+    } | null;
+    onAttachmentsChange?: (count: number) => void;
+  }) => {
+    if (incomingRestore) harness.incomingRestore = incomingRestore;
+    harness.incomingRestoreCurrent = incomingRestore ?? null;
+    useEffect(() => {
+      onAttachmentsChange?.(harness.attachmentCount);
+    }, [onAttachmentsChange]);
+    harness.queueCurrent = () => {
+      if (!onQueue) return;
+      const text = harness.currentText || "Hello";
+      void Promise.resolve(
+        onQueue({
+          text,
+          files: [],
+          sandboxFiles: harness.sandboxFiles,
+          ...(harness.sandboxUploads.length > 0
+            ? { sandboxUploads: harness.sandboxUploads }
+            : {}),
+        }),
+      ).catch((error: unknown) => {
+        harness.toastError(
+          error instanceof Error && error.message
+            ? error.message
+            : "Your message couldn't be queued. Try again.",
+        );
+      });
+    };
+    return (
+      <form
+        data-testid="prompt-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void Promise.resolve(
+            onSubmit({
+              text: "Hello",
+              files: [],
+              sandboxFiles: harness.sandboxFiles,
+            }),
+          ).catch(() => {});
+        }}
+      >
+        {children}
+      </form>
+    );
+  },
   PromptInputBody: ({ children }: { children?: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -262,7 +343,13 @@ vi.mock("@/components/ai-elements/prompt-input", () => ({
   }) => <div>{children}</div>,
   PromptInputActionAddAttachments: () => null,
   PromptInputActionAddSandboxUploads: () => <div>Upload to Sandbox</div>,
-  usePromptInputAttachments: () => ({ files: [], sandboxFiles: [] }),
+  usePromptInputAttachments: () => ({
+    files: [],
+    sandboxFiles: [],
+    chips: [],
+    remove: vi.fn(),
+    queue: () => harness.queueCurrent?.(),
+  }),
   PromptInputButton: ({
     children,
     variant,
@@ -285,15 +372,18 @@ vi.mock("@/components/ai-elements/prompt-input", () => ({
     status?: string;
     value?: string;
     onChange?: React.ChangeEventHandler<HTMLTextAreaElement>;
-  }) => (
-    <textarea
-      placeholder={placeholder}
-      disabled={disabled}
-      data-status={status}
-      value={value}
-      onChange={onChange}
-    />
-  ),
+  }) => {
+    harness.currentText = value ?? "";
+    return (
+      <textarea
+        placeholder={placeholder}
+        disabled={disabled}
+        data-status={status}
+        value={value}
+        onChange={onChange}
+      />
+    );
+  },
   PromptInputSubmit: ({
     status,
     ...props
@@ -1608,10 +1698,19 @@ beforeEach(() => {
   harness.addToolApprovalResponse.mockReset();
   harness.stop.mockReset();
   harness.toastError.mockReset();
+  harness.toastSuccess.mockReset();
   harness.toastInfo.mockReset();
   harness.sandboxFiles = [];
+  harness.sandboxUploads = [];
+  harness.attachmentCount = 0;
+  harness.queueCurrent = null;
+  harness.incomingRestore = null;
+  harness.incomingRestoreCurrent = null;
+  harness.currentText = "";
   harness.agentSessionMutate.mockReset();
   harness.agentSessionMutate.mockResolvedValue(undefined);
+  harness.inboxMutate.mockReset();
+  harness.inboxMutate.mockResolvedValue(undefined);
   harness.delegatedSessionsMutate.mockReset();
   harness.delegatedSessionsMutate.mockResolvedValue(undefined);
   harness.agentsMutate.mockReset();
@@ -1627,12 +1726,24 @@ describe("Session detail read", () => {
     renderAgentSession();
 
     const others = harness.swrCalls.filter(
-      (c) => c.key !== AGENT_SESSION_KEY && !String(c.key).endsWith("/sandbox"),
+      (c) =>
+        c.key !== AGENT_SESSION_KEY &&
+        !String(c.key).endsWith("/sandbox") &&
+        !String(c.key).endsWith("/inbox"),
     );
     expect(others.length).toBeGreaterThan(0);
     for (const call of others) {
       expect(call.fetcher).not.toBe(optionalFetcher);
     }
+  });
+
+  it("reads the inbox with the fetcher that treats a missing Session as absence", () => {
+    renderAgentSession();
+
+    const inboxCall = harness.swrCalls.find((c) =>
+      String(c.key).endsWith(`/sessions/${AGENT_SESSION_ID}/inbox`),
+    );
+    expect(inboxCall?.fetcher).toBe(optionalFetcher);
   });
 });
 
@@ -1867,28 +1978,28 @@ describe("the search toggle", () => {
 });
 
 describe("holding the composer", () => {
-  it("holds it after a stream drops mid-run", () => {
+  it("keeps it usable after a stream drops mid-run", () => {
     harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
       status: "running",
       messages: [],
     });
     renderThrough(...DROPPED);
 
-    expect(screen.getByPlaceholderText("Run in progress…")).toBeDisabled();
+    expect(screen.getByPlaceholderText("Run in progress…")).toBeEnabled();
     expect(screen.getByTestId("submit")).toHaveAttribute(
       "data-status",
       "streaming",
     );
   });
 
-  it("holds it for a tab that arrived mid-run", () => {
+  it("keeps it usable for a tab that arrived mid-run", () => {
     harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
       status: "running",
       messages: [],
     });
     renderAgentSession();
 
-    expect(screen.getByPlaceholderText("Run in progress…")).toBeDisabled();
+    expect(screen.getByPlaceholderText("Run in progress…")).toBeEnabled();
   });
 
   it("keeps the reply in flight for a tab that arrived mid-run", () => {
@@ -2621,7 +2732,7 @@ describe("Escape", () => {
       messages: [],
     });
     renderAgentSession();
-    expect(screen.getByPlaceholderText("Run in progress…")).toBeDisabled();
+    expect(screen.getByPlaceholderText("Run in progress…")).toBeEnabled();
 
     pressEscape();
 
@@ -4792,7 +4903,7 @@ describe("a delegated task's Session", () => {
     const refreshInterval = sessionCall.config?.refreshInterval as (
       data: unknown,
     ) => number;
-    expect(refreshInterval({ status: "running" })).toBe(3_000);
+    expect(refreshInterval({ status: "running" })).toBe(1_000);
     expect(refreshInterval({ status: "succeeded" })).toBe(0);
     expect(refreshInterval({ status: "failed" })).toBe(0);
     expect(refreshInterval({ status: "cancelled" })).toBe(0);
@@ -4827,5 +4938,311 @@ describe("a delegated task's Session", () => {
     expect(
       screen.getByRole("button", { name: "Open artifact a1" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("queueing a message while a reply runs", () => {
+  const waitingEntry = (id: string, text: string) => ({
+    id,
+    agentSessionId: AGENT_SESSION_ID,
+    position: 1,
+    kind: "user",
+    delivery: "queue",
+    parts: [{ type: "text", text }],
+    search: false,
+    state: "waiting",
+    taskAgentSessionId: null,
+    taskOutcome: null,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  });
+
+  const sessionRow = (status = "succeeded") => ({
+    id: AGENT_SESSION_ID,
+    status,
+    messages: [],
+    agentId: "a1",
+  });
+
+  it("shows Stop alone when the box is empty and Queue once it has text", () => {
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    harness.turn.status = "streaming";
+    renderAgentSession();
+
+    const stop = screen.getByTestId("submit");
+    expect(stop).toHaveAccessibleName("Stop (Esc)");
+    expect(stop).toHaveAttribute("type", "button");
+    expect(
+      screen.queryByRole("button", { name: "Queue" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "follow up" },
+    });
+
+    expect(screen.getByRole("button", { name: "Queue" })).toBeInTheDocument();
+    expect(screen.getByTestId("submit")).toBe(stop);
+  });
+
+  it("queues the text to POST /inbox with delivery queue and clears the box once saved", async () => {
+    const fetchMock = stubAcceptedSave({ id: "queued" }, 201);
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    harness.turn.status = "streaming";
+    renderAgentSession();
+    const textarea = screen.getByRole("textbox");
+    fireEvent.change(textarea, { target: { value: "follow up" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(
+      `http://test/organizations/org1/workspaces/ws1/sessions/${AGENT_SESSION_ID}/inbox`,
+    );
+    expect(init).toMatchObject({ method: "POST" });
+    const body = sentBody(init);
+    expect(body).toMatchObject({
+      delivery: "queue",
+      search: false,
+      parts: [{ type: "text", text: "follow up" }],
+    });
+    expect(typeof body.id).toBe("string");
+    await waitFor(() => expect(textarea).toHaveValue(""));
+    await waitFor(() => expect(harness.inboxMutate).toHaveBeenCalled());
+  });
+
+  it("sends restored Sandbox uploads with the queued message", async () => {
+    const fetchMock = stubAcceptedSave({ id: "queued" }, 201);
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    harness.turn.status = "streaming";
+    harness.sandboxUploads = [{ path: "data.csv", size: 12 }];
+    renderAgentSession();
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "with file" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const body = sentBody(
+      (fetchMock.mock.calls[0] as [string, RequestInit])[1],
+    );
+    expect(body.parts).toEqual([
+      { type: "data-sandbox-upload", data: { path: "data.csv", size: 12 } },
+      { type: "text", text: "with file" },
+    ]);
+  });
+
+  it("keeps the text and reports the error when saving fails", async () => {
+    stubRejectedSave("Inbox unavailable", 403);
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    harness.turn.status = "streaming";
+    renderAgentSession();
+    const textarea = screen.getByRole("textbox");
+    fireEvent.change(textarea, { target: { value: "keep me" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+
+    await waitFor(() =>
+      expect(harness.toastError).toHaveBeenCalledWith("Inbox unavailable"),
+    );
+    expect(textarea).toHaveValue("keep me");
+  });
+
+  it("does not queue a built-in command and keeps it in the box", async () => {
+    const fetchMock = stubAcceptedSave({ id: "queued" }, 201);
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    harness.turn.status = "streaming";
+    harness.turn.messages = [message("u1", "q"), message("a1", "a")];
+    renderAgentSession();
+    const textarea = screen.getByRole("textbox");
+    fireEvent.change(textarea, { target: { value: "/compact" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+
+    await waitFor(() =>
+      expect(harness.toastError).toHaveBeenCalledWith(
+        expect.stringContaining("/compact"),
+      ),
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(textarea).toHaveValue("/compact");
+  });
+
+  it("hides Queue until the Session exists on the server", () => {
+    harness.turn.status = "streaming";
+    renderAgentSession();
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "first message" },
+    });
+
+    expect(
+      screen.queryByRole("button", { name: "Queue" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the box usable for a reply this tab did not start", () => {
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow("running"));
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}/inbox`, {
+      results: [waitingEntry("one", "later")],
+    });
+    renderAgentSession();
+
+    const textarea = screen.getByPlaceholderText("Run in progress…");
+    expect(textarea).toBeEnabled();
+    expect(screen.getByText("later")).toBeInTheDocument();
+    expect(screen.getByTestId("submit")).toHaveAccessibleName("Stop (Esc)");
+  });
+
+  it("shows the waiting list without Edit, Remove or Queue to an Org Admin who is not the Owner", () => {
+    harness.auth.ownsWorkspace = false;
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}/inbox`, {
+      results: [waitingEntry("one", "Owner's message")],
+    });
+    renderAgentSession();
+
+    expect(screen.getByText("Owner's message")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Edit" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Remove" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Queue" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("edits a waiting entry with PATCH", async () => {
+    const fetchMock = stubAcceptedSave(waitingEntry("one", "New"));
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}/inbox`, {
+      results: [waitingEntry("one", "Old")],
+    });
+    renderAgentSession();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Edit message"), {
+      target: { value: "New" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(
+      `http://test/organizations/org1/workspaces/ws1/sessions/${AGENT_SESSION_ID}/inbox/one`,
+    );
+    expect(init).toMatchObject({ method: "PATCH" });
+    expect(sentBody(init)).toEqual({
+      parts: [{ type: "text", text: "New" }],
+    });
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Edit message")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("returns what Stop removes to the box, before the draft", async () => {
+    const fetchMock = stubAcceptedSave({
+      message: "Cancellation requested",
+      returned: [
+        {
+          ...waitingEntry("one", "first"),
+          parts: [{ type: "text", text: "first" }, reportPdf],
+        },
+        {
+          ...waitingEntry("two", "second"),
+          parts: [
+            { type: "text", text: "second" },
+            {
+              type: "data-sandbox-upload",
+              data: { path: "data.csv", size: 12 },
+            },
+          ],
+        },
+      ],
+    });
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    harness.turn.status = "streaming";
+    renderAgentSession();
+    const textarea = screen.getByRole("textbox");
+    fireEvent.change(textarea, { target: { value: "Draft" } });
+
+    fireEvent.click(screen.getByTestId("submit"));
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringMatching(/\/cancel$/),
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+    await waitFor(() =>
+      expect(textarea).toHaveValue("first\n\nsecond\n\nDraft"),
+    );
+    expect(harness.incomingRestore).toMatchObject({
+      text: "first\n\nsecond",
+      files: [reportPdf],
+      sandboxUploads: [{ path: "data.csv", size: 12 }],
+    });
+    expect(harness.inboxMutate).toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(harness.incomingRestoreCurrent).toBeNull());
+  });
+
+  it("keeps the message in the box if a submit arrives during a reply", () => {
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    harness.turn.status = "streaming";
+    renderAgentSession();
+    const textarea = screen.getByRole("textbox");
+    fireEvent.change(textarea, { target: { value: "Keep me" } });
+
+    fireEvent.submit(screen.getByTestId("prompt-form"));
+
+    expect(textarea).toHaveValue("Keep me");
+  });
+
+  it("refreshes a brand-new Session once its first reply streams, so Queue can appear", () => {
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, null);
+    harness.turn.status = "streaming";
+    render(
+      <AgentSessionView
+        orgId="org1"
+        workspaceId="ws1"
+        agentSessionId={AGENT_SESSION_ID}
+        initialAgentId="a1"
+      />,
+    );
+
+    expect(harness.agentSessionMutate).toHaveBeenCalled();
+  });
+
+  it("polls the Session every second while a reply runs elsewhere and entries wait", () => {
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow("running"));
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}/inbox`, {
+      results: [waitingEntry("one", "later")],
+    });
+    renderAgentSession();
+
+    const sessionCall = harness.swrCalls
+      .filter((call) =>
+        String(call.key).endsWith(`/sessions/${AGENT_SESSION_ID}`),
+      )
+      .at(-1)!;
+    const inboxCall = harness.swrCalls
+      .filter((call) =>
+        String(call.key).endsWith(`/sessions/${AGENT_SESSION_ID}/inbox`),
+      )
+      .at(-1)!;
+    expect(
+      (sessionCall.config?.refreshInterval as (data: unknown) => number)({
+        status: "running",
+      }),
+    ).toBe(1_000);
+    expect(
+      (inboxCall.config?.refreshInterval as (data: unknown) => number)({
+        results: [waitingEntry("one", "later")],
+      }),
+    ).toBe(1_000);
   });
 });

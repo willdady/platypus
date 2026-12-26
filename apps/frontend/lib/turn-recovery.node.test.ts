@@ -6,6 +6,8 @@ import type {
 import type { ChatStatus as TurnStatus } from "ai";
 import {
   TURN_POLL_INTERVAL_MS,
+  INBOX_POLL_INTERVAL_MS,
+  inboxPollIntervalMs,
   turnPollIntervalMs,
   classifyTurnError,
   composerTurnStatus,
@@ -94,6 +96,30 @@ describe("turnPollIntervalMs", () => {
   it("does not poll an idle Session", () => {
     expect(turnPollIntervalMs(belief("succeeded", "ready"))).toBe(0);
     expect(turnPollIntervalMs(belief(undefined, "ready"))).toBe(0);
+  });
+
+  it("polls an idle Session while entries are waiting for the next Turn", () => {
+    expect(turnPollIntervalMs(belief("succeeded", "ready"), true)).toBe(
+      TURN_POLL_INTERVAL_MS,
+    );
+  });
+
+  it("never polls under this tab's own stream, even while entries wait", () => {
+    expect(turnPollIntervalMs(belief("running", "streaming"), true)).toBe(0);
+    expect(turnPollIntervalMs(belief("running", "submitted"), true)).toBe(0);
+  });
+});
+
+describe("inboxPollIntervalMs", () => {
+  it("polls while entries wait and this tab has no live stream", () => {
+    expect(inboxPollIntervalMs({ waiting: true, ownTurnLive: false })).toBe(
+      INBOX_POLL_INTERVAL_MS,
+    );
+  });
+
+  it("stops when nothing waits or this tab streams", () => {
+    expect(inboxPollIntervalMs({ waiting: false, ownTurnLive: false })).toBe(0);
+    expect(inboxPollIntervalMs({ waiting: true, ownTurnLive: true })).toBe(0);
   });
 });
 

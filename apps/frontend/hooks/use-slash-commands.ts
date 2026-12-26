@@ -111,7 +111,14 @@ export function useSlashCommands({
     }
 
     if (event.key === "Enter") {
-      if (event.shiftKey || event.nativeEvent.isComposing) return;
+      if (
+        event.shiftKey ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.nativeEvent.isComposing
+      ) {
+        return;
+      }
       event.preventDefault();
       accept(activeName);
     }

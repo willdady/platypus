@@ -32,6 +32,7 @@ function harness({
     setMessages: spy("setMessages"),
   };
   const refreshAgentSession = spy("refreshAgentSession");
+  const onInboxReturned = vi.fn();
   const { result } = renderHook(() =>
     useTurn<UIMessage>({
       selection,
@@ -42,12 +43,14 @@ function harness({
       backendUrl: "http://test",
       scope: { orgId: "org1", workspaceId: "ws1" },
       agentSessionId: "agent-session-1",
+      onInboxReturned,
     }),
   );
   return {
     turn: result.current,
     ...agentSessionActions,
     refreshAgentSession,
+    onInboxReturned,
     calls,
   };
 }
@@ -233,5 +236,19 @@ describe("useTurn cancelling a turn", () => {
     await waitFor(() =>
       expect(toastError).toHaveBeenCalledWith("Run not found"),
     );
+    expect(h.onInboxReturned).not.toHaveBeenCalled();
+  });
+
+  it("hands back the waiting messages Stop removed", async () => {
+    const returned = [{ id: "waiting-1" }];
+    stubAcceptedSave({ message: "Cancellation requested", returned });
+    const h = harness();
+
+    h.turn.cancel();
+
+    await waitFor(() =>
+      expect(h.onInboxReturned).toHaveBeenCalledWith(returned),
+    );
+    expect(toastError).not.toHaveBeenCalled();
   });
 });

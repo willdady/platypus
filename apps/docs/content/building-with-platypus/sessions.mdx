@@ -981,6 +981,22 @@ stop button does, including when the input reads **Run in progress…**. An
 Escape that closes a menu, a dialog or the message editor
 closes only that, and leaves the reply running.
 
+## Queueing a message while an Agent replies
+
+While a reply is running you can line up your next message instead of waiting for it to finish.
+
+The message box stays usable during a reply. While it is empty the only button is **Stop**; once it has text or files, **Queue** appears beside **Stop**. **Stop** stays in the same place throughout the reply. A new Session that has not been sent yet has no **Queue** button.
+
+Press **Queue**, or **⌘+Enter** (**Ctrl+Enter** on Windows and Linux), to save the message. While a reply runs the shortcut queues; when nothing is running it sends as usual, like **Enter**. Plain **Enter** does nothing during a reply. On a phone **Enter** still adds a new line, and **Stop** and **Queue** are icons only with their names read out to screen readers.
+
+A queued message keeps its text, attached files, **Upload to Sandbox** files and the current **Search** setting. The message box clears only once the message is saved. If saving fails, everything stays in the box and the error is shown. Built-in commands such as `/compact` can't be queued: the text stays in the box and Platypus tells you. Skill commands can be queued.
+
+Saved messages appear in a waiting list directly above the message box, in order and separate from the conversation. Each row shows the start of its text, or its file names when it has no text. The Workspace Owner can **Edit** a row in place or **Remove** it. While editing, **Enter** adds a line break, **⌘+Enter** (**Ctrl+Enter** on Windows and Linux) saves, and **Escape** cancels. Someone who is not the Owner sees the list without those buttons. If a message was answered before you save or remove it, Platypus says so and refreshes the list.
+
+Queued messages are answered in order after the reply ends, each as its own **Turn**. That reply was not started by this tab, so it appears in chunks about once a second rather than word by word. If you reload while a reply is running, the waiting list is still there and the message box still works.
+
+Pressing **Stop**, or **Escape**, ends the reply and puts any waiting messages back in the message box, in order and separated by a blank line, before whatever you had already typed. Attached files and Sandbox uploads come back with them as attachments. They are not sent.
+
 ## Losing the connection mid-run
 
 A Turn runs on the server, not in your browser. Closing the tab, losing your
@@ -1001,11 +1017,10 @@ is nothing to press and no need to reload.
 
 While a run is still going and this tab isn't the one receiving it — a second tab
 on the same Session, a tab that arrived mid-run, or one whose connection dropped —
-the input is disabled and reads **Run in progress…**, and the send button becomes
-a stop button. That is deliberate: it stops a second, concurrent run on a Session
-that already has one. If a second one does get as far as being sent — two tabs
-racing, say — it is refused rather than accepted, and the running turn is left
-untouched.
+the message box reads **Run in progress…** and stays usable: you can type, queue a
+message or stop the reply. There is still only one run at a time on a Session, so
+a second one sent from another tab is refused rather than accepted, and the
+running turn is left untouched.
 
 <Callout type="warning">
   **A lost connection is not a failed turn, and the difference is visible.** The
@@ -1062,7 +1077,8 @@ read-only: the input is replaced with a note saying only the Workspace Owner can
 send messages, and the per-message **Edit**, **Delete** and **Regenerate**
 actions and the arrows between Alternatives are not offered. They can read the
 whole conversation, including tool calls, and copy from it; they cannot change
-it or continue it. An Org Admin who does not own the Workspace still sees the
+it or continue it. A waiting list is visible to them, without **Edit** or
+**Remove**. An Org Admin who does not own the Workspace still sees the
 Agent list and its Sessions, but gets no message box, **New session**,
 pinning or delete.
 
