@@ -87,6 +87,7 @@ const { harness } = vi.hoisted(() => ({
       >(),
     stop: vi.fn(),
     toastError: vi.fn(),
+    toastSuccess: vi.fn(),
     toastInfo: vi.fn(),
     sandboxFiles: [] as File[],
     sandboxUploads: [] as { path: string; size: number }[],
@@ -224,7 +225,11 @@ vi.mock("@/components/auth-provider", () => ({
   useAuth: () => harness.auth,
 }));
 vi.mock("sonner", () => ({
-  toast: { error: harness.toastError, info: harness.toastInfo },
+  toast: {
+    error: harness.toastError,
+    success: harness.toastSuccess,
+    info: harness.toastInfo,
+  },
 }));
 vi.mock("@/lib/clipboard", () => ({ copyWithToast: async () => true }));
 
@@ -1685,6 +1690,7 @@ beforeEach(() => {
   harness.addToolApprovalResponse.mockReset();
   harness.stop.mockReset();
   harness.toastError.mockReset();
+  harness.toastSuccess.mockReset();
   harness.toastInfo.mockReset();
   harness.sandboxFiles = [];
   harness.sandboxUploads = [];

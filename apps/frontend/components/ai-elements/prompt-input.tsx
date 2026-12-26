@@ -23,6 +23,7 @@ import {
   useSpeechToText,
   type SpeechToTextFaultCode,
 } from "@/hooks/use-speech-to-text";
+import { isStoredFileUrl } from "@/lib/agent-session-inbox";
 import { isImageAttachment } from "@/lib/message-parts";
 import { cn } from "@/lib/utils";
 import {
@@ -248,7 +249,7 @@ export function PromptInputSandboxUpload({ data }: { data: SandboxChip }) {
         </div>
         <Button
           aria-label="Remove Sandbox upload"
-          className="absolute inset-0 size-5 rounded p-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 [&>svg]:size-2.5"
+          className="absolute inset-0 size-5 rounded p-0 opacity-0 transition-opacity group-hover:opacity-100 [&>svg]:size-2.5"
           onClick={(e) => {
             e.stopPropagation();
             attachments.remove(data.id);
@@ -593,8 +594,11 @@ export function PromptInput({
     }
   };
 
-  const convertBlobUrlToDataUrl = async (url: string): Promise<string> => {
-    const response = await fetch(url);
+  const convertUrlToDataUrl = async (url: string): Promise<string> => {
+    const response = await fetch(url, { credentials: "include" });
+    if (response.ok === false) {
+      throw new Error("Couldn't read an attachment.");
+    }
     const blob = await response.blob();
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -651,10 +655,13 @@ export function PromptInput({
       // why: no reset() — each textarea is controlled and its owner clears it on success
       Promise.all(
         files.map(async ({ id, ...item }) => {
-          if (item.url && item.url.startsWith("blob:")) {
+          if (
+            item.url &&
+            (item.url.startsWith("blob:") || isStoredFileUrl(item.url))
+          ) {
             return {
               ...item,
-              url: await convertBlobUrlToDataUrl(item.url),
+              url: await convertUrlToDataUrl(item.url),
             };
           }
           return item;
@@ -850,7 +857,11 @@ export function PromptInputTextarea({
       if (e.shiftKey) {
         return;
       }
-      if (replyInFlight || busy) {
+      if (replyInFlight) {
+        e.preventDefault();
+        return;
+      }
+      if (busy) {
         return;
       }
       e.preventDefault();

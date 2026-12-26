@@ -93,6 +93,15 @@ async function fetchFileAsDataUrl(url: string): Promise<string> {
   });
 }
 
+export function isStoredFileUrl(url: string): boolean {
+  if (url.startsWith("data:")) return false;
+  try {
+    return new URL(url).pathname.includes("/files/");
+  } catch {
+    return url.includes("/files/");
+  }
+}
+
 export async function partsForInboxEdit(
   parts: PlatypusUIMessage["parts"],
   text: string,
@@ -103,7 +112,7 @@ export async function partsForInboxEdit(
       if (
         part.type !== "file" ||
         typeof part.url !== "string" ||
-        part.url.startsWith("data:")
+        !isStoredFileUrl(part.url)
       ) {
         return part;
       }
@@ -116,7 +125,7 @@ export async function partsForInboxEdit(
 export function isMacPlatform(): boolean {
   if (typeof navigator === "undefined") return false;
   const platform = navigator.platform || navigator.userAgent || "";
-  return /Mac|iPhone|iPad|iPod/i.test(platform);
+  return /Mac/i.test(platform);
 }
 
 export function queueShortcutLabel(): string {

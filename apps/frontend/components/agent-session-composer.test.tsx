@@ -218,8 +218,9 @@ describe("the Queue shortcut", () => {
     const textarea = screen.getByLabelText("Message");
     fireEvent.change(textarea, { target: { value: "waiting" } });
 
-    fireEvent.keyDown(textarea, { key: "Enter" });
+    const notPrevented = fireEvent.keyDown(textarea, { key: "Enter" });
 
+    expect(notPrevented).toBe(false);
     expect(onQueue).not.toHaveBeenCalled();
     expect(onSubmit).not.toHaveBeenCalled();
   });
@@ -280,5 +281,39 @@ describe("restoring messages returned by Stop", () => {
         }),
       ),
     );
+  });
+
+  it("sends a restored stored file back as data bytes", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        blob: async () => new Blob(["hi"], { type: "application/pdf" }),
+      }),
+    );
+    const onSubmit = vi.fn();
+    setup({
+      onSubmit,
+      restore: {
+        id: 1,
+        text: "",
+        files: [
+          {
+            type: "file",
+            url: "http://test/files/report.pdf",
+            mediaType: "application/pdf",
+            filename: "report.pdf",
+          },
+        ],
+        sandboxUploads: [],
+      },
+    });
+    expect(screen.getAllByText("report.pdf").length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    const message = onSubmit.mock.calls[0]?.[0] as PromptInputMessage;
+    expect(message.files[0]?.url.startsWith("data:application/pdf")).toBe(true);
   });
 });

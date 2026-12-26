@@ -100,12 +100,22 @@ describe("partsForInboxEdit", () => {
       mediaType: "application/pdf",
       filename: "report.pdf",
     };
+    const externalFile = {
+      type: "file" as const,
+      url: "https://files.example.com/report.pdf",
+      mediaType: "application/pdf",
+      filename: "report.pdf",
+    };
     const parts = await partsForInboxEdit(
-      [storedFile, { type: "text", text: "old" }],
+      [storedFile, externalFile, { type: "text", text: "old" }],
       "new",
     );
 
-    expect(parts).toEqual([storedFile, { type: "text", text: "new" }]);
+    expect(parts).toEqual([
+      storedFile,
+      externalFile,
+      { type: "text", text: "new" },
+    ]);
   });
 
   it("fetches a stored file back as a data URL before saving an edit", async () => {
@@ -147,6 +157,10 @@ describe("queueShortcutLabel", () => {
     expect(queueShortcutLabel()).toBe("⌘+Enter");
 
     platform.mockReturnValue("Win32");
+    expect(isMacPlatform()).toBe(false);
+    expect(queueShortcutLabel()).toBe("Ctrl+Enter");
+
+    platform.mockReturnValue("iPhone");
     expect(isMacPlatform()).toBe(false);
     expect(queueShortcutLabel()).toBe("Ctrl+Enter");
   });

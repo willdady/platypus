@@ -5,6 +5,7 @@ import {
   PromptInputButton,
   usePromptInputAttachments,
 } from "./ai-elements/prompt-input";
+import { Kbd } from "@/components/ui/kbd";
 import {
   Tooltip,
   TooltipContent,
@@ -29,7 +30,9 @@ export function AgentSessionQueueButton() {
           <span className="hidden md:inline">Queue</span>
         </PromptInputButton>
       </TooltipTrigger>
-      <TooltipContent>Queue ({queueShortcutLabel()})</TooltipContent>
+      <TooltipContent>
+        Queue <Kbd>{queueShortcutLabel()}</Kbd>
+      </TooltipContent>
     </Tooltip>
   );
 }

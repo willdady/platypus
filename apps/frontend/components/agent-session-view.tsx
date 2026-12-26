@@ -646,6 +646,16 @@ export function AgentSessionView({
     }
   }, [agentSessionData, refreshAgentSession, status]);
 
+  const hadWaitingEntries = useRef(false);
+  useEffect(() => {
+    const waiting = inboxEntries.length > 0;
+    if (hadWaitingEntries.current && !waiting) {
+      // why: a claimed entry starts its Turn as the Inbox empties; catch that Turn now
+      refreshAgentSession();
+    }
+    hadWaitingEntries.current = waiting;
+  }, [inboxEntries.length, refreshAgentSession]);
+
   const turnInFlight = isTurnInFlight(effectiveStatus);
   const { stop: stopDelegatedTask, stopPending: delegatedTaskStopPending } =
     useStopAgentSession({
@@ -1134,29 +1144,35 @@ export function AgentSessionView({
     ),
   ];
 
+  const messageSandboxFiles = (message: PromptInputMessage) => ({
+    files: message.files ?? [],
+    sandboxFiles: message.sandboxFiles ?? [],
+    existingUploads: message.sandboxUploads ?? [],
+  });
+
+  const sendableUploads = async (message: PromptInputMessage) => {
+    const { sandboxFiles, existingUploads } = messageSandboxFiles(message);
+    return [...existingUploads, ...(await sandboxUploads.upload(sandboxFiles))];
+  };
+
   const handleSubmit = async (message: PromptInputMessage) => {
     if (turnInFlight) return;
-    const builtIn = message.files?.length
-      ? null
-      : builtInCommandOf(message.text);
+    const { files, sandboxFiles, existingUploads } =
+      messageSandboxFiles(message);
+    const builtIn = files.length ? null : builtInCommandOf(message.text);
     if (builtIn?.name === "compact") {
       await compactAgentSession(builtIn.argument);
       return;
     }
-    const sandboxFiles = message.sandboxFiles ?? [];
-    const existingUploads = message.sandboxUploads ?? [];
     if (
       !message.text &&
-      !message.files?.length &&
+      !files.length &&
       !sandboxFiles.length &&
       !existingUploads.length
     ) {
       return;
     }
-    const uploads = [
-      ...existingUploads,
-      ...(await sandboxUploads.upload(sandboxFiles)),
-    ];
+    const uploads = await sendableUploads(message);
     if (!turn.send({ ...message, sandboxUploads: uploads })) {
       throw new Error("The turn did not start");
     }
@@ -1164,9 +1180,8 @@ export function AgentSessionView({
   };
 
   const handleQueue = async (message: PromptInputMessage) => {
-    const files = message.files ?? [];
-    const sandboxFiles = message.sandboxFiles ?? [];
-    const existingUploads = message.sandboxUploads ?? [];
+    const { files, sandboxFiles, existingUploads } =
+      messageSandboxFiles(message);
     if (
       !message.text &&
       !files.length &&
@@ -1184,10 +1199,7 @@ export function AgentSessionView({
         `Built-in commands like /${builtIn.name} can't be queued. Stop the reply first or remove the command.`,
       );
     }
-    const uploads = [
-      ...existingUploads,
-      ...(await sandboxUploads.upload(sandboxFiles)),
-    ];
+    const uploads = await sendableUploads(message);
     const outcome = await queueInboxEntry({
       id: nanoid(),
       parts: inboxPartsFromMessage(message, uploads),
@@ -1381,12 +1393,6 @@ export function AgentSessionView({
               )}
               data-testid="agent-session-column"
             >
-              <AgentSessionInbox
-                entries={inboxEntries}
-                canEdit={canInteract}
-                onSave={updateInboxEntry}
-                onRemove={removeInboxEntry}
-              />
               {isRecoveringRun && <AgentSessionReconnectingNotice />}
               {(summarisingStatus || compacting) && (
                 // why: the live region here, because the transcript's copy sits inside the busy log
@@ -1394,6 +1400,12 @@ export function AgentSessionView({
                   {summarisingStatus ?? COMPACTING_STATUS}
                 </TurnStatus>
               )}
+              <AgentSessionInbox
+                entries={inboxEntries}
+                canEdit={canInteract}
+                onSave={updateInboxEntry}
+                onRemove={removeInboxEntry}
+              />
               {canInteract ? (
                 <AgentSessionComposer
                   onSubmit={handleSubmit}

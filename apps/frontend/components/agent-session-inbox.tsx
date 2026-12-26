@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { useMutation } from "@/hooks/use-mutation";
 import { messageText } from "@/lib/message-parts";
 import {
   inboxEntrySummary,
@@ -22,9 +23,17 @@ export function AgentSessionInbox({
 }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [removingId, setRemovingId] = useState<string | null>(null);
   const editInputRef = useRef<HTMLInputElement>(null);
+  const { run: saveEntry, pending: saving } = useMutation(
+    async (entry: InboxEntryView, text: string) => {
+      if (await onSave(entry, text)) setEditingId(null);
+    },
+  );
+  const { run: removeEntry, pending: removing } = useMutation(
+    async (entry: InboxEntryView) => {
+      await onRemove(entry);
+    },
+  );
 
   useEffect(() => {
     if (editingId) editInputRef.current?.focus();
@@ -49,15 +58,10 @@ export function AgentSessionInbox({
                 <form
                   noValidate
                   className="flex min-w-0 flex-1 items-center gap-1.5"
-                  onSubmit={async (event) => {
+                  onSubmit={(event) => {
                     event.preventDefault();
                     if (!canSave || saving) return;
-                    setSaving(true);
-                    try {
-                      if (await onSave(entry, draft)) setEditingId(null);
-                    } finally {
-                      setSaving(false);
-                    }
+                    void saveEntry(entry, draft);
                   }}
                 >
                   <Input
@@ -115,15 +119,8 @@ export function AgentSessionInbox({
                         type="button"
                         size="sm"
                         variant="ghost"
-                        disabled={removingId === entry.id}
-                        onClick={async () => {
-                          setRemovingId(entry.id);
-                          try {
-                            await onRemove(entry);
-                          } finally {
-                            setRemovingId(null);
-                          }
-                        }}
+                        disabled={removing}
+                        onClick={() => void removeEntry(entry)}
                       >
                         Remove
                       </Button>

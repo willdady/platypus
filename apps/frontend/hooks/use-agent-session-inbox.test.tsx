@@ -6,6 +6,7 @@ import {
   stubAcceptedSave,
   stubRejectedSave,
   toastError,
+  toastSuccess,
 } from "@/test/test-utils";
 import { INBOX_POLL_INTERVAL_MS } from "@/lib/turn-recovery";
 import { useAgentSessionInbox } from "./use-agent-session-inbox";
@@ -176,6 +177,7 @@ describe("editing a waiting entry", () => {
     expect(sentBody(init)).toEqual({
       parts: [{ type: "text", text: "new" }],
     });
+    expect(toastSuccess).toHaveBeenCalledWith("Message updated");
     expect(read.mutate).toHaveBeenCalled();
   });
 

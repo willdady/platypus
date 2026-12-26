@@ -5,10 +5,7 @@ import type {
   PlatypusUIMessage,
 } from "@platypus/schemas";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
-import {
-  inboxPollIntervalMs,
-  INBOX_POLL_INTERVAL_MS,
-} from "@/lib/turn-recovery";
+import { inboxPollIntervalMs } from "@/lib/turn-recovery";
 import { optionalFetcher } from "@/lib/utils";
 import {
   partsForInboxEdit,
@@ -52,6 +49,15 @@ export function useAgentSessionInbox({
     void Promise.resolve(mutate()).catch(() => {});
   }, [mutate]);
 
+  const handleUnavailable = useCallback(
+    (message: string) => {
+      toast.error(message);
+      refresh();
+      return true;
+    },
+    [refresh],
+  );
+
   const queueEntry = useCallback(
     async ({
       id,
@@ -93,18 +99,17 @@ export function useAgentSessionInbox({
         { method: "PATCH", data: { parts } },
       );
       if (outcome.outcome === "success") {
+        toast.success("Message updated");
         refresh();
         return true;
       }
       if (outcome.outcome === "conflict" || outcome.outcome === "notFound") {
-        toast.error(outcome.message);
-        refresh();
-        return true;
+        return handleUnavailable(outcome.message);
       }
       toast.error(outcome.message);
       return false;
     },
-    [agentSessionUrl, refresh],
+    [agentSessionUrl, handleUnavailable, refresh],
   );
 
   const removeEntry = useCallback(
@@ -130,14 +135,12 @@ export function useAgentSessionInbox({
         return true;
       }
       if (outcome.outcome === "conflict" || outcome.outcome === "notFound") {
-        toast.error(outcome.message);
-        refresh();
-        return true;
+        return handleUnavailable(outcome.message);
       }
       toast.error(outcome.message);
       return false;
     },
-    [agentSessionUrl, mutate, refresh],
+    [agentSessionUrl, handleUnavailable, mutate],
   );
 
   return {
@@ -148,5 +151,3 @@ export function useAgentSessionInbox({
     removeEntry,
   };
 }
-
-export { INBOX_POLL_INTERVAL_MS };
