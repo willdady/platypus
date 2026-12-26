@@ -4643,6 +4643,23 @@ describe("a delegated task's Session", () => {
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
+  it("polls a running delegated Session through the normal Session read and stops when it settles", () => {
+    renderDelegated({ status: "running" });
+
+    const sessionCall = harness.swrCalls
+      .filter((call) =>
+        String(call.key).endsWith(`/sessions/${AGENT_SESSION_ID}`),
+      )
+      .at(-1)!;
+    const refreshInterval = sessionCall.config?.refreshInterval as (
+      data: unknown,
+    ) => number;
+    expect(refreshInterval({ status: "running" })).toBe(3_000);
+    expect(refreshInterval({ status: "succeeded" })).toBe(0);
+    expect(refreshInterval({ status: "failed" })).toBe(0);
+    expect(refreshInterval({ status: "cancelled" })).toBe(0);
+  });
+
   it("keeps Files and Artifacts reachable", () => {
     renderDelegated({
       renderedMessages: [

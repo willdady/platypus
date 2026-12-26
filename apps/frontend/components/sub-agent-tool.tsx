@@ -16,6 +16,7 @@ import {
 import { Shimmer } from "./ai-elements/shimmer";
 import { Tool, ToolContent, ToolHeader } from "./ai-elements/tool";
 import { toolCallDurationMs } from "@/lib/tool-duration";
+import { delegatedSessionIdFor } from "@/lib/delegated-sessions";
 import { toolErrorText } from "@/lib/message-parts";
 import { workspaceRoutes } from "@/lib/routes";
 import { useMemo } from "react";
@@ -33,18 +34,6 @@ function isSubAgentActivity(output: unknown): output is SubAgentActivity {
     "entries" in output &&
     Array.isArray((output as SubAgentActivity).entries)
   );
-}
-
-function delegatedSessionIdFor(
-  metadata: unknown,
-  toolCallId: string,
-): string | undefined {
-  if (typeof metadata !== "object" || metadata === null) return undefined;
-  const mapping = (metadata as { delegatedSessions?: unknown })
-    .delegatedSessions;
-  if (typeof mapping !== "object" || mapping === null) return undefined;
-  const id = (mapping as Record<string, unknown>)[toolCallId];
-  return typeof id === "string" && id ? id : undefined;
 }
 
 function extractSubAgentName(toolName: string): string {

@@ -59,6 +59,7 @@ import {
   scopedUrl,
 } from "@/lib/api-write";
 import { AGENT_SESSION_LIST_POLL_INTERVAL_MS } from "@/lib/agent-session-list-poll";
+import { hasDelegatedSessions } from "@/lib/delegated-sessions";
 import { useSandboxUploads } from "@/hooks/use-sandbox-uploads";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -584,10 +585,7 @@ export function AgentSessionView({
   }, [isAgentInfoDialogOpen, mutateAgents]);
 
   const turnInFlight = isTurnInFlight(effectiveStatus);
-  const hasDelegatedSessions = messages.some((message) => {
-    const delegated = message.metadata?.delegatedSessions;
-    return delegated !== undefined && Object.keys(delegated).length > 0;
-  });
+  const messagesHaveDelegatedSessions = hasDelegatedSessions(messages);
   const { data: delegatedSessionsData, mutate: mutateDelegatedSessions } =
     useScopedSWR<{
       results: Array<{ id: string }>;
@@ -597,7 +595,7 @@ export function AgentSessionView({
         parentAgentSessionId: agentSessionId,
         limit: 100,
       }),
-      hasDelegatedSessions ? scope : null,
+      messagesHaveDelegatedSessions ? scope : null,
       {
         refreshInterval: turnInFlight ? AGENT_SESSION_LIST_POLL_INTERVAL_MS : 0,
         dedupingInterval: 0,
@@ -618,9 +616,9 @@ export function AgentSessionView({
   useEffect(() => {
     const wasRunning = previousDelegatedTurnInFlight.current;
     previousDelegatedTurnInFlight.current = turnInFlight;
-    if (!wasRunning || turnInFlight || !hasDelegatedSessions) return;
+    if (!wasRunning || turnInFlight || !messagesHaveDelegatedSessions) return;
     void Promise.resolve(mutateDelegatedSessions()).catch(() => {});
-  }, [turnInFlight, hasDelegatedSessions, mutateDelegatedSessions]);
+  }, [turnInFlight, messagesHaveDelegatedSessions, mutateDelegatedSessions]);
   const previousTurnStatus = useRef(effectiveStatus);
   useEffect(() => {
     const previous = previousTurnStatus.current;

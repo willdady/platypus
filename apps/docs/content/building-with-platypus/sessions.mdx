@@ -407,12 +407,12 @@ message no longer keeps a separate copy of the list.
 The delegated Session is read-only. At the top it says **Delegated by {Agent
 name}**, linking back to the Session that asked for the task, or to the Trigger
 run's page when a Trigger run asked. The message box is replaced by a line
-saying the task was delegated by that Agent and you can't reply to it; a failed
-task adds that it did not finish, and a stopped one adds that it was stopped.
-There is no **New session**, editing, regenerating, message delete, `/compact`
-or Tool approval buttons. **Files**, **Artifacts** and images open as in any
-other Session, and while the task runs the page refreshes with its new work.
-An Org Admin who does not own the Workspace can open it too.
+reading **This task was delegated by {Agent name}, so you can't reply to it.**
+A failed task adds **It did not finish.** and a stopped one adds **It was
+stopped.** There is no **New session**, editing, regenerating, message delete,
+`/compact` or Tool approval buttons. **Files**, **Artifacts** and images open as
+in any other Session, and while the task runs the page refreshes with its new
+work. An Org Admin who does not own the Workspace can open it too.
 
 ## Approving a tool call
 

@@ -1119,12 +1119,17 @@ describe("createSubAgentDelegate", () => {
       expect(finished?.[0]).toMatchObject({ status: "failed" });
     });
 
-    it("yields an empty activity list before throwing", async () => {
+    it("yields the partial text and an empty activity list before throwing", async () => {
       const yielded: SubAgentActivity[] = [];
       const tool = delegateToolFor(
         buildOptions({
           plan: {
-            model: modelOf(step([{ type: "error", error: new Error("boom") }])),
+            model: modelOf(
+              step([
+                ...text("t1", "Partial finding."),
+                { type: "error", error: new Error("boom") },
+              ]),
+            ),
           },
         }),
       );
@@ -1139,7 +1144,10 @@ describe("createSubAgentDelegate", () => {
         })(),
       ).rejects.toThrow(/boom/);
 
-      expect(yielded.at(-1)?.entries).toEqual([]);
+      expect(yielded.at(-1)).toMatchObject({
+        entries: [],
+        text: "Partial finding.",
+      });
     });
 
     it("marks tool-call entry as error when the sub-agent's tool fails", async () => {
@@ -1498,8 +1506,9 @@ describe("createSubAgentDelegate", () => {
     });
 
     it("still throws when the stream also reported a failure", async () => {
-      await expect(
-        delegate({
+      const yielded: SubAgentActivity[] = [];
+      const tool = delegateToolFor(
+        buildOptions({
           plan: {
             model: modelOf(
               step(
@@ -1512,7 +1521,22 @@ describe("createSubAgentDelegate", () => {
             ),
           },
         }),
+      );
+      const gen = tool.execute(
+        { subAgent: "Research Agent", task: "Do something" },
+        {} as ToolExecutionOptions<Record<string, unknown>>,
+      ) as AsyncGenerator<SubAgentActivity>;
+
+      await expect(
+        (async () => {
+          for await (const value of gen) yielded.push(structuredClone(value));
+        })(),
       ).rejects.toThrow(/upstream reset/);
+
+      expect(yielded.at(-1)).toMatchObject({
+        entries: [],
+        truncatedByTokenLimit: true,
+      });
     });
   });
 

@@ -346,7 +346,7 @@ describe("SubAgentTool delegated Session link", () => {
         state: "output-error",
         errorText: "Sub-agent did not complete: boom",
         output: undefined,
-      } as Partial<ToolUIPart>),
+      }),
     ],
     [
       "stopped",
@@ -354,7 +354,7 @@ describe("SubAgentTool delegated Session link", () => {
         state: "output-error",
         errorText: "Sub-agent did not complete: Stopped before finishing.",
         output: undefined,
-      } as Partial<ToolUIPart>),
+      }),
     ],
   ])("offers Open session for a %s delegation", (_label, toolPart) => {
     renderExpanded(toolPart);
@@ -424,7 +424,7 @@ describe("SubAgentTool delegated Session link", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("keeps the link when the delegated Session list has not loaded or is incomplete", () => {
+  it("keeps the link when the list has not loaded or still holds the delegated Session", () => {
     const { unmount } = render(
       <SubAgentTool
         toolPart={delegatedPart()}
@@ -468,7 +468,7 @@ describe("SubAgentTool delegated Session link", () => {
       <SubAgentTool
         toolPart={delegatedPart({
           toolCallId: "call-2",
-        } as Partial<ToolUIPart>)}
+        })}
         messageMetadata={metadata}
         scope={scope}
       />,

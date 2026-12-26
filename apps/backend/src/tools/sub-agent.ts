@@ -120,8 +120,8 @@ const activityEntries = (
 
 type StepText = { step: number; text: string };
 
-// why: numbered as activityEntries numbers them, so an answer's step finds its rows
-const stepTexts = (message: PlatypusUIMessage | undefined): StepText[] => {
+// why: one text entry per step; the last step that wrote text is the answer
+const stepTexts = (message: PlatypusUIMessage | undefined): string[] => {
   const steps: StepText[] = [];
   let step = 0;
   for (const part of message?.parts ?? []) {
@@ -133,7 +133,7 @@ const stepTexts = (message: PlatypusUIMessage | undefined): StepText[] => {
     if (last?.step === step) last.text += `\n\n${text}`;
     else steps.push({ step, text });
   }
-  return steps;
+  return steps.map((entry) => entry.text);
 };
 
 const finalToolResult = (
@@ -535,16 +535,15 @@ export const createSubAgentDelegate = (
             ? await started.drive.done
             : await failBeforeDrive(run, started.setupError);
 
-        // why: a cut-short run never wrote its final message, so every note goes back as the partial answer; each is then shown once, in the Response, not also on the activity rows
+        // why: a cut-short run never wrote its final message, so every note goes back as the partial answer
         const written = stepTexts(latest);
-        const allText = written.map((s) => s.text).join("\n\n");
+        const allText = written.join("\n\n");
         const truncatedByTokenLimit = outcome.truncated;
         const stoppedAtStepLimit = outcome.stoppedAtStepLimit;
         const cutShort = truncatedByTokenLimit || stoppedAtStepLimit;
         const answer = cutShort ? undefined : written.at(-1);
         const text =
-          (answer?.text ?? allText) ||
-          summarizeToolResult(finalToolResult(latest));
+          (answer ?? allText) || summarizeToolResult(finalToolResult(latest));
 
         if (outcome.failure) {
           const cancelled = outcome.status === "cancelled";
