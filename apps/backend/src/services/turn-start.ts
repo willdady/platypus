@@ -241,19 +241,11 @@ const startTurnInner = async (
   };
 
   const a2a = isA2aAgentSession(existingAgentSession[0] ?? newAgentSession);
-  const inboxSession = existingAgentSession[0] ?? newAgentSession;
+  // why: a new Session is only ever created as an A2A one; anything else is own
   const ownsInbox =
-    inboxSession === undefined ||
-    isOwnInboxSession({
-      triggerRunId:
-        "triggerRunId" in inboxSession ? inboxSession.triggerRunId : null,
-      a2aEndpointId:
-        "a2aEndpointId" in inboxSession ? inboxSession.a2aEndpointId : null,
-      parentAgentSessionId:
-        "parentAgentSessionId" in inboxSession
-          ? inboxSession.parentAgentSessionId
-          : null,
-    });
+    existingAgentSession[0] !== undefined
+      ? isOwnInboxSession(existingAgentSession[0])
+      : newAgentSession === undefined;
   const sink = new AgentSessionSink({
     orgId: scope.orgId,
     workspaceId: scope.workspaceId,

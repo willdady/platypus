@@ -202,22 +202,24 @@ describe("an overflow right after a tool step (R3)", () => {
     let reads = 0;
     const delivered: Promise<unknown>[] = [];
     const driveSteering: DriveSteering = {
-      streamOptions: steering.streamOptions,
-      readInbox: () => {
-        reads += 1;
-        if (reads === 2) {
-          delivered.push(
-            steering.steer(
-              {
-                role: "user",
-                content: [{ type: "text", text: "steer after tool" }],
-              },
-              "entry-1",
-            ),
-          );
-        }
-        return Promise.resolve();
-      },
+      startAttempt: () => ({
+        streamOptions: steering.streamOptions,
+        readInbox: () => {
+          reads += 1;
+          if (reads === 2) {
+            delivered.push(
+              steering.steer(
+                {
+                  role: "user",
+                  content: [{ type: "text", text: "steer after tool" }],
+                },
+                "entry-1",
+              ),
+            );
+          }
+          return Promise.resolve();
+        },
+      }),
     };
 
     const { result } = await runAgentSession(model, driveSteering);

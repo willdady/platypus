@@ -5,6 +5,7 @@ import type { FileExtractionContext, StorageBackend } from "./types.ts";
 import { getStorage } from "./index.ts";
 import { logger } from "../logger.ts";
 import { ValidationError } from "../errors.ts";
+import { isSteeringMessagePart } from "../services/steering-message-parts.ts";
 import {
   assertValidStorageKey,
   agentSessionStorageKeyPrefix,
@@ -210,16 +211,10 @@ const mapMessageParts = async (
 ): Promise<unknown[]> => {
   const mapped = await Promise.all(
     parts.map(async (part): Promise<unknown> => {
-      if (
-        typeof part === "object" &&
-        part !== null &&
-        (part as { type?: unknown }).type === "steering-message"
-      ) {
-        const nested = (part as { parts?: unknown }).parts;
-        if (!Array.isArray(nested)) return part;
+      if (isSteeringMessagePart(part)) {
         return {
           ...part,
-          parts: await mapMessageParts(nested, mapPart),
+          parts: await mapMessageParts(part.parts, mapPart),
         };
       }
       return mapPart(part);

@@ -33,13 +33,15 @@ import {
   isOwnInboxSession,
   loadActivePath,
 } from "./agent-session-messages.ts";
-export { isOwnInboxSession };
 import {
   deleteUnreferencedStoredFileKeys,
   partsHaveDataUrl,
   storedFileKeysFromParts,
 } from "./agent-session-inbox-files.ts";
-import { savedSteeringEntryIds } from "./steering-message.ts";
+import {
+  markInboxEntriesDelivered,
+  savedSteeringEntryIds,
+} from "./steering-message.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import type { WorkspaceScope } from "../scope.ts";
 import { errorMessage } from "../utils/error-message.ts";
@@ -520,23 +522,18 @@ const startNextTurnFromInboxInner = async ({
         ),
       )
       .limit(1);
-    if (existingMessage) {
-      await setWaitingEntry(db, agentSessionId, entry.id, {
-        state: "delivered",
-        updatedAt: new Date(),
-      });
-      continue;
-    }
-
-    const savedSteering = await savedSteeringEntryIds({
-      database: db,
-      agentSessionId,
-      ids: [entry.id],
-    });
+    const savedSteering = existingMessage
+      ? new Set([entry.id])
+      : await savedSteeringEntryIds({
+          database: db,
+          agentSessionId,
+          ids: [entry.id],
+        });
     if (savedSteering.has(entry.id)) {
-      await setWaitingEntry(db, agentSessionId, entry.id, {
-        state: "delivered",
-        updatedAt: new Date(),
+      await markInboxEntriesDelivered({
+        database: db,
+        agentSessionId,
+        ids: [entry.id],
       });
       continue;
     }

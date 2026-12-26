@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, ne, or } from "drizzle-orm";
+import { and, eq, ne, or } from "drizzle-orm";
 import { db, type Tx } from "../../index.ts";
 import {
   transactionWithFollowUp,
@@ -8,7 +8,6 @@ import {
 import {
   agent as agentTable,
   agentSession as agentSessionTable,
-  agentSessionInbox as agentSessionInboxTable,
   agentSessionMessage,
   workspace as workspaceTable,
 } from "../../db/schema.ts";
@@ -20,6 +19,7 @@ import {
   stillAwaits,
 } from "../../services/agent-session-messages.ts";
 import {
+  markInboxEntriesDelivered,
   rewriteSteeringPartsForStorage,
   steeringEntryIdsFromParts,
 } from "../../services/steering-message.ts";
@@ -342,20 +342,23 @@ export class AgentSessionSink implements RunSink {
     return Promise.resolve();
   }
 
+  private async flushReply(messages: PlatypusUIMessage[]): Promise<void> {
+    this.latestMessages = messages;
+    await this.flusher?.flush();
+  }
+
   async onOutput(ctx: {
     runId: RunId;
     messages: PlatypusUIMessage[];
   }): Promise<void> {
-    this.latestMessages = ctx.messages;
-    await this.flusher?.flush();
+    await this.flushReply(ctx.messages);
   }
 
   async onSteeringDelivered(ctx: {
     runId: RunId;
     messages: PlatypusUIMessage[];
   }): Promise<void> {
-    this.latestMessages = ctx.messages;
-    await this.flusher?.flush();
+    await this.flushReply(ctx.messages);
   }
 
   async onFinish(ctx: {
@@ -578,19 +581,11 @@ export class AgentSessionSink implements RunSink {
               ...content,
             });
           }
-          const steeringIds = steeringEntryIdsFromParts(parts);
-          if (steeringIds.length > 0) {
-            await tx
-              .update(agentSessionInboxTable)
-              .set({ state: "delivered", updatedAt: new Date() })
-              .where(
-                and(
-                  eq(agentSessionInboxTable.agentSessionId, this.runId),
-                  inArray(agentSessionInboxTable.id, steeringIds),
-                  eq(agentSessionInboxTable.state, "waiting"),
-                ),
-              );
-          }
+          await markInboxEntriesDelivered({
+            database: tx,
+            agentSessionId: this.runId,
+            ids: steeringEntryIdsFromParts(parts),
+          });
         }
 
         await this.updateHeldAgentSession(tx, dbValues);

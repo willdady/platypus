@@ -4,6 +4,7 @@ import {
 } from "@platypus/schemas";
 import type { CappedFilePart } from "@platypus/schemas";
 import type { PlatypusUIMessage } from "../types.ts";
+import { isSteeringMessagePart } from "./steering-message-parts.ts";
 import { classifyFilePart } from "./file-classification.ts";
 import { fenceContextData, fitBoundedPrefix } from "./context-text.ts";
 import {
@@ -289,7 +290,7 @@ const normalizePart = async (
   passthroughFileTypes: string[],
   options: { maxExtractedTextChars: number },
 ): Promise<NormalizedPart> => {
-  if (part.type === "steering-message") {
+  if (isSteeringMessagePart(part)) {
     const nested = await Promise.all(
       part.parts.map((nestedPart) =>
         normalizePart(nestedPart as MessagePart, passthroughFileTypes, options),

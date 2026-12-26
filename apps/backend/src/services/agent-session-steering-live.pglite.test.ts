@@ -17,6 +17,7 @@ import type {
 import { MockLanguageModelV3, convertArrayToReadableStream } from "ai/test";
 import { z } from "zod";
 import type { ConcreteModelId } from "@platypus/schemas";
+import { registerToolGate } from "../tool-gates/index.ts";
 import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
 import {
   makePluginContext,
@@ -28,6 +29,17 @@ import { composeToolSet, registerToolSet } from "../tools/index.ts";
 import { CORE_BUILTIN_OWNER } from "../plugins/registry.ts";
 
 const HOLD_TOOL_SET = "test.steering-hold-2595";
+const approvalGate = { ask: false };
+
+registerToolGate({
+  id: "test.steering-approval-2595",
+  name: "Steering approval test",
+  timeoutMs: 1_000,
+  evaluate: () =>
+    approvalGate.ask
+      ? ({ verdict: "ask", reason: "Risky." } as const)
+      : ({ verdict: "allow" } as const),
+});
 const holdTool = {
   started: null as (() => void) | null,
   release: null as Promise<void> | null,
@@ -196,6 +208,7 @@ useTempDiskStorage();
 const { startTurn } = await import("./turn-start.ts");
 const { createInboxEntry, listWaitingInboxEntries } =
   await import("./agent-session-inbox.ts");
+const { createInboxSteering } = await import("./agent-session-steering.ts");
 const { loadActivePath } = await import("./agent-session-messages.ts");
 const { runRegistry } = await import("../runs/run-registry.ts");
 const { deleteUnreferencedStoredFileKeys } =
@@ -248,6 +261,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   providerState.prompts = [];
   providerState.doStream = null;
+  approvalGate.ask = false;
   holdTool.started = null;
   holdTool.release = null;
   holdTool.released = null;
@@ -932,6 +946,127 @@ describe("steering a running reply with the real AgentRunner", () => {
     ).toBe(true);
     expect(userTextsOf(1).join(" ")).not.toContain("retry reading me");
     expect(userTextsOf(2).at(-1)).toContain("retry reading me");
+  });
+
+  it("waits for a Tool approval and then joins the reply that carries on", async () => {
+    await seedSession();
+    await pg.exec(`
+      UPDATE "agent"
+      SET "tool_set_ids" = '["${HOLD_TOOL_SET}"]'::jsonb
+      WHERE "id" = '${AGENT}'
+    `);
+    approvalGate.ask = true;
+    holdTool.release = Promise.resolve();
+    providerState.doStream = () => {
+      if (providerState.prompts.length === 1) {
+        return Promise.resolve({
+          stream: convertArrayToReadableStream(
+            toolCallChunks("holdWork", "tc1"),
+          ),
+        });
+      }
+      return textReply("After approval.", "t2");
+    };
+
+    await startLiveTurn();
+    await vi.waitFor(
+      async () => {
+        const messages = await activeMessages();
+        const pendingApproval = messages
+          .at(-1)
+          ?.parts.find(
+            (part) =>
+              (part as { state?: string }).state === "approval-requested",
+          );
+        expect(pendingApproval).toBeDefined();
+        expect(await sessionStatus()).toBe("succeeded");
+      },
+      { timeout: 10_000 },
+    );
+    expect(providerState.prompts).toHaveLength(1);
+
+    await steerEntry("entry-approval", "after approval");
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(await inboxStates()).toEqual([
+      { id: "entry-approval", state: "waiting", taken_by: null },
+    ]);
+    expect(providerState.prompts).toHaveLength(1);
+
+    const pending = (await activeMessages()).at(-1);
+    if (!pending) throw new Error("Expected a pending approval reply");
+    const pendingPart = pending.parts.find(
+      (part) => (part as { state?: string }).state === "approval-requested",
+    ) as unknown as { approval?: { id?: string } };
+    const approvalId = pendingPart.approval?.id;
+    if (!approvalId) throw new Error("Expected an approval request");
+
+    const response = await startTurn({
+      scope: ownerScope(),
+      agentSessionId: SESSION,
+      request: {
+        trigger: "respond-to-approvals",
+        messageId: pending.id,
+        responses: [{ approvalId, approved: true }],
+      },
+      includeMemories: true,
+      origin: "http://backend",
+      caller: "owner",
+    });
+    await vi.waitFor(
+      async () => {
+        expect(providerState.prompts).toHaveLength(2);
+        expect((await inboxStates())[0]?.state).toBe("delivered");
+        expect(await sessionStatus()).toBe("succeeded");
+      },
+      { timeout: 10_000 },
+    );
+    await response.body?.cancel();
+
+    const call = conversationOf(1);
+    expect(call.at(-1)?.role).toBe("user");
+    expect(textOfUserMessage(call.at(-1)!)).toBe("after approval");
+    expect(call.some((message) => message.role === "tool")).toBe(true);
+
+    const messages = await activeMessages();
+    const reply = messages.at(-1);
+    expect(reply?.id).toBe(pending.id);
+    expect(
+      reply?.parts.some(
+        (part) =>
+          part.type === "steering-message" && part.id === "entry-approval",
+      ),
+    ).toBe(true);
+  });
+
+  it("claims a waiting steering entry once when two instances read it together", async () => {
+    await seedSession();
+    await pg.query(
+      `INSERT INTO "agent_session_inbox"
+         ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
+       VALUES ($1, 'entry-race', 1, 'user', 'steer',
+               '[{"type":"text","text":"once"}]'::jsonb, 'waiting')`,
+      [SESSION],
+    );
+    const base = {
+      orgId: ORG,
+      workspaceId: WORKSPACE,
+      agentSessionId: SESSION,
+      origin: "http://backend",
+      passthroughFileTypes: ["image/*"],
+      textBudgetChars: 50_000,
+    };
+    const first = createInboxSteering({ ...base, claimToken: "instance-a" });
+    const second = createInboxSteering({ ...base, claimToken: "instance-b" });
+
+    await Promise.all([
+      first.startAttempt().readInbox(),
+      second.startAttempt().readInbox(),
+    ]);
+
+    const rows = await inboxStates();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.state).toBe("waiting");
+    expect(["instance-a", "instance-b"]).toContain(rows[0]?.taken_by);
   });
 
   it("never reads the Inbox for an A2A Session", async () => {

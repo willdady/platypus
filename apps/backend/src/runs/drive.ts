@@ -311,6 +311,7 @@ const modelLoop = ({
     InferUIMessageChunk<PlatypusUIMessage>,
     InferUIMessageChunk<PlatypusUIMessage>
   >();
+  const steeringAttempt = steering?.startAttempt();
 
   const start = () => {
     // why: stamped just before streamText; any later undercounts the model time
@@ -322,7 +323,7 @@ const modelLoop = ({
         noProgress,
         overflowRecovery,
       ),
-      ...(steering ? steering.streamOptions() : {}),
+      ...(steeringAttempt ? steeringAttempt.streamOptions() : {}),
       onStepEnd: async (step: RunStep) => {
         completedSteps.push(step as LoopStep);
         stepMessages.push(
@@ -332,7 +333,7 @@ const modelLoop = ({
         onStepFinish?.(step);
         run.onStep(step);
         // why: streamText awaits this before deciding whether another step runs
-        if (steering) await steering.readInbox();
+        if (steeringAttempt) await steeringAttempt.readInbox();
       },
       onChunk: () => {
         run.onStreamChunk();
@@ -381,10 +382,10 @@ const modelLoop = ({
     return result;
   };
 
-  const started = steering
+  const started = steeringAttempt
     ? (async () => {
         // why: waiting entries join the first model call, so read before streamText starts
-        await steering.readInbox();
+        await steeringAttempt.readInbox();
         return start();
       })()
     : Promise.resolve(start());

@@ -57,6 +57,7 @@ import { startTurn } from "../services/turn-start.ts";
 import { normalizeWebToolParts } from "../runs/web-tool-normalize.ts";
 import {
   deleteMessage,
+  isOwnInboxSession,
   loadActivePath,
   switchActivePath,
   type StoredAgentSessionMessage,
@@ -80,7 +81,6 @@ import {
 import { loadDelegatedBy } from "../services/agent-session-delegated.ts";
 import {
   createInboxEntry,
-  isOwnInboxSession,
   listWaitingInboxEntries,
   markWaitingInboxRemovedForSession,
   removeInboxEntry,

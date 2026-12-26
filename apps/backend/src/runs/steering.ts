@@ -11,9 +11,13 @@ export type RunSteering = {
   };
 };
 
-export type DriveSteering = {
+export type SteeringAttempt = {
   readInbox: () => Promise<void>;
   streamOptions: RunSteering["streamOptions"];
+};
+
+export type DriveSteering = {
+  startAttempt: () => SteeringAttempt;
 };
 
 // why: the SDK's steering entry points are experimental and live behind this module only

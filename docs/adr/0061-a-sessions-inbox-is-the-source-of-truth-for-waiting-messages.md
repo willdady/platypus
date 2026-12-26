@@ -39,8 +39,10 @@ holding that part. Stored parts carry the storage reference the Inbox entry
 already had, and a later Turn reads those files in again and counts them as
 used. An entry the SDK reports not delivered for any reason has `taken_by`
 cleared and then follows the existing next-Turn rules. A reply that ends at the
-Step ceiling or to wait for a Tool approval delivers nothing and starts its next
-Turn once, and a failed read is logged without failing the reply. Before any
+Step ceiling delivers nothing and starts its next Turn once; a reply that stops
+to wait for a Tool approval reads nothing either, so the entry waits until the
+User answers and then joins the reply that carries on. A failed read is logged
+without failing the reply. Before any
 entry is delivered, a saved message that already holds a `steering-message` part
 with its id means the entry is only marked `delivered`. No `NOTIFY` and no timer
 wake steering.

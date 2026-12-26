@@ -6,31 +6,35 @@ import {
 } from "../db/schema.ts";
 import { canonicalStorageKeyFromUrl } from "../storage/file-reference.ts";
 import type { PlatypusUIMessage } from "../types.ts";
+import {
+  isSteeringMessagePart,
+  steeringEntryIdsFromParts,
+  type SteeringMessagePart,
+} from "./steering-message-parts.ts";
 
-type SteeringMessagePart = {
-  type: "steering-message";
-  id: string;
-  parts: unknown[];
+export { steeringEntryIdsFromParts };
+
+export const markInboxEntriesDelivered = async ({
+  database,
+  agentSessionId,
+  ids,
+}: {
+  database: Executor;
+  agentSessionId: string;
+  ids: readonly string[];
+}): Promise<void> => {
+  if (ids.length === 0) return;
+  await database
+    .update(agentSessionInboxTable)
+    .set({ state: "delivered", updatedAt: new Date() })
+    .where(
+      and(
+        eq(agentSessionInboxTable.agentSessionId, agentSessionId),
+        inArray(agentSessionInboxTable.id, [...new Set(ids)]),
+        eq(agentSessionInboxTable.state, "waiting"),
+      ),
+    );
 };
-
-const isSteeringMessagePart = (part: unknown): part is SteeringMessagePart =>
-  typeof part === "object" &&
-  part !== null &&
-  (part as { type?: unknown }).type === "steering-message" &&
-  typeof (part as { id?: unknown }).id === "string" &&
-  Array.isArray((part as { parts?: unknown }).parts);
-
-export const steeringEntryIdsFromParts = (parts: unknown): string[] => {
-  if (!Array.isArray(parts)) return [];
-  const ids: string[] = [];
-  for (const part of parts) {
-    if (isSteeringMessagePart(part)) ids.push(part.id);
-  }
-  return ids;
-};
-
-export const steeringPartHasEntryId = (parts: unknown, id: string): boolean =>
-  steeringEntryIdsFromParts(parts).includes(id);
 
 // why: a saved part with this entry's id means a crash or another writer already delivered it
 export const savedSteeringEntryIds = async ({
@@ -69,7 +73,8 @@ export const savedSteeringEntryIds = async ({
 type StoredFilePart = {
   type: "file";
   url: string;
-  [key: string]: unknown;
+  mediaType?: string;
+  filename?: string;
 };
 
 const isStoredFilePart = (part: unknown): part is StoredFilePart =>
@@ -85,6 +90,7 @@ const rewriteSteeringPart = (
 ): SteeringMessagePart => {
   if (!Array.isArray(entryParts)) return part;
   const source = entryParts as readonly unknown[];
+  // why: normalization keeps one converted part per Inbox part, so the indices line up
   const parts = part.parts.map((nested, index) => {
     if (
       typeof nested !== "object" ||
@@ -98,7 +104,16 @@ const rewriteSteeringPart = (
     const { providerReference: _providerReference, ...rest } = nested as {
       providerReference?: unknown;
     };
-    return { ...rest, url: entryPart.url };
+    return {
+      ...rest,
+      ...(typeof entryPart.mediaType === "string"
+        ? { mediaType: entryPart.mediaType }
+        : {}),
+      ...(typeof entryPart.filename === "string"
+        ? { filename: entryPart.filename }
+        : {}),
+      url: entryPart.url,
+    };
   });
   return { ...part, parts };
 };

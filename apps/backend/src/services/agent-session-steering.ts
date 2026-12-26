@@ -5,8 +5,16 @@ import { agentSessionInbox as agentSessionInboxTable } from "../db/schema.ts";
 import { inlineFileUrls } from "../storage/utils.ts";
 import { normalizeFileParts } from "./file-gate.ts";
 import { convertDataPart } from "../sandbox/upload-note.ts";
-import { createRunSteering, type DriveSteering } from "../runs/steering.ts";
-import { savedSteeringEntryIds } from "./steering-message.ts";
+import {
+  createRunSteering,
+  type DriveSteering,
+  type RunSteering,
+} from "../runs/steering.ts";
+import {
+  markInboxEntriesDelivered,
+  savedSteeringEntryIds,
+} from "./steering-message.ts";
+import { errorLogFields } from "./error-log-fields.ts";
 import { logger } from "../logger.ts";
 
 type InboxRow = typeof agentSessionInboxTable.$inferSelect;
@@ -20,9 +28,6 @@ export type InboxSteeringOptions = {
   passthroughFileTypes: readonly string[];
   textBudgetChars: number;
 };
-
-const errorName = (error: unknown): string =>
-  error instanceof Error ? error.name : typeof error;
 
 const messageForEntry = async (
   entry: InboxRow,
@@ -57,7 +62,6 @@ const messageForEntry = async (
 export const createInboxSteering = (
   options: InboxSteeringOptions,
 ): DriveSteering => {
-  const steering = createRunSteering();
   const { agentSessionId, claimToken } = options;
 
   const releaseTakenBy = async (id: string): Promise<void> => {
@@ -74,13 +78,17 @@ export const createInboxSteering = (
         );
     } catch (error) {
       logger.error(
-        { agentSessionId, inboxEntryId: id, errorName: errorName(error) },
+        {
+          agentSessionId,
+          inboxEntryId: id,
+          ...errorLogFields(error),
+        },
         "Failed to release a steering Inbox entry",
       );
     }
   };
 
-  const readInboxInner = async (): Promise<void> => {
+  const readInboxInner = async (steering: RunSteering): Promise<void> => {
     const taken = await db
       .update(agentSessionInboxTable)
       .set({ takenBy: claimToken, updatedAt: new Date() })
@@ -100,31 +108,33 @@ export const createInboxSteering = (
         left.position - right.position || left.id.localeCompare(right.id),
     );
 
-    const saved = await savedSteeringEntryIds({
-      database: db,
-      agentSessionId,
-      ids: taken.map((entry) => entry.id),
-    });
+    let saved: Set<string>;
+    try {
+      saved = await savedSteeringEntryIds({
+        database: db,
+        agentSessionId,
+        ids: taken.map((entry) => entry.id),
+      });
+    } catch (error) {
+      // why: nothing was steered yet, so the next step can take these again
+      await Promise.all(taken.map((entry) => releaseTakenBy(entry.id)));
+      throw error;
+    }
 
     for (const entry of taken) {
       if (saved.has(entry.id)) {
         try {
-          await db
-            .update(agentSessionInboxTable)
-            .set({ state: "delivered", updatedAt: new Date() })
-            .where(
-              and(
-                eq(agentSessionInboxTable.agentSessionId, agentSessionId),
-                eq(agentSessionInboxTable.id, entry.id),
-                eq(agentSessionInboxTable.state, "waiting"),
-              ),
-            );
+          await markInboxEntriesDelivered({
+            database: db,
+            agentSessionId,
+            ids: [entry.id],
+          });
         } catch (error) {
           logger.error(
             {
               agentSessionId,
               inboxEntryId: entry.id,
-              errorName: errorName(error),
+              ...errorLogFields(error),
             },
             "Failed to mark a saved steering Inbox entry delivered",
           );
@@ -141,7 +151,7 @@ export const createInboxSteering = (
           {
             agentSessionId,
             inboxEntryId: entry.id,
-            errorName: errorName(error),
+            ...errorLogFields(error),
           },
           "Failed to prepare a steering Inbox entry",
         );
@@ -159,7 +169,7 @@ export const createInboxSteering = (
             {
               agentSessionId,
               inboxEntryId: entry.id,
-              errorName: errorName(error),
+              ...errorLogFields(error),
             },
             "Failed to steer a running reply",
           );
@@ -169,16 +179,21 @@ export const createInboxSteering = (
   };
 
   return {
-    streamOptions: steering.streamOptions,
-    readInbox: async () => {
-      try {
-        await readInboxInner();
-      } catch (error) {
-        logger.error(
-          { agentSessionId, errorName: errorName(error) },
-          "Failed to read the steering Inbox",
-        );
-      }
+    startAttempt: () => {
+      const steering = createRunSteering();
+      return {
+        streamOptions: steering.streamOptions,
+        readInbox: async () => {
+          try {
+            await readInboxInner(steering);
+          } catch (error) {
+            logger.error(
+              { agentSessionId, ...errorLogFields(error) },
+              "Failed to read the steering Inbox",
+            );
+          }
+        },
+      };
     },
   };
 };
