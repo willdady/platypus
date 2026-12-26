@@ -536,7 +536,7 @@ export const prepareTurn = async (
         sessionPromise,
         run,
         fallbackAllowed,
-        memoryPromise.then(({ userFacts }) => userFacts),
+        memoryPromise,
       ),
       queries.getUserContexts(user.id, workspaceId),
       memoryPromise,
@@ -885,7 +885,7 @@ const loadSubAgents = async (
   session: Promise<ToolSession>,
   run: ParentRunContext | undefined,
   fallbackAllowed: boolean,
-  userFacts: Promise<MemoryFact[]>,
+  memory: Promise<{ userFacts: MemoryFact[] }>,
 ): Promise<{
   subAgents: SubAgentCatalogueEntry[];
   unavailableSubAgents: SubAgentFailure[];
@@ -955,7 +955,7 @@ const loadSubAgents = async (
     run,
     unresolved,
     scope.textBudgetChars,
-    await userFacts,
+    (await memory).userFacts,
   );
 
   return {

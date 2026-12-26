@@ -69,12 +69,12 @@ With Memory on, the **Memories** part of the system prompt holds the Workspace's
 
 Which runs take part:
 
-| Run                                  | Is given                                              | Can use                                      | Creates                             |
-| ------------------------------------ | ----------------------------------------------------- | -------------------------------------------- | ----------------------------------- |
-| Your own Session                     | User facts, the Agent's last five recaps              | Search and open its Agent's earlier Sessions | Recap and User facts                |
-| Delegated task                       | User facts, when the run that delegated it has Memory | Nothing                                      | Nothing                             |
-| Trigger run, **Include Memories** on | User facts, the Agent's last five recaps              | Search and open its Agent's earlier Sessions | Recap, with **Extract Memories** on |
-| A2A Session, **Include Memories** on | User facts, the Agent's last five recaps              | Search, without other clients' recaps        | Recap, with **Extract Memories** on |
+| Run                                  | Is given                                              | Past Sessions it can reach              | Creates                             |
+| ------------------------------------ | ----------------------------------------------------- | --------------------------------------- | ----------------------------------- |
+| Your own Session                     | User facts, the Agent's last five recaps              | Its Agent's earlier Sessions            | Recap and User facts                |
+| Delegated task                       | User facts, when the run that delegated it has Memory | None                                    | Nothing                             |
+| Trigger run, **Include Memories** on | User facts, the Agent's last five recaps              | Its Agent's earlier Sessions            | Recap, with **Extract Memories** on |
+| A2A Session, **Include Memories** on | User facts, the Agent's last five recaps              | Its past recaps, without other clients' | Recap, with **Extract Memories** on |
 
 A delegated task from a Trigger run or an A2A Session follows that run's
 **Include Memories** setting. A Trigger run or A2A Session with it off gets

@@ -3672,6 +3672,40 @@ describe("User facts for delegated Agents", () => {
     expect(factsPassedToDelegates()).toEqual([[]]);
     await turn.dispose();
   });
+
+  it("rejects a failed Memory read for an Agent with no Sub-Agents without an unhandled rejection", async () => {
+    const failure = new Error("Memory read failed");
+    const base = createInMemoryTurnQueries({
+      workspaces: [baseWorkspace],
+      agents: [baseAgent],
+      providers: [baseProvider],
+    });
+    const queries = {
+      ...base,
+      getMemorySnapshot: () => Promise.reject(failure),
+    };
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      await expect(
+        prepareTurn(
+          {
+            ...baseInput,
+            request: { agentId: baseAgent.id },
+            includeMemories: true,
+          },
+          queries,
+        ),
+      ).rejects.toBe(failure);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+  });
 });
 
 describe("past Session Memory tools", () => {
