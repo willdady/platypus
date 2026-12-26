@@ -247,8 +247,7 @@ export type SubAgentActivityEntry = {
   error?: string;
   /**
    * The note a `generating` entry wrote, once its text is finished. Absent while
-   * it streams, on the step that became `text`, and on Sessions saved before notes
-   * were kept.
+   * it streams and on entries saved before notes were kept.
    */
   text?: string;
 };

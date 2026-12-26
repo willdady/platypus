@@ -233,6 +233,22 @@ describe("polling a live run", () => {
 
     expect(pollFor({ status: "succeeded" })).toBe(0);
   });
+
+  it("applies new work from a running delegated Session and stops polling when it ends", () => {
+    const first = [message("u1", "Do it"), message("a1", "Working")];
+    read.data = { status: "running", messages: first };
+    const h = setup();
+
+    expect(pollFor({ status: "running" })).toBe(TURN_POLL_INTERVAL_MS);
+    expect(applied(h, [])).toBe(first);
+
+    const next = [message("u1", "Do it"), message("a1", "Working further")];
+    h.readLands({ status: "running", messages: next });
+    expect(applied(h, first)).toBe(next);
+
+    h.readLands({ status: "succeeded", messages: next });
+    expect(pollFor({ status: "succeeded" })).toBe(0);
+  });
 });
 
 describe("turn completion", () => {

@@ -79,6 +79,7 @@ const { harness } = vi.hoisted(() => ({
     toastInfo: vi.fn(),
     sandboxFiles: [] as File[],
     agentSessionMutate: vi.fn(),
+    delegatedSessionsMutate: vi.fn(),
     agentsMutate: vi.fn(),
     cacheMutate: vi.fn(),
     agentSessionOptions: undefined as
@@ -108,6 +109,7 @@ let lastAgentSessionMessageProps: null | {
   onSwitchAlternative: (fromId: string, toId: string) => void;
   staleToolCallIds?: ReadonlySet<string>;
   onApprovalResponse?: (approvalId: string, approved: boolean) => void;
+  delegatedSessionIds?: ReadonlySet<string>;
 } = null;
 function recordAgentSessionMessageProps(
   props: NonNullable<typeof lastAgentSessionMessageProps>,
@@ -159,9 +161,11 @@ vi.mock("swr", () => ({
         isLoading: false,
         mutate: key.includes("/sessions/")
           ? harness.agentSessionMutate
-          : key.endsWith("/agents")
-            ? harness.agentsMutate
-            : vi.fn(),
+          : key.includes("parentAgentSessionId")
+            ? harness.delegatedSessionsMutate
+            : key.endsWith("/agents")
+              ? harness.agentsMutate
+              : vi.fn(),
       };
       harness.responses.set(key, response);
     }
@@ -318,6 +322,7 @@ vi.mock("./agent-session-message", () => ({
     staleToolCallIds,
     onApprovalResponse,
     onOpenArtifact,
+    delegatedSessionIds,
   }: {
     message: PlatypusUIMessage;
     status: string;
@@ -332,6 +337,7 @@ vi.mock("./agent-session-message", () => ({
     staleToolCallIds?: ReadonlySet<string>;
     onApprovalResponse?: (approvalId: string, approved: boolean) => void;
     onOpenArtifact?: (target: ArtifactOpenTarget) => void;
+    delegatedSessionIds?: ReadonlySet<string>;
   }) {
     agentSessionMessageRendered(message.id);
     recordAgentSessionMessageProps({
@@ -342,6 +348,7 @@ vi.mock("./agent-session-message", () => ({
       onSwitchAlternative,
       staleToolCallIds,
       onApprovalResponse,
+      delegatedSessionIds,
     });
     return (
       <div>
@@ -1605,6 +1612,8 @@ beforeEach(() => {
   harness.sandboxFiles = [];
   harness.agentSessionMutate.mockReset();
   harness.agentSessionMutate.mockResolvedValue(undefined);
+  harness.delegatedSessionsMutate.mockReset();
+  harness.delegatedSessionsMutate.mockResolvedValue(undefined);
   harness.agentsMutate.mockReset();
   harness.agentsMutate.mockResolvedValue(undefined);
   harness.cacheMutate.mockReset();
@@ -4346,5 +4355,439 @@ describe("User fact Tools refresh the Memory page data", () => {
     renderAgentSession();
 
     expect(harness.cacheMutate).not.toHaveBeenCalled();
+  });
+});
+
+describe("the delegated Session list", () => {
+  const LIST_SUFFIX = "sessions?parentAgentSessionId=agent-session-1&limit=100";
+  const LIST_KEY = `http://test/organizations/org1/workspaces/ws1/${LIST_SUFFIX}`;
+
+  const delegatedMessage = (
+    id: string,
+    toolCallId: string,
+    sessionId: string,
+  ) =>
+    ({
+      id,
+      role: "assistant",
+      metadata: { delegatedSessions: { [toolCallId]: sessionId } },
+      parts: [
+        {
+          type: "tool-delegate",
+          toolCallId,
+          state: "output-available",
+          input: { subAgent: "Research Bot", task: "Find it" },
+          output: { entries: [], text: "Found it." },
+        },
+      ],
+    }) as unknown as PlatypusUIMessage;
+
+  const listCalls = () =>
+    harness.swrCalls.filter((call) =>
+      String(call.key).includes("parentAgentSessionId"),
+    );
+
+  it("makes no request when no message has delegated tasks", () => {
+    harness.turn.messages = [message("u1", "q"), message("a1", "a")];
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: harness.turn.messages,
+      agentId: "a1",
+    });
+
+    renderAgentSession();
+
+    expect(listCalls()).toHaveLength(0);
+    expect(harness.delegatedSessionsMutate).not.toHaveBeenCalled();
+  });
+
+  it("makes one request for a parent Session with several delegated rows", () => {
+    harness.turn.messages = [
+      delegatedMessage("a1", "call-1", "s1"),
+      delegatedMessage("a2", "call-1", "s2"),
+    ];
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: harness.turn.messages,
+      agentId: "a1",
+    });
+
+    renderAgentSession();
+
+    expect(new Set(listCalls().map((call) => call.key))).toEqual(
+      new Set([LIST_KEY]),
+    );
+  });
+
+  it("passes the complete list's ids to the rows", () => {
+    harness.turn.messages = [delegatedMessage("a1", "call-1", "s1")];
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: harness.turn.messages,
+      agentId: "a1",
+    });
+    harness.data.set(LIST_SUFFIX, {
+      results: [{ id: "s1" }, { id: "s2" }],
+      totalCount: 2,
+    });
+
+    renderAgentSession();
+
+    expect(lastAgentSessionMessageProps?.delegatedSessionIds).toEqual(
+      new Set(["s1", "s2"]),
+    );
+  });
+
+  it("passes no deleted-Session check until the list holds every result", () => {
+    harness.turn.messages = [delegatedMessage("a1", "call-1", "s1")];
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: harness.turn.messages,
+      agentId: "a1",
+    });
+    harness.data.set(LIST_SUFFIX, {
+      results: [{ id: "s1" }],
+      totalCount: 2,
+    });
+
+    renderAgentSession();
+
+    expect(lastAgentSessionMessageProps?.delegatedSessionIds).toBeUndefined();
+  });
+
+  it("passes the same Set to rows when a poll returns the same ids with different statuses", () => {
+    const delegated = delegatedMessage("a1", "call-1", "s1");
+    harness.turn.messages = [delegated];
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: [delegated],
+      agentId: "a1",
+    });
+    harness.responses.set(LIST_KEY, {
+      data: {
+        results: [
+          { id: "s1", status: "running" },
+          { id: "s2", status: "running" },
+        ],
+        totalCount: 2,
+      },
+      isLoading: false,
+      mutate: harness.delegatedSessionsMutate,
+    });
+
+    const view = renderAgentSession();
+    const first = lastAgentSessionMessageProps?.delegatedSessionIds;
+    expect(first).toEqual(new Set(["s1", "s2"]));
+
+    harness.responses.set(LIST_KEY, {
+      data: {
+        results: [
+          { id: "s1", status: "succeeded" },
+          { id: "s2", status: "running" },
+        ],
+        totalCount: 2,
+      },
+      isLoading: false,
+      mutate: harness.delegatedSessionsMutate,
+    });
+    view.rerender(agentSessionView());
+
+    expect(lastAgentSessionMessageProps?.delegatedSessionIds).toBe(first);
+  });
+
+  it("keeps the last message's link while a Turn runs even when the complete list lacks its new id", () => {
+    const delegated = delegatedMessage("a1", "call-1", "new-session");
+    harness.turn.messages = [message("u1", "q"), delegated];
+    harness.turn.status = "streaming";
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "running",
+      messages: harness.turn.messages,
+      agentId: "a1",
+    });
+    harness.data.set(LIST_SUFFIX, {
+      results: [{ id: "older-session" }],
+      totalCount: 1,
+    });
+
+    renderAgentSession();
+
+    expect(lastAgentSessionMessageProps?.delegatedSessionIds).toBeUndefined();
+  });
+
+  it("keeps the last message's link after the Turn ends until the refresh finishes", async () => {
+    const delegated = delegatedMessage("a1", "call-1", "new-session");
+    harness.turn.messages = [delegated];
+    harness.turn.status = "streaming";
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "running",
+      messages: [delegated],
+      agentId: "a1",
+    });
+    harness.data.set(LIST_SUFFIX, {
+      results: [{ id: "older-session" }],
+      totalCount: 1,
+    });
+    const refresh = Promise.withResolvers<void>();
+    harness.delegatedSessionsMutate.mockReturnValue(refresh.promise);
+
+    const view = renderAgentSession();
+    expect(lastAgentSessionMessageProps?.delegatedSessionIds).toBeUndefined();
+
+    harness.turn.status = "ready";
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: [delegated],
+      agentId: "a1",
+    });
+    harness.responses.delete(AGENT_SESSION_KEY);
+    view.rerender(agentSessionView());
+
+    await waitFor(() =>
+      expect(harness.delegatedSessionsMutate).toHaveBeenCalledTimes(1),
+    );
+    expect(lastAgentSessionMessageProps?.delegatedSessionIds).toBeUndefined();
+
+    refresh.resolve();
+    await waitFor(() => {
+      const ids = lastAgentSessionMessageProps?.delegatedSessionIds;
+      expect(ids).toBeDefined();
+      expect(ids?.has("new-session")).toBe(false);
+    });
+  });
+
+  it("polls the list every 3 seconds while a turn runs and refreshes once when it ends", async () => {
+    const delegated = delegatedMessage("a1", "call-1", "s1");
+    harness.turn.messages = [delegated];
+    harness.turn.status = "streaming";
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "running",
+      messages: [delegated],
+      agentId: "a1",
+    });
+
+    const view = renderAgentSession();
+    const runningCall = listCalls().at(-1)!;
+    expect(runningCall.config?.refreshInterval).toBe(3_000);
+    expect(runningCall.config?.revalidateOnFocus).toBe(false);
+    expect(runningCall.config?.revalidateOnReconnect).toBe(false);
+    expect(harness.delegatedSessionsMutate).not.toHaveBeenCalled();
+
+    harness.delegatedSessionsMutate.mockClear();
+    harness.turn.status = "ready";
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: [delegated],
+      agentId: "a1",
+    });
+    harness.responses.delete(AGENT_SESSION_KEY);
+    view.rerender(agentSessionView());
+
+    await waitFor(() =>
+      expect(harness.delegatedSessionsMutate).toHaveBeenCalledTimes(1),
+    );
+    expect(listCalls().at(-1)!.config?.refreshInterval).toBe(0);
+  });
+});
+
+describe("a delegated task's Session", () => {
+  const messages = () => [
+    message("u1", "Find the release date"),
+    message("a1", "It shipped in March."),
+  ];
+
+  const renderDelegated = ({
+    status = "succeeded",
+    delegatedBy = {
+      agentSessionId: "parent-1",
+      agentId: "parent-agent",
+      agentName: "Parent Agent",
+      triggerRunId: null,
+    },
+    ownsWorkspace = true,
+    renderedMessages = messages(),
+  }: {
+    status?: string;
+    delegatedBy?: {
+      agentSessionId: string;
+      agentId: string;
+      agentName: string;
+      triggerRunId: string | null;
+    };
+    ownsWorkspace?: boolean;
+    renderedMessages?: PlatypusUIMessage[];
+  } = {}) => {
+    Object.assign(harness.auth, {
+      ownsWorkspace,
+      actor: ownsWorkspace ? "workspace-owner" : "org-admin",
+    });
+    harness.turn.messages = renderedMessages;
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status,
+      messages: renderedMessages,
+      agentId: "a1",
+      readOnlyReason: "delegated_task",
+      delegatedBy,
+    });
+    return renderAgentSession();
+  };
+
+  it.each([
+    [
+      "the User's own Session",
+      {
+        agentSessionId: "parent-1",
+        agentId: "parent-agent",
+        agentName: "Parent Agent",
+        triggerRunId: null,
+      },
+      "/org1/workspace/ws1/sessions/parent-1",
+    ],
+    [
+      "a Trigger run",
+      {
+        agentSessionId: "run-1",
+        agentId: "parent-agent",
+        agentName: "Trigger Parent",
+        triggerRunId: "run-1",
+      },
+      "/org1/workspace/ws1/trigger-runs/run-1",
+    ],
+    [
+      "an A2A Session",
+      {
+        agentSessionId: "a2a-1",
+        agentId: "parent-agent",
+        agentName: "A2A Parent",
+        triggerRunId: null,
+      },
+      "/org1/workspace/ws1/sessions/a2a-1",
+    ],
+  ])("names and links back to %s", (_label, delegatedBy, href) => {
+    renderDelegated({ delegatedBy });
+
+    expect(
+      screen.getByRole("link", {
+        name: `Delegated by ${delegatedBy.agentName}`,
+      }),
+    ).toHaveAttribute("href", href);
+    expect(
+      screen.getByText(
+        `This task was delegated by ${delegatedBy.agentName}, so you can't reply to it.`,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "New session" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "New session" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("adds that it failed", () => {
+    renderDelegated({ status: "failed" });
+
+    expect(
+      screen.getByText(
+        "This task was delegated by Parent Agent, so you can't reply to it.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("It did not finish.")).toBeInTheDocument();
+    expect(screen.queryByText("It was stopped.")).not.toBeInTheDocument();
+  });
+
+  it("adds that it was stopped", () => {
+    renderDelegated({ status: "cancelled" });
+
+    expect(screen.getByText("It was stopped.")).toBeInTheDocument();
+    expect(screen.queryByText("It did not finish.")).not.toBeInTheDocument();
+  });
+
+  it("adds neither when it finished", () => {
+    renderDelegated({ status: "succeeded" });
+
+    expect(screen.queryByText("It did not finish.")).not.toBeInTheDocument();
+    expect(screen.queryByText("It was stopped.")).not.toBeInTheDocument();
+  });
+
+  it("offers none of the Session-changing actions", () => {
+    harness.data.set("/agents", { results: [] });
+    renderDelegated({});
+
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "New session" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "New session" }),
+    ).not.toBeInTheDocument();
+    for (const action of ["Edit", "Delete", "Regenerate", "Approve"]) {
+      expect(
+        screen.queryByRole("button", { name: new RegExp(action) }),
+      ).not.toBeInTheDocument();
+    }
+    expect(screen.getByRole("button", { name: "Copy a1" })).toBeInTheDocument();
+  });
+
+  it("opens for an Org Admin who does not own the Workspace", () => {
+    renderDelegated({ ownsWorkspace: false });
+
+    expect(
+      screen.getByRole("link", { name: "Delegated by Parent Agent" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "This task was delegated by Parent Agent, so you can't reply to it.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("polls a running delegated Session through the normal Session read and stops when it settles", () => {
+    renderDelegated({ status: "running" });
+
+    const sessionCall = harness.swrCalls
+      .filter((call) =>
+        String(call.key).endsWith(`/sessions/${AGENT_SESSION_ID}`),
+      )
+      .at(-1)!;
+    const refreshInterval = sessionCall.config?.refreshInterval as (
+      data: unknown,
+    ) => number;
+    expect(refreshInterval({ status: "running" })).toBe(3_000);
+    expect(refreshInterval({ status: "succeeded" })).toBe(0);
+    expect(refreshInterval({ status: "failed" })).toBe(0);
+    expect(refreshInterval({ status: "cancelled" })).toBe(0);
+  });
+
+  it("keeps Files and Artifacts reachable", () => {
+    renderDelegated({
+      renderedMessages: [
+        {
+          ...message("a1", "Made a file."),
+          parts: [
+            { type: "text", text: "Made a file." },
+            {
+              type: "tool-createArtifact",
+              toolCallId: "call-1",
+              state: "output-available",
+              input: {
+                title: "Release notes",
+                type: "markdown",
+                content: "# Notes",
+              },
+              output: { id: "artifact-1", title: "Release notes", version: 1 },
+            },
+          ],
+        } as unknown as PlatypusUIMessage,
+      ],
+    });
+
+    expect(
+      screen.getByRole("button", { name: /Files in this session/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Open artifact a1" }),
+    ).toBeInTheDocument();
   });
 });

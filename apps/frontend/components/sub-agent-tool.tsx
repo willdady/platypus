@@ -1,6 +1,7 @@
 "use client";
 
 import type { ToolUIPart } from "ai";
+import Link from "next/link";
 import type {
   SubAgentActivity,
   SubAgentActivityEntry,
@@ -15,7 +16,9 @@ import {
 import { Shimmer } from "./ai-elements/shimmer";
 import { Tool, ToolContent, ToolHeader } from "./ai-elements/tool";
 import { toolCallDurationMs } from "@/lib/tool-duration";
+import { delegatedSessionIdFor } from "@/lib/delegated-sessions";
 import { toolErrorText } from "@/lib/message-parts";
+import { workspaceRoutes } from "@/lib/routes";
 import { useMemo } from "react";
 
 export const SUB_AGENT_CUT_SHORT_NOTICE =
@@ -108,21 +111,40 @@ function ResponseBlock({ text, notice }: { text: string; notice?: string }) {
 
 type SubAgentToolProps = {
   toolPart: ToolUIPart;
-  // why: resolving a duration needs both carriers, and the message already has them
+  // why: resolving a duration needs both carriers, and the delegated Session id sits beside it
   messageMetadata?: unknown;
   cleared?: boolean;
+  scope?: { orgId: string; workspaceId: string };
+  // why: absent until the parent Session's delegated Sessions have loaded in full
+  delegatedSessionIds?: ReadonlySet<string>;
 };
 
 export function SubAgentTool({
   toolPart,
   messageMetadata,
   cleared,
+  scope,
+  delegatedSessionIds,
 }: SubAgentToolProps) {
   const input = toolPart.input as { task?: string };
   const output = toolPart.output as SubAgentActivity | string | null;
   const denied = toolPart.state === "output-denied";
   const errorText = toolErrorText(toolPart);
   const subAgentName = subAgentNameOf(toolPart);
+  const delegatedSessionId = delegatedSessionIdFor(
+    messageMetadata,
+    toolPart.toolCallId,
+  );
+  const delegatedSessionDeleted =
+    delegatedSessionId !== undefined &&
+    delegatedSessionIds !== undefined &&
+    !delegatedSessionIds.has(delegatedSessionId);
+  const delegatedSessionHref =
+    delegatedSessionId && !delegatedSessionDeleted && scope
+      ? workspaceRoutes(scope.orgId, scope.workspaceId).sessions.detail(
+          delegatedSessionId,
+        )
+      : undefined;
   const isRunning =
     toolPart.state === "input-streaming" ||
     toolPart.state === "input-available";
@@ -207,6 +229,15 @@ export function SubAgentTool({
         ) : responseText ? (
           <ResponseBlock text={responseText} notice={cutShortNotice} />
         ) : null}
+
+        {delegatedSessionHref && (
+          <Link
+            href={delegatedSessionHref}
+            className="self-start text-sm text-primary underline underline-offset-4 hover:text-primary/80"
+          >
+            Open session
+          </Link>
+        )}
       </ToolContent>
     </Tool>
   );

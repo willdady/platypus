@@ -1405,6 +1405,14 @@ describe("the parent message's delegated Session reference", () => {
     expect(parentReply?.metadata?.delegatedSessions).toEqual({
       "call-1": childOk.id,
     });
+    expect(
+      parentReply?.parts.find(
+        (part) => part.type === `tool-${DELEGATE_TOOL_NAME}`,
+      ),
+    ).toMatchObject({
+      state: "output-available",
+      output: { entries: [], text: "Child answer." },
+    });
 
     await pg.exec(`DELETE FROM "agent_session"`);
     const failed = await runParentWithDelegate({
@@ -1425,6 +1433,7 @@ describe("the parent message's delegated Session reference", () => {
         state: "output-error",
       }),
     );
+    expect(JSON.stringify(failedParentReply)).not.toContain('"entries"');
   });
 
   it("puts the mapping on the parent message as soon as onStart commits, while Tools still load", async () => {

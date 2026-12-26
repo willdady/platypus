@@ -345,6 +345,8 @@ type AgentSessionMessageProps = {
   onApprovalResponse?: (approvalId: string, approved: boolean) => void;
   artifactScope?: { orgId: string; workspaceId: string };
   onOpenArtifact?: (target: ArtifactOpenTarget) => void;
+  // why: absent until the parent Session's delegated Sessions have loaded in full
+  delegatedSessionIds?: ReadonlySet<string>;
   // why: the notice points at Upload to Sandbox only where the composer offers it
   canUploadToSandbox?: boolean;
 };
@@ -367,6 +369,7 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
   onApprovalResponse,
   artifactScope,
   onOpenArtifact,
+  delegatedSessionIds,
   canUploadToSandbox = false,
 }: AgentSessionMessageProps) {
   // why: the editor shows them itself, so rendering them here duplicates them
@@ -517,6 +520,8 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
         toolPart={part}
         messageMetadata={message.metadata}
         cleared={staleToolCallIds?.has(part.toolCallId)}
+        scope={artifactScope}
+        delegatedSessionIds={delegatedSessionIds}
       />
     )),
     partRenderer(isGenericToolPart, (toolPart, i) => {

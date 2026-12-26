@@ -334,6 +334,23 @@ Tools.
 If a Sub-Agent's Instructions copied Skill text or Workspace context in by hand
 to make up for the gap, you can shorten them.
 
+### Delegated tasks have their own Sessions
+
+Each task an Agent delegates to a Sub-Agent is now saved as its own Session
+of that Sub-Agent, from the moment it starts, including when it fails or is
+stopped. Its row in the parent Session has an **Open session** link to it, for
+running, finished, failed and stopped tasks. The link opens the delegated
+Session in the same tab: it names the Agent that delegated the task and links
+back to its parent Session or Trigger run, has no message box or editing
+actions, and refreshes while the task runs. Deleting the delegated Session
+removes the link once the parent's Session list has refreshed.
+
+The delegated Session holds the full transcript. The parent Session's row shows
+only the task's latest activity while it runs, and its final **Response** when
+it ends; the stored parent message no longer keeps the full Activity list.
+Delegations saved before the upgrade are not turned into Sessions: their rows
+keep their stored Activity list and have no **Open session** link.
+
 ## Coming from 4.10
 
 ### Provider settings the Provider type cannot use are refused

@@ -355,6 +355,22 @@ describe("delegated Sessions API", () => {
       expect(body).not.toHaveProperty("a2aEndpointId");
     });
 
+    it("lets an Org Admin who does not own the Workspace read a delegated Session", async () => {
+      mockSession({ id: "user-3", role: "user" });
+      const res = await app.request(`${BASE}/del-interactive`);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        id: "del-interactive",
+        agentId: "child-agent",
+        readOnlyReason: "delegated_task",
+        delegatedBy: {
+          agentSessionId: "ui",
+          agentName: "Parent Agent",
+          triggerRunId: null,
+        },
+      });
+    });
+
     it("leaves delegatedBy off other Sessions and gives them their own readOnlyReason", async () => {
       const ui = (await (await app.request(`${BASE}/ui`)).json()) as Record<
         string,

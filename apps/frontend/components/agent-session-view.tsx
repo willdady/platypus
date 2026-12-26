@@ -1,6 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { replaceSearchParam } from "@/lib/search-params";
 import { TurnAnnouncer } from "./turn-announcer";
 import {
@@ -25,6 +26,7 @@ import { BotMessageSquare, GlobeIcon, Info, PaperclipIcon } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import {
   useEffect,
+  useLayoutEffect,
   useCallback,
   useMemo,
   useRef,
@@ -51,7 +53,14 @@ import { cn, joinUrl, optionalFetcher } from "@/lib/utils";
 import { orgRoutes, SESSIONS_TRAY_PARAM, workspaceRoutes } from "@/lib/routes";
 import { agentSessionColumnClass } from "@/lib/artifact-panel-split";
 import { isTurnInFlight, runMayBeLive } from "@/lib/turn-recovery";
-import { matchesCollectionList, scopedPath, scopedUrl } from "@/lib/api-write";
+import {
+  agentSessionListEntity,
+  matchesCollectionList,
+  scopedPath,
+  scopedUrl,
+} from "@/lib/api-write";
+import { AGENT_SESSION_LIST_POLL_INTERVAL_MS } from "@/lib/agent-session-list-poll";
+import { hasDelegatedSessions } from "@/lib/delegated-sessions";
 import { useSandboxUploads } from "@/hooks/use-sandbox-uploads";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -505,21 +514,29 @@ export function AgentSessionView({
     Boolean(agentSessionData) && !agentSessionData?.agentId;
   const a2aClientReadOnly = agentSessionData?.readOnlyReason === "a2a_client";
   const triggerRunReadOnly = agentSessionData?.readOnlyReason === "trigger_run";
-  const agentSessionReadOnlyReason = a2aClientReadOnly
-    ? agentSessionData?.a2aClientName
-      ? `This session belongs to ${agentSessionData.a2aClientName}, an A2A client. Only it can add messages.`
-      : "This session belongs to an A2A client. Only it can add messages."
-    : triggerRunReadOnly
-      ? "This session belongs to a Trigger run, so it can't be changed here."
-      : agentDetachedReadOnly
-        ? "This agent is no longer attached to this workspace. An organization admin must attach it again to continue this session."
-        : agentArchivedReadOnly
-          ? ownsWorkspace
-            ? "This agent is archived. Restore it to continue this session."
-            : "This agent is archived."
-          : agentSessionHasNoAgent
-            ? "This session has no Agent, so it can't be continued."
-            : null;
+  const delegatedTaskReadOnly =
+    agentSessionData?.readOnlyReason === "delegated_task";
+  const delegatedBy = agentSessionData?.delegatedBy;
+  const delegatedReadOnlyReason = delegatedTaskReadOnly
+    ? `This task was delegated by ${delegatedBy?.agentName ?? "another Agent"}, so you can't reply to it.`
+    : null;
+  const agentSessionReadOnlyReason =
+    delegatedReadOnlyReason ??
+    (a2aClientReadOnly
+      ? agentSessionData?.a2aClientName
+        ? `This session belongs to ${agentSessionData.a2aClientName}, an A2A client. Only it can add messages.`
+        : "This session belongs to an A2A client. Only it can add messages."
+      : triggerRunReadOnly
+        ? "This session belongs to a Trigger run, so it can't be changed here."
+        : agentDetachedReadOnly
+          ? "This agent is no longer attached to this workspace. An organization admin must attach it again to continue this session."
+          : agentArchivedReadOnly
+            ? ownsWorkspace
+              ? "This agent is archived. Restore it to continue this session."
+              : "This agent is archived."
+            : agentSessionHasNoAgent
+              ? "This session has no Agent, so it can't be continued."
+              : null);
   const canInteract = canSendMessages && !agentSessionReadOnlyReason;
 
   const agentSkills = useMemo(
@@ -569,6 +586,66 @@ export function AgentSessionView({
   }, [isAgentInfoDialogOpen, mutateAgents]);
 
   const turnInFlight = isTurnInFlight(effectiveStatus);
+  const messagesHaveDelegatedSessions = hasDelegatedSessions(messages);
+  const { data: delegatedSessionsData, mutate: mutateDelegatedSessions } =
+    useScopedSWR<{
+      results: Array<{ id: string }>;
+      totalCount: number;
+    }>(
+      agentSessionListEntity({
+        parentAgentSessionId: agentSessionId,
+        limit: 100,
+      }),
+      messagesHaveDelegatedSessions ? scope : null,
+      {
+        refreshInterval: turnInFlight ? AGENT_SESSION_LIST_POLL_INTERVAL_MS : 0,
+        dedupingInterval: 0,
+        revalidateOnFocus: false,
+        revalidateOnReconnect: false,
+      },
+    );
+  const delegatedSessionIdKey = useMemo(() => {
+    if (!delegatedSessionsData) return undefined;
+    if (
+      delegatedSessionsData.totalCount !== delegatedSessionsData.results.length
+    ) {
+      return undefined;
+    }
+    return delegatedSessionsData.results
+      .map((session) => session.id)
+      .join("\n");
+  }, [delegatedSessionsData]);
+  const delegatedSessionIds = useMemo(
+    () =>
+      delegatedSessionIdKey === undefined
+        ? undefined
+        : new Set(
+            delegatedSessionIdKey.split("\n").filter((id) => id.length > 0),
+          ),
+    [delegatedSessionIdKey],
+  );
+  const previousDelegatedTurnInFlight = useRef(turnInFlight);
+  const [delegatedSessionsRefreshPending, setDelegatedSessionsRefreshPending] =
+    useState(false);
+  const delegatedRefreshSequence = useRef(0);
+  useLayoutEffect(() => {
+    const wasRunning = previousDelegatedTurnInFlight.current;
+    previousDelegatedTurnInFlight.current = turnInFlight;
+    if (!wasRunning || turnInFlight || !messagesHaveDelegatedSessions) return;
+    const sequence = ++delegatedRefreshSequence.current;
+    setDelegatedSessionsRefreshPending(true);
+    void Promise.resolve(mutateDelegatedSessions())
+      .catch(() => {})
+      .finally(() => {
+        if (delegatedRefreshSequence.current === sequence) {
+          setDelegatedSessionsRefreshPending(false);
+        }
+      });
+  }, [turnInFlight, messagesHaveDelegatedSessions, mutateDelegatedSessions]);
+  const lastMessageDelegatedSessionIds =
+    turnInFlight || delegatedSessionsRefreshPending
+      ? undefined
+      : delegatedSessionIds;
   const previousTurnStatus = useRef(effectiveStatus);
   useEffect(() => {
     const previous = previousTurnStatus.current;
@@ -800,6 +877,7 @@ export function AgentSessionView({
     !canSendMessages ||
     a2aClientReadOnly ||
     triggerRunReadOnly ||
+    delegatedTaskReadOnly ||
     agentIsArchived ||
     agentIsDetached ? null : newSessionLoading ? (
       newSessionDisabled
@@ -1085,6 +1163,25 @@ export function AgentSessionView({
                     Over A2A from {agentSessionData.a2aClientName}
                   </p>
                 )}
+                {delegatedBy && (
+                  <p className="max-w-full break-words text-center text-xs text-muted-foreground">
+                    <Link
+                      href={
+                        delegatedBy.triggerRunId
+                          ? workspaceRoutes(
+                              orgId,
+                              workspaceId,
+                            ).triggerRuns.detail(delegatedBy.triggerRunId)
+                          : workspaceRoutes(orgId, workspaceId).sessions.detail(
+                              delegatedBy.agentSessionId,
+                            )
+                      }
+                      className="underline underline-offset-4 hover:text-foreground"
+                    >
+                      Delegated by {delegatedBy.agentName}
+                    </Link>
+                  </p>
+                )}
                 {agentSessionData?.recap && (
                   <SessionRecap
                     key={agentSessionId}
@@ -1135,6 +1232,11 @@ export function AgentSessionView({
                       staleToolCallIds={staleToolCallIds}
                       artifactScope={scope}
                       onOpenArtifact={openArtifactFromCard}
+                      delegatedSessionIds={
+                        messageIndex === messages.length - 1
+                          ? lastMessageDelegatedSessionIds
+                          : delegatedSessionIds
+                      }
                       canUploadToSandbox={canInteract && canUploadToSandbox}
                       onApprovalResponse={
                         canInteract &&
@@ -1298,11 +1400,21 @@ export function AgentSessionView({
                   {messages.length === 0 && (
                     <MemoryOffNotice orgId={orgId} workspaceId={workspaceId} />
                   )}
-                  <div className="flex items-center justify-center gap-3 py-4 px-6 border rounded-lg bg-muted/50">
-                    <p className="text-sm text-muted-foreground">
-                      {agentSessionReadOnlyReason ??
-                        "Read-only mode. Only the workspace owner can send messages."}
-                    </p>
+                  <div className="flex min-w-0 items-center justify-center gap-3 py-4 px-6 border rounded-lg bg-muted/50">
+                    <div className="min-w-0 break-words text-sm text-muted-foreground">
+                      <p>
+                        {agentSessionReadOnlyReason ??
+                          "Read-only mode. Only the workspace owner can send messages."}
+                      </p>
+                      {delegatedTaskReadOnly &&
+                        agentSessionData?.status === "failed" && (
+                          <p>It did not finish.</p>
+                        )}
+                      {delegatedTaskReadOnly &&
+                        agentSessionData?.status === "cancelled" && (
+                          <p>It was stopped.</p>
+                        )}
+                    </div>
                     {a2aClientReadOnly && canSendMessages && turnInFlight && (
                       <Button
                         type="button"

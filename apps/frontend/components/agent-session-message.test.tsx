@@ -1134,6 +1134,55 @@ describe("AgentSessionMessage sub-agent tool dispatch", () => {
     expect(screen.getByText("Task")).toBeInTheDocument();
     expect(screen.queryByText("Parameters")).not.toBeInTheDocument();
   });
+
+  it("opens each message's own delegated Session when two messages share a tool call id", () => {
+    const delegated = (id: string, sessionId: string): PlatypusUIMessage =>
+      ({
+        id,
+        role: "assistant",
+        metadata: { delegatedSessions: { "call-1": sessionId } },
+        parts: [
+          {
+            type: "tool-delegateToResearchBot",
+            toolCallId: "call-1",
+            state: "output-available",
+            input: { task: "Find the release date" },
+            output: { entries: [], text: "It shipped in March." },
+          },
+        ],
+      }) as unknown as PlatypusUIMessage;
+    const common = {
+      isLastMessage: true,
+      status: "ready" as const,
+      canSendMessages: true,
+      agents,
+      onEditStart: vi.fn(),
+      onMessageDelete: vi.fn(),
+      onRegenerate: vi.fn(),
+      onSwitchAlternative: vi.fn(),
+      onCopyMessage: vi.fn(),
+      copied: false,
+      artifactScope: { orgId: "org1", workspaceId: "ws1" },
+    };
+    render(
+      <>
+        <AgentSessionMessage {...common} message={delegated("m1", "s1")} />
+        <AgentSessionMessage {...common} message={delegated("m2", "s2")} />
+      </>,
+    );
+
+    for (const trigger of screen.getAllByText("Research Bot")) {
+      fireEvent.click(trigger);
+    }
+    expect(
+      screen
+        .getAllByRole("link", { name: "Open session" })
+        .map((link) => link.getAttribute("href")),
+    ).toEqual([
+      "/org1/workspace/ws1/sessions/s1",
+      "/org1/workspace/ws1/sessions/s2",
+    ]);
+  });
 });
 
 const NOTICES = [

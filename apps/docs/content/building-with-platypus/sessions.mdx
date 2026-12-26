@@ -390,6 +390,30 @@ number on the page and the first one to look at on a slow turn.
   is what tells you that.
 </Callout>
 
+## Opening a delegated task
+
+A Sub-Agent's row expands to show the **Task** it was given, its **Activity**,
+its **Response**, and an **Open session** link. The link opens the task's own
+Session in the same tab for every state — running, finished, failed or stopped.
+If the task's Session has been deleted, the row shows no link once the Session
+list has loaded; until then it keeps the link.
+
+While a task runs, the row shows only its current activity — one row that
+changes as the Sub-Agent moves on. The **Response** stays in the row when it
+finishes, so you don't need to open anything to read the answer. The full
+record of every step is in the delegated Session, and the parent Session's
+message no longer keeps a separate copy of the list.
+
+The delegated Session is read-only. At the top it says **Delegated by {Agent
+name}**, linking back to the Session that asked for the task, or to the Trigger
+run's page when a Trigger run asked. The message box is replaced by a line
+reading **This task was delegated by {Agent name}, so you can't reply to it.**
+A failed task adds **It did not finish.** and a stopped one adds **It was
+stopped.** There is no **New session**, editing, regenerating, message delete,
+`/compact` or Tool approval buttons. **Files**, **Artifacts** and images open as
+in any other Session, and while the task runs the page refreshes with its new
+work. An Org Admin who does not own the Workspace can open it too.
+
 ## Approving a tool call
 
 When your Operator has enabled a Tool gate, a gate can ask for a person to
@@ -825,7 +849,7 @@ starts a recap of the Session you are leaving, and the new Session opens at
 once; the old Session's messages are left as they are. Only the Workspace Owner
 sees it. It is disabled while the current screen has no messages, stays
 available while a reply is running, and is hidden when the Session's Agent is
-detached or archived, or on an A2A or Trigger run's Session. A
+detached or archived, or on an A2A, Trigger run or delegated task's Session. A
 Workspace with a
 [Provider](/concepts/providers) and no Agents shows **No agents yet** in the
 sidebar, with **Create your first agent** for the Owner; with no Provider, the

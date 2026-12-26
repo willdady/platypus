@@ -721,15 +721,25 @@ describe("createSubAgentDelegate", () => {
       });
 
       const final = yielded.at(-1)!;
-      expect(final.entries).toEqual([
-        { type: "tool-call", toolName: "webFetch", status: "completed" },
-        { type: "thinking", status: "completed" },
-        { type: "generating", status: "completed" },
-      ]);
+      expect(final.entries).toEqual([]);
       expect(final.text).toBe("Sub-agent result");
-
+      expect(
+        yielded.slice(0, -1).every((value) => value.entries.length <= 1),
+      ).toBe(true);
       expect(yielded[0].entries).toEqual([
         { type: "tool-call", toolName: "webFetch", status: "running" },
+      ]);
+      expect(yielded.flatMap((value) => value.entries)).toEqual([
+        { type: "tool-call", toolName: "webFetch", status: "running" },
+        { type: "tool-call", toolName: "webFetch", status: "completed" },
+        { type: "thinking", status: "running" },
+        { type: "thinking", status: "completed" },
+        { type: "generating", status: "running" },
+        {
+          type: "generating",
+          status: "completed",
+          text: "Sub-agent result",
+        },
       ]);
     });
 
@@ -780,7 +790,7 @@ describe("createSubAgentDelegate", () => {
       expect(yielded.at(-1)!.text).toBe("one two three");
     });
 
-    it("shows each note on its row and hands back only the final answer", async () => {
+    it("shows only the latest activity note while running and clears it for the final answer", async () => {
       const { tool, yielded } = await delegate({
         plan: {
           model: modelOf(
@@ -805,19 +815,13 @@ describe("createSubAgentDelegate", () => {
       const final = yielded.at(-1)!;
       expect(final.text).toBe("The file has 42 rows.");
       expect(modelText(tool, final)).toBe("The file has 42 rows.");
-      expect(final.entries).toEqual([
-        {
-          type: "generating",
-          status: "completed",
-          text: "I'll start by locating the file.",
-        },
-        { type: "tool-call", toolName: "webFetch", status: "completed" },
-        { type: "generating", status: "completed" },
-      ]);
-      // why: live, the answer shows as a note until the run ends and it becomes the Response
+      expect(final.entries).toEqual([]);
+      expect(yielded.every((value) => value.entries.length <= 1)).toBe(true);
       expect(
         yielded.some((value) =>
-          value.entries.some((e) => e.text === "The file has 42 rows."),
+          value.entries.some(
+            (entry) => entry.text === "I'll start by locating the file.",
+          ),
         ),
       ).toBe(true);
     });
@@ -1115,12 +1119,17 @@ describe("createSubAgentDelegate", () => {
       expect(finished?.[0]).toMatchObject({ status: "failed" });
     });
 
-    it("records the failure in the activity log before throwing", async () => {
+    it("yields the partial text and an empty activity list before throwing", async () => {
       const yielded: SubAgentActivity[] = [];
       const tool = delegateToolFor(
         buildOptions({
           plan: {
-            model: modelOf(step([{ type: "error", error: new Error("boom") }])),
+            model: modelOf(
+              step([
+                ...text("t1", "Partial finding."),
+                { type: "error", error: new Error("boom") },
+              ]),
+            ),
           },
         }),
       );
@@ -1135,10 +1144,9 @@ describe("createSubAgentDelegate", () => {
         })(),
       ).rejects.toThrow(/boom/);
 
-      expect(yielded.at(-1)?.entries).toContainEqual({
-        type: "failed",
-        status: "error",
-        error: "boom",
+      expect(yielded.at(-1)).toMatchObject({
+        entries: [],
+        text: "Partial finding.",
       });
     });
 
@@ -1158,12 +1166,13 @@ describe("createSubAgentDelegate", () => {
         }),
       });
 
-      expect(yielded.at(-1)!.entries).toContainEqual({
+      expect(yielded.flatMap((value) => value.entries)).toContainEqual({
         type: "tool-call",
         toolName: "webFetch",
         status: "error",
         error: "Connection refused",
       });
+      expect(yielded.at(-1)!.entries).toEqual([]);
     });
 
     it("logs what the model emitted for a rejected tool call", async () => {
@@ -1223,7 +1232,7 @@ describe("createSubAgentDelegate", () => {
       ).toHaveLength(0);
     });
 
-    it("accumulates entries across multiple events", async () => {
+    it("yields only the latest entry across multiple events", async () => {
       const { yielded } = await delegate({
         plan: {
           model: modelOf(
@@ -1249,8 +1258,8 @@ describe("createSubAgentDelegate", () => {
         }),
       });
 
-      expect(yielded[0].entries).toHaveLength(1);
-      expect(yielded[1].entries).toHaveLength(2);
+      expect(yielded.every((value) => value.entries.length <= 1)).toBe(true);
+      expect(yielded.at(-1)!.entries).toEqual([]);
     });
   });
 
@@ -1491,14 +1500,15 @@ describe("createSubAgentDelegate", () => {
       const { yielded } = await delegate({ plan: { model: truncated() } });
 
       expect(yielded).toHaveLength(3);
-      expect(yielded.at(-1)!.entries).toHaveLength(1);
-      expect(yielded.at(-1)!.entries[0]).not.toHaveProperty("text");
+      expect(yielded[1].entries).toHaveLength(1);
+      expect(yielded.at(-1)!.entries).toEqual([]);
       expect(yielded.at(-1)!.text).toBe("The three stale cards are");
     });
 
     it("still throws when the stream also reported a failure", async () => {
-      await expect(
-        delegate({
+      const yielded: SubAgentActivity[] = [];
+      const tool = delegateToolFor(
+        buildOptions({
           plan: {
             model: modelOf(
               step(
@@ -1511,7 +1521,22 @@ describe("createSubAgentDelegate", () => {
             ),
           },
         }),
+      );
+      const gen = tool.execute(
+        { subAgent: "Research Agent", task: "Do something" },
+        {} as ToolExecutionOptions<Record<string, unknown>>,
+      ) as AsyncGenerator<SubAgentActivity>;
+
+      await expect(
+        (async () => {
+          for await (const value of gen) yielded.push(structuredClone(value));
+        })(),
       ).rejects.toThrow(/upstream reset/);
+
+      expect(yielded.at(-1)).toMatchObject({
+        entries: [],
+        truncatedByTokenLimit: true,
+      });
     });
   });
 
@@ -1573,13 +1598,8 @@ describe("createSubAgentDelegate", () => {
       expect(final.stoppedAtStepLimit).toBe(true);
       expect(final.text).toBe("Found A.\n\nNow checking B.");
       expect(modelText(tool, final)).toContain("Found A.\n\nNow checking B.");
-      expect(final.entries.filter((e) => e.text)).toEqual([]);
-      expect(final.entries).toEqual([
-        { type: "generating", status: "completed" },
-        { type: "tool-call", toolName: "noop", status: "completed" },
-        { type: "generating", status: "completed" },
-        { type: "tool-call", toolName: "noop", status: "completed" },
-      ]);
+      expect(final.entries).toEqual([]);
+      expect(yielded.every((value) => value.entries.length <= 1)).toBe(true);
     });
 
     it("tells the parent model the answer is not a finished one", async () => {
