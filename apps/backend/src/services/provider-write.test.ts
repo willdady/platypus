@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { asDb, mockDb, resetMockDb, seedDb } from "../test-utils.ts";
 
 vi.mock("./embedding-invalidation.ts", () => ({
-  handleEmbeddingConfigChange: vi.fn().mockResolvedValue(undefined),
   nullifyEmbeddingsForProvider: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -20,10 +19,7 @@ import type {
   ProviderCreateFields,
   ProviderUpdateFields,
 } from "./provider-write.ts";
-import {
-  handleEmbeddingConfigChange,
-  nullifyEmbeddingsForProvider,
-} from "./embedding-invalidation.ts";
+import { nullifyEmbeddingsForProvider } from "./embedding-invalidation.ts";
 import {
   currentProviderModels,
   deMigrateOrphanedAliases,
@@ -58,7 +54,6 @@ describe("provider-write module", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetMockDb();
-    vi.mocked(handleEmbeddingConfigChange).mockResolvedValue(undefined);
     vi.mocked(nullifyEmbeddingsForProvider).mockResolvedValue(undefined);
     vi.mocked(currentProviderModels).mockResolvedValue(null);
     vi.mocked(deMigrateOrphanedAliases).mockResolvedValue([]);
@@ -185,11 +180,6 @@ describe("provider-write module", () => {
 
       expect(result).toEqual({ row: updated, aliasRepoints: [] });
       expect(mockDb.transaction).toHaveBeenCalledOnce();
-      expect(handleEmbeddingConfigChange).toHaveBeenCalledWith(
-        "p1",
-        { embeddingModelId: undefined, embeddingDimensions: undefined },
-        tx,
-      );
       expect(mockDb.where).toHaveBeenLastCalledWith(
         workspaceScopedWhere("provider", "p1", "ws-1"),
       );
@@ -218,7 +208,6 @@ describe("provider-write module", () => {
         'Model "gpt-3.5" is not one of this Provider\'s models.',
       );
       expect(mockDb.update).not.toHaveBeenCalled();
-      expect(handleEmbeddingConfigChange).not.toHaveBeenCalled();
     });
 
     it("rejects when shrinking modelIds strands an unchanged pointer", async () => {
@@ -308,11 +297,6 @@ describe("provider-write module", () => {
         embeddingModelId: null,
         embeddingDimensions: null,
       };
-      expect(handleEmbeddingConfigChange).toHaveBeenCalledWith(
-        "p1",
-        clearedEmbedding,
-        tx,
-      );
       expect(mockDb.set).toHaveBeenCalledWith(
         expect.objectContaining({
           providerType: "Anthropic",
@@ -335,7 +319,6 @@ describe("provider-write module", () => {
           updateFields(),
         ),
       ).rejects.toThrow(NotFoundError);
-      expect(handleEmbeddingConfigChange).not.toHaveBeenCalled();
       expect(mockDb.update).not.toHaveBeenCalled();
     });
 
@@ -353,7 +336,6 @@ describe("provider-write module", () => {
           updateFields(),
         ),
       ).rejects.toThrow(LockedError);
-      expect(handleEmbeddingConfigChange).not.toHaveBeenCalled();
       expect(mockDb.update).not.toHaveBeenCalled();
     });
 
@@ -377,11 +359,6 @@ describe("provider-write module", () => {
       );
 
       expect(result).toEqual({ row: updated, aliasRepoints: [] });
-      expect(handleEmbeddingConfigChange).toHaveBeenCalledWith(
-        "p1",
-        { embeddingModelId: undefined, embeddingDimensions: undefined },
-        tx,
-      );
       expect(mockDb.where).toHaveBeenLastCalledWith(
         orgScopedWhere("provider", "p1", "org-1"),
       );
@@ -397,7 +374,6 @@ describe("provider-write module", () => {
           updateFields(),
         ),
       ).rejects.toThrow(NotFoundError);
-      expect(handleEmbeddingConfigChange).not.toHaveBeenCalled();
       expect(mockDb.update).not.toHaveBeenCalled();
     });
 
@@ -480,7 +456,6 @@ describe("provider-write module", () => {
       await expect(updating).rejects.toThrow(
         'Cannot switch to Anthropic: this provider is used for memory embeddings by 2 workspaces ("Support", "Billing"). Switch them to another embedding provider first.',
       );
-      expect(handleEmbeddingConfigChange).not.toHaveBeenCalled();
       expect(fake.tables.provider[0]?.providerType).toBe("OpenAI");
     });
 

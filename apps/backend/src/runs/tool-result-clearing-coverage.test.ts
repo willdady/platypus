@@ -13,6 +13,7 @@ import type { ToolSetRegistration } from "../tools/index.ts";
 import type { WebBackendRegistration } from "../web-backends/index.ts";
 import {
   DELEGATE_TOOL_NAME,
+  PAST_SESSION_TOOL_NAMES,
   SKILL_TOOL_NAMES,
   WEB_BACKEND_TOOL_NAMES,
 } from "../tools/turn-tool-names.ts";
@@ -98,6 +99,7 @@ beforeAll(async () => {
     for (const name of WEB_BACKEND_TOOL_NAMES) names.add(name);
   }
   for (const name of SKILL_TOOL_NAMES) names.add(name);
+  for (const name of PAST_SESSION_TOOL_NAMES) names.add(name);
   names.add(DELEGATE_TOOL_NAME);
 
   materializedNames = [...names];
@@ -113,6 +115,8 @@ const EXPECTED_CLEARABLE: Record<string, boolean> = {
   fsView: true,
   listSessions: true,
   readTranscript: true,
+  searchPastSessions: true,
+  readPastSession: true,
 
   fsDownload: false,
 

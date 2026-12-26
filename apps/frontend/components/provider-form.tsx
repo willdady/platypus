@@ -1378,7 +1378,7 @@ function ProviderForm({
         open={isEmbeddingChangeDialogOpen}
         onOpenChange={setIsEmbeddingChangeDialogOpen}
         title="Embedding configuration changed"
-        description="Changing the embedding model or dimensions will clear existing memory embeddings for any workspaces using this provider."
+        description="Changing the embedding model or dimensions clears nothing. Until recaps are embedded again, Memory search uses keywords only for workspaces using this provider."
         confirmLabel="Continue"
         onConfirm={() => {
           setIsEmbeddingChangeDialogOpen(false);

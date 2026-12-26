@@ -69,6 +69,8 @@ describe("isClearableToolName", () => {
     "listSessions",
     "listChats",
     "readTranscript",
+    "searchPastSessions",
+    "readPastSession",
     "loadSkill",
     "delegate",
   ])("allows the core read-only, disposable-result tool %s", (name) => {

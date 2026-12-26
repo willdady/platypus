@@ -2734,11 +2734,6 @@ const UNPINNED_NUMBERS: (PagePhrase & { reason: string })[] = [
       "token expiry reminder at EXPIRING_SOON_DAYS; accurate, not yet pinned",
   },
   {
-    file: "building-with-platypus/triggers.mdx",
-    phrase: "one day",
-    reason: 'prose ("from one day to the next"), not a limit',
-  },
-  {
     file: "building-with-platypus/webhooks.mdx",
     phrase: "10 seconds",
     reason: "webhook-delivery TIMEOUT_MS; accurate, not yet pinned",

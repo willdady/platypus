@@ -18,6 +18,7 @@ import {
   ArrowRightLeftIcon,
   BellIcon,
   BotIcon,
+  BrainIcon,
   BoxIcon,
   CheckCircleIcon,
   ChevronDownIcon,
@@ -134,6 +135,8 @@ const toolToToolSet: Record<string, string> = {
 const toolIcons: Record<string, LucideIcon> = {
   web_search: GlobeIcon,
   read_url: GlobeIcon,
+  searchPastSessions: BrainIcon,
+  readPastSession: BrainIcon,
   // why: one delegate tool for every Sub-Agent, drawn like its activity rows
   delegate: BotIcon,
   shellExec: TerminalIcon,
