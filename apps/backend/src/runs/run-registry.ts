@@ -71,7 +71,7 @@ export class RunRegistry {
   private readonly idleWaiters = new Set<() => void>();
   private readonly cancelWaiters = new Map<
     RunId,
-    { workspaceId: string; listeners: Set<() => void> }
+    Map<string, Set<() => void>>
   >();
   private stopRequested = false;
 
@@ -193,42 +193,46 @@ export class RunRegistry {
     workspaceId: string,
     listener: () => void,
   ): () => void {
-    let pending = this.cancelWaiters.get(runId);
-    if (!pending) {
-      pending = { workspaceId, listeners: new Set() };
-      this.cancelWaiters.set(runId, pending);
+    let byWorkspace = this.cancelWaiters.get(runId);
+    if (!byWorkspace) {
+      byWorkspace = new Map();
+      this.cancelWaiters.set(runId, byWorkspace);
     }
-    pending.listeners.add(listener);
+    let listeners = byWorkspace.get(workspaceId);
+    if (!listeners) {
+      listeners = new Set();
+      byWorkspace.set(workspaceId, listeners);
+    }
+    listeners.add(listener);
     return () => {
-      const current = this.cancelWaiters.get(runId);
+      const currentByWorkspace = this.cancelWaiters.get(runId);
+      if (!currentByWorkspace) return;
+      const current = currentByWorkspace.get(workspaceId);
       if (!current) return;
-      current.listeners.delete(listener);
-      if (current.listeners.size === 0) this.cancelWaiters.delete(runId);
+      current.delete(listener);
+      if (current.size === 0) currentByWorkspace.delete(workspaceId);
+      if (currentByWorkspace.size === 0) this.cancelWaiters.delete(runId);
     };
   }
 
-  pendingWorkspace(runId: RunId): string | undefined {
-    return this.cancelWaiters.get(runId)?.workspaceId;
+  hasPending(runId: RunId, workspaceId: string): boolean {
+    return (this.cancelWaiters.get(runId)?.get(workspaceId)?.size ?? 0) > 0;
   }
 
-  hasPending(runId: RunId): boolean {
-    return (this.cancelWaiters.get(runId)?.listeners.size ?? 0) > 0;
+  cancelPending(runId: RunId, workspaceId: string): boolean {
+    const listeners = this.cancelWaiters.get(runId)?.get(workspaceId);
+    if (!listeners || listeners.size === 0) return false;
+    for (const listener of [...listeners]) listener();
+    return true;
   }
 
   cancel(runId: RunId, options: CancelOptions = {}): boolean {
     const entry = this.entries.get(runId);
-    if (entry) {
-      if (entry.finished) return false;
-      if (options.turnId !== undefined && entry.turnId !== options.turnId) {
-        return false;
-      }
-      this.stop(entry, new Error(`Run '${runId}' cancelled`));
-      return true;
+    if (!entry || entry.finished) return false;
+    if (options.turnId !== undefined && entry.turnId !== options.turnId) {
+      return false;
     }
-    if (options.turnId !== undefined) return false;
-    const pending = this.cancelWaiters.get(runId);
-    if (!pending || pending.listeners.size === 0) return false;
-    for (const listener of [...pending.listeners]) listener();
+    this.stop(entry, new Error(`Run '${runId}' cancelled`));
     return true;
   }
 

@@ -23,7 +23,11 @@ import {
   requireWorkspaceOwner,
   workspaceScopeOf,
 } from "../middleware/authorization.ts";
-import { requireOwned, ownedWhere } from "../services/workspace-resource.ts";
+import {
+  requireOwned,
+  resolveOwned,
+  ownedWhere,
+} from "../services/workspace-resource.ts";
 import {
   agentSessionAgentState,
   requireAgentSessionAgent,
@@ -309,14 +313,23 @@ agentSession.post(
     const agentSessionId = c.req.param("agentSessionId");
     const { workspaceId } = workspaceScopeOf(c);
 
-    if (runRegistry.pendingWorkspace(agentSessionId) !== workspaceId) {
+    const cancelledPending = runRegistry.cancelPending(
+      agentSessionId,
+      workspaceId,
+    );
+    const owned = await resolveOwned(db, "agentSession", {
+      id: agentSessionId,
+      workspaceId,
+    });
+    if (owned) {
+      await cancelRun(agentSessionId);
+    } else if (!cancelledPending) {
       await requireOwned(db, "agentSession", {
         id: agentSessionId,
         workspaceId,
       });
     }
 
-    await cancelRun(agentSessionId);
     return c.json({ message: "Cancellation requested" }, 200);
   },
 );

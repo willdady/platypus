@@ -31,7 +31,6 @@ vi.mock("../runs/agent-runner.ts", () => ({
 
 const { startTurn } = await import("./turn-start.ts");
 const { runRegistry } = await import("../runs/run-registry.ts");
-const { cancelRun } = await import("../runs/run-cancel.ts");
 const { ConflictError } = await import("../errors.ts");
 
 let pg: PGlite;
@@ -281,8 +280,8 @@ describe("the first message of a new Session", () => {
 
     const turn = startFirstTurn("new-1").catch((error: unknown) => error);
     await vi.advanceTimersByTimeAsync(0);
-    expect(runRegistry.hasPending("new-1")).toBe(true);
-    await cancelRun("new-1");
+    expect(runRegistry.hasPending("new-1", "ws-1")).toBe(true);
+    expect(runRegistry.cancelPending("new-1", "ws-1")).toBe(true);
 
     expect(await turn).toBeInstanceOf(ConflictError);
     expect(mockStream).not.toHaveBeenCalled();

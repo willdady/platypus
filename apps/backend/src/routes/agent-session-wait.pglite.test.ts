@@ -162,7 +162,7 @@ describe("first Turn waiting with a live recap claim", () => {
 
     const response = startTurnRequest("new-1", controller.signal);
     await vi.waitFor(() =>
-      expect(runRegistry.pendingWorkspace("new-1")).toBe("ws-1"),
+      expect(runRegistry.hasPending("new-1", "ws-1")).toBe(true),
     );
     controller.abort();
     await releasePreviousClaim();
@@ -179,7 +179,7 @@ describe("first Turn waiting with a live recap claim", () => {
 
     const response = startTurnRequest("new-1");
     await vi.waitFor(() =>
-      expect(runRegistry.pendingWorkspace("new-1")).toBe("ws-1"),
+      expect(runRegistry.hasPending("new-1", "ws-1")).toBe(true),
     );
     const cancel = await app.request(`${BASE}/new-1/cancel`, {
       method: "POST",
@@ -199,7 +199,7 @@ describe("first Turn waiting with a live recap claim", () => {
 
     const response = startTurnRequest("new-1");
     await vi.waitFor(() =>
-      expect(runRegistry.pendingWorkspace("new-1")).toBe("ws-1"),
+      expect(runRegistry.hasPending("new-1", "ws-1")).toBe(true),
     );
     mockSession({ id: "user-2", role: "user" });
     const cancel = await app.request(
@@ -209,7 +209,7 @@ describe("first Turn waiting with a live recap claim", () => {
 
     expect(cancel.status).toBe(404);
     expect(await cancel.json()).toEqual({ error: "Session not found" });
-    expect(runRegistry.pendingWorkspace("new-1")).toBe("ws-1");
+    expect(runRegistry.hasPending("new-1", "ws-1")).toBe(true);
 
     await releasePreviousClaim();
     expect((await response).status).toBe(200);
@@ -217,5 +217,30 @@ describe("first Turn waiting with a live recap claim", () => {
       expect(await storedMessage("new-1", "new-1:u1")).toBe(true);
     });
     await vi.waitFor(() => expect(runRegistry.has("new-1")).toBe(false));
+  });
+
+  it("cancels only the pending entry of the caller's Workspace", async () => {
+    await pg.exec(`
+      INSERT INTO "agent_session" ("id", "workspace_id", "agent_id")
+        VALUES ('shared-id', 'ws-1', 'agent-1');
+    `);
+    const handle = runRegistry.register("shared-id");
+    const pendingInWs2 = vi.fn();
+    const release = runRegistry.onCancel("shared-id", "ws-2", pendingInWs2);
+    try {
+      mockSession({ id: "user-2", role: "user" });
+      const res = await app.request(
+        `/organizations/org-1/workspaces/ws-2/sessions/shared-id/cancel`,
+        { method: "POST" },
+      );
+
+      expect(res.status).toBe(200);
+      expect(pendingInWs2).toHaveBeenCalledTimes(1);
+      expect(handle.signal.aborted).toBe(false);
+      expect(runRegistry.has("shared-id")).toBe(true);
+    } finally {
+      release();
+      runRegistry.unregister("shared-id");
+    }
   });
 });
