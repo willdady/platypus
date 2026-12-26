@@ -1623,6 +1623,104 @@ describe("processMemoryExtractionBatch", () => {
       },
     );
 
+    it("logs an unusable facts section with its length and not its text", async () => {
+      await seedConversation();
+      const unusable = "[SECRET FACTS NOT JSON";
+      mockGenerateText.mockResolvedValueOnce({
+        text: reply("A recap", unusable),
+      });
+
+      await run();
+
+      expect(await recapRow()).toMatchObject({ recap: "A recap" });
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        { agentSessionId: "s1", factsSectionLength: unusable.length },
+        "Unusable User facts section in memory extraction reply",
+      );
+      const logged = JSON.stringify([
+        ...mockLogger.info.mock.calls,
+        ...mockLogger.debug.mock.calls,
+        ...mockLogger.warn.mock.calls,
+        ...mockLogger.error.mock.calls,
+        ...mockLogger.fatal.mock.calls,
+      ]);
+      expect(logged).not.toContain(unusable);
+      expect(logged).not.toContain("SECRET FACTS");
+    });
+
+    it("sends a message whole and saves the recap when stored facts leave no room for facts", async () => {
+      await setProvider([
+        { id: "gpt-4o-mini", passthroughFileTypes: [], contextWindow: 16_384 },
+      ]);
+      await pg.exec(`
+        INSERT INTO "user_fact" ("id", "workspace_id", "text", "author")
+          SELECT 'fact-' || lpad(n::text, 3, '0'), 'ws-1', repeat('f', 500), 'job'
+          FROM generate_series(0, 99) AS n;
+      `);
+      const message = `Full message ${"m".repeat(20_000)}`;
+      await seedConversation({}, [
+        { id: "s1:0", role: "user", text: message },
+        { id: "s1:1", role: "assistant", text: "reply" },
+      ]);
+      mockGenerateText.mockResolvedValueOnce({ text: reply("A recap") });
+
+      await run();
+
+      expect(prompts()).toHaveLength(1);
+      const prompt = prompts()[0] ?? "";
+      expect(prompt.length).toBeLessThanOrEqual(32_768);
+      expect(section("new-messages")).toContain(message);
+      expect(section("new-messages")).not.toContain("[truncated]");
+      expect(prompt).not.toContain("<current-facts>");
+      expect(prompt).not.toContain("<unread-user-messages>");
+      expect(await recapRow()).toMatchObject({ recap: "A recap" });
+      expect(await memoryFactsReadAt("s1", "s1:0")).toBeNull();
+      expect(await factRows()).toHaveLength(100);
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agentSessionId: "s1",
+          messageIds: ["s1:0"],
+          messageCount: 1,
+          factCount: 100,
+        }),
+        "Memory recap extraction left User facts out of a call for lack of room",
+      );
+    });
+
+    it("leaves facts out of a call without cutting a message that cannot fit alongside them", async () => {
+      await setProvider([
+        { id: "gpt-4o-mini", passthroughFileTypes: [], contextWindow: 16_384 },
+      ]);
+      await seedFact("fact-1", "Prefers tea", "job");
+      const message = `Only fits without facts ${"m".repeat(20_000)}`;
+      await seedConversation({}, [
+        { id: "s1:0", role: "user", text: message },
+        { id: "s1:1", role: "assistant", text: "reply" },
+      ]);
+      mockGenerateText.mockResolvedValueOnce({ text: reply("A recap") });
+
+      await run();
+
+      expect(prompts()).toHaveLength(1);
+      const prompt = prompts()[0] ?? "";
+      expect(prompt.length).toBeLessThanOrEqual(32_768);
+      expect(section("new-messages")).toContain(message);
+      expect(section("new-messages")).not.toContain("[truncated]");
+      expect(prompt).not.toContain("<current-facts>");
+      expect(prompt).not.toContain("<unread-user-messages>");
+      expect(await recapRow()).toMatchObject({ recap: "A recap" });
+      expect(await memoryFactsReadAt("s1", "s1:0")).toBeNull();
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agentSessionId: "s1",
+          messageIds: ["s1:0"],
+          messageCount: 1,
+          factCount: 1,
+        }),
+        "Memory recap extraction left User facts out of a call for lack of room",
+      );
+    });
+
     it("stops adding at 100 facts after applying removes", async () => {
       await pg.exec(`
         INSERT INTO "user_fact" ("id", "workspace_id", "text", "author")

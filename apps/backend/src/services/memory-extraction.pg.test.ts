@@ -29,6 +29,8 @@ vi.unmock("../auth.ts");
 type BackendModule = typeof import("../index.ts");
 type MemoryExtractionService = typeof import("./memory-extraction.ts");
 type UserFactService = typeof import("./user-fact.ts");
+type WorkspaceTransferService = typeof import("./workspace-transfer.ts");
+type TransactionModule = typeof import("../db/transaction.ts");
 
 let scratch: ScratchPostgres;
 let pool: BackendModule["pool"];
@@ -37,6 +39,8 @@ let client: pg.Client;
 let processMemoryExtractionBatch: MemoryExtractionService["processMemoryExtractionBatch"];
 let deleteUserFact: UserFactService["deleteUserFact"];
 let updateUserFact: UserFactService["updateUserFact"];
+let applyWorkspaceTransfer: WorkspaceTransferService["applyWorkspaceTransfer"];
+let transactionWithFollowUp: TransactionModule["transactionWithFollowUp"];
 let previousTz: string | undefined;
 let ready = false;
 
@@ -48,6 +52,8 @@ beforeAll(async () => {
   ({ pool, db } = await import("../index.ts"));
   ({ processMemoryExtractionBatch } = await import("./memory-extraction.ts"));
   ({ deleteUserFact, updateUserFact } = await import("./user-fact.ts"));
+  ({ applyWorkspaceTransfer } = await import("./workspace-transfer.ts"));
+  ({ transactionWithFollowUp } = await import("../db/transaction.ts"));
   client = new pg.Client({ connectionString: scratch.url });
   await client.connect();
   ready = true;
@@ -416,6 +422,77 @@ describe("processMemoryExtractionBatch fact changes under concurrency", () => {
       ]),
     );
     expect(await factRows()).toHaveLength(2);
+  });
+
+  it("never offers messages written before a history-keeping transfer for facts", async () => {
+    await client.query(`
+      INSERT INTO "user" ("id", "name", "email", "email_verified", "created_at", "updated_at")
+        VALUES ('admin', 'Ada', 'ada@example.com', true, now(), now()),
+               ('u2', 'Nina', 'nina@example.com', true, now(), now());
+      INSERT INTO "organization_member" ("id", "organization_id", "user_id", "role")
+        VALUES ('m-admin', 'org-1', 'admin', 'admin'),
+               ('m-u1', 'org-1', 'u1', 'member'),
+               ('m-u2', 'org-1', 'u2', 'member');
+    `);
+    await seedConversation("s1");
+    await client.query(
+      `UPDATE "agent_session_message"
+         SET "parts" = $1::jsonb
+         WHERE "agent_session_id" = 's1' AND "id" = 's1:0'`,
+      [JSON.stringify([{ type: "text", text: "BEFORE OLD" }])],
+    );
+
+    await transactionWithFollowUp(db, (tx) =>
+      applyWorkspaceTransfer(tx, {
+        orgId: "org-1",
+        workspaceId: "ws-1",
+        newOwnerId: "u2",
+        keepHistory: true,
+        transferredBy: "admin",
+      }),
+    );
+
+    await client.query(
+      `INSERT INTO "agent_session_message"
+         ("agent_session_id", "id", "parent_id", "role", "parts", "created_at")
+       VALUES ('s1', 's1:2', 's1:1', 'user', $1::jsonb, now()),
+              ('s1', 's1:3', 's1:2', 'assistant', $2::jsonb, now())`,
+      [
+        JSON.stringify([{ type: "text", text: "AFTER NEW" }]),
+        JSON.stringify([{ type: "text", text: "after answer" }]),
+      ],
+    );
+    await client.query(`
+      UPDATE "agent_session"
+        SET "active_leaf_id" = 's1:3',
+            "last_turn_at" = now() - interval '2 hours',
+            "run_heartbeat_at" = now() - interval '2 hours',
+            "created_at" = now() - interval '3 hours',
+            "memory_cursor_id" = NULL,
+            "memory_extraction_status" = 'pending',
+            "last_memory_processed_at" = NULL,
+            "memory_attempts" = 0
+        WHERE "id" = 's1'
+    `);
+
+    expect(await messageFactsReadAt("s1:0")).toBeInstanceOf(Date);
+    expect(await messageFactsReadAt("s1:1")).toBeInstanceOf(Date);
+    expect(await messageFactsReadAt("s1:2")).toBeNull();
+
+    mockGenerateText.mockResolvedValueOnce({ text: reply("Updated recap") });
+    await processMemoryExtractionBatch();
+
+    expect(mockGenerateText).toHaveBeenCalledTimes(1);
+    const prompt = (mockGenerateText.mock.calls[0] as [{ prompt: string }])[0]
+      .prompt;
+    const unread =
+      /<unread-user-messages>\n([\s\S]*?)\n<\/unread-user-messages>/.exec(
+        prompt,
+      )?.[1];
+    expect(unread).toBe("user: AFTER NEW");
+    expect(unread).not.toContain("BEFORE OLD");
+    expect(await messageFactsReadAt("s1:0")).toBeInstanceOf(Date);
+    expect(await messageFactsReadAt("s1:2")).toBeInstanceOf(Date);
   });
 
   it("drops fact proposals when the Workspace Owner changes while the job runs", async () => {

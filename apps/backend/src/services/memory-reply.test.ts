@@ -29,6 +29,7 @@ describe("parseMemoryReply", () => {
         { op: "remove", id: "fact-2" },
       ],
       droppedFactChanges: 0,
+      unusableFactsLength: null,
     });
   });
 
@@ -41,19 +42,43 @@ describe("parseMemoryReply", () => {
       recap: null,
       factChanges: [],
       droppedFactChanges: 0,
+      unusableFactsLength: null,
     });
   });
 
+  const notList = JSON.stringify({ op: "add" });
   it.each([
-    ["missing", "<recap>\nA recap\n</recap>"],
-    ["invalid JSON", withFacts("A recap", "[not json")],
-    ["not a list", withFacts("A recap", JSON.stringify({ op: "add" }))],
-  ])("keeps the recap and changes no facts when facts is %s", (_case, text) => {
-    expect(parseMemoryReply(text, known)).toEqual({
-      recap: "A recap",
+    ["missing", "<recap>\nA recap\n</recap>", null],
+    ["invalid JSON", withFacts("A recap", "[not json"), 9],
+    ["not a list", withFacts("A recap", notList), notList.length],
+  ])(
+    "keeps the recap and changes no facts when facts is %s",
+    (_case, text, unusableFactsLength) => {
+      expect(parseMemoryReply(text, known)).toEqual({
+        recap: "A recap",
+        factChanges: [],
+        droppedFactChanges: 0,
+        unusableFactsLength,
+      });
+    },
+  );
+
+  it("looks for <facts> only after </recap>", () => {
+    const recap = 'Mentions <facts>["x"]</facts> as an example';
+    const tagInside = `<recap>\n${recap}\n</recap>`;
+    expect(parseMemoryReply(tagInside, known)).toEqual({
+      recap,
       factChanges: [],
       droppedFactChanges: 0,
+      unusableFactsLength: null,
     });
+
+    const withRealFacts = `${tagInside}\n<facts>\n${JSON.stringify([
+      { op: "add", text: "Likes tea" },
+    ])}\n</facts>`;
+    expect(parseMemoryReply(withRealFacts, known).factChanges).toEqual([
+      { op: "add", text: "Likes tea" },
+    ]);
   });
 
   it("drops each invalid entry on its own without shortening text", () => {

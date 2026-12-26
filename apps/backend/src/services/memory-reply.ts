@@ -9,6 +9,7 @@ export type ParsedMemoryReply = {
   recap: string | null;
   factChanges: FactChange[];
   droppedFactChanges: number;
+  unusableFactsLength: number | null;
 };
 
 const RECAP_PATTERN = /<recap>([\s\S]*?)<\/recap>/;
@@ -58,22 +59,46 @@ export const parseMemoryReply = (
   const recapMatch = RECAP_PATTERN.exec(text);
   const recap = recapMatch?.[1]?.trim() ?? "";
   if (!recap) {
-    return { recap: null, factChanges: [], droppedFactChanges: 0 };
+    return {
+      recap: null,
+      factChanges: [],
+      droppedFactChanges: 0,
+      unusableFactsLength: null,
+    };
   }
 
-  const factsMatch = FACTS_PATTERN.exec(text);
+  const afterRecap = text.slice(
+    (recapMatch?.index ?? 0) + (recapMatch?.[0].length ?? 0),
+  );
+  const factsMatch = FACTS_PATTERN.exec(afterRecap);
   if (!factsMatch) {
-    return { recap, factChanges: [], droppedFactChanges: 0 };
+    return {
+      recap,
+      factChanges: [],
+      droppedFactChanges: 0,
+      unusableFactsLength: null,
+    };
   }
 
+  const factsText = factsMatch[1]?.trim() ?? "";
   let raw: unknown;
   try {
-    raw = JSON.parse(factsMatch[1]?.trim() ?? "");
+    raw = JSON.parse(factsText);
   } catch {
-    return { recap, factChanges: [], droppedFactChanges: 0 };
+    return {
+      recap,
+      factChanges: [],
+      droppedFactChanges: 0,
+      unusableFactsLength: factsText.length,
+    };
   }
   if (!Array.isArray(raw)) {
-    return { recap, factChanges: [], droppedFactChanges: 0 };
+    return {
+      recap,
+      factChanges: [],
+      droppedFactChanges: 0,
+      unusableFactsLength: factsText.length,
+    };
   }
 
   const factChanges: FactChange[] = [];
@@ -83,5 +108,10 @@ export const parseMemoryReply = (
     if (change) factChanges.push(change);
     else droppedFactChanges++;
   }
-  return { recap, factChanges, droppedFactChanges };
+  return {
+    recap,
+    factChanges,
+    droppedFactChanges,
+    unusableFactsLength: null,
+  };
 };

@@ -505,7 +505,8 @@ const processAgentSession = async (
           facts,
         }).length
       : baseWithoutFacts;
-    const canAskFacts = scope.learnsFacts && baseWithFacts < budgetChars;
+    const factsFitWithMessageRoom =
+      scope.learnsFacts && baseWithFacts <= budgetChars / 2;
 
     if (contextWindow !== undefined && baseWithoutFacts >= budgetChars) {
       logger.warn(
@@ -522,36 +523,49 @@ const processAgentSession = async (
       return;
     }
 
-    let included = 0;
-    let newLength = 0;
-    let unreadLength = 0;
-    let unreadCount = 0;
-    for (const message of pending) {
-      const nextNewLength =
-        newLength + (included > 0 ? SEPARATOR.length : 0) + message.line.length;
-      const unreadInPrompt = message.unreadFacts && canAskFacts;
-      const nextUnreadCount = unreadCount + (unreadInPrompt ? 1 : 0);
-      const nextUnreadLength =
-        unreadLength +
-        (unreadInPrompt
-          ? (unreadCount > 0 ? SEPARATOR.length : 0) + message.line.length
-          : 0);
-      const base = nextUnreadCount > 0 ? baseWithFacts : baseWithoutFacts;
-      const total =
-        base + nextNewLength + (nextUnreadCount > 0 ? nextUnreadLength : 0);
-      if (total > budgetChars) break;
-      included++;
-      newLength = nextNewLength;
-      unreadLength = nextUnreadLength;
-      unreadCount = nextUnreadCount;
+    const fitPending = (allowFacts: boolean) => {
+      let included = 0;
+      let newLength = 0;
+      let unreadLength = 0;
+      let unreadCount = 0;
+      for (const message of pending) {
+        const nextNewLength =
+          newLength +
+          (included > 0 ? SEPARATOR.length : 0) +
+          message.line.length;
+        const unreadInPrompt = message.unreadFacts && allowFacts;
+        const nextUnreadCount = unreadCount + (unreadInPrompt ? 1 : 0);
+        const nextUnreadLength =
+          unreadLength +
+          (unreadInPrompt
+            ? (unreadCount > 0 ? SEPARATOR.length : 0) + message.line.length
+            : 0);
+        const base = nextUnreadCount > 0 ? baseWithFacts : baseWithoutFacts;
+        const total =
+          base + nextNewLength + (nextUnreadCount > 0 ? nextUnreadLength : 0);
+        if (total > budgetChars) break;
+        included++;
+        newLength = nextNewLength;
+        unreadLength = nextUnreadLength;
+        unreadCount = nextUnreadCount;
+      }
+      return { included, unreadCount };
+    };
+
+    let askFactsAllowed = factsFitWithMessageRoom;
+    let fitted = fitPending(askFactsAllowed);
+    if (fitted.included === 0 && askFactsAllowed) {
+      askFactsAllowed = false;
+      fitted = fitPending(false);
     }
 
+    let included = fitted.included;
     let truncatedLine: string | null = null;
     if (included === 0) {
       const first = pending[0];
       if (!first)
         throw new Error("Memory recap extraction included no message");
-      const unreadInPrompt = first.unreadFacts && canAskFacts;
+      const unreadInPrompt = first.unreadFacts && askFactsAllowed;
       const base = unreadInPrompt ? baseWithFacts : baseWithoutFacts;
       const renderedCount = unreadInPrompt ? 2 : 1;
       const available = Math.floor((budgetChars - base) / renderedCount);
@@ -575,13 +589,25 @@ const processAgentSession = async (
       truncatedLine !== null && index === 0 ? truncatedLine : message.line,
     );
     const newText = renderedLines.join(SEPARATOR);
-    const unreadLines = canAskFacts
+    const unreadLines = askFactsAllowed
       ? renderedLines.filter((_line, index) => chunk[index]?.unreadFacts)
       : [];
     const askFacts = unreadLines.length > 0;
-    const unreadMessages = askFacts
-      ? chunk.filter((message) => message.unreadFacts)
-      : [];
+    const unreadMessagesInChunk = chunk.filter(
+      (message) => message.unreadFacts,
+    );
+    const unreadMessages = askFacts ? unreadMessagesInChunk : [];
+    if (scope.learnsFacts && unreadMessagesInChunk.length > 0 && !askFacts) {
+      logger.warn(
+        {
+          agentSessionId,
+          messageIds: unreadMessagesInChunk.map((message) => message.id),
+          messageCount: unreadMessagesInChunk.length,
+          factCount: facts.length,
+        },
+        "Memory recap extraction left User facts out of a call for lack of room",
+      );
+    }
     const unreadMessageIds = unreadMessages.map((message) => message.id);
     const knownFactIds = new Set(facts.map((fact) => fact.id));
     const unreadUserText = askFacts ? unreadLines.join(SEPARATOR) : null;
@@ -651,6 +677,15 @@ const processAgentSession = async (
     }
 
     const parsed = parseMemoryReply(result.text, knownFactIds);
+    if (parsed.unusableFactsLength !== null) {
+      logger.warn(
+        {
+          agentSessionId,
+          factsSectionLength: parsed.unusableFactsLength,
+        },
+        "Unusable User facts section in memory extraction reply",
+      );
+    }
     const updatedRecap = parsed.recap;
     if (!updatedRecap) {
       logger.warn(

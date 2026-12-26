@@ -4,6 +4,7 @@ import {
   a2aEndpoint as a2aEndpointTable,
   a2aToken as a2aTokenTable,
   agentSession as agentSessionTable,
+  agentSessionMessage as agentSessionMessageTable,
   mcp as mcpTable,
   mcpOauthState as mcpOauthStateTable,
   memoryDailySummary as memoryTable,
@@ -32,7 +33,6 @@ import {
   triggerRunsEnded,
 } from "./trigger-run-lifecycle.ts";
 import { transactionWithFollowUp, type FollowUpTx } from "../db/transaction.ts";
-import { markSessionMessagesFactsRead } from "./memory-fact-changes.ts";
 
 export type WorkspaceTransferInput = {
   orgId: string;
@@ -184,21 +184,24 @@ export const applyWorkspaceTransfer = async (
     .set({ userEnv: {}, updatedAt: now })
     .where(eq(sandboxTable.workspaceId, workspaceId));
 
-  const deletedFactSources = await tx
+  await tx
     .delete(userFactTable)
-    .where(eq(userFactTable.workspaceId, workspaceId))
-    .returning({ agentSessionId: userFactTable.agentSessionId });
-  const factSourceSessionIds = [
-    ...new Set(
-      deletedFactSources
-        .map(({ agentSessionId }) => agentSessionId)
-        .filter((id): id is string => id !== null),
-    ),
-  ];
-  await markSessionMessagesFactsRead(tx, factSourceSessionIds, now);
+    .where(eq(userFactTable.workspaceId, workspaceId));
 
   let clearedAgentSessionIds: string[] = [];
   if (keepHistory) {
+    await tx
+      .update(agentSessionMessageTable)
+      .set({ memoryFactsReadAt: now })
+      .where(
+        inArray(
+          agentSessionMessageTable.agentSessionId,
+          tx
+            .select({ id: agentSessionTable.id })
+            .from(agentSessionTable)
+            .where(eq(agentSessionTable.workspaceId, workspaceId)),
+        ),
+      );
     await tx
       .update(memoryTable)
       .set({ userId: newOwnerId, updatedAt: now })
