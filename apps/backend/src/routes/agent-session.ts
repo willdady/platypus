@@ -57,11 +57,11 @@ import { startTurn } from "../services/turn-start.ts";
 import { normalizeWebToolParts } from "../runs/web-tool-normalize.ts";
 import {
   deleteMessage,
-  isOwnInboxSession,
   loadActivePath,
   switchActivePath,
   type StoredAgentSessionMessage,
 } from "../services/agent-session-messages.ts";
+import { isOwnInboxSession } from "../services/own-inbox-session.ts";
 import {
   compactTranscript,
   loadAgentSessionSummaries,

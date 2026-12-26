@@ -11,15 +11,6 @@ import { runHeartbeatCutoff } from "../runs/agent-session-run-heartbeat.ts";
 export const AGENT_SESSION_BUSY_MESSAGE =
   "A reply is still being written in this Session";
 
-export const isOwnInboxSession = (session: {
-  triggerRunId?: string | null;
-  a2aEndpointId?: string | null;
-  parentAgentSessionId?: string | null;
-}): boolean =>
-  !session.triggerRunId &&
-  !session.a2aEndpointId &&
-  !session.parentAgentSessionId;
-
 export type AgentSessionTreeNode = { id: string; parentId: string | null };
 
 export type StoredAgentSessionMessage = PlatypusUIMessage & { createdAt: Date };

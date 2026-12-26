@@ -28,11 +28,8 @@ import {
   drizzleTurnQueries,
   validateTurnAttachments,
 } from "./turn-execution.ts";
-import {
-  awaitsApproval,
-  isOwnInboxSession,
-  loadActivePath,
-} from "./agent-session-messages.ts";
+import { awaitsApproval, loadActivePath } from "./agent-session-messages.ts";
+import { isOwnInboxSession } from "./own-inbox-session.ts";
 import {
   deleteUnreferencedStoredFileKeys,
   partsHaveDataUrl,
