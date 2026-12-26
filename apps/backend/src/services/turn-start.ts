@@ -33,7 +33,7 @@ import { waitForRecapClaimToEnd } from "./memory-recap-claim.ts";
 import { runRegistry } from "../runs/run-registry.ts";
 import { seedUserInvokedSkill } from "./slash-command.ts";
 import { loadAgentSessionSummaries } from "./agent-session-summary.ts";
-import { resolveTurn } from "./agent-session-messages.ts";
+import { isOwnInboxSession, resolveTurn } from "./agent-session-messages.ts";
 import { currentTurnId, isA2aAgentSession } from "./a2a-task-state.ts";
 import { endTurnIn, turnEnded } from "./a2a-task-lifecycle.ts";
 import { agentSessionRunIsLive } from "../runs/agent-session-run-heartbeat.ts";
@@ -241,6 +241,19 @@ const startTurnInner = async (
   };
 
   const a2a = isA2aAgentSession(existingAgentSession[0] ?? newAgentSession);
+  const inboxSession = existingAgentSession[0] ?? newAgentSession;
+  const ownsInbox =
+    inboxSession === undefined ||
+    isOwnInboxSession({
+      triggerRunId:
+        "triggerRunId" in inboxSession ? inboxSession.triggerRunId : null,
+      a2aEndpointId:
+        "a2aEndpointId" in inboxSession ? inboxSession.a2aEndpointId : null,
+      parentAgentSessionId:
+        "parentAgentSessionId" in inboxSession
+          ? inboxSession.parentAgentSessionId
+          : null,
+    });
   const sink = new AgentSessionSink({
     orgId: scope.orgId,
     workspaceId: scope.workspaceId,
@@ -292,6 +305,7 @@ const startTurnInner = async (
         origin,
         frontendUrl: frontendBaseUrl(),
         timeouts: turnTimeouts(),
+        ...(ownsInbox ? { steering: { claimToken: sink.claimToken } } : {}),
       },
     }),
   );

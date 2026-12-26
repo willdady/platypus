@@ -1,0 +1,184 @@
+import { convertToModelMessages, type UserModelMessage } from "ai";
+import { and, eq, isNull } from "drizzle-orm";
+import { db } from "../index.ts";
+import { agentSessionInbox as agentSessionInboxTable } from "../db/schema.ts";
+import { inlineFileUrls } from "../storage/utils.ts";
+import { normalizeFileParts } from "./file-gate.ts";
+import { convertDataPart } from "../sandbox/upload-note.ts";
+import { createRunSteering, type DriveSteering } from "../runs/steering.ts";
+import { savedSteeringEntryIds } from "./steering-message.ts";
+import { logger } from "../logger.ts";
+
+type InboxRow = typeof agentSessionInboxTable.$inferSelect;
+
+export type InboxSteeringOptions = {
+  orgId: string;
+  workspaceId: string;
+  agentSessionId: string;
+  claimToken: string;
+  origin: string;
+  passthroughFileTypes: readonly string[];
+  textBudgetChars: number;
+};
+
+const errorName = (error: unknown): string =>
+  error instanceof Error ? error.name : typeof error;
+
+const messageForEntry = async (
+  entry: InboxRow,
+  options: InboxSteeringOptions,
+): Promise<UserModelMessage> => {
+  const [inlined] = await inlineFileUrls(
+    [{ id: entry.id, role: "user", parts: entry.parts }],
+    options.origin,
+    {
+      orgId: options.orgId,
+      workspaceId: options.workspaceId,
+      agentSessionId: options.agentSessionId,
+    },
+  );
+  if (!inlined) throw new Error("inlineFileUrls returned no message");
+  const { messages } = await normalizeFileParts(
+    [inlined],
+    [...options.passthroughFileTypes],
+    { maxExtractedTextChars: options.textBudgetChars },
+  );
+  const modelMessages = await convertToModelMessages(messages, {
+    ignoreIncompleteToolCalls: true,
+    convertDataPart,
+  });
+  const modelMessage = modelMessages[0];
+  if (!modelMessage || modelMessage.role !== "user") {
+    throw new Error("A steering entry did not convert to a user message");
+  }
+  return modelMessage;
+};
+
+export const createInboxSteering = (
+  options: InboxSteeringOptions,
+): DriveSteering => {
+  const steering = createRunSteering();
+  const { agentSessionId, claimToken } = options;
+
+  const releaseTakenBy = async (id: string): Promise<void> => {
+    try {
+      await db
+        .update(agentSessionInboxTable)
+        .set({ takenBy: null, updatedAt: new Date() })
+        .where(
+          and(
+            eq(agentSessionInboxTable.agentSessionId, agentSessionId),
+            eq(agentSessionInboxTable.id, id),
+            eq(agentSessionInboxTable.takenBy, claimToken),
+          ),
+        );
+    } catch (error) {
+      logger.error(
+        { agentSessionId, inboxEntryId: id, errorName: errorName(error) },
+        "Failed to release a steering Inbox entry",
+      );
+    }
+  };
+
+  const readInboxInner = async (): Promise<void> => {
+    const taken = await db
+      .update(agentSessionInboxTable)
+      .set({ takenBy: claimToken, updatedAt: new Date() })
+      .where(
+        and(
+          eq(agentSessionInboxTable.agentSessionId, agentSessionId),
+          eq(agentSessionInboxTable.kind, "user"),
+          eq(agentSessionInboxTable.delivery, "steer"),
+          eq(agentSessionInboxTable.state, "waiting"),
+          isNull(agentSessionInboxTable.takenBy),
+        ),
+      )
+      .returning();
+    if (taken.length === 0) return;
+    taken.sort(
+      (left, right) =>
+        left.position - right.position || left.id.localeCompare(right.id),
+    );
+
+    const saved = await savedSteeringEntryIds({
+      database: db,
+      agentSessionId,
+      ids: taken.map((entry) => entry.id),
+    });
+
+    for (const entry of taken) {
+      if (saved.has(entry.id)) {
+        try {
+          await db
+            .update(agentSessionInboxTable)
+            .set({ state: "delivered", updatedAt: new Date() })
+            .where(
+              and(
+                eq(agentSessionInboxTable.agentSessionId, agentSessionId),
+                eq(agentSessionInboxTable.id, entry.id),
+                eq(agentSessionInboxTable.state, "waiting"),
+              ),
+            );
+        } catch (error) {
+          logger.error(
+            {
+              agentSessionId,
+              inboxEntryId: entry.id,
+              errorName: errorName(error),
+            },
+            "Failed to mark a saved steering Inbox entry delivered",
+          );
+        }
+        continue;
+      }
+
+      let message: UserModelMessage;
+      try {
+        message = await messageForEntry(entry, options);
+      } catch (error) {
+        await releaseTakenBy(entry.id);
+        logger.error(
+          {
+            agentSessionId,
+            inboxEntryId: entry.id,
+            errorName: errorName(error),
+          },
+          "Failed to prepare a steering Inbox entry",
+        );
+        continue;
+      }
+
+      void steering.steer(message, entry.id).then(
+        async (outcome) => {
+          if (outcome.type === "delivered") return;
+          await releaseTakenBy(entry.id);
+        },
+        async (error: unknown) => {
+          await releaseTakenBy(entry.id);
+          logger.error(
+            {
+              agentSessionId,
+              inboxEntryId: entry.id,
+              errorName: errorName(error),
+            },
+            "Failed to steer a running reply",
+          );
+        },
+      );
+    }
+  };
+
+  return {
+    streamOptions: steering.streamOptions,
+    readInbox: async () => {
+      try {
+        await readInboxInner();
+      } catch (error) {
+        logger.error(
+          { agentSessionId, errorName: errorName(error) },
+          "Failed to read the steering Inbox",
+        );
+      }
+    },
+  };
+};

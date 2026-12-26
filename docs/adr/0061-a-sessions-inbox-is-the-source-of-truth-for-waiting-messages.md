@@ -26,6 +26,25 @@ loses nothing. A Stop removes every waiting entry and returns it to the caller;
 a Workspace transfer removes the previous Owner's waiting entries rather than
 sending them for the new Owner.
 
+Steering reads the Inbox only for a run of an own Session: once just before the
+model loop starts and once at the end of every step, inside the step-end
+callback the SDK awaits before it decides whether another step runs. In one
+statement it claims every waiting `steer` entry that is not taken by setting
+`taken_by` to the run's claim, in position order, and hands each to the AI SDK's
+steering object with the entry's id after converting its parts like a User
+message's. A delivered entry gains a `steering-message` part inside the
+assistant message where the Agent read it; the reply is saved straight away and
+the entry is marked `delivered` in the same transaction that saves a reply
+holding that part. Stored parts carry the storage reference the Inbox entry
+already had, and a later Turn reads those files in again and counts them as
+used. An entry the SDK reports not delivered for any reason has `taken_by`
+cleared and then follows the existing next-Turn rules. A reply that ends at the
+Step ceiling or to wait for a Tool approval delivers nothing and starts its next
+Turn once, and a failed read is logged without failing the reply. Before any
+entry is delivered, a saved message that already holds a `steering-message` part
+with its id means the entry is only marked `delivered`. No `NOTIFY` and no timer
+wake steering.
+
 ## Considered Options
 
 - **Postgres `NOTIFY` to wake the next Turn.** Rejected: a missed notification

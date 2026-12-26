@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, ne, or } from "drizzle-orm";
+import { and, eq, inArray, ne, or } from "drizzle-orm";
 import { db, type Tx } from "../../index.ts";
 import {
   transactionWithFollowUp,
@@ -8,6 +8,7 @@ import {
 import {
   agent as agentTable,
   agentSession as agentSessionTable,
+  agentSessionInbox as agentSessionInboxTable,
   agentSessionMessage,
   workspace as workspaceTable,
 } from "../../db/schema.ts";
@@ -18,6 +19,10 @@ import {
   AGENT_SESSION_BUSY_MESSAGE,
   stillAwaits,
 } from "../../services/agent-session-messages.ts";
+import {
+  rewriteSteeringPartsForStorage,
+  steeringEntryIdsFromParts,
+} from "../../services/steering-message.ts";
 import { afterTurn } from "../../services/agent-session-summary.ts";
 import { extractFiles } from "../../storage/utils.ts";
 import { storable } from "../../utils/storable.ts";
@@ -94,7 +99,7 @@ export class AgentSessionSink implements RunSink {
   private replyWritten = false;
   private claimed = false;
   // why: a turn id can't fence, a regenerate reuses it
-  private readonly claimToken = randomUUID();
+  readonly claimToken = randomUUID();
   private lost = false;
   private released = false;
   private heartbeat?: ReturnType<typeof setInterval>;
@@ -345,6 +350,14 @@ export class AgentSessionSink implements RunSink {
     await this.flusher?.flush();
   }
 
+  async onSteeringDelivered(ctx: {
+    runId: RunId;
+    messages: PlatypusUIMessage[];
+  }): Promise<void> {
+    this.latestMessages = ctx.messages;
+    await this.flusher?.flush();
+  }
+
   async onFinish(ctx: {
     runId: RunId;
     status: RunStatus;
@@ -537,8 +550,13 @@ export class AgentSessionSink implements RunSink {
     try {
       await transactionWithFollowUp(db, async (tx) => {
         if (reply) {
-          const content = storable({
+          const parts = await rewriteSteeringPartsForStorage({
             parts: reply.parts,
+            agentSessionId: this.runId,
+            database: tx,
+          });
+          const content = storable({
+            parts,
             metadata: reply.metadata ?? null,
           });
           const updated = await tx
@@ -559,6 +577,19 @@ export class AgentSessionSink implements RunSink {
               role: "assistant",
               ...content,
             });
+          }
+          const steeringIds = steeringEntryIdsFromParts(parts);
+          if (steeringIds.length > 0) {
+            await tx
+              .update(agentSessionInboxTable)
+              .set({ state: "delivered", updatedAt: new Date() })
+              .where(
+                and(
+                  eq(agentSessionInboxTable.agentSessionId, this.runId),
+                  inArray(agentSessionInboxTable.id, steeringIds),
+                  eq(agentSessionInboxTable.state, "waiting"),
+                ),
+              );
           }
         }
 

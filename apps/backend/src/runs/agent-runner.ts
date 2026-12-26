@@ -23,6 +23,9 @@ import { driveAgentSession, driveOnce } from "./drive.ts";
 import { RunEventRecorder } from "./run-events.ts";
 import { withStreamKeepalive } from "./stream-keepalive.ts";
 import { hasOutput, holdFirstOutput } from "./first-output.ts";
+import { createInboxSteering } from "../services/agent-session-steering.ts";
+import { steeringEntryIdsFromParts } from "../services/steering-message.ts";
+import { DEFAULT_MAX_EXTRACTED_TEXT_CHARS } from "@platypus/schemas";
 import type {
   ParentRunContext,
   ResolvedRunPlan,
@@ -36,6 +39,8 @@ export type StreamOptions = {
   origin: string;
   frontendUrl: string;
   timeouts?: RunTimeouts;
+  // why: only a Session that owns an Inbox passes this; other streams never read one
+  steering?: { claimToken: string };
 };
 
 export type GenerateOptions = {
@@ -299,6 +304,18 @@ export class AgentRunner {
     );
 
     const toolDurations = new Map<string, number>();
+    const steering = options.steering
+      ? createInboxSteering({
+          orgId: params.scope.orgId,
+          workspaceId: params.scope.workspaceId,
+          agentSessionId: input.runId,
+          claimToken: options.steering.claimToken,
+          origin: options.origin,
+          passthroughFileTypes: turn.passthroughFileTypes,
+          textBudgetChars:
+            turn.stream.textBudgetChars ?? DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
+        })
+      : undefined;
 
     const drive = await finishFailedOnThrow(
       run,
@@ -312,6 +329,7 @@ export class AgentRunner {
           facts,
           generateMessageId: createIdGenerator({ prefix: "msg", size: 16 }),
           toolDurations,
+          ...(steering ? { steering } : {}),
           onToolExecutionEnd: ({ toolCall, toolExecutionMs }) => {
             toolDurations.set(toolCall.toolCallId, toolExecutionMs);
           },
@@ -325,12 +343,30 @@ export class AgentRunner {
     const { promise: saved, resolve: outputSaved } =
       Promise.withResolvers<void>();
     let outputSeen = false;
+    const savedSteeringIds = new Set<string>();
 
     // why: drained server-side so a disconnected client can't stop the run (ADR-0053)
     void (async () => {
       try {
         for await (const message of drive.snapshots) {
           state.messages = foldSnapshot(input.messages, message);
+          for (const id of steeringEntryIdsFromParts(message.parts)) {
+            if (savedSteeringIds.has(id)) continue;
+            savedSteeringIds.add(id);
+            if (params.sink.onSteeringDelivered) {
+              void params.sink
+                .onSteeringDelivered({
+                  runId: input.runId,
+                  messages: state.messages,
+                })
+                .catch((err) =>
+                  logger.error(
+                    { err, runId: input.runId },
+                    "Error saving a steering reply",
+                  ),
+                );
+            }
+          }
           // why: hand growing output to the throttled sink so a mid-step flush keeps the newest text.
           if (hasOutput(message)) {
             void params.sink

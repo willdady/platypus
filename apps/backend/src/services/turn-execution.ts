@@ -140,6 +140,8 @@ export type Turn = {
   // why: named on the reply so the User sees the model read only a prefix
   cappedFileParts?: CappedFilePart[];
   unloadedToolSets?: readonly UnloadedToolSet[];
+  // why: a later steering message is filtered at the model's own capability, not the capability at send time
+  passthroughFileTypes: string[];
   dispose: () => Promise<void>;
 };
 
@@ -761,6 +763,7 @@ export const prepareTurn = async (
         modelId: context.modelReference,
       },
       resolvedModelId: context.resolvedModelId,
+      passthroughFileTypes,
       searchUnavailable,
       ...(cappedFileParts.length > 0 ? { cappedFileParts } : {}),
       ...(context.fallback && fallbackSystem !== undefined

@@ -21,21 +21,24 @@ type InboxFileScope = {
 };
 
 export const storedFileKeysFromParts = (parts: unknown): string[] => {
-  if (!Array.isArray(parts)) return [];
   const keys = new Set<string>();
-  for (const part of parts) {
-    if (
-      typeof part !== "object" ||
-      part === null ||
-      (part as { type?: unknown }).type !== "file"
-    ) {
-      continue;
+  const visit = (value: unknown): void => {
+    if (!Array.isArray(value)) return;
+    for (const part of value) {
+      if (typeof part !== "object" || part === null) continue;
+      const type = (part as { type?: unknown }).type;
+      if (type === "steering-message") {
+        visit((part as { parts?: unknown }).parts);
+        continue;
+      }
+      if (type !== "file") continue;
+      const url = (part as { url?: unknown }).url;
+      if (typeof url !== "string") continue;
+      const key = canonicalStorageKeyFromUrl(url);
+      if (key !== undefined) keys.add(key);
     }
-    const url = (part as { url?: unknown }).url;
-    if (typeof url !== "string") continue;
-    const key = canonicalStorageKeyFromUrl(url);
-    if (key !== undefined) keys.add(key);
-  }
+  };
+  visit(parts);
   return [...keys];
 };
 

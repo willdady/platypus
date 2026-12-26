@@ -51,7 +51,10 @@ export const createOverflowRecovery = (): OverflowRecovery => {
       try {
         return await doStream();
       } catch (error) {
-        const last = params.prompt.at(-1);
+        // why: a steering message is added after the Tool message it follows
+        let lastIndex = params.prompt.length - 1;
+        while (params.prompt[lastIndex]?.role === "user") lastIndex -= 1;
+        const last = params.prompt[lastIndex];
         if (!isContextOverflowError(error) || last?.role !== "tool") {
           throw error;
         }

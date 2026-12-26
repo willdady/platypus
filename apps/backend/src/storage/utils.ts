@@ -204,6 +204,30 @@ const reducedImageCacheFor = (
     storage.put(reducedImageStorageKey(key), bytes, mediaType),
 });
 
+const mapMessageParts = async (
+  parts: unknown[],
+  mapPart: (part: unknown) => Promise<unknown>,
+): Promise<unknown[]> => {
+  const mapped = await Promise.all(
+    parts.map(async (part): Promise<unknown> => {
+      if (
+        typeof part === "object" &&
+        part !== null &&
+        (part as { type?: unknown }).type === "steering-message"
+      ) {
+        const nested = (part as { parts?: unknown }).parts;
+        if (!Array.isArray(nested)) return part;
+        return {
+          ...part,
+          parts: await mapMessageParts(nested, mapPart),
+        };
+      }
+      return mapPart(part);
+    }),
+  );
+  return mapped;
+};
+
 // why: a model fetching a /files/ URL has no session cookie, so the bytes are inlined instead
 export async function inlineFileUrls(
   messages: PlatypusUIMessage[],
@@ -219,8 +243,10 @@ export async function inlineFileUrls(
         return message;
       }
 
-      const processedParts = await Promise.all(
-        message.parts.map(async (part) => {
+      const processedParts = await mapMessageParts(
+        message.parts,
+        async (unknownPart) => {
+          const part = unknownPart as PlatypusUIMessage["parts"][number];
           if (
             part.type !== "file" ||
             !("url" in part) ||
@@ -292,10 +318,13 @@ export async function inlineFileUrls(
             );
             return part;
           }
-        }),
+        },
       );
 
-      return { ...message, parts: processedParts };
+      return {
+        ...message,
+        parts: processedParts as PlatypusUIMessage["parts"],
+      };
     }),
   );
 }

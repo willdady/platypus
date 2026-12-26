@@ -58,6 +58,7 @@ import {
 } from "./web-tool-normalize.ts";
 import { replaySeededParts } from "./replay-seeded-parts.ts";
 import { withAgentCausation, withChildCausation } from "../event-causation.ts";
+import type { DriveSteering } from "./steering.ts";
 
 type DriveConversation =
   | { prompt: string; modelMessages?: never }
@@ -195,6 +196,7 @@ export type AgentSessionDriveOptions = DriveBase &
     onFinal?: (messages: PlatypusUIMessage[]) => void;
     events?: RunEventScope;
     fallback?: FallbackTurn;
+    steering?: DriveSteering;
   };
 
 export type DelegateDriveOptions = AgentSessionDriveOptions & {
@@ -280,6 +282,7 @@ const modelLoop = ({
   onToolExecutionEnd,
   onEnd,
   maxRetries,
+  steering,
   ...conversation
 }: ModelLoopOptions): ModelLoop => {
   run.setUsageModel(givenPlan.usageModel);
@@ -304,63 +307,90 @@ const modelLoop = ({
   let truncated = false;
   let stoppedAtStepLimit = false;
 
-  // why: stamped just before streamText; any later undercounts the model time
-  const driveStartMs = Date.now();
+  const bridge = new TransformStream<
+    InferUIMessageChunk<PlatypusUIMessage>,
+    InferUIMessageChunk<PlatypusUIMessage>
+  >();
 
-  const result = streamText({
-    ...modelArgs(
-      { plan, run, maxRetries, ...conversation },
-      noProgress,
-      overflowRecovery,
-    ),
-    onStepEnd: (step: RunStep) => {
-      completedSteps.push(step as LoopStep);
-      stepMessages.push(
-        ...((step as { response?: { messages?: ModelMessage[] } }).response
-          ?.messages ?? []),
-      );
-      onStepFinish?.(step);
-      run.onStep(step);
-    },
-    onChunk: () => {
-      run.onStreamChunk();
-    },
-    onToolExecutionEnd: (ctx) => {
-      onToolExecutionEnd?.(ctx);
-    },
-    onError: ({ error }) => {
-      recordFailure(error);
-    },
-  });
+  const start = () => {
+    // why: stamped just before streamText; any later undercounts the model time
+    const driveStartMs = Date.now();
 
-  const extractMetadata = createMessageMetadata({
-    ...facts,
-    toolDurations,
-    stepCeiling: plan.maxSteps,
-    driveStartMs,
-    delegatedUsage: run.delegatedUsage,
-    delegatedSessions: run.delegatedSessions,
-    continued: continued?.metadata,
-    isClearableTool: (toolName) =>
-      isClearableToolName(
-        toolName,
-        (n) => plan.readOnlyToolNames?.has(n) ?? false,
+    const result = streamText({
+      ...modelArgs(
+        { plan, run, maxRetries, ...conversation },
+        noProgress,
+        overflowRecovery,
       ),
-  });
+      ...(steering ? steering.streamOptions() : {}),
+      onStepEnd: async (step: RunStep) => {
+        completedSteps.push(step as LoopStep);
+        stepMessages.push(
+          ...((step as { response?: { messages?: ModelMessage[] } }).response
+            ?.messages ?? []),
+        );
+        onStepFinish?.(step);
+        run.onStep(step);
+        // why: streamText awaits this before deciding whether another step runs
+        if (steering) await steering.readInbox();
+      },
+      onChunk: () => {
+        run.onStreamChunk();
+      },
+      onToolExecutionEnd: (ctx) => {
+        onToolExecutionEnd?.(ctx);
+      },
+      onError: ({ error }) => {
+        recordFailure(error);
+      },
+    });
 
-  const chunks = toUIMessageStream<typeof plan.tools, PlatypusUIMessage>({
-    stream: overflowRecovery.injectToolErrors(result.stream),
-    tools: plan.tools,
-    originalMessages,
-    generateMessageId,
-    messageMetadata: (part) => {
-      const metadata = extractMetadata(part);
-      if (metadata?.truncatedByTokenLimit) truncated = true;
-      if (metadata?.stoppedAtStepLimit) stoppedAtStepLimit = true;
-      return metadata;
-    },
-    onError: (error) => formatStreamError(error),
-    ...(onEnd ? { onEnd: ({ messages }) => onEnd(messages) } : {}),
+    const extractMetadata = createMessageMetadata({
+      ...facts,
+      toolDurations,
+      stepCeiling: plan.maxSteps,
+      driveStartMs,
+      delegatedUsage: run.delegatedUsage,
+      delegatedSessions: run.delegatedSessions,
+      continued: continued?.metadata,
+      isClearableTool: (toolName) =>
+        isClearableToolName(
+          toolName,
+          (n) => plan.readOnlyToolNames?.has(n) ?? false,
+        ),
+    });
+
+    const ui = toUIMessageStream<typeof plan.tools, PlatypusUIMessage>({
+      stream: overflowRecovery.injectToolErrors(result.stream),
+      tools: plan.tools,
+      originalMessages,
+      generateMessageId,
+      messageMetadata: (part) => {
+        const metadata = extractMetadata(part);
+        if (metadata?.truncatedByTokenLimit) truncated = true;
+        if (metadata?.stoppedAtStepLimit) stoppedAtStepLimit = true;
+        return metadata;
+      },
+      onError: (error) => formatStreamError(error),
+      ...(onEnd ? { onEnd: ({ messages }) => onEnd(messages) } : {}),
+    });
+
+    void ui.pipeTo(bridge.writable).catch((error: unknown) => {
+      void bridge.writable.abort(error).catch(() => undefined);
+    });
+    return result;
+  };
+
+  const started = steering
+    ? (async () => {
+        // why: waiting entries join the first model call, so read before streamText starts
+        await steering.readInbox();
+        return start();
+      })()
+    : Promise.resolve(start());
+
+  void started.catch((error: unknown) => {
+    void bridge.writable.abort(error).catch(() => undefined);
   });
 
   const outcome = async (): Promise<ModelLoopOutcome> => {
@@ -371,6 +401,7 @@ const modelLoop = ({
       stoppedAtStepLimit: !noProgress?.tripped() && stoppedAtStepLimit,
     };
     try {
+      const result = await started;
       const [text, finishReason, rawFinishReason, steps, totalUsage] =
         await Promise.all([
           result.text,
@@ -405,7 +436,7 @@ const modelLoop = ({
   };
 
   return {
-    chunks,
+    chunks: bridge.readable,
     reportFailure: recordFailure,
     outcome,
   };
