@@ -109,6 +109,60 @@ describe("AgentSessionInbox", () => {
     );
   });
 
+  it("saves a message with line breaks unchanged", async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+    const multiline = "First line\nSecond line\n\nFourth line";
+    render(
+      <AgentSessionInbox
+        entries={[entry("one", [{ type: "text", text: multiline }])]}
+        canEdit
+        onSave={onSave}
+        onRemove={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const input = screen.getByRole("textbox", { name: "Edit message" });
+    expect(input).toHaveValue(multiline);
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "one" }),
+        multiline,
+      ),
+    );
+  });
+
+  it("saves with Cmd or Ctrl+Enter and leaves plain Enter to add a line break", async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+    render(
+      <AgentSessionInbox
+        entries={[entry("one", [{ type: "text", text: "Old" }])]}
+        canEdit
+        onSave={onSave}
+        onRemove={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const input = screen.getByRole("textbox", { name: "Edit message" });
+    fireEvent.change(input, { target: { value: "Line one\nLine two" } });
+
+    expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(true);
+    expect(onSave).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: "Enter", metaKey: true });
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "one" }),
+        "Line one\nLine two",
+      ),
+    );
+  });
+
   it("keeps the row open when the save fails", async () => {
     const onSave = vi.fn().mockResolvedValue(false);
     render(

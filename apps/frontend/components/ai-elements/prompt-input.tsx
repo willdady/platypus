@@ -23,7 +23,6 @@ import {
   useSpeechToText,
   type SpeechToTextFaultCode,
 } from "@/hooks/use-speech-to-text";
-import { isStoredFileUrl } from "@/lib/agent-session-inbox";
 import { isImageAttachment } from "@/lib/message-parts";
 import { cn } from "@/lib/utils";
 import {
@@ -86,6 +85,7 @@ type AttachmentsContext = {
   openSandboxFileDialog: () => void;
   fileInputRef: RefObject<HTMLInputElement | null>;
   queue?: () => void;
+  queuePending?: boolean;
 };
 
 const PromptInputAttachmentsContext = createContext<AttachmentsContext | null>(
@@ -408,6 +408,8 @@ export function PromptInput({
     ExistingSandboxUpload[]
   >([]);
   const [appliedRestoreId, setAppliedRestoreId] = useState<number | null>(null);
+  const [queuePending, setQueuePending] = useState(false);
+  const queueInFlight = useRef(false);
 
   if (incomingRestore && appliedRestoreId !== incomingRestore.id) {
     setAppliedRestoreId(incomingRestore.id);
@@ -594,11 +596,8 @@ export function PromptInput({
     }
   };
 
-  const convertUrlToDataUrl = async (url: string): Promise<string> => {
-    const response = await fetch(url, { credentials: "include" });
-    if (response.ok === false) {
-      throw new Error("Couldn't read an attachment.");
-    }
+  const convertBlobUrlToDataUrl = async (url: string): Promise<string> => {
+    const response = await fetch(url);
     const blob = await response.blob();
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -647,7 +646,16 @@ export function PromptInput({
     (intent: "send" | "queue", event?: FormEvent<HTMLFormElement>) => {
       const form = formRef.current;
       if (!form) return;
-      if (intent === "queue" && !onQueue) return;
+      if (intent === "queue") {
+        if (!onQueue || queueInFlight.current) return;
+        queueInFlight.current = true;
+        setQueuePending(true);
+      }
+      const finishQueue = () => {
+        if (intent !== "queue") return;
+        queueInFlight.current = false;
+        setQueuePending(false);
+      };
 
       const formData = new FormData(form);
       const text = (formData.get("message") as string) || "";
@@ -655,13 +663,10 @@ export function PromptInput({
       // why: no reset() — each textarea is controlled and its owner clears it on success
       Promise.all(
         files.map(async ({ id, ...item }) => {
-          if (
-            item.url &&
-            (item.url.startsWith("blob:") || isStoredFileUrl(item.url))
-          ) {
+          if (item.url && item.url.startsWith("blob:")) {
             return {
               ...item,
-              url: await convertUrlToDataUrl(item.url),
+              url: await convertBlobUrlToDataUrl(item.url),
             };
           }
           return item;
@@ -687,16 +692,27 @@ export function PromptInput({
             if (result instanceof Promise) {
               // why: no clear() on failure so the user can retry the send
               if (intent === "queue") {
-                result.then(clear, reportQueueFailure);
+                result.then(
+                  () => {
+                    finishQueue();
+                    clear();
+                  },
+                  (error: unknown) => {
+                    finishQueue();
+                    reportQueueFailure(error);
+                  },
+                );
               } else {
                 result.then(clear, reportSendFailure);
               }
             } else {
+              finishQueue();
               clear();
             }
           } catch (error) {
             // why: no clear() on failure so the user can retry the send
             if (intent === "queue") {
+              finishQueue();
               reportQueueFailure(error);
             } else {
               reportSendFailure();
@@ -704,7 +720,10 @@ export function PromptInput({
           }
         },
         // why: only the conversion rejection goes here; a failed send reports itself
-        reportConversionFailure,
+        () => {
+          finishQueue();
+          reportConversionFailure();
+        },
       );
     },
     [
@@ -745,13 +764,14 @@ export function PromptInput({
       openFileDialog,
       openSandboxFileDialog,
       fileInputRef: inputRef,
-      ...(onQueue ? { queue: () => submit("queue") } : {}),
+      ...(onQueue ? { queue: () => submit("queue"), queuePending } : {}),
     }),
     [
       files,
       sandboxFiles,
       existingUploads,
       onQueue,
+      queuePending,
       submit,
       add,
       remove,

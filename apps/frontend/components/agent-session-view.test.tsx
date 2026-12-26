@@ -99,6 +99,12 @@ const { harness } = vi.hoisted(() => ({
       files: FileUIPart[];
       sandboxUploads: { path: string; size: number }[];
     },
+    incomingRestoreCurrent: null as null | {
+      id: number;
+      text: string;
+      files: FileUIPart[];
+      sandboxUploads: { path: string; size: number }[];
+    },
     currentText: "",
     agentSessionMutate: vi.fn(),
     inboxMutate: vi.fn(),
@@ -272,7 +278,8 @@ vi.mock("@/components/ai-elements/prompt-input", () => ({
     } | null;
     onAttachmentsChange?: (count: number) => void;
   }) => {
-    harness.incomingRestore = incomingRestore ?? null;
+    if (incomingRestore) harness.incomingRestore = incomingRestore;
+    harness.incomingRestoreCurrent = incomingRestore ?? null;
     useEffect(() => {
       onAttachmentsChange?.(harness.attachmentCount);
     }, [onAttachmentsChange]);
@@ -298,6 +305,7 @@ vi.mock("@/components/ai-elements/prompt-input", () => ({
     };
     return (
       <form
+        data-testid="prompt-form"
         onSubmit={(event) => {
           event.preventDefault();
           void Promise.resolve(
@@ -1697,6 +1705,7 @@ beforeEach(() => {
   harness.attachmentCount = 0;
   harness.queueCurrent = null;
   harness.incomingRestore = null;
+  harness.incomingRestoreCurrent = null;
   harness.currentText = "";
   harness.agentSessionMutate.mockReset();
   harness.agentSessionMutate.mockResolvedValue(undefined);
@@ -5178,6 +5187,19 @@ describe("queueing a message while a reply runs", () => {
     });
     expect(harness.inboxMutate).toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(harness.incomingRestoreCurrent).toBeNull());
+  });
+
+  it("keeps the message in the box if a submit arrives during a reply", () => {
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    harness.turn.status = "streaming";
+    renderAgentSession();
+    const textarea = screen.getByRole("textbox");
+    fireEvent.change(textarea, { target: { value: "Keep me" } });
+
+    fireEvent.submit(screen.getByTestId("prompt-form"));
+
+    expect(textarea).toHaveValue("Keep me");
   });
 
   it("refreshes a brand-new Session once its first reply streams, so Queue can appear", () => {

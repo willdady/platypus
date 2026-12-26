@@ -21,6 +21,11 @@ import {
 } from "../errors.ts";
 import { logger } from "../logger.ts";
 import { backendBaseUrl } from "../base-urls.ts";
+import {
+  resolvableStorageKeyFromUrl,
+  storageReferenceUrl,
+} from "../storage/file-reference.ts";
+import { agentSessionStorageKeyPrefix } from "../storage/keys.ts";
 import { extractFiles } from "../storage/utils.ts";
 import { agentSessionRunIsLive } from "../runs/agent-session-run-heartbeat.ts";
 import { startTurn } from "./turn-start.ts";
@@ -129,15 +134,37 @@ const validateInboxParts = async (
   return message;
 };
 
+const restoreOwnStoredFileUrls = (
+  scope: InboxWriteScope,
+  parts: PlatypusUIMessage["parts"],
+): PlatypusUIMessage["parts"] => {
+  const prefix = agentSessionStorageKeyPrefix(scope);
+  const origin = backendBaseUrl();
+  return parts.map((part) => {
+    if (part.type !== "file" || typeof part.url !== "string") return part;
+    const resolved = resolvableStorageKeyFromUrl(part.url, origin);
+    if (!resolved?.valid || !resolved.key.startsWith(prefix)) return part;
+    return { ...part, url: storageReferenceUrl(resolved.key) };
+  });
+};
+
 const storeParts = async (
   scope: InboxWriteScope,
   message: PlatypusUIMessage,
 ): Promise<PlatypusUIMessage["parts"]> => {
-  const [stored] = await extractFiles([message], {
-    orgId: scope.orgId,
-    workspaceId: scope.workspaceId,
-    agentSessionId: scope.agentSessionId,
-  });
+  const [stored] = await extractFiles(
+    [
+      {
+        ...message,
+        parts: restoreOwnStoredFileUrls(scope, message.parts),
+      },
+    ],
+    {
+      orgId: scope.orgId,
+      workspaceId: scope.workspaceId,
+      agentSessionId: scope.agentSessionId,
+    },
+  );
   if (!stored) throw new Error("extractFiles returned no message");
   if (partsHaveDataUrl(stored.parts)) {
     await deleteUnreferencedStoredFileKeys({

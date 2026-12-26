@@ -143,8 +143,10 @@ export function Composer({
           {tools}
         </PromptInputTools>
         {footerContent}
-        {queue}
-        {submit}
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          {queue}
+          {submit}
+        </div>
       </PromptInputFooter>
     </PromptInput>
   );

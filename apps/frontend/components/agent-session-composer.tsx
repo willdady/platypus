@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ChatStatus } from "ai";
 import type { PromptInputMessage } from "./ai-elements/prompt-input";
 import { AgentSessionQueueButton } from "./agent-session-queue-button";
@@ -15,6 +15,7 @@ type AgentSessionComposerProps = {
   onQueue?: (message: PromptInputMessage) => void | Promise<void>;
   replyInFlight: boolean;
   restore?: InboxRestore | null;
+  onRestoreApplied?: (id: number) => void;
   canUploadToSandbox: boolean;
   commands: SlashCommand[];
   slashEnabled: boolean;
@@ -36,6 +37,7 @@ export function AgentSessionComposer({
   onQueue,
   replyInFlight,
   restore,
+  onRestoreApplied,
   canUploadToSandbox,
   commands,
   slashEnabled,
@@ -63,6 +65,12 @@ export function AgentSessionComposer({
       );
     }
   }
+
+  useEffect(() => {
+    if (restore && appliedRestoreId === restore.id) {
+      onRestoreApplied?.(restore.id);
+    }
+  }, [appliedRestoreId, onRestoreApplied, restore]);
 
   const slash = useSlashCommands({
     commands,

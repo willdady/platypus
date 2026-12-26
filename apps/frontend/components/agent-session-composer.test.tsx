@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { PromptInputMessage } from "./ai-elements/prompt-input";
 import { AgentSessionComposer } from "./agent-session-composer";
@@ -131,6 +132,29 @@ describe("Queue while a reply runs", () => {
       expect(screen.getByLabelText("Message")).toHaveValue(""),
     );
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("ignores Queue while a save is in progress and disables the button", async () => {
+    let resolveQueue!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      resolveQueue = resolve;
+    });
+    const onQueue = vi.fn(() => pending);
+    setup({ replyInFlight: true, onQueue });
+    const textarea = screen.getByLabelText("Message");
+    fireEvent.change(textarea, { target: { value: "queued once" } });
+    const queueButton = screen.getByRole("button", { name: "Queue" });
+
+    fireEvent.click(queueButton);
+
+    await waitFor(() => expect(onQueue).toHaveBeenCalledTimes(1));
+    expect(queueButton).toBeDisabled();
+    fireEvent.click(queueButton);
+    fireEvent.keyDown(textarea, { key: "Enter", metaKey: true });
+    expect(onQueue).toHaveBeenCalledTimes(1);
+
+    resolveQueue();
+    await waitFor(() => expect(textarea).toHaveValue(""));
   });
 
   it("keeps the text and attachments when queueing fails", async () => {
@@ -283,28 +307,20 @@ describe("restoring messages returned by Stop", () => {
     );
   });
 
-  it("sends a restored stored file back as data bytes", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        blob: async () => new Blob(["hi"], { type: "application/pdf" }),
-      }),
-    );
+  it("sends a restored stored file URL as it was given", async () => {
+    const storedFile = {
+      type: "file" as const,
+      url: "https://cdn.example.com/org-1/ws-1/session-1/entry/0-abc.pdf",
+      mediaType: "application/pdf",
+      filename: "report.pdf",
+    };
     const onSubmit = vi.fn();
     setup({
       onSubmit,
       restore: {
         id: 1,
         text: "",
-        files: [
-          {
-            type: "file",
-            url: "http://test/files/report.pdf",
-            mediaType: "application/pdf",
-            filename: "report.pdf",
-          },
-        ],
+        files: [storedFile],
         sandboxUploads: [],
       },
     });
@@ -314,6 +330,91 @@ describe("restoring messages returned by Stop", () => {
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
     const message = onSubmit.mock.calls[0]?.[0] as PromptInputMessage;
-    expect(message.files[0]?.url.startsWith("data:application/pdf")).toBe(true);
+    expect(message.files).toEqual([storedFile]);
+  });
+
+  it("does not apply a restored draft again after the composer remounts", async () => {
+    function RemountHarness() {
+      const [restore, setRestore] = useState<InboxRestore | null>({
+        id: 1,
+        text: "Returned draft",
+        files: [reportPdf],
+        sandboxUploads: [{ path: "data.csv", size: 12 }],
+      });
+      const [shown, setShown] = useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => setShown((value) => !value)}>
+            Toggle composer
+          </button>
+          {shown && (
+            <AgentSessionComposer
+              onSubmit={vi.fn()}
+              replyInFlight={false}
+              restore={restore}
+              onRestoreApplied={(id) =>
+                setRestore((current) => (current?.id === id ? null : current))
+              }
+              canUploadToSandbox={false}
+              commands={[]}
+              slashEnabled={false}
+              placeholder="Ask anything"
+              status="ready"
+              disabled={false}
+              passthroughFileTypes={[]}
+              submit={<button type="submit">Send</button>}
+            />
+          )}
+        </>
+      );
+    }
+
+    render(<RemountHarness />);
+
+    expect(screen.getByLabelText("Message")).toHaveValue("Returned draft");
+    expect(screen.getAllByText("report.pdf").length).toBeGreaterThan(0);
+    await waitFor(() =>
+      expect(screen.getAllByText("report.pdf").length).toBeGreaterThan(0),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Toggle composer" }));
+    expect(
+      screen.queryByRole("combobox", { name: "Message" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Toggle composer" }));
+
+    expect(screen.getByLabelText("Message")).toHaveValue("");
+    expect(screen.queryByText("report.pdf")).not.toBeInTheDocument();
+    expect(screen.queryByText("data.csv")).not.toBeInTheDocument();
+  });
+});
+
+describe("sending a message", () => {
+  it("keeps the text and attachments when sending fails", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        blob: async () => new Blob(["hi"], { type: "text/plain" }),
+      }),
+    );
+    const onSubmit = vi.fn().mockRejectedValue(new Error("send failed"));
+    setup({ onSubmit });
+    fireEvent.change(screen.getByLabelText("Message"), {
+      target: { value: "keep me" },
+    });
+    const input = screen.getByLabelText<HTMLInputElement>("Upload files");
+    fireEvent.change(input, {
+      target: { files: [new File(["hi"], "note.txt", { type: "text/plain" })] },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith(
+        "Your message couldn't be sent. Try again.",
+      ),
+    );
+    expect(screen.getByLabelText("Message")).toHaveValue("keep me");
+    expect(screen.getByText("note.txt")).toBeInTheDocument();
   });
 });

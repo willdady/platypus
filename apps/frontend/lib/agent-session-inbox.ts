@@ -73,53 +73,12 @@ export function draftFromReturnedEntries(
   return { text: texts.join("\n\n"), files, sandboxUploads };
 }
 
-async function fetchFileAsDataUrl(url: string): Promise<string> {
-  const response = await fetch(url, { credentials: "include" });
-  if (!response.ok) {
-    throw new Error("Couldn't read an attached file.");
-  }
-  const blob = await response.blob();
-  return await new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("Couldn't read an attached file."));
-    reader.onload = () => {
-      if (typeof reader.result !== "string") {
-        reject(new Error("Couldn't read an attached file."));
-        return;
-      }
-      resolve(reader.result);
-    };
-    reader.readAsDataURL(blob);
-  });
-}
-
-export function isStoredFileUrl(url: string): boolean {
-  if (url.startsWith("data:")) return false;
-  try {
-    return new URL(url).pathname.includes("/files/");
-  } catch {
-    return url.includes("/files/");
-  }
-}
-
-export async function partsForInboxEdit(
+export function partsForInboxEdit(
   parts: PlatypusUIMessage["parts"],
   text: string,
-): Promise<PlatypusUIMessage["parts"]> {
+): PlatypusUIMessage["parts"] {
   const nonText = parts.filter((part) => part.type !== "text");
-  const resolved = await Promise.all(
-    nonText.map(async (part) => {
-      if (
-        part.type !== "file" ||
-        typeof part.url !== "string" ||
-        !isStoredFileUrl(part.url)
-      ) {
-        return part;
-      }
-      return { ...part, url: await fetchFileAsDataUrl(part.url) };
-    }),
-  );
-  return text ? [...resolved, { type: "text", text }] : resolved;
+  return text ? [...nonText, { type: "text", text }] : nonText;
 }
 
 export function isMacPlatform(): boolean {

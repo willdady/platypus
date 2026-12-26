@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "./ui/button";
-import { Input } from "./ui/input";
+import { Textarea } from "./ui/textarea";
 import { useMutation } from "@/hooks/use-mutation";
 import { messageText } from "@/lib/message-parts";
 import {
@@ -23,7 +23,7 @@ export function AgentSessionInbox({
 }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  const editInputRef = useRef<HTMLInputElement>(null);
+  const editInputRef = useRef<HTMLTextAreaElement>(null);
   const { run: saveEntry, pending: saving } = useMutation(
     async (entry: InboxEntryView, text: string) => {
       if (await onSave(entry, text)) setEditingId(null);
@@ -57,17 +57,18 @@ export function AgentSessionInbox({
               {editing ? (
                 <form
                   noValidate
-                  className="flex min-w-0 flex-1 items-center gap-1.5"
+                  className="flex min-w-0 flex-1 items-start gap-1.5"
                   onSubmit={(event) => {
                     event.preventDefault();
                     if (!canSave || saving) return;
                     void saveEntry(entry, draft);
                   }}
                 >
-                  <Input
+                  <Textarea
                     ref={editInputRef}
                     aria-label="Edit message"
-                    className="h-8 min-w-0 flex-1"
+                    className="min-h-8 min-w-0 flex-1 resize-none px-2 py-1.5 text-sm"
+                    rows={1}
                     disabled={saving}
                     value={draft}
                     onChange={(event) => setDraft(event.target.value)}
@@ -76,6 +77,16 @@ export function AgentSessionInbox({
                         event.preventDefault();
                         event.stopPropagation();
                         setEditingId(null);
+                        return;
+                      }
+                      if (
+                        event.key === "Enter" &&
+                        (event.metaKey || event.ctrlKey)
+                      ) {
+                        if (event.nativeEvent.isComposing) return;
+                        event.preventDefault();
+                        if (!canSave || saving) return;
+                        void saveEntry(entry, draft);
                       }
                     }}
                   />

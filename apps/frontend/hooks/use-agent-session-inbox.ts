@@ -83,17 +83,7 @@ export function useAgentSessionInbox({
 
   const updateEntry = useCallback(
     async (entry: InboxEntryView, text: string): Promise<boolean> => {
-      let parts: PlatypusUIMessage["parts"];
-      try {
-        parts = await partsForInboxEdit(entry.parts, text);
-      } catch (error) {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : "Couldn't read an attached file.",
-        );
-        return false;
-      }
+      const parts = partsForInboxEdit(entry.parts, text);
       const outcome = await writeAt<AgentSessionInboxEntry>(
         `${agentSessionUrl}/inbox/${entry.id}`,
         { method: "PATCH", data: { parts } },

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { PlatypusUIMessage } from "@platypus/schemas";
 import {
   draftFromReturnedEntries,
@@ -93,58 +93,38 @@ describe("draftFromReturnedEntries", () => {
 });
 
 describe("partsForInboxEdit", () => {
-  it("keeps attachments and replaces the text", async () => {
+  it("keeps attachments and replaces the text", () => {
     const storedFile = {
       type: "file" as const,
       url: "data:application/pdf;base64,AA==",
       mediaType: "application/pdf",
       filename: "report.pdf",
     };
-    const externalFile = {
+    const servedFile = {
       type: "file" as const,
-      url: "https://files.example.com/report.pdf",
+      url: "https://cdn.example.com/org-1/ws-1/session-1/entry/0-abc.pdf",
       mediaType: "application/pdf",
       filename: "report.pdf",
     };
-    const parts = await partsForInboxEdit(
-      [storedFile, externalFile, { type: "text", text: "old" }],
+    const parts = partsForInboxEdit(
+      [storedFile, servedFile, { type: "text", text: "old" }],
       "new",
     );
 
     expect(parts).toEqual([
       storedFile,
-      externalFile,
+      servedFile,
       { type: "text", text: "new" },
     ]);
   });
 
-  it("fetches a stored file back as a data URL before saving an edit", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      blob: async () => new Blob(["hello"], { type: "text/plain" }),
-    });
-    vi.stubGlobal("fetch", fetchMock);
-
-    const parts = await partsForInboxEdit(
-      [
-        {
-          type: "file",
-          url: "https://backend/files/note.txt",
-          mediaType: "text/plain",
-          filename: "note.txt",
-        },
-      ],
-      "new",
+  it("keeps line breaks in the new text", () => {
+    const parts = partsForInboxEdit(
+      [{ type: "text", text: "old" }],
+      "first line\nsecond line",
     );
 
-    expect(fetchMock).toHaveBeenCalledWith("https://backend/files/note.txt", {
-      credentials: "include",
-    });
-    const file = parts[0];
-    expect(file).toMatchObject({ type: "file", filename: "note.txt" });
-    const url = file?.type === "file" ? file.url : "";
-    expect(url.startsWith("data:text/plain")).toBe(true);
-    expect(parts[1]).toEqual({ type: "text", text: "new" });
+    expect(parts).toEqual([{ type: "text", text: "first line\nsecond line" }]);
   });
 });
 

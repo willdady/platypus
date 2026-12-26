@@ -410,6 +410,9 @@ export function AgentSessionView({
   });
   const [restoreDraft, setRestoreDraft] = useState<InboxRestore | null>(null);
   const restoreSequence = useRef(0);
+  const handleRestoreApplied = useCallback((id: number) => {
+    setRestoreDraft((current) => (current?.id === id ? null : current));
+  }, []);
   const handleInboxReturned = useCallback(
     (entries: Parameters<typeof draftFromReturnedEntries>[0]) => {
       refreshInbox();
@@ -1156,7 +1159,9 @@ export function AgentSessionView({
   };
 
   const handleSubmit = async (message: PromptInputMessage) => {
-    if (turnInFlight) return;
+    if (turnInFlight) {
+      throw new Error("A reply is still running");
+    }
     const { files, sandboxFiles, existingUploads } =
       messageSandboxFiles(message);
     const builtIn = files.length ? null : builtInCommandOf(message.text);
@@ -1412,6 +1417,7 @@ export function AgentSessionView({
                   onQueue={agentSessionData ? handleQueue : undefined}
                   replyInFlight={turnInFlight}
                   restore={restoreDraft}
+                  onRestoreApplied={handleRestoreApplied}
                   canUploadToSandbox={canUploadToSandbox}
                   commands={slashCommands}
                   slashEnabled={slashCommands.length > 0}
@@ -1538,7 +1544,7 @@ export function AgentSessionView({
                       })}
                       className={
                         turnInFlight
-                          ? "w-8 justify-center gap-1.5 px-0 md:w-auto md:px-2.5"
+                          ? "size-8 shrink-0 justify-center gap-1.5 p-0 md:w-auto md:px-2.5 md:has-[>svg]:px-2.5"
                           : undefined
                       }
                     >
