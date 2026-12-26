@@ -87,6 +87,14 @@ edited, deleted or switched away from, the recap is rebuilt from the first
 message without it. A long Session is read in several passes. After three failed
 attempts the job leaves the Session alone until the Session changes.
 
+An open Session shows its recap at the top of its Transcript, above the first
+message, with the date it was written. It shows on the User's own Sessions, A2A
+clients', Trigger runs', and those of archived or detached Agents, and a stored
+recap stays visible even when Memory is now off. It is plain text — Markdown,
+links and images are not rendered — and it is not a message sent to the model.
+See [Reading a Session's
+recap](/building-with-platypus/sessions#reading-a-sessions-recap).
+
 An [A2A](/building-with-platypus/a2a-endpoints#memories) Session is read only
 when its endpoint has **Extract Memories** on, and a [Trigger
 run](/building-with-platypus/triggers#memories-in-a-run)'s Transcript only when
@@ -109,13 +117,13 @@ that moment, are left out. A message sent afterwards is read as normal. Messages
 left out this way stay out of recaps.
 
 <Callout type="warning">
-  There is no screen for viewing, editing, or deleting Session recaps, and
-  deleting a Session removes its recap but not anything already written into an
-  older daily summary. Short of deleting the Workspace, or transferring it with
-  **Keep history** off, there is no way to delete recaps or stored summaries.
-  Treat anything you say in a Workspace with Memory on as something it may keep.
-  **User facts** are different: view, add, edit and delete them on the
-  **Memory** page below.
+  Session recaps are read-only: an open Session shows its recap, but there is no
+  way to edit or delete a recap on its own. Deleting a Session removes its
+  recap, but not anything already written into an older daily summary. Short of
+  deleting the Workspace, or transferring it with **Keep history** off, there is
+  no way to delete recaps or stored summaries. Treat anything you say in a
+  Workspace with Memory on as something it may keep. **User facts** are
+  different: view, add, edit and delete them on the **Memory** page below.
 </Callout>
 
 ## User facts and the Memory page

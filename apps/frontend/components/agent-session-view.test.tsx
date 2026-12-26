@@ -24,6 +24,7 @@ import {
 } from "@/test/test-utils";
 import type { AlternativePosition } from "@/lib/agent-session-alternatives";
 import type { ArtifactOpenTarget } from "./artifact-tool-card";
+import { formatDate } from "@/lib/format-date";
 
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
@@ -1091,6 +1092,111 @@ describe("a Transcript summary", () => {
 
     await screen.findByRole("button", { name: "Edit u1" });
     expect(screen.queryByText("—")).not.toBeInTheDocument();
+  });
+});
+
+describe("a Session recap", () => {
+  const recap = {
+    text: "First line\nSecond line with **Markdown** and [a link](https://example.com)",
+    updatedAt: "2026-03-01T12:00:00.000Z",
+  };
+  const turns = (): PlatypusUIMessage[] => [
+    { id: "u1", role: "user", parts: [{ type: "text", text: "u1" }] },
+    { id: "a1", role: "assistant", parts: [{ type: "text", text: "a1" }] },
+  ];
+
+  const renderWith = (
+    value: unknown,
+    overrides: Record<string, unknown> = {},
+  ) => {
+    const messages = turns();
+    harness.data.set("/agents", {
+      results: [agentOn("a1", "p1", "m1")],
+    });
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages,
+      tree: messages.map((message, i) => ({
+        id: message.id,
+        parentId: messages[i - 1]?.id ?? null,
+      })),
+      recap: value,
+      ...overrides,
+    });
+    harness.turn.messages = messages;
+    return renderAgentSession();
+  };
+
+  it("shows the recap above the first message, open by default", async () => {
+    renderWith(recap);
+
+    const region = await screen.findByRole("region", {
+      name: "Session recap",
+    });
+    const toggle = within(region).getByRole("button", {
+      name: /Session recap/,
+    });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const body = within(region).getByText(/^First line/);
+    expect(body).toHaveTextContent(
+      "First line Second line with **Markdown** and [a link](https://example.com)",
+    );
+    expect(body).toHaveClass("whitespace-pre-wrap");
+    expect(within(region).getByText(/Written/)).toHaveTextContent(
+      formatDate(recap.updatedAt),
+    );
+    const firstName = await screen.findByRole("button", {
+      name: "Edit u1",
+    });
+    expect(
+      region.compareDocumentPosition(firstName) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    expect(within(region).queryByRole("link")).not.toBeInTheDocument();
+    expect(within(region).queryByRole("img")).not.toBeInTheDocument();
+  });
+
+  it("shows nothing when the Session has no recap", async () => {
+    renderWith(null);
+
+    await screen.findByRole("button", { name: "Edit u1" });
+    expect(
+      screen.queryByRole("region", { name: "Session recap" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Session recap/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["a Trigger run", { readOnlyReason: "trigger_run" }],
+    [
+      "an A2A Session",
+      { readOnlyReason: "a2a_client", a2aClientName: "Outside client" },
+    ],
+    ["an archived Agent", { readOnlyReason: "agent_archived" }],
+    ["a detached Agent", { readOnlyReason: "agent_detached" }],
+  ])("shows the recap on %s", async (_label, overrides) => {
+    renderWith(recap, overrides);
+
+    expect(
+      await screen.findByRole("region", { name: "Session recap" }),
+    ).toHaveTextContent("First line");
+  });
+
+  it("still sends a turn without the recap in its message", async () => {
+    renderWith(recap);
+    await screen.findByRole("region", { name: "Session recap" });
+
+    fireEvent.click(screen.getByTestId("submit"));
+
+    await waitFor(() => expect(harness.sendMessage).toHaveBeenCalled());
+    expect(harness.sendMessage).toHaveBeenCalledWith(
+      { text: "Hello", files: [] },
+      turnOptions(expect.objectContaining({ agentId: "a1" })),
+    );
+    expect(
+      JSON.stringify(harness.sendMessage.mock.calls[0]?.[0]),
+    ).not.toContain("First line");
   });
 });
 
