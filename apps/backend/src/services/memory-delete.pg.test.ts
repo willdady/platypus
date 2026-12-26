@@ -13,42 +13,63 @@ import {
   type ScratchPostgres,
 } from "../db/postgres.test-fixtures.ts";
 
+const { mockGenerateText, mockOpenProvider } = vi.hoisted(() => ({
+  mockGenerateText: vi.fn(),
+  mockOpenProvider: vi.fn(),
+}));
+
+vi.mock("ai", () => ({ generateText: mockGenerateText }));
+vi.mock("./provider.ts", async (importActual) => ({
+  ...(await importActual<typeof import("./provider.ts")>()),
+  openProvider: mockOpenProvider,
+}));
+
 // why: test-setup installs the fake db; this test needs the real pool
 vi.unmock("../index.ts");
 vi.unmock("../auth.ts");
 
 type BackendModule = typeof import("../index.ts");
 type MemoryDeleteService = typeof import("./memory-delete.ts");
+type MemoryExtractionService = typeof import("./memory-extraction.ts");
 
-let scratch: ScratchPostgres;
+let scratch: ScratchPostgres | undefined;
 let pool: BackendModule["pool"];
 let db: BackendModule["db"];
 let deleteAllMemory: MemoryDeleteService["deleteAllMemory"];
+let processMemoryExtractionBatch: MemoryExtractionService["processMemoryExtractionBatch"];
 let holder: pg.Client;
 let watcher: pg.Client;
 let ready = false;
 
 beforeAll(async () => {
-  scratch = await createScratchPostgres("memory_delete_2557");
-  process.env.DATABASE_URL = scratch.url;
+  const activeScratch = await createScratchPostgres("memory_delete_2557");
+  scratch = activeScratch;
+  process.env.DATABASE_URL = activeScratch.url;
   ({ pool, db } = await import("../index.ts"));
   ({ deleteAllMemory } = await import("./memory-delete.ts"));
-  holder = new pg.Client({ connectionString: scratch.url });
-  watcher = new pg.Client({ connectionString: scratch.url });
+  ({ processMemoryExtractionBatch } = await import("./memory-extraction.ts"));
+  holder = new pg.Client({ connectionString: activeScratch.url });
+  watcher = new pg.Client({ connectionString: activeScratch.url });
   await holder.connect();
   await watcher.connect();
   ready = true;
 });
 
 afterAll(async () => {
-  if (!ready) return;
-  await pool.end();
-  await holder.end();
-  await watcher.end();
-  await scratch.drop();
+  if (ready) {
+    await pool.end();
+    await holder.end();
+    await watcher.end();
+  }
+  await scratch?.drop();
 });
 
 beforeEach(async () => {
+  vi.clearAllMocks();
+  mockOpenProvider.mockReturnValue({
+    languageModel: vi.fn(() => ({ id: "model" })),
+  });
+  mockGenerateText.mockResolvedValue({ text: "unused" });
   await holder.query(`
     DELETE FROM "user_fact";
     DELETE FROM "agent_session";
@@ -70,6 +91,9 @@ beforeEach(async () => {
       VALUES ('p1', 'ws-1', 'P', 'OpenAI', 'k', '[]', 'm');
     INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
       VALUES ('agent-1', 'ws-1', 'p1', 'Helper', 'Helps', 'm');
+    UPDATE "workspace"
+      SET "memory_extraction_provider_id" = 'p1'
+      WHERE "id" = 'ws-1';
     INSERT INTO "agent_session"
       ("id", "workspace_id", "agent_id", "memory_claim", "memory_extraction_status")
       VALUES ('s1', 'ws-1', 'agent-1', 'token-1', 'processing');
@@ -174,6 +198,61 @@ describe("Delete all memory and a recap being written", () => {
         cursor_is_leaf: true,
       },
     ]);
+  });
+
+  it("does not save a recap or facts proposed while the job is calling the model", async () => {
+    await holder.query(`
+      UPDATE "agent_session"
+         SET "last_turn_at" = now() - interval '2 hours',
+             "run_heartbeat_at" = now() - interval '2 hours',
+             "created_at" = now() - interval '3 hours',
+             "memory_extraction_status" = 'pending',
+             "memory_claim" = NULL,
+             "memory_claimed_at" = NULL,
+             "last_memory_processed_at" = NULL,
+             "memory_cursor_id" = NULL
+       WHERE "id" = 's1'
+    `);
+    let release!: (value: { text: string }) => void;
+    const hanging = new Promise<{ text: string }>((resolve) => {
+      release = resolve;
+    });
+    mockGenerateText.mockImplementationOnce(() => hanging);
+
+    const job = processMemoryExtractionBatch();
+    await vi.waitFor(() => expect(mockGenerateText).toHaveBeenCalledTimes(1));
+
+    await deleteAllMemory(db, { workspaceId: "ws-1", ownerId: "u1" });
+    release({
+      text: [
+        "<recap>",
+        "Late recap",
+        "</recap>",
+        "<facts>",
+        JSON.stringify([{ op: "add", text: "Late fact" }]),
+        "</facts>",
+      ].join("\n"),
+    });
+    await job;
+
+    expect(
+      (
+        await watcher.query(
+          `SELECT "recap" FROM "agent_session_recap" WHERE "agent_session_id" = 's1'`,
+        )
+      ).rows,
+    ).toEqual([]);
+    expect(
+      (await watcher.query(`SELECT "id", "text" FROM "user_fact"`)).rows,
+    ).toEqual([]);
+    expect(
+      (
+        await watcher.query(
+          `SELECT "memory_extraction_status", "memory_claim"
+             FROM "agent_session" WHERE "id" = 's1'`,
+        )
+      ).rows,
+    ).toEqual([{ memory_extraction_status: "completed", memory_claim: null }]);
   });
 
   it("deletes a recap and a fact written while the job holds the Workspace row", async () => {

@@ -1,10 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import type { db } from "../index.ts";
-import {
-  userFact as userFactTable,
-  workspace as workspaceTable,
-} from "../db/schema.ts";
-import { NotFoundError } from "../errors.ts";
+import { userFact as userFactTable } from "../db/schema.ts";
+import { lockWorkspace } from "./workspace-lock.ts";
 
 type MemoryDeleteDatabase = typeof db;
 
@@ -14,14 +11,7 @@ export async function deleteAllMemory(
 ): Promise<void> {
   await database.transaction(async (tx) => {
     // why: the job takes the Workspace lock first too, so a transfer or fact write cannot interleave
-    const [workspace] = await tx
-      .select({ ownerId: workspaceTable.ownerId })
-      .from(workspaceTable)
-      .where(eq(workspaceTable.id, scope.workspaceId))
-      .for("update");
-    if (!workspace || workspace.ownerId !== scope.ownerId) {
-      throw new NotFoundError("Workspace not found");
-    }
+    await lockWorkspace(tx, scope.workspaceId, scope.ownerId);
 
     await tx
       .delete(userFactTable)

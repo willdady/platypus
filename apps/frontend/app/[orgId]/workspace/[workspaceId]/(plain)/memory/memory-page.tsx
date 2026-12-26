@@ -30,9 +30,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Item, ItemActions, ItemContent } from "@/components/ui/item";
-import { useDeleteFlow } from "@/hooks/use-delete-flow";
+import { useConfirmFlow, useDeleteFlow } from "@/hooks/use-delete-flow";
 import { useEntityForm } from "@/hooks/use-entity-form";
-import { useMutation } from "@/hooks/use-mutation";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useWorkspace } from "@/hooks/use-workspace";
 import {
@@ -164,8 +163,6 @@ export function MemoryPage({
   const { mutate: mutateCache } = useSWRConfig();
   const canManage = ownsWorkspace === true;
   const { data: workspace } = useWorkspace(orgId, workspaceId);
-  const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
-  const [deleteAllError, setDeleteAllError] = useState<string | null>(null);
 
   const {
     data,
@@ -184,22 +181,16 @@ export function MemoryPage({
       writeEntity(backendUrl, "user-facts", scope, { id: fact.id }),
   });
 
-  const { run: deleteAll, pending: deletingAll } = useMutation(async () => {
-    if (!backendUrl) return;
-    setDeleteAllError(null);
-    const outcome = await writeAt(scopedUrl(backendUrl, "memory", scope), {
-      method: "DELETE",
-    });
-    if (outcome.outcome !== "success") {
-      setDeleteAllError(outcome.message);
-      return;
-    }
-    setConfirmDeleteAll(false);
-    toast.success("Memory deleted");
-    void mutate();
-    void mutateCache((key) =>
-      matchesUrlKey(key, scopedUrl(backendUrl, "sessions", scope)),
-    );
+  const deleteAllFlow = useConfirmFlow<true>({
+    delete: (_target, backendUrl) =>
+      writeAt(scopedUrl(backendUrl, "memory", scope), { method: "DELETE" }),
+    mutate,
+    onSuccess: () => {
+      toast.success("Memory deleted");
+      void mutateCache((key) =>
+        matchesUrlKey(key, scopedUrl(backendUrl, "sessions", scope)),
+      );
+    },
   });
 
   const hasRows = facts.length > 0;
@@ -228,10 +219,7 @@ export function MemoryPage({
               variant="destructive"
               size="sm"
               className="h-7"
-              onClick={() => {
-                setDeleteAllError(null);
-                setConfirmDeleteAll(true);
-              }}
+              onClick={() => deleteAllFlow.request(true)}
             >
               Delete all
             </Button>
@@ -359,18 +347,12 @@ export function MemoryPage({
       />
 
       <ConfirmDialog
-        open={confirmDeleteAll}
-        onOpenChange={(open) => {
-          if (!deletingAll) setConfirmDeleteAll(open);
-        }}
+        {...deleteAllFlow.dialogProps}
         title="Delete all memory?"
         description="This deletes every User fact and session recap in this workspace. Your sessions stay, but agents won't remember anything said before now. This can't be undone."
         confirmLabel="Delete all"
         loadingLabel="Deleting..."
         confirmVariant="destructive"
-        onConfirm={() => void deleteAll()}
-        loading={deletingAll}
-        error={deleteAllError}
       />
     </div>
   );

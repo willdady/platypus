@@ -6,14 +6,12 @@ import {
   userFactTextSchema,
   type UserFactAuthor,
 } from "@platypus/schemas";
-import type { db, Tx } from "../index.ts";
-import {
-  userFact as userFactTable,
-  workspace as workspaceTable,
-} from "../db/schema.ts";
+import type { db } from "../index.ts";
+import { userFact as userFactTable } from "../db/schema.ts";
 import { oneRow } from "../db/one-row.ts";
 import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
 import { markSessionMessagesFactsRead } from "./memory-fact-changes.ts";
+import { lockWorkspace } from "./workspace-lock.ts";
 
 type UserFactDatabase = typeof db;
 
@@ -37,21 +35,6 @@ const scopedFact = (factId: string, scope: UserFactScope) =>
     eq(userFactTable.id, factId),
     eq(userFactTable.workspaceId, scope.workspaceId),
   );
-
-const lockWorkspace = async (
-  tx: Tx,
-  workspaceId: string,
-  ownerId?: string,
-): Promise<void> => {
-  const [workspace] = await tx
-    .select({ id: workspaceTable.id, ownerId: workspaceTable.ownerId })
-    .from(workspaceTable)
-    .where(eq(workspaceTable.id, workspaceId))
-    .for("update");
-  if (!workspace || (ownerId !== undefined && workspace.ownerId !== ownerId)) {
-    throw new NotFoundError("Workspace not found");
-  }
-};
 
 export async function listUserFacts(
   database: UserFactDatabase,
