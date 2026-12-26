@@ -4455,6 +4455,106 @@ describe("the delegated Session list", () => {
     expect(lastAgentSessionMessageProps?.delegatedSessionIds).toBeUndefined();
   });
 
+  it("passes the same Set to rows when a poll returns the same ids with different statuses", () => {
+    const delegated = delegatedMessage("a1", "call-1", "s1");
+    harness.turn.messages = [delegated];
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: [delegated],
+      agentId: "a1",
+    });
+    harness.responses.set(LIST_KEY, {
+      data: {
+        results: [
+          { id: "s1", status: "running" },
+          { id: "s2", status: "running" },
+        ],
+        totalCount: 2,
+      },
+      isLoading: false,
+      mutate: harness.delegatedSessionsMutate,
+    });
+
+    const view = renderAgentSession();
+    const first = lastAgentSessionMessageProps?.delegatedSessionIds;
+    expect(first).toEqual(new Set(["s1", "s2"]));
+
+    harness.responses.set(LIST_KEY, {
+      data: {
+        results: [
+          { id: "s1", status: "succeeded" },
+          { id: "s2", status: "running" },
+        ],
+        totalCount: 2,
+      },
+      isLoading: false,
+      mutate: harness.delegatedSessionsMutate,
+    });
+    view.rerender(agentSessionView());
+
+    expect(lastAgentSessionMessageProps?.delegatedSessionIds).toBe(first);
+  });
+
+  it("keeps the last message's link while a Turn runs even when the complete list lacks its new id", () => {
+    const delegated = delegatedMessage("a1", "call-1", "new-session");
+    harness.turn.messages = [message("u1", "q"), delegated];
+    harness.turn.status = "streaming";
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "running",
+      messages: harness.turn.messages,
+      agentId: "a1",
+    });
+    harness.data.set(LIST_SUFFIX, {
+      results: [{ id: "older-session" }],
+      totalCount: 1,
+    });
+
+    renderAgentSession();
+
+    expect(lastAgentSessionMessageProps?.delegatedSessionIds).toBeUndefined();
+  });
+
+  it("keeps the last message's link after the Turn ends until the refresh finishes", async () => {
+    const delegated = delegatedMessage("a1", "call-1", "new-session");
+    harness.turn.messages = [delegated];
+    harness.turn.status = "streaming";
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "running",
+      messages: [delegated],
+      agentId: "a1",
+    });
+    harness.data.set(LIST_SUFFIX, {
+      results: [{ id: "older-session" }],
+      totalCount: 1,
+    });
+    const refresh = Promise.withResolvers<void>();
+    harness.delegatedSessionsMutate.mockReturnValue(refresh.promise);
+
+    const view = renderAgentSession();
+    expect(lastAgentSessionMessageProps?.delegatedSessionIds).toBeUndefined();
+
+    harness.turn.status = "ready";
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: [delegated],
+      agentId: "a1",
+    });
+    harness.responses.delete(AGENT_SESSION_KEY);
+    view.rerender(agentSessionView());
+
+    await waitFor(() =>
+      expect(harness.delegatedSessionsMutate).toHaveBeenCalledTimes(1),
+    );
+    expect(lastAgentSessionMessageProps?.delegatedSessionIds).toBeUndefined();
+
+    refresh.resolve();
+    await waitFor(() => {
+      const ids = lastAgentSessionMessageProps?.delegatedSessionIds;
+      expect(ids).toBeDefined();
+      expect(ids?.has("new-session")).toBe(false);
+    });
+  });
+
   it("polls the list every 3 seconds while a turn runs and refreshes once when it ends", async () => {
     const delegated = delegatedMessage("a1", "call-1", "s1");
     harness.turn.messages = [delegated];

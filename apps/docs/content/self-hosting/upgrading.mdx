@@ -336,14 +336,14 @@ to make up for the gap, you can shorten them.
 
 ### Delegated tasks have their own Sessions
 
-Each task a Sub-Agent delegates is now saved as its own Session of the Agent
-that did it, from the moment it starts, including when it fails or is stopped.
-Its row in the parent Session has an **Open session** link to it, for running,
-finished, failed and stopped tasks. The link opens the delegated Session beside
-the rest of the app: it names the Agent that delegated the task and links back
-to its parent Session or Trigger run, has no message box or editing actions, and
-refreshes while the task runs. Deleting the delegated Session removes the link
-once the parent's Session list has refreshed.
+Each task an Agent delegates to a Sub-Agent is now saved as its own Session
+of that Sub-Agent, from the moment it starts, including when it fails or is
+stopped. Its row in the parent Session has an **Open session** link to it, for
+running, finished, failed and stopped tasks. The link opens the delegated
+Session in the same tab: it names the Agent that delegated the task and links
+back to its parent Session or Trigger run, has no message box or editing
+actions, and refreshes while the task runs. Deleting the delegated Session
+removes the link once the parent's Session list has refreshed.
 
 The delegated Session holds the full transcript. The parent Session's row shows
 only the task's latest activity while it runs, and its final **Response** when

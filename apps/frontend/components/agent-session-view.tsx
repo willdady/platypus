@@ -26,6 +26,7 @@ import { BotMessageSquare, GlobeIcon, Info, PaperclipIcon } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import {
   useEffect,
+  useLayoutEffect,
   useCallback,
   useMemo,
   useRef,
@@ -603,22 +604,48 @@ export function AgentSessionView({
         revalidateOnReconnect: false,
       },
     );
-  const delegatedSessionIds = useMemo(() => {
+  const delegatedSessionIdKey = useMemo(() => {
     if (!delegatedSessionsData) return undefined;
     if (
       delegatedSessionsData.totalCount !== delegatedSessionsData.results.length
     ) {
       return undefined;
     }
-    return new Set(delegatedSessionsData.results.map((session) => session.id));
+    return delegatedSessionsData.results
+      .map((session) => session.id)
+      .join("\n");
   }, [delegatedSessionsData]);
+  const delegatedSessionIds = useMemo(
+    () =>
+      delegatedSessionIdKey === undefined
+        ? undefined
+        : new Set(
+            delegatedSessionIdKey.split("\n").filter((id) => id.length > 0),
+          ),
+    [delegatedSessionIdKey],
+  );
   const previousDelegatedTurnInFlight = useRef(turnInFlight);
-  useEffect(() => {
+  const [delegatedSessionsRefreshPending, setDelegatedSessionsRefreshPending] =
+    useState(false);
+  const delegatedRefreshSequence = useRef(0);
+  useLayoutEffect(() => {
     const wasRunning = previousDelegatedTurnInFlight.current;
     previousDelegatedTurnInFlight.current = turnInFlight;
     if (!wasRunning || turnInFlight || !messagesHaveDelegatedSessions) return;
-    void Promise.resolve(mutateDelegatedSessions()).catch(() => {});
+    const sequence = ++delegatedRefreshSequence.current;
+    setDelegatedSessionsRefreshPending(true);
+    void Promise.resolve(mutateDelegatedSessions())
+      .catch(() => {})
+      .finally(() => {
+        if (delegatedRefreshSequence.current === sequence) {
+          setDelegatedSessionsRefreshPending(false);
+        }
+      });
   }, [turnInFlight, messagesHaveDelegatedSessions, mutateDelegatedSessions]);
+  const lastMessageDelegatedSessionIds =
+    turnInFlight || delegatedSessionsRefreshPending
+      ? undefined
+      : delegatedSessionIds;
   const previousTurnStatus = useRef(effectiveStatus);
   useEffect(() => {
     const previous = previousTurnStatus.current;
@@ -1205,7 +1232,11 @@ export function AgentSessionView({
                       staleToolCallIds={staleToolCallIds}
                       artifactScope={scope}
                       onOpenArtifact={openArtifactFromCard}
-                      delegatedSessionIds={delegatedSessionIds}
+                      delegatedSessionIds={
+                        messageIndex === messages.length - 1
+                          ? lastMessageDelegatedSessionIds
+                          : delegatedSessionIds
+                      }
                       canUploadToSandbox={canInteract && canUploadToSandbox}
                       onApprovalResponse={
                         canInteract &&
