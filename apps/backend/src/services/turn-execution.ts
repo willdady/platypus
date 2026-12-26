@@ -22,8 +22,6 @@ import { SANDBOX_TOOLSET_ID } from "../tools/index.ts";
 import { addSkillTools } from "../tools/skill.ts";
 import {
   FORGET_FACT_TOOL_NAME,
-  LOAD_SKILL_TOOL_NAME,
-  READ_SKILL_FILE_TOOL_NAME,
   READ_PAST_SESSION_TOOL_NAME,
   REMEMBER_FACT_TOOL_NAME,
   SEARCH_PAST_SESSIONS_TOOL_NAME,
