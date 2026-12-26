@@ -1733,6 +1733,8 @@ export const CLEARABLE_TOOL_NAMES: ReadonlySet<string> = new Set([
   "listChats",
   "readTranscript",
   "readArtifact",
+  "searchPastSessions",
+  "readPastSession",
 ]);
 
 /**

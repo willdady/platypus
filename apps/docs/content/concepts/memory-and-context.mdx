@@ -29,12 +29,13 @@ Workspace Owner or an Org Admin can do, or with **Turn on Memory** during the
 Workspace wizard's **Memory** step. When the wizard uses a Provider created in
 the same step, that Provider must have a **Memory Extraction Model**; when it
 uses a Shared Provider, you pick from the chosen Shared Providers that have one.
-A Provider with an embedding model and a type that supports embeddings also
-becomes the Workspace's **Memory Embedding Provider**. Leave **Memory Extraction
-Provider** **Disabled** and nothing new is extracted — but summaries already
-written stay in the prompt until they age out of the window below. A **Memory
-Embedding Provider** is a separate choice; Session recaps do not use it. If
-either dropdown is empty, see [The two Provider
+A Provider with an embedding model and a type that supports embeddings can also
+be chosen as the Workspace's **Memory Embedding Provider**. With one, Agents can
+search past Session recaps by meaning as well as by keyword; without one, that
+search is by keyword only. Leave **Memory Extraction Provider** **Disabled**
+and nothing new is extracted — but summaries already written stay in the
+prompt until they age out of the window below. If either dropdown is empty, see
+[The two Provider
 dropdowns](/administering/workspaces#the-two-provider-dropdowns).
 
 While Memory is off, the Workspace Owner and Org Admins see a note above the
@@ -115,6 +116,35 @@ that Workspace, counting only the User's own Sessions active in the last **30
 days**. Older Sessions, and every Trigger run or A2A Session that existed at
 that moment, are left out. A message sent afterwards is read as normal. Messages
 left out this way stay out of recaps.
+
+### Searching past Sessions
+
+Every Agent can search the recaps of its own earlier Sessions in the same
+Workspace and open the Session behind a match. It needs no Tool set. With Memory
+off in the Workspace, no run gets either tool.
+
+- **`searchPastSessions`** takes a `query` and an optional `limit` (1 to 20,
+  default 5). Each result carries the Session id, the date it was last active,
+  its recap, and where it came from: the User, a Trigger (with its name) or an
+  A2A client (with its name). Recaps from a Trigger run or an A2A Session are
+  marked as untrusted data. A search that matches nothing returns an empty list,
+  not an error.
+- **`readPastSession`** opens one page of an earlier Session's Transcript, with
+  the same paging and output as `readTranscript`.
+
+The User's own Sessions get both tools. A Trigger run gets both when its
+**Include Memories** is on, and an A2A endpoint's runs get `searchPastSessions`
+only when its **Include Memories** is on. Neither is offered in a delegated
+Sub-Agent task. Only the same Agent's Sessions in the same Workspace are
+reachable, never the current Session. An A2A Session may find recaps of your own
+Sessions, Trigger runs, and A2A Sessions started with the same token — never
+another client's or one with no token.
+
+Search works by keyword alone. Exact names and error codes rank first, even
+above matches that are closer in meaning. With a **Memory Embedding Provider**,
+it also searches by meaning, so a recap can match even when the words differ.
+After changing the embedding model or dimensions, search uses keywords only
+until the background job has embedded the recaps again.
 
 <Callout type="warning">
   Session recaps are read-only: an open Session shows its recap, but there is no

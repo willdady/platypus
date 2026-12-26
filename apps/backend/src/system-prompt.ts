@@ -1,6 +1,10 @@
 import { type Skill } from "@platypus/schemas";
 import type { agent as agentTable } from "./db/schema.ts";
-import { DELEGATE_TOOL_NAME } from "./tools/turn-tool-names.ts";
+import {
+  DELEGATE_TOOL_NAME,
+  READ_PAST_SESSION_TOOL_NAME,
+  SEARCH_PAST_SESSIONS_TOOL_NAME,
+} from "./tools/turn-tool-names.ts";
 import type { MemorySummary } from "./services/memory-retrieval.ts";
 import { renderSecurityGuardrails } from "./security-prompt.ts";
 
@@ -21,6 +25,7 @@ export type SystemPromptStableContext = {
     timezone?: string;
   };
   memoriesBlock: string;
+  pastSessionTools?: { search: boolean; read: boolean };
   fsDownloadAvailable: boolean;
   sandboxToolsAvailable: boolean;
   skills: Array<Pick<Skill, "name" | "description">>;
@@ -92,6 +97,14 @@ const userContextFragment: Fragment = (ctx) => {
 const memoriesBlockFragment: Fragment = (ctx) => {
   if (!ctx.memoriesBlock.trim()) return null;
   return `<memories>\n${ctx.memoriesBlock.trim()}\n</memories>`;
+};
+
+const pastSessionsFragment: Fragment = (ctx) => {
+  if (!ctx.pastSessionTools?.search) return null;
+  if (ctx.pastSessionTools.read) {
+    return `Use ${SEARCH_PAST_SESSIONS_TOOL_NAME} to find this Agent's earlier Sessions, and ${READ_PAST_SESSION_TOOL_NAME} to open one.`;
+  }
+  return `Use ${SEARCH_PAST_SESSIONS_TOOL_NAME} to find this Agent's earlier Sessions.`;
 };
 
 const skillsFragment: Fragment = (ctx) => {
@@ -185,6 +198,7 @@ const FRAGMENTS: Fragment[] = [
   userFragment,
   userContextFragment,
   memoriesBlockFragment,
+  pastSessionsFragment,
   skillsFragment,
   subAgentsFragment,
   sandboxFragment,

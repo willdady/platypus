@@ -397,6 +397,11 @@ export const agentSessionRecap = pgTable("agent_session_recap", (t) => ({
     .jsonb("covered_messages")
     .$type<AgentSessionRecapCoveredMessage[]>()
     .notNull(),
+  // why: no fixed dimensions and no HNSW index; dimensions vary per Workspace and search filters before measuring distance
+  embedding: unboundVector("embedding"),
+  embeddingProviderId: t.text("embedding_provider_id"),
+  embeddingModelId: t.text("embedding_model_id"),
+  embeddingDimensions: t.integer("embedding_dimensions"),
   createdAt: t.timestamp("created_at").notNull().defaultNow(),
   updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }));

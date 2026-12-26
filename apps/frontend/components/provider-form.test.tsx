@@ -1302,6 +1302,26 @@ describe("ProviderForm headers", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("warns that search uses keywords until recaps are embedded again after an embedding change", async () => {
+    stubAcceptedSave(ACCEPTED_SAVE);
+    renderProvider({
+      embeddingModelId: "text-embedding-3-small",
+      embeddingDimensions: 1536,
+    });
+
+    fireEvent.change(screen.getByLabelText("Embedding Model ID"), {
+      target: { value: "text-embedding-3-large" },
+    });
+    save();
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "Embedding configuration changed",
+    });
+    expect(dialog).toHaveTextContent(
+      "Changing the embedding model or dimensions clears nothing. Until recaps are embedded again, Memory search uses keywords only for workspaces using this provider.",
+    );
+  });
+
   it("shows a headers error from the API and retracts it on a row edit", async () => {
     stubRejectedSave([
       {
