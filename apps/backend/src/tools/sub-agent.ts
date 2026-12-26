@@ -190,7 +190,7 @@ export type SubAgentToolLoad = {
   // why: nested Tools close with the parent's Tool session instead of the Task opening its own
   closeWithParentSession: boolean;
   // why: the Task's own run signal, used when it opens a Tool session of its own
-  signal: AbortSignal;
+  signal?: AbortSignal;
 };
 
 export type SubAgentTaskStatus =
@@ -200,6 +200,10 @@ export type SubAgentTaskOutcome = {
   status: SubAgentTaskStatus;
   text: string;
   failure?: string;
+  // why: the failure message includes every step's text, while the tool activity carries the final answer
+  partialText?: string;
+  // why: a failure before the Session starts throws its own message and yields no final activity
+  beforeStart?: true;
   truncatedByTokenLimit?: true;
   stoppedAtStepLimit?: true;
 };
@@ -208,9 +212,9 @@ export type StartSubAgentTaskOptions = {
   abortSignal?: AbortSignal;
   events?: RunEventScope;
   toolCallId?: string;
-  // why: explicit so a later ticket can let a Task outlive the Turn that started it
+  // why: the caller chooses whether the parent's abort cancels this Task with its parent
   cancelWithParent: boolean;
-  // why: explicit so a later ticket can open a Tool session that outlives the parent Tool session
+  // why: the caller chooses whether these Tools close with the parent's Tool session
   closeToolsWithParentSession: boolean;
 };
 
@@ -348,10 +352,11 @@ const taskFailureError = (
     return undefined;
   }
   const reason = outcome.failure ?? "Stopped before finishing.";
+  if (outcome.beforeStart) return new Error(reason);
   return new Error(
     `Sub-agent "${name}" did not complete: ${reason}` +
-      (outcome.text
-        ? `\n\nPartial output before the failure:\n${outcome.text}`
+      (outcome.partialText
+        ? `\n\nPartial output before the failure:\n${outcome.partialText}`
         : ""),
   );
 };
@@ -365,7 +370,7 @@ const watchSubAgentTask = async function* (
     for await (const activity of task.progress) yield activity;
     const outcome = await task.outcome;
     settled = true;
-    yield taskFinalActivity(outcome);
+    if (!outcome.beforeStart) yield taskFinalActivity(outcome);
     const failure = taskFailureError(name, outcome);
     if (failure) throw failure;
   } finally {
@@ -557,6 +562,7 @@ export const createSubAgentDelegate = (
           status: "failed",
           text: "",
           failure: describeSdkError(error),
+          beforeStart: true,
         }),
         progress: channel.progress,
         cancel: () => Promise.resolve(),
@@ -592,6 +598,7 @@ export const createSubAgentDelegate = (
               status: "failed",
               text: "",
               failure: describeSdkError(error),
+              beforeStart: true,
             };
           }
           if (toolCallId !== undefined) {
@@ -790,8 +797,9 @@ export const createSubAgentDelegate = (
             (cancelledWithParent ? "Stopped before finishing." : undefined);
           return {
             status: cancelledWithParent ? "cancelledWithParent" : "failed",
-            text: allText,
+            text,
             ...(failure ? { failure } : {}),
+            ...(allText ? { partialText: allText } : {}),
             ...(truncatedByTokenLimit ? { truncatedByTokenLimit: true } : {}),
             ...(stoppedAtStepLimit ? { stoppedAtStepLimit: true } : {}),
           };
@@ -800,8 +808,9 @@ export const createSubAgentDelegate = (
         if (outcome.status === "cancelled") {
           return {
             status: "failed",
-            text: allText,
+            text,
             failure: "Stopped before finishing.",
+            ...(allText ? { partialText: allText } : {}),
           };
         }
 
@@ -1120,26 +1129,17 @@ export const createDelegateTools = async <
               fallback?.plan.textBudgetChars ?? plan.textBudgetChars,
             );
       const toolSetIds = subAgent.toolSetIds;
-      const loadTools = (sessionId: string, toolLoad: SubAgentToolLoad) =>
-        toolLoad.closeWithParentSession
-          ? textBudgetChars === undefined
-            ? loadToolsFn(subAgent.id, toolSetIds, sessionId)
-            : loadToolsFn(subAgent.id, toolSetIds, sessionId, textBudgetChars)
-          : textBudgetChars === undefined
-            ? loadToolsFn(
-                subAgent.id,
-                toolSetIds,
-                sessionId,
-                undefined,
-                toolLoad,
-              )
-            : loadToolsFn(
-                subAgent.id,
-                toolSetIds,
-                sessionId,
-                textBudgetChars,
-                toolLoad,
-              );
+      const loadTools = (sessionId: string, toolLoad: SubAgentToolLoad) => {
+        const args: Parameters<typeof loadToolsFn> =
+          toolLoad.closeWithParentSession
+            ? textBudgetChars === undefined
+              ? [subAgent.id, toolSetIds, sessionId]
+              : [subAgent.id, toolSetIds, sessionId, textBudgetChars]
+            : textBudgetChars === undefined
+              ? [subAgent.id, toolSetIds, sessionId, undefined, toolLoad]
+              : [subAgent.id, toolSetIds, sessionId, textBudgetChars, toolLoad];
+        return loadToolsFn(...args);
+      };
 
       delegates.push(
         createSubAgentDelegate({

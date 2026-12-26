@@ -34,6 +34,7 @@ import {
   type NonRejectingCloser,
 } from "./closers.ts";
 import type { ToolGateScope } from "../tool-gates/index.ts";
+import type { SubAgentToolLoad } from "./sub-agent.ts";
 import {
   getToolSet,
   isSameSharedTool,
@@ -209,7 +210,7 @@ export const openSubAgentToolSession = async (
   sessionId: string,
   textBudgetChars: number | undefined,
   queries: ToolSessionQueries,
-  load: { closeWithParentSession: boolean; signal?: AbortSignal },
+  load: SubAgentToolLoad,
 ): Promise<ToolSession> => {
   if (load.closeWithParentSession) {
     return parent.nest(agent, sessionId, textBudgetChars);
