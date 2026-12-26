@@ -279,3 +279,204 @@ describe("SubAgentTool disclosure", () => {
     );
   });
 });
+
+describe("SubAgentTool delegated Session link", () => {
+  const scope = { orgId: "org1", workspaceId: "ws1" };
+  const metadata = { delegatedSessions: { "call-1": "delegated-1" } };
+  const href = "/org1/workspace/ws1/sessions/delegated-1";
+
+  const renderExpanded = (
+    toolPart: ToolUIPart,
+    extra: Partial<React.ComponentProps<typeof SubAgentTool>> = {},
+  ) => {
+    render(
+      <SubAgentTool
+        toolPart={toolPart}
+        messageMetadata={metadata}
+        scope={scope}
+        {...extra}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button"));
+  };
+
+  const delegatedPart = (
+    overrides: Partial<ToolUIPart> = {},
+    output: Record<string, unknown> = { entries: [], text: "It shipped." },
+  ): ToolUIPart =>
+    ({
+      type: "tool-delegate",
+      toolCallId: "call-1",
+      state: "output-available",
+      input: { subAgent: "Research Bot", task: "Find the release date" },
+      output,
+      ...overrides,
+    }) as unknown as ToolUIPart;
+
+  it.each([
+    [
+      "running",
+      delegatedPart(
+        { state: "input-available", output: undefined },
+        undefined as unknown as Record<string, unknown>,
+      ),
+    ],
+    ["finished", delegatedPart()],
+    [
+      "cut short",
+      delegatedPart(
+        {},
+        {
+          entries: [],
+          text: "It shipped in Mar",
+          truncatedByTokenLimit: true,
+        },
+      ),
+    ],
+    [
+      "cut short at the step limit",
+      delegatedPart(
+        {},
+        { entries: [], text: "Partial", stoppedAtStepLimit: true },
+      ),
+    ],
+    [
+      "failed",
+      delegatedPart({
+        state: "output-error",
+        errorText: "Sub-agent did not complete: boom",
+        output: undefined,
+      } as Partial<ToolUIPart>),
+    ],
+    [
+      "stopped",
+      delegatedPart({
+        state: "output-error",
+        errorText: "Sub-agent did not complete: Stopped before finishing.",
+        output: undefined,
+      } as Partial<ToolUIPart>),
+    ],
+  ])("offers Open session for a %s delegation", (_label, toolPart) => {
+    renderExpanded(toolPart);
+
+    const link = screen.getByRole("link", { name: "Open session" });
+    expect(link).toHaveAttribute("href", href);
+  });
+
+  it("shows no Activity block when entries are empty", () => {
+    renderExpanded(delegatedPart());
+
+    expect(screen.queryByText("Activity")).not.toBeInTheDocument();
+    expect(screen.getByText("It shipped.")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Open session" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the one current activity entry while running", () => {
+    renderExpanded(
+      delegatedPart(
+        { state: "input-available" },
+        {
+          entries: [
+            { type: "tool-call", toolName: "webFetch", status: "running" },
+          ],
+        },
+      ),
+    );
+
+    expect(screen.getByText("Activity")).toBeInTheDocument();
+    expect(screen.getByText("webFetch")).toBeInTheDocument();
+  });
+
+  it("shows an old message's full Activity list and no link", () => {
+    render(
+      <SubAgentTool
+        toolPart={delegatedPart(
+          {},
+          {
+            entries: [
+              {
+                type: "generating",
+                status: "completed",
+                text: "Looking it up.",
+              },
+              {
+                type: "tool-call",
+                toolName: "webFetch",
+                status: "completed",
+              },
+              { type: "generating", status: "completed", text: "Found it." },
+            ],
+            text: "It shipped in March.",
+          },
+        )}
+        scope={scope}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button"));
+
+    expect(screen.getByText("Activity")).toBeInTheDocument();
+    expect(screen.getByText("Looking it up.")).toBeInTheDocument();
+    expect(screen.getByText("Found it.")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Open session" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the link when the delegated Session list has not loaded or is incomplete", () => {
+    const { unmount } = render(
+      <SubAgentTool
+        toolPart={delegatedPart()}
+        messageMetadata={metadata}
+        scope={scope}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button"));
+    expect(
+      screen.getByRole("link", { name: "Open session" }),
+    ).toBeInTheDocument();
+    unmount();
+
+    render(
+      <SubAgentTool
+        toolPart={delegatedPart()}
+        messageMetadata={metadata}
+        scope={scope}
+        delegatedSessionIds={new Set(["delegated-1", "another"])}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button"));
+    expect(
+      screen.getByRole("link", { name: "Open session" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows no link once a complete list no longer holds the delegated Session", () => {
+    renderExpanded(delegatedPart(), {
+      delegatedSessionIds: new Set(["another-session"]),
+    });
+
+    expect(screen.queryByText("Activity")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Open session" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("reads the id for its own tool call only", () => {
+    render(
+      <SubAgentTool
+        toolPart={delegatedPart({
+          toolCallId: "call-2",
+        } as Partial<ToolUIPart>)}
+        messageMetadata={metadata}
+        scope={scope}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button"));
+
+    expect(
+      screen.queryByRole("link", { name: "Open session" }),
+    ).not.toBeInTheDocument();
+  });
+});

@@ -79,19 +79,14 @@ const summarizeToolResult = (
   return `${label}: ${rendered}`;
 };
 
-// why: the answer step's text is the Response, so it is left off its rows rather than shown twice
 const activityEntries = (
   message: PlatypusUIMessage,
-  isHandedBack: (step: number) => boolean = () => false,
 ): SubAgentActivityEntry[] => {
   const entries: SubAgentActivityEntry[] = [];
-  let step = 0;
   for (const part of message.parts) {
-    if (part.type === "step-start") {
-      step += 1;
-    } else if (part.type === "text") {
+    if (part.type === "text") {
       const done = part.state === "done";
-      const note = done && !isHandedBack(step) ? part.text.trim() : "";
+      const note = done ? part.text.trim() : "";
       entries.push({
         type: "generating",
         status: done ? "completed" : "running",
@@ -404,7 +399,6 @@ export const createSubAgentDelegate = (
         }
 
         let latest: PlatypusUIMessage | undefined;
-        let entries: SubAgentActivityEntry[] = [];
         let started:
           { drive: ReturnType<typeof driveDelegate> } | { setupError: string };
 
@@ -527,7 +521,8 @@ export const createSubAgentDelegate = (
                 );
               }
             }
-            entries = activityEntries(message);
+            const latestEntry = activityEntries(message).at(-1);
+            const entries = latestEntry ? [latestEntry] : [];
             const rendered = JSON.stringify(entries);
             if (rendered === lastYielded) continue;
             lastYielded = rendered;
@@ -540,10 +535,16 @@ export const createSubAgentDelegate = (
             ? await started.drive.done
             : await failBeforeDrive(run, started.setupError);
 
+        // why: a cut-short run never wrote its final message, so every note goes back as the partial answer; each is then shown once, in the Response, not also on the activity rows
         const written = stepTexts(latest);
         const allText = written.map((s) => s.text).join("\n\n");
         const truncatedByTokenLimit = outcome.truncated;
         const stoppedAtStepLimit = outcome.stoppedAtStepLimit;
+        const cutShort = truncatedByTokenLimit || stoppedAtStepLimit;
+        const answer = cutShort ? undefined : written.at(-1);
+        const text =
+          (answer?.text ?? allText) ||
+          summarizeToolResult(finalToolResult(latest));
 
         if (outcome.failure) {
           const cancelled = outcome.status === "cancelled";
@@ -552,14 +553,10 @@ export const createSubAgentDelegate = (
             `Sub-agent "${name}" did not finish`,
           );
           yield {
-            entries: [
-              ...entries,
-              {
-                type: "failed",
-                status: "error",
-                error: outcome.failure,
-              },
-            ],
+            entries: [],
+            text,
+            ...(truncatedByTokenLimit ? { truncatedByTokenLimit: true } : {}),
+            ...(stoppedAtStepLimit ? { stoppedAtStepLimit: true } : {}),
           } satisfies SubAgentActivity;
           throw new Error(
             `Sub-agent "${name}" did not complete: ${outcome.failure}` +
@@ -583,21 +580,8 @@ export const createSubAgentDelegate = (
           );
         }
 
-        // why: a cut-short run never wrote its final message, so every note goes back as the partial answer; each is then shown once, in the Response, not also on the activity rows
-        const cutShort = truncatedByTokenLimit || stoppedAtStepLimit;
-        const answer = cutShort ? undefined : written.at(-1);
-        const text =
-          (answer?.text ?? allText) ||
-          summarizeToolResult(finalToolResult(latest));
-        const isHandedBack = cutShort
-          ? () => true
-          : answer && ((step: number) => step === answer.step);
-
         yield {
-          entries:
-            latest && isHandedBack
-              ? activityEntries(latest, isHandedBack)
-              : entries,
+          entries: [],
           text,
           ...(truncatedByTokenLimit ? { truncatedByTokenLimit: true } : {}),
           ...(stoppedAtStepLimit ? { stoppedAtStepLimit: true } : {}),
