@@ -4826,6 +4826,42 @@ describe("the delegated Session list", () => {
   });
 });
 
+it("shows the limit line above the message box while automatic replies are paused", () => {
+  harness.turn.messages = [message("u1", "Earlier")];
+  harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+    status: "succeeded",
+    messages: [message("u1", "Earlier"), message("a1", "Reply")],
+    agentId: "a1",
+    automaticRepliesPaused: "limit",
+  });
+
+  renderAgentSession();
+
+  expect(
+    screen.getByText(
+      "Task results are waiting. This Agent has replied automatically as often as it may and will read them with your next message.",
+    ),
+  ).toBeInTheDocument();
+});
+
+it("shows the stopped line above the message box after Stop", () => {
+  harness.turn.messages = [message("u1", "Earlier")];
+  harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+    status: "cancelled",
+    messages: [message("u1", "Earlier"), message("a1", "Reply")],
+    agentId: "a1",
+    automaticRepliesPaused: "stopped",
+  });
+
+  renderAgentSession();
+
+  expect(
+    screen.getByText(
+      "Task results are waiting. The Agent will read them with your next message.",
+    ),
+  ).toBeInTheDocument();
+});
+
 describe("background tasks in the Session", () => {
   const LIST_SUFFIX = "sessions?parentAgentSessionId=agent-session-1&limit=100";
   const RUNNING_SUFFIX =

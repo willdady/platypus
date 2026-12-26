@@ -91,6 +91,16 @@ describe("parseEnv", () => {
     ).toBe(0);
   });
 
+  it("defaults MAX_AUTOMATIC_TURNS to 10 and accepts 0 to turn it off", () => {
+    expect(parseEnv(valid).MAX_AUTOMATIC_TURNS).toBe(10);
+    expect(
+      parseEnv({ ...valid, MAX_AUTOMATIC_TURNS: "0" }).MAX_AUTOMATIC_TURNS,
+    ).toBe(0);
+    expect(() => parseEnv({ ...valid, MAX_AUTOMATIC_TURNS: "-1" })).toThrow(
+      /MAX_AUTOMATIC_TURNS/,
+    );
+  });
+
   it("names every invalid variable at once", () => {
     expect(() =>
       parseEnv({ PORT: "abc", STORAGE_BACKEND: "nfs", TIMEZONE: "Mars/Base" }),

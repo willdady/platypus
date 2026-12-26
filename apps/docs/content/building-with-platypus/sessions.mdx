@@ -397,11 +397,27 @@ In your own Session, delegating a task returns to the Agent at once. The Agent
 can write text and call other Tools in the same reply while the task runs, and
 the task keeps its own step ceiling and time limits. When it ends, its result is
 delivered to the parent as a message from Platypus: it joins the reply if one is
-still running, or joins the first model call of your next message when the
-Session is idle. A result never starts a reply on its own. If you edit the
-message that delegated the task or switch to another message, the result waits
-until you switch back. Trigger runs and A2A Sessions still wait for their tasks
-to finish.
+still running, or starts a new reply by itself when the Session is idle. If you
+edit the message that delegated the task or switch to another message, the
+result waits until you switch back. Trigger runs and A2A Sessions still wait for
+their tasks to finish.
+
+An automatic reply has no message from you above it. It starts with a small line
+saying a finished task started it, runs as the Workspace Owner with Memory,
+Contexts and Tools as any Turn, and leaves Web search off. The result appears in
+it as the collapsed result block described below. Other waiting results join
+that reply, and a result arriving while it runs joins it between steps. It has no
+**Regenerate**, because there is no message of yours above it; you can still
+type, steer, queue and stop it as any other reply.
+
+An Agent writes at most `MAX_AUTOMATIC_TURNS` automatic replies in a row (10 by
+default; `0` turns automatic replies off). After that, results wait for your next
+message, which starts the count again. Results also wait after you press
+**Stop** or the backend stops a reply, after a result whose Task you stopped,
+and after a failed automatic reply until a newer result or your next message
+arrives. While results wait because automatic replies are paused or stopped, a
+line above the message box says so and that the Agent will read them with your
+next message.
 
 In your own Session, the Sub-Agent's row takes its state from the task's
 Session:
@@ -1046,7 +1062,7 @@ Saved messages appear in a waiting list directly above the message box, separate
 
 A message the Agent has read moves into the reply and leaves the waiting list. It shows where it was read and appears in one place only, without **Edit**, **Delete** or **Regenerate** of its own. The reply's text and Tool groups do not continue across it, and **Copy** on the reply leaves your words out. **Regenerate** leaves the steering message out too. Its files are listed in the [Files panel](#finding-every-file-in-a-session) with the Session's other attachments. A running Tool finishes before the Agent reads the message.
 
-Queued messages are answered in order after the reply ends, each as its own **Turn**. That reply was not started by this tab, so it appears in chunks about once a second rather than word by word. If you reload while a reply is running, the waiting list is still there, any message the Agent has read is still in its reply, and the message box still works.
+Queued messages are answered in order after the reply ends, each as its own **Turn**. A reply started by a queued message, a finished task or another tab was not started by this one, so it appears in chunks about once a second rather than word by word. While a Task runs the Session keeps re-reading, so the automatic reply it starts appears without a reload. If you reload while a reply is running, the waiting list is still there, any message the Agent has read is still in its reply, and the message box still works.
 
 Pressing **Stop**, or **Escape**, ends the reply and puts any unread waiting messages back in the message box, in order and separated by a blank line, before whatever you had already typed. Attached files and Sandbox uploads come back with them as attachments. They are not sent. A steering message the Agent has already read stays in the reply.
 

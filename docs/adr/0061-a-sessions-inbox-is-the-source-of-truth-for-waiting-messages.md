@@ -69,3 +69,24 @@ wake steering.
 > in its `delegatedSessions` metadata, or in the reply being written; otherwise
 > it waits for the User to switch back. Its text is cut to the parent's text
 > budget when delivered, with today's notice.
+
+> **Update (2026-12-26): An idle Session starts an Automatic Turn from a Task
+> result.** The next-Turn reader extends from User entries to Task results. When
+> no User entry waits, a run is not live, no Tool approval is unanswered and the
+> last run was not cancelled, a waiting `task_result` whose delegated Session is
+> on the Active path and whose outcome is not `stopped` starts a Turn of its own
+> with no User message. Its reply is a new assistant message under the Active
+> leaf, carries `metadata.automatic`, begins with the waiting results as
+> `data-task-result` parts, and runs as the Workspace Owner with Memory, Contexts
+> and Tools and with Web search off. All waiting deliverable results, including
+> stopped ones, join that Turn; a result arriving while it runs joins between
+> steps. After `MAX_AUTOMATIC_TURNS` automatic assistant messages in a row (10 by
+> default; `0` turns them off), counted back from the leaf to the nearest User
+> message or steering part, results wait for the User; they also wait after a
+> cancelled last run and, after a failed last run, until a result is created
+> after the Session's `lastTurnAt`. The Session read reports
+> `automaticRepliesPaused` as `limit` or `stopped` only while a deliverable
+> result waits for that reason. The result is still saved in the transaction
+> that ends the Task, and its automatic Turn starts only after that transaction
+> commits and never while the backend is shutting down. The scheduler recovers
+> Task results and starts eligible automatic Turns like any other result saved.

@@ -23,6 +23,7 @@ export type MessageMetadataFacts = TurnFacts & {
 
 export const createMessageMetadata = ({
   agentId,
+  automatic,
   toolDurations = new Map(),
   searchUnavailable = false,
   stepCeiling,
@@ -51,6 +52,7 @@ export const createMessageMetadata = ({
     if (part.type === "start") {
       const meta: AgentSessionMessageMetadata = {};
       if (agentId) meta.agentId = agentId;
+      if (automatic) meta.automatic = true;
       if (searchUnavailable) meta.searchUnavailable = true;
       if (cappedFileParts && cappedFileParts.length > 0)
         meta.cappedFileParts = cappedFileParts;

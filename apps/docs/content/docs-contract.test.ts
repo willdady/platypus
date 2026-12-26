@@ -357,6 +357,7 @@ const BACKEND_DEFAULT_SOURCES: Record<string, string> = {
   MEMORY_EXTRACTION_INTERVAL_MS: "apps/backend/src/env.ts",
   SCHEDULE_SCHEDULER_INTERVAL_MS: "apps/backend/src/env.ts",
   SCHEDULE_MAX_CONCURRENT: "apps/backend/src/env.ts",
+  MAX_AUTOMATIC_TURNS: "apps/backend/src/env.ts",
   TRIGGER_PER_STEP_TIMEOUT_MS: "apps/backend/src/env.ts",
   TRIGGER_PER_RUN_TIMEOUT_MS: "apps/backend/src/env.ts",
   TRIGGER_BREAKER_MAX_RUNS: "apps/backend/src/services/trigger-breaker.ts",

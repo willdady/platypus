@@ -282,6 +282,7 @@ export class AgentRunner {
       progressStats,
       facts: {
         agentId: turn.resolved.agentId,
+        ...(input.request.automatic ? { automatic: true as const } : {}),
         searchUnavailable: turn.searchUnavailable,
         prepDurationMs: Date.now() - prepStartMs,
         summaryId: turn.stream.summaryId,
@@ -341,6 +342,7 @@ export class AgentRunner {
           generateMessageId: createIdGenerator({ prefix: "msg", size: 16 }),
           toolDurations,
           ...(steering ? { steering } : {}),
+          ...(input.request.automatic ? { startNewMessage: true } : {}),
           onToolExecutionEnd: ({ toolCall, toolExecutionMs }) => {
             toolDurations.set(toolCall.toolCallId, toolExecutionMs);
           },

@@ -53,6 +53,7 @@ function setup(
     status?: ChatStatus;
     error?: Error | undefined;
     inboxWaiting?: boolean;
+    taskRunning?: boolean;
   } = {},
 ) {
   const state = {
@@ -61,6 +62,7 @@ function setup(
     error: initial.error,
   };
   const inboxWaiting = initial.inboxWaiting ?? false;
+  const taskRunning = initial.taskRunning ?? false;
   const setMessages = vi.fn(
     (
       update:
@@ -91,6 +93,7 @@ function setup(
         status: current.status,
         error: current.error,
         inboxWaiting,
+        taskRunning,
         onTurnFinish,
         onAgentSessionChanged,
       }),
@@ -214,6 +217,18 @@ describe("polling a live run", () => {
     setup();
 
     expect(pollFor({ status: "running" })).toBe(TURN_POLL_INTERVAL_MS);
+  });
+
+  it("keeps re-reading the idle Session while a Task is running", () => {
+    setup({ taskRunning: true });
+
+    expect(pollFor({ status: "succeeded" })).toBe(TURN_POLL_INTERVAL_MS);
+  });
+
+  it("does not poll an idle Session once no Task is running", () => {
+    setup({ taskRunning: false });
+
+    expect(pollFor({ status: "succeeded" })).toBe(0);
   });
 
   it("keeps polling after a stream drops while the run is still going", () => {

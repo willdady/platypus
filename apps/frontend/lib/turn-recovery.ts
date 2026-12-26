@@ -53,10 +53,11 @@ export function isRunHeldElsewhere(belief: RunBelief): boolean {
 export function turnPollIntervalMs(
   belief: RunBelief,
   inboxWaiting = false,
+  taskRunning = false,
 ): number {
   if (isTurnInFlight(belief.turnStatus)) return 0;
   if (isRunHeldElsewhere(belief)) return TURN_POLL_INTERVAL_MS;
-  return inboxWaiting ? TURN_POLL_INTERVAL_MS : 0;
+  return inboxWaiting || taskRunning ? TURN_POLL_INTERVAL_MS : 0;
 }
 
 export type TurnErrorTreatment = "none" | "recovering" | "failure";

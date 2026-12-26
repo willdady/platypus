@@ -2443,4 +2443,29 @@ describe("AgentSessionMessage task results", () => {
       screen.getByText("The Agent will get this result with the next message."),
     ).toBeInTheDocument();
   });
+
+  it("starts an automatic reply with a line saying a finished task started it", () => {
+    renderMessage({
+      id: "a-auto",
+      role: "assistant",
+      metadata: { automatic: true },
+      parts: [{ type: "text", text: "Auto reply." }],
+    } as unknown as PlatypusUIMessage);
+
+    expect(
+      screen.getByText("Started automatically by a finished task."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows no automatic reply line on an ordinary reply", () => {
+    renderMessage({
+      id: "a-normal",
+      role: "assistant",
+      parts: [{ type: "text", text: "Ordinary reply." }],
+    } as unknown as PlatypusUIMessage);
+
+    expect(
+      screen.queryByText("Started automatically by a finished task."),
+    ).not.toBeInTheDocument();
+  });
 });

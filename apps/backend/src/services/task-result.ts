@@ -319,7 +319,7 @@ export const insertTaskResultInboxEntry = async (
     outcome: TaskResultOutcome;
     text: string;
   },
-): Promise<void> => {
+): Promise<boolean> => {
   // why: same lock as createInboxEntry, so the next position is serialized per parent Session
   const [parent] = await database
     .select({
@@ -338,14 +338,14 @@ export const insertTaskResultInboxEntry = async (
     .for("update")
     .limit(1);
   // why: only the User's own Session receives background Task results
-  if (!parent || !isOwnInboxSession(parent)) return;
+  if (!parent || !isOwnInboxSession(parent)) return false;
 
   const [existing] = await database
     .select({ id: agentSessionInboxTable.id })
     .from(agentSessionInboxTable)
     .where(eq(agentSessionInboxTable.taskAgentSessionId, taskAgentSessionId))
     .limit(1);
-  if (existing) return;
+  if (existing) return false;
 
   const [highest] = await database
     .select({ position: max(agentSessionInboxTable.position) })
@@ -367,6 +367,7 @@ export const insertTaskResultInboxEntry = async (
     createdAt: now,
     updatedAt: now,
   });
+  return true;
 };
 
 const loadTaskResultReply = async (
@@ -403,11 +404,12 @@ export const recordRecoveredTaskResults = async (
   database: Executor,
   workspaceId: string,
   rows: readonly RecoveredTaskResult[],
-): Promise<void> => {
+): Promise<string[]> => {
   const names = await loadTaskResultAgentNames(
     database,
     rows.map(({ id }) => id),
   );
+  const parents = new Set<string>();
   for (const row of rows) {
     const reply = await loadTaskResultReply(database, row.id, row.activeLeafId);
     const result = taskResultForSessionEnd({
@@ -416,12 +418,14 @@ export const recordRecoveredTaskResults = async (
       agentName: names.get(row.id) ?? "the delegated Agent",
       restarted: true,
     });
-    await insertTaskResultInboxEntry(database, {
+    const saved = await insertTaskResultInboxEntry(database, {
       parentAgentSessionId: row.parentAgentSessionId,
       workspaceId,
       taskAgentSessionId: row.id,
       outcome: result.outcome,
       text: result.text,
     });
+    if (saved) parents.add(row.parentAgentSessionId);
   }
+  return [...parents];
 };

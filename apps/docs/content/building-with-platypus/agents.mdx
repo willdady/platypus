@@ -279,12 +279,15 @@ can't reply to it, and it stays out of your own Sessions and Memory.
 The result is the Sub-Agent's **final message**: the text of the last step in
 which it wrote any. That is all the parent Agent receives. In your own Session
 that final message is delivered to the parent as a result message from Platypus
-— it joins the reply if the Agent is still writing, or the first model call of
-your next message when it is idle; it never starts a reply on its own. The
-parent Session draws it where the Agent received it as a collapsed result block
-naming the Agent, how the task ended and **Open session**; expanding it shows
-the final message as Markdown. While the result waits to be delivered, the
-task's row says **The Agent will get this result with the next message.** The
+— it joins the reply if the Agent is still writing, or starts an automatic reply
+of its own when the Session is idle. Up to `MAX_AUTOMATIC_TURNS` automatic
+replies run in a row (10 by default; `0` turns them off); after a Stop, after a
+failed automatic reply, or at the limit, results wait for the User's next
+message. The parent Session draws the result in the reply where the Agent
+received it as a collapsed result block naming the Agent, how the task ended and
+**Open session**; expanding it shows the final message as Markdown. While the
+result waits to be delivered, the task's row says **The Agent will get this
+result with the next message.** The
 short notes it writes on the way ("File found. Now the inventory script.") never
 reach the parent and are kept in its own Session, not in the parent's reply. An
 **Open session** link opens the delegated Session, where the full record of

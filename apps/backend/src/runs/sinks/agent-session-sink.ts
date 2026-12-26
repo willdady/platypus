@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, ne, or } from "drizzle-orm";
 import { db, type Tx } from "../../index.ts";
 import {
+  afterCommit,
   transactionWithFollowUp,
   type FollowUpTx,
 } from "../../db/transaction.ts";
@@ -27,6 +28,7 @@ import {
   insertTaskResultInboxEntry,
   taskResultForSessionEnd,
 } from "../../services/task-result.ts";
+import { kickNextInboxTurn } from "../../services/next-turn-kick.ts";
 import { isOwnInboxSession } from "../../services/own-inbox-session.ts";
 import {
   agentSessionAgentState,
@@ -565,13 +567,22 @@ export class AgentSessionSink implements RunSink {
       agentName,
       stopping: stoppedByShutdown,
     });
-    await insertTaskResultInboxEntry(tx, {
+    const saved = await insertTaskResultInboxEntry(tx, {
       parentAgentSessionId,
       workspaceId: this.params.workspaceId,
       taskAgentSessionId: this.runId,
       outcome: result.outcome,
       text: result.text,
     });
+    if (saved) {
+      // why: the result may start an automatic Turn, but only after its transaction commits
+      afterCommit(tx, () =>
+        kickNextInboxTurn({
+          agentSessionId: parentAgentSessionId,
+          workspaceId: this.params.workspaceId,
+        }),
+      );
+    }
   }
 
   private async writeStatus(

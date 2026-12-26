@@ -156,6 +156,7 @@ import { toast } from "sonner";
 import { copyWithToast } from "@/lib/clipboard";
 import { AgentSessionComposer } from "./agent-session-composer";
 import { AgentSessionInbox } from "./agent-session-inbox";
+import { COMPOSER_NOTICE_SLOT, ComposerNotice } from "./composer-notice";
 import { RunningTasks } from "./running-tasks";
 import { AgentSessionStopButton } from "./agent-session-stop-button";
 import { SteeringMessageAnnouncer } from "./steering-message-announcer";
@@ -504,6 +505,7 @@ export function AgentSessionView({
     filesData.uploads.length +
     filesData.offered.length;
 
+  const [taskRunning, setTaskRunning] = useState(false);
   const {
     agentSessionData,
     isAgentSessionLoading,
@@ -528,6 +530,7 @@ export function AgentSessionView({
     status,
     error,
     inboxWaiting: waitingInboxEntries.length > 0,
+    taskRunning,
     onTurnFinish: handleTurnFinish,
     onAgentSessionChanged: refreshAgentSessionList,
   });
@@ -702,6 +705,8 @@ export function AgentSessionView({
     inboxEntries,
     turnInFlight,
   });
+  const anyTaskRunning = runningTasks.length > 0;
+  if (taskRunning !== anyTaskRunning) setTaskRunning(anyTaskRunning);
   const runningTaskIds = useMemo(
     () => runningTasks.map((task) => task.id),
     [runningTasks],
@@ -712,7 +717,8 @@ export function AgentSessionView({
     if (endedRunningTasks.sequence === lastInboxRefreshSequence.current) return;
     lastInboxRefreshSequence.current = endedRunningTasks.sequence;
     refreshInbox();
-  }, [endedRunningTasks.sequence, refreshInbox]);
+    refreshAgentSession();
+  }, [endedRunningTasks.sequence, refreshInbox, refreshAgentSession]);
   const previousTurnStatus = useRef(effectiveStatus);
   useEffect(() => {
     const previous = previousTurnStatus.current;
@@ -1528,6 +1534,16 @@ export function AgentSessionView({
                   }
                   notice={
                     <>
+                      {agentSessionData?.automaticRepliesPaused && (
+                        <ComposerNotice
+                          tone="info"
+                          className={COMPOSER_NOTICE_SLOT}
+                        >
+                          {agentSessionData.automaticRepliesPaused === "limit"
+                            ? "Task results are waiting. This Agent has replied automatically as often as it may and will read them with your next message."
+                            : "Task results are waiting. The Agent will read them with your next message."}
+                        </ComposerNotice>
+                      )}
                       {messages.length === 0 && (
                         <MemoryOffNotice
                           orgId={orgId}

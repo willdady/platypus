@@ -355,10 +355,18 @@ keep their stored Activity list and have no **Open session** link.
 In your own Session, delegating to a Sub-Agent now returns at once and the
 Agent carries on. The Task keeps its own step ceiling and time limits, and when
 it ends its result is delivered to the parent as a message from Platypus — in
-the running reply if there is one, or in the first model call of your next
-message. It never starts a reply on its own, and it waits while you have edited
-or switched away from the message that delegated it. Stopping the reply leaves
-its tasks running; stopping one task still works and says you stopped it.
+the running reply if there is one, or in an automatic reply that starts when the
+Session is idle. It waits while you have edited or switched away from the
+message that delegated it. Stopping the reply leaves its tasks running; stopping
+one task still works and says you stopped it.
+
+Automatic replies cost what any Turn costs: each one sends the Session's
+conversation to the Agent's model and is billed on its own. An Agent writes at
+most `MAX_AUTOMATIC_TURNS` automatic replies in a row — 10 by default, and `0`
+turns automatic replies off. Set `MAX_AUTOMATIC_TURNS` on the backend to change
+the limit. Results also wait for your next message after a Stop, after a result
+whose Task you stopped, and after a failed automatic reply until a newer result
+or your next message arrives.
 
 A background task's tokens stay on its delegated Session and are no longer
 added to the parent reply's **Token usage**. Trigger runs and A2A Sessions still
