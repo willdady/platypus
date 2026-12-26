@@ -449,7 +449,7 @@ describe("createSubAgentDelegate", () => {
       expect(streamArgs().tools).toHaveProperty("readSkillFile");
 
       await drain(withSkills);
-      expect(loadSkills).toHaveBeenCalledTimes(1);
+      expect(loadSkills).toHaveBeenCalledTimes(2);
 
       await delegate({ instructions: "Research." });
       const withoutSkills = streamArgs(streamTextSpy.mock.calls.length - 1);
@@ -1105,7 +1105,9 @@ describe("createSubAgentDelegate", () => {
         );
       expect(logged).toHaveLength(1);
       const loggedEntry = logged[0][0] as { runId?: unknown };
-      expect(String(loggedEntry.runId)).toMatch(/^sub_/);
+      expect(String(loggedEntry.runId)).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+      );
 
       const finished = vi
         .mocked(logger.info)
@@ -1263,6 +1265,11 @@ describe("createSubAgentDelegate", () => {
     });
 
     it("registers under the bounds the parent run was started with", async () => {
+      resetMockDb();
+      seedDb({
+        workspace: [{ id: "ws-1", ownerId: "u1" }],
+        agent: [{ id: "agent-1", workspaceId: "ws-1", organizationId: null }],
+      });
       const register = vi.spyOn(runRegistry, "register");
       await delegate({
         parentRun: {
@@ -1270,6 +1277,7 @@ describe("createSubAgentDelegate", () => {
           scope: parentScope,
           timeouts: { perStepTimeoutMs: 600_000, perRunTimeoutMs: 3_600_000 },
           setDelegateUsage: () => undefined,
+          setDelegatedSession: () => undefined,
         },
       });
 
@@ -1278,6 +1286,39 @@ describe("createSubAgentDelegate", () => {
         perRunTimeoutMs: 3_600_000,
       });
       register.mockRestore();
+    });
+
+    it("disposes the task's Tool session when the task ends, once", async () => {
+      const dispose = vi.fn().mockResolvedValue(undefined);
+      await delegate({
+        loadTools: () =>
+          Promise.resolve({
+            tools: {},
+            readOnlyToolNames: new Set(),
+            gateScope: GATE_SCOPE,
+            dispose,
+          }),
+      });
+
+      expect(dispose).toHaveBeenCalledTimes(1);
+    });
+
+    it("disposes the Tools it loaded when loading its Skills fails", async () => {
+      const dispose = vi.fn().mockResolvedValue(undefined);
+      await expect(
+        delegate({
+          loadTools: () =>
+            Promise.resolve({
+              tools: {},
+              readOnlyToolNames: new Set(),
+              gateScope: GATE_SCOPE,
+              dispose,
+            }),
+          loadSkills: () => Promise.reject(new Error("Skill load failed")),
+        }),
+      ).rejects.toThrow(/Skill load failed/);
+
+      expect(dispose).toHaveBeenCalledTimes(1);
     });
 
     it("drives the delegated run with the no-progress stop condition", async () => {
@@ -2042,10 +2083,17 @@ describe("createDelegateTools", () => {
     expect(loadToolsFn).not.toHaveBeenCalled();
 
     await runTool(result.tools, "Research");
-    expect(loadToolsFn).toHaveBeenCalledExactlyOnceWith("sa-1", ["ts1"]);
+    expect(loadToolsFn).toHaveBeenCalledExactlyOnceWith(
+      "sa-1",
+      ["ts1"],
+      expect.any(String),
+    );
 
     await runTool(result.tools, "Research");
-    expect(loadToolsFn).toHaveBeenCalledTimes(1);
+    expect(loadToolsFn).toHaveBeenCalledTimes(2);
+    expect(loadToolsFn.mock.calls[0]?.[2]).not.toBe(
+      loadToolsFn.mock.calls[1]?.[2],
+    );
   });
 
   it("forwards the resolved plan straight through to the sub-agent's run", async () => {

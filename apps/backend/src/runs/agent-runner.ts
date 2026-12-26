@@ -102,6 +102,7 @@ export class AgentRunner {
     onActivity: (event: ToolActivityEvent) => void,
     signal: AbortSignal,
     setDelegateUsage: ParentRunContext["setDelegateUsage"],
+    setDelegatedSession: ParentRunContext["setDelegatedSession"],
     fallbackAllowed: boolean,
   ): Promise<Turn> {
     const { runId, ...turnRequest } = input;
@@ -120,7 +121,13 @@ export class AgentRunner {
           scope.principal.kind === "a2a" ? scope.principal.name : undefined,
         principal: scope.principal,
         onActivity,
-        run: { runId, scope, timeouts, setDelegateUsage },
+        run: {
+          runId,
+          scope,
+          timeouts,
+          setDelegateUsage,
+          setDelegatedSession,
+        },
         signal,
       },
       drizzleTurnQueries,
@@ -216,6 +223,7 @@ export class AgentRunner {
           run.onActivity,
           run.handle.signal,
           run.setDelegateUsage,
+          run.setDelegatedSession,
           params.fallbackAllowed ?? false,
         ),
     );

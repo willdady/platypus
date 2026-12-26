@@ -1,6 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
-import { and, desc, eq, gte, isNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, notInArray, or, sql } from "drizzle-orm";
 import {
   AGENT_SESSION_TRANSCRIPT_PAGE_MAX_BYTES,
   AGENT_SESSION_TRANSCRIPT_PAGE_MAX_MESSAGES,
@@ -297,6 +297,18 @@ export type TranscriptReadAccess =
   | { kind: "past"; agentId: string }
   | { kind: "delegated"; agentId: string };
 
+// why: a delegated task's Tools carry its own Session id, so both it and the Session that delegated it stay hidden
+const hiddenSessionIds = async (sessionId: string): Promise<string[]> => {
+  const ids = new Set([sessionId]);
+  const [row] = await db
+    .select({ parentAgentSessionId: agentSessionTable.parentAgentSessionId })
+    .from(agentSessionTable)
+    .where(eq(agentSessionTable.id, sessionId))
+    .limit(1);
+  if (row?.parentAgentSessionId) ids.add(row.parentAgentSessionId);
+  return [...ids];
+};
+
 export type ReadSessionTranscriptArgs = {
   orgId: string;
   workspaceId: string;
@@ -340,9 +352,10 @@ export const readSessionTranscript = async ({
     .limit(1);
 
   if (!row) return { error: NOT_FOUND };
+  const hidden = new Set(await hiddenSessionIds(sessionId));
   const own =
-    row.id === sessionId ||
-    (row.triggerRunId !== null && row.triggerRunId === sessionId);
+    hidden.has(row.id) ||
+    (row.triggerRunId !== null && hidden.has(row.triggerRunId));
   const parent = row.parentAgentSessionId
     ? (await loadDelegatedBy([row.parentAgentSessionId], workspaceId)).get(
         row.parentAgentSessionId,
@@ -478,13 +491,14 @@ export const createAgentSessionTools = (
     execute: async ({ agentId, triggerId, since, limit, offset }) => {
       const pageSize = limit ?? 20;
       const skip = offset ?? 0;
+      const hidden = await hiddenSessionIds(sessionId);
 
       const where = and(
         eq(agentSessionTable.workspaceId, workspaceId),
-        ne(agentSessionTable.id, sessionId),
+        notInArray(agentSessionTable.id, hidden),
         or(
           isNull(agentSessionTable.triggerRunId),
-          ne(agentSessionTable.triggerRunId, sessionId),
+          notInArray(agentSessionTable.triggerRunId, hidden),
         ),
         ...(agentId ? [eq(agentSessionTable.agentId, agentId)] : []),
         ...(triggerId ? [eq(triggerTable.id, triggerId)] : []),

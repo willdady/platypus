@@ -106,9 +106,10 @@ Admin no longer can); an **Org Admin** archives a Shared Agent. A Shared Agent
 must be detached from every Workspace and removed from every Blueprint first,
 and a Shared Agent still attached or listed is refused with `409`. Archiving is
 also refused with `409` while a Trigger uses the Agent (the message names each
-Trigger) or while the Agent is replying in any Session. Archiving an already
-archived Agent succeeds and keeps the first `archived_at` date; restoring an
-active Agent succeeds and changes nothing.
+Trigger) or while the Agent is replying in any Session, including while it works
+on a delegated task. Archiving an already archived Agent succeeds and keeps the
+first `archived_at` date; restoring an active Agent succeeds and changes
+nothing.
 
 **API changes** on both `/organizations/:orgId/workspaces/:workspaceId/agents`
 and `/organizations/:orgId/agents`:
@@ -146,8 +147,8 @@ more than one applies the order is `"a2a_client"`, `"trigger_run"`,
 - Deleting a Provider still refuses while an archived Agent uses it, and that
   Agent is now marked as archived in the refusal.
 - An archived Sub-Agent is left out of the parent's catalogue silently instead
-  of being reported unavailable, and a delegation already running when it was
-  archived finishes.
+  of being reported unavailable, and archiving is refused while the Sub-Agent
+  works on a delegated task.
 
 **Agent Management Tool set:** `archiveAgent` replaces `deleteAgent` with the
 same inputs; its description says the Workspace Owner can restore the Agent.
@@ -175,10 +176,11 @@ with `409` because the Session's Agent is no longer attached to the Workspace.
 An Artifact it created still carries `createdByAgentName`.
 
 Detaching a Shared Agent is refused with `409` while it is replying in any
-Session in that Workspace, including an A2A Session or Trigger run; replies in
-other Workspaces and stale runs don't block it. Attaching the Shared Agent
-again brings it back to the sidebar and makes its Sessions continuable. Its pin,
-hidden mark and A2A endpoints removed at detach do not come back.
+Session in that Workspace, including an A2A Session, a Trigger run or a
+delegated task; replies in other Workspaces and stale runs don't block it.
+Attaching the Shared Agent again brings it back to the sidebar and makes its
+Sessions continuable. Its pin, hidden mark and A2A endpoints removed at detach
+do not come back.
 
 ### A2A Sessions are read-only to the Owner
 

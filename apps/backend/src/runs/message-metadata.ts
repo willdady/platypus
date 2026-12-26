@@ -17,6 +17,7 @@ export type MessageMetadataFacts = TurnFacts & {
   now?: () => number;
   isClearableTool?: (toolName: string) => boolean;
   delegatedUsage?: () => readonly ModelUsage[];
+  delegatedSessions?: () => ReadonlyMap<string, string>;
   continued?: AgentSessionMessageMetadata;
 };
 
@@ -30,6 +31,7 @@ export const createMessageMetadata = ({
   now = Date.now,
   isClearableTool,
   delegatedUsage,
+  delegatedSessions,
   continued,
   summaryId,
   cappedFileParts,
@@ -103,6 +105,12 @@ export const createMessageMetadata = ({
       const durationMs = toolDurations.get(part.toolCallId);
       if (durationMs !== undefined) {
         meta.toolDurations = { [part.toolCallId]: Math.round(durationMs) };
+      }
+      const delegatedSessionId = delegatedSessions?.().get(part.toolCallId);
+      if (delegatedSessionId !== undefined) {
+        meta.delegatedSessions = {
+          [part.toolCallId]: delegatedSessionId,
+        };
       }
       if (isClearableTool?.(part.toolName)) {
         calledClearableToolNames.add(part.toolName);

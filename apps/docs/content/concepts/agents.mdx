@@ -41,7 +41,9 @@ leaves the sidebar, pickers and command menu — and sits in a collapsed
 **Archived** list until someone with the right role restores it. Its Sessions,
 Provider, model, Instructions, tools, Skills, pins, A2A endpoints and Sub-Agent
 links are kept, so restoring it brings all of that back; while archived it can't
-be used, and its Sessions are read-only. See [Archive and restore an
+be used, and its Sessions are read-only. Archiving is refused while a Trigger
+uses it or it is replying in any Session, including while it works on a
+delegated task. See [Archive and restore an
 Agent](/building-with-platypus/agents#archive-and-restore-an-agent).
 
 ## Sub-Agent
@@ -59,9 +61,13 @@ A Sub-Agent brings its own model, Instructions, tools and **Skills**, and builds
 its prompt from the same fragments as a Turn — including the Organization,
 Workspace and User context, User Contexts, timezone, and Sandbox orientation when
 it has the Sandbox Tools. A delegated run receives only the parent's task
-description, never its conversation. When the run that delegated to it was given
+description, never its conversation. Each delegated task is saved as its own
+Session of the Agent that did it, from the moment it starts, also if it fails.
+It holds the task and the reply; you can't reply to it, and it stays out of your
+own Sessions, Memory and recaps. When the run that delegated to it was given
 Memory, it also receives your User facts, fitted to its own text budget, with no
-Session recaps and no past-Session or fact Tools; it creates no recap and no User
-fact. It gets no Sub-Agent catalogue, cannot delegate further, and its Provider's
+Session recaps and no past-Session or fact Tools; it creates no recap and no
+User fact.
+It gets no Sub-Agent catalogue, cannot delegate further, and its Provider's
 security guardrails are always last. See [what a Sub-Agent run does and doesn't
 get](/building-with-platypus/agents#what-a-sub-agent-run-does-and-doesnt-get).

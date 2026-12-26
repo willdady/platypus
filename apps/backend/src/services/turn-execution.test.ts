@@ -1453,6 +1453,7 @@ describe("session-execution", () => {
           true,
         ),
         setDelegateUsage: () => undefined,
+        setDelegatedSession: () => undefined,
       };
 
       it.each([
@@ -2862,6 +2863,7 @@ describe("session-execution", () => {
               true,
             ),
             setDelegateUsage: () => undefined,
+            setDelegatedSession: () => undefined,
           },
         },
         queries,

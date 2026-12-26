@@ -197,13 +197,9 @@ export type AgentSessionDriveOptions = DriveBase &
     fallback?: FallbackTurn;
   };
 
-export type DelegateDriveOptions = DriveBase &
-  DriveConversation & {
-    onStepFinish?: (step: RunStep) => void;
-    agentId: string;
-    events?: RunEventScope;
-    fallback?: FallbackTurn;
-  };
+export type DelegateDriveOptions = AgentSessionDriveOptions & {
+  agentId: string;
+};
 
 type SplitStream = (
   ui: ReadableStream<InferUIMessageChunk<PlatypusUIMessage>>,
@@ -343,6 +339,7 @@ const modelLoop = ({
     stepCeiling: plan.maxSteps,
     driveStartMs,
     delegatedUsage: run.delegatedUsage,
+    delegatedSessions: run.delegatedSessions,
     continued: continued?.metadata,
     isClearableTool: (toolName) =>
       isClearableToolName(
@@ -665,6 +662,7 @@ const runStreamedDrive = (
         ...conversation,
         ...attempt,
         run,
+        toolDurations,
         originalMessages: foldMessages,
         continued: seed,
         noProgress,
@@ -831,7 +829,7 @@ export const driveAgentSession = (
 export const driveDelegate = (opts: DelegateDriveOptions): StreamedCore => {
   const { agentId, ...rest } = opts;
   return runStreamedDrive(
-    rest,
+    { ...rest, facts: { agentId } },
     {
       unattended: true,
       failOnStreamError: true,

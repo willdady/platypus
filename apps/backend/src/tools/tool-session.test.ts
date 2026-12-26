@@ -1046,10 +1046,13 @@ describe("openToolSession", () => {
 
     it("keeps a delegate's unloaded Tool sets out of the parent's list", async () => {
       const parent = await openSession(scope, grantedAgent(), noMcps());
-      const child = await parent.nest({
-        id: "agent-2",
-        toolSetIds: ["deleted-set"],
-      });
+      const child = await parent.nest(
+        {
+          id: "agent-2",
+          toolSetIds: ["deleted-set"],
+        },
+        "sub-session-1",
+      );
 
       expect(child.unloadedToolSets).toHaveLength(1);
       expect(parent.unloadedToolSets).toEqual([]);
@@ -1162,7 +1165,10 @@ describe("openToolSession", () => {
       const parent = await openSession(scope, grantedAgent(), noMcps(), {
         interactive: true,
       });
-      const child = await parent.nest({ id: "sub-agent-1", toolSetIds: [] });
+      const child = await parent.nest(
+        { id: "sub-agent-1", toolSetIds: [] },
+        "sub-session-1",
+      );
 
       expect(child.gateScope).toMatchObject({
         agentId: "sub-agent-1",
@@ -1390,10 +1396,13 @@ describe("openToolSession", () => {
       );
 
       const close = connected({ delegateTool: toolNamed("delegateTool") });
-      const child = await parent.nest({
-        id: "sub-agent-1",
-        toolSetIds: ["mcp-1"],
-      });
+      const child = await parent.nest(
+        {
+          id: "sub-agent-1",
+          toolSetIds: ["mcp-1"],
+        },
+        "sub-session-1",
+      );
 
       expect(child.tools).toHaveProperty("test_mcp__delegateTool");
       expect(parent.tools).not.toHaveProperty("test_mcp__delegateTool");
@@ -1410,10 +1419,13 @@ describe("openToolSession", () => {
       );
       const parent = await openSession(scope, undefined, noMcps());
 
-      const child = await parent.nest({
-        id: "sub-agent-1",
-        toolSetIds: ["acme.sub-664"],
-      });
+      const child = await parent.nest(
+        {
+          id: "sub-agent-1",
+          toolSetIds: ["acme.sub-664"],
+        },
+        "sub-session-1",
+      );
 
       expect(Object.keys(child.tools)).toEqual(["acme__createIssue"]);
       await parent.dispose();
@@ -1434,10 +1446,13 @@ describe("openToolSession", () => {
         { delegateTool: toolNamed("delegateTool") },
         { delegateTool: true },
       );
-      const child = await parent.nest({
-        id: "sub-agent-1",
-        toolSetIds: ["mcp-1"],
-      });
+      const child = await parent.nest(
+        {
+          id: "sub-agent-1",
+          toolSetIds: ["mcp-1"],
+        },
+        "sub-session-1",
+      );
 
       expect(child.readOnlyToolNames.has("test_mcp__delegateTool")).toBe(true);
       expect(parent.readOnlyToolNames.size).toBe(0);
@@ -1448,7 +1463,10 @@ describe("openToolSession", () => {
       register("set.delegate", factory);
 
       const parent = await openSession(scope, grantedAgent(), noMcps());
-      await parent.nest({ id: "sub-agent-1", toolSetIds: ["set.delegate"] });
+      await parent.nest(
+        { id: "sub-agent-1", toolSetIds: ["set.delegate"] },
+        "sub-session-1",
+      );
 
       expect(factory).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1456,6 +1474,7 @@ describe("openToolSession", () => {
           workspaceId: "ws-1",
           userId: "user-1",
           timezone: "Australia/Melbourne",
+          sessionId: "sub-session-1",
         }),
         PLUGIN,
       );
@@ -1474,7 +1493,10 @@ describe("openToolSession", () => {
           interactive,
         });
 
-        const child = await parent.nest({ id: "sub-agent-1", toolSetIds });
+        const child = await parent.nest(
+          { id: "sub-agent-1", toolSetIds },
+          "sub-session-1",
+        );
 
         expect(Object.keys(child.tools)).toEqual(["fsView"]);
         await parent.dispose();
@@ -1490,10 +1512,13 @@ describe("openToolSession", () => {
       await parent.dispose();
 
       const close = connected({ late: toolNamed("late") });
-      const child = await parent.nest({
-        id: "sub-agent-1",
-        toolSetIds: ["mcp-1"],
-      });
+      const child = await parent.nest(
+        {
+          id: "sub-agent-1",
+          toolSetIds: ["mcp-1"],
+        },
+        "sub-session-1",
+      );
 
       expect(close).toHaveBeenCalledTimes(1);
       expect(child.tools).toEqual({});
