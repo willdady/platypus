@@ -156,5 +156,3 @@ export const createMemoryFactTools = ({
     [FORGET_FACT_TOOL_NAME]: forgetFact,
   };
 };
-
-export const createFactTools = createMemoryFactTools;
