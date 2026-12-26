@@ -85,7 +85,9 @@ const failedRunAllowsRetry = (
   status !== "failed" ||
   trigger.some((entry) => createdAfterLastTurn(entry, lastTurnAt));
 
-export const automaticTurnMayStart = ({
+type AutomaticTurnBlock = "none" | "stopped" | "failed" | "limit" | null;
+
+const automaticTurnBlock = ({
   session,
   messages,
   waiting,
@@ -95,32 +97,29 @@ export const automaticTurnMayStart = ({
   messages: readonly PlatypusUIMessage[];
   waiting: readonly AutomaticTurnWaitingEntry[];
   maxTurns?: number;
-}): boolean => {
+}): AutomaticTurnBlock => {
   const { trigger } = deliverableWaitingTaskResults({ messages, waiting });
-  if (trigger.length === 0) return false;
-  if (session.status === "cancelled") return false;
+  if (trigger.length === 0) return "none";
+  if (session.status === "cancelled") return "stopped";
   if (!failedRunAllowsRetry(session.status, session.lastTurnAt, trigger)) {
-    return false;
+    return "failed";
   }
-  return countAutomaticTurns(messages) < maxTurns;
+  return countAutomaticTurns(messages) >= maxTurns ? "limit" : null;
 };
 
-export const automaticRepliesPausedFor = ({
-  session,
-  messages,
-  waiting,
-  maxTurns = env().MAX_AUTOMATIC_TURNS,
-}: {
+export const automaticTurnMayStart = (args: {
+  session: { status: string; lastTurnAt: Date | null };
+  messages: readonly PlatypusUIMessage[];
+  waiting: readonly AutomaticTurnWaitingEntry[];
+  maxTurns?: number;
+}): boolean => automaticTurnBlock(args) === null;
+
+export const automaticRepliesPausedFor = (args: {
   session: { status: string; lastTurnAt: Date | null };
   messages: readonly PlatypusUIMessage[];
   waiting: readonly AutomaticTurnWaitingEntry[];
   maxTurns?: number;
 }): AutomaticRepliesPaused => {
-  const { trigger } = deliverableWaitingTaskResults({ messages, waiting });
-  if (trigger.length === 0) return null;
-  if (session.status === "cancelled") return "stopped";
-  if (!failedRunAllowsRetry(session.status, session.lastTurnAt, trigger)) {
-    return null;
-  }
-  return countAutomaticTurns(messages) >= maxTurns ? "limit" : null;
+  const block = automaticTurnBlock(args);
+  return block === "stopped" || block === "limit" ? block : null;
 };

@@ -30,7 +30,6 @@ import { extractFiles } from "../storage/utils.ts";
 import { agentSessionRunIsLive } from "../runs/agent-session-run-heartbeat.ts";
 import { runRegistry } from "../runs/run-registry.ts";
 import { startTurn, type AutomaticTurnRequest } from "./turn-start.ts";
-import { env } from "../env.ts";
 import { automaticTurnMayStart } from "./automatic-replies.ts";
 import {
   drizzleTurnQueries,
@@ -556,7 +555,6 @@ const startNextTurnFromInboxInner = async ({
           session,
           messages,
           waiting: waitingResults,
-          maxTurns: env().MAX_AUTOMATIC_TURNS,
         })
       ) {
         return "none";

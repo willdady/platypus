@@ -127,6 +127,21 @@ describe("isSummaryUsable", () => {
       ),
     ).toBe(true);
   });
+
+  it("stays usable when an automatic reply follows its anchor", () => {
+    const path = [
+      user("u1"),
+      assistant("a1"),
+      { ...assistant("a-auto"), metadata: { automatic: true as const } },
+      user("u2"),
+    ];
+    expect(
+      isSummaryUsable(
+        summaryRow({ anchorId: "a1", coveredIds: ["u1", "a1"] }),
+        path,
+      ),
+    ).toBe(true);
+  });
 });
 
 describe("applyTranscriptSummary", () => {
@@ -148,6 +163,29 @@ describe("applyTranscriptSummary", () => {
       expect(firstPart.text).toContain(deep.text);
     }
     expect(messages[1].id).toBe("a5");
+  });
+
+  it("applies a summary whose first kept message is an automatic reply", () => {
+    const path = fiveTurns();
+    const auto = {
+      ...assistant("a-auto"),
+      metadata: { automatic: true as const },
+    };
+    const withAuto = [...path.slice(0, 2), auto, ...path.slice(2)];
+    const summary = summaryRow({
+      anchorId: "a1",
+      coveredIds: ["u1", "a1"],
+    });
+    const applied = applyTranscriptSummary(withAuto, [summary]);
+    expect(applied.summary).toBe(summary);
+    const firstMessage = applied.messages[0];
+    expect(firstMessage.id).toBe("a-auto");
+    const firstPart = firstMessage.parts[0];
+    expect(firstPart.type).toBe("text");
+    if (firstPart.type === "text") {
+      expect(firstPart.text).toContain(SUMMARY_PART_LABEL);
+      expect(firstPart.text).toContain(summary.text);
+    }
   });
 
   it("skips a summary a Delete inside its range made unusable and falls back to an earlier one", () => {
@@ -279,6 +317,16 @@ describe("summaryAnchorIndex", () => {
   it("counts a leaf assistant as ending a turn (the seeded loadSkill leaf)", () => {
     const path = [...fiveTurns(), user("u6"), assistant("a-seed")];
     expect(summaryAnchorIndex(path, 1)).toBe(9);
+  });
+
+  it("counts an automatic reply after an assistant as its own turn end", () => {
+    const automatic = {
+      ...assistant("a-auto"),
+      metadata: { automatic: true as const },
+    };
+    const path = [user("u1"), assistant("a1"), automatic, user("u2")];
+    expect(summaryAnchorIndex(path, 1)).toBe(1);
+    expect(summaryAnchorIndex(path, 0)).toBe(2);
   });
 });
 

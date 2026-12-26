@@ -24,7 +24,11 @@ export function isSummaryUsable(
     return false;
   }
   const next = messages[anchorIndex + 1];
-  return next === undefined || next.role === "user";
+  return (
+    next === undefined ||
+    next.role === "user" ||
+    (next.role === "assistant" && next.metadata?.automatic === true)
+  );
 }
 
 export function appliedTranscriptSummary(

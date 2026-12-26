@@ -113,7 +113,12 @@ export const isSummaryUsable = (
   if (anchorIndex < 0) return false;
   const live = path.slice(0, anchorIndex + 1).map((message) => message.id);
   if (!sameIds(live, summary.coveredIds)) return false;
-  return path[anchorIndex + 1]?.role === "user";
+  const next = path[anchorIndex + 1];
+  return (
+    next !== undefined &&
+    (next.role === "user" ||
+      (next.role === "assistant" && next.metadata?.automatic === true))
+  );
 };
 
 const sameIds = (a: readonly string[], b: readonly string[]): boolean =>
@@ -328,7 +333,9 @@ export const summaryAnchorIndex = (
     .map((message, i) => {
       const next = path[i + 1];
       return message.role === "assistant" &&
-        (i === path.length - 1 || next?.role === "user")
+        (i === path.length - 1 ||
+          next?.role === "user" ||
+          (next?.role === "assistant" && next.metadata?.automatic === true))
         ? i
         : null;
     })

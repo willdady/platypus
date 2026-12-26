@@ -70,6 +70,21 @@ describe("isSummaryUsable", () => {
     ).toBe(false);
   });
 
+  it("stays usable when an automatic reply follows its anchor", () => {
+    const withAuto = [
+      user("u1"),
+      assistant("a1"),
+      assistant("a-auto", { automatic: true }),
+      user("u2"),
+    ];
+    expect(
+      isSummaryUsable(
+        summary({ anchorId: "a1", coveredIds: ["u1", "a1"] }),
+        withAuto,
+      ),
+    ).toBe(true);
+  });
+
   it("is unusable when the anchor no longer ends a turn", () => {
     const afterDelete = path().filter((m) => m.id !== "u2");
     expect(
