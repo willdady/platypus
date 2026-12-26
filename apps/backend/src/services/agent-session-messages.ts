@@ -11,6 +11,9 @@ import { runHeartbeatCutoff } from "../runs/agent-session-run-heartbeat.ts";
 export const AGENT_SESSION_BUSY_MESSAGE =
   "A reply is still being written in this Session";
 
+export const AGENT_SESSION_TASK_RUNNING_MESSAGE =
+  "A task this Session delegated is still running";
+
 export type AgentSessionTreeNode = { id: string; parentId: string | null };
 
 export type StoredAgentSessionMessage = PlatypusUIMessage & { createdAt: Date };

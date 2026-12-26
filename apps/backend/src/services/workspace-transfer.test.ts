@@ -375,6 +375,34 @@ describe("transferWorkspace, whatever the history choice", () => {
     },
   );
 
+  it("ends a running background Task without saving a result for the new Owner", async () => {
+    await pg.query(
+      `INSERT INTO "agent_session"
+         ("id", "workspace_id", "agent_id", "status")
+       VALUES ('task-parent', 'ws-1', 'agent-1', 'succeeded')`,
+    );
+    await pg.query(
+      `INSERT INTO "agent_session"
+         ("id", "workspace_id", "agent_id", "status", "parent_agent_session_id",
+          "run_claim", "run_heartbeat_at")
+       VALUES ('task-child', 'ws-1', 'agent-1', 'running', 'task-parent',
+               'old-claim', now() - interval '10 minutes')`,
+    );
+
+    await transfer("u-new", true);
+
+    expect(
+      await rows(
+        `SELECT "status", "run_claim" FROM "agent_session" WHERE "id" = 'task-child'`,
+      ),
+    ).toEqual([{ status: "cancelled", run_claim: null }]);
+    expect(
+      await rows(
+        `SELECT "id" FROM "agent_session_inbox" WHERE "task_agent_session_id" = 'task-child'`,
+      ),
+    ).toEqual([]);
+  });
+
   it("marks the previous Owner's waiting Inbox entries removed, leaving the new Owner's own", async () => {
     await pg.query(
       `INSERT INTO "agent_session_inbox"

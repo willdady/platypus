@@ -53,6 +53,10 @@ import { env } from "../env.ts";
 import { errorMessage } from "../utils/error-message.ts";
 import { oneRow } from "../db/one-row.ts";
 import { startWaitingInboxTurns } from "../services/agent-session-inbox.ts";
+import {
+  recordRecoveredTaskResults,
+  type RecoveredTaskResult,
+} from "../services/task-result.ts";
 
 export function scheduleAligned(
   name: string,
@@ -324,24 +328,122 @@ export async function reapFiredOneOffTriggers(): Promise<void> {
   logger.info({ count: reaped.length }, "Reaped expired One-off Triggers");
 }
 
+type StuckSessionCandidate = {
+  id: string;
+  workspaceId: string;
+  activeLeafId: string | null;
+  parentAgentSessionId: string | null;
+};
+
+const recoverWorkspaceStuckSessions = async (
+  workspaceId: string,
+  candidates: readonly StuckSessionCandidate[],
+  cutoff: Date,
+): Promise<{ id: string; activeLeafId: string | null }[]> =>
+  db.transaction(async (tx) => {
+    // why: a delete or transfer takes the Workspace first, so recovery and delete cannot cross
+    const [workspace] = await tx
+      .select({ id: workspaceTable.id })
+      .from(workspaceTable)
+      .where(eq(workspaceTable.id, workspaceId))
+      .for("share")
+      .limit(1);
+    if (!workspace) return [];
+
+    const ordered = [
+      ...candidates.filter(
+        (candidate) => candidate.parentAgentSessionId !== null,
+      ),
+      ...candidates.filter(
+        (candidate) => candidate.parentAgentSessionId === null,
+      ),
+    ];
+    const updated: {
+      id: string;
+      activeLeafId: string | null;
+      parentAgentSessionId: string | null;
+    }[] = [];
+    // why: delegated Sessions take their lock before any parent Session, matching a Task ending
+    for (const candidate of ordered) {
+      const [row] = await tx
+        .update(agentSessionTable)
+        .set({ status: "failed", runClaim: null, updatedAt: new Date() })
+        .where(
+          and(
+            eq(agentSessionTable.id, candidate.id),
+            eq(agentSessionTable.workspaceId, workspaceId),
+            eq(agentSessionTable.status, "running"),
+            agentSessionRunStale(cutoff),
+          ),
+        )
+        .returning({
+          id: agentSessionTable.id,
+          // why: pin the recovered turn's leaf now; a new turn may claim the Session before the end is written
+          activeLeafId: agentSessionTable.activeLeafId,
+          parentAgentSessionId: agentSessionTable.parentAgentSessionId,
+        });
+      if (row) updated.push(row);
+    }
+
+    const tasks: RecoveredTaskResult[] = [];
+    for (const row of updated) {
+      if (row.parentAgentSessionId) {
+        tasks.push({
+          id: row.id,
+          activeLeafId: row.activeLeafId,
+          parentAgentSessionId: row.parentAgentSessionId,
+        });
+      }
+    }
+    if (tasks.length > 0) {
+      await recordRecoveredTaskResults(tx, workspaceId, tasks);
+    }
+    return updated.map(({ id, activeLeafId }) => ({ id, activeLeafId }));
+  });
+
 export async function recoverStuckAgentSessions(): Promise<void> {
   const cutoff = runHeartbeatCutoff();
 
-  const orphaned = await db
-    .update(agentSessionTable)
-    .set({ status: "failed", runClaim: null, updatedAt: new Date() })
+  const candidates = await db
+    .select({
+      id: agentSessionTable.id,
+      workspaceId: agentSessionTable.workspaceId,
+      activeLeafId: agentSessionTable.activeLeafId,
+      parentAgentSessionId: agentSessionTable.parentAgentSessionId,
+    })
+    .from(agentSessionTable)
     .where(
       and(
         eq(agentSessionTable.status, "running"),
         agentSessionRunStale(cutoff),
       ),
     )
-    .returning({
-      id: agentSessionTable.id,
-      // why: pin the recovered turn's leaf now; a new turn may claim the Session before the end is written
-      activeLeafId: agentSessionTable.activeLeafId,
-    });
+    .orderBy(asc(agentSessionTable.workspaceId), asc(agentSessionTable.id));
+  if (candidates.length === 0) return;
 
+  const byWorkspace = new Map<string, StuckSessionCandidate[]>();
+  for (const candidate of candidates) {
+    const group = byWorkspace.get(candidate.workspaceId) ?? [];
+    group.push(candidate);
+    byWorkspace.set(candidate.workspaceId, group);
+  }
+
+  const orphaned: { id: string; activeLeafId: string | null }[] = [];
+  for (const [workspaceId, group] of [...byWorkspace].sort(([a], [b]) =>
+    a.localeCompare(b),
+  )) {
+    try {
+      orphaned.push(
+        ...(await recoverWorkspaceStuckSessions(workspaceId, group, cutoff)),
+      );
+    } catch (error) {
+      // why: one Workspace's failure must not stop recovery of the Workspaces after it
+      logger.error(
+        { workspaceId, error: errorMessage(error) },
+        "Failed to recover a Workspace's stuck Sessions",
+      );
+    }
+  }
   if (orphaned.length === 0) return;
 
   logger.warn(

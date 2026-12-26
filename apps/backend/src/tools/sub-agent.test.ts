@@ -1279,6 +1279,14 @@ describe("createSubAgentDelegate", () => {
       seedDb({
         workspace: [{ id: "ws-1", ownerId: "u1" }],
         agent: [{ id: "agent-1", workspaceId: "ws-1", organizationId: null }],
+        agent_session: [
+          {
+            id: "parent-1",
+            workspaceId: "ws-1",
+            agentId: "agent-1",
+            status: "running",
+          },
+        ],
       });
       const register = vi.spyOn(runRegistry, "register");
       await delegate({

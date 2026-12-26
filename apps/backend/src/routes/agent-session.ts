@@ -49,12 +49,14 @@ import { cancelRun } from "../runs/run-cancel.ts";
 import { runRegistry } from "../runs/run-registry.ts";
 import { agentSessionRunIsLive } from "../runs/agent-session-run-heartbeat.ts";
 import { AGENT_SESSION_BUSY_MESSAGE } from "../runs/sinks/agent-session-sink.ts";
+import { AGENT_SESSION_TASK_RUNNING_MESSAGE } from "../services/agent-session-messages.ts";
 import {
   anyAgentSessionRunIsLive,
   delegatedAgentSessionIds,
   liveDelegatedAgentSessionIds,
 } from "../services/delegated-agent-sessions.ts";
 import { startTurn } from "../services/turn-start.ts";
+import { lockWorkspace } from "../services/workspace-lock.ts";
 import { normalizeWebToolParts } from "../runs/web-tool-normalize.ts";
 import {
   deleteMessage,
@@ -590,6 +592,8 @@ agentSession.delete(
     const { orgId, workspaceId } = workspaceScopeOf(c);
 
     const deletedSessionIds = await db.transaction(async (tx) => {
+      // why: Workspace first, matching a Task starting or ending; the parent Session lock serializes with a Task starting
+      await lockWorkspace(tx, workspaceId);
       refuseWhileRunning(
         await requireDeletableAgentSession(tx, {
           id: agentSessionId,
@@ -598,9 +602,10 @@ agentSession.delete(
       );
       const delegatedIds = await delegatedAgentSessionIds(tx, [agentSessionId]);
       if (await anyAgentSessionRunIsLive(tx, delegatedIds)) {
-        throw new ConflictError(AGENT_SESSION_BUSY_MESSAGE);
+        throw new ConflictError(AGENT_SESSION_TASK_RUNNING_MESSAGE);
       }
 
+      // why: the parent Session's foreign key cascade removes its delegated Sessions
       await tx
         .delete(agentSessionTable)
         .where(ownedWhere("agentSession", { id: agentSessionId, workspaceId }));

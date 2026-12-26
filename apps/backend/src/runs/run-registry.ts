@@ -1,6 +1,13 @@
 import { ConflictError, ServiceUnavailableError } from "../errors.ts";
 import type { RunId } from "./types.ts";
 
+export class ShutdownCancellationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ShutdownCancellationError";
+  }
+}
+
 export class TimeoutError extends Error {
   readonly kind: "step" | "run";
   readonly limitMs: number;
@@ -232,7 +239,11 @@ export class RunRegistry {
     if (options.turnId !== undefined && entry.turnId !== options.turnId) {
       return false;
     }
-    this.stop(entry, new Error(`Run '${runId}' cancelled`));
+    // why: the cause must be fixed when cancelled, not read later when the process may be stopping
+    const reason = this.stopping
+      ? new ShutdownCancellationError(`Run '${runId}' cancelled`)
+      : new Error(`Run '${runId}' cancelled`);
+    this.stop(entry, reason);
     return true;
   }
 
