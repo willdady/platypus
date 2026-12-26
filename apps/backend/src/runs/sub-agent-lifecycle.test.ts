@@ -86,6 +86,14 @@ beforeEach(() => {
     agent: ["sa-1", "sa-a", "sa-b", "sa-Alpha", "sa-Beta", "sa-Slow"].map(
       (id) => ({ id, workspaceId: "ws-1", organizationId: null }),
     ),
+    agent_session: [
+      {
+        id: "parent",
+        workspaceId: "ws-1",
+        agentId: "sa-1",
+        status: "running",
+      },
+    ],
   });
 });
 
@@ -99,7 +107,7 @@ describe("a delegated run inside a parent run", () => {
   const startParent = () => {
     outcomes = [];
     const parent = startRun({
-      runId: `parent-${Math.random().toString(36).slice(2)}`,
+      runId: "parent",
       timeouts: { perStepTimeoutMs: PER_STEP_MS, perRunTimeoutMs: 60_000 },
       onTerminate: ({ status, error }) => {
         outcomes.push({ status, error });
@@ -505,7 +513,7 @@ describe("a delegated run's Token usage", () => {
   ) => {
     let reported: RunStats | undefined;
     const parent = startRun({
-      runId: `parent-${Math.random().toString(36).slice(2)}`,
+      runId: "parent",
       onTerminate: ({ stats }) => {
         reported = stats;
       },
