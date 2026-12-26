@@ -21,6 +21,7 @@ import {
   SUB_AGENT_CUT_SHORT_NOTICE,
   SUB_AGENT_STEP_LIMIT_NOTICE,
   SUB_AGENT_STOPPED_NOTICE,
+  SUB_AGENT_UNFINISHED_NOTICE,
 } from "./sub-agent-tool";
 
 vi.mock("@/components/auth-provider", () => authMock);
@@ -284,6 +285,7 @@ describe("SubAgentTool disclosure", () => {
             },
           } as unknown as ToolUIPart
         }
+        isAwaitedReply
       />,
     );
 
@@ -548,6 +550,55 @@ describe("SubAgentTool stopped task", () => {
     expect(screen.getByText(SUB_AGENT_STOPPED_NOTICE)).toBeInTheDocument();
     expect(screen.queryByText("Task completed.")).not.toBeInTheDocument();
     expect(screen.queryByText("Working...")).not.toBeInTheDocument();
+  });
+});
+
+describe("SubAgentTool in a reply that has ended", () => {
+  const part = (overrides: Record<string, unknown>): ToolUIPart =>
+    ({
+      type: "tool-delegate",
+      toolCallId: "call-1",
+      input: { subAgent: "Research Bot", task: "Find the release date" },
+      ...overrides,
+    }) as unknown as ToolUIPart;
+
+  it.each([
+    [
+      "preliminary activity",
+      part({
+        state: "output-available",
+        preliminary: true,
+        output: { entries: [{ type: "thinking", status: "running" }] },
+      }),
+    ],
+    [
+      "stored activity",
+      part({
+        state: "output-available",
+        output: { entries: [{ type: "thinking", status: "running" }] },
+      }),
+    ],
+    ["no activity yet", part({ state: "input-available" })],
+  ])("reads Stopped with %s", (_label, toolPart) => {
+    const { rerender } = render(
+      <SubAgentTool toolPart={toolPart} isAwaitedReply />,
+    );
+    fireEvent.click(screen.getByRole("button"));
+    expect(screen.getByText("Running")).toBeInTheDocument();
+
+    rerender(<SubAgentTool toolPart={toolPart} />);
+
+    expect(screen.getByText("Stopped")).toBeInTheDocument();
+    expect(screen.getByText(SUB_AGENT_UNFINISHED_NOTICE)).toBeInTheDocument();
+    expect(screen.queryByText(/^running$/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Working...")).not.toBeInTheDocument();
+  });
+
+  it("leaves a finished task Completed", () => {
+    render(<SubAgentTool toolPart={delegateCall()} />);
+
+    expect(screen.getByText("Completed")).toBeInTheDocument();
+    expect(screen.queryByText("Stopped")).not.toBeInTheDocument();
   });
 });
 

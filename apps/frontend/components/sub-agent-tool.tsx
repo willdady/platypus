@@ -99,6 +99,8 @@ function compactEntries(entries: SubAgentActivityEntry[]): ActivityRowEntry[] {
 export const SUB_AGENT_STOPPED_NOTICE =
   "You stopped this task before it finished.";
 
+export const SUB_AGENT_UNFINISHED_NOTICE = "This task did not finish.";
+
 function ResponseBlock({ text, notice }: { text?: string; notice?: string }) {
   return (
     <div className="flex flex-col gap-2">
@@ -125,7 +127,7 @@ type SubAgentToolProps = {
   scope?: { orgId: string; workspaceId: string };
   // why: absent until the parent Session's delegated Sessions have loaded in full
   delegatedSessionIds?: ReadonlySet<string>;
-  // why: a dead reply keeps its last preliminary row, so only an in-flight last assistant message can stop a task
+  // why: a dead reply keeps its last preliminary row, so only an in-flight last assistant message has a running task
   isAwaitedReply?: boolean;
 };
 
@@ -161,11 +163,14 @@ export function SubAgentTool({
   // why: a preliminary result has state output-available, so the output's terminal markers decide whether it is still running
   const activityRunning =
     activity !== null && activity.text === undefined && !stoppedByUser;
-  const isRunning =
+  const awaitsResult =
     toolPart.state === "input-streaming" ||
     toolPart.state === "input-available" ||
     (toolPart.state === "output-available" && toolPart.preliminary === true) ||
     activityRunning;
+  const isRunning = awaitsResult && isAwaitedReply;
+  const unfinished =
+    awaitsResult && !isAwaitedReply && !denied && errorText == null;
 
   const { ownsWorkspace } = useAuth();
   const legacyText = typeof output === "string" ? output : null;
@@ -178,14 +183,22 @@ export function SubAgentTool({
       : undefined;
   const responseNotice = stoppedByUser
     ? SUB_AGENT_STOPPED_NOTICE
-    : cutShortNotice;
+    : unfinished
+      ? SUB_AGENT_UNFINISHED_NOTICE
+      : cutShortNotice;
   const compacted = useMemo(
-    () => (activity ? compactEntries(activity.entries) : []),
-    [activity],
+    () =>
+      compactEntries(activity?.entries ?? []).map((entry) =>
+        unfinished && entry.status === "running"
+          ? { ...entry, status: "cancelled" as const }
+          : entry,
+      ),
+    [activity, unfinished],
   );
 
   const isComplete =
     errorText != null ||
+    unfinished ||
     (activity
       ? activity.text !== undefined || stoppedByUser
       : !isRunning && output != null);
@@ -207,7 +220,6 @@ export function SubAgentTool({
   });
   const canStop =
     ownsWorkspace &&
-    isAwaitedReply &&
     isRunning &&
     scope !== undefined &&
     delegatedSessionId !== undefined &&
@@ -219,7 +231,7 @@ export function SubAgentTool({
         type="tool-delegate"
         title={subAgentName}
         state={effectiveState}
-        stopped={stoppedByUser}
+        stopped={stoppedByUser || unfinished}
         durationMs={toolCallDurationMs(
           toolPart.toolMetadata,
           messageMetadata,
