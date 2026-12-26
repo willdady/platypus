@@ -211,6 +211,13 @@ export function renderMemorySnapshot(
   return block.length <= maxChars ? block : "";
 }
 
+export function renderUserFacts(
+  facts: MemoryFact[],
+  maxChars = DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
+): string {
+  return renderMemorySnapshot({ facts, recaps: [] }, maxChars);
+}
+
 export const MEMORY_SNAPSHOT_RE_PIN_HORIZON_MS = 60 * 60 * 1000;
 
 export type MemoryPinDecision =

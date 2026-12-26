@@ -216,6 +216,16 @@ describe("A2aEndpointForm", () => {
 
     const include = screen.getByRole("switch", { name: /Include Memories/ });
     const extract = screen.getByRole("switch", { name: /Extract Memories/ });
+    expect(
+      screen.getByText(
+        "Give this endpoint's sessions your User facts and the agent's recent session recaps, and let the agent search its past recaps.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Write a recap of each of this endpoint's sessions, which this agent can find later. Clients never create User facts.",
+      ),
+    ).toBeInTheDocument();
     expect(include).not.toBeChecked();
     expect(extract).not.toBeChecked();
     fireEvent.click(include);
@@ -234,6 +244,24 @@ describe("A2aEndpointForm", () => {
         search: false,
       }),
     );
+  });
+
+  it("shows the Include Memories warning as soon as the switch is on, and hides it when off", async () => {
+    setDataFor("/a2a-endpoints/ep-1", endpoint);
+    render(
+      <A2aEndpointForm orgId="org1" workspaceId="ws1" endpointId="ep-1" />,
+    );
+
+    const warning =
+      "Anyone holding a token for this endpoint could get the agent to repeat your User facts and recaps of your sessions.";
+    const include = screen.getByRole("switch", { name: /Include Memories/ });
+    expect(screen.queryByText(warning)).not.toBeInTheDocument();
+
+    fireEvent.click(include);
+    expect(screen.getByText(warning)).toBeInTheDocument();
+
+    fireEvent.click(include);
+    expect(screen.queryByText(warning)).not.toBeInTheDocument();
   });
 
   it("turns on web search", async () => {

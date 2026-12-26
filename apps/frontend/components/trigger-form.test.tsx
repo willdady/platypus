@@ -390,6 +390,11 @@ describe("TriggerForm — Include Memories", () => {
     expect(await screen.findByText("Agent")).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Advanced settings"));
+    expect(
+      screen.getByText(
+        "Give this trigger's runs your User facts and the agent's recent session recaps, and let the agent search and open its past sessions.",
+      ),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText(/Include Memories/));
 
     fireEvent.change(screen.getByLabelText("Name"), {
@@ -413,6 +418,11 @@ describe("TriggerForm — Extract Memories", () => {
     expect(screen.queryByLabelText(/Extract Memories/)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Advanced settings"));
+    expect(
+      screen.getByText(
+        "Write a recap of each run, which this agent can find later. Runs never create User facts.",
+      ),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText(/Extract Memories/));
 
     fireEvent.change(screen.getByLabelText("Name"), {

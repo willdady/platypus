@@ -64,7 +64,23 @@ With Memory on, the **Memories** part of the system prompt holds the Workspace's
 - your own Sessions;
 - a **Trigger** run or an **A2A** Session only when its **Include Memories**
   setting is on (off by default);
-- delegated **Sub-Agents** never get it.
+- a delegated **Sub-Agent** when the run that delegated to it was given Memory
+  — your **User facts** only, with no recaps and no past-Session Tools.
+
+Which runs take part:
+
+| Run                                  | Is given                                              | Can use                                      | Creates              |
+| ------------------------------------ | ----------------------------------------------------- | -------------------------------------------- | -------------------- |
+| Your own Session                     | User facts, the Agent's last five recaps              | Search and open its Agent's earlier Sessions | Recap and User facts |
+| Delegated task                       | User facts, when the run that delegated it has Memory | Nothing                                      | Nothing              |
+| Trigger run, **Include Memories** on | User facts, the Agent's last five recaps              | Search and open its Agent's earlier Sessions | Recap                |
+| A2A Session, **Include Memories** on | User facts, the Agent's last five recaps              | Search, without other clients' recaps        | Recap                |
+
+A delegated task from a Trigger run or an A2A Session follows that run's
+**Include Memories** setting. A Trigger run or A2A Session with it off gets
+nothing, and creates a recap only with **Extract Memories** on. Recaps of
+Trigger runs and A2A Sessions are never among the five; search reaches them
+only when **Include Memories** is on.
 
 A Session gets only the facts and recaps of its own Workspace, so a Shared
 Agent's Memory never crosses Workspaces. The facts are every User fact in the
