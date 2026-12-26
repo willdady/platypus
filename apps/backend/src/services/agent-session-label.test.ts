@@ -231,4 +231,23 @@ describe("session labels", () => {
       label: "2026-03-04 · Second question",
     });
   });
+  it("never takes the label from a steering message", () => {
+    const label = agentSessionLabelFromMessages({
+      createdAt,
+      messages: [
+        {
+          role: "assistant",
+          parts: [
+            { type: "text", text: "Reply" },
+            {
+              type: "steering-message",
+              id: "entry-1",
+              parts: [{ type: "text", text: "steered words" }],
+            },
+          ],
+        },
+      ],
+    });
+    expect(label).toBe("2026-03-04 · New session");
+  });
 });

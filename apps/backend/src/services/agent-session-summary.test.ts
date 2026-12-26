@@ -1058,6 +1058,56 @@ describe("compactTranscript", () => {
     expect(row).toBeDefined();
     expect(fake.tables.agent_session_summary).toHaveLength(1);
   });
+
+  it("keeps steering text marked as the User's when compacting", async () => {
+    seedSummaryTable();
+    const path = fiveTurns();
+    const anchor = path[3];
+    path[3] = {
+      ...anchor,
+      parts: [
+        { type: "text", text: "before steer" },
+        {
+          type: "steering-message",
+          id: "entry-1",
+          parts: [{ type: "text", text: "steer words" }],
+        } as unknown as PlatypusUIMessage["parts"][number],
+        { type: "text", text: "after steer" },
+      ],
+    };
+
+    const row = await compactTranscript({
+      agentSessionId: "chat-1",
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      source: { agentId: "agent-1" },
+      path,
+      instruction: "Keep the decisions.",
+    });
+
+    expect(row?.coveredIds).toEqual(path.map((message) => message.id));
+    const sent = (
+      mockGenerateText.mock.calls[0]?.[0] as {
+        messages: Array<{
+          role: string;
+          content: string | Array<{ type: string; text?: string }>;
+        }>;
+      }
+    ).messages;
+    const steeringIndex = sent.findIndex(
+      (message) =>
+        message.role === "user" &&
+        Array.isArray(message.content) &&
+        message.content.some(
+          (part) => part.type === "text" && part.text === "steer words",
+        ),
+    );
+    expect(steeringIndex).toBeGreaterThan(0);
+    expect(sent[steeringIndex - 1]?.role).toBe("assistant");
+    expect(JSON.stringify(sent[steeringIndex - 1])).toContain("before steer");
+    expect(sent[steeringIndex + 1]?.role).toBe("assistant");
+    expect(JSON.stringify(sent[steeringIndex + 1])).toContain("after steer");
+  });
 });
 
 describe("registerTranscriptSummary deadline", () => {

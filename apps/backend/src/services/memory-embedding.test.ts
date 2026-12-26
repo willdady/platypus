@@ -378,4 +378,48 @@ describe("embedding Session recaps", () => {
     expect((await recap("ws1-b")).embedding).toBeNull();
     expect((await recap("ws2-a")).embedding).toEqual([1, 0]);
   });
+  it("embeds a recap that includes words from a steering message", async () => {
+    const old = new Date(T0.getTime() - 2 * 60 * 60 * 1000);
+    await seedSession("steered", { lastTurnAt: old });
+    await pg.query(
+      `INSERT INTO "agent_session_message"
+         ("agent_session_id", "id", "parent_id", "role", "parts", "created_at")
+       VALUES
+         ('steered', 's1:0', NULL, 'user', $1::jsonb, $2),
+         ('steered', 's1:1', 's1:0', 'assistant', $3::jsonb, $2)`,
+      [
+        JSON.stringify([{ type: "text", text: "question" }]),
+        old.toISOString(),
+        JSON.stringify([
+          { type: "text", text: "answer" },
+          {
+            type: "steering-message",
+            id: "entry-1",
+            parts: [{ type: "text", text: "remember Capybara" }],
+          },
+        ]),
+      ],
+    );
+    await pg.query(
+      `UPDATE "agent_session" SET "active_leaf_id" = 's1:1'
+       WHERE "id" = 'steered'`,
+    );
+    mockGenerateText.mockImplementationOnce((options: { prompt: string }) => {
+      const match =
+        /<unread-user-messages>\n([\s\S]*?)\n<\/unread-user-messages>/.exec(
+          options.prompt,
+        );
+      return Promise.resolve({ text: reply(match?.[1] ?? "no user words") });
+    });
+
+    await processMemoryExtractionBatch();
+
+    expect(mockGenerateEmbedding).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "p-embed1" }),
+      "embed-small",
+      expect.stringContaining("Capybara"),
+      "steered",
+      undefined,
+    );
+  });
 });

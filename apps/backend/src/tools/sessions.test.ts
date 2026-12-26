@@ -955,5 +955,98 @@ describe("createAgentSessionTools", () => {
       expect(capped).toEqual({ error: "Transcript budget too small" });
       expect(JSON.stringify(capped).length).toBeLessThanOrEqual(budget);
     });
+    it("shows steering as the User's, in place between the parts of a reply", async () => {
+      seedAgentSession({}, [
+        messageRow("chat-1", "u1", null, "user", 1, [text("question")]),
+        messageRow("chat-1", "a1", "u1", "assistant", 2, [
+          text("before steer"),
+          {
+            type: "steering-message",
+            id: "entry-1",
+            parts: [text("steer words")],
+          },
+          text("after steer"),
+        ]),
+      ]);
+
+      const result = await callOkTool(createTools().readTranscript, {
+        agentSessionId: "chat-1",
+      });
+
+      expect(result.messages.map((message) => message.role)).toEqual([
+        "user",
+        "assistant",
+        "user",
+        "assistant",
+      ]);
+      expect(
+        result.messages.map((message) =>
+          message.parts.map((part) => (part.type === "text" ? part.text : "")),
+        ),
+      ).toEqual([
+        ["question"],
+        ["before steer"],
+        ["steer words"],
+        ["after steer"],
+      ]);
+      expect(result.messages[1]?.createdAt).toEqual(
+        result.messages[2]?.createdAt,
+      );
+      expect(result.messages[3]?.createdAt).toEqual(
+        result.messages[1]?.createdAt,
+      );
+    });
+
+    it("continues a split reply across a page boundary without losing or repeating a piece", async () => {
+      const steeringPart = (id: string, value: string) => ({
+        type: "steering-message",
+        id,
+        parts: [text(value)],
+      });
+      seedAgentSession({}, [
+        messageRow("chat-1", "a1", null, "assistant", 1, [
+          text("one"),
+          steeringPart("entry-1", "two"),
+          text("three"),
+          steeringPart("entry-2", "four"),
+          text("five"),
+        ]),
+      ]);
+      const budget = 420;
+      const tools = createAgentSessionTools(
+        orgId,
+        workspaceId,
+        "chat-invoking",
+        budget,
+      );
+      const seen: Array<{ role: string; text: string }> = [];
+      let cursor: string | undefined;
+      let pages = 0;
+      for (;;) {
+        const page = await callOkTool(tools.readTranscript, {
+          agentSessionId: "chat-1",
+          ...(cursor ? { cursor } : {}),
+        });
+        for (const message of page.messages) {
+          const first = message.parts[0];
+          seen.push({
+            role: message.role,
+            text: first.type === "text" ? first.text : "",
+          });
+        }
+        pages += 1;
+        if (!page.nextCursor) break;
+        cursor = page.nextCursor;
+      }
+
+      expect(pages).toBeGreaterThan(1);
+      expect(seen).toEqual([
+        { role: "assistant", text: "one" },
+        { role: "user", text: "two" },
+        { role: "assistant", text: "three" },
+        { role: "user", text: "four" },
+        { role: "assistant", text: "five" },
+      ]);
+    });
   });
 });

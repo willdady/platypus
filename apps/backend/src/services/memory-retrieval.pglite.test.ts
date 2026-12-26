@@ -367,4 +367,36 @@ describe("retrieveMemorySnapshot on the migrated schema", () => {
       "ws1-session",
     ]);
   });
+  it("shows steering in an excerpt as the User's words, in place", async () => {
+    await pg.exec(`
+      INSERT INTO "agent_session"
+        ("id", "workspace_id", "agent_id", "last_turn_at")
+        VALUES ('prev', 'ws-1', 'agent-1', '2026-05-03T12:00:00Z');
+      INSERT INTO "agent_session_message"
+        ("agent_session_id", "id", "parent_id", "role", "parts", "memory_excluded", "deleted_at")
+      VALUES
+        ('prev', 'm1', NULL, 'user', '[{"type":"text","text":"first question"}]'::jsonb, false, NULL),
+        ('prev', 'm2', 'm1', 'assistant', '[{"type":"text","text":"before steer"},{"type":"steering-message","id":"entry-1","parts":[{"type":"text","text":"steer words"}]},{"type":"text","text":"after steer"}]'::jsonb, false, NULL),
+        ('prev', 'm3', 'm2', 'assistant', '[{"type":"text","text":"excluded"},{"type":"steering-message","id":"entry-2","parts":[{"type":"text","text":"EXCLUDED STEERING"}]}]'::jsonb, true, NULL);
+      UPDATE "agent_session" SET "active_leaf_id" = 'm3' WHERE "id" = 'prev';
+    `);
+
+    const excerpt = await retrieveSessionRecapExcerpt({
+      id: "prev",
+      activeLeafId: "m3",
+      lastTurnAt: new Date("2026-05-03T12:00:00Z"),
+      createdAt: new Date("2026-05-01T12:00:00Z"),
+    });
+
+    expect(excerpt).toEqual({
+      agentSessionId: "prev",
+      date: "2026-05-03",
+      text:
+        "user: first question\n\n" +
+        "assistant: before steer\n\n" +
+        "user: steer words\n\n" +
+        "assistant: after steer",
+      excerpt: true,
+    });
+  });
 });
