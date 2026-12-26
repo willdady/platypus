@@ -14,7 +14,7 @@ import {
   type ChatStatus,
   type FileUIPart,
 } from "ai";
-import type { PlatypusUIMessage } from "@platypus/schemas";
+import type { AgentSessionStatus, PlatypusUIMessage } from "@platypus/schemas";
 import { alternativesRow, reportPdf } from "@/test/agent-session-test-fixtures";
 import {
   navigationMock,
@@ -140,6 +140,8 @@ let lastAgentSessionMessageProps: null | {
   staleToolCallIds?: ReadonlySet<string>;
   onApprovalResponse?: (approvalId: string, approved: boolean) => void;
   delegatedSessionIds?: ReadonlySet<string>;
+  delegatedSessionStatuses?: ReadonlyMap<string, AgentSessionStatus>;
+  waitingResultIds?: ReadonlySet<string>;
 } = null;
 function recordAgentSessionMessageProps(
   props: NonNullable<typeof lastAgentSessionMessageProps>,
@@ -434,6 +436,8 @@ vi.mock("./agent-session-message", () => ({
     onApprovalResponse,
     onOpenArtifact,
     delegatedSessionIds,
+    delegatedSessionStatuses,
+    waitingResultIds,
   }: {
     message: PlatypusUIMessage;
     status: string;
@@ -449,6 +453,8 @@ vi.mock("./agent-session-message", () => ({
     onApprovalResponse?: (approvalId: string, approved: boolean) => void;
     onOpenArtifact?: (target: ArtifactOpenTarget) => void;
     delegatedSessionIds?: ReadonlySet<string>;
+    delegatedSessionStatuses?: ReadonlyMap<string, AgentSessionStatus>;
+    waitingResultIds?: ReadonlySet<string>;
   }) {
     agentSessionMessageRendered(message.id);
     recordAgentSessionMessageProps({
@@ -460,6 +466,8 @@ vi.mock("./agent-session-message", () => ({
       staleToolCallIds,
       onApprovalResponse,
       delegatedSessionIds,
+      delegatedSessionStatuses,
+      waitingResultIds,
     });
     return (
       <div>
@@ -4520,7 +4528,7 @@ describe("the delegated Session list", () => {
       String(call.key).includes("parentAgentSessionId"),
     );
 
-  it("makes no request when no message has delegated tasks", () => {
+  it("makes one read and no polling for an existing Session with no Tasks", () => {
     harness.turn.messages = [message("u1", "q"), message("a1", "a")];
     harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
       status: "succeeded",
@@ -4530,8 +4538,65 @@ describe("the delegated Session list", () => {
 
     renderAgentSession();
 
-    expect(listCalls()).toHaveLength(0);
+    expect(new Set(listCalls().map((call) => call.key))).toEqual(
+      new Set([LIST_KEY]),
+    );
+    for (const call of listCalls()) {
+      expect(call.config?.refreshInterval).toBe(0);
+    }
     expect(harness.delegatedSessionsMutate).not.toHaveBeenCalled();
+  });
+
+  it("keeps the running tasks line when the delegating reply leaves the Active path", () => {
+    harness.turn.messages = [
+      message("u1", "edited away"),
+      message("a1", "a reply with no delegations on this path"),
+    ];
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: harness.turn.messages,
+      agentId: "a1",
+    });
+    harness.data.set(LIST_SUFFIX, {
+      results: [
+        {
+          id: "orphan-task",
+          status: "running",
+          agentId: "a1",
+          labelText: "Still working after the edit",
+        },
+      ],
+      totalCount: 1,
+    });
+
+    renderAgentSession();
+
+    expect(screen.getByText("1 task running")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /1 task running/ }));
+    expect(
+      screen.getByText("Still working after the edit"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Stop Agent" }),
+    ).toBeInTheDocument();
+  });
+
+  it("loads the list again when the delegated ids change", () => {
+    const first = delegatedMessage("a1", "call-1", "s1");
+    harness.turn.messages = [first];
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: [first],
+      agentId: "a1",
+    });
+    const view = renderAgentSession();
+    harness.delegatedSessionsMutate.mockClear();
+
+    const second = delegatedMessage("a2", "call-2", "s2");
+    harness.turn.messages = [first, second];
+    view.rerender(agentSessionView());
+
+    expect(harness.delegatedSessionsMutate).toHaveBeenCalled();
   });
 
   it("makes one request for a parent Session with several delegated rows", () => {
@@ -4688,7 +4753,27 @@ describe("the delegated Session list", () => {
     });
   });
 
-  it("polls the list every 3 seconds while a turn runs and refreshes once when it ends", async () => {
+  it("polls the list every 3 seconds while a Task runs, even after the reply ends", () => {
+    const delegated = delegatedMessage("a1", "call-1", "s1");
+    harness.turn.messages = [delegated];
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: [delegated],
+      agentId: "a1",
+    });
+    harness.data.set(LIST_SUFFIX, {
+      results: [{ id: "s1", status: "running" }],
+      totalCount: 1,
+    });
+
+    renderAgentSession();
+    const runningCall = listCalls().at(-1)!;
+    expect(runningCall.config?.refreshInterval).toBe(3_000);
+    expect(runningCall.config?.revalidateOnFocus).toBe(false);
+    expect(runningCall.config?.revalidateOnReconnect).toBe(false);
+  });
+
+  it("polls nothing when no Task is running", () => {
     const delegated = delegatedMessage("a1", "call-1", "s1");
     harness.turn.messages = [delegated];
     harness.turn.status = "streaming";
@@ -4697,12 +4782,31 @@ describe("the delegated Session list", () => {
       messages: [delegated],
       agentId: "a1",
     });
+    harness.data.set(LIST_SUFFIX, {
+      results: [{ id: "s1", status: "succeeded" }],
+      totalCount: 1,
+    });
+
+    renderAgentSession();
+
+    expect(listCalls().at(-1)!.config?.refreshInterval).toBe(0);
+  });
+
+  it("refreshes once when a turn ends", async () => {
+    const delegated = delegatedMessage("a1", "call-1", "s1");
+    harness.turn.messages = [delegated];
+    harness.turn.status = "streaming";
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "running",
+      messages: [delegated],
+      agentId: "a1",
+    });
+    harness.data.set(LIST_SUFFIX, {
+      results: [{ id: "s1", status: "succeeded" }],
+      totalCount: 1,
+    });
 
     const view = renderAgentSession();
-    const runningCall = listCalls().at(-1)!;
-    expect(runningCall.config?.refreshInterval).toBe(3_000);
-    expect(runningCall.config?.revalidateOnFocus).toBe(false);
-    expect(runningCall.config?.revalidateOnReconnect).toBe(false);
     expect(harness.delegatedSessionsMutate).not.toHaveBeenCalled();
 
     harness.delegatedSessionsMutate.mockClear();
@@ -4719,6 +4823,330 @@ describe("the delegated Session list", () => {
       expect(harness.delegatedSessionsMutate).toHaveBeenCalledTimes(1),
     );
     expect(listCalls().at(-1)!.config?.refreshInterval).toBe(0);
+  });
+});
+
+describe("background tasks in the Session", () => {
+  const LIST_SUFFIX = "sessions?parentAgentSessionId=agent-session-1&limit=100";
+  const RUNNING_SUFFIX =
+    "sessions?parentAgentSessionId=agent-session-1&status=running&limit=100";
+
+  const delegatedMessage = (
+    id: string,
+    toolCallId: string,
+    sessionId: string,
+    task = "Find the release date",
+  ) =>
+    ({
+      id,
+      role: "assistant",
+      metadata: { delegatedSessions: { [toolCallId]: sessionId } },
+      parts: [
+        {
+          type: "tool-delegate",
+          toolCallId,
+          state: "output-available",
+          input: { subAgent: "Research Bot", task },
+          output: { entries: [], started: true },
+        },
+      ],
+    }) as unknown as PlatypusUIMessage;
+
+  const sessionWith = (messages: PlatypusUIMessage[]) =>
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages,
+      agentId: "a1",
+    });
+
+  it("shows the running tasks line above the waiting list and message box", () => {
+    const messages = [
+      delegatedMessage("a1", "call-1", "s1", "Find the release date"),
+      delegatedMessage("a2", "call-2", "s2", "Draft the release note"),
+    ];
+    harness.turn.messages = messages;
+    sessionWith(messages);
+    harness.data.set(LIST_SUFFIX, {
+      results: [
+        { id: "s1", status: "running", agentId: "a1" },
+        { id: "s2", status: "running", agentId: "a1" },
+      ],
+      totalCount: 2,
+    });
+
+    renderAgentSession();
+
+    expect(screen.getByText("2 tasks running")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /2 tasks running/ }));
+    expect(screen.getByText("Find the release date")).toBeInTheDocument();
+    expect(screen.getByText("Draft the release note")).toBeInTheDocument();
+    expect(
+      screen
+        .getAllByRole("link", { name: "Open session" })
+        .map((link) => link.getAttribute("href")),
+    ).toEqual([
+      "/org1/workspace/ws1/sessions/s1",
+      "/org1/workspace/ws1/sessions/s2",
+    ]);
+  });
+
+  it("shows the running tasks line to an Org Admin without Stop", () => {
+    harness.auth.ownsWorkspace = false;
+    const messages = [delegatedMessage("a1", "call-1", "s1")];
+    harness.turn.messages = messages;
+    sessionWith(messages);
+    harness.data.set(LIST_SUFFIX, {
+      results: [{ id: "s1", status: "running", agentId: "a1" }],
+      totalCount: 1,
+    });
+
+    renderAgentSession();
+    fireEvent.click(screen.getByRole("button", { name: /1 task running/ }));
+
+    expect(
+      screen.getByRole("link", { name: "Open session" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Stop Agent" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("stops one task from the list and leaves the other running", async () => {
+    const { fetchMock } = stubPendingSave({
+      message: "Cancellation requested",
+    });
+    const messages = [
+      delegatedMessage("a1", "call-1", "s1"),
+      delegatedMessage("a2", "call-2", "s2"),
+    ];
+    harness.turn.messages = messages;
+    sessionWith(messages);
+    harness.data.set(LIST_SUFFIX, {
+      results: [
+        { id: "s1", status: "running", agentId: "a1" },
+        { id: "s2", status: "running", agentId: "a1" },
+      ],
+      totalCount: 2,
+    });
+
+    renderAgentSession();
+    fireEvent.click(screen.getByRole("button", { name: /2 tasks running/ }));
+    const stops = screen.getAllByRole("button", { name: "Stop Agent" });
+    fireEvent.click(stops[0]);
+
+    expect(stops[0]).toBeDisabled();
+    expect(stops[1]).toBeEnabled();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "http://test/organizations/org1/workspaces/ws1/sessions/s1/cancel",
+    );
+  });
+
+  it("asks for running tasks with the status filter when there are more than 100", () => {
+    const messages = [delegatedMessage("a1", "call-1", "s1")];
+    harness.turn.messages = messages;
+    sessionWith(messages);
+    harness.data.set(LIST_SUFFIX, {
+      results: Array.from({ length: 100 }, (_, index) => ({
+        id: `old-${index}`,
+        status: "succeeded",
+        agentId: "a1",
+      })),
+      totalCount: 101,
+    });
+    harness.data.set(RUNNING_SUFFIX, {
+      results: [
+        {
+          id: "far-running",
+          status: "running",
+          agentId: "a1",
+          labelText: "A long running task",
+        },
+      ],
+      totalCount: 1,
+    });
+
+    renderAgentSession();
+
+    expect(
+      harness.swrCalls.some((call) =>
+        String(call.key).includes("status=running"),
+      ),
+    ).toBe(true);
+    expect(screen.getByText("1 task running")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /1 task running/ }));
+    expect(screen.getByText("A long running task")).toBeInTheDocument();
+  });
+
+  it("refreshes the Inbox when a running Task ends so a waiting result shows", async () => {
+    const messages = [delegatedMessage("a1", "call-1", "s1")];
+    const listKey = `http://test/organizations/org1/workspaces/ws1/${LIST_SUFFIX}`;
+    harness.turn.messages = messages;
+    sessionWith(messages);
+    harness.responses.set(listKey, {
+      data: {
+        results: [{ id: "s1", status: "running", agentId: "a1" }],
+        totalCount: 1,
+      },
+      isLoading: false,
+      mutate: harness.delegatedSessionsMutate,
+    });
+
+    const view = renderAgentSession();
+    harness.inboxMutate.mockClear();
+    harness.responses.set(listKey, {
+      data: {
+        results: [{ id: "s1", status: "succeeded", agentId: "a1" }],
+        totalCount: 1,
+      },
+      isLoading: false,
+      mutate: harness.delegatedSessionsMutate,
+    });
+    view.rerender(agentSessionView());
+
+    await waitFor(() => expect(harness.inboxMutate).toHaveBeenCalled());
+  });
+
+  it("refreshes the Inbox when one Task ends and another starts between reads", async () => {
+    const messages = [
+      delegatedMessage("a1", "call-1", "s1"),
+      delegatedMessage("a2", "call-2", "s2"),
+    ];
+    const listKey = `http://test/organizations/org1/workspaces/ws1/${LIST_SUFFIX}`;
+    harness.turn.messages = messages;
+    sessionWith(messages);
+    harness.responses.set(listKey, {
+      data: {
+        results: [
+          { id: "s1", status: "running", agentId: "a1" },
+          { id: "s2", status: "running", agentId: "a1" },
+        ],
+        totalCount: 2,
+      },
+      isLoading: false,
+      mutate: harness.delegatedSessionsMutate,
+    });
+
+    const view = renderAgentSession();
+    harness.inboxMutate.mockClear();
+    harness.responses.set(listKey, {
+      data: {
+        results: [
+          { id: "s1", status: "running", agentId: "a1" },
+          { id: "s3", status: "running", agentId: "a1" },
+        ],
+        totalCount: 2,
+      },
+      isLoading: false,
+      mutate: harness.delegatedSessionsMutate,
+    });
+    view.rerender(agentSessionView());
+
+    await waitFor(() => expect(harness.inboxMutate).toHaveBeenCalled());
+  });
+
+  it("keeps waitingResultIds and delegatedSessionStatuses stable while a reply streams", () => {
+    const first = delegatedMessage("a1", "call-1", "s1");
+    const streaming = message("a2", "an answer");
+    harness.turn.messages = [first, streaming];
+    sessionWith([first, streaming]);
+    const listKey = `http://test/organizations/org1/workspaces/ws1/${LIST_SUFFIX}`;
+    const listResponse = () => ({
+      data: {
+        results: [{ id: "s1", status: "running", agentId: "a1" }],
+        totalCount: 1,
+      },
+      isLoading: false,
+      mutate: harness.delegatedSessionsMutate,
+    });
+    harness.responses.set(listKey, listResponse());
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}/inbox`, {
+      results: [
+        {
+          id: "task_result_s1",
+          agentSessionId: AGENT_SESSION_ID,
+          position: 1,
+          kind: "task_result",
+          delivery: null,
+          parts: [{ type: "text", text: "Task result body" }],
+          search: false,
+          state: "waiting",
+          taskAgentSessionId: "s1",
+          taskOutcome: "succeeded",
+          createdAt: "2026-01-01T00:00:00.000Z",
+          updatedAt: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    });
+
+    const view = renderAgentSession();
+    const firstWaiting = lastAgentSessionMessageProps?.waitingResultIds;
+    const firstStatuses =
+      lastAgentSessionMessageProps?.delegatedSessionStatuses;
+    expect(firstWaiting?.has("s1")).toBe(true);
+    expect(firstStatuses?.get("s1")).toBe("running");
+
+    harness.turn.messages = [first, message("a2", "an answer, streaming")];
+    harness.responses.set(listKey, listResponse());
+    view.rerender(agentSessionView());
+
+    expect(lastAgentSessionMessageProps?.waitingResultIds).toBe(firstWaiting);
+    expect(lastAgentSessionMessageProps?.delegatedSessionStatuses).toBe(
+      firstStatuses,
+    );
+  });
+
+  it("keeps waiting task results out of the waiting list and passes them to rows", () => {
+    const messages = [delegatedMessage("a1", "call-1", "s1")];
+    harness.turn.messages = messages;
+    sessionWith(messages);
+    harness.data.set(LIST_SUFFIX, {
+      results: [{ id: "s1", status: "succeeded", agentId: "a1" }],
+      totalCount: 1,
+    });
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}/inbox`, {
+      results: [
+        {
+          id: "user-1",
+          agentSessionId: AGENT_SESSION_ID,
+          position: 1,
+          kind: "user",
+          delivery: "queue",
+          parts: [{ type: "text", text: "Owner queued message" }],
+          search: false,
+          state: "waiting",
+          taskAgentSessionId: null,
+          taskOutcome: null,
+          createdAt: "2026-01-01T00:00:00.000Z",
+          updatedAt: "2026-01-01T00:00:00.000Z",
+        },
+        {
+          id: "task_result_s1",
+          agentSessionId: AGENT_SESSION_ID,
+          position: 2,
+          kind: "task_result",
+          delivery: null,
+          parts: [{ type: "text", text: "Task result body" }],
+          search: false,
+          state: "waiting",
+          taskAgentSessionId: "s1",
+          taskOutcome: "succeeded",
+          createdAt: "2026-01-01T00:00:00.000Z",
+          updatedAt: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    });
+
+    renderAgentSession();
+
+    expect(screen.getByText("Owner queued message")).toBeInTheDocument();
+    expect(screen.queryByText("Task result body")).not.toBeInTheDocument();
+    expect(lastAgentSessionMessageProps?.waitingResultIds).toEqual(
+      new Set(["s1"]),
+    );
+    expect(
+      lastAgentSessionMessageProps?.delegatedSessionStatuses?.get("s1"),
+    ).toBe("succeeded");
   });
 });
 
