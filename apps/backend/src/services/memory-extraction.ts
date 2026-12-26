@@ -882,19 +882,10 @@ export type ProcessMemoryExtractionOptions = {
   requireOwnSession?: boolean;
 };
 
-const processOptions = (
-  input?: ProcessMemoryExtractionOptions | typeof providerTable.$inferSelect,
-): ProcessMemoryExtractionOptions =>
-  input && "providerType" in input
-    ? { extractionProvider: input }
-    : (input ?? {});
-
 export const processMemoryExtractionSession = async (
   agentSessionId: string,
-  optionsOrProvider?:
-    ProcessMemoryExtractionOptions | typeof providerTable.$inferSelect,
+  options: ProcessMemoryExtractionOptions = {},
 ): Promise<void> => {
-  const options = processOptions(optionsOrProvider);
   const now = new Date();
   const quietBeforeIso = new Date(now.getTime() - QUIET_MS).toISOString();
   const [session] = await db

@@ -32,6 +32,7 @@ vi.mock("../runs/agent-runner.ts", () => ({
 const { startTurn } = await import("./turn-start.ts");
 const { runRegistry } = await import("../runs/run-registry.ts");
 const { cancelRun } = await import("../runs/run-cancel.ts");
+const { ConflictError } = await import("../errors.ts");
 
 let pg: PGlite;
 
@@ -145,7 +146,6 @@ const startFirstTurn = (
   options: {
     scope?: WorkspaceScope;
     caller?: "owner" | "a2a";
-    signal?: AbortSignal;
   } = {},
 ) =>
   startTurn({
@@ -164,7 +164,6 @@ const startFirstTurn = (
     includeMemories: true,
     origin: "http://x",
     caller: options.caller ?? "owner",
-    ...(options.signal ? { signal: options.signal } : {}),
   });
 
 const snapshotOfLastRun = () => {
@@ -271,26 +270,6 @@ describe("the first message of a new Session", () => {
     });
   });
 
-  it("stops waiting when the User stops the turn", async () => {
-    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
-    vi.setSystemTime(new Date("2026-05-02T12:00:00.000Z"));
-    await seedSession("prev", {
-      memoryExtractionStatus: "processing",
-      memoryClaim: "live-claim",
-      memoryClaimedAt: "2026-05-02T12:00:00.000Z",
-    });
-    const controller = new AbortController();
-
-    const turn = startFirstTurn("new-1", {
-      signal: controller.signal,
-    }).catch((error: unknown) => error);
-    await vi.advanceTimersByTimeAsync(0);
-    controller.abort();
-
-    expect(await turn).toBeInstanceOf(Error);
-    expect(mockStream).not.toHaveBeenCalled();
-  });
-
   it("stops waiting when the Session is cancelled", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     vi.setSystemTime(new Date("2026-05-02T12:00:00.000Z"));
@@ -305,7 +284,7 @@ describe("the first message of a new Session", () => {
     expect(runRegistry.hasPending("new-1")).toBe(true);
     await cancelRun("new-1");
 
-    expect(await turn).toBeInstanceOf(Error);
+    expect(await turn).toBeInstanceOf(ConflictError);
     expect(mockStream).not.toHaveBeenCalled();
   });
 

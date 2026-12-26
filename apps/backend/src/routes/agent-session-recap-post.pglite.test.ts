@@ -184,7 +184,7 @@ describe("POST /:agentSessionId/recap", () => {
 
   it("lets the Owner cancel a first Turn while it is still waiting", async () => {
     const aborted = vi.fn();
-    const release = runRegistry.onCancel("waiting-session", aborted);
+    const release = runRegistry.onCancel("waiting-session", "ws-1", aborted);
     try {
       const res = await app.request(`${BASE}/waiting-session/cancel`, {
         method: "POST",

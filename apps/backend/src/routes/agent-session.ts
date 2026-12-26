@@ -266,7 +266,6 @@ agentSession.post(
       includeMemories: true,
       origin: backendBaseUrl(),
       caller: "owner",
-      signal: c.req.raw.signal,
     });
   },
 );
@@ -310,7 +309,7 @@ agentSession.post(
     const agentSessionId = c.req.param("agentSessionId");
     const { workspaceId } = workspaceScopeOf(c);
 
-    if (!runRegistry.hasPending(agentSessionId)) {
+    if (runRegistry.pendingWorkspace(agentSessionId) !== workspaceId) {
       await requireOwned(db, "agentSession", {
         id: agentSessionId,
         workspaceId,

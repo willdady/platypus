@@ -17,12 +17,7 @@ import {
 } from "../runs/sinks/agent-session-sink.ts";
 import type { RunInput } from "../runs/types.ts";
 import { turnTimeouts } from "../runs/turn-timeouts.ts";
-import {
-  actorUserId,
-  rootPrincipalOf,
-  type Principal,
-  type WorkspaceScope,
-} from "../scope.ts";
+import { actorUserId, rootPrincipalOf, type WorkspaceScope } from "../scope.ts";
 import {
   findPreviousAgentSession,
   MEMORY_RECAP_LIMIT,
@@ -62,7 +57,6 @@ type StartTurnParams = {
   >;
   onRelease?: () => void;
   onClaimed?: AgentSessionSinkParams["onClaimed"];
-  signal?: AbortSignal;
 };
 
 const startTurnInner = async (
@@ -79,7 +73,6 @@ const startTurnInner = async (
     newAgentSession,
     onRelease,
     onClaimed,
-    signal,
   } = params;
 
   // why: idleness is the later of lastTurnAt and runHeartbeatAt; extraction bumps updatedAt off-turn
@@ -161,23 +154,15 @@ const startTurnInner = async (
   const now = new Date();
 
   const checkCancelled = () => {
-    if (!pendingCancel.signal.aborted && !signal?.aborted) return;
-    const aborted = pendingCancel.signal.aborted
-      ? pendingCancel.signal
-      : signal;
-    const reason: unknown = aborted?.reason;
-    throw reason instanceof Error
-      ? reason
-      : new Error(`Run '${agentSessionId}' cancelled`);
+    if (!pendingCancel.signal.aborted) return;
+    throw new ConflictError(`Run '${agentSessionId}' cancelled`);
   };
 
   const resolvePreviousSession = async () => {
     checkCancelled();
     if (existingAgentSession.length > 0) return null;
     if (!includeMemories) return null;
-    const principal = (scope as { principal?: Principal }).principal;
-    if (!principal) return null;
-    if (rootPrincipalOf(principal).kind !== "user") return null;
+    if (rootPrincipalOf(scope.principal).kind !== "user") return null;
 
     const previous = await findPreviousAgentSession({
       agentId,
@@ -185,11 +170,8 @@ const startTurnInner = async (
       excludeAgentSessionId: agentSessionId,
     });
     if (!previous) return null;
-    const waitSignal = signal
-      ? AbortSignal.any([signal, pendingCancel.signal])
-      : pendingCancel.signal;
     await waitForRecapClaimToEnd(previous.id, {
-      signal: waitSignal,
+      signal: pendingCancel.signal,
     });
     checkCancelled();
     return previous;
@@ -295,8 +277,13 @@ const startTurnInner = async (
 
 export const startTurn = async (params: StartTurnParams): Promise<Response> => {
   const pendingCancel = new AbortController();
-  const release = runRegistry.onCancel(params.agentSessionId, () =>
-    pendingCancel.abort(new Error(`Run '${params.agentSessionId}' cancelled`)),
+  const release = runRegistry.onCancel(
+    params.agentSessionId,
+    params.scope.workspaceId,
+    () =>
+      pendingCancel.abort(
+        new ConflictError(`Run '${params.agentSessionId}' cancelled`),
+      ),
   );
   try {
     return await startTurnInner(params, pendingCancel);

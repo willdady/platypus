@@ -69,7 +69,10 @@ export type CancelOptions = {
 export class RunRegistry {
   private readonly entries = new Map<RunId, Entry>();
   private readonly idleWaiters = new Set<() => void>();
-  private readonly cancelWaiters = new Map<RunId, Set<() => void>>();
+  private readonly cancelWaiters = new Map<
+    RunId,
+    { workspaceId: string; listeners: Set<() => void> }
+  >();
   private stopRequested = false;
 
   private stop(entry: Entry, reason: Error): void {
@@ -185,23 +188,31 @@ export class RunRegistry {
     };
   }
 
-  onCancel(runId: RunId, listener: () => void): () => void {
-    let listeners = this.cancelWaiters.get(runId);
-    if (!listeners) {
-      listeners = new Set();
-      this.cancelWaiters.set(runId, listeners);
+  onCancel(
+    runId: RunId,
+    workspaceId: string,
+    listener: () => void,
+  ): () => void {
+    let pending = this.cancelWaiters.get(runId);
+    if (!pending) {
+      pending = { workspaceId, listeners: new Set() };
+      this.cancelWaiters.set(runId, pending);
     }
-    listeners.add(listener);
+    pending.listeners.add(listener);
     return () => {
       const current = this.cancelWaiters.get(runId);
       if (!current) return;
-      current.delete(listener);
-      if (current.size === 0) this.cancelWaiters.delete(runId);
+      current.listeners.delete(listener);
+      if (current.listeners.size === 0) this.cancelWaiters.delete(runId);
     };
   }
 
+  pendingWorkspace(runId: RunId): string | undefined {
+    return this.cancelWaiters.get(runId)?.workspaceId;
+  }
+
   hasPending(runId: RunId): boolean {
-    return (this.cancelWaiters.get(runId)?.size ?? 0) > 0;
+    return (this.cancelWaiters.get(runId)?.listeners.size ?? 0) > 0;
   }
 
   cancel(runId: RunId, options: CancelOptions = {}): boolean {
@@ -215,9 +226,9 @@ export class RunRegistry {
       return true;
     }
     if (options.turnId !== undefined) return false;
-    const listeners = this.cancelWaiters.get(runId);
-    if (!listeners || listeners.size === 0) return false;
-    for (const listener of [...listeners]) listener();
+    const pending = this.cancelWaiters.get(runId);
+    if (!pending || pending.listeners.size === 0) return false;
+    for (const listener of [...pending.listeners]) listener();
     return true;
   }
 
