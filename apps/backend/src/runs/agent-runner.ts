@@ -182,7 +182,7 @@ export class AgentRunner {
       runId: input.runId,
       turnId: input.turnId,
       timeouts: params.timeouts,
-      onTerminate: async ({ status, error, stats }) => {
+      onTerminate: async ({ status, error, stats, stoppedByShutdown }) => {
         try {
           await sink.onFinish({
             runId: input.runId,
@@ -191,6 +191,7 @@ export class AgentRunner {
             stats,
             error,
             finalText: state.finalText,
+            stoppedByShutdown,
           });
         } catch (err) {
           logger.error({ err, runId: input.runId }, "Error in onFinish");

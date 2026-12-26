@@ -474,7 +474,7 @@ export const createSubAgentDelegate = (
         onStepProgress: (stats) => {
           if (!backgroundDelegation) parentRun?.setDelegateUsage(runId, stats);
         },
-        onTerminate: async ({ status, error, stats }) => {
+        onTerminate: async ({ status, error, stats, stoppedByShutdown }) => {
           if (!backgroundDelegation) parentRun?.setDelegateUsage(runId, stats);
           if (sink) {
             try {
@@ -484,6 +484,7 @@ export const createSubAgentDelegate = (
                 messages: messagesForFinish(),
                 stats,
                 ...(error ? { error } : {}),
+                stoppedByShutdown,
               });
             } catch (err) {
               logger.error(

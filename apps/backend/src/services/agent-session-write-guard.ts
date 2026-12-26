@@ -137,7 +137,10 @@ export const requireDeletableAgentSession = async (
   database: typeof db | Tx,
   ref: { id: string; workspaceId: string },
 ) => {
-  const agentSession = await requireOwned(database, "agentSession", ref);
+  const agentSession = await requireOwned(database, "agentSession", ref, {
+    // why: delete holds the parent Session row, so a Task starting at the same moment either waits or blocks the delete
+    forUpdate: true,
+  });
   refuseTriggerRunAgentSession(agentSession);
   return agentSession;
 };

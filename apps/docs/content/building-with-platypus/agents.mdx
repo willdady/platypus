@@ -560,11 +560,15 @@ first.
 
 Archiving is refused with a message while a Trigger still uses the Agent, naming
 each Trigger to delete or switch, or while the Agent is replying in any Session,
-including an A2A Session, a Trigger run or a delegated task. Stop it or wait
-until it finishes, then archive it. The confirmation says the Agent leaves the
-sidebar and can't be used until restored, that its Sessions are kept, and lists
-the [A2A endpoints](/building-with-platypus/a2a-endpoints#agent-archived) that
-stop answering until then.
+including an A2A Session, a Trigger run or a delegated task. It is also refused
+while a task the Agent delegated is still running, even if its own reply has
+ended; the message says the task is still running. Stop it or wait until it
+finishes, then archive it. A waiting message does not block archiving: it stays
+waiting and starts nothing until the Agent is restored. The confirmation
+says the Agent leaves the sidebar and can't be used until restored, that its
+Sessions are kept, and lists the
+[A2A endpoints](/building-with-platypus/a2a-endpoints#agent-archived) that stop
+answering until then.
 
 Archived Agents sit in a collapsed **Archived** section below the Agents on the
 Workspace home, and at the bottom of **Organization settings → Agents** for
@@ -596,7 +600,8 @@ hidden marks and A2A endpoints went when it was
 
 An archived Agent disappears from a parent Agent's **Sub-Agents** card, but the
 link is kept, even if you edit the parent. Archiving is refused while the Agent
-works on a delegated task; once the task ends, it can be archived. While
+works on a delegated task or has one it delegated still running; once the task
+ends, it can be archived. While
 archived, an Agent still counts as using its **Provider**, so deleting the
 Provider is refused and names it as `(archived)`. An [A2A
 endpoint](/building-with-platypus/a2a-endpoints#agent-archived) whose Agent is
@@ -622,12 +627,15 @@ Instructions, model, Tools or other settings appear in any Workspace response.
 
 The detach confirmation says its Sessions here are kept and become read-only.
 Detaching is refused while the Agent is replying in any Session in that
-Workspace, including an A2A Session, a Trigger run or a delegated task; stop it
-or wait until it finishes, then detach it. Replies in other Workspaces don't
-block a detach, and stale runs are ignored. Attaching the Shared Agent again
-with **Attach shared agent** brings it back to the sidebar with its Sessions,
-which can be continued again. The pin, hidden mark and A2A endpoints do not
-come back.
+Workspace, including an A2A Session, a Trigger run or a delegated task, or while
+a task it delegated is still running there even if its own reply has ended; the
+message says the task is still running. Tasks it delegated in other Workspaces
+don't block a detach, and waiting messages don't either: they stay waiting and
+start nothing until the Shared Agent is attached again. Replies in other
+Workspaces don't block a detach, and stale runs are ignored. Attaching the
+Shared Agent again with **Attach shared agent** brings it back to the sidebar
+with its Sessions, which can be continued again. The pin, hidden mark and A2A
+endpoints do not come back.
 
 ## Where to next
 

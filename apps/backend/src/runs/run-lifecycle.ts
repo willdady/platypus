@@ -16,6 +16,7 @@ import {
 } from "./run-stats.ts";
 import {
   runRegistry,
+  ShutdownCancellationError,
   TimeoutError,
   type RunHandle,
   type RunRegistry,
@@ -55,6 +56,7 @@ export const startRun = (params: {
     status: RunStatus;
     error?: Error;
     stats: RunStats;
+    stoppedByShutdown: boolean;
   }) => Promise<void> | void;
   onStepProgress?: (stats: RunStats) => void;
 }): RunLifecycle => {
@@ -71,6 +73,7 @@ export const startRun = (params: {
   const reported = (): RunStats =>
     withDelegatedUsage(stats, usageModel, delegated, ownUsage);
   let terminated = false;
+  let stoppedByShutdown = false;
   let graceTimer: ReturnType<typeof setTimeout> | undefined;
   let disposer: (() => Promise<void>) | undefined;
   // why: settled either way, so a finish waiting on it cannot deadlock on its own error path
@@ -100,7 +103,12 @@ export const startRun = (params: {
     if (startSettled) await startSettled;
     if (disposer) await runDisposer(disposer);
     try {
-      await onTerminate({ status, error, stats: reported() });
+      await onTerminate({
+        status,
+        error,
+        stats: reported(),
+        stoppedByShutdown: stoppedByShutdown && status === "cancelled",
+      });
     } catch (err) {
       logger.error({ err, ...logFields }, "Error terminating run");
     }
@@ -223,6 +231,8 @@ export const startRun = (params: {
   handle.signal.addEventListener(
     "abort",
     () => {
+      stoppedByShutdown =
+        handle.signal.reason instanceof ShutdownCancellationError;
       if (registry.stopping) {
         void finishFromSignal();
         return;

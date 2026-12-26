@@ -476,6 +476,12 @@ with the reply, and their rows read **Stopped** too with the line **This task
 did not finish.** Use the task's **Stop** button when you want only that task
 stopped: its result says you stopped it and carries the partial text.
 
+If Platypus is stopped or crashes while a task runs, the task ends failed
+rather than stopped by you. Its result keeps whatever it had written and tells
+the parent Agent the task was cut off because Platypus restarted, and that it
+may delegate the task again if it is still needed. A task you stopped still
+ends cancelled and still says you stopped it.
+
 ## Approving a tool call
 
 When your Operator has enabled a Tool gate, a gate can ask for a person to
@@ -834,7 +840,8 @@ Each message's actions sit beneath it:
 The actions are hidden on a reply that is still streaming, and **Regenerate**
 and the arrows on the rest of the Session wait until it finishes. **Delete**
 stays clickable, but it is refused until the reply finishes — in another tab
-too. **Edit**,
+too. A background task the Agent delegated does not block **Delete** or the
+arrows; those wait only for a reply being written in this Session. **Edit**,
 **Delete**, **Regenerate** and the arrows are absent entirely if you cannot send
 messages in this Session — see [Sharing a Session](#sharing-a-session). **Copy** stays.
 
@@ -1000,9 +1007,11 @@ delete any Session, including the open one, from the ⋮ menu on its row in
 running. Anyone else who can reach the Session sees no delete action.
 
 You can't delete a Session while a reply is being written or a task it
-delegated is running, even if that is happening in another tab. Wait for the
-reply or delegated task to finish, then delete. Deleting the open Session takes
-you to that Agent's most recent one, or to an empty new one.
+delegated is running, even if that is happening in another tab or the Session's
+own reply has already ended. The message says whether the Session is replying
+or a task it delegated is still running. Wait for the reply or delegated task to
+finish, then delete. Deleting the open Session takes you to that Agent's most
+recent one, or to an empty new one.
 
 ## Getting around without the mouse
 

@@ -57,6 +57,7 @@ import { deleteAvatar, storeAvatar } from "./avatar.ts";
 import { oneRow } from "../db/one-row.ts";
 import { avatarKeyToUrl } from "../utils/avatar-url.ts";
 import { runHeartbeatCutoff } from "../runs/agent-session-run-heartbeat.ts";
+import { anyDelegatedTaskRunIsLive } from "./delegated-agent-sessions.ts";
 import type { ArchivedAgent } from "@platypus/schemas";
 
 type AgentRow = typeof agentTable.$inferSelect;
@@ -459,6 +460,9 @@ async function requireNoTriggers(
 const AGENT_REPLYING_CONFLICT =
   "This Agent is replying. Stop it or wait until it finishes, then archive it";
 
+const AGENT_DELEGATED_TASK_CONFLICT =
+  "This Agent has a task it delegated that is still running. Stop it or wait until it finishes, then archive it";
+
 async function lockAgentForScope(
   tx: Tx,
   scope: AgentScope,
@@ -539,6 +543,9 @@ export async function archiveAgent(
       )
       .limit(1);
     if (running) throw new ConflictError(AGENT_REPLYING_CONFLICT);
+    if (await anyDelegatedTaskRunIsLive(tx, { parentAgentId: agentId })) {
+      throw new ConflictError(AGENT_DELEGATED_TASK_CONFLICT);
+    }
 
     if (row.archivedAt === null) {
       const now = new Date();

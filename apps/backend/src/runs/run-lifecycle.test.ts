@@ -187,14 +187,42 @@ describe("a run stopped while its sink's start is in flight", () => {
 });
 
 describe("a run stopped while the process is stopping", () => {
-  it("is finished at once, without waiting out the grace", async () => {
-    const { outcomes } = recordedRun(registry, "lifecycle-stopping");
+  it("is finished at once, without waiting out the grace, and reports the shutdown cause", async () => {
+    const outcomes: { status: RunStatus; stoppedByShutdown: boolean }[] = [];
+    startRun({
+      runId: "lifecycle-stopping",
+      registry,
+      onTerminate: ({ status, stoppedByShutdown }) => {
+        outcomes.push({ status, stoppedByShutdown });
+      },
+    });
     registry.beginStop();
 
     registry.cancel("lifecycle-stopping");
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(outcomes).toEqual(["cancelled"]);
+    expect(outcomes).toEqual([
+      { status: "cancelled", stoppedByShutdown: true },
+    ]);
     expect(registry.has("lifecycle-stopping")).toBe(false);
+  });
+
+  it("keeps a User stop separate when the process starts stopping during the abort grace", async () => {
+    const outcomes: { status: RunStatus; stoppedByShutdown: boolean }[] = [];
+    startRun({
+      runId: "lifecycle-user-stop",
+      registry,
+      onTerminate: ({ status, stoppedByShutdown }) => {
+        outcomes.push({ status, stoppedByShutdown });
+      },
+    });
+
+    registry.cancel("lifecycle-user-stop");
+    registry.beginStop();
+    await vi.advanceTimersByTimeAsync(ABORT_GRACE_MS);
+
+    expect(outcomes).toEqual([
+      { status: "cancelled", stoppedByShutdown: false },
+    ]);
   });
 });

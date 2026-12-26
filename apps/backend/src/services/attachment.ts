@@ -20,9 +20,13 @@ import { isScopedResourceType, resolveOrgScoped } from "./scoped-resource.ts";
 import { agentPinWhere, agentHiddenWhere } from "./agent-marks.ts";
 import { oneRow } from "../db/one-row.ts";
 import { runHeartbeatCutoff } from "../runs/agent-session-run-heartbeat.ts";
+import { anyDelegatedTaskRunIsLive } from "./delegated-agent-sessions.ts";
 
 const AGENT_DETACH_REPLYING_MESSAGE =
   "This Agent is replying in this Workspace. Stop it or wait until it finishes, then detach it";
+
+const AGENT_DETACH_DELEGATED_TASK_MESSAGE =
+  "This Agent has a task it delegated that is still running in this Workspace. Stop it or wait until it finishes, then detach it";
 
 export type AttachmentRow = typeof attachmentTable.$inferSelect;
 
@@ -144,6 +148,11 @@ async function lockAgentForDetach(
     )
     .limit(1);
   if (running) throw new ConflictError(AGENT_DETACH_REPLYING_MESSAGE);
+  if (
+    await anyDelegatedTaskRunIsLive(tx, { parentAgentId: agentId, workspaceId })
+  ) {
+    throw new ConflictError(AGENT_DETACH_DELEGATED_TASK_MESSAGE);
+  }
 }
 
 export async function detachResource(

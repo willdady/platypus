@@ -22,7 +22,7 @@ vi.mock("../index.ts", () => ({
   },
 }));
 
-const { listArchivedAgents } = await import("./agent.ts");
+const { listArchivedAgents, archiveAgent } = await import("./agent.ts");
 const { detachResource } = await import("./attachment.ts");
 const { agentSessionAgentState } =
   await import("./agent-session-write-guard.ts");
@@ -46,6 +46,7 @@ beforeAll(async () => {
         ('det-a2a', NULL, 'org-1', 'p1', 'Alpha A2A', 'Helps', 'm', NULL, NULL),
         ('det-arch', NULL, 'org-1', 'p1', 'Gamma Detached Archived', 'Helps', 'm', NULL, now()),
         ('ws-arch', 'ws-1', NULL, 'p1', 'Delta Archived', 'Helps', 'm', NULL, now()),
+        ('ws-live', 'ws-1', NULL, 'p1', 'Live Workspace', 'Helps', 'm', NULL, NULL),
         ('attached', NULL, 'org-1', 'p1', 'Attached', 'Helps', 'm', NULL, NULL),
         ('det-trigger', NULL, 'org-1', 'p1', 'Trigger Only', 'Helps', 'm', NULL, NULL),
         ('det-delegated', NULL, 'org-1', 'p1', 'Zeta Delegated', 'Helps', 'm', NULL, NULL),
@@ -217,5 +218,103 @@ describe("detached Agents on the migrated schema", () => {
       (await pg.query("SELECT id FROM attachment WHERE workspace_id = 'ws-1'"))
         .rows,
     ).toEqual([]);
+  });
+
+  it("refuses detaching while a Task the Agent delegated is still running here after its own reply ended", async () => {
+    await pg.exec(`
+      INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+        VALUES ('att', 'ws-1', 'agent', 'det');
+    `);
+    await insertSession("parent", "det");
+    await pg.query(
+      `INSERT INTO "agent_session"
+         ("id", "workspace_id", "agent_id", "status", "parent_agent_session_id", "created_at", "updated_at", "run_heartbeat_at")
+       VALUES ('task', 'ws-1', 'attached', 'running', 'parent', now(), now(), now())`,
+    );
+
+    await expect(
+      detachResource({ kind: "workspace" }, "org-1", {
+        resourceType: "agent",
+        resourceId: "det",
+        workspaceId: "ws-1",
+      }),
+    ).rejects.toThrow(
+      new ConflictError(
+        "This Agent has a task it delegated that is still running in this Workspace. Stop it or wait until it finishes, then detach it",
+      ),
+    );
+
+    await pg.exec(
+      `UPDATE "agent_session" SET "status" = 'succeeded' WHERE "id" = 'task'`,
+    );
+    await detachResource({ kind: "workspace" }, "org-1", {
+      resourceType: "agent",
+      resourceId: "det",
+      workspaceId: "ws-1",
+    });
+    expect(
+      (await pg.query("SELECT id FROM attachment WHERE workspace_id = 'ws-1'"))
+        .rows,
+    ).toEqual([]);
+  });
+
+  it("ignores a Task the Agent delegated in another Workspace when detaching here", async () => {
+    await pg.exec(`
+      INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+        VALUES ('att', 'ws-1', 'agent', 'det');
+    `);
+    await insertSession("parent-other", "det", { workspaceId: "ws-2" });
+    await pg.query(
+      `INSERT INTO "agent_session"
+         ("id", "workspace_id", "agent_id", "status", "parent_agent_session_id", "created_at", "updated_at", "run_heartbeat_at")
+       VALUES ('task-other', 'ws-2', 'attached', 'running', 'parent-other', now(), now(), now())`,
+    );
+
+    await detachResource({ kind: "workspace" }, "org-1", {
+      resourceType: "agent",
+      resourceId: "det",
+      workspaceId: "ws-1",
+    });
+    expect(
+      (await pg.query("SELECT id FROM attachment WHERE workspace_id = 'ws-1'"))
+        .rows,
+    ).toEqual([]);
+  });
+
+  it("refuses archiving the parent Agent while its Task runs, and allows it when only a waiting Inbox entry remains", async () => {
+    await insertSession("parent", "ws-live");
+    await pg.query(
+      `INSERT INTO "agent_session"
+         ("id", "workspace_id", "agent_id", "status", "parent_agent_session_id", "created_at", "updated_at", "run_heartbeat_at")
+       VALUES ('task', 'ws-1', 'det', 'running', 'parent', now(), now(), now())`,
+    );
+    const archive = () =>
+      archiveAgent(
+        { kind: "workspace", ctx: { orgId: "org-1", workspaceId: "ws-1" } },
+        "ws-live",
+      );
+
+    await expect(archive()).rejects.toThrow(
+      new ConflictError(
+        "This Agent has a task it delegated that is still running. Stop it or wait until it finishes, then archive it",
+      ),
+    );
+    await pg.exec(`
+      UPDATE "agent_session" SET "status" = 'succeeded' WHERE "id" = 'task';
+      INSERT INTO "agent_session_inbox"
+        ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
+      VALUES ('parent', 'waiting-1', 1, 'user', 'queue', '[]'::jsonb, 'waiting');
+    `);
+    await archive();
+    expect(
+      (
+        await pg.query<{ archived_at: Date | null }>(
+          `SELECT "archived_at" FROM "agent" WHERE "id" = 'ws-live'`,
+        )
+      ).rows[0]?.archived_at,
+    ).not.toBeNull();
+    await pg.exec(
+      `UPDATE "agent" SET "archived_at" = NULL WHERE "id" = 'ws-live'`,
+    );
   });
 });

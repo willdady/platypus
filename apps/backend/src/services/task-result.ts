@@ -10,10 +10,12 @@ import {
   agent as agentTable,
   agentSession as agentSessionTable,
   agentSessionInbox as agentSessionInboxTable,
+  agentSessionMessage as agentSessionMessageTable,
 } from "../db/schema.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import { capContextText } from "./context-text.ts";
 import { storable } from "../utils/storable.ts";
+import { isOwnInboxSession } from "./own-inbox-session.ts";
 
 export const SUB_AGENT_TRUNCATION_NOTE =
   "[Incomplete: the sub-agent stopped at its model's output token limit, so the answer above breaks off part-way. Treat it as partial — do not present it as the sub-agent's complete finding. Delegate the remainder as a narrower task if you need it.]";
@@ -23,6 +25,9 @@ export const SUB_AGENT_STEP_LIMIT_NOTE =
 
 export const SUB_AGENT_STOPPED_NOTE =
   "[Stopped: the user stopped this task before it finished, so anything above is partial. Do not delegate it again unless the user asks. Carry on with the rest of the work.]";
+
+export const SUB_AGENT_RESTARTED_FAILURE =
+  "The task was cut off because Platypus restarted. Delegate it again if it is still needed.";
 
 export const SUB_AGENT_STARTED_NOTE =
   "The task has started and runs in the background. Its result will arrive later as a message from Platypus. Do not guess it, start the same task again or keep checking on it. Carry on with other work, and if there is nothing else to do, tell the User and end the reply.";
@@ -107,6 +112,7 @@ export const taskResultForSessionEnd = ({
   stoppedAtStepLimit,
   agentName,
   stopping = false,
+  restarted = false,
 }: {
   status: "succeeded" | "failed" | "cancelled" | "running";
   reply: PlatypusUIMessage | undefined;
@@ -115,21 +121,23 @@ export const taskResultForSessionEnd = ({
   stoppedAtStepLimit?: boolean;
   agentName: string;
   stopping?: boolean;
+  restarted?: boolean;
 }): { outcome: TaskResultOutcome; text: string } => {
   const written = stepTexts(reply);
   const allText = written.join("\n\n");
 
+  if (restarted || (status === "cancelled" && stopping)) {
+    return {
+      outcome: "failed",
+      text: subAgentFailureText({
+        name: agentName,
+        failure: SUB_AGENT_RESTARTED_FAILURE,
+        partialText: allText,
+      }),
+    };
+  }
+
   if (status === "cancelled") {
-    if (stopping) {
-      return {
-        outcome: "failed",
-        text: subAgentFailureText({
-          name: agentName,
-          failure: "Stopped before finishing.",
-          partialText: allText,
-        }),
-      };
-    }
     return {
       outcome: "stopped",
       text: appendSubAgentNote(allText, SUB_AGENT_STOPPED_NOTE),
@@ -314,7 +322,12 @@ export const insertTaskResultInboxEntry = async (
 ): Promise<void> => {
   // why: same lock as createInboxEntry, so the next position is serialized per parent Session
   const [parent] = await database
-    .select({ id: agentSessionTable.id })
+    .select({
+      id: agentSessionTable.id,
+      triggerRunId: agentSessionTable.triggerRunId,
+      a2aEndpointId: agentSessionTable.a2aEndpointId,
+      parentAgentSessionId: agentSessionTable.parentAgentSessionId,
+    })
     .from(agentSessionTable)
     .where(
       and(
@@ -324,7 +337,8 @@ export const insertTaskResultInboxEntry = async (
     )
     .for("update")
     .limit(1);
-  if (!parent) return;
+  // why: only the User's own Session receives background Task results
+  if (!parent || !isOwnInboxSession(parent)) return;
 
   const [existing] = await database
     .select({ id: agentSessionInboxTable.id })
@@ -353,4 +367,61 @@ export const insertTaskResultInboxEntry = async (
     createdAt: now,
     updatedAt: now,
   });
+};
+
+const loadTaskResultReply = async (
+  database: Executor,
+  agentSessionId: string,
+  activeLeafId: string | null,
+): Promise<PlatypusUIMessage | undefined> => {
+  if (!activeLeafId) return undefined;
+  const [message] = await database
+    .select({
+      id: agentSessionMessageTable.id,
+      role: agentSessionMessageTable.role,
+      parts: agentSessionMessageTable.parts,
+    })
+    .from(agentSessionMessageTable)
+    .where(
+      and(
+        eq(agentSessionMessageTable.agentSessionId, agentSessionId),
+        eq(agentSessionMessageTable.id, activeLeafId),
+      ),
+    )
+    .limit(1);
+  if (!message || message.role !== "assistant") return undefined;
+  return { id: message.id, role: "assistant", parts: message.parts };
+};
+
+export type RecoveredTaskResult = {
+  id: string;
+  activeLeafId: string | null;
+  parentAgentSessionId: string;
+};
+
+export const recordRecoveredTaskResults = async (
+  database: Executor,
+  workspaceId: string,
+  rows: readonly RecoveredTaskResult[],
+): Promise<void> => {
+  const names = await loadTaskResultAgentNames(
+    database,
+    rows.map(({ id }) => id),
+  );
+  for (const row of rows) {
+    const reply = await loadTaskResultReply(database, row.id, row.activeLeafId);
+    const result = taskResultForSessionEnd({
+      status: "failed",
+      reply,
+      agentName: names.get(row.id) ?? "the delegated Agent",
+      restarted: true,
+    });
+    await insertTaskResultInboxEntry(database, {
+      parentAgentSessionId: row.parentAgentSessionId,
+      workspaceId,
+      taskAgentSessionId: row.id,
+      outcome: result.outcome,
+      text: result.text,
+    });
+  }
 };

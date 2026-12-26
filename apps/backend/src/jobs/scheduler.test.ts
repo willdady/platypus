@@ -71,9 +71,11 @@ import {
 import {
   a2aTask as a2aTaskTable,
   agentSession as agentSessionTable,
+  agentSessionMessage as agentSessionMessageTable,
   trigger as triggerTable,
   triggerRun as triggerRunTable,
   triggerRunEvent as triggerRunEventTable,
+  workspace as workspaceTable,
 } from "../db/schema.ts";
 
 type Captured = { table: unknown; set: Record<string, unknown>; where?: SQL };
@@ -207,34 +209,157 @@ describe("recoverStuckAgentSessions", () => {
     vi.useRealTimers();
   });
 
+  type Candidate = {
+    id: string;
+    workspaceId: string;
+    activeLeafId: string | null;
+    parentAgentSessionId: string | null;
+  };
+
+  const mockRecovery = ({
+    candidates = [],
+    a2aTaskIds = [],
+    leafLookups = [],
+  }: {
+    candidates?: Partial<Candidate>[];
+    a2aTaskIds?: string[];
+    leafLookups?: ({ role: string; parentId?: string | null } | Error)[];
+  } = {}) => {
+    const rows: Candidate[] = candidates.map((candidate) => ({
+      workspaceId: "ws-1",
+      activeLeafId: null,
+      parentAgentSessionId: null,
+      id: candidate.id ?? "chat-1",
+      ...candidate,
+    }));
+    const selects: { table: unknown; where: SQL }[] = [];
+    const updates: Captured[] = [];
+    let updateIndex = 0;
+
+    mockDb.select.mockImplementation((selection) => ({
+      from: (table: PgTable) => {
+        if (table === agentSessionTable) {
+          return {
+            where: (predicate: SQL) => {
+              selects.push({ table, where: predicate });
+              return {
+                orderBy: () => Promise.resolve(rows),
+                limit: () => Promise.resolve([]),
+              };
+            },
+            leftJoin: () => ({
+              where: () => Promise.resolve([]),
+            }),
+          };
+        }
+        if (table === workspaceTable) {
+          return {
+            where: () => ({
+              for: () => ({
+                limit: () => Promise.resolve([{ id: "ws-1" }]),
+              }),
+            }),
+          };
+        }
+        if (table === a2aTaskTable) {
+          return {
+            where: () =>
+              Promise.resolve(
+                a2aTaskIds.map((agentSessionId) => ({ agentSessionId })),
+              ),
+          };
+        }
+        if (table === agentSessionMessageTable) {
+          return {
+            where: () => ({
+              limit: () => {
+                const next = leafLookups.shift();
+                if (next instanceof Error) return Promise.reject(next);
+                return Promise.resolve(next ? [next] : []);
+              },
+            }),
+          };
+        }
+        void selection;
+        throw new Error("Unexpected select in recovery test");
+      },
+    }));
+
+    mockDb.update.mockImplementation((table: unknown) => ({
+      set: (values: Record<string, unknown>) => {
+        const entry: Captured = { table, set: values };
+        updates.push(entry);
+        return {
+          where: (predicate: SQL) => {
+            entry.where = predicate;
+            return {
+              returning: () => {
+                if (table !== agentSessionTable) return Promise.resolve([]);
+                if (updateIndex >= rows.length) return Promise.resolve([]);
+                const row = rows[updateIndex];
+                updateIndex += 1;
+                return Promise.resolve([
+                  {
+                    id: row.id,
+                    activeLeafId: row.activeLeafId,
+                    parentAgentSessionId: row.parentAgentSessionId,
+                  },
+                ]);
+              },
+            };
+          },
+        };
+      },
+    }));
+
+    return { selects, updates };
+  };
+
   it("fails `running` Sessions whose run heartbeat has gone stale", async () => {
-    const { updates } = captureUpdates([{ id: "chat-1" }]);
+    const { selects, updates } = mockRecovery({
+      candidates: [{ id: "chat-1" }],
+    });
 
     await recoverStuckAgentSessions();
+
+    const candidateQuery = selects.find(
+      (entry) => entry.table === agentSessionTable,
+    );
+    expect(candidateQuery).toBeDefined();
+    const { sql: candidateSql, params: candidateParams } = render(
+      candidateQuery?.where,
+    );
+    expect(candidateSql).toBe(
+      `("agent_session"."status" = $1 and "agent_session"."run_heartbeat_at" < $2)`,
+    );
+    expect(candidateParams).toEqual(["running", "2026-08-30T11:59:00.000Z"]);
 
     const captured = updates[0];
     expect(captured.table).toBe(agentSessionTable);
     expect(captured.set).toMatchObject({ status: "failed", runClaim: null });
-
-    const { sql: text, params } = render(captured.where);
-    expect(text).toBe(
-      `("agent_session"."status" = $1 and "agent_session"."run_heartbeat_at" < $2)`,
-    );
-    expect(params).toEqual(["running", "2026-08-30T11:59:00.000Z"]);
+    const { sql: updateSql, params: updateParams } = render(captured.where);
+    expect(updateSql).toContain(`"agent_session"."status" = $3`);
+    expect(updateSql).toContain(`"agent_session"."run_heartbeat_at" < $4`);
+    expect(updateParams).toContain("running");
+    expect(updateParams).toContain("2026-08-30T11:59:00.000Z");
   });
 
   it("does not wait out a long Session per-run timeout", async () => {
     vi.stubEnv("CHAT_PER_RUN_TIMEOUT_MS", String(2 * 60 * 60 * 1000));
-    const { updates } = captureUpdates([]);
+    const { selects } = mockRecovery({ candidates: [{ id: "chat-1" }] });
 
     await recoverStuckAgentSessions();
     vi.unstubAllEnvs();
 
-    expect(render(updates[0].where).params[1]).toBe("2026-08-30T11:59:00.000Z");
+    expect(render(selects[0]?.where).params[1]).toBe(
+      "2026-08-30T11:59:00.000Z",
+    );
   });
 
   it("logs the sweep at warn with the row count and cutoff", async () => {
-    captureUpdates([{ id: "chat-1" }, { id: "chat-2" }]);
+    mockRecovery({
+      candidates: [{ id: "chat-1" }, { id: "chat-2" }],
+    });
 
     await recoverStuckAgentSessions();
 
@@ -248,7 +373,7 @@ describe("recoverStuckAgentSessions", () => {
   });
 
   it("stays quiet when nothing is stuck", async () => {
-    captureUpdates([]);
+    mockRecovery({ candidates: [] });
 
     await recoverStuckAgentSessions();
 
@@ -257,28 +382,11 @@ describe("recoverStuckAgentSessions", () => {
 
   it("ends the recovered turn pinned from the returned leaf, not the current leaf", async () => {
     // why: recovery returns the leaf it failed; a newer turn may have since moved the Session's leaf
-    mockDb.update.mockImplementation(() => ({
-      set: () => ({
-        where: () => ({
-          returning: () =>
-            Promise.resolve([{ id: "chat-1", activeLeafId: "msg-old" }]),
-        }),
-      }),
-    }));
-    mockDb.select.mockImplementation(() => ({
-      from: (table: unknown) => {
-        if (table === a2aTaskTable) {
-          return {
-            where: () => Promise.resolve([{ agentSessionId: "chat-1" }]),
-          };
-        }
-        return {
-          where: () => ({
-            limit: () => Promise.resolve([{ role: "user", parentId: null }]),
-          }),
-        };
-      },
-    }));
+    mockRecovery({
+      candidates: [{ id: "chat-1", activeLeafId: "msg-old" }],
+      a2aTaskIds: ["chat-1"],
+      leafLookups: [{ role: "user", parentId: null }],
+    });
 
     await recoverStuckAgentSessions();
 
@@ -290,29 +398,11 @@ describe("recoverStuckAgentSessions", () => {
   });
 
   it("resolves an assistant leaf to its parent user turn", async () => {
-    mockDb.update.mockImplementation(() => ({
-      set: () => ({
-        where: () => ({
-          returning: () =>
-            Promise.resolve([{ id: "chat-1", activeLeafId: "reply-old" }]),
-        }),
-      }),
-    }));
-    mockDb.select.mockImplementation(() => ({
-      from: (table: unknown) => {
-        if (table === a2aTaskTable) {
-          return {
-            where: () => Promise.resolve([{ agentSessionId: "chat-1" }]),
-          };
-        }
-        return {
-          where: () => ({
-            limit: () =>
-              Promise.resolve([{ role: "assistant", parentId: "msg-old" }]),
-          }),
-        };
-      },
-    }));
+    mockRecovery({
+      candidates: [{ id: "chat-1", activeLeafId: "reply-old" }],
+      a2aTaskIds: ["chat-1"],
+      leafLookups: [{ role: "assistant", parentId: "msg-old" }],
+    });
 
     await recoverStuckAgentSessions();
 
@@ -322,41 +412,14 @@ describe("recoverStuckAgentSessions", () => {
   });
 
   it("continues ending the remaining Sessions when one pinned leaf lookup fails", async () => {
-    mockDb.update.mockImplementation(() => ({
-      set: () => ({
-        where: () => ({
-          returning: () =>
-            Promise.resolve([
-              { id: "c1", activeLeafId: "leaf-1" },
-              { id: "c2", activeLeafId: "leaf-2" },
-            ]),
-        }),
-      }),
-    }));
-    let leafLookups = 0;
-    mockDb.select.mockImplementation(() => ({
-      from: (table: unknown) => {
-        if (table === a2aTaskTable) {
-          return {
-            where: () =>
-              Promise.resolve([
-                { agentSessionId: "c1" },
-                { agentSessionId: "c2" },
-              ]),
-          };
-        }
-        return {
-          where: () => ({
-            limit: () => {
-              leafLookups += 1;
-              if (leafLookups === 1)
-                return Promise.reject(new Error("db down"));
-              return Promise.resolve([{ role: "user", parentId: null }]);
-            },
-          }),
-        };
-      },
-    }));
+    mockRecovery({
+      candidates: [
+        { id: "c1", activeLeafId: "leaf-1" },
+        { id: "c2", activeLeafId: "leaf-2" },
+      ],
+      a2aTaskIds: ["c1", "c2"],
+      leafLookups: [new Error("db down"), { role: "user", parentId: null }],
+    });
 
     await expect(recoverStuckAgentSessions()).resolves.toBeUndefined();
     expect(mockTurnEnded).toHaveBeenCalledTimes(1);
