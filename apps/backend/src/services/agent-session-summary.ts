@@ -43,6 +43,7 @@ import {
   type GenerationSource,
 } from "../runs/agent-plan.ts";
 import { DeadlineExceededError, withDeadline } from "../utils/abort-race.ts";
+import { splitStoredMessage } from "./agent-session-message-pieces.ts";
 
 export type AgentSessionSummaryRow = typeof agentSessionSummary.$inferSelect;
 
@@ -614,12 +615,25 @@ export const takeTranscriptSummary = async (
 
 const defaultSummaryId = (): string => `sum_${randomUUID()}`;
 
+const withSpeakerPieces = (
+  messages: PlatypusUIMessage[],
+): PlatypusUIMessage[] =>
+  messages.flatMap((message) =>
+    splitStoredMessage(message).map((piece) => ({
+      id: message.id,
+      role: piece.speaker,
+      parts: piece.parts,
+    })),
+  );
+
 const clearedModelMessages = async (
   messages: PlatypusUIMessage[],
   readOnlyToolNames?: ReadonlySet<string>,
 ): Promise<ModelMessage[]> =>
   clearStaleToolResults(
-    await convertToModelMessages(messages, { ignoreIncompleteToolCalls: true }),
+    await convertToModelMessages(withSpeakerPieces(messages), {
+      ignoreIncompleteToolCalls: true,
+    }),
     { keepRecent: 0, batchSize: TOOL_CLEARING_BATCH },
     (toolName) => readOnlyToolNames?.has(toolName) ?? false,
   );
