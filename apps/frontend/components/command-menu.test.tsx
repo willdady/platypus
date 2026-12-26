@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import {
   authMock,
   mockScopedSWR,
@@ -173,8 +173,10 @@ describe("CommandMenu", () => {
       await openMenu();
 
       fireEvent.click(screen.getByRole("option", { name: "Researcher" }));
-      expect(push).toHaveBeenCalledWith(
-        "/org1/workspace/ws1/agents/a1/sessions",
+      await waitFor(() =>
+        expect(push).toHaveBeenCalledWith(
+          "/org1/workspace/ws1/agents/a1/sessions",
+        ),
       );
     },
   );
@@ -194,7 +196,11 @@ describe("CommandMenu", () => {
         { name: "Writer" },
       ),
     );
-    expect(push).toHaveBeenCalledWith("/org1/workspace/ws1/agents/a2/sessions");
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith(
+        "/org1/workspace/ws1/agents/a2/sessions",
+      ),
+    );
 
     push.mockClear();
     fireEvent.keyDown(document, { key: "k", metaKey: true });
@@ -204,6 +210,10 @@ describe("CommandMenu", () => {
         { name: "Researcher" },
       ),
     );
-    expect(push).toHaveBeenCalledWith("/org1/workspace/ws1/agents/a1/sessions");
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith(
+        "/org1/workspace/ws1/agents/a1/sessions",
+      ),
+    );
   });
 });

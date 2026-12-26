@@ -258,10 +258,6 @@ const eslintConfig = defineConfig([
     rules: { "no-restricted-syntax": syntaxRules("rowActionsMenu") },
   },
   {
-    files: ["components/mode-toggle.tsx"],
-    rules: { "no-restricted-syntax": syntaxRules("rowActionsMenu") },
-  },
-  {
     files: ["components/header.tsx"],
     rules: { "no-restricted-syntax": syntaxRules("rowActionsMenu") },
   },
@@ -330,7 +326,7 @@ const eslintConfig = defineConfig([
     rules: { "no-restricted-syntax": syntaxRules("loadingRegion") },
   },
   {
-    files: ["app/\\[orgId\\]/workspace/\\[workspaceId\\]/(sidebar)/page.tsx"],
+    files: ["app/\\[orgId\\]/workspace/\\[workspaceId\\]/(plain)/page.tsx"],
     rules: { "no-restricted-syntax": syntaxRules("loadingRegion") },
   },
   {

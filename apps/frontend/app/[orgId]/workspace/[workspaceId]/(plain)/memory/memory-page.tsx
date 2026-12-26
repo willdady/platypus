@@ -2,7 +2,7 @@
 
 import { use, useState } from "react";
 import Link from "next/link";
-import { Brain } from "lucide-react";
+import { Brain, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useSWRConfig } from "swr";
 import {
@@ -203,7 +203,17 @@ export function MemoryPage({
       onClick={() => setEditor("new")}
       disabled={atLimit}
     >
-      Add
+      <Plus /> Add fact
+    </Button>
+  ) : undefined;
+  // why: also beside the empty card, since recaps can exist with no facts
+  const deleteAllButton = canManage ? (
+    <Button
+      type="button"
+      variant="outline"
+      onClick={() => deleteAllFlow.request(true)}
+    >
+      <Trash2 /> Delete all
     </Button>
   ) : undefined;
 
@@ -212,19 +222,6 @@ export function MemoryPage({
       <PageHeader
         title="Memory"
         description="Short facts about you and your ongoing work, learned from your Sessions or added here."
-        actions={
-          canManage ? (
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              className="h-7"
-              onClick={() => deleteAllFlow.request(true)}
-            >
-              Delete all
-            </Button>
-          ) : undefined
-        }
       />
 
       <div className="flex flex-col gap-4">
@@ -248,7 +245,10 @@ export function MemoryPage({
               {facts.length} of {USER_FACT_MAX_PER_WORKSPACE}
             </p>
           )}
-          {hasRows && addButton}
+          <div className="ml-auto flex items-center gap-2">
+            {deleteAllButton}
+            {hasRows && addButton}
+          </div>
         </div>
 
         {atLimit && canManage && (
@@ -350,6 +350,7 @@ export function MemoryPage({
         {...deleteAllFlow.dialogProps}
         title="Delete all memory?"
         description="This deletes every User fact and session recap in this workspace. Your sessions stay, but agents won't remember anything said before now. This can't be undone."
+        confirmPhrase="Delete all memory"
         confirmLabel="Delete all"
         loadingLabel="Deleting..."
         confirmVariant="destructive"

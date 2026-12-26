@@ -30,7 +30,6 @@ vi.mock("@/components/back-button", () => ({
   ),
 }));
 vi.mock("@/components/user-menu", () => ({ UserMenu: () => null }));
-vi.mock("@/components/mode-toggle", () => ({ ModeToggle: () => null }));
 vi.mock("@/components/notifications-dropdown", () => ({
   NotificationsDropdown: () => null,
 }));

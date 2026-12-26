@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { ArchiveAgentDialog } from "@/components/archive-agent-dialog";
+import { ArchivedAgentsSection } from "@/components/archived-agents-section";
 import { EmptyCard } from "@/components/empty-card";
 import { EntityCardList } from "@/components/entity-card-list";
 import {
@@ -11,8 +12,8 @@ import {
   SkeletonLine,
 } from "@/components/list-skeletons";
 import { RowActionsMenu } from "@/components/row-actions-menu";
-import { Bot, ChevronRight, RotateCcw, Share2 } from "lucide-react";
-import { type Agent, type ArchivedAgent } from "@platypus/schemas";
+import { Bot, Share2 } from "lucide-react";
+import { type Agent } from "@platypus/schemas";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useAuth } from "@/components/auth-provider";
 import { canManageOrgSharedResource } from "@/lib/authorization";
@@ -23,11 +24,8 @@ import {
   UnattachedWarningLine,
 } from "@/components/manage-sharing";
 import { type Scope, type Serialized } from "@/lib/api-write";
-import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
-import { useRestoreArchivedAgent } from "@/hooks/use-restore-archived-agent";
 import { orgRoutes } from "@/lib/routes";
 import { sortByName } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
 
 export function OrgAgentsList({ orgId }: { orgId: string }) {
   const { actor } = useAuth();
@@ -37,7 +35,6 @@ export function OrgAgentsList({ orgId }: { orgId: string }) {
   );
   const [agentToArchive, setAgentToArchive] =
     useState<Serialized<Agent> | null>(null);
-  const [archivedOpen, setArchivedOpen] = useState(false);
 
   const scope: Scope = { orgId };
 
@@ -49,13 +46,7 @@ export function OrgAgentsList({ orgId }: { orgId: string }) {
     mutate,
   } = useScopedList<Agent>("agents", scope);
 
-  const { results: archivedAgents, mutate: mutateArchived } =
-    useScopedList<ArchivedAgent>(ARCHIVED_AGENTS_ENTITY, scope);
-
   const agents = sortByName(rows);
-
-  const { restoringId, restore: restoreArchived } =
-    useRestoreArchivedAgent(scope);
 
   return (
     <>
@@ -141,58 +132,11 @@ export function OrgAgentsList({ orgId }: { orgId: string }) {
         )}
       />
 
-      {archivedAgents.length > 0 && (
-        <section className="mt-8" aria-label="Archived agents">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="mb-2 h-7 p-0! text-muted-foreground hover:bg-transparent"
-            aria-expanded={archivedOpen}
-            onClick={() => setArchivedOpen((open) => !open)}
-          >
-            <ChevronRight
-              className={
-                archivedOpen
-                  ? "size-4 rotate-90 transition-transform"
-                  : "size-4 transition-transform"
-              }
-            />
-            Archived
-          </Button>
-          {archivedOpen && (
-            <ul className="border rounded-lg divide-y" aria-label="Archived">
-              {archivedAgents.map((agent) => (
-                <li
-                  key={agent.id}
-                  className="flex items-center gap-3 px-3 py-2"
-                >
-                  <AgentAvatar agent={agent} className="size-8 shrink-0" />
-                  <span className="min-w-0 flex-1 truncate font-medium">
-                    {agent.name}
-                  </span>
-                  {canManage && (
-                    <RowActionsMenu
-                      name={agent.name}
-                      size="icon-xs"
-                      actions={[
-                        {
-                          label: "Restore",
-                          icon: <RotateCcw />,
-                          disabled: restoringId === agent.id,
-                          onSelect: () =>
-                            void restoreArchived(agent, async () => {
-                              await Promise.all([mutate(), mutateArchived()]);
-                            }),
-                        },
-                      ]}
-                    />
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
+      <ArchivedAgentsSection
+        scope={scope}
+        canRestore={canManage}
+        onRestored={() => mutate()}
+      />
 
       <ManageAttachmentsDialog
         orgId={orgId}

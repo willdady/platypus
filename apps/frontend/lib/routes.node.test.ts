@@ -335,7 +335,6 @@ describe("isWorkspaceSidebarRoute", () => {
   const routes = workspaceRoutes("org1", "ws1");
 
   it.each([
-    routes.root,
     routes.sessions.root,
     routes.sessions.detail("c1"),
     routes.agents.sessions("a1"),
@@ -344,6 +343,7 @@ describe("isWorkspaceSidebarRoute", () => {
   });
 
   it.each([
+    routes.root,
     routes.agents.create,
     routes.agents.detail("a1"),
     routes.boards.settings("b1"),

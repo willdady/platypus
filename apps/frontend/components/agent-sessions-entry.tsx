@@ -17,7 +17,7 @@ import { AgentSessionSkeleton } from "@/components/agent-session-skeleton";
 import { useAuth } from "@/components/auth-provider";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
-import { agentSessionListEntity } from "@/lib/api-write";
+import { latestAgentSessionEntity } from "@/lib/api-write";
 import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
 import {
   SESSIONS_TRAY_PARAM,
@@ -66,12 +66,7 @@ export function AgentSessionsEntry({
   const neverUsed =
     agents.find((row) => row.id === agentId)?.lastActiveAt === null;
 
-  const sessionsEntity = agentSessionListEntity({
-    agentId,
-    // why: whoever can't start a Session here gets the latest of any kind, or an Agent used only over A2A would look unused
-    kind: canStartSession ? "interactive" : undefined,
-    limit: 1,
-  });
+  const sessionsEntity = latestAgentSessionEntity(agentId, canStartSession);
   const [freshEntity, setFreshEntity] = useState<string | null>(null);
   const {
     data: sessionsData,

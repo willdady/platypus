@@ -145,7 +145,7 @@ export function workspaceRoutes(orgId: string, workspaceId: string) {
 
 // why: mirrors the (sidebar) route group, which renders boundaries above it
 export function isWorkspaceSidebarRoute(pathname: string) {
-  return /^\/[^/]+\/workspace\/[^/]+(\/sessions(\/[^/]+)?|\/agents\/[^/]+\/sessions)?\/?$/.test(
+  return /^\/[^/]+\/workspace\/[^/]+(\/sessions(\/[^/]+)?|\/agents\/[^/]+\/sessions)\/?$/.test(
     pathname,
   );
 }

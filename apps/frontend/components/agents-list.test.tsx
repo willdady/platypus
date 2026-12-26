@@ -12,6 +12,7 @@ import {
   type Agent,
 } from "@platypus/schemas";
 import {
+  chooseRowMenuAction,
   authMock,
   swrMock,
   mockScopedSWR,
@@ -617,6 +618,100 @@ describe("AgentsList card actions", () => {
       "href",
       `/org1/workspace/ws1/agents/${workspaceAgent.id}/sessions`,
     );
+  });
+
+  describe("search", () => {
+    it("filters pinned and other Agents by name", async () => {
+      await renderAgents([
+        { ...workspaceAgent, id: "a1", name: "Mia", isPinned: true },
+        { ...workspaceAgent, id: "a2", name: "Bob" },
+        { ...workspaceAgent, id: "a3", name: "Miles" },
+      ] as AgentWithScope[]);
+
+      const search = screen.getByRole("searchbox", { name: "Search agents" });
+      await userEvent.type(search, "mi");
+      expect(screen.getByText("Mia")).toBeInTheDocument();
+      expect(screen.getByText("Miles")).toBeInTheDocument();
+      expect(screen.queryByText("Bob")).not.toBeInTheDocument();
+
+      await userEvent.type(search, "xx");
+      expect(
+        screen.getByText("No agents match your search."),
+      ).toBeInTheDocument();
+    });
+
+    it("is left out while the Workspace has no Agents", async () => {
+      await renderAgents([]);
+      expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("Archived section", () => {
+    const renderArchived = async () => {
+      mockScopedSWR({
+        "/agents?archived=true": [
+          { id: "old1", name: "Old Bot", reason: "archived" },
+          { id: "det1", name: "Shared Bot", reason: "detached" },
+        ],
+      });
+      await renderAgents([]);
+      const toggle = screen.getByRole("button", { name: "Archived" });
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await userEvent.click(toggle);
+      return screen.getByRole("list", { name: "Archived" });
+    };
+
+    afterEach(() => {
+      delete authState.ownsWorkspace;
+    });
+
+    it("links each Agent to its Sessions tray and badges a detached one", async () => {
+      const list = await renderArchived();
+
+      expect(
+        within(list).getByRole("link", { name: "Old Bot" }),
+      ).toHaveAttribute(
+        "href",
+        "/org1/workspace/ws1/agents/old1/sessions?sessions=old1",
+      );
+      expect(within(list).getByText("Detached")).toBeInTheDocument();
+    });
+
+    it("lets the Owner restore an archived Agent, never a detached one", async () => {
+      authState.ownsWorkspace = true;
+      const fetchMock = stubAcceptedSave();
+      await renderArchived();
+
+      expect(
+        screen.queryByRole("button", { name: "Actions for Shared Bot" }),
+      ).not.toBeInTheDocument();
+      await chooseRowMenuAction("Old Bot", "Restore");
+      await waitFor(() => expect(mutate).toHaveBeenCalled());
+      expect(fetchMock).toHaveBeenCalledWith(
+        "http://test/organizations/org1/workspaces/ws1/agents/old1/archive",
+        expect.objectContaining({ method: "DELETE" }),
+      );
+      const refreshes = mutate.mock.calls
+        .map(([key]) => key as unknown)
+        .filter((key) => typeof key === "function");
+      expect(
+        refreshes.some((matches) =>
+          (matches as (key: string) => boolean)(
+            "http://test/organizations/org1/workspaces/ws1/sessions?agentId=old1",
+          ),
+        ),
+      ).toBe(true);
+    });
+
+    it("offers no Restore to someone who is not the Workspace Owner", async () => {
+      authState.ownsWorkspace = false;
+      const list = await renderArchived();
+
+      expect(within(list).getByText("Old Bot")).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Actions for Old Bot" }),
+      ).not.toBeInTheDocument();
+    });
   });
 
   it("draws each skeleton card's actions once", async () => {

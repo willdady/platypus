@@ -294,6 +294,18 @@ export function agentSessionListEntity(params?: {
   return suffix ? `sessions?${suffix}` : "sessions";
 }
 
+// why: whoever can't start a Session with the Agent gets the latest of any kind, or one used only over A2A would look unused
+export function latestAgentSessionEntity(
+  agentId: string,
+  canStartSession: boolean,
+): string {
+  return agentSessionListEntity({
+    agentId,
+    kind: canStartSession ? "interactive" : undefined,
+    limit: 1,
+  });
+}
+
 export function triggerListEntity(params?: {
   readonly includeFired?: boolean;
 }): string {
