@@ -138,6 +138,8 @@ import {
 import { LongSessionNotice } from "./long-session-notice";
 import { MemoryOffNotice } from "./memory-off-notice";
 import { useLongSessionNotice } from "@/hooks/use-long-session-notice";
+import { useWorkspace } from "@/hooks/use-workspace";
+import { startSessionRecap } from "@/lib/agent-session-recap";
 import { toast } from "sonner";
 import { copyWithToast } from "@/lib/clipboard";
 import { AgentSessionComposer } from "./agent-session-composer";
@@ -219,6 +221,7 @@ export function AgentSessionView({
   const canSendMessages = canSendAgentSessionMessages(ownsWorkspace);
   const canCreateAgents = canCreateAgent(ownsWorkspace);
   const backendUrl = useBackendUrl();
+  const { data: workspace } = useWorkspace(orgId, workspaceId);
   const scope = useMemo(() => ({ orgId, workspaceId }), [orgId, workspaceId]);
   const { mutate: mutateCache } = useSWRConfig();
   const refreshArtifacts = useCallback(() => {
@@ -765,6 +768,17 @@ export function AgentSessionView({
       />
     ) : null;
 
+  const startRecapBeforeLeaving = useCallback(() => {
+    if (!workspace?.memoryExtractionProviderId) return;
+    if (messages.length === 0) return;
+    startSessionRecap(backendUrl, scope, agentSessionId);
+  }, [
+    backendUrl,
+    scope,
+    agentSessionId,
+    workspace?.memoryExtractionProviderId,
+    messages.length,
+  ]);
   const newSessionLoading =
     isLoading ||
     !providersData ||
@@ -801,6 +815,7 @@ export function AgentSessionView({
             agentId={agentId}
             trayOpen={sessionsListShown}
             aria-label="New session"
+            onClick={startRecapBeforeLeaving}
           >
             <BotMessageSquare />
             <span className="hidden lg:inline">New session</span>
@@ -1235,6 +1250,7 @@ export function AgentSessionView({
                             orgId,
                             workspaceId,
                           ).sessions.forAgent(agentId)}
+                          onNewSession={startRecapBeforeLeaving}
                         />
                       )}
                       {contextWindow == null && resolvedModel && (

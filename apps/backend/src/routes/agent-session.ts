@@ -6,6 +6,9 @@ import {
   agentSessionRecap as agentSessionRecapTable,
 } from "../db/schema.ts";
 import { ConflictError, UpstreamError } from "../errors.ts";
+import { logger } from "../logger.ts";
+import { errorLogFields } from "../services/error-log-fields.ts";
+import { processMemoryExtractionSession } from "../services/memory-extraction.ts";
 import {
   agentSessionActiveLeafSchema,
   agentSessionCompactSchema,
@@ -20,7 +23,11 @@ import {
   requireWorkspaceOwner,
   workspaceScopeOf,
 } from "../middleware/authorization.ts";
-import { requireOwned, ownedWhere } from "../services/workspace-resource.ts";
+import {
+  requireOwned,
+  resolveOwned,
+  ownedWhere,
+} from "../services/workspace-resource.ts";
 import {
   agentSessionAgentState,
   requireAgentSessionAgent,
@@ -34,6 +41,7 @@ import { rewriteStorageUrls, deleteStoredPrefix } from "../storage/utils.ts";
 import { agentSessionStorageKeyPrefix } from "../storage/keys.ts";
 import { backendBaseUrl } from "../base-urls.ts";
 import { cancelRun } from "../runs/run-cancel.ts";
+import { runRegistry } from "../runs/run-registry.ts";
 import { agentSessionRunIsLive } from "../runs/agent-session-run-heartbeat.ts";
 import { AGENT_SESSION_BUSY_MESSAGE } from "../runs/sinks/agent-session-sink.ts";
 import { startTurn } from "../services/turn-start.ts";
@@ -267,7 +275,7 @@ agentSession.post(
 );
 
 agentSession.post(
-  "/:agentSessionId/cancel",
+  "/:agentSessionId/recap",
   requireAuth,
   requireOrgAccess(),
   requireWorkspaceAccess,
@@ -281,7 +289,47 @@ agentSession.post(
       workspaceId,
     });
 
-    await cancelRun(agentSessionId);
+    void processMemoryExtractionSession(agentSessionId, {
+      skipQuiet: true,
+      requireOwnSession: true,
+    }).catch((error: unknown) => {
+      logger.error(
+        { ...errorLogFields(error), agentSessionId },
+        "Error starting Session recap",
+      );
+    });
+
+    return c.json({ message: "Recap started" }, 202);
+  },
+);
+
+agentSession.post(
+  "/:agentSessionId/cancel",
+  requireAuth,
+  requireOrgAccess(),
+  requireWorkspaceAccess,
+  requireWorkspaceOwner,
+  async (c) => {
+    const agentSessionId = c.req.param("agentSessionId");
+    const { workspaceId } = workspaceScopeOf(c);
+
+    const cancelledPending = runRegistry.cancelPending(
+      agentSessionId,
+      workspaceId,
+    );
+    const owned = await resolveOwned(db, "agentSession", {
+      id: agentSessionId,
+      workspaceId,
+    });
+    if (owned) {
+      await cancelRun(agentSessionId);
+    } else if (!cancelledPending) {
+      await requireOwned(db, "agentSession", {
+        id: agentSessionId,
+        workspaceId,
+      });
+    }
+
     return c.json({ message: "Cancellation requested" }, 200);
   },
 );

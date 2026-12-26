@@ -231,7 +231,10 @@ Session takes a fresh snapshot on its next Turn.
 
 The extraction job now builds Memory in the background from at most five
 Sessions per Agent, active in the last **30 days**. Once a Session has been quiet
-for an hour, it writes a **Session recap** for that Session; see [What Memory is
+for an hour, it writes a **Session recap** for that Session; pressing **New
+session** to leave one starts its recap at once, and the first message of the
+new Session waits up to five seconds for it, falling back to the last recap or
+an excerpt from the end of the old Session. See [What Memory is
 built from](/concepts/memory-and-context#what-memory-is-built-from) for the
 limit and what is left out. Agents can search those recaps and open the Session
 behind a match.

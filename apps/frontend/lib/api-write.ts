@@ -350,6 +350,7 @@ async function performWrite<TResult, TData>(
   data: TData | undefined,
   revalidateKeys: readonly string[],
   extraHeaders?: Record<string, string>,
+  keepalive?: boolean,
 ): Promise<WriteOutcome<TResult>> {
   const json =
     data !== undefined &&
@@ -369,6 +370,7 @@ async function performWrite<TResult, TData>(
           : json
             ? JSON.stringify(data)
             : (data as Blob | FormData),
+      ...(keepalive ? { keepalive: true } : {}),
     });
   } catch {
     return { outcome: "error", message: "Network request failed" };
@@ -464,18 +466,20 @@ export type WriteAtOptions<TData> = {
   readonly data?: TData;
   readonly revalidateKeys?: readonly string[];
   readonly headers?: Record<string, string>;
+  readonly keepalive?: boolean;
 };
 
 export async function writeAt<TResult = unknown, TData = unknown>(
   url: string,
   options: WriteAtOptions<TData>,
 ): Promise<WriteOutcome<TResult>> {
-  const { method, data, revalidateKeys = [], headers } = options;
+  const { method, data, revalidateKeys = [], headers, keepalive } = options;
   return performWrite<TResult, TData>(
     url,
     method,
     data,
     revalidateKeys,
     headers,
+    keepalive,
   );
 }
