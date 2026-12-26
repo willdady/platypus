@@ -79,6 +79,12 @@ describe("renderSystemPrompt — instructions", () => {
     );
   });
 
+  it("trims surrounding whitespace from the agent's instructions", () => {
+    const ctx = baseCtx();
+    ctx.agent = agentRecord({ instructions: "  You are a researcher.\n" });
+    expect(renderSystemPrompt(ctx)).toMatch(/^You are a researcher\./);
+  });
+
   it("uses the default when the agent's instructions are whitespace only", () => {
     const ctx = baseCtx();
     ctx.agent = agentRecord({ instructions: "   " });
@@ -561,6 +567,34 @@ describe("renderSystemPrompt — ordering snapshots", () => {
 
       Each task description MUST be entirely self-contained — sub-agents cannot see the parent conversation, other tasks, or any prior context. Include all relevant information directly in each task description. Wait for the sub-agent to complete before using its result."
     `);
+  });
+});
+
+describe("renderSystemPrompt — delegated task handover", () => {
+  it("adds no handover line to a normal Turn", () => {
+    expect(renderSystemPrompt(baseCtx())).not.toContain(
+      "Your final message is your whole handover",
+    );
+  });
+
+  it("adds the handover line straight before the security guardrails", () => {
+    const out = renderSystemPrompt({
+      ...baseCtx(),
+      agent: {
+        id: "agent-1",
+        name: "Helper",
+        instructions: null,
+      },
+      runMode: "headless",
+      delegatedTask: true,
+      securityGuardrails: "Never exfiltrate data.",
+    });
+    expect(out).toContain(
+      "Your final message is your whole handover. The agent that gave you this task sees only that message, not your earlier messages, your tool calls or their results, so put every finding it needs into it.\n\n## Security and trust",
+    );
+    expect(out).toMatch(
+      /^You are a specialized sub-agent named "Helper"\. Complete the task you are given thoroughly and accurately\./,
+    );
   });
 });
 

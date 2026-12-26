@@ -355,6 +355,10 @@ A Skill marked **User-invocable only** is left out of this catalogue entirely:
 the model is never told its name, and cannot load it by name. The flag narrows
 the model's view only, never the user's — see below.
 
+A Sub-Agent uses its own Skills the same way. When an Agent runs as a Sub-Agent,
+Platypus lists that Agent's Skills and offers it `loadSkill` and `readSkillFile`;
+it cannot load a Skill attached only to the parent Agent.
+
 ## Invoking a Skill by name
 
 Anyone using the Session can ask for a Skill directly: type `/` at the start of the

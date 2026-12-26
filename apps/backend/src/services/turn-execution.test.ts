@@ -3529,7 +3529,7 @@ describe("User facts for delegated Agents", () => {
   };
 
   const factsPassedToDelegates = () =>
-    delegateToolsCalls.map((args) => args.at(-1));
+    delegateToolsCalls.map((args) => args[8]);
 
   const run = (
     overrides: Partial<Parameters<typeof prepareTurn>[0]>,
@@ -3586,6 +3586,7 @@ describe("User facts for delegated Agents", () => {
 
     expect(reads).toHaveLength(1);
     expect(factsPassedToDelegates()).toEqual([snapshot.facts]);
+    expect(delegateToolsCalls.at(-1)![3]).not.toHaveProperty("a2aClientName");
     expect(turn.stream.system).toContain("Likes coffee.");
     expect(turn.stream.system).toContain("Talked about plans.");
     await turn.dispose();
@@ -3634,6 +3635,10 @@ describe("User facts for delegated Agents", () => {
 
     expect(reads).toHaveLength(1);
     expect(factsPassedToDelegates()).toEqual([snapshot.facts]);
+    expect(delegateToolsCalls.at(-1)![3]).toMatchObject({
+      a2aClientName: "Client One",
+      user: { id: "user-1", name: "Test User" },
+    });
     await turn.dispose();
   });
 
@@ -3658,6 +3663,9 @@ describe("User facts for delegated Agents", () => {
 
     expect(reads).toEqual([]);
     expect(factsPassedToDelegates()).toEqual([[]]);
+    expect(delegateToolsCalls.at(-1)![3]).toMatchObject({
+      a2aClientName: "Client One",
+    });
     await turn.dispose();
   });
 
@@ -3823,6 +3831,101 @@ describe("past Session Memory tools", () => {
 
     expect(turn.stream.tools).not.toHaveProperty("searchPastSessions");
     expect(turn.stream.tools).not.toHaveProperty("readPastSession");
+    await turn.dispose();
+  });
+});
+
+describe("shared context and Skills for delegated Agents", () => {
+  const parent = { ...baseAgent, subAgentIds: ["sub-1", "sub-2"] };
+  const subOne = {
+    ...baseAgent,
+    id: "sub-1",
+    name: "Research Agent",
+    skillIds: ["sub-skill-1"],
+  };
+  const subTwo = { ...baseAgent, id: "sub-2", name: "Coder" };
+
+  beforeEach(() => {
+    delegateToolsCalls.length = 0;
+  });
+
+  it("reads Workspace, Organization, User Contexts, timezone and Sandbox env names once for a Turn with several Sub-Agents", async () => {
+    const base = createInMemoryTurnQueries({
+      workspaces: [{ ...baseWorkspace, context: "Workspace context." }],
+      organizations: [
+        {
+          id: "org-1",
+          name: "Acme",
+          identityContext: "Organization identity.",
+        } as never,
+      ],
+      agents: [parent, subOne, subTwo],
+      providers: [baseProvider],
+      userContexts: [
+        { userId: "user-1", workspaceId: null, content: "Global context." },
+        {
+          userId: "user-1",
+          workspaceId: "ws-1",
+          content: "Workspace user context.",
+        },
+      ],
+      userTimezones: { "user-1": "Australia/Melbourne" },
+      sandboxEnvKeys: { "ws-1": ["OPENAI_API_KEY"] },
+      skills: [
+        {
+          id: "sub-skill-1",
+          workspaceId: "ws-1",
+          name: "research-skill",
+          description: "Looks things up.",
+        },
+      ],
+    });
+    const spies = {
+      getWorkspace: vi.spyOn(base, "getWorkspace"),
+      getOrganization: vi.spyOn(base, "getOrganization"),
+      getUserContexts: vi.spyOn(base, "getUserContexts"),
+      getUserTimezone: vi.spyOn(base, "getUserTimezone"),
+      getSandboxEnvKeys: vi.spyOn(base, "getSandboxEnvKeys"),
+      getSkillsByIds: vi.spyOn(base, "getSkillsByIds"),
+    };
+
+    const turn = await prepareTurn(
+      { ...baseInput, request: { agentId: parent.id } },
+      base,
+    );
+
+    for (const [name, spy] of Object.entries(spies)) {
+      if (name === "getSkillsByIds") continue;
+      expect(spy, name).toHaveBeenCalledTimes(1);
+    }
+    expect(spies.getSkillsByIds).not.toHaveBeenCalled();
+
+    const call = delegateToolsCalls.at(-1)!;
+    expect(call[3]).toEqual({
+      orgId: "org-1",
+      workspace: { id: "ws-1", context: "Workspace context." },
+      user: {
+        id: "user-1",
+        name: "Test User",
+        globalContext: "Global context.",
+        workspaceContext: "Workspace user context.",
+        timezone: "Australia/Melbourne",
+      },
+      organizationIdentityContext: "Organization identity.",
+      sandboxEnvKeys: ["OPENAI_API_KEY"],
+    });
+
+    const loadSkills = call[4] as (agent: unknown) => Promise<unknown>;
+    await expect(loadSkills(subOne)).resolves.toEqual({
+      skills: [{ name: "research-skill", description: "Looks things up." }],
+      permittedSkillIds: ["sub-skill-1"],
+    });
+    expect(spies.getSkillsByIds).toHaveBeenCalledExactlyOnceWith(
+      ["sub-skill-1"],
+      "org-1",
+      "ws-1",
+    );
+
     await turn.dispose();
   });
 });

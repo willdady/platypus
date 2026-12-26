@@ -19,6 +19,17 @@ import type { ParentRunContext, RunStats, RunStatus } from "./types.ts";
 import { DEFAULT_AGENT_MAX_STEPS } from "@platypus/schemas";
 import { TEST_USAGE_MODEL } from "./run-plan.test-fixtures.ts";
 
+const DELEGATE_DEFAULTS = {
+  promptContext: {
+    orgId: "org-1",
+    workspace: { id: "ws-1" },
+    user: { id: "u1", name: "Ada" },
+  },
+  loadSkills: () =>
+    Promise.resolve({ skills: [], permittedSkillIds: [] as string[] }),
+  hasSandboxToolSet: false,
+};
+
 const GATE_SCOPE = {
   orgId: "org-1",
   workspaceId: "ws-1",
@@ -100,6 +111,7 @@ describe("a delegated run inside a parent run", () => {
     const parent = startParent();
 
     const delegate = createSubAgentDelegate({
+      ...DELEGATE_DEFAULTS,
       id: "sa-1",
       name: "Slow Agent",
       plan: {
@@ -191,6 +203,7 @@ describe("a delegated run inside a parent run", () => {
     const registerSpy = vi.spyOn(runRegistry, "register");
 
     const delegate = createSubAgentDelegate({
+      ...DELEGATE_DEFAULTS,
       id: "sa-1",
       name: "Quick Agent",
       plan: {
@@ -262,6 +275,7 @@ describe("a delegated run's Run events", () => {
     setDelegateUsage: ParentRunContext["setDelegateUsage"] = () => undefined,
   ) =>
     createSubAgentDelegate({
+      ...DELEGATE_DEFAULTS,
       id,
       name,
       plan: {
@@ -404,6 +418,7 @@ describe("a delegated run's Token usage", () => {
   ) => {
     let call = 0;
     return createSubAgentDelegate({
+      ...DELEGATE_DEFAULTS,
       id: `sa-${name}`,
       name,
       plan: {
