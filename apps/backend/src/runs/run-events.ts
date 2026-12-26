@@ -15,6 +15,9 @@ import { DELEGATE_TOOL_NAME } from "../tools/turn-tool-names.ts";
 
 const RUN_EVENT_CEILING = 10_000;
 
+// why: lets buffered model chunks reach the stream tap before a delegate opens its event; a timer would not run under fake timers
+const TOOL_INPUT_WAIT_MICROTASKS = 1_000;
+
 export type RunEventScope = {
   recorder: RunEventRecorder;
   parentEventId: string | null;
@@ -133,7 +136,7 @@ export class RunEventRecorder {
       const waiters = this.toolInputWaiters.get(toolCallId) ?? [];
       waiters.push(finish);
       this.toolInputWaiters.set(toolCallId, waiters);
-      let remaining = 1_000;
+      let remaining = TOOL_INPUT_WAIT_MICROTASKS;
       const giveUp = () => {
         if (settled) return;
         if (--remaining === 0) {
@@ -442,7 +445,6 @@ export const wrapToolsWithRunEvents = (
       continue;
     }
     const runExecute = execute as (args: unknown, options: unknown) => unknown;
-    const streamed = name === DELEGATE_TOOL_NAME;
     wrapped[name] = {
       ...tool,
       execute: (args: unknown, options: unknown) => {
@@ -471,13 +473,10 @@ export const wrapToolsWithRunEvents = (
           return runExecute.call(tool, args, scoped);
         };
         if (!wait) return openAndRun();
-        if (streamed) {
-          return (async function* () {
-            await wait;
-            yield* openAndRun() as AsyncGenerator<unknown>;
-          })();
-        }
-        return wait.then(openAndRun);
+        return (async function* () {
+          await wait;
+          yield* openAndRun() as AsyncGenerator<unknown>;
+        })();
       },
     };
   }

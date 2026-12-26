@@ -21,6 +21,7 @@ import { runRegistry } from "../runs/run-registry.ts";
 import { driveOnce } from "../runs/drive.ts";
 import { AgentSessionSink } from "../runs/sinks/agent-session-sink.ts";
 import { archiveAgent } from "../services/agent.ts";
+import { detachResource } from "../services/attachment.ts";
 import { listArtifacts } from "../services/artifact.ts";
 import { createArtifactTools } from "./artifacts.ts";
 import {
@@ -196,7 +197,8 @@ beforeAll(async () => {
       VALUES ('parent-agent', 'ws-1', NULL, 'p-1', 'Parent', 'Coordinates', 'model-x'),
              ('child-agent', 'ws-1', NULL, 'p-1', 'Child', 'Works', 'model-x'),
              ('child-agent-2', 'ws-1', NULL, 'p-1', 'Other Child', 'Also works', 'model-x'),
-             ('twin-agent', 'ws-1', NULL, 'p-1', 'Child', 'Duplicate name', 'model-x');
+             ('twin-agent', 'ws-1', NULL, 'p-1', 'Child', 'Duplicate name', 'model-x'),
+             ('shared-child', NULL, 'org-1', 'p-1', 'Shared Child', 'Shared works', 'model-x');
   `);
 }, 60_000);
 
@@ -207,9 +209,12 @@ beforeEach(async () => {
   await pg.exec(`
     DELETE FROM "artifact";
     DELETE FROM "agent_session";
+    DELETE FROM "attachment" WHERE "resource_id" = 'shared-child';
     UPDATE "agent" SET "archived_at" = NULL;
     INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "status")
       VALUES ('parent-1', 'ws-1', 'parent-agent', 'running');
+    INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+      VALUES ('att-shared-child', 'ws-1', 'agent', 'shared-child');
   `);
 });
 
@@ -389,8 +394,11 @@ describe("a delegated task's Session", () => {
     expect(reply?.metadata).toMatchObject({
       agentId: "child-agent",
       tokenUsage: { inputTokens: 20, outputTokens: 8 },
-      toolDurations: { tc1: expect.any(Number) },
     });
+    expect(
+      (reply?.metadata as { toolDurations?: Record<string, number> })
+        .toolDurations?.tc1,
+    ).toEqual(expect.any(Number));
     const toolPart = reply?.parts.find(
       (part) => (part as { type: string }).type === "tool-work",
     ) as { toolMetadata?: { durationMs?: number } } | undefined;
@@ -619,6 +627,63 @@ describe("a delegated task's Session", () => {
     );
     release.resolve();
     await parent.finish("cancelled");
+  });
+
+  it("ends cancelled when stopped on its own, keeping its task and text", async () => {
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const delegate = createSubAgentDelegate(
+      delegateOptions(parentRunOf(), {
+        plan: {
+          model: modelOf(
+            step(
+              [...text("t1", "Own work"), ...toolCall("tc1", "work")],
+              "tool-calls",
+            ),
+          ),
+          usageModel: TEST_USAGE_MODEL,
+          maxSteps: DEFAULT_AGENT_MAX_STEPS,
+        },
+        loadTools: () =>
+          Promise.resolve(
+            loadedTools({
+              work: {
+                inputSchema: z.object({}),
+                execute: (_args, options) => {
+                  entered.resolve();
+                  return new Promise((resolve, reject) => {
+                    options.abortSignal?.addEventListener(
+                      "abort",
+                      () => reject(new Error("aborted")),
+                      { once: true },
+                    );
+                    void release.promise.then(() => resolve("worked"));
+                  });
+                },
+              },
+            }),
+          ),
+      }),
+    );
+
+    const running = drain(delegate.run("Stopped on its own", {}));
+    await entered.promise;
+    const [child] = await sessions();
+    expect(child.status).toBe("running");
+    expect(runRegistry.cancel(child.id)).toBe(true);
+    const result = await running;
+    expect(result.error).toBeInstanceOf(Error);
+    expect(child.status).toBe("running");
+    const [stopped] = await sessions();
+    expect(stopped.status).toBe("cancelled");
+    const rows = await messages(child.id);
+    expect(rows.find((row) => row.role === "user")?.parts).toEqual([
+      { type: "text", text: "Stopped on its own" },
+    ]);
+    expect(textOf(rows.find((row) => row.role === "assistant"))).toContain(
+      "Own work",
+    );
+    release.resolve();
   });
 
   it("ends cancelled when the parent abandons its Tool call, keeping its text", async () => {
@@ -931,6 +996,53 @@ describe("a delegated task's Session", () => {
         "child-agent",
       ),
     ).resolves.toBeUndefined();
+  });
+
+  it("refuses to detach a Shared Agent while its delegated task works, and allows it after", async () => {
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const delegate = createSubAgentDelegate(
+      delegateOptions(parentRunOf(), {
+        id: "shared-child",
+        name: "Shared Child",
+        plan: {
+          model: modelOf(
+            step(toolCall("tc1", "work"), "tool-calls"),
+            step(text("t1", "Done.")),
+          ),
+          usageModel: TEST_USAGE_MODEL,
+          maxSteps: DEFAULT_AGENT_MAX_STEPS,
+        },
+        loadTools: () =>
+          Promise.resolve(
+            loadedTools({
+              work: {
+                inputSchema: z.object({}),
+                execute: async () => {
+                  entered.resolve();
+                  await release.promise;
+                  return "worked";
+                },
+              },
+            }),
+          ),
+      }),
+    );
+
+    const running = drain(delegate.run("Keep shared busy", {}));
+    await entered.promise;
+    const detach = () =>
+      detachResource({ kind: "workspace" }, "org-1", {
+        resourceType: "agent",
+        resourceId: "shared-child",
+        workspaceId: "ws-1",
+      });
+    await expect(detach()).rejects.toThrow(
+      "This Agent is replying in this Workspace",
+    );
+    release.resolve();
+    await running;
+    await expect(detach()).resolves.toBeUndefined();
   });
 });
 

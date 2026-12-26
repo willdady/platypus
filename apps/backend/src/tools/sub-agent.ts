@@ -59,6 +59,14 @@ export const SUB_AGENT_TRUNCATION_NOTE =
 export const SUB_AGENT_STEP_LIMIT_NOTE =
   "[Incomplete: the sub-agent's loop was stopped at its step limit while it was still working, so the result above is as far as it got and may contain no answer at all. Treat it as partial — do not present it as the sub-agent's complete finding. Delegate the remainder as a narrower task if you need it.]";
 
+const fireAndLog = (
+  work: Promise<unknown>,
+  message: string,
+  fields: Record<string, unknown>,
+): void => {
+  void work.catch((err) => logger.error({ err, ...fields }, message));
+};
+
 type ToolResultSummary = { toolName?: string; output: unknown };
 
 const summarizeToolResult = (
@@ -489,33 +497,27 @@ export const createSubAgentDelegate = (
             lastSnapshot = message;
             const messages = [taskMessage, message];
             if (sink && hasOutput(message)) {
-              void sink
-                .onProgress({
+              fireAndLog(
+                sink.onProgress({
                   runId,
                   messages,
                   stats: run.stats,
-                })
-                .catch((err) =>
-                  logger.error(
-                    { err, runId },
-                    "Error in delegated Session onProgress",
-                  ),
-                );
+                }),
+                "Error in delegated Session onProgress",
+                { runId },
+              );
               if (!outputSeen) {
                 outputSeen = true;
-                void Promise.resolve()
-                  .then(() =>
+                fireAndLog(
+                  Promise.resolve().then(() =>
                     sink.onOutput({
                       runId,
                       messages,
                     }),
-                  )
-                  .catch((err) =>
-                    logger.error(
-                      { err, runId },
-                      "Error in delegated Session onOutput",
-                    ),
-                  );
+                  ),
+                  "Error in delegated Session onOutput",
+                  { runId },
+                );
               }
             }
             entries = activityEntries(message);
