@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 import type { PlatypusUIMessage } from "@platypus/schemas";
 import { authMock } from "@/test/test-utils";
 
@@ -258,10 +258,10 @@ describe("OfferedFiles", () => {
       const control = screen.getByRole(role, { name: "Download" });
       expect(control).toHaveTextContent(/^$/);
 
-      fireEvent.focus(control);
+      act(() => control.focus());
       expect(screen.getByRole("tooltip")).toHaveTextContent("Download");
 
-      fireEvent.blur(control);
+      act(() => control.blur());
       expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
     }
   });
