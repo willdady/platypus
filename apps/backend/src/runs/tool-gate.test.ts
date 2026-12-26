@@ -1028,6 +1028,23 @@ describe("a Tool gate's result stage", () => {
       id: "sub-1",
       name: "Researcher",
       description: "Researches.",
+      start: () => ({
+        sessionId: "sub-1-session",
+        outcome: Promise.resolve({
+          status: "succeeded",
+          text: "SECRET-FINDING",
+        }),
+        progress: (async function* () {
+          ran = true;
+          await Promise.resolve();
+          yield {
+            entries: [
+              { type: "tool-call", toolName: "search", status: "completed" },
+            ],
+          };
+        })(),
+        cancel: () => Promise.resolve(),
+      }),
       run: async function* () {
         ran = true;
         await Promise.resolve();
@@ -1123,6 +1140,19 @@ describe("a Tool gate's result stage", () => {
       id: "sub-1",
       name: "Researcher",
       description: "Researches.",
+      start: () => ({
+        sessionId: "sub-1-session",
+        outcome: Promise.resolve({
+          status: "succeeded",
+          text: "SECRET-FINDING",
+        }),
+        progress: (async function* () {
+          await Promise.resolve();
+          yield { entries: [{ type: "failed", status: "error", error: "x" }] };
+          throw new Error("Partial output before the failure:\nPARTIAL-SECRET");
+        })(),
+        cancel: () => Promise.resolve(),
+      }),
       run: async function* () {
         await Promise.resolve();
         yield { entries: [{ type: "failed", status: "error", error: "x" }] };

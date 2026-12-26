@@ -201,6 +201,34 @@ export type ToolSessionOptions = {
   interactive: boolean;
 };
 
+// why: a delegated Task either nests its Tools in the parent Turn's session or opens its own to outlive it
+export const openSubAgentToolSession = async (
+  parent: ToolSession,
+  scope: ToolSessionScope,
+  agent: ToolSessionAgent,
+  sessionId: string,
+  textBudgetChars: number | undefined,
+  queries: ToolSessionQueries,
+  load: { closeWithParentSession: boolean; signal?: AbortSignal },
+): Promise<ToolSession> => {
+  if (load.closeWithParentSession) {
+    return parent.nest(agent, sessionId, textBudgetChars);
+  }
+  return openToolSession(
+    {
+      ...scope,
+      sessionId,
+      textBudgetChars: textBudgetChars ?? scope.textBudgetChars,
+    },
+    agent,
+    queries,
+    {
+      ...(load.signal ? { signal: load.signal } : {}),
+      interactive: false,
+    },
+  );
+};
+
 const DOWNLOAD_TOOL_NAME = "fsDownload";
 
 export const openToolSession = async (
