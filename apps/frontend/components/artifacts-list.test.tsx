@@ -71,7 +71,7 @@ describe("ArtifactsList", () => {
     );
   });
 
-  it("shows Created by linking to the available Agent", () => {
+  it("names the creating Agent as plain text", () => {
     mockScopedSWR(
       {
         "/artifacts": list([
@@ -80,89 +80,14 @@ describe("ArtifactsList", () => {
             createdByAgentName: "Helper",
           }),
         ]),
-        "/agents": [{ id: "agent-1", name: "Helper" }],
-        "/agents?archived=true": [],
       },
       { strict: true },
     );
     renderArtifacts();
 
-    expect(screen.getByText(/Created by/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Helper" })).toHaveAttribute(
-      "href",
-      "/org1/workspace/ws1/agents/agent-1",
-    );
-  });
-
-  it("links Created by to the archived Agent's Sessions", () => {
-    mockScopedSWR(
-      {
-        "/artifacts": list([
-          artifact({
-            createdByAgentId: "agent-old",
-            createdByAgentName: "Old Helper",
-          }),
-        ]),
-        "/agents?archived=true": [{ id: "agent-old", name: "Old Helper" }],
-        "/agents": [],
-      },
-      { strict: true },
-    );
-    renderArtifacts();
-
-    expect(screen.getByRole("link", { name: "Old Helper" })).toHaveAttribute(
-      "href",
-      "/org1/workspace/ws1/agents/agent-old/sessions?sessions=agent-old",
-    );
-  });
-
-  it("links Created by to a detached Agent's Sessions", () => {
-    mockScopedSWR(
-      {
-        "/artifacts": list([
-          artifact({
-            createdByAgentId: "agent-detached",
-            createdByAgentName: "Detached Helper",
-          }),
-        ]),
-        "/agents?archived=true": [
-          { id: "agent-detached", name: "Detached Helper", reason: "detached" },
-        ],
-        "/agents": [],
-      },
-      { strict: true },
-    );
-    renderArtifacts();
-
-    expect(screen.getByText("Detached Helper")).toBeInTheDocument();
+    expect(screen.getByText("Created by Helper")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Detached Helper" }),
-    ).toHaveAttribute(
-      "href",
-      "/org1/workspace/ws1/agents/agent-detached/sessions?sessions=agent-detached",
-    );
-  });
-
-  it("shows Created by as plain text when the Agent is unavailable here", () => {
-    mockScopedSWR(
-      {
-        "/artifacts": list([
-          artifact({
-            createdByAgentId: "agent-gone",
-            createdByAgentName: "Gone Helper",
-          }),
-        ]),
-        "/agents": [],
-        "/agents?archived=true": [],
-      },
-      { strict: true },
-    );
-    renderArtifacts();
-
-    expect(screen.getByText(/Created by/)).toBeInTheDocument();
-    expect(screen.getByText("Gone Helper")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("link", { name: "Gone Helper" }),
+      screen.queryByRole("link", { name: /Helper/ }),
     ).not.toBeInTheDocument();
   });
 

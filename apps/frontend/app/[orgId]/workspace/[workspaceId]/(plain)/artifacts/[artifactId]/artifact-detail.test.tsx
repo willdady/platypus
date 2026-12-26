@@ -3,8 +3,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { formatDateTime } from "@/lib/format-date";
 import { selectOption } from "@/test/test-utils";
 
-const { artifactHook, versionsHook, scopedList } = vi.hoisted(() => ({
-  scopedList: vi.fn(() => ({ results: [] as unknown[] })),
+const { artifactHook, versionsHook } = vi.hoisted(() => ({
   artifactHook:
     vi.fn<
       (
@@ -33,9 +32,6 @@ vi.mock("@/hooks/use-artifact", async (importOriginal) => {
   };
 });
 vi.mock("@/lib/clipboard", () => ({ copyWithToast: vi.fn(async () => true) }));
-vi.mock("@/hooks/use-scoped-list", () => ({
-  useScopedList: () => scopedList(),
-}));
 vi.mock("@/components/auth-provider", () => ({
   useAuth: () => ({ user: { id: "u1" }, isPending: false }),
   useBackendUrl: () => "http://test",
@@ -148,8 +144,6 @@ function pickVersionOne() {
 
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
-  scopedList.mockReset();
-  scopedList.mockReturnValue({ results: [] });
   artifactHook.mockReset();
   artifactHook.mockImplementation(
     (_scope: unknown, _id: string, version?: number) => ({
@@ -171,21 +165,18 @@ describe("ArtifactDetail", () => {
     artifactHook.mockImplementation(() => ({
       data: {
         ...latest,
-        artifact: { ...artifact, createdByAgentId: "agent-1" },
+        artifact: {
+          ...artifact,
+          createdByAgentId: "agent-1",
+          createdByAgentName: "Helper",
+        },
       },
       isLoading: false,
     }));
-    scopedList.mockReturnValue({
-      results: [{ id: "agent-1", name: "Helper" }],
-    });
 
     renderDetail();
 
-    expect(screen.getByText(/Created by/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Helper" })).toHaveAttribute(
-      "href",
-      "/org-1/workspace/ws-1/agents/agent-1",
-    );
+    expect(screen.getByText("Created by Helper")).toBeInTheDocument();
   });
 
   it("offers no source Session link on the detail view", () => {

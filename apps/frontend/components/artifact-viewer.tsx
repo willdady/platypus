@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useState } from "react";
-import type { Agent, ArchivedAgent, ArtifactType } from "@platypus/schemas";
+import type { ArtifactType } from "@platypus/schemas";
 import {
   CopyIcon,
   DownloadIcon,
@@ -25,8 +25,6 @@ import { formatDateTime } from "@/lib/format-date";
 import { artifactTypeLabel } from "@/lib/artifact-file";
 import { downloadArtifactContent } from "@/lib/artifact-download";
 import { cn } from "@/lib/utils";
-import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
-import { resolveArtifactCreator } from "@/lib/artifact-creator";
 import {
   isArtifactDeleted,
   useArtifact,
@@ -36,7 +34,6 @@ import { ArtifactMarkdown, fencedCode } from "./artifact-markdown";
 import { ArtifactPreviewFrame } from "./artifact-preview-frame";
 import { IconAction } from "./icon-action";
 import { ArtifactCreatedBy } from "./artifact-created-by";
-import { useScopedList } from "@/hooks/use-scoped-list";
 import { isFramedArtifactType } from "@/lib/artifact-frame";
 import { ListError, ListState } from "./list-state";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -135,26 +132,7 @@ export function ArtifactViewer({
     selected,
   );
   const { data: versions } = useArtifactVersions(scope, artifactId);
-  const createdByAgentId = data?.artifact.createdByAgentId;
-  const { results: agents } = useScopedList<Agent>(
-    "agents",
-    showCreator && createdByAgentId ? scope : null,
-  );
-  const { results: archivedAgents } = useScopedList<ArchivedAgent>(
-    ARCHIVED_AGENTS_ENTITY,
-    showCreator && createdByAgentId ? scope : null,
-  );
-  const createdBy =
-    showCreator && data
-      ? resolveArtifactCreator({
-          createdByAgentId: data.artifact.createdByAgentId,
-          createdByAgentName: data.artifact.createdByAgentName,
-          activeAgents: agents,
-          archivedAgents,
-          orgId,
-          workspaceId,
-        })
-      : null;
+  const createdByName = showCreator ? data?.artifact.createdByAgentName : null;
 
   if (error && isArtifactDeleted(error)) {
     return (
@@ -228,7 +206,7 @@ export function ArtifactViewer({
               </span>
             )}
             {!isLatest && <Badge variant="outline">Read-only</Badge>}
-            <ArtifactCreatedBy name={createdBy?.name} href={createdBy?.href} />
+            <ArtifactCreatedBy name={createdByName} />
           </span>
         }
         actions={

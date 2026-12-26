@@ -57,7 +57,6 @@ function trayTabFor({
   agentSessionId: string;
   delegatedSessions: readonly SessionListRow[];
 }): TrayTab {
-  if (delegatedSessions.length === 0) return "sessions";
   if (chosenTab) return chosenTab;
   const openIsDelegated =
     openSessionIsDelegated ||
@@ -66,6 +65,19 @@ function trayTabFor({
         session.id === agentSessionId && session.delegatedBy !== undefined,
     );
   return openIsDelegated ? "delegated" : "sessions";
+}
+
+function shownCount(count: number) {
+  return count > MAX_SHOWN_COUNT ? `${MAX_SHOWN_COUNT}+` : count;
+}
+
+function TabCount({ count }: { count: number | undefined }) {
+  if (count === undefined) return null;
+  return (
+    <span className="ml-1.5 text-muted-foreground tabular-nums">
+      {shownCount(count)}
+    </span>
+  );
 }
 
 function useRunningSessions(agentId: string | undefined, scope: Scope) {
@@ -149,9 +161,7 @@ export function AgentSessionsButton({
       ) : (
         <MessageSquare aria-hidden="true" />
       )}
-      <span className="hidden lg:inline">
-        {count > MAX_SHOWN_COUNT ? `${MAX_SHOWN_COUNT}+` : count}
-      </span>
+      <span className="hidden lg:inline">{shownCount(count)}</span>
     </Button>
   );
 }
@@ -212,7 +222,6 @@ export function AgentSessionsPanel({
     agentSessionId,
     delegatedSessions: delegatedPaging.results,
   });
-  const hasDelegated = delegatedPaging.results.length > 0;
 
   // why: a global refresh skips infinite lists, so this one follows the turn and the running Sessions itself
   const runningIds = running?.results.map((session) => session.id).join();
@@ -254,26 +263,24 @@ export function AgentSessionsPanel({
   useLayoutEffect(() => {
     if (activeLoaded && listRef.current)
       listRef.current.scrollTop = scrollTopByAgentTab.get(scrollKey) ?? 0;
-  }, [activeLoaded, scrollKey, hasDelegated]);
+  }, [activeLoaded, scrollKey]);
 
-  const {
-    hasMore: activeHasMore,
-    isLoadingMore: activeIsLoadingMore,
-    setSize: activeSetSize,
-  } = activePaging;
-  const loadMoreRef = useRef<HTMLButtonElement>(null);
+  const { isLoadingMore: activeIsLoadingMore, setSize: activeSetSize } =
+    activePaging;
+  // why: a tab's content mounts after the switch, so the effect must follow the button, not the tab
+  const [loadMoreElement, setLoadMoreElement] =
+    useState<HTMLButtonElement | null>(null);
   useEffect(() => {
-    const button = loadMoreRef.current;
-    if (!button || activeIsLoadingMore) return;
+    if (!loadMoreElement || activeIsLoadingMore) return;
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry?.isIntersecting) void activeSetSize((current) => current + 1);
       },
       { root: listRef.current, rootMargin: "200px" },
     );
-    observer.observe(button);
+    observer.observe(loadMoreElement);
     return () => observer.disconnect();
-  }, [activeHasMore, activeIsLoadingMore, activeSetSize]);
+  }, [loadMoreElement, activeIsLoadingMore, activeSetSize]);
 
   const list = (label: string, sessions: SessionListRow[]) => (
     <div>
@@ -299,7 +306,7 @@ export function AgentSessionsPanel({
   const loadMoreButton = (paging: typeof sessionsPaging) =>
     paging.hasMore ? (
       <Button
-        ref={loadMoreRef}
+        ref={setLoadMoreElement}
         variant="ghost"
         size="sm"
         className="self-center"
@@ -356,6 +363,11 @@ export function AgentSessionsPanel({
     delegatedPaging,
     { subject: "delegated tasks", loadingLabel: "Loading delegated tasks" },
     <div className="flex flex-col gap-6">
+      {delegatedPaging.results.length === 0 && (
+        <ListState variant="empty">
+          No other agent has delegated a task to this one yet.
+        </ListState>
+      )}
       <ul aria-label="Delegated tasks" className="flex flex-col gap-0.5">
         {delegatedPaging.results.map((session) => (
           <AgentSessionRow
@@ -379,7 +391,7 @@ export function AgentSessionsPanel({
     </div>,
   );
 
-  const header = (tabs?: ReactNode) => (
+  const header = (tabs: ReactNode) => (
     <div className="flex flex-col gap-3 border-b px-4 py-3">
       <div className="flex items-center justify-between">
         <h2 className="font-medium text-sm">Sessions with this agent</h2>
@@ -414,35 +426,32 @@ export function AgentSessionsPanel({
       aria-label="Agent sessions"
       className="flex size-full flex-col overflow-hidden"
     >
-      {hasDelegated ? (
-        <Tabs
-          value={activeTab}
-          onValueChange={(value) => selectTab(value as TrayTab)}
-          className="flex min-h-0 flex-1 flex-col"
-        >
-          {header(
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="sessions">Sessions</TabsTrigger>
-              <TabsTrigger value="delegated">Delegated tasks</TabsTrigger>
-            </TabsList>,
-          )}
-          {body(
-            <>
-              <TabsContent value="sessions" className="mt-0">
-                {sessionsContent}
-              </TabsContent>
-              <TabsContent value="delegated" className="mt-0">
-                {delegatedContent}
-              </TabsContent>
-            </>,
-          )}
-        </Tabs>
-      ) : (
-        <>
-          {header()}
-          {body(sessionsContent)}
-        </>
-      )}
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => selectTab(value as TrayTab)}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        {header(
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="sessions">
+              Sessions <TabCount count={sessionsPaging.totalCount} />
+            </TabsTrigger>
+            <TabsTrigger value="delegated">
+              Delegated tasks <TabCount count={delegatedPaging.totalCount} />
+            </TabsTrigger>
+          </TabsList>,
+        )}
+        {body(
+          <>
+            <TabsContent value="sessions" className="mt-0">
+              {sessionsContent}
+            </TabsContent>
+            <TabsContent value="delegated" className="mt-0">
+              {delegatedContent}
+            </TabsContent>
+          </>,
+        )}
+      </Tabs>
       <AgentSessionDeleteDialog
         scope={scope}
         agentSessionId={deleteFlow.target?.id}
