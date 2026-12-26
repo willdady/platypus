@@ -435,6 +435,46 @@ describe("createAgentSessionTools", () => {
       ).not.toContain("chat-1");
     });
 
+    it("hides both a delegated task's own Session and its parent's from its Tools", async () => {
+      seedDb({
+        agent_session: [
+          agentSessionRow("chat-parent", { agentId: "agent-1" }),
+          agentSessionRow("chat-delegated", {
+            agentId: "agent-2",
+            parentAgentSessionId: "chat-parent",
+            activeLeafId: "m-child",
+          }),
+          agentSessionRow("chat-sibling", { agentId: "agent-1" }),
+        ],
+        agent: [
+          { id: "agent-1", name: "Parent Agent" },
+          { id: "agent-2", name: "Child Agent" },
+        ],
+        agent_session_message: [
+          messageRow("chat-parent", "m-parent", null, "user", 1),
+          messageRow("chat-delegated", "m-child", null, "user", 2),
+          messageRow("chat-sibling", "m-sibling", null, "user", 3),
+        ],
+      });
+
+      const delegatedTools = createTools("chat-delegated");
+
+      expect(
+        await callTool(delegatedTools.readTranscript, {
+          agentSessionId: "chat-delegated",
+        }),
+      ).toEqual({ error: "A Session cannot read its own Transcript." });
+      expect(
+        await callTool(delegatedTools.readTranscript, {
+          agentSessionId: "chat-parent",
+        }),
+      ).toEqual({ error: "A Session cannot read its own Transcript." });
+      const listed = await callOkTool(delegatedTools.listSessions, {});
+      expect(listed.sessions.map((session) => session.id)).toEqual([
+        "chat-sibling",
+      ]);
+    });
+
     it("names the Session and its Agent in the header", async () => {
       seedAgentSession({}, [messageRow("chat-1", "u1", null, "user", 1)]);
 

@@ -261,6 +261,12 @@ instructions. It picks one by name and hands it a task; that runs the Sub-Agent
 (with its own model, Instructions, and tools) and returns the result. This lets
 a coordinator Agent stay focused while specialists do the detailed work.
 
+Each delegated task is saved as its own Session of the Sub-Agent that did it,
+with the Session that delegated it as its parent, from the moment it starts. Its
+Transcript holds the task and the reply, it stores no Memory snapshot and writes
+no Transcript summary, and it is read-only to you. The parent's message carries
+the id of the delegated Session, so it stays findable after a failed task too.
+
 <Callout type="info">
   The Sub-Agent's **name** is how the parent picks it, and its **Description**
   is how the parent decides when to. Both are worth writing for that reader. Two
@@ -522,8 +528,8 @@ first.
 
 Archiving is refused with a message while a Trigger still uses the Agent, naming
 each Trigger to delete or switch, or while the Agent is replying in any Session,
-including an A2A Session or a Trigger run. Stop it or wait until it finishes,
-then archive it. The confirmation says the Agent leaves the sidebar and can't be
+including an A2A Session, a Trigger run or a delegated task. Stop it or wait
+until it finishes, then archive it. The confirmation says the Agent leaves the sidebar and can't be
 used until restored, that its Sessions are kept, and lists the [A2A
 endpoints](/building-with-platypus/a2a-endpoints#agent-archived) that stop
 answering until then.
@@ -557,8 +563,9 @@ hidden marks and A2A endpoints went when it was
 [detached](#detaching-a-shared-agent).
 
 An archived Agent disappears from a parent Agent's **Sub-Agents** card, but the
-link is kept, even if you edit the parent. A delegation already running when the
-Sub-Agent is archived finishes. While archived, an Agent still counts as using
+link is kept, even if you edit the parent. Archiving is refused while the Agent
+works on a delegated task; once the task ends, it can be archived. While
+archived, an Agent still counts as using
 its **Provider**, so deleting the Provider is refused and names it as
 `(archived)`. An [A2A
 endpoint](/building-with-platypus/a2a-endpoints#agent-archived) whose Agent is
@@ -584,8 +591,8 @@ Instructions, model, Tools or other settings appear in any Workspace response.
 
 The detach confirmation says its Sessions here are kept and become read-only.
 Detaching is refused while the Agent is replying in any Session in that
-Workspace, including an A2A Session or a Trigger run; stop it or wait until it
-finishes, then detach it. Replies in other Workspaces don't block a detach, and
+Workspace, including an A2A Session, a Trigger run or a delegated task; stop it
+or wait until it finishes, then detach it. Replies in other Workspaces don't block a detach, and
 stale runs are ignored. Attaching the Shared Agent again with **Attach shared
 agent** brings it back to the sidebar with its Sessions, which can be continued
 again. The pin, hidden mark and A2A endpoints do not come back.

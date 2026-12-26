@@ -31,6 +31,8 @@ export type RunLifecycle = {
   setUsageModel: (model: UsageModel) => void;
   setDelegateUsage: (delegateRunId: RunId, stats: RunStats) => void;
   delegatedUsage: () => readonly ModelUsage[];
+  setDelegatedSession: (toolCallId: string, agentSessionId: string) => void;
+  delegatedSessions: () => ReadonlyMap<string, string>;
   setStats: (next: RunStats) => void;
   onStep: (step: RunStep) => void;
   onStreamChunk: () => void;
@@ -65,6 +67,7 @@ export const startRun = (params: {
   let ownUsage: ModelUsage[] = [];
   let delegated: ModelUsage[] = [];
   const delegateReports = new Map<RunId, readonly ModelUsage[]>();
+  let delegatedSessions = new Map<string, string>();
   const reported = (): RunStats =>
     withDelegatedUsage(stats, usageModel, delegated, ownUsage);
   let terminated = false;
@@ -245,6 +248,13 @@ export const startRun = (params: {
       delegated = mergeUsageByModel([...delegateReports.values()].flat());
     },
     delegatedUsage: () => delegated,
+    setDelegatedSession: (toolCallId, agentSessionId) => {
+      delegatedSessions = new Map(delegatedSessions).set(
+        toolCallId,
+        agentSessionId,
+      );
+    },
+    delegatedSessions: () => delegatedSessions,
     onStep,
     onStreamChunk: () => handle.noteActivity(),
     onActivity,

@@ -293,11 +293,23 @@ describe("createArtifactTools", () => {
       { interactive: true },
     );
 
+    const delegatedSessionId = "delegated-1";
+    fake.tables.agent_session = [
+      {
+        id: delegatedSessionId,
+        workspaceId,
+        parentAgentSessionId: agentSessionId,
+      },
+    ];
+
     try {
-      const child = await parent.nest({
-        id: "sub-agent-1",
-        toolSetIds: [toolSetId],
-      });
+      const child = await parent.nest(
+        {
+          id: "sub-agent-1",
+          toolSetIds: [toolSetId],
+        },
+        delegatedSessionId,
+      );
       const created = (await callOkTool(child.tools.createArtifact, {
         title: "Delegated notes",
         type: "markdown",
@@ -307,7 +319,7 @@ describe("createArtifactTools", () => {
       expect(artifacts()).toContainEqual(
         expect.objectContaining({
           id: created.id,
-          sourceAgentSessionId: agentSessionId,
+          sourceAgentSessionId: delegatedSessionId,
           createdByAgentId: "sub-agent-1",
         }),
       );

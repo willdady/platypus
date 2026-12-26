@@ -63,6 +63,10 @@ export type AgentSessionSinkParams = {
     | {
         agentId: string;
         triggerRunId: string;
+      }
+    | {
+        agentId: string;
+        parentAgentSessionId: string;
       };
   // why: the Agent is fixed before a reply exists, so a turn that fails before resolving still keeps it
   agentId?: string;
@@ -368,7 +372,7 @@ export class AgentSessionSink implements RunSink {
       }
       const written = outcome === "written";
 
-      if (written && this.plan && !this.keepsTriggerRun) {
+      if (written && this.plan && !this.skipsTranscriptSummary) {
         this.scheduleTranscriptSummary();
       }
 
@@ -378,10 +382,11 @@ export class AgentSessionSink implements RunSink {
     }
   }
 
-  private get keepsTriggerRun(): boolean {
+  private get skipsTranscriptSummary(): boolean {
     return (
       !!this.params.newAgentSession &&
-      "triggerRunId" in this.params.newAgentSession
+      ("triggerRunId" in this.params.newAgentSession ||
+        "parentAgentSessionId" in this.params.newAgentSession)
     );
   }
 

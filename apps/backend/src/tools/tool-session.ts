@@ -189,6 +189,7 @@ export type ToolSession = {
   unloadedToolSets: readonly UnloadedToolSet[];
   nest: (
     agent: ToolSessionAgent,
+    sessionId: string,
     textBudgetChars?: number,
   ) => Promise<ToolSession>;
   registerCloser: CoreCloserRegistrar;
@@ -528,9 +529,17 @@ export const openToolSession = async (
     if (!interactive) delete tools[DOWNLOAD_TOOL_NAME];
   }
 
-  const nest: ToolSession["nest"] = async (nestedAgent, textBudgetChars) => {
+  const nest: ToolSession["nest"] = async (
+    nestedAgent,
+    sessionId,
+    textBudgetChars,
+  ) => {
     const child = await openToolSession(
-      { ...scope, textBudgetChars: textBudgetChars ?? scope.textBudgetChars },
+      {
+        ...scope,
+        sessionId,
+        textBudgetChars: textBudgetChars ?? scope.textBudgetChars,
+      },
       nestedAgent,
       queries,
       {

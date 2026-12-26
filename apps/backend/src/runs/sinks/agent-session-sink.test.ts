@@ -1314,6 +1314,57 @@ describe("AgentSessionSink — a Trigger run's Session", () => {
   });
 });
 
+describe("AgentSessionSink — a delegated task's Session", () => {
+  beforeEach(() => {
+    resetMockDb();
+    mockAfterTurn.mockReset();
+  });
+
+  const instruction: PlatypusUIMessage = {
+    id: "m-task",
+    role: "user",
+    parts: [{ type: "text", text: "Audit the board" }],
+  };
+
+  it("creates the Session bound to its parent with its task and reply, and never summarises it", async () => {
+    const fake = seedDb({
+      workspace,
+      agent: [{ id: "a1", workspaceId: "ws-1", organizationId: null }],
+      agent_session: [{ id: "parent-1", workspaceId: "ws-1", agentId: "a1" }],
+    });
+    const sink = submitSink({
+      message: instruction,
+      parentId: null,
+      newAgentSession: {
+        agentId: "a1",
+        parentAgentSessionId: "parent-1",
+      },
+    });
+
+    await runTurn(sink, [instruction], [instruction, reply("done")], {
+      ...planWithAgent,
+      contextWindow: 10,
+    });
+
+    expect(rowOf(fake, "agent_session", "chat-1")).toMatchObject({
+      parentAgentSessionId: "parent-1",
+      agentId: "a1",
+      status: "succeeded",
+      memorySnapshot: null,
+      activeLeafId: "r1",
+    });
+    expect(rowOf(fake, "agent_session_message", "m-task")).toMatchObject({
+      role: "user",
+      parentId: null,
+    });
+    expect(rowOf(fake, "agent_session_message", "r1")).toMatchObject({
+      role: "assistant",
+      parentId: "m-task",
+    });
+    expect(mockAfterTurn).not.toHaveBeenCalled();
+  });
+});
+
 describe("AgentSessionSink — a run stopped while onStart is still committing", () => {
   beforeEach(() => {
     resetMockDb();

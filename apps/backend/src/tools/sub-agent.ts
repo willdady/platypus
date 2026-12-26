@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { getToolName, isToolUIPart, tool, type Tool } from "ai";
+import {
+  createIdGenerator,
+  getToolName,
+  isToolUIPart,
+  tool,
+  type Tool,
+} from "ai";
 import { z } from "zod";
 import { logger } from "../logger.ts";
 import { startRun } from "../runs/run-lifecycle.ts";
@@ -10,7 +16,11 @@ import { registerToolResultReshaper } from "../services/tool-result.ts";
 import {
   DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
   SANDBOX_TOOLSET_ID,
+  type ConcreteModelId,
   type Skill,
+  type SubAgentActivity,
+  type SubAgentActivityEntry,
+  type UnloadedToolSet,
 } from "@platypus/schemas";
 import {
   renderSystemPrompt,
@@ -21,19 +31,17 @@ import {
   type MemoryFact,
 } from "../services/memory-retrieval.ts";
 import { addSkillTools } from "./skill.ts";
-import { errorMessage } from "../utils/error-message.ts";
+import { errorMessage, toError } from "../utils/error-message.ts";
 import type { GenerationPlan } from "../runs/agent-plan.ts";
 import { runRegistry } from "../runs/run-registry.ts";
 import { describeSdkError } from "../runs/stream-error.ts";
 import { runEventScopeOf, type RunEventScope } from "../runs/run-events.ts";
-import type { FallbackTurn, ParentRunContext } from "../runs/types.ts";
+import type { ParentRunContext } from "../runs/types.ts";
 import { actorUserId, workspaceScopeForSubAgent } from "../scope.ts";
 import { wrapToolsWithActivity } from "../services/tool-activity.ts";
+import { hasOutput } from "../runs/first-output.ts";
+import { AgentSessionSink } from "../runs/sinks/agent-session-sink.ts";
 import type { PlatypusUIMessage } from "../types.ts";
-import type {
-  SubAgentActivity,
-  SubAgentActivityEntry,
-} from "@platypus/schemas";
 import { DELEGATE_TOOL_NAME } from "./turn-tool-names.ts";
 import type { ToolGateScope } from "../tool-gates/index.ts";
 
@@ -41,6 +49,8 @@ export type LoadedSubAgentTools = {
   tools: Record<string, Tool>;
   readOnlyToolNames: ReadonlySet<string>;
   gateScope: ToolGateScope;
+  dispose?: () => Promise<void>;
+  unloadedToolSets?: readonly UnloadedToolSet[];
 };
 
 export const SUB_AGENT_TRUNCATION_NOTE =
@@ -159,7 +169,7 @@ interface SubAgentDelegateOptions {
   name: string;
   description?: string;
   instructions?: string;
-  loadTools: () => Promise<LoadedSubAgentTools>;
+  loadTools: (sessionId: string) => Promise<LoadedSubAgentTools>;
   loadSkills: () => Promise<SubAgentSkills>;
   hasSandboxToolSet: boolean;
   promptContext: DelegatedPromptContext;
@@ -179,6 +189,7 @@ export type SubAgentDelegate = {
     options: {
       abortSignal?: AbortSignal;
       events?: RunEventScope;
+      toolCallId?: string;
     },
   ) => AsyncGenerator<SubAgentActivity>;
 };
@@ -207,22 +218,13 @@ export const createSubAgentDelegate = (
     instructions: instructions ?? null,
   };
 
-  let loaded:
-    | Promise<{
-        tools: Record<string, Tool>;
-        readOnlyToolNames: ReadonlySet<string>;
-        gateScope: ToolGateScope;
-        system: string;
-        fallback: FallbackTurn | undefined;
-      }>
-    | undefined;
-
-  const load = () =>
-    (loaded ??= (async () => {
-      const [loadedTools, skillSet] = await Promise.all([
-        loadTools(),
-        loadSkills(),
-      ]);
+  const load = async (sessionId: string) => {
+    const skillsPromise = loadSkills();
+    void skillsPromise.catch(() => undefined);
+    let loadedTools: LoadedSubAgentTools | undefined;
+    try {
+      loadedTools = await loadTools(sessionId);
+      const skillSet = await skillsPromise;
       const tools = { ...loadedTools.tools };
       addSkillTools(tools, {
         orgId: context.orgId,
@@ -256,6 +258,10 @@ export const createSubAgentDelegate = (
         tools,
         readOnlyToolNames: loadedTools.readOnlyToolNames,
         gateScope: loadedTools.gateScope,
+        ...(loadedTools.dispose ? { dispose: loadedTools.dispose } : {}),
+        ...(loadedTools.unloadedToolSets
+          ? { unloadedToolSets: loadedTools.unloadedToolSets }
+          : {}),
         system: buildSystem(guardrails, plan.textBudgetChars),
         fallback: fallback
           ? {
@@ -267,7 +273,11 @@ export const createSubAgentDelegate = (
             }
           : undefined,
       };
-    })());
+    } catch (error) {
+      await loadedTools?.dispose?.();
+      throw error;
+    }
+  };
 
   return {
     id,
@@ -275,14 +285,40 @@ export const createSubAgentDelegate = (
     description,
     run: async function* (
       task,
-      { abortSignal: parentSignal, events },
+      { abortSignal: parentSignal, events, toolCallId },
     ): AsyncGenerator<SubAgentActivity> {
-      const runId = `sub_${randomUUID()}`;
+      const runId = randomUUID();
       const scope = parentRun
         ? workspaceScopeForSubAgent(parentRun.scope, parentRun.runId)
         : undefined;
+      const nextMessageId = createIdGenerator({ prefix: "msg", size: 16 });
+      const taskMessage: PlatypusUIMessage = {
+        id: nextMessageId(),
+        role: "user",
+        parts: [{ type: "text", text: task }],
+      };
+      const replyMessageId = nextMessageId();
+      const sink = parentRun
+        ? new AgentSessionSink({
+            orgId: parentRun.scope.orgId,
+            workspaceId: parentRun.scope.workspaceId,
+            ownerId: actorUserId(parentRun.scope.principal),
+            message: taskMessage,
+            parentId: null,
+            newAgentSession: {
+              agentId: id,
+              parentAgentSessionId: parentRun.runId,
+            },
+          })
+        : undefined;
 
       let rawFinishReason: string | undefined;
+      let lastSnapshot: PlatypusUIMessage | undefined;
+      let finalSnapshot: PlatypusUIMessage | undefined;
+      const messagesForFinish = (): PlatypusUIMessage[] => {
+        const reply = finalSnapshot ?? lastSnapshot;
+        return reply ? [taskMessage, reply] : [taskMessage];
+      };
 
       const run = startRun({
         runId,
@@ -296,8 +332,24 @@ export const createSubAgentDelegate = (
           actorUserId: scope ? actorUserId(scope.principal) : undefined,
         },
         onStepProgress: (stats) => parentRun?.setDelegateUsage(runId, stats),
-        onTerminate: ({ status, error, stats }) => {
+        onTerminate: async ({ status, error, stats }) => {
           parentRun?.setDelegateUsage(runId, stats);
+          if (sink) {
+            try {
+              await sink.onFinish({
+                runId,
+                status,
+                messages: messagesForFinish(),
+                stats,
+                ...(error ? { error } : {}),
+              });
+            } catch (err) {
+              logger.error(
+                { err, runId, subAgentId: id, subAgentName: name },
+                "Error finishing a delegated Session",
+              );
+            }
+          }
           logger.info(
             {
               runId,
@@ -320,6 +372,28 @@ export const createSubAgentDelegate = (
       if (parentSignal?.aborted) cancelWithParent();
 
       try {
+        if (sink) {
+          try {
+            await run.trackStart(
+              sink.onStart({
+                runId,
+                messages: [taskMessage],
+              }),
+            );
+          } catch (error) {
+            if (run.handle.signal.aborted) {
+              const { status, error: stopped } = run.statusFromSignal();
+              await run.finish(status, stopped);
+            } else {
+              await run.finish("failed", toError(error));
+            }
+            throw error;
+          }
+          if (toolCallId !== undefined) {
+            parentRun?.recordDelegatedSession?.(toolCallId, runId);
+          }
+        }
+
         let latest: PlatypusUIMessage | undefined;
         let entries: SubAgentActivityEntry[] = [];
         let started:
@@ -332,7 +406,38 @@ export const createSubAgentDelegate = (
             gateScope,
             system,
             fallback: fallbackTurn,
-          } = await load();
+            dispose,
+            unloadedToolSets,
+          } = await load(runId);
+          if (dispose && !(await run.adoptOrDispose(dispose))) {
+            const { error } = run.statusFromSignal();
+            throw (
+              error ?? new Error(`Run '${runId}' ended before it could start`)
+            );
+          }
+          if (sink) {
+            const resolvedModelId = plan.usageModel.model as ConcreteModelId;
+            await sink.onResolved({
+              runId,
+              plan: {
+                resolved: {
+                  agentId: id,
+                  providerId: plan.usageModel.providerId,
+                  modelId: plan.usageModel.model,
+                },
+                resolvedModelId,
+                ...(plan.contextWindow !== undefined
+                  ? { contextWindow: plan.contextWindow }
+                  : {}),
+                ...(plan.textBudgetChars !== undefined
+                  ? { textBudgetChars: plan.textBudgetChars }
+                  : {}),
+                readOnlyToolNames,
+                ...(unloadedToolSets ? { unloadedToolSets } : {}),
+              },
+            });
+          }
+          const toolDurations = new Map<string, number>();
           const drive = driveDelegate({
             agentId: id,
             plan: {
@@ -344,6 +449,17 @@ export const createSubAgentDelegate = (
             },
             prompt: task,
             run,
+            generateMessageId: () => replyMessageId,
+            toolDurations,
+            onToolExecutionEnd: ({ toolCall, toolExecutionMs }) => {
+              toolDurations.set(toolCall.toolCallId, toolExecutionMs);
+            },
+            onFinal: (messages) => {
+              const reply = [...messages]
+                .reverse()
+                .find((message) => message.role === "assistant");
+              if (reply) finalSnapshot = reply;
+            },
             ...(fallbackTurn ? { fallback: fallbackTurn } : {}),
             onStepFinish: (step) => {
               rawFinishReason = step.rawFinishReason;
@@ -366,9 +482,42 @@ export const createSubAgentDelegate = (
         }
 
         if ("drive" in started) {
-          let lastYielded = "";
+          let lastYielded = JSON.stringify([]);
+          let outputSeen = false;
           for await (const message of started.drive.snapshots) {
             latest = message;
+            lastSnapshot = message;
+            const messages = [taskMessage, message];
+            if (sink && hasOutput(message)) {
+              void sink
+                .onProgress({
+                  runId,
+                  messages,
+                  stats: run.stats,
+                })
+                .catch((err) =>
+                  logger.error(
+                    { err, runId },
+                    "Error in delegated Session onProgress",
+                  ),
+                );
+              if (!outputSeen) {
+                outputSeen = true;
+                void Promise.resolve()
+                  .then(() =>
+                    sink.onOutput({
+                      runId,
+                      messages,
+                    }),
+                  )
+                  .catch((err) =>
+                    logger.error(
+                      { err, runId },
+                      "Error in delegated Session onOutput",
+                    ),
+                  );
+              }
+            }
             entries = activityEntries(message);
             const rendered = JSON.stringify(entries);
             if (rendered === lastYielded) continue;
@@ -559,6 +708,7 @@ export const createDelegateTool = (
         yield* delegate.run(task, {
           abortSignal,
           events: runEventScopeOf(options),
+          toolCallId: options.toolCallId,
         });
       } catch (error) {
         const message = errorMessage(error);
@@ -626,6 +776,7 @@ export const createDelegateTools = async <
   loadToolsFn: (
     subAgentId: string,
     toolSetIds: string[],
+    sessionId: string,
     textBudgetChars?: number,
   ) => Promise<LoadedSubAgentTools>,
   promptContext: DelegatedPromptContext,
@@ -667,7 +818,6 @@ export const createDelegateTools = async <
     try {
       const { plan, guardrails, fallback } = await resolvePlan(subAgent);
 
-      let toolsPromise: Promise<LoadedSubAgentTools> | undefined;
       const textBudgetChars =
         plan.textBudgetChars === undefined
           ? fallback?.plan.textBudgetChars
@@ -676,11 +826,10 @@ export const createDelegateTools = async <
               fallback?.plan.textBudgetChars ?? plan.textBudgetChars,
             );
       const toolSetIds = subAgent.toolSetIds;
-      const loadTools = () =>
-        (toolsPromise ??=
-          textBudgetChars === undefined
-            ? loadToolsFn(subAgent.id, toolSetIds)
-            : loadToolsFn(subAgent.id, toolSetIds, textBudgetChars));
+      const loadTools = (sessionId: string) =>
+        textBudgetChars === undefined
+          ? loadToolsFn(subAgent.id, toolSetIds, sessionId)
+          : loadToolsFn(subAgent.id, toolSetIds, sessionId, textBudgetChars);
 
       delegates.push(
         createSubAgentDelegate({

@@ -113,6 +113,16 @@ export type AgentSessionMessageMetadata = {
    */
   toolDurations?: Record<string, number>;
   /**
+   * The delegated Sessions this message's delegations started, keyed by the
+   * Tool call id of the delegation call. Present on an assistant message that
+   * delegated work, whether the delegation finished or failed, so the parent
+   * can find the Session later even when the delegation produced no output.
+   *
+   * Per message on purpose: a Provider can reuse a Tool call id in a later
+   * message.
+   */
+  delegatedSessions?: Record<string, string>;
+  /**
    * How full the model's Context window was when this message was produced
    * (ADR-0018): the input-token count the Provider reported for the **last**
    * model call of the turn — inclusive of cached reads and writes, so the true

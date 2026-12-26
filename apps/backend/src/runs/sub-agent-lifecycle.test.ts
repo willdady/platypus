@@ -18,6 +18,7 @@ import { workspaceScope, orgScope, type WorkspaceScope } from "../scope.ts";
 import type { ParentRunContext, RunStats, RunStatus } from "./types.ts";
 import { DEFAULT_AGENT_MAX_STEPS } from "@platypus/schemas";
 import { TEST_USAGE_MODEL } from "./run-plan.test-fixtures.ts";
+import { resetMockDb, seedDb } from "../test-utils.ts";
 
 const DELEGATE_DEFAULTS = {
   promptContext: {
@@ -77,6 +78,16 @@ const parentScope: WorkspaceScope = workspaceScope(
   "ws-1",
   true,
 );
+
+beforeEach(() => {
+  resetMockDb();
+  seedDb({
+    workspace: [{ id: "ws-1", ownerId: "u1" }],
+    agent: ["sa-1", "sa-a", "sa-b", "sa-Alpha", "sa-Beta", "sa-Slow"].map(
+      (id) => ({ id, workspaceId: "ws-1", organizationId: null }),
+    ),
+  });
+});
 
 const PER_STEP_MS = 60;
 const SUB_AGENT_MS = 250;
@@ -247,7 +258,9 @@ describe("a delegated run inside a parent run", () => {
       expect(runRegistry.has(subRunId!)).toBe(true);
     }
 
-    expect(subRunId).toMatch(/^sub_/);
+    expect(subRunId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
     expect(runRegistry.has(subRunId!)).toBe(false);
 
     registerSpy.mockRestore();

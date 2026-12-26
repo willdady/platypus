@@ -994,15 +994,23 @@ const loadSubAgents = async (
       );
       return fallback ? { ...resolved, fallback } : resolved;
     },
-    async (subAgentId: string, toolSetIds: string[], nestedBudget?: number) => {
+    async (
+      subAgentId: string,
+      toolSetIds: string[],
+      sessionId: string,
+      nestedBudget?: number,
+    ) => {
       const nested = await session.nest(
         { id: subAgentId, toolSetIds },
+        sessionId,
         nestedBudget,
       );
       return {
         tools: nested.tools,
         readOnlyToolNames: nested.readOnlyToolNames,
         gateScope: nested.gateScope,
+        dispose: nested.dispose,
+        unloadedToolSets: nested.unloadedToolSets,
       };
     },
     promptContext,
