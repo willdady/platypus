@@ -24,12 +24,15 @@ import {
   createReadSkillFileTool,
 } from "../tools/skill.ts";
 import {
+  FORGET_FACT_TOOL_NAME,
   LOAD_SKILL_TOOL_NAME,
   READ_SKILL_FILE_TOOL_NAME,
   READ_PAST_SESSION_TOOL_NAME,
+  REMEMBER_FACT_TOOL_NAME,
   SEARCH_PAST_SESSIONS_TOOL_NAME,
 } from "../tools/turn-tool-names.ts";
 import { createPastSessionTools } from "../tools/memory-search.ts";
+import { createMemoryFactTools } from "../tools/memory-facts.ts";
 import type { MemorySearchCaller } from "./memory-search.ts";
 import type { Principal } from "../scope.ts";
 import {
@@ -581,6 +584,22 @@ export const prepareTurn = async (
       );
     }
 
+    const includeMemoryFactTools =
+      includeMemories && principal?.kind === "user";
+    if (includeMemoryFactTools) {
+      Object.assign(
+        tools,
+        createMemoryFactTools({
+          orgId,
+          workspaceId,
+          agentId: agent.id,
+          sessionId: input.sessionId,
+          ownerId: user.id,
+          frontendUrl,
+        }),
+      );
+    }
+
     const stable: SystemPromptStableContext = {
       workspace: { id: workspaceId, context: workspace.context ?? undefined },
       agent,
@@ -596,6 +615,12 @@ export const prepareTurn = async (
         ? {
             search: Object.hasOwn(tools, SEARCH_PAST_SESSIONS_TOOL_NAME),
             read: Object.hasOwn(tools, READ_PAST_SESSION_TOOL_NAME),
+          }
+        : undefined,
+      factTools: includeMemoryFactTools
+        ? {
+            remember: Object.hasOwn(tools, REMEMBER_FACT_TOOL_NAME),
+            forget: Object.hasOwn(tools, FORGET_FACT_TOOL_NAME),
           }
         : undefined,
       fsDownloadAvailable: Object.hasOwn(tools, "fsDownload"),
