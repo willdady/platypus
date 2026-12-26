@@ -200,6 +200,10 @@ export class RunRegistry {
     };
   }
 
+  hasPending(runId: RunId): boolean {
+    return (this.cancelWaiters.get(runId)?.size ?? 0) > 0;
+  }
+
   cancel(runId: RunId, options: CancelOptions = {}): boolean {
     const entry = this.entries.get(runId);
     if (entry) {

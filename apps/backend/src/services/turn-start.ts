@@ -49,7 +49,7 @@ import {
   type AgentSessionCaller,
 } from "./agent-session-write-guard.ts";
 
-export const startTurn = async (params: {
+type StartTurnParams = {
   scope: WorkspaceScope;
   agentSessionId: string;
   request: TurnSubmitData;
@@ -63,7 +63,12 @@ export const startTurn = async (params: {
   onRelease?: () => void;
   onClaimed?: AgentSessionSinkParams["onClaimed"];
   signal?: AbortSignal;
-}): Promise<Response> => {
+};
+
+const startTurnInner = async (
+  params: StartTurnParams,
+  pendingCancel: AbortController,
+): Promise<Response> => {
   const {
     scope,
     agentSessionId,
@@ -155,41 +160,39 @@ export const startTurn = async (params: {
 
   const now = new Date();
 
+  const checkCancelled = () => {
+    if (!pendingCancel.signal.aborted && !signal?.aborted) return;
+    const aborted = pendingCancel.signal.aborted
+      ? pendingCancel.signal
+      : signal;
+    const reason: unknown = aborted?.reason;
+    throw reason instanceof Error
+      ? reason
+      : new Error(`Run '${agentSessionId}' cancelled`);
+  };
+
   const resolvePreviousSession = async () => {
+    checkCancelled();
     if (existingAgentSession.length > 0) return null;
     if (!includeMemories) return null;
     const principal = (scope as { principal?: Principal }).principal;
     if (!principal) return null;
     if (rootPrincipalOf(principal).kind !== "user") return null;
 
-    const cancelled = new AbortController();
-    const abort = () => cancelled.abort(signal?.reason);
-    if (signal?.aborted) abort();
-    else signal?.addEventListener("abort", abort, { once: true });
-    const releaseCancel = runRegistry.onCancel(agentSessionId, () =>
-      cancelled.abort(new Error(`Run '${agentSessionId}' cancelled`)),
-    );
-    try {
-      const previous = await findPreviousAgentSession({
-        agentId,
-        workspaceId: scope.workspaceId,
-        excludeAgentSessionId: agentSessionId,
-      });
-      if (!previous) return null;
-      await waitForRecapClaimToEnd(previous.id, {
-        signal: cancelled.signal,
-      });
-      if (cancelled.signal.aborted) {
-        const reason: unknown = cancelled.signal.reason;
-        throw reason instanceof Error
-          ? reason
-          : new Error(`Run '${agentSessionId}' cancelled`);
-      }
-      return previous;
-    } finally {
-      releaseCancel();
-      signal?.removeEventListener("abort", abort);
-    }
+    const previous = await findPreviousAgentSession({
+      agentId,
+      workspaceId: scope.workspaceId,
+      excludeAgentSessionId: agentSessionId,
+    });
+    if (!previous) return null;
+    const waitSignal = signal
+      ? AbortSignal.any([signal, pendingCancel.signal])
+      : pendingCancel.signal;
+    await waitForRecapClaimToEnd(previous.id, {
+      signal: waitSignal,
+    });
+    checkCancelled();
+    return previous;
   };
 
   const resolveMemorySnapshot = async () => {
@@ -204,11 +207,13 @@ export const startTurn = async (params: {
       : { reuse: false as const };
     if (pin.reuse && parseMemorySnapshot(pin.snapshot)) return pin.snapshot;
     const previous = await resolvePreviousSession();
+    checkCancelled();
     let snapshot: MemorySnapshot = await retrieveMemorySnapshot({
       agentId,
       workspaceId: scope.workspaceId,
       excludeAgentSessionId: agentSessionId,
     });
+    checkCancelled();
     if (
       previous &&
       !snapshot.recaps.some((recap) => recap.agentSessionId === previous.id)
@@ -226,6 +231,7 @@ export const startTurn = async (params: {
   const memorySnapshot = includeMemories
     ? await resolveMemorySnapshot()
     : undefined;
+  checkCancelled();
 
   // why: seeded into RunInput so the pair persists; model messages would re-seed every turn
   const messages = await seedUserInvokedSkill({
@@ -285,6 +291,18 @@ export const startTurn = async (params: {
       },
     }),
   );
+};
+
+export const startTurn = async (params: StartTurnParams): Promise<Response> => {
+  const pendingCancel = new AbortController();
+  const release = runRegistry.onCancel(params.agentSessionId, () =>
+    pendingCancel.abort(new Error(`Run '${params.agentSessionId}' cancelled`)),
+  );
+  try {
+    return await startTurnInner(params, pendingCancel);
+  } finally {
+    release();
+  }
 };
 
 const workspaceAllowsMemories = async (

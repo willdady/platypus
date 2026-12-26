@@ -34,6 +34,7 @@ import { rewriteStorageUrls, deleteStoredPrefix } from "../storage/utils.ts";
 import { agentSessionStorageKeyPrefix } from "../storage/keys.ts";
 import { backendBaseUrl } from "../base-urls.ts";
 import { cancelRun } from "../runs/run-cancel.ts";
+import { runRegistry } from "../runs/run-registry.ts";
 import { agentSessionRunIsLive } from "../runs/agent-session-run-heartbeat.ts";
 import { AGENT_SESSION_BUSY_MESSAGE } from "../runs/sinks/agent-session-sink.ts";
 import { startTurn } from "../services/turn-start.ts";
@@ -297,10 +298,12 @@ agentSession.post(
     const agentSessionId = c.req.param("agentSessionId");
     const { workspaceId } = workspaceScopeOf(c);
 
-    await requireOwned(db, "agentSession", {
-      id: agentSessionId,
-      workspaceId,
-    });
+    if (!runRegistry.hasPending(agentSessionId)) {
+      await requireOwned(db, "agentSession", {
+        id: agentSessionId,
+        workspaceId,
+      });
+    }
 
     await cancelRun(agentSessionId);
     return c.json({ message: "Cancellation requested" }, 200);

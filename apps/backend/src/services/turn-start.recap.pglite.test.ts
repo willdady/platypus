@@ -30,6 +30,8 @@ vi.mock("../runs/agent-runner.ts", () => ({
 }));
 
 const { startTurn } = await import("./turn-start.ts");
+const { runRegistry } = await import("../runs/run-registry.ts");
+const { cancelRun } = await import("../runs/run-cancel.ts");
 
 let pg: PGlite;
 
@@ -284,6 +286,24 @@ describe("the first message of a new Session", () => {
     }).catch((error: unknown) => error);
     await vi.advanceTimersByTimeAsync(0);
     controller.abort();
+
+    expect(await turn).toBeInstanceOf(Error);
+    expect(mockStream).not.toHaveBeenCalled();
+  });
+
+  it("stops waiting when the Session is cancelled", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(new Date("2026-05-02T12:00:00.000Z"));
+    await seedSession("prev", {
+      memoryExtractionStatus: "processing",
+      memoryClaim: "live-claim",
+      memoryClaimedAt: "2026-05-02T12:00:00.000Z",
+    });
+
+    const turn = startFirstTurn("new-1").catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(runRegistry.hasPending("new-1")).toBe(true);
+    await cancelRun("new-1");
 
     expect(await turn).toBeInstanceOf(Error);
     expect(mockStream).not.toHaveBeenCalled();

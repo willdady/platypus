@@ -68,8 +68,10 @@ With Memory on, the **Memories** part of the system prompt holds the Workspace's
 
 A Session gets only the facts and recaps of its own Workspace, so a Shared
 Agent's Memory never crosses Workspaces. The facts are every User fact in the
-Workspace, most recently updated first. The recaps are the five most recently
-active Sessions that have a recap and are **all** of:
+Workspace, most recently updated first. The recaps come from the five most
+recently active Sessions that have one — for the first message of a new Session,
+the Session you just left counts even without a recap, through an excerpt — and
+are **all** of:
 
 - of the same Agent, in the same Workspace;
 - your own — a recap of a Trigger run or an A2A Session is never among the five;
@@ -82,7 +84,8 @@ if they disagree.
 Which facts and recaps a Session sees is fixed when it starts. A Session keeps
 the same snapshot for as long as you keep using it, and takes the current
 content again on your next message after **an hour** of no activity. A new
-Session always starts from current content. A Trigger run has no stored snapshot
+Session starts from current facts and recaps, plus an excerpt from the Session
+you just left when it has no recap yet. A Trigger run has no stored snapshot
 and reads the current facts and recaps each time it fires. On a smaller model's
 text budget, facts go in first and older recaps are left out before newer ones;
 nothing is cut in half. See [Memories in a

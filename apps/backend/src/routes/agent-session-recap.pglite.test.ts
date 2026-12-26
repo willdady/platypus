@@ -36,6 +36,7 @@ vi.mock("../services/provider.ts", async (importActual) => ({
 
 const { default: app } = await import("../server.ts");
 const { mockSession } = await import("../test-utils.ts");
+const { runRegistry } = await import("../runs/run-registry.ts");
 
 let pg: PGlite;
 const BASE = "/organizations/org-1/workspaces/ws-1/sessions";
@@ -179,6 +180,21 @@ describe("POST /:agentSessionId/recap", () => {
     const res = await postRecap("missing");
 
     expect(res.status).toBe(404);
+  });
+
+  it("lets the Owner cancel a first Turn while it is still waiting", async () => {
+    const aborted = vi.fn();
+    const release = runRegistry.onCancel("waiting-session", aborted);
+    try {
+      const res = await app.request(`${BASE}/waiting-session/cancel`, {
+        method: "POST",
+      });
+
+      expect(res.status).toBe(200);
+      expect(aborted).toHaveBeenCalledTimes(1);
+    } finally {
+      release();
+    }
   });
 
   it("does nothing for a Trigger run or an A2A Session", async () => {

@@ -6,7 +6,6 @@ import {
   inArray,
   isNotNull,
   isNull,
-  lt,
   lte,
   ne,
   or,
@@ -171,6 +170,21 @@ const changedSql = sql`(
 )`;
 
 const activeAtSql = sql`GREATEST(COALESCE("agent_session"."last_turn_at", "agent_session"."created_at"), "agent_session"."run_heartbeat_at")`;
+
+const retryAllowedSql = (quietBeforeIso: string) => sql`(
+  ${agentSessionTable.memoryExtractionStatus} IS DISTINCT FROM 'completed'
+  AND ${agentSessionTable.memoryAttempts} < ${MAX_ATTEMPTS}
+  AND ${agentSessionTable.lastMemoryProcessedAt} IS NOT NULL
+  AND ${agentSessionTable.lastMemoryProcessedAt} <= ${quietBeforeIso}::timestamp
+)`;
+
+const notRecentlyFailedSql = (quietBeforeIso: string) => sql`(
+  ${agentSessionTable.memoryExtractionStatus} IS DISTINCT FROM 'failed'
+  OR (
+    ${agentSessionTable.lastMemoryProcessedAt} IS NOT NULL
+    AND ${agentSessionTable.lastMemoryProcessedAt} <= ${quietBeforeIso}::timestamp
+  )
+)`;
 
 const claimWhere = (agentSessionId: string, token: string) =>
   and(
@@ -816,6 +830,7 @@ const findAgentSessionsToProcess = async (): Promise<
 
   const workspaceIds = [...workspaceMap.keys()];
   const quietBefore = new Date(Date.now() - QUIET_MS);
+  const quietBeforeIso = quietBefore.toISOString();
 
   const agentSessionsToProcess = await db
     .select({
@@ -844,19 +859,9 @@ const findAgentSessionsToProcess = async (): Promise<
           eq(triggerTable.extractMemories, true),
         ),
         ne(agentSessionTable.status, "running"),
-        sql`${activeAtSql} <= ${quietBefore.toISOString()}::timestamp`,
-        or(
-          changedSql,
-          and(
-            sql`${agentSessionTable.memoryExtractionStatus} IS DISTINCT FROM 'completed'`,
-            lt(agentSessionTable.memoryAttempts, MAX_ATTEMPTS),
-            lte(agentSessionTable.lastMemoryProcessedAt, quietBefore),
-          ),
-        ),
-        or(
-          sql`${agentSessionTable.memoryExtractionStatus} IS DISTINCT FROM 'failed'`,
-          lte(agentSessionTable.lastMemoryProcessedAt, quietBefore),
-        ),
+        sql`${activeAtSql} <= ${quietBeforeIso}::timestamp`,
+        or(changedSql, retryAllowedSql(quietBeforeIso)),
+        notRecentlyFailedSql(quietBeforeIso),
       ),
     )
     .orderBy(sql`${activeAtSql} DESC`, desc(agentSessionTable.id))
@@ -900,19 +905,8 @@ export const processMemoryExtractionSession = async (
       a2aEndpointId: agentSessionTable.a2aEndpointId,
       changed: sql<boolean>`${changedSql}`,
       quiet: sql<boolean>`${activeAtSql} <= ${quietBeforeIso}::timestamp`,
-      retryAllowed: sql<boolean>`(
-        ${agentSessionTable.memoryExtractionStatus} IS DISTINCT FROM 'completed'
-        AND ${agentSessionTable.memoryAttempts} < ${MAX_ATTEMPTS}
-        AND ${agentSessionTable.lastMemoryProcessedAt} IS NOT NULL
-        AND ${agentSessionTable.lastMemoryProcessedAt} <= ${quietBeforeIso}::timestamp
-      )`,
-      notRecentlyFailed: sql<boolean>`(
-        ${agentSessionTable.memoryExtractionStatus} IS DISTINCT FROM 'failed'
-        OR (
-          ${agentSessionTable.lastMemoryProcessedAt} IS NOT NULL
-          AND ${agentSessionTable.lastMemoryProcessedAt} <= ${quietBeforeIso}::timestamp
-        )
-      )`,
+      retryAllowed: sql<boolean>`${retryAllowedSql(quietBeforeIso)}`,
+      notRecentlyFailed: sql<boolean>`${notRecentlyFailedSql(quietBeforeIso)}`,
     })
     .from(agentSessionTable)
     .where(eq(agentSessionTable.id, agentSessionId))
