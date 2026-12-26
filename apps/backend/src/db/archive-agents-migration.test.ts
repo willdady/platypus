@@ -5,7 +5,7 @@ import {
   migratedPglite,
 } from "./migrated-pglite.test-fixtures.ts";
 
-const MIGRATION = "0123_careless_hiroim";
+const MIGRATION = "0116_v5_upgrade";
 
 let pg: PGlite;
 
@@ -20,8 +20,8 @@ beforeAll(async () => {
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support');
-    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
-      VALUES ('p1', 'ws-1', 'P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "task_model_id", "memory_extraction_model_id", "modelIds")
+      VALUES ('p1', 'ws-1', 'P', 'openai', 'k', 'm', 'm', '[]');
     INSERT INTO "agent" ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id")
       VALUES ('agent-ws', 'ws-1', NULL, 'p1', 'Workspace Agent', 'Helps', 'm'),
              ('agent-shared', NULL, 'org-1', 'p1', 'Shared Agent', 'Helps', 'm');
@@ -29,26 +29,26 @@ beforeAll(async () => {
       VALUES ('t1', 'ws-1', 'agent-ws', 'cron', 'Digest', 'Summarise', '{}');
     INSERT INTO "trigger_run" ("id", "trigger_id", "status")
       VALUES ('run-1', 't1', 'success');
-    INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "trigger_run_id")
-      VALUES ('session-kept', 'ws-1', 'agent-ws', NULL),
-             ('session-shared', 'ws-1', 'agent-shared', NULL),
-             ('session-none', 'ws-1', NULL, NULL),
-             ('session-gone', 'ws-1', 'deleted-agent', NULL),
-             ('session-trigger', 'ws-1', NULL, 'run-1');
-    INSERT INTO "agent_session_message" ("agent_session_id", "id", "role", "parts")
+    INSERT INTO "chat" ("id", "title", "workspace_id", "agent_id", "trigger_run_id")
+      VALUES ('session-kept', 'Chat', 'ws-1', 'agent-ws', NULL),
+             ('session-shared', 'Chat', 'ws-1', 'agent-shared', NULL),
+             ('session-none', 'Chat', 'ws-1', NULL, NULL),
+             ('session-gone', 'Chat', 'ws-1', 'deleted-agent', NULL),
+             ('session-trigger', 'Chat', 'ws-1', NULL, 'run-1');
+    INSERT INTO "chat_message" ("chat_id", "id", "role", "parts")
       VALUES ('session-kept', 'msg-kept', 'user', '[]'),
              ('session-none', 'msg-none', 'user', '[]'),
              ('session-gone', 'msg-gone', 'user', '[]'),
              ('session-trigger', 'msg-trigger', 'user', '[]');
-    INSERT INTO "agent_session_summary" ("id", "agent_session_id", "anchor_id", "covered_ids", "text")
+    INSERT INTO "chat_summary" ("id", "chat_id", "anchor_id", "covered_ids", "text")
       VALUES ('sum-kept', 'session-kept', 'msg-kept', '[]', 'Kept'),
              ('sum-none', 'session-none', 'msg-none', '[]', 'Deleted'),
              ('sum-gone', 'session-gone', 'msg-gone', '[]', 'Deleted');
-    INSERT INTO "artifact" ("id", "workspace_id", "source_agent_session_id", "title", "type")
+    INSERT INTO "artifact" ("id", "workspace_id", "source_chat_id", "title", "type")
       VALUES ('art-kept', 'ws-1', 'session-kept', 'Kept', 'markdown'),
              ('art-none', 'ws-1', 'session-none', 'Deleted source', 'markdown'),
              ('art-gone', 'ws-1', 'session-gone', 'Deleted source too', 'markdown');
-    INSERT INTO "notification" ("id", "workspace_id", "body", "source_agent_session_id")
+    INSERT INTO "notification" ("id", "workspace_id", "body", "source_chat_id")
       VALUES ('note-kept', 'ws-1', 'Kept', 'session-kept'),
              ('note-none', 'ws-1', 'Deleted source', 'session-none');
   `);

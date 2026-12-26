@@ -5,7 +5,7 @@ import {
   migratedPglite,
 } from "./migrated-pglite.test-fixtures.ts";
 
-const MIGRATION = "0128_worried_wrecker";
+const MIGRATION = "0116_v5_upgrade";
 
 let pg: PGlite;
 
@@ -17,8 +17,8 @@ beforeAll(async () => {
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support');
-    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
-      VALUES ('p1', 'ws-1', 'P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "task_model_id", "memory_extraction_model_id", "modelIds")
+      VALUES ('p1', 'ws-1', 'P', 'openai', 'k', 'm', 'm', '[]');
     INSERT INTO "agent" ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id")
       VALUES ('agent-1', 'ws-1', NULL, 'p1', 'Agent', 'Helps', 'm');
   `);
@@ -29,20 +29,20 @@ beforeAll(async () => {
     ["processing", "processing"],
   ] as const) {
     await pg.query(
-      `INSERT INTO "agent_session"
-         ("id", "workspace_id", "agent_id", "memory_extraction_status",
+      `INSERT INTO "chat"
+         ("id", "title", "workspace_id", "agent_id", "memory_extraction_status",
           "last_memory_processed_at", "last_turn_at")
-       VALUES ($1, 'ws-1', 'agent-1', $2, now() - interval '30 minutes', now() - interval '2 hours')`,
+       VALUES ($1, 'Chat', 'ws-1', 'agent-1', $2, now() - interval '30 minutes', now() - interval '2 hours')`,
       [id, status],
     );
     await pg.query(
-      `INSERT INTO "agent_session_message"
-         ("agent_session_id", "id", "role", "parts", "created_at", "memory_excluded")
-       VALUES ($1, $2, 'user', '[]', now() - interval '3 hours', $3)`,
-      [id, `${id}:0`, id === "failed"],
+      `INSERT INTO "chat_message"
+         ("chat_id", "id", "role", "parts", "created_at")
+       VALUES ($1, $2, 'user', '[]', now() - interval '3 hours')`,
+      [id, `${id}:0`],
     );
     await pg.query(
-      `UPDATE "agent_session"
+      `UPDATE "chat"
        SET "active_leaf_id" = $2, "memory_cursor_id" = $2
        WHERE "id" = $1`,
       [id, `${id}:0`],
@@ -88,17 +88,6 @@ describe(MIGRATION, () => {
         memory_claim: null,
         memory_claimed_at: null,
       },
-    ]);
-  });
-
-  it("keeps each message's memory exclusion", async () => {
-    const { rows } = await pg.query<{ id: string; memory_excluded: boolean }>(
-      `SELECT "id", "memory_excluded" FROM "agent_session_message" ORDER BY "id"`,
-    );
-    expect(rows).toEqual([
-      { id: "completed:0", memory_excluded: false },
-      { id: "failed:0", memory_excluded: true },
-      { id: "processing:0", memory_excluded: false },
     ]);
   });
 

@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import {
@@ -6,7 +5,7 @@ import {
   migratedPglite,
 } from "./migrated-pglite.test-fixtures.ts";
 
-const MIGRATION = "0119_certain_sabretooth";
+const MIGRATION = "0116_v5_upgrade";
 
 let pg: PGlite;
 
@@ -18,8 +17,12 @@ beforeAll(async () => {
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support');
-    INSERT INTO "chat" ("id", "workspace_id", "status")
-      VALUES ('chat-1', 'ws-1', 'succeeded');
+    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "task_model_id", "memory_extraction_model_id", "modelIds")
+      VALUES ('p1', 'ws-1', 'P', 'openai', 'k', 'm', 'm', '[]');
+    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
+      VALUES ('agent-1', 'ws-1', 'p1', 'Agent', 'Helps', 'm');
+    INSERT INTO "chat" ("id", "title", "workspace_id", "agent_id", "status")
+      VALUES ('chat-1', 'Chat', 'ws-1', 'agent-1', 'succeeded');
     INSERT INTO "chat_message" ("chat_id", "id", "parent_id", "role", "parts")
       VALUES ('chat-1', 'msg-user', NULL, 'user', '[{"type":"text","text":"Hi"}]'),
              ('chat-1', 'msg-reply', 'msg-user', 'assistant', '[{"type":"text","text":"Hello"}]');
@@ -47,7 +50,7 @@ describe(MIGRATION, () => {
   it("renames the tables and columns, preserving every row and reference", async () => {
     expect(
       await rows(
-        `SELECT "id", "workspace_id", "status", "active_leaf_id", "memory_cursor_id" FROM "agent_session"`,
+        `SELECT "id", "workspace_id", "status", "active_leaf_id" FROM "agent_session"`,
       ),
     ).toEqual([
       {
@@ -55,7 +58,6 @@ describe(MIGRATION, () => {
         workspace_id: "ws-1",
         status: "succeeded",
         active_leaf_id: "msg-user",
-        memory_cursor_id: "msg-user",
       },
     ]);
     expect(
@@ -211,25 +213,5 @@ describe("the migrated schema", () => {
       "user_id",
       "impersonated_by",
     ]);
-  });
-});
-
-describe("the migration SQL", () => {
-  it("contains only RENAME statements", () => {
-    const sql = readFileSync(
-      new URL(`../../drizzle/${MIGRATION}.sql`, import.meta.url),
-      "utf8",
-    );
-    const statements = sql
-      .split("--> statement-breakpoint")
-      .map((statement) => statement.trim().replace(/;$/, ""))
-      .filter(Boolean);
-
-    expect(statements.length).toBeGreaterThan(0);
-    for (const statement of statements) {
-      expect(statement).toMatch(
-        /^ALTER (?:TABLE|INDEX) "[a-z0-9_]+" RENAME (?:TO|COLUMN|CONSTRAINT) "[a-z0-9_]+"(?: TO "[a-z0-9_]+")?$/,
-      );
-    }
   });
 });

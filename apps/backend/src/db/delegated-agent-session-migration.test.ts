@@ -5,10 +5,9 @@ import {
   migratedPglite,
 } from "./migrated-pglite.test-fixtures.ts";
 
-const MIGRATION = "0132_perpetual_purifiers";
+const MIGRATION = "0116_v5_upgrade";
 
 let pg: PGlite;
-let rowsBefore: Record<string, unknown>[];
 
 beforeAll(async () => {
   pg = await migratedPglite(MIGRATION);
@@ -18,26 +17,21 @@ beforeAll(async () => {
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support');
-    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
-      VALUES ('p1', 'ws-1', 'P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "task_model_id", "memory_extraction_model_id", "modelIds")
+      VALUES ('p1', 'ws-1', 'P', 'openai', 'k', 'm', 'm', '[]');
     INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
       VALUES ('agent-1', 'ws-1', 'p1', 'Helper', 'Helps', 'm');
     INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config")
       VALUES ('t1', 'ws-1', 'agent-1', 'cron', 'Digest', 'Summarise', '{}');
     INSERT INTO "trigger_run" ("id", "trigger_id", "status")
       VALUES ('run-1', 't1', 'success');
-    INSERT INTO "agent_session" ("id", "workspace_id", "agent_id")
-      VALUES ('own', 'ws-1', 'agent-1');
-    INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "trigger_run_id")
-      VALUES ('run-1', 'ws-1', 'agent-1', 'run-1');
-    INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "a2a_endpoint_id", "a2a_client_name")
-      VALUES ('a2a', 'ws-1', 'agent-1', 'ep-1', 'Client');
+    INSERT INTO "chat" ("id", "title", "workspace_id", "agent_id")
+      VALUES ('own', 'Chat', 'ws-1', 'agent-1');
+    INSERT INTO "chat" ("id", "title", "workspace_id", "agent_id", "trigger_run_id")
+      VALUES ('run-1', 'Chat', 'ws-1', 'agent-1', 'run-1');
+    INSERT INTO "chat" ("id", "title", "workspace_id", "agent_id", "a2a_endpoint_id", "a2a_client_name")
+      VALUES ('a2a', 'Chat', 'ws-1', 'agent-1', 'ep-1', 'Client');
   `);
-  rowsBefore = (
-    await pg.query<Record<string, unknown>>(
-      `SELECT * FROM "agent_session" ORDER BY "id"`,
-    )
-  ).rows;
   await applyMigration(pg, MIGRATION);
 }, 120_000);
 
@@ -65,19 +59,15 @@ const insertDelegated = (
   );
 
 describe(MIGRATION, () => {
-  it("adds a nullable parent_agent_session_id and changes no existing row", async () => {
-    const rowsAfter = (
-      await pg.query<Record<string, unknown>>(
-        `SELECT * FROM "agent_session" ORDER BY "id"`,
-      )
-    ).rows;
-    expect(
-      rowsAfter.map((row) => {
-        const { parent_agent_session_id: parent, ...rest } = row;
-        expect(parent).toBeNull();
-        return rest;
-      }),
-    ).toEqual(rowsBefore);
+  it("adds a nullable parent_agent_session_id, null on every existing row", async () => {
+    const { rows } = await pg.query(
+      `SELECT "id", "parent_agent_session_id" FROM "agent_session" ORDER BY "id"`,
+    );
+    expect(rows).toEqual([
+      { id: "a2a", parent_agent_session_id: null },
+      { id: "own", parent_agent_session_id: null },
+      { id: "run-1", parent_agent_session_id: null },
+    ]);
   });
 
   it("refuses a Session with two or three bindings set", async () => {

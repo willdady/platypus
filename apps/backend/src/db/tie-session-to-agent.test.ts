@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import {
@@ -6,14 +5,7 @@ import {
   migratedPglite,
 } from "./migrated-pglite.test-fixtures.ts";
 
-const MIGRATION = "0117_delete_agentless_chats";
-
-const drizzleDir = new URL("../../drizzle/", import.meta.url);
-const tags = (
-  JSON.parse(
-    readFileSync(new URL("meta/_journal.json", drizzleDir), "utf8"),
-  ) as { entries: { tag: string }[] }
-).entries.map((entry) => entry.tag);
+const MIGRATION = "0116_v5_upgrade";
 
 let pg: PGlite;
 
@@ -30,8 +22,8 @@ beforeAll(async () => {
     INSERT INTO "agent" ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id")
       VALUES ('agent-1', 'ws-1', NULL, 'p1', 'First', 'Helps', 'm'),
              ('agent-2', 'ws-1', NULL, 'p1', 'Second', 'Helps', 'm');
-    INSERT INTO "chat" ("id", "workspace_id", "agent_id")
-      VALUES ('session-switched', 'ws-1', 'agent-2');
+    INSERT INTO "chat" ("id", "title", "workspace_id", "agent_id")
+      VALUES ('session-switched', 'Chat', 'ws-1', 'agent-2');
     INSERT INTO "chat_message" ("chat_id", "id", "parent_id", "role", "parts", "metadata", "created_at")
       VALUES ('session-switched', 'm1', NULL, 'user', '[{"type":"text","text":"Hi"}]', '{"agentId":"agent-1"}', now()),
              ('session-switched', 'm2', 'm1', 'assistant', '[{"type":"text","text":"Hello"}]', '{"agentId":"agent-1"}', now()),
@@ -39,9 +31,7 @@ beforeAll(async () => {
              ('session-switched', 'm4', 'm3', 'assistant', '[{"type":"text","text":"Sure"}]', '{"agentId":"agent-2"}', now());
     UPDATE "chat" SET "active_leaf_id" = 'm4' WHERE "id" = 'session-switched';
   `);
-  for (const tag of tags.slice(tags.indexOf(MIGRATION))) {
-    await applyMigration(pg, tag);
-  }
+  await applyMigration(pg, MIGRATION);
 }, 120_000);
 
 afterAll(() => pg.close());

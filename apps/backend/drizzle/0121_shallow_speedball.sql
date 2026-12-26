@@ -1,1 +1,0 @@
-CREATE INDEX "idx_agent_session_agent_id" ON "agent_session" USING btree ("agent_id","workspace_id");

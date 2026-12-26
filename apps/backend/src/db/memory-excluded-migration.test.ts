@@ -5,7 +5,7 @@ import {
   migratedPglite,
 } from "./migrated-pglite.test-fixtures.ts";
 
-const MIGRATION = "0125_handy_madelyne_pryor";
+const MIGRATION = "0116_v5_upgrade";
 
 let pg: PGlite;
 
@@ -25,9 +25,9 @@ type SeedSession = {
 
 const seedSession = async (session: SeedSession) => {
   await pg.query(
-    `INSERT INTO "agent_session"
-       ("id", "workspace_id", "agent_id", "trigger_run_id", "a2a_endpoint_id", "last_turn_at", "created_at")
-     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    `INSERT INTO "chat"
+       ("id", "title", "workspace_id", "agent_id", "trigger_run_id", "a2a_endpoint_id", "last_turn_at", "created_at")
+     VALUES ($1, 'Chat', $2, $3, $4, $5, $6, $7)`,
     [
       session.id,
       session.workspaceId,
@@ -41,7 +41,7 @@ const seedSession = async (session: SeedSession) => {
     ],
   );
   await pg.query(
-    `INSERT INTO "agent_session_message" ("agent_session_id", "id", "role", "parts", "created_at")
+    `INSERT INTO "chat_message" ("chat_id", "id", "role", "parts", "created_at")
      VALUES ($1, $2, 'user', '[]', $3)`,
     [session.id, `${session.id}-msg`, at(session.createdAt ?? 10)],
   );
@@ -56,8 +56,8 @@ beforeAll(async () => {
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support'),
              ('ws-2', 'org-1', 'u1', 'Sales');
-    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
-      VALUES ('p1', 'ws-1', 'P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "task_model_id", "memory_extraction_model_id", "modelIds")
+      VALUES ('p1', 'ws-1', 'P', 'openai', 'k', 'm', 'm', '[]');
     INSERT INTO "agent" ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id")
       VALUES ('agent-a', 'ws-1', NULL, 'p1', 'A', 'Helps', 'm'),
              ('agent-b', 'ws-1', NULL, 'p1', 'B', 'Helps', 'm'),

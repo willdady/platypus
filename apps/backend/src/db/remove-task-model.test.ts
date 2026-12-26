@@ -5,7 +5,7 @@ import {
   migratedPglite,
 } from "./migrated-pglite.test-fixtures.ts";
 
-const MIGRATION = "0118_remove_task_model";
+const MIGRATION = "0116_v5_upgrade";
 
 let pg: PGlite;
 beforeAll(async () => {
@@ -84,7 +84,7 @@ describe(MIGRATION, () => {
   it("keeps every other Workspace setting", async () => {
     const { rows } = await pg.query(
       `SELECT "name", "context", "memory_extraction_provider_id",
-              "memory_embedding_provider_id", "max_daily_summaries"
+              "memory_embedding_provider_id"
          FROM "workspace" WHERE "id" = 'ws-1'`,
     );
     expect(rows).toEqual([
@@ -93,7 +93,6 @@ describe(MIGRATION, () => {
         context: "Workspace context",
         memory_extraction_provider_id: "p1",
         memory_embedding_provider_id: "p1",
-        max_daily_summaries: 90,
       },
     ]);
   });

@@ -5,7 +5,7 @@ import {
   migratedPglite,
 } from "./migrated-pglite.test-fixtures.ts";
 
-const MIGRATION = "0131_drop_daily_summaries";
+const MIGRATION = "0116_v5_upgrade";
 
 let pg: PGlite;
 
@@ -17,14 +17,14 @@ beforeAll(async () => {
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support');
-    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
-      VALUES ('p1', 'ws-1', 'P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "task_model_id", "memory_extraction_model_id", "modelIds")
+      VALUES ('p1', 'ws-1', 'P', 'openai', 'k', 'm', 'm', '[]');
     INSERT INTO "agent" ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id")
       VALUES ('agent-1', 'ws-1', NULL, 'p1', 'Agent', 'Helps', 'm');
-    INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "memory_snapshot")
+    INSERT INTO "chat" ("id", "title", "workspace_id", "agent_id", "memory_snapshot")
       VALUES
-        ('with-snapshot', 'ws-1', 'agent-1', 'Rendered daily memory block'),
-        ('empty-snapshot', 'ws-1', 'agent-1', NULL);
+        ('with-snapshot', 'Chat', 'ws-1', 'agent-1', 'Rendered daily memory block'),
+        ('empty-snapshot', 'Chat', 'ws-1', 'agent-1', NULL);
     INSERT INTO "memory_daily_summary"
       ("id", "user_id", "workspace_id", "summary_date", "summary")
       VALUES ('old-1', 'u1', 'ws-1', current_date, 'Old memory row');
