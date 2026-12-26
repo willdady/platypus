@@ -12,6 +12,10 @@ import { processMemoryExtractionSession } from "../services/memory-extraction.ts
 import {
   agentSessionActiveLeafSchema,
   agentSessionCompactSchema,
+  agentSessionInboxCreateSchema,
+  agentSessionInboxEntrySchema,
+  agentSessionInboxListSchema,
+  agentSessionInboxUpdateSchema,
   agentSessionListQuerySchema,
   turnSubmitSchema,
   type AgentSessionDelegatedBy,
@@ -74,6 +78,18 @@ import {
   lastActiveAtOf,
 } from "../services/agent-session-activity.ts";
 import { loadDelegatedBy } from "../services/agent-session-delegated.ts";
+import {
+  createInboxEntry,
+  isOwnInboxSession,
+  listWaitingInboxEntries,
+  markWaitingInboxRemovedForSession,
+  removeInboxEntry,
+  toInboxEntry,
+  updateInboxEntry,
+  type InboxEntry,
+} from "../services/agent-session-inbox.ts";
+import { respond } from "../respond.ts";
+import type { PlatypusUIMessage } from "../types.ts";
 
 const servedMessages = (
   messages: StoredAgentSessionMessage[],
@@ -85,6 +101,19 @@ const servedMessages = (
       origin,
     ),
   );
+
+const servedParts = (
+  parts: PlatypusUIMessage["parts"],
+  origin: string,
+): PlatypusUIMessage["parts"] =>
+  normalizeWebToolParts(
+    rewriteStorageUrls([{ id: "inbox", role: "user", parts }], origin),
+  )[0]?.parts ?? parts;
+
+const servedInboxEntry = (entry: InboxEntry, origin: string) => ({
+  ...entry,
+  parts: servedParts(entry.parts, origin),
+});
 
 type DelegatedBy = AgentSessionDelegatedBy;
 
@@ -302,6 +331,107 @@ agentSession.get(
   },
 );
 
+agentSession.get(
+  "/:agentSessionId/inbox",
+  requireAuth,
+  requireOrgAccess(),
+  requireWorkspaceAccess,
+  async (c) => {
+    const agentSessionId = c.req.param("agentSessionId");
+    const { workspaceId } = workspaceScopeOf(c);
+    const agentSessionRow = await requireOwned(db, "agentSession", {
+      id: agentSessionId,
+      workspaceId,
+    });
+    const results = isOwnInboxSession(agentSessionRow)
+      ? await listWaitingInboxEntries(agentSessionId)
+      : [];
+    return respond(c, agentSessionInboxListSchema, {
+      results: results.map((entry) =>
+        servedInboxEntry(entry, backendBaseUrl()),
+      ),
+    });
+  },
+);
+
+agentSession.post(
+  "/:agentSessionId/inbox",
+  requireAuth,
+  requireOrgAccess(),
+  requireWorkspaceAccess,
+  requireWorkspaceOwner,
+  validate("json", agentSessionInboxCreateSchema),
+  async (c) => {
+    const agentSessionId = c.req.param("agentSessionId");
+    const { orgId, workspaceId } = workspaceScopeOf(c);
+    const agentSessionRow = await requireWritableAgentSession(db, {
+      id: agentSessionId,
+      workspaceId,
+    });
+    const agentId = requireAgentSessionAgent(agentSessionRow);
+    const result = await createInboxEntry(
+      { orgId, workspaceId, agentSessionId, agentId },
+      c.req.valid("json"),
+    );
+    return respond(
+      c,
+      agentSessionInboxEntrySchema,
+      servedInboxEntry(result.entry, backendBaseUrl()),
+      result.created ? 201 : 200,
+    );
+  },
+);
+
+agentSession.patch(
+  "/:agentSessionId/inbox/:entryId",
+  requireAuth,
+  requireOrgAccess(),
+  requireWorkspaceAccess,
+  requireWorkspaceOwner,
+  validate("json", agentSessionInboxUpdateSchema),
+  async (c) => {
+    const { agentSessionId, entryId } = c.req.param();
+    const { orgId, workspaceId } = workspaceScopeOf(c);
+    const agentSessionRow = await requireWritableAgentSession(db, {
+      id: agentSessionId,
+      workspaceId,
+    });
+    const agentId = requireAgentSessionAgent(agentSessionRow);
+    const entry = await updateInboxEntry(
+      { orgId, workspaceId, agentSessionId, agentId },
+      entryId,
+      c.req.valid("json"),
+    );
+    return respond(
+      c,
+      agentSessionInboxEntrySchema,
+      servedInboxEntry(entry, backendBaseUrl()),
+    );
+  },
+);
+
+agentSession.delete(
+  "/:agentSessionId/inbox/:entryId",
+  requireAuth,
+  requireOrgAccess(),
+  requireWorkspaceAccess,
+  requireWorkspaceOwner,
+  async (c) => {
+    const { agentSessionId, entryId } = c.req.param();
+    const { orgId, workspaceId } = workspaceScopeOf(c);
+    const agentSessionRow = await requireWritableAgentSession(db, {
+      id: agentSessionId,
+      workspaceId,
+    });
+    const agentId = requireAgentSessionAgent(agentSessionRow);
+    await removeInboxEntry(
+      { orgId, workspaceId, agentSessionId, agentId },
+      entryId,
+    );
+    return c.json({ message: "Inbox entry removed" });
+  },
+);
+
 agentSession.post(
   "/:agentSessionId/turns",
   requireAuth,
@@ -360,14 +490,20 @@ agentSession.post(
     const agentSessionId = c.req.param("agentSessionId");
     const { workspaceId } = workspaceScopeOf(c);
 
-    const cancelledPending = runRegistry.cancelPending(
-      agentSessionId,
-      workspaceId,
-    );
     const owned = await resolveOwned(db, "agentSession", {
       id: agentSessionId,
       workspaceId,
     });
+    const returned =
+      owned && isOwnInboxSession(owned)
+        ? (await markWaitingInboxRemovedForSession(agentSessionId)).map(
+            toInboxEntry,
+          )
+        : undefined;
+    const cancelledPending = runRegistry.cancelPending(
+      agentSessionId,
+      workspaceId,
+    );
     if (owned) {
       await cancelRun(agentSessionId);
     } else if (!cancelledPending) {
@@ -377,7 +513,17 @@ agentSession.post(
       });
     }
 
-    return c.json({ message: "Cancellation requested" }, 200);
+    return returned
+      ? c.json(
+          {
+            message: "Cancellation requested",
+            returned: returned.map((entry) =>
+              servedInboxEntry(entry, backendBaseUrl()),
+            ),
+          },
+          200,
+        )
+      : c.json({ message: "Cancellation requested" }, 200);
   },
 );
 

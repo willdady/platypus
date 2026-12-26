@@ -820,6 +820,13 @@
       "when": 1798254461838,
       "tag": "0116_v5_upgrade",
       "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
+      "when": 1798272307337,
+      "tag": "0117_massive_mac_gargan",
+      "breakpoints": true
     }
   ]
 }

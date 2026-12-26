@@ -1,6 +1,7 @@
 import { AGENT_REQUIRED_MESSAGE, type TurnSubmitData } from "@platypus/schemas";
 import { eq } from "drizzle-orm";
 import { ConflictError, ValidationError } from "../errors.ts";
+import { logger } from "../logger.ts";
 import { resolveScoped } from "./scoped-resource.ts";
 import { db } from "../index.ts";
 import {
@@ -57,6 +58,7 @@ type StartTurnParams = {
   >;
   onRelease?: () => void;
   onClaimed?: AgentSessionSinkParams["onClaimed"];
+  flushIntervalMs?: number;
 };
 
 const startTurnInner = async (
@@ -73,6 +75,7 @@ const startTurnInner = async (
     newAgentSession,
     onRelease,
     onClaimed,
+    flushIntervalMs,
   } = params;
 
   // why: idleness is the later of lastTurnAt and runHeartbeatAt; extraction bumps updatedAt off-turn
@@ -250,6 +253,7 @@ const startTurnInner = async (
     turnId,
     onClaimed,
     onRelease,
+    flushIntervalMs,
     onEnding: a2a
       ? async (tx, status) => {
           if (turnId) await endTurnIn(tx, agentSessionId, turnId, status);
@@ -258,7 +262,24 @@ const startTurnInner = async (
     onEnded: (status) => {
       if (a2a) {
         void turnEnded({ agentSessionId, turnId, status });
+        return;
       }
+      // why: after the run unregisters, a waiting Inbox entry gets its own Turn
+      setImmediate(() => {
+        void import("./agent-session-inbox.ts")
+          .then(({ startNextTurnFromInbox }) =>
+            startNextTurnFromInbox({
+              agentSessionId,
+              workspaceId: scope.workspaceId,
+            }),
+          )
+          .catch((error: unknown) => {
+            logger.error(
+              { agentSessionId, error },
+              "Failed to start the next Turn from the Inbox",
+            );
+          });
+      });
     },
   });
 

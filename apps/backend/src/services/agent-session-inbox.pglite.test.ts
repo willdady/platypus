@@ -1,0 +1,755 @@
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
+import type { ConcreteModelId } from "@platypus/schemas";
+import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
+import { mockLogger } from "../test-setup.ts";
+import type { RunInput, RunStatus } from "../runs/types.ts";
+import type { AgentSessionSink } from "../runs/sinks/agent-session-sink.ts";
+
+type TestStreamParams = { input: RunInput; sink: AgentSessionSink };
+
+const { holder, harness } = vi.hoisted(() => ({
+  holder: { db: undefined as ReturnType<typeof drizzle> | undefined },
+  harness: {
+    calls: [] as RunInput[],
+    impl: null as null | ((params: TestStreamParams) => Promise<Response>),
+    statusFor: null as null | ((input: RunInput) => RunStatus),
+  },
+}));
+
+vi.mock("../index.ts", () => ({
+  get db() {
+    return holder.db!;
+  },
+}));
+
+vi.mock("../runs/agent-runner.ts", () => ({
+  agentRunner: {
+    stream: (params: TestStreamParams) => harness.impl!(params),
+  },
+}));
+
+const { startTurn } = await import("./turn-start.ts");
+const {
+  createInboxEntry,
+  markWaitingInboxRemovedForSession,
+  startNextTurnFromInbox,
+  startWaitingInboxTurns,
+} = await import("./agent-session-inbox.ts");
+const { recoverStuckAgentSessions } = await import("../jobs/scheduler.ts");
+
+let pg: PGlite;
+
+const ORG = "org-1";
+const WORKSPACE = "ws-1";
+const OWNER = "u1";
+const AGENT = "agent-1";
+const SESSION = "session-1";
+
+const writeScope = () => ({
+  orgId: ORG,
+  workspaceId: WORKSPACE,
+  agentSessionId: SESSION,
+  agentId: AGENT,
+});
+
+const plan = () => ({
+  resolved: { agentId: AGENT, providerId: "p1", modelId: "m" },
+  resolvedModelId: "m" as ConcreteModelId,
+});
+
+const assistantReply = (input: RunInput) => ({
+  id: `reply-${input.turnId ?? "turn"}`,
+  role: "assistant" as const,
+  parts: [{ type: "text" as const, text: "Done." }],
+});
+
+const completeTurn = async (
+  params: TestStreamParams,
+  status: RunStatus,
+): Promise<void> => {
+  const { input, sink } = params;
+  await sink.onStart({ runId: input.runId, messages: input.messages });
+  await sink.onResolved({ runId: input.runId, plan: plan() });
+  await sink.onFinish({
+    runId: input.runId,
+    status,
+    messages: [...input.messages, assistantReply(input)],
+    stats: {},
+  });
+};
+
+const installImmediateStream = () => {
+  harness.impl = async (params) => {
+    harness.calls.push(params.input);
+    await completeTurn(
+      params,
+      harness.statusFor?.(params.input) ?? "succeeded",
+    );
+    return new Response("stream");
+  };
+};
+
+beforeAll(async () => {
+  pg = await migratedPglite();
+  holder.db = drizzle(pg);
+  await pg.exec(`
+    INSERT INTO "user" ("id", "name", "email", "email_verified", "created_at", "updated_at")
+      VALUES ('${OWNER}', 'Jane', 'jane@example.com', true, now(), now());
+    INSERT INTO "organization" ("id", "name") VALUES ('${ORG}', 'Acme');
+    INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
+      VALUES ('${WORKSPACE}', '${ORG}', '${OWNER}', 'Support');
+    INSERT INTO "provider"
+      ("id", "workspace_id", "organization_id", "name", "provider_type", "api_key",
+       "modelIds", "memory_extraction_model_id")
+      VALUES ('p1', '${WORKSPACE}', NULL, 'Provider', 'OpenAI', 'key', '[]', 'm');
+    INSERT INTO "agent"
+      ("id", "workspace_id", "provider_id", "name", "description", "model_id")
+      VALUES ('${AGENT}', '${WORKSPACE}', 'p1', 'Agent', 'Helps', 'm');
+  `);
+}, 60_000);
+
+afterAll(() => pg.close());
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  await pg.exec(`DELETE FROM "agent_session"`);
+  // why: drain run-end kicks left by the previous test before it sees this test's Session
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  harness.calls = [];
+  harness.statusFor = null;
+  harness.impl = null;
+  installImmediateStream();
+});
+
+const seedSession = async (
+  overrides: {
+    id?: string;
+    status?: string;
+    runClaim?: string | null;
+    runHeartbeatAt?: Date;
+  } = {},
+) => {
+  const id = overrides.id ?? SESSION;
+  await pg.query(
+    `INSERT INTO "agent_session"
+       ("id", "workspace_id", "agent_id", "status", "run_claim", "run_heartbeat_at")
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [
+      id,
+      WORKSPACE,
+      AGENT,
+      overrides.status ?? "succeeded",
+      overrides.runClaim ?? null,
+      overrides.runHeartbeatAt ?? new Date(),
+    ],
+  );
+};
+
+const setActiveLeaf = async (leafId: string, id = SESSION) => {
+  await pg.query(
+    `UPDATE "agent_session" SET "active_leaf_id" = $2 WHERE "id" = $1`,
+    [id, leafId],
+  );
+};
+
+const seedMessage = async (
+  id: string,
+  parentId: string | null,
+  role: "user" | "assistant",
+  parts: unknown[],
+  overrides: { sessionId?: string; deletedAt?: Date | null } = {},
+) => {
+  await pg.query(
+    `INSERT INTO "agent_session_message"
+       ("agent_session_id", "id", "parent_id", "role", "parts", "deleted_at")
+     VALUES ($1, $2, $3, $4, $5::jsonb, $6)`,
+    [
+      overrides.sessionId ?? SESSION,
+      id,
+      parentId,
+      role,
+      JSON.stringify(parts),
+      overrides.deletedAt ?? null,
+    ],
+  );
+};
+
+const addEntry = (id: string, delivery: "steer" | "queue", text = id) =>
+  createInboxEntry(writeScope(), {
+    id,
+    parts: [{ type: "text", text }],
+    delivery,
+  });
+
+const inboxRows = async () =>
+  (
+    await pg.query<{
+      id: string;
+      state: string;
+      delivery: string;
+      position: number;
+    }>(
+      `SELECT "id", "state", "delivery", "position"
+       FROM "agent_session_inbox" ORDER BY "position"`,
+    )
+  ).rows;
+
+const messageIds = async () =>
+  (
+    await pg.query<{ id: string }>(
+      `SELECT "id" FROM "agent_session_message" ORDER BY "created_at", "id"`,
+    )
+  ).rows.map(({ id }) => id);
+
+const statusOf = async (id = SESSION) =>
+  (
+    await pg.query<{ status: string }>(
+      `SELECT "status" FROM "agent_session" WHERE "id" = $1`,
+      [id],
+    )
+  ).rows[0]?.status;
+
+const ownerScope = () => ({
+  principal: { kind: "user" as const, userId: OWNER, name: "Jane" },
+  orgId: ORG,
+  workspaceId: WORKSPACE,
+  isWorkspaceOwner: true,
+});
+
+const startLiveRun = async (messageId: string) => {
+  let finish: ((status: RunStatus) => Promise<void>) | undefined;
+  harness.impl = async (params) => {
+    harness.calls.push(params.input);
+    await params.sink.onStart({
+      runId: params.input.runId,
+      messages: params.input.messages,
+    });
+    await params.sink.onResolved({
+      runId: params.input.runId,
+      plan: plan(),
+    });
+    finish = (status) =>
+      params.sink.onFinish({
+        runId: params.input.runId,
+        status,
+        messages: [
+          ...params.input.messages,
+          ...(status === "succeeded" ? [assistantReply(params.input)] : []),
+        ],
+        stats: {},
+      });
+    return new Response("stream");
+  };
+  await startTurn({
+    scope: ownerScope(),
+    agentSessionId: SESSION,
+    request: {
+      trigger: "submit",
+      agentId: AGENT,
+      message: {
+        id: messageId,
+        role: "user",
+        parts: [{ type: "text", text: "hi" }],
+      },
+      parentId: null,
+    },
+    includeMemories: true,
+    origin: "http://backend",
+    caller: "owner",
+  });
+  if (!finish) throw new Error("The live turn did not start");
+  // why: the live stream stays pending; later Turns run to completion
+  installImmediateStream();
+  return () => finish!("succeeded");
+};
+
+const messageIdsOfTurns = () =>
+  harness.calls
+    .map((input) => input.messages.at(-1))
+    .filter((message) => message?.role === "user")
+    .map((message) => message?.id);
+
+describe("the Session Inbox", () => {
+  it("delivers three queued messages each in its own Turn, in order", async () => {
+    await seedSession();
+    const finish = await startLiveRun("u-live");
+
+    await addEntry("q1", "queue");
+    await addEntry("q2", "queue");
+    await addEntry("q3", "queue");
+    expect(harness.calls).toHaveLength(1);
+
+    await finish();
+    await vi.waitFor(async () => {
+      expect(
+        (await inboxRows()).every((row) => row.state === "delivered"),
+      ).toBe(true);
+    });
+
+    expect(messageIdsOfTurns()).toEqual(["u-live", "q1", "q2", "q3"]);
+    const replies = await pg.query<{ id: string }>(
+      `SELECT "id" FROM "agent_session_message" WHERE "role" = 'assistant' ORDER BY "created_at"`,
+    );
+    expect(replies.rows).toHaveLength(4);
+  });
+
+  it("answers a waiting steer entry before an older queue entry", async () => {
+    await seedSession();
+    const finish = await startLiveRun("u-live");
+
+    await addEntry("q1", "queue");
+    await addEntry("s1", "steer");
+    await addEntry("q2", "queue");
+    await finish();
+    await vi.waitFor(async () => {
+      expect(
+        (await inboxRows()).every((row) => row.state === "delivered"),
+      ).toBe(true);
+    });
+
+    expect(messageIdsOfTurns()).toEqual(["u-live", "s1", "q1", "q2"]);
+  });
+
+  it("saves one entry for a repeated id and starts one Turn", async () => {
+    await seedSession();
+
+    const first = await createInboxEntry(writeScope(), {
+      id: "same",
+      parts: [{ type: "text", text: "first" }],
+      delivery: "queue",
+    });
+    const second = await createInboxEntry(writeScope(), {
+      id: "same",
+      parts: [{ type: "text", text: "second" }],
+      delivery: "steer",
+    });
+
+    expect(first.created).toBe(true);
+    expect(second.created).toBe(false);
+    expect(second.entry.delivery).toBe("queue");
+    await vi.waitFor(async () => {
+      expect((await inboxRows())[0]?.state).toBe("delivered");
+    });
+    expect(await inboxRows()).toHaveLength(1);
+    expect(messageIdsOfTurns()).toEqual(["same"]);
+    expect(await messageIds()).toContain("same");
+  });
+
+  it("uses the entry id, active leaf and search for the Turn", async () => {
+    await seedSession();
+    await seedMessage("u0", null, "user", [{ type: "text", text: "old" }]);
+    await seedMessage("a0", "u0", "assistant", [
+      { type: "text", text: "reply" },
+    ]);
+    await setActiveLeaf("a0");
+
+    await createInboxEntry(writeScope(), {
+      id: "entry-1",
+      parts: [{ type: "text", text: "new question" }],
+      delivery: "queue",
+      search: true,
+    });
+
+    await vi.waitFor(async () => {
+      expect((await inboxRows())[0]?.state).toBe("delivered");
+    });
+    expect(harness.calls).toHaveLength(1);
+    expect(harness.calls[0]?.request.search).toBe(true);
+    const stored = await pg.query<{ parent_id: string }>(
+      `SELECT "parent_id" FROM "agent_session_message"
+       WHERE "agent_session_id" = $1 AND "id" = 'entry-1'`,
+      [SESSION],
+    );
+    expect(stored.rows).toEqual([{ parent_id: "a0" }]);
+  });
+
+  it("rolls back and retries when the active leaf changed before the claim", async () => {
+    await seedSession();
+    await seedMessage("u0", null, "user", [{ type: "text", text: "old" }]);
+    await seedMessage("a0", "u0", "assistant", [
+      { type: "text", text: "old reply" },
+    ]);
+    await seedMessage("a1", "u0", "assistant", [
+      { type: "text", text: "other reply" },
+    ]);
+    await setActiveLeaf("a0");
+
+    let first = true;
+    harness.impl = async (params) => {
+      harness.calls.push(params.input);
+      if (first) {
+        first = false;
+        await pg.query(
+          `UPDATE "agent_session" SET "active_leaf_id" = 'a1' WHERE "id" = $1`,
+          [SESSION],
+        );
+      }
+      await completeTurn(params, "succeeded");
+      return new Response("stream");
+    };
+
+    await addEntry("entry-1", "queue");
+    await vi.waitFor(async () => {
+      expect((await inboxRows())[0]?.state).toBe("delivered");
+    });
+
+    expect(harness.calls).toHaveLength(2);
+    const stored = await pg.query<{ parent_id: string }>(
+      `SELECT "parent_id" FROM "agent_session_message"
+       WHERE "agent_session_id" = $1 AND "id" = 'entry-1'`,
+      [SESSION],
+    );
+    expect(stored.rows).toEqual([{ parent_id: "a1" }]);
+  });
+
+  it("rolls back and retries when the waiting entry was edited before the claim", async () => {
+    await seedSession();
+    await pg.query(
+      `INSERT INTO "agent_session_inbox"
+         ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
+       VALUES ($1, 'entry-1', 1, 'user', 'queue', '[{"type":"text","text":"old"}]'::jsonb, 'waiting')`,
+      [SESSION],
+    );
+    let first = true;
+    harness.impl = async (params) => {
+      harness.calls.push(params.input);
+      if (first) {
+        first = false;
+        await pg.query(
+          `UPDATE "agent_session_inbox"
+           SET "parts" = '[{"type":"text","text":"new"}]'::jsonb,
+               "updated_at" = $2
+           WHERE "agent_session_id" = $1 AND "id" = 'entry-1'`,
+          [SESSION, new Date(Date.now() + 1000)],
+        );
+      }
+      await completeTurn(params, "succeeded");
+      return new Response("stream");
+    };
+
+    const outcome = await startNextTurnFromInbox({
+      agentSessionId: SESSION,
+      workspaceId: WORKSPACE,
+    });
+    expect(outcome).toBe("started");
+    expect(harness.calls).toHaveLength(2);
+    const stored = await pg.query<{ parts: unknown[] }>(
+      `SELECT "parts" FROM "agent_session_message"
+       WHERE "agent_session_id" = $1 AND "id" = 'entry-1'`,
+      [SESSION],
+    );
+    expect(stored.rows).toEqual([{ parts: [{ type: "text", text: "new" }] }]);
+  });
+
+  it("rolls back the claim without a message when the entry is no longer waiting", async () => {
+    await seedSession({ status: "succeeded" });
+    await pg.query(
+      `INSERT INTO "agent_session_inbox"
+         ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
+       VALUES ($1, 'entry-1', 1, 'user', 'queue', '[{"type":"text","text":"hi"}]'::jsonb, 'waiting')`,
+      [SESSION],
+    );
+    harness.impl = async (params) => {
+      harness.calls.push(params.input);
+      await pg.query(
+        `UPDATE "agent_session_inbox" SET "state" = 'removed'
+         WHERE "agent_session_id" = $1 AND "id" = 'entry-1'`,
+        [SESSION],
+      );
+      await completeTurn(params, "succeeded");
+      return new Response("stream");
+    };
+
+    const outcome = await startNextTurnFromInbox({
+      agentSessionId: SESSION,
+      workspaceId: WORKSPACE,
+    });
+
+    expect(outcome).toBe("none");
+    expect(await statusOf()).toBe("succeeded");
+    expect(await messageIds()).toEqual([]);
+  });
+
+  it("starts one reply and writes one User message when two instances race", async () => {
+    await seedSession();
+    await pg.query(
+      `INSERT INTO "agent_session_inbox"
+         ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
+       VALUES ($1, 'entry-1', 1, 'user', 'queue', '[{"type":"text","text":"hi"}]'::jsonb, 'waiting')`,
+      [SESSION],
+    );
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let arrivals = 0;
+    let chain = Promise.resolve();
+    harness.impl = async (params) => {
+      harness.calls.push(params.input);
+      arrivals += 1;
+      await gate;
+      const run = chain.then(async () => {
+        await completeTurn(params, "succeeded");
+      });
+      chain = run.catch(() => undefined);
+      await run;
+      return new Response("stream");
+    };
+
+    const first = startNextTurnFromInbox({
+      agentSessionId: SESSION,
+      workspaceId: WORKSPACE,
+    });
+    const second = startNextTurnFromInbox({
+      agentSessionId: SESSION,
+      workspaceId: WORKSPACE,
+    });
+    await vi.waitFor(() => expect(arrivals).toBe(2));
+    release();
+
+    const outcomes = await Promise.all([first, second]);
+    expect(outcomes.filter((outcome) => outcome === "started")).toHaveLength(1);
+    expect(outcomes).not.toContain("failed");
+    expect(await messageIds()).toEqual(expect.arrayContaining(["entry-1"]));
+    const userMessages = await pg.query<{ count: number }>(
+      `SELECT count(*)::int AS "count" FROM "agent_session_message"
+       WHERE "agent_session_id" = $1 AND "id" = 'entry-1'`,
+      [SESSION],
+    );
+    expect(userMessages.rows[0]?.count).toBe(1);
+    const replies = await pg.query<{ count: number }>(
+      `SELECT count(*)::int AS "count" FROM "agent_session_message"
+       WHERE "agent_session_id" = $1 AND "role" = 'assistant'`,
+      [SESSION],
+    );
+    expect(replies.rows[0]?.count).toBe(1);
+    expect((await inboxRows())[0]?.state).toBe("delivered");
+    expect(mockLogger.error).not.toHaveBeenCalled();
+  });
+
+  it("starts a waiting entry from the scheduler after a crash once its heartbeat is stale", async () => {
+    await seedSession({
+      status: "running",
+      runClaim: "dead-claim",
+      runHeartbeatAt: new Date(Date.now() - 2 * 60 * 1000),
+    });
+    await pg.query(
+      `INSERT INTO "agent_session_inbox"
+         ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
+       VALUES ($1, 'entry-1', 1, 'user', 'queue', '[{"type":"text","text":"hi"}]'::jsonb, 'waiting')`,
+      [SESSION],
+    );
+
+    await recoverStuckAgentSessions();
+    expect(await statusOf()).toBe("failed");
+    await startWaitingInboxTurns();
+
+    await vi.waitFor(async () => {
+      expect((await inboxRows())[0]?.state).toBe("delivered");
+    });
+    expect(harness.calls).toHaveLength(1);
+    expect(harness.calls[0]?.messages.at(-1)?.id).toBe("entry-1");
+  });
+
+  it("skips an entry whose id an ordinary Turn already used and answers the entry behind it", async () => {
+    await seedSession();
+    await pg.query(
+      `INSERT INTO "agent_session_inbox"
+         ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
+       VALUES ($1, 'used-by-turn', 1, 'user', 'queue', '[{"type":"text","text":"from inbox"}]'::jsonb, 'waiting'),
+              ($1, 'behind', 2, 'user', 'queue', '[{"type":"text","text":"behind"}]'::jsonb, 'waiting')`,
+      [SESSION],
+    );
+
+    await startTurn({
+      scope: ownerScope(),
+      agentSessionId: SESSION,
+      request: {
+        trigger: "submit",
+        agentId: AGENT,
+        message: {
+          id: "used-by-turn",
+          role: "user",
+          parts: [{ type: "text", text: "ordinary turn" }],
+        },
+        parentId: null,
+      },
+      includeMemories: true,
+      origin: "http://backend",
+      caller: "owner",
+    });
+
+    await vi.waitFor(async () => {
+      expect((await inboxRows()).map(({ state }) => state)).toEqual([
+        "delivered",
+        "delivered",
+      ]);
+    });
+    expect(harness.calls).toHaveLength(2);
+    expect(harness.calls[1]?.messages.at(-1)?.id).toBe("behind");
+    const used = await pg.query<{ parts: unknown[] }>(
+      `SELECT "parts" FROM "agent_session_message"
+       WHERE "agent_session_id" = $1 AND "id" = 'used-by-turn'`,
+      [SESSION],
+    );
+    expect(used.rows).toEqual([
+      { parts: [{ type: "text", text: "ordinary turn" }] },
+    ]);
+    expect(await messageIds()).toContain("behind");
+  });
+
+  it("starts nothing while a Tool approval is waiting, then answers after the approval reply ends", async () => {
+    const asked = {
+      type: "tool-wipe",
+      toolCallId: "tc1",
+      state: "approval-requested",
+      input: { path: "/data" },
+      approval: { id: "ap1", requestReason: "Risky." },
+    };
+    await seedSession();
+    await seedMessage("u1", null, "user", [{ type: "text", text: "start" }]);
+    await seedMessage("a1", "u1", "assistant", [
+      { type: "text", text: "May I?" },
+      asked,
+    ]);
+    await setActiveLeaf("a1");
+
+    await addEntry("entry-1", "queue");
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(harness.calls).toHaveLength(0);
+    expect((await inboxRows())[0]?.state).toBe("waiting");
+
+    await startTurn({
+      scope: ownerScope(),
+      agentSessionId: SESSION,
+      request: {
+        trigger: "respond-to-approvals",
+        messageId: "a1",
+        responses: [{ approvalId: "ap1", approved: true }],
+      },
+      includeMemories: true,
+      origin: "http://backend",
+      caller: "owner",
+    });
+
+    await vi.waitFor(async () => {
+      expect((await inboxRows())[0]?.state).toBe("delivered");
+    });
+    expect(
+      harness.calls.some((input) =>
+        input.messages.some((message) => message.id === "entry-1"),
+      ),
+    ).toBe(true);
+  });
+
+  it("answers the next entry when the previous reply fails", async () => {
+    await seedSession();
+    const finish = await startLiveRun("u-live");
+    await addEntry("q1", "queue");
+    await addEntry("q2", "queue");
+    harness.statusFor = (input) =>
+      input.messages.at(-1)?.id === "q1" ? "failed" : "succeeded";
+
+    await finish();
+    await vi.waitFor(async () => {
+      expect(
+        (await inboxRows()).every((row) => row.state === "delivered"),
+      ).toBe(true);
+    });
+    expect(messageIdsOfTurns()).toEqual(["u-live", "q1", "q2"]);
+  });
+
+  it("answers an entry added before the reply ends", async () => {
+    await seedSession();
+    const finish = await startLiveRun("u-live");
+    await addEntry("entry-1", "queue");
+    expect((await inboxRows())[0]?.state).toBe("waiting");
+
+    await finish();
+    await vi.waitFor(async () => {
+      expect((await inboxRows())[0]?.state).toBe("delivered");
+    });
+    expect(messageIdsOfTurns()).toContain("entry-1");
+  });
+
+  it("answers an entry added after the reply ended", async () => {
+    await seedSession();
+    const finish = await startLiveRun("u-live");
+    await finish();
+    await vi.waitFor(() => expect(harness.calls).toHaveLength(1));
+
+    await addEntry("entry-1", "queue");
+    await vi.waitFor(async () => {
+      expect((await inboxRows())[0]?.state).toBe("delivered");
+    });
+    expect(messageIdsOfTurns()).toEqual(["u-live", "entry-1"]);
+  });
+
+  it("does not answer entries that Stop returned", async () => {
+    await seedSession();
+    const finish = await startLiveRun("u-live");
+    await addEntry("q1", "queue");
+    await addEntry("q2", "queue");
+
+    const returned = await markWaitingInboxRemovedForSession(SESSION);
+    expect(returned.map(({ id }) => id)).toEqual(["q1", "q2"]);
+    await finish();
+    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(harness.calls).toHaveLength(1);
+    expect(await inboxRows()).toEqual([
+      expect.objectContaining({ id: "q1", state: "removed" }),
+      expect.objectContaining({ id: "q2", state: "removed" }),
+    ]);
+  });
+
+  it("leaves the entry waiting when the Turn is refused before the claim", async () => {
+    await seedSession();
+    await pg.query(`UPDATE "agent" SET "archived_at" = now() WHERE "id" = $1`, [
+      AGENT,
+    ]);
+    try {
+      await pg.query(
+        `INSERT INTO "agent_session_inbox"
+           ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
+         VALUES ($1, 'entry-1', 1, 'user', 'queue', '[]'::jsonb, 'waiting')`,
+        [SESSION],
+      );
+      const outcome = await startNextTurnFromInbox({
+        agentSessionId: SESSION,
+        workspaceId: WORKSPACE,
+      });
+      expect(outcome).toBe("busy");
+      expect((await inboxRows())[0]?.state).toBe("waiting");
+      expect(await messageIds()).toEqual([]);
+    } finally {
+      await pg.query(
+        `UPDATE "agent" SET "archived_at" = null WHERE "id" = $1`,
+        [AGENT],
+      );
+    }
+  });
+
+  it("logs no error when another instance wins the claim", async () => {
+    await seedSession();
+    const finish = await startLiveRun("u-live");
+    await addEntry("q1", "queue");
+    await finish();
+    await vi.waitFor(async () => {
+      expect((await inboxRows())[0]?.state).toBe("delivered");
+    });
+    expect(mockLogger.error).not.toHaveBeenCalled();
+  });
+});

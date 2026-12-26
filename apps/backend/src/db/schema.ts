@@ -18,6 +18,9 @@ import type {
   ArtifactAuthor,
   ArtifactType,
   AttachmentResourceType,
+  AgentSessionInboxDelivery,
+  AgentSessionInboxKind,
+  AgentSessionInboxState,
   AgentSessionMessageMetadata,
   AgentSessionStatus,
   EventTriggerEvent,
@@ -355,6 +358,68 @@ export const agentSessionMessage = pgTable(
       columns: [t.agentSessionId, t.parentId],
       foreignColumns: [t.agentSessionId, t.id],
     }),
+  ],
+);
+
+export const agentSessionInbox = pgTable(
+  "agent_session_inbox",
+  (t) => ({
+    agentSessionId: t
+      .text("agent_session_id")
+      .notNull()
+      .references((): AnyPgColumn => agentSession.id, { onDelete: "cascade" }),
+    // why: client-chosen like a message id, unique within its Session
+    id: t.text("id").notNull(),
+    // why: always increasing within a Session, so entries are read in stable order
+    position: t.integer("position").notNull(),
+    kind: t
+      .text("kind")
+      .$type<AgentSessionInboxKind>()
+      .notNull()
+      .default("user"),
+    delivery: t.text("delivery").$type<AgentSessionInboxDelivery>(),
+    parts: t.jsonb("parts").$type<PlatypusUIMessage["parts"]>().notNull(),
+    search: t.boolean("search").notNull().default(false),
+    state: t
+      .text("state")
+      .$type<AgentSessionInboxState>()
+      .notNull()
+      .default("waiting"),
+    // why: only taken while this equals the Session's live run_claim
+    takenBy: t.text("taken_by"),
+    taskAgentSessionId: t
+      .text("task_agent_session_id")
+      .references((): AnyPgColumn => agentSession.id, { onDelete: "cascade" }),
+    taskOutcome: t.text("task_outcome"),
+    createdAt: t.timestamp("created_at").notNull().defaultNow(),
+    updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+  }),
+  (t) => [
+    primaryKey({ columns: [t.agentSessionId, t.id] }),
+    unique("unique_agent_session_inbox_task_agent_session_id").on(
+      t.taskAgentSessionId,
+    ),
+    index("idx_agent_session_inbox_state").on(
+      t.state,
+      t.agentSessionId,
+      t.position,
+    ),
+    check(
+      "agent_session_inbox_kind_allowed",
+      sql`${t.kind} in ('user', 'task_result')`,
+    ),
+    check(
+      "agent_session_inbox_delivery_allowed",
+      sql`${t.delivery} is null or ${t.delivery} in ('steer', 'queue')`,
+    ),
+    check(
+      "agent_session_inbox_state_allowed",
+      sql`${t.state} in ('waiting', 'delivered', 'removed')`,
+    ),
+    check(
+      "agent_session_inbox_kind_fields",
+      sql`(${t.kind} = 'user' and ${t.delivery} is not null and ${t.taskAgentSessionId} is null and ${t.taskOutcome} is null) or (${t.kind} = 'task_result' and ${t.delivery} is null and ${t.taskAgentSessionId} is not null)`,
+    ),
   ],
 );
 

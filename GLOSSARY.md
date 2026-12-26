@@ -18,6 +18,10 @@ _Avoid_: Chat, conversation, thread.
 A single round of running the model: given the prior messages and a Workspace + Agent selection, produce the assistant's next streamed response. Distinct from one-shot Provider executions like memory extraction.
 _Avoid_: Chat turn, chat request.
 
+**Inbox**:
+A Session's ordered list of saved messages from its Workspace Owner that are waiting to become a **Turn**. Each entry is saved, can be edited, removed or returned by **Stop** while waiting, and is delivered once as a user message in its own Turn; `steer` entries go before `queue` entries, and the next Turn waits while a Tool approval is unanswered or another run is live. Only a Workspace Owner's own Session has an Inbox; delegated, A2A and Trigger-run Sessions do not. Distinct from the model's **Context** and from a **Sandbox upload**.
+_Avoid_: message queue, draft, outbox.
+
 **Artifact**:
 A standalone, versioned piece of content in a Workspace — markdown, code, a Mermaid diagram, an HTML page or an SVG image — created and changed by an Agent's Artifacts Tool set and kept apart from the Session that made it. Its versions are append-only and each stores the whole content, so the latest version is its current content and any older one is readable on its own; each version records whether an Agent or the User wrote it. It records the Agent whose Tool call created it for good — unchanged by later rewrites or edits — and keeps that Agent's name even while the Agent is archived or detached. The source Session is optional: deleting that Session keeps the Artifact. Deleting the Workspace deletes its Artifacts. Not the A2A protocol's "artifact", which is a part of a Task's output and never a stored, versioned resource in a Workspace.
 _Avoid_: document (that names one type), output (that names a turn's by-product), A2A artifact.

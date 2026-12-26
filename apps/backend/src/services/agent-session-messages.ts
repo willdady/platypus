@@ -162,6 +162,10 @@ const pendingApprovalIds = (message: PlatypusUIMessage): string[] =>
       : [],
   );
 
+export const awaitsApproval = (
+  message: Pick<PlatypusUIMessage, "parts">,
+): boolean => pendingApprovalIds(message as PlatypusUIMessage).length > 0;
+
 export const stillAwaits = (
   stored: PlatypusUIMessage["parts"],
   answered: PlatypusUIMessage,
