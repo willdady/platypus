@@ -358,8 +358,7 @@ describe("createSubAgentDelegate", () => {
         { id: "fact-2", text: `SECOND_FACT_${"x".repeat(80)}` },
       ];
       const budget =
-        renderUserFacts([facts[0]]).length +
-        "\n\nLeft out: 1 fact and 0 recaps.".length;
+        renderUserFacts([facts[0]]).length + "\n\nLeft out: 1 fact.".length;
 
       await delegate({
         instructions: "Stay on task.",
@@ -370,7 +369,8 @@ describe("createSubAgentDelegate", () => {
       const system = systemOf(streamArgs());
       expect(system).toContain("FIRST_FACT");
       expect(system).not.toContain("SECOND_FACT");
-      expect(system).toContain("Left out: 1 fact and 0 recaps.");
+      expect(system).toContain("Left out: 1 fact.");
+      expect(system).not.toContain("recap");
       expect(system).not.toContain("Recaps of your recent Sessions");
     });
 

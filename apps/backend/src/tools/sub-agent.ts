@@ -185,12 +185,7 @@ export const createSubAgentDelegate = (
     textBudgetChars: number | undefined,
   ): string => {
     const factsBlock = userFacts?.length
-      ? renderMemoriesBlock(
-          renderUserFacts(
-            userFacts,
-            textBudgetChars ?? DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
-          ),
-        )
+      ? renderMemoriesBlock(renderUserFacts(userFacts, textBudgetChars))
       : null;
     return [
       baseInstructions,
@@ -629,7 +624,7 @@ export const createDelegateTools = async <
           plan,
           guardrails,
           parentRun,
-          ...(userFacts.length > 0 ? { userFacts } : {}),
+          userFacts,
           ...(fallback ? { fallback } : {}),
         }),
       );

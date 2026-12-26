@@ -211,11 +211,42 @@ export function renderMemorySnapshot(
   return block.length <= maxChars ? block : "";
 }
 
+const renderUserFactParts = (
+  facts: MemoryFact[],
+  factsLeft: number,
+): string => {
+  const sections: string[] = [MEMORY_BLOCK_PREAMBLE];
+  if (facts.length > 0) {
+    sections.push(
+      [
+        "User facts:",
+        ...facts.map((fact) => `- [${fact.id}] ${fact.text}`),
+      ].join("\n"),
+    );
+  }
+  if (factsLeft > 0) {
+    sections.push(`Left out: ${countLabel(factsLeft, "fact")}.`);
+  }
+  return sections.join("\n\n");
+};
+
 export function renderUserFacts(
   facts: MemoryFact[],
   maxChars = DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
 ): string {
-  return renderMemorySnapshot({ facts, recaps: [] }, maxChars);
+  const visible = facts.filter((fact) => fact.text.trim().length > 0);
+  if (visible.length === 0 || maxChars <= 0) return "";
+  const included: MemoryFact[] = [];
+  for (const fact of visible) {
+    const candidate = renderUserFactParts(
+      [...included, fact],
+      visible.length - included.length - 1,
+    );
+    if (candidate.length > maxChars) break;
+    included.push(fact);
+  }
+  const block = renderUserFactParts(included, visible.length - included.length);
+  return block.length <= maxChars ? block : "";
 }
 
 export const MEMORY_SNAPSHOT_RE_PIN_HORIZON_MS = 60 * 60 * 1000;
