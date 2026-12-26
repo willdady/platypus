@@ -122,8 +122,9 @@ Tools, and creates no recap or User fact. The text above is left as written.
 
 A Delegated Agent now builds its prompt with `renderSystemPrompt` and the shared
 fragment list rather than a separate composer. It receives its own Instructions
-or the delegated fallback when blank, its own Agent identity, the Organization
-and Workspace context, the User line in the headless or A2A wording, the same
+(or, with none, a line telling it to complete the task it is given), its own
+Agent identity, the Organization and Workspace context, the User line saying who
+the run is for (headless or A2A wording), the same
 User Contexts and timezone, only the User facts the delegating run was given, its
 own Skills catalogue and catalogue Tools, Sandbox orientation only when it has
 the Sandbox Tools, a handover line straight before its Provider's guardrails, and

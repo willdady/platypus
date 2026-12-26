@@ -49,18 +49,19 @@ Workspace produces a short prompt — only fragments 1, 4 and 5 are always prese
 
 <Callout type="warning">
   A delegated Sub-Agent builds its prompt from this same list, for the Agent
-  doing the delegated task. It gets its own Instructions (or the delegated
-  fallback when blank) and Agent identity, the Organization and Workspace
-  context, the User line in the unattended wording (or the A2A client wording
-  when the delegating run belongs to an A2A client), and the same User Contexts
-  and timezone the delegating run was given. It gets its own Skills catalogue
-  and Skill Tools. Its Memories are only the User facts the delegating run was
-  given, when it was given Memory — no recaps and no fact or past-Session Tools.
-  It never gets the Sub-Agents fragment or a `delegate` Tool, gets the Sandbox
-  fragment only when it has the Sandbox Tools, and always ends with the Handover
-  line straight before its Provider's guardrails. It still sees only the
-  parent's task text, never the parent's messages. Write a Sub-Agent's
-  Instructions so they stand on their own.
+  doing the delegated task. It gets its own Instructions — with none, Platypus
+  tells it to complete the task it is given — and Agent identity, the
+  Organization and Workspace context, the User line saying who the run is for
+  (the unattended wording, or the A2A client wording when the delegating run
+  belongs to an A2A client), and the same User Contexts and User timezone the
+  delegating run was given. It gets its own Skills catalogue and Skill Tools.
+  Its Memories are only the User facts the delegating run was given, when it was
+  given Memory — no recaps and no fact or past-Session Tools. It never gets the
+  Sub-Agents fragment or a `delegate` Tool, gets the Sandbox fragment only when
+  it has the Sandbox Tools, and always ends with the Handover line straight
+  before its Provider's guardrails. It still sees only the parent's task text,
+  never the parent's messages. Write a Sub-Agent's Instructions so they stand on
+  their own.
 </Callout>
 
 ## Why the order matters

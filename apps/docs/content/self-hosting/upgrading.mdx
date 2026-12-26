@@ -321,12 +321,13 @@ A Notification posted from a Chat before the upgrade still opens its Session.
 
 A delegated task now sends more to its model. A Sub-Agent's system prompt uses
 the same fragments as a Turn: the Organization and Workspace context, its own
-Agent identity, the User framing and User Contexts, its timezone, its own Skills
-catalogue and `loadSkill` and `readSkillFile` Tools, and Sandbox orientation when
-it has the Sandbox Tools. When the delegating run was given Memory it also gets
-the same User facts, fitted to its own text budget. It still sees only the
-parent's task text, never the parent's conversation, and still gets no Sub-Agent
-catalogue or past-Session and fact Tools.
+Agent identity, the User line saying who the run is for, the User Contexts, the
+User's timezone, its own Skills catalogue and `loadSkill` and `readSkillFile`
+Tools, and Sandbox orientation when it has the Sandbox Tools. When the delegating
+run was given Memory it also gets the same User facts, fitted to its own text
+budget. It still sees only the parent's task text, never the parent's
+conversation, and still gets no Sub-Agent catalogue or past-Session and fact
+Tools.
 
 If a Sub-Agent's Instructions copied Skill text or Workspace context in by hand
 to make up for the gap, you can shorten them.

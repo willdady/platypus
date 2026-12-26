@@ -291,22 +291,25 @@ list.
 ### What a Sub-Agent run does and doesn't get
 
 A Sub-Agent run builds its system prompt from the same fragments as a Turn, for
-the Agent that is doing the delegated task. It gets its own **model**,
-**Instructions** or the delegated fallback when they are blank, its granted
-**Tool sets**, its own **Skills**, its **Max steps** and **sampling
-parameters**, and its Provider's **security guardrails** last. It also gets the
-Organization and Workspace context, its own Agent identity, the User framing for
-a run with nobody watching (or the A2A client wording when the delegating run
-belongs to an A2A client), the same User Contexts and timezone the delegating run
-was given, and Sandbox orientation when it has the Sandbox Tools.
+the Agent doing the delegated task. It gets:
 
-When the run that delegated to it was given Memory, it also gets the Workspace's
-**User facts**, straight after the earlier context, with no Session recaps and
-fitted to its own text budget by leaving out whole facts that do not fit. It
-never gets `searchPastSessions`, `readPastSession`, `rememberFact` or
-`forgetFact`. Between its context and its guardrails, Platypus adds one line of
-its own: its final message is all the parent sees. Plus the `task` string the
-parent wrote.
+- its own **model**, **Instructions**, granted **Tool sets**, **Skills**,
+  **Max steps**, **sampling parameters**, and its Provider's **security
+  guardrails** last. With no Instructions, Platypus tells it to complete the task
+  it is given.
+- the **Organization** and **Workspace** context, its own **Agent identity**, and
+  the same **User Contexts** and User timezone the delegating run was given.
+- a **User** line saying who the run is for: for a run with nobody watching, it
+  says the run is on behalf of the Workspace Owner; when the delegating run
+  belongs to an A2A client, it names that client instead.
+- **Sandbox** orientation when it has the Sandbox Tools.
+- the **`task`** string the parent wrote.
+- when the delegating run was given Memory, the Workspace's **User facts**, with
+  no Session recaps, fitted to its own text budget by leaving out whole facts
+  that do not fit. It never gets `searchPastSessions`, `readPastSession`,
+  `rememberFact` or `forgetFact`.
+- one line of Platypus's own, straight before the guardrails, telling it that its
+  final message is all the parent sees.
 
 An Agent generates the same way wherever it runs. Set Temperature on an Agent
 and a delegated run uses it, exactly as a Turn would.
