@@ -21,6 +21,12 @@ export const delegatedAgentSessionIds = async (
   return rows.map(({ id }) => id);
 };
 
+const liveRunWhere = (now: number = Date.now()) =>
+  and(
+    eq(agentSessionTable.status, "running"),
+    gte(agentSessionTable.runHeartbeatAt, runHeartbeatCutoff(now)),
+  );
+
 export const liveDelegatedAgentSessionIds = async (
   database: typeof db | Tx,
   parentAgentSessionId: string,
@@ -34,8 +40,7 @@ export const liveDelegatedAgentSessionIds = async (
       and(
         eq(agentSessionTable.parentAgentSessionId, parentAgentSessionId),
         eq(agentSessionTable.workspaceId, workspaceId),
-        eq(agentSessionTable.status, "running"),
-        gte(agentSessionTable.runHeartbeatAt, runHeartbeatCutoff(now)),
+        liveRunWhere(now),
       ),
     );
   return rows.map(({ id }) => id);
@@ -81,8 +86,7 @@ export const anyDelegatedTaskRunIsLive = async (
         ...(workspaceId !== undefined
           ? [eq(parentSession.workspaceId, workspaceId)]
           : []),
-        eq(agentSessionTable.status, "running"),
-        gte(agentSessionTable.runHeartbeatAt, runHeartbeatCutoff()),
+        liveRunWhere(),
       ),
     )
     .limit(1);

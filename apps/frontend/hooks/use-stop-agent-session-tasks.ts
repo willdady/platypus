@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { useBackendUrl } from "@/components/auth-provider";
 import { stopAgentSessionTasks } from "@/lib/agent-session-cancel";
@@ -7,7 +7,6 @@ import { useMutation } from "@/hooks/use-mutation";
 
 type Stopping = {
   taskIds: ReadonlySet<string>;
-  askedToStop: number;
 };
 
 export function useStopAgentSessionTasks({
@@ -23,15 +22,10 @@ export function useStopAgentSessionTasks({
 }) {
   const backendUrl = useBackendUrl();
   const [stopping, setStopping] = useState<Stopping | null>(null);
-  const taskIdsKey = taskIds.join("\n");
-  const currentTaskIds = useMemo(
-    () => new Set(taskIdsKey ? taskIdsKey.split("\n") : []),
-    [taskIdsKey],
-  );
+  const currentTaskIds = new Set(taskIds);
   const stoppingActive =
     stopping !== null &&
-    [...stopping.taskIds].filter((id) => currentTaskIds.has(id)).length >
-      stopping.taskIds.size - stopping.askedToStop;
+    [...stopping.taskIds].some((id) => currentTaskIds.has(id));
 
   const { run: requestStop, pending } = useMutation(async () => {
     if (!agentSessionId || !scope) return;
@@ -43,10 +37,10 @@ export function useStopAgentSessionTasks({
       agentSessionId,
     );
     if (outcome.outcome === "success") {
-      setStopping({
-        taskIds: requested,
-        askedToStop: outcome.data.stopped,
-      });
+      // why: a partial stop leaves a task running that this count cannot track, so let the User try again now
+      setStopping(
+        outcome.data.stopped >= requested.size ? { taskIds: requested } : null,
+      );
       return;
     }
     toast.error(outcome.message);

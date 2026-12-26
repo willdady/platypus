@@ -157,7 +157,7 @@ export function RunningTasks({
           data-testid="running-tasks"
         >
           <div className="flex min-w-0 items-center gap-2">
-            <CollapsibleTrigger className="group flex min-w-0 flex-1 items-center gap-2 py-0.5 text-left text-muted-foreground transition-colors hover:text-foreground">
+            <CollapsibleTrigger className="group flex min-w-0 flex-1 items-center gap-2 text-left text-muted-foreground transition-colors hover:text-foreground">
               <ClockIcon className="size-4 shrink-0 animate-pulse" />
               <span className="min-w-0 flex-1">{countLabel}</span>
               <ChevronDownIcon
@@ -168,7 +168,7 @@ export function RunningTasks({
                 data-testid="running-tasks-chevron"
               />
             </CollapsibleTrigger>
-            {canStopAll && tasks.length >= 2 && (
+            {canStopAll && agentSessionId && tasks.length >= 2 && (
               <Button
                 type="button"
                 size="sm"

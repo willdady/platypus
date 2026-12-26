@@ -118,13 +118,28 @@ describe("RunningTasks", () => {
 
   it("shows Stop all tasks outside the list trigger when at least two tasks run", () => {
     const { rerender } = render(
-      <RunningTasks tasks={tasks} scope={scope} canStop />,
+      <RunningTasks tasks={tasks} scope={scope} canStop agentSessionId="s1" />,
     );
     const trigger = screen.getByRole("button", { name: /2 tasks running/ });
     const stopAll = screen.getByRole("button", { name: "Stop all tasks" });
     expect(trigger.contains(stopAll)).toBe(false);
 
-    rerender(<RunningTasks tasks={[tasks[0]]} scope={scope} canStop />);
+    rerender(
+      <RunningTasks
+        tasks={[tasks[0]]}
+        scope={scope}
+        canStop
+        agentSessionId="s1"
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: "Stop all tasks" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not show Stop all tasks without a Session to stop them in", () => {
+    render(<RunningTasks tasks={tasks} scope={scope} canStop />);
+
     expect(
       screen.queryByRole("button", { name: "Stop all tasks" }),
     ).not.toBeInTheDocument();
@@ -169,6 +184,62 @@ describe("RunningTasks", () => {
     expect(
       screen.getByRole("button", { name: "Stopping tasks…" }),
     ).toBeDisabled();
+  });
+
+  it("keeps stopping until every shown task ends even when the route stopped more", async () => {
+    const { fetchMock, resolve } = stubPendingSave({ stopped: 105 });
+    const { rerender } = render(
+      <RunningTasks tasks={tasks} scope={scope} canStop agentSessionId="s1" />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Stop all tasks" }));
+    resolve();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(
+      screen.getByRole("button", { name: "Stopping tasks…" }),
+    ).toBeDisabled();
+
+    rerender(
+      <RunningTasks
+        tasks={[tasks[0]]}
+        scope={scope}
+        canStop
+        agentSessionId="s1"
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: "Stop all tasks" }),
+    ).not.toBeInTheDocument();
+    rerender(
+      <RunningTasks
+        tasks={[
+          { id: "task-9", agentName: "Editor", task: "New task" },
+          { id: "task-10", agentName: "Writer", task: "Another task" },
+        ]}
+        scope={scope}
+        canStop
+        agentSessionId="s1"
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Stop all tasks" }),
+    ).toBeEnabled();
+  });
+
+  it("enables Stop all tasks again when only some tasks were asked to stop", async () => {
+    const { resolve } = stubPendingSave({ stopped: 1 });
+    render(
+      <RunningTasks tasks={tasks} scope={scope} canStop agentSessionId="s1" />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Stop all tasks" }));
+    resolve();
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Stop all tasks" }),
+      ).toBeEnabled(),
+    );
   });
 
   it("enables Stop all tasks again and shows the error when it fails", async () => {
