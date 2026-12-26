@@ -93,6 +93,21 @@ const textReply = (text: string, id = `t${Math.random()}`) =>
     stream: convertArrayToReadableStream(streamChunks(text, id)),
   });
 
+const toolCallReply = (toolName: string, toolCallId: string, input: object) =>
+  Promise.resolve({
+    stream: convertArrayToReadableStream<LanguageModelV3StreamPart>([
+      { type: "stream-start", warnings: [] },
+      { type: "tool-input-start", id: toolCallId, toolName },
+      { type: "tool-input-end", id: toolCallId },
+      { type: "tool-call", toolCallId, toolName, input: JSON.stringify(input) },
+      {
+        type: "finish",
+        finishReason: { unified: "tool-calls", raw: "tool_calls" },
+        usage: USAGE,
+      },
+    ]),
+  });
+
 const heldReply = (
   text: string,
   id: string,
@@ -948,5 +963,98 @@ describe("automatic replies with the real AgentRunner", () => {
     );
     const reply = (await activeMessages()).at(-1);
     expect(reply?.metadata?.automatic).toBe(true);
+  });
+
+  it("starts no automatic Turn when all tasks are stopped through the route", async () => {
+    await pg.query(
+      `UPDATE "agent" SET "sub_agent_ids" = '["child-agent"]'::jsonb
+       WHERE "id" = $1`,
+      [PARENT_AGENT],
+    );
+    await pg.query(
+      `INSERT INTO "agent_session"
+         ("id", "workspace_id", "agent_id", "status", "run_heartbeat_at")
+       VALUES ($1, $2, $3, 'succeeded', now())`,
+      [SESSION, WORKSPACE, PARENT_AGENT],
+    );
+    const childEntered = Promise.withResolvers<void>();
+    const childModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        childEntered.resolve();
+        return heldReply(
+          "Never finishes on its own.",
+          "c1",
+          new Promise(() => {}),
+          options.abortSignal,
+        );
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    let parentCall = 0;
+    const parentModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        providerState.parentPrompts.push(options.prompt);
+        parentCall += 1;
+        if (parentCall === 1) {
+          return toolCallReply("delegate", "call-stop-all", {
+            subAgent: "Child",
+            task: "Long task stopped through the route",
+          });
+        }
+        return textReply("Started the task.", `p${parentCall}`);
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    providerState.models.set("parent-model", parentModel);
+    providerState.models.set("child-model", childModel);
+
+    const turn = await startUserTurn("u-start", "Delegate one task", null);
+    await childEntered.promise;
+    await waitForStatus("succeeded");
+    await turn.body?.cancel();
+    const children = await pg.query<{ id: string }>(
+      `SELECT "id" FROM "agent_session"
+       WHERE "parent_agent_session_id" = $1`,
+      [SESSION],
+    );
+    const childId = children.rows[0]?.id;
+    if (!childId) throw new Error("Expected a delegated Session");
+    await vi.waitFor(async () => {
+      expect(
+        (
+          await pg.query<{ status: string }>(
+            `SELECT "status" FROM "agent_session" WHERE "id" = $1`,
+            [childId],
+          )
+        ).rows[0]?.status,
+      ).toBe("running");
+    });
+
+    const stopped = await app.request(`${BASE}/${SESSION}/tasks/cancel`, {
+      method: "POST",
+    });
+    expect(stopped.status).toBe(200);
+    expect(await stopped.json()).toEqual({ stopped: 1, failed: 0 });
+
+    await vi.waitFor(
+      async () => {
+        const row = await pg.query<{
+          task_outcome: string;
+          state: string;
+        }>(
+          `SELECT "task_outcome", "state" FROM "agent_session_inbox"
+           WHERE "agent_session_id" = $1`,
+          [SESSION],
+        );
+        expect(row.rows).toEqual([
+          { task_outcome: "stopped", state: "waiting" },
+        ]);
+      },
+      { timeout: 10_000 },
+    );
+    await runRegistry.whenIdle(5_000);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(providerState.parentPrompts).toHaveLength(2);
+    expect(await sessionStatus()).toBe("succeeded");
   });
 });
