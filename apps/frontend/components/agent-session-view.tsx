@@ -1196,6 +1196,9 @@ export function AgentSessionView({
     }
     const uploads = await sendableUploads(message);
     if (!turn.send({ ...message, sandboxUploads: uploads })) {
+      if (runHeldElsewhere) {
+        throw new Error("A reply is still running");
+      }
       // why: useTurn already toasted its refusal (e.g. no Agent selected)
       throw silentSubmitError();
     }

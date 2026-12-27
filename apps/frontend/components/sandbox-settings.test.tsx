@@ -816,6 +816,29 @@ describe("SandboxSettings delete", () => {
     expect(toastError).not.toHaveBeenCalled();
   });
 
+  it("keeps the default backend selected and the form clean after a delete", async () => {
+    stubAcceptedSave({});
+    mockReads({ sandbox: { data: DOCKER_SANDBOX } });
+    await renderList(
+      <UnsavedChangesProvider>
+        <SandboxSettings orgId="org1" workspaceId="ws1" />
+      </UnsavedChangesProvider>,
+    );
+
+    const dialog = await openDelete();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith("Sandbox deleted"),
+    );
+
+    expect(screen.getByRole("combobox", { name: "Backend" })).toHaveTextContent(
+      "Docker",
+    );
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(false);
+  });
+
   it("offers a forced delete when destroying the sandbox fails", async () => {
     const fetchMock = stubSaveSequence(
       {

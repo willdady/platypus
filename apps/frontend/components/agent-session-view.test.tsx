@@ -93,6 +93,8 @@ const { harness } = vi.hoisted(() => ({
     toastInfo: vi.fn(),
     sandboxFiles: [] as File[],
     sandboxUploads: [] as { path: string; size: number }[],
+    files: [] as FileUIPart[],
+    textareaDisabled: false,
     attachmentCount: 0,
     queueCurrent: null as null | (() => void),
     steerCurrent: null as null | (() => void),
@@ -334,8 +336,10 @@ vi.mock("@/components/ai-elements/prompt-input", () => ({
           event.preventDefault();
           void Promise.resolve(
             onSubmit({
-              text: harness.currentText || "Hello",
-              files: [],
+              text: harness.textareaDisabled
+                ? ""
+                : harness.currentText || "Hello",
+              files: harness.files,
               sandboxFiles: harness.sandboxFiles,
             }),
           ).catch((error: unknown) => {
@@ -406,6 +410,7 @@ vi.mock("@/components/ai-elements/prompt-input", () => ({
     onChange?: React.ChangeEventHandler<HTMLTextAreaElement>;
   }) => {
     harness.currentText = value ?? "";
+    harness.textareaDisabled = !!disabled;
     return (
       <textarea
         placeholder={placeholder}
@@ -1740,6 +1745,8 @@ beforeEach(() => {
   harness.toastInfo.mockReset();
   harness.sandboxFiles = [];
   harness.sandboxUploads = [];
+  harness.files = [];
+  harness.textareaDisabled = false;
   harness.attachmentCount = 0;
   harness.queueCurrent = null;
   harness.steerCurrent = null;
@@ -6253,8 +6260,10 @@ describe("compacting the conversation", () => {
     await waitFor(() => expect(submit).toBeDisabled());
     expect(textarea).toBeDisabled();
 
+    harness.files = [reportPdf];
     fireEvent.submit(screen.getByTestId("prompt-form"));
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(harness.sendMessage).not.toHaveBeenCalled();
     expect(textarea).toHaveValue("/compact");
 
     resolve();
