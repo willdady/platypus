@@ -465,7 +465,7 @@ function BlueprintForm({
         <BlueprintFormSkeleton className={classNames} editing={!!blueprintId} />
       }
       backHref={returnPath}
-      backLabel="Back to blueprints"
+      backLabel="Back to Blueprints"
     >
       {form}
     </DetailFormState>
