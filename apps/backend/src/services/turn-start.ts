@@ -34,9 +34,8 @@ import { seedUserInvokedSkill } from "./slash-command.ts";
 import { loadAgentSessionSummaries } from "./agent-session-summary.ts";
 import { resolveTurn } from "./agent-session-messages.ts";
 import { isOwnInboxSession } from "./own-inbox-session.ts";
-import { currentTurnId, isA2aAgentSession } from "./a2a-task-state.ts";
-import { turnEnded } from "./a2a-task-lifecycle.ts";
-import { agentSessionRunIsLive } from "../runs/agent-session-run-heartbeat.ts";
+import { isA2aAgentSession } from "./a2a-task-state.ts";
+import { endDeadRun } from "./agent-session-run-lifecycle.ts";
 import { withRunSource } from "../event-causation.ts";
 import {
   refuseAgentSessionAgentState,
@@ -333,15 +332,4 @@ const agentSessionAllowsMemories = async (
     .where(eq(a2aEndpointTable.id, agentSession.a2aEndpointId))
     .limit(1);
   return endpoint?.includeMemories ?? false;
-};
-
-const endDeadRun = async (
-  agentSessionId: string,
-  agentSession: Parameters<typeof agentSessionRunIsLive>[0] | undefined,
-): Promise<void> => {
-  if (agentSession?.status !== "running" || agentSessionRunIsLive(agentSession))
-    return;
-  const turnId = await currentTurnId(agentSessionId);
-  if (!turnId) return;
-  void turnEnded({ agentSessionId, turnId, status: "failed" });
 };

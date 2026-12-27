@@ -32,9 +32,9 @@ vi.mock("../index.ts", () => ({
 }));
 vi.mock("./agent-session-inbox.ts", () => ({ startNextTurnFromInbox }));
 
-const { claimSessionRun } = await import("./agent-session-run-lifecycle.ts");
+const { claimSessionRun, recoverStuckAgentSessions } =
+  await import("./agent-session-run-lifecycle.ts");
 type ClaimInput = Parameters<typeof claimSessionRun>[0];
-const { recoverStuckAgentSessions } = await import("../jobs/scheduler.ts");
 const { runRegistry } = await import("../runs/run-registry.ts");
 const { startRun } = await import("../runs/run-lifecycle.ts");
 

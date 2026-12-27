@@ -170,7 +170,8 @@ const { loadActivePath } = await import("./agent-session-messages.ts");
 const { insertTaskResultInboxEntry } = await import("./task-result.ts");
 const { runRegistry } = await import("../runs/run-registry.ts");
 const { default: app } = await import("../server.ts");
-const { recoverStuckAgentSessions } = await import("../jobs/scheduler.ts");
+const { recoverStuckAgentSessions } =
+  await import("./agent-session-run-lifecycle.ts");
 
 const ORG = "org-1";
 const WORKSPACE = "ws-1";

@@ -77,7 +77,8 @@ const {
   startNextTurnFromInbox,
   startWaitingInboxTurns,
 } = await import("./agent-session-inbox.ts");
-const { recoverStuckAgentSessions } = await import("../jobs/scheduler.ts");
+const { recoverStuckAgentSessions } =
+  await import("./agent-session-run-lifecycle.ts");
 
 let pg: PGlite;
 

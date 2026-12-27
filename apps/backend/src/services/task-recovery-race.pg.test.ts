@@ -17,7 +17,7 @@ import { useTempDiskStorage } from "../test-utils.ts";
 // why: test-setup installs the fake db; this test needs the real pool
 vi.unmock("../index.ts");
 
-type SchedulerModule = typeof import("../jobs/scheduler.ts");
+type LifecycleModule = typeof import("./agent-session-run-lifecycle.ts");
 type BackendModule = typeof import("../index.ts");
 type SinkModule = typeof import("../runs/sinks/agent-session-sink.ts");
 
@@ -25,7 +25,7 @@ let scratch: ScratchPostgres;
 let pool: BackendModule["pool"];
 let holder: pg.Client;
 let watcher: pg.Client;
-let recoverStuckAgentSessions: SchedulerModule["recoverStuckAgentSessions"];
+let recoverStuckAgentSessions: LifecycleModule["recoverStuckAgentSessions"];
 let app: (typeof import("../server.ts"))["default"];
 let mockSession: (typeof import("../test-utils.ts"))["mockSession"];
 let AgentSessionSink: SinkModule["AgentSessionSink"];
@@ -40,7 +40,8 @@ beforeAll(async () => {
   scratch = await createScratchPostgres("task_recovery_race");
   process.env.DATABASE_URL = scratch.url;
   useTempDiskStorage();
-  ({ recoverStuckAgentSessions } = await import("../jobs/scheduler.ts"));
+  ({ recoverStuckAgentSessions } =
+    await import("./agent-session-run-lifecycle.ts"));
   ({ default: app } = await import("../server.ts"));
   ({ mockSession } = await import("../test-utils.ts"));
   ({ AgentSessionSink } = await import("../runs/sinks/agent-session-sink.ts"));

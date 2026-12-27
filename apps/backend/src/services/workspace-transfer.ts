@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db, type Tx } from "../index.ts";
 import {
   a2aEndpoint as a2aEndpointTable,
@@ -23,6 +23,7 @@ import { cancelRun } from "../runs/run-cancel.ts";
 import { agentSessionStorageKeyPrefix } from "../storage/keys.ts";
 import { deleteStoredPrefix } from "../storage/utils.ts";
 import { errorMessage } from "../utils/error-message.ts";
+import { endTransferredTaskRuns } from "./agent-session-run-lifecycle.ts";
 import { stopRevokedA2aWork } from "./a2a-cancel.ts";
 import { revokedTokenFields } from "./bearer-token.ts";
 import { OAUTH_TOKEN_CLEAR_FIELDS } from "./mcp-oauth-provider.ts";
@@ -162,30 +163,7 @@ export const applyWorkspaceTransfer = async (
     })
     .where(eq(workspaceTable.id, workspaceId));
 
-  // why: a background Task belongs to the old Owner; end it without a result so the new Owner never receives one
-  await tx
-    .update(agentSessionTable)
-    .set({ status: "cancelled", runClaim: null, updatedAt: now })
-    .where(
-      and(
-        eq(agentSessionTable.workspaceId, workspaceId),
-        eq(agentSessionTable.status, "running"),
-        inArray(
-          agentSessionTable.parentAgentSessionId,
-          tx
-            .select({ id: agentSessionTable.id })
-            .from(agentSessionTable)
-            .where(
-              and(
-                eq(agentSessionTable.workspaceId, workspaceId),
-                isNull(agentSessionTable.triggerRunId),
-                isNull(agentSessionTable.a2aEndpointId),
-                isNull(agentSessionTable.parentAgentSessionId),
-              ),
-            ),
-        ),
-      ),
-    );
+  await endTransferredTaskRuns(tx, workspaceId, now);
 
   await tx
     .update(triggerTable)

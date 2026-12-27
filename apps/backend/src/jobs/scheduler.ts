@@ -13,8 +13,6 @@ import type { CronTriggerConfig } from "@platypus/schemas";
 import { nanoid } from "nanoid";
 import { db } from "../index.ts";
 import {
-  a2aTask as a2aTaskTable,
-  agentSession as agentSessionTable,
   trigger as triggerTable,
   triggerRun as triggerRunTable,
   workspace as workspaceTable,
@@ -41,23 +39,14 @@ import {
 } from "../services/trigger.ts";
 import { logger } from "../logger.ts";
 import { ADVISORY_LOCK_IDS, withAdvisoryLock } from "../db/advisory-lock.ts";
-import {
-  agentSessionRunStale,
-  runHeartbeatCutoff,
-} from "../runs/agent-session-run-heartbeat.ts";
+import { runHeartbeatCutoff } from "../runs/agent-session-run-heartbeat.ts";
 import { triggerPerRunTimeoutMs } from "../runs/trigger-timeouts.ts";
-import { sweepMissedEnds, turnEnded } from "../services/a2a-task-lifecycle.ts";
+import { sweepMissedEnds } from "../services/a2a-task-lifecycle.ts";
 import { sweepOutbox } from "../services/outbox.ts";
-import { turnIdForLeaf } from "../services/a2a-task-state.ts";
 import { env } from "../env.ts";
-import { errorMessage } from "../utils/error-message.ts";
 import { oneRow } from "../db/one-row.ts";
 import { startWaitingInboxTurns } from "../services/agent-session-inbox.ts";
-import {
-  recordRecoveredTaskResults,
-  type RecoveredTaskResult,
-} from "../services/task-result.ts";
-import { kickNextInboxTurn } from "../services/next-turn-kick.ts";
+import { recoverStuckAgentSessions } from "../services/agent-session-run-lifecycle.ts";
 
 export function scheduleAligned(
   name: string,
@@ -327,179 +316,6 @@ export async function reapFiredOneOffTriggers(): Promise<void> {
   );
 
   logger.info({ count: reaped.length }, "Reaped expired One-off Triggers");
-}
-
-type StuckSessionCandidate = {
-  id: string;
-  workspaceId: string;
-  activeLeafId: string | null;
-  parentAgentSessionId: string | null;
-};
-
-const recoverWorkspaceStuckSessions = async (
-  workspaceId: string,
-  candidates: readonly StuckSessionCandidate[],
-  cutoff: Date,
-): Promise<{
-  orphaned: { id: string; activeLeafId: string | null }[];
-  resultParentIds: string[];
-}> =>
-  db.transaction(async (tx) => {
-    // why: a delete or transfer takes the Workspace first, so recovery and delete cannot cross
-    const [workspace] = await tx
-      .select({ id: workspaceTable.id })
-      .from(workspaceTable)
-      .where(eq(workspaceTable.id, workspaceId))
-      .for("share")
-      .limit(1);
-    if (!workspace) return { orphaned: [], resultParentIds: [] };
-
-    const ordered = [
-      ...candidates.filter(
-        (candidate) => candidate.parentAgentSessionId !== null,
-      ),
-      ...candidates.filter(
-        (candidate) => candidate.parentAgentSessionId === null,
-      ),
-    ];
-    const updated: {
-      id: string;
-      activeLeafId: string | null;
-      parentAgentSessionId: string | null;
-    }[] = [];
-    // why: delegated Sessions take their lock before any parent Session, matching a Task ending
-    for (const candidate of ordered) {
-      const [row] = await tx
-        .update(agentSessionTable)
-        .set({ status: "failed", runClaim: null, updatedAt: new Date() })
-        .where(
-          and(
-            eq(agentSessionTable.id, candidate.id),
-            eq(agentSessionTable.workspaceId, workspaceId),
-            eq(agentSessionTable.status, "running"),
-            agentSessionRunStale(cutoff),
-          ),
-        )
-        .returning({
-          id: agentSessionTable.id,
-          // why: pin the recovered turn's leaf now; a new turn may claim the Session before the end is written
-          activeLeafId: agentSessionTable.activeLeafId,
-          parentAgentSessionId: agentSessionTable.parentAgentSessionId,
-        });
-      if (row) updated.push(row);
-    }
-
-    const tasks: RecoveredTaskResult[] = [];
-    for (const row of updated) {
-      if (row.parentAgentSessionId) {
-        tasks.push({
-          id: row.id,
-          activeLeafId: row.activeLeafId,
-          parentAgentSessionId: row.parentAgentSessionId,
-        });
-      }
-    }
-    const resultParentIds =
-      tasks.length > 0
-        ? await recordRecoveredTaskResults(tx, workspaceId, tasks)
-        : [];
-    return {
-      orphaned: updated.map(({ id, activeLeafId }) => ({ id, activeLeafId })),
-      resultParentIds,
-    };
-  });
-
-export async function recoverStuckAgentSessions(): Promise<void> {
-  const cutoff = runHeartbeatCutoff();
-
-  const candidates = await db
-    .select({
-      id: agentSessionTable.id,
-      workspaceId: agentSessionTable.workspaceId,
-      activeLeafId: agentSessionTable.activeLeafId,
-      parentAgentSessionId: agentSessionTable.parentAgentSessionId,
-    })
-    .from(agentSessionTable)
-    .where(
-      and(
-        eq(agentSessionTable.status, "running"),
-        agentSessionRunStale(cutoff),
-      ),
-    )
-    .orderBy(asc(agentSessionTable.workspaceId), asc(agentSessionTable.id));
-  if (candidates.length === 0) return;
-
-  const byWorkspace = new Map<string, StuckSessionCandidate[]>();
-  for (const candidate of candidates) {
-    const group = byWorkspace.get(candidate.workspaceId) ?? [];
-    group.push(candidate);
-    byWorkspace.set(candidate.workspaceId, group);
-  }
-
-  const orphaned: { id: string; activeLeafId: string | null }[] = [];
-  for (const [workspaceId, group] of [...byWorkspace].sort(([a], [b]) =>
-    a.localeCompare(b),
-  )) {
-    try {
-      const recovered = await recoverWorkspaceStuckSessions(
-        workspaceId,
-        group,
-        cutoff,
-      );
-      orphaned.push(...recovered.orphaned);
-      for (const parentAgentSessionId of recovered.resultParentIds) {
-        kickNextInboxTurn({
-          agentSessionId: parentAgentSessionId,
-          workspaceId,
-        });
-      }
-    } catch (error) {
-      // why: one Workspace's failure must not stop recovery of the Workspaces after it
-      logger.error(
-        { workspaceId, error: errorMessage(error) },
-        "Failed to recover a Workspace's stuck Sessions",
-      );
-    }
-  }
-  if (orphaned.length === 0) return;
-
-  logger.warn(
-    { count: orphaned.length, cutoff: cutoff.toISOString() },
-    "Marked orphaned Sessions as failed (their run's heartbeat went stale)",
-  );
-  const tasks = await db
-    .select({ agentSessionId: a2aTaskTable.agentSessionId })
-    .from(a2aTaskTable)
-    .where(
-      inArray(
-        a2aTaskTable.agentSessionId,
-        orphaned.map(({ id }) => id),
-      ),
-    );
-  const leafById = new Map(
-    orphaned.map(({ id, activeLeafId }) => [id, activeLeafId]),
-  );
-  for (const agentSessionId of new Set(
-    tasks.map((task) => task.agentSessionId),
-  )) {
-    let turnId: string | null;
-    try {
-      const leafId = leafById.get(agentSessionId);
-      // why: null (not undefined) makes turnEnded honor the pin instead of re-reading a newer current leaf
-      turnId = leafId
-        ? ((await turnIdForLeaf(db, agentSessionId, leafId)) ?? null)
-        : null;
-    } catch (error) {
-      // why: one Session's leaf lookup must not abort the rest of recovery; the missed-end sweep derives it later
-      logger.error(
-        { agentSessionId, error: errorMessage(error) },
-        "Failed to resolve an orphaned Session's recovered turn",
-      );
-      continue;
-    }
-    // why: the A2A webhook push can be slow; keep it off the scheduler tick as the baseline fire-and-forget did
-    void turnEnded({ agentSessionId, turnId, status: "failed" });
-  }
 }
 
 const TOKEN_REMINDER_INTERVAL_MS = 60 * 60 * 1000;
