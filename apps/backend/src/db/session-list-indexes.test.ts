@@ -66,4 +66,55 @@ describe(MIGRATION, () => {
       /btree \(agent_session_id, deleted_at\) WHERE \(deleted_at IS NOT NULL\)/,
     );
   });
+
+  it("serves the Session list order from its index", async () => {
+    await pg.exec("SET enable_seqscan = off");
+    try {
+      const { rows } = await pg.query<{ "QUERY PLAN": string }>(`
+        EXPLAIN
+        SELECT "id", "status", "active_leaf_id", "agent_id", "a2a_client_name",
+               "a2a_endpoint_id", "parent_agent_session_id", "last_turn_at",
+               "created_at", "updated_at"
+        FROM "agent_session"
+        WHERE "workspace_id" = 'ws-1'
+          AND "trigger_run_id" IS NULL
+          AND "parent_agent_session_id" IS NULL
+        ORDER BY coalesce("last_turn_at", "created_at") DESC, "id" ASC
+        LIMIT 50 OFFSET 0
+      `);
+      expect(rows.map((row) => row["QUERY PLAN"]).join("\n")).toContain(
+        "idx_agent_session_workspace_last_active",
+      );
+    } finally {
+      await pg.exec("RESET enable_seqscan");
+    }
+  });
+
+  it("serves the Memory job's deleted-message lookup from its index", async () => {
+    await pg.exec(`
+      INSERT INTO "agent_session_message"
+        ("agent_session_id", "id", "role", "parts")
+      SELECT 'session-1', 'live-' || i, 'user', '[]'
+      FROM generate_series(1, 500) AS i;
+      INSERT INTO "agent_session_message"
+        ("agent_session_id", "id", "role", "parts", "deleted_at")
+      VALUES ('session-1', 'deleted-1', 'user', '[]', now());
+      ANALYZE "agent_session_message";
+      SET enable_seqscan = off;
+    `);
+    try {
+      const { rows } = await pg.query<{ "QUERY PLAN": string }>(`
+        EXPLAIN
+        SELECT 1 FROM "agent_session_message"
+        WHERE "agent_session_id" = 'session-1'
+          AND "deleted_at" IS NOT NULL
+          AND "deleted_at" > now() - interval '1 hour'
+      `);
+      expect(rows.map((row) => row["QUERY PLAN"]).join("\n")).toContain(
+        "idx_agent_session_message_deleted",
+      );
+    } finally {
+      await pg.exec("RESET enable_seqscan");
+    }
+  });
 });

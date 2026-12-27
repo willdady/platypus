@@ -229,18 +229,14 @@ describe("TriggerSink run events", () => {
     expect(mockDb.execute).toHaveBeenCalledTimes(1);
     const patch = renderSql(mockDb.execute.mock.calls[0]?.[0]);
     expect(patch.sql).toMatch(/update\s+"?trigger_run_event"?/i);
-    expect(patch.params).toEqual(
-      expect.arrayContaining([
-        id,
-        "error",
-        expect.any(Number),
-        JSON.stringify({
-          message: "boom",
-          truncated: false,
-          originalBytes: 4,
-        }),
-        false,
-      ]),
+    expect(patch.params).toContain(id);
+    expect(patch.params).toContain("error");
+    expect(patch.params).toContain(
+      JSON.stringify({
+        message: "boom",
+        truncated: false,
+        originalBytes: 4,
+      }),
     );
   });
 

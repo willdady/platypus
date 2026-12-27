@@ -1,9 +1,8 @@
-import { and, asc, eq, exists, gte, isNull, or } from "drizzle-orm";
+import { and, asc, eq, exists, gte, isNull } from "drizzle-orm";
 import { db } from "../index.ts";
 import {
   agent as agentTable,
   agentSession as agentSessionTable,
-  workspace as workspaceTable,
 } from "../db/schema.ts";
 import {
   lastActiveAtDescSql,
@@ -20,31 +19,25 @@ export const agentWorkspaceActivity = async (
   workspaceId: string,
 ): Promise<Map<string, AgentWorkspaceActivity>> => {
   const cutoff = runHeartbeatCutoff();
-  const [agents, activeSessions, runningSessions] = await Promise.all([
+  const [agents, latestOwnSessions, runningSessions] = await Promise.all([
+    // why: every Agent with any Session here gets an entry, as the old grouped scan did
     db
       .select({ id: agentTable.id })
       .from(agentTable)
-      .innerJoin(workspaceTable, eq(workspaceTable.id, workspaceId))
       .where(
-        and(
-          or(
-            eq(agentTable.workspaceId, workspaceTable.id),
-            eq(agentTable.organizationId, workspaceTable.organizationId),
-          ),
-          exists(
-            db
-              .select({ id: agentSessionTable.id })
-              .from(agentSessionTable)
-              .where(
-                and(
-                  eq(agentSessionTable.agentId, agentTable.id),
-                  eq(agentSessionTable.workspaceId, workspaceId),
-                ),
+        exists(
+          db
+            .select({ id: agentSessionTable.id })
+            .from(agentSessionTable)
+            .where(
+              and(
+                eq(agentSessionTable.agentId, agentTable.id),
+                eq(agentSessionTable.workspaceId, workspaceId),
               ),
-          ),
+            ),
         ),
       ),
-    // why: the partial index on own Sessions has one row per Agent in this order
+    // why: these filters match the partial index on own Sessions, one row per Agent
     db
       .selectDistinctOn([agentSessionTable.agentId], {
         agentId: agentSessionTable.agentId,
@@ -75,25 +68,20 @@ export const agentWorkspaceActivity = async (
   ]);
 
   const activity = new Map<string, AgentWorkspaceActivity>();
-  for (const agent of agents) {
-    activity.set(agent.id, { lastActiveAt: null, isRunning: false });
-  }
-  for (const session of activeSessions) {
-    const lastActiveAt = lastActiveAtOf(session);
-    const existing = activity.get(session.agentId);
-    if (existing) {
-      existing.lastActiveAt = lastActiveAt;
-    } else {
-      activity.set(session.agentId, { lastActiveAt, isRunning: false });
+  const entryOf = (agentId: string): AgentWorkspaceActivity => {
+    let entry = activity.get(agentId);
+    if (!entry) {
+      entry = { lastActiveAt: null, isRunning: false };
+      activity.set(agentId, entry);
     }
+    return entry;
+  };
+  for (const agent of agents) entryOf(agent.id);
+  for (const session of latestOwnSessions) {
+    entryOf(session.agentId).lastActiveAt = lastActiveAtOf(session);
   }
   for (const session of runningSessions) {
-    const existing = activity.get(session.agentId);
-    if (existing) {
-      existing.isRunning = true;
-    } else {
-      activity.set(session.agentId, { lastActiveAt: null, isRunning: true });
-    }
+    entryOf(session.agentId).isRunning = true;
   }
   return activity;
 };
