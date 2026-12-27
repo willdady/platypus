@@ -542,8 +542,13 @@ describe("session messages", () => {
   });
 
   describe("deleteMessage", () => {
+    const idle = [{ id: "chat-1", workspaceId: "ws-1", status: "succeeded" }];
+
     it("marks the message deleted and leaves the tree alone", async () => {
-      const fake = seedDb({ agent_session_message: tree() });
+      const fake = seedDb({
+        agent_session: idle,
+        agent_session_message: tree(),
+      });
 
       await deleteMessage("chat-1", "u2");
 
@@ -555,7 +560,10 @@ describe("session messages", () => {
     it("is idempotent, keeping the first deletion's time", async () => {
       const rows = tree();
       rows[2].deletedAt = at(9);
-      const fake = seedDb({ agent_session_message: rows });
+      const fake = seedDb({
+        agent_session: idle,
+        agent_session_message: rows,
+      });
 
       await deleteMessage("chat-1", "u2");
 

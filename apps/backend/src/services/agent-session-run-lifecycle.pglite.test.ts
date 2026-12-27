@@ -34,6 +34,7 @@ vi.mock("./agent-session-inbox.ts", () => ({ startNextTurnFromInbox }));
 
 const { claimSessionRun, recoverStuckAgentSessions } =
   await import("./agent-session-run-lifecycle.ts");
+const { deleteMessage } = await import("./agent-session-messages.ts");
 type ClaimInput = Parameters<typeof claimSessionRun>[0];
 const { runRegistry } = await import("../runs/run-registry.ts");
 const { startRun } = await import("../runs/run-lifecycle.ts");
@@ -670,5 +671,40 @@ describe("a run that lost its Session", () => {
     } finally {
       runRegistry.unregister("s1");
     }
+  });
+});
+
+describe("deleting a message around a Session run", () => {
+  const seedReply = () =>
+    db()
+      .insert(agentSessionMessage)
+      .values({ agentSessionId: "s1", id: "a0", role: "assistant", parts: [] });
+  const deletedIds = async () =>
+    (await db().select().from(agentSessionMessage))
+      .filter((message) => message.deletedAt)
+      .map(({ id }) => id);
+
+  it("is refused once a turn has taken the Session, and allowed when it ends", async () => {
+    await seedSession();
+    await seedReply();
+    const run = await claim();
+
+    await expect(deleteMessage("s1", "a0")).rejects.toBeInstanceOf(
+      ConflictError,
+    );
+    expect(await deletedIds()).toEqual([]);
+
+    await run.end({ status: "cancelled", messages: [] });
+    await deleteMessage("s1", "a0");
+    expect(await deletedIds()).toEqual(["a0"]);
+  });
+
+  it("is allowed when the run has gone silent", async () => {
+    await seedSession({ status: "running", runHeartbeatAt: at(-61) });
+    await seedReply();
+
+    await deleteMessage("s1", "a0");
+
+    expect(await deletedIds()).toEqual(["a0"]);
   });
 });

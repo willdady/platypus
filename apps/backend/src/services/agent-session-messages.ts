@@ -414,14 +414,23 @@ export const deleteMessage = async (
   if (!(await findMessage(agentSessionId, messageId))) {
     throw new NotFoundError(`Message '${messageId}' not found`);
   }
-  await db
-    .update(agentSessionMessage)
-    .set({ deletedAt: new Date() })
-    .where(
-      and(
-        eq(agentSessionMessage.agentSessionId, agentSessionId),
-        eq(agentSessionMessage.id, messageId),
-        isNull(agentSessionMessage.deletedAt),
-      ),
-    );
+  await db.transaction(async (tx) => {
+    // why: a turn claims by updating this row, so the lock makes the delete see the claim or finish before it
+    const [idle] = await tx
+      .select({ id: agentSession.id })
+      .from(agentSession)
+      .where(and(eq(agentSession.id, agentSessionId), notLiveAgentSessionRun()))
+      .for("update");
+    if (!idle) throw new ConflictError(AGENT_SESSION_BUSY_MESSAGE);
+    await tx
+      .update(agentSessionMessage)
+      .set({ deletedAt: new Date() })
+      .where(
+        and(
+          eq(agentSessionMessage.agentSessionId, agentSessionId),
+          eq(agentSessionMessage.id, messageId),
+          isNull(agentSessionMessage.deletedAt),
+        ),
+      );
+  });
 };
