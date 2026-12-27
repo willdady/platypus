@@ -376,7 +376,9 @@ export function AppSidebar() {
               <>
                 {allAgentsHidden ? (
                   <div className="p-2">
-                    <ListState variant="empty">All agents are hidden.</ListState>
+                    <ListState variant="empty">
+                      All agents are hidden.
+                    </ListState>
                   </div>
                 ) : (
                   <>

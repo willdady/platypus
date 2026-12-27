@@ -2953,9 +2953,7 @@ describe("Escape", () => {
     );
     const close = screen.getByRole("button", { name: "Close files panel" });
     act(() => close.focus());
-    expect(screen.getByRole("tooltip")).toHaveTextContent(
-      "Close files panel",
-    );
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Close files panel");
 
     pressEscape();
 
