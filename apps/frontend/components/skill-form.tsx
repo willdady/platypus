@@ -18,6 +18,7 @@ import {
   TextareaSkeleton,
 } from "@/components/form-skeleton";
 import { useState } from "react";
+import Link from "next/link";
 import { useEntityDelete, useEntityForm } from "@/hooks/use-entity-form";
 import { useRouter } from "next/navigation";
 import {
@@ -36,6 +37,9 @@ import { orgRoutes, workspaceRoutes } from "@/lib/routes";
 import { SkillBundleCard } from "@/components/skill-bundle";
 import type { Serialized } from "@/lib/api-write";
 import { toggleInList } from "@/lib/toggle-in-list";
+import { ReadOnlyAlert } from "@/components/read-only-alert";
+import { useAuth } from "@/components/auth-provider";
+import { canManageOrgSharedResource } from "@/lib/authorization";
 
 const RETRACTABLE_FIELDS = [
   "name",
@@ -108,6 +112,7 @@ function SkillForm({
     useScopedList<AgentResponse>("agents", workspaceId ? scope : null);
 
   const [selectedAgentIds, setSelectedAgentIds] = useState<string[]>([]);
+  const { actor } = useAuth();
 
   const router = useRouter();
 
@@ -163,6 +168,9 @@ function SkillForm({
     (agent) => agent.scope !== "organization",
   );
 
+  const readOnly = !!workspaceId && record?.scope === "organization";
+  const canEditShared = canManageOrgSharedResource(actor);
+
   const savedAgentIds = record?.agentIds ?? [];
   const agentsDirty =
     savedAgentIds.length !== selectedAgentIds.length ||
@@ -177,6 +185,25 @@ function SkillForm({
         void submit();
       }}
     >
+      {readOnly && (
+        <ReadOnlyAlert>
+          {canEditShared ? (
+            <>
+              This is a shared Organization Skill and is read-only here. Edit it
+              in{" "}
+              <Link
+                href={orgRoutes(orgId).settings.skillDetail(skillId!)}
+                className="underline"
+              >
+                Organization settings
+              </Link>
+              .
+            </>
+          ) : (
+            "This is a shared Organization Skill and is read-only here. Only an Organization admin can edit it."
+          )}
+        </ReadOnlyAlert>
+      )}
       <FieldSet className="mb-6">
         <FieldGroup className="gap-4">
           <FormTextField
@@ -185,7 +212,7 @@ function SkillForm({
             placeholder="skill-name"
             value={formData.name}
             onChange={toFieldChange("name")}
-            disabled={isSubmitting}
+            disabled={isSubmitting || readOnly}
             error={validationErrors.name}
             initialFocus
             trailing={
@@ -200,7 +227,7 @@ function SkillForm({
             placeholder="A brief description of what this skill does..."
             value={formData.description}
             onChange={handleChange}
-            disabled={isSubmitting}
+            disabled={isSubmitting || readOnly}
             maxLength={SKILL_DESCRIPTION_MAX_LENGTH}
             error={validationErrors.description}
           />
@@ -210,7 +237,7 @@ function SkillForm({
             placeholder="Instructions for this skill..."
             value={formData.body}
             onChange={handleChange}
-            disabled={isSubmitting}
+            disabled={isSubmitting || readOnly}
             className="min-h-[200px] !font-mono"
             maxLength={SKILL_BODY_MAX_LENGTH}
             error={validationErrors.body}
@@ -220,7 +247,7 @@ function SkillForm({
             name="argumentHint"
             value={formData.argumentHint}
             onChange={toFieldChange("argumentHint")}
-            disabled={isSubmitting}
+            disabled={isSubmitting || readOnly}
             error={validationErrors.argumentHint}
             description="Text shown after the command name when a person invokes this Skill."
             placeholder="What should follow the command?"
@@ -242,7 +269,7 @@ function SkillForm({
                 disableModelInvocation: checked,
               }))
             }
-            disabled={isSubmitting}
+            disabled={isSubmitting || readOnly}
           />
         </FieldGroup>
       </FieldSet>
@@ -271,7 +298,7 @@ function SkillForm({
                       toggleInList(prev, agent.id, checked),
                     )
                   }
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || readOnly}
                 />
               ))}
             </FieldGroup>
@@ -283,6 +310,7 @@ function SkillForm({
         <SkillBundleCard
           scope={scope}
           skill={record}
+          readOnly={readOnly}
           onReplaced={(replaced) => {
             // why: a bundle replace rewrites the fields, so the form re-seeds
             seedFormData(toForm(replaced));
@@ -291,16 +319,18 @@ function SkillForm({
         />
       )}
 
-      <FormFooterButtons
-        type="submit"
-        submitText={skillId ? "Update" : "Save"}
-        pending={isSubmitting}
-        submitDisabled={isSubmitting || !canSubmit}
-        deleteVisible={!!skillId}
-        deleteDisabled={isSubmitting || agentsDirty}
-        onDelete={openDeleteDialog}
-      />
-      {skillId && agentsDirty && (
+      {!readOnly && (
+        <FormFooterButtons
+          type="submit"
+          submitText={skillId ? "Update" : "Save"}
+          pending={isSubmitting}
+          submitDisabled={isSubmitting || !canSubmit}
+          deleteVisible={!!skillId}
+          deleteDisabled={isSubmitting || agentsDirty}
+          onDelete={openDeleteDialog}
+        />
+      )}
+      {!readOnly && skillId && agentsDirty && (
         <p className="mt-2 text-sm text-muted-foreground">
           This skill has unsaved agent changes. Update first.
         </p>

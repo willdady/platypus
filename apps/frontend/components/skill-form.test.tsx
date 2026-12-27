@@ -10,6 +10,7 @@ import { skillCreateSchema } from "@platypus/schemas";
 import { expectSentBodyToMatchSchema } from "@/test/test-utils";
 import {
   authMock,
+  authState,
   swrMock,
   resetFormHarness,
   setDataFor,
@@ -20,7 +21,11 @@ import {
 
 vi.mock("@/components/auth-provider", () => authMock);
 vi.mock("swr", () => swrMock);
-vi.mock("@/components/skill-bundle", () => ({ SkillBundleCard: () => null }));
+vi.mock("@/components/skill-bundle", () => ({
+  SkillBundleCard: ({ readOnly }: { readOnly?: boolean }) => (
+    <div data-testid="skill-bundle" data-readonly={String(Boolean(readOnly))} />
+  ),
+}));
 
 import { SkillForm } from "./skill-form";
 
@@ -189,6 +194,75 @@ describe("SkillForm save feedback", () => {
     await waitFor(() =>
       expect(toastSuccess).toHaveBeenCalledWith("Skill deleted"),
     );
+  });
+});
+
+describe("SkillForm read-only", () => {
+  beforeEach(() => {
+    resetFormHarness();
+  });
+
+  function renderSharedSkill(overrides: Record<string, unknown> = {}) {
+    setDataFor("/skills/s1", {
+      id: "s1",
+      workspaceId: "ws1",
+      scope: "organization",
+      name: "shared-skill",
+      description: "A long enough description for the shared skill.",
+      body: "A long enough body for the shared skill.",
+      argumentHint: null,
+      disableModelInvocation: false,
+      agentIds: ["a1"],
+      files: [],
+      ...overrides,
+    });
+    setDataFor("/agents", {
+      results: [
+        { id: "a1", name: "Helper", description: "", scope: "workspace" },
+      ],
+    });
+    return render(<SkillForm orgId="o1" workspaceId="ws1" skillId="s1" />);
+  }
+
+  it("is read-only for a Shared Skill, including the Agent switches and bundle", async () => {
+    renderSharedSkill();
+
+    expect(await screen.findByDisplayValue("shared-skill")).toBeInTheDocument();
+    expect(screen.getByText("Read-only")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Organization settings" }),
+    ).toHaveAttribute("href", "/o1/settings/skills/s1");
+    expect(screen.getByLabelText("Name")).toBeDisabled();
+    expect(screen.getByLabelText("Description")).toBeDisabled();
+    expect(screen.getByLabelText("Body")).toBeDisabled();
+    expect(screen.getByLabelText("Argument hint")).toBeDisabled();
+    expect(
+      screen.getByRole("switch", { name: "User-invocable only" }),
+    ).toBeDisabled();
+    expect(screen.getByRole("switch", { name: /Helper/ })).toBeDisabled();
+    expect(screen.getByTestId("skill-bundle")).toHaveAttribute(
+      "data-readonly",
+      "true",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Update" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Delete/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("tells a Workspace Owner only an Organization admin can edit a Shared Skill", async () => {
+    authState.actor = "workspace-owner";
+    renderSharedSkill();
+
+    expect(await screen.findByDisplayValue("shared-skill")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Only an Organization admin can edit it/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Organization settings" }),
+    ).not.toBeInTheDocument();
   });
 });
 

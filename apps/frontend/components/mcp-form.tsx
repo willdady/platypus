@@ -19,6 +19,7 @@ import { FormTextField } from "@/components/form-text-field";
 import { FormSelectField } from "@/components/form-select-field";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
+import { ReadOnlyAlert } from "@/components/read-only-alert";
 import { SelectGroup, SelectItem, SelectLabel } from "@/components/ui/select";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { DetailFormState } from "@/components/detail-form-state";
@@ -40,6 +41,7 @@ import { scopedPath, writeAt, type Serialized } from "@/lib/api-write";
 import { toastGuidanceOrError } from "@/lib/apply-write-outcome";
 import { toast } from "sonner";
 import { useBackendUrl } from "@/components/auth-provider";
+import { useCanConfigureWorkspaceResource } from "@/hooks/use-can-configure-workspace-resource";
 import {
   Plug,
   Check,
@@ -480,6 +482,11 @@ function McpForm({
     (!isClientCredentials ||
       (mcp.oauthIssuer ?? "") === (formData.oauthIssuer?.trim() ?? ""));
 
+  const canConfigureInWorkspace = useCanConfigureWorkspaceResource("mcp");
+  const isSharedReadOnly = !!workspaceId && mcp?.scope === "organization";
+  const isDelegationReadOnly = !!workspaceId && !canConfigureInWorkspace;
+  const readOnly = isSharedReadOnly || isDelegationReadOnly;
+
   const form = (
     <form
       noValidate
@@ -489,6 +496,19 @@ function McpForm({
         void handleSubmit();
       }}
     >
+      {isSharedReadOnly ? (
+        <ReadOnlyAlert>
+          This MCP server is managed at the Organization level and cannot be
+          edited from this Workspace.
+        </ReadOnlyAlert>
+      ) : (
+        isDelegationReadOnly && (
+          <ReadOnlyAlert>
+            Owner-managed MCP servers are turned off for this Workspace, so only
+            an Organization admin can manage its MCP servers.
+          </ReadOnlyAlert>
+        )
+      )}
       <FieldSet className="mb-6">
         <FieldGroup>
           <FormTextField
@@ -497,7 +517,7 @@ function McpForm({
             placeholder="My MCP Server"
             value={formData.name}
             onChange={toFieldChange("name")}
-            disabled={isSubmitting}
+            disabled={isSubmitting || readOnly}
             error={validationErrors.name}
             initialFocus
           />
@@ -509,7 +529,7 @@ function McpForm({
             placeholder="https://example.com/mcp"
             value={formData.url}
             onChange={toFieldChange("url")}
-            disabled={isSubmitting}
+            disabled={isSubmitting || readOnly}
             error={validationErrors.url}
             description="The URL endpoint for the MCP integration."
           />
@@ -526,7 +546,7 @@ function McpForm({
                   handleSelectChange("authType", value);
                 }
               }}
-              disabled={isSubmitting}
+              disabled={isSubmitting || readOnly}
               placeholder="Select authentication type"
             >
               <SelectGroup>
@@ -544,7 +564,7 @@ function McpForm({
                 name="oauthGrantType"
                 value={formData.authType}
                 onValueChange={handleGrantChange}
-                disabled={isSubmitting}
+                disabled={isSubmitting || readOnly}
               >
                 <SelectGroup>
                   <SelectLabel>Grant type</SelectLabel>
@@ -566,7 +586,7 @@ function McpForm({
                 placeholder="Bearer token"
                 value={formData.bearerToken ?? ""}
                 onChange={toFieldChange("bearerToken")}
-                disabled={isSubmitting}
+                disabled={isSubmitting || readOnly}
                 error={validationErrors.bearerToken}
                 // why: a password field invites the browser to fill the user's own login in
                 autoComplete="new-password"
@@ -587,7 +607,7 @@ function McpForm({
                   placeholder="https://auth.example.com"
                   value={formData.oauthIssuer ?? ""}
                   onChange={toFieldChange("oauthIssuer")}
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || readOnly}
                   error={validationErrors.oauthIssuer}
                   description="The authorization server that issued the client ID and secret. The secret is sent only to this issuer."
                 />
@@ -599,7 +619,7 @@ function McpForm({
                 placeholder="OAuth Client ID"
                 value={formData.oauthClientId ?? ""}
                 onChange={toFieldChange("oauthClientId")}
-                disabled={isSubmitting}
+                disabled={isSubmitting || readOnly}
                 error={validationErrors.oauthClientId}
                 // why: next to the secret it reads as a username field to the browser
                 autoComplete="off"
@@ -615,7 +635,7 @@ function McpForm({
                 }
                 value={formData.oauthClientSecret ?? ""}
                 onChange={toFieldChange("oauthClientSecret")}
-                disabled={isSubmitting}
+                disabled={isSubmitting || readOnly}
                 error={validationErrors.oauthClientSecret}
                 description={
                   isClientCredentials
@@ -634,7 +654,7 @@ function McpForm({
                 placeholder="e.g. https://www.googleapis.com/auth/calendar"
                 value={formData.oauthRequestedScope || ""}
                 onChange={toFieldChange("oauthRequestedScope")}
-                disabled={isSubmitting}
+                disabled={isSubmitting || readOnly}
                 error={validationErrors.oauthRequestedScope}
                 description={
                   isClientCredentials
@@ -666,6 +686,7 @@ function McpForm({
                 if (changed) setTestResult(null);
               }}
               disabled={isSubmitting}
+              readOnly={readOnly}
               keyPlaceholder="Header Name"
               valuePlaceholder="Header Value"
               labels={HEADER_ROW_LABELS}
@@ -697,53 +718,57 @@ function McpForm({
                 </Alert>
               )}
 
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant={oauthAuthorized ? "outline" : "default"}
-                  onClick={handleOAuthAuthorize}
-                  disabled={isAuthorizing || isSubmitting}
-                >
-                  <ExternalLink />
-                  {isAuthorizing
-                    ? "Redirecting..."
-                    : oauthAuthorized
-                      ? "Re-authorize"
-                      : "Authorize"}
-                </Button>
-
-                {oauthAuthorized && (
+              {!readOnly && (
+                <div className="flex gap-2">
                   <Button
                     type="button"
-                    variant="outline"
-                    onClick={handleOAuthRevoke}
-                    disabled={isRevoking || isSubmitting}
+                    variant={oauthAuthorized ? "outline" : "default"}
+                    onClick={handleOAuthAuthorize}
+                    disabled={isAuthorizing || isSubmitting}
                   >
-                    <ShieldOff />
-                    {isRevoking ? "Revoking..." : "Revoke"}
+                    <ExternalLink />
+                    {isAuthorizing
+                      ? "Redirecting..."
+                      : oauthAuthorized
+                        ? "Re-authorize"
+                        : "Authorize"}
                   </Button>
-                )}
-              </div>
+
+                  {oauthAuthorized && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleOAuthRevoke}
+                      disabled={isRevoking || isSubmitting}
+                    >
+                      <ShieldOff />
+                      {isRevoking ? "Revoking..." : "Revoke"}
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </FieldGroup>
 
         <div className="flex flex-col gap-3">
-          <Button
-            className="self-start"
-            type="button"
-            variant="outline"
-            onClick={handleTestConnection}
-            disabled={
-              isTesting ||
-              isSubmitting ||
-              !formData.url ||
-              (formData.authType === "OAuth" && (!mcpId || !oauthAuthorized))
-            }
-          >
-            <Plug />
-            {isTesting ? "Testing..." : "Test connection"}
-          </Button>
+          {!readOnly && (
+            <Button
+              className="self-start"
+              type="button"
+              variant="outline"
+              onClick={handleTestConnection}
+              disabled={
+                isTesting ||
+                isSubmitting ||
+                !formData.url ||
+                (formData.authType === "OAuth" && (!mcpId || !oauthAuthorized))
+              }
+            >
+              <Plug />
+              {isTesting ? "Testing..." : "Test connection"}
+            </Button>
+          )}
 
           {testResult && (
             <Alert variant={testResult.success ? "success" : "destructive"}>
@@ -808,15 +833,17 @@ function McpForm({
         </div>
       </FieldSet>
 
-      <FormFooterButtons
-        type="submit"
-        submitText={mcpId ? "Update" : "Save"}
-        pending={isSubmitting}
-        submitDisabled={isSubmitting || isTesting || !canSubmit}
-        deleteVisible={!!mcpId}
-        deleteDisabled={isSubmitting || isTesting}
-        onDelete={openDeleteDialog}
-      />
+      {!readOnly && (
+        <FormFooterButtons
+          type="submit"
+          submitText={mcpId ? "Update" : "Save"}
+          pending={isSubmitting}
+          submitDisabled={isSubmitting || isTesting || !canSubmit}
+          deleteVisible={!!mcpId}
+          deleteDisabled={isSubmitting || isTesting}
+          onDelete={openDeleteDialog}
+        />
+      )}
 
       <DeleteConfirmDialog noun="MCP server" {...dialogProps} />
     </form>

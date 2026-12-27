@@ -27,8 +27,9 @@ async function A2aEndpointsPage({
         </AlertTitle>
         <AlertDescription>
           Anyone holding a token can talk to the agent, and every run acts as
-          you with every tool the agent has. Only expose an agent whose tools
-          are safe for the people you give tokens to.
+          you with every tool the agent has — except that a Tool call needing
+          approval is refused. Only expose an agent whose tools are safe for the
+          people you give tokens to.
         </AlertDescription>
       </Alert>
       <A2aEndpointNotices orgId={orgId} workspaceId={workspaceId} />

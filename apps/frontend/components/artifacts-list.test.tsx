@@ -136,6 +136,22 @@ describe("ArtifactsList", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("explains the read-only empty state without pointing at Upload", () => {
+    authState.ownsWorkspace = false;
+    mockScopedSWR({ "/artifacts": list([]) }, { strict: true });
+    renderArtifacts();
+
+    expect(
+      screen.queryByRole("button", { name: "Upload" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/only the Workspace Owner can upload one/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/use Upload to bring in a text file/),
+    ).not.toBeInTheDocument();
+  });
+
   it("keeps the toolbar to clear a filter that matched nothing", () => {
     window.history.replaceState(null, "", "?artifactQuery=none");
     mockScopedSWR({ "/artifacts": list([]) }, { strict: true });

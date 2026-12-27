@@ -6,10 +6,12 @@ const read = vi.hoisted(() => ({
   data: undefined as { results: { id: string; name: string }[] } | undefined,
   error: undefined as { status: number; message: string } | undefined,
   mutate: vi.fn(),
+  actor: "operator",
 }));
 
 vi.mock("@/components/auth-provider", () => ({
   useBackendUrl: () => "http://test",
+  useAuth: () => ({ actor: read.actor }),
 }));
 
 vi.mock("swr", () => ({ preload: vi.fn(() => Promise.resolve()) }));
@@ -36,6 +38,7 @@ beforeEach(() => {
   read.data = undefined;
   read.error = undefined;
   read.mutate.mockReset();
+  read.actor = "operator";
 });
 
 describe("OrgListSidebar", () => {
@@ -64,6 +67,22 @@ describe("OrgListSidebar", () => {
     expect(
       screen.getByRole("link", { name: "Create organization" }),
     ).toHaveAttribute("href", "/create");
+  });
+
+  it("offers no Create organization or loading placeholder to a non-Operator", () => {
+    read.actor = "org-admin";
+    read.data = { results: [] };
+
+    renderSidebar();
+    expect(
+      screen.queryByRole("link", { name: "Create organization" }),
+    ).not.toBeInTheDocument();
+
+    read.data = undefined;
+    renderSidebar();
+    expect(
+      screen.queryByRole("status", { name: "Loading create organization" }),
+    ).not.toBeInTheDocument();
   });
 
   it("lists organizations by name without reordering the cached results", () => {
