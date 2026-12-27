@@ -136,10 +136,10 @@ export function ArtifactToolCard({
   const canOpen = !deleted && (created !== undefined || !updating);
   const fallbackTitle = updating
     ? pending
-      ? "Updating artifact…"
+      ? "Updating artifact..."
       : "Update artifact"
     : pending
-      ? "Creating artifact…"
+      ? "Creating artifact..."
       : "Create artifact";
 
   return (

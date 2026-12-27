@@ -11,6 +11,7 @@ import {
   stubRejectedSave,
 } from "@/test/list-test-harness";
 import { fireEvent, waitFor } from "@testing-library/react";
+import { stubPendingSave } from "@/test/test-utils";
 
 vi.mock("@/components/auth-provider", () => authMock);
 vi.mock("swr", () => swrMock);
@@ -112,6 +113,26 @@ describe("AttachSharedResourceDialog", () => {
 
     expect(screen.getByText("Research")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Attach" })).toBeInTheDocument();
+  });
+
+  it("shows Attaching... on the row in flight", async () => {
+    const { resolve } = stubPendingSave({ id: "att-1" }, 201);
+    mockScopedSWR(
+      { "/skills": [{ id: "s1", name: "Research" }] },
+      { strict: true },
+    );
+    await renderDialog();
+
+    fireEvent.click(screen.getByRole("button", { name: "Attach" }));
+
+    expect(
+      await screen.findByRole("button", { name: "Attaching..." }),
+    ).toBeDisabled();
+
+    resolve();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Attach" })).toBeEnabled(),
+    );
   });
 
   it("refreshes the Workspace's Agents and Session keys after reattaching an Agent", async () => {

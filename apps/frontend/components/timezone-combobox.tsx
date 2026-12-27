@@ -97,7 +97,7 @@ export function TimezoneCombobox({
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-(--radix-popover-trigger-width) p-0">
-        <Command shouldFilter={false}>
+        <Command shouldFilter={false} label="Search timezones">
           <CommandInput
             placeholder="Search timezones..."
             value={query}

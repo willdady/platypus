@@ -81,6 +81,7 @@ function ContextsPage() {
                     placeholder="Enter context about yourself, your preferences, or general instructions..."
                     value={formData.content}
                     onChange={(e) => setField("content", e.target.value)}
+                    disabled={isSubmitting}
                     error={validationErrors.content}
                     className="!font-mono"
                     maxLength={CONTEXT_MAX_LENGTH}

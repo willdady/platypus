@@ -108,6 +108,7 @@ const RETRACTABLE_FIELDS = [
   "oauthClientSecret",
   "oauthIssuer",
   "oauthRequestedScope",
+  "headers",
 ] as const;
 
 function McpFormSkeleton({
@@ -259,6 +260,7 @@ function McpForm({
         "oauthClientId",
         "oauthClientSecret",
         "oauthIssuer",
+        "oauthRequestedScope",
       );
     } else clearErrors(id);
 
@@ -729,7 +731,7 @@ function McpForm({
                   >
                     <ExternalLink />
                     {isAuthorizing
-                      ? "Redirecting..."
+                      ? "Authorizing..."
                       : oauthAuthorized
                         ? "Re-authorize"
                         : "Authorize"}

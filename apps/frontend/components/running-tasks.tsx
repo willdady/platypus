@@ -177,7 +177,7 @@ export function RunningTasks({
                 className="shrink-0 whitespace-nowrap"
                 onClick={stopAll}
               >
-                {stopping ? "Stopping tasks…" : "Stop all tasks"}
+                {stopping ? "Stopping tasks..." : "Stop all tasks"}
               </Button>
             )}
           </div>

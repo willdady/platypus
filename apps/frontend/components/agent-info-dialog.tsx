@@ -13,13 +13,8 @@ import {
 } from "./ui/dialog";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "./ui/collapsible";
-import { ChevronsUpDown, Pencil } from "lucide-react";
-import { useState } from "react";
+import { FormAdvancedSection } from "./form-advanced-section";
+import { Pencil } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { orgRoutes, workspaceRoutes } from "@/lib/routes";
 import type { Serialized } from "@/lib/api-write";
@@ -43,7 +38,6 @@ export function AgentInfoDialog({
   providers,
   onClose,
 }: AgentInfoDialogProps) {
-  const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
   const router = useRouter();
   const params = useParams();
   const { actor } = useAuth();
@@ -166,65 +160,50 @@ export function AgentInfoDialog({
             </div>
           </div>
         )}
-        <Collapsible open={isAdvancedOpen} onOpenChange={setIsAdvancedOpen}>
-          <CollapsibleTrigger asChild>
-            <div className="flex text-sm justify-between items-center">
-              <span className="cursor-default">Advanced settings</span>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Toggle advanced settings"
-                aria-expanded={isAdvancedOpen}
-              >
-                <ChevronsUpDown />
-              </Button>
-            </div>
-          </CollapsibleTrigger>
-          <CollapsibleContent className="mb-6">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-2">
-                <p className="text-sm leading-none font-medium">Temperature</p>
-                <div className="text-sm font-mono bg-muted p-2 rounded cursor-default">
-                  {agent.temperature ?? "Not set"}
-                </div>
-              </div>
-              <div className="grid gap-2">
-                <p className="text-sm leading-none font-medium">Seed</p>
-                <div className="text-sm font-mono bg-muted p-2 rounded cursor-default">
-                  {agent.seed ?? "Not set"}
-                </div>
-              </div>
-              <div className="grid gap-2">
-                <p className="text-sm leading-none font-medium">Top-p</p>
-                <div className="text-sm font-mono bg-muted p-2 rounded cursor-default">
-                  {agent.topP ?? "Not set"}
-                </div>
-              </div>
-              <div className="grid gap-2">
-                <p className="text-sm leading-none font-medium">Top-k</p>
-                <div className="text-sm font-mono bg-muted p-2 rounded cursor-default">
-                  {agent.topK ?? "Not set"}
-                </div>
-              </div>
-              <div className="grid gap-2">
-                <p className="text-sm leading-none font-medium">
-                  Presence Penalty
-                </p>
-                <div className="text-sm font-mono bg-muted p-2 rounded cursor-default">
-                  {agent.presencePenalty ?? "Not set"}
-                </div>
-              </div>
-              <div className="grid gap-2">
-                <p className="text-sm leading-none font-medium">
-                  Frequency Penalty
-                </p>
-                <div className="text-sm font-mono bg-muted p-2 rounded cursor-default">
-                  {agent.frequencyPenalty ?? "Not set"}
-                </div>
+        <FormAdvancedSection contentClassName="mb-6">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-2">
+              <p className="text-sm leading-none font-medium">Temperature</p>
+              <div className="text-sm font-mono bg-muted p-2 rounded cursor-default">
+                {agent.temperature ?? "Not set"}
               </div>
             </div>
-          </CollapsibleContent>
-        </Collapsible>
+            <div className="grid gap-2">
+              <p className="text-sm leading-none font-medium">Seed</p>
+              <div className="text-sm font-mono bg-muted p-2 rounded cursor-default">
+                {agent.seed ?? "Not set"}
+              </div>
+            </div>
+            <div className="grid gap-2">
+              <p className="text-sm leading-none font-medium">Top-p</p>
+              <div className="text-sm font-mono bg-muted p-2 rounded cursor-default">
+                {agent.topP ?? "Not set"}
+              </div>
+            </div>
+            <div className="grid gap-2">
+              <p className="text-sm leading-none font-medium">Top-k</p>
+              <div className="text-sm font-mono bg-muted p-2 rounded cursor-default">
+                {agent.topK ?? "Not set"}
+              </div>
+            </div>
+            <div className="grid gap-2">
+              <p className="text-sm leading-none font-medium">
+                Presence Penalty
+              </p>
+              <div className="text-sm font-mono bg-muted p-2 rounded cursor-default">
+                {agent.presencePenalty ?? "Not set"}
+              </div>
+            </div>
+            <div className="grid gap-2">
+              <p className="text-sm leading-none font-medium">
+                Frequency Penalty
+              </p>
+              <div className="text-sm font-mono bg-muted p-2 rounded cursor-default">
+                {agent.frequencyPenalty ?? "Not set"}
+              </div>
+            </div>
+          </div>
+        </FormAdvancedSection>
       </div>
       <DialogFooter className={canEdit ? "sm:justify-between" : undefined}>
         {canEdit && (

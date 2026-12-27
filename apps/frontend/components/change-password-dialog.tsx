@@ -52,16 +52,16 @@ export function ChangePasswordDialog({
         newPassword,
       });
       if (error?.status === 400) {
-        const message = error.message || "Failed to update password";
+        const message = error.message || "Failed to change password";
         return {
           outcome: "invalid",
           message,
           fieldErrors: { newPassword: message },
         };
       }
-      return toOutcome(error, "Failed to update password");
+      return toOutcome(error, "Failed to change password");
     },
-    successMessage: () => `Password updated successfully for ${user.name}`,
+    successMessage: () => `Password changed successfully for ${user.name}`,
     // why: the dialog's field errors are already in view
     invalidMessage: null,
     onSuccess: () => {
@@ -73,6 +73,7 @@ export function ChangePasswordDialog({
   const validationError = validationErrors.newPassword;
 
   const handleOpenChange = (open: boolean) => {
+    if (!open && isSubmitting) return;
     if (!open) {
       setFormData(INITIAL_DATA);
       setValidationErrors({});
@@ -82,46 +83,62 @@ export function ChangePasswordDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Change password</DialogTitle>
-          <DialogDescription>
-            Set a new password for {user.name} ({user.email}).
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent
+        onPointerDownOutside={(e) => {
+          if (isSubmitting) e.preventDefault();
+        }}
+        onEscapeKeyDown={(e) => {
+          if (isSubmitting) e.preventDefault();
+        }}
+        showCloseButton={!isSubmitting}
+      >
+        <form
+          noValidate
+          className="flex flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (newPassword && !isSubmitting) void submit();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Change password</DialogTitle>
+            <DialogDescription>
+              Set a new password for {user.name} ({user.email}).
+            </DialogDescription>
+          </DialogHeader>
 
-        <FieldSet>
-          <FieldGroup>
-            <FormTextField
-              label="New Password"
-              name="newPassword"
-              value={newPassword}
-              onChange={toFieldChange("newPassword")}
+          <FieldSet>
+            <FieldGroup>
+              <FormTextField
+                label="New Password"
+                name="newPassword"
+                value={newPassword}
+                onChange={toFieldChange("newPassword")}
+                disabled={isSubmitting}
+                error={validationError}
+                placeholder="Enter new password"
+                autoComplete="new-password"
+                revealable
+                revealLabel="new password"
+              />
+            </FieldGroup>
+          </FieldSet>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => handleOpenChange(false)}
               disabled={isSubmitting}
-              error={validationError}
-              placeholder="Enter new password"
-              autoComplete="new-password"
-              revealable
-              revealLabel="new password"
-            />
-          </FieldGroup>
-        </FieldSet>
-
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => handleOpenChange(false)}
-            disabled={isSubmitting}
-          >
-            Cancel
-          </Button>
-          <Button
-            onClick={() => submit()}
-            disabled={isSubmitting || !newPassword}
-          >
-            {isSubmitting ? "Updating..." : "Update password"}
-          </Button>
-        </DialogFooter>
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={isSubmitting || !newPassword}>
+              {isSubmitting ? "Changing..." : "Change password"}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

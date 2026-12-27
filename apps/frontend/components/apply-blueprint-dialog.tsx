@@ -192,7 +192,7 @@ export function ApplyBlueprintDialog({
                 Cancel
               </Button>
               <Button onClick={handleApply} disabled={pending || !workspaceId}>
-                Apply
+                {pending ? "Applying..." : "Apply"}
               </Button>
             </>
           )}

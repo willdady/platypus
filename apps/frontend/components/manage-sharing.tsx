@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, FolderClosed, TriangleAlert, X } from "lucide-react";
+import { Check, FolderClosed, Loader2, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -304,11 +304,16 @@ function ManageAttachmentsContent({
               <button
                 type="button"
                 aria-label={`Detach ${a.workspaceName}`}
+                aria-busy={busyId === a.workspaceId || undefined}
                 disabled={busyId === a.workspaceId}
                 onClick={() => toggle(a.workspaceId, true)}
                 className="rounded-sm hover:text-destructive disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <X className="size-3" />
+                {busyId === a.workspaceId ? (
+                  <Loader2 className="size-3 animate-spin" />
+                ) : (
+                  <X className="size-3" />
+                )}
               </button>
             </Badge>
           ))}
@@ -319,7 +324,7 @@ function ManageAttachmentsContent({
         </p>
       )}
 
-      <Command>
+      <Command label="Search workspaces">
         <CommandInput
           placeholder="Search workspaces..."
           aria-label="Search workspaces"

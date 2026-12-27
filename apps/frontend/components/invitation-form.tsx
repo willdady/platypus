@@ -2,11 +2,11 @@
 
 import {
   Field,
-  FieldLabel,
   FieldGroup,
   FieldSet,
   FieldError,
   FieldDescription,
+  FieldTitle,
 } from "@/components/ui/field";
 import { FormTextField } from "@/components/form-text-field";
 import { FormSwitchField } from "@/components/form-switch-field";
@@ -134,9 +134,19 @@ export function InvitationForm({ orgId, onSuccess }: InvitationFormProps) {
             />
           </div>
 
-          <Field data-invalid={!!validationErrors.blueprintIds}>
-            <FieldLabel htmlFor="blueprints">Blueprints (optional)</FieldLabel>
-            <FieldDescription>
+          <Field
+            aria-labelledby="invitation-blueprints-label"
+            aria-describedby={
+              validationErrors.blueprintIds
+                ? "invitation-blueprints-description invitation-blueprints-error"
+                : "invitation-blueprints-description"
+            }
+            data-invalid={!!validationErrors.blueprintIds}
+          >
+            <FieldTitle id="invitation-blueprints-label">
+              Blueprints (optional)
+            </FieldTitle>
+            <FieldDescription id="invitation-blueprints-description">
               Provision the member&apos;s new workspace from one or more
               blueprints. They apply top to bottom — when two set the same
               workspace setting, the later one wins.
@@ -244,7 +254,9 @@ export function InvitationForm({ orgId, onSuccess }: InvitationFormProps) {
             )}
 
             {validationErrors.blueprintIds && (
-              <FieldError>{validationErrors.blueprintIds}</FieldError>
+              <FieldError id="invitation-blueprints-error">
+                {validationErrors.blueprintIds}
+              </FieldError>
             )}
           </Field>
         </FieldGroup>

@@ -429,6 +429,8 @@ function TriggerInboundFields({
               : "A new token is issued and shown once."
           }
           confirmLabel={hasToken ? "Regenerate" : "Issue token"}
+          loadingLabel={hasToken ? "Regenerating..." : "Issuing token..."}
+          confirmVariant={hasToken ? "destructive" : "default"}
           {...regenerateToken.dialogProps}
         />
       )}

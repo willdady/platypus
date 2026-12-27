@@ -115,6 +115,34 @@ describe("SignUpPage form", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
   };
 
+  it("keeps the Sign up verb while the request is pending", async () => {
+    let resolveSignUp!: (value: object) => void;
+    mockSignUpEmail.mockImplementation(
+      () =>
+        new Promise<object>((resolve) => {
+          resolveSignUp = resolve;
+        }),
+    );
+    await renderOpen();
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Ada Lovelace" },
+    });
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "ada@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "my-secure-password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
+
+    expect(
+      await screen.findByRole("button", { name: "Signing up..." }),
+    ).toBeDisabled();
+
+    resolveSignUp({});
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/"));
+  });
+
   it("masks the password field", async () => {
     await renderOpen();
 

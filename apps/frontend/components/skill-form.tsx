@@ -223,6 +223,7 @@ function SkillForm({
             onChange={toFieldChange("name")}
             disabled={isSubmitting || readOnly}
             error={validationErrors.name}
+            maxLength={SKILL_NAME_MAX_LENGTH}
             initialFocus
             trailing={
               <p className="text-xs text-muted-foreground">

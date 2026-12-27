@@ -179,7 +179,7 @@ describe("WebToolCard kinds", () => {
   });
 
   it.each(["input-streaming", "input-available"] as const)(
-    "shows Opening… while a page is %s",
+    "shows Opening... while a page is %s",
     (state) => {
       render(
         <WebToolCard
@@ -193,7 +193,7 @@ describe("WebToolCard kinds", () => {
       );
 
       openCard();
-      expect(screen.getByText("Opening…")).toBeInTheDocument();
+      expect(screen.getByText("Opening...")).toBeInTheDocument();
     },
   );
 
@@ -205,7 +205,7 @@ describe("WebToolCard kinds", () => {
     );
 
     openCard();
-    expect(screen.queryByText("Opening…")).not.toBeInTheDocument();
+    expect(screen.queryByText("Opening...")).not.toBeInTheDocument();
   });
 
   it("shows no pending copy for a completed find with no pattern", () => {
@@ -219,7 +219,7 @@ describe("WebToolCard kinds", () => {
     );
 
     openCard();
-    expect(screen.queryByText("Searching page…")).not.toBeInTheDocument();
+    expect(screen.queryByText("Searching page...")).not.toBeInTheDocument();
   });
 
   it("shows a denied page's reason and no pending copy", () => {
@@ -242,10 +242,10 @@ describe("WebToolCard kinds", () => {
     openCard();
     expect(screen.getByText("Denied")).toBeInTheDocument();
     expect(screen.getByText("Blocked by a Tool gate")).toBeInTheDocument();
-    expect(screen.queryByText("Opening…")).not.toBeInTheDocument();
+    expect(screen.queryByText("Opening...")).not.toBeInTheDocument();
   });
 
-  it("shows Searching page… while a find is still in flight", () => {
+  it("shows Searching page... while a find is still in flight", () => {
     render(
       <WebToolCard
         toolPart={
@@ -258,7 +258,7 @@ describe("WebToolCard kinds", () => {
     );
 
     openCard();
-    expect(screen.getByText("Searching page…")).toBeInTheDocument();
+    expect(screen.getByText("Searching page...")).toBeInTheDocument();
   });
 });
 

@@ -237,7 +237,7 @@ describe("SubAgentTool notes", () => {
 
     expect(screen.getByText("Looking it up.")).toBeInTheDocument();
     expect(screen.getByText("Checking a second source.")).toBeInTheDocument();
-    expect(screen.getAllByText("Generating response…")).toHaveLength(3);
+    expect(screen.getAllByText("Generating response...")).toHaveLength(3);
     expect(screen.queryByText(/×/)).not.toBeInTheDocument();
   });
 
@@ -247,7 +247,7 @@ describe("SubAgentTool notes", () => {
       { type: "generating", status: "completed" },
     ]);
 
-    expect(screen.getAllByText("Generating response…")).toHaveLength(1);
+    expect(screen.getAllByText("Generating response...")).toHaveLength(1);
     expect(screen.getByText("×2")).toBeInTheDocument();
     expect(screen.getByText("It shipped in March.")).toBeInTheDocument();
   });

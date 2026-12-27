@@ -38,6 +38,11 @@ describe("ConfirmDialog", () => {
     const input = screen.getByPlaceholderText(
       "Type 'Delete workspace' to confirm",
     );
+    expect(
+      screen.getByRole("textbox", {
+        name: "Type 'Delete workspace' to confirm",
+      }),
+    ).toBe(input);
 
     expect(confirmButton).toBeDisabled();
 

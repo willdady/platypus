@@ -151,7 +151,7 @@ function AttachSharedDialogContent({
                     disabled={busyId === r.id}
                     onClick={() => attach(r.id)}
                   >
-                    Attach
+                    {busyId === r.id ? "Attaching..." : "Attach"}
                   </Button>
                 </ItemActions>
               </Item>

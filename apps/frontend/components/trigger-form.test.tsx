@@ -16,13 +16,19 @@ import {
   authState,
   setupUser,
   stubAcceptedSave,
+  stubPendingSave,
   stubRejectedSave,
   stubSaveSequence,
   push,
   toastError,
   toastSuccess,
 } from "@/test/form-test-harness";
-import { triggerCreateSchema, triggerUpdateSchema } from "@platypus/schemas";
+import {
+  triggerCreateSchema,
+  triggerUpdateSchema,
+  TRIGGER_DESCRIPTION_MAX_LENGTH,
+  TRIGGER_NAME_MAX_LENGTH,
+} from "@platypus/schemas";
 import {
   expectSentBodyToMatchSchema,
   selectOption,
@@ -83,10 +89,27 @@ describe("TriggerForm — form submission", () => {
     render(<TriggerForm orgId="org1" workspaceId="ws1" />);
     expect(await screen.findByText("Agent")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Toggle" }));
+    const trigger = screen.getByRole("button", { name: "Advanced settings" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(trigger);
 
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByLabelText(/Include Memories/)).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("caps the Name and Description fields at the schema limits", async () => {
+    render(<TriggerForm orgId="org1" workspaceId="ws1" />);
+    expect(await screen.findByText("Agent")).toBeInTheDocument();
+
+    expect(screen.getByLabelText("Name")).toHaveAttribute(
+      "maxlength",
+      String(TRIGGER_NAME_MAX_LENGTH),
+    );
+    expect(screen.getByLabelText("Description")).toHaveAttribute(
+      "maxlength",
+      String(TRIGGER_DESCRIPTION_MAX_LENGTH),
+    );
   });
 });
 
@@ -1008,6 +1031,88 @@ describe("TriggerForm — Inbound Triggers", () => {
       ),
     );
     expect(await screen.findByDisplayValue("pit_regenerated")).toBeVisible();
+  });
+
+  it("marks a token regeneration destructive and pending, and an issue neutral", async () => {
+    setDataFor("/triggers/trigger-1", {
+      id: "trigger-1",
+      workspaceId: "ws1",
+      agentId: "agent-1",
+      name: "Ready for AI",
+      instruction: "Work the issue",
+      type: "inbound",
+      config: { inputs: [], tokenExpiryDays: 90 },
+      enabled: true,
+      maxRunsToKeep: 10,
+      tokenStatus: "active",
+      tokenExpiresAt: "2099-01-01T00:00:00.000Z",
+    });
+    const { resolve } = stubPendingSave({
+      token: "pit_regenerated",
+      tokenExpiresAt: "2099-04-01T00:00:00.000Z",
+    });
+    render(
+      <TriggerForm orgId="org1" workspaceId="ws1" triggerId="trigger-1" />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
+    const dialog = await screen.findByRole("dialog");
+    const confirm = within(dialog).getByRole("button", {
+      name: "Regenerate",
+    });
+    expect(confirm).toHaveClass("bg-destructive");
+
+    fireEvent.click(confirm);
+    expect(
+      await within(dialog).findByRole("button", { name: "Regenerating..." }),
+    ).toBeDisabled();
+
+    resolve();
+    await waitFor(() =>
+      expect(screen.getByDisplayValue("pit_regenerated")).toBeVisible(),
+    );
+  });
+
+  it("keeps Issue token non-destructive and shows it pending", async () => {
+    setDataFor("/triggers/trigger-1", {
+      id: "trigger-1",
+      workspaceId: "ws1",
+      agentId: "agent-1",
+      name: "Ready for AI",
+      instruction: "Work the issue",
+      type: "inbound",
+      config: { inputs: [], tokenExpiryDays: 90 },
+      enabled: true,
+      maxRunsToKeep: 10,
+      tokenStatus: "none",
+      tokenExpiresAt: null,
+    });
+    const { resolve } = stubPendingSave({
+      token: "pit_issued",
+      tokenExpiresAt: "2099-04-01T00:00:00.000Z",
+    });
+    render(
+      <TriggerForm orgId="org1" workspaceId="ws1" triggerId="trigger-1" />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Issue token" }));
+    const dialog = await screen.findByRole("dialog");
+    const confirm = within(dialog).getByRole("button", {
+      name: "Issue token",
+    });
+    expect(confirm).not.toHaveClass("bg-destructive");
+
+    fireEvent.click(confirm);
+    expect(
+      await within(dialog).findByRole("button", {
+        name: "Issuing token...",
+      }),
+    ).toBeDisabled();
+
+    resolve();
+    await waitFor(() =>
+      expect(screen.getByDisplayValue("pit_issued")).toBeVisible(),
+    );
   });
 
   it("keeps a refused token regenerate in the dialog with the backend's message", async () => {

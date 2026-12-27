@@ -1245,7 +1245,7 @@ describe("ProviderForm validation errors on model cards", () => {
 
 describe("ProviderForm headers", () => {
   const openAdvanced = () =>
-    fireEvent.click(screen.getByRole("button", { name: "Toggle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Advanced settings" }));
 
   const renderProvider = (overrides: Partial<Provider> = {}) =>
     renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }], overrides);
@@ -1417,13 +1417,25 @@ describe("ProviderForm headers", () => {
   });
 });
 
+describe("ProviderForm Models", () => {
+  it("names the Models group and its list", () => {
+    renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }]);
+
+    const group = screen.getByRole("group", { name: "Models" });
+    expect(within(group).getByText("gpt-4o")).toBeInTheDocument();
+    expect(
+      within(group).getByRole("button", { name: "Add model" }),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("ProviderForm extra body", () => {
   const renderOpenRouter = () => {
     renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }], {
       name: "OpenRouter provider",
       providerType: "OpenRouter",
     });
-    fireEvent.click(screen.getByRole("button", { name: "Toggle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Advanced settings" }));
   };
 
   it("saves Extra Body as the JSON object typed into it", async () => {
@@ -1480,7 +1492,7 @@ describe("ProviderForm Web search selector", () => {
       ...overrides,
     });
     const result = render(<ProviderForm orgId="org1" providerId="p1" />);
-    fireEvent.click(screen.getByRole("button", { name: "Toggle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Advanced settings" }));
     return result;
   };
 
@@ -1676,7 +1688,7 @@ describe("ProviderForm Test action", () => {
       headers: { "X-Trace": "first" },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Toggle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Advanced settings" }));
     fireEvent.click(screen.getByRole("button", { name: "Add header" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Header 2 name" }), {
       target: { value: "x-trace" },

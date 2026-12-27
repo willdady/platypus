@@ -175,16 +175,15 @@ export function UntypedButtonProbe() {
       'Give a Button inside a <form> an explicit type ("submit" for the save, "button" otherwise); an untyped Button submits the form.',
   },
   {
-    name: "a Unicode ellipsis in a pending label",
+    name: "a pending label with a Unicode ellipsis",
     source: `
 import { Button } from "@/components/ui/button";
 
 export function PendingEllipsisProbe() {
-  return <Button type="button">Saving…</Button>;
+  return <Button type="button">Stopping tasks…</Button>;
 }
 `,
-    message:
-      'A pending button label uses the ASCII ellipsis: "Saving...", not "Saving…".',
+    message: 'Pending labels use the ASCII ellipsis: "...", not "…".',
   },
   {
     name: "a readForLabel call",
