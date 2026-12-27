@@ -32,7 +32,6 @@ import {
   SquareIcon,
 } from "lucide-react";
 import { nanoid } from "nanoid";
-import { AnimatePresence } from "motion/react";
 import {
   useEffect,
   useCallback,
@@ -1624,31 +1623,24 @@ export function AgentSessionView({
                     </>
                   }
                   footerContent={
-                    <AnimatePresence initial={false}>
+                    <ContextMeterEntrance className={CONTEXT_FOOTER_PLACEMENT}>
                       {contextWindow != null &&
-                        (occupancyAfterSummary ||
-                          projectedOccupancy != null) && (
-                          <ContextMeterEntrance
-                            key="context-meter"
-                            className={CONTEXT_FOOTER_PLACEMENT}
-                          >
-                            {occupancyAfterSummary ? (
-                              <span className="mt-1.5 inline-block text-xs text-muted-foreground tabular-nums sm:mt-0">
-                                —
-                              </span>
-                            ) : (
-                              <ContextMeter
-                                className={cn(
-                                  CONTEXT_FOOTER_BAND,
-                                  "justify-center sm:justify-start",
-                                )}
-                                occupancy={projectedOccupancy}
-                                contextWindow={contextWindow}
-                              />
+                        (occupancyAfterSummary || projectedOccupancy != null) &&
+                        (occupancyAfterSummary ? (
+                          <span className="mt-1.5 inline-block text-xs text-muted-foreground tabular-nums sm:mt-0">
+                            —
+                          </span>
+                        ) : (
+                          <ContextMeter
+                            className={cn(
+                              CONTEXT_FOOTER_BAND,
+                              "justify-center sm:justify-start",
                             )}
-                          </ContextMeterEntrance>
-                        )}
-                    </AnimatePresence>
+                            occupancy={projectedOccupancy}
+                            contextWindow={contextWindow}
+                          />
+                        ))}
+                    </ContextMeterEntrance>
                   }
                   submit={
                     // why: a tooltip closes on Escape and would swallow the press meant to stop

@@ -10,7 +10,6 @@ import "./globals.css";
 import { ThemeProvider } from "next-themes";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/components/auth-provider";
-import { MotionProvider } from "@/components/motion-provider";
 import { UnsavedChangesProvider } from "@/components/unsaved-changes-guard";
 import { ClipboardFallback } from "@/components/clipboard-fallback";
 
@@ -112,13 +111,11 @@ export default function RootLayout({
             enableSystem
             disableTransitionOnChange
           >
-            <MotionProvider>
-              <UnsavedChangesProvider>
-                {children}
-                <Toaster position="top-right" />
-                <ClipboardFallback />
-              </UnsavedChangesProvider>
-            </MotionProvider>
+            <UnsavedChangesProvider>
+              {children}
+              <Toaster position="top-right" />
+              <ClipboardFallback />
+            </UnsavedChangesProvider>
           </ThemeProvider>
         </RuntimeAuthProvider>
       </body>
