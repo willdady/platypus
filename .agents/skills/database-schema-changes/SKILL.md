@@ -8,10 +8,21 @@ description: Platypus database schema changes with Drizzle — editing src/db/sc
 ## Steps
 
 1. Edit the backend's Drizzle schema module.
-2. `pnpm drizzle-kit-push` applies it to your dev database. Needs `pnpm dev` up: the push talks to a live Postgres.
+2. `pnpm drizzle-kit-push` applies it to your own dev database (see below), never the user's unless they ask. The push talks to a live Postgres.
 3. `pnpm drizzle-kit-generate` writes the migration that ships.
 
 Done when a second `pnpm drizzle-kit-generate` reports no schema changes and the new `.sql`, snapshot and journal entry are committed.
+
+## Your own database
+
+With the Postgres container running, create a database for your checkout:
+
+```bash
+docker exec platypus-postgres createdb -U postgres <your-db>
+docker exec platypus-postgres psql -U postgres -d <your-db> -c "CREATE EXTENSION vector"
+```
+
+Then set `DATABASE_URL` to it in your checkout's `apps/backend/.env`.
 
 ## Data changes
 
@@ -19,10 +30,10 @@ Generate writes DDL only. A backfill or any re-shaping of existing rows is yours
 
 Only rows that exist in production need one. Features often land as a stack of PRs before release: if the feature whose rows you would fix has no release tag yet (`git tag --contains <its first commit>`), there are none, so ship DDL only.
 
-Dev never runs it: push applies DDL and skips migration files, so a hand-written backfill is invisible until production. Run the file against the dev container (`apps/backend/scripts/start_postgres.sh` names it and its credentials):
+Dev never runs it: push applies DDL and skips migration files, so a hand-written backfill is invisible until production. Run the file against your own database in the dev container (`apps/backend/scripts/start_postgres.sh` names it and its credentials):
 
 ```bash
-docker exec -i platypus-postgres psql -U postgres -d postgres \
+docker exec -i platypus-postgres psql -U postgres -d <your-db> \
   -v ON_ERROR_STOP=1 -1 < apps/backend/drizzle/<tag>.sql
 ```
 
