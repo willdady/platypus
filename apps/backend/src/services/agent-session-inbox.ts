@@ -2,7 +2,6 @@ import { validateUIMessages } from "ai";
 import {
   sandboxUploadSchema,
   type AgentSessionInboxDelivery,
-  type TurnSubmitData,
 } from "@platypus/schemas";
 import { and, asc, eq, max } from "drizzle-orm";
 import { db, type Executor, type Tx } from "../index.ts";
@@ -10,15 +9,8 @@ import {
   agentSession as agentSessionTable,
   agentSessionInbox as agentSessionInboxTable,
   agentSessionMessage as agentSessionMessageTable,
-  user as userTable,
-  workspace as workspaceTable,
 } from "../db/schema.ts";
-import {
-  ConflictError,
-  NotFoundError,
-  ValidationError,
-  isUniqueViolation,
-} from "../errors.ts";
+import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
 import { logger } from "../logger.ts";
 import { backendBaseUrl } from "../base-urls.ts";
 import {
@@ -29,28 +21,26 @@ import { agentSessionStorageKeyPrefix } from "../storage/keys.ts";
 import { extractFiles } from "../storage/utils.ts";
 import { agentSessionRunIsLive } from "../runs/agent-session-run-heartbeat.ts";
 import { runRegistry } from "../runs/run-registry.ts";
-import { startTurn, type AutomaticTurnRequest } from "./turn-start.ts";
-import { automaticTurnMayStart } from "./automatic-replies.ts";
+import { startNextTurnFromInbox } from "./agent-session-inbox-start.ts";
+import {
+  automaticRepliesPausedFor,
+  type AutomaticRepliesPaused,
+} from "./automatic-replies.ts";
 import {
   drizzleTurnQueries,
   validateTurnAttachments,
 } from "./turn-execution.ts";
-import { awaitsApproval, loadActivePath } from "./agent-session-messages.ts";
+import { awaitsApproval } from "./agent-session-messages.ts";
 import { isOwnInboxSession } from "./own-inbox-session.ts";
 import {
   deleteUnreferencedStoredFileKeys,
   partsHaveDataUrl,
   storedFileKeysFromParts,
 } from "./agent-session-inbox-files.ts";
-import {
-  markInboxEntriesDelivered,
-  savedSteeringEntryIds,
-} from "./steering-message.ts";
 import type { PlatypusUIMessage } from "../types.ts";
-import type { WorkspaceScope } from "../scope.ts";
 import { errorMessage } from "../utils/error-message.ts";
 
-type InboxRow = typeof agentSessionInboxTable.$inferSelect;
+export type InboxRow = typeof agentSessionInboxTable.$inferSelect;
 export type InboxEntry = Omit<InboxRow, "takenBy">;
 
 export type InboxWriteScope = {
@@ -62,9 +52,6 @@ export type InboxWriteScope = {
 
 export const INBOX_ENTRY_NOT_WAITING_MESSAGE =
   "This Inbox entry is no longer waiting";
-
-// why: roll back and re-read the entry when it or the leaf moved before the claim
-class InboxClaimRetryError extends ConflictError {}
 
 export const toInboxEntry = ({
   takenBy: _takenBy,
@@ -90,7 +77,7 @@ export const orderInboxRows = <
       left.id.localeCompare(right.id),
   );
 
-const orderedWaiting = async (
+export const waitingInboxRows = async (
   database: Executor,
   agentSessionId: string,
 ): Promise<InboxRow[]> => {
@@ -110,7 +97,7 @@ const orderedWaiting = async (
 export const listWaitingInboxEntries = async (
   agentSessionId: string,
 ): Promise<InboxEntry[]> =>
-  (await orderedWaiting(db, agentSessionId)).map(toInboxEntry);
+  (await waitingInboxRows(db, agentSessionId)).map(toInboxEntry);
 
 const validateInboxParts = async (
   scope: InboxWriteScope,
@@ -388,8 +375,7 @@ export const createInboxEntry = async (
     if (!outcome.created) {
       await deleteUnreferencedStoredFileKeys({ scope, keys: storedKeys });
     } else {
-      // why: only after the entry's transaction commits does the next Turn look at it
-      void startNextTurnFromInbox({
+      inboxChanged({
         agentSessionId: scope.agentSessionId,
         workspaceId: scope.workspaceId,
       });
@@ -481,316 +467,73 @@ export const markWaitingInboxRemovedForSession = async (
   return orderInboxRows(updated);
 };
 
-const discardResponse = (response: Response, agentSessionId: string): void => {
-  const body = response.body;
-  if (!body) return;
-  void body.cancel().catch((error: unknown) => {
-    logger.warn(
-      { agentSessionId, error },
-      "Failed to cancel an Inbox Turn's unread response stream",
-    );
+// why: a lock on the row, so an edit, a Stop or another instance cannot change the entry after it is compared
+export const deliverUnchangedInboxEntry = async (
+  tx: Tx,
+  entry: InboxRow,
+): Promise<boolean> => {
+  const [current] = await tx
+    .select({
+      state: agentSessionInboxTable.state,
+      delivery: agentSessionInboxTable.delivery,
+      parts: agentSessionInboxTable.parts,
+    })
+    .from(agentSessionInboxTable)
+    .where(
+      and(
+        eq(agentSessionInboxTable.agentSessionId, entry.agentSessionId),
+        eq(agentSessionInboxTable.id, entry.id),
+      ),
+    )
+    .for("update")
+    .limit(1);
+  if (
+    current?.state !== "waiting" ||
+    current.delivery !== entry.delivery ||
+    JSON.stringify(current.parts) !== JSON.stringify(entry.parts)
+  ) {
+    return false;
+  }
+  const updated = await setWaitingEntry(tx, entry.agentSessionId, entry.id, {
+    state: "delivered",
+    updatedAt: new Date(),
+  });
+  return updated !== undefined;
+};
+
+export const automaticRepliesPaused = async ({
+  session,
+  messages,
+}: {
+  session: typeof agentSessionTable.$inferSelect;
+  messages: readonly PlatypusUIMessage[];
+}): Promise<AutomaticRepliesPaused> => {
+  const last = messages.at(-1);
+  if (
+    !isOwnInboxSession(session) ||
+    agentSessionRunIsLive(session) ||
+    (last && awaitsApproval(last))
+  ) {
+    return null;
+  }
+  return automaticRepliesPausedFor({
+    session,
+    messages,
+    waiting: await waitingInboxRows(db, session.id),
   });
 };
 
-const loadInboxSession = async (
-  agentSessionId: string,
-  workspaceId: string,
-) => {
-  const [row] = await db
-    .select({
-      id: agentSessionTable.id,
-      agentId: agentSessionTable.agentId,
-      activeLeafId: agentSessionTable.activeLeafId,
-      status: agentSessionTable.status,
-      lastTurnAt: agentSessionTable.lastTurnAt,
-      runHeartbeatAt: agentSessionTable.runHeartbeatAt,
-      triggerRunId: agentSessionTable.triggerRunId,
-      a2aEndpointId: agentSessionTable.a2aEndpointId,
-      parentAgentSessionId: agentSessionTable.parentAgentSessionId,
-      organizationId: workspaceTable.organizationId,
-      ownerId: workspaceTable.ownerId,
-      ownerName: userTable.name,
-    })
-    .from(agentSessionTable)
-    .innerJoin(
-      workspaceTable,
-      eq(workspaceTable.id, agentSessionTable.workspaceId),
-    )
-    .innerJoin(userTable, eq(userTable.id, workspaceTable.ownerId))
-    .where(
-      and(
-        eq(agentSessionTable.id, agentSessionId),
-        eq(agentSessionTable.workspaceId, workspaceId),
-      ),
-    )
-    .limit(1);
-  return row;
-};
-
-const MAX_CLAIM_RETRIES = 10;
-
-export type StartNextInboxOutcome =
-  "started" | "none" | "live" | "approval" | "busy" | "failed";
-
-const startNextTurnFromInboxInner = async ({
+// why: call it only after the change commits; the start waits a tick because an ending run is still registered when it announces its end
+export const inboxChanged = ({
   agentSessionId,
   workspaceId,
 }: {
   agentSessionId: string;
   workspaceId: string;
-}): Promise<StartNextInboxOutcome> => {
-  let claimAttempts = 0;
-  while (claimAttempts < MAX_CLAIM_RETRIES) {
-    if (runRegistry.stopping) return "none";
-    const session = await loadInboxSession(agentSessionId, workspaceId);
-    if (!session || !isOwnInboxSession(session)) return "none";
-    if (agentSessionRunIsLive(session)) return "live";
-
-    const waiting = await orderedWaiting(db, agentSessionId);
-    const entries = waiting.filter((entry) => entry.kind === "user");
-    const entry = entries[0];
-    if (!entry) {
-      const waitingResults = waiting.filter(
-        (result) => result.kind === "task_result",
-      );
-      if (waitingResults.length === 0) return "none";
-
-      const { messages } = await loadActivePath(
-        agentSessionId,
-        session.activeLeafId,
-      );
-      const last = messages.at(-1);
-      if (last && awaitsApproval(last)) return "approval";
-      if (
-        !automaticTurnMayStart({
-          session,
-          messages,
-          waiting: waitingResults,
-        })
-      ) {
-        return "none";
-      }
-
-      const expectedActiveLeafId = session.activeLeafId ?? null;
-      const scope: WorkspaceScope = {
-        principal: {
-          kind: "user",
-          userId: session.ownerId,
-          name: session.ownerName,
-        },
-        orgId: session.organizationId,
-        workspaceId,
-        isWorkspaceOwner: true,
-      };
-      const request: AutomaticTurnRequest = {
-        trigger: "automatic",
-        agentId: session.agentId,
-        parentId: expectedActiveLeafId,
-        search: false,
-      };
-      try {
-        const response = await startTurn({
-          scope,
-          agentSessionId,
-          request,
-          includeMemories: true,
-          origin: backendBaseUrl(),
-          caller: "owner",
-          flushIntervalMs: 1_000,
-          onClaimed: async (tx, claimed) => {
-            if ((claimed.activeLeafId ?? null) !== expectedActiveLeafId) {
-              throw new InboxClaimRetryError();
-            }
-            // why: a User message saved meanwhile wins this Turn and takes the results with it
-            const [waitingUser] = await tx
-              .select({ id: agentSessionInboxTable.id })
-              .from(agentSessionInboxTable)
-              .where(
-                and(
-                  eq(agentSessionInboxTable.agentSessionId, agentSessionId),
-                  eq(agentSessionInboxTable.kind, "user"),
-                  eq(agentSessionInboxTable.state, "waiting"),
-                ),
-              )
-              .limit(1);
-            if (waitingUser) throw new InboxClaimRetryError();
-          },
-        });
-        discardResponse(response, agentSessionId);
-        return "started";
-      } catch (error) {
-        if (error instanceof InboxClaimRetryError) {
-          claimAttempts += 1;
-          continue;
-        }
-        if (isUniqueViolation(error)) {
-          claimAttempts += 1;
-          continue;
-        }
-        if (error instanceof ConflictError) return "busy";
-        logger.error(
-          {
-            agentSessionId,
-            errorName: error instanceof Error ? error.name : typeof error,
-          },
-          "Failed to start an automatic Turn from the Inbox",
-        );
-        return "failed";
-      }
-    }
-
-    const [existingMessage] = await db
-      .select({ id: agentSessionMessageTable.id })
-      .from(agentSessionMessageTable)
-      .where(
-        and(
-          eq(agentSessionMessageTable.agentSessionId, agentSessionId),
-          eq(agentSessionMessageTable.id, entry.id),
-        ),
-      )
-      .limit(1);
-    const savedSteering = existingMessage
-      ? new Set([entry.id])
-      : await savedSteeringEntryIds({
-          database: db,
-          agentSessionId,
-          ids: [entry.id],
-        });
-    if (savedSteering.has(entry.id)) {
-      await markInboxEntriesDelivered({
-        database: db,
-        agentSessionId,
-        ids: [entry.id],
-      });
-      continue;
-    }
-
-    const { messages } = await loadActivePath(
-      agentSessionId,
-      session.activeLeafId,
-    );
-    const last = messages.at(-1);
-    if (last && awaitsApproval(last)) return "approval";
-
-    const expectedActiveLeafId = session.activeLeafId ?? null;
-    const scope: WorkspaceScope = {
-      principal: {
-        kind: "user",
-        userId: session.ownerId,
-        name: session.ownerName,
-      },
-      orgId: session.organizationId,
-      workspaceId,
-      isWorkspaceOwner: true,
-    };
-    type SubmitParts = Extract<
-      TurnSubmitData,
-      { trigger: "submit" }
-    >["message"]["parts"];
-    const request: TurnSubmitData = {
-      trigger: "submit",
-      agentId: session.agentId,
-      message: {
-        id: entry.id,
-        role: "user",
-        parts: entry.parts as unknown as SubmitParts,
-      },
-      parentId: expectedActiveLeafId,
-      search: entry.search,
-    };
-
-    try {
-      const response = await startTurn({
-        scope,
-        agentSessionId,
-        request,
-        includeMemories: true,
-        origin: backendBaseUrl(),
-        caller: "owner",
-        flushIntervalMs: 1_000,
-        onClaimed: async (tx, claimed) => {
-          if ((claimed.activeLeafId ?? null) !== expectedActiveLeafId) {
-            throw new InboxClaimRetryError();
-          }
-          const [current] = await tx
-            .select({
-              state: agentSessionInboxTable.state,
-              delivery: agentSessionInboxTable.delivery,
-              parts: agentSessionInboxTable.parts,
-            })
-            .from(agentSessionInboxTable)
-            .where(
-              and(
-                eq(agentSessionInboxTable.agentSessionId, agentSessionId),
-                eq(agentSessionInboxTable.id, entry.id),
-              ),
-            )
-            .for("update")
-            .limit(1);
-          if (
-            current?.state !== "waiting" ||
-            current.delivery !== entry.delivery ||
-            JSON.stringify(current.parts) !== JSON.stringify(entry.parts)
-          ) {
-            throw new InboxClaimRetryError();
-          }
-          const updated = await setWaitingEntry(tx, agentSessionId, entry.id, {
-            state: "delivered",
-            updatedAt: new Date(),
-          });
-          if (!updated) throw new InboxClaimRetryError();
-        },
-      });
-      discardResponse(response, agentSessionId);
-      return "started";
-    } catch (error) {
-      if (error instanceof InboxClaimRetryError) {
-        claimAttempts += 1;
-        continue;
-      }
-      // why: another instance wrote this entry's message first; retry re-reads
-      if (isUniqueViolation(error)) {
-        claimAttempts += 1;
-        continue;
-      }
-      if (error instanceof ConflictError) return "busy";
-      logger.error(
-        {
-          agentSessionId,
-          inboxEntryId: entry.id,
-          errorName: error instanceof Error ? error.name : typeof error,
-        },
-        "Failed to start the next Turn from the Inbox",
-      );
-      return "failed";
-    }
-  }
-  logger.warn(
-    { agentSessionId },
-    "Gave up starting the next Turn from the Inbox after repeated retries",
+}): void => {
+  setImmediate(
+    () => void startNextTurnFromInbox({ agentSessionId, workspaceId }),
   );
-  return "busy";
-};
-
-export const startNextTurnFromInbox = async ({
-  agentSessionId,
-  workspaceId,
-}: {
-  agentSessionId: string;
-  workspaceId: string;
-}): Promise<StartNextInboxOutcome> => {
-  try {
-    return await startNextTurnFromInboxInner({ agentSessionId, workspaceId });
-  } catch (error) {
-    logger.error(
-      {
-        agentSessionId,
-        errorName: error instanceof Error ? error.name : typeof error,
-      },
-      "Failed to start the next Turn from the Inbox",
-    );
-    return "failed";
-  }
 };
 
 export const startWaitingInboxTurns = async (): Promise<void> => {

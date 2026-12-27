@@ -40,9 +40,10 @@ vi.mock("../runs/run-registry.ts", async (importOriginal) => {
   return { ...actual, runRegistry: new actual.RunRegistry() };
 });
 
-const { startNextTurnFromInbox, startWaitingInboxTurns } =
+const { inboxChanged, startWaitingInboxTurns } =
   await import("./agent-session-inbox.ts");
-const { kickNextInboxTurn } = await import("./next-turn-kick.ts");
+const { startNextTurnFromInbox } =
+  await import("./agent-session-inbox-start.ts");
 const { runRegistry } = await import("../runs/run-registry.ts");
 
 let pg: PGlite;
@@ -127,11 +128,11 @@ describe("Inbox turns while shutting down", () => {
     expect(await inboxRows()).toEqual([{ id: "entry-1", state: "waiting" }]);
   });
 
-  it("kickNextInboxTurn starts no Turn and leaves the entry waiting", async () => {
+  it("inboxChanged starts no Turn and leaves the entry waiting", async () => {
     await seedSession();
     await addWaitingEntry("entry-1");
 
-    kickNextInboxTurn({ agentSessionId: SESSION, workspaceId: WORKSPACE });
+    inboxChanged({ agentSessionId: SESSION, workspaceId: WORKSPACE });
     await new Promise((resolve) => setImmediate(resolve));
     await new Promise((resolve) => setImmediate(resolve));
 

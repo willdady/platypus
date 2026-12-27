@@ -30,7 +30,7 @@ vi.mock("../index.ts", () => ({
     return holder.db!;
   },
 }));
-vi.mock("./agent-session-inbox.ts", () => ({ startNextTurnFromInbox }));
+vi.mock("./agent-session-inbox-start.ts", () => ({ startNextTurnFromInbox }));
 
 const { claimSessionRun, recoverStuckAgentSessions } =
   await import("./agent-session-run-lifecycle.ts");
@@ -47,8 +47,6 @@ beforeAll(async () => {
   pg = await migratedPglite();
   await pg.exec("SET session_replication_role = replica");
   holder.db = drizzle(pg);
-  // why: a kick imports this lazily; a first load would outlast kicksSettled
-  await import("./agent-session-inbox.ts");
 }, 60_000);
 afterAll(() => pg.close());
 

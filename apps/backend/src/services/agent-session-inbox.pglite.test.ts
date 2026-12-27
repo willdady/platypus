@@ -74,9 +74,10 @@ const { startTurn } = await import("./turn-start.ts");
 const {
   createInboxEntry,
   markWaitingInboxRemovedForSession,
-  startNextTurnFromInbox,
   startWaitingInboxTurns,
 } = await import("./agent-session-inbox.ts");
+const { startNextTurnFromInbox } =
+  await import("./agent-session-inbox-start.ts");
 const { recoverStuckAgentSessions } =
   await import("./agent-session-run-lifecycle.ts");
 
@@ -545,6 +546,60 @@ describe("the Session Inbox", () => {
       [SESSION],
     );
     expect(stored.rows).toEqual([{ parts: [{ type: "text", text: "new" }] }]);
+  });
+
+  it("answers a User message saved before an automatic Turn claims, not the Task result", async () => {
+    await seedSession({ status: "succeeded" });
+    await seedMessage("u0", null, "user", [{ type: "text", text: "old" }]);
+    await seedMessage("a0", "u0", "assistant", [
+      { type: "text", text: "started it" },
+    ]);
+    await setActiveLeaf("a0");
+    await pg.query(
+      `UPDATE "agent_session_message"
+       SET "metadata" = '{"delegatedSessions":{"call-1":"child-1"}}'::jsonb
+       WHERE "id" = 'a0'`,
+    );
+    await pg.query(
+      `INSERT INTO "agent_session"
+         ("id", "workspace_id", "agent_id", "status", "parent_agent_session_id")
+       VALUES ('child-1', $1, $2, 'succeeded', $3)`,
+      [WORKSPACE, AGENT, SESSION],
+    );
+    await pg.query(
+      `INSERT INTO "agent_session_inbox"
+         ("agent_session_id", "id", "position", "kind", "parts",
+          "task_agent_session_id", "task_outcome")
+       VALUES ($1, 'result-1', 1, 'task_result',
+               '[{"type":"text","text":"found it"}]'::jsonb, 'child-1', 'succeeded')`,
+      [SESSION],
+    );
+    harness.impl = async (params) => {
+      harness.calls.push(params.input);
+      if (harness.calls.length === 1) {
+        await pg.query(
+          `INSERT INTO "agent_session_inbox"
+             ("agent_session_id", "id", "position", "kind", "delivery", "parts")
+           VALUES ($1, 'entry-1', 2, 'user', 'queue',
+                   '[{"type":"text","text":"wait"}]'::jsonb)`,
+          [SESSION],
+        );
+      }
+      // why: the stub never delivers the result, so a third Turn must not end and start a fourth
+      if (harness.calls.length <= 2) await completeTurn(params, "succeeded");
+      return new Response("stream");
+    };
+
+    expect(
+      await startNextTurnFromInbox({
+        agentSessionId: SESSION,
+        workspaceId: WORKSPACE,
+      }),
+    ).toBe("started");
+
+    expect(harness.calls[0]?.request.automatic).toBe(true);
+    expect(harness.calls[1]?.request.automatic).toBeUndefined();
+    expect(harness.calls[1]?.messages.at(-1)?.id).toBe("entry-1");
   });
 
   it("rolls back the claim without a message when the entry is no longer waiting", async () => {

@@ -18,7 +18,10 @@ const { mockGenerateText, mockOpenProvider } = vi.hoisted(() => ({
   mockOpenProvider: vi.fn(),
 }));
 
-vi.mock("ai", () => ({ generateText: mockGenerateText }));
+vi.mock("ai", async (importActual) => ({
+  ...(await importActual<typeof import("ai")>()),
+  generateText: mockGenerateText,
+}));
 vi.mock("./provider.ts", async (importActual) => ({
   ...(await importActual<typeof import("./provider.ts")>()),
   openProvider: mockOpenProvider,

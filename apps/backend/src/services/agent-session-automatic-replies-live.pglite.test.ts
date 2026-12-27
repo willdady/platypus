@@ -164,8 +164,9 @@ vi.mock("./provider.ts", async (importOriginal) => ({
 useTempDiskStorage();
 
 const { startTurn } = await import("./turn-start.ts");
-const { startNextTurnFromInbox, startWaitingInboxTurns } =
-  await import("./agent-session-inbox.ts");
+const { startWaitingInboxTurns } = await import("./agent-session-inbox.ts");
+const { startNextTurnFromInbox } =
+  await import("./agent-session-inbox-start.ts");
 const { loadActivePath } = await import("./agent-session-messages.ts");
 const { insertTaskResultInboxEntry } = await import("./task-result.ts");
 const { runRegistry } = await import("../runs/run-registry.ts");
@@ -1019,6 +1020,19 @@ describe("automatic replies with the real AgentRunner", () => {
     await vi.waitFor(async () => {
       expect((await inboxRows())[0]?.state).toBe("delivered");
     });
+  });
+
+  it("reports no pause while a Tool approval is what the Session waits for", async () => {
+    await seedParentPath({ status: "cancelled" });
+    await pg.query(
+      `UPDATE "agent_session_message"
+       SET "parts" = '[{"type":"tool-approvalHold","toolCallId":"tc-1",
+          "state":"approval-requested","input":{},"approval":{"id":"ap-1"}}]'::jsonb
+       WHERE "agent_session_id" = $1 AND "id" = 'a-1'`,
+      [SESSION],
+    );
+
+    expect((await getSession()).automaticRepliesPaused).toBeNull();
   });
 
   it("does not loop when an automatic reply fails before reaching the model, until a newer result arrives", async () => {

@@ -30,13 +30,13 @@ import {
   isA2aAgentSession,
   turnIdForLeaf,
 } from "./a2a-task-state.ts";
+import { inboxChanged } from "./agent-session-inbox.ts";
 import { AGENT_SESSION_BUSY_MESSAGE } from "./agent-session-messages.ts";
 import {
   AGENT_SESSION_AGENT_ARCHIVED_MESSAGE,
   AGENT_SESSION_AGENT_DETACHED_MESSAGE,
   agentSessionAgentState,
 } from "./agent-session-write-guard.ts";
-import { kickNextInboxTurn } from "./next-turn-kick.ts";
 import { isOwnInboxSession } from "./own-inbox-session.ts";
 import { resolveScoped } from "./scoped-resource.ts";
 import {
@@ -301,15 +301,14 @@ class SessionRun {
     if (!saved) return;
     // why: the result may start an automatic Turn, but only after its transaction commits
     afterCommit(tx, () =>
-      kickNextInboxTurn({ agentSessionId: parent.agentSessionId, workspaceId }),
+      inboxChanged({ agentSessionId: parent.agentSessionId, workspaceId }),
     );
   }
 
   private announceEnd(status: RunStatus): void {
     const { agentSessionId, workspaceId, turnId, isA2a, isOwn } = this.held;
     if (isA2a) void turnEnded({ agentSessionId, turnId, status });
-    // why: the kick is deferred until this run unregisters, or the next Turn is refused as already running
-    if (isOwn) kickNextInboxTurn({ agentSessionId, workspaceId });
+    if (isOwn) inboxChanged({ agentSessionId, workspaceId });
   }
 
   private restoredLeaf(): { activeLeafId?: string } {
@@ -661,7 +660,7 @@ export const recoverStuckAgentSessions = async (): Promise<void> => {
       );
       orphaned.push(...recovered.orphaned);
       for (const parentAgentSessionId of recovered.resultParentIds) {
-        kickNextInboxTurn({
+        inboxChanged({
           agentSessionId: parentAgentSessionId,
           workspaceId,
         });
