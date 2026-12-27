@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { Executor } from "../index.ts";
+import type { Tx } from "../index.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import { partsHaveDataUrl } from "./agent-session-inbox-files.ts";
-import { rewriteSteeringPartsForStorage } from "./steering-message.ts";
+import { deliverEntriesInReply } from "./agent-session-inbox.ts";
 
 const entryParts = [
   {
@@ -14,13 +14,14 @@ const entryParts = [
   { type: "text", text: "look" },
 ];
 
-const database = {
+const tx = {
+  update: () => ({ set: () => ({ where: () => Promise.resolve() }) }),
   select: () => ({
     from: () => ({
       where: () => Promise.resolve([{ id: "entry-1", parts: entryParts }]),
     }),
   }),
-} as unknown as Executor;
+} as unknown as Tx;
 
 describe("stored steering parts", () => {
   it("restores the entry's storage reference and original file metadata", async () => {
@@ -40,11 +41,7 @@ describe("stored steering parts", () => {
       },
     ] as unknown as PlatypusUIMessage["parts"];
 
-    const stored = await rewriteSteeringPartsForStorage({
-      parts,
-      agentSessionId: "session-1",
-      database,
-    });
+    const stored = await deliverEntriesInReply(tx, "session-1", parts);
 
     expect(stored).toEqual([
       {

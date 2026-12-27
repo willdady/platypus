@@ -4,7 +4,6 @@ import { db, type Tx } from "../index.ts";
 import {
   agentSession as agentSessionTable,
   agentSessionInbox as agentSessionInboxTable,
-  agentSessionMessage as agentSessionMessageTable,
   user as userTable,
   workspace as workspaceTable,
 } from "../db/schema.ts";
@@ -16,16 +15,13 @@ import { runRegistry } from "../runs/run-registry.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import {
   deliverUnchangedInboxEntry,
+  settleSavedInboxEntry,
   waitingInboxRows,
   type InboxRow,
 } from "./agent-session-inbox.ts";
 import { awaitsApproval, loadActivePath } from "./agent-session-messages.ts";
 import { automaticTurnMayStart } from "./automatic-replies.ts";
 import { isOwnInboxSession } from "./own-inbox-session.ts";
-import {
-  markInboxEntriesDelivered,
-  savedSteeringEntryIds,
-} from "./steering-message.ts";
 import { startTurn, type AutomaticTurnRequest } from "./turn-start.ts";
 
 const MAX_CLAIM_RETRIES = 10;
@@ -77,27 +73,6 @@ const loadInboxSession = async (
     )
     .limit(1);
   return row;
-};
-
-const alreadyInSession = async (entry: InboxRow): Promise<boolean> => {
-  const { agentSessionId, id } = entry;
-  const [message] = await db
-    .select({ id: agentSessionMessageTable.id })
-    .from(agentSessionMessageTable)
-    .where(
-      and(
-        eq(agentSessionMessageTable.agentSessionId, agentSessionId),
-        eq(agentSessionMessageTable.id, id),
-      ),
-    )
-    .limit(1);
-  if (message) return true;
-  const saved = await savedSteeringEntryIds({
-    database: db,
-    agentSessionId,
-    ids: [id],
-  });
-  return saved.has(id);
 };
 
 const userTurn = (session: InboxSession, entry: InboxRow): NextTurn => {
@@ -206,14 +181,7 @@ const startNextTurn = async (
     const waiting = await waitingInboxRows(db, agentSessionId);
     if (waiting.length === 0) return "none";
     const entry = waiting.find((row) => row.kind === "user");
-    if (entry && (await alreadyInSession(entry))) {
-      await markInboxEntriesDelivered({
-        database: db,
-        agentSessionId,
-        ids: [entry.id],
-      });
-      continue;
-    }
+    if (entry && (await settleSavedInboxEntry(entry))) continue;
 
     const { messages } = await loadActivePath(
       agentSessionId,

@@ -25,7 +25,7 @@ import { RunEventRecorder } from "./run-events.ts";
 import { withStreamKeepalive } from "./stream-keepalive.ts";
 import { hasOutput, holdFirstOutput } from "./first-output.ts";
 import { createInboxSteering } from "../services/agent-session-steering.ts";
-import { deliveredInboxEntryIdsFromParts } from "../services/steering-message.ts";
+import { deliveredInboxEntryIdsFromParts } from "../services/steering-message-parts.ts";
 import { withTaskResultsForModel } from "../services/task-result.ts";
 import { DEFAULT_MAX_EXTRACTED_TEXT_CHARS } from "@platypus/schemas";
 import type {

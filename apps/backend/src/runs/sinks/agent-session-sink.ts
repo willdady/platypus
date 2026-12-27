@@ -13,11 +13,7 @@ import {
   AGENT_SESSION_BUSY_MESSAGE,
   stillAwaits,
 } from "../../services/agent-session-messages.ts";
-import {
-  deliveredInboxEntryIdsFromParts,
-  markInboxEntriesDelivered,
-  rewriteSteeringPartsForStorage,
-} from "../../services/steering-message.ts";
+import { deliverEntriesInReply } from "../../services/agent-session-inbox.ts";
 import { afterTurn } from "../../services/agent-session-summary.ts";
 import { extractFiles } from "../../storage/utils.ts";
 import { storable } from "../../utils/storable.ts";
@@ -321,11 +317,7 @@ export class AgentSessionSink implements RunSink {
   }
 
   private async writeReply(tx: Tx, reply: PlatypusUIMessage): Promise<void> {
-    const parts = await rewriteSteeringPartsForStorage({
-      parts: reply.parts,
-      agentSessionId: this.runId,
-      database: tx,
-    });
+    const parts = await deliverEntriesInReply(tx, this.runId, reply.parts);
     const content = storable({ parts, metadata: reply.metadata ?? null });
     const updated = await tx
       .update(agentSessionMessage)
@@ -346,10 +338,5 @@ export class AgentSessionSink implements RunSink {
         ...content,
       });
     }
-    await markInboxEntriesDelivered({
-      database: tx,
-      agentSessionId: this.runId,
-      ids: deliveredInboxEntryIdsFromParts(parts),
-    });
   }
 }

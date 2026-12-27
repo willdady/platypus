@@ -10,6 +10,7 @@ import {
 import type { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import type { ConcreteModelId } from "@platypus/schemas";
+import { transactionWithFollowUp, type Database } from "../db/transaction.ts";
 import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
 import { ConflictError } from "../errors.ts";
 import { mockLogger } from "../test-setup.ts";
@@ -74,6 +75,7 @@ const { startTurn } = await import("./turn-start.ts");
 const {
   createInboxEntry,
   markWaitingInboxRemovedForSession,
+  removeInboxForTransfer,
   startWaitingInboxTurns,
 } = await import("./agent-session-inbox.ts");
 const { startNextTurnFromInbox } =
@@ -440,6 +442,43 @@ describe("the Session Inbox", () => {
     expect(await inboxRows()).toEqual([
       expect.objectContaining({ id: "removed-race", state: "removed" }),
     ]);
+  });
+
+  it("removes waiting entries and deletes their files when the Workspace is transferred", async () => {
+    await seedSession({ status: "running", runClaim: "claim-1" });
+    const { entry } = await createInboxEntry(writeScope(), {
+      id: "entry-1",
+      parts: [
+        {
+          type: "file",
+          mediaType: "text/plain",
+          filename: "note.txt",
+          url: `data:text/plain;base64,${Buffer.from("private").toString("base64")}`,
+        },
+      ],
+      delivery: "queue",
+    });
+    const [part] = entry.parts;
+    const key =
+      part.type === "file" ? part.url.replace(/^storage:\/\//, "") : "";
+    expect(await getStorage().get(key)).not.toBeNull();
+
+    await transactionWithFollowUp(
+      holder.db as unknown as Database,
+      async (tx) => {
+        await removeInboxForTransfer(tx, {
+          orgId: ORG,
+          workspaceId: WORKSPACE,
+        });
+        // why: a transfer that rolls back must still have the file
+        expect(await getStorage().get(key)).not.toBeNull();
+      },
+    );
+
+    expect(await inboxRows()).toEqual([
+      expect.objectContaining({ id: "entry-1", state: "removed" }),
+    ]);
+    expect(await getStorage().get(key)).toBeNull();
   });
 
   it("uses the entry id, active leaf and search for the Turn", async () => {
