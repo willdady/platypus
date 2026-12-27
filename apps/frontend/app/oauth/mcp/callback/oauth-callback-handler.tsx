@@ -111,7 +111,11 @@ export function OAuthCallbackHandler({
 
   if (isProcessing) {
     return (
-      <div className="flex flex-col items-center justify-center gap-4 py-12">
+      <div
+        role="status"
+        aria-busy="true"
+        className="flex flex-col items-center justify-center gap-4 py-12"
+      >
         <Loader2 className="size-8 animate-spin text-muted-foreground" />
         <p className="text-muted-foreground">Completing authorization...</p>
       </div>

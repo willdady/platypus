@@ -13,6 +13,7 @@ import {
   swrMock,
   resetFormHarness,
   setDataFor,
+  setLoading,
   setupUser,
   stubAcceptedSave,
   toastSuccess,
@@ -120,6 +121,33 @@ describe("SkillForm Agent choices", () => {
     expect(
       screen.queryByRole("switch", { name: /Shared Helper/ }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("SkillForm loading", () => {
+  beforeEach(() => {
+    resetFormHarness();
+    setDataFor("/agents", { results: [] });
+  });
+
+  it("shows a Bundle card skeleton while loading an existing Skill", () => {
+    setLoading("/skills/s1");
+    render(<SkillForm orgId="o1" workspaceId="ws1" skillId="s1" />);
+
+    const loading = screen.getByLabelText("Loading skill");
+    /* eslint-disable testing-library/no-node-access */
+    expect(loading.querySelector("[data-slot='card']")).not.toBeNull();
+    /* eslint-enable testing-library/no-node-access */
+  });
+
+  it("shows no Bundle card skeleton while creating a Skill", () => {
+    setLoading("/agents");
+    render(<SkillForm orgId="o1" workspaceId="ws1" />);
+
+    const loading = screen.getByLabelText("Loading skill");
+    /* eslint-disable testing-library/no-node-access */
+    expect(loading.querySelector("[data-slot='card']")).toBeNull();
+    /* eslint-enable testing-library/no-node-access */
   });
 });
 

@@ -36,6 +36,7 @@ import { orgRoutes, workspaceRoutes } from "@/lib/routes";
 import { SkillBundleCard } from "@/components/skill-bundle";
 import type { Serialized } from "@/lib/api-write";
 import { toggleInList } from "@/lib/toggle-in-list";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const RETRACTABLE_FIELDS = [
   "name",
@@ -62,6 +63,30 @@ function toForm(skill: Serialized<Skill>) {
   };
 }
 
+function SkillBundleSkeleton() {
+  return (
+    <Card>
+      <CardHeader>
+        <Skeleton className="h-4 w-20" />
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1.5">
+          <Skeleton className="h-3.5 w-full" />
+          <Skeleton className="h-3.5 w-2/3" />
+        </div>
+        <div className="flex flex-col gap-2">
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-9 w-full" />
+        </div>
+        <div className="flex gap-2">
+          <Skeleton className="h-9 w-24" />
+          <Skeleton className="h-9 w-32" />
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 function SkillFormSkeleton({
   className,
   editing,
@@ -81,8 +106,9 @@ function SkillFormSkeleton({
           <FieldSkeleton description={1} counter />
           <SwitchRowSkeleton />
         </FormSkeletonGroup>
+        {agents && <SwitchCardSkeleton rows={2} description />}
+        {editing && <SkillBundleSkeleton />}
       </FormSkeletonSet>
-      {agents && <SwitchCardSkeleton className="mb-6" rows={2} description />}
       <FooterSkeleton buttons={editing ? 2 : 1} />
     </div>
   );

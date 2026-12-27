@@ -214,7 +214,7 @@ export function FooterSkeleton({
 export function AvatarSkeleton({ className }: { className?: string }) {
   return (
     <div className={cn("flex flex-col items-center", className)}>
-      <Skeleton className="size-20 rounded-2xl" />
+      <Skeleton className="size-20 rounded-full" />
       <div className="h-7" />
     </div>
   );

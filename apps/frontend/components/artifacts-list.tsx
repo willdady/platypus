@@ -11,7 +11,7 @@ import { EmptyCard } from "@/components/empty-card";
 import { Badge } from "@/components/ui/badge";
 import { EntityCardList } from "@/components/entity-card-list";
 import { ListState } from "@/components/list-state";
-import { CardGridSkeleton } from "@/components/list-skeletons";
+import { CardGridSkeleton, SkeletonLine } from "@/components/list-skeletons";
 import {
   ListFooter,
   ListPagination,
@@ -178,7 +178,14 @@ export function ArtifactsList({
         data={data}
         subject="artifacts"
         onRetry={() => void mutate()}
-        skeleton={<CardGridSkeleton descriptionLines={1} />}
+        skeleton={
+          <CardGridSkeleton
+            descriptionLines={1}
+            extra={
+              <SkeletonLine lineClassName="mt-1 h-4" className="h-3 w-32" />
+            }
+          />
+        }
         descriptionLines={1}
         empty={
           isFiltered ? (
@@ -203,10 +210,9 @@ export function ArtifactsList({
               className:
                 "[&_[data-slot=item-actions]]:relative [&_[data-slot=item-actions]]:z-10",
               meta: (
-                <ArtifactCreatedBy
-                  name={card.createdByAgentName}
-                  className="mt-1 h-4"
-                />
+                <div className="mt-1 h-4">
+                  <ArtifactCreatedBy name={card.createdByAgentName} />
+                </div>
               ),
             })}
             <Link

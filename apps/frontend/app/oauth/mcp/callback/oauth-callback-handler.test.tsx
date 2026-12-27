@@ -48,6 +48,19 @@ describe("OAuthCallbackHandler", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("announces the in-flight exchange as a busy status", () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>(() => {})),
+    );
+
+    render(<OAuthCallbackHandler code="c1" state="s1" />);
+
+    const status = screen.getByRole("status");
+    expect(status).toHaveAttribute("aria-busy", "true");
+    expect(status).toHaveTextContent("Completing authorization...");
+  });
+
   it("falls back to the provider's error code when it gives no description", () => {
     render(<OAuthCallbackHandler state="s1" error="access_denied" />);
 

@@ -91,7 +91,7 @@ describe("ArtifactsList", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows no Created by when the Artifact has no creator", () => {
+  it("shows no Created by when the Artifact has no creator, keeping its line box", () => {
     mockScopedSWR(
       { "/artifacts": list([artifact({ createdByAgentId: null })]) },
       { strict: true },
@@ -99,6 +99,23 @@ describe("ArtifactsList", () => {
     renderArtifacts();
 
     expect(screen.queryByText(/Created by/)).not.toBeInTheDocument();
+    /* eslint-disable testing-library/no-node-access */
+    expect(
+      screen
+        .getByRole("group", { name: "Release notes" })
+        .querySelector(".mt-1.h-4"),
+    ).not.toBeNull();
+    /* eslint-enable testing-library/no-node-access */
+  });
+
+  it("reserves the creator line in the loading skeleton", () => {
+    mockScopedSWR({ "/artifacts": { isLoading: true } }, { strict: true });
+    renderArtifacts();
+
+    const loading = screen.getByRole("status", { name: "Loading artifacts" });
+    /* eslint-disable testing-library/no-node-access */
+    expect(loading.querySelectorAll(".mt-1.h-4")).toHaveLength(4);
+    /* eslint-enable testing-library/no-node-access */
   });
 
   it("explains how Artifacts get made when there are none", () => {
