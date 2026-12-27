@@ -15,13 +15,28 @@ import { MockLanguageModelV3, convertArrayToReadableStream } from "ai/test";
 import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
 import { mockSession } from "../test-utils.ts";
 
-const { holder, model } = vi.hoisted(() => ({
+const { beforeClaim, holder, model } = vi.hoisted(() => ({
   holder: { db: undefined as ReturnType<typeof drizzle> | undefined },
   model: {
     calls: 0,
     holdFirst: null as Promise<void> | null,
+    prompts: [] as string[],
   },
+  beforeClaim: { run: undefined as (() => Promise<void>) | undefined },
 }));
+
+// why: a turn loads its summaries after its history and before its claim
+vi.mock("./agent-session-summary.ts", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("./agent-session-summary.ts")>();
+  return {
+    ...actual,
+    loadAgentSessionSummaries: async (agentSessionId: string) => {
+      await beforeClaim.run?.();
+      return actual.loadAgentSessionSummaries(agentSessionId);
+    },
+  };
+});
 
 vi.mock("../index.ts", () => ({
   get db() {
@@ -62,6 +77,7 @@ vi.mock("../services/provider.ts", async (importOriginal) => ({
       new MockLanguageModelV3({
         doStream: (options) => {
           model.calls += 1;
+          model.prompts.push(JSON.stringify(options.prompt));
           const call = model.calls;
           const chunks = streamChunks(`Reply ${call} complete.`, `t${call}`);
           const hold = call === 1 ? model.holdFirst : null;
@@ -104,7 +120,9 @@ vi.mock("../services/provider.ts", async (importOriginal) => ({
 
 const { startTurn } = await import("./turn-start.ts");
 const { createInboxEntry } = await import("./agent-session-inbox.ts");
-const { loadActivePath } = await import("./agent-session-messages.ts");
+const { deleteMessage, loadActivePath } =
+  await import("./agent-session-messages.ts");
+const { ConflictError } = await import("../errors.ts");
 const { runRegistry } = await import("../runs/run-registry.ts");
 const { default: app } = await import("../server.ts");
 
@@ -144,7 +162,9 @@ afterAll(() => pg.close());
 beforeEach(async () => {
   vi.clearAllMocks();
   model.calls = 0;
+  model.prompts = [];
   model.holdFirst = null;
+  beforeClaim.run = undefined;
   mockSession({
     id: OWNER,
     name: "Olive",
@@ -342,5 +362,64 @@ describe("Session Inbox with the real AgentRunner", () => {
     );
     expect(answered.rows).toEqual([]);
     await response.body?.cancel();
+  });
+});
+
+describe("a message deleted while a turn is starting", () => {
+  const turn = (
+    request: Parameters<typeof startTurn>[0]["request"],
+  ): Promise<Response> =>
+    startTurn({
+      scope: ownerScope(),
+      agentSessionId: SESSION,
+      request,
+      includeMemories: true,
+      origin: "http://backend",
+      caller: "owner",
+    });
+
+  beforeEach(async () => {
+    await seedSession();
+    await pg.exec(`
+      INSERT INTO "agent_session_message"
+        ("agent_session_id", "id", "parent_id", "role", "parts")
+        VALUES
+          ('${SESSION}', 'u1', NULL, 'user', '[{"type":"text","text":"first question"}]'::jsonb),
+          ('${SESSION}', 'a1', 'u1', 'assistant', '[{"type":"text","text":"first answer"}]'::jsonb);
+      UPDATE "agent_session" SET "active_leaf_id" = 'a1' WHERE "id" = '${SESSION}';
+    `);
+    beforeClaim.run = () => deleteMessage(SESSION, "u1");
+  });
+
+  it("is left out of what that turn sends the model", async () => {
+    const response = await turn({
+      trigger: "submit",
+      agentId: AGENT,
+      message: {
+        id: "u2",
+        role: "user",
+        parts: [{ type: "text", text: "second question" }],
+      },
+      parentId: "a1",
+    });
+    await response.text();
+
+    expect(model.prompts).toHaveLength(1);
+    expect(model.prompts[0]).not.toContain("first question");
+    expect(model.prompts[0]).toContain("first answer");
+    expect(model.prompts[0]).toContain("second question");
+  });
+
+  it("refuses to regenerate the reply to it, and leaves the Session as it was", async () => {
+    await expect(
+      turn({ trigger: "regenerate-message", agentId: AGENT, messageId: "a1" }),
+    ).rejects.toBeInstanceOf(ConflictError);
+
+    expect(model.calls).toBe(0);
+    const { rows } = await pg.query(
+      `SELECT "status", "active_leaf_id" FROM "agent_session" WHERE "id" = $1`,
+      [SESSION],
+    );
+    expect(rows).toEqual([{ status: "succeeded", active_leaf_id: "a1" }]);
   });
 });

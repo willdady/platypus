@@ -32,7 +32,7 @@ import { waitForRecapClaimToEnd } from "./memory-recap-claim.ts";
 import { runRegistry } from "../runs/run-registry.ts";
 import { seedUserInvokedSkill } from "./slash-command.ts";
 import { loadAgentSessionSummaries } from "./agent-session-summary.ts";
-import { resolveTurn } from "./agent-session-messages.ts";
+import { deletedMessageIds, resolveTurn } from "./agent-session-messages.ts";
 import { isOwnInboxSession } from "./own-inbox-session.ts";
 import { isA2aAgentSession } from "./a2a-task-state.ts";
 import { endDeadRun } from "./agent-session-run-lifecycle.ts";
@@ -271,7 +271,22 @@ const startTurnInner = async (
     newAgentSession,
     agentId,
     turnId,
-    onClaimed,
+    onClaimed: async (tx, claimed) => {
+      // why: the history was read before the claim; from here the Session's lock refuses deletes
+      const deleted = await deletedMessageIds(tx, agentSessionId);
+      if (
+        (request.trigger === "regenerate-message" ||
+          request.trigger === "respond-to-approvals") &&
+        turn.parentId !== null &&
+        deleted.has(turn.parentId)
+      ) {
+        throw new ConflictError("This message is no longer in the Session");
+      }
+      // why: in place, because the runner and the sink already hold this array
+      const kept = messages.filter((message) => !deleted.has(message.id));
+      messages.splice(0, messages.length, ...kept);
+      await onClaimed?.(tx, claimed);
+    },
     onRelease,
     flushIntervalMs,
   });

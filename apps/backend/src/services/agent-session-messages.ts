@@ -1,7 +1,7 @@
 import { isToolUIPart, validateUIMessages } from "ai";
 import { sandboxUploadSchema } from "@platypus/schemas";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
-import { db } from "../index.ts";
+import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { db, type Tx } from "../index.ts";
 import { agentSession, agentSessionMessage } from "../db/schema.ts";
 import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
 import type { PlatypusUIMessage } from "../types.ts";
@@ -405,6 +405,22 @@ export const switchActivePath = async (
   if (switched.length === 0)
     throw new ConflictError(AGENT_SESSION_BUSY_MESSAGE);
   return pathThrough(agentSessionId, nodes, leaf.id);
+};
+
+export const deletedMessageIds = async (
+  tx: Tx,
+  agentSessionId: string,
+): Promise<Set<string>> => {
+  const rows = await tx
+    .select({ id: agentSessionMessage.id })
+    .from(agentSessionMessage)
+    .where(
+      and(
+        eq(agentSessionMessage.agentSessionId, agentSessionId),
+        isNotNull(agentSessionMessage.deletedAt),
+      ),
+    );
+  return new Set(rows.map((row) => row.id));
 };
 
 export const deleteMessage = async (
