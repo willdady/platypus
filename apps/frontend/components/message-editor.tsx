@@ -3,7 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { FileUIPart } from "ai";
 import { XIcon } from "lucide-react";
-import { PromptInputSubmit, type PromptInputMessage } from "./ai-elements/prompt-input";
+import {
+  PromptInputSubmit,
+  type PromptInputMessage,
+} from "./ai-elements/prompt-input";
 import { Composer } from "./composer";
 import { IconAction } from "./icon-action";
 

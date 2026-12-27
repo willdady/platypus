@@ -495,7 +495,9 @@ function ArtifactFrame({
             {actions}
             {fullScreen && (
               <IconAction
-                label={fullScreen.active ? "Exit full screen" : "View full screen"}
+                label={
+                  fullScreen.active ? "Exit full screen" : "View full screen"
+                }
                 className="hidden lg:inline-flex"
                 onClick={fullScreen.onToggle}
               >
