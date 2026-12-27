@@ -128,7 +128,7 @@ export type AppliedTranscriptSummary<
   anchorIndex: number;
 };
 
-export const appliedTranscriptSummary = <
+export const selectAppliedTranscriptSummary = <
   TSummary extends TranscriptSummaryCoverage = TranscriptSummary,
 >(
   messages: readonly PlatypusUIMessage[],
@@ -138,15 +138,16 @@ export const appliedTranscriptSummary = <
   if (!summaries?.length) return undefined;
   const index = new Map(messages.map((message, i) => [message.id, i]));
   const usable = summaries
-    .filter((summary) =>
-      isTranscriptSummaryUsable(summary, messages, { allowLeafAnchor }),
+    .map((summary) => ({ summary, anchorIndex: index.get(summary.anchorId) }))
+    .filter(
+      (entry): entry is { summary: TSummary; anchorIndex: number } =>
+        entry.anchorIndex !== undefined &&
+        isTranscriptSummaryUsable(entry.summary, messages, { allowLeafAnchor }),
     )
     .sort(
       (a, b) =>
-        (index.get(b.anchorId) ?? -1) - (index.get(a.anchorId) ?? -1) ||
-        summaries.indexOf(a) - summaries.indexOf(b),
+        b.anchorIndex - a.anchorIndex ||
+        summaries.indexOf(a.summary) - summaries.indexOf(b.summary),
     );
-  const summary = usable.at(0);
-  if (!summary) return undefined;
-  return { summary, anchorIndex: index.get(summary.anchorId) ?? -1 };
+  return usable.at(0);
 };

@@ -23,11 +23,11 @@ import {
   TRANSCRIPT_SUMMARY_MAX_OUTPUT_TOKENS,
   TRANSCRIPT_SUMMARY_TRIGGER,
   TOOL_CLEARING_BATCH,
-  appliedTranscriptSummary as selectAppliedTranscriptSummary,
   contextTextSize,
   fallbackContextBudgetChars,
   isTranscriptSummaryUsable,
   nextTurnOccupancy,
+  selectAppliedTranscriptSummary,
   type ContextOccupancyReading,
 } from "@platypus/schemas";
 import type { PlatypusUIMessage } from "../types.ts";

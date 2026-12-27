@@ -295,15 +295,10 @@ export const mcpConfigOrgId = async (
   mcp: { organizationId: string | null; workspaceId: string | null },
 ): Promise<string | null> => {
   if (mcp.organizationId) {
-    const org = await resolveOrgMembership(db, user, mcp.organizationId);
-    if (!org.allowed) return null;
-    const access = workspaceConfigDecision({
-      isOrgAdmin: org.membership.role === "admin",
-      isWorkspaceOwner: false,
-      delegationFlag: null,
-      delegationEnabled: false,
-    });
-    return access.allowed ? mcp.organizationId : null;
+    const org = await resolveOrgMembership(db, user, mcp.organizationId, [
+      "admin",
+    ]);
+    return org.allowed ? mcp.organizationId : null;
   }
   if (!mcp.workspaceId) return null;
 

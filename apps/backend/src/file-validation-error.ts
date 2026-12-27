@@ -18,8 +18,10 @@ export const imageRefusalSentence = (
   }
 };
 
+export type FileExtractionFailureStatus = "unextractable" | "too-large";
+
 export type FileRejectionReason =
-  "unsupported" | "animated" | "unextractable" | "too-large";
+  "unsupported" | "animated" | FileExtractionFailureStatus;
 
 export type FileRejection = { file: string; reason: FileRejectionReason };
 
