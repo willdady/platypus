@@ -168,7 +168,6 @@ const { startWaitingInboxTurns } = await import("./agent-session-inbox.ts");
 const { startNextTurnFromInbox } =
   await import("./agent-session-inbox-start.ts");
 const { loadActivePath } = await import("./agent-session-messages.ts");
-const { insertTaskResultInboxEntry } = await import("./task-result.ts");
 const { runRegistry } = await import("../runs/run-registry.ts");
 const { default: app } = await import("../server.ts");
 const { recoverStuckAgentSessions } =
@@ -241,6 +240,18 @@ const ownerScope = () => ({
   isWorkspaceOwner: true,
 });
 
+// why: written straight to the table, so no Turn starts until the test starts one
+const insertResult = (taskId: string, text: string) =>
+  pg.query(
+    `INSERT INTO "agent_session_inbox"
+       ("agent_session_id", "id", "position", "kind", "parts",
+        "task_agent_session_id", "task_outcome")
+     SELECT $1, 'task_result_' || $2::text, coalesce(max("position"), 0) + 1,
+            'task_result', $3::jsonb, $2::text, 'succeeded'
+     FROM "agent_session_inbox" WHERE "agent_session_id" = $1`,
+    [SESSION, taskId, JSON.stringify([{ type: "text", text }])],
+  );
+
 const seedParentPath = async ({
   providerType = "OpenAI",
   status = "succeeded",
@@ -302,18 +313,7 @@ const seedParentPath = async ({
   );
   if (insertResults) {
     for (const [index, taskId] of tasks.entries()) {
-      await insertTaskResultInboxEntry(
-        holder.db! as unknown as Parameters<
-          typeof insertTaskResultInboxEntry
-        >[0],
-        {
-          parentAgentSessionId: SESSION,
-          workspaceId: WORKSPACE,
-          taskAgentSessionId: taskId,
-          outcome: "succeeded",
-          text: `Task ${index + 1} result.`,
-        },
-      );
+      await insertResult(taskId, `Task ${index + 1} result.`);
     }
   }
 };
@@ -450,20 +450,6 @@ const activeLeafId = async () =>
       [SESSION],
     )
   ).rows[0]?.active_leaf_id;
-
-const insertResult = async (taskId: string, text: string) => {
-  const saved = await insertTaskResultInboxEntry(
-    holder.db! as unknown as Parameters<typeof insertTaskResultInboxEntry>[0],
-    {
-      parentAgentSessionId: SESSION,
-      workspaceId: WORKSPACE,
-      taskAgentSessionId: taskId,
-      outcome: "succeeded",
-      text,
-    },
-  );
-  expect(saved).toBe(true);
-};
 
 const runAutomaticFromResult = async (taskId: string, text: string) => {
   await insertResult(taskId, text);
@@ -1080,16 +1066,7 @@ describe("automatic replies with the real AgentRunner", () => {
        WHERE "agent_session_id" = $1 AND "id" = 'a-1'`,
       [SESSION],
     );
-    await insertTaskResultInboxEntry(
-      holder.db! as unknown as Parameters<typeof insertTaskResultInboxEntry>[0],
-      {
-        parentAgentSessionId: SESSION,
-        workspaceId: WORKSPACE,
-        taskAgentSessionId: "child-3",
-        outcome: "succeeded",
-        text: "Fresh result.",
-      },
-    );
+    await insertResult("child-3", "Fresh result.");
 
     const second = await startNextTurnFromInbox({
       agentSessionId: SESSION,
@@ -1347,16 +1324,7 @@ describe("automatic replies with the real AgentRunner", () => {
     });
     expect(outcome).toBe("started");
     await firstCall.promise;
-    await insertTaskResultInboxEntry(
-      holder.db! as unknown as Parameters<typeof insertTaskResultInboxEntry>[0],
-      {
-        parentAgentSessionId: SESSION,
-        workspaceId: WORKSPACE,
-        taskAgentSessionId: "child-2",
-        outcome: "succeeded",
-        text: "Late result.",
-      },
-    );
+    await insertResult("child-2", "Late result.");
     releaseFirst.resolve();
     await waitForStatus("succeeded");
     await vi.waitFor(async () => {

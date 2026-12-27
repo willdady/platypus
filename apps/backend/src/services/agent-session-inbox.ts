@@ -2,9 +2,11 @@ import { validateUIMessages } from "ai";
 import {
   sandboxUploadSchema,
   type AgentSessionInboxDelivery,
+  type TaskResultOutcome,
 } from "@platypus/schemas";
 import { and, asc, eq, max } from "drizzle-orm";
 import { db, type Executor, type Tx } from "../index.ts";
+import { afterCommit, type FollowUpTx } from "../db/transaction.ts";
 import {
   agentSession as agentSessionTable,
   agentSessionInbox as agentSessionInboxTable,
@@ -39,6 +41,7 @@ import {
 } from "./agent-session-inbox-files.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import { errorMessage } from "../utils/error-message.ts";
+import { storable } from "../utils/storable.ts";
 
 export type InboxRow = typeof agentSessionInboxTable.$inferSelect;
 export type InboxEntry = Omit<InboxRow, "takenBy">;
@@ -272,6 +275,32 @@ const refuseRemovedInboxEntry = (row: InboxRow): void => {
   }
 };
 
+// why: the caller holds the Session's row lock, so two entries never take the same position
+const appendEntry = async (
+  tx: Tx,
+  entry: Omit<
+    typeof agentSessionInboxTable.$inferInsert,
+    "position" | "state" | "takenBy" | "createdAt" | "updatedAt"
+  >,
+): Promise<InboxRow> => {
+  const [highest] = await tx
+    .select({ position: max(agentSessionInboxTable.position) })
+    .from(agentSessionInboxTable)
+    .where(eq(agentSessionInboxTable.agentSessionId, entry.agentSessionId));
+  const now = new Date();
+  const [row] = await tx
+    .insert(agentSessionInboxTable)
+    .values({
+      ...entry,
+      position: (highest?.position ?? 0) + 1,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .returning();
+  if (!row) throw new Error("Inbox insert returned no row");
+  return row;
+};
+
 export const createInboxEntry = async (
   scope: InboxWriteScope,
   input: {
@@ -345,30 +374,14 @@ export const createInboxEntry = async (
         );
       }
 
-      const [highest] = await tx
-        .select({ position: max(agentSessionInboxTable.position) })
-        .from(agentSessionInboxTable)
-        .where(eq(agentSessionInboxTable.agentSessionId, scope.agentSessionId));
-      const now = new Date();
-      const [row] = await tx
-        .insert(agentSessionInboxTable)
-        .values({
-          agentSessionId: scope.agentSessionId,
-          id: input.id,
-          position: (highest?.position ?? 0) + 1,
-          kind: "user",
-          delivery: input.delivery,
-          parts: storedParts,
-          search: input.search ?? false,
-          state: "waiting",
-          takenBy: null,
-          taskAgentSessionId: null,
-          taskOutcome: null,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning();
-      if (!row) throw new Error("Inbox insert returned no row");
+      const row = await appendEntry(tx, {
+        agentSessionId: scope.agentSessionId,
+        id: input.id,
+        kind: "user",
+        delivery: input.delivery,
+        parts: storedParts,
+        search: input.search ?? false,
+      });
       return { row, created: true };
     });
 
@@ -385,6 +398,60 @@ export const createInboxEntry = async (
     await deleteUnreferencedStoredFileKeys({ scope, keys: storedKeys });
     throw error;
   }
+};
+
+// why: saves nothing when the parent is not the User's own Session or already has this Task's result
+export const addTaskResult = async (
+  tx: FollowUpTx,
+  {
+    parentAgentSessionId,
+    workspaceId,
+    taskAgentSessionId,
+    outcome,
+    text,
+  }: {
+    parentAgentSessionId: string;
+    workspaceId: string;
+    taskAgentSessionId: string;
+    outcome: TaskResultOutcome;
+    text: string;
+  },
+): Promise<void> => {
+  const [parent] = await tx
+    .select({
+      triggerRunId: agentSessionTable.triggerRunId,
+      a2aEndpointId: agentSessionTable.a2aEndpointId,
+      parentAgentSessionId: agentSessionTable.parentAgentSessionId,
+    })
+    .from(agentSessionTable)
+    .where(
+      and(
+        eq(agentSessionTable.id, parentAgentSessionId),
+        eq(agentSessionTable.workspaceId, workspaceId),
+      ),
+    )
+    .for("update")
+    .limit(1);
+  if (!parent || !isOwnInboxSession(parent)) return;
+
+  const [existing] = await tx
+    .select({ id: agentSessionInboxTable.id })
+    .from(agentSessionInboxTable)
+    .where(eq(agentSessionInboxTable.taskAgentSessionId, taskAgentSessionId))
+    .limit(1);
+  if (existing) return;
+
+  await appendEntry(tx, {
+    agentSessionId: parentAgentSessionId,
+    id: `task_result_${taskAgentSessionId}`,
+    kind: "task_result",
+    parts: storable([{ type: "text" as const, text }]),
+    taskAgentSessionId,
+    taskOutcome: outcome,
+  });
+  afterCommit(tx, () =>
+    inboxChanged({ agentSessionId: parentAgentSessionId, workspaceId }),
+  );
 };
 
 export const updateInboxEntry = async (

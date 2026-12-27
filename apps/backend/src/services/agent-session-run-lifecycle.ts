@@ -1,14 +1,11 @@
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { db, type Tx } from "../index.ts";
-import {
-  afterCommit,
-  transactionWithFollowUp,
-  type FollowUpTx,
-} from "../db/transaction.ts";
+import { transactionWithFollowUp, type FollowUpTx } from "../db/transaction.ts";
 import {
   a2aTask as a2aTaskTable,
   agent as agentTable,
   agentSession as agentSessionTable,
+  agentSessionMessage as agentSessionMessageTable,
   workspace as workspaceTable,
 } from "../db/schema.ts";
 import { ConflictError, isUniqueViolation } from "../errors.ts";
@@ -30,7 +27,7 @@ import {
   isA2aAgentSession,
   turnIdForLeaf,
 } from "./a2a-task-state.ts";
-import { inboxChanged } from "./agent-session-inbox.ts";
+import { addTaskResult, inboxChanged } from "./agent-session-inbox.ts";
 import { AGENT_SESSION_BUSY_MESSAGE } from "./agent-session-messages.ts";
 import {
   AGENT_SESSION_AGENT_ARCHIVED_MESSAGE,
@@ -40,9 +37,7 @@ import {
 import { isOwnInboxSession } from "./own-inbox-session.ts";
 import { resolveScoped } from "./scoped-resource.ts";
 import {
-  insertTaskResultInboxEntry,
-  recordRecoveredTaskResults,
-  type RecoveredTaskResult,
+  loadTaskResultAgentNames,
   taskResultForSessionEnd,
 } from "./task-result.ts";
 
@@ -291,18 +286,13 @@ class SessionRun {
       agentName: parent.agentName,
       stopping: ending.stoppedByShutdown,
     });
-    const saved = await insertTaskResultInboxEntry(tx, {
+    await addTaskResult(tx, {
       parentAgentSessionId: parent.agentSessionId,
       workspaceId,
       taskAgentSessionId: agentSessionId,
       outcome: result.outcome,
       text: result.text,
     });
-    if (!saved) return;
-    // why: the result may start an automatic Turn, but only after its transaction commits
-    afterCommit(tx, () =>
-      inboxChanged({ agentSessionId: parent.agentSessionId, workspaceId }),
-    );
   }
 
   private announceEnd(status: RunStatus): void {
@@ -541,22 +531,73 @@ export const claimSessionRun = async (
   return new SessionRun(held);
 };
 
-type StuckSessionCandidate = {
+type RecoveredSession = {
   id: string;
-  workspaceId: string;
   activeLeafId: string | null;
   parentAgentSessionId: string | null;
+};
+
+type StuckSessionCandidate = RecoveredSession & { workspaceId: string };
+
+const loadLeafReply = async (
+  tx: Tx,
+  agentSessionId: string,
+  activeLeafId: string | null,
+): Promise<PlatypusUIMessage | undefined> => {
+  if (!activeLeafId) return undefined;
+  const [message] = await tx
+    .select({
+      id: agentSessionMessageTable.id,
+      role: agentSessionMessageTable.role,
+      parts: agentSessionMessageTable.parts,
+    })
+    .from(agentSessionMessageTable)
+    .where(
+      and(
+        eq(agentSessionMessageTable.agentSessionId, agentSessionId),
+        eq(agentSessionMessageTable.id, activeLeafId),
+      ),
+    )
+    .limit(1);
+  if (!message || message.role !== "assistant") return undefined;
+  return { id: message.id, role: "assistant", parts: message.parts };
+};
+
+const saveRecoveredTaskResults = async (
+  tx: FollowUpTx,
+  workspaceId: string,
+  sessions: readonly RecoveredSession[],
+): Promise<void> => {
+  const names = await loadTaskResultAgentNames(
+    tx,
+    sessions
+      .filter((session) => session.parentAgentSessionId !== null)
+      .map(({ id }) => id),
+  );
+  for (const { id, activeLeafId, parentAgentSessionId } of sessions) {
+    if (!parentAgentSessionId) continue;
+    const { outcome, text } = taskResultForSessionEnd({
+      status: "failed",
+      reply: await loadLeafReply(tx, id, activeLeafId),
+      agentName: names.get(id) ?? "the delegated Agent",
+      restarted: true,
+    });
+    await addTaskResult(tx, {
+      parentAgentSessionId,
+      workspaceId,
+      taskAgentSessionId: id,
+      outcome,
+      text,
+    });
+  }
 };
 
 const recoverWorkspaceStuckSessions = async (
   workspaceId: string,
   candidates: readonly StuckSessionCandidate[],
   cutoff: Date,
-): Promise<{
-  orphaned: { id: string; activeLeafId: string | null }[];
-  resultParentIds: string[];
-}> =>
-  db.transaction(async (tx) => {
+): Promise<RecoveredSession[]> =>
+  transactionWithFollowUp(db, async (tx) => {
     // why: a delete or transfer takes the Workspace first, so recovery and delete cannot cross
     const [workspace] = await tx
       .select({ id: workspaceTable.id })
@@ -564,7 +605,7 @@ const recoverWorkspaceStuckSessions = async (
       .where(eq(workspaceTable.id, workspaceId))
       .for("share")
       .limit(1);
-    if (!workspace) return { orphaned: [], resultParentIds: [] };
+    if (!workspace) return [];
 
     const ordered = [
       ...candidates.filter(
@@ -574,11 +615,7 @@ const recoverWorkspaceStuckSessions = async (
         (candidate) => candidate.parentAgentSessionId === null,
       ),
     ];
-    const updated: {
-      id: string;
-      activeLeafId: string | null;
-      parentAgentSessionId: string | null;
-    }[] = [];
+    const updated: RecoveredSession[] = [];
     // why: delegated Sessions take their lock before any parent Session, matching a Task ending
     for (const candidate of ordered) {
       const [row] = await tx
@@ -601,24 +638,8 @@ const recoverWorkspaceStuckSessions = async (
       if (row) updated.push(row);
     }
 
-    const tasks: RecoveredTaskResult[] = [];
-    for (const row of updated) {
-      if (row.parentAgentSessionId) {
-        tasks.push({
-          id: row.id,
-          activeLeafId: row.activeLeafId,
-          parentAgentSessionId: row.parentAgentSessionId,
-        });
-      }
-    }
-    const resultParentIds =
-      tasks.length > 0
-        ? await recordRecoveredTaskResults(tx, workspaceId, tasks)
-        : [];
-    return {
-      orphaned: updated.map(({ id, activeLeafId }) => ({ id, activeLeafId })),
-      resultParentIds,
-    };
+    await saveRecoveredTaskResults(tx, workspaceId, updated);
+    return updated;
   });
 
 export const recoverStuckAgentSessions = async (): Promise<void> => {
@@ -658,13 +679,7 @@ export const recoverStuckAgentSessions = async (): Promise<void> => {
         group,
         cutoff,
       );
-      orphaned.push(...recovered.orphaned);
-      for (const parentAgentSessionId of recovered.resultParentIds) {
-        inboxChanged({
-          agentSessionId: parentAgentSessionId,
-          workspaceId,
-        });
-      }
+      orphaned.push(...recovered);
     } catch (error) {
       // why: one Workspace's failure must not stop recovery of the Workspaces after it
       logger.error(
