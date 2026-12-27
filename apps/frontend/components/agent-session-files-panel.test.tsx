@@ -591,9 +591,7 @@ describe("AgentSessionFilesPanel", () => {
     expect(uploaded).not.toHaveTextContent("application/pdf");
     expect(uploaded).toHaveTextContent("CSV");
     expect(uploaded).toHaveTextContent("File");
-    expect(
-      within(uploaded).queryByText("text/csv"),
-    ).not.toBeInTheDocument();
+    expect(within(uploaded).queryByText("text/csv")).not.toBeInTheDocument();
     // eslint-disable-next-line testing-library/no-node-access
     expect(uploaded.querySelector(".lucide-file-text")).not.toBeNull();
   });

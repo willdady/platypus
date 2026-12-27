@@ -762,7 +762,10 @@ describe("AgentSessionsButton", () => {
     const response = new Promise<Response>((resolve) => {
       release = () => resolve(Response.json({ results: [], totalCount: 0 }));
     });
-    vi.stubGlobal("fetch", vi.fn(() => response));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => response),
+    );
     renderFresh(button({ agentId: "cache-agent-remount" }));
 
     expect(

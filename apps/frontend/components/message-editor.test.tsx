@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from "@testing-library/react";
 
 import { MessageEditor } from "./message-editor";
 import type { PromptInputMessage } from "./ai-elements/prompt-input";
@@ -51,9 +57,9 @@ describe("MessageEditor", () => {
   it("names its textarea Edit message", () => {
     renderEditor();
 
-    expect(
-      screen.getByRole("textbox", { name: "Edit message" }),
-    ).toHaveValue("What does this say?");
+    expect(screen.getByRole("textbox", { name: "Edit message" })).toHaveValue(
+      "What does this say?",
+    );
   });
 
   it("saves an edited message with its original attachments intact", async () => {
