@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type { ChatStatus } from "ai";
 import type { PromptInputMessage } from "./ai-elements/prompt-input";
 import { AgentSessionSaveButton } from "./agent-session-save-button";
@@ -57,6 +63,12 @@ export function AgentSessionComposer({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [inputValue, setInputValue] = useState("");
   const [attachmentCount, setAttachmentCount] = useState(0);
+
+  // why: the server's HTML can be typed in before React starts, and the next render would wipe that
+  useLayoutEffect(() => {
+    const typedEarly = textareaRef.current?.value;
+    if (typedEarly) setInputValue(typedEarly);
+  }, []);
   const [appliedRestoreId, setAppliedRestoreId] = useState<number | null>(null);
 
   if (restore && appliedRestoreId !== restore.id) {

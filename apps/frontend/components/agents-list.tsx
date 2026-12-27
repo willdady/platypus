@@ -21,6 +21,7 @@ import { CountTooltip } from "@/components/count-tooltip";
 import {
   ArrowUpFromLine,
   Bot,
+  Loader2,
   Pin,
   PinOff,
   Plus,
@@ -40,6 +41,7 @@ import {
 import { useScopedList } from "@/hooks/use-scoped-list";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useWorkspaceOpenAgent } from "@/hooks/use-workspace-open-agent";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import {
   canCreateAgent,
@@ -131,6 +133,7 @@ export function AgentsList({
 
   const scope: Scope = { orgId, workspaceId };
   const routes = workspaceRoutes(orgId, workspaceId);
+  const opener = useWorkspaceOpenAgent();
 
   const {
     data: agentsData,
@@ -498,7 +501,21 @@ export function AgentsList({
         meta={renderMeta}
         actions={(agent) => (
           <Button size="sm" asChild>
-            <Link href={routes.agents.sessions(agent.id)}>Open</Link>
+            <Link
+              href={routes.agents.sessions(agent.id)}
+              // why: a click goes straight to the latest Session, so this route is rarely needed
+              prefetch={false}
+              onNavigate={(event) => {
+                if (!opener) return;
+                event.preventDefault();
+                void opener.openAgent(agent.id);
+              }}
+            >
+              {opener?.openingAgentId === agent.id && (
+                <Loader2 aria-hidden className="animate-spin" />
+              )}
+              Open
+            </Link>
           </Button>
         )}
         actionsClassName={agentCardActionsClassName}

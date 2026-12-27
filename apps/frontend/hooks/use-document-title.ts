@@ -17,6 +17,18 @@ export function useDocumentTitle(
     titles.current.route ??= document.title;
     titles.current.own = documentTitle(name, scopeName);
     document.title = titles.current.own;
+    // why: Next can put the route's title in after this one, as it does on a full page load
+    const observer = new MutationObserver(() => {
+      if (document.title === titles.current.own || !titles.current.own) return;
+      titles.current.route = document.title;
+      document.title = titles.current.own;
+    });
+    observer.observe(document.head, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    return () => observer.disconnect();
   }, [name, scopeName]);
 
   useEffect(() => {

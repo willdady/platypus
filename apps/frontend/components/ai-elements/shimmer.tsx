@@ -1,14 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { motion, useReducedMotion } from "motion/react";
-import {
-  type CSSProperties,
-  type ElementType,
-  type JSX,
-  memo,
-  useMemo,
-} from "react";
+import { type CSSProperties, type ElementType, memo, useMemo } from "react";
 
 export type TextShimmerProps = {
   children: string;
@@ -17,20 +10,6 @@ export type TextShimmerProps = {
   duration?: number;
   spread?: number;
 };
-
-// why: motion.create() during render would make a new component on every pass
-const motionComponentCache = new Map<ElementType, typeof motion.div>();
-
-function getMotionComponent(component: ElementType) {
-  let motionComponent = motionComponentCache.get(component);
-  if (!motionComponent) {
-    motionComponent = motion.create(
-      component as keyof JSX.IntrinsicElements,
-    ) as typeof motion.div;
-    motionComponentCache.set(component, motionComponent);
-  }
-  return motionComponent;
-}
 
 function ShimmerComponent({
   children,
@@ -44,42 +23,24 @@ function ShimmerComponent({
     [children, spread],
   );
 
-  const MotionComponent = getMotionComponent(Component);
-  // why: under reduced motion the text stays put but muted, so it reads as working
-  const reduceMotion = useReducedMotion();
-  if (reduceMotion) {
-    return (
-      <Component className={cn("text-muted-foreground", className)}>
-        {children}
-      </Component>
-    );
-  }
-
   return (
-    // eslint-disable-next-line react-hooks/static-components -- MotionComponent is module-cached and stable per `as` value
-    <MotionComponent
-      animate={{ backgroundPosition: "0% center" }}
+    <Component
       className={cn(
-        "relative inline-block bg-[length:250%_100%,auto] bg-clip-text text-transparent",
-        "[--bg:linear-gradient(90deg,#0000_calc(50%-var(--spread)),var(--color-background),#0000_calc(50%+var(--spread)))] [background-repeat:no-repeat,padding-box]",
+        "relative inline-block animate-[shimmer_linear_infinite] bg-[length:250%_100%,auto] bg-clip-text text-transparent",
+        "[--bg:linear-gradient(90deg,#0000_calc(50%-var(--spread)),var(--color-background),#0000_calc(50%+var(--spread)))] [background-image:var(--bg),linear-gradient(var(--color-muted-foreground),var(--color-muted-foreground))] [background-repeat:no-repeat,padding-box]",
+        // why: under reduced motion the text stays put but muted, so it reads as working
+        "motion-reduce:animate-none motion-reduce:[background-image:none] motion-reduce:text-muted-foreground",
         className,
       )}
-      initial={{ backgroundPosition: "100% center" }}
       style={
         {
           "--spread": `${dynamicSpread}px`,
-          backgroundImage:
-            "var(--bg), linear-gradient(var(--color-muted-foreground), var(--color-muted-foreground))",
+          animationDuration: `${duration}s`,
         } as CSSProperties
       }
-      transition={{
-        repeat: Number.POSITIVE_INFINITY,
-        duration,
-        ease: "linear",
-      }}
     >
       {children}
-    </MotionComponent>
+    </Component>
   );
 }
 
