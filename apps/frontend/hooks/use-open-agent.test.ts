@@ -90,6 +90,18 @@ describe("useOpenAgent", () => {
     );
   });
 
+  it("ends the open when only the query changes, between two unused Agents", async () => {
+    answer(null);
+    h.pathname = "/org1/workspace/ws1/sessions";
+    const { result } = open();
+    await act(() => result.current.openAgent("a2"));
+
+    expect(h.push).toHaveBeenCalledWith(
+      "/org1/workspace/ws1/sessions?agentId=a2",
+    );
+    expect(result.current.openingAgentId).toBeNull();
+  });
+
   it("falls back to the Agent's Sessions screen when the read fails", async () => {
     fetchMock.mockResolvedValue(respond({ error: "no" }, 500));
     const { result } = open();

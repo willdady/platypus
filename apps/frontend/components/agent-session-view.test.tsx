@@ -687,6 +687,7 @@ vi.mock("./agent-session-error-dialog", () => ({
     ) : null,
 }));
 
+import { OpenAgentContext } from "@/hooks/use-workspace-open-agent";
 import { AgentSessionView } from "./agent-session-view";
 const sidebar = vi.hoisted(() => ({ open: true, isMobile: false }));
 vi.mock("@/components/ui/sidebar", () => ({ useSidebar: () => sidebar }));
@@ -4300,6 +4301,37 @@ describe("the Session header", () => {
     const name = agentNameWith(sidebarState, over);
     expect(name).toHaveTextContent("Scout");
     expect(name).not.toHaveClass("hidden");
+  });
+
+  it("names the Agent being opened, not the one being left", () => {
+    sidebar.isMobile = true;
+    harness.data.set("/providers", { results: [searchProvider] });
+    harness.data.set("/agents", {
+      results: [
+        { ...agentOn("as", "ps", "ms"), name: "Scout" },
+        { ...agentOn("a2", "ps", "ms"), name: "Writer" },
+      ],
+    });
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: [],
+      agentId: "as",
+    });
+    render(
+      <OpenAgentContext value={{ openAgent: vi.fn(), openingAgentId: "a2" }}>
+        <HeaderActionsProvider>
+          <HeaderActionsSlot side="start" />
+          <AgentSessionView
+            orgId="org1"
+            workspaceId="ws1"
+            agentSessionId={AGENT_SESSION_ID}
+          />
+        </HeaderActionsProvider>
+      </OpenAgentContext>,
+    );
+    sidebar.isMobile = false;
+
+    expect(screen.getByTestId("header-agent")).toHaveTextContent("Writer");
   });
 
   it("fades the Agent's name in as the sidebar collapses, not when it was already collapsed", () => {

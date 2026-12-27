@@ -132,10 +132,12 @@ describe("cleared tool results", () => {
     const { unmount } = renderMessage(message, {
       staleToolCallIds: new Set(["call-1"]),
     });
+    openToolCallGroups();
     expect(screen.getByText("Not sent to model")).toBeInTheDocument();
     unmount();
 
     renderMessage(message, { staleToolCallIds: new Set() });
+    openToolCallGroups();
     expect(screen.queryByText("Not sent to model")).not.toBeInTheDocument();
   });
 });
@@ -1481,6 +1483,7 @@ describe("AgentSessionMessage tool duration", () => {
     ),
   )("renders the duration for %s", (_, message) => {
     renderMessage(message);
+    openToolCallGroups();
 
     expect(screen.getByText(/1\.2s/)).toBeInTheDocument();
   });
@@ -1488,11 +1491,13 @@ describe("AgentSessionMessage tool duration", () => {
   it("shows the same figure whichever carrier holds it", () => {
     const [, fromMessage] = CARRIERS[1];
     const { unmount } = renderMessage(fromMessage(staticToolPart));
+    openToolCallGroups();
     const live = screen.getByText(/1\.2s/).textContent;
     unmount();
 
     const [, fromPart] = CARRIERS[0];
     renderMessage(fromPart(staticToolPart));
+    openToolCallGroups();
 
     // eslint-disable-next-line jest-dom/prefer-to-have-text-content
     expect(screen.getByText(/1\.2s/).textContent).toBe(live);
@@ -1502,6 +1507,7 @@ describe("AgentSessionMessage tool duration", () => {
     "renders no duration for %s recorded before timing existed",
     (_, build) => {
       renderMessage(withToolPart(build()));
+      openToolCallGroups();
 
       expect(screen.getByText("Completed")).toBeInTheDocument();
       expect(screen.queryByText(/\d+ms|\d+\.\d+s/)).not.toBeInTheDocument();
@@ -1762,6 +1768,7 @@ describe("AgentSessionMessage dynamic tool renderer", () => {
 
   it("reports a running call in the shared status words", () => {
     renderMessage(dynamicToolMessage("input-available"));
+    openToolCallGroups();
 
     expect(screen.getByText("Running")).toBeInTheDocument();
   });

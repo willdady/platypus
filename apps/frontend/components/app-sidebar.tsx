@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, usePathname, useSearchParams } from "next/navigation";
-import type { AgentResponse, AgentSession } from "@platypus/schemas";
+import { useParams } from "next/navigation";
+import type { AgentResponse } from "@platypus/schemas";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
-import { useOpenAgent } from "@/hooks/use-open-agent";
+import { useWorkspaceOpenAgent } from "@/hooks/use-workspace-open-agent";
+import { useShownAgentId } from "@/hooks/use-shown-agent-id";
 import { canManageSharedResource, canPinAgent } from "@/lib/authorization";
 import { useCanConfigureWorkspaceResource } from "@/hooks/use-can-configure-workspace-resource";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
@@ -52,18 +53,16 @@ import {
   Settings,
 } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { activeAgentSessionIdFromPathname } from "@/lib/agent-session-list-poll";
 import {
   agentListPollIntervalMs,
   filterAgentsByName,
   sortAgentsForSidebar,
 } from "@/lib/agent-sidebar";
-import { activeAgentIdFromPath } from "@/lib/active-agent";
 import { splitPinned } from "@/lib/pinned-agents";
 import { pinAgent } from "@/lib/pin";
 import { hideAgent } from "@/lib/hide";
 import { orgRoutes, workspaceRoutes } from "@/lib/routes";
-import { optionalFetcher, sortByName } from "@/lib/utils";
+import { sortByName } from "@/lib/utils";
 import { WorkspaceSheetNavigation } from "@/components/workspace-sheet-navigation";
 import type { Serialized } from "@/lib/api-write";
 import { useState } from "react";
@@ -104,8 +103,6 @@ export function AppSidebar() {
     orgId: string;
     workspaceId: string;
   }>();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
   const backendUrl = useBackendUrl();
   const { actor, ownsWorkspace } = useAuth();
   const canManageShared = canManageSharedResource(actor, workspaceId);
@@ -126,28 +123,10 @@ export function AppSidebar() {
     refreshInterval: (latest) => agentListPollIntervalMs(latest?.results ?? []),
   });
 
-  const activeSessionId = activeAgentSessionIdFromPathname(
-    pathname,
-    orgId,
-    workspaceId,
-  );
-  // why: shares the Session screen's SWR key, so the active row survives ?agentId being stripped
-  const { data: activeSessionData } = useScopedSWR<AgentSession | null>(
-    activeSessionId ? `sessions/${activeSessionId}` : "",
-    activeSessionId ? scope : null,
-    { fetcher: optionalFetcher },
-  );
-  const searchAgentId = searchParams.get("agentId");
-  const { openAgent, openingAgentId } = useOpenAgent(scope);
-  const shownAgentId = activeAgentIdFromPath({
-    pathname,
-    orgId,
-    workspaceId,
-    searchAgentId,
-    sessionAgentId: activeSessionData?.agentId,
-  });
-  // why: the row lights on the click, while its Session loads behind the open one
-  const activeAgentId = openingAgentId ?? shownAgentId;
+  const opener = useWorkspaceOpenAgent();
+  const shownAgentId = useShownAgentId(scope);
+  // why: the row lights on the click, while its Session loads
+  const activeAgentId = opener?.openingAgentId ?? shownAgentId;
 
   const hasNoProviders = useHasNoProviders(scope);
   const canAddProvider = useCanConfigureWorkspaceResource("provider");
@@ -222,8 +201,9 @@ export function AppSidebar() {
             prefetch={false}
             onClick={closeSheet}
             onNavigate={(event) => {
+              if (!opener) return;
               event.preventDefault();
-              void openAgent(agent.id);
+              void opener.openAgent(agent.id);
             }}
             aria-current={active ? "page" : undefined}
           >

@@ -171,6 +171,7 @@ import { RunningTasks } from "./running-tasks";
 import { AgentSessionStopButton } from "./agent-session-stop-button";
 import { SteeringMessageAnnouncer } from "./steering-message-announcer";
 import { useAgentSessionInbox } from "@/hooks/use-agent-session-inbox";
+import { useWorkspaceOpenAgent } from "@/hooks/use-workspace-open-agent";
 import { useFirstShownMessage } from "@/hooks/use-first-shown-message";
 import { useIsHydrating } from "@/hooks/use-is-hydrating";
 import { useEndedTaskIds } from "@/hooks/use-ended-task-ids";
@@ -627,6 +628,10 @@ export function AgentSessionView({
     [agentId, archivedAgents, selectedAgent],
   );
   const displayAgent = selectedAgent ?? archivedSelectedAgent;
+  const openingAgentId = useWorkspaceOpenAgent()?.openingAgentId;
+  const openingAgent = agents.find((agent) => agent.id === openingAgentId);
+  // why: the skeleton already stands for the Agent being opened, so the header names that one
+  const headerAgent = openingAgent ?? displayAgent;
   const agentDetachedReadOnly =
     agentSessionData?.readOnlyReason === "agent_detached";
   const agentArchivedReadOnly =
@@ -1066,7 +1071,7 @@ export function AgentSessionView({
   // why: the name fades in only as the sidebar hands it over, not on every Session opened with it collapsed
   const [wasNamedInSidebar, setWasNamedInSidebar] = useState(false);
   if (namedInSidebar && !wasNamedInSidebar) setWasNamedInSidebar(true);
-  const agentHeader = displayAgent ? (
+  const agentHeader = headerAgent ? (
     // why: no width of its own on a phone, or a long name would wrap the bar onto a second line
     <div
       data-testid="header-agent"
@@ -1080,13 +1085,9 @@ export function AgentSessionView({
       )}
     >
       <Separator orientation="vertical" className="hidden h-5! md:block" />
-      <AgentAvatar
-        agent={displayAgent}
-        className="size-5 shrink-0"
-        decorative
-      />
-      <span className="truncate text-sm font-medium">{displayAgent.name}</span>
-      {agentIsDetached ? (
+      <AgentAvatar agent={headerAgent} className="size-5 shrink-0" decorative />
+      <span className="truncate text-sm font-medium">{headerAgent.name}</span>
+      {openingAgent ? null : agentIsDetached ? (
         <ArchivedBadge label="Detached" />
       ) : (
         agentIsArchived && <ArchivedBadge />

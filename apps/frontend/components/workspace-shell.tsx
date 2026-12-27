@@ -9,6 +9,7 @@ import {
   HeaderActionsSlot,
 } from "@/components/header-actions";
 import { HeaderHomeButton } from "@/components/header-home-button";
+import { OpeningAgentSkeleton } from "@/components/opening-agent-skeleton";
 import { MAIN_CONTENT_ID } from "@/components/skip-link";
 import { WorkspaceBackButton } from "@/components/workspace-back-button";
 import { WorkspaceMenu } from "@/components/workspace-menu";
@@ -119,7 +120,15 @@ export function workspaceGroupLayout({ sidebar }: { sidebar: boolean }) {
 
     return (
       <WorkspaceShell orgId={orgId} workspaceId={workspaceId} sidebar={sidebar}>
-        <WorkspaceScrollContainer>{children}</WorkspaceScrollContainer>
+        <WorkspaceScrollContainer>
+          {sidebar ? (
+            <OpeningAgentSkeleton orgId={orgId} workspaceId={workspaceId}>
+              {children}
+            </OpeningAgentSkeleton>
+          ) : (
+            children
+          )}
+        </WorkspaceScrollContainer>
         <CommandMenu orgId={orgId} workspaceId={workspaceId} />
       </WorkspaceShell>
     );

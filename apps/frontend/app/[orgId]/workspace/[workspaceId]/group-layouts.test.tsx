@@ -10,6 +10,10 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/app-sidebar", () => ({
   AppSidebar: () => <nav data-testid="app-sidebar" />,
 }));
+vi.mock("@/components/opening-agent-skeleton", () => ({
+  OpeningAgentSkeleton: ({ children }: { children: React.ReactNode }) =>
+    children,
+}));
 vi.mock("@/components/command-menu", () => ({ CommandMenu: () => null }));
 vi.mock("@/components/workspace-switcher", () => ({
   WorkspaceSwitcher: () => <div data-testid="workspace-switcher" />,
