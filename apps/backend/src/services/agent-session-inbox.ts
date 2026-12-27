@@ -4,7 +4,18 @@ import {
   type AgentSessionInboxDelivery,
   type TaskResultOutcome,
 } from "@platypus/schemas";
-import { and, asc, eq, max } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  max,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import { db, type Executor, type Tx } from "../index.ts";
 import { afterCommit, type FollowUpTx } from "../db/transaction.ts";
 import {
@@ -39,6 +50,13 @@ import {
   partsHaveDataUrl,
   storedFileKeysFromParts,
 } from "./agent-session-inbox-files.ts";
+import { errorLogFields } from "./error-log-fields.ts";
+import {
+  deliveredInboxEntryIdsFromParts,
+  isSteeringMessagePart,
+  replaceSteeringPartParts,
+  steeringEntryIdsFromParts,
+} from "./steering-message-parts.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import { errorMessage } from "../utils/error-message.ts";
 import { storable } from "../utils/storable.ts";
@@ -534,6 +552,47 @@ export const markWaitingInboxRemovedForSession = async (
   return orderInboxRows(updated);
 };
 
+// why: a waiting entry belongs to the old Owner, so the new Owner's Agent never answers it
+export const removeInboxForTransfer = async (
+  tx: FollowUpTx,
+  { orgId, workspaceId }: { orgId: string; workspaceId: string },
+): Promise<void> => {
+  const removed = await tx
+    .update(agentSessionInboxTable)
+    .set({ state: "removed", updatedAt: new Date() })
+    .where(
+      and(
+        inArray(
+          agentSessionInboxTable.agentSessionId,
+          tx
+            .select({ id: agentSessionTable.id })
+            .from(agentSessionTable)
+            .where(eq(agentSessionTable.workspaceId, workspaceId)),
+        ),
+        eq(agentSessionInboxTable.state, "waiting"),
+      ),
+    )
+    .returning();
+  const bySession = new Map<string, InboxRow[]>();
+  for (const entry of removed) {
+    const entries = bySession.get(entry.agentSessionId) ?? [];
+    entries.push(entry);
+    bySession.set(entry.agentSessionId, entries);
+  }
+  if (bySession.size === 0) return;
+  afterCommit(tx, async () => {
+    await Promise.all(
+      [...bySession].map(([agentSessionId, entries]) =>
+        deleteUnreferencedStoredFileKeys({
+          scope: { orgId, workspaceId, agentSessionId },
+          keys: entries.flatMap(({ parts }) => storedFileKeysFromParts(parts)),
+          ignoreEntryIds: new Set(entries.map(({ id }) => id)),
+        }),
+      ),
+    );
+  });
+};
+
 // why: a lock on the row, so an edit, a Stop or another instance cannot change the entry after it is compared
 export const deliverUnchangedInboxEntry = async (
   tx: Tx,
@@ -566,6 +625,237 @@ export const deliverUnchangedInboxEntry = async (
     updatedAt: new Date(),
   });
   return updated !== undefined;
+};
+
+const markInboxEntriesDelivered = async ({
+  database,
+  agentSessionId,
+  ids,
+}: {
+  database: Executor;
+  agentSessionId: string;
+  ids: readonly string[];
+}): Promise<void> => {
+  if (ids.length === 0) return;
+  await database
+    .update(agentSessionInboxTable)
+    .set({ state: "delivered", updatedAt: new Date() })
+    .where(
+      and(
+        eq(agentSessionInboxTable.agentSessionId, agentSessionId),
+        inArray(agentSessionInboxTable.id, [...new Set(ids)]),
+        eq(agentSessionInboxTable.state, "waiting"),
+      ),
+    );
+};
+
+// why: a saved part with this entry's id means a crash or another writer already delivered it
+const savedSteeringEntryIds = async ({
+  database,
+  agentSessionId,
+  ids,
+}: {
+  database: Executor;
+  agentSessionId: string;
+  ids: readonly string[];
+}): Promise<Set<string>> => {
+  if (ids.length === 0) return new Set();
+  const conditions = ids.flatMap((id) => [
+    sql`${agentSessionMessageTable.parts} @> ${JSON.stringify([{ type: "steering-message", id }])}::jsonb`,
+    sql`${agentSessionMessageTable.parts} @> ${JSON.stringify([{ type: "data-task-result", id }])}::jsonb`,
+  ]);
+  const rows = await database
+    .select({ parts: agentSessionMessageTable.parts })
+    .from(agentSessionMessageTable)
+    .where(
+      and(
+        eq(agentSessionMessageTable.agentSessionId, agentSessionId),
+        or(...conditions),
+      ),
+    );
+  const wanted = new Set(ids);
+  const found = new Set<string>();
+  for (const row of rows) {
+    for (const id of deliveredInboxEntryIdsFromParts(row.parts)) {
+      if (wanted.has(id)) found.add(id);
+    }
+  }
+  return found;
+};
+
+// why: also true for an ordinary message with this id, which a Turn sent outside the Inbox may have used
+export const settleSavedInboxEntry = async ({
+  agentSessionId,
+  id,
+}: InboxRow): Promise<boolean> => {
+  const [message] = await db
+    .select({ id: agentSessionMessageTable.id })
+    .from(agentSessionMessageTable)
+    .where(
+      and(
+        eq(agentSessionMessageTable.agentSessionId, agentSessionId),
+        eq(agentSessionMessageTable.id, id),
+      ),
+    )
+    .limit(1);
+  if (!message) {
+    const saved = await savedSteeringEntryIds({
+      database: db,
+      agentSessionId,
+      ids: [id],
+    });
+    if (!saved.has(id)) return false;
+  }
+  await markInboxEntriesDelivered({ database: db, agentSessionId, ids: [id] });
+  return true;
+};
+
+export const giveBackInboxEntry = async ({
+  agentSessionId,
+  claimToken,
+  id,
+}: {
+  agentSessionId: string;
+  claimToken: string;
+  id: string;
+}): Promise<void> => {
+  try {
+    await db
+      .update(agentSessionInboxTable)
+      .set({ takenBy: null, updatedAt: new Date() })
+      .where(
+        and(
+          eq(agentSessionInboxTable.agentSessionId, agentSessionId),
+          eq(agentSessionInboxTable.id, id),
+          eq(agentSessionInboxTable.takenBy, claimToken),
+        ),
+      );
+  } catch (error) {
+    logger.error(
+      { agentSessionId, inboxEntryId: id, ...errorLogFields(error) },
+      "Failed to release a steering Inbox entry",
+    );
+  }
+};
+
+// why: takes what the run holding this claim may read into its reply, in the order it was sent
+export const takeInboxEntries = async ({
+  agentSessionId,
+  claimToken,
+  delegatedSessionIds,
+}: {
+  agentSessionId: string;
+  claimToken: string;
+  delegatedSessionIds: readonly string[];
+}): Promise<InboxRow[]> => {
+  const taken = await db
+    .update(agentSessionInboxTable)
+    .set({ takenBy: claimToken, updatedAt: new Date() })
+    .where(
+      and(
+        eq(agentSessionInboxTable.agentSessionId, agentSessionId),
+        eq(agentSessionInboxTable.state, "waiting"),
+        or(
+          eq(agentSessionInboxTable.delivery, "steer"),
+          inArray(agentSessionInboxTable.taskAgentSessionId, [
+            ...delegatedSessionIds,
+          ]),
+        ),
+        or(
+          isNull(agentSessionInboxTable.takenBy),
+          ne(agentSessionInboxTable.takenBy, claimToken),
+        ),
+        exists(
+          db
+            .select({ id: agentSessionTable.id })
+            .from(agentSessionTable)
+            .where(
+              and(
+                eq(agentSessionTable.id, agentSessionId),
+                eq(agentSessionTable.runClaim, claimToken),
+              ),
+            ),
+        ),
+      ),
+    )
+    .returning();
+  if (taken.length === 0) return [];
+
+  let saved: Set<string>;
+  try {
+    saved = await savedSteeringEntryIds({
+      database: db,
+      agentSessionId,
+      ids: taken.map((entry) => entry.id),
+    });
+  } catch (error) {
+    // why: nothing was steered yet, so the next step can take these again
+    await Promise.all(
+      taken.map(({ id }) =>
+        giveBackInboxEntry({ agentSessionId, claimToken, id }),
+      ),
+    );
+    throw error;
+  }
+  try {
+    await markInboxEntriesDelivered({
+      database: db,
+      agentSessionId,
+      ids: [...saved],
+    });
+  } catch (error) {
+    logger.error(
+      { agentSessionId, inboxEntryIds: [...saved], ...errorLogFields(error) },
+      "Failed to mark saved steering Inbox entries delivered",
+    );
+  }
+  return taken
+    .filter((entry) => !saved.has(entry.id))
+    .sort(
+      (left, right) =>
+        left.position - right.position || left.id.localeCompare(right.id),
+    );
+};
+
+// why: call it in the transaction that saves the reply; it returns the parts to save, with each entry's own files
+export const deliverEntriesInReply = async (
+  tx: Tx,
+  agentSessionId: string,
+  parts: PlatypusUIMessage["parts"],
+): Promise<PlatypusUIMessage["parts"]> => {
+  await markInboxEntriesDelivered({
+    database: tx,
+    agentSessionId,
+    ids: deliveredInboxEntryIdsFromParts(parts),
+  });
+  const ids = steeringEntryIdsFromParts(parts);
+  if (ids.length === 0) return parts;
+
+  const entries = await tx
+    .select({
+      id: agentSessionInboxTable.id,
+      parts: agentSessionInboxTable.parts,
+    })
+    .from(agentSessionInboxTable)
+    .where(
+      and(
+        eq(agentSessionInboxTable.agentSessionId, agentSessionId),
+        inArray(agentSessionInboxTable.id, ids),
+      ),
+    );
+  const entryPartsById = new Map(
+    entries.map((entry) => [entry.id, entry.parts]),
+  );
+  return parts.map((part) => {
+    if (!isSteeringMessagePart(part)) return part;
+    const entryParts = entryPartsById.get(part.id);
+    if (entryParts === undefined) return part;
+    return {
+      ...part,
+      // why: normalization keeps one converted part per Inbox part, so the indices line up
+      parts: replaceSteeringPartParts(part.parts, entryParts),
+    } as unknown as PlatypusUIMessage["parts"][number];
+  });
 };
 
 export const automaticRepliesPaused = async ({

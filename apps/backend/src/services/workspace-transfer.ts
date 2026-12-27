@@ -4,7 +4,6 @@ import {
   a2aEndpoint as a2aEndpointTable,
   a2aToken as a2aTokenTable,
   agentSession as agentSessionTable,
-  agentSessionInbox as agentSessionInboxTable,
   agentSessionMessage as agentSessionMessageTable,
   mcp as mcpTable,
   mcpOauthState as mcpOauthStateTable,
@@ -33,15 +32,8 @@ import {
   cancelPendingTriggerRuns,
   triggerRunsEnded,
 } from "./trigger-run-lifecycle.ts";
-import {
-  afterCommit,
-  transactionWithFollowUp,
-  type FollowUpTx,
-} from "../db/transaction.ts";
-import {
-  deleteUnreferencedStoredFileKeys,
-  storedFileKeysFromParts,
-} from "./agent-session-inbox-files.ts";
+import { transactionWithFollowUp, type FollowUpTx } from "../db/transaction.ts";
+import { removeInboxForTransfer } from "./agent-session-inbox.ts";
 
 export type WorkspaceTransferInput = {
   orgId: string;
@@ -199,56 +191,7 @@ export const applyWorkspaceTransfer = async (
     .delete(userFactTable)
     .where(eq(userFactTable.workspaceId, workspaceId));
 
-  const workspaceSessions = await tx
-    .select({ id: agentSessionTable.id })
-    .from(agentSessionTable)
-    .where(eq(agentSessionTable.workspaceId, workspaceId));
-  const removedInbox =
-    workspaceSessions.length === 0
-      ? []
-      : await tx
-          .update(agentSessionInboxTable)
-          .set({ state: "removed", updatedAt: now })
-          .where(
-            and(
-              inArray(
-                agentSessionInboxTable.agentSessionId,
-                workspaceSessions.map(({ id }) => id),
-              ),
-              eq(agentSessionInboxTable.state, "waiting"),
-            ),
-          )
-          .returning({
-            agentSessionId: agentSessionInboxTable.agentSessionId,
-            id: agentSessionInboxTable.id,
-            parts: agentSessionInboxTable.parts,
-          });
-  const removedInboxFiles = new Map<
-    string,
-    { entryIds: Set<string>; keys: string[] }
-  >();
-  for (const entry of removedInbox) {
-    const group = removedInboxFiles.get(entry.agentSessionId) ?? {
-      entryIds: new Set<string>(),
-      keys: [],
-    };
-    group.entryIds.add(entry.id);
-    group.keys.push(...storedFileKeysFromParts(entry.parts));
-    removedInboxFiles.set(entry.agentSessionId, group);
-  }
-  if (removedInboxFiles.size > 0) {
-    afterCommit(tx, async () => {
-      await Promise.all(
-        [...removedInboxFiles].map(([agentSessionId, { entryIds, keys }]) =>
-          deleteUnreferencedStoredFileKeys({
-            scope: { orgId, workspaceId, agentSessionId },
-            keys,
-            ignoreEntryIds: entryIds,
-          }),
-        ),
-      );
-    });
-  }
+  await removeInboxForTransfer(tx, { orgId, workspaceId });
 
   let clearedAgentSessionIds: string[] = [];
   if (keepHistory) {

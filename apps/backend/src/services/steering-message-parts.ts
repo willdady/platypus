@@ -1,3 +1,5 @@
+import { taskResultIdsFromParts } from "./task-result.ts";
+
 export type SteeringMessagePart = {
   type: "steering-message";
   id: string;
@@ -21,6 +23,11 @@ export const steeringEntryIdsFromParts = (parts: unknown): string[] => {
   }
   return ids;
 };
+
+export const deliveredInboxEntryIdsFromParts = (parts: unknown): string[] => [
+  ...steeringEntryIdsFromParts(parts),
+  ...taskResultIdsFromParts(parts),
+];
 
 export type EntryFilePart = {
   type: "file";
