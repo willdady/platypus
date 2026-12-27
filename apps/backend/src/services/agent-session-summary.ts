@@ -103,17 +103,27 @@ export const loadAgentSessionSummaries = async (
 
 export const SUMMARY_PART_LABEL = "[Summary of the earlier conversation]";
 
-export const isSummaryUsable = (
-  summary: Pick<AgentSessionSummaryRow, "anchorId" | "coveredIds">,
+type SummaryCoverage = Pick<AgentSessionSummaryRow, "anchorId" | "coveredIds">;
+
+const intactAnchorIndex = (
+  summary: SummaryCoverage,
   path: PlatypusUIMessage[],
-  allowLeafAnchor = false,
-): boolean => {
+): number | undefined => {
   const anchorIndex = path.findIndex(
     (message) => message.id === summary.anchorId,
   );
-  if (anchorIndex < 0) return false;
+  if (anchorIndex < 0) return undefined;
   const live = path.slice(0, anchorIndex + 1).map((message) => message.id);
-  if (!sameIds(live, summary.coveredIds)) return false;
+  return sameIds(live, summary.coveredIds) ? anchorIndex : undefined;
+};
+
+export const isSummaryUsable = (
+  summary: SummaryCoverage,
+  path: PlatypusUIMessage[],
+  allowLeafAnchor = false,
+): boolean => {
+  const anchorIndex = intactAnchorIndex(summary, path);
+  if (anchorIndex === undefined) return false;
   const next = path[anchorIndex + 1];
   if (next === undefined) return allowLeafAnchor;
   return (
@@ -374,11 +384,8 @@ export const transcriptSummaryKeptTurns = (
     ? TRANSCRIPT_SUMMARY_KEEP_TURNS
     : TRANSCRIPT_SUMMARY_KEEP_TURNS_WITH_SUMMARY;
 
-export const summaryAnchorIndex = (
-  path: PlatypusUIMessage[],
-  keptTurns: number,
-): number | undefined => {
-  const turnEnds = path
+const turnEndIndexes = (path: PlatypusUIMessage[]): number[] =>
+  path
     .map((message, i) => {
       const next = path[i + 1];
       return message.role === "assistant" &&
@@ -389,8 +396,11 @@ export const summaryAnchorIndex = (
         : null;
     })
     .filter((i): i is number => i !== null);
-  return turnEnds.at(-(keptTurns + 1));
-};
+
+export const summaryAnchorIndex = (
+  path: PlatypusUIMessage[],
+  keptTurns: number,
+): number | undefined => turnEndIndexes(path).at(-(keptTurns + 1));
 
 const deepestPriorSummary = (
   path: PlatypusUIMessage[],
@@ -400,7 +410,8 @@ const deepestPriorSummary = (
   const index = new Map(path.map((message, i) => [message.id, i]));
   const onPath = summaries
     .filter((summary) => {
-      const existing = index.get(summary.anchorId);
+      // why: a summary that covers a deleted message would carry its text into the next one
+      const existing = intactAnchorIndex(summary, path);
       return existing !== undefined && existing < anchorIndex;
     })
     .sort(
@@ -484,6 +495,8 @@ export type TranscriptSummaryModel = {
   reasoningSettings?: ReasoningCallSettings;
 };
 
+const TRANSCRIPT_SUMMARY_MAX_CALLS = 12;
+
 export type TranscriptSummaryPassInput = {
   agentSessionId: string;
   model: TranscriptSummaryModel;
@@ -513,8 +526,9 @@ export const takeTranscriptSummary = async (
     keptTurns = transcriptSummaryKeptTurns(readingSummaryId),
   } = input;
 
-  let anchorIndex = summaryAnchorIndex(path, keptTurns);
-  if (anchorIndex === undefined) return undefined;
+  const turnEnds = turnEndIndexes(path);
+  const target = turnEnds.length - 1 - keptTurns;
+  if (target < 0) return undefined;
 
   const [sourceSession] = await db
     .select({ parentAgentSessionId: agentSessionTable.parentAgentSessionId })
@@ -529,12 +543,11 @@ export const takeTranscriptSummary = async (
     modelMessages: ModelMessage[];
   };
 
-  const anchorInput = async (index: number): Promise<SummaryInput> => {
-    const { priorText, messages } = incrementalInput(
-      previousSummary,
-      path,
-      index,
-    );
+  const anchorInput = async (
+    prior: AgentSessionSummaryRow | undefined,
+    index: number,
+  ): Promise<SummaryInput> => {
+    const { priorText, messages } = incrementalInput(prior, path, index);
     return {
       anchorIndex: index,
       ...(priorText !== undefined ? { priorText } : {}),
@@ -634,39 +647,56 @@ export const takeTranscriptSummary = async (
     }
   };
 
-  let summaryInput = await anchorInput(anchorIndex);
+  let prior = previousSummary;
+  const priorIndex = path.findIndex(
+    (message) => message.id === prior?.anchorId,
+  );
+  let done = turnEnds.findLastIndex((end) => end <= priorIndex);
+  let end = target;
+  let folding = false;
+  let folded: AgentSessionSummaryRow | undefined;
 
-  for (let retry = 0; retry < 2; retry += 1) {
-    if (retry > 0) {
-      summaryInput = await anchorInput(anchorIndex);
+  for (let call = 0; call < TRANSCRIPT_SUMMARY_MAX_CALLS; call += 1) {
+    const anchorIndex = turnEnds[end];
+    if (anchorIndex === undefined) return folded;
+    const outcome = await attempt(model, await anchorInput(prior, anchorIndex));
+    if (outcome.kind === "row") {
+      if (!folding || end === target) return outcome.row;
+      const width = end - done;
+      folded = outcome.row;
+      prior = outcome.row;
+      done = end;
+      end = Math.min(target, end + width);
+      continue;
     }
-    const outcome = await attempt(model, summaryInput);
-    if (outcome.kind === "row") return outcome.row;
     if (outcome.kind === "unusable") {
       logger.warn(
         { agentSessionId, finishReason: outcome.finishReason },
         "Transcript summary came back blank or cut off; proceeding without one",
       );
-      return undefined;
+      return folded;
     }
-    if (outcome.kind === "storage-error") return undefined;
-    if (isContextOverflowError(outcome.error) && retry === 0) {
-      const earlier = summaryAnchorIndex(path, keptTurns + 1);
-      if (earlier === undefined || earlier >= anchorIndex) break;
-      anchorIndex = earlier;
-      logger.warn(
-        { agentSessionId, error: outcome.error },
-        "Transcript summary call overflowed; retrying with an earlier anchor",
-      );
-      continue;
+    if (outcome.kind === "storage-error") return folded;
+    if (isContextOverflowError(outcome.error)) {
+      // why: one turn less is usually enough; past that the range spans several windows and is folded in pieces
+      folding = folding || end < target;
+      const earlier = folding ? done + Math.floor((end - done) / 2) : end - 1;
+      if (earlier > done) {
+        end = earlier;
+        logger.warn(
+          { agentSessionId, error: outcome.error },
+          "Transcript summary call overflowed; retrying with an earlier anchor",
+        );
+        continue;
+      }
     }
     logger.warn(
       { agentSessionId, error: outcome.error },
       "Transcript summary failed; proceeding without one",
     );
-    return undefined;
+    return folded;
   }
-  return undefined;
+  return folded;
 };
 
 const defaultSummaryId = (): string => `sum_${randomUUID()}`;

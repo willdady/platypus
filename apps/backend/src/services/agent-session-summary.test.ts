@@ -761,6 +761,37 @@ describe("beforeTurn", () => {
     });
   });
 
+  it("never builds on a summary that covers a deleted message", async () => {
+    seedSummaryTable();
+    const intact = summaryRow({
+      id: "sum-intact",
+      anchorId: "a1",
+      coveredIds: ["u1", "a1"],
+      text: "Intact summary.",
+    });
+    const broken = summaryRow({
+      id: "sum-broken",
+      anchorId: "a3",
+      coveredIds: ["u1", "a1", "u2", "deleted", "a2", "u3", "a3"],
+      text: "The deleted secret.",
+    });
+
+    await beforeTurn({
+      agentSessionId: "chat-1",
+      path: withReading(fiveTurns(), 1_000, "sum-broken"),
+      summaries: [broken, intact],
+      contextWindow: 10_000,
+      model: {} as never,
+      modelId: "m1",
+    });
+
+    expect(mockGenerateText).toHaveBeenCalledTimes(1);
+    const sent = JSON.stringify(mockGenerateText.mock.calls[0][0]);
+    expect(sent).not.toContain("The deleted secret.");
+    expect(sent).toContain("Intact summary.");
+    expect(sent).toContain("reply a2");
+  });
+
   it("proceeds without a summary when the backstop model fails", async () => {
     const fake = seedSummaryTable();
     const path = withReading(fiveTurns(), 9_600);
