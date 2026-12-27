@@ -90,7 +90,7 @@ export function UnattachedWarning({ className }: { className?: string }) {
       )}
     >
       <TriangleAlert className="size-3" />
-      <strong>WARNING:</strong> Not attached to any workspaces.
+      <strong>Warning:</strong> Not attached to any workspaces.
     </span>
   );
 }
@@ -105,7 +105,7 @@ export function UnattachedWarningLine({
     <div
       className="mt-1 h-4 overflow-hidden whitespace-nowrap"
       title={
-        count === 0 ? "WARNING: Not attached to any workspaces." : undefined
+        count === 0 ? "Warning: Not attached to any workspaces." : undefined
       }
     >
       {count === 0 && <UnattachedWarning className="mt-0" />}

@@ -31,7 +31,7 @@ describe("CommandMenu", () => {
     await openMenu();
 
     expect(
-      screen.getByRole("combobox", { name: "Command Palette" }),
+      screen.getByRole("combobox", { name: "Command palette" }),
     ).toBeInTheDocument();
   });
 

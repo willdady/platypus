@@ -584,7 +584,7 @@ function McpForm({
             {formData.authType === "Bearer" && (
               <FormTextField
                 className="col-span-2"
-                label="Bearer Token"
+                label="Bearer token"
                 name="bearerToken"
                 placeholder="Bearer token"
                 value={formData.bearerToken ?? ""}
@@ -619,7 +619,7 @@ function McpForm({
               <FormTextField
                 label="Client ID"
                 name="oauthClientId"
-                placeholder="OAuth Client ID"
+                placeholder="OAuth client ID"
                 value={formData.oauthClientId ?? ""}
                 onChange={toFieldChange("oauthClientId")}
                 disabled={isSubmitting || readOnly}
@@ -629,12 +629,12 @@ function McpForm({
               />
 
               <FormTextField
-                label="Client Secret"
+                label="Client secret"
                 name="oauthClientSecret"
                 placeholder={
                   keepsSavedSecret
                     ? "Leave blank to keep current"
-                    : "OAuth Client Secret"
+                    : "OAuth client secret"
                 }
                 value={formData.oauthClientSecret ?? ""}
                 onChange={toFieldChange("oauthClientSecret")}
@@ -652,7 +652,7 @@ function McpForm({
 
               <FormTextField
                 className="col-span-2"
-                label="OAuth Scopes"
+                label="OAuth scopes"
                 name="oauthRequestedScope"
                 placeholder="e.g. https://www.googleapis.com/auth/calendar"
                 value={formData.oauthRequestedScope || ""}
@@ -675,7 +675,7 @@ function McpForm({
             className="flex flex-col gap-3"
           >
             <div className="flex flex-col gap-1">
-              <FieldTitle id="mcp-headers-label">Custom Headers</FieldTitle>
+              <FieldTitle id="mcp-headers-label">Custom headers</FieldTitle>
               <FieldDescription>
                 Optional HTTP headers sent with every request to the MCP server.
               </FieldDescription>

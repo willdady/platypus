@@ -85,7 +85,7 @@ export function MembersList({ orgId, members, onUpdate }: MembersListProps) {
                       manageable
                         ? {
                             onSelect: () => setRemovingMember(member),
-                            label: "Remove from Org",
+                            label: "Remove from org",
                           }
                         : undefined
                     }

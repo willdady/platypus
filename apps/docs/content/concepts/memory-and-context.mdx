@@ -37,7 +37,7 @@ Memory is a **Workspace-level** setting, not a per-Agent one. It is switched on
 by choosing a **Memory extraction Provider** in the Workspace form, which the
 Workspace Owner or an Org Admin can do, or with **Turn on Memory** during the
 Workspace wizard's **Memory** step. When the wizard uses a Provider created in
-the same step, that Provider must have a **Memory Extraction Model**; when it
+the same step, that Provider must have a **Memory extraction model**; when it
 uses a Shared Provider, you pick from the chosen Shared Providers that have one.
 A Provider with an embedding model and a type that supports embeddings can also
 be chosen as the Workspace's **Memory embedding Provider**. With one, Agents can
@@ -62,7 +62,7 @@ With Memory on, the **Memories** part of the system prompt holds the Workspace's
 **User facts** and the Agent's last **five** Session recaps. It is given to:
 
 - your own Sessions;
-- a **Trigger** run or an **A2A** Session only when its **Include Memories**
+- a **Trigger** run or an **A2A** Session only when its **Include memories**
   setting is on (off by default);
 - a delegated **Sub-Agent** when the run that delegated to it was given Memory
   — your **User facts** only, with no recaps and no past-Session Tools.
@@ -73,14 +73,14 @@ Which runs take part:
 | ------------------------------------ | ----------------------------------------------------- | --------------------------------------- | ----------------------------------- |
 | Your own Session                     | User facts, the Agent's last five recaps              | Its Agent's earlier Sessions            | Recap and User facts                |
 | Delegated task                       | User facts, when the run that delegated it has Memory | None                                    | Nothing                             |
-| Trigger run, **Include Memories** on | User facts, the Agent's last five recaps              | Its Agent's earlier Sessions            | Recap, with **Extract Memories** on |
-| A2A Session, **Include Memories** on | User facts, the Agent's last five recaps              | Its past recaps, without other clients' | Recap, with **Extract Memories** on |
+| Trigger run, **Include memories** on | User facts, the Agent's last five recaps              | Its Agent's earlier Sessions            | Recap, with **Extract memories** on |
+| A2A Session, **Include memories** on | User facts, the Agent's last five recaps              | Its past recaps, without other clients' | Recap, with **Extract memories** on |
 
 A delegated task from a Trigger run or an A2A Session follows that run's
-**Include Memories** setting. A Trigger run or A2A Session with it off gets
-nothing, and creates a recap only with **Extract Memories** on. Recaps of
+**Include memories** setting. A Trigger run or A2A Session with it off gets
+nothing, and creates a recap only with **Extract memories** on. Recaps of
 Trigger runs and A2A Sessions are never among the five; search reaches them
-only when **Include Memories** is on.
+only when **Include memories** is on.
 
 A Session gets only the facts and recaps of its own Workspace, so a Shared
 Agent's Memory never crosses Workspaces. The facts are every User fact in the
@@ -166,9 +166,9 @@ Memory is off; see [Reading a Session's
 recap](/building-with-platypus/sessions#reading-a-sessions-recap).
 
 An [A2A](/building-with-platypus/a2a-endpoints#memories) Session is read only
-when its endpoint has **Extract Memories** on, and a [Trigger
+when its endpoint has **Extract memories** on, and a [Trigger
 run](/building-with-platypus/triggers#memories-in-a-run)'s Transcript only when
-its Trigger has **Extract Memories** on. Of a message's Alternatives, only the
+its Trigger has **Extract memories** on. Of a message's Alternatives, only the
 one on screen is read.
 
 The background job also learns **User facts** from what the User wrote in the
@@ -203,8 +203,8 @@ off in the Workspace, no run gets either tool.
   the same paging and output as `readTranscript`.
 
 The User's own Sessions get both tools. A Trigger run gets both when its
-**Include Memories** is on, and an A2A endpoint's runs get `searchPastSessions`
-only when its **Include Memories** is on. Neither is offered in a delegated
+**Include memories** is on, and an A2A endpoint's runs get `searchPastSessions`
+only when its **Include memories** is on. Neither is offered in a delegated
 Sub-Agent task. Only the same Agent's Sessions in the same Workspace are
 reachable, never the current Session. An A2A Session may find recaps of your own
 Sessions, Trigger runs, and A2A Sessions started with the same token — never

@@ -71,7 +71,7 @@ Go to **Workspace settings → Webhooks** and click **Add webhook**.
   so does a hostname that doesn't resolve yet.
 - **Enabled** — leave on to start delivering immediately.
 - **Events** — which events to subscribe to (all start selected).
-- **Custom Headers** — optional headers sent with every delivery (e.g. an
+- **Custom headers** — optional headers sent with every delivery (e.g. an
   `Authorization` header your endpoint expects). Click **Add header** for each
   one.
 
@@ -82,7 +82,7 @@ is signed with it so you can verify the request really came from Platypus — se
 [Verifying the signature](#verifying-the-signature).
 
 The create form does **not** show it. Saving returns you to the Webhooks list;
-open the Webhook again and the **Signing Secret** field appears, with buttons to
+open the Webhook again and the **Signing secret** field appears, with buttons to
 reveal, copy, and **Regenerate** it.
 
 **Regenerate** invalidates the current secret immediately, so a receiver still
@@ -509,7 +509,7 @@ Every delivery includes:
 | `X-Webhook-Signature` | HMAC-SHA256 of the raw request body, hex-encoded.        |
 | `X-Webhook-Timestamp` | ISO 8601 timestamp, identical to the body's `timestamp`. |
 
-Any **Custom Headers** you configured on the Webhook are sent alongside these.
+Any **Custom headers** you configured on the Webhook are sent alongside these.
 Don't add a custom header named `Content-Type`, `X-Webhook-Signature` or
 `X-Webhook-Timestamp`, in any capitalisation: it replaces or corrupts the value
 Platypus sends, and signature checks fail.

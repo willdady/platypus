@@ -94,9 +94,9 @@ The manifest side is in
 
 | Variable                            | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                | Default | Required |
 | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | -------- |
-| `BEDROCK_ALLOW_AMBIENT_CREDENTIALS` | Whether a **Bedrock** Provider with a blank **API Key** may sign requests with the backend's ambient AWS credential chain — environment variables, shared config or SSO, or the instance/task role. Off by default: while off, saving, updating or testing a blank-key **Bedrock** Provider returns a validation error, and a blank-key **Bedrock** Provider saved earlier is refused rather than using the deployment's IAM identity. | `false` | No       |
+| `BEDROCK_ALLOW_AMBIENT_CREDENTIALS` | Whether a **Bedrock** Provider with a blank **API key** may sign requests with the backend's ambient AWS credential chain — environment variables, shared config or SSO, or the instance/task role. Off by default: while off, saving, updating or testing a blank-key **Bedrock** Provider returns a validation error, and a blank-key **Bedrock** Provider saved earlier is refused rather than using the deployment's IAM identity. | `false` | No       |
 
-A **Bedrock** Provider with a custom **Base URL** still needs its own **API Key** whatever this setting says. The other Provider types always require a key.
+A **Bedrock** Provider with a custom **Base URL** still needs its own **API key** whatever this setting says. The other Provider types always require a key.
 
 ## Sign-in sessions
 
@@ -203,16 +203,16 @@ per-Agent guard is in [Triggers → Run
 limits](/building-with-platypus/triggers#run-limits).
 
 The window is also a retention floor: every run inside it is kept even when a
-Trigger has run more than **Max Runs to Keep** times, because the breaker counts
+Trigger has run more than **Max runs to keep** times, because the breaker counts
 those rows. A longer window therefore retains more run records. Suppressed rows
-get their own budget and do not consume **Max Runs to Keep**. A run still
+get their own budget and do not consume **Max runs to keep**. A run still
 pending or running is never pruned.
 
 | Variable                                  | Purpose                                                                                        | Default         | Required |
 | ----------------------------------------- | ---------------------------------------------------------------------------------------------- | --------------- | -------- |
 | `TRIGGER_BREAKER_MAX_RUNS`                | Runs allowed per Trigger per record within the window; firings past it are suppressed.         | `20`            | No       |
 | `TRIGGER_BREAKER_WINDOW_SECONDS`          | Length of the rolling window, in seconds.                                                      | `3600` (1 hour) | No       |
-| `TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP` | Suppressed run records retained per Trigger, separate from the Trigger's **Max Runs to Keep**. | `20`            | No       |
+| `TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP` | Suppressed run records retained per Trigger, separate from the Trigger's **Max runs to keep**. | `20`            | No       |
 
 The `TRIGGER_BREAKER_MAX_RUNS` ceiling applies to the whole deployment, not to
 each backend process. With several processes, concurrent Event Trigger firings

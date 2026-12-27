@@ -42,7 +42,7 @@ function renderDialog() {
   return {
     onSuccess,
     onOpenChange,
-    input: screen.getByLabelText("New Password"),
+    input: screen.getByLabelText("New password"),
   };
 }
 

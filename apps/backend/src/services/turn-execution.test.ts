@@ -3637,7 +3637,7 @@ describe("User facts for delegated Agents", () => {
     await turn.dispose();
   });
 
-  it("a Trigger run with Include Memories on reads the facts once and gives the same facts to its delegated Agent", async () => {
+  it("a Trigger run with Include memories on reads the facts once and gives the same facts to its delegated Agent", async () => {
     const { queries, reads } = setup();
 
     const turn = await run(
@@ -3662,7 +3662,7 @@ describe("User facts for delegated Agents", () => {
     await turn.dispose();
   });
 
-  it("a Trigger run with Include Memories off gives its delegated Agent no facts and reads no Memory", async () => {
+  it("a Trigger run with Include memories off gives its delegated Agent no facts and reads no Memory", async () => {
     const { queries, reads } = setup();
 
     const turn = await run(
@@ -3684,7 +3684,7 @@ describe("User facts for delegated Agents", () => {
     await turn.dispose();
   });
 
-  it("an A2A Session with Include Memories on gives its delegated Agent the User facts", async () => {
+  it("an A2A Session with Include memories on gives its delegated Agent the User facts", async () => {
     const { queries, reads } = setup();
 
     const turn = await run(
@@ -3712,7 +3712,7 @@ describe("User facts for delegated Agents", () => {
     await turn.dispose();
   });
 
-  it("an A2A Session with Include Memories off gives its delegated Agent no facts", async () => {
+  it("an A2A Session with Include memories off gives its delegated Agent no facts", async () => {
     const { queries, reads } = setup();
 
     const turn = await run(

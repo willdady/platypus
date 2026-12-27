@@ -96,7 +96,7 @@ export function AgentInfoDialog({
         {agent.inputPlaceholder && (
           <div className="grid gap-2">
             <p className="text-sm leading-none font-medium">
-              Input Placeholder
+              Input placeholder
             </p>
             <div className="text-sm bg-muted p-2 rounded cursor-default">
               {agent.inputPlaceholder}
@@ -188,7 +188,7 @@ export function AgentInfoDialog({
             </div>
             <div className="grid gap-2">
               <p className="text-sm leading-none font-medium">
-                Presence Penalty
+                Presence penalty
               </p>
               <div className="text-sm font-mono bg-muted p-2 rounded cursor-default">
                 {agent.presencePenalty ?? "Not set"}
@@ -196,7 +196,7 @@ export function AgentInfoDialog({
             </div>
             <div className="grid gap-2">
               <p className="text-sm leading-none font-medium">
-                Frequency Penalty
+                Frequency penalty
               </p>
               <div className="text-sm font-mono bg-muted p-2 rounded cursor-default">
                 {agent.frequencyPenalty ?? "Not set"}

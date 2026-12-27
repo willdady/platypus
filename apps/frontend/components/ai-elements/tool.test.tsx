@@ -106,8 +106,8 @@ describe("Tool disclosure", () => {
     ["input-available", "Running"],
     ["output-available", "Completed"],
     ["output-error", "Error"],
-    ["approval-requested", "Approval Requested"],
-    ["approval-responded", "Approval Responded"],
+    ["approval-requested", "Approval requested"],
+    ["approval-responded", "Approval responded"],
     ["output-denied", "Denied"],
   ] as const)("labels state %s as %s", (state, label) => {
     renderTool({ state });

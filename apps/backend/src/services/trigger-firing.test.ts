@@ -841,7 +841,7 @@ describe("fireTrigger", () => {
       ]);
     });
 
-    it("runs with Include Memories off by default", async () => {
+    it("runs with Include memories off by default", async () => {
       const trigger = { ...inboundTrigger(), includeMemories: false };
       world(trigger, [pendingRow()]);
       drive("succeeded");

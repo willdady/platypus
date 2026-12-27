@@ -255,8 +255,8 @@ describe("A2aEndpointForm", () => {
       <A2aEndpointForm orgId="org1" workspaceId="ws1" endpointId="ep-1" />,
     );
 
-    const include = screen.getByRole("switch", { name: /Include Memories/ });
-    const extract = screen.getByRole("switch", { name: /Extract Memories/ });
+    const include = screen.getByRole("switch", { name: /Include memories/ });
+    const extract = screen.getByRole("switch", { name: /Extract memories/ });
     expect(
       screen.getByText(
         "Give this endpoint's sessions your User facts and the agent's recent session recaps, and let the agent search its past recaps.",
@@ -287,7 +287,7 @@ describe("A2aEndpointForm", () => {
     );
   });
 
-  it("shows the Include Memories warning as soon as the switch is on, and hides it when off", async () => {
+  it("shows the Include memories warning as soon as the switch is on, and hides it when off", async () => {
     setDataFor("/a2a-endpoints/ep-1", endpoint);
     render(
       <A2aEndpointForm orgId="org1" workspaceId="ws1" endpointId="ep-1" />,
@@ -295,7 +295,7 @@ describe("A2aEndpointForm", () => {
 
     const warning =
       "Anyone holding a token for this endpoint could get the agent to repeat your User facts and recaps of your sessions.";
-    const include = screen.getByRole("switch", { name: /Include Memories/ });
+    const include = screen.getByRole("switch", { name: /Include memories/ });
     expect(screen.queryByText(warning)).not.toBeInTheDocument();
 
     fireEvent.click(include);

@@ -344,7 +344,7 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
           {isEditMode && webhook && (
             <Field>
               <FieldLabel htmlFor="webhook-signing-secret">
-                Signing Secret
+                Signing secret
               </FieldLabel>
               <div className="flex items-center gap-2">
                 <Input
@@ -391,7 +391,7 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
             aria-labelledby="webhook-headers-label"
             data-invalid={!!validationErrors.headers}
           >
-            <FieldTitle id="webhook-headers-label">Custom Headers</FieldTitle>
+            <FieldTitle id="webhook-headers-label">Custom headers</FieldTitle>
             <FieldDescription className="mb-3">
               Additional headers to include with each webhook request.
             </FieldDescription>

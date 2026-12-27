@@ -472,10 +472,10 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
                   <>
                     {" "}
                     {providerSource === "new"
-                      ? "The provider you chose has no Memory Extraction Model. Go back to the Provider step and choose one with a Memory Extraction Model."
+                      ? "The provider you chose has no Memory extraction model. Go back to the Provider step and choose one with a Memory extraction model."
                       : sharedProviderIds.length === 0
                         ? "Choose at least one Shared Provider in the Provider step to turn on Memory."
-                        : "None of the chosen shared providers has a Memory Extraction Model. Go back to the Provider step and choose one that has."}
+                        : "None of the chosen shared providers has a Memory extraction model. Go back to the Provider step and choose one that has."}
                   </>
                 )}
               </>

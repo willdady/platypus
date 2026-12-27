@@ -230,7 +230,7 @@ function A2aEndpointForm({
 
           <FormSwitchField
             name="includeMemories"
-            label="Include Memories"
+            label="Include memories"
             description={
               <>
                 Give this endpoint&apos;s sessions your User facts and the
@@ -251,7 +251,7 @@ function A2aEndpointForm({
 
           <FormSwitchField
             name="extractMemories"
-            label="Extract Memories"
+            label="Extract memories"
             description="Write a recap of each of this endpoint's sessions, which this agent can find later. Clients never create User facts."
             checked={formData.extractMemories}
             onCheckedChange={(checked) => setField("extractMemories", checked)}

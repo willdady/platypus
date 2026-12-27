@@ -131,7 +131,7 @@ describe("ProviderForm form submission", () => {
     const url = screen.getByLabelText("Base URL");
     expect(url).toHaveValue("https://proxy.example");
     expect(url).toBeDisabled();
-    expect(screen.getByLabelText("API Key")).toHaveValue("");
+    expect(screen.getByLabelText("API key")).toHaveValue("");
   });
 
   it("saves a Bedrock Provider without an API key or custom Base URL", async () => {
@@ -178,14 +178,14 @@ describe("ProviderForm form submission", () => {
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "Local" },
     });
-    fireEvent.change(screen.getByLabelText("API Key"), {
+    fireEvent.change(screen.getByLabelText("API key"), {
       target: { value: "sk-test" },
     });
     const dialog = openAddDialog();
     type(dialog, "Model ID", "gpt-4o");
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
     await selectOption(
-      screen.getByLabelText("Memory Extraction Model"),
+      screen.getByLabelText("Memory extraction model"),
       "gpt-4o",
     );
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -217,17 +217,17 @@ describe("ProviderForm Job settings (ADR-0045)", () => {
   it("offers the Provider's models and flags a stored id that is not one", async () => {
     renderEditForm(models, { memoryExtractionModelId: "retired-model" });
 
-    const memory = await screen.findByLabelText("Memory Extraction Model");
+    const memory = await screen.findByLabelText("Memory extraction model");
     expect(memory).toHaveTextContent("retired-model (not in the model list)");
     expect(
       screen.getByText(/retired-model is not in this provider's model list/),
     ).toBeInTheDocument();
 
     await selectOption(
-      screen.getByLabelText("Memory Extraction Model"),
+      screen.getByLabelText("Memory extraction model"),
       "gpt-4o-mini",
     );
-    expect(screen.getByLabelText("Memory Extraction Model")).toHaveTextContent(
+    expect(screen.getByLabelText("Memory extraction model")).toHaveTextContent(
       "gpt-4o-mini",
     );
   });
@@ -252,11 +252,11 @@ describe("ProviderForm Job settings (ADR-0045)", () => {
     renderEditForm(models, { memoryExtractionModelId: "gpt-4o" });
 
     await selectOption(
-      await screen.findByLabelText("Memory Extraction Model"),
+      await screen.findByLabelText("Memory extraction model"),
       "None",
     );
     expect(
-      screen.getByRole("button", { name: "Memory Extraction Model settings" }),
+      screen.getByRole("button", { name: "Memory extraction model settings" }),
     ).toBeDisabled();
     save();
 
@@ -269,7 +269,7 @@ describe("ProviderForm Job settings (ADR-0045)", () => {
   it("disables Settings until a model is chosen", () => {
     render(<ProviderForm orgId="org1" />);
     expect(
-      screen.getByRole("button", { name: "Memory Extraction Model settings" }),
+      screen.getByRole("button", { name: "Memory extraction model settings" }),
     ).toBeDisabled();
   });
 
@@ -278,9 +278,9 @@ describe("ProviderForm Job settings (ADR-0045)", () => {
     renderEditForm(models, {
       memoryExtractionModelSettings: { temperature: 0.2 },
     });
-    await screen.findByLabelText("Memory Extraction Model");
+    await screen.findByLabelText("Memory extraction model");
 
-    const dialog = openSettings("Memory Extraction Model");
+    const dialog = openSettings("Memory extraction model");
     expect(
       screen.getByText(
         "Leave a field empty to send nothing and use the model's own default.",
@@ -302,9 +302,9 @@ describe("ProviderForm Job settings (ADR-0045)", () => {
     renderEditForm(models, {
       memoryExtractionModelSettings: { temperature: 0.2 },
     });
-    await screen.findByLabelText("Memory Extraction Model");
+    await screen.findByLabelText("Memory extraction model");
 
-    const dialog = openSettings("Memory Extraction Model");
+    const dialog = openSettings("Memory extraction model");
     type(dialog, "Temperature", "");
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     save();
@@ -317,9 +317,9 @@ describe("ProviderForm Job settings (ADR-0045)", () => {
 
   it("shows a validation error inline and keeps the dialog open", async () => {
     renderEditForm(models);
-    await screen.findByLabelText("Memory Extraction Model");
+    await screen.findByLabelText("Memory extraction model");
 
-    const dialog = openSettings("Memory Extraction Model");
+    const dialog = openSettings("Memory extraction model");
     type(dialog, "Top-p", "2");
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
@@ -335,9 +335,9 @@ describe("ProviderForm Job settings (ADR-0045)", () => {
       memoryExtractionModelId: "gpt-4o",
       memoryExtractionModelSettings: { temperature: 0.2 },
     });
-    await screen.findByLabelText("Memory Extraction Model");
+    await screen.findByLabelText("Memory extraction model");
 
-    const dialog = openSettings("Memory Extraction Model");
+    const dialog = openSettings("Memory extraction model");
     type(dialog, "Temperature", "0.7");
     fireEvent.keyDown(within(dialog).getByLabelText("Temperature"), {
       key: "Escape",
@@ -376,18 +376,18 @@ describe("ProviderForm Job settings (ADR-0045)", () => {
         memoryExtractionModelId: "qwen",
       },
     );
-    await screen.findByLabelText("Memory Extraction Model");
+    await screen.findByLabelText("Memory extraction model");
 
-    const qwen = openSettings("Memory Extraction Model");
+    const qwen = openSettings("Memory extraction model");
     expect(within(qwen).getByLabelText("Thinking")).toBeInTheDocument();
     expect(within(qwen).queryByLabelText("Effort")).not.toBeInTheDocument();
     fireEvent.click(within(qwen).getByRole("button", { name: "Cancel" }));
 
     await selectOption(
-      screen.getByLabelText("Memory Extraction Model"),
+      screen.getByLabelText("Memory extraction model"),
       "plain",
     );
-    const plain = openSettings("Memory Extraction Model");
+    const plain = openSettings("Memory extraction model");
     expect(within(plain).queryByLabelText("Thinking")).not.toBeInTheDocument();
     expect(within(plain).getByLabelText("Temperature")).toBeInTheDocument();
   });
@@ -401,13 +401,13 @@ describe("ProviderForm save feedback", () => {
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "Local" },
     });
-    fireEvent.change(screen.getByLabelText("API Key"), {
+    fireEvent.change(screen.getByLabelText("API key"), {
       target: { value: "sk-test" },
     });
     const dialog = openAddDialog();
     type(dialog, "Model ID", "gpt-4o");
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
-    fireEvent.change(screen.getByLabelText("Memory Extraction Model"), {
+    fireEvent.change(screen.getByLabelText("Memory extraction model"), {
       target: { value: "gpt-4o" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -476,7 +476,7 @@ describe("ProviderForm API key", () => {
   it("masks the key and reveals it on demand", () => {
     renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }]);
 
-    const input = screen.getByLabelText("API Key");
+    const input = screen.getByLabelText("API key");
     expect(input).toHaveAttribute("type", "password");
 
     fireEvent.click(screen.getByRole("button", { name: "Show API key" }));
@@ -490,7 +490,7 @@ describe("ProviderForm API key", () => {
     save();
 
     expect(await screen.findByText("API key is required")).toBeVisible();
-    const input = screen.getByLabelText("API Key");
+    const input = screen.getByLabelText("API key");
     expect(input).toHaveAttribute("aria-invalid", "true");
     expect(input).toHaveAccessibleDescription("API key is required");
   });
@@ -1080,7 +1080,7 @@ describe("ProviderForm switching Providers", () => {
     rerender(<ProviderForm orgId="org1" providerId="p2" />);
 
     expect(screen.getByLabelText("Name")).toHaveValue("Anthropic provider");
-    expect(screen.getByLabelText("API Key")).toHaveValue("sk-p2");
+    expect(screen.getByLabelText("API key")).toHaveValue("sk-p2");
     expect(screen.getByLabelText("Base URL")).toHaveValue(
       "https://p2.example.com",
     );
@@ -1350,7 +1350,7 @@ describe("ProviderForm headers", () => {
       headers: { "X-Trace": "first" },
     });
 
-    fireEvent.change(screen.getByLabelText("Embedding Model ID"), {
+    fireEvent.change(screen.getByLabelText("Embedding model ID"), {
       target: { value: "text-embedding-3-large" },
     });
 
@@ -1376,7 +1376,7 @@ describe("ProviderForm headers", () => {
       embeddingDimensions: 1536,
     });
 
-    fireEvent.change(screen.getByLabelText("Embedding Model ID"), {
+    fireEvent.change(screen.getByLabelText("Embedding model ID"), {
       target: { value: "text-embedding-3-large" },
     });
     save();
@@ -1438,11 +1438,11 @@ describe("ProviderForm extra body", () => {
     fireEvent.click(screen.getByRole("button", { name: "Advanced settings" }));
   };
 
-  it("saves Extra Body as the JSON object typed into it", async () => {
+  it("saves Extra body as the JSON object typed into it", async () => {
     const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
     renderOpenRouter();
 
-    fireEvent.change(screen.getByLabelText("Extra Body"), {
+    fireEvent.change(screen.getByLabelText("Extra body"), {
       target: { value: '{"customField": "value"}' },
     });
     save();
@@ -1458,14 +1458,14 @@ describe("ProviderForm extra body", () => {
     const saveButton = screen.getByRole("button", { name: "Update" });
     expect(saveButton).toBeEnabled();
 
-    fireEvent.change(screen.getByLabelText("Extra Body"), {
+    fireEvent.change(screen.getByLabelText("Extra body"), {
       target: { value: "{ not json" },
     });
 
     expect(screen.getByText("Invalid JSON")).toBeInTheDocument();
     expect(saveButton).toBeDisabled();
 
-    fireEvent.change(screen.getByLabelText("Extra Body"), {
+    fireEvent.change(screen.getByLabelText("Extra body"), {
       target: { value: "{}" },
     });
 
@@ -1571,7 +1571,7 @@ describe("ProviderForm Web search selector", () => {
     expect(savedProviderBody(fetchMock).searchSource).toBe("none");
   });
 
-  it("selects None when Provider Type loses native search", async () => {
+  it("selects None when Provider type loses native search", async () => {
     renderWithAdvancedOpen({ apiMode: "responses", searchSource: "native" });
     expect(searchSelect()).toHaveTextContent("The provider's built-in search");
 
@@ -1580,7 +1580,7 @@ describe("ProviderForm Web search selector", () => {
     expect(searchSelect()).toHaveTextContent("None");
   });
 
-  it("restores a selected built-in search when API Mode regains native search", async () => {
+  it("restores a selected built-in search when API mode regains native search", async () => {
     renderWithAdvancedOpen({ apiMode: "chat", searchSource: "native" });
     expect(searchSelect()).toHaveTextContent("unavailable here");
 
@@ -1862,7 +1862,7 @@ describe("ProviderForm Test action", () => {
       screen.getByText(/Owner-managed Providers are turned off/),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Name")).toBeDisabled();
-    expect(screen.getByLabelText("API Key")).toBeDisabled();
+    expect(screen.getByLabelText("API key")).toBeDisabled();
     expect(
       screen.queryByRole("button", { name: "Test model gpt-4o" }),
     ).not.toBeInTheDocument();
@@ -1957,10 +1957,10 @@ describe("ProviderForm embedding test action", () => {
     renderWithEmbedding({ providerType: "Anthropic" });
 
     expect(
-      screen.queryByLabelText("Embedding Model ID"),
+      screen.queryByLabelText("Embedding model ID"),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByLabelText("Embedding Dimensions"),
+      screen.queryByLabelText("Embedding dimensions"),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /^Test embedding model/ }),
@@ -2058,7 +2058,7 @@ describe("ProviderForm embedding test action", () => {
     expect(alert).toHaveAttribute("data-variant", "destructive");
   });
 
-  it("disables the test while the Embedding Model ID is empty", () => {
+  it("disables the test while the Embedding model ID is empty", () => {
     renderWithEmbedding({ embeddingModelId: null });
 
     expect(embeddingTestButton()).toBeDisabled();

@@ -47,7 +47,7 @@ const FIELDS: ReadonlyArray<{
   },
   {
     field: "presencePenalty",
-    label: "Presence Penalty",
+    label: "Presence penalty",
     parse: parseFloat,
     min: PENALTY_MIN,
     max: PENALTY_MAX,
@@ -55,7 +55,7 @@ const FIELDS: ReadonlyArray<{
   },
   {
     field: "frequencyPenalty",
-    label: "Frequency Penalty",
+    label: "Frequency penalty",
     parse: parseFloat,
     min: PENALTY_MIN,
     max: PENALTY_MAX,

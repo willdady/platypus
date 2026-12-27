@@ -94,7 +94,7 @@ describe("TriggerForm — form submission", () => {
     fireEvent.click(trigger);
 
     expect(trigger).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByLabelText(/Include Memories/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Include memories/)).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -118,7 +118,7 @@ describe("TriggerForm — schedule mode toggles", () => {
     render(<TriggerForm orgId="org1" workspaceId="ws1" />);
     expect(await screen.findByText("Agent")).toBeInTheDocument();
     expect(
-      screen.getByRole("combobox", { name: "Trigger Type" }),
+      screen.getByRole("combobox", { name: "Trigger type" }),
     ).toHaveTextContent("Cron");
   }
 
@@ -136,7 +136,7 @@ describe("TriggerForm — schedule mode toggles", () => {
   });
 });
 
-describe("TriggerForm — Max Runs to Keep validation", () => {
+describe("TriggerForm — Max runs to keep validation", () => {
   const MIN_RUNS_TO_KEEP_MESSAGE = "Number must be greater than or equal to 1";
 
   function fillNameAndInstruction() {
@@ -159,26 +159,26 @@ describe("TriggerForm — Max Runs to Keep validation", () => {
       expect(await screen.findByText("Agent")).toBeInTheDocument();
 
       fillNameAndInstruction();
-      fireEvent.change(screen.getByLabelText("Max Runs to Keep"), {
+      fireEvent.change(screen.getByLabelText("Max runs to keep"), {
         target: { value: rejected },
       });
       fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
       expect(await screen.findByText(message)).toBeInTheDocument();
       expect(toastError).toHaveBeenCalledWith(FIX_FORM_ERRORS_MESSAGE);
-      expect(screen.getByLabelText("Max Runs to Keep")).toHaveAttribute(
+      expect(screen.getByLabelText("Max runs to keep")).toHaveAttribute(
         "aria-invalid",
         "true",
       );
 
-      fireEvent.change(screen.getByLabelText("Max Runs to Keep"), {
+      fireEvent.change(screen.getByLabelText("Max runs to keep"), {
         target: { value: "500" },
       });
 
       await waitFor(() =>
         expect(screen.queryByText(message)).not.toBeInTheDocument(),
       );
-      expect(screen.getByLabelText("Max Runs to Keep")).toHaveAttribute(
+      expect(screen.getByLabelText("Max runs to keep")).toHaveAttribute(
         "aria-invalid",
         "false",
       );
@@ -195,14 +195,14 @@ describe("TriggerForm — Max Runs to Keep validation", () => {
     expect(await screen.findByText("Agent")).toBeInTheDocument();
 
     fillNameAndInstruction();
-    fireEvent.change(screen.getByLabelText("Max Runs to Keep"), {
+    fireEvent.change(screen.getByLabelText("Max runs to keep"), {
       target: { value: "0" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(await screen.findByText(message)).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Max Runs to Keep"), {
+    fireEvent.change(screen.getByLabelText("Max runs to keep"), {
       target: { value: "500" },
     });
     await waitFor(() =>
@@ -372,7 +372,7 @@ describe("TriggerForm — read-only", () => {
 
     expect(await screen.findByDisplayValue("Ready for AI")).toBeInTheDocument();
     expect(
-      screen.getByRole("combobox", { name: "Trigger Type" }),
+      screen.getByRole("combobox", { name: "Trigger type" }),
     ).toBeDisabled();
     expect(
       screen.queryByRole("button", { name: "Regenerate" }),
@@ -478,13 +478,13 @@ describe("TriggerForm — changed-fields filter", () => {
   });
 });
 
-describe("TriggerForm — Include Memories", () => {
+describe("TriggerForm — Include memories", () => {
   it("keeps the control behind a collapsed Advanced settings panel and saves it off", async () => {
     const fetchMock = stubAcceptedSave({ id: "trigger-1" });
     render(<TriggerForm orgId="org1" workspaceId="ws1" />);
     expect(await screen.findByText("Agent")).toBeInTheDocument();
 
-    expect(screen.queryByLabelText(/Include Memories/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Include memories/)).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "My Trigger" },
@@ -509,7 +509,7 @@ describe("TriggerForm — Include Memories", () => {
         "Give this trigger's runs your User facts and the agent's recent session recaps, and let the agent search and open its past sessions.",
       ),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText(/Include Memories/));
+    fireEvent.click(screen.getByLabelText(/Include memories/));
 
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "My Trigger" },
@@ -524,12 +524,12 @@ describe("TriggerForm — Include Memories", () => {
   });
 });
 
-describe("TriggerForm — Extract Memories", () => {
+describe("TriggerForm — Extract memories", () => {
   it("saves it off by default, and on once Advanced settings is expanded and the switch turned on", async () => {
     const fetchMock = stubAcceptedSave({ id: "trigger-1" });
     render(<TriggerForm orgId="org1" workspaceId="ws1" />);
     expect(await screen.findByText("Agent")).toBeInTheDocument();
-    expect(screen.queryByLabelText(/Extract Memories/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Extract memories/)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Advanced settings"));
     expect(
@@ -537,7 +537,7 @@ describe("TriggerForm — Extract Memories", () => {
         "Write a recap of each run, which this agent can find later. Runs never create User facts.",
       ),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText(/Extract Memories/));
+    fireEvent.click(screen.getByLabelText(/Extract memories/));
 
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "My Trigger" },

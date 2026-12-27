@@ -111,7 +111,7 @@ export function ChangePasswordDialog({
           <FieldSet>
             <FieldGroup>
               <FormTextField
-                label="New Password"
+                label="New password"
                 name="newPassword"
                 value={newPassword}
                 onChange={toFieldChange("newPassword")}

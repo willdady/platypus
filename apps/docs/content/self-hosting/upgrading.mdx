@@ -223,8 +223,8 @@ The **Memory** Tool set is no longer offered, and upgrading removes it from
 every Agent's grants, keeping every other Tool set in place and in order. Every
 Agent instead gets `searchPastSessions` and `readPastSession` on its own when
 Memory is on; an A2A endpoint's runs get `searchPastSessions` alone when its
-**Include Memories** is on. No Tool set is needed, and the tools are absent with
-Memory off, in a delegated Sub-Agent task, or with **Include Memories** off.
+**Include memories** is on. No Tool set is needed, and the tools are absent with
+Memory off, in a delegated Sub-Agent task, or with **Include memories** off.
 
 **Memory Summary Retention** is gone from the Workspace form and the API.
 **Daily summaries are deleted on upgrade and not converted** to User facts or
@@ -258,11 +258,11 @@ learning it again from earlier messages in that Session.
 
 While Memory is on, the System prompt's **Memories** block holds the Workspace's
 **User facts** and the Agent's last five recaps of your own Sessions. A Trigger
-run or A2A Session gets it only with **Include Memories** on, and turning Memory
+run or A2A Session gets it only with **Include memories** on, and turning Memory
 off removes it from the next Turn. A delegated Sub-Agent gets the User facts
 when the run that delegated to it was given Memory, and no recaps.
 
-**Memory Extraction Model**, its Job settings, and the Workspace's **Memory
+**Memory extraction model**, its Job settings, and the Workspace's **Memory
 extraction Provider** and **Memory embedding Provider** stay. Session recaps now
 use the **Memory embedding Provider** so search works by meaning. Changing its
 embedding model or dimensions clears nothing: old embeddings are ignored and
@@ -385,12 +385,12 @@ refused until you omit or fix them.
 
 | Saved setting                                                             | Refused for                                                               | Fix                                                                                                                                                                                                                                                                                           |
 | ------------------------------------------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Web search** set to **The provider's built-in search** (`searchSource`) | **Bedrock**, and **OpenAI** with **API Mode** set to **Chat Completions** | Under **Advanced settings → Web search**, choose **None** or an installed backend; for **OpenAI** you can instead set **API Mode** to **Responses**. **Bedrock** Providers saved before this release default to built-in search, so each one is refused on its next save until you change it. |
-| **Embedding Model ID** and **Embedding Dimensions**                       | **Anthropic** (or any type without embeddings)                            | Leave both empty, or change the Provider type to one that supports embeddings.                                                                                                                                                                                                                |
-| **Extra Body** (`extraBody`)                                              | Any type other than **OpenRouter**                                        | Clear **Extra Body**.                                                                                                                                                                                                                                                                         |
+| **Web search** set to **The provider's built-in search** (`searchSource`) | **Bedrock**, and **OpenAI** with **API mode** set to **Chat Completions** | Under **Advanced settings → Web search**, choose **None** or an installed backend; for **OpenAI** you can instead set **API mode** to **Responses**. **Bedrock** Providers saved before this release default to built-in search, so each one is refused on its next save until you change it. |
+| **Embedding model ID** and **Embedding dimensions**                       | **Anthropic** (or any type without embeddings)                            | Leave both empty, or change the Provider type to one that supports embeddings.                                                                                                                                                                                                                |
+| **Extra body** (`extraBody`)                                              | Any type other than **OpenRouter**                                        | Clear **Extra body**.                                                                                                                                                                                                                                                                         |
 | **Region** (`region`)                                                     | Any type other than **Bedrock**                                           | Clear **Region**.                                                                                                                                                                                                                                                                             |
-| **Base URL** (`baseUrl`)                                                  | **Bedrock** with no **API Key**                                           | Set an **API Key** for the custom endpoint, or clear **Base URL**.                                                                                                                                                                                                                            |
-| **Organization**, **Project**, **API Mode** set to **Chat Completions**   | Any type other than **OpenAI**                                            | Clear **Organization** and **Project**, and set **API Mode** to **Responses**.                                                                                                                                                                                                                |
+| **Base URL** (`baseUrl`)                                                  | **Bedrock** with no **API key**                                           | Set an **API key** for the custom endpoint, or clear **Base URL**.                                                                                                                                                                                                                            |
+| **Organization**, **Project**, **API mode** set to **Chat Completions**   | Any type other than **OpenAI**                                            | Clear **Organization** and **Project**, and set **API mode** to **Responses**.                                                                                                                                                                                                                |
 
 ## Coming from 4.2
 
@@ -686,11 +686,11 @@ Configuration is stable across 2.x, and the migrations that run at container
 start need no action from you. One behaviour change does.
 
 **Triggers stop carrying Memory summaries.** Before 3.0 every Trigger run
-carried your Memory summaries. 3.0 added **Include Memories** to the Trigger
+carried your Memory summaries. 3.0 added **Include memories** to the Trigger
 form, and every existing Trigger has it **off**. A Trigger whose Instruction
 quietly relied on a summary, such as "the project I mentioned" or "my usual
 format", now has nothing to read it from. The run doesn't fail; it answers
-differently. Turn **Include Memories** back on for those Triggers under
+differently. Turn **Include memories** back on for those Triggers under
 **Advanced settings**, or write the fact into the Instruction. See [Memories in
 a run](/building-with-platypus/triggers#memories-in-a-run).
 

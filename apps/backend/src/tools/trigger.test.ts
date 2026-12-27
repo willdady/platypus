@@ -297,7 +297,7 @@ describe("createTriggerTools", () => {
       ).toBe(true);
     });
 
-    it("keeps Extract Memories in the create and update inputs", () => {
+    it("keeps Extract memories in the create and update inputs", () => {
       const parsed = (tools.createTrigger.inputSchema as z.ZodType).parse({
         ...cronCreate,
         extractMemories: true,

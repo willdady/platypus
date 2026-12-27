@@ -53,7 +53,7 @@ describe("RevealableInput", () => {
   });
 
   it("uses custom revealLabel in the accessible name", () => {
-    render(<RevealableInput aria-label="API Key" revealLabel="API key" />);
+    render(<RevealableInput aria-label="API key" revealLabel="API key" />);
 
     const showButton = screen.getByRole("button", { name: "Show API key" });
     expect(showButton).toBeInTheDocument();

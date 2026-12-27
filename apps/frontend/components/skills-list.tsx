@@ -113,11 +113,11 @@ function SkillAgentsIndicator({
       ) : (
         <span
           className="flex min-w-0 items-center gap-1 cursor-default text-warning-foreground"
-          title="WARNING: Skill not associated with any agents."
+          title="Warning: Skill not associated with any agents."
         >
           <TriangleAlert className="size-3 shrink-0" />
           <span className="truncate">
-            <strong>WARNING:</strong> Skill not associated with any agents.
+            <strong>Warning:</strong> Skill not associated with any agents.
           </span>
         </span>
       )}

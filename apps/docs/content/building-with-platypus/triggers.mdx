@@ -45,7 +45,7 @@ trigger**, or choose **Create trigger** from the command menu.
 
 ### Pick the type and Agent
 
-- **Trigger Type** — **Cron**, **Event** or **Inbound**. This is fixed once the
+- **Trigger type** — **Cron**, **Event** or **Inbound**. This is fixed once the
   Trigger is created.
 - **Name** and **Description** — label the Trigger (description optional).
 - **Agent** — which Agent to run.
@@ -56,18 +56,18 @@ trigger**, or choose **Create trigger** from the command menu.
 
 ### Set the cadence (Cron)
 
-Choose a **Schedule Mode**:
+Choose a **Schedule mode**:
 
 - **Simple** — pick a **Frequency** (every 5 / 10 / 15 / 30 minutes, hourly,
   daily, weekly, or monthly). Depending on the frequency you'll also set the
-  **Hour**, **Minute**, **Day of Week**, or **Day of Month**.
-- **Advanced** — enter a raw **Cron Expression** (`minute hour day-of-month month
+  **Hour**, **Minute**, **Day of week**, or **Day of month**.
+- **Advanced** — enter a raw **Cron expression** (`minute hour day-of-month month
 day-of-week`), e.g. `0 9 * * *` for "every day at 9:00 AM".
 
 Set the **Timezone** — the schedule is evaluated in that zone. Search the list
 to find a zone, or choose **Show more** to see more of it at a time. A new Trigger
 defaults to the **Timezone** on your profile, then your browser's, then `UTC`;
-editing a Trigger shows the zone it was saved with. A **Next Run Preview** shows when it will fire next. Toggle **One-off
+editing a Trigger shows the zone it was saved with. A **Next run preview** shows when it will fire next. Toggle **One-off
 Trigger** to run once, at the first time the schedule names.
 
 A One-off Trigger is spent once it fires. It stays switched off for good: you
@@ -86,8 +86,8 @@ refused; delete one or wait for one to fire.
 
 <Callout type="warning">
   A cron expression has no year. A One-off Trigger for a date already past this
-  year does not fail: it fires on that date next year. Check the **Next Run
-  Preview** before you save.
+  year does not fail: it fires on that date next year. Check the **Next run
+  preview** before you save.
 </Callout>
 
 An Agent with the **Triggers** Tool set can create One-off Triggers too, for
@@ -169,7 +169,7 @@ and a caller can't talk an Agent into removing the integration it depends on.
 
 ### Finish
 
-Set **Max Runs to Keep** (the fewest recent run records to keep: 1 to 1,000,
+Set **Max runs to keep** (the fewest recent run records to keep: 1 to 1,000,
 default 10), optionally
 enable **Web search** (web search on the resolved Provider — its built-in tool,
 or a Web-search backend selected on it; see [Providers &
@@ -261,8 +261,7 @@ new run instead of being handed the stuck one.
   as _failed_ with a reason naming the repeated tool, so it can't quietly burn
   its whole step budget. (Only unattended work is stopped this way: Trigger
   runs and Sub-Agents. The top-level Turn is not.)
-- Older run records are pruned automatically, keeping at least the newest **Max
-  Runs to Keep** non-suppressed runs.
+- Older run records are pruned automatically, keeping at least the newest **Max runs to keep** non-suppressed runs.
 
 ### The run's Transcript
 
@@ -276,14 +275,14 @@ The run page shows the **Response** when the run left one, then its
 **Delegated tasks** when it delegated any, then the **Timeline**. Its ⋮ menu
 also offers **View session**, which opens the run's Session for the full
 Transcript. That Session is read-only in the app and is deleted with its run.
-It is the record [Extract Memories](#memories-in-a-run) reads.
+It is the record [Extract memories](#memories-in-a-run) reads.
 
 - **It isn't in the sidebar or the Agent's list of Sessions.** The sidebar lists
   Agents, and the list holds an Agent's interactive and A2A Sessions, so a Trigger firing every few
   minutes doesn't bury your own. Open a run's Session from its run.
 - **Its label is the Trigger's name and the run's start time** in UTC, worked
   out when shown.
-- **It is deleted with its run.** Pruning under **Max Runs to Keep** deletes the
+- **It is deleted with its run.** Pruning under **Max runs to keep** deletes the
   pruned runs' Sessions, the files stored in their messages and any delegated
   tasks those runs started, and deleting the Trigger deletes them all.
 
@@ -311,24 +310,22 @@ unrelated Notifications.
 
 The cap is deployment configuration set by your Operator, not a field on the
 Trigger: see [the run-rate
-breaker](/reference/backend-configuration#the-run-rate-breaker). **Max Runs to
-Keep** is not the ceiling — it is how much history to keep, and runs inside the
-breaker's window are kept beyond it. Suppressed runs do not count toward **Max
-Runs to Keep**; they have their own retention cap,
+breaker](/reference/backend-configuration#the-run-rate-breaker). **Max runs to keep** is not the ceiling — it is how much history to keep, and runs inside the
+breaker's window are kept beyond it. Suppressed runs do not count toward **Max runs to keep**; they have their own retention cap,
 `TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP`, on [the same reference
 page](/reference/backend-configuration#the-run-rate-breaker).
 
 ### Memories in a run
 
-A Trigger run does not carry your Memory unless its **Include Memories** is on.
-**Advanced settings → Include Memories** gives this Trigger's runs your
+A Trigger run does not carry your Memory unless its **Include memories** is on.
+**Advanced settings → Include memories** gives this Trigger's runs your
 Workspace's **User facts** and the Agent's recent **Session recaps** from your
 own Sessions, and lets the Agent search and open its past Sessions. It is
 **off** by default. With Memory off in the Workspace, a run gets nothing either
 way. With it on, the run also gets `searchPastSessions` and `readPastSession`,
 so it can search this Agent's earlier Session recaps and open the Session behind
 a match. With it off, the run gets neither tool. A Sub-Agent delegated to during
-the run gets your User facts when **Include Memories** is on, and never gets
+the run gets your User facts when **Include memories** is on, and never gets
 recaps or either past-Session tool.
 
 Off is the default because it keeps a firing repeatable. A run has no stored
@@ -338,7 +335,7 @@ cadence stay the same. Recaps of Trigger runs and A2A Sessions are never among
 the five. Turn it on where the Instruction is about you — a daily briefing, a
 summary written in your voice — and leave it off for a narrow, repetitive job.
 
-**Advanced settings → Extract Memories** writes a recap of each run, which this
+**Advanced settings → Extract memories** writes a recap of each run, which this
 Agent can find later. Runs never create User facts. It is **off** by default,
 because a run carries no preferences of yours to capture: with it on, whatever
 an event payload or an Inbound caller put in front of the Agent can land in that
@@ -664,7 +661,7 @@ says what to fix:
 | not found                     | The Tool set or MCP no longer exists. It is shown by id. Remove it from the Agent.                                                                                                                                                                     |
 | its Plugin failed to build it | The Plugin behind the Tool set failed or took longer than 20 seconds. Check the backend logs.                                                                                                                                                          |
 | misconfigured                 | The MCP has no URL. Edit the MCP.                                                                                                                                                                                                                      |
-| rejected its credentials      | The MCP refused its credentials. Fix its token, use **Re-authorize** on an **Authorization code (user)** MCP, or on a **Client credentials (service account)** MCP check the account's access and its **Issuer**, **Client ID** and **Client Secret**. |
+| rejected its credentials      | The MCP refused its credentials. Fix its token, use **Re-authorize** on an **Authorization code (user)** MCP, or on a **Client credentials (service account)** MCP check the account's access and its **Issuer**, **Client ID** and **Client secret**. |
 | unreachable                   | The MCP could not be reached in 20 seconds, and it had no tool list from the last day to use instead.                                                                                                                                                  |
 
 An MCP that was unreachable but listed its tools within the last day still
@@ -762,7 +759,7 @@ the icon is absent for a Provider that reports no cache detail.
 A run that never happened leaves no row in **Trigger runs** — unless it was the
 [run limit](#run-limits) that dropped it, which records a _Suppressed_ row. A
 run that did happen can be missing too: it was later pruned, once newer runs
-pushed it past the Trigger's [**Max Runs to Keep**](#what-a-run-does). For
+pushed it past the Trigger's [**Max runs to keep**](#what-a-run-does). For
 anything else the answer is in the backend logs. Every time an event reaches a
 Trigger that subscribes to it, Platypus writes a dispatch decision line naming
 the event, the Trigger, the Trigger's Agent, the Agents that were running when

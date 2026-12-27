@@ -279,8 +279,8 @@ export function ToolStatus({
     "input-available": "Running",
     "output-available": "Completed",
     "output-error": "Error",
-    "approval-requested": "Approval Requested",
-    "approval-responded": "Approval Responded",
+    "approval-requested": "Approval requested",
+    "approval-responded": "Approval responded",
     "output-denied": "Denied",
   };
 

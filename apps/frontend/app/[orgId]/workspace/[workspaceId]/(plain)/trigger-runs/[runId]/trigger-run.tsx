@@ -40,7 +40,7 @@ import { mergeRunEvents, nextSinceSeq } from "@/lib/run-timeline";
 export const RUN_DETAIL_POLL_MS = 5_000;
 
 export const RUN_DETAIL_ERROR_NOTICE =
-  "This run could not be read. It may have been pruned by the trigger's Max Runs to Keep, or it belongs to another workspace.";
+  "This run could not be read. It may have been pruned by the trigger's Max runs to keep, or it belongs to another workspace.";
 
 function SectionHeading({ children }: { children: ReactNode }) {
   return (

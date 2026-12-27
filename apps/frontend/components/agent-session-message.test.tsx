@@ -1860,7 +1860,7 @@ describe("AgentSessionMessage tool approvals", () => {
   it("offers no answer where the reply cannot be resumed", () => {
     renderMessage(waiting);
 
-    expect(screen.getByText("Approval Requested")).toBeInTheDocument();
+    expect(screen.getByText("Approval requested")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Approve" }),
     ).not.toBeInTheDocument();

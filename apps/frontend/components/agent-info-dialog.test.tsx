@@ -93,7 +93,7 @@ describe("AgentInfoDialog", () => {
     expect(screen.getByText("Unknown")).toBeInTheDocument();
     expect(screen.getByText("No instructions set")).toBeInTheDocument();
     expect(screen.getByText("Not set")).toBeInTheDocument();
-    expect(screen.queryByText("Input Placeholder")).not.toBeInTheDocument();
+    expect(screen.queryByText("Input placeholder")).not.toBeInTheDocument();
   });
 
   it("shows the input placeholder when the agent sets one", () => {

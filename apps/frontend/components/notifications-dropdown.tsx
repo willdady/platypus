@@ -324,7 +324,7 @@ export function NotificationsDropdown({
                   >
                     <div className="flex items-center gap-2 font-medium">
                       <Mail className="size-4" />
-                      Organization Invitation
+                      Organization invitation
                     </div>
                     <div className="text-xs text-muted-foreground line-clamp-2">
                       You&apos;ve been invited to join{" "}
