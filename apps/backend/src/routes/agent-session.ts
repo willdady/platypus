@@ -301,46 +301,49 @@ agentSession.get(
       id: agentSessionId,
       workspaceId,
     });
-    const { messages, tree } = await loadActivePath(
-      agentSessionId,
-      agentSessionRow.activeLeafId,
-    );
-    const summaries = await loadAgentSessionSummaries(agentSessionId);
-    const [recap] = await db
-      .select({
-        text: agentSessionRecapTable.recap,
-        updatedAt: agentSessionRecapTable.updatedAt,
-      })
-      .from(agentSessionRecapTable)
-      .where(eq(agentSessionRecapTable.agentSessionId, agentSessionId))
-      .limit(1);
-    const label = await agentSessionLabelForLoaded({
-      agentSession: agentSessionRow,
-      messages,
-    });
-    const agentState = await agentSessionAgentState(
-      db,
-      agentSessionRow,
-      workspaceId,
-    );
-    const delegatedBy = agentSessionRow.parentAgentSessionId
-      ? (
-          await loadDelegatedBy(
-            [agentSessionRow.parentAgentSessionId],
-            workspaceId,
-          )
-        ).get(agentSessionRow.parentAgentSessionId)
-      : undefined;
+    const parentAgentSessionId = agentSessionRow.parentAgentSessionId;
+    const [path, summaries, recapRows, agentState, delegatedBy] =
+      await Promise.all([
+        loadActivePath(agentSessionId, agentSessionRow.activeLeafId),
+        loadAgentSessionSummaries(agentSessionId),
+        db
+          .select({
+            text: agentSessionRecapTable.recap,
+            updatedAt: agentSessionRecapTable.updatedAt,
+          })
+          .from(agentSessionRecapTable)
+          .where(eq(agentSessionRecapTable.agentSessionId, agentSessionId))
+          .limit(1),
+        agentSessionAgentState(db, agentSessionRow, workspaceId),
+        parentAgentSessionId
+          ? loadDelegatedBy([parentAgentSessionId], workspaceId).then(
+              (delegated) => delegated.get(parentAgentSessionId),
+            )
+          : Promise.resolve(undefined),
+      ]);
+    const { messages, tree } = path;
+    const [recap] = recapRows;
     const lastMessage = messages.at(-1);
-    const automaticRepliesPaused =
+    const shouldLoadWaitingInbox =
       isOwnInboxSession(agentSessionRow) &&
       agentState === null &&
       !agentSessionRunIsLive(agentSessionRow) &&
-      !(lastMessage !== undefined && awaitsApproval(lastMessage))
+      !(lastMessage !== undefined && awaitsApproval(lastMessage));
+    const [label, waiting] = await Promise.all([
+      agentSessionLabelForLoaded({
+        agentSession: agentSessionRow,
+        messages,
+      }),
+      shouldLoadWaitingInbox
+        ? listWaitingInboxEntries(agentSessionId)
+        : Promise.resolve(null),
+    ]);
+    const automaticRepliesPaused =
+      waiting !== null
         ? automaticRepliesPausedFor({
             session: agentSessionRow,
             messages,
-            waiting: await listWaitingInboxEntries(agentSessionId),
+            waiting,
           })
         : null;
     return c.json({

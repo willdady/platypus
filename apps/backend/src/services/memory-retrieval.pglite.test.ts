@@ -11,8 +11,9 @@ import type { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
 
-const { holder } = vi.hoisted(() => ({
+const { holder, queries } = vi.hoisted(() => ({
   holder: { db: undefined as ReturnType<typeof drizzle> | undefined },
+  queries: [] as { query: string; params: unknown[] }[],
 }));
 vi.mock("../index.ts", () => ({
   get db() {
@@ -30,11 +31,18 @@ const {
 let pg: PGlite;
 beforeAll(async () => {
   pg = await migratedPglite();
-  holder.db = drizzle(pg);
+  holder.db = drizzle(pg, {
+    logger: {
+      logQuery(query, params) {
+        queries.push({ query, params });
+      },
+    },
+  });
 }, 60_000);
 afterAll(() => pg.close());
 
 beforeEach(async () => {
+  queries.length = 0;
   await pg.exec(`
     DELETE FROM "organization";
     DELETE FROM "provider";
@@ -101,6 +109,83 @@ const session = async (
        VALUES ($1, $2, '[]', $3)`,
       [id, recap, recapUpdatedAt],
     );
+  }
+};
+
+const seedLongExcerptSession = async ({
+  count,
+  excludedFrom,
+}: {
+  count: number;
+  excludedFrom?: number;
+}) => {
+  const leafId = `m${String(count - 1).padStart(4, "0")}`;
+  await pg.query(
+    `INSERT INTO "agent_session"
+       ("id", "workspace_id", "agent_id", "last_turn_at")
+     VALUES ('prev', 'ws-1', 'agent-1', '2026-05-03T12:00:00Z')`,
+  );
+  await pg.query(
+    `INSERT INTO "agent_session_message"
+       ("agent_session_id", "id", "parent_id", "role", "parts", "memory_excluded", "created_at")
+     SELECT
+       'prev',
+       'm' || lpad(i::text, 4, '0'),
+       CASE
+         WHEN i = 0 THEN NULL
+         ELSE 'm' || lpad((i - 1)::text, 4, '0')
+       END,
+       'user',
+       jsonb_build_array(
+         jsonb_build_object(
+           'type', 'text',
+           'text', lpad(i::text, 4, '0') || '-' || repeat('x', 95)
+         )
+       ),
+       i >= $2::int,
+       timestamptz '2026-05-01T00:00:00Z' + make_interval(secs => i)
+     FROM generate_series(0, $1::int - 1) AS i`,
+    [count, excludedFrom ?? count],
+  );
+  await pg.query(
+    `UPDATE "agent_session" SET "active_leaf_id" = $1 WHERE "id" = 'prev'`,
+    [leafId],
+  );
+  return leafId;
+};
+
+const expectedExcerptLines = (start: number) =>
+  Array.from(
+    { length: 18 },
+    (_, offset) =>
+      `user: ${String(start + offset).padStart(4, "0")}-${"x".repeat(95)}`,
+  );
+
+const queriesWith = (column: string) =>
+  queries.filter((row) => row.query.includes(`"${column}"`));
+
+const expectSliceQueries = ({
+  maxPartsIds,
+  minFlagQueries = 1,
+}: {
+  maxPartsIds: number;
+  minFlagQueries?: number;
+}) => {
+  const partsQueries = queriesWith("parts");
+  expect(partsQueries.length).toBeGreaterThan(0);
+  let loadedIds = 0;
+  for (const { query, params } of partsQueries) {
+    expect(query.toLowerCase()).toContain('"id" in');
+    expect(params.length - 1).toBeLessThanOrEqual(50);
+    loadedIds += params.length - 1;
+  }
+  expect(loadedIds).toBeLessThanOrEqual(maxPartsIds);
+  const flagQueries = queriesWith("memory_excluded");
+  expect(flagQueries.length).toBeGreaterThanOrEqual(minFlagQueries);
+  for (const { query, params } of flagQueries) {
+    expect(query.toLowerCase()).toContain('"id" in');
+    expect(params.length).toBeGreaterThan(1);
+    expect(params.length - 1).toBeLessThanOrEqual(50);
   }
 };
 
@@ -367,6 +452,44 @@ describe("retrieveMemorySnapshot on the migrated schema", () => {
       "ws1-session",
     ]);
   });
+  it("keeps a long Session's excerpt the same while loading only slices from its end", async () => {
+    const leafId = await seedLongExcerptSession({ count: 500 });
+    queries.length = 0;
+
+    const excerpt = await retrieveSessionRecapExcerpt({
+      id: "prev",
+      activeLeafId: leafId,
+      lastTurnAt: new Date("2026-05-03T12:00:00Z"),
+      createdAt: new Date("2026-05-01T12:00:00Z"),
+    });
+
+    expect(excerpt).toEqual({
+      agentSessionId: "prev",
+      date: "2026-05-03",
+      text: expectedExcerptLines(482).join("\n\n"),
+      excerpt: true,
+    });
+    expectSliceQueries({ maxPartsIds: 50 });
+  });
+
+  it("reads memoryExcluded for each loaded slice and skips an excluded tail", async () => {
+    const leafId = await seedLongExcerptSession({
+      count: 300,
+      excludedFrom: 275,
+    });
+    queries.length = 0;
+
+    const excerpt = await retrieveSessionRecapExcerpt({
+      id: "prev",
+      activeLeafId: leafId,
+      lastTurnAt: null,
+      createdAt: new Date("2026-05-01T12:00:00Z"),
+    });
+
+    expect(excerpt?.text).toBe(expectedExcerptLines(257).join("\n\n"));
+    expectSliceQueries({ maxPartsIds: 299, minFlagQueries: 2 });
+  });
+
   it("shows steering in an excerpt as the User's words, in place", async () => {
     await pg.exec(`
       INSERT INTO "agent_session"

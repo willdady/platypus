@@ -8,6 +8,7 @@ import {
   useTempDiskStorage,
   putStoredFiles,
   isStored,
+  flushAsyncWork,
   type Row,
   type Store,
 } from "../test-utils.ts";
@@ -15,14 +16,44 @@ import { mockLogger } from "../test-setup.ts";
 import type { FakeDbOptions } from "../fake-db.ts";
 import { getStorage } from "../storage/index.ts";
 
-const { mockPrepareTurn, mockValidateTurnAttachments, mockCancelRun } =
-  vi.hoisted(() => ({
-    mockPrepareTurn: vi.fn(),
-    mockValidateTurnAttachments: vi.fn().mockResolvedValue(undefined),
-    mockCancelRun: vi.fn(),
-  }));
+const {
+  mockPrepareTurn,
+  mockValidateTurnAttachments,
+  mockCancelRun,
+  summaryGate,
+} = vi.hoisted(() => ({
+  mockPrepareTurn: vi.fn(),
+  mockValidateTurnAttachments: vi.fn().mockResolvedValue(undefined),
+  mockCancelRun: vi.fn(),
+  summaryGate: {
+    blocking: false,
+    entered: undefined as (() => void) | undefined,
+    release: undefined as (() => void) | undefined,
+  },
+}));
 
 vi.mock("../runs/run-cancel.ts", () => ({ cancelRun: mockCancelRun }));
+
+vi.mock("../services/agent-session-summary.ts", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("../services/agent-session-summary.ts")
+    >();
+  return {
+    ...actual,
+    loadAgentSessionSummaries: async (
+      ...args: Parameters<typeof actual.loadAgentSessionSummaries>
+    ) => {
+      if (summaryGate.blocking) {
+        summaryGate.entered?.();
+        await new Promise<void>((resolve) => {
+          summaryGate.release = resolve;
+        });
+      }
+      return actual.loadAgentSessionSummaries(...args);
+    },
+  };
+});
 
 vi.mock("../services/workspace-lock.ts", async (importOriginal) => {
   const actual =
@@ -1225,6 +1256,47 @@ describe("Session Routes", () => {
       expect(body).not.toHaveProperty("lastTurnAt");
       expect(body).not.toHaveProperty("runHeartbeatAt");
       expect(body).not.toHaveProperty("a2aEndpointId");
+    });
+
+    it("runs the independent Session queries together", async () => {
+      mockSession();
+      const fake = seedTenant({
+        agent_session: [{ id: "chat-1", workspaceId, activeLeafId: "u1" }],
+        agent_session_message: [stored("u1", null, "user", 1)],
+        agent_session_recap: [
+          {
+            agentSessionId: "chat-1",
+            recap: "The recap.",
+            coveredMessages: [],
+            updatedAt: new Date("2026-03-01T00:00:00.000Z"),
+          },
+        ],
+      });
+      const entered = Promise.withResolvers<void>();
+      summaryGate.blocking = true;
+      summaryGate.entered = entered.resolve;
+      try {
+        const pending = app.request(`${baseUrl}/chat-1`);
+        await entered.promise;
+        await flushAsyncWork();
+
+        expect(
+          fake.queries.some((row) => row.table === "agent_session_recap"),
+        ).toBe(true);
+
+        summaryGate.release?.();
+        const res = await pending;
+        expect(res.status).toBe(200);
+        expect(await res.json()).toMatchObject({
+          recap: { text: "The recap." },
+          messages: [{ id: "u1", role: "user" }],
+        });
+      } finally {
+        summaryGate.blocking = false;
+        summaryGate.entered = undefined;
+        summaryGate.release?.();
+        summaryGate.release = undefined;
+      }
     });
 
     it("returns the Session recap, or null when it has none", async () => {
