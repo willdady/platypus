@@ -11,6 +11,7 @@ import {
 import { FormTextField } from "@/components/form-text-field";
 import { FormSwitchField } from "@/components/form-switch-field";
 import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/icon-action";
 import { ListError, ListState } from "@/components/list-state";
 import { SwitchGridSkeleton } from "@/components/form-skeleton";
 import Link from "next/link";
@@ -202,51 +203,50 @@ export function InvitationForm({ orgId, onSuccess }: InvitationFormProps) {
                       Application order
                     </p>
                     <ol className="flex flex-col gap-2">
-                      {blueprintIds.map((id, index) => (
-                        <li
-                          key={id}
-                          className="flex items-center gap-2 rounded-md border bg-background px-3 py-2"
-                        >
-                          <span className="text-xs text-muted-foreground w-4">
-                            {index + 1}.
-                          </span>
-                          <span className="flex-1 text-sm">
-                            {blueprintsById.get(id)?.name ?? id}
-                          </span>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            disabled={isSubmitting || index === 0}
-                            onClick={() => moveBlueprint(index, -1)}
-                            aria-label="Move earlier"
+                      {blueprintIds.map((id, index) => {
+                        const blueprintName =
+                          blueprintsById.get(id)?.name ?? id;
+                        return (
+                          <li
+                            key={id}
+                            className="flex items-center gap-2 rounded-md border bg-background px-3 py-2"
                           >
-                            <ArrowUp />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            disabled={
-                              isSubmitting || index === blueprintIds.length - 1
-                            }
-                            onClick={() => moveBlueprint(index, 1)}
-                            aria-label="Move later"
-                          >
-                            <ArrowDown />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            disabled={isSubmitting}
-                            onClick={() => toggleBlueprint(id, false)}
-                            aria-label="Remove"
-                          >
-                            <X />
-                          </Button>
-                        </li>
-                      ))}
+                            <span className="text-xs text-muted-foreground w-4">
+                              {index + 1}.
+                            </span>
+                            <span className="flex-1 text-sm">
+                              {blueprintName}
+                            </span>
+                            <IconAction
+                              label={`Move ${blueprintName} earlier`}
+                              size="icon-xs"
+                              disabled={isSubmitting || index === 0}
+                              onClick={() => moveBlueprint(index, -1)}
+                            >
+                              <ArrowUp />
+                            </IconAction>
+                            <IconAction
+                              label={`Move ${blueprintName} later`}
+                              size="icon-xs"
+                              disabled={
+                                isSubmitting ||
+                                index === blueprintIds.length - 1
+                              }
+                              onClick={() => moveBlueprint(index, 1)}
+                            >
+                              <ArrowDown />
+                            </IconAction>
+                            <IconAction
+                              label={`Remove ${blueprintName}`}
+                              size="icon-xs"
+                              disabled={isSubmitting}
+                              onClick={() => toggleBlueprint(id, false)}
+                            >
+                              <X />
+                            </IconAction>
+                          </li>
+                        );
+                      })}
                     </ol>
                   </div>
                 )}

@@ -75,7 +75,11 @@ export function ArchivedAgentsSection({
             const detached = agent.reason === "detached";
             return (
               <li key={agent.id} className="flex items-center gap-3 px-3 py-2">
-                <AgentAvatar agent={agent} className="size-8 shrink-0" />
+                <AgentAvatar
+                  agent={agent}
+                  className="size-8 shrink-0"
+                  decorative
+                />
                 <span className="min-w-0 flex-1 truncate font-medium">
                   {hrefOf ? (
                     <Link href={hrefOf(agent.id)} className="hover:underline">

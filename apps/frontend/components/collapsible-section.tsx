@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import {
   Collapsible,
@@ -24,6 +24,8 @@ export function CollapsibleSection({
   children,
   className,
 }: CollapsibleSectionProps) {
+  const headingId = useId();
+  const descriptionId = useId();
   const stored = useSectionOpen(storageKey);
   // why: a local toggle wins, so the section still opens where storage can't be written
   const [toggled, setToggled] = useState<boolean | null>(null);
@@ -44,17 +46,30 @@ export function CollapsibleSection({
       onOpenChange={handleOpenChange}
       className={className}
     >
-      <CollapsibleTrigger className="group flex w-full items-start justify-between gap-2 text-left">
+      <div className="relative flex w-full items-start justify-between gap-2 text-left">
         <div className="flex flex-col">
-          <h2 className="text-xl font-semibold tracking-tight flex items-center gap-2">
+          <h2
+            id={headingId}
+            className="text-xl font-semibold tracking-tight flex items-center gap-2"
+          >
             {title}
           </h2>
           {description && (
-            <p className="text-sm text-muted-foreground">{description}</p>
+            <p id={descriptionId} className="text-sm text-muted-foreground">
+              {description}
+            </p>
           )}
         </div>
-        <ChevronDown className="mt-1 size-5 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-0 group-data-[state=closed]:-rotate-90" />
-      </CollapsibleTrigger>
+        <CollapsibleTrigger
+          aria-labelledby={
+            description ? `${headingId} ${descriptionId}` : headingId
+          }
+          // why: the stretched ::after keeps the whole header clickable
+          className="group mt-0.5 rounded-sm after:absolute after:inset-0 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ChevronDown className="size-5 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-0 group-data-[state=closed]:-rotate-90" />
+        </CollapsibleTrigger>
+      </div>
       <CollapsibleContent className="data-[state=open]:animate-collapsible-down data-[state=closed]:animate-collapsible-up overflow-hidden">
         <div className="flex flex-col gap-4 pt-4">{children}</div>
       </CollapsibleContent>

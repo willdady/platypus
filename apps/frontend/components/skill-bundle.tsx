@@ -6,13 +6,15 @@ import {
   FileArchive,
   FileUp,
   PencilLine,
-  SquareTerminal,
+  Box,
   TriangleAlert,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { Sandbox, Skill, SkillFile } from "@platypus/schemas";
 import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/icon-action";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FieldDescription } from "@/components/ui/field";
 import { ListState } from "@/components/list-state";
@@ -37,7 +39,7 @@ export function NeedsSandboxBadge({ skill }: { skill: Serialized<Skill> }) {
       variant="pill"
       title="This skill has scripts or binary files that only an agent with a Sandbox can use"
     >
-      <SquareTerminal />
+      <Box />
       Needs Sandbox
     </Badge>
   );
@@ -223,11 +225,13 @@ export function SkillBundleCard({
         )}
 
         {binariesSkipped && (
-          <p className="flex items-center gap-1 text-sm text-warning-foreground">
-            <TriangleAlert className="size-4" />
-            Some files in this Skill can&apos;t be copied to this
-            Workspace&apos;s Sandbox.
-          </p>
+          <Alert variant="warning">
+            <TriangleAlert />
+            <AlertDescription>
+              Some files in this Skill can&apos;t be copied to this
+              Workspace&apos;s Sandbox.
+            </AlertDescription>
+          </Alert>
         )}
 
         {files.length > 0 ? (
@@ -240,14 +244,13 @@ export function SkillBundleCard({
                 <span className="text-xs text-muted-foreground">
                   {formatSize(file.size)}
                 </span>
-                <Button variant="ghost" size="sm" asChild>
-                  <a
-                    href={`${skillUrl}/files/${file.id}`}
-                    aria-label={`Download ${file.path}`}
-                  >
-                    <Download />
-                  </a>
-                </Button>
+                <IconAction
+                  label={`Download ${file.path}`}
+                  href={`${skillUrl}/files/${file.id}`}
+                  plainAnchor
+                >
+                  <Download />
+                </IconAction>
               </li>
             ))}
           </ul>

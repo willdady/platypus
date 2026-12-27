@@ -1,8 +1,8 @@
 import { type ReactNode } from "react";
-import { Search } from "lucide-react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { BackButton } from "@/components/back-button";
 import { CommandMenu } from "@/components/command-menu";
+import { CommandShortcutHint } from "@/components/command-shortcut-hint";
 import { Header } from "@/components/header";
 import {
   HeaderActionsProvider,
@@ -15,7 +15,6 @@ import { WorkspaceMenu } from "@/components/workspace-menu";
 import { WorkspaceRail } from "@/components/workspace-rail";
 import { WorkspaceScrollContainer } from "@/components/workspace-scroll-container";
 import { WorkspaceSwitcher } from "@/components/workspace-switcher";
-import { Kbd } from "@/components/ui/kbd";
 import {
   SidebarInset,
   SidebarProvider,
@@ -98,11 +97,7 @@ export function WorkspaceShell({
               </div>
             }
             rightContent={<HeaderActionsSlot />}
-            endContent={
-              <Kbd className="hidden text-sm font-sans xl:flex">
-                <Search className="size-4" /> ⌘K
-              </Kbd>
-            }
+            endContent={<CommandShortcutHint />}
             scope={workspaceId ? { orgId, workspaceId } : { orgId }}
           />
           {children}

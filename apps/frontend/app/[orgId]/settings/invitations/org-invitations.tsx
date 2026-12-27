@@ -73,20 +73,9 @@ function OrgInvitationsPage() {
       case "accepted":
         return <Badge variant="success">Accepted</Badge>;
       case "declined":
-        return (
-          <Badge
-            variant="outline"
-            className="border-destructive/30 bg-destructive/10 text-destructive"
-          >
-            Declined
-          </Badge>
-        );
+        return <Badge variant="secondary">Declined</Badge>;
       case "expired":
-        return (
-          <Badge variant="outline" className="bg-muted text-muted-foreground">
-            Expired
-          </Badge>
-        );
+        return <Badge variant="outline">Expired</Badge>;
       default:
         return <Badge variant="outline">{status}</Badge>;
     }

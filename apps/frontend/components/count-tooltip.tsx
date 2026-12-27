@@ -14,11 +14,21 @@ export function CountTooltip({
   noun: string;
   names: readonly string[];
 }) {
+  const count = names.length;
+  const countLabel = `${count} ${noun}${count !== 1 ? "s" : ""}`;
   const label = (
     <span className="flex shrink-0 items-center gap-1 cursor-default whitespace-nowrap">
       {icon}
-      {names.length} {noun}
-      {names.length !== 1 && "s"}
+      {names.length > 0 ? (
+        <>
+          <span aria-hidden="true">{countLabel}</span>
+          <span className="sr-only">
+            {countLabel}: {names.join(", ")}
+          </span>
+        </>
+      ) : (
+        countLabel
+      )}
     </span>
   );
   if (!names.length) return label;
@@ -27,8 +37,8 @@ export function CountTooltip({
       <TooltipTrigger asChild>{label}</TooltipTrigger>
       <TooltipContent>
         <ul className="text-left">
-          {names.map((name) => (
-            <li key={name}>{name}</li>
+          {names.map((name, index) => (
+            <li key={index}>{name}</li>
           ))}
         </ul>
       </TooltipContent>

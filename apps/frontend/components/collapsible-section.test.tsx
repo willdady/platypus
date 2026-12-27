@@ -23,6 +23,26 @@ describe("CollapsibleSection", () => {
     expect(screen.queryByText("Section body")).not.toBeInTheDocument();
   });
 
+  it("keeps the heading outside the toggle button and labels it", () => {
+    render(
+      <CollapsibleSection
+        title="Skills"
+        description="Reusable instructions"
+        storageKey={KEY}
+      >
+        <p>Section body</p>
+      </CollapsibleSection>,
+    );
+
+    const heading = screen.getByRole("heading", { name: "Skills" });
+    const button = screen.getByRole("button", { name: /Skills/ });
+    expect(heading).not.toContainElement(button);
+    expect(button).toHaveAttribute(
+      "aria-labelledby",
+      `${heading.id} ${screen.getByText("Reusable instructions").id}`,
+    );
+  });
+
   // why: read during render, so a restored-open section paints open on its first frame
   it("opens on its first render when it was last left open", () => {
     localStorage.setItem(KEY, "true");

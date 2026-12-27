@@ -51,6 +51,30 @@ async function confirmDelete() {
 
 beforeEach(resetListHarness);
 
+describe("UsersList status badges", () => {
+  it("uses the shared success and warning variants", async () => {
+    await renderUsers([
+      { ...target, id: "v", email: "v@example.com", emailVerified: true },
+      {
+        ...target,
+        id: "u",
+        name: "Una",
+        email: "u@example.com",
+        emailVerified: false,
+      },
+    ]);
+
+    expect(screen.getByText("Verified")).toHaveClass(
+      "bg-success/10",
+      "text-success-foreground",
+    );
+    expect(screen.getByText("Unverified")).toHaveClass(
+      "bg-warning/10",
+      "text-warning-foreground",
+    );
+  });
+});
+
 describe("UsersList row actions", () => {
   it("puts Change password and Delete in the row's ⋮ menu", async () => {
     await renderUsers([target]);

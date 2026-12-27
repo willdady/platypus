@@ -93,7 +93,11 @@ export function OrgAgentsList({ orgId }: { orgId: string }) {
           />
         }
         media={(agent) => (
-          <AgentAvatar agent={agent} className="size-12 self-start" />
+          <AgentAvatar
+            agent={agent}
+            className="size-12 self-start"
+            decorative
+          />
         )}
         meta={(agent) =>
           canManage && (
@@ -106,6 +110,7 @@ export function OrgAgentsList({ orgId }: { orgId: string }) {
             </div>
           )
         }
+        href={(agent) => orgRoutes(orgId).settings.agentDetail(agent.id)}
         menu={
           canManage
             ? (agent) => (

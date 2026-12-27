@@ -102,6 +102,7 @@ function acceptedDelete(): Promise<WriteOutcome<unknown>> {
 function dialogElement({
   card: shownCard = card,
   labels = [],
+  columns = [],
   columnId = null,
   open = true,
   onOpenChange = () => {},
@@ -110,6 +111,7 @@ function dialogElement({
 }: {
   card?: Serialized<KanbanCard> | null;
   labels?: KanbanLabel[];
+  columns?: { id: string; name: string }[];
   columnId?: string | null;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -121,7 +123,7 @@ function dialogElement({
       <KanbanCardDialog
         card={shownCard}
         labels={labels}
-        columns={[]}
+        columns={columns}
         columnId={columnId}
         open={open}
         onOpenChange={onOpenChange}
@@ -283,6 +285,48 @@ describe("KanbanCardDialog edit comment", () => {
       expect(toastErrorSpy).toHaveBeenCalledWith("Comment not found"),
     );
     expect(mutateCommentsSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("KanbanCardDialog accessibility", () => {
+  it("names the dialog and its metadata controls", () => {
+    render(
+      dialogElement({
+        columns: [
+          { id: "col1", name: "To do" },
+          { id: "col2", name: "Done" },
+        ],
+        columnId: "col1",
+      }),
+    );
+
+    expect(
+      screen.getByRole("dialog", { name: /Card details/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: /Ship the release/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", { name: "Column" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", { name: "Priority" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Assignee" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Assign..." }),
+    ).toBeInTheDocument();
+  });
+
+  it("names the comment editor", () => {
+    comments = [existingComment];
+    renderDialog();
+
+    fireEvent.click(screen.getByText("Edit"));
+
+    expect(
+      screen.getByRole("textbox", { name: /^Edit comment by Bob/ }),
+    ).toBeInTheDocument();
   });
 });
 

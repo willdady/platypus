@@ -49,7 +49,7 @@ export function TokenDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <Alert>
+        <Alert variant="warning">
           <TriangleAlert />
           <AlertTitle>Shown only once</AlertTitle>
           <AlertDescription>{lostHint}</AlertDescription>

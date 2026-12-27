@@ -131,16 +131,9 @@ export function UsersList() {
                       {user.banned ? (
                         <Badge variant="destructive">Banned</Badge>
                       ) : user.emailVerified ? (
-                        <Badge variant="outline" className="text-success">
-                          Verified
-                        </Badge>
+                        <Badge variant="success">Verified</Badge>
                       ) : (
-                        <Badge
-                          variant="outline"
-                          className="text-warning-foreground"
-                        >
-                          Unverified
-                        </Badge>
+                        <Badge variant="warning">Unverified</Badge>
                       )}
                     </div>
                   </TableCell>

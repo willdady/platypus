@@ -36,6 +36,8 @@ import {
   TextareaSkeleton,
 } from "@/components/form-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { TriangleAlert } from "lucide-react";
 import type { Organization, Workspace, Context } from "@platypus/schemas";
 import { CONTEXT_MAX_LENGTH } from "@platypus/schemas";
 import { userRoutes } from "@/lib/routes";
@@ -240,20 +242,20 @@ export function WorkspaceContextForm({ contextId }: { contextId?: string }) {
               <Field data-invalid={!!validationErrors.workspaceId}>
                 <FieldLabel htmlFor="workspace">Workspace</FieldLabel>
                 {workspacesLoadError ? (
-                  <div
-                    role="alert"
-                    className="flex items-center gap-3 text-sm text-destructive"
-                  >
-                    <span>Couldn&apos;t load your workspaces.</span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={retryWorkspaces}
-                    >
-                      Retry
-                    </Button>
-                  </div>
+                  <Alert variant="destructive">
+                    <TriangleAlert />
+                    <AlertTitle>Couldn&apos;t load your workspaces.</AlertTitle>
+                    <AlertDescription>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={retryWorkspaces}
+                      >
+                        Retry
+                      </Button>
+                    </AlertDescription>
+                  </Alert>
                 ) : (
                   <Select
                     value={formData.workspaceId ?? ""}

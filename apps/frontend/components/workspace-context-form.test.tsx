@@ -321,6 +321,10 @@ describe("WorkspaceContextForm workspace read", () => {
     expect(
       screen.getByText("Couldn't load your workspaces."),
     ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveAttribute(
+      "data-variant",
+      "destructive",
+    );
     expect(consoleError).not.toHaveBeenCalled();
   });
 

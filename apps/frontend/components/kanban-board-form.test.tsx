@@ -63,6 +63,33 @@ describe("KanbanBoardForm success feedback", () => {
   });
 });
 
+describe("KanbanBoardForm label fields", () => {
+  it("names each label input and delete control and exposes the selected swatch", async () => {
+    setDataFor("/boards/b1", {
+      id: "b1",
+      name: "Roadmap",
+      description: "",
+      labels: [{ id: "l1", name: "Bug", color: "#ef4444" }],
+    });
+    render(<KanbanBoardForm orgId="org1" workspaceId="ws1" boardId="b1" />);
+
+    expect(
+      await screen.findByRole("textbox", { name: "Label name for Bug" }),
+    ).toHaveValue("Bug");
+    expect(
+      screen.getByRole("button", { name: "Delete label Bug" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Red" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Blue" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+});
+
 describe("KanbanBoardForm label errors", () => {
   it("shows a rejected labels write and clears it on the next label edit", async () => {
     setDataFor("/boards/b1", {

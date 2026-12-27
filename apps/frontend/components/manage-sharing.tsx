@@ -24,6 +24,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { CountTooltip } from "@/components/count-tooltip";
 import { useState, type ReactNode } from "react";
 import { useSWRConfig } from "swr";
 import { cn, sortByName } from "@/lib/utils";
@@ -39,6 +40,7 @@ import { useBackendUrl } from "@/components/auth-provider";
 import type { NamedResource } from "@/hooks/use-shared-resource-actions";
 import { ListError } from "@/components/list-state";
 import { LoadingRegion } from "@/components/list-skeletons";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AttachmentResourceType } from "@platypus/schemas";
 
@@ -126,7 +128,6 @@ export function SharedWithBadge({
     error,
     isLoading,
   } = useAttachments(orgId, resourceType, resourceId);
-  const count = attached.length;
 
   // why: skeleton sized to the loaded badge, so a count never reads as 0 first
   if (isLoading) {
@@ -138,12 +139,11 @@ export function SharedWithBadge({
   if (error && !data) {
     return (
       <Tooltip>
-        <TooltipTrigger
-          className="flex items-center gap-1 cursor-default text-xs text-destructive"
-          onClick={(e) => e.preventDefault()}
-        >
-          <TriangleAlert className="size-3" />
-          Workspaces unavailable
+        <TooltipTrigger asChild>
+          <span className="flex items-center gap-1 cursor-default text-xs text-destructive">
+            <TriangleAlert className="size-3" />
+            Workspaces unavailable
+          </span>
         </TooltipTrigger>
         <TooltipContent>Couldn&apos;t load shared workspaces.</TooltipContent>
       </Tooltip>
@@ -151,24 +151,13 @@ export function SharedWithBadge({
   }
 
   return (
-    <Tooltip>
-      <TooltipTrigger
-        className="flex items-center gap-1 cursor-default text-xs text-muted-foreground"
-        onClick={(e) => e.preventDefault()}
-      >
-        <FolderClosed className="size-3" />
-        {count} workspace{count !== 1 && "s"}
-      </TooltipTrigger>
-      {count > 0 && (
-        <TooltipContent>
-          <ul className="text-left">
-            {attached.map((a) => (
-              <li key={a.workspaceId}>{a.workspaceName}</li>
-            ))}
-          </ul>
-        </TooltipContent>
-      )}
-    </Tooltip>
+    <span className="text-xs text-muted-foreground">
+      <CountTooltip
+        icon={<FolderClosed className="size-3" />}
+        noun="workspace"
+        names={attached.map((a) => a.workspaceName)}
+      />
+    </span>
   );
 }
 
@@ -288,9 +277,9 @@ function ManageAttachmentsContent({
       </DialogHeader>
 
       {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
 
       {attLoading ? (
@@ -365,9 +354,11 @@ function ManageAttachmentsContent({
                       key={ws.id}
                       value={`${ws.name} ${ws.id}`}
                       disabled={busyId === ws.id}
+                      aria-checked={isAtt}
                       onSelect={() => toggle(ws.id, isAtt)}
                     >
                       <Check
+                        aria-hidden="true"
                         className={cn(
                           "mr-2 size-4",
                           isAtt ? "opacity-100" : "opacity-0",

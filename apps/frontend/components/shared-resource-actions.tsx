@@ -111,9 +111,9 @@ export function DetachSharedDialog<T extends NamedResource>({
           </DialogDescription>
         </DialogHeader>
         {detach.error && (
-          <p role="alert" className="text-sm text-destructive">
-            {detach.error}
-          </p>
+          <Alert variant="destructive">
+            <AlertDescription>{detach.error}</AlertDescription>
+          </Alert>
         )}
         <DialogFooter>
           <Button
@@ -206,9 +206,9 @@ export function PromoteSharedDialog<T extends NamedResource>({
           </Alert>
         )}
         {promote.error && promote.blockers.length === 0 && (
-          <p role="alert" className="text-sm text-destructive">
-            {promote.error}
-          </p>
+          <Alert variant="destructive">
+            <AlertDescription>{promote.error}</AlertDescription>
+          </Alert>
         )}
         <DialogFooter>
           <Button

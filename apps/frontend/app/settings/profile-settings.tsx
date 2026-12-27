@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { FormTextField } from "@/components/form-text-field";
 import { Label } from "@/components/ui/label";
 import { TimezoneCombobox } from "@/components/timezone-combobox";
+import { IconAction } from "@/components/icon-action";
 import { useIsHydrating } from "@/hooks/use-is-hydrating";
 import { getBrowserTimezone } from "@/lib/timezones";
 import { Pencil } from "lucide-react";
@@ -74,7 +75,7 @@ function UserSettingsPage() {
           {isEditing ? (
             <form
               noValidate
-              className="flex flex-col gap-2"
+              className="flex flex-col gap-4"
               onSubmit={(e) => {
                 e.preventDefault();
                 void nameForm.submit();
@@ -114,14 +115,12 @@ function UserSettingsPage() {
               <p className="text-sm text-muted-foreground">Name</p>
               <div className="flex items-center justify-between group">
                 <p className="font-medium">{user.name}</p>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Edit name"
+                <IconAction
+                  label="Edit name"
                   onClick={() => setIsEditing(true)}
                 >
                   <Pencil />
-                </Button>
+                </IconAction>
               </div>
             </>
           )}

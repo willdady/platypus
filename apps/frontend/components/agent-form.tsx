@@ -488,7 +488,8 @@ function AgentForm({
             <button
               type="button"
               onClick={() => avatarInputRef.current?.click()}
-              className="relative group flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="relative group flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+              aria-label="Choose avatar image"
               disabled={isSubmitting || readOnly}
             >
               <div className="size-20 rounded-full bg-muted flex items-center justify-center overflow-hidden border-2 border-dashed border-muted-foreground/20 hover:border-muted-foreground/40 transition-colors">
@@ -841,7 +842,11 @@ function AgentForm({
                         description={agent.description || "No description"}
                         descriptionClassName="line-clamp-6"
                         leading={
-                          <AgentAvatar agent={agent} className="size-6" />
+                          <AgentAvatar
+                            agent={agent}
+                            className="size-6"
+                            decorative
+                          />
                         }
                         checked={formData.subAgentIds.includes(agent.id)}
                         onCheckedChange={(checked) =>

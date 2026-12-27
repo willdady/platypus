@@ -129,6 +129,14 @@ describe("SkillGithubInstall", () => {
     expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("checkbox", { name: /pdf/ }));
     expect(screen.getByText(WARNING)).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveAttribute(
+      "data-variant",
+      "warning",
+    );
+    const badge = screen.getByText("Needs Sandbox");
+    // why: the icon is decorative, so no accessible query sees it
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(badge.querySelector("svg")).toHaveClass("lucide-box");
   });
 
   it("installs the picked Skills at the previewed commit and shows how each went", async () => {

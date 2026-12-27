@@ -81,6 +81,10 @@ describe("ManageAttachmentsDialog attach", () => {
     fireEvent.click(screen.getByText("Engineering"));
 
     expect(await screen.findByText("Already attached")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveAttribute(
+      "data-variant",
+      "destructive",
+    );
     expect(mutate).not.toHaveBeenCalled();
   });
 });
@@ -275,5 +279,23 @@ describe("loading states", () => {
     );
 
     expect(screen.getByText("0 workspaces")).toBeInTheDocument();
+  });
+
+  it("labels the workspace search and exposes which workspaces are attached", async () => {
+    mockScopedSWR({
+      "/attachments?": [{ workspaceId: "ws1", workspaceName: "Engineering" }],
+      "/workspaces": [{ id: "ws1", name: "Engineering" }],
+    });
+    await renderList(
+      <ManageAttachmentsDialog
+        orgId="org1"
+        resourceType="agent"
+        resource={{ id: "a1", name: "Support Bot" }}
+        onClose={() => {}}
+      />,
+    );
+
+    expect(screen.getByLabelText("Search workspaces")).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Engineering" })).toBeChecked();
   });
 });

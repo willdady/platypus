@@ -41,6 +41,8 @@ export function IconAction({
   variant = "ghost",
   size = "icon-sm",
   className,
+  "aria-pressed": ariaPressed,
+  "aria-busy": ariaBusy,
   children,
   ...target
 }: {
@@ -48,6 +50,8 @@ export function IconAction({
   variant?: ButtonProps["variant"];
   size?: ButtonProps["size"];
   className?: string;
+  "aria-pressed"?: boolean;
+  "aria-busy"?: boolean;
   children: ReactNode;
 } & IconActionTarget) {
   let trigger: ReactNode;
@@ -59,6 +63,8 @@ export function IconAction({
         variant={variant}
         className={className}
         aria-label={label}
+        aria-pressed={ariaPressed}
+        aria-busy={ariaBusy}
         disabled={target.disabled}
         onClick={target.onClick}
       >
@@ -73,6 +79,8 @@ export function IconAction({
         variant={variant}
         className={className}
         aria-label={label}
+        aria-pressed={ariaPressed}
+        aria-busy={ariaBusy}
       >
         {target.plainAnchor ? (
           <a href={target.href} download={target.download}>

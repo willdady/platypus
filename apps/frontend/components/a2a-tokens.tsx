@@ -16,6 +16,7 @@ import {
   FieldTitle,
 } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/icon-action";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -55,7 +56,10 @@ export function A2aTokens({
   const { ownsWorkspace } = useAuth();
   const readOnly = !ownsWorkspace;
 
-  const [issued, setIssued] = useState<string | null>(null);
+  const [issued, setIssued] = useState<{
+    token: string;
+    expiresAt: string | null;
+  } | null>(null);
 
   const accessRef = useRef<HTMLDivElement>(null);
   const tokenNameRef = useRef<HTMLInputElement>(null);
@@ -88,7 +92,7 @@ export function A2aTokens({
         data: { ...data, name: data.name.trim() },
       }),
     onSuccess: async (token) => {
-      setIssued(token.token);
+      setIssued({ token: token.token, expiresAt: token.tokenExpiresAt });
       setField("name", "");
       await mutate();
     },
@@ -106,7 +110,8 @@ export function A2aTokens({
         method: "POST",
       }),
     mutate,
-    onSuccess: (_token, data) => setIssued(data.token),
+    onSuccess: (_token, data) =>
+      setIssued({ token: data.token, expiresAt: data.tokenExpiresAt }),
   });
 
   const canIssueToken = !isIssuing && tokenForm.name.trim().length > 0;
@@ -160,24 +165,20 @@ export function A2aTokens({
                 </div>
                 {!readOnly && (
                   <div className="flex shrink-0 gap-2">
-                    <Button
-                      type="button"
+                    <IconAction
+                      label={`Regenerate token ${token.name}`}
                       variant="outline"
-                      size="icon"
-                      aria-label={`Regenerate token ${token.name}`}
                       onClick={() => regenerateToken.request(token)}
                     >
                       <RefreshCw />
-                    </Button>
-                    <Button
-                      type="button"
+                    </IconAction>
+                    <IconAction
+                      label={`Delete token ${token.name}`}
                       variant="outline"
-                      size="icon"
-                      aria-label={`Delete token ${token.name}`}
                       onClick={() => tokenDelete.request(token)}
                     >
                       <Trash2 />
-                    </Button>
+                    </IconAction>
                   </div>
                 )}
               </li>
@@ -256,7 +257,8 @@ export function A2aTokens({
 
       {issued && (
         <A2aTokenDialog
-          token={issued}
+          token={issued.token}
+          expiresAt={issued.expiresAt}
           cardUrl={cardUrl}
           onClose={() => setIssued(null)}
         />

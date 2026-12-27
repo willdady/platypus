@@ -7,7 +7,7 @@ import {
   CircleCheck,
   CircleX,
   ExternalLink,
-  SquareTerminal,
+  Box,
   TriangleAlert,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -42,7 +42,7 @@ export function ThirdPartyScriptsAlert({
   action: "installing" | "updating";
 }) {
   return (
-    <Alert>
+    <Alert variant="warning">
       <TriangleAlert />
       <AlertTitle>Third-party scripts</AlertTitle>
       <AlertDescription>
@@ -96,7 +96,7 @@ function CandidateRow({
             {skill.name ?? skill.skillPath}
             {skill.needsSandbox && (
               <Badge variant="pill">
-                <SquareTerminal />
+                <Box />
                 Needs Sandbox
               </Badge>
             )}

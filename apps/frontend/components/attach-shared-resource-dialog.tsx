@@ -8,6 +8,7 @@ import { ATTACHMENT_RESOURCE_LABELS } from "@/lib/attachment-resource";
 import { useBackendUrl } from "@/components/auth-provider";
 import type { AttachmentResourceType } from "@platypus/schemas";
 import { Button } from "./ui/button";
+import { Alert, AlertDescription } from "./ui/alert";
 import {
   Dialog,
   DialogContent,
@@ -105,9 +106,9 @@ function AttachSharedDialogContent({
         </DialogDescription>
       </DialogHeader>
       {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
       {isLoading ? (
         <LoadingRegion label={`Loading shared ${label}s`}>

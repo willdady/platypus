@@ -18,6 +18,7 @@ import {
 import { FormTextField } from "@/components/form-text-field";
 import { FormSelectField } from "@/components/form-select-field";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { ReadOnlyAlert } from "@/components/read-only-alert";
 import { SelectGroup, SelectItem, SelectLabel } from "@/components/ui/select";
@@ -795,12 +796,13 @@ function McpForm({
                           </p>
                           <div className="flex flex-wrap gap-1">
                             {testResult.toolNames.map((name) => (
-                              <span
+                              <Badge
                                 key={name}
-                                className="inline-flex items-center px-2 py-0.5 rounded text-xs font-mono bg-muted text-muted-foreground"
+                                variant="secondary"
+                                className="rounded font-mono text-xs"
                               >
                                 {name}
-                              </span>
+                              </Badge>
                             ))}
                           </div>
                         </div>
@@ -808,19 +810,20 @@ function McpForm({
                     {testResult.invalidToolNames &&
                       testResult.invalidToolNames.length > 0 && (
                         <div>
-                          <p className="text-xs font-medium mb-1 text-destructive">
+                          <p className="text-xs font-medium mb-1 text-warning-foreground">
                             These tools&apos; names are too long once namespaced
                             and will be unavailable. Rename this MCP shorter to
                             fix this:
                           </p>
                           <div className="flex flex-wrap gap-1">
                             {testResult.invalidToolNames.map((name) => (
-                              <span
+                              <Badge
                                 key={name}
-                                className="inline-flex items-center px-2 py-0.5 rounded text-xs font-mono bg-destructive/10 text-destructive"
+                                variant="warning"
+                                className="rounded font-mono text-xs"
                               >
                                 {name}
-                              </span>
+                              </Badge>
                             ))}
                           </div>
                         </div>

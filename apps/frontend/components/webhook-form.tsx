@@ -29,6 +29,7 @@ import {
 import { FormTextField } from "@/components/form-text-field";
 import { FormSwitchField } from "@/components/form-switch-field";
 import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/icon-action";
 import { Switch } from "@/components/ui/switch";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
@@ -353,27 +354,23 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
                   readOnly
                   className="font-mono"
                 />
-                <Button
-                  type="button"
+                <IconAction
+                  label="Show signing secret"
                   variant="outline"
-                  size="icon"
-                  aria-label="Show signing secret"
                   aria-pressed={showSecret}
                   className="shrink-0"
                   onClick={() => setShowSecret(!showSecret)}
                 >
                   {showSecret ? <EyeOff /> : <Eye />}
-                </Button>
-                <Button
-                  type="button"
+                </IconAction>
+                <IconAction
+                  label="Copy signing secret"
                   variant="outline"
-                  size="icon"
-                  aria-label="Copy signing secret"
                   className="shrink-0"
                   onClick={handleCopySecret}
                 >
                   <Copy />
-                </Button>
+                </IconAction>
                 <Button
                   type="button"
                   variant="outline"

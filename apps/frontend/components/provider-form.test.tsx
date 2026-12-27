@@ -547,6 +547,20 @@ describe("ProviderForm model cards", () => {
     expect(modelCard("qwen")).toHaveTextContent("Context window: 131,072");
   });
 
+  it("shows a Reasoning map indicator on a model card", () => {
+    renderEditForm([
+      {
+        id: "reasoner",
+        passthroughFileTypes: [],
+        reasoning: { thinking: { on: { think: true }, off: { think: false } } },
+      },
+      { id: "plain", passthroughFileTypes: [] },
+    ]);
+
+    expect(modelCard("reasoner")).toHaveTextContent("Reasoning map");
+    expect(modelCard("plain")).not.toHaveTextContent("Reasoning map");
+  });
+
   it("shows No models yet. for an empty list", () => {
     renderEditForm([]);
 
@@ -1527,8 +1541,12 @@ describe("ProviderForm Web search selector", () => {
     const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
 
     renderWithAdvancedOpen({});
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Built-in search is unavailable",
+    expect(
+      screen.getByText("Built-in search is unavailable"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveAttribute(
+      "data-variant",
+      "warning",
     );
     const updateButton = screen.getByRole("button", { name: "Update" });
     expect(updateButton).toBeDisabled();

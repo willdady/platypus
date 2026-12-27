@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import {
   authMock,
   mockScopedSWR,
@@ -31,6 +31,18 @@ describe("A2aEndpointsPage", () => {
     expect(
       screen.getByText("Runs act as you, with all of the agent's tools"),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText("Runs act as you, with all of the agent's tools"),
+    ).toHaveClass("line-clamp-none");
+    expect(
+      screen
+        .getAllByRole("alert")
+        .find((alert) =>
+          within(alert).queryByText(
+            "Runs act as you, with all of the agent's tools",
+          ),
+        ),
+    ).toHaveAttribute("data-variant", "warning");
     expect(
       screen.getByText(/every run acts as you with every tool the agent has/),
     ).toBeInTheDocument();
