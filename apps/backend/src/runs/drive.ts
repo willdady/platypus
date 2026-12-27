@@ -58,6 +58,7 @@ import {
   normalizeWebToolMessage,
   normalizeWebToolParts,
 } from "./web-tool-normalize.ts";
+import { hasOnlyDeliveredParts } from "./first-output.ts";
 import { replaySeededParts } from "./replay-seeded-parts.ts";
 import { withAgentCausation, withChildCausation } from "../event-causation.ts";
 import type {
@@ -136,6 +137,7 @@ const decideTerminalStatus = (
     noProgress: NoProgressDetector | null;
     failOnStreamError: boolean;
     emptyAtOutputCeiling?: boolean;
+    emptyAutomaticReply?: boolean;
   },
 ): TerminalDecision => {
   const trip = opts.noProgress?.tripped() ?? null;
@@ -148,6 +150,12 @@ const decideTerminalStatus = (
   if (status === "succeeded" && opts.emptyAtOutputCeiling) {
     const failure =
       "The model hit its output limit before writing an answer. Raise the Provider model's Max output tokens.";
+    return { status: "failed", error: new Error(failure), failure };
+  }
+  // why: an empty automatic reply is not saved, so ending as succeeded would start it again at once, without limit
+  if (status === "succeeded" && opts.emptyAutomaticReply) {
+    const failure =
+      opts.failure ?? "The automatic reply ended without any output.";
     return { status: "failed", error: new Error(failure), failure };
   }
   if (!opts.failOnStreamError) return { status, error };
@@ -939,6 +947,8 @@ const runStreamedDrive = (
         noProgress,
         failOnStreamError:
           behavior.failOnStreamError || pipelineFailure !== undefined,
+        emptyAutomaticReply:
+          startNewMessage && (!latest || hasOnlyDeliveredParts(latest)),
       });
       events?.recorder.closeOpen(
         eventStatusForRun(decision.status),

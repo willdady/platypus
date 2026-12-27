@@ -93,6 +93,19 @@ const textReply = (text: string, id = `t${Math.random()}`) =>
     stream: convertArrayToReadableStream(streamChunks(text, id)),
   });
 
+const partsReply = (parts: LanguageModelV3StreamPart[]) =>
+  Promise.resolve({
+    stream: convertArrayToReadableStream<LanguageModelV3StreamPart>([
+      { type: "stream-start", warnings: [] },
+      ...parts,
+      {
+        type: "finish",
+        finishReason: { unified: "stop", raw: "stop" },
+        usage: USAGE,
+      },
+    ]),
+  });
+
 const toolCallReply = (toolName: string, toolCallId: string, input: object) =>
   Promise.resolve({
     stream: convertArrayToReadableStream<LanguageModelV3StreamPart>([
@@ -1080,6 +1093,53 @@ describe("automatic replies with the real AgentRunner", () => {
       ]);
     });
   });
+
+  it.each([
+    {
+      name: "the Provider rejects the call",
+      respond: () => Promise.reject(new Error("401 bad key")),
+    },
+    {
+      name: "the stream reports an error",
+      respond: () =>
+        partsReply([{ type: "error", error: new Error("overloaded") }]),
+    },
+    { name: "the completion is empty", respond: () => partsReply([]) },
+  ])(
+    "ends as failed and does not loop when an automatic reply has no output because $name",
+    async ({ respond }) => {
+      await seedParentPath();
+      let calls = 0;
+      providerState.models.set(
+        "parent-model",
+        new MockLanguageModelV3({
+          // why: bounded, so a regression fails the count instead of hanging the run
+          doStream: () => (++calls > 5 ? textReply("Too late.") : respond()),
+          doGenerate: () => Promise.reject(new Error("no generation")),
+        }),
+      );
+
+      expect(
+        await startNextTurnFromInbox({
+          agentSessionId: SESSION,
+          workspaceId: WORKSPACE,
+        }),
+      ).toBe("started");
+      await waitForStatus("failed");
+      await new Promise((resolve) => setTimeout(resolve, 200));
+
+      expect(calls).toBe(1);
+      expect(await sessionStatus()).toBe("failed");
+      expect(await activeLeafId()).toBe("a-1");
+      expect((await inboxRows()).map((row) => row.state)).toEqual(["waiting"]);
+      expect(
+        await startNextTurnFromInbox({
+          agentSessionId: SESSION,
+          workspaceId: WORKSPACE,
+        }),
+      ).toBe("none");
+    },
+  );
 
   it("delivers results after a failed automatic Turn once the User sends a message", async () => {
     await seedParentPath();
