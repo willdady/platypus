@@ -82,7 +82,7 @@ export function MemberEditDialog({
           <FieldSet>
             <FieldGroup>
               <FormSelectField
-                label="Org Role"
+                label="Org role"
                 name="role"
                 value={role}
                 onValueChange={(value) => setField("role", value)}

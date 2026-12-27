@@ -47,7 +47,7 @@ function renderDialog(onOpenChange = vi.fn()) {
 async function changeRoleToAdmin() {
   renderDialog();
   await selectOption(
-    screen.getByRole("combobox", { name: "Org Role" }),
+    screen.getByRole("combobox", { name: "Org role" }),
     "Admin",
   );
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -64,7 +64,7 @@ describe("MemberEditDialog", () => {
     const onOpenChange = vi.fn();
     renderDialog(onOpenChange);
     await selectOption(
-      screen.getByRole("combobox", { name: "Org Role" }),
+      screen.getByRole("combobox", { name: "Org role" }),
       "Admin",
     );
 

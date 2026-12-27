@@ -48,7 +48,7 @@ function OrgMembersPage() {
             tableClassName="min-w-[600px]"
             columns={[
               { header: "User", cell: <UserCellSkeleton /> },
-              { header: "Org Role", cell: <BadgeSkeleton className="w-14" /> },
+              { header: "Org role", cell: <BadgeSkeleton className="w-14" /> },
               {
                 header: "Actions",
                 className: "text-right",
