@@ -7,10 +7,8 @@ import { raceCancellation } from "./transport.ts";
 import { findEntry, TRANSFER_BOUND } from "./find-entry.ts";
 import { classifyFilePart } from "../services/file-classification.ts";
 import { fileTextForModel } from "../services/file-gate.ts";
-import {
-  reduceImageForModel,
-  imageRefusalSentence,
-} from "../services/image-reduction.ts";
+import { reduceImageForModel } from "../services/image-reduction.ts";
+import { imageRefusalSentence } from "../file-validation-error.ts";
 import {
   relativePathSchema,
   fsEditInputSchema,

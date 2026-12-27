@@ -3880,10 +3880,12 @@ export const inboundTriggerConfigSchema = z
 
 export type InboundTriggerConfig = z.infer<typeof inboundTriggerConfigSchema>;
 
-// The bounds the Trigger form's `maxLength` / `min` / `max` attributes read.
+// The bounds the Trigger form, shared schemas and Tool read.
 export const TRIGGER_NAME_MIN_LENGTH = 1;
 export const TRIGGER_NAME_MAX_LENGTH = 100;
+export const TRIGGER_DESCRIPTION_MIN_LENGTH = 1;
 export const TRIGGER_DESCRIPTION_MAX_LENGTH = 500;
+export const TRIGGER_INSTRUCTION_MIN_LENGTH = 1;
 export const TRIGGER_INSTRUCTION_MAX_LENGTH = 10000;
 export const TRIGGER_MAX_RUNS_TO_KEEP_MIN = 1;
 export const TRIGGER_MAX_RUNS_TO_KEEP_MAX = 1000;
@@ -3910,7 +3912,10 @@ export const triggerBaseSchema = z.object({
     .max(TRIGGER_DESCRIPTION_MAX_LENGTH)
     .nullable()
     .optional(),
-  instruction: z.string().min(1).max(TRIGGER_INSTRUCTION_MAX_LENGTH),
+  instruction: z
+    .string()
+    .min(TRIGGER_INSTRUCTION_MIN_LENGTH)
+    .max(TRIGGER_INSTRUCTION_MAX_LENGTH),
   enabled: z.boolean().default(true),
   maxRunsToKeep: z
     .number()
