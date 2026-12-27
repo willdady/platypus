@@ -51,15 +51,15 @@ After `code-review`'s two sections, end with one line: **Approve**, **Request ch
 
 Say whether the requested changes are minor.
 
-## 6. Post (only when the user asks)
-
-Write the body to `$TMPDIR/pr-N-review.md`, then `gh pr review N --approve|--request-changes|--comment --body-file $TMPDIR/pr-N-review.md`. `gh` runs as `willdady`, so it cannot approve his own PRs; say so and leave approval to him.
-
 Close the review with one question:
 
 - **Approve**: approve (skip on the user's own PRs), squash-merge and remove the worktree? If there are nits, offer to fix them first.
 - **Minor changes**: offer first to fix them yourself, push to the PR branch and merge, with "request changes" as the alternative.
 - **A redesign or product decision**: offer only "request changes".
+
+## 6. Post (only when the user asks)
+
+Write the body to `$TMPDIR/pr-N-review.md`, then `gh pr review N --approve|--request-changes|--comment --body-file $TMPDIR/pr-N-review.md`. `gh` runs as `willdady`, so it cannot approve his own PRs; say so and leave approval to him.
 
 ## 7. Clean up
 
