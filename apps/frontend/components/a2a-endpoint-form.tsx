@@ -21,13 +21,18 @@ import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { A2aEndpointNotices } from "@/components/a2a-endpoint-notices";
 import { A2aTokens, ACCESS_SECTION_ID } from "@/components/a2a-tokens";
+import { ReadOnlyAlert } from "@/components/read-only-alert";
 import { useAuth } from "@/components/auth-provider";
 import { useEntityDelete, useEntityForm } from "@/hooks/use-entity-form";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { workspaceRoutes } from "@/lib/routes";
 import type { Serialized } from "@/lib/api-write";
 
-type Endpoint = Serialized<A2aEndpoint> & { tokens: Serialized<A2aToken>[] };
+type Endpoint = Serialized<A2aEndpoint> & {
+  tokens: Serialized<A2aToken>[];
+  agentName?: string;
+  agentArchived?: boolean;
+};
 
 const INITIAL_DATA = {
   agentId: "",
@@ -142,6 +147,12 @@ function A2aEndpointForm({
         void submit();
       }}
     >
+      {readOnly && (
+        <ReadOnlyAlert>
+          Only the Workspace Owner can create or edit A2A endpoints in this
+          Workspace.
+        </ReadOnlyAlert>
+      )}
       <A2aEndpointNotices orgId={orgId} workspaceId={workspaceId} />
 
       <FieldSet className="mb-6">
@@ -160,6 +171,12 @@ function A2aEndpointForm({
                 : "The agent outside callers talk to."
             }
           >
+            {endpoint?.agentArchived &&
+              !agents.some((agent) => agent.id === endpoint.agentId) && (
+                <SelectItem value={endpoint.agentId} disabled>
+                  {endpoint.agentName ?? "Unknown Agent"} (archived)
+                </SelectItem>
+              )}
             {agents.map((agent) => (
               <SelectItem key={agent.id} value={agent.id}>
                 <AgentAvatar agent={agent} className="size-5" decorative />

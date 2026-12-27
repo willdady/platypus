@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import {
   authMock,
+  authState,
   swrMock,
   setData,
   setError,
@@ -250,6 +251,86 @@ describe("McpForm record revalidation", () => {
 
     expect(screen.getByLabelText("Name")).toHaveValue("Edited");
     expect(screen.getByText("Authorized")).toBeInTheDocument();
+  });
+});
+
+describe("McpForm read-only", () => {
+  afterEach(() => {
+    resetFormHarness();
+  });
+
+  it("is read-only for an undelegated Workspace Owner", () => {
+    authState.actor = "workspace-owner";
+    authState.workspaceDelegation = {
+      providerSelfManagement: false,
+      mcpSelfManagement: false,
+    };
+    setData({
+      id: "m1",
+      name: "Docs",
+      url: "http://mcp.test",
+      authType: "OAuth",
+      oauthClientId: "client-id",
+      oauthAuthorized: false,
+      scope: "workspace",
+    });
+
+    render(<McpForm orgId="org1" workspaceId="ws1" mcpId="m1" />);
+
+    expect(screen.getByText("Read-only")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Owner-managed MCP servers are turned off/),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toBeDisabled();
+    expect(screen.getByLabelText("URL")).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Test connection" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Authorize" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Update" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows a read-only create form to an undelegated Workspace Owner", () => {
+    authState.actor = "workspace-owner";
+    authState.workspaceDelegation = {
+      providerSelfManagement: false,
+      mcpSelfManagement: false,
+    };
+
+    render(<McpForm orgId="org1" workspaceId="ws1" />);
+
+    expect(screen.getByText("Read-only")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Owner-managed MCP servers are turned off/),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Save" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("is read-only for a Shared MCP opened from a Workspace", () => {
+    setData({
+      id: "m1",
+      name: "Shared",
+      url: "http://mcp.test",
+      authType: "None",
+      scope: "organization",
+    });
+
+    render(<McpForm orgId="org1" workspaceId="ws1" mcpId="m1" />);
+
+    expect(
+      screen.getByText(/managed at the Organization level/),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Update" }),
+    ).not.toBeInTheDocument();
   });
 });
 

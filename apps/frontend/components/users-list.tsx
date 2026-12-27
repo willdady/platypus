@@ -190,7 +190,9 @@ export function UsersList() {
           consequence={
             <>
               Their email is {deleteFlow.target.email}, and all of their data is
-              removed from the system.
+              removed from the system. Any Workspace they own is deleted too,
+              stopping any running Session reply, Trigger run or A2A task in it
+              first.
             </>
           }
           requireTypedConfirmation

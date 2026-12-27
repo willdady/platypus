@@ -8,6 +8,7 @@ import {
 } from "@platypus/schemas";
 import {
   authMock,
+  authState,
   swrMock,
   push,
   toastError,
@@ -802,6 +803,40 @@ describe("AgentForm Skills search", () => {
       screen.getByRole("searchbox", { name: "Search skills" }),
     ).toBeEnabled();
     expect(screen.getByRole("switch", { name: "Analysis" })).toBeDisabled();
+    expect(
+      screen.getByRole("link", { name: "Organization settings" }),
+    ).toHaveAttribute("href", "/org1/settings/agents/a1");
+  });
+
+  it("tells a Workspace Owner to clone a Shared Agent instead of linking to admin settings", async () => {
+    authState.actor = "workspace-owner";
+    setDataFor("/agents/a1", {
+      id: "a1",
+      name: "Bot",
+      providerId: "p1",
+      modelId: "gpt-4o",
+      maxSteps: 5,
+      scope: "organization",
+      toolSetIds: [],
+      skillIds: [],
+      subAgentIds: [],
+    });
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={[]}
+        agents={[]}
+        agentId="a1"
+      />,
+    );
+    expect(await screen.findByDisplayValue("Bot")).toBeInTheDocument();
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(/Clone it/);
+    expect(
+      screen.queryByRole("link", { name: "Organization settings" }),
+    ).not.toBeInTheDocument();
   });
 });
 

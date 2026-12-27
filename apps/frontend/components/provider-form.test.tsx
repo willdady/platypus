@@ -583,6 +583,9 @@ describe("ProviderForm model cards", () => {
     expect(
       screen.queryByRole("button", { name: "Add model" }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/managed at the Organization level/),
+    ).toBeInTheDocument();
   });
 });
 
@@ -1756,7 +1759,7 @@ describe("ProviderForm Test action", () => {
     ).toBeInTheDocument();
   });
 
-  it("offers no Test button to a Workspace Owner without the delegation", () => {
+  it("is read-only for a Workspace Owner without the delegation", () => {
     authState.actor = "workspace-owner";
     authState.workspaceDelegation = {
       providerSelfManagement: false,
@@ -1774,12 +1777,45 @@ describe("ProviderForm Test action", () => {
     });
     render(<ProviderForm orgId="org1" workspaceId="ws1" providerId="p1" />);
 
+    expect(screen.getByText("Read-only")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Owner-managed Providers are turned off/),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toBeDisabled();
+    expect(screen.getByLabelText("API Key")).toBeDisabled();
     expect(
       screen.queryByRole("button", { name: "Test model gpt-4o" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Edit model gpt-4o" }),
+      screen.queryByRole("button", { name: "Edit model gpt-4o" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Add model" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Update" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Delete/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows a read-only create form to an undelegated Workspace Owner", () => {
+    authState.actor = "workspace-owner";
+    authState.workspaceDelegation = {
+      providerSelfManagement: false,
+      mcpSelfManagement: false,
+    };
+    render(<ProviderForm orgId="org1" workspaceId="ws1" />);
+
+    expect(screen.getByText("Read-only")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Owner-managed Providers are turned off/),
     ).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Save" }),
+    ).not.toBeInTheDocument();
   });
 
   it("offers no Test button on the Organization surface to a non-admin", () => {

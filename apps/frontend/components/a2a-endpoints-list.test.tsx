@@ -21,8 +21,13 @@ import {
 
 vi.mock("@/components/auth-provider", () => authMock);
 vi.mock("swr", () => swrMock);
+vi.mock("./list-skeletons", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./list-skeletons")>();
+  return { ...actual, ButtonRowSkeleton: vi.fn(actual.ButtonRowSkeleton) };
+});
 
 import { A2aEndpointsList } from "./a2a-endpoints-list";
+import { ButtonRowSkeleton } from "./list-skeletons";
 
 function asOwner(owns: boolean) {
   return Object.assign(authState, { ownsWorkspace: owns });
@@ -107,6 +112,17 @@ describe("A2aEndpointsList", () => {
     expect(
       screen.getByRole("status", { name: "Loading A2A endpoints" }),
     ).toBeInTheDocument();
+  });
+
+  it("leaves the Add skeleton out for a non-Owner", async () => {
+    asOwner(false);
+    mockScopedSWR({ "/a2a-endpoints": { isLoading: true } }, { strict: true });
+    await renderList(<A2aEndpointsList orgId="org1" workspaceId="ws1" />);
+
+    expect(ButtonRowSkeleton).toHaveBeenLastCalledWith(
+      { className: "mt-4", widths: [] },
+      undefined,
+    );
   });
 
   it("says when there are no endpoints, and offers to add one", async () => {

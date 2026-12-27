@@ -76,6 +76,17 @@ describe("UsersList row actions", () => {
 });
 
 describe("UsersList delete", () => {
+  it("says deleting a User also deletes their owned Workspaces and stops running work", async () => {
+    await renderUsers([target]);
+    await chooseRowMenuAction("Sam", "Delete");
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent(/Any Workspace they own is deleted too/);
+    expect(dialog).toHaveTextContent(
+      /stopping any running Session reply, Trigger run or A2A task in it first/,
+    );
+  });
+
   it("deletes through the request module, and revalidates without a success toast", async () => {
     const fetchMock = stubAcceptedSave();
 
