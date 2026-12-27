@@ -23,8 +23,10 @@ import {
   TRANSCRIPT_SUMMARY_MAX_OUTPUT_TOKENS,
   TRANSCRIPT_SUMMARY_TRIGGER,
   TOOL_CLEARING_BATCH,
+  appliedTranscriptSummary as selectAppliedTranscriptSummary,
   contextTextSize,
   fallbackContextBudgetChars,
+  isTranscriptSummaryUsable,
   nextTurnOccupancy,
   type ContextOccupancyReading,
 } from "@platypus/schemas";
@@ -121,16 +123,7 @@ export const isSummaryUsable = (
   summary: SummaryCoverage,
   path: PlatypusUIMessage[],
   allowLeafAnchor = false,
-): boolean => {
-  const anchorIndex = intactAnchorIndex(summary, path);
-  if (anchorIndex === undefined) return false;
-  const next = path[anchorIndex + 1];
-  if (next === undefined) return allowLeafAnchor;
-  return (
-    next.role === "user" ||
-    (next.role === "assistant" && next.metadata?.automatic === true)
-  );
-};
+): boolean => isTranscriptSummaryUsable(summary, path, { allowLeafAnchor });
 
 const sameIds = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((id, index) => id === b[index]);
@@ -204,19 +197,12 @@ export const applyTranscriptSummary = (
   messages: PlatypusUIMessage[];
   summary: AgentSessionSummaryRow | undefined;
 } => {
-  const index = new Map(path.map((message, i) => [message.id, i]));
-  const usable = summaries
-    .filter((summary) => index.has(summary.anchorId))
-    .filter((summary) => isSummaryUsable(summary, path, allowLeafAnchor))
-    .sort(
-      (a, b) =>
-        depthOf(index, b.anchorId) - depthOf(index, a.anchorId) ||
-        summaries.indexOf(a) - summaries.indexOf(b),
-    );
-  const summary = usable[0];
-  if (!summary) return { messages: path, summary: undefined };
+  const applied = selectAppliedTranscriptSummary(path, summaries, {
+    allowLeafAnchor,
+  });
+  if (!applied) return { messages: path, summary: undefined };
 
-  const anchorIndex = depthOf(index, summary.anchorId);
+  const { summary, anchorIndex } = applied;
   const covered = path.slice(0, anchorIndex + 1);
   const kept = path.slice(anchorIndex + 1);
   const alreadyLoaded = summarisedSkillLoads(kept);

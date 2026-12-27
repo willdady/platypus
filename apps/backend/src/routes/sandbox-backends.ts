@@ -3,8 +3,8 @@ import { requireAuth } from "../middleware/authentication.ts";
 import { requireOrgAccess } from "../middleware/authorization.ts";
 import { getSandboxBackends } from "../sandbox/index.ts";
 import { backendJsonSchema } from "../sandbox/json-schema.ts";
-import { readAllowedDockerNetworks } from "../plugins/docker/backend.ts";
-import type { DockerPluginConfig } from "../plugins/docker/backend.ts";
+import { readAllowedDockerNetworks } from "../plugins/docker/config.ts";
+import type { DockerPluginConfig } from "../plugins/docker/config.ts";
 import {
   getPluginConfig,
   getSandboxBackendPlugin,

@@ -10,6 +10,7 @@ import { requireAuth } from "../middleware/authentication.ts";
 import { userOf } from "../middleware/authorization.ts";
 import type { Variables } from "../server.ts";
 import { acceptInvitationForUser } from "../services/invitation-accept.ts";
+import { isInvitationLive } from "../services/invitation-liveness.ts";
 import { acceptResultResponse } from "./invitation-accept-response.ts";
 import { NotFoundError } from "../errors.ts";
 
@@ -50,7 +51,7 @@ userInvitation.get("/", requireAuth, async (c) => {
       ),
     );
 
-  const activeResults = results.filter((r) => new Date(r.expiresAt) > now);
+  const activeResults = results.filter((r) => isInvitationLive(r, now));
 
   return c.json({ results: activeResults });
 });
@@ -71,6 +72,21 @@ userInvitation.post("/:invitationId/decline", requireAuth, async (c) => {
   const user = userOf(c);
   const invitationId = c.req.param("invitationId");
   if (!user.emailVerified) {
+    return c.json({ error: NOT_FOUND_ERROR }, 404);
+  }
+
+  const [invitation] = await db
+    .select()
+    .from(invitationTable)
+    .where(
+      and(
+        eq(invitationTable.id, invitationId),
+        eq(invitationTable.email, user.email),
+      ),
+    )
+    .limit(1);
+
+  if (!invitation || !isInvitationLive(invitation)) {
     return c.json({ error: NOT_FOUND_ERROR }, 404);
   }
 

@@ -120,3 +120,11 @@ to answer an inline 500, indistinguishable from a Platypus bug. That code moved 
 write service (`services/sandbox-write.ts`), which throws `UpstreamError` for it; `onError`
 maps it to 502. Its message may carry the upstream error, since the caller needs it to
 decide whether to force.
+
+## Amendment — `FileValidationError` moves out of `file-gate.ts` (#2624)
+
+`FileValidationError`, `FileRejection` and the refusal sentences they need now live in
+`apps/backend/src/file-validation-error.ts`, which imports no file, image or storage code.
+The shared errors module imports the class from there, breaking the errors → file gate →
+file reference → storage keys → errors cycle and keeping Sharp off the errors module's
+import graph. `file-gate.ts` re-exports the class and type for its callers.

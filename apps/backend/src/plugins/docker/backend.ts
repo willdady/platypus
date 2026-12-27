@@ -26,6 +26,7 @@ import {
 import { MKDIR_WITHIN_ROOT_SCRIPT } from "../../sandbox/path.ts";
 import type { SandboxBackend, SandboxContext } from "../../sandbox/types.ts";
 import { errorMessage } from "../../utils/error-message.ts";
+import type { DockerPluginConfig } from "./config.ts";
 
 const IMAGE = "debian:stable-slim";
 const LABEL_SANDBOX = "platypus.sandbox";
@@ -35,20 +36,6 @@ const PIDS_LIMIT = 256;
 const MEMORY_BYTES = 2 * 1024 * 1024 * 1024;
 const NANO_CPUS = 2 * 1_000_000_000;
 const SECURITY_OPT = ["no-new-privileges:true"];
-
-export const dockerPluginConfigSchema = z
-  .object({
-    allowedNetworks: z.array(z.string().min(1)).default([]),
-  })
-  .strict();
-
-export type DockerPluginConfig = z.infer<typeof dockerPluginConfigSchema>;
-
-export function readAllowedDockerNetworks(
-  pluginConfig: DockerPluginConfig | undefined,
-): string[] {
-  return pluginConfig?.allowedNetworks ?? [];
-}
 
 const EXTRA_HOST_PATTERN =
   /^[A-Za-z0-9.-]+:(?:host-gateway|[0-9.]+|[0-9A-Fa-f:]+)$/;

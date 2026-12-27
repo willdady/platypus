@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { PlatypusUIMessage } from "./agent-session-ui-message.ts";
 
 /**
  * A **Transcript summary** (GLOSSARY.md, ADR-0041): a durable condensation of a
@@ -86,3 +87,66 @@ export const transcriptSummarySchema = z.object({
 });
 
 export type TranscriptSummaryRow = z.infer<typeof transcriptSummarySchema>;
+
+type TranscriptSummaryCoverage = Pick<
+  TranscriptSummary,
+  "anchorId" | "coveredIds"
+>;
+
+export type TranscriptSummaryRuleOptions = {
+  allowLeafAnchor?: boolean;
+};
+
+export const isTranscriptSummaryUsable = (
+  summary: TranscriptSummaryCoverage,
+  path: readonly PlatypusUIMessage[],
+  { allowLeafAnchor = false }: TranscriptSummaryRuleOptions = {},
+): boolean => {
+  const anchorIndex = path.findIndex(
+    (message) => message.id === summary.anchorId,
+  );
+  if (anchorIndex < 0) return false;
+  const live = path.slice(0, anchorIndex + 1);
+  if (
+    live.length !== summary.coveredIds.length ||
+    !live.every((message, index) => message.id === summary.coveredIds[index])
+  ) {
+    return false;
+  }
+  const next = path.at(anchorIndex + 1);
+  if (next === undefined) return allowLeafAnchor;
+  return (
+    next.role === "user" ||
+    (next.role === "assistant" && next.metadata?.automatic === true)
+  );
+};
+
+export type AppliedTranscriptSummary<
+  TSummary extends TranscriptSummaryCoverage = TranscriptSummary,
+> = {
+  summary: TSummary;
+  anchorIndex: number;
+};
+
+export const appliedTranscriptSummary = <
+  TSummary extends TranscriptSummaryCoverage = TranscriptSummary,
+>(
+  messages: readonly PlatypusUIMessage[],
+  summaries: readonly TSummary[] | undefined,
+  { allowLeafAnchor = false }: TranscriptSummaryRuleOptions = {},
+): AppliedTranscriptSummary<TSummary> | undefined => {
+  if (!summaries?.length) return undefined;
+  const index = new Map(messages.map((message, i) => [message.id, i]));
+  const usable = summaries
+    .filter((summary) =>
+      isTranscriptSummaryUsable(summary, messages, { allowLeafAnchor }),
+    )
+    .sort(
+      (a, b) =>
+        (index.get(b.anchorId) ?? -1) - (index.get(a.anchorId) ?? -1) ||
+        summaries.indexOf(a) - summaries.indexOf(b),
+    );
+  const summary = usable.at(0);
+  if (!summary) return undefined;
+  return { summary, anchorIndex: index.get(summary.anchorId) ?? -1 };
+};
