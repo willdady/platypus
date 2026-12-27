@@ -6,7 +6,6 @@ import type {
 import type { ChatStatus as TurnStatus } from "ai";
 import { toast } from "sonner";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
-import { useRefreshEvery } from "@/hooks/use-refresh-every";
 import { useRevalidateOnRestore } from "@/hooks/use-revalidate-on-restore";
 import { useResetOnChange } from "@/hooks/use-reset-on-change";
 import { optionalFetcher } from "@/lib/utils";
@@ -21,7 +20,6 @@ import {
   type AlternativePosition,
 } from "@/lib/agent-session-alternatives";
 import {
-  turnPollIntervalMs,
   classifyTurnError,
   composerTurnStatus,
   isRunHeldElsewhere,
@@ -45,9 +43,6 @@ export type UseAgentSessionTranscriptInput = {
   ) => void;
   status: TurnStatus;
   error: Error | undefined;
-  inboxWaiting?: boolean;
-  taskRunning?: boolean;
-  resultWaiting?: boolean;
   onTurnFinish?: () => void;
   onMessagesRefused?: (messages: PlatypusUIMessage[]) => void;
   onAgentSessionChanged?: () => void;
@@ -63,9 +58,6 @@ export function useAgentSessionTranscript({
   setMessages,
   status,
   error,
-  inboxWaiting = false,
-  taskRunning = false,
-  resultWaiting = false,
   onTurnFinish,
   onMessagesRefused,
   onAgentSessionChanged,
@@ -97,11 +89,6 @@ export function useAgentSessionTranscript({
     turnStatus: status,
     turnEstablished,
   };
-  useRefreshEvery(
-    `sessions/${agentSessionId}`,
-    scope,
-    turnPollIntervalMs(runBelief, inboxWaiting, taskRunning, resultWaiting),
-  );
   const rowIsLive = agentSessionData?.status === "running";
 
   const switchRef = useRef<SwitchRun | null>(null);

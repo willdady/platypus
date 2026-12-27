@@ -6,8 +6,6 @@ import type {
   PlatypusUIMessage,
 } from "@platypus/schemas";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
-import { useRefreshEvery } from "@/hooks/use-refresh-every";
-import { inboxPollIntervalMs } from "@/lib/turn-recovery";
 import { optionalFetcher } from "@/lib/utils";
 import {
   partsForInboxEdit,
@@ -22,31 +20,15 @@ export function useAgentSessionInbox({
   scope,
   agentSessionId,
   agentSessionUrl,
-  ownTurnLive,
-  taskRunning = false,
-  resultWaiting = false,
 }: {
   scope: Scope;
   agentSessionId: string;
   agentSessionUrl: string;
-  ownTurnLive: boolean;
-  taskRunning?: boolean;
-  resultWaiting?: boolean;
 }) {
   const { data, mutate } = useScopedSWR<InboxListWire | null>(
     `sessions/${agentSessionId}/inbox`,
     scope,
     { fetcher: optionalFetcher },
-  );
-  useRefreshEvery(
-    `sessions/${agentSessionId}/inbox`,
-    scope,
-    inboxPollIntervalMs({
-      waiting: (data?.results ?? []).some((entry) => entry.kind === "user"),
-      ownTurnLive,
-      taskRunning,
-      resultWaiting,
-    }),
   );
 
   const entries = useMemo<InboxEntryView[]>(
