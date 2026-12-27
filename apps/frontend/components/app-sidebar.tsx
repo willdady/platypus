@@ -218,6 +218,8 @@ export function AppSidebar() {
         <SidebarMenuButton asChild isActive={active} className="h-11">
           <Link
             href={routes.agents.sessions(agent.id)}
+            // why: a click goes straight to the latest Session, so this route is rarely needed
+            prefetch={false}
             onClick={closeSheet}
             onNavigate={(event) => {
               event.preventDefault();

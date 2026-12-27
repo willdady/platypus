@@ -30,7 +30,14 @@ export function ConversationContent({
   className,
   ...props
 }: ConversationContentProps) {
-  return <StickToBottom.Content className={cn("p-4", className)} {...props} />;
+  return (
+    <StickToBottom.Content
+      className={cn("p-4", className)}
+      // why: the library sets this from an effect, too late for server HTML to open at its end
+      scrollClassName="overflow-auto"
+      {...props}
+    />
+  );
 }
 
 export type ConversationScrollButtonProps = ComponentProps<typeof Button>;

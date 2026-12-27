@@ -47,7 +47,11 @@ export function WorkspaceRail({
                   section === "settings" && "mt-auto",
                 )}
               >
-                <Link href={href}>
+                <Link
+                  href={href}
+                  // why: these pages hold no data of their own, so one ready in advance is never stale
+                  prefetch
+                >
                   <Icon className="size-5" />
                 </Link>
               </Button>

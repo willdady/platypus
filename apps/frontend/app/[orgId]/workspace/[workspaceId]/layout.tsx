@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { scopedTitle } from "@/lib/page-title";
-import { backendPath, serverRead } from "@/lib/server-read";
+import { backendPath, readSeeds, serverRead } from "@/lib/server-read";
+import { SeededAuth } from "@/components/auth-provider";
+import { OpenAgentProvider } from "@/components/open-agent-provider";
 import { ProtectedRoute } from "@/components/protected-route";
 import type { Workspace } from "@platypus/schemas";
 
@@ -30,7 +32,11 @@ export default async function WorkspaceLayout({
   params: Promise<{ orgId: string; workspaceId: string }>;
 }>) {
   const { orgId, workspaceId } = await params;
-  const workspace = await readWorkspace(orgId, workspaceId);
+  const path = backendPath`/organizations/${orgId}/workspaces/${workspaceId}`;
+  const [workspace, seeds] = await Promise.all([
+    readWorkspace(orgId, workspaceId),
+    readSeeds([path, `${path}/agents`, `${path}/providers`]),
+  ]);
 
   if (!workspace.ok && workspace.status === 404) {
     notFound();
@@ -39,5 +45,13 @@ export default async function WorkspaceLayout({
     throw new Error(`Workspace read failed: ${workspace.status}`);
   }
 
-  return <ProtectedRoute requireWorkspaceAccess>{children}</ProtectedRoute>;
+  return (
+    <SeededAuth seeds={seeds} orgId={orgId} workspaceId={workspaceId}>
+      <ProtectedRoute requireWorkspaceAccess>
+        <OpenAgentProvider orgId={orgId} workspaceId={workspaceId}>
+          {children}
+        </OpenAgentProvider>
+      </ProtectedRoute>
+    </SeededAuth>
+  );
 }

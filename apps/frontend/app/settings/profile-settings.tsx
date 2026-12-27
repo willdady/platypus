@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TimezoneCombobox } from "@/components/timezone-combobox";
+import { useIsHydrating } from "@/hooks/use-is-hydrating";
 import { getBrowserTimezone } from "@/lib/timezones";
 import { toast } from "sonner";
 import { Pencil } from "lucide-react";
@@ -22,7 +23,8 @@ function UserSettingsPage() {
   const nameInput = useInitialFocus<HTMLInputElement>(isEditing);
 
   const savedTimezone = user?.timezone ?? null;
-  const detectedTimezone = getBrowserTimezone();
+  const isHydrating = useIsHydrating();
+  const detectedTimezone = isHydrating ? "UTC" : getBrowserTimezone();
 
   const nameForm = useEntityForm<{ name: string }>({
     initialData: { name: user?.name || "" },
