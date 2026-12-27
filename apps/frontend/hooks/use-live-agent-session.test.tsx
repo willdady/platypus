@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { act, renderHook } from "@testing-library/react";
 import type { ChatStatus } from "ai";
 import type { PlatypusUIMessage } from "@platypus/schemas";
-import { SWRConfig } from "swr";
+import useSWR, { SWRConfig } from "swr";
+import { fetcher } from "@/lib/utils";
 import { authMock, jsonResponse, resetSharedSpies } from "@/test/test-utils";
 import { agentSessionMessage as message } from "@/test/agent-session-test-fixtures";
 import { useLiveAgentSession } from "./use-live-agent-session";
@@ -19,11 +20,26 @@ vi.mock("@ai-sdk/react", () => ({
 
 const scope = { orgId: "org1", workspaceId: "ws1" };
 const agents = [{ id: "agent-2", name: "Research Bot" }];
-const SESSION =
-  "http://test/organizations/org1/workspaces/ws1/sessions/session-1";
+const WORKSPACE = "http://test/organizations/org1/workspaces/ws1";
+const SESSION = `${WORKSPACE}/sessions/session-1`;
 const INBOX = `${SESSION}/inbox`;
-const TASKS =
-  "http://test/organizations/org1/workspaces/ws1/sessions?parentAgentSessionId=session-1&limit=100";
+const TASKS = `${WORKSPACE}/sessions?parentAgentSessionId=session-1&limit=100`;
+const ARTIFACT_COUNT = `${WORKSPACE}/artifacts?sourceAgentSessionId=session-1&limit=1`;
+const ARTIFACT_PAGE = `${WORKSPACE}/artifacts?sourceAgentSessionId=session-1&limit=100&offset=100`;
+const OTHER_ARTIFACTS = `${WORKSPACE}/artifacts?sourceAgentSessionId=session-2`;
+const SESSIONS = `${WORKSPACE}/sessions?limit=100`;
+const AGENTS = `${WORKSPACE}/agents`;
+const USER_FACTS = `${WORKSPACE}/user-facts?limit=100`;
+const USER_FACT = `${WORKSPACE}/user-facts/f1`;
+const LISTS = [
+  ARTIFACT_COUNT,
+  ARTIFACT_PAGE,
+  OTHER_ARTIFACTS,
+  SESSIONS,
+  AGENTS,
+  USER_FACTS,
+  USER_FACT,
+];
 
 type Task = { id: string; status: string };
 type Entry = Record<string, unknown>;
@@ -39,6 +55,7 @@ let stream: {
   error: Error | undefined;
 };
 let reads: string[];
+let listsOnPage: readonly string[];
 let seededMessages: PlatypusUIMessage[] | undefined;
 
 function answer(url: string) {
@@ -68,9 +85,19 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+function ListElsewhereOnPage({ url }: { url: string }) {
+  useSWR(url, fetcher);
+  return null;
+}
+
 function wrapper({ children }: { children: ReactNode }) {
   return (
-    <SWRConfig value={{ provider: () => new Map() }}>{children}</SWRConfig>
+    <SWRConfig value={{ provider: () => new Map() }}>
+      {listsOnPage.map((url) => (
+        <ListElsewhereOnPage key={url} url={url} />
+      ))}
+      {children}
+    </SWRConfig>
   );
 }
 
@@ -82,16 +109,16 @@ function setMessages(
     typeof update === "function" ? update(stream.messages) : update;
 }
 
-async function open() {
-  const onTurnFinish = vi.fn();
+async function open({ lists = false } = {}) {
+  listsOnPage = lists ? LISTS : [];
   const view = renderHook(
-    () =>
-      useLiveAgentSession({
+    () => {
+      return useLiveAgentSession({
         scope,
         agentSessionId: "session-1",
         agents,
-        onTurnFinish,
-      }),
+      });
+    },
     { wrapper },
   );
   // why: past SWR's 2-second window, where a repeat read is dropped
@@ -106,7 +133,6 @@ async function open() {
 
   return {
     view,
-    onTurnFinish,
     pass,
     async readsDuring(milliseconds: number) {
       reads = [];
@@ -317,7 +343,7 @@ describe("re-reading when something happens", () => {
     expect((await session.readsDuring(500)).tasks).toBe(1);
   });
 
-  it("reads everything once and reports it when this tab's reply finishes", async () => {
+  it("reads everything when this tab's reply finishes", async () => {
     server.session = { status: "running" };
     stream.status = "streaming";
     const session = await open();
@@ -325,9 +351,73 @@ describe("re-reading when something happens", () => {
     reads = [];
     await session.setStatus("ready");
 
-    expect(reads.sort()).toEqual([SESSION, INBOX, TASKS].sort());
-    expect(session.onTurnFinish).toHaveBeenCalledTimes(1);
+    // why: the Session list refresh matches the Tasks list too, so Tasks is read twice
+    expect(reads.sort()).toEqual([SESSION, INBOX, TASKS, TASKS].sort());
   });
+});
+
+describe("refreshing the lists shown elsewhere", () => {
+  const listReads = () => LISTS.filter((url) => reads.includes(url));
+
+  it("refreshes nothing when an idle Session opens", async () => {
+    await open({ lists: true });
+
+    expect(reads.filter((url) => LISTS.includes(url))).toHaveLength(
+      LISTS.length,
+    );
+  });
+
+  it("refreshes Agents as a reply starts and streams, and this Session's Artifacts and the Session list as it ends", async () => {
+    const session = await open({ lists: true });
+    const during = async (status: ChatStatus) => {
+      reads = [];
+      await session.setStatus(status);
+      return listReads();
+    };
+
+    expect(await during("submitted")).toEqual([AGENTS]);
+    await session.pass(3_000);
+    expect(await during("streaming")).toEqual([AGENTS]);
+    await session.pass(3_000);
+    expect(await during("ready")).toEqual([
+      ARTIFACT_COUNT,
+      ARTIFACT_PAGE,
+      SESSIONS,
+      AGENTS,
+    ]);
+  });
+
+  it("refreshes the Session list when a message is deleted", async () => {
+    const session = await open({ lists: true });
+    reads = [];
+    act(() => session.view.result.current.deleteMessage("u1"));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    expect(listReads()).toEqual([SESSIONS]);
+  });
+
+  it.each(["rememberFact", "forgetFact"])(
+    "refreshes User facts once when %s finishes",
+    async (name) => {
+      const session = await open({ lists: true });
+      const fact = (state: string) =>
+        ({
+          id: "a1",
+          role: "assistant",
+          parts: [{ type: `tool-${name}`, toolCallId: "call-1", state }],
+        }) as unknown as PlatypusUIMessage;
+      const showing = async (state: string) => {
+        reads = [];
+        stream.messages = [fact(state)];
+        await session.pass(3_000);
+        return listReads();
+      };
+
+      expect(await showing("input-available")).toEqual([]);
+      expect(await showing("output-available")).toEqual([USER_FACTS]);
+      expect(await showing("output-available")).toEqual([]);
+    },
+  );
 });
 
 it("starts the stream from the Transcript already read", async () => {

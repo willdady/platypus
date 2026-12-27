@@ -3,8 +3,12 @@ import { useChat } from "@ai-sdk/react";
 import type { AgentSession, PlatypusUIMessage } from "@platypus/schemas";
 import {
   DefaultChatTransport,
+  getToolName,
+  isToolUIPart,
   lastAssistantMessageIsCompleteWithApprovalResponses,
 } from "ai";
+import { useSWRConfig } from "swr";
+import { isAgentSessionArtifactsKey } from "@/components/agent-session-files-panel";
 import { useBackendUrl } from "@/components/auth-provider";
 import { useAgentSessionInbox } from "@/hooks/use-agent-session-inbox";
 import { useAgentSessionTranscript } from "@/hooks/use-agent-session-transcript";
@@ -12,7 +16,7 @@ import { useDelegatedTasks } from "@/hooks/use-delegated-tasks";
 import { useEndedTaskIds } from "@/hooks/use-ended-task-ids";
 import { useRefreshEvery } from "@/hooks/use-refresh-every";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
-import { scopedPath, type Scope } from "@/lib/api-write";
+import { matchesCollectionList, scopedPath, type Scope } from "@/lib/api-write";
 import { steeringEntryIdsFromMessages } from "@/lib/steering-messages";
 import {
   inboxPollIntervalMs,
@@ -30,20 +34,17 @@ export function useLiveAgentSession({
   scope,
   agentSessionId,
   agents,
-  onTurnFinish,
   onMessagesRefused,
-  onAgentSessionChanged,
 }: {
   scope: Scope;
   agentSessionId: string;
   agents: readonly { id: string; name: string }[];
-  onTurnFinish?: () => void;
   onMessagesRefused?: (messages: PlatypusUIMessage[]) => void;
-  onAgentSessionChanged?: () => void;
 }) {
   const agentSessionEntity = `sessions/${agentSessionId}`;
+  const backendUrl = useBackendUrl() || "";
   const agentSessionUrl = joinUrl(
-    useBackendUrl() || "",
+    backendUrl,
     `${scopedPath("sessions", scope)}/${agentSessionId}`,
   );
 
@@ -85,10 +86,29 @@ export function useLiveAgentSession({
     ...inboxWrites
   } = useAgentSessionInbox({ scope, agentSessionId, agentSessionUrl });
 
+  const { mutate: mutateCache } = useSWRConfig();
+  const refreshReads = useCallback(
+    (matches: (key: unknown) => boolean) => {
+      void mutateCache(matches).catch(() => {});
+    },
+    [mutateCache],
+  );
+  const refreshList = useCallback(
+    (entity: "sessions" | "agents" | "user-facts") =>
+      refreshReads((key) =>
+        matchesCollectionList(key, backendUrl, entity, scope),
+      ),
+    [refreshReads, backendUrl, scope],
+  );
+  const refreshSessionList = useCallback(
+    () => refreshList("sessions"),
+    [refreshList],
+  );
   const handleTurnFinish = useCallback(() => {
-    onTurnFinish?.();
+    refreshReads((key) => isAgentSessionArtifactsKey(key, agentSessionId));
+    refreshSessionList();
     refreshInbox();
-  }, [onTurnFinish, refreshInbox]);
+  }, [refreshReads, agentSessionId, refreshSessionList, refreshInbox]);
 
   const { runBelief, ...transcript } = useAgentSessionTranscript({
     scope,
@@ -100,7 +120,7 @@ export function useLiveAgentSession({
     error,
     onTurnFinish: handleTurnFinish,
     onMessagesRefused,
-    onAgentSessionChanged,
+    onAgentSessionChanged: refreshSessionList,
   });
   const { agentSessionData, refreshAgentSession, effectiveStatus } = transcript;
   const turnInFlight = isTurnInFlight(effectiveStatus);
@@ -191,6 +211,36 @@ export function useLiveAgentSession({
     refreshInbox();
     refreshAgentSession();
   }, [endedTasks.sequence, refreshInbox, refreshAgentSession]);
+
+  const previousStatus = useRef(effectiveStatus);
+  useEffect(() => {
+    const previous = previousStatus.current;
+    previousStatus.current = effectiveStatus;
+    if (previous === effectiveStatus) return;
+    const startedOrEnded =
+      isTurnInFlight(previous) !== isTurnInFlight(effectiveStatus);
+    const submittedToStreaming =
+      previous === "submitted" && effectiveStatus === "streaming";
+    if (startedOrEnded || submittedToStreaming) refreshList("agents");
+  }, [effectiveStatus, refreshList]);
+
+  const seenUserFactCalls = useRef(new Set<string>());
+  useEffect(() => {
+    let changed = false;
+    for (const message of messages) {
+      for (const part of message.parts) {
+        if (!isToolUIPart(part)) continue;
+        const toolName = getToolName(part);
+        if (toolName !== "rememberFact" && toolName !== "forgetFact") continue;
+        if (part.state !== "output-available") continue;
+        const key = `${agentSessionId}:${part.toolCallId}`;
+        if (seenUserFactCalls.current.has(key)) continue;
+        seenUserFactCalls.current.add(key);
+        changed = true;
+      }
+    }
+    if (changed) refreshList("user-facts");
+  }, [messages, agentSessionId, refreshList]);
 
   return {
     ...transcript,

@@ -16,8 +16,6 @@ import {
   PromptInputSubmit,
   type PromptInputMessage,
 } from "@/components/ai-elements/prompt-input";
-import { useSWRConfig } from "swr";
-import { getToolName, isToolUIPart } from "ai";
 import {
   BotMessageSquare,
   GlobeIcon,
@@ -54,8 +52,8 @@ import {
 import { cn, optionalFetcher } from "@/lib/utils";
 import { orgRoutes, SESSIONS_TRAY_PARAM, workspaceRoutes } from "@/lib/routes";
 import { agentSessionColumnClass } from "@/lib/artifact-panel-split";
-import { awaitsToolApproval, isTurnInFlight } from "@/lib/turn-recovery";
-import { matchesCollectionList, scopedUrl } from "@/lib/api-write";
+import { awaitsToolApproval } from "@/lib/turn-recovery";
+import { scopedUrl } from "@/lib/api-write";
 import { useSandboxUploads } from "@/hooks/use-sandbox-uploads";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -130,7 +128,6 @@ import {
   AgentSessionFilesPanel,
   agentSessionArtifactCountEntity,
   agentSessionFilesData,
-  isAgentSessionArtifactsKey,
 } from "./agent-session-files-panel";
 import { HeaderActionsPortal } from "./header-actions";
 import { AgentAvatar } from "./agent-avatar";
@@ -247,31 +244,6 @@ export function AgentSessionView({
   const backendUrl = useBackendUrl();
   const { data: workspace } = useWorkspace(orgId, workspaceId);
   const scope = useMemo(() => ({ orgId, workspaceId }), [orgId, workspaceId]);
-  const { mutate: mutateCache } = useSWRConfig();
-  const refreshArtifacts = useCallback(() => {
-    void mutateCache((key) =>
-      isAgentSessionArtifactsKey(key, agentSessionId),
-    ).catch(() => {});
-  }, [mutateCache, agentSessionId]);
-  const refreshAgentSessionList = useCallback(() => {
-    void mutateCache((key) =>
-      matchesCollectionList(key, backendUrl || "", "sessions", scope),
-    ).catch(() => {});
-  }, [mutateCache, backendUrl, scope]);
-  const refreshAgentList = useCallback(() => {
-    void mutateCache((key) =>
-      matchesCollectionList(key, backendUrl || "", "agents", scope),
-    ).catch(() => {});
-  }, [mutateCache, backendUrl, scope]);
-  const refreshAgentSessionAfterTurn = useCallback(() => {
-    refreshArtifacts();
-    refreshAgentSessionList();
-  }, [refreshArtifacts, refreshAgentSessionList]);
-  const refreshMemoryFacts = useCallback(() => {
-    void mutateCache((key) =>
-      matchesCollectionList(key, backendUrl || "", "user-facts", scope),
-    ).catch(() => {});
-  }, [mutateCache, backendUrl, scope]);
   const searchParams = useSearchParams();
   const artifactParam = searchParams.get(ARTIFACT_PARAM);
   const openArtifact = useMemo(
@@ -406,9 +378,7 @@ export function AgentSessionView({
     scope,
     agentSessionId,
     agents,
-    onTurnFinish: refreshAgentSessionAfterTurn,
     onMessagesRefused: returnToComposer,
-    onAgentSessionChanged: refreshAgentSessionList,
   });
 
   // why: the label holds a date in the reader's locale, which the server doesn't know
@@ -417,24 +387,6 @@ export function AgentSessionView({
     agentSessionId,
     messages.length,
   );
-
-  const seenMemoryFactCalls = useRef(new Set<string>());
-  useEffect(() => {
-    let refreshed = false;
-    for (const message of messages) {
-      for (const part of message.parts) {
-        if (!isToolUIPart(part)) continue;
-        const toolName = getToolName(part);
-        if (toolName !== "rememberFact" && toolName !== "forgetFact") continue;
-        if (part.state !== "output-available") continue;
-        const key = `${agentSessionId}:${part.toolCallId}`;
-        if (seenMemoryFactCalls.current.has(key)) continue;
-        seenMemoryFactCalls.current.add(key);
-        refreshed = true;
-      }
-    }
-    if (refreshed) refreshMemoryFacts();
-  }, [messages, agentSessionId, refreshMemoryFacts]);
 
   const openArtifactPart = useMemo(
     () =>
@@ -619,17 +571,6 @@ export function AgentSessionView({
       running: turnInFlight,
       onStopped: refreshAgentSession,
     });
-  const previousTurnStatus = useRef(effectiveStatus);
-  useEffect(() => {
-    const previous = previousTurnStatus.current;
-    previousTurnStatus.current = effectiveStatus;
-    if (previous === effectiveStatus) return;
-    const startedOrEnded =
-      isTurnInFlight(previous) !== isTurnInFlight(effectiveStatus);
-    const submittedToStreaming =
-      previous === "submitted" && effectiveStatus === "streaming";
-    if (startedOrEnded || submittedToStreaming) refreshAgentList();
-  }, [effectiveStatus, refreshAgentList]);
   const composerStatus = sandboxUploads.uploading
     ? "submitted"
     : effectiveStatus;

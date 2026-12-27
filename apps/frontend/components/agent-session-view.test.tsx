@@ -3243,50 +3243,6 @@ describe("Session files panel", () => {
     }
   });
 
-  it("revalidates the count and every loaded Artifact page when a turn finishes", async () => {
-    harness.turn.status = "streaming";
-    const view = renderAgentSession();
-    harness.cacheMutate.mockClear();
-
-    harness.turn.status = "ready";
-    view.rerender(agentSessionView());
-
-    await waitFor(() => expect(harness.cacheMutate).toHaveBeenCalled());
-    const matches = harness.cacheMutate.mock.calls[0]?.[0] as (
-      key: unknown,
-    ) => boolean;
-    expect(
-      matches(
-        "http://test/ws1/artifacts?sourceAgentSessionId=agent-session-1&limit=1",
-      ),
-    ).toBe(true);
-    expect(
-      matches("http://test/ws1/artifacts?sourceAgentSessionId=agent-session-1"),
-    ).toBe(true);
-    expect(
-      matches(
-        "http://test/ws1/artifacts?sourceAgentSessionId=agent-session-1&limit=100&offset=100",
-      ),
-    ).toBe(true);
-    expect(
-      matches("http://test/ws1/artifacts?sourceAgentSessionId=agent-session-2"),
-    ).toBe(false);
-    expect(matches("http://test/ws1/sessions/agent-session-1")).toBe(false);
-    const matchesList = harness.cacheMutate.mock.calls[1]?.[0] as (
-      key: unknown,
-    ) => boolean;
-    expect(
-      matchesList(
-        "http://test/organizations/org1/workspaces/ws1/sessions?limit=100",
-      ),
-    ).toBe(true);
-    expect(
-      matchesList(
-        "http://test/organizations/org1/workspaces/ws1/sessions/agent-session-1",
-      ),
-    ).toBe(false);
-  });
-
   it("opens the panel for a Workspace member who is not the Owner", () => {
     harness.auth.ownsWorkspace = false;
     setAgentSessionArtifacts({
@@ -4441,40 +4397,6 @@ describe("the Session header", () => {
       screen.getByRole("heading", { name: "Files in this session" }),
     ).toBeInTheDocument();
   });
-
-  it("refreshes the Agents list when a turn starts, starts streaming and ends in this tab", () => {
-    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
-      status: "succeeded",
-      messages: [],
-      agentId: "as",
-    });
-    harness.data.set("/agents", { results: searchAgents });
-    const view = renderAgentSession();
-    const refreshedAgents = () =>
-      harness.cacheMutate.mock.calls.some(([matcher]) =>
-        typeof matcher === "function"
-          ? Boolean(
-              (matcher as (key: unknown) => boolean)(
-                "http://test/organizations/org1/workspaces/ws1/agents",
-              ),
-            )
-          : false,
-      );
-
-    harness.turn.status = "submitted";
-    view.rerender(agentSessionView());
-    expect(refreshedAgents()).toBe(true);
-
-    harness.cacheMutate.mockClear();
-    harness.turn.status = "streaming";
-    view.rerender(agentSessionView());
-    expect(refreshedAgents()).toBe(true);
-
-    harness.cacheMutate.mockClear();
-    harness.turn.status = "ready";
-    view.rerender(agentSessionView());
-    expect(refreshedAgents()).toBe(true);
-  });
 });
 
 describe("Memory off note in a new Session", () => {
@@ -4763,59 +4685,6 @@ describe("suggesting a new Session on return to a long one", () => {
     expect(screen.getByRole("textbox")).toBeInTheDocument();
     expect(harness.sendMessage).not.toHaveBeenCalled();
     expect(harness.agentSessionMutate).not.toHaveBeenCalled();
-    expect(harness.cacheMutate).not.toHaveBeenCalled();
-  });
-});
-
-describe("User fact Tools refresh the Memory page data", () => {
-  const factToolMessage = (name: string, state: string) =>
-    ({
-      id: "a-fact",
-      role: "assistant",
-      parts: [
-        {
-          type: `tool-${name}`,
-          toolCallId: "fact-call-1",
-          state,
-          input: {},
-          output: {},
-        },
-      ],
-    }) as unknown as PlatypusUIMessage;
-
-  it.each(["rememberFact", "forgetFact"])(
-    "revalidates the user-facts list after %s completes",
-    async (name) => {
-      harness.turn.messages = [factToolMessage(name, "output-available")];
-      renderAgentSession();
-
-      await waitFor(() =>
-        expect(harness.cacheMutate).toHaveBeenCalledWith(expect.any(Function)),
-      );
-      const matchers = harness.cacheMutate.mock.calls.map(
-        ([matcher]) => matcher as (key: unknown) => boolean,
-      );
-      const matches = matchers.find((matcher) =>
-        matcher("http://test/organizations/org1/workspaces/ws1/user-facts"),
-      );
-      expect(matches).toBeDefined();
-      expect(
-        matches!(
-          "http://test/organizations/org1/workspaces/ws1/user-facts?limit=100",
-        ),
-      ).toBe(true);
-      expect(
-        matches!("http://test/organizations/org1/workspaces/ws1/user-facts/f1"),
-      ).toBe(false);
-    },
-  );
-
-  it("does not refresh while the fact Tool is still running", () => {
-    harness.turn.messages = [
-      factToolMessage("rememberFact", "input-available"),
-    ];
-    renderAgentSession();
-
     expect(harness.cacheMutate).not.toHaveBeenCalled();
   });
 });
