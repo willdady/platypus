@@ -168,7 +168,7 @@ export function InvitationForm({ orgId, onSuccess }: InvitationFormProps) {
                 variant="empty"
                 action={
                   <Button asChild variant="outline" size="sm">
-                    <Link href={orgRoutes(orgId).settings.blueprints}>
+                    <Link href={orgRoutes(orgId).settings.createBlueprint}>
                       Create one
                     </Link>
                   </Button>

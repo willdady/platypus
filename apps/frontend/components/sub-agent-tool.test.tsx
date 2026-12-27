@@ -270,6 +270,16 @@ describe("SubAgentTool disclosure", () => {
     expect(screen.getByText("Find the release date")).toBeInTheDocument();
   });
 
+  it("renders its response full width rather than in a message bubble cap", () => {
+    render(<SubAgentTool toolPart={delegateCall()} />);
+    fireEvent.click(screen.getByRole("button", { name: /Research Bot/ }));
+
+    expect(screen.getByTestId("sub-agent-response")).toHaveClass("text-sm");
+    expect(screen.getByTestId("sub-agent-response")).not.toHaveClass(
+      "max-w-[85%]",
+    );
+  });
+
   it("reports a delegation still streaming its activity as Running", () => {
     render(
       <SubAgentTool
@@ -585,7 +595,9 @@ describe("SubAgentTool in a reply that has ended", () => {
       <SubAgentTool toolPart={toolPart} isAwaitedReply />,
     );
     fireEvent.click(screen.getByRole("button"));
-    expect(screen.getByText("Running")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Research Bot/ }),
+    ).toHaveTextContent("Running");
 
     rerender(<SubAgentTool toolPart={toolPart} />);
 

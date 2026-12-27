@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentProps, ReactNode } from "react";
-import { BotIcon, BrainIcon } from "lucide-react";
+import { GlobeIcon, BotIcon, BrainIcon } from "lucide-react";
 import {
   getToolIcon,
   humanizeToolType,
@@ -49,6 +49,10 @@ describe("humanizeToolType", () => {
     );
     expect(getToolIcon("tool-listDelegatedTasks")).toBe(BotIcon);
     expect(getToolIcon("tool-readDelegatedTask")).toBe(BotIcon);
+  });
+
+  it("gives Google's native web search the same Globe icon as web search", () => {
+    expect(getToolIcon("tool-google_search")).toBe(GlobeIcon);
   });
 });
 
@@ -198,5 +202,11 @@ describe("Tool parameter and result panels", () => {
 
     expect(parameters).toHaveClass("text-foreground");
     expect(result).toHaveClass("text-foreground");
+  });
+
+  it("pads the error result like Parameters and Result", () => {
+    render(<ToolOutput output={undefined} errorText="Tool failed" />);
+
+    expect(screen.getByText("Tool failed")).toHaveClass("p-4");
   });
 });

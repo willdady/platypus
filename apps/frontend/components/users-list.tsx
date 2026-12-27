@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/table";
 import { formatDate } from "@/lib/format-date";
 import { Badge } from "@/components/ui/badge";
-import { Shield, KeyRound } from "lucide-react";
+import { Users, Shield, KeyRound } from "lucide-react";
 import { useState } from "react";
 import { useAuth, type User } from "@/components/auth-provider";
 import { joinUrl } from "@/lib/utils";
@@ -19,7 +19,7 @@ import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { useDeleteFlow } from "@/hooks/use-delete-flow";
 import { ChangePasswordDialog } from "@/components/change-password-dialog";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
-import { ListState } from "@/components/list-state";
+import { EmptyCard } from "@/components/empty-card";
 import {
   BadgeSkeleton,
   IconButtonSkeleton,
@@ -88,7 +88,13 @@ export function UsersList() {
             ]}
           />
         }
-        empty={<ListState variant="empty">No users found.</ListState>}
+        empty={
+          <EmptyCard
+            icon={<Users />}
+            title="No users yet"
+            description="User accounts for this Platypus instance appear here when people accept an invitation or sign up."
+          />
+        }
         isEmpty={users.length === 0}
         onRetry={() => void mutate()}
       >
@@ -190,7 +196,9 @@ export function UsersList() {
           consequence={
             <>
               Their email is {deleteFlow.target.email}, and all of their data is
-              removed from the system.
+              removed from the system. Any Workspace they own is deleted too,
+              stopping any running Session reply, Trigger run or A2A task in it
+              first.
             </>
           }
           requireTypedConfirmation

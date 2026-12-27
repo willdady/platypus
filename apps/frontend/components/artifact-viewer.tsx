@@ -10,7 +10,6 @@ import {
   Minimize2Icon,
   XIcon,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -495,31 +494,25 @@ function ArtifactFrame({
           <div className="-my-1.5 flex shrink-0 items-center gap-1">
             {actions}
             {fullScreen && (
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                className="hidden lg:inline-flex"
-                aria-label={
+              <IconAction
+                label={
                   fullScreen.active ? "Exit full screen" : "View full screen"
                 }
+                className="hidden lg:inline-flex"
                 onClick={fullScreen.onToggle}
               >
                 {fullScreen.active ? <Minimize2Icon /> : <Maximize2Icon />}
-              </Button>
+              </IconAction>
             )}
             {onClose && (
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
+              <IconAction
+                label="Close Artifact"
                 // why: below lg Exit full screen is hidden, so Close stays there
                 className={fullScreen?.active ? "lg:hidden" : undefined}
-                aria-label="Close Artifact"
                 onClick={onClose}
               >
                 <XIcon />
-              </Button>
+              </IconAction>
             )}
           </div>
         </div>

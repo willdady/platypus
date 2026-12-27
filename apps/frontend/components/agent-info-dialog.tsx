@@ -1,4 +1,9 @@
-import type { Agent, ToolSet, Provider, Skill } from "@platypus/schemas";
+import type {
+  AgentResponse,
+  ToolSet,
+  Provider,
+  Skill,
+} from "@platypus/schemas";
 import {
   DialogContent,
   DialogDescription,
@@ -11,12 +16,14 @@ import { Badge } from "./ui/badge";
 import { FormAdvancedSection } from "./form-advanced-section";
 import { Pencil } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
-import { workspaceRoutes } from "@/lib/routes";
+import { orgRoutes, workspaceRoutes } from "@/lib/routes";
 import type { Serialized } from "@/lib/api-write";
+import { useAuth } from "@/components/auth-provider";
+import { canManageOrgSharedResource } from "@/lib/authorization";
 
 type AgentInfoDialogProps = {
-  agent: Serialized<Agent>;
-  agents: Serialized<Agent>[];
+  agent: Serialized<AgentResponse>;
+  agents: Serialized<AgentResponse>[];
   toolSets: ToolSet[];
   skills: Serialized<Skill>[];
   providers: Serialized<Provider>[];
@@ -33,14 +40,21 @@ export function AgentInfoDialog({
 }: AgentInfoDialogProps) {
   const router = useRouter();
   const params = useParams();
+  const { actor } = useAuth();
 
   const orgId = params.orgId as string;
   const workspaceId = params.workspaceId as string;
 
   const provider = providers.find((p) => p.id === agent.providerId);
 
+  const isShared = agent.scope === "organization";
+  const canEdit = !isShared || canManageOrgSharedResource(actor);
+  const editHref = isShared
+    ? orgRoutes(orgId).settings.agentDetail(agent.id)
+    : workspaceRoutes(orgId, workspaceId).agents.detail(agent.id);
+
   const handleEdit = () => {
-    router.push(workspaceRoutes(orgId, workspaceId).agents.detail(agent.id));
+    router.push(editHref);
   };
 
   return (
@@ -191,10 +205,12 @@ export function AgentInfoDialog({
           </div>
         </FormAdvancedSection>
       </div>
-      <DialogFooter className="sm:justify-between">
-        <Button variant="outline" onClick={handleEdit}>
-          <Pencil /> Edit agent
-        </Button>
+      <DialogFooter className={canEdit ? "sm:justify-between" : undefined}>
+        {canEdit && (
+          <Button variant="outline" onClick={handleEdit}>
+            <Pencil /> Edit agent
+          </Button>
+        )}
         <Button onClick={onClose}>Close</Button>
       </DialogFooter>
     </DialogContent>

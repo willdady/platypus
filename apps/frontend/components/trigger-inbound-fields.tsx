@@ -86,6 +86,7 @@ function TriggerInboundFields({
   clearErrors,
   onChange,
   mutateRecord,
+  readOnly = false,
 }: TriggerFieldsProps) {
   const saved = trigger?.type === "inbound" ? trigger.config : undefined;
   const backendUrl = useBackendUrl();
@@ -358,14 +359,16 @@ function TriggerInboundFields({
                   <Badge variant={TOKEN_STATUS_VARIANTS[tokenStatus]}>
                     {TOKEN_STATUS_LABELS[tokenStatus]}
                   </Badge>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => regenerateToken.request(trigger)}
-                    disabled={disabled}
-                  >
-                    <RefreshCw /> {hasToken ? "Regenerate" : "Issue token"}
-                  </Button>
+                  {!readOnly && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => regenerateToken.request(trigger)}
+                      disabled={disabled}
+                    >
+                      <RefreshCw /> {hasToken ? "Regenerate" : "Issue token"}
+                    </Button>
+                  )}
                 </div>
                 <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-muted-foreground">
                   <dt>Issued</dt>
@@ -410,18 +413,20 @@ function TriggerInboundFields({
         </>
       )}
 
-      <ConfirmDialog
-        title={hasToken ? "Regenerate token" : "Issue token"}
-        description={
-          hasToken
-            ? "The current token stops working straight away. Update the system that calls this trigger with the new one."
-            : "A new token is issued and shown once."
-        }
-        confirmLabel={hasToken ? "Regenerate" : "Issue token"}
-        loadingLabel={hasToken ? "Regenerating..." : "Issuing token..."}
-        confirmVariant={hasToken ? "destructive" : "default"}
-        {...regenerateToken.dialogProps}
-      />
+      {!readOnly && (
+        <ConfirmDialog
+          title={hasToken ? "Regenerate token" : "Issue token"}
+          description={
+            hasToken
+              ? "The current token stops working straight away. Update the system that calls this trigger with the new one."
+              : "A new token is issued and shown once."
+          }
+          confirmLabel={hasToken ? "Regenerate" : "Issue token"}
+          loadingLabel={hasToken ? "Regenerating..." : "Issuing token..."}
+          confirmVariant={hasToken ? "destructive" : "default"}
+          {...regenerateToken.dialogProps}
+        />
+      )}
 
       {shownToken && (
         <InboundTokenDialog

@@ -54,7 +54,14 @@ describe("MemoryOffNotice", () => {
       "href",
       "/org1/workspace/ws1/settings",
     );
-    expect(screen.getByRole("button", { name: "Dismiss" })).toBeInTheDocument();
+    const dismiss = screen.getByRole("button", { name: "Dismiss" });
+    expect(dismiss).toHaveClass(
+      "text-inherit",
+      "underline",
+      "underline-offset-2",
+      "hover:text-foreground",
+    );
+    expect(dismiss).not.toHaveClass("text-primary");
   });
 
   it("shows to an Org Admin who does not own the Workspace", () => {

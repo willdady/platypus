@@ -699,6 +699,29 @@ describe("ArtifactViewer", () => {
     }
   });
 
+  it("gives the full-screen and close controls tooltips", async () => {
+    vi.useFakeTimers();
+    try {
+      for (const name of ["View full screen", "Close Artifact"]) {
+        const view = renderViewer({
+          onClose: vi.fn(),
+          fullScreen: { active: false, onToggle: vi.fn() },
+        });
+        const control = screen.getByRole("button", { name });
+
+        fireEvent.pointerMove(control, { pointerType: "mouse" });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1000);
+        });
+
+        expect(screen.getByRole("tooltip")).toHaveTextContent(name);
+        view.unmount();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("closes from the header", () => {
     const onClose = vi.fn();
     renderViewer({ onClose });

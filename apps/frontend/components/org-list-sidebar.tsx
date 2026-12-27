@@ -13,9 +13,10 @@ import Link from "next/link";
 import { preload } from "swr";
 import { useEffect } from "react";
 import { fetcher, sortByName } from "@/lib/utils";
-import { useBackendUrl } from "@/components/auth-provider";
+import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { scopedUrl } from "@/lib/api-write";
+import { isOperator } from "@/lib/authorization";
 import { ListError } from "@/components/list-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LoadingRegion } from "@/components/list-skeletons";
@@ -28,6 +29,8 @@ type OrgListSidebarProps = {
 
 export function OrgListSidebar({ currentOrgId }: OrgListSidebarProps) {
   const backendUrl = useBackendUrl();
+  const { actor } = useAuth();
+  const canCreateOrganization = isOperator(actor);
 
   const { data, results, error, mutate } = useScopedList<Organization>(
     "organizations",
@@ -98,33 +101,35 @@ export function OrgListSidebar({ currentOrgId }: OrgListSidebarProps) {
         </SidebarGroupContent>
       </SidebarGroup>
 
-      <SidebarGroup>
-        <SidebarGroupContent>
-          {isReady ? (
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild>
-                  <Link href={appRoutes.createOrganization}>
-                    <Plus className="size-4" />
-                    <span>Create organization</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          ) : (
-            <LoadingRegion label="Loading create organization">
+      {canCreateOrganization && (
+        <SidebarGroup>
+          <SidebarGroupContent>
+            {isReady ? (
               <SidebarMenu>
                 <SidebarMenuItem>
-                  <div className="flex h-8 items-center gap-2 rounded-md px-2">
-                    <Skeleton className="size-4 shrink-0" />
-                    <Skeleton className="h-4 w-28" />
-                  </div>
+                  <SidebarMenuButton asChild>
+                    <Link href={appRoutes.createOrganization}>
+                      <Plus className="size-4" />
+                      <span>Create organization</span>
+                    </Link>
+                  </SidebarMenuButton>
                 </SidebarMenuItem>
               </SidebarMenu>
-            </LoadingRegion>
-          )}
-        </SidebarGroupContent>
-      </SidebarGroup>
+            ) : (
+              <LoadingRegion label="Loading create organization">
+                <SidebarMenu>
+                  <SidebarMenuItem>
+                    <div className="flex h-8 items-center gap-2 rounded-md px-2">
+                      <Skeleton className="size-4 shrink-0" />
+                      <Skeleton className="h-4 w-28" />
+                    </div>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </LoadingRegion>
+            )}
+          </SidebarGroupContent>
+        </SidebarGroup>
+      )}
     </SidebarContent>
   );
 }

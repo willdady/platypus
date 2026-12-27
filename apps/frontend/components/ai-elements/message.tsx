@@ -87,7 +87,7 @@ export function MessageActions({
 }
 
 export type MessageActionProps = ComponentProps<typeof Button> & {
-  tooltip?: string;
+  tooltip?: string | false;
   label?: string;
 };
 
@@ -99,6 +99,7 @@ export function MessageAction({
   size = "icon-sm",
   ...props
 }: MessageActionProps) {
+  const tooltipText = tooltip === false ? undefined : (tooltip ?? label);
   const button = (
     <Button size={size} type="button" variant={variant} {...props}>
       {children}
@@ -106,12 +107,12 @@ export function MessageAction({
     </Button>
   );
 
-  if (tooltip) {
+  if (tooltipText) {
     return (
       <Tooltip>
         <TooltipTrigger asChild>{button}</TooltipTrigger>
         <TooltipContent>
-          <p>{tooltip}</p>
+          <p>{tooltipText}</p>
         </TooltipContent>
       </Tooltip>
     );

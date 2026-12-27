@@ -143,6 +143,20 @@ describe("A2A endpoint routes", () => {
       expect(body.results[0]?.agentArchived).toBe(true);
     });
 
+    it("returns the Agent's name and archived state with one endpoint", async () => {
+      const fake = seed({ endpoints: [endpoint()] });
+      fake.tables.agent[0].archivedAt = "2026-01-01";
+
+      const res = await app.request(`${baseUrl}/ep-1`);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        id: "ep-1",
+        agentName: "Helper",
+        agentArchived: true,
+      });
+    });
+
     it("creates no endpoint for an archived Agent", async () => {
       const fake = seed({ endpoints: [] });
       fake.tables.agent[0].archivedAt = "2026-01-01";

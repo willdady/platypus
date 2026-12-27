@@ -262,7 +262,7 @@ export function AgentSessionArtifactSplit({
               withHandle
               // why: the panel's own left border draws the divider so its corner can round
               className="bg-transparent animate-in fade-in duration-200"
-              aria-label="Resize the Artifact panel"
+              aria-label="Resize the panel"
               disableDoubleClick
               onDoubleClick={resetSplit}
             />

@@ -433,6 +433,13 @@ const turnInputSchema = z.object({
 export const SANDBOX_TRANSFER_MAX_BYTES = 25 * 1024 * 1024;
 
 /**
+ * The text that stands in for an attachment-only message when it is sent to
+ * the model. Stored messages from before it was hidden on read still carry it
+ * as a text part, so readers filter it out whenever attachments are present.
+ */
+export const ATTACHMENTS_ONLY_TEXT = "Sent with attachments";
+
+/**
  * A Sandbox upload: a file a User placed in the Workspace's Sandbox from the
  * composer, recorded on the message as a `data-sandbox-upload` part. The
  * model is told its path and size, never its bytes.

@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 
 const state = vi.hoisted(() => ({
   isAuthLoading: false,
+  actor: "operator",
   organizations: [] as { id: string; name: string }[],
   error: undefined as { status: number; message: string } | undefined,
   mutate: vi.fn(),
@@ -17,6 +18,7 @@ vi.mock("@/components/auth-provider", () => ({
   useBackendUrl: () => "http://test",
   useAuth: () => ({
     user: { id: "u1" },
+    actor: state.actor,
     isAuthLoading: state.isAuthLoading,
   }),
   useAuthClient: () => ({}),
@@ -36,6 +38,7 @@ import Home from "./page";
 beforeEach(() => {
   state.error = undefined;
   state.mutate.mockReset();
+  state.actor = "operator";
 });
 
 afterEach(() => {
@@ -64,7 +67,29 @@ describe("Home", () => {
 
   it("says there are no organizations yet when the user has none", () => {
     render(<Home />);
-    expect(screen.getByText("No organizations yet")).toBeInTheDocument();
+    const title = screen.getByText("No organizations yet");
+    expect(title).toBeInTheDocument();
+    /* eslint-disable testing-library/no-node-access */
+    expect(title.closest("[data-slot='empty']")).toHaveClass(
+      "flex-none",
+      "max-w-md",
+    );
+    /* eslint-enable testing-library/no-node-access */
+    expect(
+      screen.getByRole("link", { name: "Create organization" }),
+    ).toHaveAttribute("href", "/create");
+  });
+
+  it("offers a non-Super Admin no Create organization and says who can", () => {
+    state.actor = "org-admin";
+    render(<Home />);
+
+    expect(
+      screen.getByText(/Only a Super Admin can create an Organization/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Create organization" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows a failed organization read with a retry, not an empty page", () => {

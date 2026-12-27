@@ -14,9 +14,10 @@ import { useAuth } from "@/components/auth-provider";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { appRoutes, orgRoutes } from "@/lib/routes";
+import { isOperator } from "@/lib/authorization";
 
 export default function Home() {
-  const { user, isAuthLoading: isAuthLoadingUser } = useAuth();
+  const { user, actor, isAuthLoading: isAuthLoadingUser } = useAuth();
   const router = useRouter();
 
   const {
@@ -48,6 +49,7 @@ export default function Home() {
           >
             <h1 className="sr-only">Organizations</h1>
             <EmptyCard
+              className="flex-none max-w-md"
               icon={<Building />}
               title="Couldn't load organizations"
               description="The list of organizations could not be read. Try again in a moment."
@@ -60,6 +62,7 @@ export default function Home() {
   }
 
   if (organizations.length === 0) {
+    const canCreateOrganization = isOperator(actor);
     return (
       <ProtectedRoute>
         <div className="min-h-screen flex flex-col">
@@ -70,15 +73,22 @@ export default function Home() {
           >
             <h1 className="sr-only">Organizations</h1>
             <EmptyCard
+              className="flex-none max-w-md"
               icon={<Building />}
               title="No organizations yet"
-              description="Get started by creating your first organization to manage your workspaces and agents."
+              description={
+                canCreateOrganization
+                  ? "Get started by creating your first organization to manage your workspaces and agents."
+                  : "Only a Super Admin can create an Organization. Ask a Super Admin to add you to one."
+              }
               action={
-                <Button asChild>
-                  <Link href={appRoutes.createOrganization}>
-                    <Plus /> Create organization
-                  </Link>
-                </Button>
+                canCreateOrganization ? (
+                  <Button asChild>
+                    <Link href={appRoutes.createOrganization}>
+                      <Plus /> Create organization
+                    </Link>
+                  </Button>
+                ) : undefined
               }
             />
           </main>

@@ -7,6 +7,7 @@ import type {
 } from "@platypus/schemas";
 import { MessageAction } from "./ai-elements/message";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 import { cachedTokenBreakdown } from "@/lib/cached-tokens";
 import { formatTokenCount } from "@/lib/token-count";
 import { formatToolDuration } from "@/lib/tool-duration";
@@ -144,16 +145,24 @@ export function ResponseMetricsPopover({
 
   return (
     <Popover>
-      <PopoverTrigger asChild>
-        <MessageAction
-          className="text-muted-foreground"
-          variant="ghost"
-          size="icon"
-          label="Response metrics"
-        >
-          <InfoIcon className="size-4" />
-        </MessageAction>
-      </PopoverTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <MessageAction
+              className="text-muted-foreground"
+              variant="ghost"
+              size="icon"
+              label="Response metrics"
+              tooltip={false}
+            >
+              <InfoIcon className="size-4" />
+            </MessageAction>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>
+          <p>Response metrics</p>
+        </TooltipContent>
+      </Tooltip>
       <PopoverContent align="start" className="w-64">
         <ResponseMetricsContent metrics={metrics} />
       </PopoverContent>

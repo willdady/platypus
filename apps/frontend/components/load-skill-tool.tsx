@@ -3,6 +3,7 @@
 import { SparklesIcon } from "lucide-react";
 import type { ToolUIPart } from "ai";
 import { type CustomUITools } from "@platypus/schemas";
+import { toolFailure } from "@/lib/message-parts";
 import {
   ClearedResultBadge,
   ToolStatus,
@@ -29,12 +30,8 @@ function SkillToolRow({
   label: string;
   cleared?: boolean;
 }) {
-  const output: unknown = toolPart.output;
-  const errorText =
-    toolPart.errorText ||
-    (output && typeof output === "object" && "error" in output
-      ? String(output.error)
-      : null);
+  const failure = toolFailure(toolPart);
+  const errorText = failure?.errorText;
 
   return (
     <div className="w-full min-w-0">
@@ -43,10 +40,10 @@ function SkillToolRow({
           <SparklesIcon className="size-4" />
         </span>
         <span className="min-w-0 truncate">{label}</span>
-        {cleared && !errorText && toolPart.state === "output-available" && (
+        {cleared && !failure && toolPart.state === "output-available" && (
           <ClearedResultBadge />
         )}
-        <ToolStatus state={errorText ? "output-error" : toolPart.state} />
+        <ToolStatus state={failure?.status ?? toolPart.state} />
       </div>
       {errorText && (
         <div className="mt-1 pl-8 text-destructive text-xs">{errorText}</div>
