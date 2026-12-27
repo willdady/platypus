@@ -166,7 +166,7 @@ import {
   updateA2aEndpoint,
 } from "../services/a2a-endpoint.ts";
 import { regenerateA2aToken } from "../services/a2a-token.ts";
-import { recoverStuckAgentSessions } from "../jobs/scheduler.ts";
+import { recoverStuckAgentSessions } from "../services/agent-session-run-lifecycle.ts";
 import { runRegistry } from "../runs/run-registry.ts";
 import {
   A2aAgentSessionBusyError,

@@ -71,7 +71,7 @@ import { generateText } from "ai";
 import app from "../server.ts";
 import { lockWorkspace } from "../services/workspace-lock.ts";
 import { runRegistry } from "../runs/run-registry.ts";
-import { recoverStuckAgentSessions } from "../jobs/scheduler.ts";
+import { recoverStuckAgentSessions } from "../services/agent-session-run-lifecycle.ts";
 import { NotFoundError, ValidationError } from "../errors.ts";
 import { FileValidationError } from "../services/file-gate.ts";
 import {

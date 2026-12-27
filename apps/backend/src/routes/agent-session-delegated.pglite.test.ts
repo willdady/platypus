@@ -27,7 +27,8 @@ vi.mock("../index.ts", () => ({
 const { default: app } = await import("../server.ts");
 const { mockSession } = await import("../test-utils.ts");
 const { runRegistry } = await import("../runs/run-registry.ts");
-const { recoverStuckAgentSessions } = await import("../jobs/scheduler.ts");
+const { recoverStuckAgentSessions } =
+  await import("../services/agent-session-run-lifecycle.ts");
 const { hasLiveWorkspaceRuns, stopLiveWorkspaceRuns } =
   await import("../runs/workspace-runs.ts");
 

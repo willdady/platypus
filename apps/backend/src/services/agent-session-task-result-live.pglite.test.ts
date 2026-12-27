@@ -212,7 +212,8 @@ const { DELEGATE_TOOL_NAME } = await import("../tools/turn-tool-names.ts");
 const { createInboxSteering } = await import("./agent-session-steering.ts");
 const { driveAgentSession } = await import("../runs/drive.ts");
 const { startRun } = await import("../runs/run-lifecycle.ts");
-const { recoverStuckAgentSessions } = await import("../jobs/scheduler.ts");
+const { recoverStuckAgentSessions } =
+  await import("./agent-session-run-lifecycle.ts");
 const { archiveAgent } = await import("./agent.ts");
 
 const ORG = "org-1";
