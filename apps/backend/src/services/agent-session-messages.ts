@@ -1,12 +1,12 @@
 import { isToolUIPart, validateUIMessages } from "ai";
 import { sandboxUploadSchema } from "@platypus/schemas";
-import { and, asc, eq, inArray, isNull, lt, ne, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "../index.ts";
 import { agentSession, agentSessionMessage } from "../db/schema.ts";
 import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import { errorMessage } from "../utils/error-message.ts";
-import { runHeartbeatCutoff } from "../runs/agent-session-run-heartbeat.ts";
+import { notLiveAgentSessionRun } from "../runs/agent-session-run-heartbeat.ts";
 
 export const AGENT_SESSION_BUSY_MESSAGE =
   "A reply is still being written in this Session";
@@ -400,16 +400,7 @@ export const switchActivePath = async (
   const switched = await db
     .update(agentSession)
     .set({ activeLeafId: leaf.id })
-    .where(
-      and(
-        eq(agentSession.id, agentSessionId),
-        or(
-          ne(agentSession.status, "running"),
-          isNull(agentSession.runHeartbeatAt),
-          lt(agentSession.runHeartbeatAt, runHeartbeatCutoff()),
-        ),
-      ),
-    )
+    .where(and(eq(agentSession.id, agentSessionId), notLiveAgentSessionRun()))
     .returning({ id: agentSession.id });
   if (switched.length === 0)
     throw new ConflictError(AGENT_SESSION_BUSY_MESSAGE);

@@ -1,4 +1,4 @@
-import { and, eq, exists, gte, isNull, or, sql } from "drizzle-orm";
+import { and, eq, exists, isNull, or, sql } from "drizzle-orm";
 import { db } from "../index.ts";
 import {
   agent as agentTable,
@@ -8,7 +8,7 @@ import {
   lastActiveAtDescSql,
   lastActiveAtOf,
 } from "./agent-session-activity.ts";
-import { runHeartbeatCutoff } from "../runs/agent-session-run-heartbeat.ts";
+import { liveAgentSessionRun } from "../runs/agent-session-run-heartbeat.ts";
 
 export type AgentWorkspaceActivity = {
   lastActiveAt: Date | null;
@@ -18,7 +18,6 @@ export type AgentWorkspaceActivity = {
 export const agentWorkspaceActivity = async (
   workspaceId: string,
 ): Promise<Map<string, AgentWorkspaceActivity>> => {
-  const cutoff = runHeartbeatCutoff();
   // why: the filters match idx_agent_session_workspace_agent_last_active, and LIMIT 1 reads one own Session per Agent
   const latestOwnSession = db
     .select({
@@ -74,8 +73,7 @@ export const agentWorkspaceActivity = async (
       .where(
         and(
           eq(agentSessionTable.workspaceId, workspaceId),
-          eq(agentSessionTable.status, "running"),
-          gte(agentSessionTable.runHeartbeatAt, cutoff),
+          liveAgentSessionRun(),
         ),
       ),
   ]);
