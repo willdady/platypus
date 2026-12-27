@@ -447,7 +447,8 @@ export const readSessionTranscript = async ({
   const sliceSize = AGENT_SESSION_TRANSCRIPT_PAGE_MAX_MESSAGES;
   pageLoop: for (
     let sliceStart = startMessage;
-    sliceStart < nodes.length;
+    sliceStart < nodes.length &&
+    page.length < AGENT_SESSION_TRANSCRIPT_PAGE_MAX_MESSAGES;
     sliceStart += sliceSize
   ) {
     const slice = nodes.slice(sliceStart, sliceStart + sliceSize);

@@ -110,13 +110,18 @@ describe("readTranscript loading", () => {
       query.includes('"parts"'),
     );
     expect(partsQueries.length).toBeGreaterThan(0);
+    let loadedIds = 0;
     for (const { query, params } of partsQueries) {
       expect(query.toLowerCase()).toContain('"id" in');
       // why: the Session id plus one id for each message whose parts are read
       expect(params.length - 1).toBeLessThanOrEqual(
         AGENT_SESSION_TRANSCRIPT_PAGE_MAX_MESSAGES,
       );
+      loadedIds += params.length - 1;
     }
+    expect(loadedIds).toBeLessThanOrEqual(
+      AGENT_SESSION_TRANSCRIPT_PAGE_MAX_MESSAGES + 1,
+    );
   });
 
   it("pages through the whole Session with branches, deleted and steering messages, and oversized previews", async () => {

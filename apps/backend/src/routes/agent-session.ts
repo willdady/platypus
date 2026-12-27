@@ -319,7 +319,7 @@ agentSession.get(
     const { messages, tree } = path;
     const [recap] = recapRows;
     const lastMessage = messages.at(-1);
-    const needsWaiting =
+    const shouldLoadWaitingInbox =
       isOwnInboxSession(agentSessionRow) &&
       agentState === null &&
       !agentSessionRunIsLive(agentSessionRow) &&
@@ -329,12 +329,12 @@ agentSession.get(
         agentSession: agentSessionRow,
         messages,
       }),
-      needsWaiting
+      shouldLoadWaitingInbox
         ? listWaitingInboxEntries(agentSessionId)
         : Promise.resolve(null),
     ]);
     const automaticRepliesPaused =
-      needsWaiting && waiting
+      waiting !== null
         ? automaticRepliesPausedFor({
             session: agentSessionRow,
             messages,
