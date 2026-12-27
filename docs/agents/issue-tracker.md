@@ -14,6 +14,12 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 Pass `-R willdady/platypus` so `gh` works from any directory, including the scratchpad.
 
+## Preparing and closing issues
+
+- `ready-for-agent` tickets go to a smaller model. Settle every product and design decision in the ticket. This overrides `AGENT-BRIEF.md` where it leaves decisions to the agent.
+- When proposing a `ready-for-agent` issue, include "assign to you?" in the question. Skip it for sub-issue batches and when a contributor is invited to do the work.
+- After merging a PR, check that every issue it completes is closed, including ones it doesn't link. If that leaves a parent with no open sub-issues, offer to close the parent.
+
 ## Planned breaking changes
 
 A break that must wait for the next major, such as removing a deprecated env var, is tracked as its own issue on that major's milestone (`v<N>.0.0`, e.g. `gh issue create --milestone v4.0.0`). It is labelled `ready-for-human`, because when it lands depends on the major being cut. It is blocked by the issue that introduces the deprecation, and that issue should add a boot warning and a docs note so Operators get notice during the current major. `/pre-release-check` reads the milestone before a major ships. When a major ships, create the next one's milestone.
