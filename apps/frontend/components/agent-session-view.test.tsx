@@ -5472,11 +5472,7 @@ describe("background tasks in the Session", () => {
       const call = [...harness.swrCalls]
         .reverse()
         .find((entry) => entry.key === AGENT_SESSION_KEY);
-      return (call?.config?.refreshInterval as (data: unknown) => number)?.({
-        status: "succeeded",
-        automaticRepliesPaused: null,
-        messages: old,
-      });
+      return call?.config?.refreshInterval;
     };
     await waitFor(() =>
       expect(sessionInterval()).toBe(AGENT_SESSION_LIST_POLL_INTERVAL_MS),
@@ -5566,12 +5562,7 @@ describe("background tasks in the Session", () => {
       const call = [...harness.swrCalls]
         .reverse()
         .find((entry) => entry.key === AGENT_SESSION_KEY);
-      return (call?.config?.refreshInterval as (data: unknown) => number)?.({
-        status: "failed",
-        automaticRepliesPaused: null,
-        messages: old,
-        lastActiveAt: "2025-12-31T23:59:59.000Z",
-      });
+      return call?.config?.refreshInterval;
     };
     await waitFor(() =>
       expect(sessionInterval()).toBe(AGENT_SESSION_LIST_POLL_INTERVAL_MS),
@@ -5883,22 +5874,24 @@ describe("a delegated task's Session", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("polls a running delegated Session through the normal Session read and stops when it settles", () => {
-    renderDelegated({ status: "running" });
+  it.each([
+    ["running", 2_000],
+    ["succeeded", 0],
+    ["failed", 0],
+    ["cancelled", 0],
+  ] as const)(
+    "polls a delegated Session through the normal Session read only while it runs (%s)",
+    (status, interval) => {
+      renderDelegated({ status });
 
-    const sessionCall = harness.swrCalls
-      .filter((call) =>
-        String(call.key).endsWith(`/sessions/${AGENT_SESSION_ID}`),
-      )
-      .at(-1)!;
-    const refreshInterval = sessionCall.config?.refreshInterval as (
-      data: unknown,
-    ) => number;
-    expect(refreshInterval({ status: "running" })).toBe(1_000);
-    expect(refreshInterval({ status: "succeeded" })).toBe(0);
-    expect(refreshInterval({ status: "failed" })).toBe(0);
-    expect(refreshInterval({ status: "cancelled" })).toBe(0);
-  });
+      const sessionCall = harness.swrCalls
+        .filter((call) =>
+          String(call.key).endsWith(`/sessions/${AGENT_SESSION_ID}`),
+        )
+        .at(-1)!;
+      expect(sessionCall.config?.refreshInterval).toBe(interval);
+    },
+  );
 
   it("keeps Files and Artifacts reachable", () => {
     renderDelegated({
@@ -6476,7 +6469,7 @@ describe("queueing a message while a reply runs", () => {
     expect(harness.agentSessionMutate).toHaveBeenCalled();
   });
 
-  it("polls the Session every second while a reply runs elsewhere and entries wait", () => {
+  it("polls the Session every 2 seconds while a reply runs elsewhere and entries wait", () => {
     harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow("running"));
     harness.data.set(`/sessions/${AGENT_SESSION_ID}/inbox`, {
       results: [waitingEntry("one", "later")],
@@ -6493,16 +6486,8 @@ describe("queueing a message while a reply runs", () => {
         String(call.key).endsWith(`/sessions/${AGENT_SESSION_ID}/inbox`),
       )
       .at(-1)!;
-    expect(
-      (sessionCall.config?.refreshInterval as (data: unknown) => number)({
-        status: "running",
-      }),
-    ).toBe(1_000);
-    expect(
-      (inboxCall.config?.refreshInterval as (data: unknown) => number)({
-        results: [waitingEntry("one", "later")],
-      }),
-    ).toBe(1_000);
+    expect(sessionCall.config?.refreshInterval).toBe(2_000);
+    expect(inboxCall.config?.refreshInterval).toBe(2_000);
   });
 });
 

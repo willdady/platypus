@@ -11,9 +11,9 @@ import type { Serialized } from "./api-write";
 import { waitingTaskResultSessionIds } from "./delegated-tasks";
 import { delegatedSessionIdsFromMessages } from "./delegated-sessions";
 
-export const TURN_POLL_INTERVAL_MS = 1_000;
+export const TURN_POLL_INTERVAL_MS = 2_000;
 
-export const INBOX_POLL_INTERVAL_MS = 1_000;
+export const INBOX_POLL_INTERVAL_MS = 2_000;
 
 export function inboxPollIntervalMs({
   waiting,
