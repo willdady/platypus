@@ -354,8 +354,11 @@ function toolCallName(part: MessageToolPart | DynamicToolUIPart): string {
 
 function toolCallErrored(part: MessagePart): boolean {
   if (!isToolUIPart(part)) return false;
-  if (toolFailure(part) !== null) return true;
-  return isWebToolPart(part) && Boolean(normalizedWebTool(part)?.error);
+  if (isWebToolPart(part) && normalizedWebTool(part)?.error) return true;
+  // why: only these cards show an error found in the output; a generic row goes by state
+  if (isWebToolPart(part) || isLoadSkillPart(part) || isReadSkillFilePart(part))
+    return toolFailure(part) !== null;
+  return part.state === "output-error" || part.state === "output-denied";
 }
 
 // why: a denial answered by a newer message keeps its answered state for good

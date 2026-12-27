@@ -2035,6 +2035,19 @@ describe("AgentSessionMessage Tool call groups", () => {
     expect(groupHeaders()[0]).toHaveTextContent("Error");
   });
 
+  it("does not badge a group when a completed generic call returns an error field", () => {
+    renderMessage(
+      message([
+        {
+          ...call("c1", "alpha"),
+          output: { error: "" },
+        } as unknown as MessagePart,
+      ]),
+    );
+
+    expect(groupHeaders()[0]).not.toHaveAccessibleName(/with errors/);
+  });
+
   it("folds reasoning in with tool calls, in stream order and out of the count", () => {
     renderMessage(
       message([
