@@ -16,6 +16,7 @@ import {
 import { TriggerRunRow } from "@/components/trigger-run-row";
 import { Button } from "@/components/ui/button";
 import { EmptyCard } from "@/components/empty-card";
+import { ReadErrorAlert } from "@/components/read-error-alert";
 import { ListState } from "@/components/list-state";
 import { ListToolbar } from "@/components/list-toolbar";
 import { ALL } from "@/lib/search-params";
@@ -52,10 +53,16 @@ function TriggerRunsPage({
   const statusFilter = get("status") ?? "";
   const isFiltered = Boolean(triggerFilter || statusFilter);
 
-  const { results: triggers } = useScopedList<Trigger>(
+  const {
+    data: triggersData,
+    results: triggers,
+    error: triggersError,
+    mutate: mutateTriggers,
+  } = useScopedList<Trigger>(
     triggerListEntity({ includeFired: true }),
     { orgId, workspaceId },
   );
+  const triggersFailed = Boolean(triggersError && !triggersData);
 
   const getKey = useCallback(
     (index: number, previous: RunPage | null) => {
@@ -98,7 +105,7 @@ function TriggerRunsPage({
     triggerFilter && !triggers.some((trigger) => trigger.id === triggerFilter)
       ? {
           id: triggerFilter,
-          name: runs[0]?.triggerName ?? triggerFilter,
+          name: runs[0]?.triggerName ?? "Selected trigger",
         }
       : null;
 
@@ -117,6 +124,16 @@ function TriggerRunsPage({
           title="Trigger runs"
           description="Recent runs from every trigger in this workspace, newest first."
         />
+
+        {triggersFailed && (
+          <div className="mb-4">
+            <ReadErrorAlert
+              error={triggersError}
+              subject="triggers"
+              onRetry={() => void mutateTriggers()}
+            />
+          </div>
+        )}
 
         <div className="mb-4">
           <ListToolbar>

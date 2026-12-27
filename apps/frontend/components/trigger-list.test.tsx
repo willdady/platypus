@@ -411,11 +411,30 @@ describe("TriggerList empty states", () => {
     ]);
 
     expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Only fired triggers here. Turn on Show fired to see them.",
+      ),
+    ).toBeInTheDocument();
     const showFired = screen.getByRole("switch", { name: "Show fired" });
     await act(async () => {
       showFired.click();
     });
     expect(screen.getByText("Nightly job")).toBeInTheDocument();
+  });
+});
+
+describe("TriggerList secondary reads", () => {
+  it("shows the agents read failure above the list with a retry", async () => {
+    mockScopedSWR({
+      "/triggers": [cronTrigger],
+      "/agents": { error: new Error("500") },
+    });
+    await renderList(<TriggerList orgId="org1" workspaceId="ws1" />);
+
+    expect(screen.getByText(/Failed to load agents/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mutate).toHaveBeenCalled();
   });
 });
 

@@ -12,7 +12,11 @@ import {
 import { SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Field, FieldDescription, FieldTitle } from "@/components/ui/field";
 import { FormSelectField } from "@/components/form-select-field";
+import { LoadingRegion } from "@/components/list-skeletons";
+import { ReadErrorAlert } from "@/components/read-error-alert";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { Workspace } from "@platypus/schemas";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { scopedUrl, writeAt } from "@/lib/api-write";
@@ -42,11 +46,15 @@ export function ApplyBlueprintDialog({
     total: number;
   } | null>(null);
 
-  const { results } = useScopedList<Workspace>(
-    "workspaces",
-    open ? { orgId } : null,
-  );
+  const {
+    data: workspacesData,
+    results,
+    error: workspacesError,
+    isLoading: workspacesLoading,
+    mutate: mutateWorkspaces,
+  } = useScopedList<Workspace>("workspaces", open ? { orgId } : null);
   const workspaces = sortByName(results);
+  const workspacesFailed = Boolean(workspacesError && !workspacesData);
 
   const reset = () => {
     setWorkspaceId("");
@@ -100,6 +108,27 @@ export function ApplyBlueprintDialog({
               ? ` (${result.skipped} already attached).`
               : "."}
           </div>
+        ) : workspacesLoading && !workspacesData ? (
+          <LoadingRegion
+            label="Loading workspaces"
+            className="flex flex-col gap-2"
+          >
+            <Skeleton className="h-3.5 w-16" />
+            <Skeleton className="h-9 w-full" />
+          </LoadingRegion>
+        ) : workspacesFailed ? (
+          <ReadErrorAlert
+            error={workspacesError}
+            subject="workspaces"
+            onRetry={() => void mutateWorkspaces()}
+          />
+        ) : workspaces.length === 0 ? (
+          <Field>
+            <FieldTitle>Workspace</FieldTitle>
+            <FieldDescription>
+              No workspaces yet. Create one before applying this blueprint.
+            </FieldDescription>
+          </Field>
         ) : (
           <FormSelectField
             label="Workspace"

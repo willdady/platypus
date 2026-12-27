@@ -633,6 +633,49 @@ describe("AgentForm tool set load failure", () => {
   });
 });
 
+describe("AgentForm reference read failures", () => {
+  beforeEach(() => {
+    resetFormHarness();
+    registerSwrData();
+  });
+
+  it("shows the providers read failure with a retry", () => {
+    setDataFor("/providers", undefined);
+    setError(new Error("500"), "/providers");
+
+    renderCreateForm();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Failed to load providers/,
+    );
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("shows the skills read failure instead of hiding the Skills card", () => {
+    setDataFor("/skills", undefined);
+    setError(new Error("500"), "/skills");
+
+    renderCreateForm();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Failed to load skills/,
+    );
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("shows the Sub-Agent read failure instead of hiding the card", () => {
+    setDataFor("/agents", undefined);
+    setError(new Error("500"), "/agents");
+
+    render(<AgentForm orgId="org1" workspaceId="ws1" toolSets={[]} />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Failed to load agents/,
+    );
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+});
+
 describe("AgentForm loading gate", () => {
   beforeEach(() => {
     resetFormHarness();

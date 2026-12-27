@@ -8,6 +8,7 @@ import { ExpandableTextarea } from "@/components/expandable-textarea";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { FormFooterButtons } from "@/components/form-footer-buttons";
 import { DetailFormState } from "@/components/detail-form-state";
+import { ReadErrorAlert } from "@/components/read-error-alert";
 import { hardNavigate } from "@/components/unsaved-changes-guard";
 import { useEntityDelete, useEntityForm } from "@/hooks/use-entity-form";
 import { useRouter } from "next/navigation";
@@ -86,13 +87,24 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
   const canTransfer = canTransferWorkspace(actor);
   const router = useRouter();
 
-  const { results: providers, isLoading: providersLoading } =
-    useScopedList<Provider>("providers", { orgId, workspaceId });
+  const {
+    data: providersData,
+    results: providers,
+    error: providersError,
+    isLoading: providersLoading,
+    mutate: mutateProviders,
+  } = useScopedList<Provider>("providers", { orgId, workspaceId });
+  const providersFailed = Boolean(providersError && !providersData);
 
-  const { data: organization } = useOrganization(orgId, {
+  const {
+    data: organization,
+    error: organizationError,
+    mutate: mutateOrganization,
+  } = useOrganization(orgId, {
     enabled: canManageDelegation,
   });
   const inboundGate = organization?.inboundTriggerGate;
+  const organizationReadFailed = Boolean(organizationError && !organization);
 
   const {
     loadState,
@@ -197,6 +209,14 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
               description="Additional context about this workspace included in all sessions in this workspace"
             />
 
+            {providersFailed && (
+              <ReadErrorAlert
+                error={providersError}
+                subject="providers"
+                onRetry={() => void mutateProviders()}
+              />
+            )}
+
             <ProviderPointerSelect
               kind="memoryExtraction"
               label="Memory Extraction Provider"
@@ -260,7 +280,19 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
                   name="inboundTriggersAllowed"
                   label="Allow Inbound Triggers"
                   description={
-                    inboundGate === "off" || inboundGate === "all" ? (
+                    organizationReadFailed ? (
+                      <>
+                        Couldn&apos;t load your organization&apos;s Inbound
+                        Trigger settings, so this is disabled.{" "}
+                        <button
+                          type="button"
+                          className="underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          onClick={() => void mutateOrganization()}
+                        >
+                          Retry
+                        </button>
+                      </>
+                    ) : inboundGate === "off" || inboundGate === "all" ? (
                       <>
                         {inboundGate === "all"
                           ? "Your organization allows Inbound Triggers in every workspace."

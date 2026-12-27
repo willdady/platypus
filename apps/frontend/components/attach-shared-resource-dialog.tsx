@@ -18,7 +18,7 @@ import {
 } from "./ui/dialog";
 import { Item, ItemActions, ItemContent, ItemTitle } from "./ui/item";
 import { LoadingRegion } from "./list-skeletons";
-import { ListState } from "./list-state";
+import { ListError, ListState } from "./list-state";
 import { Skeleton } from "./ui/skeleton";
 import { useState } from "react";
 
@@ -29,15 +29,7 @@ const COLLECTION: Record<AttachmentResourceType, string> = {
   agent: "agents",
 };
 
-function AttachSharedResourceDialog({
-  open,
-  onOpenChange,
-  orgId,
-  workspaceId,
-  resourceType,
-  attachedIds,
-  onAttached,
-}: {
+type AttachSharedResourceDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   orgId: string;
@@ -45,16 +37,30 @@ function AttachSharedResourceDialog({
   resourceType: AttachmentResourceType;
   attachedIds: string[];
   onAttached: () => void;
+};
+
+function AttachSharedDialogContent({
+  orgId,
+  workspaceId,
+  resourceType,
+  attachedIds,
+  onAttached,
+  onClose,
+}: Omit<AttachSharedResourceDialogProps, "open" | "onOpenChange"> & {
+  onClose: () => void;
 }) {
   const backendUrl = useBackendUrl();
   const { mutate: mutateCache } = useSWRConfig();
   const collection = COLLECTION[resourceType];
   const label = ATTACHMENT_RESOURCE_LABELS[resourceType];
 
-  const { results, isLoading } = useScopedList<{ id: string; name: string }>(
-    collection,
-    open ? { orgId } : null,
-  );
+  const {
+    data,
+    results,
+    error: readError,
+    isLoading,
+    mutate,
+  } = useScopedList<{ id: string; name: string }>(collection, { orgId });
 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -90,68 +96,92 @@ function AttachSharedResourceDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader className="text-left">
-          <DialogTitle>Attach a shared {label}</DialogTitle>
-          <DialogDescription>
-            Organization {label}s appear in this workspace only where attached.
-            Choose one to make it available here.
-          </DialogDescription>
-        </DialogHeader>
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        {isLoading ? (
-          <LoadingRegion label={`Loading shared ${label}s`}>
-            <ul>
-              {[0, 1, 2].map((i) => (
-                <li key={i} className="mb-2">
-                  <Item variant="outline">
-                    <ItemContent>
-                      <Skeleton className="h-5 w-40" />
-                    </ItemContent>
-                    <ItemActions>
-                      <Skeleton className="h-8 w-[70px]" />
-                    </ItemActions>
-                  </Item>
-                </li>
-              ))}
-            </ul>
-          </LoadingRegion>
-        ) : available.length === 0 ? (
-          <ListState variant="empty">
-            No shared {label}s available to attach.
-          </ListState>
-        ) : (
-          <ul className="max-h-72 overflow-y-auto">
-            {available.map((r) => (
-              <li key={r.id} className="mb-2">
+    <>
+      <DialogHeader className="text-left">
+        <DialogTitle>Attach a shared {label}</DialogTitle>
+        <DialogDescription>
+          Organization {label}s appear in this workspace only where attached.
+          Choose one to make it available here.
+        </DialogDescription>
+      </DialogHeader>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      {isLoading ? (
+        <LoadingRegion label={`Loading shared ${label}s`}>
+          <ul>
+            {[0, 1, 2].map((i) => (
+              <li key={i} className="mb-2">
                 <Item variant="outline">
                   <ItemContent>
-                    <ItemTitle>{r.name}</ItemTitle>
+                    <Skeleton className="h-5 w-40" />
                   </ItemContent>
                   <ItemActions>
-                    <Button
-                      size="sm"
-                      disabled={busyId === r.id}
-                      onClick={() => attach(r.id)}
-                    >
-                      Attach
-                    </Button>
+                    <Skeleton className="h-8 w-[70px]" />
                   </ItemActions>
                 </Item>
               </li>
             ))}
           </ul>
+        </LoadingRegion>
+      ) : readError && !data ? (
+        <ListError
+          error={readError}
+          subject={`shared ${label}s`}
+          onRetry={() => void mutate()}
+        />
+      ) : available.length === 0 ? (
+        <ListState variant="empty">
+          No shared {label}s available to attach.
+        </ListState>
+      ) : (
+        <ul className="max-h-72 overflow-y-auto">
+          {available.map((r) => (
+            <li key={r.id} className="mb-2">
+              <Item variant="outline">
+                <ItemContent>
+                  <ItemTitle>{r.name}</ItemTitle>
+                </ItemContent>
+                <ItemActions>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={busyId === r.id}
+                    onClick={() => attach(r.id)}
+                  >
+                    Attach
+                  </Button>
+                </ItemActions>
+              </Item>
+            </li>
+          ))}
+        </ul>
+      )}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose}>
+          Close
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+function AttachSharedResourceDialog({
+  open,
+  onOpenChange,
+  ...props
+}: AttachSharedResourceDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        {open && (
+          <AttachSharedDialogContent
+            {...props}
+            onClose={() => onOpenChange(false)}
+          />
         )}
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Close
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

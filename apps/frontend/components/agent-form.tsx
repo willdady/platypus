@@ -13,6 +13,7 @@ import { FormSwitchField } from "@/components/form-switch-field";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { FormAdvancedSection } from "@/components/form-advanced-section";
 import { DetailFormState } from "@/components/detail-form-state";
+import { ReadErrorAlert } from "@/components/read-error-alert";
 import { SearchInput } from "@/components/search-input";
 import { ListState } from "@/components/list-state";
 import { defaultFilter } from "cmdk";
@@ -157,13 +158,23 @@ function AgentForm({
     !workspaceSandboxError &&
     workspaceSandbox === null;
 
-  const { results: providers, isLoading: providersLoading } =
-    useScopedList<Provider>("providers", scope);
+  const {
+    data: providersData,
+    results: providers,
+    error: providersError,
+    isLoading: providersLoading,
+    mutate: mutateProviders,
+  } = useScopedList<Provider>("providers", scope);
+  const providersFailed = Boolean(providersError && !providersData);
 
-  const { results: allSkills, isLoading: skillsLoading } = useScopedList<Skill>(
-    "skills",
-    scope,
-  );
+  const {
+    data: skillsData,
+    results: allSkills,
+    error: skillsError,
+    isLoading: skillsLoading,
+    mutate: mutateSkills,
+  } = useScopedList<Skill>("skills", scope);
+  const skillsFailed = Boolean(skillsError && !skillsData);
   const skills = sortByName(allSkills);
   const [skillQuery, setSkillQuery] = useState("");
   const query = skillQuery.trim();
@@ -171,8 +182,14 @@ function AgentForm({
     (skill) => !query || defaultFilter(skill.name, query) > 0,
   );
 
-  const { results: fetchedAgents, isLoading: agentsLoading } =
-    useScopedList<Agent>("agents", propAgents ? null : scope);
+  const {
+    data: agentsData,
+    results: fetchedAgents,
+    error: agentsError,
+    isLoading: agentsLoading,
+    mutate: mutateAgents,
+  } = useScopedList<Agent>("agents", propAgents ? null : scope);
+  const agentsFailed = Boolean(agentsError && !agentsData);
   const agents = propAgents || fetchedAgents;
 
   const router = useRouter();
@@ -565,6 +582,13 @@ function AgentForm({
               </>
             }
           />
+          {providersFailed && (
+            <ReadErrorAlert
+              error={providersError}
+              subject="providers"
+              onRetry={() => void mutateProviders()}
+            />
+          )}
           <div className="flex flex-col gap-3">
             <AgentModelSelect
               allowNone={false}
@@ -708,92 +732,114 @@ function AgentForm({
           </Card>
         )}
 
-        {skills.length > 0 && (
-          <Card className="mb-6">
-            <CardHeader>
-              <CardTitle>Skills</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <SearchInput
-                placeholder="Search skills..."
-                aria-label="Search skills"
-                value={skillQuery}
-                onValueChange={setSkillQuery}
-                className="mb-4 w-full sm:w-64"
-                disabled={isSubmitting}
-              />
-              {shownSkills.length === 0 ? (
-                <ListState variant="empty">
-                  No skills match your search.
-                </ListState>
-              ) : (
-                <FieldGroup className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {shownSkills.map((skill) => (
-                    <FormSwitchField
-                      key={skill.id}
-                      name={`skill-${skill.id}`}
-                      label={skill.name}
-                      description={skill.description}
-                      descriptionClassName="line-clamp-6"
-                      checked={formData.skillIds.includes(skill.id)}
-                      onCheckedChange={(checked) =>
-                        setFormData((prevData) => ({
-                          ...prevData,
-                          skillIds: toggleInList(
-                            prevData.skillIds,
-                            skill.id,
-                            checked,
-                          ),
-                        }))
-                      }
-                      disabled={isSubmitting || readOnly}
-                    />
-                  ))}
-                </FieldGroup>
-              )}
-            </CardContent>
-          </Card>
+        {skillsFailed ? (
+          <div className="mb-6">
+            <ReadErrorAlert
+              error={skillsError}
+              subject="skills"
+              onRetry={() => void mutateSkills()}
+            />
+          </div>
+        ) : (
+          skills.length > 0 && (
+            <Card className="mb-6">
+              <CardHeader>
+                <CardTitle>Skills</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <SearchInput
+                  placeholder="Search skills..."
+                  aria-label="Search skills"
+                  value={skillQuery}
+                  onValueChange={setSkillQuery}
+                  className="mb-4 w-full sm:w-64"
+                  disabled={isSubmitting}
+                />
+                {shownSkills.length === 0 ? (
+                  <ListState variant="empty">
+                    No skills match your search.
+                  </ListState>
+                ) : (
+                  <FieldGroup className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {shownSkills.map((skill) => (
+                      <FormSwitchField
+                        key={skill.id}
+                        name={`skill-${skill.id}`}
+                        label={skill.name}
+                        description={skill.description}
+                        descriptionClassName="line-clamp-6"
+                        checked={formData.skillIds.includes(skill.id)}
+                        onCheckedChange={(checked) =>
+                          setFormData((prevData) => ({
+                            ...prevData,
+                            skillIds: toggleInList(
+                              prevData.skillIds,
+                              skill.id,
+                              checked,
+                            ),
+                          }))
+                        }
+                        disabled={isSubmitting || readOnly}
+                      />
+                    ))}
+                  </FieldGroup>
+                )}
+              </CardContent>
+            </Card>
+          )
         )}
 
-        {agents.filter((a) => a.id !== agentId).length > 0 && (
-          <Card className="mb-6">
-            <CardHeader>
-              <CardTitle>Sub-Agents</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <FieldDescription className="mb-4">
-                Select agents that this agent can delegate tasks to. When
-                running as a Sub-Agent, these agents will not be able to
-                delegate further.
-              </FieldDescription>
-              <FieldGroup className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {agents
-                  .filter((a) => a.id !== agentId)
-                  .map((agent) => (
-                    <FormSwitchField
-                      key={agent.id}
-                      name={`subagent-${agent.id}`}
-                      label={agent.name}
-                      description={agent.description || "No description"}
-                      descriptionClassName="line-clamp-6"
-                      leading={<AgentAvatar agent={agent} className="size-6" />}
-                      checked={formData.subAgentIds.includes(agent.id)}
-                      onCheckedChange={(checked) =>
-                        setFormData((prevData) => ({
-                          ...prevData,
-                          subAgentIds: toggleInList(
-                            prevData.subAgentIds,
-                            agent.id,
-                            checked,
-                          ),
-                        }))
-                      }
-                      disabled={isSubmitting || readOnly}
-                    />
-                  ))}
-              </FieldGroup>
-            </CardContent>
-          </Card>
+        {agentsFailed ? (
+          <div className="mb-6">
+            <ReadErrorAlert
+              error={agentsError}
+              subject="agents"
+              onRetry={() => void mutateAgents()}
+            />
+          </div>
+        ) : (
+          agents.filter((a) => a.id !== agentId).length > 0 && (
+            <Card className="mb-6">
+              <CardHeader>
+                <CardTitle>Sub-Agents</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <FieldDescription className="mb-4">
+                  Select agents that this agent can delegate tasks to. When
+                  running as a Sub-Agent, these agents will not be able to
+                  delegate further.
+                </FieldDescription>
+                <FieldGroup className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {agents
+                    .filter((a) => a.id !== agentId)
+                    .map((agent) => (
+                      <FormSwitchField
+                        key={agent.id}
+                        name={`subagent-${agent.id}`}
+                        label={agent.name}
+                        description={agent.description || "No description"}
+                        descriptionClassName="line-clamp-6"
+                        leading={
+                          <AgentAvatar agent={agent} className="size-6" />
+                        }
+                        checked={formData.subAgentIds.includes(agent.id)}
+                        onCheckedChange={(checked) =>
+                          setFormData((prevData) => ({
+                            ...prevData,
+                            subAgentIds: toggleInList(
+                              prevData.subAgentIds,
+                              agent.id,
+                              checked,
+                            ),
+                          }))
+                        }
+                        disabled={isSubmitting || readOnly}
+                      />
+                    ))}
+                </FieldGroup>
+              </CardContent>
+            </Card>
+          )
         )}
 
         <FormAdvancedSection contentClassName="mb-6">

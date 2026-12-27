@@ -22,12 +22,14 @@ import { FIX_FORM_ERRORS_MESSAGE } from "@/lib/apply-write-outcome";
 const state = vi.hoisted(
   (): {
     contextData: unknown;
+    contexts: { id: string; workspaceId: string; content: string }[];
     orgsError: Error | undefined;
     workspacesError: Error | undefined;
     workspacesPending: boolean;
     noOrgs: boolean;
   } => ({
     contextData: undefined,
+    contexts: [],
     orgsError: undefined,
     workspacesError: undefined,
     workspacesPending: false,
@@ -76,7 +78,7 @@ vi.mock("swr", () => ({
     }
     if (typeof key === "string" && key.endsWith("/users/me/contexts")) {
       return {
-        data: { results: [] },
+        data: { results: state.contexts },
         error: undefined,
         isLoading: false,
         mutate: vi.fn(),
@@ -129,6 +131,7 @@ describe("WorkspaceContextForm writes", () => {
   beforeEach(() => {
     resetFormHarness();
     state.contextData = undefined;
+    state.contexts = [];
     state.orgsError = undefined;
     state.workspacesError = undefined;
   });
@@ -255,10 +258,25 @@ describe("WorkspaceContextForm workspace read", () => {
   beforeEach(() => {
     resetFormHarness();
     state.contextData = undefined;
+    state.contexts = [];
     state.orgsError = undefined;
     state.workspacesError = undefined;
     state.workspacesPending = false;
     state.noOrgs = false;
+  });
+
+  it("disables the picker and explains when every workspace already has a context", () => {
+    state.contexts = [
+      { id: "c1", workspaceId: "ws1", content: "First" },
+      { id: "c2", workspaceId: "ws2", content: "Second" },
+    ];
+
+    render(<WorkspaceContextForm />);
+
+    expect(screen.getByRole("combobox")).toBeDisabled();
+    expect(
+      screen.getByText("Every workspace already has a context"),
+    ).toBeInTheDocument();
   });
 
   it("holds the Workspace picker disabled, and says why, while workspaces load", () => {

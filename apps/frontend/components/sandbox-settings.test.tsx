@@ -154,6 +154,20 @@ describe("SandboxSettings secondary reads", () => {
     expect(screen.queryByText("No sandbox configured")).not.toBeInTheDocument();
   });
 
+  it("shows the backends read failure on a configured sandbox instead of an empty Backend select", async () => {
+    mockReads({
+      sandbox: { data: DOCKER_SANDBOX },
+      backends: { error: new Error("500") },
+    });
+    await renderSettings();
+
+    expect(
+      screen.getByText(/Failed to load sandbox backends/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+  });
+
   it("still says none are registered once the backends list has loaded empty", async () => {
     authState.actor = "org-admin";
     mockReads({ sandbox: { data: null }, backends: [] });
@@ -186,9 +200,22 @@ describe("SandboxSettings read failure", () => {
 
     expect(screen.getByText("Couldn't load sandbox")).toBeInTheDocument();
     expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Back to workspace" }),
+    ).toHaveAttribute("href", "/org1/workspace/ws1");
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(mutate).toHaveBeenCalled();
+  });
+
+  it("does not offer Retry when the sandbox read is forbidden", async () => {
+    mockReads({ sandbox: { error: { status: 403 } } });
+    await renderSettings();
+
+    expect(screen.getByText("You don't have access")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Retry" }),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps the form when a revalidation fails over loaded data", async () => {

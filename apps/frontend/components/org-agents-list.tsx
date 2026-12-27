@@ -13,8 +13,9 @@ import {
 } from "@/components/list-skeletons";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { Bot, Share2 } from "lucide-react";
-import { type Agent } from "@platypus/schemas";
+import { type Agent, type ArchivedAgent } from "@platypus/schemas";
 import { useScopedList } from "@/hooks/use-scoped-list";
+import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
 import { useAuth } from "@/components/auth-provider";
 import { canManageOrgSharedResource } from "@/lib/authorization";
 import {
@@ -47,6 +48,11 @@ export function OrgAgentsList({ orgId }: { orgId: string }) {
   } = useScopedList<Agent>("agents", scope);
 
   const agents = sortByName(rows);
+  const { results: archivedAgents } = useScopedList<ArchivedAgent>(
+    ARCHIVED_AGENTS_ENTITY,
+    scope,
+  );
+  const hasArchived = archivedAgents.length > 0;
 
   return (
     <>
@@ -76,8 +82,12 @@ export function OrgAgentsList({ orgId }: { orgId: string }) {
         empty={
           <EmptyCard
             icon={<Bot />}
-            title="No shared agents yet"
-            description="Promote a workspace agent to the organization to share it across workspaces."
+            title={hasArchived ? "No active shared agents" : "No shared agents yet"}
+            description={
+              hasArchived
+                ? "Archived shared agents appear in the Archived section below. Promote a workspace agent to share it across workspaces."
+                : "Promote a workspace agent to the organization to share it across workspaces."
+            }
           />
         }
         media={(agent) => (

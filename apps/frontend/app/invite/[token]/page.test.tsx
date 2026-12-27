@@ -105,6 +105,28 @@ describe("InviteTokenPage", () => {
     expect(await screen.findByText("Invitation not found")).toBeInTheDocument();
   });
 
+  it("shows a retryable load error, not not-found, when the lookup fails", async () => {
+    let fail = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        fail ? jsonResponse(500, {}) : jsonResponse(200, RESOLUTION_BODY),
+      ),
+    );
+
+    render(<InviteTokenPage />);
+
+    expect(
+      await screen.findByText("Couldn't load invitation"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Invitation not found")).not.toBeInTheDocument();
+
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    expect(await screen.findByLabelText("Email")).toBeInTheDocument();
+  });
+
   describe("no session", () => {
     it("renders a registration form with the invited email fixed and non-editable", async () => {
       stubInvite();
