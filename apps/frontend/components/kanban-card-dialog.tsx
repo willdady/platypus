@@ -22,6 +22,7 @@ import type {
   KanbanLabel,
   KanbanCardAssignee,
   KanbanCardPriority,
+  KanbanResolvedAssignee,
 } from "@platypus/schemas";
 import { KANBAN_CARD_PRIORITIES } from "@platypus/schemas";
 import {
@@ -75,6 +76,7 @@ import {
 import { cn } from "@/lib/utils";
 import type { Serialized, WriteOutcome } from "@/lib/api-write";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
+import { ReadErrorAlert } from "@/components/read-error-alert";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { useAuth } from "@/components/auth-provider";
 import {
@@ -133,21 +135,36 @@ function comparableFields(fields: CardFields): CardFields {
 function AssigneePicker({
   user,
   agents,
+  resolvedAssignees,
   selectedAssignees,
   onToggle,
+  agentsError,
+  agentsFailed,
+  onRetryAgents,
 }: {
   user: { id: string; name: string; image?: string | null } | null;
   agents?: AgentOption[];
+  resolvedAssignees?: KanbanResolvedAssignee[];
   selectedAssignees: KanbanCardAssignee[];
   onToggle: (type: "user" | "agent", id: string) => void;
+  agentsError?: unknown;
+  agentsFailed?: boolean;
+  onRetryAgents?: () => void;
 }) {
   const isAssigned = (type: "user" | "agent", id: string) =>
     selectedAssignees.some((a) => a.type === type && a.id === id);
   const assigned = selectedAssignees[0] ?? null;
-  let assignedName: string | null = null;
+  let assignedName = "Unknown";
   let assignedImage: string | null = null;
   if (assigned) {
-    if (assigned.type === "user" && user && user.id === assigned.id) {
+    const resolved = resolvedAssignees?.find(
+      (assignee) =>
+        assignee.type === assigned.type && assignee.id === assigned.id,
+    );
+    if (resolved) {
+      assignedName = resolved.name;
+      assignedImage = resolved.image ?? null;
+    } else if (assigned.type === "user" && user && user.id === assigned.id) {
       assignedName = user.name;
       assignedImage = user.image ?? null;
     } else if (assigned.type === "agent") {
@@ -171,7 +188,7 @@ function AssigneePicker({
               !assigned && "text-muted-foreground",
             )}
           >
-            {assigned && assignedName ? (
+            {assigned ? (
               <>
                 {assigned.type === "agent" ? (
                   <AgentAvatar
@@ -239,6 +256,15 @@ function AssigneePicker({
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
+      {agentsFailed && (
+        <div className="mt-2">
+          <ReadErrorAlert
+            error={agentsError}
+            subject="agents"
+            onRetry={onRetryAgents}
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -592,6 +618,10 @@ function CardMetadataSection({
   onDueDateChange,
   user,
   agents,
+  resolvedAssignees,
+  agentsError,
+  agentsFailed,
+  onRetryAgents,
   selectedAssignees,
   onToggleAssignee,
 }: {
@@ -612,6 +642,10 @@ function CardMetadataSection({
   onDueDateChange: (dueDate: string | null) => void;
   user: { id: string; name: string; image?: string | null } | null;
   agents?: AgentOption[];
+  resolvedAssignees?: KanbanResolvedAssignee[];
+  agentsError?: unknown;
+  agentsFailed?: boolean;
+  onRetryAgents?: () => void;
   selectedAssignees: KanbanCardAssignee[];
   onToggleAssignee: (type: "user" | "agent", id: string) => void;
 }) {
@@ -714,8 +748,12 @@ function CardMetadataSection({
       <AssigneePicker
         user={user}
         agents={agents}
+        resolvedAssignees={resolvedAssignees}
         selectedAssignees={selectedAssignees}
         onToggle={onToggleAssignee}
+        agentsError={agentsError}
+        agentsFailed={agentsFailed}
+        onRetryAgents={onRetryAgents}
       />
 
       <div>
@@ -794,10 +832,16 @@ export function KanbanCardDialog({
     cardId: card?.id ?? null,
   });
 
-  const { results: agents } = useScopedList<AgentOption>("agents", {
+  const {
+    data: agentsData,
+    results: agents,
+    error: agentsError,
+    mutate: mutateAgents,
+  } = useScopedList<AgentOption>("agents", {
     orgId,
     workspaceId,
   });
+  const agentsFailed = Boolean(agentsError && !agentsData);
 
   const enterEditing = (field: "title" | "body") => {
     setFocusField(field);
@@ -923,6 +967,10 @@ export function KanbanCardDialog({
       onDueDateChange={setSelectedDueDate}
       user={user}
       agents={agents}
+      resolvedAssignees={card.resolvedAssignees}
+      agentsError={agentsError}
+      agentsFailed={agentsFailed}
+      onRetryAgents={() => void mutateAgents()}
       selectedAssignees={selectedAssignees}
       onToggleAssignee={toggleAssignee}
     />

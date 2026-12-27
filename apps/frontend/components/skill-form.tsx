@@ -7,6 +7,7 @@ import { FormSwitchField } from "@/components/form-switch-field";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { DetailFormState } from "@/components/detail-form-state";
+import { ListError } from "@/components/list-state";
 import { FormFooterButtons } from "@/components/form-footer-buttons";
 import {
   FieldSkeleton,
@@ -110,8 +111,14 @@ function SkillForm({
     : orgRoutes(orgId).settings.skills;
   const scope = workspaceId ? { orgId, workspaceId } : { orgId };
 
-  const { results: agents, isLoading: agentsLoading } =
-    useScopedList<AgentResponse>("agents", workspaceId ? scope : null);
+  const {
+    data: agentsData,
+    results: agents,
+    error: agentsError,
+    isLoading: agentsLoading,
+    mutate: mutateAgents,
+  } = useScopedList<AgentResponse>("agents", workspaceId ? scope : null);
+  const agentsFailed = Boolean(agentsError && !agentsData);
 
   const [selectedAgentIds, setSelectedAgentIds] = useState<string[]>([]);
   const { actor } = useAuth();
@@ -277,36 +284,46 @@ function SkillForm({
         </FieldGroup>
       </FieldSet>
 
-      {assignableAgents.length > 0 && (
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle>Agents</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <FieldDescription className="mb-4">
-              Select which agents this skill is enabled for.
-            </FieldDescription>
-            <FieldGroup className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {assignableAgents.map((agent) => (
-                <FormSwitchField
-                  key={agent.id}
-                  name={`agent-${agent.id}`}
-                  label={agent.name}
-                  description={agent.description || "No description"}
-                  descriptionClassName="line-clamp-6"
-                  leading={<AgentAvatar agent={agent} className="size-6" />}
-                  checked={selectedAgentIds.includes(agent.id)}
-                  onCheckedChange={(checked) =>
-                    setSelectedAgentIds((prev) =>
-                      toggleInList(prev, agent.id, checked),
-                    )
-                  }
-                  disabled={isSubmitting || readOnly}
-                />
-              ))}
-            </FieldGroup>
-          </CardContent>
-        </Card>
+      {agentsFailed ? (
+        <div className="mb-6">
+          <ListError
+            error={agentsError}
+            subject="agents"
+            onRetry={() => void mutateAgents()}
+          />
+        </div>
+      ) : (
+        assignableAgents.length > 0 && (
+          <Card className="mb-6">
+            <CardHeader>
+              <CardTitle>Agents</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <FieldDescription className="mb-4">
+                Select which agents this skill is enabled for.
+              </FieldDescription>
+              <FieldGroup className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {assignableAgents.map((agent) => (
+                  <FormSwitchField
+                    key={agent.id}
+                    name={`agent-${agent.id}`}
+                    label={agent.name}
+                    description={agent.description || "No description"}
+                    descriptionClassName="line-clamp-6"
+                    leading={<AgentAvatar agent={agent} className="size-6" />}
+                    checked={selectedAgentIds.includes(agent.id)}
+                    onCheckedChange={(checked) =>
+                      setSelectedAgentIds((prev) =>
+                        toggleInList(prev, agent.id, checked),
+                      )
+                    }
+                    disabled={isSubmitting || readOnly}
+                  />
+                ))}
+              </FieldGroup>
+            </CardContent>
+          </Card>
+        )
       )}
 
       {record && (

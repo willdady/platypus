@@ -8,6 +8,7 @@ import {
   renderList,
   mutate,
   stubAcceptedSave,
+  stubRejectedSave,
 } from "@/test/list-test-harness";
 import { fireEvent, waitFor } from "@testing-library/react";
 import { stubPendingSave } from "@/test/test-utils";
@@ -47,6 +48,48 @@ describe("AttachSharedResourceDialog", () => {
     expect(
       screen.queryByText("No shared skills available to attach."),
     ).not.toBeInTheDocument();
+  });
+
+  it("shows the read failure with a retry instead of claiming none are available", async () => {
+    mockScopedSWR({ "/skills": { error: new Error("500") } }, { strict: true });
+    await renderDialog();
+
+    expect(
+      screen.getByText(/Failed to load shared skills/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("No shared skills available to attach."),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mutate).toHaveBeenCalled();
+  });
+
+  it("clears a refused attach error when the dialog closes and reopens", async () => {
+    stubRejectedSave("Already attached", 409);
+    mockScopedSWR(
+      { "/skills": [{ id: "s1", name: "Research" }] },
+      { strict: true },
+    );
+    const dialog = (open: boolean) => (
+      <AttachSharedResourceDialog
+        open={open}
+        onOpenChange={() => {}}
+        orgId="org1"
+        workspaceId="ws1"
+        resourceType="skill"
+        attachedIds={[]}
+        onAttached={() => {}}
+      />
+    );
+    const { rerender } = await renderList(dialog(true));
+
+    fireEvent.click(screen.getByRole("button", { name: "Attach" }));
+    expect(await screen.findByText("Already attached")).toBeInTheDocument();
+
+    rerender(dialog(false));
+    rerender(dialog(true));
+
+    expect(screen.queryByText("Already attached")).not.toBeInTheDocument();
   });
 
   it("says none are available once loaded with nothing unattached", async () => {

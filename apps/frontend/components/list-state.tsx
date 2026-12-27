@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { readErrorReason } from "@/lib/read-error";
 import { Button } from "@/components/ui/button";
 
 type ListStateVariant = "empty" | "error";
@@ -44,11 +45,6 @@ export function ListState({
   );
 }
 
-type ReadError = {
-  readonly message?: string;
-  readonly info?: { readonly error?: unknown };
-};
-
 export function ListError({
   error,
   subject,
@@ -58,8 +54,7 @@ export function ListError({
   subject: string;
   onRetry?: () => void;
 }) {
-  const { message, info } = (error ?? {}) as ReadError;
-  const reason = typeof info?.error === "string" ? info.error : message;
+  const reason = readErrorReason(error);
   return (
     <ListState
       variant="error"

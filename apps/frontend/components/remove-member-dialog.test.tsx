@@ -156,6 +156,17 @@ describe("RemoveMemberDialog", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows a loading placeholder while the owned Workspaces load", async () => {
+    mockScopedSWR({ "/workspaces": { isLoading: true } }, { strict: true });
+    await renderDialog([olive, nina]);
+
+    expect(
+      screen.getByRole("status", { name: "Loading workspaces" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/They own/)).not.toBeInTheDocument();
+    expect(removeButton()).toBeDisabled();
+  });
+
   it("shows a retryable error when the Workspaces read fails", async () => {
     mockScopedSWR(
       { "/workspaces": { error: new Error("Workspaces are unavailable") } },

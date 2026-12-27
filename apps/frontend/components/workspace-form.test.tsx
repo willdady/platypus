@@ -95,6 +95,44 @@ describe("WorkspaceForm secondary reads", () => {
     expect(screen.getByLabelText("Loading workspace")).toBeInTheDocument();
     expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
   });
+
+  it("shows the providers read failure instead of blank provider selects", () => {
+    setDataFor(WORKSPACE_KEY, {
+      id: "ws1",
+      organizationId: "org1",
+      ownerId: "u1",
+      name: "Research",
+      context: "",
+    });
+    setError(new Error("500"), `${WORKSPACE_KEY}/providers`);
+    renderForm();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Failed to load providers/,
+    );
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveValue("Research");
+  });
+
+  it("explains why Allow Inbound Triggers is disabled when the organization read fails", () => {
+    setDataFor(WORKSPACE_KEY, {
+      id: "ws1",
+      organizationId: "org1",
+      ownerId: "u1",
+      name: "Research",
+      context: "",
+    });
+    setError(new Error("500"), "/organizations/org1");
+    renderForm();
+
+    expect(
+      screen.getByRole("switch", { name: "Allow Inbound Triggers" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByText(/Couldn't load your organization's Inbound Trigger/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
 });
 
 describe("WorkspaceForm provider selects", () => {

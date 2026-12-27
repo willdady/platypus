@@ -415,11 +415,58 @@ describe("TriggerList empty states", () => {
     ]);
 
     expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Only fired triggers here. Turn on Show fired to see them.",
+      ),
+    ).toBeInTheDocument();
     const showFired = screen.getByRole("switch", { name: "Show fired" });
     await act(async () => {
       showFired.click();
     });
     expect(screen.getByText("Nightly job")).toBeInTheDocument();
+  });
+});
+
+describe("TriggerList fired-only empty state", () => {
+  const firedOneOff = {
+    ...cronTrigger,
+    enabled: false,
+    config: { ...cronTrigger.config, isOneOff: true },
+    firedAt: "2026-02-01T08:00:00.000Z",
+  } as unknown as Trigger;
+
+  it("points at Show fired when the hidden fired triggers match the active filter", async () => {
+    await renderTriggers([firedOneOff]);
+
+    expect(
+      screen.getByText(
+        "Only fired triggers here. Turn on Show fired to see them.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the type-filtered message when Show fired cannot reveal any", async () => {
+    await renderTriggers([firedOneOff]);
+    await selectOption("All types", "Event");
+
+    expect(screen.getByText("No Event triggers to show.")).toBeInTheDocument();
+    expect(screen.queryByText(/Turn on Show fired/)).not.toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Show fired" })).toBeDisabled();
+  });
+});
+
+describe("TriggerList secondary reads", () => {
+  it("shows the agents read failure above the list with a retry", async () => {
+    mockScopedSWR({
+      "/triggers": [cronTrigger],
+      "/agents": { error: new Error("500") },
+    });
+    await renderList(<TriggerList orgId="org1" workspaceId="ws1" />);
+
+    expect(screen.getByText(/Failed to load agents/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mutate).toHaveBeenCalled();
   });
 });
 

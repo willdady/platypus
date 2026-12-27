@@ -24,6 +24,8 @@ import { useBackendUrl } from "@/components/auth-provider";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useMutation } from "@/hooks/use-mutation";
 import { ListError } from "@/components/list-state";
+import { LoadingRegion } from "@/components/list-skeletons";
+import { Skeleton } from "@/components/ui/skeleton";
 import { scopedUrl, writeAt, type Serialized } from "@/lib/api-write";
 import {
   NoRecipientHint,
@@ -82,6 +84,7 @@ export function RemoveMemberDialog({
     data: workspacesData,
     results: workspaces,
     error: workspacesError,
+    isLoading: workspacesLoading,
     mutate: retryWorkspaces,
   } = useScopedList<Workspace>("workspaces", { orgId });
   const owned = workspaces.filter((w) => w.ownerId === member.userId);
@@ -156,6 +159,14 @@ export function RemoveMemberDialog({
             subject="workspaces"
             onRetry={() => void retryWorkspaces()}
           />
+        ) : workspacesLoading ? (
+          <LoadingRegion
+            label="Loading workspaces"
+            className="flex flex-col gap-2"
+          >
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+          </LoadingRegion>
         ) : (
           owned.length > 0 && (
             <div className="flex flex-col gap-4">

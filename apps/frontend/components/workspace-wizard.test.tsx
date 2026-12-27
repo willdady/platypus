@@ -488,6 +488,17 @@ describe("WorkspaceWizard secondary reads", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows the members read failure on the Owner field instead of silently omitting members", () => {
+    setDataFor("/organizations/org1/members", undefined);
+    setError(new Error("500"), "/organizations/org1/members");
+    render(<WorkspaceWizard orgId="org1" />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Failed to load members/,
+    );
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
   it("shows the shared providers read failure instead of claiming there are none", () => {
     setDataFor(SHARED_PROVIDERS, undefined);
     setError(new Error("500"), SHARED_PROVIDERS);

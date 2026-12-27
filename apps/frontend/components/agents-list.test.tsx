@@ -574,6 +574,24 @@ describe("AgentsList empty state", () => {
       screen.queryByText("Create your first agent"),
     ).not.toBeInTheDocument();
   });
+
+  it("keeps the empty card but adjusts its copy when archived agents exist", async () => {
+    authState.ownsWorkspace = false;
+    mockScopedSWR({
+      "/agents?archived=true": [
+        { id: "old-agent", name: "Old Agent", reason: "archived" },
+      ],
+      "/agents": [],
+      "/providers": [],
+    });
+
+    await renderList(<AgentsList orgId="org1" workspaceId="ws1" />);
+
+    expect(screen.getByText("No active agents")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Archived agents appear in the Archived section/),
+    ).toBeInTheDocument();
+  });
 });
 
 describe("AgentsList reference counts", () => {
@@ -594,6 +612,32 @@ describe("AgentsList reference counts", () => {
     expect(screen.getByText("0 sub-agents")).toBeInTheDocument();
     await userEvent.hover(screen.getByText("2 tool sets"));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Search");
+  });
+
+  it("suppresses only the loading tool-set and skill counts, keeping the meta line", async () => {
+    mockScopedSWR({
+      "/tools": { isLoading: true },
+      "/skills": { isLoading: true },
+    });
+    await renderAgents([workspaceAgent]);
+
+    expect(screen.queryByText("0 tool sets")).not.toBeInTheDocument();
+    expect(screen.queryByText("0 skills")).not.toBeInTheDocument();
+    expect(screen.getByText("0 sub-agents")).toBeInTheDocument();
+  });
+
+  it("shows failed tool-set and skill reads above the list and suppresses their counts", async () => {
+    mockScopedSWR({
+      "/tools": { error: new Error("500") },
+      "/skills": { error: new Error("500") },
+    });
+    await renderAgents([workspaceAgent]);
+
+    expect(screen.getByText(/Failed to load tool sets/)).toBeInTheDocument();
+    expect(screen.getByText(/Failed to load skills/)).toBeInTheDocument();
+    expect(screen.queryByText("0 tool sets")).not.toBeInTheDocument();
+    expect(screen.queryByText("0 skills")).not.toBeInTheDocument();
+    expect(screen.getByText("0 sub-agents")).toBeInTheDocument();
   });
 });
 
@@ -892,10 +936,13 @@ describe("AgentsList clone of a shared agent", () => {
 
       await renderAgents([orgAgent], "Clone");
 
+      const dialog = screen.getByRole("dialog");
       expect(
-        screen.getByText(new RegExp(`Failed to load ${subject}`)),
+        within(dialog).getByText(new RegExp(`Failed to load ${subject}`)),
       ).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+      expect(
+        within(dialog).getByRole("button", { name: "Retry" }),
+      ).toBeInTheDocument();
       expect(screen.queryByText(/Not included/)).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Clone" })).toBeDisabled();
       fireEvent.click(screen.getByRole("button", { name: "Clone" }));
