@@ -5,6 +5,7 @@ import {
   A2A_ENDPOINT_DESCRIPTION_MAX_LENGTH,
   A2A_ENDPOINT_NAME_MAX_LENGTH,
   type A2aEndpoint,
+  type A2aEndpointListItem,
   type A2aToken,
   type Agent,
 } from "@platypus/schemas";
@@ -30,8 +31,8 @@ import type { Serialized } from "@/lib/api-write";
 
 type Endpoint = Serialized<A2aEndpoint> & {
   tokens: Serialized<A2aToken>[];
-  agentName?: string;
-  agentArchived?: boolean;
+  agentName?: A2aEndpointListItem["agentName"];
+  agentArchived?: A2aEndpointListItem["agentArchived"];
 };
 
 const INITIAL_DATA = {
