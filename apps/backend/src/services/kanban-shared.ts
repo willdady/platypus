@@ -1,4 +1,4 @@
-import { and, eq, max } from "drizzle-orm";
+import { and, eq, inArray, max } from "drizzle-orm";
 import { eventTriggerConfigSchema } from "@platypus/schemas";
 import type { db } from "../index.ts";
 import {
@@ -71,12 +71,8 @@ export const requireBoard = async (
   return row;
 };
 
-export const requireCard = async (
-  database: Database,
-  scope: KanbanScope,
-  cardId: string,
-): Promise<CardRef> => {
-  const rows = await database
+const selectCardsInScope = (database: Database, scope: KanbanScope) =>
+  database
     .select({
       id: kanbanCardTable.id,
       columnId: kanbanCardTable.columnId,
@@ -93,7 +89,14 @@ export const requireCard = async (
         eq(kanbanColumnTable.boardId, kanbanBoardTable.id),
         withinScope(scope),
       ),
-    )
+    );
+
+export const requireCard = async (
+  database: Database,
+  scope: KanbanScope,
+  cardId: string,
+): Promise<CardRef> => {
+  const rows = await selectCardsInScope(database, scope)
     .where(eq(kanbanCardTable.id, cardId))
     .limit(1);
 
@@ -101,6 +104,17 @@ export const requireCard = async (
   if (!row) throw new NotFoundError("Card not found");
   return row;
 };
+
+export const findCardsInScope = (
+  database: Database,
+  scope: KanbanScope,
+  cardIds: string[],
+): Promise<CardRef[]> =>
+  cardIds.length === 0
+    ? Promise.resolve([])
+    : selectCardsInScope(database, scope).where(
+        inArray(kanbanCardTable.id, cardIds),
+      );
 
 export const requireColumn = async (
   database: Database,
