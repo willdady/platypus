@@ -330,6 +330,35 @@ describe("ProviderForm Job settings (ADR-0045)", () => {
     expect(screen.getByRole("dialog")).toBe(dialog);
   });
 
+  it("asks before discarding edits in the model settings dialog", async () => {
+    renderEditForm(models, {
+      memoryExtractionModelId: "gpt-4o",
+      memoryExtractionModelSettings: { temperature: 0.2 },
+    });
+    await screen.findByLabelText("Memory Extraction Model");
+
+    const dialog = openSettings("Memory Extraction Model");
+    type(dialog, "Temperature", "0.7");
+    fireEvent.keyDown(within(dialog).getByLabelText("Temperature"), {
+      key: "Escape",
+    });
+
+    expect(screen.getByText("Discard unsaved changes?")).toBeInTheDocument();
+    expect(dialog).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(
+      screen.queryByText("Discard unsaved changes?"),
+    ).not.toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Temperature")).toHaveValue(0.7);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(unload()).toBe(false);
+  });
+
   it("shows Thinking only where the model's Reasoning map declares it", async () => {
     renderEditForm(
       [
@@ -774,19 +803,40 @@ describe("ProviderForm model dialog", () => {
           key: "Escape",
         }),
     ],
-  ])("discards the dialog's edits on %s, with no prompt", (_, close) => {
+  ])("asks before discarding the dialog's edits on %s", (_, close) => {
     renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }]);
 
     const dialog = openEditDialog("gpt-4o");
     type(dialog, "Model ID", "changed");
     close(dialog);
 
+    expect(screen.getByText("Discard unsaved changes?")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Model ID")).toHaveValue("changed");
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(
+      screen.queryByText("Discard unsaved changes?"),
+    ).not.toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Model ID")).toHaveValue("changed");
+
+    close(dialog);
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(modelCard("gpt-4o")).toBeInTheDocument();
+    expect(unload()).toBe(false);
+  });
+
+  it("closes the dialog without a prompt when nothing changed", () => {
+    renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }]);
+
+    const dialog = openEditDialog("gpt-4o");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(
       screen.queryByText("Discard unsaved changes?"),
     ).not.toBeInTheDocument();
-    expect(modelCard("gpt-4o")).toBeInTheDocument();
-    expect(unload()).toBe(false);
   });
 
   it("blocks Add on an empty Model ID and stages nothing", () => {

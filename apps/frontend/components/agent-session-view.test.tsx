@@ -24,6 +24,7 @@ import {
 } from "@/test/test-utils";
 import type { AlternativePosition } from "@/lib/agent-session-alternatives";
 import type { ArtifactOpenTarget } from "./artifact-tool-card";
+import { isSilentSubmitError } from "@/lib/silent-submit-error";
 import { formatDate } from "@/lib/format-date";
 import { AGENT_SESSION_LIST_POLL_INTERVAL_MS } from "@/lib/agent-session-list-poll";
 
@@ -333,11 +334,18 @@ vi.mock("@/components/ai-elements/prompt-input", () => ({
           event.preventDefault();
           void Promise.resolve(
             onSubmit({
-              text: "Hello",
+              text: harness.currentText || "Hello",
               files: [],
               sandboxFiles: harness.sandboxFiles,
             }),
-          ).catch(() => {});
+          ).catch((error: unknown) => {
+            if (isSilentSubmitError(error)) return;
+            harness.toastError(
+              error instanceof Error && error.message
+                ? error.message
+                : "Your message couldn't be sent. Try again.",
+            );
+          });
         }}
       >
         {children}
@@ -3345,6 +3353,8 @@ describe("a detached Agent's Session", () => {
       JSON.stringify({ value: { type: "agent", id: "detached" } }),
     );
     renderAgentSession();
+    const textarea = screen.getByRole("textbox");
+    fireEvent.change(textarea, { target: { value: "Keep me" } });
 
     fireEvent.click(screen.getByTestId("submit"));
 
@@ -3353,7 +3363,9 @@ describe("a detached Agent's Session", () => {
         "Please select an Agent to start the session",
       ),
     );
+    expect(harness.toastError).toHaveBeenCalledTimes(1);
     expect(harness.sendMessage).not.toHaveBeenCalled();
+    expect(textarea).toHaveValue("Keep me");
   });
 });
 
@@ -6214,5 +6226,64 @@ describe("queueing a message while a reply runs", () => {
         results: [waitingEntry("one", "later")],
       }),
     ).toBe(1_000);
+  });
+});
+
+describe("compacting the conversation", () => {
+  const sessionRow = () => ({
+    id: AGENT_SESSION_ID,
+    status: "succeeded",
+    messages: [],
+    agentId: "a1",
+  });
+
+  it("blocks Submit while compacting and clears the command only after it succeeds", async () => {
+    const { fetchMock, resolve } = stubPendingSave();
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    renderAgentSession();
+    const textarea = screen.getByRole("textbox");
+    fireEvent.change(textarea, { target: { value: "/compact" } });
+    fireEvent.submit(screen.getByTestId("prompt-form"));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      `http://test/organizations/org1/workspaces/ws1/sessions/${AGENT_SESSION_ID}/compact`,
+    );
+    const submit = screen.getByTestId("submit");
+    await waitFor(() => expect(submit).toBeDisabled());
+    expect(textarea).toBeDisabled();
+
+    fireEvent.submit(screen.getByTestId("prompt-form"));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(textarea).toHaveValue("/compact");
+
+    resolve();
+    await waitFor(() => expect(submit).toBeEnabled());
+    await waitFor(() => expect(textarea).toHaveValue(""));
+  });
+
+  it("reports a failed compact once and keeps the draft", async () => {
+    const fetchMock = stubRejectedSave("No summary was returned", 400);
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    renderAgentSession();
+    const textarea = screen.getByRole("textbox");
+    fireEvent.change(textarea, {
+      target: { value: "/compact keep the decisions" },
+    });
+    fireEvent.submit(screen.getByTestId("prompt-form"));
+
+    await waitFor(() =>
+      expect(harness.toastError).toHaveBeenCalledWith(
+        "No summary was returned",
+      ),
+    );
+    expect(harness.toastError).toHaveBeenCalledTimes(1);
+    expect(textarea).toHaveValue("/compact keep the decisions");
+    expect(screen.getByTestId("submit")).toBeEnabled();
+    const calls = fetchMock.mock.calls as [string, RequestInit][];
+    expect(calls).toHaveLength(1);
+    expect(sentBody(calls[0][1])).toEqual({
+      instruction: "keep the decisions",
+    });
   });
 });

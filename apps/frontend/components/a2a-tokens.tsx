@@ -191,6 +191,11 @@ export function A2aTokens({
               value={tokenForm.name}
               maxLength={A2A_TOKEN_NAME_MAX_LENGTH}
               onChange={(e) => setField("name", e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                if (!isIssuing && tokenForm.name.trim()) void issueToken();
+              }}
               disabled={isIssuing}
               aria-invalid={!!validationErrors.name}
             />

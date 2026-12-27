@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { stubSaveSequence } from "@/test/list-test-harness";
 
+import { isSilentSubmitError } from "@/lib/silent-submit-error";
 import { toast } from "sonner";
 import { useSandboxUploads } from "./use-sandbox-uploads";
 
@@ -85,7 +86,8 @@ describe("useSandboxUploads", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
 
-    await expect(result!).rejects.toThrow();
+    await expect(result!).rejects.toSatisfy(isSilentSubmitError);
+    expect(toast.error).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -95,7 +97,7 @@ describe("useSandboxUploads", () => {
     const files = [file("a.csv")];
 
     const first = upload(files);
-    await expect(upload(files)).rejects.toThrow();
+    await expect(upload(files)).rejects.toSatisfy(isSilentSubmitError);
     expect(toast.info).toHaveBeenCalledWith("Still uploading to the Sandbox");
     await expect(first).resolves.toHaveLength(1);
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -110,7 +112,8 @@ describe("useSandboxUploads", () => {
     const upload = harness();
     const files = [file("a.csv"), file("b.csv")];
 
-    await expect(upload(files)).rejects.toThrow();
+    await expect(upload(files)).rejects.toSatisfy(isSilentSubmitError);
+    expect(toast.error).toHaveBeenCalledTimes(1);
     expect(toast.error).toHaveBeenCalledWith("Sandbox unreachable");
 
     await expect(upload(files)).resolves.toHaveLength(2);

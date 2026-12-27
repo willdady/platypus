@@ -25,6 +25,7 @@ vi.mock("@/components/auth-provider", () => authMock);
 vi.mock("swr", () => swrMock);
 
 import { SandboxSettings } from "./sandbox-settings";
+import { UnsavedChangesProvider } from "./unsaved-changes-guard";
 
 function savedSandboxBody(
   fetchMock: ReturnType<typeof vi.fn>,
@@ -133,6 +134,32 @@ describe("SandboxSettings loading", () => {
     await renderSettings();
 
     expect(screen.getByText("No sandbox configured")).toBeInTheDocument();
+  });
+});
+
+describe("SandboxSettings cancel", () => {
+  it("leaves the form clean and keeps the default backend on reopen", async () => {
+    mockReads({ sandbox: { data: null } });
+    await renderList(
+      <UnsavedChangesProvider>
+        <SandboxSettings orgId="org1" workspaceId="ws1" />
+      </UnsavedChangesProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Configure sandbox/ }));
+    expect(screen.getByRole("combobox", { name: "Backend" })).toHaveTextContent(
+      "Docker",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: /Configure sandbox/ }));
+    expect(screen.getByRole("combobox", { name: "Backend" })).toHaveTextContent(
+      "Docker",
+    );
   });
 });
 
