@@ -245,6 +245,7 @@ const startTurnInner = async (
   });
 
   const agentSessionSummaries = await loadAgentSessionSummaries(agentSessionId);
+  checkCancelled();
 
   const turnId = turn.turnId;
   const a2a = isA2aAgentSession(existingAgentSession[0] ?? newAgentSession);
@@ -301,6 +302,7 @@ const startTurnInner = async (
         frontendUrl: frontendBaseUrl(),
         timeouts: turnTimeouts(),
         ...(ownsInbox ? { steering: { claimToken: sink.claimToken } } : {}),
+        assertNotCancelled: checkCancelled,
       },
     }),
   );

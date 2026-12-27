@@ -337,7 +337,9 @@ describe("Session Inbox routes", () => {
         });
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({ message: "Cancellation requested" });
-        expect(mockCancelRun).toHaveBeenCalledWith("target");
+        expect(mockCancelRun).toHaveBeenCalledWith("target", {
+          workspaceId: WORKSPACE,
+        });
         const row = await pg.query<{ state: string }>(
           `SELECT "state" FROM "agent_session_inbox"
          WHERE "agent_session_id" = 'target' AND "id" = 'entry-1'`,
@@ -953,7 +955,9 @@ describe("Session Inbox routes", () => {
       type: "file",
       url: expect.stringContaining("/files/") as unknown,
     });
-    expect(mockCancelRun).toHaveBeenCalledWith("own-1");
+    expect(mockCancelRun).toHaveBeenCalledWith("own-1", {
+      workspaceId: WORKSPACE,
+    });
 
     const states = await pg.query<{ id: string; state: string }>(
       `SELECT "id", "state" FROM "agent_session_inbox" ORDER BY "id"`,

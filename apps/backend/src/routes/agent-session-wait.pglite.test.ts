@@ -219,6 +219,31 @@ describe("first Turn waiting with a live recap claim", () => {
     await vi.waitFor(() => expect(runRegistry.has("new-1")).toBe(false));
   });
 
+  it("stops a Turn cancelled while its attachments are validated", async () => {
+    const validating = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    mockValidateTurnAttachments.mockImplementationOnce(async () => {
+      validating.resolve();
+      await release.promise;
+    });
+
+    const response = startTurnRequest("new-1");
+    await validating.promise;
+    expect(runRegistry.has("new-1")).toBe(false);
+    const cancel = await app.request(`${BASE}/new-1/cancel`, {
+      method: "POST",
+    });
+    expect(cancel.status).toBe(200);
+    release.resolve();
+
+    const result = await response;
+    expect(result.status).toBe(409);
+    expect(await result.json()).toEqual({ error: "Run 'new-1' cancelled" });
+    expect(runRegistry.has("new-1")).toBe(false);
+    expect(mockPrepareTurn).not.toHaveBeenCalled();
+    expect(await storedMessage("new-1", "new-1:u1")).toBe(false);
+  });
+
   it("cancels only the pending entry of the caller's Workspace", async () => {
     await pg.exec(`
       INSERT INTO "agent_session" ("id", "workspace_id", "agent_id")

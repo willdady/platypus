@@ -49,6 +49,7 @@ const liveWorkspaceRuns = async (
   const runningAgentSessions = await executor
     .select({
       id: agentSessionTable.id,
+      workspaceId: agentSessionTable.workspaceId,
       status: agentSessionTable.status,
       runHeartbeatAt: agentSessionTable.runHeartbeatAt,
     })
@@ -63,7 +64,7 @@ const liveWorkspaceRuns = async (
   for (const agentSession of runningAgentSessions) {
     if (runStillLive(agentSession.id, agentSession, now)) {
       liveAgentSessionIds.add(agentSession.id);
-      live.set(agentSession.id, {});
+      live.set(agentSession.id, { workspaceId: agentSession.workspaceId });
     }
   }
 
@@ -81,7 +82,12 @@ const liveWorkspaceRuns = async (
         ),
       );
     for (const task of tasks) {
-      live.set(task.agentSessionId, { turnId: task.messageId });
+      const session = live.get(task.agentSessionId);
+      if (!session) continue;
+      live.set(task.agentSessionId, {
+        ...session,
+        turnId: task.messageId,
+      });
     }
   }
 
@@ -89,6 +95,7 @@ const liveWorkspaceRuns = async (
     .select({
       id: triggerRunTable.id,
       startedAt: triggerRunTable.startedAt,
+      workspaceId: triggerTable.workspaceId,
       agentSessionId: agentSessionTable.id,
       status: agentSessionTable.status,
       runHeartbeatAt: agentSessionTable.runHeartbeatAt,
@@ -115,7 +122,9 @@ const liveWorkspaceRuns = async (
     const noAgentSessionYet =
       agentSession === null && run.startedAt >= runHeartbeatCutoff(now);
     if (runStillLive(run.id, agentSession, now) || noAgentSessionYet) {
-      if (!live.has(run.id)) live.set(run.id, {});
+      if (!live.has(run.id)) {
+        live.set(run.id, { workspaceId: run.workspaceId });
+      }
     }
   }
 
@@ -149,11 +158,7 @@ export const stopLiveWorkspaceRuns = async (
       pending.push([runId, options]);
     }
     await Promise.all(
-      pending.map(([runId, options]) =>
-        options.turnId === undefined
-          ? cancelRun(runId)
-          : cancelRun(runId, options),
-      ),
+      pending.map(([runId, options]) => cancelRun(runId, options)),
     );
     await pause(LIVE_RUN_POLL_MS);
   }

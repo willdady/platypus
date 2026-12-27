@@ -523,7 +523,7 @@ agentSession.post(
       workspaceId,
     );
     if (owned) {
-      await cancelRun(agentSessionId);
+      await cancelRun(agentSessionId, { workspaceId });
     } else if (!cancelledPending) {
       await requireOwned(db, "agentSession", {
         id: agentSessionId,
@@ -572,7 +572,7 @@ agentSession.post(
     if (taskIds.length === 0) return c.json({ stopped: 0, failed: 0 });
 
     const results = await Promise.allSettled(
-      taskIds.map((taskId) => cancelRun(taskId)),
+      taskIds.map((taskId) => cancelRun(taskId, { workspaceId })),
     );
     let stopped = 0;
     results.forEach((result, index) => {

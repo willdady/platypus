@@ -42,6 +42,7 @@ export type StreamOptions = {
   timeouts?: RunTimeouts;
   // why: only a Session that owns an Inbox passes this; other streams never read one
   steering?: { claimToken: string };
+  assertNotCancelled?: () => void;
 };
 
 export type GenerateOptions = {
@@ -150,6 +151,7 @@ export class AgentRunner {
     timeouts?: RunTimeouts;
     events?: RunEventRecorder;
     fallbackAllowed?: boolean;
+    assertNotCancelled?: () => void;
   }): Promise<{
     state: RunState;
     run: ReturnType<typeof startRun>;
@@ -177,6 +179,9 @@ export class AgentRunner {
     };
     // why: the snapshot loop drives onProgress between step ends; carry the latest step stats.
     const progressStats: { current: RunStats } = { current: {} };
+
+    // why: no await between the pending-cancel check and registering the run
+    params.assertNotCancelled?.();
 
     const run = startRun({
       runId: input.runId,
@@ -306,6 +311,7 @@ export class AgentRunner {
         origin: options.origin,
         frontendUrl: options.frontendUrl,
         timeouts: options.timeouts,
+        assertNotCancelled: options.assertNotCancelled,
       });
 
     logger.debug(

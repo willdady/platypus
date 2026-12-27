@@ -840,7 +840,9 @@ describe("Session Routes", () => {
         expect(await res.json()).toEqual({
           message: "Cancellation requested",
         });
-        expect(mockCancelRun).toHaveBeenCalledWith("chat-a2a");
+        expect(mockCancelRun).toHaveBeenCalledWith("chat-a2a", {
+          workspaceId,
+        });
       });
 
       it("deletes the Session", async () => {
@@ -1126,7 +1128,7 @@ describe("Session Routes", () => {
         const res = await ask("/run-1/cancel", "POST");
 
         expect(res.status).toBe(200);
-        expect(mockCancelRun).toHaveBeenCalledWith("run-1");
+        expect(mockCancelRun).toHaveBeenCalledWith("run-1", { workspaceId });
       });
     });
   });
@@ -2362,7 +2364,7 @@ describe("Session Routes", () => {
       expect(res.status).toBe(200);
       const body = (await res.json()) as Record<string, unknown>;
       expect(body.message).toMatch(/cancel/i);
-      expect(mockCancelRun).toHaveBeenCalledWith("chat-1");
+      expect(mockCancelRun).toHaveBeenCalledWith("chat-1", { workspaceId });
     });
 
     it("returns 200 when called twice (idempotent)", async () => {
