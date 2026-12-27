@@ -81,7 +81,7 @@ function SearchBody({
     toolPart.state === "input-streaming" ||
     toolPart.state === "input-available"
   ) {
-    return <p className="text-muted-foreground text-xs">Searching…</p>;
+    return <p className="text-muted-foreground text-xs">Searching...</p>;
   }
   if (toolPart.state !== "output-available") return null;
 
@@ -111,7 +111,7 @@ function PageBody({
   result: Extract<NormalizedWebToolResult, { kind: "page" }>;
 }) {
   if (result.contentLength === undefined && !result.contentType) {
-    return <p className="text-muted-foreground text-xs">Opening…</p>;
+    return <p className="text-muted-foreground text-xs">Opening...</p>;
   }
   return (
     <p className="text-muted-foreground text-xs">
@@ -138,7 +138,7 @@ function FindBody({
       Searched for &ldquo;{result.pattern}&rdquo;
     </p>
   ) : (
-    <p className="text-muted-foreground text-xs">Searching page…</p>
+    <p className="text-muted-foreground text-xs">Searching page...</p>
   );
 }
 

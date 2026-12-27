@@ -111,7 +111,7 @@ function ActiveLabel({ count }: { count: number }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setState((current) => advanceVerb(current, count, Date.now()));
   }, [count]);
-  return <Shimmer as="span">{`${state.verb}…`}</Shimmer>;
+  return <Shimmer as="span">{`${state.verb}...`}</Shimmer>;
 }
 
 const SHOWN_NAMES = 2;

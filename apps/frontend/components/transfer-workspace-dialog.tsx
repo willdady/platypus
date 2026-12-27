@@ -109,8 +109,22 @@ export function TransferWorkspaceAction({
         {recipients.length === 0 && <NoRecipientHint orgId={orgId} />}
       </div>
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!next && isSubmitting) return;
+          setOpen(next);
+        }}
+      >
+        <DialogContent
+          onPointerDownOutside={(e) => {
+            if (isSubmitting) e.preventDefault();
+          }}
+          onEscapeKeyDown={(e) => {
+            if (isSubmitting) e.preventDefault();
+          }}
+          showCloseButton={!isSubmitting}
+        >
           <DialogHeader>
             <DialogTitle>Transfer workspace</DialogTitle>
             <DialogDescription>

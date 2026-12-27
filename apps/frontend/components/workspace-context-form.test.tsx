@@ -15,6 +15,7 @@ import {
   expectSentBodyToMatchSchema,
   revalidatedKeys,
   selectOption,
+  stubPendingSave,
 } from "@/test/test-utils";
 import { FIX_FORM_ERRORS_MESSAGE } from "@/lib/apply-write-outcome";
 
@@ -195,6 +196,19 @@ describe("WorkspaceContextForm writes", () => {
     expect(toastError).toHaveBeenCalledWith(FIX_FORM_ERRORS_MESSAGE);
   });
 
+  it("disables the Workspace picker and Content editor while saving", async () => {
+    stubPendingSave({ id: "c1" });
+    render(<WorkspaceContextForm />);
+    await chooseWorkspace();
+
+    const content = screen.getByRole("textbox", { name: "Content" });
+    fireEvent.change(content, { target: { value: "hello" } });
+    submit();
+
+    await waitFor(() => expect(content).toBeDisabled());
+    expect(screen.getByRole("combobox", { name: "Workspace" })).toBeDisabled();
+  });
+
   it("updates through writeAt and revalidates both the list and the record", async () => {
     const fetchMock = stubAcceptedSave({ id: "ctx1" });
 
@@ -267,7 +281,7 @@ describe("WorkspaceContextForm workspace read", () => {
     render(<WorkspaceContextForm />);
 
     expect(screen.getByRole("combobox")).toBeDisabled();
-    expect(screen.getByText("Loading workspaces…")).toBeInTheDocument();
+    expect(screen.getByText("Loading workspaces...")).toBeInTheDocument();
   });
 
   it("does not hold the picker loading for a user in no organization", () => {
@@ -275,7 +289,7 @@ describe("WorkspaceContextForm workspace read", () => {
 
     render(<WorkspaceContextForm />);
 
-    expect(screen.queryByText("Loading workspaces…")).not.toBeInTheDocument();
+    expect(screen.queryByText("Loading workspaces...")).not.toBeInTheDocument();
   });
 
   it("surfaces a failed workspaces read in the UI, not the console", () => {

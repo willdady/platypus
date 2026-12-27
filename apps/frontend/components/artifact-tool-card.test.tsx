@@ -211,7 +211,7 @@ describe("ArtifactToolCard", () => {
       />,
     );
 
-    expect(screen.getByText("Updating artifact…")).toBeInTheDocument();
+    expect(screen.getByText("Updating artifact...")).toBeInTheDocument();
     expect(screen.getByRole("button")).toBeDisabled();
   });
 

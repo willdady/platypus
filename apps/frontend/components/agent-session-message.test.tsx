@@ -575,7 +575,7 @@ describe("AgentSessionMessage sources from a Web-search backend", () => {
     );
 
     openToolCard();
-    expect(screen.getByText("Searching…")).toBeInTheDocument();
+    expect(screen.getByText("Searching...")).toBeInTheDocument();
     expect(screen.queryByText(/0 results/)).not.toBeInTheDocument();
   });
 
@@ -585,7 +585,7 @@ describe("AgentSessionMessage sources from a Web-search backend", () => {
     );
 
     openToolCard();
-    expect(screen.queryByText("Searching…")).not.toBeInTheDocument();
+    expect(screen.queryByText("Searching...")).not.toBeInTheDocument();
     expect(screen.queryByText(/0 results/)).not.toBeInTheDocument();
   });
 
@@ -595,7 +595,7 @@ describe("AgentSessionMessage sources from a Web-search backend", () => {
     );
 
     openToolCard();
-    expect(screen.getByText("Searching…")).toBeInTheDocument();
+    expect(screen.getByText("Searching...")).toBeInTheDocument();
     expect(screen.queryByText("Parameters")).not.toBeInTheDocument();
   });
 
@@ -750,7 +750,7 @@ describe("AgentSessionMessage and provider-executed web_search", () => {
     openToolCallGroups();
     fireEvent.click(screen.getByRole("button", { name: /^Web search/ }));
     expect(screen.getByText("Parameters")).toBeInTheDocument();
-    expect(screen.queryByText("Searching…")).not.toBeInTheDocument();
+    expect(screen.queryByText("Searching...")).not.toBeInTheDocument();
     expect(screen.queryByText(/Used \d+ sources/)).not.toBeInTheDocument();
   });
 });
@@ -1238,7 +1238,7 @@ describe("AgentSessionMessage transcript summary status", () => {
     parts: [
       {
         type: "data-transcript-summary-status",
-        data: { text: "Summarising earlier messages…" },
+        data: { text: "Summarising earlier messages..." },
       },
       { type: "text", text: "Reply" },
     ],
@@ -1248,7 +1248,7 @@ describe("AgentSessionMessage transcript summary status", () => {
     renderMessage(waiting, { status: "streaming" });
 
     expect(
-      screen.getByText("Summarising earlier messages…"),
+      screen.getByText("Summarising earlier messages..."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
@@ -1257,7 +1257,7 @@ describe("AgentSessionMessage transcript summary status", () => {
     renderMessage(waiting, { status: "ready" });
 
     expect(
-      screen.queryByText("Summarising earlier messages…"),
+      screen.queryByText("Summarising earlier messages..."),
     ).not.toBeInTheDocument();
   });
 });

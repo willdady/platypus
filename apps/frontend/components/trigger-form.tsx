@@ -43,9 +43,11 @@ import {
 import {
   gateAdmits,
   triggerTypeSchema,
+  TRIGGER_DESCRIPTION_MAX_LENGTH,
   TRIGGER_INSTRUCTION_MAX_LENGTH,
   TRIGGER_MAX_RUNS_TO_KEEP_MAX,
   TRIGGER_MAX_RUNS_TO_KEEP_MIN,
+  TRIGGER_NAME_MAX_LENGTH,
 } from "@platypus/schemas";
 import type { FormErrors } from "@/lib/form-errors";
 import { workspaceRoutes } from "@/lib/routes";
@@ -366,6 +368,7 @@ function TriggerForm({
                 onChange={toFieldChange("name")}
                 disabled={isSubmitting}
                 error={validationErrors.name}
+                maxLength={TRIGGER_NAME_MAX_LENGTH}
                 initialFocus
               />
 
@@ -377,6 +380,7 @@ function TriggerForm({
                 onChange={toFieldChange("description")}
                 disabled={isSubmitting}
                 error={validationErrors.description}
+                maxLength={TRIGGER_DESCRIPTION_MAX_LENGTH}
               />
 
               <FormSelectField

@@ -778,9 +778,9 @@ describe("ArtifactViewer while the Agent is still writing", () => {
       live: { status: "streaming", content: "" },
     });
 
-    expect(screen.getByText("Creating Artifact…")).toBeInTheDocument();
+    expect(screen.getByText("Creating Artifact...")).toBeInTheDocument();
     expect(
-      screen.getByText("Waiting for the Agent to write this Artifact…"),
+      screen.getByText("Waiting for the Agent to write this Artifact..."),
     ).toBeInTheDocument();
   });
 

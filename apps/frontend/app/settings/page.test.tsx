@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { setupUser } from "@/test/test-utils";
 
 const { authState, updateUser } = vi.hoisted(() => {
   const updateUser = vi.fn();
@@ -37,6 +38,28 @@ function timezoneField() {
 function save() {
   return fireEvent.click(screen.getByRole("button", { name: "Save timezone" }));
 }
+
+describe("Profile Settings name", () => {
+  it("shows an inline error for an empty name and saves a changed name on Enter", async () => {
+    render(<UserSettingsPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit name" }));
+    const input = screen.getByRole("textbox", { name: "Name" });
+    fireEvent.change(input, { target: { value: "  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAccessibleDescription("Name cannot be empty");
+    expect(updateUser).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: "Grace" } });
+    await setupUser().type(input, "{Enter}");
+
+    await waitFor(() =>
+      expect(updateUser).toHaveBeenCalledWith({ name: "Grace" }),
+    );
+  });
+});
 
 describe("Profile Settings timezone", () => {
   it("shows the saved timezone", () => {

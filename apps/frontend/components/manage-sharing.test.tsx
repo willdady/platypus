@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen, fireEvent, waitFor } from "@testing-library/react";
 import { attachmentCreateSchema } from "@platypus/schemas";
-import { expectSentBodyToMatchSchema } from "@/test/test-utils";
+import {
+  expectSentBodyToMatchSchema,
+  stubPendingSave,
+} from "@/test/test-utils";
 import {
   authMock,
   swrMock,
@@ -40,6 +43,14 @@ function renderDialog({
 beforeEach(resetListHarness);
 
 describe("ManageAttachmentsDialog attach", () => {
+  it("names its workspace search field for assistive technology", async () => {
+    await renderDialog({ workspaces: [{ id: "ws1", name: "Engineering" }] });
+
+    expect(
+      screen.getByRole("combobox", { name: "Search workspaces" }),
+    ).toBeInTheDocument();
+  });
+
   it("POSTs the attachment and revalidates on success", async () => {
     const fetchMock = stubAcceptedSave();
 
@@ -74,6 +85,22 @@ describe("ManageAttachmentsDialog attach", () => {
 });
 
 describe("ManageAttachmentsDialog detach", () => {
+  it("marks the detaching Workspace busy until it finishes", async () => {
+    const { resolve } = stubPendingSave();
+    await renderDialog({
+      attached: [{ workspaceId: "ws1", workspaceName: "Engineering" }],
+    });
+
+    const detach = screen.getByLabelText("Detach Engineering");
+    fireEvent.click(detach);
+
+    await waitFor(() => expect(detach).toHaveAttribute("aria-busy", "true"));
+    expect(detach).toBeDisabled();
+
+    resolve();
+    await waitFor(() => expect(detach).toBeEnabled());
+  });
+
   it("surfaces the backend's reason inline and does not revalidate when detach is refused", async () => {
     stubRejectedSave(
       "This Agent is replying in this Workspace. Stop it or wait until it finishes, then detach it",

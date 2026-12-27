@@ -60,9 +60,9 @@ function OrgInvitationsPage() {
   });
   const blueprintNameById = new Map(blueprints.map((b) => [b.id, b.name]));
 
-  const invitationDelete = useDeleteFlow<string>({
-    delete: (id, backendUrl) =>
-      writeEntity(backendUrl, "invitations", { orgId }, { id }),
+  const invitationDelete = useDeleteFlow<Serialized<InvitationListItem>>({
+    delete: (invite, backendUrl) =>
+      writeEntity(backendUrl, "invitations", { orgId }, { id: invite.id }),
     mutate,
   });
 
@@ -216,7 +216,7 @@ function OrgInvitationsPage() {
                       <RowActionsMenu
                         name={invite.email}
                         remove={{
-                          onSelect: () => invitationDelete.request(invite.id),
+                          onSelect: () => invitationDelete.request(invite),
                         }}
                       />
                     </div>
@@ -230,6 +230,7 @@ function OrgInvitationsPage() {
 
       <DeleteConfirmDialog
         noun="invitation"
+        name={invitationDelete.target?.email}
         {...invitationDelete.dialogProps}
       />
 

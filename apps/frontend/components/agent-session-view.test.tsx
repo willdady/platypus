@@ -1194,7 +1194,7 @@ describe("a Transcript summary", () => {
           parts: [
             {
               type: "data-transcript-summary-status",
-              data: { text: "Summarising earlier messages…" },
+              data: { text: "Summarising earlier messages..." },
             },
           ],
         },
@@ -1202,7 +1202,7 @@ describe("a Transcript summary", () => {
     );
 
     expect(
-      await screen.findByText("Summarising earlier messages…"),
+      await screen.findByText("Summarising earlier messages..."),
     ).toBeInTheDocument();
   });
 
@@ -2048,7 +2048,7 @@ describe("holding the composer", () => {
     });
     renderThrough(...DROPPED);
 
-    expect(screen.getByPlaceholderText("Run in progress…")).toBeEnabled();
+    expect(screen.getByPlaceholderText("Run in progress...")).toBeEnabled();
     expect(screen.getByTestId("submit")).toHaveAttribute(
       "data-status",
       "streaming",
@@ -2062,7 +2062,7 @@ describe("holding the composer", () => {
     });
     renderAgentSession();
 
-    expect(screen.getByPlaceholderText("Run in progress…")).toBeEnabled();
+    expect(screen.getByPlaceholderText("Run in progress...")).toBeEnabled();
   });
 
   it("keeps the reply in flight for a tab that arrived mid-run", () => {
@@ -2795,7 +2795,7 @@ describe("Escape", () => {
       messages: [],
     });
     renderAgentSession();
-    expect(screen.getByPlaceholderText("Run in progress…")).toBeEnabled();
+    expect(screen.getByPlaceholderText("Run in progress...")).toBeEnabled();
 
     pressEscape();
 
@@ -5879,7 +5879,7 @@ describe("queueing a message while a reply runs", () => {
     });
     renderAgentSession();
 
-    const textarea = screen.getByPlaceholderText("Run in progress…");
+    const textarea = screen.getByPlaceholderText("Run in progress...");
     expect(textarea).toBeEnabled();
     expect(screen.getByText("later")).toBeInTheDocument();
     expect(screen.getByTestId("submit")).toHaveAccessibleName("Stop (Esc)");

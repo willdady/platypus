@@ -61,7 +61,7 @@ describe("RunTimeline", () => {
 
     expect(screen.getByText("Researcher")).toBeInTheDocument();
     expect(screen.getByText("lookup")).toBeInTheDocument();
-    expect(screen.getByText("Generating response…")).toBeInTheDocument();
+    expect(screen.getByText("Generating response...")).toBeInTheDocument();
     expect(screen.getByText("250ms")).toBeInTheDocument();
     const depths = screen
       .getAllByRole("listitem")

@@ -281,7 +281,7 @@ export function ArtifactViewer({
   }
 
   if (live) {
-    const title = live.title?.trim() || "Creating Artifact…";
+    const title = live.title?.trim() || "Creating Artifact...";
 
     return (
       <ArtifactFrame
@@ -311,7 +311,7 @@ export function ArtifactViewer({
         {live.content === "" ? (
           <div className="p-4">
             <ListState variant="empty">
-              Waiting for the Agent to write this Artifact…
+              Waiting for the Agent to write this Artifact...
             </ListState>
           </div>
         ) : (

@@ -590,9 +590,11 @@ describe("A2aTokens regenerate", () => {
     );
     const dialog = screen.getByRole("dialog");
     const confirm = within(dialog).getByRole("button", { name: "Regenerate" });
+    expect(confirm).toHaveClass("bg-destructive");
 
     fireEvent.click(confirm);
     await waitFor(() => expect(confirm).toBeDisabled());
+    expect(confirm).toHaveTextContent("Regenerating...");
 
     fireEvent.click(confirm);
     expect(fetchMock).toHaveBeenCalledTimes(1);

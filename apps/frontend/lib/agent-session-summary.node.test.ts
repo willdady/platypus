@@ -200,14 +200,14 @@ describe("summarisingStatusOf", () => {
   ];
 
   it("reads the status off the turn's streamed message while it is in flight", () => {
-    expect(summarisingStatusOf(withStatus("Summarising…"), true)).toBe(
-      "Summarising…",
+    expect(summarisingStatusOf(withStatus("Summarising..."), true)).toBe(
+      "Summarising...",
     );
   });
 
   it("is absent once the turn is over", () => {
     expect(
-      summarisingStatusOf(withStatus("Summarising…"), false),
+      summarisingStatusOf(withStatus("Summarising..."), false),
     ).toBeUndefined();
   });
 

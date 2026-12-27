@@ -115,9 +115,8 @@ const UNTYPED_BUTTON_IN_FORM = {
 
 const UNICODE_PENDING_ELLIPSIS = {
   selector:
-    ":matches(Literal[value=/^(Saving|Updating|Deleting|Creating|Adding)…$/], JSXText[value=/^\\s*(Saving|Updating|Deleting|Creating|Adding)…\\s*$/])",
-  message:
-    'A pending button label uses the ASCII ellipsis: "Saving...", not "Saving…".',
+    ":matches(Literal[value=/…$/], TemplateElement[value.raw=/…$/], JSXText[value=/…\\s*$/])",
+  message: 'Pending labels use the ASCII ellipsis: "...", not "…".',
 };
 
 const READ_FOR_LABEL = {

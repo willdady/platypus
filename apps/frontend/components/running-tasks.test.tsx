@@ -186,7 +186,7 @@ describe("RunningTasks", () => {
     fireEvent.click(stopAll);
 
     expect(stopAll).toBeDisabled();
-    expect(stopAll).toHaveTextContent("Stopping tasks…");
+    expect(stopAll).toHaveTextContent("Stopping tasks...");
     expect(screen.getByRole("status")).toHaveTextContent("Stopping tasks.");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0]?.[0]).toBe(
@@ -197,7 +197,7 @@ describe("RunningTasks", () => {
     resolve();
     await waitFor(() => expect(onStopped).toHaveBeenCalledTimes(1));
     expect(
-      screen.getByRole("button", { name: "Stopping tasks…" }),
+      screen.getByRole("button", { name: "Stopping tasks..." }),
     ).toBeDisabled();
 
     rerender(
@@ -219,7 +219,7 @@ describe("RunningTasks", () => {
       />,
     );
     expect(
-      screen.getByRole("button", { name: "Stopping tasks…" }),
+      screen.getByRole("button", { name: "Stopping tasks..." }),
     ).toBeDisabled();
   });
 
@@ -243,7 +243,7 @@ describe("RunningTasks", () => {
     resolve();
     await waitFor(() =>
       expect(
-        screen.getByRole("button", { name: "Stopping tasks…" }),
+        screen.getByRole("button", { name: "Stopping tasks..." }),
       ).toBeDisabled(),
     );
 
@@ -256,7 +256,7 @@ describe("RunningTasks", () => {
       />,
     );
     expect(
-      screen.getByRole("button", { name: "Stopping tasks…" }),
+      screen.getByRole("button", { name: "Stopping tasks..." }),
     ).toBeDisabled();
 
     rerender(
@@ -289,7 +289,7 @@ describe("RunningTasks", () => {
     resolve();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(
-      screen.getByRole("button", { name: "Stopping tasks…" }),
+      screen.getByRole("button", { name: "Stopping tasks..." }),
     ).toBeDisabled();
 
     rerender(

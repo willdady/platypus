@@ -242,6 +242,8 @@ export function A2aTokens({
         title="Regenerate token"
         description={`The current "${regenerateToken.target?.name}" token stops working straight away. Update the client that uses it with the new one.`}
         confirmLabel="Regenerate"
+        loadingLabel="Regenerating..."
+        confirmVariant="destructive"
         {...regenerateToken.dialogProps}
       />
 

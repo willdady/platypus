@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { joinUrl } from "@/lib/utils";
 import { scopedUrl, writeAt } from "@/lib/api-write";
 import { type InvitationListItem } from "@platypus/schemas";
@@ -33,6 +34,7 @@ function UserInvitationsPage() {
   } = useScopedList<InvitationListItem>("users/me/invitations", {});
 
   const { mutate: globalMutate } = useSWRConfig();
+  const [acceptingId, setAcceptingId] = useState<string | null>(null);
 
   const accept = useMutation(async (invitationId: string) => {
     const result = await writeAt(
@@ -110,10 +112,16 @@ function UserInvitationsPage() {
             <Button
               variant="default"
               className="flex-1 md:flex-none"
-              onClick={() => void accept.run(invite.id)}
+              onClick={() => {
+                setAcceptingId(invite.id);
+                void accept.run(invite.id);
+              }}
               disabled={accept.pending}
             >
-              <Check /> {accept.pending ? "Accepting..." : "Accept"}
+              <Check />{" "}
+              {accept.pending && acceptingId === invite.id
+                ? "Accepting..."
+                : "Accept"}
             </Button>
             <Button
               variant="outline"

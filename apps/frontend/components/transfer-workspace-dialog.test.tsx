@@ -16,7 +16,11 @@ import {
   toastError,
   toastSuccess,
 } from "@/test/list-test-harness";
-import { expectSentBodyToMatchSchema, selectOption } from "@/test/test-utils";
+import {
+  expectSentBodyToMatchSchema,
+  selectOption,
+  stubPendingSave,
+} from "@/test/test-utils";
 
 vi.mock("@/components/auth-provider", () => authMock);
 vi.mock("swr", () => swrMock);
@@ -119,6 +123,38 @@ describe("TransferWorkspaceAction", () => {
       newOwnerId: "u-new",
       keepHistory: true,
     });
+  });
+
+  it("stays open while the transfer is pending", async () => {
+    mockScopedSWR(
+      {
+        "/workspaces/ws-1": { data: workspace },
+        "/members": [memberOf("u-old", "Olive"), memberOf("u-new", "Nina")],
+      },
+      { strict: true },
+    );
+    await renderAction();
+    fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
+    await selectOption(
+      screen.getByRole("combobox", { name: "New owner" }),
+      "Nina (u-new@example.com)",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    const { resolve } = stubPendingSave(workspace);
+    fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
+
+    expect(
+      await screen.findByRole("button", { name: "Transferring..." }),
+    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    resolve();
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith("Workspace transferred"),
+    );
   });
 
   it("shows a field-mapped refusal on the recipient field, without a toast", async () => {

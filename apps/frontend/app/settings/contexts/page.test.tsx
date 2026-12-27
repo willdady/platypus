@@ -4,6 +4,7 @@ import { contextCreateSchema, contextUpdateSchema } from "@platypus/schemas";
 import {
   expectSentBodyToMatchSchema,
   stubAcceptedSave,
+  stubPendingSave,
   stubRejectedSave,
   toastError,
   toastSuccess,
@@ -149,6 +150,19 @@ describe("ContextsPage saving the global context", () => {
         workspaceId: null,
       },
     );
+  });
+
+  it("disables the editor while the save is in flight", async () => {
+    swrState.response = WARM;
+    stubPendingSave();
+    render(<ContextsPage />);
+
+    const editor = screen.getByRole("textbox");
+    fireEvent.change(editor, { target: { value: "updated" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(editor).toBeDisabled());
+    expect(screen.getByRole("button", { name: "Saving..." })).toBeDisabled();
   });
 
   it.each([

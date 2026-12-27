@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { toast } from "sonner";
+import { setupUser } from "@/test/test-utils";
 import { ChangePasswordDialog } from "./change-password-dialog";
 
 const { setUserPassword } = vi.hoisted(() => ({ setUserPassword: vi.fn() }));
@@ -29,20 +30,25 @@ const alice = {
 
 function renderDialog() {
   const onSuccess = vi.fn();
+  const onOpenChange = vi.fn();
   render(
     <ChangePasswordDialog
       user={alice}
       open={true}
-      onOpenChange={vi.fn()}
+      onOpenChange={onOpenChange}
       onSuccess={onSuccess}
     />,
   );
-  return { onSuccess, input: screen.getByLabelText("New Password") };
+  return {
+    onSuccess,
+    onOpenChange,
+    input: screen.getByLabelText("New Password"),
+  };
 }
 
 function submit() {
   return fireEvent.click(
-    screen.getByRole("button", { name: "Update password" }),
+    screen.getByRole("button", { name: "Change password" }),
   );
 }
 
@@ -74,6 +80,42 @@ describe("ChangePasswordDialog", () => {
     expect(onSuccess).not.toHaveBeenCalled();
   });
 
+  it("submits as a real form so Enter saves the password", async () => {
+    setUserPassword.mockResolvedValue({ error: null });
+    const { input, onSuccess } = renderDialog();
+
+    await setupUser().type(input, "12345678{Enter}");
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+    expect(setUserPassword).toHaveBeenCalledWith({
+      userId: "user-123",
+      newPassword: "12345678",
+    });
+  });
+
+  it("stays open while the password change is pending", async () => {
+    let resolvePassword!: (value: { error: null }) => void;
+    setUserPassword.mockImplementation(
+      () =>
+        new Promise<{ error: null }>((resolve) => {
+          resolvePassword = resolve;
+        }),
+    );
+    const { input, onSuccess, onOpenChange } = renderDialog();
+    const user = setupUser();
+
+    fireEvent.change(input, { target: { value: "12345678" } });
+    await user.click(screen.getByRole("button", { name: "Change password" }));
+
+    expect(screen.getByRole("button", { name: "Changing..." })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    resolvePassword({ error: null });
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+  });
+
   it("sets the user's password and reports success", async () => {
     setUserPassword.mockResolvedValue({ error: null });
     const { input, onSuccess } = renderDialog();
@@ -83,7 +125,7 @@ describe("ChangePasswordDialog", () => {
 
     await waitFor(() => expect(onSuccess).toHaveBeenCalled());
     expect(toast.success).toHaveBeenCalledWith(
-      "Password updated successfully for Alice",
+      "Password changed successfully for Alice",
     );
     expect(setUserPassword).toHaveBeenCalledWith({
       userId: "user-123",

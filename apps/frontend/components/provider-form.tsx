@@ -2,7 +2,6 @@
 
 import {
   Field,
-  FieldLabel,
   FieldGroup,
   FieldSet,
   FieldError,
@@ -1016,10 +1015,11 @@ function ProviderForm({
           )}
 
           <Field
+            aria-labelledby="provider-models-label"
             // why: data-invalid reddens every descendant, so only the list's own error sets it
             data-invalid={!!modelIdsError}
           >
-            <FieldLabel htmlFor="modelIds">Models</FieldLabel>
+            <FieldTitle id="provider-models-label">Models</FieldTitle>
             {formData.modelIds.length === 0 ? (
               <ListState variant="empty">No models yet.</ListState>
             ) : (

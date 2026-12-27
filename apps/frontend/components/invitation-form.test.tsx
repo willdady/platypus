@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { invitationCreateSchema, type Invitation } from "@platypus/schemas";
 import type { Serialized } from "@/lib/api-write";
 import { expectSentBodyToMatchSchema } from "@/test/test-utils";
@@ -105,6 +111,29 @@ describe("InvitationForm conflict handling", () => {
 });
 
 describe("InvitationForm Blueprints", () => {
+  it("names the switch group and ties its error to it", async () => {
+    setData({ results: [{ id: "b1", name: "Alpha" }] });
+    stubRejectedSave(
+      [{ path: ["blueprintIds"], message: "Blueprint is unavailable" }],
+      400,
+    );
+    renderForm();
+
+    const group = screen.getByRole("group", {
+      name: "Blueprints (optional)",
+    });
+    expect(
+      within(group).getByRole("switch", { name: "Alpha" }),
+    ).toBeInTheDocument();
+
+    submit();
+
+    expect(
+      await screen.findByText("Blueprint is unavailable"),
+    ).toBeInTheDocument();
+    expect(group).toHaveAccessibleDescription(/Blueprint is unavailable/);
+  });
+
   it("sends the chosen Blueprints in the arranged order, with the trimmed Workspace name", async () => {
     setData({
       results: [

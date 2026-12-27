@@ -72,7 +72,7 @@ export function MemoryOffNotice({
         onClick={() => void dismiss()}
         disabled={pending}
       >
-        Dismiss
+        {pending ? "Dismissing..." : "Dismiss"}
       </Button>
     </ComposerNotice>
   );

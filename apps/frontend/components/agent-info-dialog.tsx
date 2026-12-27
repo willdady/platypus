@@ -154,17 +154,15 @@ export function AgentInfoDialog({
         )}
         <Collapsible open={isAdvancedOpen} onOpenChange={setIsAdvancedOpen}>
           <CollapsibleTrigger asChild>
-            <div className="flex text-sm justify-between items-center">
-              <span className="cursor-default">Advanced settings</span>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Toggle advanced settings"
-                aria-expanded={isAdvancedOpen}
-              >
-                <ChevronsUpDown />
-              </Button>
-            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground -ml-2 h-7 px-2 text-xs"
+            >
+              Advanced settings
+              <ChevronsUpDown className="size-3.5" />
+            </Button>
           </CollapsibleTrigger>
           <CollapsibleContent className="mb-6">
             <div className="grid grid-cols-2 gap-4">

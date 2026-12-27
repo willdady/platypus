@@ -174,42 +174,53 @@ export function SkillGithubInstall({
   const [results, setResults] = useState<
     SkillGithubInstallResult["results"] | null
   >(null);
+  const [runningAction, setRunningAction] = useState<
+    "preview" | "install" | null
+  >(null);
 
   const url = (action: string) =>
     scopedUrl(backendUrl, `skills/github/${action}`, scope);
 
   const { run, pending } = useMutation(
     async (action: "preview" | "install") => {
-      if (action === "preview") {
-        const outcome = await writeAt<SkillGithubPreview>(url("preview"), {
-          method: "POST",
-          data: { source },
-        });
+      setRunningAction(action);
+      try {
+        if (action === "preview") {
+          const outcome = await writeAt<SkillGithubPreview>(url("preview"), {
+            method: "POST",
+            data: { source },
+          });
+          if (outcome.outcome !== "success") {
+            toast.error(outcome.message);
+            return;
+          }
+          setPreview(outcome.data);
+          setSelected(new Set());
+          setResults(null);
+          return;
+        }
+        if (!preview) return;
+        const outcome = await writeAt<SkillGithubInstallResult>(
+          url("install"),
+          {
+            method: "POST",
+            data: {
+              owner: preview.owner,
+              repo: preview.repo,
+              ref: preview.ref,
+              commitSha: preview.commitSha,
+              skillPaths: [...selected],
+            },
+          },
+        );
         if (outcome.outcome !== "success") {
           toast.error(outcome.message);
           return;
         }
-        setPreview(outcome.data);
-        setSelected(new Set());
-        setResults(null);
-        return;
+        setResults(outcome.data.results);
+      } finally {
+        setRunningAction(null);
       }
-      if (!preview) return;
-      const outcome = await writeAt<SkillGithubInstallResult>(url("install"), {
-        method: "POST",
-        data: {
-          owner: preview.owner,
-          repo: preview.repo,
-          ref: preview.ref,
-          commitSha: preview.commitSha,
-          skillPaths: [...selected],
-        },
-      });
-      if (outcome.outcome !== "success") {
-        toast.error(outcome.message);
-        return;
-      }
-      setResults(outcome.data.results);
     },
   );
 
@@ -301,7 +312,7 @@ export function SkillGithubInstall({
         </Field>
         <div>
           <Button type="submit" disabled={pending || source.trim() === ""}>
-            {pending && !preview ? "Finding..." : "Find skills"}
+            {runningAction === "preview" ? "Finding..." : "Find skills"}
           </Button>
         </div>
       </form>
@@ -383,7 +394,7 @@ export function SkillGithubInstall({
                 disabled={pending || selected.size === 0}
                 onClick={() => void run("install")}
               >
-                {pending
+                {runningAction === "install"
                   ? "Installing..."
                   : selected.size === 1
                     ? "Install 1 skill"

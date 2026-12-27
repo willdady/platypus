@@ -72,7 +72,7 @@ afterEach(uninstallSpeechRecognition);
 
 describe("Composer textarea name", () => {
   it("is named Message whatever the placeholder says", () => {
-    renderComposer({ placeholder: "Run in progress…" });
+    renderComposer({ placeholder: "Run in progress..." });
 
     expect(
       screen.getByRole("textbox", { name: "Message" }),

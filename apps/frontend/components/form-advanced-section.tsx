@@ -23,13 +23,15 @@ export function FormAdvancedSection({
   return (
     <Collapsible open={isOpen} onOpenChange={setIsOpen} className={className}>
       <CollapsibleTrigger asChild>
-        <div className="flex text-sm justify-between items-center">
-          <span className="cursor-default">Advanced settings</span>
-          <Button type="button" variant="ghost" size="icon-sm">
-            <ChevronsUpDown />
-            <span className="sr-only">Toggle</span>
-          </Button>
-        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="text-muted-foreground -ml-2 h-7 px-2 text-xs"
+        >
+          Advanced settings
+          <ChevronsUpDown className="size-3.5" />
+        </Button>
       </CollapsibleTrigger>
       <CollapsibleContent className={contentClassName}>
         {children}

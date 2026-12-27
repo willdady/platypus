@@ -173,7 +173,7 @@ export function ArtifactToolCard({
             {deleted
               ? ARTIFACT_DELETED_LABEL
               : (title ??
-                (updating ? "Updating artifact…" : "Creating artifact…"))}
+                (updating ? "Updating artifact..." : "Creating artifact..."))}
           </span>
           <span className="truncate text-muted-foreground text-xs">
             {[
