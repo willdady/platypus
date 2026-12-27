@@ -24,8 +24,8 @@ import { useRouter } from "next/navigation";
 import { useResetOnChange } from "@/hooks/use-reset-on-change";
 import { useEntityForm } from "@/hooks/use-entity-form";
 import Link from "next/link";
-import { ImageIcon, Camera, X, Building } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { ImageIcon, Camera, X } from "lucide-react";
+import { ReadOnlyAlert } from "@/components/read-only-alert";
 import {
   AGENT_DESCRIPTION_MAX_LENGTH,
   AGENT_INPUT_PLACEHOLDER_MAX_LENGTH,
@@ -65,7 +65,8 @@ import { ModelCapabilityNotice } from "@/components/model-capability-notice";
 import { FieldWarning } from "@/components/field-warning";
 import { toast } from "sonner";
 import { useSWRConfig } from "swr";
-import { useBackendUrl } from "@/components/auth-provider";
+import { useAuth, useBackendUrl } from "@/components/auth-provider";
+import { canManageOrgSharedResource } from "@/lib/authorization";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { ToolSetsUnavailableNotice } from "@/components/tool-sets-unavailable-notice";
 import type { ToolSetsFailureReason } from "@/lib/tool-sets-request";
@@ -135,6 +136,7 @@ function AgentForm({
   orgScoped?: boolean;
 }) {
   const backendUrl = useBackendUrl();
+  const { actor } = useAuth();
   const { mutate } = useSWRConfig();
 
   const scope = orgScoped ? { orgId } : { orgId, workspaceId: workspaceId! };
@@ -375,6 +377,7 @@ function AgentForm({
         ? `You can still edit and save this Agent; its existing ${choices} are left unchanged.`
         : `You can still create this Agent, then ${createChoice} once they load.`
     }`;
+  const canEditShared = canManageOrgSharedResource(actor);
 
   const setAvatarFromFile = useCallback(
     (file: File) => {
@@ -461,12 +464,10 @@ function AgentForm({
       }}
     >
       {readOnly && (
-        <Alert className="mb-6">
-          <Building />
-          <AlertTitle>Read-only</AlertTitle>
-          <AlertDescription>
-            <span>
-              This is a shared organization agent and is read-only here. Edit it
+        <ReadOnlyAlert>
+          {canEditShared ? (
+            <>
+              This is a shared Organization Agent and is read-only here. Edit it
               in{" "}
               <Link
                 href={orgRoutes(orgId).settings.agentDetail(agentId!)}
@@ -475,9 +476,11 @@ function AgentForm({
                 Organization settings
               </Link>
               .
-            </span>
-          </AlertDescription>
-        </Alert>
+            </>
+          ) : (
+            "This is a shared Organization Agent and is read-only here. Clone it to make an Agent of your own."
+          )}
+        </ReadOnlyAlert>
       )}
       <FieldSet className="mb-6">
         <div className="flex flex-col items-center">
@@ -749,21 +752,15 @@ function AgentForm({
         )}
 
         {skillsFailed ? (
-          <div className="mb-6">
-            <ReadErrorAlert
-              error={skillsError}
-              subject="skills"
-              note={referenceReadNote(
-                "skills",
-                "Skill choices",
-                "choose Skills",
-              )}
-              onRetry={() => void mutateSkills()}
-            />
-          </div>
+          <ReadErrorAlert
+            error={skillsError}
+            subject="skills"
+            note={referenceReadNote("skills", "Skill choices", "choose Skills")}
+            onRetry={() => void mutateSkills()}
+          />
         ) : (
           skills.length > 0 && (
-            <Card className="mb-6">
+            <Card>
               <CardHeader>
                 <CardTitle>Skills</CardTitle>
               </CardHeader>
@@ -811,21 +808,19 @@ function AgentForm({
         )}
 
         {agentsFailed ? (
-          <div className="mb-6">
-            <ReadErrorAlert
-              error={agentsError}
-              subject="agents"
-              note={referenceReadNote(
-                "sub-agents",
-                "Sub-Agent choices",
-                "choose Sub-Agents",
-              )}
-              onRetry={() => void mutateAgents()}
-            />
-          </div>
+          <ReadErrorAlert
+            error={agentsError}
+            subject="agents"
+            note={referenceReadNote(
+              "sub-agents",
+              "Sub-Agent choices",
+              "choose Sub-Agents",
+            )}
+            onRetry={() => void mutateAgents()}
+          />
         ) : (
           agents.filter((a) => a.id !== agentId).length > 0 && (
-            <Card className="mb-6">
+            <Card>
               <CardHeader>
                 <CardTitle>Sub-Agents</CardTitle>
               </CardHeader>
@@ -868,7 +863,7 @@ function AgentForm({
           )
         )}
 
-        <FormAdvancedSection contentClassName="mb-6">
+        <FormAdvancedSection>
           <SamplingControls
             value={formData}
             onChange={applyControlPatch}

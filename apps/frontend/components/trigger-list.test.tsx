@@ -14,6 +14,7 @@ import {
 } from "@platypus/schemas";
 import {
   authMock,
+  authState,
   swrMock,
   mockScopedSWR,
   resetListHarness,
@@ -71,7 +72,10 @@ function renderTriggers(triggers: Trigger[], menuItem?: string) {
   return renderList(<TriggerList orgId="org1" workspaceId="ws1" />, menuItem);
 }
 
-beforeEach(resetListHarness);
+beforeEach(() => {
+  resetListHarness();
+  authState.ownsWorkspace = true;
+});
 
 describe("TriggerList delete", () => {
   it("deletes through the request module and revalidates on success", async () => {
@@ -910,5 +914,21 @@ describe("TriggerList paging", () => {
       "href",
       "/org1/workspace/ws1/trigger-runs",
     );
+  });
+
+  it("offers a non-Owner no Create trigger, Clone, Enable or Delete, keeping Edit and Trigger runs", async () => {
+    authState.ownsWorkspace = false;
+    await renderTriggers([cronTrigger]);
+
+    expect(
+      screen.queryByRole("link", { name: /Create trigger/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Trigger runs/ })).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/trigger-runs",
+    );
+
+    await openDropdownMenu();
+    expect(menuItemLabels()).toEqual(["Edit"]);
   });
 });

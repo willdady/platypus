@@ -54,6 +54,8 @@ import { type Serialized } from "@/lib/api-write";
 import { TRIGGER_TYPE_LABELS } from "@/components/trigger-list";
 import { useOrganization } from "@/hooks/use-organization";
 import { useWorkspace } from "@/hooks/use-workspace";
+import { useAuth } from "@/components/auth-provider";
+import { ReadOnlyAlert } from "@/components/read-only-alert";
 
 const INSTRUCTION_PLACEHOLDERS: Record<TriggerType, string> = {
   cron: "Generate a daily report of...",
@@ -95,6 +97,7 @@ export type TriggerFieldsProps = {
   clearErrors: (...ids: string[]) => void;
   onChange: (fields: TriggerTypeFields) => void;
   mutateRecord: () => Promise<unknown>;
+  readOnly?: boolean;
 };
 
 const TRIGGER_TYPE_FIELDS = {
@@ -168,6 +171,8 @@ function TriggerForm({
   triggerId?: string;
 }) {
   const scope = { orgId, workspaceId };
+  const { ownsWorkspace } = useAuth();
+  const readOnly = !ownsWorkspace;
 
   const {
     data: agentsData,
@@ -311,7 +316,7 @@ function TriggerForm({
 
   const typeFieldsValid = selectedFields?.valid ?? false;
 
-  const scheduleLocked = isSubmitting || !!trigger?.firedAt;
+  const scheduleLocked = isSubmitting || readOnly || !!trigger?.firedAt;
   const gateClosed =
     organization !== undefined &&
     (organization.inboundTriggerGate !== "selected" ||
@@ -331,6 +336,12 @@ function TriggerForm({
         void submit();
       }}
     >
+      {readOnly && (
+        <ReadOnlyAlert>
+          Only the Workspace Owner can create or edit Triggers in this
+          Workspace.
+        </ReadOnlyAlert>
+      )}
       <FieldSet className="mb-6">
         <FieldGroup>
           <FormSelectField
@@ -341,7 +352,7 @@ function TriggerForm({
               const parsed = triggerTypeSchema.safeParse(value);
               if (parsed.success) setTriggerType(parsed.data);
             }}
-            disabled={isSubmitting || !!triggerId}
+            disabled={isSubmitting || readOnly || !!triggerId}
           >
             {Object.entries(TRIGGER_TYPE_LABELS).map(([value, label]) => (
               <SelectItem key={value} value={value}>
@@ -369,7 +380,7 @@ function TriggerForm({
                 placeholder="Daily report generation"
                 value={formData.name}
                 onChange={toFieldChange("name")}
-                disabled={isSubmitting}
+                disabled={isSubmitting || readOnly}
                 error={validationErrors.name}
                 initialFocus
               />
@@ -380,7 +391,7 @@ function TriggerForm({
                 placeholder="Optional description..."
                 value={formData.description}
                 onChange={toFieldChange("description")}
-                disabled={isSubmitting}
+                disabled={isSubmitting || readOnly}
                 error={validationErrors.description}
               />
 
@@ -389,7 +400,7 @@ function TriggerForm({
                 name="agentId"
                 value={formData.agentId || defaultAgentId}
                 onValueChange={(value) => setField("agentId", value)}
-                disabled={isSubmitting}
+                disabled={isSubmitting || readOnly}
                 placeholder="Select an agent"
                 error={validationErrors.agentId}
               >
@@ -415,7 +426,7 @@ function TriggerForm({
                 placeholder={INSTRUCTION_PLACEHOLDERS[triggerType]}
                 value={formData.instruction}
                 onChange={handleChange}
-                disabled={isSubmitting}
+                disabled={isSubmitting || readOnly}
                 maxLength={TRIGGER_INSTRUCTION_MAX_LENGTH}
                 error={validationErrors.instruction}
                 description={INSTRUCTION_DESCRIPTIONS[triggerType]}
@@ -429,7 +440,8 @@ function TriggerForm({
               active={type === triggerType && !inboundBlocked}
               trigger={trigger}
               scope={scope}
-              disabled={isSubmitting}
+              disabled={isSubmitting || readOnly}
+              readOnly={readOnly}
               errors={validationErrors}
               clearErrors={clearErrors}
               onChange={reportTypeFields}
@@ -448,7 +460,7 @@ function TriggerForm({
                 max={TRIGGER_MAX_RUNS_TO_KEEP_MAX}
                 value={String(formData.maxRunsToKeep)}
                 onChange={(value) => setNumberField("maxRunsToKeep", value)}
-                disabled={isSubmitting}
+                disabled={isSubmitting || readOnly}
                 error={validationErrors.maxRunsToKeep}
                 description="Minimum number of recent run records to keep; older ones are pruned"
               />
@@ -461,7 +473,7 @@ function TriggerForm({
                 onCheckedChange={(checked) =>
                   setFormData((prev) => ({ ...prev, search: checked }))
                 }
-                disabled={isSubmitting}
+                disabled={isSubmitting || readOnly}
               />
 
               <FormSwitchField
@@ -492,7 +504,7 @@ function TriggerForm({
                       includeMemories: checked,
                     }))
                   }
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || readOnly}
                 />
                 <FormSwitchField
                   className="pt-2"
@@ -506,7 +518,7 @@ function TriggerForm({
                       extractMemories: checked,
                     }))
                   }
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || readOnly}
                 />
               </FormAdvancedSection>
             </>
@@ -514,17 +526,19 @@ function TriggerForm({
         </FieldGroup>
       </FieldSet>
 
-      <FormFooterButtons
-        type="submit"
-        submitText={triggerId ? "Update" : "Save"}
-        pending={isSubmitting}
-        submitDisabled={
-          isSubmitting || !canSubmit || !typeFieldsValid || inboundBlocked
-        }
-        deleteVisible={!!triggerId}
-        deleteDisabled={isSubmitting}
-        onDelete={openDeleteDialog}
-      />
+      {!readOnly && (
+        <FormFooterButtons
+          type="submit"
+          submitText={triggerId ? "Update" : "Save"}
+          pending={isSubmitting}
+          submitDisabled={
+            isSubmitting || !canSubmit || !typeFieldsValid || inboundBlocked
+          }
+          deleteVisible={!!triggerId}
+          deleteDisabled={isSubmitting}
+          onDelete={openDeleteDialog}
+        />
+      )}
 
       <DeleteConfirmDialog
         noun="trigger"

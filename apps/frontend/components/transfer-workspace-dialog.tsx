@@ -60,6 +60,7 @@ export function TransferWorkspaceAction({
     setFormData,
     setField,
     validationErrors,
+    setValidationErrors,
     isSubmitting,
     submit,
   } = useEntityForm({
@@ -107,6 +108,7 @@ export function TransferWorkspaceAction({
   const openDialog = () => {
     setStep("choose");
     setFormData({ newOwnerId: "", keepHistory: true });
+    setValidationErrors({});
     setOpen(true);
   };
 

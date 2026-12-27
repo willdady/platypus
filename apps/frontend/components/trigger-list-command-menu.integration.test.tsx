@@ -47,6 +47,7 @@ let fetchMock: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   authState.user = { id: "u1" };
+  authState.ownsWorkspace = true;
   triggers = [
     cronTrigger("t1", "Alpha job"),
     cronTrigger("t2", "Beta job"),

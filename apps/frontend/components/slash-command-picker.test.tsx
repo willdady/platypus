@@ -153,6 +153,35 @@ describe("SlashCommandPicker", () => {
     );
   });
 
+  it("keeps the highlighted option in view", () => {
+    const scrolled: Element[] = [];
+    const scrollIntoView = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockImplementation(function (this: Element) {
+        scrolled.push(this);
+      });
+    try {
+      const { textarea } = renderPicker({
+        commands: Array.from({ length: 20 }, (_, index) =>
+          skill(`command-${index}`),
+        ),
+      });
+      type(textarea, "/");
+
+      const firstId = textarea.getAttribute("aria-activedescendant")!;
+      expect(scrollIntoView).toHaveBeenLastCalledWith({ block: "nearest" });
+      expect(scrolled.at(-1)).toBe(screen.getAllByRole("option")[0]);
+
+      fireEvent.keyDown(textarea, { key: "ArrowDown" });
+
+      const secondId = textarea.getAttribute("aria-activedescendant")!;
+      expect(secondId).not.toBe(firstId);
+      expect(scrolled.at(-1)).toBe(screen.getAllByRole("option")[1]);
+    } finally {
+      scrollIntoView.mockRestore();
+    }
+  });
+
   it("accepts the highlighted command on Enter without sending the message", () => {
     const { textarea, onSubmit } = renderPicker({ commands });
     type(textarea, "/blog");

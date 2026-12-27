@@ -107,6 +107,7 @@ import { useTurn } from "@/hooks/use-turn";
 import { resultWaitingForAutomaticReply } from "@/lib/turn-recovery";
 import { useStopAgentSession } from "@/hooks/use-stop-agent-session";
 import { useMutation } from "@/hooks/use-mutation";
+import { silentSubmitError } from "@/lib/silent-submit-error";
 import { Dialog, DialogTrigger } from "./ui/dialog";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import {
@@ -121,6 +122,7 @@ import { shouldOfferFirstAgent } from "@/lib/first-agent";
 import { AgentInfoDialog } from "./agent-info-dialog";
 import { AgentSessionErrorDialog } from "./agent-session-error-dialog";
 import {
+  isTooltipEscape,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -238,8 +240,8 @@ function artifactTargetFromParam(
     : null;
 }
 
-// why: outlives the Session remount between Sessions; keyed by Workspace so another Workspace starts fresh
-const filesCountByWorkspace = new Map<string, number>();
+// why: outlives the Session remount between Sessions; keyed by Session so another Session or Workspace starts fresh
+const filesCountBySession = new Map<string, number>();
 
 export function AgentSessionView({
   orgId,
@@ -690,7 +692,7 @@ export function AgentSessionView({
       const outcome = await compact(argument);
       if (outcome.outcome !== "success") {
         toast.error(outcome.message);
-        throw new Error(outcome.message);
+        throw silentSubmitError();
       }
       refreshAgentSession();
     },
@@ -725,7 +727,7 @@ export function AgentSessionView({
   }, [waitingInboxEntries.length, refreshAgentSession]);
 
   const turnInFlight = isTurnInFlight(effectiveStatus);
-  const { stop: stopDelegatedTask, stopPending: delegatedTaskStopPending } =
+  const { stop: stopAgentSession, stopPending: agentSessionStopPending } =
     useStopAgentSession({
       scope,
       agentSessionId,
@@ -836,18 +838,28 @@ export function AgentSessionView({
     const onKeyDown = (event: KeyboardEvent) => {
       if (
         event.key !== "Escape" ||
-        event.defaultPrevented ||
+        (event.defaultPrevented && !isTooltipEscape(event)) ||
         event.isComposing ||
         event.repeat ||
         (event.target instanceof Element && event.target.closest(ESCAPE_OWNERS))
       ) {
         return;
       }
+      if (a2aClientReadOnly || delegatedTaskReadOnly) {
+        stopAgentSession();
+        return;
+      }
       cancel();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [canEscapeCancel, cancel]);
+  }, [
+    canEscapeCancel,
+    cancel,
+    a2aClientReadOnly,
+    delegatedTaskReadOnly,
+    stopAgentSession,
+  ]);
 
   const handleCopyMessage = useCallback(
     async (content: string, messageId: string) => {
@@ -898,13 +910,13 @@ export function AgentSessionView({
     isAuthLoading ||
     isTranscriptPending ||
     !agentSessionArtifactsData;
-  const workspaceKey = `${orgId}/${workspaceId}`;
+  const sessionKey = `${orgId}/${workspaceId}/${agentSessionId}`;
   useEffect(() => {
     if (filesLoading) return;
-    filesCountByWorkspace.set(workspaceKey, filesCount);
-  }, [filesCount, filesLoading, workspaceKey]);
+    filesCountBySession.set(sessionKey, filesCount);
+  }, [filesCount, filesLoading, sessionKey]);
   const shownFilesCount = filesLoading
-    ? (filesCountByWorkspace.get(workspaceKey) ?? 0)
+    ? filesCountBySession.get(sessionKey)
     : filesCount;
 
   // why: an Artifact opened from the list replaces it, so the button reads off
@@ -916,7 +928,11 @@ export function AgentSessionView({
       size="sm"
       className="size-7 p-0! aria-pressed:bg-accent aria-pressed:text-accent-foreground dark:aria-pressed:hover:bg-accent lg:w-auto lg:px-2.5!"
       aria-pressed={filesListShown}
-      aria-label={`Files in this session, ${shownFilesCount} items`}
+      aria-label={
+        shownFilesCount === undefined
+          ? "Files in this session"
+          : `Files in this session, ${shownFilesCount} items`
+      }
       onClick={() => {
         if (filesListShown) {
           setFilesPanelOpen(false);
@@ -928,7 +944,9 @@ export function AgentSessionView({
       }}
     >
       <PaperclipIcon />
-      <span className="hidden lg:inline">{shownFilesCount}</span>
+      {shownFilesCount !== undefined && (
+        <span className="hidden lg:inline">{shownFilesCount}</span>
+      )}
     </Button>
   );
 
@@ -950,6 +968,15 @@ export function AgentSessionView({
       }}
     />
   );
+  const filesPanel = filesPanelOpen ? (
+    <AgentSessionFilesPanel
+      scope={scope}
+      agentSessionId={agentSessionId}
+      data={filesData}
+      onOpenArtifact={openArtifactFromCard}
+      onClose={() => setFilesPanelOpen(false)}
+    />
+  ) : null;
   const sessionsPanel =
     sessionsListShown && trayAgentId ? (
       <AgentSessionsPanel
@@ -1075,13 +1102,16 @@ export function AgentSessionView({
   );
 
   // why: the same split as the loaded view, so an open tray stays put while a Session loads
+  const sidePanelFor = (artifact: ReactNode | null, filesOpen: boolean) =>
+    artifact ?? sessionsPanel ?? (filesOpen ? filesPanel : null);
+  const loadingPanel = sidePanelFor(null, filesListShown);
   const loadingView = (transcript: boolean) => (
-    <AgentSessionArtifactSplit panel={sessionsPanel} fullScreen={false}>
+    <AgentSessionArtifactSplit panel={loadingPanel} fullScreen={false}>
       {headerActions}
       <AgentSessionSkeleton
         transcript={transcript}
         readOnly={!isAuthLoading && !canSendMessages}
-        panelOpen={sessionsPanel !== null}
+        panelOpen={loadingPanel !== null}
       />
     </AgentSessionArtifactSplit>
   );
@@ -1100,13 +1130,16 @@ export function AgentSessionView({
 
   if (providersError && !providersData) {
     return (
-      <AgentSessionNotice>
-        <ListError
-          error={providersError}
-          subject="providers"
-          onRetry={() => void mutateProviders()}
-        />
-      </AgentSessionNotice>
+      <>
+        {headerActions}
+        <AgentSessionNotice>
+          <ListError
+            error={providersError}
+            subject="providers"
+            onRetry={() => void mutateProviders()}
+          />
+        </AgentSessionNotice>
+      </>
     );
   }
 
@@ -1132,13 +1165,16 @@ export function AgentSessionView({
 
   if (agentsError && !agentsData && !isResolved) {
     return (
-      <AgentSessionNotice>
-        <ListError
-          error={agentsError}
-          subject="agents"
-          onRetry={() => void mutateAgents()}
-        />
-      </AgentSessionNotice>
+      <>
+        {headerActions}
+        <AgentSessionNotice>
+          <ListError
+            error={agentsError}
+            subject="agents"
+            onRetry={() => void mutateAgents()}
+          />
+        </AgentSessionNotice>
+      </>
     );
   }
 
@@ -1194,6 +1230,9 @@ export function AgentSessionView({
   };
 
   const handleSubmit = async (message: PromptInputMessage) => {
+    if (compacting) {
+      throw silentSubmitError();
+    }
     if (turnInFlight) {
       throw new Error("A reply is still running");
     }
@@ -1214,7 +1253,11 @@ export function AgentSessionView({
     }
     const uploads = await sendableUploads(message);
     if (!turn.send({ ...message, sandboxUploads: uploads })) {
-      throw new Error("The turn did not start");
+      if (runHeldElsewhere) {
+        throw new Error("A reply is still running");
+      }
+      // why: useTurn already toasted its refusal (e.g. no Agent selected)
+      throw silentSubmitError();
     }
     markMessageSent();
   };
@@ -1298,7 +1341,7 @@ export function AgentSessionView({
 
   return (
     <AgentSessionArtifactSplit
-      panel={
+      panel={sidePanelFor(
         artifactPanelOpen ? (
           <ArtifactViewer
             key={openArtifactCount}
@@ -1320,18 +1363,9 @@ export function AgentSessionView({
             }}
             className="size-full"
           />
-        ) : sessionsPanel ? (
-          sessionsPanel
-        ) : filesPanelOpen ? (
-          <AgentSessionFilesPanel
-            scope={scope}
-            agentSessionId={agentSessionId}
-            data={filesData}
-            onOpenArtifact={openArtifactFromCard}
-            onClose={() => setFilesPanelOpen(false)}
-          />
-        ) : null
-      }
+        ) : null,
+        filesPanelOpen,
+      )}
       fullScreen={artifactFullScreen}
     >
       <div
@@ -1614,6 +1648,8 @@ export function AgentSessionView({
                             orgId,
                             workspaceId,
                           ).sessions.forAgent(agentId)}
+                          agentId={agentId}
+                          trayOpen={sessionsListShown}
                           onNewSession={startRecapBeforeLeaving}
                         />
                       )}
@@ -1646,6 +1682,7 @@ export function AgentSessionView({
                     // why: a tooltip closes on Escape and would swallow the press meant to stop
                     <PromptInputSubmit
                       status={composerStatus}
+                      disabled={compacting}
                       {...(turnInFlight && {
                         type: "button",
                         onClick: (
@@ -1692,15 +1729,12 @@ export function AgentSessionView({
                           <p>It was stopped.</p>
                         )}
                     </div>
-                    {a2aClientReadOnly && canSendMessages && turnInFlight && (
-                      <AgentSessionStopButton onClick={cancel} />
-                    )}
-                    {delegatedTaskReadOnly &&
+                    {(a2aClientReadOnly || delegatedTaskReadOnly) &&
                       canSendMessages &&
                       turnInFlight && (
                         <AgentSessionStopButton
-                          disabled={delegatedTaskStopPending}
-                          onClick={stopDelegatedTask}
+                          disabled={agentSessionStopPending}
+                          onClick={stopAgentSession}
                         />
                       )}
                   </div>

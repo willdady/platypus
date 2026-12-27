@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { DefaultFormSkeleton } from "@/components/form-skeleton";
 import { FetchErrorNotice } from "@/components/fetch-error-notice";
+import { LoadingRegion } from "@/components/list-skeletons";
 
 export type DetailFormStateProps = {
   isLoading: boolean;
@@ -29,13 +30,9 @@ export function DetailFormState({
 }: DetailFormStateProps) {
   if (isLoading) {
     return (
-      <div
-        role="status"
-        aria-busy="true"
-        aria-label={loadingLabel ?? `Loading ${subject}`}
-      >
+      <LoadingRegion label={loadingLabel ?? `Loading ${subject}`}>
         {skeleton ?? <DefaultFormSkeleton />}
-      </div>
+      </LoadingRegion>
     );
   }
 
