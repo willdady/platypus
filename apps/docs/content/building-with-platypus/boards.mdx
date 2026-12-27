@@ -144,8 +144,8 @@ set lets an Agent:
 - **list Agents** it can assign cards to,
 - **read, create, and update cards** — title, description, labels, priority, due
   date, and assignee,
-- **move cards** between and within columns, **copy** and **delete** cards, and
-  **bulk-edit** up to 30 cards at once,
+- **move cards** between and within columns and **copy** them,
+- **delete** or **bulk-edit** up to 30 cards at once,
 - **read, add, edit, and delete comments** on a card.
 
 <Callout type="info">
@@ -162,8 +162,9 @@ set lets an Agent:
 
 The Board's own structure is a separate grant. **Kanban Boards**, in the same
 _Kanban_ category, lets an Agent **create, rename, relabel and delete Boards**,
-and **add, rename, reorder and delete columns**. Grant it only to an Agent whose
-job is to set Boards up: deleting a Board or a column deletes every card in it.
+and **add, rename, reorder and delete columns** — reordering takes every column
+on the Board, in its new order. Grant it only to an Agent whose job is to set
+Boards up: deleting a Board or a column deletes every card in it.
 The Agent has to name the Board exactly to delete it, which stops a misread id,
 not a model that decided the Board should go.
 

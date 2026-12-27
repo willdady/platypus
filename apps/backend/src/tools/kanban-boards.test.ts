@@ -319,16 +319,24 @@ describe("createKanbanBoardTools", () => {
       ).toEqual(["col-2", "col-1"]);
     });
 
-    it("refuses a column from another board", async () => {
-      seedBoards();
+    it.each([
+      ["another board's column", ["col-1", "col-other"]],
+      ["a partial list", ["col-1"]],
+      ["a repeated column", ["col-1", "col-1"]],
+    ])("refuses %s", async (_label, columnIds) => {
+      const db = seedBoards();
+      const before = structuredClone(db.tables.kanban_column);
 
       expect(
         await callTool(tools.reorderColumns, {
           boardId: "b1",
-          columnIds: ["col-1", "col-other"],
+          columnIds,
           label: "Roadmap",
         }),
-      ).toEqual({ error: "Some column IDs do not belong to this board" });
+      ).toEqual({
+        error: "columnIds must list every column on the board exactly once",
+      });
+      expect(db.tables.kanban_column).toEqual(before);
     });
   });
 });

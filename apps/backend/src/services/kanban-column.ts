@@ -184,19 +184,25 @@ export const reorderColumns = async (
   await requireBoard(database, scope, boardId);
   const onBoard = { ...scope, boardId };
 
-  const onThisBoard = new Set(
-    (
-      await database
-        .select({ id: kanbanColumnTable.id })
-        .from(kanbanColumnTable)
-        .where(eq(kanbanColumnTable.boardId, boardId))
-    ).map((column) => column.id),
-  );
-  if (!columnIds.every((id) => onThisBoard.has(id))) {
-    throw new ValidationError("Some column IDs do not belong to this board");
-  }
-
   await database.transaction(async (tx) => {
+    const boardColumnIds = new Set(
+      (
+        await tx
+          .select({ id: kanbanColumnTable.id })
+          .from(kanbanColumnTable)
+          .where(eq(kanbanColumnTable.boardId, boardId))
+      ).map((column) => column.id),
+    );
+    if (
+      new Set(columnIds).size !== columnIds.length ||
+      columnIds.length !== boardColumnIds.size ||
+      !columnIds.every((id) => boardColumnIds.has(id))
+    ) {
+      throw new ValidationError(
+        "columnIds must list every column on the board exactly once",
+      );
+    }
+
     for (const [index, columnId] of columnIds.entries()) {
       await tx
         .update(kanbanColumnTable)
