@@ -2970,6 +2970,55 @@ describe("Escape", () => {
 
     expect(screen.getByTestId("submit")).toHaveAccessibleName("Stop (Esc)");
   });
+
+  it("announces a stopped reply as stopped when it ends", () => {
+    stubAcceptedSave();
+    const view = renderThrough("submitted", "streaming");
+
+    pressEscape();
+    harness.turn.status = "ready";
+    view.rerender(agentSessionView());
+
+    expect(screen.getByText("Reply stopped.")).toBeInTheDocument();
+    expect(screen.queryByText("Reply complete.")).not.toBeInTheDocument();
+  });
+
+  it("does not announce completion when a turn pauses for tool approval", () => {
+    stubAcceptedSave();
+    harness.turn.messages = [
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "dynamic-tool",
+            toolName: "danger",
+            toolCallId: "c1",
+            state: "approval-requested",
+            input: {},
+            approval: { id: "ap1" },
+          },
+        ],
+      } as unknown as PlatypusUIMessage,
+    ];
+    renderThrough("submitted", "streaming", "ready");
+
+    expect(screen.queryByText("Reply complete.")).not.toBeInTheDocument();
+  });
+
+  it("announces a reply cancelled from another tab as stopped", () => {
+    stubAcceptedSave();
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "cancelled",
+      messages: [],
+    });
+    const view = renderThrough("submitted", "streaming");
+    harness.turn.status = "ready";
+    view.rerender(agentSessionView());
+
+    expect(screen.getByText("Reply stopped.")).toBeInTheDocument();
+    expect(screen.queryByText("Reply complete.")).not.toBeInTheDocument();
+  });
 });
 
 describe("Session files panel", () => {

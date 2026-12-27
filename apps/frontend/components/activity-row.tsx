@@ -6,6 +6,7 @@ import {
   BracesIcon,
   BrainIcon,
   CheckCircleIcon,
+  ClockIcon,
   PenLineIcon,
   RefreshCwIcon,
   WrenchIcon,
@@ -26,7 +27,7 @@ export type ActivityRowEntry = {
   // why: "failed" is a stored Session-card shape, not a Run event type, and must stay readable
   type: RunEventType | "failed";
   toolName?: string | null;
-  status: RunEventStatus;
+  status: RunEventStatus | "unknown";
   error?: string;
   // why: a Sub-Agent's note; Run events never carry text (ADR-0023)
   text?: string;
@@ -96,7 +97,7 @@ export function activityLabel(entry: ActivityRowEntry): string {
   return config[entry.type].label(entry);
 }
 
-function StatusMark({ status }: { status: RunEventStatus }) {
+function StatusMark({ status }: { status: ActivityRowEntry["status"] }) {
   switch (status) {
     case "running":
       return (
@@ -104,13 +105,14 @@ function StatusMark({ status }: { status: RunEventStatus }) {
           variant="secondary"
           className="rounded-full text-2xs px-1.5 py-0"
         >
-          running
+          Running
         </Badge>
       );
     case "error":
       return (
         <XCircleIcon
           className="size-3.5 shrink-0 text-destructive"
+          role="img"
           aria-label="Failed"
         />
       );
@@ -118,13 +120,23 @@ function StatusMark({ status }: { status: RunEventStatus }) {
       return (
         <BanIcon
           className="size-3.5 shrink-0 text-muted-foreground"
+          role="img"
           aria-label="Cancelled"
+        />
+      );
+    case "unknown":
+      return (
+        <ClockIcon
+          className="size-3.5 shrink-0 text-muted-foreground"
+          role="img"
+          aria-label="Unknown"
         />
       );
     default:
       return (
         <CheckCircleIcon
           className="size-3.5 shrink-0 text-success"
+          role="img"
           aria-label="Completed"
         />
       );
@@ -168,7 +180,7 @@ export function ActivityRow({
         {trailing}
       </div>
       {entry.error && (
-        <span className="ml-5.5 text-xs text-destructive truncate">
+        <span className="ml-5.5 text-xs text-destructive break-words">
           {entry.error}
         </span>
       )}

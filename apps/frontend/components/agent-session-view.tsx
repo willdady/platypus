@@ -63,7 +63,9 @@ import { cn, joinUrl, optionalFetcher } from "@/lib/utils";
 import { orgRoutes, SESSIONS_TRAY_PARAM, workspaceRoutes } from "@/lib/routes";
 import { agentSessionColumnClass } from "@/lib/artifact-panel-split";
 import {
+  awaitsToolApproval,
   isTurnInFlight,
+  resultWaitingForAutomaticReply,
   runMayBeLive,
   snapshotMessages,
 } from "@/lib/turn-recovery";
@@ -104,7 +106,6 @@ import {
 } from "./context-meter";
 import { useMessageEditing } from "@/hooks/use-message-editing";
 import { useTurn } from "@/hooks/use-turn";
-import { resultWaitingForAutomaticReply } from "@/lib/turn-recovery";
 import { useStopAgentSession } from "@/hooks/use-stop-agent-session";
 import { useMutation } from "@/hooks/use-mutation";
 import { silentSubmitError } from "@/lib/silent-submit-error";
@@ -174,7 +175,7 @@ import { useFirstShownMessage } from "@/hooks/use-first-shown-message";
 import { useIsHydrating } from "@/hooks/use-is-hydrating";
 import { useEndedTaskIds } from "@/hooks/use-ended-task-ids";
 import { steeringEntryIdsFromMessages } from "@/lib/steering-messages";
-import { messageText } from "@/lib/message-parts";
+import { messageDisplayText } from "@/lib/message-parts";
 import {
   draftFromReturnedEntries,
   inboxCommandRefusal,
@@ -832,6 +833,14 @@ export function AgentSessionView({
   } = useMessageEditing(messages, resendEdit);
 
   const { cancel } = turn;
+  const [replyStopped, setReplyStopped] = useState(false);
+  const cancelTurn = useCallback(() => {
+    setReplyStopped(true);
+    cancel();
+  }, [cancel]);
+  useResetOnChange(turnInFlight, () => {
+    if (turnInFlight) setReplyStopped(false);
+  });
   const canEscapeCancel = turnInFlight && !editing;
   useEffect(() => {
     if (!canEscapeCancel) return;
@@ -849,13 +858,13 @@ export function AgentSessionView({
         stopAgentSession();
         return;
       }
-      cancel();
+      cancelTurn();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [
     canEscapeCancel,
-    cancel,
+    cancelTurn,
     a2aClientReadOnly,
     delegatedTaskReadOnly,
     stopAgentSession,
@@ -1327,7 +1336,7 @@ export function AgentSessionView({
     if (delivery === "steer") {
       const refusal = inboxCommandRefusal({
         delivery,
-        text: messageText(entry.parts),
+        text: messageDisplayText(entry.parts),
         hasAttachments: inboxPartsHaveAttachments(entry.parts),
         skills: agentSkills,
       });
@@ -1513,7 +1522,11 @@ export function AgentSessionView({
           </ConversationContent>
           <ConversationScrollButton />
         </Conversation>
-        <TurnAnnouncer status={effectiveStatus} />
+        <TurnAnnouncer
+          status={effectiveStatus}
+          stopped={replyStopped || agentSessionData?.status === "cancelled"}
+          awaitingApproval={awaitsToolApproval(messages)}
+        />
         <SteeringMessageAnnouncer
           key={agentSessionId}
           entryIds={steeringEntryIds}
@@ -1690,7 +1703,7 @@ export function AgentSessionView({
                         ) => {
                           // why: the button turns into the submit button when the run ends, so cancel the click's default action
                           event.preventDefault();
-                          cancel();
+                          cancelTurn();
                         },
                         "aria-label": "Stop (Esc)",
                       })}

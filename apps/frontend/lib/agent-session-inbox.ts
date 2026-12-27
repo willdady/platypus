@@ -7,10 +7,9 @@ import type {
   SandboxUpload,
 } from "@platypus/schemas";
 import {
-  ATTACHMENTS_ONLY_TEXT,
   messageAttachments,
+  messageDisplayText,
   messageSandboxUploads,
-  messageText,
 } from "./message-parts";
 import { builtInCommandOf, skillCommandOf } from "./slash-commands";
 
@@ -43,7 +42,7 @@ export function inboxEntryDeliveryLabel(
 }
 
 export function inboxEntrySummary(parts: PlatypusUIMessage["parts"]): string {
-  const text = messageText(parts).replace(/\s+/g, " ").trim();
+  const text = messageDisplayText(parts).replace(/\s+/g, " ").trim();
   if (text) return text;
   const fileNames = [
     ...messageAttachments(parts).map((file) => file.filename || "Attachment"),
@@ -73,10 +72,8 @@ export function draftFromReturnedEntries(
   const files: FileUIPart[] = [];
   const sandboxUploads: SandboxUpload[] = [];
   for (const entry of entries) {
-    const text = messageText(entry.parts);
-    const placeholder =
-      text === ATTACHMENTS_ONLY_TEXT && inboxPartsHaveAttachments(entry.parts);
-    if (text.trim() && !placeholder) texts.push(text);
+    const text = messageDisplayText(entry.parts);
+    if (text.trim()) texts.push(text);
     files.push(...messageAttachments(entry.parts));
     sandboxUploads.push(...messageSandboxUploads(entry.parts));
   }

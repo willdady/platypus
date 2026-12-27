@@ -50,6 +50,24 @@ describe("useMessageEditing opening an edit", () => {
     });
   });
 
+  it("opens an attachment-only message with no synthetic text", () => {
+    const { result } = harness([
+      {
+        id: "u1",
+        role: "user",
+        parts: [reportPdf, { type: "text", text: "Sent with attachments" }],
+      },
+    ]);
+
+    act(() => result.current.handleMessageEditStart("u1"));
+
+    expect(result.current.editing).toEqual({
+      messageId: "u1",
+      text: "",
+      attachments: [reportPdf],
+    });
+  });
+
   it("closes on cancel without touching the transcript", () => {
     const { result, resend } = harness();
 

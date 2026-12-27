@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { installClipboardFallback } from "@/lib/clipboard";
-import { MessageAttachment, MessageResponse } from "./message";
+import { MessageAction, MessageAttachment, MessageResponse } from "./message";
 
 afterEach(() => {
   Reflect.deleteProperty(window, "isSecureContext");
@@ -141,6 +141,25 @@ describe("MessageAttachment", () => {
       expect(screen.getByText("File")).toBeVisible();
     },
   );
+});
+
+describe("MessageAction", () => {
+  it("shows its label as a tooltip by default", () => {
+    render(
+      <MessageAction label="Copy">
+        <span aria-hidden="true" />
+      </MessageAction>,
+    );
+    const button = screen.getByRole("button", { name: "Copy" });
+    const matches = button.matches.bind(button);
+    vi.spyOn(button, "matches").mockImplementation((selector) =>
+      selector === ":focus-visible" ? true : matches(selector),
+    );
+
+    fireEvent.focus(button);
+
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Copy");
+  });
 });
 
 describe("MessageResponse code-block copy over plain HTTP", () => {

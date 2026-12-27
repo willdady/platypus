@@ -41,6 +41,24 @@ describe("LoadSkillTool", () => {
     expect(screen.getByText("Skill not found")).toBeInTheDocument();
   });
 
+  it("shows a denied call's reason and keeps its Denied status", () => {
+    render(
+      <LoadSkillTool
+        toolPart={loadSkillCall({
+          state: "output-denied",
+          approval: {
+            id: "approval-1",
+            approved: false,
+            reason: "Blocked by a Tool gate",
+          },
+        })}
+      />,
+    );
+
+    expect(screen.getByText("Denied")).toBeInTheDocument();
+    expect(screen.getByText("Blocked by a Tool gate")).toBeInTheDocument();
+  });
+
   it("shows a result the backend truncated to a string as completed", () => {
     render(
       <LoadSkillTool

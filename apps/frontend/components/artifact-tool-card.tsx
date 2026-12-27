@@ -16,7 +16,7 @@ import {
   toolRowIconSlotClassName,
 } from "./ai-elements/tool";
 import { artifactTypeLabel } from "@/lib/artifact-file";
-import { toolErrorText } from "@/lib/message-parts";
+import { isToolPendingState, toolFailure } from "@/lib/message-parts";
 import { useStoredArtifact } from "@/hooks/use-artifact";
 import type { ArtifactLive } from "./artifact-viewer";
 
@@ -85,31 +85,19 @@ export function replyArtifacts(
 export function artifactFailureOf(
   toolPart: ArtifactToolPart,
 ): string | undefined {
-  const reported = toolErrorText(toolPart);
-  if (reported) return reported;
-  const output = toolPart.output;
-  if (output && "error" in output) return String(output.error);
-  return undefined;
-}
-
-function partStateFailed(toolPart: ArtifactToolPart): boolean {
-  if (toolPart.state === "output-error" || toolPart.state === "output-denied") {
-    return true;
-  }
-  return toolPart.state === "approval-responded" && !toolPart.approval.approved;
+  return toolFailure(toolPart)?.errorText;
 }
 
 export function artifactLiveFromPart(toolPart: ArtifactToolPart): ArtifactLive {
   const input = artifactInput(toolPart);
-  const error = artifactFailureOf(toolPart);
-  const failed = error !== undefined || partStateFailed(toolPart);
+  const failure = toolFailure(toolPart);
   return {
-    status: failed ? "failed" : "streaming",
+    status: failure ? "failed" : "streaming",
     title: input.title,
     type: artifactTypeOf(input.type),
     language: input.language ?? null,
     content: typeof input.content === "string" ? input.content : "",
-    ...(error === undefined ? {} : { error }),
+    ...(failure?.errorText === undefined ? {} : { error: failure.errorText }),
   };
 }
 
@@ -138,13 +126,21 @@ export function ArtifactToolCard({
   const updating = toolPart.type === "tool-updateArtifact";
   const input = artifactInput(toolPart);
   const created = storedArtifactOf(toolPart);
-  const failure = artifactFailureOf(toolPart);
+  const failure = toolFailure(toolPart);
+  const pending = isToolPendingState(toolPart.state);
 
   const { data, deleted } = useStoredArtifact(created, scope);
 
   const title = created?.title ?? input.title;
   const type = artifactTypeOf(input.type) ?? data?.artifact.type;
   const canOpen = !deleted && (created !== undefined || !updating);
+  const fallbackTitle = updating
+    ? pending
+      ? "Updating artifact…"
+      : "Update artifact"
+    : pending
+      ? "Creating artifact…"
+      : "Create artifact";
 
   return (
     <div className="w-full min-w-0">
@@ -170,10 +166,7 @@ export function ArtifactToolCard({
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="min-w-0 truncate font-medium text-sm">
-            {deleted
-              ? ARTIFACT_DELETED_LABEL
-              : (title ??
-                (updating ? "Updating artifact…" : "Creating artifact…"))}
+            {deleted ? ARTIFACT_DELETED_LABEL : (title ?? fallbackTitle)}
           </span>
           <span className="truncate text-muted-foreground text-xs">
             {[
@@ -184,13 +177,15 @@ export function ArtifactToolCard({
               .join(" · ") || "Artifact"}
           </span>
         </span>
-        <ToolStatus state={toolPart.state} />
+        <ToolStatus state={failure?.status ?? toolPart.state} />
       </button>
-      {failure && (
-        <div className="mt-1 pl-9 text-destructive text-xs">{failure}</div>
+      {failure?.errorText && (
+        <div className="mt-1 pl-12 text-destructive text-xs">
+          {failure.errorText}
+        </div>
       )}
       {deleted && (
-        <div className="mt-1 pl-9 text-muted-foreground text-xs">
+        <div className="mt-1 pl-12 text-muted-foreground text-xs">
           {ARTIFACT_DELETED_DETAIL}
         </div>
       )}

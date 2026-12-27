@@ -7,7 +7,7 @@ import { Button } from "./ui/button";
 import { RowActionsMenu } from "./row-actions-menu";
 import { Textarea } from "./ui/textarea";
 import { useMutation } from "@/hooks/use-mutation";
-import { messageText } from "@/lib/message-parts";
+import { messageDisplayText } from "@/lib/message-parts";
 import {
   inboxEntryDeliveryLabel,
   inboxEntrySummary,
@@ -140,7 +140,7 @@ export function AgentSessionInbox({
                         variant="ghost"
                         onClick={() => {
                           setEditingId(entry.id);
-                          setDraft(messageText(entry.parts));
+                          setDraft(messageDisplayText(entry.parts));
                         }}
                       >
                         Edit

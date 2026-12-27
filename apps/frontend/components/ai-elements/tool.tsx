@@ -135,6 +135,7 @@ const toolToToolSet: Record<string, string> = {
 // why: not a toolset — contributed per Provider, and shares web-fetch's globe
 const toolIcons: Record<string, LucideIcon> = {
   web_search: GlobeIcon,
+  google_search: GlobeIcon,
   read_url: GlobeIcon,
   searchPastSessions: BrainIcon,
   readPastSession: BrainIcon,
@@ -461,7 +462,7 @@ export function ToolOutput({
             : "bg-muted/50 text-foreground",
         )}
       >
-        {errorText && <div>{errorText}</div>}
+        {errorText && <div className="p-4">{errorText}</div>}
         {Output}
       </div>
     </div>
