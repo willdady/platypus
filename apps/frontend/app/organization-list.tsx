@@ -49,6 +49,7 @@ export default function Home() {
           >
             <h1 className="sr-only">Organizations</h1>
             <EmptyCard
+              className="flex-none max-w-md"
               icon={<Building />}
               title="Couldn't load organizations"
               description="The list of organizations could not be read. Try again in a moment."
@@ -72,6 +73,7 @@ export default function Home() {
           >
             <h1 className="sr-only">Organizations</h1>
             <EmptyCard
+              className="flex-none max-w-md"
               icon={<Building />}
               title="No organizations yet"
               description={

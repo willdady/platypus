@@ -651,6 +651,40 @@ describe("AgentForm loading gate", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("matches the avatar skeleton's circle to the Agent avatar", () => {
+    setLoading("/skills");
+
+    renderCreateForm();
+
+    const loading = screen.getByLabelText("Loading form");
+    /* eslint-disable testing-library/no-node-access */
+    expect(loading.querySelector(".size-20")).toHaveClass("rounded-full");
+    const cards = loading.querySelectorAll(".bg-card.rounded-xl");
+    expect(cards).toHaveLength(2);
+    cards.forEach((card) => expect(card).not.toHaveClass("mb-6"));
+    /* eslint-enable testing-library/no-node-access */
+  });
+
+  it("lets the FieldSet own the spacing between its cards", () => {
+    setDataFor("/skills", {
+      results: [{ id: "s1", name: "Writing", description: "Write well" }],
+    });
+    setDataFor("/agents", {
+      results: [{ id: "a2", name: "Helper", description: "Helps" }],
+    });
+
+    render(<AgentForm orgId="org1" workspaceId="ws1" toolSets={[]} />);
+
+    /* eslint-disable testing-library/no-node-access */
+    const skills = screen.getByText("Skills").closest("[data-slot='card']");
+    const subAgents = screen
+      .getByText("Sub-Agents")
+      .closest("[data-slot='card']");
+    /* eslint-enable testing-library/no-node-access */
+    expect(skills).not.toHaveClass("mb-6");
+    expect(subAgents).not.toHaveClass("mb-6");
+  });
+
   it("holds the form back until the Sub-Agent candidates land", () => {
     setLoading("/agents");
 

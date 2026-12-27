@@ -13,6 +13,7 @@ import {
   FooterSkeleton,
   FormSkeletonGroup,
   FormSkeletonSet,
+  SkillBundleSkeleton,
   SwitchCardSkeleton,
   SwitchRowSkeleton,
   TextareaSkeleton,
@@ -85,8 +86,9 @@ function SkillFormSkeleton({
           <FieldSkeleton description={1} counter />
           <SwitchRowSkeleton />
         </FormSkeletonGroup>
+        {agents && <SwitchCardSkeleton rows={2} description />}
+        {editing && <SkillBundleSkeleton />}
       </FormSkeletonSet>
-      {agents && <SwitchCardSkeleton className="mb-6" rows={2} description />}
       <FooterSkeleton buttons={editing ? 2 : 1} />
     </div>
   );

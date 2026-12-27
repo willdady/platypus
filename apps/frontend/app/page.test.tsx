@@ -67,7 +67,14 @@ describe("Home", () => {
 
   it("says there are no organizations yet when the user has none", () => {
     render(<Home />);
-    expect(screen.getByText("No organizations yet")).toBeInTheDocument();
+    const title = screen.getByText("No organizations yet");
+    expect(title).toBeInTheDocument();
+    /* eslint-disable testing-library/no-node-access */
+    expect(title.closest("[data-slot='empty']")).toHaveClass(
+      "flex-none",
+      "max-w-md",
+    );
+    /* eslint-enable testing-library/no-node-access */
     expect(
       screen.getByRole("link", { name: "Create organization" }),
     ).toHaveAttribute("href", "/create");

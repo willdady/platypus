@@ -18,20 +18,21 @@ export function AuthShell({
   children,
 }: AuthShellProps) {
   return (
-    <main
-      id={MAIN_CONTENT_ID}
-      className="flex min-h-screen items-center justify-center"
-    >
-      <div className={cn("w-full max-w-md flex flex-col gap-8 p-8", className)}>
-        {title && (
-          <div className="text-center">
-            <h1 className="text-2xl font-bold">{title}</h1>
-            {description && (
-              <p className="text-muted-foreground mt-2">{description}</p>
-            )}
-          </div>
-        )}
-        {children}
+    <main id={MAIN_CONTENT_ID} className="h-dvh overflow-y-auto">
+      <div className="flex min-h-full items-center justify-center">
+        <div
+          className={cn("w-full max-w-md flex flex-col gap-8 p-8", className)}
+        >
+          {title && (
+            <div className="text-center">
+              <h1 className="text-2xl font-bold">{title}</h1>
+              {description && (
+                <p className="text-muted-foreground mt-2">{description}</p>
+              )}
+            </div>
+          )}
+          {children}
+        </div>
       </div>
     </main>
   );
