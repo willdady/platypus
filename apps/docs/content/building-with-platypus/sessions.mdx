@@ -1104,6 +1104,12 @@ queue a message or stop the reply. There is still only one run at a time on a Se
 a second one sent from another tab is refused rather than accepted, and the
 running turn is left untouched.
 
+A message that is refused, or that never reaches the server, is not added to the
+Session. The Session goes back to what is saved, and the message returns to the
+message box with its files so you can send it again. The same goes for an edit:
+the original message and its replies come back, and your new wording is in the
+message box. Sending it from there adds it as a new message.
+
 <Callout type="warning">
   **A lost connection is not a failed turn, and the difference is visible.** The
   interrupted line above means the run is fine and the reply is on its way. A

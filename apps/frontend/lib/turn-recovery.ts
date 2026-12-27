@@ -170,6 +170,17 @@ export function snapshotMayLand(
   return !held.some((message) => message.id === leaf?.id);
 }
 
+export function unsavedMessages(
+  held: readonly PlatypusUIMessage[],
+  saved: readonly PlatypusUIMessage[],
+): PlatypusUIMessage[] {
+  const savedIds = new Set(saved.map((message) => message.id));
+  const lastKept = held.findLastIndex(
+    (message) => message.role !== "user" || savedIds.has(message.id),
+  );
+  return held.slice(lastKept + 1);
+}
+
 export function snapshotMessages(
   agentSession: Serialized<AgentSession> | null | undefined,
 ): PlatypusUIMessage[] | undefined {

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ChatStatus } from "ai";
 import type { PlatypusUIMessage } from "@platypus/schemas";
@@ -84,6 +84,7 @@ function setup(
   });
   const onTurnFinish = vi.fn();
   const onAgentSessionChanged = vi.fn();
+  const onMessagesRefused = vi.fn();
 
   const rendered = renderHook(
     (current: ReturnType<typeof props>) =>
@@ -99,6 +100,7 @@ function setup(
         taskRunning,
         resultWaiting,
         onTurnFinish,
+        onMessagesRefused,
         onAgentSessionChanged,
       }),
     { initialProps: props() },
@@ -110,6 +112,7 @@ function setup(
     state,
     setMessages,
     onTurnFinish,
+    onMessagesRefused,
     onAgentSessionChanged,
     result: rendered.result,
     rerender,
@@ -728,6 +731,97 @@ describe("turn establishment", () => {
     h.through("submitted", "streaming", "error", "error");
 
     expect(h.result.current.errorTreatment).toBe("recovering");
+  });
+});
+
+describe("a refused turn", () => {
+  const question = message("u1", "Question");
+  const reply = message("a1", "Answer");
+  const refused = message("u2", "Refused");
+
+  const serverHas = (row: unknown) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        row === null ? new Response("{}", { status: 404 }) : Response.json(row),
+      ),
+    );
+  const refuse = (held: PlatypusUIMessage[]) => {
+    const h = setup();
+    h.state.messages = held;
+    h.through(...REFUSED);
+    return h;
+  };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("drops an unsaved message and hands it back", async () => {
+    const saved = [question, reply];
+    read.data = { status: "succeeded", messages: saved };
+    serverHas(read.data);
+    const h = refuse([...saved, refused]);
+
+    await waitFor(() =>
+      expect(h.onMessagesRefused).toHaveBeenCalledWith([refused]),
+    );
+    expect(h.state.messages).toEqual(saved);
+  });
+
+  it("empties a Session whose first message was refused", async () => {
+    read.data = null;
+    serverHas(null);
+    const h = refuse([refused]);
+
+    await waitFor(() =>
+      expect(h.onMessagesRefused).toHaveBeenCalledWith([refused]),
+    );
+    expect(h.state.messages).toEqual([]);
+  });
+
+  it("keeps a message the server saved before the connection dropped", async () => {
+    const saved = [question, reply, refused];
+    read.data = { status: "succeeded", messages: [question, reply] };
+    serverHas({ status: "running", messages: saved });
+    const h = refuse(saved);
+
+    await waitFor(() =>
+      expect(read.mutate).toHaveBeenCalledWith(expect.anything(), {
+        revalidate: false,
+      }),
+    );
+    expect(h.state.messages).toEqual(saved);
+    expect(h.onMessagesRefused).not.toHaveBeenCalled();
+  });
+
+  it("brings back the reply a refused regenerate removed", async () => {
+    read.data = { status: "succeeded", messages: [question, reply] };
+    serverHas(read.data);
+    const h = refuse([question]);
+
+    await waitFor(() => expect(h.state.messages).toEqual([question, reply]));
+    expect(h.onMessagesRefused).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the last read when the server can't be reached", async () => {
+    read.data = { status: "succeeded", messages: [question, reply] };
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(DROPPED_ERROR));
+    const h = refuse([question, reply, refused]);
+
+    await waitFor(() =>
+      expect(h.onMessagesRefused).toHaveBeenCalledWith([refused]),
+    );
+    expect(h.state.messages).toEqual([question, reply]);
+  });
+
+  it("leaves the transcript alone once another turn has started", async () => {
+    read.data = { status: "succeeded", messages: [question, reply] };
+    serverHas(read.data);
+    const h = refuse([question, reply, refused]);
+    h.setStatus("submitted");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    expect(h.state.messages).toEqual([question, reply, refused]);
+    expect(h.onMessagesRefused).not.toHaveBeenCalled();
   });
 });
 

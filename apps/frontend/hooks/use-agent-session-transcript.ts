@@ -9,7 +9,12 @@ import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { useRevalidateOnRestore } from "@/hooks/use-revalidate-on-restore";
 import { useResetOnChange } from "@/hooks/use-reset-on-change";
 import { optionalFetcher } from "@/lib/utils";
-import { writeAt, type Scope, type WriteOutcome } from "@/lib/api-write";
+import {
+  writeAt,
+  type Scope,
+  type Serialized,
+  type WriteOutcome,
+} from "@/lib/api-write";
 import {
   alternativePositions,
   type AlternativePosition,
@@ -23,6 +28,7 @@ import {
   isTurnInFlight,
   snapshotMayLand,
   snapshotMessages,
+  unsavedMessages,
   type RunBelief,
 } from "@/lib/turn-recovery";
 
@@ -42,6 +48,7 @@ export type UseAgentSessionTranscriptInput = {
   taskRunning?: boolean;
   resultWaiting?: boolean;
   onTurnFinish?: () => void;
+  onMessagesRefused?: (messages: PlatypusUIMessage[]) => void;
   onAgentSessionChanged?: () => void;
 };
 
@@ -59,6 +66,7 @@ export function useAgentSessionTranscript({
   taskRunning = false,
   resultWaiting = false,
   onTurnFinish,
+  onMessagesRefused,
   onAgentSessionChanged,
 }: UseAgentSessionTranscriptInput) {
   const [turnEstablished, setTurnEstablished] = useState(false);
@@ -256,6 +264,49 @@ export function useAgentSessionTranscript({
         : held,
     );
   }, [agentSessionData, setMessages]);
+
+  const agentSessionDataRef = useRef(agentSessionData);
+  useEffect(() => {
+    agentSessionDataRef.current = agentSessionData;
+  }, [agentSessionData]);
+
+  const turnRefused = status === "error" && !turnEstablished;
+  useEffect(() => {
+    if (!turnRefused) return;
+    let superseded = false;
+    let held: PlatypusUIMessage[] = [];
+    setMessages((current) => {
+      held = current;
+      return current;
+    });
+    const settle = async () => {
+      // why: SWR's mutate hides a failed read, and only a fresh one says whether the message was saved
+      const row = await optionalFetcher<Serialized<AgentSessionType>>(
+        agentSessionUrl,
+      ).catch(() => undefined);
+      if (superseded) return;
+      const saved =
+        snapshotMessages(
+          row === undefined ? agentSessionDataRef.current : row,
+        ) ?? [];
+      setMessages(saved);
+      if (row !== undefined) {
+        void mutateAgentSession(row, { revalidate: false });
+      }
+      const refused = unsavedMessages(held, saved);
+      if (refused.length > 0) onMessagesRefused?.(refused);
+    };
+    void settle();
+    return () => {
+      superseded = true;
+    };
+  }, [
+    agentSessionUrl,
+    mutateAgentSession,
+    onMessagesRefused,
+    setMessages,
+    turnRefused,
+  ]);
 
   const [hydratedAgentSessionId, setHydratedAgentSessionId] = useState<
     string | null

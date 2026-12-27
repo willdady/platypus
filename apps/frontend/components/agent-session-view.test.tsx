@@ -1883,6 +1883,38 @@ describe("routing a turn error", () => {
   });
 });
 
+describe("a refused message", () => {
+  it("returns to the box, before what was typed since", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 404 })),
+    );
+    const sent = {
+      id: "u1",
+      role: "user" as const,
+      parts: [{ type: "text" as const, text: "Refused" }, reportPdf],
+    };
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: [],
+      agentId: "a1",
+    });
+    harness.setMessages.mockImplementation(
+      (update: unknown) =>
+        typeof update === "function" &&
+        (update as (held: unknown[]) => unknown)([sent]),
+    );
+    renderThrough(...REFUSED);
+    const textarea = screen.getByRole("textbox", { hidden: true });
+    fireEvent.change(textarea, { target: { value: "Draft" } });
+
+    await waitFor(() => expect(textarea).toHaveValue("Refused\n\nDraft"));
+    expect(harness.incomingRestore).toMatchObject({ files: [reportPdf] });
+    expect(harness.setMessages).toHaveBeenLastCalledWith([]);
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("turn establishment", () => {
   it("judges a second turn on its own stream, not an earlier turn's", () => {
     harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {

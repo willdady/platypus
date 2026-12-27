@@ -72,6 +72,19 @@ describe("inboxPartsFromMessage", () => {
 });
 
 describe("draftFromReturnedEntries", () => {
+  it("leaves out the text sent in place of a message with only files", () => {
+    const file = {
+      type: "file" as const,
+      mediaType: "application/pdf",
+      url: "data:,",
+    };
+    expect(
+      draftFromReturnedEntries([
+        { parts: [file, { type: "text", text: "Sent with attachments" }] },
+      ]),
+    ).toEqual({ text: "", files: [file], sandboxUploads: [] });
+  });
+
   it("joins the texts with a blank line in order and collects attachments", () => {
     const draft = draftFromReturnedEntries([
       entry("one", [{ type: "text", text: "first" }, reportPdf]),
