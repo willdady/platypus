@@ -498,7 +498,6 @@ function ArtifactFrame({
                 label={
                   fullScreen.active ? "Exit full screen" : "View full screen"
                 }
-                className="hidden lg:inline-flex"
                 onClick={fullScreen.onToggle}
               >
                 {fullScreen.active ? <Minimize2Icon /> : <Maximize2Icon />}
@@ -507,7 +506,7 @@ function ArtifactFrame({
             {onClose && (
               <IconAction
                 label="Close Artifact"
-                // why: below lg Exit full screen is hidden, so Close stays there
+                // why: below lg the panel covers the Session either way, so Close stays there
                 className={fullScreen?.active ? "lg:hidden" : undefined}
                 onClick={onClose}
               >

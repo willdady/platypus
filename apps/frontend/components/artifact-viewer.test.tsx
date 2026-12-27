@@ -738,7 +738,7 @@ describe("ArtifactViewer", () => {
     });
 
     const expand = screen.getByRole("button", { name: "View full screen" });
-    expect(expand).toHaveClass("hidden", "lg:inline-flex");
+    expect(expand).not.toHaveClass("hidden");
     fireEvent.click(expand);
     expect(onToggle).toHaveBeenCalledOnce();
     unmount();

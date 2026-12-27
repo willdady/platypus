@@ -735,6 +735,11 @@ function renderAgentSession(agentSessionId = AGENT_SESSION_ID) {
 }
 
 describe("Session Artifact panel", () => {
+  beforeEach(() => {
+    stubWideViewport(true, true);
+    layOutRow(1440);
+  });
+
   function artifactCall(over: Record<string, unknown>): PlatypusUIMessage {
     return {
       id: "a2",
@@ -781,7 +786,7 @@ describe("Session Artifact panel", () => {
     }
   });
 
-  it("opens the viewer beside the transcript and closes it", () => {
+  it("opens the viewer beside the transcript and closes it", async () => {
     harness.turn.messages = [message("a1", "Hello")];
     renderAgentSession();
 
@@ -794,7 +799,9 @@ describe("Session Artifact panel", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Close artifact panel" }),
     );
-    fireEvent.animationEnd(screen.getByRole("complementary"));
+    await waitFor(() =>
+      expect(screen.queryByRole("complementary")).not.toBeInTheDocument(),
+    );
 
     expect(
       screen.queryByText("Artifact panel artifact-1 v1"),
@@ -937,7 +944,7 @@ describe("Session Artifact panel", () => {
     expect(artifactPresentation()).not.toBe("full-screen");
   });
 
-  it("clears both params when the Artifact is closed from full screen", () => {
+  it("clears both params when the Artifact is closed from full screen", async () => {
     harness.turn.messages = [message("a1", "Hello")];
     window.history.replaceState(
       null,
@@ -951,8 +958,9 @@ describe("Session Artifact panel", () => {
     );
 
     expect(window.location.search).toBe("");
-    fireEvent.animationEnd(screen.getByRole("complementary"));
-    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("complementary")).not.toBeInTheDocument(),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Open artifact a1" }));
     expect(artifactPresentation()).not.toBe("full-screen");
@@ -3022,6 +3030,11 @@ describe("Escape", () => {
 });
 
 describe("Session files panel", () => {
+  beforeEach(() => {
+    stubWideViewport(true, true);
+    layOutRow(1440);
+  });
+
   function setAgentSessionArtifacts(value: unknown) {
     harness.data.set(
       "artifacts?sourceAgentSessionId=agent-session-1&limit=1",
@@ -3380,7 +3393,7 @@ describe("Session files panel", () => {
     expect(window.location.search).toBe("");
   });
 
-  it("returns to the files list from an open Artifact viewer, then closes the panel", () => {
+  it("returns to the files list from an open Artifact viewer, then closes the panel", async () => {
     setAgentSessionArtifacts({
       results: [
         {
@@ -3418,7 +3431,9 @@ describe("Session files panel", () => {
     ).toBeInTheDocument();
 
     fireEvent.click(paperclip());
-    fireEvent.animationEnd(screen.getByRole("complementary"));
+    await waitFor(() =>
+      expect(screen.queryByRole("complementary")).not.toBeInTheDocument(),
+    );
     expect(
       screen.queryByRole("list", { name: "Made in this session" }),
     ).not.toBeInTheDocument();
@@ -4308,6 +4323,8 @@ describe("the Session header", () => {
   });
 
   it("shows one tray at a time, and closes Sessions from its own button", () => {
+    stubWideViewport(true, true);
+    layOutRow(1440);
     renderHeaderWith(agentOn("as", "ps", "ms"));
     const sessions = () =>
       screen.getByRole("button", { name: /^Sessions with this agent/ });

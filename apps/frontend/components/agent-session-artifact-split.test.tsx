@@ -100,7 +100,11 @@ function renderSplit({
   stubWideViewport(wide);
   layOutRow(width);
   const result = render(
-    <AgentSessionArtifactSplit panel={panel} fullScreen={fullScreen}>
+    <AgentSessionArtifactSplit
+      panel={panel}
+      fullScreen={fullScreen}
+      onClose={() => {}}
+    >
       <div>Session</div>
     </AgentSessionArtifactSplit>,
   );
@@ -156,26 +160,15 @@ describe("the Session and Artifact panel split", () => {
     );
   });
 
-  it("covers the Session on a row too narrow for both minimums", () => {
+  it("floats the panel over a whole Session on a row too narrow for both minimums", () => {
     renderSplit({ width: 700 });
 
     expect(screen.getByTestId("panel-agent-session")).toHaveAttribute(
       "data-default-size",
-      "0%",
-    );
-    expect(screen.getByTestId("panel-artifact")).toHaveAttribute(
-      "data-default-size",
       "100%",
     );
-    expect(screen.getByRole("complementary")).toHaveAttribute(
-      "data-presentation",
-      "overlay",
-    );
-    expect(screen.getByRole("complementary")).toHaveClass(
-      "absolute",
-      "inset-0",
-      "z-20",
-    );
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toHaveTextContent("Artifact");
   });
 
   it("hands a wider row's spare width to the panel", () => {
@@ -234,7 +227,11 @@ describe("the Session and Artifact panel split", () => {
     stubWideViewport(true);
     layOutRow(1440);
     render(
-      <AgentSessionArtifactSplit panel={<div>Tray</div>} fullScreen={false}>
+      <AgentSessionArtifactSplit
+        panel={<div>Tray</div>}
+        fullScreen={false}
+        onClose={() => {}}
+      >
         <div>Session</div>
       </AgentSessionArtifactSplit>,
     );
@@ -246,7 +243,11 @@ describe("the Session and Artifact panel split", () => {
     stubWideViewport(true);
     layOutRow(1440);
     const split = (panel: React.ReactNode) => (
-      <AgentSessionArtifactSplit panel={panel} fullScreen={false}>
+      <AgentSessionArtifactSplit
+        panel={panel}
+        fullScreen={false}
+        onClose={() => {}}
+      >
         <div>Session</div>
       </AgentSessionArtifactSplit>
     );
@@ -282,7 +283,11 @@ describe("the Session and Artifact panel split", () => {
     group.setLayout.mockClear();
 
     rerender(
-      <AgentSessionArtifactSplit panel={null} fullScreen={false}>
+      <AgentSessionArtifactSplit
+        panel={null}
+        fullScreen={false}
+        onClose={() => {}}
+      >
         <div>Session</div>
       </AgentSessionArtifactSplit>,
     );
@@ -304,19 +309,15 @@ describe("the Session and Artifact panel split", () => {
     expect(screen.queryByTestId("handle")).not.toBeInTheDocument();
   });
 
-  it("covers the Session below lg instead of splitting the row", () => {
+  it("floats the panel over a whole Session below lg instead of splitting the row", () => {
     renderSplit({ wide: false });
 
-    expect(screen.getByText("Session")).toBeInTheDocument();
-    expect(screen.getByRole("complementary")).toHaveAttribute(
-      "data-presentation",
-      "overlay",
+    expect(screen.getByTestId("panel-agent-session")).toHaveAttribute(
+      "data-default-size",
+      "100%",
     );
-    expect(screen.getByRole("complementary")).toHaveClass(
-      "absolute",
-      "inset-0",
-      "z-20",
-    );
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toHaveTextContent("Artifact");
   });
 
   it("covers the window in full screen", () => {

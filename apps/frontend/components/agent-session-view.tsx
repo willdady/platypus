@@ -1115,7 +1115,11 @@ export function AgentSessionView({
     artifact ?? sessionsPanel ?? (filesOpen ? filesPanel : null);
   const loadingPanel = sidePanelFor(null, filesListShown);
   const loadingView = (transcript: boolean) => (
-    <AgentSessionArtifactSplit panel={loadingPanel} fullScreen={false}>
+    <AgentSessionArtifactSplit
+      panel={loadingPanel}
+      fullScreen={false}
+      onClose={closeArtifact}
+    >
       {headerActions}
       <AgentSessionSkeleton
         transcript={transcript}
@@ -1376,6 +1380,7 @@ export function AgentSessionView({
         filesPanelOpen,
       )}
       fullScreen={artifactFullScreen}
+      onClose={closeArtifact}
     >
       <div
         className={cn(

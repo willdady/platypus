@@ -112,6 +112,6 @@ describe("agentSessionColumnClass", () => {
   });
 
   it("fills the column while the panel is open", () => {
-    expect(agentSessionColumnClass(true)).toBe("w-full");
+    expect(agentSessionColumnClass(true)).toBe("w-full max-lg:max-w-4xl");
   });
 });
