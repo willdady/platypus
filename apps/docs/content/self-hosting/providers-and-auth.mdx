@@ -29,7 +29,7 @@ API is reached through the **OpenAI** type with `baseUrl` pointed at it:
 
 | You want to run…  | Provider type | What you set                                                                                                                                                                                       |
 | ----------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ollama            | OpenAI        | `baseUrl` → your Ollama host's `/v1` (see [Reaching a model server on the host machine](#reaching-a-model-server-on-the-host-machine)); any non-empty API key; **API Mode** → **Chat Completions** |
+| Ollama            | OpenAI        | `baseUrl` → your Ollama host's `/v1` (see [Reaching a model server on the host machine](#reaching-a-model-server-on-the-host-machine)); any non-empty API key; **API mode** → **Chat Completions** |
 | vLLM              | OpenAI        | `baseUrl` → your vLLM server; usually `apiMode: "chat"`                                                                                                                                            |
 | LiteLLM / a proxy | OpenAI        | `baseUrl` → the gateway (see [Fronting a Provider with a proxy](#fronting-a-provider-with-a-proxy))                                                                                                |
 
@@ -83,15 +83,15 @@ A working Ollama Provider, field by field:
 
 | Field                                      | What to enter                                                                            |
 | ------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| **Provider Type**                          | **OpenAI**                                                                               |
+| **Provider type**                          | **OpenAI**                                                                               |
 | **Name**                                   | A label for the connection, e.g. `Local Ollama`                                          |
-| **API Key**                                | Any non-empty placeholder — the field is required, and Ollama ignores the value          |
+| **API key**                                | Any non-empty placeholder — the field is required, and Ollama ignores the value          |
 | **Base URL**                               | `http://host.docker.internal:11434/v1`, or `http://ollama:11434/v1` as a Compose service |
 | **Models**                                 | One entry per model you have pulled, id exactly as `ollama list` reports it              |
-| **API Mode** (under **Advanced settings**) | **Chat Completions**                                                                     |
+| **API mode** (under **Advanced settings**) | **Chat Completions**                                                                     |
 
 The **Base URL** ends in `/v1`: that is where Ollama serves its OpenAI-compatible
-API, and Platypus appends the route to what you give it. **API Mode** defaults to
+API, and Platypus appends the route to what you give it. **API mode** defaults to
 **Responses**, which Ollama does not implement — leave the default in place and
 every turn fails no matter how correct the URL is.
 
@@ -120,7 +120,7 @@ every turn fails no matter how correct the URL is.
 A Provider also carries the models used for **Memory** (extraction and
 embeddings), so background memory features have a model to call. Both name a
 real model id and reject a Model alias. The Provider
-form offers **Embedding Model ID** and **Embedding Dimensions** for OpenAI,
+form offers **Embedding model ID** and **Embedding dimensions** for OpenAI,
 OpenRouter, Bedrock, and Google. Choose one of those Providers with an
 embedding model configured when setting up Memory in a Workspace or
 Blueprint.
@@ -129,17 +129,16 @@ A Provider's type cannot be changed to one without embeddings while a Workspace
 uses it for **Memory embedding Provider**; see [Embedding
 settings](/concepts/providers#embedding-settings) for what to do first.
 
-For **Bedrock**, set **Region**. Enter an **API Key** unless the Operator has
+For **Bedrock**, set **Region**. Enter an **API key** unless the Operator has
 set `BEDROCK_ALLOW_AMBIENT_CREDENTIALS=true` on the backend — with that setting
 off (the default), saving, updating or testing a **Bedrock** Provider with a
-blank **API Key** is refused. When the Operator enables it, you can leave **API
-Key** blank to use the backend's AWS credentials: an `AWS_BEARER_TOKEN_BEDROCK`
+blank **API key** is refused. When the Operator enables it, you can leave **API key** blank to use the backend's AWS credentials: an `AWS_BEARER_TOKEN_BEDROCK`
 environment variable or the [AWS SDK credential chain](https://docs.aws.amazon.com/sdk-for-javascript/v3/developer-guide/setting-credentials-node.html).
 A custom **Base URL** for an individual **Bedrock** Provider always requires an
-**API Key**. The other Provider types require an API key.
+**API key**. The other Provider types require an API key.
 
 **Organization** and **Project** apply to OpenAI in both **Responses** and
-**Chat Completions** modes. **Extra Body** is available for OpenRouter. For
+**Chat Completions** modes. **Extra body** is available for OpenRouter. For
 **Web search**, the vendor's built-in search is available for OpenAI in
 **Responses** mode, OpenRouter, Google, and Anthropic. If an existing Provider
 has an unavailable built-in search selected, choose **None** or a plugin

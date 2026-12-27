@@ -79,9 +79,9 @@ describe("MembersList", () => {
     await renderMembers([nina]);
     await openActionsFor("Nina");
 
-    expect(menuItemLabels()).toEqual(["Edit org role", "Remove from Org"]);
+    expect(menuItemLabels()).toEqual(["Edit org role", "Remove from org"]);
     expect(
-      screen.getByRole("menuitem", { name: "Remove from Org" }),
+      screen.getByRole("menuitem", { name: "Remove from org" }),
     ).toHaveAttribute("data-variant", "destructive");
     expect(screen.getByRole("separator")).toBeInTheDocument();
   });
@@ -108,7 +108,7 @@ describe("MembersList", () => {
   it("opens the remove dialog for the chosen member", async () => {
     await renderMembers([nina]);
     await openActionsFor("Nina");
-    await user.click(screen.getByText("Remove from Org"));
+    await user.click(screen.getByText("Remove from org"));
 
     expect(await screen.findByRole("dialog")).toHaveTextContent("Nina");
   });

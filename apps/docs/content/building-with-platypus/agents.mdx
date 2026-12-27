@@ -43,7 +43,7 @@ full agent form** if the first-Agent form is showing.
   (1–1024 characters). This is what a parent Agent sees when it decides whether
   to delegate to this one as a Sub-Agent, and it goes into that parent's system
   prompt, so a longer description costs tokens.
-- **Input Placeholder** _(optional)_ — custom placeholder text shown in the Session
+- **Input placeholder** _(optional)_ — custom placeholder text shown in the Session
   input when this Agent is selected.
 - **Avatar** _(optional)_ — click to upload or paste an image.
 
@@ -154,8 +154,8 @@ Two levels of control over how the model generates:
 | **Seed**              | integer  | Fixes sampling for reproducible output        |
 | **Top-p**             | `0`–`1`  | Nucleus sampling cutoff                       |
 | **Top-k**             | from `1` | Limits sampling to the _k_ most likely tokens |
-| **Presence Penalty**  | `-2`–`2` | Discourages repeating topics already present  |
-| **Frequency Penalty** | `-2`–`2` | Discourages repeating the same tokens         |
+| **Presence penalty**  | `-2`–`2` | Discourages repeating topics already present  |
+| **Frequency penalty** | `-2`–`2` | Discourages repeating the same tokens         |
 
 <Callout type="warning">
   Not every Provider or model honours every parameter. Setting **Temperature**

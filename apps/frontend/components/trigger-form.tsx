@@ -347,7 +347,7 @@ function TriggerForm({
       <FieldSet className="mb-6">
         <FieldGroup>
           <FormSelectField
-            label="Trigger Type"
+            label="Trigger type"
             name="trigger-type"
             value={triggerType}
             onValueChange={(value) => {
@@ -457,7 +457,7 @@ function TriggerForm({
             <>
               <FormTextField
                 className="w-1/2"
-                label="Max Runs to Keep"
+                label="Max runs to keep"
                 name="maxRunsToKeep"
                 type="number"
                 min={TRIGGER_MAX_RUNS_TO_KEEP_MIN}
@@ -499,7 +499,7 @@ function TriggerForm({
                 <FormSwitchField
                   className="pt-2"
                   name="includeMemories"
-                  label="Include Memories"
+                  label="Include memories"
                   description="Give this trigger's runs your User facts and the agent's recent session recaps, and let the agent search and open its past sessions."
                   checked={formData.includeMemories}
                   onCheckedChange={(checked) =>
@@ -513,7 +513,7 @@ function TriggerForm({
                 <FormSwitchField
                   className="pt-2"
                   name="extractMemories"
-                  label="Extract Memories"
+                  label="Extract memories"
                   description="Write a recap of each run, which this agent can find later. Runs never create User facts."
                   checked={formData.extractMemories}
                   onCheckedChange={(checked) =>

@@ -569,7 +569,7 @@ function AgentForm({
             }
           />
           <FormTextField
-            label="Input Placeholder"
+            label="Input placeholder"
             name="inputPlaceholder"
             placeholder="What would you like to know?"
             value={formData.inputPlaceholder}

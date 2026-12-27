@@ -736,7 +736,7 @@ function CardMetadataSection({
 
       <div>
         <p className="text-xs font-medium text-muted-foreground mb-2">
-          Due Date
+          Due date
         </p>
         <Popover>
           <PopoverTrigger asChild>

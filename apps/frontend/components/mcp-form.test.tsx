@@ -58,7 +58,7 @@ describe("McpForm secret reveal", () => {
     });
     render(<McpForm orgId="org1" mcpId="m1" />);
 
-    const input = screen.getByLabelText("Bearer Token");
+    const input = screen.getByLabelText("Bearer token");
     expect(input).toHaveAttribute("type", "password");
 
     fireEvent.click(screen.getByRole("button", { name: "Show bearer token" }));
@@ -78,7 +78,7 @@ describe("McpForm secret reveal", () => {
     });
     render(<McpForm orgId="org1" mcpId="m1" />);
 
-    const input = screen.getByLabelText("Client Secret");
+    const input = screen.getByLabelText("Client secret");
     expect(input).toHaveAttribute("type", "password");
     expect(input).toHaveAccessibleDescription(
       "Leave blank if the server supports dynamic client registration.",
@@ -107,7 +107,7 @@ describe("McpForm secret reveal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Update" }));
 
     expect(await screen.findByText("Bearer token is required")).toBeVisible();
-    const input = screen.getByLabelText("Bearer Token");
+    const input = screen.getByLabelText("Bearer token");
     expect(input).toHaveAttribute("aria-invalid", "true");
     expect(input).toHaveAccessibleDescription("Bearer token is required");
   });
@@ -441,7 +441,7 @@ describe("McpForm save payload", () => {
     const fetchMock = stubAcceptedSave({ id: "m1" });
     render(<McpForm orgId="org1" mcpId="m1" />);
 
-    expect(screen.getByLabelText("Client Secret")).toHaveAttribute(
+    expect(screen.getByLabelText("Client secret")).toHaveAttribute(
       "placeholder",
       "Leave blank to keep current",
     );
@@ -502,9 +502,9 @@ describe("McpForm save payload", () => {
     );
 
     expect(screen.getByLabelText("Client ID")).toHaveValue("");
-    expect(screen.getByLabelText("Client Secret")).toHaveAttribute(
+    expect(screen.getByLabelText("Client secret")).toHaveAttribute(
       "placeholder",
-      "OAuth Client Secret",
+      "OAuth client secret",
     );
     expect(
       screen.queryByRole("button", { name: "Authorize" }),
@@ -515,7 +515,7 @@ describe("McpForm save payload", () => {
     fireEvent.change(screen.getByLabelText("Client ID"), {
       target: { value: "service" },
     });
-    fireEvent.change(screen.getByLabelText("Client Secret"), {
+    fireEvent.change(screen.getByLabelText("Client secret"), {
       target: { value: "service-secret" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Update" }));
@@ -543,7 +543,7 @@ describe("McpForm save payload", () => {
     });
     render(<McpForm orgId="org1" mcpId="m1" />);
 
-    const secret = screen.getByLabelText("Client Secret");
+    const secret = screen.getByLabelText("Client secret");
     expect(secret).toHaveAttribute(
       "placeholder",
       "Leave blank to keep current",
@@ -551,7 +551,7 @@ describe("McpForm save payload", () => {
     fireEvent.change(screen.getByLabelText("URL"), {
       target: { value: "http://other.test" },
     });
-    expect(secret).toHaveAttribute("placeholder", "OAuth Client Secret");
+    expect(secret).toHaveAttribute("placeholder", "OAuth client secret");
   });
 
   it.each([
@@ -570,13 +570,13 @@ describe("McpForm save payload", () => {
       });
       render(<McpForm orgId="org1" mcpId="m1" />);
 
-      const secret = screen.getByLabelText("Client Secret");
+      const secret = screen.getByLabelText("Client secret");
       expect(secret).toHaveAttribute(
         "placeholder",
         "Leave blank to keep current",
       );
       fireEvent.change(screen.getByLabelText(label), { target: { value } });
-      expect(secret).toHaveAttribute("placeholder", "OAuth Client Secret");
+      expect(secret).toHaveAttribute("placeholder", "OAuth client secret");
     },
   );
 
@@ -592,7 +592,7 @@ describe("McpForm save payload", () => {
     const fetchMock = stubAcceptedSave({ id: "m1" });
     render(<McpForm orgId="org1" mcpId="m1" />);
 
-    fireEvent.change(screen.getByLabelText("OAuth Scopes"), {
+    fireEvent.change(screen.getByLabelText("OAuth scopes"), {
       target: { value: "  " },
     });
     fireEvent.click(screen.getByRole("button", { name: "Update" }));
@@ -617,7 +617,7 @@ describe("McpForm save payload", () => {
     const fetchMock = stubAcceptedSave({ id: "m1" });
     render(<McpForm orgId="org1" mcpId="m1" />);
 
-    fireEvent.change(screen.getByLabelText("OAuth Scopes"), {
+    fireEvent.change(screen.getByLabelText("OAuth scopes"), {
       target: { value: "" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Update" }));
@@ -719,7 +719,7 @@ describe("McpForm test connection", () => {
     const fetchMock = stubAcceptedSave({ success: true, toolNames: [] });
     render(<McpForm orgId="org1" workspaceId="ws1" mcpId="m1" />);
 
-    fireEvent.change(screen.getByLabelText("OAuth Scopes"), {
+    fireEvent.change(screen.getByLabelText("OAuth scopes"), {
       target: { value: "  " },
     });
     fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
@@ -760,7 +760,7 @@ describe("McpForm OAuth", () => {
       "autocomplete",
       "off",
     );
-    expect(screen.getByLabelText("Client Secret")).toHaveAttribute(
+    expect(screen.getByLabelText("Client secret")).toHaveAttribute(
       "autocomplete",
       "new-password",
     );
@@ -976,7 +976,7 @@ describe("McpForm duplicate header names", () => {
     expect(screen.getByRole("button", { name: "Update" })).toBeEnabled();
   });
 
-  it("clears a hidden OAuth Scopes error when Auth leaves OAuth", async () => {
+  it("clears a hidden OAuth scopes error when Auth leaves OAuth", async () => {
     setData({
       id: "m1",
       name: "Docs",

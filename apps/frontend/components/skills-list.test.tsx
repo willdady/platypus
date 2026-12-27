@@ -212,7 +212,7 @@ describe("SkillsList card meta", () => {
       }),
     ).toHaveClass("truncate");
     expect(
-      screen.getByTitle("WARNING: Skill not associated with any agents."),
+      screen.getByTitle("Warning: Skill not associated with any agents."),
     ).toBeInTheDocument();
   });
 
@@ -236,14 +236,14 @@ describe("SkillsList card meta", () => {
       "border-warning",
     );
     expect(
-      screen.getByTitle("WARNING: Skill not associated with any agents."),
+      screen.getByTitle("Warning: Skill not associated with any agents."),
     ).toBeInTheDocument();
   });
 });
 
 describe("SkillsList agent read", () => {
   const warning = () =>
-    screen.queryByTitle("WARNING: Skill not associated with any agents.");
+    screen.queryByTitle("Warning: Skill not associated with any agents.");
 
   it("shows one read failure above the list, not a warning on every card", async () => {
     mockScopedSWR({

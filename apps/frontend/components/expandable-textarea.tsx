@@ -83,7 +83,7 @@ function ExpandableTextarea({
     </Button>
   );
 
-  const title = label || props["aria-label"] || "Full Screen Editor";
+  const title = label || props["aria-label"] || "Full screen editor";
 
   return (
     <>

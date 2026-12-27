@@ -222,7 +222,7 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
               kind="memoryExtraction"
               label="Memory extraction Provider"
               noneLabel="Disabled"
-              description="Provider used to extract memories from conversations. Only Providers with a Memory Extraction Model configured are listed."
+              description="Provider used to extract memories from conversations. Only Providers with a Memory extraction model configured are listed."
               value={formData.memoryExtractionProviderId}
               onChange={(value) =>
                 setField("memoryExtractionProviderId", value)

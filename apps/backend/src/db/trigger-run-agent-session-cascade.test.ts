@@ -36,7 +36,7 @@ const runWithAgentSession = (id: string) =>
   `);
 
 describe("Trigger-run Session foreign key", () => {
-  it("defaults a Trigger's Extract Memories to off", async () => {
+  it("defaults a Trigger's Extract memories to off", async () => {
     const { rows } = await pg.query<{ extract_memories: boolean }>(
       `SELECT "extract_memories" FROM "trigger" WHERE "id" = 't1'`,
     );

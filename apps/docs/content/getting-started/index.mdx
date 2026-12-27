@@ -128,7 +128,7 @@ the **Owner**, and click **Next**.
 A Workspace can't run an agent until it can reach a model, so the next step asks
 for a Provider. Stay on **New provider** and fill in the form:
 
-- **Provider Type** — your AI vendor. Running Ollama or vLLM? Pick
+- **Provider type** — your AI vendor. Running Ollama or vLLM? Pick
   **OpenAI** and set **Base URL** — see
   [Supported vendors](/self-hosting/providers-and-auth#supported-vendors).
   Running that model server on this machine while Platypus runs in Docker? See
@@ -136,7 +136,7 @@ for a Provider. Stay on **New provider** and fill in the form:
   machine](/self-hosting/providers-and-auth#reaching-a-model-server-on-the-host-machine)
   for what **Base URL** takes.
 - **Name** — a label for this connection.
-- **API Key** — your credential from that vendor. For Bedrock, enter your key
+- **API key** — your credential from that vendor. For Bedrock, enter your key
   unless the Operator has enabled `BEDROCK_ALLOW_AMBIENT_CREDENTIALS`; with it
   on you can leave it blank to use the backend's AWS credentials. For an
   OpenAI-compatible server with no key, such as Ollama, enter any placeholder

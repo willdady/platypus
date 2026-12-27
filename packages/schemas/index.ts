@@ -3273,7 +3273,7 @@ export type ProviderTestFailureClass = z.infer<
  * definitions before request-specific refinements are applied.
  *
  * A chat test names a model the Provider's own `modelIds` list contains; an
- * embedding test does not, because the Embedding Model ID is typed rather than
+ * embedding test does not, because the Embedding model ID is typed rather than
  * picked from that list. The `kind` discriminator decides which rule applies.
  */
 const providerTestRequestSchema = providerRequestSchema
@@ -3605,7 +3605,7 @@ export const organizationMemberUpdateSchema = strictRequest(
 );
 
 /**
- * What Remove from Org does with one Workspace the member owns: transfer it
+ * What Remove from org does with one Workspace the member owns: transfer it
  * to another member, or delete it (ADR-0035).
  */
 export const memberWorkspaceDecisionSchema = z.discriminatedUnion("action", [
@@ -3621,7 +3621,7 @@ export type MemberWorkspaceDecision = z.infer<
 >;
 
 /**
- * Remove from Org: one decision for each Workspace the member owns. The array
+ * Remove from org: one decision for each Workspace the member owns. The array
  * is required — `[]` states "owns none", while a missing key is a 400 rather
  * than a guess.
  */

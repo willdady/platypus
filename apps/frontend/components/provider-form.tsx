@@ -197,7 +197,7 @@ function testResultCopy(verdict: ModelTestVerdict): TestResultCopy {
         variant: "destructive",
         title: "Embeddings not supported",
         explanation:
-          "This Provider type does not offer text embeddings. Choose a Provider type that does, or leave Embedding Model ID empty.",
+          "This Provider type does not offer text embeddings. Choose a Provider type that does, or leave Embedding model ID empty.",
       };
     case "unknown":
       return {
@@ -221,7 +221,7 @@ function embeddingTestResultCopy(
       return {
         variant: "warning",
         title: "Embedding dimensions differ",
-        explanation: `The Provider returned ${dimensions} dimensions, but this form is set to ${configured}. Update Embedding Dimensions before saving.`,
+        explanation: `The Provider returned ${dimensions} dimensions, but this form is set to ${configured}. Update Embedding dimensions before saving.`,
       };
     }
     return {
@@ -943,7 +943,7 @@ function ProviderForm({
       <FieldSet className="mb-6">
         <FieldGroup>
           <FormSelectField
-            label="Provider Type"
+            label="Provider type"
             name="providerType"
             value={formData.providerType}
             onValueChange={(value) => handleSelectChange("providerType", value)}
@@ -951,7 +951,7 @@ function ProviderForm({
             placeholder="Select a provider type"
           >
             <SelectGroup>
-              <SelectLabel>Provider Types</SelectLabel>
+              <SelectLabel>Provider types</SelectLabel>
               <SelectItem value="Bedrock">Bedrock</SelectItem>
               <SelectItem value="Google">Google</SelectItem>
               <SelectItem value="OpenAI">OpenAI</SelectItem>
@@ -972,7 +972,7 @@ function ProviderForm({
           />
 
           <FormTextField
-            label="API Key"
+            label="API key"
             name="apiKey"
             placeholder="sk-..."
             value={formData.apiKey}
@@ -1080,7 +1080,7 @@ function ProviderForm({
           </Field>
 
           <JobModelField
-            label="Memory Extraction Model"
+            label="Memory extraction model"
             name="memoryExtractionModelId"
             value={formData.memoryExtractionModelId}
             settings={formData.memoryExtractionModelSettings ?? null}
@@ -1104,7 +1104,7 @@ function ProviderForm({
 
           {acceptsEmbeddings && (
             <FormTextField
-              label="Embedding Model ID"
+              label="Embedding model ID"
               name="embeddingModelId"
               placeholder="text-embedding-3-small"
               value={formData.embeddingModelId || ""}
@@ -1148,7 +1148,7 @@ function ProviderForm({
 
           {acceptsEmbeddings && formData.embeddingModelId && (
             <FormTextField
-              label="Embedding Dimensions"
+              label="Embedding dimensions"
               name="embeddingDimensions"
               type="number"
               placeholder="1536"
@@ -1166,7 +1166,7 @@ function ProviderForm({
             {providerUsesOpenAISettings(formData.providerType) && (
               <>
                 <FormSelectField
-                  label="API Mode"
+                  label="API mode"
                   name="apiMode"
                   value={formData.apiMode}
                   onValueChange={(value) =>
@@ -1186,7 +1186,7 @@ function ProviderForm({
                   }
                 >
                   <SelectGroup>
-                    <SelectLabel>API Mode</SelectLabel>
+                    <SelectLabel>API mode</SelectLabel>
                     <SelectItem value="chat">Chat Completions</SelectItem>
                     <SelectItem value="responses">Responses</SelectItem>
                   </SelectGroup>
@@ -1243,7 +1243,7 @@ function ProviderForm({
 
             {acceptsExtraBody && (
               <FormTextareaField
-                label="Extra Body"
+                label="Extra body"
                 name="extraBody"
                 placeholder='{"customField": "value"}'
                 value={extraBodyString}

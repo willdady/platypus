@@ -61,7 +61,7 @@ export function ChangePasswordForm() {
       <FieldSet className="mb-8">
         <FieldGroup>
           <FormTextField
-            label="Current Password"
+            label="Current password"
             name="currentPassword"
             value={formData.currentPassword}
             onChange={toFieldChange("currentPassword")}
@@ -72,7 +72,7 @@ export function ChangePasswordForm() {
             revealLabel="current password"
           />
           <FormTextField
-            label="New Password"
+            label="New password"
             name="newPassword"
             value={formData.newPassword}
             onChange={toFieldChange("newPassword")}
@@ -83,7 +83,7 @@ export function ChangePasswordForm() {
             revealLabel="new password"
           />
           <FormTextField
-            label="Confirm New Password"
+            label="Confirm new password"
             name="confirmPassword"
             value={formData.confirmPassword}
             onChange={toFieldChange("confirmPassword")}

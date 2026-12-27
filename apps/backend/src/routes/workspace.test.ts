@@ -382,7 +382,7 @@ describe("Workspace Routes", () => {
       expect(fake.tables.workspace).toHaveLength(2);
     });
 
-    it("refuses Memory from the new Provider when it has no Memory Extraction Model, writing nothing", async () => {
+    it("refuses Memory from the new Provider when it has no Memory extraction model, writing nothing", async () => {
       mockSession({ id: "user-1", role: "user" });
       let insertedProviderId = "";
       const fake = world({
@@ -409,7 +409,7 @@ describe("Workspace Routes", () => {
       expect(fake.tables.provider).toHaveLength(2);
     });
 
-    it("refuses Memory from a Shared Provider with no Memory Extraction Model, writing nothing", async () => {
+    it("refuses Memory from a Shared Provider with no Memory extraction model, writing nothing", async () => {
       mockSession({ id: "user-1", role: "user" });
       const fake = world({ role: "admin", rows: memorySharedProviders });
 

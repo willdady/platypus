@@ -46,13 +46,13 @@ describe("FetchErrorNotice", () => {
       <FetchErrorNotice
         {...noticeProps}
         error={{ status: 500 }}
-        description="It may have been pruned by the trigger's Max Runs to Keep."
+        description="It may have been pruned by the trigger's Max runs to keep."
       />,
     );
 
     expect(
       screen.getByText(
-        "It may have been pruned by the trigger's Max Runs to Keep.",
+        "It may have been pruned by the trigger's Max runs to keep.",
       ),
     ).toBeInTheDocument();
   });

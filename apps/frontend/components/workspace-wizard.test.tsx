@@ -296,7 +296,7 @@ describe("WorkspaceWizard", () => {
     expect(toggle).toBeDisabled();
     expect(
       screen.getByText(
-        /None of the chosen shared providers has a Memory Extraction Model/,
+        /None of the chosen shared providers has a Memory extraction model/,
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
@@ -307,7 +307,7 @@ describe("WorkspaceWizard", () => {
     fireEvent.change(screen.getAllByLabelText("Name").at(-1)!, {
       target: { value: "Local" },
     });
-    fireEvent.change(screen.getByLabelText("API Key"), {
+    fireEvent.change(screen.getByLabelText("API key"), {
       target: { value: "sk-test" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Add model" }));
@@ -318,7 +318,7 @@ describe("WorkspaceWizard", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
     if (memoryModel) {
       await selectOption(
-        screen.getByLabelText("Memory Extraction Model"),
+        screen.getByLabelText("Memory extraction model"),
         "gpt-4o",
       );
     }
@@ -343,7 +343,7 @@ describe("WorkspaceWizard", () => {
     expect(body).toHaveProperty("provider");
   });
 
-  it("disables the Memory switch and says why when the new Provider has no Memory Extraction Model", async () => {
+  it("disables the Memory switch and says why when the new Provider has no Memory extraction model", async () => {
     render(<WorkspaceWizard orgId="org1" />);
     fillWorkspaceStep();
     await fillNewProvider({ memoryModel: false });
@@ -353,7 +353,7 @@ describe("WorkspaceWizard", () => {
       screen.getByRole("switch", { name: "Turn on Memory" }),
     ).toBeDisabled();
     expect(
-      screen.getByText(/provider you chose has no Memory Extraction Model/),
+      screen.getByText(/provider you chose has no Memory extraction model/),
     ).toBeInTheDocument();
   });
 
