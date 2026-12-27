@@ -19,6 +19,7 @@ import {
 import { LoadingRegion, SkeletonLine } from "@/components/list-skeletons";
 import { ListError, ListState } from "@/components/list-state";
 import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/icon-action";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   AGENT_SESSION_PAGE_SIZE,
@@ -39,7 +40,7 @@ type SessionList = { results: AgentSessionListItem[]; totalCount: number };
 type TrayTab = "sessions" | "delegated";
 
 // why: opening a Session remounts the view, so these outlive it to keep the button and the tray still
-const lastCountByWorkspace = new Map<string, number>();
+const lastCountByAgent = new Map<string, number>();
 const scrollTopByAgentTab = new Map<string, number>();
 const chosenTabByAgent = new Map<string, TrayTab>();
 function scrollKeyOf(agentId: string, tab: TrayTab) {
@@ -115,7 +116,9 @@ export function AgentSessionsButton({
   pressed: boolean;
   onClick: () => void;
 }) {
-  const workspaceKey = `${scope.orgId}/${scope.workspaceId}`;
+  const agentKey = agentId
+    ? `${scope.orgId}/${scope.workspaceId}/${agentId}`
+    : null;
   const { data: counted, mutate: mutateCount } = useScopedSWR<SessionList>(
     agentSessionListEntity({ agentId, limit: 1 }),
     agentId ? scope : null,
@@ -131,13 +134,14 @@ export function AgentSessionsButton({
 
   const loadedCount = counted?.totalCount;
   useEffect(() => {
-    if (loadedCount !== undefined)
-      lastCountByWorkspace.set(workspaceKey, loadedCount);
-  }, [loadedCount, workspaceKey]);
+    if (loadedCount !== undefined && agentKey)
+      lastCountByAgent.set(agentKey, loadedCount);
+  }, [agentKey, loadedCount]);
   useEffect(() => {
     if (!pressed && agentId) chosenTabByAgent.delete(agentId);
   }, [pressed, agentId]);
-  const count = loadedCount ?? lastCountByWorkspace.get(workspaceKey) ?? 0;
+  const count =
+    loadedCount ?? (agentKey ? lastCountByAgent.get(agentKey) : undefined);
   const othersReplying = running?.results.some(
     (session) => session.id !== agentSessionId,
   );
@@ -148,7 +152,11 @@ export function AgentSessionsButton({
       size="sm"
       className="size-7 p-0! aria-pressed:bg-accent aria-pressed:text-accent-foreground dark:aria-pressed:hover:bg-accent lg:w-auto lg:px-2.5!"
       aria-pressed={pressed}
-      aria-label={`Sessions with this agent, ${count}`}
+      aria-label={
+        count === undefined
+          ? "Sessions with this agent"
+          : `Sessions with this agent, ${count}`
+      }
       disabled={!agentId}
       onClick={onClick}
     >
@@ -161,7 +169,9 @@ export function AgentSessionsButton({
       ) : (
         <MessageSquare aria-hidden="true" />
       )}
-      <span className="hidden lg:inline">{shownCount(count)}</span>
+      {count !== undefined && (
+        <span className="hidden lg:inline">{shownCount(count)}</span>
+      )}
     </Button>
   );
 }
@@ -395,14 +405,9 @@ export function AgentSessionsPanel({
     <div className="flex flex-col gap-3 border-b px-4 py-3">
       <div className="flex items-center justify-between">
         <h2 className="font-medium text-sm">Sessions with this agent</h2>
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          aria-label="Close sessions panel"
-          onClick={onClose}
-        >
+        <IconAction label="Close sessions panel" onClick={onClose}>
           <XIcon />
-        </Button>
+        </IconAction>
       </div>
       {tabs}
     </div>

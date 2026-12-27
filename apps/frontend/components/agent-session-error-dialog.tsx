@@ -11,11 +11,12 @@ import {
 } from "./ui/dialog";
 import { Button } from "./ui/button";
 import { Alert, AlertTitle, AlertDescription } from "./ui/alert";
-import { TriangleAlert, Copy, Check } from "lucide-react";
+import { Copy, Check, TriangleAlert } from "lucide-react";
 import { useTimeout } from "@/hooks/use-timeout";
 import { copyWithToast } from "@/lib/clipboard";
 import { fileRefusalOf } from "@/lib/file-refusal";
 import { SandboxHint } from "./sandbox-hint";
+import { IconAction } from "./icon-action";
 
 type AgentSessionErrorDialogProps = {
   isOpen: boolean;
@@ -67,14 +68,13 @@ export function AgentSessionErrorDialog({
           )}
         </div>
         <DialogFooter className="flex-row justify-end">
-          <Button
+          <IconAction
+            label="Copy error details"
             variant="outline"
-            size="icon"
-            aria-label="Copy error details"
             onClick={handleCopy}
           >
             {copied ? <Check /> : <Copy />}
-          </Button>
+          </IconAction>
           <Button onClick={() => onOpenChange(false)}>OK</Button>
         </DialogFooter>
       </DialogContent>
