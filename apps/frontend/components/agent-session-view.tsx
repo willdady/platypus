@@ -4,6 +4,8 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { replaceSearchParam } from "@/lib/search-params";
 import { TurnAnnouncer } from "./turn-announcer";
+import { ConversationOpenAtEnd } from "./conversation-open-at-end";
+import { StartWhenIdle } from "./start-when-idle";
 import {
   Conversation,
   ConversationContent,
@@ -30,7 +32,6 @@ import {
   SquareIcon,
 } from "lucide-react";
 import { nanoid } from "nanoid";
-import { AnimatePresence } from "motion/react";
 import {
   useEffect,
   useCallback,
@@ -43,6 +44,7 @@ import {
 import type {
   Provider,
   AgentResponse,
+  AgentSession,
   ArchivedAgent,
   ToolSet,
   Skill,
@@ -65,6 +67,7 @@ import {
   isTurnInFlight,
   resultWaitingForAutomaticReply,
   runMayBeLive,
+  snapshotMessages,
 } from "@/lib/turn-recovery";
 import { matchesCollectionList, scopedPath, scopedUrl } from "@/lib/api-write";
 import { useDelegatedTasks } from "@/hooks/use-delegated-tasks";
@@ -167,6 +170,8 @@ import { RunningTasks } from "./running-tasks";
 import { AgentSessionStopButton } from "./agent-session-stop-button";
 import { SteeringMessageAnnouncer } from "./steering-message-announcer";
 import { useAgentSessionInbox } from "@/hooks/use-agent-session-inbox";
+import { useFirstShownMessage } from "@/hooks/use-first-shown-message";
+import { useIsHydrating } from "@/hooks/use-is-hydrating";
 import { useEndedTaskIds } from "@/hooks/use-ended-task-ids";
 import { steeringEntryIdsFromMessages } from "@/lib/steering-messages";
 import { messageDisplayText } from "@/lib/message-parts";
@@ -390,6 +395,11 @@ export function AgentSessionView({
     [backendUrl, agentSessionId, scope],
   );
 
+  const { data: storedAgentSession } = useScopedSWR<AgentSession | null>(
+    `sessions/${agentSessionId}`,
+    scope,
+    { fetcher: optionalFetcher },
+  );
   const {
     messages,
     setMessages,
@@ -401,10 +411,19 @@ export function AgentSessionView({
     stop,
   } = useChat<PlatypusUIMessage>({
     id: agentSessionId,
+    // why: a transcript already read shows on the first render, not after an effect
+    messages: snapshotMessages(storedAgentSession),
     transport,
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     experimental_throttle: 50,
   });
+
+  // why: the label holds a date in the reader's locale, which the server doesn't know
+  const isHydrating = useIsHydrating();
+  const firstShownMessage = useFirstShownMessage(
+    agentSessionId,
+    messages.length,
+  );
 
   const steeringEntryIds = useMemo(
     () => steeringEntryIdsFromMessages(messages),
@@ -1333,9 +1352,11 @@ export function AgentSessionView({
       >
         {headerActions}
         <h1 className="sr-only">
-          {agentSessionData
-            ? agentSessionLabel(agentSessionData)
-            : "New session"}
+          {isHydrating
+            ? "Session"
+            : agentSessionData
+              ? agentSessionLabel(agentSessionData)
+              : "New session"}
         </h1>
         <Conversation
           className={cn(
@@ -1395,64 +1416,71 @@ export function AgentSessionView({
                     key={message.id}
                     className="-m-1 flex flex-col gap-4 p-1 [contain-intrinsic-size:auto_160px] [content-visibility:auto]"
                   >
-                    <AgentSessionMessage
-                      message={message}
-                      isLastMessage={messageIndex === messages.length - 1}
-                      status={effectiveStatus}
-                      canSendMessages={canInteract}
-                      editor={
-                        canInteract && editing?.messageId === message.id ? (
-                          // why: remounted per message, or the editor keeps the last one's text and files
-                          <MessageEditor
-                            key={editing.messageId}
-                            initialText={editing.text}
-                            initialAttachments={editing.attachments}
-                            passthroughFileTypes={
-                              resolvedModel?.passthroughFileTypes ?? []
-                            }
-                            maxExtractedTextChars={
-                              resolvedModel?.maxExtractedTextChars
-                            }
-                            onSubmit={handleMessageEditSubmit}
-                            onCancel={handleMessageEditCancel}
+                    {messageIndex < firstShownMessage ? (
+                      // why: as tall as the wrapper's estimate, so nothing moves when the message fills in
+                      <div className="h-40" />
+                    ) : (
+                      <StartWhenIdle>
+                        <AgentSessionMessage
+                          message={message}
+                          isLastMessage={messageIndex === messages.length - 1}
+                          status={effectiveStatus}
+                          canSendMessages={canInteract}
+                          editor={
+                            canInteract && editing?.messageId === message.id ? (
+                              // why: remounted per message, or the editor keeps the last one's text and files
+                              <MessageEditor
+                                key={editing.messageId}
+                                initialText={editing.text}
+                                initialAttachments={editing.attachments}
+                                passthroughFileTypes={
+                                  resolvedModel?.passthroughFileTypes ?? []
+                                }
+                                maxExtractedTextChars={
+                                  resolvedModel?.maxExtractedTextChars
+                                }
+                                onSubmit={handleMessageEditSubmit}
+                                onCancel={handleMessageEditCancel}
+                              />
+                            ) : undefined
+                          }
+                          agents={agents}
+                          onEditStart={handleMessageEditStart}
+                          onMessageDelete={deleteMessage}
+                          onRegenerate={
+                            canInteract && isRegenerable(messageIndex)
+                              ? turn.regenerate
+                              : undefined
+                          }
+                          alternatives={positions.get(message.id)}
+                          onSwitchAlternative={switchAlternative}
+                          onCopyMessage={handleCopyMessage}
+                          copied={copiedMessageId === message.id}
+                          staleToolCallIds={staleToolCallIds}
+                          artifactScope={scope}
+                          onOpenArtifact={openArtifactFromCard}
+                          delegatedSessionIds={
+                            messageIndex === messages.length - 1
+                              ? lastMessageDelegatedSessionIds
+                              : delegatedSessionIds
+                          }
+                          delegatedSessionStatuses={delegatedSessionStatuses}
+                          waitingResultIds={waitingResultIds}
+                          canUploadToSandbox={canInteract && canUploadToSandbox}
+                          onApprovalResponse={
+                            canInteract &&
+                            !turnInFlight &&
+                            messageIndex === messages.length - 1
+                              ? turn.respond
+                              : undefined
+                          }
+                        />
+                        {appliedSummary?.anchorIndex === messageIndex && (
+                          <TranscriptSummaryDivider
+                            summary={appliedSummary.summary}
                           />
-                        ) : undefined
-                      }
-                      agents={agents}
-                      onEditStart={handleMessageEditStart}
-                      onMessageDelete={deleteMessage}
-                      onRegenerate={
-                        canInteract && isRegenerable(messageIndex)
-                          ? turn.regenerate
-                          : undefined
-                      }
-                      alternatives={positions.get(message.id)}
-                      onSwitchAlternative={switchAlternative}
-                      onCopyMessage={handleCopyMessage}
-                      copied={copiedMessageId === message.id}
-                      staleToolCallIds={staleToolCallIds}
-                      artifactScope={scope}
-                      onOpenArtifact={openArtifactFromCard}
-                      delegatedSessionIds={
-                        messageIndex === messages.length - 1
-                          ? lastMessageDelegatedSessionIds
-                          : delegatedSessionIds
-                      }
-                      delegatedSessionStatuses={delegatedSessionStatuses}
-                      waitingResultIds={waitingResultIds}
-                      canUploadToSandbox={canInteract && canUploadToSandbox}
-                      onApprovalResponse={
-                        canInteract &&
-                        !turnInFlight &&
-                        messageIndex === messages.length - 1
-                          ? turn.respond
-                          : undefined
-                      }
-                    />
-                    {appliedSummary?.anchorIndex === messageIndex && (
-                      <TranscriptSummaryDivider
-                        summary={appliedSummary.summary}
-                      />
+                        )}
+                      </StartWhenIdle>
                     )}
                   </div>
                 ))}
@@ -1609,31 +1637,24 @@ export function AgentSessionView({
                     </>
                   }
                   footerContent={
-                    <AnimatePresence initial={false}>
+                    <ContextMeterEntrance className={CONTEXT_FOOTER_PLACEMENT}>
                       {contextWindow != null &&
-                        (occupancyAfterSummary ||
-                          projectedOccupancy != null) && (
-                          <ContextMeterEntrance
-                            key="context-meter"
-                            className={CONTEXT_FOOTER_PLACEMENT}
-                          >
-                            {occupancyAfterSummary ? (
-                              <span className="mt-1.5 inline-block text-xs text-muted-foreground tabular-nums sm:mt-0">
-                                —
-                              </span>
-                            ) : (
-                              <ContextMeter
-                                className={cn(
-                                  CONTEXT_FOOTER_BAND,
-                                  "justify-center sm:justify-start",
-                                )}
-                                occupancy={projectedOccupancy}
-                                contextWindow={contextWindow}
-                              />
+                        (occupancyAfterSummary || projectedOccupancy != null) &&
+                        (occupancyAfterSummary ? (
+                          <span className="mt-1.5 inline-block text-xs text-muted-foreground tabular-nums sm:mt-0">
+                            —
+                          </span>
+                        ) : (
+                          <ContextMeter
+                            className={cn(
+                              CONTEXT_FOOTER_BAND,
+                              "justify-center sm:justify-start",
                             )}
-                          </ContextMeterEntrance>
-                        )}
-                    </AnimatePresence>
+                            occupancy={projectedOccupancy}
+                            contextWindow={contextWindow}
+                          />
+                        ))}
+                    </ContextMeterEntrance>
                   }
                   submit={
                     // why: a tooltip closes on Escape and would swallow the press meant to stop
@@ -1702,6 +1723,8 @@ export function AgentSessionView({
             </div>
           </div>
         </div>
+
+        <ConversationOpenAtEnd />
 
         {sandboxUploads.dialog}
 
