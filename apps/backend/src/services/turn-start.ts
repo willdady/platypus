@@ -1,7 +1,6 @@
 import { AGENT_REQUIRED_MESSAGE, type TurnSubmitData } from "@platypus/schemas";
 import { eq } from "drizzle-orm";
 import { ConflictError, ValidationError } from "../errors.ts";
-import { kickNextInboxTurn } from "./next-turn-kick.ts";
 import { resolveScoped } from "./scoped-resource.ts";
 import { db } from "../index.ts";
 import {
@@ -36,7 +35,7 @@ import { loadAgentSessionSummaries } from "./agent-session-summary.ts";
 import { resolveTurn } from "./agent-session-messages.ts";
 import { isOwnInboxSession } from "./own-inbox-session.ts";
 import { currentTurnId, isA2aAgentSession } from "./a2a-task-state.ts";
-import { endTurnIn, turnEnded } from "./a2a-task-lifecycle.ts";
+import { turnEnded } from "./a2a-task-lifecycle.ts";
 import { agentSessionRunIsLive } from "../runs/agent-session-run-heartbeat.ts";
 import { withRunSource } from "../event-causation.ts";
 import {
@@ -248,7 +247,6 @@ const startTurnInner = async (
   checkCancelled();
 
   const turnId = turn.turnId;
-  const a2a = isA2aAgentSession(existingAgentSession[0] ?? newAgentSession);
   // why: a new Session is only ever created as an A2A one; anything else is own
   const ownsInbox =
     existingAgentSession[0] !== undefined
@@ -277,19 +275,6 @@ const startTurnInner = async (
     onClaimed,
     onRelease,
     flushIntervalMs,
-    onEnding: a2a
-      ? async (tx, status) => {
-          if (turnId) await endTurnIn(tx, agentSessionId, turnId, status);
-        }
-      : undefined,
-    onEnded: (status) => {
-      if (a2a) {
-        void turnEnded({ agentSessionId, turnId, status });
-        return;
-      }
-      // why: after the run unregisters, a waiting Inbox entry gets its own Turn
-      kickNextInboxTurn({ agentSessionId, workspaceId: scope.workspaceId });
-    },
   });
 
   return await withRunSource({ kind: "agentSession", agentSessionId }, () =>

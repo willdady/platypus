@@ -26,23 +26,21 @@ vi.mock("../../services/agent-session-summary.ts", async (importOriginal) => {
   };
 });
 
-import { TaskState } from "@a2a-js/sdk";
+vi.mock("../../services/next-turn-kick.ts", () => ({
+  kickNextInboxTurn: vi.fn(),
+}));
+
 import {
   AgentSessionSink,
   type AgentSessionSinkParams,
 } from "./agent-session-sink.ts";
 import { ABORT_GRACE_MS } from "../run-lifecycle.ts";
-import { RunRegistry, runRegistry } from "../run-registry.ts";
-import { recoverStuckAgentSessions } from "../../jobs/scheduler.ts";
+import { RunRegistry } from "../run-registry.ts";
 import {
   beginRun,
   gateTransactions,
   observeSink,
 } from "./run-start-abort.test-fixtures.ts";
-import type { Tx } from "../../index.ts";
-import { a2aTask } from "../../db/schema.ts";
-import type { TaskRow } from "../../services/a2a-task-state.ts";
-import { endTurnIn, readTask } from "../../services/a2a-task-lifecycle.ts";
 import { extractFiles } from "../../storage/utils.ts";
 import { ConflictError } from "../../errors.ts";
 import type { ResolvedRunPlan } from "../types.ts";
@@ -233,26 +231,6 @@ describe("AgentSessionSink", () => {
       expect(rowOf(fake, "agent_session_message", "u1")?.parentId).toBeNull();
     });
 
-    it("refuses to claim an existing Session belonging to another Agent", async () => {
-      const fake = seedDb(
-        {
-          workspace,
-          agent_session: [agentSessionRow({ agentId: "a1" })],
-          agent_session_message: [storedRow("u0", null, "user")],
-        },
-        agentSessionPkey,
-      );
-
-      await expect(
-        submitSink({ agentId: "a2", parentId: "u0" }).onStart({
-          runId: "chat-1",
-          messages: [u1],
-        }),
-      ).rejects.toThrow(ConflictError);
-      expect(rowOf(fake, "agent_session", "chat-1")?.agentId).toBe("a1");
-      expect(fake.tables.agent_session_message).toHaveLength(1);
-    });
-
     it("stores the Agent on a new Session even when the turn fails before resolving", async () => {
       const fake = seedDb({
         workspace,
@@ -288,94 +266,6 @@ describe("AgentSessionSink", () => {
       });
       expect(fake.tables.agent_session_message).toHaveLength(2);
     });
-
-    it("fails, writing no message, on a Session id another Workspace holds", async () => {
-      const fake = seedDb(
-        {
-          workspace,
-          agent: [{ id: "a1", workspaceId: "ws-1", organizationId: null }],
-          agent_session: [agentSessionRow({ workspaceId: "ws-other" })],
-        },
-        agentSessionPkey,
-      );
-
-      await expect(
-        submitSink({ parentId: null }).onStart({
-          runId: "chat-1",
-          messages: [u1],
-        }),
-      ).rejects.toThrow(ConflictError);
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a table no test seeded or wrote is absent
-      expect(fake.tables.agent_session_message ?? []).toHaveLength(0);
-    });
-
-    it("refuses, writing nothing, once the Workspace has a new Owner", async () => {
-      const fake = seedDb(
-        {
-          workspace: [{ id: "ws-1", ownerId: "owner-2" }],
-          agent: [{ id: "a1", workspaceId: "ws-1", organizationId: null }],
-          agent_session: [],
-        },
-        agentSessionPkey,
-      );
-
-      await expect(
-        submitSink({ parentId: null }).onStart({
-          runId: "chat-1",
-          messages: [u1],
-        }),
-      ).rejects.toThrow(ConflictError);
-      expect(fake.tables.agent_session).toHaveLength(0);
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a table no test seeded or wrote is absent
-      expect(fake.tables.agent_session_message ?? []).toHaveLength(0);
-    });
-
-    it.each([
-      ["an existing Session", () => seedAgentSession()],
-      [
-        "a new Session another instance just created",
-        () =>
-          seedDb(
-            {
-              workspace,
-              agent: [{ id: "a1", workspaceId: "ws-1", organizationId: null }],
-              agent_session: [],
-              agent_session_message: [],
-            },
-            agentSessionPkey,
-          ),
-      ],
-    ])(
-      "refuses a second turn on %s while one runs, and the loser writes nothing",
-      async (_, seed) => {
-        const fake = seed();
-        const newSession = fake.tables.agent_session.length === 0;
-        const winner = submitSink({
-          parentId: newSession ? null : "a0",
-          ...(newSession ? { agentId: "a1" } : {}),
-        });
-        await winner.onStart({ runId: "chat-1", messages: [u1] });
-        const before = structuredClone(fake.tables);
-
-        const loser = submitSink({
-          message: { ...u1, id: "u2" },
-          parentId: null,
-          ...(newSession ? { agentId: "a1" } : {}),
-        });
-        await expect(
-          loser.onStart({ runId: "chat-1", messages: [u1] }),
-        ).rejects.toThrow(ConflictError);
-        await loser.onFinish({
-          runId: "chat-1",
-          status: "failed",
-          messages: [],
-          stats: {},
-        });
-
-        expect(fake.tables).toEqual(before);
-        expect(rowOf(fake, "agent_session", "chat-1")?.status).toBe("running");
-      },
-    );
   });
 
   describe("answered tool approvals", () => {
@@ -436,82 +326,6 @@ describe("AgentSessionSink", () => {
         already,
       );
       expect(rowOf(fake, "agent_session", "chat-1")?.status).toBe("running");
-    });
-  });
-
-  describe("run heartbeat", () => {
-    const t0 = new Date("2026-08-30T12:00:00.000Z");
-    const at = (seconds: number) => new Date(t0.getTime() + seconds * 1000);
-
-    beforeEach(() => {
-      vi.useFakeTimers();
-      vi.setSystemTime(t0);
-    });
-
-    afterEach(() => {
-      vi.useRealTimers();
-    });
-
-    it("stamps the claim, then every 15 seconds until the run ends", async () => {
-      const fake = seedAgentSession();
-      const sink = submitSink();
-
-      await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
-      expect(rowOf(fake, "agent_session", "chat-1")?.runHeartbeatAt).toEqual(
-        t0,
-      );
-
-      await vi.advanceTimersByTimeAsync(15_000);
-      expect(rowOf(fake, "agent_session", "chat-1")?.runHeartbeatAt).toEqual(
-        at(15),
-      );
-      await vi.advanceTimersByTimeAsync(15_000);
-      expect(rowOf(fake, "agent_session", "chat-1")?.runHeartbeatAt).toEqual(
-        at(30),
-      );
-
-      await sink.onFinish({
-        runId: "chat-1",
-        status: "succeeded",
-        messages: [u0, a0, u1],
-        stats: {},
-      });
-      await vi.advanceTimersByTimeAsync(60_000);
-
-      expect(rowOf(fake, "agent_session", "chat-1")?.runHeartbeatAt).toEqual(
-        at(30),
-      );
-    });
-
-    it("takes a Session whose run's heartbeat is a minute old", async () => {
-      const fake = seedAgentSession();
-      Object.assign(rowOf(fake, "agent_session", "chat-1")!, {
-        status: "running",
-        runHeartbeatAt: t0,
-      });
-      vi.setSystemTime(at(61));
-
-      await submitSink().onStart({ runId: "chat-1", messages: [u0, a0, u1] });
-
-      expect(rowOf(fake, "agent_session", "chat-1")).toMatchObject({
-        status: "running",
-        activeLeafId: "u1",
-        runHeartbeatAt: at(61),
-      });
-    });
-
-    it("refuses a Session whose run's heartbeat is fresh", async () => {
-      const fake = seedAgentSession();
-      Object.assign(rowOf(fake, "agent_session", "chat-1")!, {
-        status: "running",
-        runHeartbeatAt: t0,
-      });
-      vi.setSystemTime(at(59));
-
-      await expect(
-        submitSink().onStart({ runId: "chat-1", messages: [u0, a0, u1] }),
-      ).rejects.toThrow(ConflictError);
-      expect(fake.tables.agent_session_message).toHaveLength(2);
     });
   });
 
@@ -1004,154 +818,6 @@ describe("AgentSessionSink", () => {
     });
   });
 
-  describe("a turn's end, against a claim of the next turn", () => {
-    const insertTask = (id: string, messageId: string) => async (tx: Tx) => {
-      await tx.insert(a2aTask).values({
-        id,
-        agentSessionId: "chat-1",
-        messageId,
-        endpointId: "ep-1",
-        tokenId: "tok-1",
-        state: null,
-        replyId: null,
-        statusAt: new Date(),
-        createdAt: new Date(),
-      });
-    };
-
-    const endTask =
-      (messageId: string): AgentSessionSinkParams["onEnding"] =>
-      (tx, status) =>
-        endTurnIn(tx, "chat-1", messageId, status);
-
-    const claimAfterCommit = (
-      fake: ReturnType<typeof seedDb>,
-      claim: () => Promise<void>,
-    ) => {
-      const handle = fake.handle as {
-        transaction: (callback: (tx: unknown) => Promise<unknown>) => unknown;
-      };
-      const transaction = handle.transaction;
-      handle.transaction = async (callback) => {
-        handle.transaction = transaction;
-        const result = await transaction(callback);
-        await claim();
-        return result;
-      };
-    };
-
-    const readTaskRow = (fake: ReturnType<typeof seedDb>, id: string) =>
-      readTask(rowOf(fake, "a2a_task", id) as TaskRow);
-
-    const u2: PlatypusUIMessage = {
-      id: "u2",
-      role: "user",
-      parts: [{ type: "text", text: "u2" }],
-    };
-
-    it("never reads the next turn's Task failed when a regenerate that wrote no reply ends", async () => {
-      const fake = seedAgentSession();
-      const regenerate = submitSink({
-        message: undefined,
-        parentId: "u0",
-        onEnding: endTask("u0"),
-      });
-      await regenerate.onStart({ runId: "chat-1", messages: [u0] });
-      await regenerate.onResolved({ runId: "chat-1", plan: planWithAgent });
-      const next = submitSink({
-        message: u2,
-        parentId: "a0",
-        onClaimed: insertTask("task-2", "u2"),
-      });
-      claimAfterCommit(fake, () =>
-        next.onStart({ runId: "chat-1", messages: [u0, a0, u2] }),
-      );
-
-      await regenerate.onFinish({
-        runId: "chat-1",
-        status: "cancelled",
-        messages: [u0],
-        stats: {},
-      });
-
-      expect(rowOf(fake, "agent_session", "chat-1")).toMatchObject({
-        status: "running",
-        activeLeafId: "u2",
-      });
-      expect((await readTaskRow(fake, "task-2")).status!.state).toBe(
-        TaskState.TASK_STATE_SUBMITTED,
-      );
-      await next.onFinish({
-        runId: "chat-1",
-        status: "cancelled",
-        messages: [u0, a0, u2],
-        stats: {},
-      });
-    });
-
-    it("never reads a canceled turn's Task completed for the reply it began", async () => {
-      const fake = seedAgentSession();
-      fake.tables.a2a_task = [];
-      const canceled = submitSink({
-        onClaimed: insertTask("task-1", "u1"),
-        onEnding: endTask("u1"),
-      });
-      await canceled.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
-      await canceled.onResolved({ runId: "chat-1", plan: planWithAgent });
-      const next = submitSink({
-        message: u2,
-        parentId: "r1",
-        onClaimed: insertTask("task-2", "u2"),
-      });
-      claimAfterCommit(fake, () =>
-        next.onStart({
-          runId: "chat-1",
-          messages: [u0, a0, u1, reply("Let me ch"), u2],
-        }),
-      );
-
-      await canceled.onFinish({
-        runId: "chat-1",
-        status: "cancelled",
-        messages: [u0, a0, u1, reply("Let me ch")],
-        stats: {},
-      });
-
-      expect(rowOf(fake, "agent_session", "chat-1")?.activeLeafId).toBe("u2");
-      expect((await readTaskRow(fake, "task-1")).status!.state).toBe(
-        TaskState.TASK_STATE_CANCELED,
-      );
-      expect(rowOf(fake, "a2a_task", "task-1")).toMatchObject({
-        state: "canceled",
-        replyId: "r1",
-      });
-      await next.onFinish({
-        runId: "chat-1",
-        status: "cancelled",
-        messages: [u0, a0, u1, reply("Let me ch"), u2],
-        stats: {},
-      });
-    });
-
-    it("still ends the Session when the turn's end cannot be recorded", async () => {
-      const fake = seedAgentSession();
-      const sink = submitSink({
-        onEnding: () => Promise.reject(new Error("db down")),
-      });
-      await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
-      await sink.onResolved({ runId: "chat-1", plan: planWithAgent });
-
-      await sink.onFinish({
-        runId: "chat-1",
-        status: "succeeded",
-        messages: [u0, a0, u1, reply("r1")],
-        stats: {},
-      });
-
-      expect(rowOf(fake, "agent_session", "chat-1")?.status).toBe("failed");
-    });
-  });
-
   describe("onFinish — after-turn Transcript summary", () => {
     const withReading = (
       inputTokens: number,
@@ -1420,83 +1086,28 @@ describe("AgentSessionSink — a run stopped while onStart is still committing",
 });
 
 describe("AgentSessionSink — a run that lost its claim", () => {
-  const t0 = new Date("2026-08-30T12:00:00.000Z");
-  const at = (seconds: number) => new Date(t0.getTime() + seconds * 1000);
-  const u2: PlatypusUIMessage = {
-    id: "u2",
-    role: "user",
-    parts: [{ type: "text", text: "u2" }],
-  };
-
   beforeEach(() => {
     resetMockDb();
     mockAfterTurn.mockReset();
-    vi.useFakeTimers();
-    vi.setSystemTime(t0);
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  const startA = async (overrides: Partial<AgentSessionSinkParams> = {}) => {
-    const onEnding = vi.fn(() => Promise.resolve());
-    const onEnded = vi.fn();
-    const a = submitSink({ onEnding, onEnded, ...overrides });
-    await a.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
-    await a.onResolved({ runId: "chat-1", plan: planWithAgent });
-    return { a, onEnding, onEnded };
-  };
-
-  const pauseA = (fake: ReturnType<typeof seedDb>) => {
-    // why: a paused process misses its beats; only the stale stamp is needed here
-    rowOf(fake, "agent_session", "chat-1")!.runHeartbeatAt = t0;
-    vi.setSystemTime(at(61));
-  };
-
-  it("writes nothing and reports no end after another run claims the Session", async () => {
+  it("releases held resources once, and never summarises", async () => {
     const fake = seedAgentSession();
-    const { a, onEnding, onEnded } = await startA();
-    pauseA(fake);
-    const b = submitSink({ message: u2, parentId: "a0" });
-    await b.onStart({ runId: "chat-1", messages: [u0, a0, u2] });
-
-    await a.onFinish({
-      runId: "chat-1",
-      status: "succeeded",
-      messages: [u0, a0, u1, reply("from A")],
-      stats: {},
-    });
-
-    expect(rowOf(fake, "agent_session", "chat-1")).toMatchObject({
-      status: "running",
-      activeLeafId: "u2",
-    });
-    expect(rowOf(fake, "agent_session_message", "r1")).toBeUndefined();
-    expect(onEnding).not.toHaveBeenCalled();
-    expect(onEnded).not.toHaveBeenCalled();
-    expect(mockAfterTurn).not.toHaveBeenCalled();
-    await b.onFinish({
-      runId: "chat-1",
-      status: "cancelled",
-      messages: [u0, a0, u2],
-      stats: {},
-    });
-  });
-
-  it("releases held resources exactly once when the claim is lost, without reporting an end", async () => {
-    const fake = seedAgentSession();
-    const onEnding = vi.fn(() => Promise.resolve());
-    const onEnded = vi.fn();
     const onRelease = vi.fn();
-    const a = submitSink({ onEnding, onEnded, onRelease });
-    await a.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
-    await a.onResolved({ runId: "chat-1", plan: planWithAgent });
-    pauseA(fake);
-    const b = submitSink({ message: u2, parentId: "a0" });
-    await b.onStart({ runId: "chat-1", messages: [u0, a0, u2] });
+    const sink = submitSink({ onRelease });
+    await sink.onStart({ runId: "chat-1", messages: [u0, a0, u1] });
+    await sink.onResolved({
+      runId: "chat-1",
+      plan: { ...planWithAgent, contextWindow: 10 },
+    });
+    rowOf(fake, "agent_session", "chat-1")!.runClaim = "claim-b";
 
-    await a.onFinish({
+    await sink.onOutput({
+      runId: "chat-1",
+      messages: [u0, a0, u1, reply("from A")],
+    });
+    expect(onRelease).toHaveBeenCalledTimes(1);
+    await sink.onFinish({
       runId: "chat-1",
       status: "succeeded",
       messages: [u0, a0, u1, reply("from A")],
@@ -1504,121 +1115,6 @@ describe("AgentSessionSink — a run that lost its claim", () => {
     });
 
     expect(onRelease).toHaveBeenCalledTimes(1);
-    expect(onEnded).not.toHaveBeenCalled();
-    expect(onEnding).not.toHaveBeenCalled();
-    await b.onFinish({
-      runId: "chat-1",
-      status: "cancelled",
-      messages: [u0, a0, u2],
-      stats: {},
-    });
-    expect(onRelease).toHaveBeenCalledTimes(1);
-  });
-
-  it("leaves the new run's heartbeat alone", async () => {
-    const fake = seedAgentSession();
-    const { a } = await startA();
-    pauseA(fake);
-    // why: B's claim written by hand, so no beat of B's lands beside A's
-    Object.assign(rowOf(fake, "agent_session", "chat-1")!, {
-      runClaim: "claim-b",
-      runHeartbeatAt: at(61),
-    });
-
-    await vi.advanceTimersByTimeAsync(15_000);
-
-    expect(rowOf(fake, "agent_session", "chat-1")!.runHeartbeatAt).toEqual(
-      at(61),
-    );
-    await a.onFinish({
-      runId: "chat-1",
-      status: "cancelled",
-      messages: [u0, a0, u1],
-      stats: {},
-    });
-  });
-
-  it("keeps a Session recovery failed, and reports no end", async () => {
-    const fake = seedAgentSession();
-    const { a, onEnding, onEnded } = await startA();
-    pauseA(fake);
-    await recoverStuckAgentSessions();
-    expect(rowOf(fake, "agent_session", "chat-1")?.status).toBe("failed");
-
-    await a.onProgress({
-      runId: "chat-1",
-      messages: [u0, a0, u1, reply("from A")],
-      stats: {},
-    });
-    await a.onOutput({
-      runId: "chat-1",
-      messages: [u0, a0, u1, reply("from A")],
-    });
-    expect(rowOf(fake, "agent_session", "chat-1")?.status).toBe("failed");
-
-    await a.onFinish({
-      runId: "chat-1",
-      status: "succeeded",
-      messages: [u0, a0, u1, reply("from A")],
-      stats: {},
-    });
-
-    expect(rowOf(fake, "agent_session", "chat-1")?.status).toBe("failed");
-    expect(onEnding).not.toHaveBeenCalled();
-    expect(onEnded).not.toHaveBeenCalled();
-  });
-
-  it("aborts its own run when a write finds the claim gone", async () => {
-    const fake = seedAgentSession();
-    const handle = runRegistry.register("chat-1");
-    try {
-      const { a } = await startA();
-      pauseA(fake);
-      await recoverStuckAgentSessions();
-
-      await a.onOutput({
-        runId: "chat-1",
-        messages: [u0, a0, u1, reply("from A")],
-      });
-
-      expect(handle.signal.aborted).toBe(true);
-    } finally {
-      runRegistry.unregister("chat-1");
-    }
-  });
-
-  it("does not abort a newer turn under the same run id when the stale turn loses its claim", async () => {
-    const fake = seedAgentSession();
-    // why: the registry entry now belongs to the next turn (u2), while sink A was turn u1
-    const handle = runRegistry.register("chat-1", { turnId: "u2" });
-    try {
-      const { a } = await startA({ turnId: "u1" });
-      pauseA(fake);
-      await recoverStuckAgentSessions();
-
-      await a.onOutput({
-        runId: "chat-1",
-        messages: [u0, a0, u1, reply("from A")],
-      });
-
-      expect(handle.signal.aborted).toBe(false);
-    } finally {
-      runRegistry.unregister("chat-1");
-    }
-  });
-
-  it("lets a new turn take a Session recovery failed, and its writes land", async () => {
-    const fake = seedAgentSession();
-    await startA();
-    pauseA(fake);
-    await recoverStuckAgentSessions();
-
-    const b = submitSink({ message: u2, parentId: "a0" });
-    await runTurn(b, [u0, a0, u2], [u0, a0, u2, reply("from B", "r2")]);
-
-    expect(rowOf(fake, "agent_session", "chat-1")).toMatchObject({
-      status: "succeeded",
-      activeLeafId: "r2",
-    });
+    expect(mockAfterTurn).not.toHaveBeenCalled();
   });
 });

@@ -26,7 +26,6 @@ import type { ResolvedRunPlan } from "../runs/types.ts";
 import { AgentSessionSink } from "../runs/sinks/agent-session-sink.ts";
 import { acceptInboundCall, type InboundTarget } from "./inbound-trigger.ts";
 import { sendTokenNotice } from "./bearer-token.ts";
-import { endTurnIn } from "./a2a-task-lifecycle.ts";
 import { clearOutboxTimers } from "./outbox.ts";
 
 const { holder, mockAfterTurn } = vi.hoisted(() => ({
@@ -107,8 +106,8 @@ const seedA2aSession = () =>
       VALUES ('ep-1', 'ws-1', 'agent-1', 'Helper', 'Helps');
     INSERT INTO "a2a_token" ("id", "endpoint_id", "name", "token_hash", "token_created_at", "token_expires_at")
       VALUES ('tok-1', 'ep-1', 'Client', 'h', now(), now() + interval '30 days');
-    INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "status", "active_leaf_id")
-      VALUES ('session-1', 'ws-1', 'agent-1', 'succeeded', NULL);
+    INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "status", "active_leaf_id", "a2a_token_id", "a2a_endpoint_id")
+      VALUES ('session-1', 'ws-1', 'agent-1', 'succeeded', NULL, 'tok-1', 'ep-1');
   `);
 
 const seedPushConfig = () =>
@@ -176,8 +175,12 @@ describe("follow-up work on the three known paths", () => {
     await seedA2aSession();
     const beforeCommit: number[] = [];
     const taskStatesBeforeCommit: (string | null)[] = [];
-    observeBeforeCommit(() => {
+    observeBeforeCommit(async (tx) => {
       beforeCommit.push(scheduledDelays.length);
+      const tasks = await tx
+        .select({ state: a2aTaskTable.state })
+        .from(a2aTaskTable);
+      taskStatesBeforeCommit.push(...tasks.map(({ state }) => state));
     });
 
     const message = userMessage("msg-1");
@@ -188,13 +191,7 @@ describe("follow-up work on the three known paths", () => {
       message,
       parentId: null,
       agentId: "agent-1",
-      onEnding: async (tx, status) => {
-        await endTurnIn(tx, "session-1", "msg-1", status);
-        const [task] = await tx
-          .select({ state: a2aTaskTable.state })
-          .from(a2aTaskTable);
-        taskStatesBeforeCommit.push(task.state);
-      },
+      turnId: "msg-1",
     });
     await sink.onStart({ runId: "session-1", messages: [message] });
     await seedPushConfig();
@@ -342,7 +339,7 @@ describe("an A2A Task end on a lost claim", () => {
       message,
       parentId: null,
       agentId: "agent-1",
-      onEnding: (tx, status) => endTurnIn(tx, "session-1", "msg-1", status),
+      turnId: "msg-1",
     });
     await first.onStart({ runId: "session-1", messages: [message] });
     await seedPushConfig();
