@@ -65,7 +65,10 @@ import { FirstAgentForm } from "@/components/first-agent-form";
 import { ListFooter, ListPagination } from "@/components/list-pagination";
 import { shouldOfferFirstAgent } from "@/lib/first-agent";
 import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
-import { filterAgentsByName } from "@/lib/agent-sidebar";
+import {
+  agentListPollIntervalMs,
+  filterAgentsByName,
+} from "@/lib/agent-sidebar";
 import {
   usePromoteShared,
   useSharedDetach,
@@ -141,7 +144,9 @@ export function AgentsList({
     error: agentsError,
     isLoading,
     mutate,
-  } = useScopedList<SerializedAgent>("agents", scope);
+  } = useScopedList<SerializedAgent>("agents", scope, {
+    refreshInterval: (latest) => agentListPollIntervalMs(latest?.results ?? []),
+  });
 
   const {
     data: toolSetsData,
@@ -501,6 +506,15 @@ export function AgentsList({
             decorative
           />
         )}
+        badges={(agent) =>
+          agent.isRunning && (
+            <Loader2
+              role="img"
+              aria-label="Replying"
+              className="size-3 shrink-0 animate-spin text-muted-foreground"
+            />
+          )
+        }
         isShared={(agent) => agent.scope === "organization"}
         meta={renderMeta}
         actions={(agent) => (

@@ -1,7 +1,8 @@
 "use client";
 
 import { ChevronDownIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useStickToBottomContext } from "use-stick-to-bottom";
 import type { AgentSessionRecap } from "@platypus/schemas";
 import type { Serialized } from "@/lib/api-write";
 import { useIsHydrating } from "@/hooks/use-is-hydrating";
@@ -15,15 +16,24 @@ export function SessionRecap({
   recap: Serialized<AgentSessionRecap>;
   className?: string;
 }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const contentId = useId();
+  const sectionRef = useRef<HTMLElement>(null);
+  const { stopScroll } = useStickToBottomContext();
+  // why: following the bottom would scroll a long recap's start off a phone screen
+  useLayoutEffect(() => {
+    if (!open) return;
+    stopScroll();
+    sectionRef.current?.scrollIntoView({ block: "nearest" });
+  }, [open, stopScroll]);
   // why: the server knows neither the reader's locale nor their time zone
   const isHydrating = useIsHydrating();
 
   return (
     <section
+      ref={sectionRef}
       aria-label="Session recap"
-      className={cn("rounded-md border bg-muted/30", className)}
+      className={cn("scroll-my-4 rounded-md border bg-muted/30", className)}
     >
       <h2 className="m-0">
         <button
