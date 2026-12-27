@@ -11,8 +11,9 @@ import type { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
 
-const { holder } = vi.hoisted(() => ({
+const { holder, queries } = vi.hoisted(() => ({
   holder: { db: undefined as ReturnType<typeof drizzle> | undefined },
+  queries: [] as { query: string; params: unknown[] }[],
 }));
 vi.mock("../index.ts", () => ({
   get db() {
@@ -30,11 +31,18 @@ const {
 let pg: PGlite;
 beforeAll(async () => {
   pg = await migratedPglite();
-  holder.db = drizzle(pg);
+  holder.db = drizzle(pg, {
+    logger: {
+      logQuery(query, params) {
+        queries.push({ query, params });
+      },
+    },
+  });
 }, 60_000);
 afterAll(() => pg.close());
 
 beforeEach(async () => {
+  queries.length = 0;
   await pg.exec(`
     DELETE FROM "organization";
     DELETE FROM "provider";
@@ -367,6 +375,125 @@ describe("retrieveMemorySnapshot on the migrated schema", () => {
       "ws1-session",
     ]);
   });
+  it("keeps a long Session's excerpt the same while loading only slices from its end", async () => {
+    await pg.exec(`
+      INSERT INTO "agent_session"
+        ("id", "workspace_id", "agent_id", "last_turn_at")
+        VALUES ('prev', 'ws-1', 'agent-1', '2026-05-03T12:00:00Z');
+      INSERT INTO "agent_session_message"
+        ("agent_session_id", "id", "parent_id", "role", "parts", "created_at")
+      SELECT
+        'prev',
+        'm' || lpad(i::text, 4, '0'),
+        CASE
+          WHEN i = 0 THEN NULL
+          ELSE 'm' || lpad((i - 1)::text, 4, '0')
+        END,
+        'user',
+        jsonb_build_array(
+          jsonb_build_object(
+            'type', 'text',
+            'text', lpad(i::text, 4, '0') || '-' || repeat('x', 95)
+          )
+        ),
+        timestamptz '2026-05-01T00:00:00Z' + make_interval(secs => i)
+      FROM generate_series(0, 499) AS i;
+      UPDATE "agent_session" SET "active_leaf_id" = 'm0499' WHERE "id" = 'prev';
+    `);
+    queries.length = 0;
+
+    const excerpt = await retrieveSessionRecapExcerpt({
+      id: "prev",
+      activeLeafId: "m0499",
+      lastTurnAt: new Date("2026-05-03T12:00:00Z"),
+      createdAt: new Date("2026-05-01T12:00:00Z"),
+    });
+
+    const lines = Array.from(
+      { length: 18 },
+      (_, offset) =>
+        `user: ${String(482 + offset).padStart(4, "0")}-${"x".repeat(95)}`,
+    );
+    expect(excerpt).toEqual({
+      agentSessionId: "prev",
+      date: "2026-05-03",
+      text: lines.join("\n\n"),
+      excerpt: true,
+    });
+
+    const partsQueries = queries.filter((row) => row.query.includes('"parts"'));
+    expect(partsQueries.length).toBeGreaterThan(0);
+    for (const { params } of partsQueries) {
+      expect(params.length - 1).toBeLessThanOrEqual(50);
+    }
+    const flagQueries = queries.filter((row) =>
+      row.query.includes('"memory_excluded"'),
+    );
+    expect(flagQueries.length).toBeGreaterThan(0);
+    for (const { query, params } of flagQueries) {
+      expect(query.toLowerCase()).toContain('"id" in');
+      expect(params.length).toBeGreaterThan(1);
+      expect(params.length - 1).toBeLessThanOrEqual(50);
+    }
+  });
+
+  it("reads memoryExcluded for each loaded slice and skips an excluded tail", async () => {
+    await pg.exec(`
+      INSERT INTO "agent_session"
+        ("id", "workspace_id", "agent_id")
+        VALUES ('prev', 'ws-1', 'agent-1');
+      INSERT INTO "agent_session_message"
+        ("agent_session_id", "id", "parent_id", "role", "parts", "memory_excluded", "created_at")
+      SELECT
+        'prev',
+        'm' || lpad(i::text, 4, '0'),
+        CASE
+          WHEN i = 0 THEN NULL
+          ELSE 'm' || lpad((i - 1)::text, 4, '0')
+        END,
+        'user',
+        jsonb_build_array(
+          jsonb_build_object(
+            'type', 'text',
+            'text', lpad(i::text, 4, '0') || '-' || repeat('x', 95)
+          )
+        ),
+        i >= 275,
+        timestamptz '2026-05-01T00:00:00Z' + make_interval(secs => i)
+      FROM generate_series(0, 299) AS i;
+      UPDATE "agent_session" SET "active_leaf_id" = 'm0299' WHERE "id" = 'prev';
+    `);
+    queries.length = 0;
+
+    const excerpt = await retrieveSessionRecapExcerpt({
+      id: "prev",
+      activeLeafId: "m0299",
+      lastTurnAt: null,
+      createdAt: new Date("2026-05-01T12:00:00Z"),
+    });
+
+    const lines = Array.from(
+      { length: 18 },
+      (_, offset) =>
+        `user: ${String(257 + offset).padStart(4, "0")}-${"x".repeat(95)}`,
+    );
+    expect(excerpt?.text).toBe(lines.join("\n\n"));
+
+    const partsQueries = queries.filter((row) => row.query.includes('"parts"'));
+    expect(
+      partsQueries.reduce((total, row) => total + row.params.length - 1, 0),
+    ).toBeLessThan(300);
+    const flagQueries = queries.filter((row) =>
+      row.query.includes('"memory_excluded"'),
+    );
+    expect(flagQueries.length).toBeGreaterThan(1);
+    for (const { query, params } of flagQueries) {
+      expect(query.toLowerCase()).toContain('"id" in');
+      expect(params.length).toBeGreaterThan(1);
+      expect(params.length - 1).toBeLessThanOrEqual(50);
+    }
+  });
+
   it("shows steering in an excerpt as the User's words, in place", async () => {
     await pg.exec(`
       INSERT INTO "agent_session"

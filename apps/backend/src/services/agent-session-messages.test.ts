@@ -4,6 +4,8 @@ import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
 import {
   deleteMessage,
   loadActivePath,
+  loadActivePathMessages,
+  loadActivePathNodes,
   MOVED_ON_REASON,
   resolveTurn,
   switchActivePath,
@@ -118,6 +120,74 @@ describe("session messages", () => {
       const { messages } = await loadActivePath("chat-1", "a2");
 
       expect(messages[0].parts).toEqual([text("u1")]);
+    });
+  });
+
+  describe("active path pieces", () => {
+    it("reads the Active path's nodes without parts", async () => {
+      const rows = tree();
+      rows[2].deletedAt = at(9);
+      seedDb({ agent_session_message: rows });
+
+      const nodes = await loadActivePathNodes("chat-1", "a2");
+
+      expect(nodes).toEqual([
+        {
+          id: "u1",
+          parentId: null,
+          role: "user",
+          deletedAt: null,
+          createdAt: at(1),
+        },
+        {
+          id: "a1",
+          parentId: "u1",
+          role: "assistant",
+          deletedAt: null,
+          createdAt: at(2),
+        },
+        {
+          id: "a2",
+          parentId: "u2",
+          role: "assistant",
+          deletedAt: null,
+          createdAt: at(4),
+        },
+      ]);
+      expect(nodes.every((node) => !("parts" in node))).toBe(true);
+    });
+
+    it("reads the messages for the slice of path nodes it is given, in order", async () => {
+      seedDb({ agent_session_message: tree() });
+      const nodes = await loadActivePathNodes("chat-1", "a2");
+
+      const messages = await loadActivePathMessages(
+        "chat-1",
+        nodes.slice(1, 3),
+      );
+
+      expect(messages).toEqual([
+        {
+          id: "a1",
+          role: "assistant",
+          parts: [text("a1")],
+          metadata: { contextOccupancy: 10 },
+          createdAt: at(2),
+        },
+        {
+          id: "u2",
+          role: "user",
+          parts: [text("u2")],
+          createdAt: at(3),
+        },
+      ]);
+    });
+
+    it("reads no messages for an empty slice", async () => {
+      const fake = seedDb({ agent_session_message: tree() });
+
+      expect(await loadActivePathMessages("chat-1", [])).toEqual([]);
+      expect(fake.queries).toEqual([]);
     });
   });
 

@@ -15,7 +15,10 @@ import {
   trigger as triggerTable,
   triggerRun as triggerRunTable,
 } from "../db/schema.ts";
-import { loadActivePath } from "../services/agent-session-messages.ts";
+import {
+  loadActivePathMessages,
+  loadActivePathNodes,
+} from "../services/agent-session-messages.ts";
 import {
   agentSessionLabelForLoaded,
   agentSessionLabelFromLookup,
@@ -395,10 +398,15 @@ export const readSessionTranscript = async ({
     };
   }
 
-  const { messages } = await loadActivePath(row.id, row.activeLeafId);
+  const nodes = await loadActivePathNodes(row.id, row.activeLeafId);
+  const firstUserNode = nodes.find((node) => node.role === "user");
+  const firstUserMessages = await loadActivePathMessages(
+    row.id,
+    firstUserNode ? [firstUserNode] : [],
+  );
   const label = await agentSessionLabelForLoaded({
     agentSession: row,
-    messages,
+    messages: firstUserMessages,
   });
   const agentSession = {
     id: row.id,
@@ -418,9 +426,7 @@ export const readSessionTranscript = async ({
   let startMessage = 0;
   let startPiece = 0;
   if (decoded) {
-    const index = messages.findIndex(
-      (message) => message.id === decoded.afterId,
-    );
+    const index = nodes.findIndex((node) => node.id === decoded.afterId);
     if (index === -1) {
       return {
         error: `The cursor no longer matches this Session's Active path. Call ${toolName} again without a cursor to start from the beginning.`,
@@ -438,65 +444,75 @@ export const readSessionTranscript = async ({
   let bytes = 0;
   let chars = 0;
   let nextCursor: string | null = null;
-  outer: for (let index = startMessage; index < messages.length; index++) {
-    const message = messages[index];
-    if (!message) break;
-    const pieces = splitStoredMessage(message);
-    const firstPiece = index === startMessage ? startPiece : 0;
-    for (
-      let pieceIndex = firstPiece;
-      pieceIndex < pieces.length;
-      pieceIndex++
-    ) {
-      if (page.length >= AGENT_SESSION_TRANSCRIPT_PAGE_MAX_MESSAGES)
-        break outer;
-      const piece = pieces[pieceIndex];
-      if (!piece) break;
-      const parts = (
-        await Promise.all(
-          piece.parts.map((part) => transcriptPart(part, agentSessionPrefix)),
-        )
-      ).filter(
-        (part): part is z.infer<typeof transcriptPartSchema> => part !== null,
-      );
-      const shaped = {
-        role: piece.speaker,
-        createdAt: message.createdAt,
-        parts,
-      };
-      const lastPiece = pieceIndex + 1 === pieces.length;
-      const candidateCursor =
-        index + 1 < messages.length || !lastPiece
-          ? encodeCursor({
-              agentSessionId: row.id,
-              afterId: message.id,
-              ...(lastPiece ? {} : { afterPiece: pieceIndex }),
-            })
-          : null;
-      const envelope = JSON.stringify({
-        session: agentSession,
-        messages: [],
-        nextCursor: candidateCursor,
-      });
-      const separator = page.length > 0 ? 1 : 0;
-      const maxChars = textBudgetChars - envelope.length - chars - separator;
-      const maxBytes =
-        AGENT_SESSION_TRANSCRIPT_PAGE_MAX_BYTES - bytes - separator;
-      const serialized = JSON.stringify(shaped);
-      const messageBytes = Buffer.byteLength(serialized);
+  const sliceSize = AGENT_SESSION_TRANSCRIPT_PAGE_MAX_MESSAGES;
+  pageLoop: for (
+    let sliceStart = startMessage;
+    sliceStart < nodes.length;
+    sliceStart += sliceSize
+  ) {
+    const slice = nodes.slice(sliceStart, sliceStart + sliceSize);
+    const messages = await loadActivePathMessages(row.id, slice);
+    for (let offset = 0; offset < messages.length; offset++) {
+      const message = messages[offset];
+      const index = sliceStart + offset;
+      if (!message) break;
+      const pieces = splitStoredMessage(message);
+      const firstPiece = index === startMessage ? startPiece : 0;
+      for (
+        let pieceIndex = firstPiece;
+        pieceIndex < pieces.length;
+        pieceIndex++
+      ) {
+        if (page.length >= AGENT_SESSION_TRANSCRIPT_PAGE_MAX_MESSAGES)
+          break pageLoop;
+        const piece = pieces[pieceIndex];
+        if (!piece) break;
+        const parts = (
+          await Promise.all(
+            piece.parts.map((part) => transcriptPart(part, agentSessionPrefix)),
+          )
+        ).filter(
+          (part): part is z.infer<typeof transcriptPartSchema> => part !== null,
+        );
+        const shaped = {
+          role: piece.speaker,
+          createdAt: message.createdAt,
+          parts,
+        };
+        const lastPiece = pieceIndex + 1 === pieces.length;
+        const candidateCursor =
+          index + 1 < nodes.length || !lastPiece
+            ? encodeCursor({
+                agentSessionId: row.id,
+                afterId: message.id,
+                ...(lastPiece ? {} : { afterPiece: pieceIndex }),
+              })
+            : null;
+        const envelope = JSON.stringify({
+          session: agentSession,
+          messages: [],
+          nextCursor: candidateCursor,
+        });
+        const separator = page.length > 0 ? 1 : 0;
+        const maxChars = textBudgetChars - envelope.length - chars - separator;
+        const maxBytes =
+          AGENT_SESSION_TRANSCRIPT_PAGE_MAX_BYTES - bytes - separator;
+        const serialized = JSON.stringify(shaped);
+        const messageBytes = Buffer.byteLength(serialized);
 
-      if (serialized.length > maxChars || messageBytes > maxBytes) {
-        if (page.length > 0) break outer;
-        const preview = reduceTranscriptMessage(shaped, maxChars, maxBytes);
-        if (!preview) return TRANSCRIPT_BUDGET_ERROR;
-        page.push(preview);
+        if (serialized.length > maxChars || messageBytes > maxBytes) {
+          if (page.length > 0) break pageLoop;
+          const preview = reduceTranscriptMessage(shaped, maxChars, maxBytes);
+          if (!preview) return TRANSCRIPT_BUDGET_ERROR;
+          page.push(preview);
+          nextCursor = candidateCursor;
+          break pageLoop;
+        }
+        page.push(shaped);
+        bytes += messageBytes + separator;
+        chars += serialized.length + separator;
         nextCursor = candidateCursor;
-        break outer;
       }
-      page.push(shaped);
-      bytes += messageBytes + separator;
-      chars += serialized.length + separator;
-      nextCursor = candidateCursor;
     }
   }
 

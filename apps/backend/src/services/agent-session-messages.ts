@@ -23,11 +23,20 @@ export type ActivePath = {
   tree: AgentSessionTreeNode[];
 };
 
+export type ActivePathNode = {
+  id: string;
+  parentId: string | null;
+  role: "user" | "assistant";
+  deletedAt: Date | null;
+  createdAt: Date;
+};
+
 const loadTree = (agentSessionId: string) =>
   db
     .select({
       id: agentSessionMessage.id,
       parentId: agentSessionMessage.parentId,
+      role: agentSessionMessage.role,
       deletedAt: agentSessionMessage.deletedAt,
       createdAt: agentSessionMessage.createdAt,
     })
@@ -59,6 +68,48 @@ export const activePathOf = <T extends ActivePathLink>(
   return path;
 };
 
+export const loadActivePathNodes = async (
+  agentSessionId: string,
+  leafId: string | null,
+): Promise<ActivePathNode[]> =>
+  activePathOf(await loadTree(agentSessionId), leafId);
+
+export const loadActivePathMessages = async (
+  agentSessionId: string,
+  nodes: readonly ActivePathNode[],
+): Promise<StoredAgentSessionMessage[]> => {
+  if (nodes.length === 0) return [];
+  const rows = await db
+    .select({
+      id: agentSessionMessage.id,
+      role: agentSessionMessage.role,
+      parts: agentSessionMessage.parts,
+      metadata: agentSessionMessage.metadata,
+    })
+    .from(agentSessionMessage)
+    .where(
+      and(
+        eq(agentSessionMessage.agentSessionId, agentSessionId),
+        inArray(
+          agentSessionMessage.id,
+          nodes.map((node) => node.id),
+        ),
+      ),
+    );
+  const rowById = new Map(rows.map((row) => [row.id, row]));
+  return nodes.map((node) => {
+    const row = rowById.get(node.id);
+    if (!row) throw new Error(`Message '${node.id}' on the path was not read`);
+    const { metadata, ...message } = row;
+    // why: absent rather than null, the shape a streamed message has
+    return {
+      ...message,
+      createdAt: node.createdAt,
+      ...(metadata == null ? {} : { metadata }),
+    };
+  });
+};
+
 export const loadActivePath = async (
   agentSessionId: string,
   leafId: string | null,
@@ -71,41 +122,8 @@ const pathThrough = async (
   leafId: string | null,
 ): Promise<ActivePath> => {
   const path = activePathOf(nodes, leafId);
-
-  const rows = path.length
-    ? await db
-        .select({
-          id: agentSessionMessage.id,
-          role: agentSessionMessage.role,
-          parts: agentSessionMessage.parts,
-          metadata: agentSessionMessage.metadata,
-        })
-        .from(agentSessionMessage)
-        .where(
-          and(
-            eq(agentSessionMessage.agentSessionId, agentSessionId),
-            inArray(
-              agentSessionMessage.id,
-              path.map((node) => node.id),
-            ),
-          ),
-        )
-    : [];
-  const rowById = new Map(rows.map((row) => [row.id, row]));
-
   return {
-    messages: path.map((node) => {
-      const row = rowById.get(node.id);
-      if (!row)
-        throw new Error(`Message '${node.id}' on the path was not read`);
-      const { metadata, ...message } = row;
-      // why: absent rather than null, the shape a streamed message has
-      return {
-        ...message,
-        createdAt: node.createdAt,
-        ...(metadata == null ? {} : { metadata }),
-      };
-    }),
+    messages: await loadActivePathMessages(agentSessionId, path),
     tree: nodes
       .filter((node) => !node.deletedAt)
       .map(({ id, parentId }) => ({ id, parentId })),
