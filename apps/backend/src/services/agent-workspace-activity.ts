@@ -1,10 +1,15 @@
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, exists, gte, isNull, or } from "drizzle-orm";
 import { db } from "../index.ts";
-import { agentSession as agentSessionTable } from "../db/schema.ts";
 import {
-  agentSessionRunStale,
-  runHeartbeatCutoff,
-} from "../runs/agent-session-run-heartbeat.ts";
+  agent as agentTable,
+  agentSession as agentSessionTable,
+  workspace as workspaceTable,
+} from "../db/schema.ts";
+import {
+  lastActiveAtDescSql,
+  lastActiveAtOf,
+} from "./agent-session-activity.ts";
+import { runHeartbeatCutoff } from "../runs/agent-session-run-heartbeat.ts";
 
 export type AgentWorkspaceActivity = {
   lastActiveAt: Date | null;
@@ -15,31 +20,80 @@ export const agentWorkspaceActivity = async (
   workspaceId: string,
 ): Promise<Map<string, AgentWorkspaceActivity>> => {
   const cutoff = runHeartbeatCutoff();
-  const rows = await db
-    .select({
-      agentId: agentSessionTable.agentId,
-      lastActiveAt:
-        sql<Date | null>`max(case when ${agentSessionTable.triggerRunId} is null and ${agentSessionTable.a2aEndpointId} is null and ${agentSessionTable.parentAgentSessionId} is null then coalesce(${agentSessionTable.lastTurnAt}, ${agentSessionTable.createdAt}) else null end)`.mapWith(
-          agentSessionTable.lastTurnAt,
+  const [agents, activeSessions, runningSessions] = await Promise.all([
+    db
+      .select({ id: agentTable.id })
+      .from(agentTable)
+      .innerJoin(workspaceTable, eq(workspaceTable.id, workspaceId))
+      .where(
+        and(
+          or(
+            eq(agentTable.workspaceId, workspaceTable.id),
+            eq(agentTable.organizationId, workspaceTable.organizationId),
+          ),
+          exists(
+            db
+              .select({ id: agentSessionTable.id })
+              .from(agentSessionTable)
+              .where(
+                and(
+                  eq(agentSessionTable.agentId, agentTable.id),
+                  eq(agentSessionTable.workspaceId, workspaceId),
+                ),
+              ),
+          ),
         ),
-      running: sql<number>`max(case when ${agentSessionTable.status} = ${"running"} and not(${agentSessionRunStale(cutoff)}) then 1 else 0 end)`,
-    })
-    .from(agentSessionTable)
-    .where(
-      and(
-        eq(agentSessionTable.workspaceId, workspaceId),
-        isNotNull(agentSessionTable.agentId),
       ),
-    )
-    .groupBy(agentSessionTable.agentId);
+    // why: the partial index on own Sessions has one row per Agent in this order
+    db
+      .selectDistinctOn([agentSessionTable.agentId], {
+        agentId: agentSessionTable.agentId,
+        lastTurnAt: agentSessionTable.lastTurnAt,
+        createdAt: agentSessionTable.createdAt,
+      })
+      .from(agentSessionTable)
+      .where(
+        and(
+          eq(agentSessionTable.workspaceId, workspaceId),
+          isNull(agentSessionTable.triggerRunId),
+          isNull(agentSessionTable.a2aEndpointId),
+          isNull(agentSessionTable.parentAgentSessionId),
+        ),
+      )
+      .orderBy(asc(agentSessionTable.agentId), lastActiveAtDescSql),
+    // why: only live runs decide the running state, so this reads running rows alone
+    db
+      .selectDistinct({ agentId: agentSessionTable.agentId })
+      .from(agentSessionTable)
+      .where(
+        and(
+          eq(agentSessionTable.workspaceId, workspaceId),
+          eq(agentSessionTable.status, "running"),
+          gte(agentSessionTable.runHeartbeatAt, cutoff),
+        ),
+      ),
+  ]);
 
   const activity = new Map<string, AgentWorkspaceActivity>();
-  for (const row of rows) {
-    if (!row.agentId) continue;
-    activity.set(row.agentId, {
-      lastActiveAt: row.lastActiveAt,
-      isRunning: Number(row.running) === 1,
-    });
+  for (const agent of agents) {
+    activity.set(agent.id, { lastActiveAt: null, isRunning: false });
+  }
+  for (const session of activeSessions) {
+    const lastActiveAt = lastActiveAtOf(session);
+    const existing = activity.get(session.agentId);
+    if (existing) {
+      existing.lastActiveAt = lastActiveAt;
+    } else {
+      activity.set(session.agentId, { lastActiveAt, isRunning: false });
+    }
+  }
+  for (const session of runningSessions) {
+    const existing = activity.get(session.agentId);
+    if (existing) {
+      existing.isRunning = true;
+    } else {
+      activity.set(session.agentId, { lastActiveAt: null, isRunning: true });
+    }
   }
   return activity;
 };

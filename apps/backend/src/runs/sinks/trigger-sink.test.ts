@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mockDb, resetMockDb, seedDb } from "../../test-utils.ts";
+import { mockDb, renderSql, resetMockDb, seedDb } from "../../test-utils.ts";
 
 import { TriggerSink } from "./trigger-sink.ts";
 import { ABORT_GRACE_MS } from "../run-lifecycle.ts";
@@ -226,12 +226,22 @@ describe("TriggerSink run events", () => {
     await vi.advanceTimersByTimeAsync(100);
 
     expect(eventRows()).toHaveLength(1);
-    const patch = updates().find((u) => u.table === triggerRunEventTable);
-    expect(patch?.set).toMatchObject({
-      status: "error",
-      error: { message: "boom", truncated: false, originalBytes: 4 },
-    });
-    expect(typeof patch?.set.durationMs).toBe("number");
+    expect(mockDb.execute).toHaveBeenCalledTimes(1);
+    const patch = renderSql(mockDb.execute.mock.calls[0]?.[0]);
+    expect(patch.sql).toMatch(/update\s+"?trigger_run_event"?/i);
+    expect(patch.params).toEqual(
+      expect.arrayContaining([
+        id,
+        "error",
+        expect.any(Number),
+        JSON.stringify({
+          message: "boom",
+          truncated: false,
+          originalBytes: 4,
+        }),
+        false,
+      ]),
+    );
   });
 
   it("writes nothing while no event has been recorded", async () => {
@@ -351,12 +361,9 @@ describe("TriggerSink run events", () => {
     // why: A is an update and B is a new insert in the same drained batch; make the patch fail once
     events.close(a!, { status: "completed" });
     const b = events.open(null, { type: "text" });
-    mockDb.update.mockImplementationOnce(
-      () =>
-        ({
-          set: () => ({ where: () => Promise.reject(failure) }),
-        }) as unknown as typeof mockDb,
-    );
+    mockDb.execute.mockImplementationOnce(() => {
+      throw failure;
+    });
 
     await vi.advanceTimersByTimeAsync(100);
     expect(mockLogger.error).toHaveBeenCalled();
