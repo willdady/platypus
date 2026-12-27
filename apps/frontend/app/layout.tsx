@@ -2,8 +2,8 @@ import { SkipLink } from "@/components/skip-link";
 import { withBasePath } from "@/lib/routes";
 import type { Metadata, Viewport } from "next";
 import { connection } from "next/server";
-import { Suspense } from "react";
 import { getEnv } from "@/lib/env";
+import { readSessionSeed } from "@/lib/server-read";
 import { APP_NAME } from "@/lib/page-title";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -52,7 +52,12 @@ async function RuntimeAuthProvider({
 }) {
   await connection();
   return (
-    <AuthProvider backendUrl={getEnv().BACKEND_URL}>{children}</AuthProvider>
+    <AuthProvider
+      backendUrl={getEnv().BACKEND_URL}
+      sessionSeed={await readSessionSeed()}
+    >
+      {children}
+    </AuthProvider>
   );
 }
 
@@ -92,24 +97,22 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} antialiased h-dvh overflow-hidden`}
       >
         <SkipLink />
-        <Suspense>
-          <RuntimeAuthProvider>
-            <ThemeProvider
-              attribute="class"
-              defaultTheme="system"
-              enableSystem
-              disableTransitionOnChange
-            >
-              <MotionProvider>
-                <UnsavedChangesProvider>
-                  {children}
-                  <Toaster position="top-right" />
-                  <ClipboardFallback />
-                </UnsavedChangesProvider>
-              </MotionProvider>
-            </ThemeProvider>
-          </RuntimeAuthProvider>
-        </Suspense>
+        <RuntimeAuthProvider>
+          <ThemeProvider
+            attribute="class"
+            defaultTheme="system"
+            enableSystem
+            disableTransitionOnChange
+          >
+            <MotionProvider>
+              <UnsavedChangesProvider>
+                {children}
+                <Toaster position="top-right" />
+                <ClipboardFallback />
+              </UnsavedChangesProvider>
+            </MotionProvider>
+          </ThemeProvider>
+        </RuntimeAuthProvider>
       </body>
     </html>
   );

@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { replaceSearchParam } from "@/lib/search-params";
 import { TurnAnnouncer } from "./turn-announcer";
+import { ConversationOpenAtEnd } from "./conversation-open-at-end";
 import {
   Conversation,
   ConversationContent,
@@ -43,6 +44,7 @@ import {
 import type {
   Provider,
   AgentResponse,
+  AgentSession,
   ArchivedAgent,
   ToolSet,
   Skill,
@@ -60,7 +62,11 @@ import {
 import { cn, joinUrl, optionalFetcher } from "@/lib/utils";
 import { orgRoutes, SESSIONS_TRAY_PARAM, workspaceRoutes } from "@/lib/routes";
 import { agentSessionColumnClass } from "@/lib/artifact-panel-split";
-import { isTurnInFlight, runMayBeLive } from "@/lib/turn-recovery";
+import {
+  isTurnInFlight,
+  runMayBeLive,
+  snapshotMessages,
+} from "@/lib/turn-recovery";
 import { matchesCollectionList, scopedPath, scopedUrl } from "@/lib/api-write";
 import { useDelegatedTasks } from "@/hooks/use-delegated-tasks";
 import { useSandboxUploads } from "@/hooks/use-sandbox-uploads";
@@ -163,6 +169,7 @@ import { AgentSessionStopButton } from "./agent-session-stop-button";
 import { SteeringMessageAnnouncer } from "./steering-message-announcer";
 import { useAgentSessionInbox } from "@/hooks/use-agent-session-inbox";
 import { useFirstShownMessage } from "@/hooks/use-first-shown-message";
+import { useIsHydrating } from "@/hooks/use-is-hydrating";
 import { useEndedTaskIds } from "@/hooks/use-ended-task-ids";
 import { steeringEntryIdsFromMessages } from "@/lib/steering-messages";
 import { messageText } from "@/lib/message-parts";
@@ -386,6 +393,11 @@ export function AgentSessionView({
     [backendUrl, agentSessionId, scope],
   );
 
+  const { data: storedAgentSession } = useScopedSWR<AgentSession | null>(
+    `sessions/${agentSessionId}`,
+    scope,
+    { fetcher: optionalFetcher },
+  );
   const {
     messages,
     setMessages,
@@ -397,11 +409,15 @@ export function AgentSessionView({
     stop,
   } = useChat<PlatypusUIMessage>({
     id: agentSessionId,
+    // why: a transcript already read shows on the first render, not after an effect
+    messages: snapshotMessages(storedAgentSession),
     transport,
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     experimental_throttle: 50,
   });
 
+  // why: the label holds a date in the reader's locale, which the server doesn't know
+  const isHydrating = useIsHydrating();
   const firstShownMessage = useFirstShownMessage(
     agentSessionId,
     messages.length,
@@ -1326,9 +1342,11 @@ export function AgentSessionView({
       >
         {headerActions}
         <h1 className="sr-only">
-          {agentSessionData
-            ? agentSessionLabel(agentSessionData)
-            : "New session"}
+          {isHydrating
+            ? "Session"
+            : agentSessionData
+              ? agentSessionLabel(agentSessionData)
+              : "New session"}
         </h1>
         <Conversation
           className={cn(
@@ -1698,6 +1716,8 @@ export function AgentSessionView({
             </div>
           </div>
         </div>
+
+        <ConversationOpenAtEnd />
 
         {sandboxUploads.dialog}
 

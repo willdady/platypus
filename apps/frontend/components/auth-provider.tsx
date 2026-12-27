@@ -7,11 +7,12 @@ import {
   useCallback,
   useDeferredValue,
   useMemo,
+  useState,
 } from "react";
 import { createAuthClient } from "better-auth/react";
 import { adminClient, inferAdditionalFields } from "better-auth/client/plugins";
 import { useParams } from "next/navigation";
-import useSWR, { SWRConfig } from "swr";
+import useSWR, { SWRConfig, useSWRConfig, type State } from "swr";
 import type { Workspace } from "@platypus/schemas";
 import {
   type Actor,
@@ -26,6 +27,7 @@ import {
 } from "@/lib/api-write";
 import { fetcher, isNotFoundOrForbidden, joinUrl } from "@/lib/utils";
 import { sessionExpiryHandler } from "@/lib/session-expiry";
+import type { Seed, SessionSeed } from "@/lib/seed";
 
 type OrgMembership = {
   id: string;
@@ -61,6 +63,12 @@ type BackendContextType = {
 
 const BackendContext = createContext<BackendContextType | undefined>(undefined);
 
+type AuthScope = { orgId?: string; workspaceId?: string };
+
+const NO_SCOPE: AuthScope = {};
+
+const SessionSeedContext = createContext<SessionSeed | undefined>(undefined);
+
 // why: outside React — a per-render client fired 300+ get-session calls (#1216)
 const authClients = new Map<string, AuthClient>();
 function newAuthClient(backendUrl: string) {
@@ -94,22 +102,82 @@ function getAuthClient(backendUrl: string) {
 export function AuthProvider({
   children,
   backendUrl,
+  sessionSeed,
 }: {
   children: ReactNode;
   backendUrl: string;
+  sessionSeed?: SessionSeed;
 }) {
   const authClient = getAuthClient(backendUrl);
   const { refetch } = authClient.useSession();
   const swrConfig = useMemo(
-    () => ({ fetcher, onError: sessionExpiryHandler(refetch) }),
+    () => ({
+      fetcher,
+      onError: sessionExpiryHandler(refetch),
+      // why: SWR's default cache is one per process, so on the server one User's reads would reach another
+      provider: () => new Map<string, State>(),
+    }),
     [refetch],
   );
   return (
     <SWRConfig value={swrConfig}>
-      <AuthState backendUrl={backendUrl} authClient={authClient}>
+      <SessionSeedContext.Provider value={sessionSeed}>
+        <AuthState
+          backendUrl={backendUrl}
+          authClient={authClient}
+          // why: with a seeded page the layouts below read their own scope; a read started here first would hide their seeds
+          scope={sessionSeed ? NO_SCOPE : undefined}
+        >
+          {children}
+        </AuthState>
+      </SessionSeedContext.Provider>
+    </SWRConfig>
+  );
+}
+
+export function SeededReads({
+  seeds,
+  children,
+}: {
+  seeds: Seed[];
+  children: ReactNode;
+}) {
+  const { cache } = useSWRConfig();
+  const backendUrl = useBackendUrl();
+  // why: before the children render, so they find the data on their first render
+  useState(() => {
+    for (const { path, data } of seeds) {
+      const key = joinUrl(backendUrl, path);
+      if (cache.get(key)?.data !== undefined) continue;
+      cache.set(key, { data, isLoading: false, isValidating: false });
+    }
+  });
+  return children;
+}
+
+// why: the seeds are known only below the root, so access is worked out again beneath them
+export function SeededAuth({
+  seeds,
+  orgId,
+  workspaceId,
+  children,
+}: {
+  seeds: Seed[];
+  orgId: string;
+  workspaceId?: string;
+  children: ReactNode;
+}) {
+  const { backendUrl, authClient } = useBackend();
+  return (
+    <SeededReads seeds={seeds}>
+      <AuthState
+        backendUrl={backendUrl}
+        authClient={authClient}
+        scope={{ orgId, workspaceId }}
+      >
         {children}
       </AuthState>
-    </SWRConfig>
+    </SeededReads>
   );
 }
 
@@ -117,27 +185,37 @@ function AuthState({
   children,
   backendUrl,
   authClient,
+  scope,
 }: {
   children: ReactNode;
   backendUrl: string;
   authClient: AuthClient;
+  scope?: AuthScope;
 }) {
   const backend = useMemo(
     () => ({ backendUrl, authClient }),
     [backendUrl, authClient],
   );
 
-  const { data, isPending, error, refetch } = authClient.useSession();
+  const live = authClient.useSession();
+  const { error, refetch } = live;
+  const sessionSeed = useContext(SessionSeedContext);
+  // why: the seed stands in for the first read only, or a sign-out would bring it back
+  const [isSettled, setIsSettled] = useState(!live.isPending);
+  if (!live.isPending && !isSettled) setIsSettled(true);
+  const data = live.data ?? (isSettled ? null : (sessionSeed ?? null));
+  const isPending = live.isPending && !data;
   const rawSession = data?.session;
   const session = useMemo<Session | null>(() => {
     if (!rawSession) return null;
-    const { token: _token, ...rest } = rawSession;
+    const { token: _token, ...rest } = rawSession as Session & {
+      token?: string;
+    };
     return rest;
   }, [rawSession]);
-  const params = useParams();
+  const params = useParams<AuthScope>();
 
-  const orgId = params.orgId as string | undefined;
-  const workspaceId = params.workspaceId as string | undefined;
+  const { orgId, workspaceId } = scope ?? params;
   // why: the id, not the user object — a revalidation hands over a new identity
   const userId = data?.user?.id;
 
