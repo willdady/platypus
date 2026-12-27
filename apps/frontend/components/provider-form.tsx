@@ -23,6 +23,7 @@ import { FormTextField } from "@/components/form-text-field";
 import { FormSelectField } from "@/components/form-select-field";
 import { Button } from "@/components/ui/button";
 import { FormAdvancedSection } from "@/components/form-advanced-section";
+import { IconAction } from "@/components/icon-action";
 import { Badge } from "@/components/ui/badge";
 import { ListState } from "@/components/list-state";
 import { ModelEntryDialog } from "@/components/model-entry-dialog";
@@ -128,6 +129,9 @@ function modelDetails(model: ModelConfigView): string[] {
     details.push(
       `Max output tokens: ${model.maxOutputTokens.toLocaleString()}`,
     );
+  }
+  if (model.reasoning) {
+    details.push("Reasoning map");
   }
   return details;
 }
@@ -250,7 +254,7 @@ function TestVerdictAlert({
       ) : (
         <X />
       )}
-      <AlertTitle>{copy.title}</AlertTitle>
+      <AlertTitle className="line-clamp-none">{copy.title}</AlertTitle>
       <AlertDescription>
         <p>{copy.explanation}</p>
         {verdict.kind === "not-run" ? (
@@ -269,16 +273,14 @@ function TestVerdictAlert({
           </p>
         )}
       </AlertDescription>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="absolute top-1.5 right-1.5 size-7"
-        aria-label={dismissLabel}
+      <IconAction
+        label={dismissLabel}
+        size="icon-xs"
+        className="absolute top-1.5 right-1.5"
         onClick={onDismiss}
       >
         <X />
-      </Button>
+      </IconAction>
     </Alert>
   );
 }
@@ -341,38 +343,32 @@ function ModelCard({
         {!readOnly && (
           <div className="flex shrink-0 gap-2">
             {test.canRun && (
-              <Button
-                type="button"
+              <IconAction
+                label={`Test model ${model.id}`}
                 variant="outline"
-                size="icon"
-                aria-label={`Test model ${model.id}`}
                 aria-busy={test.pending}
                 onClick={test.onRun}
                 disabled={test.disabled || test.pending}
               >
                 {test.pending ? <Loader2 className="animate-spin" /> : <Plug />}
-              </Button>
+              </IconAction>
             )}
-            <Button
-              type="button"
+            <IconAction
+              label={`Edit model ${model.id}`}
               variant="outline"
-              size="icon"
-              aria-label={`Edit model ${model.id}`}
               onClick={onEdit}
               disabled={disabled}
             >
               <Pencil />
-            </Button>
-            <Button
-              type="button"
+            </IconAction>
+            <IconAction
+              label={`Remove model ${model.id}`}
               variant="outline"
-              size="icon"
-              aria-label={`Remove model ${model.id}`}
               onClick={onRemove}
               disabled={disabled}
             >
               <Trash2 />
-            </Button>
+            </IconAction>
           </div>
         )}
       </div>
@@ -931,7 +927,7 @@ function ProviderForm({
         </Alert>
       )}
       {nativeSelectedButUnavailable && !isReadOnly && (
-        <Alert className="mb-6">
+        <Alert variant="warning" className="mb-6">
           <TriangleAlert />
           <AlertTitle>Built-in search is unavailable</AlertTitle>
           <AlertDescription>
@@ -1113,11 +1109,9 @@ function ProviderForm({
               description="Model to use for generating memory embeddings."
               action={
                 showEmbeddingTest && (
-                  <Button
-                    type="button"
+                  <IconAction
+                    label={`Test embedding model ${formData.embeddingModelId}`}
                     variant="outline"
-                    size="icon"
-                    aria-label={`Test embedding model ${formData.embeddingModelId}`}
                     aria-busy={testingKey === "embedding"}
                     onClick={() => void testEmbeddingModel()}
                     disabled={
@@ -1132,7 +1126,7 @@ function ProviderForm({
                     ) : (
                       <Plug />
                     )}
-                  </Button>
+                  </IconAction>
                 )
               }
             />

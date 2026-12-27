@@ -297,6 +297,7 @@ describe("A2aEndpointForm", () => {
       endpointId: "ep-1",
       name: "Rovo",
       createdAt: "2026-09-03T00:00:00.000Z",
+      tokenExpiresAt: "2026-11-01T00:00:00.000Z",
       token: "pa2a_secret",
     });
     render(
@@ -323,6 +324,11 @@ describe("A2aEndpointForm", () => {
     expect(
       expectSentBodyToMatchSchema(fetchMock, a2aTokenCreateSchema),
     ).toEqual({ name: "Rovo", expiryDays: 90 });
+    expect(
+      screen.getByText(
+        `Expires ${formatDateTime("2026-11-01T00:00:00.000Z")}.`,
+      ),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "I've copied it" }));
     expect(screen.queryByDisplayValue("pa2a_secret")).not.toBeInTheDocument();
@@ -334,7 +340,10 @@ describe("A2aEndpointForm", () => {
       <A2aEndpointForm orgId="org1" workspaceId="ws1" endpointId="ep-1" />,
     );
 
-    expect(screen.getByText("Expiring soon")).toBeInTheDocument();
+    expect(screen.getByText("Expiring soon")).toHaveClass(
+      "bg-warning/10",
+      "text-warning-foreground",
+    );
     const row = screen
       .getAllByRole("listitem")
       .find((item) => within(item).queryByText("Hermes"));
@@ -438,6 +447,11 @@ describe("A2aEndpointForm", () => {
     await waitFor(() =>
       expect(screen.getByLabelText("Token")).toHaveValue("pa2a_fresh"),
     );
+    expect(
+      screen.getByText(
+        `Expires ${formatDateTime("2026-10-02T00:00:00.000Z")}.`,
+      ),
+    ).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
       "http://test/organizations/org1/workspaces/ws1/a2a-endpoints/ep-1/tokens/tok-1/regenerate",
       expect.objectContaining({ method: "POST" }),

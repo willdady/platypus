@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FormTextField } from "@/components/form-text-field";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useBackendUrl } from "@/components/auth-provider";
 import { useMutation } from "@/hooks/use-mutation";
 import type { WriteOutcome } from "@/lib/api-write";
@@ -114,9 +115,9 @@ export function CloneDialog({
           }}
         />
         {error && (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
-          </p>
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
         )}
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={pending}>

@@ -9,10 +9,10 @@ export const TOKEN_STATUS_LABELS: Record<BearerTokenStatus, string> = {
 
 export const TOKEN_STATUS_VARIANTS: Record<
   BearerTokenStatus,
-  "secondary" | "outline" | "destructive"
+  "secondary" | "outline" | "destructive" | "warning"
 > = {
   none: "destructive",
   active: "outline",
-  expiring: "secondary",
+  expiring: "warning",
   expired: "destructive",
 };

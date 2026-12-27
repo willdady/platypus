@@ -33,6 +33,18 @@ function renderAgents(agents: Agent[], menuItem?: string) {
 
 beforeEach(resetListHarness);
 
+describe("OrgAgentsList cards", () => {
+  it("opens a Shared Agent's edit page from its card", async () => {
+    mockScopedSWR({ "/agents": [sharedAgent] });
+    await renderList(<OrgAgentsList orgId="org1" />);
+
+    expect(screen.getByRole("link", { name: /Shared Agent/ })).toHaveAttribute(
+      "href",
+      "/org1/settings/agents/a1",
+    );
+  });
+});
+
 describe("OrgAgentsList menu", () => {
   it("separates Archive from the other items", async () => {
     await renderAgents([sharedAgent]);
@@ -164,7 +176,7 @@ describe("OrgAgentsList archived section", () => {
 });
 
 describe("OrgAgentsList unattached warning", () => {
-  const card = () => screen.getByRole("group", { name: sharedAgent.name });
+  const card = () => screen.getByRole("link", { name: /Shared Agent/ });
 
   it("warns about an agent attached to no Workspaces", async () => {
     mockScopedSWR({ "/attachments?": [] });

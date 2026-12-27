@@ -264,7 +264,9 @@ function SkillForm({
                   label={agent.name}
                   description={agent.description || "No description"}
                   descriptionClassName="line-clamp-6"
-                  leading={<AgentAvatar agent={agent} className="size-6" />}
+                  leading={
+                    <AgentAvatar agent={agent} className="size-6" decorative />
+                  }
                   checked={selectedAgentIds.includes(agent.id)}
                   onCheckedChange={(checked) =>
                     setSelectedAgentIds((prev) =>

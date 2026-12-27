@@ -410,6 +410,7 @@ export function TriggerList({
             <AgentAvatar
               agent={agentsById[trigger.agentId]}
               className="size-4 shrink-0"
+              decorative
             />
             <TruncatedText text={agentsById[trigger.agentId].name} />
           </>

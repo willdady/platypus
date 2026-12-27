@@ -833,6 +833,16 @@ describe("TriggerForm — Inbound Triggers", () => {
     });
 
     expect(screen.getByText(/is not a valid input name/)).toBeInTheDocument();
+    const nameInput = screen.getByLabelText("Input 1 name");
+    expect(nameInput).toHaveAttribute("aria-invalid", "true");
+    expect(nameInput).toHaveAccessibleDescription(/is not a valid input name/);
+    expect(screen.getByLabelText("Input 1 description")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(
+      screen.getByRole("button", { name: "Remove input 1" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /save/i })).toBeDisabled();
   });
 

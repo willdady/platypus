@@ -582,9 +582,21 @@ describe("McpForm test connection", () => {
       await screen.findByText("Connection successful"),
     ).toBeInTheDocument();
     expect(screen.getByText("Found 1 tool")).toBeInTheDocument();
-    expect(screen.getByText("docs_search")).toBeInTheDocument();
-    expect(screen.getByText(/names are too long/)).toBeInTheDocument();
-    expect(screen.getByText("docs_a_very_long_tool_name")).toBeInTheDocument();
+    expect(screen.getByText("docs_search")).toHaveClass(
+      "bg-secondary",
+      "text-secondary-foreground",
+    );
+    expect(screen.getByText(/names are too long/)).toHaveClass(
+      "text-warning-foreground",
+    );
+    expect(screen.getByText("docs_a_very_long_tool_name")).toHaveClass(
+      "bg-warning/10",
+      "text-warning-foreground",
+    );
+    expect(screen.getByRole("alert")).toHaveAttribute(
+      "data-variant",
+      "success",
+    );
     expect(fetchMock.mock.calls[0][0]).toBe(
       "http://test/organizations/org1/workspaces/ws1/mcps/m1/test",
     );

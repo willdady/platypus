@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { createEvent, fireEvent, render, screen } from "@testing-library/react";
 import type { TriggerRunWithTrigger } from "@platypus/schemas";
 import {
+  StatusIcon,
   TriggerRunRow,
   triggerRunDetailHref,
   RUN_WARNINGS_LABEL,
@@ -209,6 +210,37 @@ describe("TriggerRunRow", () => {
 
     expect(screen.getByText("Cancelled")).toBeInTheDocument();
     expect(screen.queryByText("Failed")).not.toBeInTheDocument();
+  });
+
+  it("uses the success badge for a successful run", () => {
+    render(<TriggerRunRow run={run()} orgId="org-1" workspaceId="ws-1" />);
+
+    expect(screen.getByText("Success")).toHaveClass(
+      "bg-success/10",
+      "text-success-foreground",
+    );
+  });
+
+  it("uses a neutral badge and icon for a suppressed firing", () => {
+    render(
+      <TriggerRunRow
+        run={run({ status: "suppressed" })}
+        orgId="org-1"
+        workspaceId="ws-1"
+      />,
+    );
+
+    const badge = screen.getByText("Suppressed");
+    expect(badge).toHaveClass("bg-secondary", "text-secondary-foreground");
+    // why: the status icon is decorative, so no accessible query sees it
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(badge.querySelector("svg")).not.toHaveClass("mr-1", "size-3");
+
+    render(<StatusIcon status="suppressed" />);
+    const icon = screen.getByRole("img", { name: "Suppressed" });
+    // why: the icon is decorative, so no accessible query sees it
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(icon.querySelector("svg")).toHaveClass("text-muted-foreground");
   });
 
   it("formats the elapsed time the way the run's timeline does", () => {

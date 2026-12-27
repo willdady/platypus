@@ -117,7 +117,9 @@ describe("InvitationForm Blueprints", () => {
 
     fireEvent.click(screen.getByRole("switch", { name: "Alpha" }));
     fireEvent.click(screen.getByRole("switch", { name: "Beta" }));
-    fireEvent.click(screen.getAllByRole("button", { name: "Move earlier" })[1]);
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /^Move .* earlier$/ })[1],
+    );
     fireEvent.change(screen.getByLabelText("Workspace name"), {
       target: { value: "  Team space  " },
     });

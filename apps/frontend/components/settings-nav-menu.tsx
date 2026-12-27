@@ -23,27 +23,33 @@ export function SettingsNavMenu({ links, children }: SettingsNavMenuProps) {
 
   return (
     <SidebarContent>
-      <SidebarGroup>
-        {children}
-        <SidebarGroupContent>
-          <SidebarMenu>
-            {links.map(({ href, icon: Icon, label, exact }) => (
-              <SidebarMenuItem key={href}>
-                <SidebarMenuButton
-                  asChild
-                  isActive={
-                    exact ? pathname === href : pathname.startsWith(href)
-                  }
-                >
-                  <Link href={href}>
-                    <Icon /> {label}
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            ))}
-          </SidebarMenu>
-        </SidebarGroupContent>
-      </SidebarGroup>
+      <nav aria-label="Settings" className="flex flex-1 flex-col gap-2">
+        <SidebarGroup>
+          {children}
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {links.map(({ href, icon: Icon, label, exact }) => {
+                const active = exact
+                  ? pathname === href
+                  : pathname.startsWith(href);
+                return (
+                  <SidebarMenuItem key={href}>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={active}
+                      aria-current={active ? "page" : undefined}
+                    >
+                      <Link href={href}>
+                        <Icon /> {label}
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                );
+              })}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </nav>
     </SidebarContent>
   );
 }

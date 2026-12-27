@@ -93,13 +93,15 @@ export function ApplyBlueprintDialog({
         </DialogHeader>
 
         {result ? (
-          <div className="py-2 px-4 bg-muted text-sm rounded">
-            Attached {result.attached} of {result.total} resource
-            {result.total !== 1 ? "s" : ""}
-            {result.skipped > 0
-              ? ` (${result.skipped} already attached).`
-              : "."}
-          </div>
+          <Alert variant="success">
+            <AlertDescription>
+              Attached {result.attached} of {result.total} resource
+              {result.total !== 1 ? "s" : ""}
+              {result.skipped > 0
+                ? ` (${result.skipped} already attached).`
+                : "."}
+            </AlertDescription>
+          </Alert>
         ) : (
           <FormSelectField
             label="Workspace"

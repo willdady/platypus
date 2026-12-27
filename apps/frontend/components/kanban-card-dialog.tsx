@@ -161,11 +161,17 @@ function AssigneePicker({
 
   return (
     <div>
-      <p className="text-xs font-medium text-muted-foreground mb-2">Assignee</p>
+      <p
+        id="card-assignee-label"
+        className="text-xs font-medium text-muted-foreground mb-2"
+      >
+        Assignee
+      </p>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
             variant="outline"
+            aria-labelledby="card-assignee-label card-assignee-value"
             className={cn(
               "w-full justify-start text-left font-normal px-3",
               !assigned && "text-muted-foreground",
@@ -191,12 +197,14 @@ function AssigneePicker({
                     </AvatarFallback>
                   </Avatar>
                 )}
-                <span className="truncate">{assignedName}</span>
+                <span id="card-assignee-value" className="truncate">
+                  {assignedName}
+                </span>
               </>
             ) : (
               <>
                 <Users />
-                Assign...
+                <span id="card-assignee-value">Assign...</span>
               </>
             )}
           </Button>
@@ -499,6 +507,7 @@ function CommentsSection({
                     ref={commentEditor}
                     value={editingCommentBody}
                     onChange={(e) => onEditingCommentBodyChange(e.target.value)}
+                    aria-label={`Edit comment by ${commentLabel(comment)}`}
                     rows={3}
                   />
                   <div className="flex gap-2">
@@ -619,11 +628,17 @@ function CardMetadataSection({
     <div className={className}>
       {columns.length > 1 && selectedColumnId && (
         <div>
-          <p className="text-xs font-medium text-muted-foreground mb-2">
+          <p
+            id="card-column-label"
+            className="text-xs font-medium text-muted-foreground mb-2"
+          >
             Column
           </p>
           <Select value={selectedColumnId} onValueChange={onColumnChange}>
-            <SelectTrigger className="w-full">
+            <SelectTrigger
+              className="w-full"
+              aria-labelledby="card-column-label"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -654,14 +669,20 @@ function CardMetadataSection({
       )}
 
       <div>
-        <p className="text-xs font-medium text-muted-foreground mb-2">
+        <p
+          id="card-priority-label"
+          className="text-xs font-medium text-muted-foreground mb-2"
+        >
           Priority
         </p>
         <Select
           value={selectedPriority}
           onValueChange={(v) => onPriorityChange(v as KanbanCardPriority)}
         >
-          <SelectTrigger className="w-full">
+          <SelectTrigger
+            className="w-full"
+            aria-labelledby="card-priority-label"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -984,7 +1005,9 @@ export function KanbanCardDialog({
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         <DialogHeader className="shrink-0">
-          <DialogTitle>&nbsp;</DialogTitle>
+          <DialogTitle className="sr-only">
+            {title ? `Card details: ${title}` : "Card details"}
+          </DialogTitle>
         </DialogHeader>
         {isMobile ? (
           <Tabs defaultValue="details" className="min-h-0 flex-1 flex flex-col">

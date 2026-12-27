@@ -206,7 +206,7 @@ export function OrgGateAccess({
       )}
 
       {copy.cutOffMessage && cutOff.length > 0 && (
-        <Alert>
+        <Alert variant="warning">
           <TriangleAlert />
           <AlertTitle>Calls will be refused</AlertTitle>
           <AlertDescription>{copy.cutOffMessage(cutOff)}</AlertDescription>

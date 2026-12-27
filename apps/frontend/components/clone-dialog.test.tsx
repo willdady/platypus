@@ -187,6 +187,10 @@ describe("CloneDialog", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "This Agent cannot be cloned.",
     );
+    expect(screen.getByRole("alert")).toHaveAttribute(
+      "data-variant",
+      "destructive",
+    );
     expect(screen.getByLabelText("Name")).toHaveAttribute(
       "aria-invalid",
       "false",

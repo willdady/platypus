@@ -100,6 +100,10 @@ describe("OrgInboundTriggerAccess", () => {
     expect(
       screen.getByText(/Support has Inbound Triggers but isn't allowed/),
     ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveAttribute(
+      "data-variant",
+      "warning",
+    );
 
     fireEvent.click(screen.getByRole("switch", { name: "Allow Support" }));
     expect(

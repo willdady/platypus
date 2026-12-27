@@ -240,6 +240,9 @@ describe("WorkspaceShell menu", () => {
 
 describe("WorkspaceShell header", () => {
   it("puts page header actions before the ⌘K hint", () => {
+    const platform = vi
+      .spyOn(window.navigator, "platform", "get")
+      .mockReturnValue("MacIntel");
     render(
       <WorkspaceShell orgId="org1" workspaceId="ws1">
         <HeaderActionsPortal>
@@ -256,6 +259,19 @@ describe("WorkspaceShell header", () => {
     ).toBeTruthy();
     expect(files).not.toHaveClass("hidden");
     expect(hint).toHaveClass("hidden");
+    platform.mockRestore();
+  });
+
+  it("shows Ctrl+K outside a Mac", () => {
+    const platform = vi
+      .spyOn(window.navigator, "platform", "get")
+      .mockReturnValue("Win32");
+    renderWorkspace();
+
+    expect(
+      within(screen.getByRole("banner")).getByText("Ctrl+K"),
+    ).toBeVisible();
+    platform.mockRestore();
   });
 
   it("draws no Session files button of its own", () => {

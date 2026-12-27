@@ -108,6 +108,10 @@ describe.each([
     fireEvent.click(screen.getByRole("button", { name: "Attach" }));
 
     expect(await screen.findByText("Already attached")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveAttribute(
+      "data-variant",
+      "destructive",
+    );
     expect(onAttached).not.toHaveBeenCalled();
   });
 });
@@ -130,6 +134,10 @@ describe("PromoteSharedDialog blockers", () => {
     render(<PromoteSharedDialog promote={promote} noun="skill" />);
 
     expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveAttribute(
+      "data-variant",
+      "warning",
+    );
     expect(screen.getByText("Private Skill")).toBeInTheDocument();
     expect(screen.getByText("Private Provider")).toBeInTheDocument();
   });

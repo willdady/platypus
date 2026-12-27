@@ -39,6 +39,7 @@ import { FetchErrorNotice } from "@/components/fetch-error-notice";
 import { KanbanColumnComponent } from "@/components/kanban-column";
 import { KanbanCardComponent } from "@/components/kanban-card";
 import { KanbanCardDialog } from "@/components/kanban-card-dialog";
+import { IconAction } from "@/components/icon-action";
 import {
   AddCardDialog,
   AddColumnDialog,
@@ -442,13 +443,13 @@ export function KanbanBoard({
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-        <Link
+        <IconAction
+          label="Board settings"
           href={routes.boards.settings(boardId)}
-          aria-label="Board settings"
-          className="p-2 hover:bg-muted rounded-md transition-colors shrink-0"
+          className="shrink-0"
         >
           <Settings className="size-5 text-muted-foreground" />
-        </Link>
+        </IconAction>
       </div>
       <DndContext
         accessibility={DND_ACCESSIBILITY}

@@ -161,7 +161,12 @@ export function RemoveMemberDialog({
               {owned.map((w) => {
                 const draft = draftOf(w.id);
                 return (
-                  <FieldGroup key={w.id} className="rounded-md border p-3">
+                  <FieldGroup
+                    key={w.id}
+                    role="group"
+                    aria-label={w.name}
+                    className="rounded-md border p-3"
+                  >
                     <FormSelectField
                       label={w.name}
                       name={`action-${w.id}`}

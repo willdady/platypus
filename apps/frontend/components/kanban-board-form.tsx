@@ -185,49 +185,55 @@ export function KanbanBoardForm({
           {validationErrors.labels && (
             <FieldError>{validationErrors.labels}</FieldError>
           )}
-          {labels.map((label) => (
-            <div key={label.id} className="flex items-center gap-2">
-              <Input
-                value={label.name}
-                onChange={(e) =>
-                  handleLabelNameChange(label.id, e.target.value)
-                }
-                placeholder="Label name"
-                disabled={isSubmitting}
-                className="flex-1"
-              />
-              <div className="flex gap-1 flex-wrap">
-                {KANBAN_LABEL_COLORS.map((c) => (
-                  <button
-                    key={c.value}
-                    type="button"
-                    title={c.name}
-                    onClick={() => handleLabelColorChange(label.id, c.value)}
-                    className="size-5 rounded-full border-2 transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    style={{
-                      backgroundColor: c.value,
-                      borderColor:
-                        label.color === c.value ? "white" : "transparent",
-                      outline:
-                        label.color === c.value
-                          ? `2px solid ${c.value}`
-                          : "none",
-                    }}
-                  />
-                ))}
+          {labels.map((label, index) => {
+            const labelName = label.name.trim() || `label ${index + 1}`;
+            return (
+              <div key={label.id} className="flex items-center gap-2">
+                <Input
+                  value={label.name}
+                  onChange={(e) =>
+                    handleLabelNameChange(label.id, e.target.value)
+                  }
+                  placeholder="Label name"
+                  aria-label={`Label name for ${labelName}`}
+                  disabled={isSubmitting}
+                  className="flex-1"
+                />
+                <div className="flex gap-1 flex-wrap">
+                  {KANBAN_LABEL_COLORS.map((c) => (
+                    <button
+                      key={c.value}
+                      type="button"
+                      title={c.name}
+                      aria-label={c.name}
+                      aria-pressed={label.color === c.value}
+                      onClick={() => handleLabelColorChange(label.id, c.value)}
+                      className="size-5 rounded-full border-2 transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      style={{
+                        backgroundColor: c.value,
+                        borderColor:
+                          label.color === c.value ? "white" : "transparent",
+                        outline:
+                          label.color === c.value
+                            ? `2px solid ${c.value}`
+                            : "none",
+                      }}
+                    />
+                  ))}
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Delete label ${labelName}`}
+                  onClick={() => handleDeleteLabel(label.id)}
+                  disabled={isSubmitting}
+                >
+                  <Trash2 />
+                </Button>
               </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Delete label"
-                onClick={() => handleDeleteLabel(label.id)}
-                disabled={isSubmitting}
-              >
-                <Trash2 />
-              </Button>
-            </div>
-          ))}
+            );
+          })}
           <Button
             type="button"
             variant="outline"

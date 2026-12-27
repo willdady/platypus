@@ -455,7 +455,11 @@ export function AgentsList({
         aria-label="Agents"
         wrap={(agent, card) => card({ className: "items-stretch" })}
         media={(agent) => (
-          <AgentAvatar agent={agent} className="size-12 self-start" />
+          <AgentAvatar
+            agent={agent}
+            className="size-12 self-start"
+            decorative
+          />
         )}
         isShared={(agent) => agent.scope === "organization"}
         meta={renderMeta}

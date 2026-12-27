@@ -253,6 +253,8 @@ describe("RemoveMemberDialog", () => {
     ).toBeVisible();
     expect(screen.getByText("Alpha")).toBeVisible();
     expect(screen.getByText("Beta")).toBeVisible();
+    expect(screen.getByRole("group", { name: "Alpha" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Beta" })).toBeVisible();
   });
 
   it("offers only Delete when nobody can receive a transfer", async () => {

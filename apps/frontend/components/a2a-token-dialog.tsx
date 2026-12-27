@@ -2,13 +2,16 @@
 
 import { CopyRow } from "@/components/copy-row";
 import { TokenDialog } from "@/components/bearer-token";
+import { formatDateTime } from "@/lib/format-date";
 
 export function A2aTokenDialog({
   token,
+  expiresAt,
   cardUrl,
   onClose,
 }: {
   token: string;
+  expiresAt?: string | null;
   cardUrl: string | null;
   onClose: () => void;
 }) {
@@ -44,6 +47,11 @@ export function A2aTokenDialog({
           value={cardUrl}
           copiedMessage="Agent card URL copied to clipboard"
         />
+      )}
+      {expiresAt && (
+        <p className="text-sm text-muted-foreground">
+          Expires {formatDateTime(expiresAt)}.
+        </p>
       )}
     </TokenDialog>
   );

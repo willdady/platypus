@@ -159,6 +159,16 @@ describe("AgentForm description guidance", () => {
     registerSwrData();
   });
 
+  it("names the avatar picker and styles its disabled state", () => {
+    renderCreateForm();
+
+    const picker = screen.getByRole("button", {
+      name: "Choose avatar image",
+    });
+    expect(picker).toBeEnabled();
+    expect(picker).toHaveClass("disabled:opacity-50");
+  });
+
   it("allows a 1024-character description and explains what to write", () => {
     renderCreateForm();
 

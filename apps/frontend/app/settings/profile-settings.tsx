@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TimezoneCombobox } from "@/components/timezone-combobox";
+import { IconAction } from "@/components/icon-action";
 import { useIsHydrating } from "@/hooks/use-is-hydrating";
 import { getBrowserTimezone } from "@/lib/timezones";
 import { toast } from "sonner";
@@ -113,14 +114,9 @@ function UserSettingsPage() {
           ) : (
             <div className="flex items-center justify-between group">
               <p className="font-medium">{user.name}</p>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Edit name"
-                onClick={() => setIsEditing(true)}
-              >
+              <IconAction label="Edit name" onClick={() => setIsEditing(true)}>
                 <Pencil />
-              </Button>
+              </IconAction>
             </div>
           )}
         </div>

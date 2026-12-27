@@ -75,7 +75,7 @@ export function statusBadge(status: TriggerRunStatus) {
   switch (status) {
     case "success":
       return (
-        <Badge variant="default">{TRIGGER_RUN_STATUS_LABELS.success}</Badge>
+        <Badge variant="success">{TRIGGER_RUN_STATUS_LABELS.success}</Badge>
       );
     case "failed":
       return (
@@ -84,21 +84,21 @@ export function statusBadge(status: TriggerRunStatus) {
     case "running":
       return (
         <Badge variant="secondary">
-          <Loader2 className="size-3 mr-1 animate-spin" />
+          <Loader2 className="animate-spin" />
           {TRIGGER_RUN_STATUS_LABELS.running}
         </Badge>
       );
     case "cancelled":
       return (
         <Badge variant="outline">
-          <Ban className="size-3 mr-1" />
+          <Ban />
           {TRIGGER_RUN_STATUS_LABELS.cancelled}
         </Badge>
       );
     case "suppressed":
       return (
-        <Badge variant="destructive">
-          <Ban className="size-3 mr-1" />
+        <Badge variant="secondary">
+          <Ban />
           {TRIGGER_RUN_STATUS_LABELS.suppressed}
         </Badge>
       );
@@ -118,7 +118,7 @@ const STATUS_ICONS: Record<
   failed: { icon: CircleX, className: "text-destructive" },
   running: { icon: Loader2, className: "animate-spin" },
   cancelled: { icon: Ban, className: "" },
-  suppressed: { icon: Ban, className: "text-destructive" },
+  suppressed: { icon: Ban, className: "text-muted-foreground" },
   pending: { icon: Clock, className: "" },
 };
 

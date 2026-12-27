@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/field";
 import { FormSelectField } from "@/components/form-select-field";
 import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/icon-action";
 import { Switch } from "@/components/ui/switch";
 import { SelectItem } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
@@ -208,7 +209,7 @@ function TriggerInboundFields({
         <>
           <Field
             aria-labelledby="trigger-inputs-label"
-            data-invalid={inboundConfigErrors.length > 0}
+            data-invalid={inboundConfigErrors.length > 0 || !!inputsProblem}
           >
             <FieldTitle id="trigger-inputs-label">Inputs</FieldTitle>
             <FieldDescription>
@@ -225,6 +226,10 @@ function TriggerInboundFields({
                 >
                   <Input
                     aria-label={`Input ${index + 1} name`}
+                    aria-invalid={!!inputsProblem || undefined}
+                    aria-describedby={
+                      inputsProblem ? "trigger-inputs-error" : undefined
+                    }
                     placeholder="issueKey"
                     className="font-mono sm:w-44"
                     value={input.name}
@@ -238,6 +243,10 @@ function TriggerInboundFields({
                   />
                   <Input
                     aria-label={`Input ${index + 1} description`}
+                    aria-invalid={!!inputsProblem || undefined}
+                    aria-describedby={
+                      inputsProblem ? "trigger-inputs-error" : undefined
+                    }
                     placeholder="What the agent should know about it"
                     className="flex-1"
                     value={input.description}
@@ -265,12 +274,8 @@ function TriggerInboundFields({
                         Required
                       </FieldLabel>
                     </Field>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="shrink-0"
-                      aria-label={`Remove input ${index + 1}`}
+                    <IconAction
+                      label={`Remove input ${index + 1}`}
                       onClick={() =>
                         updateInboundInputs((prev) =>
                           prev.filter((_, i) => i !== index),
@@ -279,7 +284,7 @@ function TriggerInboundFields({
                       disabled={disabled}
                     >
                       <X />
-                    </Button>
+                    </IconAction>
                   </div>
                 </div>
               ))}
@@ -302,7 +307,9 @@ function TriggerInboundFields({
                 </Button>
               </div>
             </div>
-            {inputsProblem && <FieldError>{inputsProblem}</FieldError>}
+            {inputsProblem && (
+              <FieldError id="trigger-inputs-error">{inputsProblem}</FieldError>
+            )}
             {inboundConfigErrors.map((message) => (
               <FieldError key={message}>{message}</FieldError>
             ))}

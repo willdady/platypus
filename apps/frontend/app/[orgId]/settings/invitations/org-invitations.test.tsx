@@ -113,6 +113,26 @@ describe("OrgInvitationsPage empty list", () => {
   });
 });
 
+describe("OrgInvitationsPage status badges", () => {
+  it("uses a passing neutral badge for Declined and a plain outline for Expired", async () => {
+    mockScopedSWR({
+      "/invitations": [
+        { ...invitation, id: "inv-d", status: "declined" },
+        { ...invitation, id: "inv-e", status: "expired" },
+      ],
+    });
+    await renderList(<OrgInvitationsPage />);
+
+    expect(screen.getByText("Declined")).toHaveClass(
+      "bg-secondary",
+      "text-secondary-foreground",
+    );
+    const expired = screen.getByText("Expired");
+    expect(expired).toHaveClass("text-foreground");
+    expect(expired).not.toHaveClass("bg-muted");
+  });
+});
+
 describe("OrgInvitationsPage row actions", () => {
   it("offers Delete only in a pending invitation's ⋮ menu", async () => {
     await renderList(<OrgInvitationsPage />);

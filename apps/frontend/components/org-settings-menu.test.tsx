@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { SidebarProvider } from "@/components/ui/sidebar";
 
 let pathname = "/org1/settings/members";
@@ -134,5 +134,19 @@ describe("OrgSettingsMenu links", () => {
 
     expectActive("MCP Servers", true);
     expectActive("Members", false);
+  });
+
+  it("labels the settings nav and marks the current page", () => {
+    pathname = "/org1/settings/members";
+    renderMenu();
+
+    const nav = screen.getByRole("navigation", { name: "Settings" });
+    expect(within(nav).getByRole("link", { name: "Members" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(
+      within(nav).getByRole("link", { name: "General" }),
+    ).not.toHaveAttribute("aria-current");
   });
 });
