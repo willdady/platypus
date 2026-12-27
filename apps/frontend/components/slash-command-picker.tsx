@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import type { MouseEvent } from "react";
 import { cn } from "@/lib/utils";
 import type { SlashCommandPickerProps } from "@/lib/slash-commands";
@@ -13,6 +14,10 @@ export function SlashCommandPicker({
   optionId,
   onSelect,
 }: SlashCommandPickerProps) {
+  const activeOptionRef = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (open) activeOptionRef.current?.scrollIntoView({ block: "nearest" });
+  }, [activeName, open]);
   if (!open) return null;
 
   // why: no popover — focus stays in the textarea, or a mobile keyboard closes
@@ -49,6 +54,7 @@ export function SlashCommandPicker({
                 )}
                 id={optionId(item.name)}
                 key={item.name}
+                ref={item.name === activeName ? activeOptionRef : undefined}
                 onClick={() => onSelect(item.name)}
                 onMouseDown={keepFocus}
                 role="option"
