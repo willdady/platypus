@@ -81,9 +81,15 @@ function setup(
 }
 
 function inboxRead() {
-  const call = read.calls.at(-1);
+  const call = read.calls.at(0);
   if (!call) throw new Error("the inbox was never read");
   return call;
+}
+
+function pollFor(results: InboxEntryView[], ...args: Parameters<typeof setup>) {
+  read.data = { results };
+  setup(...args);
+  return read.calls.at(-1)?.config?.refreshInterval;
 }
 
 beforeEach(() => {
@@ -102,28 +108,12 @@ describe("reading the inbox", () => {
   });
 
   it("polls while entries are waiting and this tab has no live stream", () => {
-    setup(false);
-    const refreshInterval = inboxRead().config?.refreshInterval as (
-      data: unknown,
-    ) => number;
-
-    expect(refreshInterval({ results: [entry("one")] })).toBe(
-      INBOX_POLL_INTERVAL_MS,
-    );
-    expect(refreshInterval({ results: [] })).toBe(0);
-
-    setup(true);
-    const liveRefreshInterval = inboxRead().config?.refreshInterval as (
-      data: unknown,
-    ) => number;
-    expect(liveRefreshInterval({ results: [entry("one")] })).toBe(0);
+    expect(pollFor([entry("one")])).toBe(INBOX_POLL_INTERVAL_MS);
+    expect(pollFor([])).toBe(0);
+    expect(pollFor([entry("one")], true)).toBe(0);
   });
 
   it("does not poll for waiting task results", () => {
-    setup(false);
-    const refreshInterval = inboxRead().config?.refreshInterval as (
-      data: unknown,
-    ) => number;
     const waitingResult: InboxEntryView = {
       ...entry("task_result_child-1"),
       kind: "task_result",
@@ -133,33 +123,22 @@ describe("reading the inbox", () => {
       taskOutcome: "succeeded",
     };
 
-    expect(refreshInterval({ results: [waitingResult] })).toBe(0);
+    expect(pollFor([waitingResult])).toBe(0);
   });
 
   it("polls the waiting list every 3 seconds while a task runs or a result can start a reply", () => {
-    setup(false, { taskRunning: true });
-    const taskInterval = inboxRead().config?.refreshInterval as (
-      data: unknown,
-    ) => number;
-    expect(taskInterval({ results: [] })).toBe(
+    expect(pollFor([], false, { taskRunning: true })).toBe(
       AGENT_SESSION_LIST_POLL_INTERVAL_MS,
     );
-
-    setup(false, { resultWaiting: true });
-    const resultInterval = inboxRead().config?.refreshInterval as (
-      data: unknown,
-    ) => number;
-    expect(resultInterval({ results: [] })).toBe(
+    expect(pollFor([], false, { resultWaiting: true })).toBe(
       AGENT_SESSION_LIST_POLL_INTERVAL_MS,
     );
-
-    setup(false, { taskRunning: true, resultWaiting: true });
-    const waitingInterval = inboxRead().config?.refreshInterval as (
-      data: unknown,
-    ) => number;
-    expect(waitingInterval({ results: [entry("one")] })).toBe(
-      INBOX_POLL_INTERVAL_MS,
-    );
+    expect(
+      pollFor([entry("one")], false, {
+        taskRunning: true,
+        resultWaiting: true,
+      }),
+    ).toBe(INBOX_POLL_INTERVAL_MS);
   });
 
   it("returns the waiting entries from the read", () => {

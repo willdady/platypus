@@ -6,6 +6,7 @@ import type {
 import type { ChatStatus as TurnStatus } from "ai";
 import { toast } from "sonner";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
+import { useRefreshEvery } from "@/hooks/use-refresh-every";
 import { useRevalidateOnRestore } from "@/hooks/use-revalidate-on-restore";
 import { useResetOnChange } from "@/hooks/use-reset-on-change";
 import { optionalFetcher } from "@/lib/utils";
@@ -82,20 +83,7 @@ export function useAgentSessionTranscript({
   } = useScopedSWR<AgentSessionType | null>(
     `sessions/${agentSessionId}`,
     scope,
-    {
-      fetcher: optionalFetcher,
-      refreshInterval: (data) =>
-        turnPollIntervalMs(
-          {
-            runStatus: data?.status,
-            turnStatus: status,
-            turnEstablished,
-          },
-          inboxWaiting,
-          taskRunning,
-          resultWaiting,
-        ),
-    },
+    { fetcher: optionalFetcher },
   );
 
   const refreshAgentSession = useCallback(() => {
@@ -109,6 +97,11 @@ export function useAgentSessionTranscript({
     turnStatus: status,
     turnEstablished,
   };
+  useRefreshEvery(
+    `sessions/${agentSessionId}`,
+    scope,
+    turnPollIntervalMs(runBelief, inboxWaiting, taskRunning, resultWaiting),
+  );
   const rowIsLive = agentSessionData?.status === "running";
 
   const switchRef = useRef<SwitchRun | null>(null);
