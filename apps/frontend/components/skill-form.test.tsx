@@ -14,6 +14,7 @@ import {
   swrMock,
   resetFormHarness,
   setDataFor,
+  setError,
   setLoading,
   setupUser,
   stubAcceptedSave,
@@ -126,6 +127,24 @@ describe("SkillForm Agent choices", () => {
     expect(
       screen.queryByRole("switch", { name: /Shared Helper/ }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("SkillForm Agent read failure", () => {
+  beforeEach(() => {
+    resetFormHarness();
+  });
+
+  it("shows the Agents read failure with a retry instead of hiding the card", () => {
+    setDataFor("/agents", undefined);
+    setError(new Error("500"), "/agents");
+
+    render(<SkillForm orgId="o1" workspaceId="ws1" />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Failed to load agents/,
+    );
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 });
 

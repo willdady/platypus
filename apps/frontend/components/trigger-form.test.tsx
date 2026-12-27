@@ -10,6 +10,7 @@ import {
   authMock,
   swrMock,
   setDataFor,
+  setError,
   setLoading,
   resetFormHarness,
   authState,
@@ -270,6 +271,44 @@ describe("TriggerForm — success feedback", () => {
       expect(toastSuccess).toHaveBeenCalledWith("Trigger deleted"),
     );
     expect(push).toHaveBeenCalledWith("/org1/workspace/ws1");
+  });
+});
+
+describe("TriggerForm — secondary reads", () => {
+  it("shows the agents read failure with a retry", async () => {
+    setDataFor("/agents", undefined);
+    setError(new Error("500"), "/agents");
+    render(<TriggerForm orgId="org1" workspaceId="ws1" />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Failed to load agents/,
+    );
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("shows the boards read failure in the event filter", async () => {
+    setDataFor("/boards", undefined);
+    setError(new Error("500"), "/boards");
+    await renderEventTriggerForm();
+    fireEvent.click(screen.getByLabelText("card.updated"));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Failed to load boards/,
+    );
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("shows the columns read failure after a board is picked", async () => {
+    setDataFor("/boards/board-1/state", undefined);
+    setError(new Error("500"), "/boards/board-1/state");
+    await renderEventTriggerForm();
+    fireEvent.click(screen.getByLabelText("card.updated"));
+    await selectOption("All boards", "Board One");
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Failed to load columns/,
+    );
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 });
 

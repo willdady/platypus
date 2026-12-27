@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { ListError } from "@/components/list-state";
 import { FieldError, FieldGroup } from "@/components/ui/field";
 import { useBackendUrl } from "@/components/auth-provider";
 import { useScopedList } from "@/hooks/use-scoped-list";
@@ -45,8 +46,12 @@ export function TransferWorkspaceAction({
   const backendUrl = useBackendUrl();
   const router = useRouter();
   const { data: workspace } = useWorkspace(orgId, workspaceId);
-  const { data: membersData, results: members } =
-    useScopedList<OrgMemberListItem>("members", { orgId });
+  const {
+    data: membersData,
+    results: members,
+    error: membersError,
+    mutate: mutateMembers,
+  } = useScopedList<OrgMemberListItem>("members", { orgId });
 
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<"choose" | "confirm">("choose");
@@ -80,7 +85,17 @@ export function TransferWorkspaceAction({
     },
   });
 
-  if (!workspace || !membersData) return null;
+  if (!workspace) return null;
+  if (membersError && !membersData) {
+    return (
+      <ListError
+        error={membersError}
+        subject="members"
+        onRetry={() => void mutateMembers()}
+      />
+    );
+  }
+  if (!membersData) return null;
   const recipients = transferRecipients(members, workspace.ownerId);
   const nameOf = (userId: string) =>
     members.find((m) => m.userId === userId)?.user.name ?? "The current owner";

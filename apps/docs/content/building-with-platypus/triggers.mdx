@@ -74,8 +74,10 @@ A One-off Trigger is spent once it fires. It stays switched off for good: you
 cannot re-enable it or change its schedule, so its form greys out the schedule
 and **Enabled**. Every other field stays editable, and you can delete it. To run it again, [clone it](#clone-a-trigger).
 A fired One-off Trigger drops out of the Triggers list and the Workspace home
-count; switch on **Show fired** above the list to see it. **Show fired** is greyed out while the list shows only **Event** or
-**Inbound** Triggers, since only a Cron Trigger can be a One-off. It is deleted, together with its run, **7 days** after that run ends,
+count; switch on **Show fired** above the list to see it. When the only matching
+Triggers are fired One-offs, the list says so instead of looking empty. **Show
+fired** is greyed out while the list shows only **Event** or **Inbound**
+Triggers, since only a Cron Trigger can be a One-off. It is deleted, together with its run, **7 days** after that run ends,
 whether the run succeeded or not.
 
 A Workspace holds at most **50** One-off Triggers that have not fired yet,

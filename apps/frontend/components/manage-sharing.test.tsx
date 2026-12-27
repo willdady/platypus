@@ -11,6 +11,7 @@ import {
   stubAcceptedSave,
   stubRejectedSave,
   mutate,
+  type ListRead,
 } from "@/test/list-test-harness";
 
 vi.mock("@/components/auth-provider", () => authMock);
@@ -23,8 +24,8 @@ function renderDialog({
   attached = [],
   workspaces = [],
 }: {
-  attached?: { workspaceId: string; workspaceName: string }[];
-  workspaces?: { id: string; name: string }[];
+  attached?: ListRead;
+  workspaces?: ListRead;
 }) {
   mockScopedSWR({ "/attachments?": attached, "/workspaces": workspaces });
   return renderList(
@@ -175,6 +176,58 @@ describe("loading states", () => {
       screen.queryByText("Not shared with any workspace yet."),
     ).not.toBeInTheDocument();
     expect(screen.queryByText("No workspaces found.")).not.toBeInTheDocument();
+  });
+
+  it("shows the attachments read failure with a retry instead of claiming none", async () => {
+    mockScopedSWR({
+      "/attachments?": { error: new Error("500") },
+      "/workspaces": [],
+    });
+    await renderList(
+      <ManageAttachmentsDialog
+        orgId="org1"
+        resourceType="agent"
+        resource={{ id: "a1", name: "Support Bot" }}
+        onClose={() => {}}
+      />,
+    );
+
+    expect(screen.getByText(/Failed to load attachments/)).toBeInTheDocument();
+    expect(
+      screen.queryByText("Not shared with any workspace yet."),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mutate).toHaveBeenCalled();
+  });
+
+  it("shows the workspaces read failure with a retry instead of claiming none", async () => {
+    mockScopedSWR({
+      "/attachments?": [],
+      "/workspaces": { error: new Error("500") },
+    });
+    await renderList(
+      <ManageAttachmentsDialog
+        orgId="org1"
+        resourceType="agent"
+        resource={{ id: "a1", name: "Support Bot" }}
+        onClose={() => {}}
+      />,
+    );
+
+    expect(screen.getByText(/Failed to load workspaces/)).toBeInTheDocument();
+    expect(screen.queryByText("No workspaces found.")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mutate).toHaveBeenCalled();
+  });
+
+  it('shows the badge\'s read failure instead of "0 workspaces"', async () => {
+    mockScopedSWR({ "/attachments?": { error: new Error("500") } });
+    await renderList(
+      <SharedWithBadge orgId="org1" resourceType="agent" resourceId="a1" />,
+    );
+
+    expect(screen.getByText("Workspaces unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("0 workspaces")).not.toBeInTheDocument();
   });
 
   it('shows the badge\'s placeholder, not "0 workspaces", while its read loads', async () => {

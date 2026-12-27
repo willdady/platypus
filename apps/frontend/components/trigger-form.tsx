@@ -10,6 +10,7 @@ import { FormAdvancedSection } from "@/components/form-advanced-section";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { DetailFormState } from "@/components/detail-form-state";
 import { FormFooterButtons } from "@/components/form-footer-buttons";
+import { ReadErrorAlert } from "@/components/read-error-alert";
 import {
   CollapsibleSkeleton,
   FieldSkeleton,
@@ -173,10 +174,14 @@ function TriggerForm({
   const { ownsWorkspace } = useAuth();
   const readOnly = !ownsWorkspace;
 
-  const { results: agents, isLoading: agentsLoading } = useScopedList<Agent>(
-    "agents",
-    scope,
-  );
+  const {
+    data: agentsData,
+    results: agents,
+    error: agentsError,
+    isLoading: agentsLoading,
+    mutate: mutateAgents,
+  } = useScopedList<Agent>("agents", scope);
+  const agentsFailed = Boolean(agentsError && !agentsData);
   // why: derived, not written into the form, so a revalidated list can't overwrite the pick
   const defaultAgentId = triggerId ? "" : (agents[0]?.id ?? "");
 
@@ -406,6 +411,14 @@ function TriggerForm({
                   </SelectItem>
                 ))}
               </FormSelectField>
+
+              {agentsFailed && (
+                <ReadErrorAlert
+                  error={agentsError}
+                  subject="agents"
+                  onRetry={() => void mutateAgents()}
+                />
+              )}
 
               <ExpandableTextarea
                 id="instruction"

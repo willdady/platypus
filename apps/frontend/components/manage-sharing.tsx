@@ -37,6 +37,7 @@ import { ATTACHMENT_RESOURCE_LABELS } from "@/lib/attachment-resource";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useBackendUrl } from "@/components/auth-provider";
 import type { NamedResource } from "@/hooks/use-shared-resource-actions";
+import { ListError } from "@/components/list-state";
 import { LoadingRegion } from "@/components/list-skeletons";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AttachmentResourceType } from "@platypus/schemas";
@@ -119,17 +120,33 @@ export function SharedWithBadge({
   resourceType: AttachmentResourceType;
   resourceId: string;
 }) {
-  const { results: attached, isLoading } = useAttachments(
-    orgId,
-    resourceType,
-    resourceId,
-  );
+  const {
+    data,
+    results: attached,
+    error,
+    isLoading,
+  } = useAttachments(orgId, resourceType, resourceId);
   const count = attached.length;
 
   // why: skeleton sized to the loaded badge, so a count never reads as 0 first
   if (isLoading) {
     return (
       <Skeleton className="h-4 w-20" aria-label="Loading shared workspaces" />
+    );
+  }
+
+  if (error && !data) {
+    return (
+      <Tooltip>
+        <TooltipTrigger
+          className="flex items-center gap-1 cursor-default text-xs text-destructive"
+          onClick={(e) => e.preventDefault()}
+        >
+          <TriangleAlert className="size-3" />
+          Workspaces unavailable
+        </TooltipTrigger>
+        <TooltipContent>Couldn&apos;t load shared workspaces.</TooltipContent>
+      </Tooltip>
     );
   }
 
@@ -201,16 +218,26 @@ function ManageAttachmentsContent({
   const [error, setError] = useState<string | null>(null);
 
   const {
+    data: attachedData,
     results: attached,
+    error: attachedError,
     isLoading: attLoading,
     mutate: mutateAtt,
   } = useAttachments(orgId, resourceType, resource.id);
+  const attachedFailed = Boolean(attachedError && !attachedData);
   const attachedIds = new Set(attached.map((a) => a.workspaceId));
 
-  const { results: allWorkspaces, isLoading: wsLoading } = useScopedList<{
+  const {
+    data: workspacesData,
+    results: allWorkspaces,
+    error: workspacesError,
+    isLoading: wsLoading,
+    mutate: mutateWorkspaces,
+  } = useScopedList<{
     id: string;
     name: string;
   }>("workspaces", { orgId });
+  const workspacesFailed = Boolean(workspacesError && !workspacesData);
   const workspaces = sortByName(allWorkspaces);
 
   const toggle = async (workspaceId: string, isAttached: boolean) => {
@@ -274,6 +301,12 @@ function ManageAttachmentsContent({
           <Skeleton className="h-badge w-24 rounded-full" />
           <Skeleton className="h-badge w-20 rounded-full" />
         </LoadingRegion>
+      ) : attachedFailed ? (
+        <ListError
+          error={attachedError}
+          subject="attachments"
+          onRetry={() => void mutateAtt()}
+        />
       ) : count > 0 ? (
         <div className="flex flex-wrap gap-1">
           {attached.map((a) => (
@@ -309,31 +342,39 @@ function ManageAttachmentsContent({
                 </div>
               ))}
             </LoadingRegion>
+          ) : workspacesFailed ? (
+            <ListError
+              error={workspacesError}
+              subject="workspaces"
+              onRetry={() => void mutateWorkspaces()}
+            />
           ) : (
-            <CommandEmpty>No workspaces found.</CommandEmpty>
+            <>
+              <CommandEmpty>No workspaces found.</CommandEmpty>
+              <CommandGroup>
+                {workspaces.map((ws) => {
+                  // why: append the id so equal-named workspaces stay distinct; search matches name
+                  const isAtt = attachedIds.has(ws.id);
+                  return (
+                    <CommandItem
+                      key={ws.id}
+                      value={`${ws.name} ${ws.id}`}
+                      disabled={busyId === ws.id}
+                      onSelect={() => toggle(ws.id, isAtt)}
+                    >
+                      <Check
+                        className={cn(
+                          "mr-2 size-4",
+                          isAtt ? "opacity-100" : "opacity-0",
+                        )}
+                      />
+                      {ws.name}
+                    </CommandItem>
+                  );
+                })}
+              </CommandGroup>
+            </>
           )}
-          <CommandGroup>
-            {workspaces.map((ws) => {
-              // why: append the id so equal-named workspaces stay distinct; search matches name
-              const isAtt = attachedIds.has(ws.id);
-              return (
-                <CommandItem
-                  key={ws.id}
-                  value={`${ws.name} ${ws.id}`}
-                  disabled={busyId === ws.id}
-                  onSelect={() => toggle(ws.id, isAtt)}
-                >
-                  <Check
-                    className={cn(
-                      "mr-2 size-4",
-                      isAtt ? "opacity-100" : "opacity-0",
-                    )}
-                  />
-                  {ws.name}
-                </CommandItem>
-              );
-            })}
-          </CommandGroup>
         </CommandList>
       </Command>
 

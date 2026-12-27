@@ -8,6 +8,7 @@ import {
 import {
   authMock,
   mockScopedSWR,
+  mutate,
   renderList,
   resetListHarness,
   stubAcceptedSave,
@@ -119,6 +120,23 @@ describe("TransferWorkspaceAction", () => {
       newOwnerId: "u-new",
       keepHistory: true,
     });
+  });
+
+  it("shows the members read failure with a retry instead of hiding the action", async () => {
+    mockScopedSWR(
+      {
+        "/workspaces/ws-1": { data: workspace },
+        "/members": { error: new Error("500") },
+      },
+      { strict: true },
+    );
+    await renderAction();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Failed to load members/,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mutate).toHaveBeenCalled();
   });
 
   it("shows a field-mapped refusal on the recipient field, without a toast", async () => {

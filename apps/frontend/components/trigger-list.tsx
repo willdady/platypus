@@ -7,7 +7,7 @@ import { ALL } from "@/lib/search-params";
 import { TOKEN_STATUS_LABELS, TOKEN_STATUS_VARIANTS } from "@/lib/bearer-token";
 import { pickKeys, sortByName } from "@/lib/utils";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
-import { ListState } from "@/components/list-state";
+import { ListError, ListState } from "@/components/list-state";
 import { CardGridSkeleton, SkeletonLine } from "@/components/list-skeletons";
 import { EntityCardList } from "@/components/entity-card-list";
 import { RowActionsMenu } from "@/components/row-actions-menu";
@@ -253,7 +253,13 @@ export function TriggerList({
     results: triggerRows,
   } = useScopedList<Trigger>(triggerListEntity({ includeFired: true }), scope);
 
-  const { results: agents } = useScopedList<Agent>("agents", scope);
+  const {
+    data: agentsData,
+    results: agents,
+    error: agentsError,
+    mutate: mutateAgents,
+  } = useScopedList<Agent>("agents", scope);
+  const agentsFailed = Boolean(agentsError && !agentsData);
 
   const agentsById = Object.fromEntries(agents.map((a) => [a.id, a]));
 
@@ -373,13 +379,34 @@ export function TriggerList({
 
   const page = pageItems(shown, TRIGGERS_PAGE_SIZE);
 
-  const empty = !allTriggers.length ? (
-    <ListState variant="empty">No triggers yet.</ListState>
-  ) : !triggers.length ? null : (
+  const showFiredDisabled = typeFilter === "event" || typeFilter === "inbound";
+  const hasHiddenFiredTrigger =
+    !showFired &&
+    !showFiredDisabled &&
+    allTriggers.some(
+      (trigger) =>
+        hasFired(trigger) &&
+        (typeFilter === ALL || trigger.type === typeFilter),
+    );
+  const noTypeTriggers = (
     <ListState variant="empty">
       No {typeFilter === ALL ? "matching" : TRIGGER_TYPE_LABELS[typeFilter]}{" "}
       triggers to show.
     </ListState>
+  );
+
+  const empty = !allTriggers.length ? (
+    <ListState variant="empty">No triggers yet.</ListState>
+  ) : !triggers.length ? (
+    hasHiddenFiredTrigger ? (
+      <ListState variant="empty">
+        Only fired triggers here. Turn on Show fired to see them.
+      </ListState>
+    ) : (
+      noTypeTriggers
+    )
+  ) : (
+    noTypeTriggers
   );
 
   const renderBadges = (trigger: Serialized<Trigger>) => (
@@ -487,6 +514,15 @@ export function TriggerList({
   return withFooter(
     <>
       {controls}
+      {agentsFailed && (
+        <div className="mb-4">
+          <ListError
+            error={agentsError}
+            subject="agents"
+            onRetry={() => void mutateAgents()}
+          />
+        </div>
+      )}
       <EntityCardList
         items={page.items}
         ghosts={page}

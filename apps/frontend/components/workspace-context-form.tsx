@@ -258,7 +258,9 @@ export function WorkspaceContextForm({ contextId }: { contextId?: string }) {
                   <Select
                     value={formData.workspaceId ?? ""}
                     onValueChange={(value) => setField("workspaceId", value)}
-                    disabled={workspacesLoading}
+                    disabled={
+                      workspacesLoading || availableWorkspaces.length === 0
+                    }
                   >
                     <SelectTrigger
                       id="workspace"
@@ -268,7 +270,11 @@ export function WorkspaceContextForm({ contextId }: { contextId?: string }) {
                         placeholder={
                           workspacesLoading
                             ? "Loading workspaces…"
-                            : "Select workspace"
+                            : availableWorkspaces.length === 0
+                              ? workspaces.length === 0
+                                ? "No workspaces available"
+                                : "Every workspace already has a context"
+                              : "Select workspace"
                         }
                       />
                     </SelectTrigger>
