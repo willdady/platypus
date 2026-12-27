@@ -229,7 +229,7 @@ describe("editing a User fact", () => {
          WHERE "id" IN ('fact-1', 'fact-2') ORDER BY "id"`,
       );
 
-      await expect(edit("fact-2", "lives in melbourne")).rejects.toBeInstanceOf(
+      await expect(edit("fact-2", "lives in melbourne")).rejects.toThrow(
         ConflictError,
       );
 
@@ -266,7 +266,7 @@ describe("editing a User fact", () => {
       `UPDATE "user_fact" SET "text" = 'Lives in Melbourne.' WHERE "id" = 'fact-1'`,
     );
 
-    await expect(edit("fact-2", "Lives in Melbourne")).rejects.toBeInstanceOf(
+    await expect(edit("fact-2", "Lives in Melbourne")).rejects.toThrow(
       ConflictError,
     );
 
@@ -281,9 +281,7 @@ describe("editing a User fact", () => {
   });
 
   it("returns NotFound for an unknown fact id even when its text matches another fact", async () => {
-    await expect(edit("missing-fact", "Fact 1")).rejects.toBeInstanceOf(
-      NotFoundError,
-    );
+    await expect(edit("missing-fact", "Fact 1")).rejects.toThrow(NotFoundError);
   });
 
   it("lets only one of two simultaneous edits take the same text", async () => {
@@ -313,7 +311,7 @@ describe("editing a User fact", () => {
   });
 
   it("refuses an edit whose Owner id does not match the Workspace", async () => {
-    await expect(edit("fact-1", "Not mine", "u2")).rejects.toBeInstanceOf(
+    await expect(edit("fact-1", "Not mine", "u2")).rejects.toThrow(
       NotFoundError,
     );
 
@@ -341,7 +339,7 @@ describe("editing a User fact", () => {
       throw error;
     }
 
-    await expect(call).rejects.toBeInstanceOf(NotFoundError);
+    await expect(call).rejects.toThrow(NotFoundError);
     const { rows } = await client.query<{ text: string }>(
       `SELECT "text" FROM "user_fact" WHERE "id" = 'fact-1'`,
     );
@@ -354,7 +352,7 @@ describe("deleting a User fact", () => {
     deleteUserFact(db, { workspaceId: "ws-1", ownerId }, factId);
 
   it("refuses a delete whose Owner id does not match the Workspace", async () => {
-    await expect(remove("fact-1", "u2")).rejects.toBeInstanceOf(NotFoundError);
+    await expect(remove("fact-1", "u2")).rejects.toThrow(NotFoundError);
 
     const { rows } = await client.query<{ id: string }>(
       `SELECT "id" FROM "user_fact" WHERE "id" = 'fact-1'`,
@@ -380,7 +378,7 @@ describe("deleting a User fact", () => {
       throw error;
     }
 
-    await expect(call).rejects.toBeInstanceOf(NotFoundError);
+    await expect(call).rejects.toThrow(NotFoundError);
     const { rows } = await client.query<{ id: string }>(
       `SELECT "id" FROM "user_fact" WHERE "id" = 'fact-1'`,
     );

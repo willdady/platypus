@@ -31,17 +31,17 @@ function fact(over: Row = {}): Row {
   };
 }
 
-function world(facts: Row[] = []) {
+function world(facts: Row[] = [], ownerId = "owner-1") {
   return seedDb({
     organization: [{ id: orgId, name: "Acme" }],
     workspace: [
-      { id: workspaceId, organizationId: orgId, ownerId: "owner-1" },
+      { id: workspaceId, organizationId: orgId, ownerId },
       { id: "ws-2", organizationId: orgId, ownerId: "other-owner" },
     ],
     organization_member: [
       {
         id: "m-owner",
-        userId: "owner-1",
+        userId: ownerId,
         organizationId: orgId,
         role: "member",
       },
@@ -262,6 +262,18 @@ describe("User fact routes", () => {
     });
 
     expect(res.status).toBe(404);
+  });
+
+  it.each([
+    ["PATCH", () => patch("fact-1", { text: "Updated" })],
+    ["DELETE", () => app.request(`${baseUrl}/fact-1`, { method: "DELETE" })],
+  ])("acts as the signed-in Workspace Owner for %s", async (_, request) => {
+    world([fact()], "owner-2");
+    mockSession({ id: "owner-2" });
+
+    const res = await request();
+
+    expect(res.status).toBe(200);
   });
 
   it.each([

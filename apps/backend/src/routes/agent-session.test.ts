@@ -135,7 +135,11 @@ const withAgentSessionTimestamps = (rows: Store): Store =>
       }
     : rows;
 
-const seedTenant = (rows: Store = {}, owner = "user-1") =>
+const seedTenant = (
+  rows: Store = {},
+  owner = "user-1",
+  options: FakeDbOptions = {},
+) =>
   seedDb(
     {
       organization_member: [
@@ -166,6 +170,7 @@ const seedTenant = (rows: Store = {}, owner = "user-1") =>
       unique: {
         agent_session: [{ name: "agent_session_pkey", columns: ["id"] }],
       },
+      ...options,
     },
   );
 
@@ -2156,6 +2161,36 @@ describe("Session Routes", () => {
         workspaceId,
         "user-1",
       );
+    });
+
+    it("404s and keeps the Session when the Owner changes before the lock is taken", async () => {
+      mockSession();
+      const fake = seedTenant(
+        {
+          agent_session: [{ id: "chat-1", workspaceId }],
+        },
+        "user-1",
+        {
+          // why: the lock re-reads the Workspace under FOR UPDATE, after middleware checked the Owner
+          onQuery: (query) => {
+            if (
+              query.kind === "select" &&
+              query.table === "workspace" &&
+              query.lock === "update"
+            ) {
+              throw new NotFoundError("Workspace not found");
+            }
+          },
+        },
+      );
+
+      const res = await app.request(`${baseUrl}/chat-1`, {
+        method: "DELETE",
+      });
+
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: "Workspace not found" });
+      expect(fake.tables.agent_session).toHaveLength(1);
     });
 
     it("lets an Org Admin list Sessions but not delete them", async () => {
