@@ -107,6 +107,7 @@ import { useTurn } from "@/hooks/use-turn";
 import { resultWaitingForAutomaticReply } from "@/lib/turn-recovery";
 import { useStopAgentSession } from "@/hooks/use-stop-agent-session";
 import { useMutation } from "@/hooks/use-mutation";
+import { silentSubmitError } from "@/lib/silent-submit-error";
 import { Dialog, DialogTrigger } from "./ui/dialog";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import {
@@ -690,7 +691,7 @@ export function AgentSessionView({
       const outcome = await compact(argument);
       if (outcome.outcome !== "success") {
         toast.error(outcome.message);
-        throw new Error(outcome.message);
+        throw silentSubmitError();
       }
       refreshAgentSession();
     },
@@ -1194,6 +1195,9 @@ export function AgentSessionView({
   };
 
   const handleSubmit = async (message: PromptInputMessage) => {
+    if (compacting) {
+      throw silentSubmitError();
+    }
     if (turnInFlight) {
       throw new Error("A reply is still running");
     }
@@ -1214,7 +1218,11 @@ export function AgentSessionView({
     }
     const uploads = await sendableUploads(message);
     if (!turn.send({ ...message, sandboxUploads: uploads })) {
-      throw new Error("The turn did not start");
+      if (runHeldElsewhere) {
+        throw new Error("A reply is still running");
+      }
+      // why: useTurn already toasted its refusal (e.g. no Agent selected)
+      throw silentSubmitError();
     }
     markMessageSent();
   };
@@ -1646,6 +1654,7 @@ export function AgentSessionView({
                     // why: a tooltip closes on Escape and would swallow the press meant to stop
                     <PromptInputSubmit
                       status={composerStatus}
+                      disabled={compacting}
                       {...(turnInFlight && {
                         type: "button",
                         onClick: (

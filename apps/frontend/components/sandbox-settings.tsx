@@ -504,11 +504,21 @@ function SandboxSettings({
     setIsConfiguring(false);
   }
 
+  function seedDefaultForm() {
+    seedFormData({ ...DEFAULT_FORM, backend: backends[0]?.backend ?? "" });
+    setValidationErrors({});
+  }
+
   async function clearDeleted() {
     await mutate(null, { revalidate: false });
     setIsConfiguring(false);
-    seedFormData(DEFAULT_FORM);
+    seedDefaultForm();
     void mutate();
+  }
+
+  function resetToDefault() {
+    setIsConfiguring(false);
+    seedDefaultForm();
   }
 
   const handleSave = () => {
@@ -801,11 +811,7 @@ function SandboxSettings({
             <Button
               type="button"
               variant="ghost"
-              onClick={() => {
-                setIsConfiguring(false);
-                setFormData(DEFAULT_FORM);
-                setValidationErrors({});
-              }}
+              onClick={resetToDefault}
               disabled={isSubmitting}
             >
               Cancel

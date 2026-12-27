@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { PromptInputMessage } from "./ai-elements/prompt-input";
+import { silentSubmitError } from "@/lib/silent-submit-error";
 import { AgentSessionComposer } from "./agent-session-composer";
 import type { InboxRestore } from "@/lib/agent-session-inbox";
 import { reportPdf } from "@/test/agent-session-test-fixtures";
@@ -482,11 +483,32 @@ describe("sending a message", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
-    await waitFor(() =>
-      expect(toastError).toHaveBeenCalledWith(
-        "Your message couldn't be sent. Try again.",
-      ),
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith("send failed"));
+    expect(screen.getByLabelText("Message")).toHaveValue("keep me");
+    expect(screen.getByText("note.txt")).toBeInTheDocument();
+  });
+
+  it("keeps the text and attachments without an error when a submit is cancelled", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        blob: async () => new Blob(["hi"], { type: "text/plain" }),
+      }),
     );
+    const onSubmit = vi.fn().mockRejectedValue(silentSubmitError());
+    setup({ onSubmit });
+    fireEvent.change(screen.getByLabelText("Message"), {
+      target: { value: "keep me" },
+    });
+    const input = screen.getByLabelText<HTMLInputElement>("Upload files");
+    fireEvent.change(input, {
+      target: { files: [new File(["hi"], "note.txt", { type: "text/plain" })] },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(toastError).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Message")).toHaveValue("keep me");
     expect(screen.getByText("note.txt")).toBeInTheDocument();
   });

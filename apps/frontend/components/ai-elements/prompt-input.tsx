@@ -24,6 +24,7 @@ import {
   type SpeechToTextFaultCode,
 } from "@/hooks/use-speech-to-text";
 import { isImageAttachment } from "@/lib/message-parts";
+import { isSilentSubmitError } from "@/lib/silent-submit-error";
 import { cn } from "@/lib/utils";
 import {
   SANDBOX_TRANSFER_MAX_BYTES,
@@ -165,7 +166,7 @@ export function PromptInputAttachment({
           {...props}
         >
           <div className="relative size-5 shrink-0">
-            <div className="absolute inset-0 flex size-5 items-center justify-center overflow-hidden rounded bg-background transition-opacity group-hover:opacity-0">
+            <div className="absolute inset-0 flex size-5 items-center justify-center overflow-hidden rounded bg-background transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 pointer-coarse:opacity-100">
               {isImage ? (
                 // why: a blob:/data:/backend URL cannot go through the Next image optimizer
                 // eslint-disable-next-line @next/next/no-img-element
@@ -183,22 +184,23 @@ export function PromptInputAttachment({
                 </div>
               )}
             </div>
-            <Button
-              aria-label="Remove attachment"
-              className="absolute inset-0 size-5 rounded p-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 [&>svg]:size-2.5"
-              onClick={(e) => {
-                e.stopPropagation();
-                attachments.remove(data.id);
-              }}
-              type="button"
-              variant="ghost"
-            >
-              <XIcon />
-              <span className="sr-only">Remove</span>
-            </Button>
           </div>
 
           <span className="flex-1 truncate">{attachmentLabel}</span>
+
+          <Button
+            aria-label="Remove attachment"
+            className="absolute left-1.5 top-1/2 size-5 -translate-y-1/2 rounded p-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 pointer-coarse:static pointer-coarse:pointer-events-auto pointer-coarse:translate-y-0 pointer-coarse:opacity-100 [&>svg]:size-2.5"
+            onClick={(e) => {
+              e.stopPropagation();
+              attachments.remove(data.id);
+            }}
+            type="button"
+            variant="ghost"
+          >
+            <XIcon />
+            <span className="sr-only">Remove</span>
+          </Button>
         </div>
       </HoverCardTrigger>
       <HoverCardContent align="start" className="w-auto p-2">
@@ -246,26 +248,26 @@ export function PromptInputSandboxUpload({ data }: { data: SandboxChip }) {
       title={`${data.name} (${formatFileSize(data.size)})`}
     >
       <div className="relative size-5 shrink-0">
-        <div className="absolute inset-0 flex size-5 items-center justify-center text-muted-foreground transition-opacity group-hover:opacity-0">
+        <div className="absolute inset-0 flex size-5 items-center justify-center text-muted-foreground transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 pointer-coarse:opacity-100">
           <FileIcon className="size-3" />
         </div>
-        <Button
-          aria-label="Remove Sandbox upload"
-          className="absolute inset-0 size-5 rounded p-0 opacity-0 transition-opacity group-hover:opacity-100 [&>svg]:size-2.5"
-          onClick={(e) => {
-            e.stopPropagation();
-            attachments.remove(data.id);
-          }}
-          type="button"
-          variant="ghost"
-        >
-          <XIcon />
-        </Button>
       </div>
       <span className="truncate">{data.name}</span>
       <span className="rounded bg-muted px-1 text-muted-foreground text-xs">
         Sandbox
       </span>
+      <Button
+        aria-label="Remove Sandbox upload"
+        className="absolute left-1.5 top-1/2 size-5 -translate-y-1/2 rounded p-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 pointer-coarse:static pointer-coarse:pointer-events-auto pointer-coarse:translate-y-0 pointer-coarse:opacity-100 [&>svg]:size-2.5"
+        onClick={(e) => {
+          e.stopPropagation();
+          attachments.remove(data.id);
+        }}
+        type="button"
+        variant="ghost"
+      >
+        <XIcon />
+      </Button>
     </div>
   );
 }
@@ -600,6 +602,8 @@ export function PromptInput({
     if (event.currentTarget.files) {
       add(event.currentTarget.files);
     }
+    // why: reset so picking the same file again after removing its chip fires
+    event.currentTarget.value = "";
   };
 
   const convertBlobUrlToDataUrl = async (url: string): Promise<string> => {
@@ -632,12 +636,9 @@ export function PromptInput({
     );
   }, [reportFailure]);
 
-  const reportSendFailure = useCallback(() => {
-    reportFailure("submit", "Your message couldn't be sent. Try again.");
-  }, [reportFailure]);
-
-  const reportSaveFailure = useCallback(
-    (intent: "queue" | "steer", error?: unknown) => {
+  const reportSubmitFailure = useCallback(
+    (intent: "send" | "queue" | "steer", error?: unknown) => {
+      if (isSilentSubmitError(error)) return;
       reportFailure(
         "submit",
         error instanceof Error && error.message
@@ -715,11 +716,13 @@ export function PromptInput({
                   },
                   (error: unknown) => {
                     finishSave();
-                    reportSaveFailure(intent, error);
+                    reportSubmitFailure(intent, error);
                   },
                 );
               } else {
-                result.then(clear, reportSendFailure);
+                result.then(clear, (error: unknown) =>
+                  reportSubmitFailure("send", error),
+                );
               }
             } else {
               finishSave();
@@ -729,9 +732,9 @@ export function PromptInput({
             // why: no clear() on failure so the user can retry the send
             if (saveIntent) {
               finishSave();
-              reportSaveFailure(intent, error);
+              reportSubmitFailure(intent, error);
             } else {
-              reportSendFailure();
+              reportSubmitFailure("send", error);
             }
           }
         },
@@ -751,8 +754,7 @@ export function PromptInput({
       onSubmit,
       clear,
       reportConversionFailure,
-      reportSaveFailure,
-      reportSendFailure,
+      reportSubmitFailure,
     ],
   );
 
@@ -1137,6 +1139,7 @@ export function PromptInputSpeechButton({
         toggleListening();
       }}
       {...props}
+      aria-pressed={isListening}
     >
       <MicIcon className="size-4" />
     </PromptInputButton>
