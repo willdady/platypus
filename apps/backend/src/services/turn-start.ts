@@ -302,7 +302,7 @@ const startTurnInner = async (
         frontendUrl: frontendBaseUrl(),
         timeouts: turnTimeouts(),
         ...(ownsInbox ? { steering: { claimToken: sink.claimToken } } : {}),
-        beforeRegister: checkCancelled,
+        assertNotCancelled: checkCancelled,
       },
     }),
   );

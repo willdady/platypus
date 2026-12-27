@@ -83,6 +83,7 @@ const liveWorkspaceRuns = async (
       );
     for (const task of tasks) {
       const session = live.get(task.agentSessionId);
+      if (!session) continue;
       live.set(task.agentSessionId, {
         ...session,
         turnId: task.messageId,
