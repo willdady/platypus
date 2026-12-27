@@ -255,6 +255,20 @@ describe("WorkspaceContextForm writes", () => {
     ).toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
   });
+
+  it("toasts that the Workspace context was deleted", async () => {
+    stubAcceptedSave();
+
+    renderEditForm();
+    fireEvent.click(screen.getByRole("button", { name: /Delete/ }));
+    const deleteButtons = screen.getAllByRole("button", { name: "Delete" });
+    fireEvent.click(deleteButtons[deleteButtons.length - 1]);
+
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith("Workspace context deleted"),
+    );
+    expect(push).toHaveBeenCalledWith("/settings/contexts");
+  });
 });
 
 describe("WorkspaceContextForm submit", () => {

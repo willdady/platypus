@@ -228,7 +228,7 @@ describe("SandboxSettings read failure", () => {
     expect(screen.getByText("Couldn't load sandbox")).toBeInTheDocument();
     expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Back to workspace" }),
+      screen.getByRole("link", { name: "Back to Workspace" }),
     ).toHaveAttribute("href", "/org1/workspace/ws1");
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));

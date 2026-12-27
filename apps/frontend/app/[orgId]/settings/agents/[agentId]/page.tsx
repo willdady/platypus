@@ -4,7 +4,7 @@ import { ResourcePage } from "@/components/resource-page";
 import { fetchToolSets, toolSetFormProps } from "@/lib/tool-sets-request";
 import { backendPath } from "@/lib/server-read";
 
-export const metadata: Metadata = { title: "Edit Shared Agent" };
+export const metadata: Metadata = { title: "Edit Organization Agent" };
 
 async function OrgAgentEditPage({
   params,
@@ -18,7 +18,7 @@ async function OrgAgentEditPage({
   );
 
   return (
-    <ResourcePage title="Edit Shared Agent">
+    <ResourcePage title="Edit Organization Agent">
       <AgentForm
         orgId={orgId}
         agentId={agentId}

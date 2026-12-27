@@ -142,7 +142,7 @@ function TriggerCronFields({
       {fired && (
         <p className="text-sm text-muted-foreground">
           This One-off Trigger has fired, so its schedule can&apos;t change and
-          it can&apos;t be enabled again. Create a new Trigger to run it again.
+          it can&apos;t be enabled again. Clone it to run it again.
         </p>
       )}
       <Field aria-labelledby="trigger-schedule-mode-label">

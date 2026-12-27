@@ -129,7 +129,7 @@ export function OAuthCallbackHandler({
           {error}
         </p>
         <Button variant="outline" onClick={() => router.push(appRoutes.home)}>
-          Back to Home
+          Back to home
         </Button>
       </div>
     );

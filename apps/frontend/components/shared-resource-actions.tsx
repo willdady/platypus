@@ -151,7 +151,7 @@ const BLOCKER_LABEL: Record<PromoteBlocker["type"], string> = {
   provider: "Provider",
   skill: "Skill",
   subAgent: "Sub-Agent",
-  mcp: "MCP tool set",
+  mcp: "MCP server",
 };
 
 export function PromoteSharedDialog<T extends NamedResource>({

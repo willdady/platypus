@@ -1275,7 +1275,7 @@ describe("KanbanBoard load states", () => {
     expect(mutateBoard).toHaveBeenCalled();
 
     expect(
-      screen.getByRole("link", { name: "Back to boards" }),
+      screen.getByRole("link", { name: "Back to Boards" }),
     ).toHaveAttribute("href", "/org1/workspace/ws1/boards");
   });
 

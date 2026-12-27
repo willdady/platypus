@@ -37,7 +37,7 @@ describe("OrganizationForm record read", () => {
 
     expect(screen.getByText("Couldn't load organization")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Back to organization" }),
+      screen.getByRole("link", { name: "Back to Organization" }),
     ).toHaveAttribute("href", "/org1");
     expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
   });

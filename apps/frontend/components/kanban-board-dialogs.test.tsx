@@ -27,7 +27,7 @@ describe("AddCardDialog labels", () => {
     const onSubmit = renderAddCardDialog();
     const user = userEvent.setup();
 
-    await user.type(screen.getByLabelText("Card Title"), "New card");
+    await user.type(screen.getByLabelText("Card title"), "New card");
     const toggle = screen.getByRole("button", { name: "Bug" });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
 

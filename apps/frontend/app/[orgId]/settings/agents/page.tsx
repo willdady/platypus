@@ -15,7 +15,7 @@ async function OrgAgentsPage({
     <div>
       <PageHeader
         title="Organization Agents"
-        description="Shared agents are promoted from a workspace and run in any workspace they are attached to. They are managed here on the organization surface and can only be deleted once detached from every workspace."
+        description="Shared agents are promoted from a workspace and run in any workspace they are attached to. They are managed here on the organization surface and can only be archived once detached from every workspace."
       />
       <OrgAgentsList orgId={orgId} />
     </div>

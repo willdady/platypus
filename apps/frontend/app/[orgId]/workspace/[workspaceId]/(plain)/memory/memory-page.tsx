@@ -233,7 +233,7 @@ export function MemoryPage({
             <Brain />
             <AlertTitle>Memory is off</AlertTitle>
             <AlertDescription>
-              This Workspace has no Memory Extraction Provider, so nothing new
+              This Workspace has no Memory extraction Provider, so nothing new
               is remembered. Stored facts still show here.{" "}
               <Link href={routes.settings.root} className="underline">
                 Workspace settings

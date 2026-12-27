@@ -380,7 +380,7 @@ function SkillForm({
         />
       }
       backHref={returnPath}
-      backLabel={workspaceId ? "Back to workspace" : "Back to skills"}
+      backLabel={workspaceId ? "Back to Workspace" : "Back to Skills"}
     >
       {form}
     </DetailFormState>

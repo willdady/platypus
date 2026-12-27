@@ -162,7 +162,7 @@ function PluginsList({
                     {webBackends.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="inline-flex items-center gap-1 text-xs text-muted-foreground mr-1">
-                          <Globe className="size-3" /> Web backends
+                          <Globe className="size-3" /> Web-search backends
                         </span>
                         {webBackends.map((id) => (
                           <Badge

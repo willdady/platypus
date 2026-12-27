@@ -33,7 +33,7 @@ function BoardSettingsPage({
   });
 
   return (
-    <ResourcePage title="Board Settings" variant="stacked">
+    <ResourcePage title="Board Settings" variant="narrow">
       <KanbanBoardForm
         orgId={orgId}
         workspaceId={workspaceId}

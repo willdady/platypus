@@ -135,7 +135,7 @@ if you removed a model they named directly.
   **A Provider type cannot be changed to one without embeddings while a
   Workspace uses it for memory embeddings.** Switching, for example, **OpenAI**
   to **Anthropic** is refused and names the Workspaces. Switch each Workspace's
-  **Memory Embedding Provider** to another Provider with an embedding model
+  **Memory embedding Provider** to another Provider with an embedding model
   first, then change the type. Renaming or editing the Provider without changing
   its type still works.
 </Callout>
@@ -306,11 +306,11 @@ Three things the field tells you about a selection:
   Provider points at and change it. Such a selection runs no search: the Session
   still offers **Search**, and each reply says _Search was unavailable — this
   reply was written without it._
-- **Platypus couldn't load the installed backends** — the field says so and
+- **Platypus couldn't load the Web-search backends** — the field says so and
   leaves your stored selection alone; the list may be missing entries.
 - **The provider's built-in search, on a Provider that has none** — Bedrock, or
   OpenAI with **API Mode** set to **Chat Completions** — is marked
-  **(unavailable here)** on existing Providers. Choose **None** or an installed
+  **(unavailable here)** on existing Providers. Choose **None** or a Web-search
   backend before saving or testing. If you change a Provider's type or API mode
   and it loses built-in search, the form selects **None**.
 

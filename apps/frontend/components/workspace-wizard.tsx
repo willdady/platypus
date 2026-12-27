@@ -342,7 +342,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
                 setContext(e.target.value);
               }}
               error={workspaceErrors.context}
-              description="Additional context about this workspace included in all sessions in this workspace"
+              description="Additional context about this Workspace, included in every Session, Trigger run and A2A conversation in it"
               className="!font-mono"
               maxLength={CONTEXT_MAX_LENGTH}
             />
@@ -488,7 +488,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
             memoryOn &&
             memorySharedProviderId && (
               <FormSelectField
-                label="Memory Extraction Provider"
+                label="Memory extraction Provider"
                 name="memorySharedProviderId"
                 value={memorySharedProviderId}
                 onValueChange={setPickedMemorySharedProviderId}

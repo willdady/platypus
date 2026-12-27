@@ -175,7 +175,7 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
       subject="workspace"
       skeleton={<WorkspaceFormSkeleton delegation={canManageDelegation} />}
       backHref={workspaceRoutes(orgId, workspaceId).root}
-      backLabel="Back to workspace"
+      backLabel="Back to Workspace"
     >
       <form
         noValidate
@@ -207,7 +207,7 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
               className="!font-mono"
               maxLength={CONTEXT_MAX_LENGTH}
               error={validationErrors.context}
-              description="Additional context about this workspace included in all sessions in this workspace"
+              description="Additional context about this Workspace, included in every Session, Trigger run and A2A conversation in it"
             />
 
             {providersFailed && (
@@ -220,9 +220,9 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
 
             <ProviderPointerSelect
               kind="memoryExtraction"
-              label="Memory Extraction Provider"
+              label="Memory extraction Provider"
               noneLabel="Disabled"
-              description="Provider to use for extracting memories from conversations. Enable memory extraction on a provider to see it here."
+              description="Provider used to extract memories from conversations. Only Providers with a Memory Extraction Model configured are listed."
               value={formData.memoryExtractionProviderId}
               onChange={(value) =>
                 setField("memoryExtractionProviderId", value)
@@ -234,7 +234,7 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
 
             <ProviderPointerSelect
               kind="embedding"
-              label="Memory Embedding Provider"
+              label="Memory embedding Provider"
               noneLabel="Disabled"
               description="Provider to use for generating memory embeddings. Set an embedding model ID on a provider to see it here."
               value={formData.memoryEmbeddingProviderId}

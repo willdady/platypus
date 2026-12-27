@@ -34,15 +34,15 @@ your projects, and earlier conversations — without you repeating yourself.
 ### Turning Memory on
 
 Memory is a **Workspace-level** setting, not a per-Agent one. It is switched on
-by choosing a **Memory Extraction Provider** in the Workspace form, which the
+by choosing a **Memory extraction Provider** in the Workspace form, which the
 Workspace Owner or an Org Admin can do, or with **Turn on Memory** during the
 Workspace wizard's **Memory** step. When the wizard uses a Provider created in
 the same step, that Provider must have a **Memory Extraction Model**; when it
 uses a Shared Provider, you pick from the chosen Shared Providers that have one.
 A Provider with an embedding model and a type that supports embeddings can also
-be chosen as the Workspace's **Memory Embedding Provider**. With one, Agents can
+be chosen as the Workspace's **Memory embedding Provider**. With one, Agents can
 search past Session recaps by meaning as well as by keyword; without one, that
-search is by keyword only. Leave **Memory Extraction Provider** **Disabled**
+search is by keyword only. Leave **Memory extraction Provider** **Disabled**
 and no new facts or recaps are extracted, and the Memories block is left out of
 the next Turn even in existing Sessions. Stored User facts and recaps stay where
 they are; User facts are readable on the **Memory** page. If either dropdown is
@@ -211,7 +211,7 @@ Sessions, Trigger runs, and A2A Sessions started with the same token — never
 another client's or one with no token.
 
 Search works by keyword alone. Exact names and error codes rank first, even
-above matches that are closer in meaning. With a **Memory Embedding Provider**,
+above matches that are closer in meaning. With a **Memory embedding Provider**,
 it also searches by meaning, so a recap can match even when the words differ.
 After changing the embedding model or dimensions, search uses keywords only
 until the background job has embedded the recaps again.
@@ -279,7 +279,7 @@ messages sent afterwards are remembered. This works while Memory is off, and
 turning Memory on later does not rebuild what was deleted. Deleting a single
 Session still keeps its facts and removes its recap.
 
-When the Workspace has no **Memory Extraction Provider**, the page says Memory is
+When the Workspace has no **Memory extraction Provider**, the page says Memory is
 off and links to **Workspace settings**. Stored facts still show and can still
 be changed. A Workspace transfer deletes every User fact, whether or not history
 is kept, because they describe the previous Owner. Deleting a Session keeps its
@@ -315,8 +315,8 @@ change in their next Session or after an hour of quiet.
 **Context** is free-text notes _you_ write and attach for the assistant to read.
 You'll find them under **My settings → Contexts**, at two levels:
 
-- **Global Context** — notes that apply everywhere you work, and
-- **Workspace Contexts** — notes specific to one Workspace. You can write one per
+- **Global context** — notes that apply everywhere you work, and
+- **Workspace contexts** — notes specific to one Workspace. You can write one per
   Workspace.
 
 Whatever you put there is rendered into the [system
@@ -328,10 +328,10 @@ Agent's Instructions.
 ### Three different things are called Context
 
 <Callout type="warning">
-  Your Workspace Context and the Workspace's **Context** field are not the same
+  Your Workspace context and the Workspace's **Context** field are not the same
   thing, and mixing them up is easy because both end up in the prompt.
 
-Your Workspace Context is **yours**, written under **My settings → Contexts**,
+Your Workspace context is **yours**, written under **My settings → Contexts**,
 and nobody else's Sessions see it. The **Context** field on the Workspace
 settings form belongs to the **Workspace**, is written by whoever administers
 it, and reaches every Session anyone runs there.
@@ -364,7 +364,7 @@ every Session across the Organization.
 
 Use it for standing facts about the organization itself: who you are, what you
 do, house tone, standard terminology. It's the org-wide counterpart to the
-per-Workspace Context above.
+per-Workspace context above.
 
 **This is framing, not a security control.** It shapes _who the assistant is_,
 not _what it must refuse_. Because it's rendered early (where the model reads it

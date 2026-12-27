@@ -61,7 +61,7 @@ Use it for standing facts about the work: what this Workspace is for, what the
 service is called, which team owns it, house terminology.
 
 <Callout type="warning">
-  This is not the same thing as a user's own **Workspace Context** under **My
+  This is not the same thing as a user's own **Workspace context** under **My
   settings → Contexts**, even though both land in the prompt. This field is the
   Workspace's and reaches everyone in it; theirs is private to them. Personal
   preferences ("answer terse, no preamble") belong in theirs — putting them here
@@ -74,11 +74,11 @@ service is called, which team owns it, house terminology.
 These only appear once the Workspace exists, and each lists Providers available to
 that Workspace.
 
-- **Memory Extraction Provider** — **this is the switch that turns Memory on.**
+- **Memory extraction Provider** — **this is the switch that turns Memory on.**
   Leave it **Disabled** and the next Turn gets no User facts or Session recaps,
   and nothing new is extracted; stored facts and recaps stay. See [Turning
   Memory on](/concepts/memory-and-context#turning-memory-on).
-- **Memory Embedding Provider** — the Provider used to embed Session recaps so
+- **Memory embedding Provider** — the Provider used to embed Session recaps so
   Agents can search them by meaning. Without one, search uses keywords only.
   Separate from extraction; you can have one without the other.
 
@@ -166,7 +166,7 @@ authorizes the MCP servers again. Nothing starts running as them until they do.
   replace any key that was the old owner's personal one.
 </Callout>
 
-Some things keep naming the old owner: their own Workspace Context for this
+Some things keep naming the old owner: their own Workspace context for this
 Workspace stays theirs, and the new owner never sees it. Card authors,
 assignees and card history are left as they were.
 
@@ -174,7 +174,7 @@ assignees and card history are left as they were.
 
 **Delete**, available to the owner as well as an Org Admin, asks you to type
 `Delete workspace` to confirm, and takes everything scoped to the Workspace —
-including each member's own **Workspace Context** for it. Any Session reply,
+including each member's own **Workspace context** for it. Any Session reply,
 Trigger run or A2A task still running in it is stopped first, and files it
 writes while stopping are removed too. Shared resources are
 only detached, not deleted. Its Sandbox is torn down too. With the Docker or

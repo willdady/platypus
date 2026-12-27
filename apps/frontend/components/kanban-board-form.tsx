@@ -145,7 +145,7 @@ export function KanbanBoardForm({
         </div>
       }
       backHref={workspaceRoutes(orgId, workspaceId).boards.root}
-      backLabel="Back to boards"
+      backLabel="Back to Boards"
     >
       <form
         noValidate

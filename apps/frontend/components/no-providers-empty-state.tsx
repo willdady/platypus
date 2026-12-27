@@ -43,7 +43,7 @@ export function NoProvidersEmptyState({
       description={
         workspaceId ? (
           <>
-            You need to configure at least one AI provider to start using agents
+            You need to configure at least one Provider to start using agents
             and sessions in this workspace.
             {!canConfigureProviders && " Ask an organization admin to add one."}
           </>

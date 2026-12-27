@@ -332,7 +332,7 @@ export function KanbanBoard({
           error={error}
           subject="board"
           backHref={routes.boards.root}
-          backLabel="Back to boards"
+          backLabel="Back to Boards"
           onRetry={() => void mutate()}
         />
       </div>

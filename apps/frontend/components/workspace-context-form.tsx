@@ -126,7 +126,7 @@ export function WorkspaceContextForm({ contextId }: { contextId?: string }) {
     entity: "users/me/contexts",
     scope: {},
     id: contextId,
-    successMessage: "Context deleted",
+    successMessage: "Workspace context deleted",
     onSuccess: () => router.push(userRoutes.contexts),
   });
 

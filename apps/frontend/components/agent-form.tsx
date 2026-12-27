@@ -906,7 +906,7 @@ function AgentForm({
         />
       }
       backHref={doneHref}
-      backLabel={orgScoped ? "Back to agents" : "Back to workspace"}
+      backLabel={orgScoped ? "Back to Agents" : "Back to Workspace"}
     >
       {form}
     </DetailFormState>

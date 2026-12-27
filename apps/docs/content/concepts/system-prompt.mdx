@@ -77,7 +77,7 @@ attempt buried in a tool result halfway through a conversation.
 
 Your Instructions are one input to a prompt Platypus owns. Two consequences:
 
-**You don't need to restate what's already there.** The Workspace Context, your
+**You don't need to restate what's already there.** The Workspace context, your
 name, your Context notes, your Memories, the Skills catalogue and the Sub-Agent
 catalogue all arrive on their own. Describing a Skill inside your Instructions, or
 writing "the user you're talking to is Sam", spends context on something Platypus
@@ -85,7 +85,7 @@ supplies anyway — and goes stale the moment either changes.
 
 **You can't switch the other fragments off.** Instructions add to the prompt; they
 don't replace or reorder it. Instructions telling the model to ignore its
-guardrails, or to forget the Workspace Context, will not remove those fragments —
+guardrails, or to forget the Workspace context, will not remove those fragments —
 both are still in the prompt the model reads. If a Provider's guardrails are wrong
 for your Agent, point the Agent at a different Provider.
 
