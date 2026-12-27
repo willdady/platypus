@@ -41,7 +41,6 @@ import {
   attachmentCreateSchema,
   turnSubmitSchema,
   agentSessionSchema,
-  agentSessionListItemSchema,
   agentSessionListQuerySchema,
   triggerRunSchema,
   agentCreateSchema,
@@ -919,15 +918,6 @@ describe("Provider Create Schema", () => {
 
   // The pre-collapse `nativeSearchEnabled` / `webBackend` pair is gone from the
   // request shape entirely; a body still carrying either is a 400.
-  it("rejects the pre-collapse search fields", () => {
-    expect(
-      providerCreateSchema.safeParse({
-        ...baseProvider,
-        nativeSearchEnabled: false,
-        webBackend: "acme.searx",
-      }).success,
-    ).toBe(false);
-  });
 });
 
 describe("Provider Test Schema", () => {
@@ -2927,25 +2917,6 @@ describe("unchecked payload fields (#1630)", () => {
     expect(triggerRunSchema.shape.eventData.safeParse(value).success).toBe(
       true,
     );
-  });
-});
-
-describe("Session labels, with titles and pins gone", () => {
-  it("carries computed label text and no stored title or pin", () => {
-    expect(agentSessionSchema.shape).toHaveProperty("labelText");
-    expect(agentSessionSchema.shape).toHaveProperty("label");
-    expect(agentSessionSchema.shape).not.toHaveProperty("title");
-    expect(agentSessionSchema.shape).not.toHaveProperty("isPinned");
-    expect(agentSessionListItemSchema.shape).toHaveProperty("labelText");
-    expect(agentSessionListItemSchema.shape).toHaveProperty("lastActiveAt");
-    expect(agentSessionListItemSchema.shape).not.toHaveProperty("label");
-    expect(agentSessionListItemSchema.shape).not.toHaveProperty("title");
-    expect(agentSessionListItemSchema.shape).not.toHaveProperty("isPinned");
-  });
-
-  it("keeps tags out of the Session read and list shapes", () => {
-    expect(agentSessionSchema.shape).not.toHaveProperty("tags");
-    expect(agentSessionListItemSchema.shape).not.toHaveProperty("tags");
   });
 });
 

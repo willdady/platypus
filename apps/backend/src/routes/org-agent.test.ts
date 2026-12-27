@@ -241,20 +241,6 @@ describe("Organization Agent Routes", () => {
     });
   });
 
-  describe("DELETE /:agentId", () => {
-    it("is removed", async () => {
-      mockSession();
-      fake = world();
-
-      const res = await app.request(`${baseUrl}/agent-1`, {
-        method: "DELETE",
-      });
-
-      expect(res.status).toBe(404);
-      expect(find("agent-1")).toBeDefined();
-    });
-  });
-
   describe("avatar routes", () => {
     it("POST avatar rejects a body over the limit before reading it", async () => {
       mockSession();

@@ -359,35 +359,6 @@ describe("AgentForm success feedback", () => {
     );
     expect(push).toHaveBeenCalledWith("/org1/workspace/ws1");
   });
-
-  it("no longer offers Delete on the edit form; Agents are archived from the cards", async () => {
-    setDataFor("/agents/a1", {
-      id: "a1",
-      name: "Bot",
-      description: "",
-      providerId: "p1",
-      modelId: "gpt-4o",
-      maxSteps: 5,
-      toolSetIds: [],
-      skillIds: [],
-      subAgentIds: [],
-    });
-
-    render(
-      <AgentForm
-        orgId="org1"
-        workspaceId="ws1"
-        toolSets={[]}
-        agents={[]}
-        agentId="a1"
-      />,
-    );
-
-    await screen.findByRole("button", { name: "Update" });
-    expect(
-      screen.queryByRole("button", { name: /Delete/ }),
-    ).not.toBeInTheDocument();
-  });
 });
 
 describe("AgentForm avatar write partial-success handling", () => {

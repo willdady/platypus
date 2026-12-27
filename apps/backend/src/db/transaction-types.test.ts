@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import type { Tx } from "../index.ts";
 import type { Database } from "./transaction.ts";
 import { afterCommit, transactionWithFollowUp } from "./transaction.ts";
@@ -97,9 +96,3 @@ const typeChecks = async () => {
   await endTurnIn(plainTransaction, "session-1", "turn-1", "succeeded");
 };
 void typeChecks;
-
-describe("follow-up transaction types", () => {
-  it("has compile-time assertions enforced by typecheck", () => {
-    expect(typeof typeChecks).toBe("function");
-  });
-});

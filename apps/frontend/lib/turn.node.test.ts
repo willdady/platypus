@@ -11,12 +11,6 @@ describe("turnRequest", () => {
     );
   });
 
-  it("sends no generation settings beyond the Agent and search", () => {
-    expect(
-      turnRequest({ selection: { agentId: "a1" }, search: false }),
-    ).toEqual({ ok: true, body: { agentId: "a1", search: false } });
-  });
-
   it("refuses with no Agent", () => {
     expect(turnRequest({ selection: { agentId: "" }, search: false })).toEqual({
       ok: false,

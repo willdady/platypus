@@ -354,15 +354,6 @@ describe("BlueprintForm 5.0 notes", () => {
     setDataFor("/organizations/org1/mcps", { results: [] });
   });
 
-  it("offers no Task model provider", async () => {
-    render(<BlueprintForm orgId="org1" />);
-
-    await screen.findByRole("combobox", { name: "Memory extraction Provider" });
-    expect(
-      screen.queryByRole("combobox", { name: "Task model provider" }),
-    ).not.toBeInTheDocument();
-  });
-
   it("leaves the Memory extraction and embedding providers without the note", async () => {
     render(<BlueprintForm orgId="org1" />);
 

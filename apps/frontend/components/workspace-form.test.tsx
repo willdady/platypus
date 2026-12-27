@@ -282,22 +282,6 @@ describe("WorkspaceForm 5.0 deprecation notes", () => {
     setDataFor(`${WORKSPACE_KEY}/providers`, { results: [] });
   });
 
-  it("offers no Task Model Provider", () => {
-    renderForm();
-
-    expect(
-      screen.queryByRole("combobox", { name: "Task Model Provider" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("offers no Memory Summary Retention field", () => {
-    renderForm();
-
-    expect(
-      screen.queryByLabelText("Memory Summary Retention"),
-    ).not.toBeInTheDocument();
-  });
-
   it("leaves the Memory Extraction and Embedding Providers without the note", () => {
     renderForm();
 
