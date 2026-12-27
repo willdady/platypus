@@ -1,7 +1,6 @@
 import { vi } from "vitest";
 import type { FileUIPart } from "ai";
-import type { Agent, PlatypusUIMessage, Provider } from "@platypus/schemas";
-import type { Serialized } from "@/lib/api-write";
+import type { PlatypusUIMessage } from "@platypus/schemas";
 import type { SpeechRecognitionWindow } from "@/hooks/use-speech-to-text";
 
 export class FakeSpeechRecognition extends EventTarget {
@@ -72,19 +71,6 @@ export function setSecureContext(value: boolean) {
     configurable: true,
   });
 }
-
-export const composerProvider = {
-  id: "provider-1",
-  name: "OpenAI",
-  modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-} as unknown as Serialized<Provider>;
-
-export const composerAgent = {
-  id: "a1",
-  name: "Writer",
-  providerId: "provider-1",
-  modelId: "gpt-4o",
-} as unknown as Serialized<Agent>;
 
 export const reportPdf: FileUIPart = {
   type: "file",
