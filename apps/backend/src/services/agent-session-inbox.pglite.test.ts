@@ -914,6 +914,7 @@ describe("the Session Inbox", () => {
 
   it("gives up after every claim attempt is refused, warns, and leaves the entry waiting", async () => {
     await seedSession();
+    // why: insert directly, so creating the entry does not kick a start of its own
     await pg.query(
       `INSERT INTO "agent_session_inbox"
          ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
@@ -942,6 +943,7 @@ describe("the Session Inbox", () => {
     });
 
     expect(outcome).toBe("busy");
+    // why: MAX_CLAIM_RETRIES is the Inbox's limit on refused claims
     expect(attempts).toBe(10);
     expect(mockLogger.warn).toHaveBeenCalledWith(
       { agentSessionId: SESSION },

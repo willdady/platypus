@@ -10,20 +10,12 @@ import {
 } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
-import type { ConcreteModelId } from "@platypus/schemas";
 import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
-import type { RunInput, RunStatus } from "../runs/types.ts";
-import type { AgentSessionSink } from "../runs/sinks/agent-session-sink.ts";
-
-type TestStreamParams = { input: RunInput; sink: AgentSessionSink };
+import type { RunInput } from "../runs/types.ts";
 
 const { holder, harness } = vi.hoisted(() => ({
   holder: { db: undefined as ReturnType<typeof drizzle> | undefined },
-  harness: {
-    calls: [] as RunInput[],
-    impl: null as null | ((params: TestStreamParams) => Promise<Response>),
-    statusFor: null as null | ((input: RunInput) => RunStatus),
-  },
+  harness: { calls: [] as RunInput[] },
 }));
 
 vi.mock("../index.ts", () => ({
@@ -34,7 +26,10 @@ vi.mock("../index.ts", () => ({
 
 vi.mock("../runs/agent-runner.ts", () => ({
   agentRunner: {
-    stream: (params: TestStreamParams) => harness.impl!(params),
+    stream: ({ input }: { input: RunInput }) => {
+      harness.calls.push(input);
+      return Promise.resolve(new Response("stream"));
+    },
   },
 }));
 
@@ -57,43 +52,6 @@ const WORKSPACE = "ws-1";
 const OWNER = "u1";
 const AGENT = "agent-1";
 const SESSION = "session-1";
-
-const plan = () => ({
-  resolved: { agentId: AGENT, providerId: "p1", modelId: "m" },
-  resolvedModelId: "m" as ConcreteModelId,
-});
-
-const assistantReply = (input: RunInput) => ({
-  id: `reply-${input.turnId ?? "turn"}`,
-  role: "assistant" as const,
-  parts: [{ type: "text" as const, text: "Done." }],
-});
-
-const completeTurn = async (
-  params: TestStreamParams,
-  status: RunStatus,
-): Promise<void> => {
-  const { input, sink } = params;
-  await sink.onStart({ runId: input.runId, messages: input.messages });
-  await sink.onResolved({ runId: input.runId, plan: plan() });
-  await sink.onFinish({
-    runId: input.runId,
-    status,
-    messages: [...input.messages, assistantReply(input)],
-    stats: {},
-  });
-};
-
-const installImmediateStream = () => {
-  harness.impl = async (params) => {
-    harness.calls.push(params.input);
-    await completeTurn(
-      params,
-      harness.statusFor?.(params.input) ?? "succeeded",
-    );
-    return new Response("stream");
-  };
-};
 
 beforeAll(async () => {
   pg = await migratedPglite();
@@ -126,9 +84,6 @@ beforeEach(async () => {
   await new Promise((resolve) => setImmediate(resolve));
   await new Promise((resolve) => setImmediate(resolve));
   harness.calls = [];
-  harness.statusFor = null;
-  harness.impl = null;
-  installImmediateStream();
   runRegistry.beginStop();
 });
 
@@ -189,11 +144,11 @@ describe("Inbox turns while shutting down", () => {
     await seedSession("session-2");
     await addWaitingEntry("entry-1", "session-1");
     await addWaitingEntry("entry-2", "session-2");
-    const stoppingReads = vi.spyOn(runRegistry, "stopping", "get");
+    const selectDistinct = vi.spyOn(holder.db!, "selectDistinct");
 
     await startWaitingInboxTurns();
 
-    expect(stoppingReads).toHaveBeenCalledTimes(1);
+    expect(selectDistinct).not.toHaveBeenCalled();
     expect(harness.calls).toEqual([]);
     expect(await inboxRows()).toEqual([
       { id: "entry-1", state: "waiting" },

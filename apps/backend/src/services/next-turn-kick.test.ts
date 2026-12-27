@@ -14,7 +14,6 @@ vi.mock("../runs/run-registry.ts", async (importOriginal) => {
 });
 
 const { runRegistry } = await import("../runs/run-registry.ts");
-await import("./agent-session-inbox.ts");
 const { kickNextInboxTurn } = await import("./next-turn-kick.ts");
 
 afterEach(() => {
@@ -22,7 +21,7 @@ afterEach(() => {
 });
 
 describe("kickNextInboxTurn", () => {
-  it("starts no Turn once the registry is stopping", async () => {
+  it("does not load the Inbox or start anything once the registry is stopping", async () => {
     runRegistry.beginStop();
 
     kickNextInboxTurn({ agentSessionId: "chat-1", workspaceId: "ws-1" });

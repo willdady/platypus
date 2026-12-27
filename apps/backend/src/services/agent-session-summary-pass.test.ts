@@ -363,6 +363,32 @@ describe("takeTranscriptSummary", () => {
   describe("when a later folded piece fails after a piece was saved", () => {
     type LaterFailure = "model-error" | "blank" | "cut-off" | "storage-error";
 
+    const PIECE_REPLIES = 3;
+
+    const reply = (text: string, finishReason: "stop" | "length" = "stop") =>
+      Promise.resolve({
+        content: [{ type: "text" as const, text }],
+        finishReason:
+          finishReason === "stop"
+            ? { unified: "stop" as const, raw: "stop" }
+            : { unified: "length" as const, raw: "length" },
+        usage: USAGE,
+        warnings: [],
+      });
+
+    const laterReply = (later: LaterFailure) => {
+      switch (later) {
+        case "model-error":
+          return Promise.reject(new Error("provider exploded"));
+        case "blank":
+          return reply(" ");
+        case "cut-off":
+          return reply("## Intent\nThe user wants to", "length");
+        case "storage-error":
+          return reply("Summary 2.");
+      }
+    };
+
     const thirteenTurns = (): PlatypusUIMessage[] =>
       Array.from({ length: 13 }, (_, i) => [
         user(`u${i + 1}`),
@@ -370,12 +396,15 @@ describe("takeTranscriptSummary", () => {
       ]).flat();
 
     const savedThenFailsModel = (later: LaterFailure) => {
-      let saved = 0;
+      let savedPieces = 0;
       return new MockLanguageModelV3({
         doGenerate: (options) => {
           const prompt = options.prompt as unknown as PromptMessage[];
-          const replies = prompt.filter(({ role }) => role === "assistant");
-          if (replies.length > 3) {
+          const assistantReplies = prompt.filter(
+            ({ role }) => role === "assistant",
+          );
+          // why: the first call covers more replies than a window holds, then folds into pieces that fit
+          if (assistantReplies.length > PIECE_REPLIES) {
             return Promise.reject(
               new APICallError({
                 message: "prompt is too long",
@@ -385,57 +414,28 @@ describe("takeTranscriptSummary", () => {
               }),
             );
           }
-          if (saved > 0) {
-            if (later === "model-error") {
-              return Promise.reject(new Error("provider exploded"));
-            }
-            if (later === "blank" || later === "cut-off") {
-              return Promise.resolve({
-                content: [
-                  {
-                    type: "text" as const,
-                    text:
-                      later === "blank" ? " " : "## Intent\nThe user wants to",
-                  },
-                ],
-                finishReason:
-                  later === "blank"
-                    ? { unified: "stop" as const, raw: "stop" }
-                    : { unified: "length" as const, raw: "length" },
-                usage: USAGE,
-                warnings: [],
-              });
-            }
-          }
-          saved += 1;
-          return Promise.resolve({
-            content: [
-              {
-                type: "text" as const,
-                text: `Summary ${saved}.`,
-              },
-            ],
-            finishReason: { unified: "stop" as const, raw: "stop" },
-            usage: USAGE,
-            warnings: [],
-          });
+          if (savedPieces > 0) return laterReply(later);
+          savedPieces += 1;
+          return reply(`Summary ${savedPieces}.`);
         },
       });
     };
 
     const runFoldedFailure = async (later: LaterFailure) => {
       let inserts = 0;
-      const fake = seedDb(
-        { agent_session_summary: [] },
+      const failSecondInsert =
         later === "storage-error"
           ? {
-              onInsert: (table) => {
+              onInsert: (table: string) => {
                 if (table !== "agent_session_summary") return;
                 inserts += 1;
                 if (inserts === 2) throw dbError();
               },
             }
-          : {},
+          : undefined;
+      const fake = seedDb(
+        { agent_session_summary: [] },
+        failSecondInsert ?? {},
       );
       const warn = vi.spyOn(logger, "warn").mockImplementation(() => logger);
       const error = vi.spyOn(logger, "error").mockImplementation(() => logger);

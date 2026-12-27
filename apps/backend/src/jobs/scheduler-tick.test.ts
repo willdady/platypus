@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, vi } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { mockLogger } from "../test-setup.ts";
 
 const {
@@ -60,20 +60,22 @@ vi.mock("../services/agent-session-inbox.ts", async (importOriginal) => ({
 
 import { startScheduler } from "./scheduler.ts";
 
+beforeEach(() => {
+  mockSweepMissedEnds.mockResolvedValue(undefined);
+  mockSweepOutbox.mockResolvedValue(undefined);
+  mockInboundReminders.mockResolvedValue(undefined);
+  mockStartWaitingInboxTurns.mockResolvedValue(undefined);
+  vi.useFakeTimers();
+  // why: ticks are wall-clock aligned; start just before a boundary
+  vi.setSystemTime(new Date("2026-08-31T08:59:59.000Z"));
+});
+
 afterEach(() => {
   vi.useRealTimers();
 });
 
 describe("scheduler tick", () => {
   it("runs the later steps when processing due Triggers throws", async () => {
-    mockSweepMissedEnds.mockResolvedValue(undefined);
-    mockSweepOutbox.mockResolvedValue(undefined);
-    mockInboundReminders.mockResolvedValue(undefined);
-    mockStartWaitingInboxTurns.mockResolvedValue(undefined);
-    vi.useFakeTimers();
-    // why: ticks are wall-clock aligned; start just before a boundary
-    vi.setSystemTime(new Date("2026-08-31T08:59:59.000Z"));
-
     const stop = startScheduler();
     await vi.advanceTimersByTimeAsync(2_000);
     stop();
@@ -85,12 +87,7 @@ describe("scheduler tick", () => {
 
   it("logs a rejected startWaitingInboxTurns and still runs the rest of the tick", async () => {
     const failure = new Error("inbox unavailable");
-    mockSweepMissedEnds.mockResolvedValue(undefined);
-    mockSweepOutbox.mockResolvedValue(undefined);
-    mockInboundReminders.mockResolvedValue(undefined);
     mockStartWaitingInboxTurns.mockRejectedValue(failure);
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-08-31T08:59:59.000Z"));
 
     const stop = startScheduler();
     await vi.advanceTimersByTimeAsync(2_000);
