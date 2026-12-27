@@ -1005,4 +1005,45 @@ describe("the Session Inbox", () => {
     expect(replies.rows[0]?.count).toBe(1);
     expect((await inboxRows())[0]?.state).toBe("delivered");
   });
+
+  it("gives up after every claim attempt is refused, warns, and leaves the entry waiting", async () => {
+    await seedSession();
+    // why: insert directly, so creating the entry does not kick a start of its own
+    await pg.query(
+      `INSERT INTO "agent_session_inbox"
+         ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
+       VALUES ($1, 'entry-1', 1, 'user', 'queue', '[{"type":"text","text":"hi"}]'::jsonb, 'waiting')`,
+      [SESSION],
+    );
+    let attempts = 0;
+    harness.impl = async (params) => {
+      attempts += 1;
+      await pg.query(
+        `UPDATE "agent_session_inbox"
+         SET "parts" = $2::jsonb
+         WHERE "agent_session_id" = $1 AND "id" = 'entry-1'`,
+        [
+          SESSION,
+          JSON.stringify([{ type: "text", text: `edited ${attempts}` }]),
+        ],
+      );
+      await completeTurn(params, "succeeded");
+      return new Response("stream");
+    };
+
+    const outcome = await startNextTurnFromInbox({
+      agentSessionId: SESSION,
+      workspaceId: WORKSPACE,
+    });
+
+    expect(outcome).toBe("busy");
+    // why: MAX_CLAIM_RETRIES is the Inbox's limit on refused claims
+    expect(attempts).toBe(10);
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      { agentSessionId: SESSION },
+      "Gave up starting the next Turn from the Inbox after repeated retries",
+    );
+    expect((await inboxRows())[0]?.state).toBe("waiting");
+    expect(await messageIds()).toEqual([]);
+  });
 });
