@@ -26,6 +26,15 @@ beforeEach(() => {
 });
 
 describe("CommandMenu", () => {
+  it("names the command search after the dialog title", async () => {
+    mockScopedSWR({ "/agents": [] });
+    await openMenu();
+
+    expect(
+      screen.getByRole("combobox", { name: "Command Palette" }),
+    ).toBeInTheDocument();
+  });
+
   it("lists the workspace's agents", async () => {
     mockScopedSWR({ "/agents": [{ id: "a1", name: "Researcher" }] });
     await openMenu();

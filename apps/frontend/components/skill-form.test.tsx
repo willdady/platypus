@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { skillCreateSchema } from "@platypus/schemas";
+import { skillCreateSchema, SKILL_NAME_MAX_LENGTH } from "@platypus/schemas";
 import { expectSentBodyToMatchSchema } from "@/test/test-utils";
 import {
   authMock,
@@ -52,6 +52,15 @@ describe("SkillForm form submission", () => {
   beforeEach(() => {
     resetFormHarness();
     setDataFor("/agents", { results: [] });
+  });
+
+  it("caps the Name field at the schema limit", () => {
+    render(<SkillForm orgId="o1" workspaceId="ws1" />);
+
+    expect(screen.getByLabelText("Name")).toHaveAttribute(
+      "maxlength",
+      String(SKILL_NAME_MAX_LENGTH),
+    );
   });
 
   it("saves on Enter in the Name field", async () => {

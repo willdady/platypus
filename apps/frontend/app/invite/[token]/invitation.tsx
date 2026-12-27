@@ -224,7 +224,7 @@ export default function InviteTokenPage() {
           className="w-full"
           disabled={isSubmitting}
         >
-          {isSubmitting ? "Accepting..." : "Accept invitation"}
+          {isSubmitting ? "Accepting invitation..." : "Accept invitation"}
         </Button>
       </AuthShell>
     );
@@ -289,7 +289,7 @@ export default function InviteTokenPage() {
           {isSubmitting
             ? isSigningIn
               ? "Signing in..."
-              : "Creating account..."
+              : "Accepting invitation..."
             : isSigningIn
               ? "Sign in"
               : "Accept invitation"}

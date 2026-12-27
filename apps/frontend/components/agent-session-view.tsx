@@ -198,7 +198,7 @@ import {
 const ESCAPE_OWNERS =
   '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
 
-const COMPACTING_STATUS = "Summarising the conversation…";
+const COMPACTING_STATUS = "Summarising the conversation...";
 
 function AgentSessionNotice({ children }: { children: ReactNode }) {
   return (
@@ -1583,7 +1583,7 @@ export function AgentSessionView({
                   className={messages.length === 0 ? "min-h-24" : undefined}
                   placeholder={
                     runHeldElsewhere
-                      ? "Run in progress…"
+                      ? "Run in progress..."
                       : selectedAgent?.inputPlaceholder ||
                         "What would you like to know?"
                   }

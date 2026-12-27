@@ -84,10 +84,18 @@ export function DetachSharedDialog<T extends NamedResource>({
     <Dialog
       open={detach.open}
       onOpenChange={(open) => {
-        if (!open) detach.close();
+        if (!open && !detach.deleting) detach.close();
       }}
     >
-      <DialogContent>
+      <DialogContent
+        onPointerDownOutside={(e) => {
+          if (detach.deleting) e.preventDefault();
+        }}
+        onEscapeKeyDown={(e) => {
+          if (detach.deleting) e.preventDefault();
+        }}
+        showCloseButton={!detach.deleting}
+      >
         <DialogHeader>
           <DialogTitle>Detach shared {noun}</DialogTitle>
           <DialogDescription>
@@ -108,7 +116,11 @@ export function DetachSharedDialog<T extends NamedResource>({
           </p>
         )}
         <DialogFooter>
-          <Button variant="outline" onClick={detach.close}>
+          <Button
+            variant="outline"
+            onClick={detach.close}
+            disabled={detach.deleting}
+          >
             Close
           </Button>
           {canDetach && detach.target && (
@@ -118,7 +130,7 @@ export function DetachSharedDialog<T extends NamedResource>({
               onClick={detach.confirm}
             >
               <Unlink />
-              Detach
+              {detach.deleting ? "Detaching..." : "Detach"}
             </Button>
           )}
           {canDetach && detach.target && (
@@ -153,10 +165,18 @@ export function PromoteSharedDialog<T extends NamedResource>({
     <Dialog
       open={!!promote.selected}
       onOpenChange={(open) => {
-        if (!open) promote.close();
+        if (!open && !promote.promoting) promote.close();
       }}
     >
-      <DialogContent>
+      <DialogContent
+        onPointerDownOutside={(e) => {
+          if (promote.promoting) e.preventDefault();
+        }}
+        onEscapeKeyDown={(e) => {
+          if (promote.promoting) e.preventDefault();
+        }}
+        showCloseButton={!promote.promoting}
+      >
         <DialogHeader>
           <DialogTitle>Promote to organization</DialogTitle>
           <DialogDescription>
@@ -191,11 +211,15 @@ export function PromoteSharedDialog<T extends NamedResource>({
           </p>
         )}
         <DialogFooter>
-          <Button variant="outline" onClick={promote.close}>
+          <Button
+            variant="outline"
+            onClick={promote.close}
+            disabled={promote.promoting}
+          >
             Cancel
           </Button>
           <Button onClick={promote.confirm} disabled={promote.promoting}>
-            Promote
+            {promote.promoting ? "Promoting..." : "Promote"}
           </Button>
         </DialogFooter>
       </DialogContent>

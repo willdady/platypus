@@ -61,17 +61,17 @@ const config: Record<
   "tool-input": {
     icon: BracesIcon,
     activeColor: activityColor["tool-input"].text,
-    label: (entry) => `Generating arguments for ${entry.toolName ?? "tool"}…`,
+    label: (entry) => `Generating arguments for ${entry.toolName ?? "tool"}...`,
   },
   reasoning: {
     icon: BrainIcon,
     activeColor: activityColor.reasoning.text,
-    label: () => "Thinking…",
+    label: () => "Thinking...",
   },
   text: {
     icon: PenLineIcon,
     activeColor: activityColor.text.text,
-    label: () => "Generating response…",
+    label: () => "Generating response...",
   },
   delegate: {
     icon: BotIcon,

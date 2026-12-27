@@ -222,6 +222,15 @@ describe("OrgInvitationsPage link dialog after create", () => {
 });
 
 describe("OrgInvitationsPage delete", () => {
+  it("names the invitation being deleted", async () => {
+    await renderList(<OrgInvitationsPage />);
+    await chooseRowMenuAction("sam@example.com", "Delete");
+
+    expect(
+      within(screen.getByRole("dialog")).getByText(/sam@example\.com/),
+    ).toBeVisible();
+  });
+
   it("deletes an invitation and rereads the list without a success toast", async () => {
     const fetchMock = stubAcceptedSave({});
     await confirmDelete();

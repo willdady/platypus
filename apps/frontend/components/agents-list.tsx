@@ -587,7 +587,7 @@ export function AgentsList({
               </div>
             ) : !referencesReady ? (
               <p className="text-sm text-muted-foreground">
-                Loading references…
+                Loading references...
               </p>
             ) : (
               cloneRefs.dropped.length > 0 && (

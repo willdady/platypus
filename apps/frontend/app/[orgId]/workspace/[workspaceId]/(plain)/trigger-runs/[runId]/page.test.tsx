@@ -286,7 +286,7 @@ describe("TriggerRunDetailPage", () => {
 
     expect(screen.getByText("Nightly digest")).toBeInTheDocument();
     expect(screen.getByText("search")).toBeInTheDocument();
-    expect(screen.getByText("Generating response…")).toBeInTheDocument();
+    expect(screen.getByText("Generating response...")).toBeInTheDocument();
     expect(screen.getByText("Three cards moved to Done.")).toBeInTheDocument();
     expect(state.urls[0]).toBe(
       "https://backend.example/organizations/org-1/workspaces/ws-1/trigger-runs/run-1",
@@ -560,7 +560,7 @@ describe("TriggerRunDetailPage", () => {
     await poll();
     await poll();
 
-    expect(screen.getByText("Generating response…")).toBeInTheDocument();
+    expect(screen.getByText("Generating response...")).toBeInTheDocument();
     expect(state.urls[1]).toMatch(/sinceSeq=0$/);
     expect(screen.getAllByText("slow")).toHaveLength(1);
     expect(screen.getByText("900ms")).toBeInTheDocument();

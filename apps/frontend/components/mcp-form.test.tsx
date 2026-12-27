@@ -9,6 +9,7 @@ import {
   resetFormHarness,
   setupUser,
   stubAcceptedSave,
+  stubPendingSave,
   stubRejectedSave,
   stubSaveSequence,
   toastError,
@@ -770,6 +771,17 @@ describe("McpForm OAuth", () => {
     expect(toast.success).toHaveBeenCalledWith("OAuth authorization completed");
   });
 
+  it("labels Authorize as Authorizing while the authorization is pending", async () => {
+    stubPendingSave({ id: "m1" });
+    renderOAuthMcp(false);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Authorize" }));
+
+    expect(
+      await screen.findByRole("button", { name: "Authorizing..." }),
+    ).toBeDisabled();
+  });
+
   it("saves, then forces a fresh flow when re-authorizing", async () => {
     const fetchMock = stubSaveSequence(
       { status: 200, body: { id: "m1" } },
@@ -940,6 +952,41 @@ describe("McpForm duplicate header names", () => {
     expect(screen.getByText(/Duplicate header name "x-trace"/)).toBeVisible();
     expect(toastError).toHaveBeenCalledWith(FIX_FORM_ERRORS_MESSAGE);
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Update" })).toBeDisabled();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Header 2 name" }), {
+      target: { value: "X-Other" },
+    });
+
+    expect(
+      screen.queryByText(/Duplicate header name "x-trace"/),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Update" })).toBeEnabled();
+  });
+
+  it("clears a hidden OAuth Scopes error when Auth leaves OAuth", async () => {
+    setData({
+      id: "m1",
+      name: "Docs",
+      url: "http://mcp.test",
+      authType: "OAuth",
+      oauthClientId: "client-id",
+      oauthRequestedScope: "calendar",
+    });
+    stubRejectedSave(
+      [{ path: ["oauthRequestedScope"], message: "Scope is not allowed" }],
+      400,
+    );
+    render(<McpForm orgId="org1" mcpId="m1" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Update" }));
+    expect(await screen.findByText("Scope is not allowed")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Update" })).toBeDisabled();
+
+    await selectOption(screen.getByRole("combobox", { name: "Auth" }), "None");
+
+    expect(screen.queryByText("Scope is not allowed")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Update" })).toBeEnabled();
   });
 
   it("shows no error toast when the header names are unique", async () => {

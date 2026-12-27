@@ -79,7 +79,7 @@ function SearchBody({
 }) {
   // why: no count until there is an output, or a live search reads 0 results
   if (isToolPendingState(toolPart.state)) {
-    return <p className="text-muted-foreground text-xs">Searching…</p>;
+    return <p className="text-muted-foreground text-xs">Searching...</p>;
   }
   if (toolPart.state !== "output-available") return null;
 
@@ -116,7 +116,7 @@ function PageBody({
     result.truncated === true;
   if (!hasDetails) {
     return isToolPendingState(state) ? (
-      <p className="text-muted-foreground text-xs">Opening…</p>
+      <p className="text-muted-foreground text-xs">Opening...</p>
     ) : null;
   }
   return (
@@ -149,7 +149,7 @@ function FindBody({
     );
   }
   return isToolPendingState(state) ? (
-    <p className="text-muted-foreground text-xs">Searching page…</p>
+    <p className="text-muted-foreground text-xs">Searching page...</p>
   ) : null;
 }
 

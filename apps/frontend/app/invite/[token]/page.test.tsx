@@ -164,6 +164,32 @@ describe("InviteTokenPage", () => {
       });
     });
 
+    it("keeps the Accept invitation verb while registering", async () => {
+      let resolveRegister!: (response: Response) => void;
+      const fetchMock = vi.fn((url: string) =>
+        String(url).endsWith("/register")
+          ? new Promise<Response>((resolve) => {
+              resolveRegister = resolve;
+            })
+          : Promise.resolve(jsonResponse(200, RESOLUTION_BODY)),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      render(<InviteTokenPage />);
+      await fillRegistration();
+
+      expect(
+        await screen.findByRole("button", {
+          name: "Accepting invitation...",
+        }),
+      ).toBeDisabled();
+
+      resolveRegister(jsonResponse(200, ACCEPT_BODY));
+      await waitFor(() =>
+        expect(mockPush).toHaveBeenCalledWith(WORKSPACE_PATH),
+      );
+    });
+
     it("keeps the registration form, with the reason, when it is refused", async () => {
       stubInvite({ register: [400, { error: "Password is too short" }] });
 

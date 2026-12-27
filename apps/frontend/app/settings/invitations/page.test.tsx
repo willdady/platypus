@@ -51,4 +51,29 @@ describe("UserInvitationsPage accept", () => {
       expect(mutate).toHaveBeenCalledWith("http://test/organizations"),
     );
   });
+
+  it("only labels the invitation being accepted and disables every Accept", async () => {
+    const { fetchMock, resolve } = stubPendingSave();
+    mockScopedSWR(
+      {
+        "/invitations": [
+          { ...invitation, id: "inv1", organizationName: "Acme" },
+          { ...invitation, id: "inv2", organizationName: "Beta" },
+        ],
+      },
+      { strict: true },
+    );
+    await renderList(<UserInvitationsPage />);
+
+    const acceptButtons = screen.getAllByRole("button", { name: /Accept/ });
+    fireEvent.click(acceptButtons[0]);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    expect(acceptButtons[0]).toHaveTextContent("Accepting...");
+    expect(acceptButtons[1]).toHaveTextContent("Accept");
+    expect(acceptButtons[0]).toBeDisabled();
+    expect(acceptButtons[1]).toBeDisabled();
+
+    await act(async () => resolve());
+  });
 });

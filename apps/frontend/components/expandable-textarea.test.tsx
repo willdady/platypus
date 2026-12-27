@@ -93,6 +93,23 @@ describe("ExpandableTextarea expanded editor", () => {
     expect(dialog).toBeInTheDocument();
   });
 
+  it("falls back to aria-label when there is no visible label", async () => {
+    render(
+      <ExpandableTextarea
+        id="global-context-edit"
+        label=""
+        aria-label="Global context"
+        value="Hello"
+        onChange={vi.fn()}
+      />,
+    );
+    expand();
+
+    expect(
+      await screen.findByRole("dialog", { name: "Global context" }),
+    ).toBeInTheDocument();
+  });
+
   it("moves focus into the editor, and back to Expand on close", async () => {
     render(<Harness />);
     const trigger = screen.getByRole("button", { name: "Expand" });

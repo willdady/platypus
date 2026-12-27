@@ -259,7 +259,9 @@ export function WorkspaceContextForm({ contextId }: { contextId?: string }) {
                     value={formData.workspaceId ?? ""}
                     onValueChange={(value) => setField("workspaceId", value)}
                     disabled={
-                      workspacesLoading || availableWorkspaces.length === 0
+                      workspacesLoading ||
+                      isSubmitting ||
+                      availableWorkspaces.length === 0
                     }
                   >
                     <SelectTrigger
@@ -269,7 +271,7 @@ export function WorkspaceContextForm({ contextId }: { contextId?: string }) {
                       <SelectValue
                         placeholder={
                           workspacesLoading
-                            ? "Loading workspaces…"
+                            ? "Loading workspaces..."
                             : availableWorkspaces.length === 0
                               ? workspaces.length === 0
                                 ? "No workspaces available"
@@ -309,6 +311,7 @@ export function WorkspaceContextForm({ contextId }: { contextId?: string }) {
               placeholder="Enter project-specific context, team conventions, or workspace instructions..."
               value={formData.content}
               onChange={handleChange}
+              disabled={isSubmitting}
               className="!font-mono"
               maxLength={CONTEXT_MAX_LENGTH}
               error={validationErrors.content}

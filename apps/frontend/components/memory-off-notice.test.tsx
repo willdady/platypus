@@ -7,6 +7,7 @@ import {
   setDataFor,
   setLoading,
   stubAcceptedSave,
+  stubPendingSave,
   swrMock,
 } from "@/test/form-test-harness";
 
@@ -130,6 +131,27 @@ describe("MemoryOffNotice", () => {
     expect(
       screen.queryByText(MEMORY_OFF_NOTICE_MESSAGE),
     ).not.toBeInTheDocument();
+  });
+
+  it("labels Dismiss as Dismissing while the update is pending", async () => {
+    setDataFor(WORKSPACE_KEY, workspace());
+    const { resolve } = stubPendingSave(
+      workspace({ memoryNoteDismissed: true }),
+    );
+    renderNotice();
+
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+
+    expect(
+      await screen.findByRole("button", { name: "Dismissing..." }),
+    ).toBeDisabled();
+
+    resolve();
+    await waitFor(() =>
+      expect(
+        screen.queryByText(MEMORY_OFF_NOTICE_MESSAGE),
+      ).not.toBeInTheDocument(),
+    );
   });
 
   it("dismisses through the Workspace update and hides at once", async () => {

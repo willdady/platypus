@@ -131,7 +131,7 @@ describe("AgentInfoDialog", () => {
 
     expect(screen.queryByText("Temperature")).not.toBeInTheDocument();
     await setupUser().click(
-      screen.getByRole("button", { name: "Toggle advanced settings" }),
+      screen.getByRole("button", { name: "Advanced settings" }),
     );
 
     expect(screen.getByText("0")).toBeInTheDocument();

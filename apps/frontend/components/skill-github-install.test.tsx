@@ -160,6 +160,36 @@ describe("SkillGithubInstall", () => {
     );
   });
 
+  it("tracks which action is running", async () => {
+    await renderInstall();
+    fireEvent.click(screen.getByRole("checkbox", { name: /docx/ }));
+
+    let resolvePreview!: (response: Response) => void;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        url.endsWith("/preview")
+          ? new Promise<Response>((resolve) => {
+              resolvePreview = resolve;
+            })
+          : Promise.resolve(Response.json({ results: [] })),
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Find skills" }));
+
+    expect(
+      await screen.findByRole("button", { name: "Finding..." }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Install 1 skill" }),
+    ).toBeDisabled();
+
+    resolvePreview(Response.json(PREVIEW));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Find skills" })).toBeEnabled(),
+    );
+  });
+
   it("picks no more Skills than one install takes", async () => {
     PREVIEW_OVERRIDE.skills = Array.from({ length: 51 }, (_, i) =>
       candidate(`skills/s${i}`),

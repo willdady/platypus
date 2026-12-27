@@ -1,18 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { useInitialFocus } from "@/hooks/use-initial-focus";
 import { useResetOnChange } from "@/hooks/use-reset-on-change";
 import { useEntityForm } from "@/hooks/use-entity-form";
 import { useAuth, useAuthClient } from "@/components/auth-provider";
 import { toOutcome } from "@/lib/apply-write-outcome";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { FormTextField } from "@/components/form-text-field";
 import { Label } from "@/components/ui/label";
 import { TimezoneCombobox } from "@/components/timezone-combobox";
 import { useIsHydrating } from "@/hooks/use-is-hydrating";
 import { getBrowserTimezone } from "@/lib/timezones";
-import { toast } from "sonner";
 import { Pencil } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 
@@ -20,7 +18,6 @@ function UserSettingsPage() {
   const { user } = useAuth();
   const authClient = useAuthClient();
   const [isEditing, setIsEditing] = useState(false);
-  const nameInput = useInitialFocus<HTMLInputElement>(isEditing);
 
   const savedTimezone = user?.timezone ?? null;
   const isHydrating = useIsHydrating();
@@ -28,6 +25,8 @@ function UserSettingsPage() {
 
   const nameForm = useEntityForm<{ name: string }>({
     initialData: { name: user?.name || "" },
+    check: (data) =>
+      data.name.trim() ? undefined : { name: "Name cannot be empty" },
     write: async ({ name }) =>
       toOutcome(
         (await authClient.updateUser({ name: name.trim() })).error,
@@ -67,61 +66,64 @@ function UserSettingsPage() {
   const isLoading = nameForm.isSubmitting;
   const isSavingTimezone = timezoneForm.isSubmitting;
 
-  const handleUpdateName = async () => {
-    if (!name.trim()) {
-      toast.error("Name cannot be empty");
-      return;
-    }
-    await nameForm.submit();
-  };
-
   return (
     <div>
       <PageHeader title="Profile Settings" />
       <div className="grid grid-cols-1 gap-6 mb-4 max-w-md">
         <div className="flex flex-col gap-2">
-          <Label htmlFor="name" className="text-sm text-muted-foreground">
-            Name
-          </Label>
           {isEditing ? (
-            <div className="flex gap-2">
-              <Input
-                id="name"
-                ref={nameInput}
+            <form
+              noValidate
+              className="flex flex-col gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void nameForm.submit();
+              }}
+            >
+              <FormTextField
+                label="Name"
+                name="name"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={setName}
                 disabled={isLoading}
-                onFocus={(e) => e.target.select()}
+                error={nameForm.validationErrors.name}
+                initialFocus
               />
-              <Button
-                onClick={handleUpdateName}
-                disabled={isLoading || name.trim() === user.name}
-              >
-                {isLoading ? "Saving..." : "Save"}
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setIsEditing(false);
-                  setName(user.name);
-                }}
-                disabled={isLoading}
-              >
-                Cancel
-              </Button>
-            </div>
+              <div className="flex gap-2">
+                <Button
+                  type="submit"
+                  disabled={isLoading || name.trim() === user.name}
+                >
+                  {isLoading ? "Saving..." : "Save"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setIsEditing(false);
+                    setName(user.name);
+                  }}
+                  disabled={isLoading}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </form>
           ) : (
-            <div className="flex items-center justify-between group">
-              <p className="font-medium">{user.name}</p>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Edit name"
-                onClick={() => setIsEditing(true)}
-              >
-                <Pencil />
-              </Button>
-            </div>
+            <>
+              <p className="text-sm text-muted-foreground">Name</p>
+              <div className="flex items-center justify-between group">
+                <p className="font-medium">{user.name}</p>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Edit name"
+                  onClick={() => setIsEditing(true)}
+                >
+                  <Pencil />
+                </Button>
+              </div>
+            </>
           )}
         </div>
         <div>

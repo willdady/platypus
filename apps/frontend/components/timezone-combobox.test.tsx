@@ -77,6 +77,13 @@ describe("TimezoneCombobox", () => {
     expect(screen.queryAllByRole("option")).toHaveLength(0);
   });
 
+  it("names its search field for assistive technology", async () => {
+    const { user } = renderCombobox(null);
+    const input = await openCombobox(user);
+
+    expect(input).toHaveAccessibleName("Search timezones");
+  });
+
   it("clears the search when the list closes", async () => {
     const zone = TIMEZONES[TIMEZONES.length - 1];
     const { user } = renderCombobox(null);

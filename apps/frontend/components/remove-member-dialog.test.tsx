@@ -13,11 +13,16 @@ import {
   stubAcceptedSave,
   stubRejectedSave,
   stubSaveSequence,
+  setupUser,
   swrMock,
   toastError,
   toastSuccess,
 } from "@/test/list-test-harness";
-import { expectSentBodyToMatchSchema, selectOption } from "@/test/test-utils";
+import {
+  expectSentBodyToMatchSchema,
+  selectOption,
+  stubPendingSave,
+} from "@/test/test-utils";
 
 vi.mock("@/components/auth-provider", () => authMock);
 vi.mock("swr", () => swrMock);
@@ -58,14 +63,17 @@ function workspace(id: string, name: string, ownerId = "u-old") {
 }
 
 const onSuccess = vi.fn();
-function renderDialog(members: Serialized<OrgMemberListItem>[]) {
+function renderDialog(
+  members: Serialized<OrgMemberListItem>[],
+  onOpenChange: (open: boolean) => void = () => {},
+) {
   return renderList(
     <RemoveMemberDialog
       orgId="org1"
       member={olive}
       members={members}
       open
-      onOpenChange={() => {}}
+      onOpenChange={onOpenChange}
       onSuccess={onSuccess}
     />,
   );
@@ -95,6 +103,24 @@ beforeEach(() => {
 });
 
 describe("RemoveMemberDialog", () => {
+  it("ignores Escape while the removal is pending", async () => {
+    mockScopedSWR({ "/workspaces": [] }, { strict: true });
+    const { resolve } = stubPendingSave();
+    const onOpenChange = vi.fn();
+    await renderDialog([olive, nina], onOpenChange);
+
+    const remove = removeButton();
+    fireEvent.click(remove);
+
+    expect(remove).toHaveTextContent("Removing...");
+    await setupUser().keyboard("{Escape}");
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    resolve();
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+  });
+
   it("keeps a last-admin refusal inline and stays open", async () => {
     mockScopedSWR({ "/workspaces": [] }, { strict: true });
     stubRejectedSave("Cannot remove the last organization admin", 409);
