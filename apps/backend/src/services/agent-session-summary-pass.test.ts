@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resetMockDb, seedDb } from "../test-utils.ts";
+import { dbError, resetMockDb, seedDb } from "../test-utils.ts";
 import { APICallError } from "ai";
 import { MockLanguageModelV3 } from "ai/test";
 import {
@@ -9,6 +9,7 @@ import {
 import { logger } from "../logger.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import {
+  applyTranscriptSummary,
   registerTranscriptSummary,
   takeTranscriptSummary,
   TRANSCRIPT_SUMMARY_REQUEST,
@@ -356,6 +357,177 @@ describe("takeTranscriptSummary", () => {
     expect(read).toEqual(Array.from({ length: 12 }, (_, i) => `u${i + 1}`));
     prompts.slice(1).forEach((prompt, i) => {
       expect(promptText(prompt)).toContain(`Summary ${i + 1}.`);
+    });
+  });
+
+  describe("when a later folded piece fails after a piece was saved", () => {
+    type LaterFailure = "model-error" | "blank" | "cut-off" | "storage-error";
+
+    const thirteenTurns = (): PlatypusUIMessage[] =>
+      Array.from({ length: 13 }, (_, i) => [
+        user(`u${i + 1}`),
+        assistant(`a${i + 1}`),
+      ]).flat();
+
+    const savedThenFailsModel = (later: LaterFailure) => {
+      let saved = 0;
+      return new MockLanguageModelV3({
+        doGenerate: (options) => {
+          const prompt = options.prompt as unknown as PromptMessage[];
+          const replies = prompt.filter(({ role }) => role === "assistant");
+          if (replies.length > 3) {
+            return Promise.reject(
+              new APICallError({
+                message: "prompt is too long",
+                statusCode: 400,
+                url: "https://example.test/v1",
+                requestBodyValues: {},
+              }),
+            );
+          }
+          if (saved > 0) {
+            if (later === "model-error") {
+              return Promise.reject(new Error("provider exploded"));
+            }
+            if (later === "blank" || later === "cut-off") {
+              return Promise.resolve({
+                content: [
+                  {
+                    type: "text" as const,
+                    text:
+                      later === "blank" ? " " : "## Intent\nThe user wants to",
+                  },
+                ],
+                finishReason:
+                  later === "blank"
+                    ? { unified: "stop" as const, raw: "stop" }
+                    : { unified: "length" as const, raw: "length" },
+                usage: USAGE,
+                warnings: [],
+              });
+            }
+          }
+          saved += 1;
+          return Promise.resolve({
+            content: [
+              {
+                type: "text" as const,
+                text: `Summary ${saved}.`,
+              },
+            ],
+            finishReason: { unified: "stop" as const, raw: "stop" },
+            usage: USAGE,
+            warnings: [],
+          });
+        },
+      });
+    };
+
+    const runFoldedFailure = async (later: LaterFailure) => {
+      let inserts = 0;
+      const fake = seedDb(
+        { agent_session_summary: [] },
+        later === "storage-error"
+          ? {
+              onInsert: (table) => {
+                if (table !== "agent_session_summary") return;
+                inserts += 1;
+                if (inserts === 2) throw dbError();
+              },
+            }
+          : {},
+      );
+      const warn = vi.spyOn(logger, "warn").mockImplementation(() => logger);
+      const error = vi.spyOn(logger, "error").mockImplementation(() => logger);
+      const path = thirteenTurns();
+      const row = await takeTranscriptSummary({
+        agentSessionId: "chat-1",
+        model: {
+          model: savedThenFailsModel(later),
+          modelId: "openai:gpt",
+        },
+        path,
+        triggeredFromOccupancy: 9_800,
+        previousSummary: undefined,
+        readingSummaryId: "sum-old",
+      });
+      return { fake, row, warn, error, path, inserts };
+    };
+
+    const expectSavedPieceReturnedAndUsable = ({
+      fake,
+      row,
+      path,
+    }: {
+      fake: ReturnType<typeof seedDb>;
+      row: AgentSessionSummaryRow | undefined;
+      path: PlatypusUIMessage[];
+    }) => {
+      expect(row).toMatchObject({
+        agentSessionId: "chat-1",
+        anchorId: "a2",
+        text: "Summary 1.",
+      });
+      expect(fake.tables.agent_session_summary).toEqual([
+        expect.objectContaining({
+          id: row?.id,
+          anchorId: "a2",
+          text: "Summary 1.",
+        }),
+      ]);
+      const applied = applyTranscriptSummary(path, [row!]);
+      expect(applied.summary).toBe(row);
+      const firstPart = applied.messages[0].parts[0];
+      expect(firstPart.type).toBe("text");
+      if (firstPart.type !== "text") throw new Error("expected a text part");
+      expect(firstPart.text).toContain("Summary 1.");
+    };
+
+    it("returns and uses the saved piece on a later model error", async () => {
+      const result = await runFoldedFailure("model-error");
+      expectSavedPieceReturnedAndUsable(result);
+      expect(result.warn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agentSessionId: "chat-1",
+          error: expect.any(Error) as unknown,
+        }),
+        "Transcript summary failed; proceeding without one",
+      );
+    });
+
+    it("returns and uses the saved piece when a later answer is blank", async () => {
+      const result = await runFoldedFailure("blank");
+      expectSavedPieceReturnedAndUsable(result);
+      expect(result.warn).toHaveBeenCalledWith(
+        { agentSessionId: "chat-1", finishReason: "stop" },
+        "Transcript summary came back blank or cut off; proceeding without one",
+      );
+    });
+
+    it("returns and uses the saved piece when a later answer is cut off", async () => {
+      const result = await runFoldedFailure("cut-off");
+      expectSavedPieceReturnedAndUsable(result);
+      expect(result.warn).toHaveBeenCalledWith(
+        { agentSessionId: "chat-1", finishReason: "length" },
+        "Transcript summary came back blank or cut off; proceeding without one",
+      );
+    });
+
+    it("returns and uses the saved piece when storing a later piece fails", async () => {
+      const result = await runFoldedFailure("storage-error");
+      expectSavedPieceReturnedAndUsable(result);
+      expect(result.inserts).toBe(2);
+      expect(result.error).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agentSessionId: "chat-1",
+          error: expect.any(Error) as unknown,
+        }),
+        "Error storing a transcript summary",
+      );
+      expect(result.warn).not.toHaveBeenCalledWith(
+        expect.anything(),
+        "Transcript summary failed; proceeding without one",
+      );
     });
   });
 
