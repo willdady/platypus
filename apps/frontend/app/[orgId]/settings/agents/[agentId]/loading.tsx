@@ -5,7 +5,7 @@ import { LoadingRegion } from "@/components/list-skeletons";
 // why: the page awaits tool sets on the server, so a navigation here would stall
 export default function OrgAgentEditLoading() {
   return (
-    <ResourcePage title="Edit Shared Agent">
+    <ResourcePage title="Edit Organization Agent">
       <LoadingRegion label="Loading agent">
         <AgentFormSkeleton editing />
       </LoadingRegion>

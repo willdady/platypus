@@ -47,7 +47,7 @@ function renderDialog(onOpenChange = vi.fn()) {
 async function changeRoleToAdmin() {
   renderDialog();
   await selectOption(
-    screen.getByRole("combobox", { name: "Organization Role" }),
+    screen.getByRole("combobox", { name: "Org role" }),
     "Admin",
   );
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -64,7 +64,7 @@ describe("MemberEditDialog", () => {
     const onOpenChange = vi.fn();
     renderDialog(onOpenChange);
     await selectOption(
-      screen.getByRole("combobox", { name: "Organization Role" }),
+      screen.getByRole("combobox", { name: "Org role" }),
       "Admin",
     );
 
@@ -101,7 +101,7 @@ describe("MemberEditDialog", () => {
     expect(
       expectSentBodyToMatchSchema(fetchMock, organizationMemberUpdateSchema),
     ).toEqual({ role: "admin" });
-    expect(toastSuccess).toHaveBeenCalledWith("Member role updated");
+    expect(toastSuccess).toHaveBeenCalledWith("Org role updated");
   });
 
   it("toasts the backend's message on a refusal and stays open", async () => {

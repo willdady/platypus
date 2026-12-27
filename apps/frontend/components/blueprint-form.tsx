@@ -412,7 +412,7 @@ function BlueprintForm({
 
           <ProviderPointerSelect
             kind="memoryExtraction"
-            label="Memory extraction provider"
+            label="Memory extraction Provider"
             noneLabel="Leave unset"
             value={formData.memoryExtractionProviderId}
             onChange={(value) => setField("memoryExtractionProviderId", value)}
@@ -425,7 +425,7 @@ function BlueprintForm({
 
           <ProviderPointerSelect
             kind="embedding"
-            label="Memory embedding provider"
+            label="Memory embedding Provider"
             noneLabel="Leave unset"
             value={formData.memoryEmbeddingProviderId}
             onChange={(value) => setField("memoryEmbeddingProviderId", value)}
@@ -465,7 +465,7 @@ function BlueprintForm({
         <BlueprintFormSkeleton className={classNames} editing={!!blueprintId} />
       }
       backHref={returnPath}
-      backLabel="Back to blueprints"
+      backLabel="Back to Blueprints"
     >
       {form}
     </DetailFormState>

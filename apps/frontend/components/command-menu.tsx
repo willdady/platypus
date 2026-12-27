@@ -18,6 +18,7 @@ import {
   BookOpen,
   History,
   RotateCw,
+  User,
 } from "lucide-react";
 
 import {
@@ -209,8 +210,8 @@ export function CommandMenu({ orgId, workspaceId }: CommandMenuProps) {
               runCommand(() => router.push(userRoutes.profile));
             }}
           >
-            <Settings />
-            <span>Profile settings</span>
+            <User />
+            <span>Profile</span>
           </CommandItem>
           <CommandItem
             onSelect={() => {
@@ -234,7 +235,7 @@ export function CommandMenu({ orgId, workspaceId }: CommandMenuProps) {
             }}
           >
             <Wrench />
-            <span>MCP Servers</span>
+            <span>MCP servers</span>
           </CommandItem>
           <CommandItem
             onSelect={() => {

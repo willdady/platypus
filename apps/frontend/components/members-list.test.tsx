@@ -92,9 +92,9 @@ describe("MembersList", () => {
     await openActionsFor("Nina");
     await user.click(screen.getByText("Edit org role"));
 
-    expect(await screen.findByText("Edit member role")).toBeInTheDocument();
+    expect(await screen.findByText("Edit org role")).toBeInTheDocument();
     await selectOption(
-      screen.getByRole("combobox", { name: "Organization Role" }),
+      screen.getByRole("combobox", { name: "Org role" }),
       "Admin",
     );
     await user.click(screen.getByRole("button", { name: "Save" }));

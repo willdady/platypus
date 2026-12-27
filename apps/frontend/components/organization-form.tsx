@@ -97,7 +97,7 @@ function OrganizationForm({ classNames, orgId }: OrganizationFormProps) {
         </div>
       }
       backHref={orgId ? orgRoutes(orgId).root : "/"}
-      backLabel="Back to organization"
+      backLabel="Back to Organization"
     >
       <form
         noValidate

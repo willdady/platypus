@@ -684,6 +684,7 @@ describe("TriggerForm — editing a saved trigger", () => {
     expect(
       screen.getByText(/This One-off Trigger has fired/),
     ).toBeInTheDocument();
+    expect(screen.getByText(/Clone it to run it again/)).toBeInTheDocument();
     expect(screen.getByRole("switch", { name: /Enabled/ })).toBeDisabled();
     expect(
       screen.getByRole("switch", { name: /One-off Trigger/ }),

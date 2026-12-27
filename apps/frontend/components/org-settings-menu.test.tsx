@@ -85,7 +85,7 @@ describe("OrgSettingsMenu links", () => {
       "Members",
       "Invitations",
       "Providers",
-      "MCP Servers",
+      "MCP servers",
       "Skills",
       "Agents",
       "Blueprints",
@@ -132,7 +132,7 @@ describe("OrgSettingsMenu links", () => {
     pathname = "/org1/settings/mcp/server-1";
     renderMenu();
 
-    expectActive("MCP Servers", true);
+    expectActive("MCP servers", true);
     expectActive("Members", false);
   });
 

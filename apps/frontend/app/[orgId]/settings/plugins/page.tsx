@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PluginsList } from "@/components/plugins-list";
 import { PageHeader } from "@/components/page-header";
 
-export const metadata: Metadata = { title: "Installed Plugins" };
+export const metadata: Metadata = { title: "Plugins" };
 
 async function OrgPluginsPage({
   params,
@@ -14,7 +14,7 @@ async function OrgPluginsPage({
   return (
     <div>
       <PageHeader
-        title="Installed Plugins"
+        title="Plugins"
         description={
           <>
             Plugins extend this deployment with Tool sets and Sandbox backends.

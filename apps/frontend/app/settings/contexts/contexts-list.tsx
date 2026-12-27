@@ -62,7 +62,7 @@ function ContextsPage() {
           <div className="mb-4">
             <SettingsSectionHeading className="flex items-center gap-2">
               <Globe className="size-5" />
-              Global Context
+              Global context
             </SettingsSectionHeading>
             <p className="text-sm text-muted-foreground">
               Your global context applies across all workspaces and sessions.
@@ -117,7 +117,7 @@ function ContextsPage() {
           <div className="mb-4">
             <SettingsSectionHeading className="flex items-center gap-2">
               <FolderClosed className="size-5" />
-              Workspace Contexts
+              Workspace contexts
             </SettingsSectionHeading>
             <p className="text-sm text-muted-foreground">
               Similar to global context, workspace context is specific to a

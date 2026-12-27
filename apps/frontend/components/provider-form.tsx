@@ -1231,8 +1231,8 @@ function ProviderForm({
                 onChange={handleHeadersChange}
                 disabled={isSubmitting}
                 readOnly={isReadOnly}
-                keyPlaceholder="Header Name"
-                valuePlaceholder="Header Value"
+                keyPlaceholder="Header name"
+                valuePlaceholder="Header value"
                 labels={HEADER_ROW_LABELS}
                 addLabel="Add header"
               />
@@ -1273,7 +1273,7 @@ function ProviderForm({
                   vendor&apos;s own tool, or a plugin Web-search backend.
                   {!!webBackendsError && (
                     <span className="block text-destructive">
-                      Couldn&apos;t load the installed backends, so this list
+                      Couldn&apos;t load the Web-search backends, so this list
                       may be incomplete. Any stored selection is unchanged.
                     </span>
                   )}
@@ -1395,7 +1395,7 @@ function ProviderForm({
         <ProviderFormSkeleton className={classNames} editing={!!providerId} />
       }
       backHref={listHref}
-      backLabel="Back to providers"
+      backLabel="Back to Providers"
     >
       {form}
     </DetailFormState>

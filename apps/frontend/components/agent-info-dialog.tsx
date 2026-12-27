@@ -88,7 +88,7 @@ export function AgentInfoDialog({
           </div>
         </div>
         <div className="grid gap-2">
-          <p className="text-sm leading-none font-medium">Max Steps</p>
+          <p className="text-sm leading-none font-medium">Max steps</p>
           <div className="text-sm font-mono bg-muted p-2 rounded cursor-default">
             {agent.maxSteps ?? "Not set"}
           </div>

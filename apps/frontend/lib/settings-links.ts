@@ -36,7 +36,7 @@ export function orgSettingsLinks(orgId: string): SettingsNavLink[] {
     { href: routes.members, icon: Users, label: "Members" },
     { href: routes.invitations, icon: Mail, label: "Invitations" },
     { href: routes.providers, icon: Unplug, label: "Providers" },
-    { href: routes.mcp, icon: Wrench, label: "MCP Servers" },
+    { href: routes.mcp, icon: Wrench, label: "MCP servers" },
     { href: routes.skills, icon: Sparkles, label: "Skills" },
     { href: routes.agents, icon: Bot, label: "Agents" },
     { href: routes.blueprints, icon: Layers, label: "Blueprints" },
@@ -58,7 +58,7 @@ export function workspaceSettingsLinks(
   return [
     { href: routes.root, icon: Settings, label: "Workspace", exact: true },
     { href: routes.providers, icon: Unplug, label: "Providers" },
-    { href: routes.mcp, icon: Wrench, label: "MCP Servers" },
+    { href: routes.mcp, icon: Wrench, label: "MCP servers" },
     { href: routes.sandbox, icon: Box, label: "Sandbox" },
     { href: routes.webhooks, icon: Radio, label: "Webhooks" },
     { href: routes.a2aEndpoints, icon: Network, label: "A2A endpoints" },

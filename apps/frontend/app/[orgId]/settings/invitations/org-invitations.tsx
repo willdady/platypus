@@ -143,7 +143,7 @@ function OrgInvitationsPage() {
             <EmptyCard
               icon={<Mail />}
               title="No invitations yet"
-              description="Invitations you create with the form above appear here until they're accepted."
+              description="Invitations you create with the form above appear here with their status."
             />
           }
           isEmpty={invitations.length === 0}

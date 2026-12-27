@@ -43,7 +43,7 @@ function AccessDenied({
           text: "Back to Organization",
           Icon: Building,
         }
-      : { href: "/", text: "Return Home", Icon: Home };
+      : { href: "/", text: "Return home", Icon: Home };
 
   return (
     <div className="flex min-h-screen items-center justify-center p-4">
@@ -79,7 +79,7 @@ function AccessReadFailed({
           error={error}
           subject="page"
           backHref="/"
-          backLabel="Return Home"
+          backLabel="Return home"
           onRetry={onRetry}
         />
       </div>

@@ -41,7 +41,7 @@ export function MemberEditDialog({
       buildPayload: (data) => data,
       invalidMessage: null,
       conflictField: null,
-      successMessage: "Member role updated",
+      successMessage: "Org role updated",
       onSuccess,
     });
   const role = formData.role;
@@ -73,7 +73,7 @@ export function MemberEditDialog({
           }}
         >
           <DialogHeader>
-            <DialogTitle>Edit member role</DialogTitle>
+            <DialogTitle>Edit org role</DialogTitle>
             <DialogDescription>
               Change the organization-level role for {member.user.name}.
             </DialogDescription>
@@ -82,7 +82,7 @@ export function MemberEditDialog({
           <FieldSet>
             <FieldGroup>
               <FormSelectField
-                label="Organization Role"
+                label="Org role"
                 name="role"
                 value={role}
                 onValueChange={(value) => setField("role", value)}

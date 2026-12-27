@@ -690,8 +690,8 @@ function McpForm({
               }}
               disabled={isSubmitting}
               readOnly={readOnly}
-              keyPlaceholder="Header Name"
-              valuePlaceholder="Header Value"
+              keyPlaceholder="Header name"
+              valuePlaceholder="Header value"
               labels={HEADER_ROW_LABELS}
               addLabel="Add header"
             />

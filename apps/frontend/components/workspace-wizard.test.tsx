@@ -252,12 +252,12 @@ describe("WorkspaceWizard", () => {
     click("Next");
 
     expect(
-      screen.queryByRole("combobox", { name: "Memory Extraction Provider" }),
+      screen.queryByRole("combobox", { name: "Memory extraction Provider" }),
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("switch", { name: "Turn on Memory" }));
 
     const select = screen.getByRole("combobox", {
-      name: "Memory Extraction Provider",
+      name: "Memory extraction Provider",
     });
     expect(select).toHaveTextContent("Shared A");
     await selectOption(select, "Shared B");

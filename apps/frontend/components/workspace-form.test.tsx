@@ -58,7 +58,7 @@ describe("WorkspaceForm record read", () => {
 
     expect(screen.getByText("Couldn't load workspace")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Back to workspace" }),
+      screen.getByRole("link", { name: "Back to Workspace" }),
     ).toHaveAttribute("href", "/org1/workspace/ws1");
     expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
   });
@@ -156,15 +156,15 @@ describe("WorkspaceForm provider selects", () => {
     renderForm();
 
     await selectOption(
-      screen.getByRole("combobox", { name: "Memory Embedding Provider" }),
+      screen.getByRole("combobox", { name: "Memory embedding Provider" }),
       "OpenRouter (openai/text-embedding-3-small)",
     );
 
     expect(
-      screen.getByRole("combobox", { name: "Memory Embedding Provider" }),
+      screen.getByRole("combobox", { name: "Memory embedding Provider" }),
     ).toHaveTextContent("OpenRouter (openai/text-embedding-3-small)");
     expect(
-      screen.getByRole("combobox", { name: "Memory Extraction Provider" }),
+      screen.getByRole("combobox", { name: "Memory extraction Provider" }),
     ).toHaveTextContent("Disabled");
   });
 
@@ -180,7 +180,7 @@ describe("WorkspaceForm provider selects", () => {
     expect(save).toBeDisabled();
 
     await selectOption(
-      screen.getByRole("combobox", { name: "Memory Extraction Provider" }),
+      screen.getByRole("combobox", { name: "Memory extraction Provider" }),
       "OpenRouter (openai/gpt-4o)",
     );
 
@@ -302,10 +302,10 @@ describe("WorkspaceForm 5.0 deprecation notes", () => {
     renderForm();
 
     expect(
-      screen.getByRole("combobox", { name: "Memory Extraction Provider" }),
+      screen.getByRole("combobox", { name: "Memory extraction Provider" }),
     ).not.toHaveAccessibleDescription(/5\.0/);
     expect(
-      screen.getByRole("combobox", { name: "Memory Embedding Provider" }),
+      screen.getByRole("combobox", { name: "Memory embedding Provider" }),
     ).not.toHaveAccessibleDescription(/5\.0/);
   });
 });

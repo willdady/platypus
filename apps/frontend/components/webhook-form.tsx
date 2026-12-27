@@ -440,7 +440,7 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
       subject="webhook"
       skeleton={<WebhookFormSkeleton editing={isEditMode} />}
       backHref={workspaceRoutes(orgId, workspaceId).settings.webhooks}
-      backLabel="Back to webhooks"
+      backLabel="Back to Webhooks"
     >
       {form}
     </DetailFormState>

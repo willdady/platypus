@@ -303,7 +303,7 @@ function TriggerForm({
       if (selectedFields?.onSaved?.(saved)) return;
       router.push(workspaceRoutes(orgId, workspaceId).root);
     },
-    failureMessage: "Error saving trigger",
+    failureMessage: "Failed to save trigger",
   });
 
   const filterListsLoading = useEventFilterListsLoading(trigger, scope);
@@ -471,7 +471,7 @@ function TriggerForm({
 
               <FormSwitchField
                 name="search"
-                label="Web Search"
+                label="Web search"
                 description="Web search on the resolved provider — its built-in tool, or a Web-search backend selected on it"
                 checked={formData.search}
                 onCheckedChange={(checked) =>
@@ -559,7 +559,7 @@ function TriggerForm({
       subject="trigger"
       skeleton={<TriggerFormSkeleton editing={!!triggerId} />}
       backHref={workspaceRoutes(orgId, workspaceId).root}
-      backLabel="Back to workspace"
+      backLabel="Back to Workspace"
     >
       {form}
     </DetailFormState>

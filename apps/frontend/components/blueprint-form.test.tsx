@@ -246,7 +246,7 @@ describe("BlueprintForm Tier 2 provider slots", () => {
   });
 
   const extractionSelect = () =>
-    screen.getByRole("combobox", { name: "Memory extraction provider" });
+    screen.getByRole("combobox", { name: "Memory extraction Provider" });
 
   const attachProviderAndPickIt = async () => {
     render(<BlueprintForm orgId="org1" />);
@@ -317,7 +317,7 @@ describe("BlueprintForm Tier 2 provider slots", () => {
     fireEvent.click(screen.getByRole("switch", { name: "OpenAI" }));
 
     const extraction = screen.getByRole("combobox", {
-      name: "Memory extraction provider",
+      name: "Memory extraction Provider",
     });
     await selectOption(extraction, "OpenAI (gpt-4o)");
 
@@ -357,7 +357,7 @@ describe("BlueprintForm 5.0 notes", () => {
   it("offers no Task model provider", async () => {
     render(<BlueprintForm orgId="org1" />);
 
-    await screen.findByRole("combobox", { name: "Memory extraction provider" });
+    await screen.findByRole("combobox", { name: "Memory extraction Provider" });
     expect(
       screen.queryByRole("combobox", { name: "Task model provider" }),
     ).not.toBeInTheDocument();
@@ -368,11 +368,11 @@ describe("BlueprintForm 5.0 notes", () => {
 
     expect(
       await screen.findByRole("combobox", {
-        name: "Memory extraction provider",
+        name: "Memory extraction Provider",
       }),
     ).not.toHaveAccessibleDescription(/5\.0/);
     expect(
-      screen.getByRole("combobox", { name: "Memory embedding provider" }),
+      screen.getByRole("combobox", { name: "Memory embedding Provider" }),
     ).not.toHaveAccessibleDescription(/5\.0/);
   });
 });

@@ -36,7 +36,7 @@ export function MembersList({ orgId, members, onUpdate }: MembersListProps) {
         <TableHeader>
           <TableRow>
             <TableHead>User</TableHead>
-            <TableHead>Org Role</TableHead>
+            <TableHead>Org role</TableHead>
             <TableHead className="text-right">Actions</TableHead>
           </TableRow>
         </TableHeader>
