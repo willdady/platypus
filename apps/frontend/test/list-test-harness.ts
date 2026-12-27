@@ -1,6 +1,7 @@
 import { vi, type Mock } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
+import type { SWRConfiguration } from "swr";
 import { openDropdownMenu, resetSharedSpies, setupUser } from "./test-utils";
 
 export {
@@ -58,12 +59,18 @@ export function mockScopedSWR(
   }
 }
 
+export const swrConfigs = new Map<string, SWRConfiguration | undefined>();
 const swrCache = new Map<string, { data?: unknown }>();
 
 export const swrMock = {
   __esModule: true,
-  default: (key: string | null): SwrResponse => {
+  default: (
+    key: string | null,
+    _fetcher?: unknown,
+    config?: SWRConfiguration,
+  ): SwrResponse => {
     if (!key) return withheldResponse;
+    swrConfigs.set(key, config);
     for (const [fragment, response] of responsesByUrlFragment) {
       if (key.includes(fragment)) return response;
     }
@@ -83,6 +90,7 @@ export function resetListHarness() {
   resetSharedSpies();
   mutate.mockReset();
   responsesByUrlFragment.clear();
+  swrConfigs.clear();
   fallbackResponse = buildResponse([]);
   strict = false;
 }

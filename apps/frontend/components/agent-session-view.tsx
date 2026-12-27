@@ -1220,6 +1220,16 @@ export function AgentSessionView({
 
   const isRecoveringRun = errorTreatment === "recovering";
 
+  // why: a recap older than the last turn is out of date; the id check hides it until that turn's Session read lands
+  const currentRecap =
+    agentSessionData?.recap &&
+    !turnInFlight &&
+    messages.at(-1)?.id === agentSessionData.messages?.at(-1)?.id &&
+    new Date(agentSessionData.recap.updatedAt) >=
+      new Date(agentSessionData.lastActiveAt)
+      ? agentSessionData.recap
+      : null;
+
   const canUploadToSandbox = Boolean(
     sandbox?.transfer.upload &&
     (selectedAgent?.toolSetIds.includes(SANDBOX_TOOLSET_ID) ?? false),
@@ -1443,12 +1453,6 @@ export function AgentSessionView({
                     </Link>
                   </p>
                 )}
-                {agentSessionData?.recap && (
-                  <SessionRecap
-                    key={agentSessionId}
-                    recap={agentSessionData.recap}
-                  />
-                )}
                 {messages.map((message, messageIndex) => (
                   // why: containment on the last message too, or its height is lost and scroll resets
                   <div
@@ -1523,6 +1527,9 @@ export function AgentSessionView({
                     )}
                   </div>
                 ))}
+                {currentRecap && (
+                  <SessionRecap key={agentSessionId} recap={currentRecap} />
+                )}
               </div>
             </div>
           </ConversationContent>

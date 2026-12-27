@@ -15,6 +15,8 @@ function ResizablePanelGroup({
       data-slot="resizable-panel-group"
       className={cn(
         "flex size-full aria-[orientation=vertical]:flex-col",
+        // why: a drag passes over the panels' scrollbars, which would widen, scroll or swallow the pointer
+        "has-[>[data-separator=active]]:[&>[data-panel]]:pointer-events-none",
         className,
       )}
       {...props}

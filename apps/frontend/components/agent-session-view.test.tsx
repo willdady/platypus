@@ -29,6 +29,10 @@ import { formatDate } from "@/lib/format-date";
 import { AGENT_SESSION_LIST_POLL_INTERVAL_MS } from "@/lib/agent-session-list-poll";
 import { layOutRow, stubWideViewport } from "@/test/panel-split-harness";
 
+// why: the transcript here is a stand-in with no scroll container
+vi.mock("use-stick-to-bottom", () => ({
+  useStickToBottomContext: () => ({ stopScroll: () => {} }),
+}));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   ...navigationMock,
@@ -1271,13 +1275,14 @@ describe("a Session recap", () => {
         parentId: messages[i - 1]?.id ?? null,
       })),
       recap: value,
+      lastActiveAt: "2026-03-01T11:00:00.000Z",
       ...overrides,
     });
     harness.turn.messages = messages;
     return renderAgentSession();
   };
 
-  it("shows the recap above the first message, open by default", async () => {
+  it("shows the recap below the last message, collapsed by default", async () => {
     renderWith(recap);
 
     const region = await screen.findByRole("region", {
@@ -1286,7 +1291,7 @@ describe("a Session recap", () => {
     const toggle = within(region).getByRole("button", {
       name: /Session recap/,
     });
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
     const body = within(region).getByText(/^First line/);
     expect(body).toHaveTextContent(
       "First line Second line with **Markdown** and [a link](https://example.com)",
@@ -1295,12 +1300,10 @@ describe("a Session recap", () => {
     expect(within(region).getByText(/Written/)).toHaveTextContent(
       formatDate(recap.updatedAt),
     );
-    const firstName = await screen.findByRole("button", {
-      name: "Edit u1",
-    });
+    const lastMessage = await screen.findByText("a1");
     expect(
-      region.compareDocumentPosition(firstName) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      region.compareDocumentPosition(lastMessage) &
+        Node.DOCUMENT_POSITION_PRECEDING,
     ).toBeTruthy();
 
     expect(within(region).queryByRole("link")).not.toBeInTheDocument();
@@ -1317,7 +1320,34 @@ describe("a Session recap", () => {
     expect(screen.queryByText(/Session recap/)).not.toBeInTheDocument();
   });
 
-  it("shows the next Session's recap open after collapsing the previous one", async () => {
+  it("hides a recap older than the last turn", async () => {
+    renderWith(recap, { lastActiveAt: "2026-03-01T13:00:00.000Z" });
+
+    await screen.findByRole("button", { name: "Edit u1" });
+    expect(
+      screen.queryByRole("region", { name: "Session recap" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides the recap from the moment a message is sent, until the Session is read again", async () => {
+    const view = renderWith(recap);
+    await screen.findByRole("region", { name: "Session recap" });
+
+    const sent: PlatypusUIMessage[] = [
+      ...turns(),
+      { id: "u2", role: "user", parts: [{ type: "text", text: "u2" }] },
+    ];
+    for (const status of ["submitted", "ready"]) {
+      harness.turn.messages = sent;
+      harness.turn.status = status;
+      view.rerender(agentSessionView());
+      expect(
+        screen.queryByRole("region", { name: "Session recap" }),
+      ).not.toBeInTheDocument();
+    }
+  });
+
+  it("shows the next Session's recap collapsed after opening the previous one", async () => {
     const secondSessionId = "agent-session-2";
     const view = renderWith(recap);
 
@@ -1325,7 +1355,7 @@ describe("a Session recap", () => {
       await screen.findByRole("region", { name: "Session recap" }),
     ).getByRole("button", { name: /Session recap/ });
     fireEvent.click(firstToggle);
-    expect(firstToggle).toHaveAttribute("aria-expanded", "false");
+    expect(firstToggle).toHaveAttribute("aria-expanded", "true");
 
     const secondMessages = turns();
     harness.data.set(`/sessions/${secondSessionId}`, {
@@ -1336,6 +1366,7 @@ describe("a Session recap", () => {
         parentId: secondMessages[i - 1]?.id ?? null,
       })),
       recap: { ...recap, text: "The second Session's recap." },
+      lastActiveAt: "2026-03-01T11:00:00.000Z",
     });
     harness.turn.messages = secondMessages;
     view.rerender(agentSessionView(secondSessionId));
@@ -1347,8 +1378,8 @@ describe("a Session recap", () => {
     );
     expect(
       screen.getByRole("button", { name: /Session recap/ }),
-    ).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("The second Session's recap.")).toBeVisible();
+    ).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("The second Session's recap.")).not.toBeVisible();
   });
 
   it.each([

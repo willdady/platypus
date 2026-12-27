@@ -25,6 +25,7 @@ import {
   jsonResponse,
   push,
   mutate,
+  swrConfigs,
   toastError,
   menuItemLabels,
   setupUser,
@@ -39,6 +40,10 @@ import {
   openDropdownMenu,
   stubPendingSave,
 } from "@/test/test-utils";
+import {
+  AGENT_LIST_IDLE_POLL_INTERVAL_MS,
+  AGENT_LIST_POLL_INTERVAL_MS,
+} from "@/lib/agent-sidebar";
 import { AgentsList } from "./agents-list";
 
 type AgentWithScope = Agent & { scope?: "organization" | "workspace" };
@@ -73,6 +78,29 @@ function renderAgents(agents: AgentWithScope[], menuItem?: string) {
 }
 
 beforeEach(resetListHarness);
+
+describe("AgentsList replying", () => {
+  it("shows a spinner on a replying Agent's card only and polls faster while it runs", async () => {
+    const replying = { ...workspaceAgent, isRunning: true } as AgentWithScope;
+    await renderAgents([orgAgent, replying]);
+
+    const card = screen.getByRole("group", { name: "Workspace Agent" });
+    expect(
+      within(card).getByRole("img", { name: "Replying" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("img", { name: "Replying" })).toHaveLength(1);
+
+    const refreshInterval = swrConfigs.get(
+      "http://test/organizations/org1/workspaces/ws1/agents",
+    )?.refreshInterval as (latest: unknown) => number;
+    expect(refreshInterval({ results: [replying] })).toBe(
+      AGENT_LIST_POLL_INTERVAL_MS,
+    );
+    expect(refreshInterval({ results: [orgAgent] })).toBe(
+      AGENT_LIST_IDLE_POLL_INTERVAL_MS,
+    );
+  });
+});
 
 describe("AgentsList detach", () => {
   it("surfaces the backend's reason and keeps the row when detach is refused", async () => {
