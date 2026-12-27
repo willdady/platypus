@@ -61,7 +61,7 @@ import {
   type WriteOutcome,
 } from "@/lib/api-write";
 import { parseCloneBody } from "@/lib/parse-write-body";
-import { useBackendUrl } from "@/components/auth-provider";
+import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import { useSWRConfig } from "swr";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useListParams } from "@/hooks/use-list-params";
@@ -234,6 +234,7 @@ export function TriggerList({
     : ALL;
 
   const scope: Scope = { orgId, workspaceId };
+  const { ownsWorkspace } = useAuth();
 
   const backendUrl = useBackendUrl();
   const { mutate: mutateCache } = useSWRConfig();
@@ -313,11 +314,13 @@ export function TriggerList({
     <>
       {content}
       <ListFooter pagination={pagination}>
-        <Button variant="outline" asChild>
-          <Link href={routes.triggers.create}>
-            <Plus /> Create trigger
-          </Link>
-        </Button>
+        {ownsWorkspace && (
+          <Button variant="outline" asChild>
+            <Link href={routes.triggers.create}>
+              <Plus /> Create trigger
+            </Link>
+          </Button>
+        )}
         <Button variant="outline" asChild>
           <Link href={routes.triggerRuns.root}>
             <History /> Trigger runs
@@ -458,10 +461,14 @@ export function TriggerList({
     <RowActionsMenu
       name={trigger.name}
       edit={{ href: routes.triggers.detail(trigger.id) }}
-      clone={{ onSelect: () => setTriggerToClone(trigger) }}
+      clone={
+        ownsWorkspace
+          ? { onSelect: () => setTriggerToClone(trigger) }
+          : undefined
+      }
       toggle={
         // why: a fired One-off is spent, so it has no Enable toggle
-        hasFired(trigger)
+        !ownsWorkspace || hasFired(trigger)
           ? undefined
           : {
               enabled: trigger.enabled,
@@ -469,7 +476,11 @@ export function TriggerList({
               disabled: toggle.isToggling(trigger.id),
             }
       }
-      remove={{ onSelect: () => deleteFlow.request(trigger) }}
+      remove={
+        ownsWorkspace
+          ? { onSelect: () => deleteFlow.request(trigger) }
+          : undefined
+      }
     />
   );
 

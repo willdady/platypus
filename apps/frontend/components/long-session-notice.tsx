@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { SessionsTrayLink } from "./sessions-tray-link";
 import { COMPOSER_NOTICE_SLOT, ComposerNotice } from "./composer-notice";
 
 export const LONG_SESSION_NOTICE_MESSAGE =
@@ -8,21 +8,27 @@ export const LONG_SESSION_NOTICE_MESSAGE =
 
 export function LongSessionNotice({
   href,
+  agentId,
+  trayOpen,
   onNewSession,
 }: {
   href: string;
+  agentId: string;
+  trayOpen: boolean;
   onNewSession?: () => void;
 }) {
   return (
     <ComposerNotice tone="info" className={COMPOSER_NOTICE_SLOT}>
       {LONG_SESSION_NOTICE_MESSAGE}{" "}
-      <Link
+      <SessionsTrayLink
         href={href}
+        agentId={agentId}
+        trayOpen={trayOpen}
         onClick={onNewSession}
         className="underline underline-offset-2 hover:text-foreground"
       >
         New session
-      </Link>
+      </SessionsTrayLink>
     </ComposerNotice>
   );
 }

@@ -58,6 +58,7 @@ type ComposerProps = {
   passthroughFileTypes: string[];
   maxExtractedTextChars?: number;
   textarea: ComposerTextareaProps;
+  label?: string;
   onTranscriptionChange: (text: string) => void;
   className?: string;
   initialAttachments?: FileUIPart[];
@@ -80,6 +81,7 @@ export function Composer({
   passthroughFileTypes,
   maxExtractedTextChars,
   textarea,
+  label = "Message",
   onTranscriptionChange,
   className,
   initialAttachments,
@@ -118,7 +120,7 @@ export function Composer({
           ref={textareaRef}
           {...textareaProps}
           // why: after the spread, so a surface can't take the name
-          aria-label="Message"
+          aria-label={label}
         />
       </PromptInputBody>
       <PromptInputFooter className="flex-wrap">

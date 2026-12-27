@@ -3,12 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { FileUIPart } from "ai";
 import { XIcon } from "lucide-react";
-import {
-  PromptInputButton,
-  PromptInputSubmit,
-  type PromptInputMessage,
-} from "./ai-elements/prompt-input";
+import { PromptInputSubmit, type PromptInputMessage } from "./ai-elements/prompt-input";
 import { Composer } from "./composer";
+import { IconAction } from "./icon-action";
 
 type MessageEditorProps = {
   initialText: string;
@@ -37,6 +34,7 @@ export function MessageEditor({
   return (
     <Composer
       className="w-full"
+      label="Edit message"
       onSubmit={onSubmit}
       initialAttachments={initialAttachments}
       passthroughFileTypes={passthroughFileTypes}
@@ -57,9 +55,9 @@ export function MessageEditor({
       onTranscriptionChange={setText}
       submit={
         <div className="flex items-center gap-1">
-          <PromptInputButton aria-label="Cancel" onClick={onCancel}>
-            <XIcon className="size-4" />
-          </PromptInputButton>
+          <IconAction label="Cancel" onClick={onCancel}>
+            <XIcon />
+          </IconAction>
           <PromptInputSubmit aria-label="Save" />
         </div>
       }

@@ -212,6 +212,22 @@ describe("AgentSessionsPanel", () => {
     expect(within(recent).getByText("Telegram")).toBeInTheDocument();
   });
 
+  it("names the close control with a tooltip", () => {
+    const onClose = vi.fn();
+    renderFresh(tray({ onClose }));
+    const close = screen.getByRole("button", {
+      name: "Close sessions panel",
+    });
+
+    act(() => close.focus());
+
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      "Close sessions panel",
+    );
+    fireEvent.click(close);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves Failed and Stopped labels to the Delegated tasks tab", async () => {
     sessions = [row("c1", { status: "failed" })];
     renderFresh(tray());
@@ -694,6 +710,72 @@ describe("AgentSessionsPanel delegated tasks", () => {
 });
 
 describe("AgentSessionsButton", () => {
+  it("shows no count before the first Session count resolves", async () => {
+    sessions = [row("c1")];
+    renderFresh(button({ agentId: "pending-agent" }));
+
+    const pending = screen.getByRole("button", {
+      name: "Sessions with this agent",
+    });
+    expect(pending).not.toHaveTextContent("0");
+    expect(
+      screen.queryByRole("button", { name: "Sessions with this agent, 0" }),
+    ).not.toBeInTheDocument();
+    await screen.findByRole("button", {
+      name: "Sessions with this agent, 1",
+    });
+  });
+
+  it("does not show another Agent's cached count while its count loads", async () => {
+    sessions = [row("c1")];
+    const first = renderFresh(button({ agentId: "cache-agent-a" }));
+    await screen.findByRole("button", {
+      name: "Sessions with this agent, 1",
+    });
+    first.unmount();
+
+    sessions = [];
+    renderFresh(button({ agentId: "cache-agent-b" }));
+
+    expect(
+      screen.getByRole("button", { name: "Sessions with this agent" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: "Sessions with this agent, 1",
+      }),
+    ).not.toBeInTheDocument();
+    await screen.findByRole("button", {
+      name: "Sessions with this agent, 0",
+    });
+  });
+
+  it("keeps the last count for the same Agent while it reloads", async () => {
+    sessions = [row("c1")];
+    const first = renderFresh(button({ agentId: "cache-agent-remount" }));
+    await screen.findByRole("button", {
+      name: "Sessions with this agent, 1",
+    });
+    first.unmount();
+
+    let release!: () => void;
+    const response = new Promise<Response>((resolve) => {
+      release = () => resolve(Response.json({ results: [], totalCount: 0 }));
+    });
+    vi.stubGlobal("fetch", vi.fn(() => response));
+    renderFresh(button({ agentId: "cache-agent-remount" }));
+
+    expect(
+      screen.getByRole("button", {
+        name: "Sessions with this agent, 1",
+      }),
+    ).toBeInTheDocument();
+    release();
+    await screen.findByRole("button", {
+      name: "Sessions with this agent, 0",
+    });
+  });
+
   it("shows the count, capped at 99+, with the full number for screen readers", async () => {
     sessions = Array.from({ length: 120 }, (_, index) => row(`c${index}`));
     renderFresh(button());

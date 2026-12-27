@@ -557,6 +557,47 @@ describe("AgentSessionFilesPanel", () => {
     expect(screen.getAllByRole("link", { name: /download/i })).toHaveLength(1);
   });
 
+  it("uses the transcript's file-kind labels and icons for attachments", () => {
+    render(
+      <AgentSessionFilesPanel
+        scope={scope}
+        agentSessionId="agent-session-1"
+        data={{
+          ...emptyData,
+          attachments: [
+            {
+              name: "report",
+              url: "https://files/report",
+              mediaType: "application/pdf",
+            },
+            {
+              name: "data.csv",
+              url: "https://files/data.csv",
+              mediaType: "text/csv",
+            },
+            {
+              name: "notes.unknown",
+              url: "https://files/notes",
+            },
+          ],
+        }}
+        onOpenArtifact={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const uploaded = screen.getByRole("list", { name: "Uploaded" });
+    expect(uploaded).toHaveTextContent("PDF");
+    expect(uploaded).not.toHaveTextContent("application/pdf");
+    expect(uploaded).toHaveTextContent("CSV");
+    expect(uploaded).toHaveTextContent("File");
+    expect(
+      within(uploaded).queryByText("text/csv"),
+    ).not.toBeInTheDocument();
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(uploaded.querySelector(".lucide-file-text")).not.toBeNull();
+  });
+
   it("closes from the header button", () => {
     const onClose = vi.fn();
     render(
@@ -569,7 +610,10 @@ describe("AgentSessionFilesPanel", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Close files panel" }));
+    const close = screen.getByRole("button", { name: "Close files panel" });
+    act(() => close.focus());
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Close files panel");
+    fireEvent.click(close);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

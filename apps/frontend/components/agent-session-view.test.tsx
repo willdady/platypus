@@ -24,8 +24,10 @@ import {
 } from "@/test/test-utils";
 import type { AlternativePosition } from "@/lib/agent-session-alternatives";
 import type { ArtifactOpenTarget } from "./artifact-tool-card";
+import { isSilentSubmitError } from "@/lib/silent-submit-error";
 import { formatDate } from "@/lib/format-date";
 import { AGENT_SESSION_LIST_POLL_INTERVAL_MS } from "@/lib/agent-session-list-poll";
+import { layOutRow, stubWideViewport } from "@/test/panel-split-harness";
 
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
@@ -92,6 +94,8 @@ const { harness } = vi.hoisted(() => ({
     toastInfo: vi.fn(),
     sandboxFiles: [] as File[],
     sandboxUploads: [] as { path: string; size: number }[],
+    files: [] as FileUIPart[],
+    textareaDisabled: false,
     attachmentCount: 0,
     queueCurrent: null as null | (() => void),
     steerCurrent: null as null | (() => void),
@@ -333,11 +337,20 @@ vi.mock("@/components/ai-elements/prompt-input", () => ({
           event.preventDefault();
           void Promise.resolve(
             onSubmit({
-              text: "Hello",
-              files: [],
+              text: harness.textareaDisabled
+                ? ""
+                : harness.currentText || "Hello",
+              files: harness.files,
               sandboxFiles: harness.sandboxFiles,
             }),
-          ).catch(() => {});
+          ).catch((error: unknown) => {
+            if (isSilentSubmitError(error)) return;
+            harness.toastError(
+              error instanceof Error && error.message
+                ? error.message
+                : "Your message couldn't be sent. Try again.",
+            );
+          });
         }}
       >
         {children}
@@ -398,6 +411,7 @@ vi.mock("@/components/ai-elements/prompt-input", () => ({
     onChange?: React.ChangeEventHandler<HTMLTextAreaElement>;
   }) => {
     harness.currentText = value ?? "";
+    harness.textareaDisabled = !!disabled;
     return (
       <textarea
         placeholder={placeholder}
@@ -1516,16 +1530,45 @@ describe("an A2A Session", () => {
     },
   );
 
-  it("stops the run from the Stop button", async () => {
-    const fetchMock = stubAcceptedSave();
+  it("stops the run from the Stop button once and disables while stopping", async () => {
+    const { fetchMock, resolve } = stubPendingSave();
     renderA2a({ running: true });
 
-    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    const stop = screen.getByRole("button", { name: "Stop" });
+    fireEvent.click(stop);
+    fireEvent.click(stop);
 
-    await waitFor(() => expect(harness.stop).toHaveBeenCalled());
+    expect(stop).toBeDisabled();
     expect(
-      fetchMock.mock.calls.some(([url]) => String(url).endsWith("/cancel")),
-    ).toBe(true);
+      fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/cancel")),
+    ).toHaveLength(1);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "http://test/organizations/org1/workspaces/ws1/sessions/agent-session-1/cancel",
+    );
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: "POST" });
+    expect(harness.stop).not.toHaveBeenCalled();
+    resolve();
+    await waitFor(() => expect(harness.agentSessionMutate).toHaveBeenCalled());
+    expect(stop).toBeDisabled();
+  });
+
+  it("stops the run on Escape without stopping a local stream", async () => {
+    const { fetchMock, resolve } = stubPendingSave();
+    renderA2a({ running: true });
+
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    fireEvent.keyDown(document.body, { key: "Escape" });
+
+    expect(
+      fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/cancel")),
+    ).toHaveLength(1);
+    expect(harness.stop).not.toHaveBeenCalled();
+    resolve();
+    await waitFor(() => expect(harness.agentSessionMutate).toHaveBeenCalled());
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(
+      fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/cancel")),
+    ).toHaveLength(1);
   });
 
   it("offers Copy but not Edit, Delete, Regenerate, Alternatives or approvals", () => {
@@ -1732,6 +1775,8 @@ beforeEach(() => {
   harness.toastInfo.mockReset();
   harness.sandboxFiles = [];
   harness.sandboxUploads = [];
+  harness.files = [];
+  harness.textareaDisabled = false;
   harness.attachmentCount = 0;
   harness.queueCurrent = null;
   harness.steerCurrent = null;
@@ -2651,6 +2696,28 @@ describe("loading", () => {
 
     expect(screen.getByText(/Failed to load agents/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("agent-session-top-bar")).getByRole("button", {
+        name: /^Files in this session/,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the header actions when providers fail to load", () => {
+    harness.responses.set(PROVIDERS_KEY, {
+      data: undefined,
+      error: new Error("500"),
+      isLoading: false,
+      mutate: vi.fn(),
+    });
+
+    renderAgentSession();
+
+    const topBar = within(screen.getByTestId("agent-session-top-bar"));
+    expect(
+      topBar.getByRole("button", { name: /^Files in this session/ }),
+    ).toBeInTheDocument();
+    expect(topBar.getByRole("button", { name: "New session" })).toBeDisabled();
   });
 
   it("shows the transcript skeleton for an existing Session while providers load", () => {
@@ -2878,6 +2945,24 @@ describe("Escape", () => {
     expect(harness.stop).toHaveBeenCalledTimes(1);
   });
 
+  it("stops a turn while a tooltip is open", () => {
+    const fetchMock = stubAcceptedSave();
+    renderThrough("submitted", "streaming");
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Files in this session/ }),
+    );
+    const close = screen.getByRole("button", { name: "Close files panel" });
+    act(() => close.focus());
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      "Close files panel",
+    );
+
+    pressEscape();
+
+    expect(cancelPosts(fetchMock)).toHaveLength(1);
+    expect(harness.stop).toHaveBeenCalledTimes(1);
+  });
+
   it("is named on the stop button only while a turn is in flight", () => {
     const view = renderAgentSession();
     expect(screen.getByTestId("submit")).not.toHaveAccessibleName("Stop (Esc)");
@@ -2967,7 +3052,30 @@ describe("Session files panel", () => {
     expect(control).toHaveAccessibleName("Files in this session, 9 items");
   });
 
-  it("holds the last Session's count across a Session switch in the same Workspace", () => {
+  it("holds the last count while the same Session reloads its files", () => {
+    setAgentSessionArtifacts({ results: [], totalCount: 7 });
+    const first = renderAgentSessionAt("ws1", AGENT_SESSION_ID);
+    expect(
+      within(screen.getByTestId("agent-session-top-bar")).getByRole("button", {
+        name: "Files in this session, 7 items",
+      }),
+    ).toBeInTheDocument();
+    first.unmount();
+
+    harness.data.set(
+      "artifacts?sourceAgentSessionId=agent-session-1&limit=1",
+      undefined,
+    );
+    renderAgentSessionAt("ws1", AGENT_SESSION_ID);
+
+    expect(
+      within(screen.getByTestId("agent-session-top-bar")).getByRole("button", {
+        name: "Files in this session, 7 items",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("does not carry a Session's count into another Session while its count loads", () => {
     setAgentSessionArtifacts({ results: [], totalCount: 7 });
     const first = renderAgentSessionAt("ws1", AGENT_SESSION_ID);
     expect(
@@ -2979,14 +3087,32 @@ describe("Session files panel", () => {
 
     renderAgentSessionAt("ws1", "agent-session-2");
 
+    const topBar = within(screen.getByTestId("agent-session-top-bar"));
     expect(
-      within(screen.getByTestId("agent-session-top-bar")).getByRole("button", {
-        name: "Files in this session, 7 items",
+      topBar.getByRole("button", { name: "Files in this session" }),
+    ).not.toHaveTextContent("7");
+    expect(
+      topBar.queryByRole("button", {
+        name: "Files in this session, 0 items",
       }),
-    ).toBeInTheDocument();
+    ).not.toBeInTheDocument();
   });
 
-  it("does not carry a Workspace's count into another Workspace while its count loads", () => {
+  it("shows no count before the Session's files have loaded", () => {
+    renderAgentSessionAt("ws1", "uncached-session");
+
+    const topBar = within(screen.getByTestId("agent-session-top-bar"));
+    expect(
+      topBar.getByRole("button", { name: "Files in this session" }),
+    ).not.toHaveTextContent("0");
+    expect(
+      topBar.queryByRole("button", {
+        name: "Files in this session, 0 items",
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not carry another Workspace's count while its count loads", () => {
     setAgentSessionArtifacts({ results: [], totalCount: 7 });
     const view = renderAgentSessionAt("ws1", AGENT_SESSION_ID);
     expect(
@@ -2999,7 +3125,7 @@ describe("Session files panel", () => {
 
     expect(
       within(screen.getByTestId("agent-session-top-bar")).getByRole("button", {
-        name: "Files in this session, 0 items",
+        name: "Files in this session",
       }),
     ).toBeInTheDocument();
   });
@@ -3345,6 +3471,8 @@ describe("a detached Agent's Session", () => {
       JSON.stringify({ value: { type: "agent", id: "detached" } }),
     );
     renderAgentSession();
+    const textarea = screen.getByRole("textbox");
+    fireEvent.change(textarea, { target: { value: "Keep me" } });
 
     fireEvent.click(screen.getByTestId("submit"));
 
@@ -3353,7 +3481,9 @@ describe("a detached Agent's Session", () => {
         "Please select an Agent to start the session",
       ),
     );
+    expect(harness.toastError).toHaveBeenCalledTimes(1);
     expect(harness.sendMessage).not.toHaveBeenCalled();
+    expect(textarea).toHaveValue("Keep me");
   });
 });
 
@@ -4170,6 +4300,22 @@ describe("the Session header", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps the Files panel on screen while the Session loads", () => {
+    window.history.replaceState(null, "", "?files=1");
+    harness.data.set("/providers", { results: [searchProvider] });
+    harness.data.set("/agents", { results: [] });
+    harness.responses.set(
+      `http://test/organizations/org1/workspaces/ws1/sessions/${AGENT_SESSION_ID}`,
+      { data: undefined, isLoading: true, mutate: vi.fn() },
+    );
+    renderAgentSession();
+
+    expect(screen.getByLabelText("Loading session")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Files in this session" }),
+    ).toBeInTheDocument();
+  });
+
   it("refreshes the Agents list when a turn starts, starts streaming and ends in this tab", () => {
     harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
       status: "succeeded",
@@ -4333,6 +4479,22 @@ describe("suggesting a new Session on return to a long one", () => {
       "href",
       "/org1/workspace/ws1/sessions?agentId=a1",
     );
+  });
+
+  it("keeps an open Sessions tray when its New session link is followed", () => {
+    stubWideViewport(true, true);
+    layOutRow(1440);
+    try {
+      window.history.replaceState(null, "", "?sessions=a1");
+      renderLongSession();
+
+      expect(noticeLink()).toHaveAttribute(
+        "href",
+        "/org1/workspace/ws1/sessions?agentId=a1&sessions=a1",
+      );
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it("starts a recap of the long Session when its New session link is clicked", () => {
@@ -6214,5 +6376,66 @@ describe("queueing a message while a reply runs", () => {
         results: [waitingEntry("one", "later")],
       }),
     ).toBe(1_000);
+  });
+});
+
+describe("compacting the conversation", () => {
+  const sessionRow = () => ({
+    id: AGENT_SESSION_ID,
+    status: "succeeded",
+    messages: [],
+    agentId: "a1",
+  });
+
+  it("blocks Submit while compacting and clears the command only after it succeeds", async () => {
+    const { fetchMock, resolve } = stubPendingSave();
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    renderAgentSession();
+    const textarea = screen.getByRole("textbox");
+    fireEvent.change(textarea, { target: { value: "/compact" } });
+    fireEvent.submit(screen.getByTestId("prompt-form"));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      `http://test/organizations/org1/workspaces/ws1/sessions/${AGENT_SESSION_ID}/compact`,
+    );
+    const submit = screen.getByTestId("submit");
+    await waitFor(() => expect(submit).toBeDisabled());
+    expect(textarea).toBeDisabled();
+
+    harness.files = [reportPdf];
+    fireEvent.submit(screen.getByTestId("prompt-form"));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(harness.sendMessage).not.toHaveBeenCalled();
+    expect(textarea).toHaveValue("/compact");
+
+    resolve();
+    await waitFor(() => expect(submit).toBeEnabled());
+    await waitFor(() => expect(textarea).toHaveValue(""));
+  });
+
+  it("reports a failed compact once and keeps the draft", async () => {
+    const fetchMock = stubRejectedSave("No summary was returned", 400);
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    renderAgentSession();
+    const textarea = screen.getByRole("textbox");
+    fireEvent.change(textarea, {
+      target: { value: "/compact keep the decisions" },
+    });
+    fireEvent.submit(screen.getByTestId("prompt-form"));
+
+    await waitFor(() =>
+      expect(harness.toastError).toHaveBeenCalledWith(
+        "No summary was returned",
+      ),
+    );
+    expect(harness.toastError).toHaveBeenCalledTimes(1);
+    expect(textarea).toHaveValue("/compact keep the decisions");
+    expect(screen.getByTestId("submit")).toBeEnabled();
+    const calls = fetchMock.mock.calls as [string, RequestInit][];
+    expect(calls).toHaveLength(1);
+    expect(sentBody(calls[0][1])).toEqual({
+      instruction: "keep the decisions",
+    });
   });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { APICallError } from "ai";
 import { setupUser } from "@/test/test-utils";
 
@@ -78,6 +78,23 @@ describe("AgentSessionErrorDialog", () => {
     await setupUser().click(screen.getByRole("button", { name: "OK" }));
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("shows the copy action's name on hover", async () => {
+    vi.useFakeTimers();
+    try {
+      renderDialog();
+      fireEvent.pointerMove(copyButton(), { pointerType: "mouse" });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+
+      expect(screen.getByRole("tooltip")).toHaveTextContent(
+        "Copy error details",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // why: the button shows its own success state, so no success toast is asked for

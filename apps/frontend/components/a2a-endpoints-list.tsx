@@ -77,7 +77,10 @@ function A2aEndpointsList({
         skeleton={
           <>
             <CardGridSkeleton singleColumn descriptionLines={1} />
-            <ButtonRowSkeleton className="mt-4" widths={["w-36"]} />
+            <ButtonRowSkeleton
+              className="mt-4"
+              widths={ownsWorkspace ? ["w-36"] : []}
+            />
           </>
         }
         empty={

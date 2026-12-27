@@ -142,10 +142,12 @@ export function SkillBundleCard({
   scope,
   skill,
   onReplaced,
+  readOnly = false,
 }: {
   scope: Scope;
   skill: Serialized<Skill>;
   onReplaced: (skill: Serialized<Skill>) => void;
+  readOnly?: boolean;
 }) {
   const backendUrl = useBackendUrl();
   const skillUrl = scopedUrl(backendUrl, `skills/${skill.id}`, scope);
@@ -170,7 +172,7 @@ export function SkillBundleCard({
           <FileArchive /> Export
         </a>
       </Button>
-      {importAllowed && (
+      {!readOnly && importAllowed && (
         <>
           {upload.input(`${skillUrl}/bundle`)}
           <Button
@@ -267,7 +269,7 @@ export function SkillBundleCard({
           </div>
         )}
 
-        {skill.sourceType === "github" && importAllowed ? (
+        {skill.sourceType === "github" && importAllowed && !readOnly ? (
           <SkillGithubUpdate
             skillUrl={skillUrl}
             skill={skill}

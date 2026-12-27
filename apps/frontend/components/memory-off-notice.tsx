@@ -68,7 +68,7 @@ export function MemoryOffNotice({
         type="button"
         variant="link"
         size="sm"
-        className="ml-1 h-auto p-0 underline underline-offset-2 hover:text-foreground"
+        className="ml-1 h-auto p-0 text-inherit underline underline-offset-2 hover:text-foreground"
         onClick={() => void dismiss()}
         disabled={pending}
       >

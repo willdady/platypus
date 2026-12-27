@@ -108,6 +108,17 @@ describe("Composer dictation", () => {
     expect(recognition()?.stop).toHaveBeenCalled();
   });
 
+  it("exposes its listening state with aria-pressed", () => {
+    const { mic } = renderComposer();
+    expect(mic).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(mic);
+    expect(mic).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(mic);
+    expect(mic).toHaveAttribute("aria-pressed", "false");
+  });
+
   it("still runs an onClick supplied by a wrapping trigger", () => {
     const onClick = vi.fn();
     render(
@@ -235,6 +246,9 @@ describe("Composer Sandbox uploads", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("upload failed"),
+    );
     expect(textarea).toHaveValue("Summarise it");
     expect(screen.getByText("data.csv")).toBeInTheDocument();
   });
