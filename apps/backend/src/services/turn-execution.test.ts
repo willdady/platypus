@@ -1716,7 +1716,7 @@ describe("session-execution", () => {
             },
             queries,
           ),
-        ).resolves.toBeUndefined();
+        ).resolves.toMatchObject({ resolvedModelId: "qwen-vl" });
       });
     });
 
@@ -3290,7 +3290,7 @@ describe("validateTurnAttachments", () => {
         },
         queries(),
       ),
-    ).resolves.toBeUndefined();
+    ).resolves.toMatchObject({ resolvedAgentId: baseAgent.id });
   });
 
   it("rejects a freshly uploaded PDF with no extractable text", async () => {
@@ -3329,7 +3329,7 @@ describe("validateTurnAttachments", () => {
         },
         queries(),
       ),
-    ).resolves.toBeUndefined();
+    ).resolves.toMatchObject({ resolvedAgentId: baseAgent.id });
   });
 
   it.each([
@@ -3471,6 +3471,74 @@ describe("validateTurnAttachments", () => {
         queries(),
       ),
     ).resolves.toBeUndefined();
+  });
+
+  it("passes the Agent and Provider it read to prepareTurn for the same Turn", async () => {
+    const base = queries();
+    const getAgent = vi.fn((...args: Parameters<typeof base.getAgent>) =>
+      base.getAgent(...args),
+    );
+    const getProvider = vi.fn((...args: Parameters<typeof base.getProvider>) =>
+      base.getProvider(...args),
+    );
+    const counted = { ...base, getAgent, getProvider };
+    const messages = [fileMessage("image/png", "a.png")];
+    const args = {
+      request,
+      messages,
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      sessionId: "chat-1",
+    };
+
+    const validated = await validateTurnAttachments(args, counted);
+    expect(validated).toMatchObject({ resolvedAgentId: baseAgent.id });
+    const turn = await prepareTurn(
+      {
+        ...baseInput,
+        request,
+        messages,
+        resolvedContext: validated,
+      },
+      counted,
+    );
+
+    expect(getAgent).toHaveBeenCalledTimes(1);
+    expect(getProvider).toHaveBeenCalledTimes(1);
+    expect(turn.resolved.providerId).toBe(baseProvider.id);
+    await turn.dispose();
+  });
+
+  it("leaves resolution to prepareTurn when its lookup failed unexpectedly", async () => {
+    const base = queries();
+    const getAgent = vi.fn((...args: Parameters<typeof base.getAgent>) =>
+      base.getAgent(...args),
+    );
+    const getProvider = vi.fn((...args: Parameters<typeof base.getProvider>) =>
+      base.getProvider(...args),
+    );
+    getProvider.mockRejectedValueOnce(new Error("transient failure"));
+    const flaky = { ...base, getAgent, getProvider };
+    const messages = [fileMessage("application/octet-stream", "notes.md")];
+    const args = {
+      request,
+      messages,
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      sessionId: "chat-1",
+    };
+
+    const validated = await validateTurnAttachments(args, flaky);
+    expect(validated).toBeUndefined();
+    const turn = await prepareTurn(
+      { ...baseInput, request, messages, resolvedContext: validated },
+      flaky,
+    );
+
+    expect(getAgent).toHaveBeenCalledTimes(2);
+    expect(getProvider).toHaveBeenCalledTimes(2);
+    expect(turn.resolved.agentId).toBe(baseAgent.id);
+    await turn.dispose();
   });
 });
 

@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   extractFiles,
   rewriteStorageUrls,
@@ -11,6 +11,7 @@ import { canonicalStorageKeyFromUrl, decodeDataUrl } from "./file-reference.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import type { FileUIPart } from "ai";
 import { getStorage } from "./index.ts";
+import { reducedImageStorageKey } from "./keys.ts";
 import { useTempDiskStorage } from "./temp-disk.test-fixtures.ts";
 import {
   bigPng,
@@ -470,6 +471,61 @@ describe("Storage Utils", () => {
       expect((inlined[0].parts[0] as FileUIPart).url).toBe(foreignUrl);
     });
 
+    it("inlines a non-image file from the original even when a reduced variant exists", async () => {
+      const key = "org-1/ws-1/chat-1/msg-1/0-abc12345.txt";
+      await getStorage().put(key, Buffer.from("hello"), "text/plain");
+      await getStorage().put(
+        reducedImageStorageKey(key),
+        await tinyPng(),
+        "image/png",
+      );
+      const messages: PlatypusUIMessage[] = [
+        {
+          id: "msg-1",
+          role: "user",
+          parts: [
+            { type: "file", url: `storage://${key}`, mediaType: "text/plain" },
+          ],
+        },
+      ];
+
+      const inlined = await inlineFileUrls(
+        messages,
+        backendOrigin,
+        agentSession,
+      );
+
+      const url = (inlined[0].parts[0] as FileUIPart).url;
+      expect(url).toMatch(/^data:text\/plain;base64,/);
+      expect(Buffer.from(decodeDataUrl(url)!.bytes).toString()).toBe("hello");
+    });
+
+    it("leaves an image stored for another Session unchanged even with a reduced variant", async () => {
+      const foreignKey = "org-2/ws-2/chat-2/msg-1/0-abc12345.png";
+      await getStorage().put(foreignKey, await tinyPng(), "image/png");
+      await getStorage().put(
+        reducedImageStorageKey(foreignKey),
+        await tinyPng(),
+        "image/png",
+      );
+      const foreignUrl = `storage://${foreignKey}`;
+      const messages: PlatypusUIMessage[] = [
+        {
+          id: "msg-1",
+          role: "user",
+          parts: [{ type: "file", url: foreignUrl, mediaType: "image/png" }],
+        },
+      ];
+
+      const inlined = await inlineFileUrls(
+        messages,
+        backendOrigin,
+        agentSession,
+      );
+
+      expect((inlined[0].parts[0] as FileUIPart).url).toBe(foreignUrl);
+    });
+
     it("should not inline a file stored for another Session", async () => {
       const [stored] = await extractFiles(
         [createMessageWithFile("msg-1", createPngDataUrl())],
@@ -637,6 +693,79 @@ describe("Storage Utils", () => {
       );
 
       expect(inlinedBytes(inlined[0]).equals(replacement)).toBe(true);
+    });
+
+    it("does not read the original on a later turn when a reduced variant is stored", async () => {
+      const bytes = await oversizedJpeg();
+      const { key, message } = await storeImage(bytes, "image/jpeg");
+      await inlineFileUrls([message], backendOrigin, agentSession);
+
+      const variant = (await storedFiles()).find((file) => file !== key);
+      expect(variant).toBeDefined();
+      const replacement = await tinyPng();
+      await fs.writeFile(path.join(storage.dir, variant!), replacement);
+
+      const getStream = vi.spyOn(getStorage(), "getStream");
+      try {
+        const inlined = await inlineFileUrls(
+          [message],
+          backendOrigin,
+          agentSession,
+        );
+
+        expect(inlinedBytes(inlined[0]).equals(replacement)).toBe(true);
+        expect(getStream).not.toHaveBeenCalled();
+      } finally {
+        getStream.mockRestore();
+      }
+    });
+
+    it("reads the reduced variant once when there is none", async () => {
+      const { key, message } = await storeImage(
+        await oversizedJpeg(),
+        "image/jpeg",
+      );
+      const get = vi.spyOn(getStorage(), "get");
+      try {
+        await inlineFileUrls([message], backendOrigin, agentSession);
+
+        const variantReads = get.mock.calls.filter(
+          ([storedKey]) => storedKey === reducedImageStorageKey(key),
+        );
+        expect(variantReads).toHaveLength(1);
+      } finally {
+        get.mockRestore();
+      }
+    });
+
+    it("treats a reduced variant over the model cap as missing", async () => {
+      const bytes = await oversizedJpeg();
+      const { key, message } = await storeImage(bytes, "image/jpeg");
+      await inlineFileUrls([message], backendOrigin, agentSession);
+
+      const variant = (await storedFiles()).find((file) => file !== key);
+      expect(variant).toBeDefined();
+      const oversizedVariant = Buffer.alloc(
+        Math.floor(MAX_MODEL_IMAGE_BASE64_BYTES / 4) * 3 + 3,
+      );
+      await fs.writeFile(path.join(storage.dir, variant!), oversizedVariant);
+
+      const inlined = await inlineFileUrls(
+        [message],
+        backendOrigin,
+        agentSession,
+      );
+
+      const sent = inlinedBytes(inlined[0]);
+      const meta = await sharp(sent).metadata();
+      expect(sent.equals(oversizedVariant)).toBe(false);
+      expect(Math.max(meta.width, meta.height)).toBeLessThanOrEqual(
+        MAX_MODEL_IMAGE_LONG_EDGE,
+      );
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        { key },
+        "Reduced image variant over the image cap, re-encoding",
+      );
     });
 
     it("deletes the variant with the Session's files", async () => {
