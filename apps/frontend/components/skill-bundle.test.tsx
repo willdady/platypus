@@ -167,6 +167,31 @@ describe("SkillBundleCard", () => {
     ).toBeInTheDocument();
   });
 
+  it("offers only Export when read-only, hiding Replace bundle and update checks", () => {
+    mockReads({}, { skillImportGate: "all", skillImportAllowed: true });
+    render(
+      <SkillBundleCard
+        scope={{ orgId: "org1", workspaceId: "ws1" }}
+        skill={skill({
+          sourceType: "github",
+          source: "acme/skills",
+          commitSha: "a".repeat(40),
+          modified: true,
+        })}
+        onReplaced={() => {}}
+        readOnly
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: /Export/ })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Replace bundle/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Check for updates/ }),
+    ).not.toBeInTheDocument();
+  });
+
   it("says where a Skill installed from GitHub came from", () => {
     renderCard(
       skill({

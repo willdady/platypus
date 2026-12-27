@@ -87,8 +87,11 @@ export function ApplyBlueprintDialog({
         <DialogHeader>
           <DialogTitle>Apply “{blueprintName}”</DialogTitle>
           <DialogDescription>
-            Attach this blueprint’s shared resources to a workspace. Re-applying
-            is safe — only what isn’t already attached is added.
+            Attach this Blueprint&apos;s Shared resources to a Workspace.
+            Resources not already attached are added; existing attachments are
+            left alone. Every Workspace setting the Blueprint sets overwrites
+            the Workspace&apos;s current value, so re-applying resets those
+            settings.
           </DialogDescription>
         </DialogHeader>
 

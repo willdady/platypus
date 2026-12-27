@@ -492,6 +492,12 @@ describe("A2aEndpointForm", () => {
       <A2aEndpointForm orgId="org1" workspaceId="ws1" endpointId="ep-1" />,
     );
 
+    expect(screen.getByText("Read-only")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Only the Workspace Owner can create or edit A2A endpoints/,
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText("Name")).toBeDisabled();
     expect(screen.getByText("Hermes")).toBeInTheDocument();
     expect(
@@ -506,6 +512,40 @@ describe("A2aEndpointForm", () => {
     expect(
       screen.queryByRole("button", { name: "Regenerate token Hermes" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("is read-only with an explanation on the create URL for a non-Owner", () => {
+    asOwner(false);
+    render(<A2aEndpointForm orgId="org1" workspaceId="ws1" />);
+
+    expect(screen.getByText("Read-only")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Only the Workspace Owner can create or edit A2A endpoints/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Save" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows an archived Agent by name in the disabled Agent picker", () => {
+    setDataFor("/agents", { results: [{ id: "agent-2", name: "Scout" }] });
+    setDataFor("/a2a-endpoints/ep-1", {
+      ...endpoint,
+      agentId: "agent-gone",
+      agentName: "Gone",
+      agentArchived: true,
+      tokens: [],
+    });
+    render(
+      <A2aEndpointForm orgId="org1" workspaceId="ws1" endpointId="ep-1" />,
+    );
+
+    expect(screen.getByRole("combobox", { name: "Agent" })).toHaveTextContent(
+      "Gone (archived)",
+    );
   });
 });
 

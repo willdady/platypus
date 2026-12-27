@@ -43,6 +43,22 @@ describe("BlueprintsList menu", () => {
 
     expect(menuItemLabels()).toEqual(["Edit", "Apply to workspace", "Delete"]);
   });
+
+  it("says re-applying overwrites Workspace settings while resources are additive", async () => {
+    mockScopedSWR(
+      { "/blueprints": [blueprint], "/workspaces": [] },
+      { strict: true },
+    );
+    await renderList(<BlueprintsList orgId="org1" />, "Apply to workspace");
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent(
+      /Resources not already attached are added; existing attachments are left alone/,
+    );
+    expect(dialog).toHaveTextContent(
+      /Every Workspace setting the Blueprint sets overwrites/,
+    );
+  });
 });
 
 describe("BlueprintsList delete", () => {
