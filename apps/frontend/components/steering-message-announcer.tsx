@@ -36,7 +36,7 @@ export function SteeringMessageAnnouncer({
       1000,
     );
     return () => clearTimeout(timer);
-  }, [announcement.text]);
+  }, [announcement.text, announcement.sequence]);
 
   return (
     <div role="status" aria-live="polite" className="sr-only">

@@ -60,7 +60,12 @@ import {
 import { cn, joinUrl, optionalFetcher } from "@/lib/utils";
 import { orgRoutes, SESSIONS_TRAY_PARAM, workspaceRoutes } from "@/lib/routes";
 import { agentSessionColumnClass } from "@/lib/artifact-panel-split";
-import { isTurnInFlight, runMayBeLive } from "@/lib/turn-recovery";
+import {
+  awaitsToolApproval,
+  isTurnInFlight,
+  resultWaitingForAutomaticReply,
+  runMayBeLive,
+} from "@/lib/turn-recovery";
 import { matchesCollectionList, scopedPath, scopedUrl } from "@/lib/api-write";
 import { useDelegatedTasks } from "@/hooks/use-delegated-tasks";
 import { useSandboxUploads } from "@/hooks/use-sandbox-uploads";
@@ -98,7 +103,6 @@ import {
 } from "./context-meter";
 import { useMessageEditing } from "@/hooks/use-message-editing";
 import { useTurn } from "@/hooks/use-turn";
-import { resultWaitingForAutomaticReply } from "@/lib/turn-recovery";
 import { useStopAgentSession } from "@/hooks/use-stop-agent-session";
 import { useMutation } from "@/hooks/use-mutation";
 import { Dialog, DialogTrigger } from "./ui/dialog";
@@ -115,6 +119,7 @@ import { shouldOfferFirstAgent } from "@/lib/first-agent";
 import { AgentInfoDialog } from "./agent-info-dialog";
 import { AgentSessionErrorDialog } from "./agent-session-error-dialog";
 import {
+  isTooltipEscape,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -164,7 +169,7 @@ import { SteeringMessageAnnouncer } from "./steering-message-announcer";
 import { useAgentSessionInbox } from "@/hooks/use-agent-session-inbox";
 import { useEndedTaskIds } from "@/hooks/use-ended-task-ids";
 import { steeringEntryIdsFromMessages } from "@/lib/steering-messages";
-import { messageText } from "@/lib/message-parts";
+import { messageDisplayText } from "@/lib/message-parts";
 import {
   draftFromReturnedEntries,
   inboxCommandRefusal,
@@ -808,24 +813,32 @@ export function AgentSessionView({
   } = useMessageEditing(messages, resendEdit);
 
   const { cancel } = turn;
+  const [replyStopped, setReplyStopped] = useState(false);
+  const cancelTurn = useCallback(() => {
+    setReplyStopped(true);
+    cancel();
+  }, [cancel]);
+  useResetOnChange(turnInFlight, () => {
+    if (turnInFlight) setReplyStopped(false);
+  });
   const canEscapeCancel = turnInFlight && !editing;
   useEffect(() => {
     if (!canEscapeCancel) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (
         event.key !== "Escape" ||
-        event.defaultPrevented ||
+        (event.defaultPrevented && !isTooltipEscape(event)) ||
         event.isComposing ||
         event.repeat ||
         (event.target instanceof Element && event.target.closest(ESCAPE_OWNERS))
       ) {
         return;
       }
-      cancel();
+      cancelTurn();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [canEscapeCancel, cancel]);
+  }, [canEscapeCancel, cancelTurn]);
 
   const handleCopyMessage = useCallback(
     async (content: string, messageId: string) => {
@@ -1262,7 +1275,7 @@ export function AgentSessionView({
     if (delivery === "steer") {
       const refusal = inboxCommandRefusal({
         delivery,
-        text: messageText(entry.parts),
+        text: messageDisplayText(entry.parts),
         hasAttachments: inboxPartsHaveAttachments(entry.parts),
         skills: agentSkills,
       });
@@ -1448,7 +1461,11 @@ export function AgentSessionView({
           </ConversationContent>
           <ConversationScrollButton />
         </Conversation>
-        <TurnAnnouncer status={effectiveStatus} />
+        <TurnAnnouncer
+          status={effectiveStatus}
+          stopped={replyStopped || agentSessionData?.status === "cancelled"}
+          awaitingApproval={awaitsToolApproval(messages)}
+        />
         <SteeringMessageAnnouncer
           key={agentSessionId}
           entryIds={steeringEntryIds}
@@ -1629,7 +1646,7 @@ export function AgentSessionView({
                         ) => {
                           // why: the button turns into the submit button when the run ends, so cancel the click's default action
                           event.preventDefault();
-                          cancel();
+                          cancelTurn();
                         },
                         "aria-label": "Stop (Esc)",
                       })}
@@ -1669,7 +1686,7 @@ export function AgentSessionView({
                         )}
                     </div>
                     {a2aClientReadOnly && canSendMessages && turnInFlight && (
-                      <AgentSessionStopButton onClick={cancel} />
+                      <AgentSessionStopButton onClick={cancelTurn} />
                     )}
                     {delegatedTaskReadOnly &&
                       canSendMessages &&

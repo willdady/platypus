@@ -8,6 +8,11 @@ import {
   PromptInputSubmit,
   type PromptInputMessage,
 } from "./ai-elements/prompt-input";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { Composer } from "./composer";
 
 type MessageEditorProps = {
@@ -57,10 +62,20 @@ export function MessageEditor({
       onTranscriptionChange={setText}
       submit={
         <div className="flex items-center gap-1">
-          <PromptInputButton aria-label="Cancel" onClick={onCancel}>
-            <XIcon className="size-4" />
-          </PromptInputButton>
-          <PromptInputSubmit aria-label="Save" />
+          <Tooltip delayDuration={1000}>
+            <TooltipTrigger asChild>
+              <PromptInputButton aria-label="Cancel" onClick={onCancel}>
+                <XIcon className="size-4" />
+              </PromptInputButton>
+            </TooltipTrigger>
+            <TooltipContent>Cancel</TooltipContent>
+          </Tooltip>
+          <Tooltip delayDuration={1000}>
+            <TooltipTrigger asChild>
+              <PromptInputSubmit aria-label="Save" />
+            </TooltipTrigger>
+            <TooltipContent>Save</TooltipContent>
+          </Tooltip>
         </div>
       }
     />

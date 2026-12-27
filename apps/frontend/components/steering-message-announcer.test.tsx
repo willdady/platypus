@@ -65,4 +65,43 @@ describe("SteeringMessageAnnouncer", () => {
       vi.useRealTimers();
     }
   });
+
+  it("keeps a repeated announcement up for its own full moment", () => {
+    vi.useFakeTimers();
+    try {
+      const { rerender } = render(
+        <SteeringMessageAnnouncer entryIds={ids()} waitingIds={ids("one")} />,
+      );
+      rerender(
+        <SteeringMessageAnnouncer entryIds={ids("one")} waitingIds={ids()} />,
+      );
+      act(() => {
+        vi.advanceTimersByTime(600);
+      });
+      rerender(
+        <SteeringMessageAnnouncer
+          entryIds={ids("one")}
+          waitingIds={ids("two")}
+        />,
+      );
+      rerender(
+        <SteeringMessageAnnouncer
+          entryIds={ids("one", "two")}
+          waitingIds={ids()}
+        />,
+      );
+
+      act(() => {
+        vi.advanceTimersByTime(600);
+      });
+      expect(status()).toHaveTextContent("Your message was read by the Agent.");
+
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      expect(status()).toHaveTextContent("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

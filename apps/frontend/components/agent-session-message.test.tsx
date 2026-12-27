@@ -317,6 +317,28 @@ describe("AgentSessionMessage file parts", () => {
     expect(screen.getByText("a.png")).toBeVisible();
     expect(screen.getByText("PNG")).toBeVisible();
   });
+
+  it("names a filename-less user image as attached, and an assistant's as generated", () => {
+    const image = {
+      type: "file",
+      mediaType: "image/png",
+      url: "https://example.com/image.png",
+    } as const;
+    const { unmount } = renderMessage({
+      id: "m1",
+      role: "user",
+      parts: [image, { type: "text", text: "Look" }],
+    });
+    expect(screen.getByAltText("Attached image")).toBeInTheDocument();
+    unmount();
+
+    renderMessage({
+      id: "m1",
+      role: "assistant",
+      parts: [image, { type: "text", text: "Here" }],
+    });
+    expect(screen.getByAltText("Generated image")).toBeInTheDocument();
+  });
 });
 
 describe("AgentSessionMessage Sandbox upload parts", () => {
@@ -339,6 +361,44 @@ describe("AgentSessionMessage Sandbox upload parts", () => {
     expect(chip).toHaveTextContent("data.csv");
     expect(chip).toHaveTextContent("1.2 MB");
     expect(within(chip).queryByRole("link")).not.toBeInTheDocument();
+  });
+});
+
+describe("AgentSessionMessage attachment-only placeholder", () => {
+  it("hides and omits from Copy the synthetic text on a message with files", () => {
+    const onCopyMessage = vi.fn();
+    renderMessage(
+      {
+        id: "m1",
+        role: "user",
+        parts: [reportPdf, { type: "text", text: "Sent with attachments" }],
+      },
+      { onCopyMessage },
+    );
+
+    expect(screen.queryByText("Sent with attachments")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(onCopyMessage).toHaveBeenCalledWith("", "m1");
+  });
+
+  it("keeps the same words when the user really typed them with no attachments", () => {
+    renderMessage({
+      id: "m1",
+      role: "user",
+      parts: [{ type: "text", text: "Sent with attachments" }],
+    });
+
+    expect(screen.getByText("Sent with attachments")).toBeInTheDocument();
+  });
+
+  it("keeps the same words on an assistant reply with a file", () => {
+    renderMessage({
+      id: "m1",
+      role: "assistant",
+      parts: [reportPdf, { type: "text", text: "Sent with attachments" }],
+    });
+
+    expect(screen.getByText("Sent with attachments")).toBeInTheDocument();
   });
 });
 
@@ -376,7 +436,7 @@ describe("AgentSessionMessage sources from a Web-search backend", () => {
   ];
 
   const openSources = () =>
-    fireEvent.click(screen.getByRole("button", { name: /Used \d+ sources/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Used \d+ sources?/ }));
 
   const openToolCard = () => {
     openToolCallGroups();
@@ -430,7 +490,8 @@ describe("AgentSessionMessage sources from a Web-search backend", () => {
       }),
     );
 
-    expect(screen.getByText("Used 1 sources")).toBeInTheDocument();
+    expect(screen.getByText("Used 1 source")).toBeInTheDocument();
+    expect(screen.getByTestId("sources")).toHaveClass("pl-8");
   });
 
   it("counts only the presentable results on the card", () => {
@@ -461,7 +522,7 @@ describe("AgentSessionMessage sources from a Web-search backend", () => {
     openToolCard();
 
     expect(screen.getByText("0 results")).toBeInTheDocument();
-    expect(screen.queryByText(/Used \d+ sources/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Used \d+ sources?/)).not.toBeInTheDocument();
   });
 
   it("falls back to the URL when a result carries no usable title", () => {
@@ -530,7 +591,7 @@ describe("AgentSessionMessage sources from a Web-search backend", () => {
       }),
     );
 
-    expect(screen.queryByText(/Used \d+ sources/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Used \d+ sources?/)).not.toBeInTheDocument();
     openToolCard();
     expect(screen.getByText("Web search is unavailable.")).toBeInTheDocument();
   });
@@ -560,7 +621,7 @@ describe("AgentSessionMessage sources from a Web-search backend", () => {
       ]),
     );
 
-    expect(screen.getByText("Used 1 sources")).toBeInTheDocument();
+    expect(screen.getByText("Used 1 source")).toBeInTheDocument();
     openSources();
 
     const links = screen.getAllByRole("link");
@@ -615,7 +676,7 @@ describe("AgentSessionMessage sources from a Web-search backend", () => {
       ],
     } as unknown as PlatypusUIMessage);
 
-    expect(screen.queryByText(/Used \d+ sources/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Used \d+ sources?/)).not.toBeInTheDocument();
     openToolCallGroups();
     fireEvent.click(screen.getByRole("button", { name: /^Web search/ }));
     expect(screen.getByText("Parameters")).toBeInTheDocument();
@@ -664,7 +725,7 @@ describe("AgentSessionMessage and provider-executed web_search", () => {
   it("lifts no sources out of a native search result", () => {
     renderMessage(nativeSearchMessage());
 
-    expect(screen.queryByText(/Used \d+ sources/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Used \d+ sources?/)).not.toBeInTheDocument();
   });
 
   it("titles a native source pill by the title the vendor sent", () => {
@@ -679,7 +740,7 @@ describe("AgentSessionMessage and provider-executed web_search", () => {
       ]),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Used 1 sources/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Used 1 source/ }));
     expect(screen.getByRole("link", { name: "Vendor page" })).toHaveAttribute(
       "href",
       "https://vendor.example/cited",
@@ -698,7 +759,7 @@ describe("AgentSessionMessage and provider-executed web_search", () => {
       ]),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Used 1 sources/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Used 1 source/ }));
     expect(
       screen.getByRole("link", { name: "https://vendor.example/cited" }),
     ).toBeInTheDocument();
@@ -716,7 +777,7 @@ describe("AgentSessionMessage and provider-executed web_search", () => {
       ]),
     );
 
-    expect(screen.queryByText(/Used \d+ sources/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Used \d+ sources?/)).not.toBeInTheDocument();
   });
 
   it("still renders the native citations from source-url parts", () => {
@@ -730,7 +791,7 @@ describe("AgentSessionMessage and provider-executed web_search", () => {
       ]),
     );
 
-    expect(screen.getByText("Used 1 sources")).toBeInTheDocument();
+    expect(screen.getByText("Used 1 source")).toBeInTheDocument();
   });
 
   it("leaves an unreadable native search on the generic renderer", () => {
@@ -751,7 +812,7 @@ describe("AgentSessionMessage and provider-executed web_search", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Web search/ }));
     expect(screen.getByText("Parameters")).toBeInTheDocument();
     expect(screen.queryByText("Searching…")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Used \d+ sources/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Used \d+ sources?/)).not.toBeInTheDocument();
   });
 });
 
@@ -1939,6 +2000,38 @@ describe("AgentSessionMessage Tool call groups", () => {
     expect(groupHeaders()[0]).toHaveAccessibleName(
       "2 tool calls: alpha, beta (with errors)",
     );
+    expect(groupHeaders()[0]).toHaveTextContent("Error");
+  });
+
+  it.each([
+    [
+      "a denied Skill load",
+      {
+        type: "tool-loadSkill",
+        toolCallId: "c1",
+        state: "output-denied",
+        input: { name: "release-notes" },
+        approval: { id: "ap1", approved: false, reason: "Blocked" },
+      },
+    ],
+    [
+      "a denied web search",
+      {
+        type: "tool-web_search",
+        toolCallId: "c1",
+        state: "output-denied",
+        input: { query: "platypus" },
+        output: {},
+        toolMetadata: {
+          [WEB_TOOL_NORMALIZED_KEY]: { kind: "search", query: "platypus" },
+        },
+        approval: { id: "ap1", approved: false, reason: "Blocked" },
+      },
+    ],
+  ])("badges a settled group when it holds %s", (_, part) => {
+    renderMessage(message([part as unknown as MessagePart]));
+
+    expect(groupHeaders()[0]).toHaveAccessibleName(/\(with errors\)/);
     expect(groupHeaders()[0]).toHaveTextContent("Error");
   });
 

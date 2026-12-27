@@ -45,10 +45,18 @@ function TooltipTrigger({
   );
 }
 
+const tooltipEscapes = new WeakSet<Event>();
+
+// why: a tooltip's dismissable layer marks Escape handled, so page Escape handlers ask this before yielding
+export function isTooltipEscape(event: Event): boolean {
+  return tooltipEscapes.has(event);
+}
+
 function TooltipContent({
   className,
   sideOffset = 0,
   children,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content>) {
   return (
@@ -60,6 +68,10 @@ function TooltipContent({
           "bg-foreground text-background animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 w-fit origin-(--radix-tooltip-content-transform-origin) rounded-md px-3 py-1.5 text-xs text-pretty",
           className,
         )}
+        onEscapeKeyDown={(event) => {
+          onEscapeKeyDown?.(event);
+          if (!event.defaultPrevented) tooltipEscapes.add(event);
+        }}
         {...props}
       >
         {children}

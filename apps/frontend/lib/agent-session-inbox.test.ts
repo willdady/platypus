@@ -46,6 +46,15 @@ describe("inboxEntrySummary", () => {
       ] as PlatypusUIMessage["parts"]),
     ).toBe("report.pdf, data.csv");
   });
+
+  it("shows file names rather than the synthetic attachments-only text", () => {
+    expect(
+      inboxEntrySummary([
+        reportPdf,
+        { type: "text", text: "Sent with attachments" },
+      ] as PlatypusUIMessage["parts"]),
+    ).toBe("report.pdf");
+  });
 });
 
 describe("inboxPartsFromMessage", () => {

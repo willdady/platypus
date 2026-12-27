@@ -208,4 +208,17 @@ describe("MessageEditor", () => {
 
     expect(screen.getByRole("status")).toHaveTextContent("report.pdf");
   });
+
+  it("shows Cancel as a tooltip on keyboard focus", () => {
+    renderEditor();
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    const matches = cancel.matches.bind(cancel);
+    vi.spyOn(cancel, "matches").mockImplementation((selector) =>
+      selector === ":focus-visible" ? true : matches(selector),
+    );
+
+    fireEvent.focus(cancel);
+
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Cancel");
+  });
 });

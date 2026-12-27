@@ -12,11 +12,7 @@ import { Button } from "./ui/button";
 import { TurnNotice } from "./turn-notice";
 import { useAuth } from "./auth-provider";
 import { useStopAgentSession } from "@/hooks/use-stop-agent-session";
-import {
-  Message,
-  MessageContent,
-  MessageResponse,
-} from "./ai-elements/message";
+import { MessageResponse } from "./ai-elements/message";
 import { Shimmer } from "./ai-elements/shimmer";
 import { Tool, ToolContent, ToolHeader } from "./ai-elements/tool";
 import { toolCallDurationMs } from "@/lib/tool-duration";
@@ -112,11 +108,12 @@ function ResponseBlock({ text, notice }: { text?: string; notice?: string }) {
         Response
       </h4>
       {text ? (
-        <Message from="assistant">
-          <MessageContent className="max-w-full">
-            <MessageResponse>{text}</MessageResponse>
-          </MessageContent>
-        </Message>
+        <div
+          className="min-w-0 text-sm text-foreground"
+          data-testid="sub-agent-response"
+        >
+          <MessageResponse>{text}</MessageResponse>
+        </div>
       ) : null}
       {notice && <TurnNotice>{notice}</TurnNotice>}
     </div>
