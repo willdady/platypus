@@ -554,9 +554,7 @@ function SandboxSettings({
             ? workspaceRoutes(orgId, workspaceId).root
             : orgRoutes(orgId).root
         }
-        backLabel={
-          workspaceId ? "Back to workspace" : "Back to organization"
-        }
+        backLabel={workspaceId ? "Back to workspace" : "Back to organization"}
         onRetry={() => void mutate()}
       />
     );

@@ -1,6 +1,7 @@
 "use client";
 
 import { FieldGroup, FieldSet } from "@/components/ui/field";
+import { Button } from "@/components/ui/button";
 import { FormTextField } from "@/components/form-text-field";
 import { FormSwitchField } from "@/components/form-switch-field";
 import { ProviderPointerSelect } from "@/components/provider-pointer-select";
@@ -284,13 +285,14 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
                       <>
                         Couldn&apos;t load your organization&apos;s Inbound
                         Trigger settings, so this is disabled.{" "}
-                        <button
+                        <Button
                           type="button"
-                          className="underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          variant="link"
+                          className="h-auto p-0 align-baseline underline"
                           onClick={() => void mutateOrganization()}
                         >
                           Retry
-                        </button>
+                        </Button>
                       </>
                     ) : inboundGate === "off" || inboundGate === "all" ? (
                       <>

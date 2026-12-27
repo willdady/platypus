@@ -131,10 +131,7 @@ describe("RemoveMemberDialog", () => {
   });
 
   it("shows a loading placeholder while the owned Workspaces load", async () => {
-    mockScopedSWR(
-      { "/workspaces": { isLoading: true } },
-      { strict: true },
-    );
+    mockScopedSWR({ "/workspaces": { isLoading: true } }, { strict: true });
     await renderDialog([olive, nina]);
 
     expect(

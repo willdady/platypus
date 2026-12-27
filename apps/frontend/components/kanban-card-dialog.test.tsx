@@ -306,9 +306,7 @@ describe("KanbanCardDialog assignee picker", () => {
       }),
     );
 
-    expect(
-      screen.getByRole("button", { name: /Old Bot/ }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Old Bot/ })).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent(
       /Failed to load agents/,
     );

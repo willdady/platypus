@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { ReadErrorAlert } from "@/components/read-error-alert";
+import { ListError } from "@/components/list-state";
 import { FieldError, FieldGroup } from "@/components/ui/field";
 import { useBackendUrl } from "@/components/auth-provider";
 import { useScopedList } from "@/hooks/use-scoped-list";
@@ -87,7 +87,7 @@ export function TransferWorkspaceAction({
   if (!workspace) return null;
   if (membersError && !membersData) {
     return (
-      <ReadErrorAlert
+      <ListError
         error={membersError}
         subject="members"
         onRetry={() => void mutateMembers()}

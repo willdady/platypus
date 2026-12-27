@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   Dialog,
   DialogContent,
@@ -12,14 +13,16 @@ import {
 import { SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Field, FieldDescription, FieldTitle } from "@/components/ui/field";
+import { Field, FieldTitle } from "@/components/ui/field";
 import { FormSelectField } from "@/components/form-select-field";
+import { ListState } from "@/components/list-state";
 import { LoadingRegion } from "@/components/list-skeletons";
 import { ReadErrorAlert } from "@/components/read-error-alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Workspace } from "@platypus/schemas";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { scopedUrl, writeAt } from "@/lib/api-write";
+import { orgRoutes } from "@/lib/routes";
 import { sortByName } from "@/lib/utils";
 import { useBackendUrl } from "@/components/auth-provider";
 import { useMutation } from "@/hooks/use-mutation";
@@ -125,9 +128,18 @@ export function ApplyBlueprintDialog({
         ) : workspaces.length === 0 ? (
           <Field>
             <FieldTitle>Workspace</FieldTitle>
-            <FieldDescription>
-              No workspaces yet. Create one before applying this blueprint.
-            </FieldDescription>
+            <ListState
+              variant="empty"
+              action={
+                <Button asChild variant="outline" size="sm">
+                  <Link href={orgRoutes(orgId).createWorkspace}>
+                    Create workspace
+                  </Link>
+                </Button>
+              }
+            >
+              No workspaces in this organization yet.
+            </ListState>
           </Field>
         ) : (
           <FormSelectField

@@ -146,7 +146,6 @@ function AttachSharedDialogContent({
                 </ItemContent>
                 <ItemActions>
                   <Button
-                    type="button"
                     size="sm"
                     disabled={busyId === r.id}
                     onClick={() => attach(r.id)}
@@ -160,7 +159,7 @@ function AttachSharedDialogContent({
         </ul>
       )}
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose}>
+        <Button variant="outline" onClick={onClose}>
           Close
         </Button>
       </DialogFooter>

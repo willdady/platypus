@@ -645,9 +645,12 @@ describe("AgentForm reference read failures", () => {
 
     renderCreateForm();
 
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      /Failed to load providers/,
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(/Failed to load providers/);
+    expect(alert).toHaveTextContent(
+      /providers for this Workspace are unavailable/,
     );
+    expect(alert).toHaveTextContent(/create this Agent/);
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 
@@ -673,6 +676,42 @@ describe("AgentForm reference read failures", () => {
       /Failed to load agents/,
     );
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("keeps an existing Agent's Skill choices, saying they are left unchanged", async () => {
+    setDataFor("/agents/a1", {
+      id: "a1",
+      name: "Bot",
+      description: "A helpful bot",
+      instructions: "Be helpful",
+      providerId: "p1",
+      modelId: "gpt-4o",
+      maxSteps: 5,
+      skillIds: ["s1"],
+    });
+    setDataFor("/skills", undefined);
+    setError(new Error("500"), "/skills");
+    const fetchMock = stubSaveSequence({ status: 200, body: { id: "a1" } });
+
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={[]}
+        agents={[]}
+        agentId="a1"
+      />,
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      /existing Skill choices are left unchanged/,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(
+      expectSentBodyToMatchSchema(fetchMock, agentUpdateSchema).skillIds,
+    ).toEqual(["s1"]);
   });
 });
 

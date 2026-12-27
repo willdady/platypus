@@ -364,6 +364,17 @@ function AgentForm({
 
   const isOrgScoped = agent?.scope === "organization";
   const readOnly = isOrgScoped && !orgScoped;
+  const readOwner = orgScoped ? "Organization" : "Workspace";
+  const referenceReadNote = (
+    subject: string,
+    choices: string,
+    createChoice: string,
+  ) =>
+    `The ${subject} for this ${readOwner} are unavailable. ${
+      agentId
+        ? `You can still edit and save this Agent; its existing ${choices} are left unchanged.`
+        : `You can still create this Agent, then ${createChoice} once they load.`
+    }`;
 
   const setAvatarFromFile = useCallback(
     (file: File) => {
@@ -586,6 +597,11 @@ function AgentForm({
             <ReadErrorAlert
               error={providersError}
               subject="providers"
+              note={referenceReadNote(
+                "providers",
+                "Provider choices",
+                "choose a Provider",
+              )}
               onRetry={() => void mutateProviders()}
             />
           )}
@@ -737,6 +753,11 @@ function AgentForm({
             <ReadErrorAlert
               error={skillsError}
               subject="skills"
+              note={referenceReadNote(
+                "skills",
+                "Skill choices",
+                "choose Skills",
+              )}
               onRetry={() => void mutateSkills()}
             />
           </div>
@@ -794,6 +815,11 @@ function AgentForm({
             <ReadErrorAlert
               error={agentsError}
               subject="agents"
+              note={referenceReadNote(
+                "sub-agents",
+                "Sub-Agent choices",
+                "choose Sub-Agents",
+              )}
               onRetry={() => void mutateAgents()}
             />
           </div>

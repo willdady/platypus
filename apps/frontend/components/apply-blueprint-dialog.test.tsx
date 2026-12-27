@@ -57,10 +57,11 @@ describe("ApplyBlueprintDialog workspace read", () => {
     await renderDialog();
 
     expect(
-      screen.getByText(
-        "No workspaces yet. Create one before applying this blueprint.",
-      ),
+      screen.getByText("No workspaces in this organization yet."),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Create workspace" }),
+    ).toHaveAttribute("href", "/org1/create");
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
   });

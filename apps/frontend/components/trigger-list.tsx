@@ -376,17 +376,34 @@ export function TriggerList({
 
   const page = pageItems(shown, TRIGGERS_PAGE_SIZE);
 
-  const empty = !allTriggers.length ? (
-    <ListState variant="empty">No triggers yet.</ListState>
-  ) : !triggers.length ? (
-    <ListState variant="empty">
-      Only fired triggers here. Turn on Show fired to see them.
-    </ListState>
-  ) : (
+  const showFiredDisabled = typeFilter === "event" || typeFilter === "inbound";
+  const hasHiddenFiredTrigger =
+    !showFired &&
+    !showFiredDisabled &&
+    allTriggers.some(
+      (trigger) =>
+        hasFired(trigger) &&
+        (typeFilter === ALL || trigger.type === typeFilter),
+    );
+  const noTypeTriggers = (
     <ListState variant="empty">
       No {typeFilter === ALL ? "matching" : TRIGGER_TYPE_LABELS[typeFilter]}{" "}
       triggers to show.
     </ListState>
+  );
+
+  const empty = !allTriggers.length ? (
+    <ListState variant="empty">No triggers yet.</ListState>
+  ) : !triggers.length ? (
+    hasHiddenFiredTrigger ? (
+      <ListState variant="empty">
+        Only fired triggers here. Turn on Show fired to see them.
+      </ListState>
+    ) : (
+      noTypeTriggers
+    )
+  ) : (
+    noTypeTriggers
   );
 
   const renderBadges = (trigger: Serialized<Trigger>) => (

@@ -82,7 +82,9 @@ export function OrgAgentsList({ orgId }: { orgId: string }) {
         empty={
           <EmptyCard
             icon={<Bot />}
-            title={hasArchived ? "No active shared agents" : "No shared agents yet"}
+            title={
+              hasArchived ? "No active shared agents" : "No shared agents yet"
+            }
             description={
               hasArchived
                 ? "Archived shared agents appear in the Archived section below. Promote a workspace agent to share it across workspaces."

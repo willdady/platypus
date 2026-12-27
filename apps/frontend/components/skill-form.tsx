@@ -7,7 +7,7 @@ import { FormSwitchField } from "@/components/form-switch-field";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { DetailFormState } from "@/components/detail-form-state";
-import { ReadErrorAlert } from "@/components/read-error-alert";
+import { ListError } from "@/components/list-state";
 import { FormFooterButtons } from "@/components/form-footer-buttons";
 import {
   FieldSkeleton,
@@ -256,7 +256,7 @@ function SkillForm({
 
       {agentsFailed ? (
         <div className="mb-6">
-          <ReadErrorAlert
+          <ListError
             error={agentsError}
             subject="agents"
             onRetry={() => void mutateAgents()}

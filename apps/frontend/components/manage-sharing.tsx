@@ -120,11 +120,12 @@ export function SharedWithBadge({
   resourceType: AttachmentResourceType;
   resourceId: string;
 }) {
-  const { data, results: attached, error, isLoading } = useAttachments(
-    orgId,
-    resourceType,
-    resourceId,
-  );
+  const {
+    data,
+    results: attached,
+    error,
+    isLoading,
+  } = useAttachments(orgId, resourceType, resourceId);
   const count = attached.length;
 
   // why: skeleton sized to the loaded badge, so a count never reads as 0 first
@@ -136,13 +137,16 @@ export function SharedWithBadge({
 
   if (error && !data) {
     return (
-      <span
-        className="flex items-center gap-1 cursor-default text-xs text-destructive"
-        title="Couldn't load shared workspaces."
-      >
-        <TriangleAlert className="size-3" />
-        Workspaces unavailable
-      </span>
+      <Tooltip>
+        <TooltipTrigger
+          className="flex items-center gap-1 cursor-default text-xs text-destructive"
+          onClick={(e) => e.preventDefault()}
+        >
+          <TriangleAlert className="size-3" />
+          Workspaces unavailable
+        </TooltipTrigger>
+        <TooltipContent>Couldn&apos;t load shared workspaces.</TooltipContent>
+      </Tooltip>
     );
   }
 

@@ -16,8 +16,7 @@ import {
 import { TriggerRunRow } from "@/components/trigger-run-row";
 import { Button } from "@/components/ui/button";
 import { EmptyCard } from "@/components/empty-card";
-import { ReadErrorAlert } from "@/components/read-error-alert";
-import { ListState } from "@/components/list-state";
+import { ListError, ListState } from "@/components/list-state";
 import { ListToolbar } from "@/components/list-toolbar";
 import { ALL } from "@/lib/search-params";
 import {
@@ -58,10 +57,10 @@ function TriggerRunsPage({
     results: triggers,
     error: triggersError,
     mutate: mutateTriggers,
-  } = useScopedList<Trigger>(
-    triggerListEntity({ includeFired: true }),
-    { orgId, workspaceId },
-  );
+  } = useScopedList<Trigger>(triggerListEntity({ includeFired: true }), {
+    orgId,
+    workspaceId,
+  });
   const triggersFailed = Boolean(triggersError && !triggersData);
 
   const getKey = useCallback(
@@ -127,7 +126,7 @@ function TriggerRunsPage({
 
         {triggersFailed && (
           <div className="mb-4">
-            <ReadErrorAlert
+            <ListError
               error={triggersError}
               subject="triggers"
               onRetry={() => void mutateTriggers()}

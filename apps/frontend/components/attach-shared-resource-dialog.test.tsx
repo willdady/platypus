@@ -50,10 +50,7 @@ describe("AttachSharedResourceDialog", () => {
   });
 
   it("shows the read failure with a retry instead of claiming none are available", async () => {
-    mockScopedSWR(
-      { "/skills": { error: new Error("500") } },
-      { strict: true },
-    );
+    mockScopedSWR({ "/skills": { error: new Error("500") } }, { strict: true });
     await renderDialog();
 
     expect(
