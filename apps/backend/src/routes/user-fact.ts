@@ -66,7 +66,7 @@ userFacts.patch(
       userFactSchema,
       await updateUserFact(
         db,
-        { workspaceId },
+        { workspaceId, ownerId: userOf(c).id },
         c.req.param("factId"),
         c.req.valid("json"),
       ),
@@ -76,7 +76,11 @@ userFacts.patch(
 
 userFacts.delete("/:factId", ...owner, async (c) => {
   const { workspaceId } = workspaceScopeOf(c);
-  await deleteUserFact(db, { workspaceId }, c.req.param("factId"));
+  await deleteUserFact(
+    db,
+    { workspaceId, ownerId: userOf(c).id },
+    c.req.param("factId"),
+  );
   return c.json({ message: "User fact deleted" });
 });
 

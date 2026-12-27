@@ -26,6 +26,7 @@ import {
   requireOrgAccess,
   requireWorkspaceAccess,
   requireWorkspaceOwner,
+  userOf,
   workspaceScopeOf,
 } from "../middleware/authorization.ts";
 import {
@@ -612,7 +613,7 @@ agentSession.delete(
 
     const deletedSessionIds = await db.transaction(async (tx) => {
       // why: Workspace first, matching a Task starting or ending; the parent Session lock serializes with a Task starting
-      await lockWorkspace(tx, workspaceId);
+      await lockWorkspace(tx, workspaceId, userOf(c).id);
       refuseWhileRunning(
         await requireDeletableAgentSession(tx, {
           id: agentSessionId,
