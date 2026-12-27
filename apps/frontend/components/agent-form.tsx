@@ -712,7 +712,7 @@ function AgentForm({
         )}
 
         {skills.length > 0 && (
-          <Card className="mb-6">
+          <Card>
             <CardHeader>
               <CardTitle>Skills</CardTitle>
             </CardHeader>
@@ -759,7 +759,7 @@ function AgentForm({
         )}
 
         {agents.filter((a) => a.id !== agentId).length > 0 && (
-          <Card className="mb-6">
+          <Card>
             <CardHeader>
               <CardTitle>Sub-Agents</CardTitle>
             </CardHeader>
@@ -799,7 +799,7 @@ function AgentForm({
           </Card>
         )}
 
-        <FormAdvancedSection contentClassName="mb-6">
+        <FormAdvancedSection>
           <SamplingControls
             value={formData}
             onChange={applyControlPatch}

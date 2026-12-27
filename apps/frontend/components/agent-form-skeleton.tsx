@@ -34,8 +34,8 @@ export function AgentFormSkeleton({
           <FieldSkeleton className="w-1/2" description={1} />
         </FormSkeletonGroup>
         {tools && <SwitchCardSkeleton rows={4} />}
-        <SwitchCardSkeleton className="mb-6" rows={2} />
-        <SwitchCardSkeleton className="mb-6" rows={2} description />
+        <SwitchCardSkeleton rows={2} />
+        <SwitchCardSkeleton rows={2} description />
         <CollapsibleSkeleton />
       </FormSkeletonSet>
       <FooterSkeleton buttons={editing ? 2 : 1} />
