@@ -82,12 +82,6 @@ export function replyArtifacts(
   return [...byId.values()];
 }
 
-export function artifactFailureOf(
-  toolPart: ArtifactToolPart,
-): string | undefined {
-  return toolFailure(toolPart)?.errorText;
-}
-
 export function artifactLiveFromPart(toolPart: ArtifactToolPart): ArtifactLive {
   const input = artifactInput(toolPart);
   const failure = toolFailure(toolPart);

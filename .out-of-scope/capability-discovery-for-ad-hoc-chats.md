@@ -12,6 +12,11 @@ it**, not the token problem underneath. The per-step cost of a large tool
 catalogue is real and well-evidenced (#179), and one direction for attacking it
 generically stays open — see "What remains open" below.
 
+> **Update (5.0):** Direct chats were removed (#2520), so every Turn runs against
+> an Agent and there is no bare-model chat left to extend. A Chat is now called a
+> Session. The decision is unchanged: only an Agent grants capability, and no
+> Agent setting means "see everything in this Workspace".
+
 ## Why ad-hoc mode is out of scope
 
 ### It inverts what an Agent is
