@@ -1,4 +1,4 @@
-import { and, eq, gte, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { db, type Tx } from "../index.ts";
 import {
@@ -19,7 +19,7 @@ import {
 import { isScopedResourceType, resolveOrgScoped } from "./scoped-resource.ts";
 import { agentPinWhere, agentHiddenWhere } from "./agent-marks.ts";
 import { oneRow } from "../db/one-row.ts";
-import { runHeartbeatCutoff } from "../runs/agent-session-run-heartbeat.ts";
+import { liveAgentSessionRun } from "../runs/agent-session-run-heartbeat.ts";
 import { anyDelegatedTaskRunIsLive } from "./delegated-agent-sessions.ts";
 
 const AGENT_DETACH_REPLYING_MESSAGE =
@@ -142,8 +142,7 @@ async function lockAgentForDetach(
       and(
         eq(agentSessionTable.agentId, agentId),
         eq(agentSessionTable.workspaceId, workspaceId),
-        eq(agentSessionTable.status, "running"),
-        gte(agentSessionTable.runHeartbeatAt, runHeartbeatCutoff()),
+        liveAgentSessionRun(),
       ),
     )
     .limit(1);

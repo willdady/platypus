@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, ne, or } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db, type Tx } from "../../index.ts";
 import {
   afterCommit,
@@ -43,9 +43,8 @@ import { hasOnlyDeliveredParts } from "../first-output.ts";
 import { FlushScheduler } from "../flush-scheduler.ts";
 import { runRegistry } from "../run-registry.ts";
 import {
-  agentSessionRunStale,
+  notLiveAgentSessionRun,
   RUN_HEARTBEAT_INTERVAL_MS,
-  runHeartbeatCutoff,
 } from "../agent-session-run-heartbeat.ts";
 import type {
   ResolvedRunPlan,
@@ -235,10 +234,7 @@ export class AgentSessionSink implements RunSink {
             eq(agentSessionTable.id, ctx.runId),
             eq(agentSessionTable.workspaceId, workspaceId),
             eq(agentSessionTable.agentId, turnAgentId),
-            or(
-              ne(agentSessionTable.status, "running"),
-              agentSessionRunStale(runHeartbeatCutoff(now.getTime())),
-            ),
+            notLiveAgentSessionRun(now.getTime()),
           ),
         )
         .returning({

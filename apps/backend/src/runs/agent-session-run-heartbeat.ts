@@ -1,4 +1,4 @@
-import { lt } from "drizzle-orm";
+import { and, eq, gte, lt, ne, or } from "drizzle-orm";
 import { agentSession as agentSessionTable } from "../db/schema.ts";
 import type { AgentSessionStatus } from "@platypus/schemas";
 
@@ -12,6 +12,18 @@ export const runHeartbeatCutoff = (now: number = Date.now()): Date =>
 
 export const agentSessionRunStale = (cutoff: Date) =>
   lt(agentSessionTable.runHeartbeatAt, cutoff);
+
+export const liveAgentSessionRun = (now: number = Date.now()) =>
+  and(
+    eq(agentSessionTable.status, "running"),
+    gte(agentSessionTable.runHeartbeatAt, runHeartbeatCutoff(now)),
+  );
+
+export const notLiveAgentSessionRun = (now: number = Date.now()) =>
+  or(
+    ne(agentSessionTable.status, "running"),
+    agentSessionRunStale(runHeartbeatCutoff(now)),
+  );
 
 export const agentSessionRunIsLive = (
   agentSession: { status: AgentSessionStatus; runHeartbeatAt: Date },

@@ -5,16 +5,7 @@ import {
   FALLBACK_PAIR_MESSAGE,
   FALLBACK_SAME_MODEL_MESSAGE,
 } from "@platypus/schemas";
-import {
-  asc,
-  and,
-  eq,
-  gte,
-  isNotNull,
-  isNull,
-  or,
-  type SQL,
-} from "drizzle-orm";
+import { asc, and, eq, isNotNull, isNull, or, type SQL } from "drizzle-orm";
 import { db, type Tx } from "../index.ts";
 import {
   agent as agentTable,
@@ -56,7 +47,7 @@ import type { ProviderRow } from "./provider-write.ts";
 import { deleteAvatar, storeAvatar } from "./avatar.ts";
 import { oneRow } from "../db/one-row.ts";
 import { avatarKeyToUrl } from "../utils/avatar-url.ts";
-import { runHeartbeatCutoff } from "../runs/agent-session-run-heartbeat.ts";
+import { liveAgentSessionRun } from "../runs/agent-session-run-heartbeat.ts";
 import { anyDelegatedTaskRunIsLive } from "./delegated-agent-sessions.ts";
 import type { ArchivedAgent } from "@platypus/schemas";
 
@@ -530,17 +521,10 @@ export async function archiveAgent(
 
     await requireNoTriggers(tx, agentId, "archive");
 
-    const cutoff = runHeartbeatCutoff();
     const [running] = await tx
       .select({ id: agentSessionTable.id })
       .from(agentSessionTable)
-      .where(
-        and(
-          eq(agentSessionTable.agentId, agentId),
-          eq(agentSessionTable.status, "running"),
-          gte(agentSessionTable.runHeartbeatAt, cutoff),
-        ),
-      )
+      .where(and(eq(agentSessionTable.agentId, agentId), liveAgentSessionRun()))
       .limit(1);
     if (running) throw new ConflictError(AGENT_REPLYING_CONFLICT);
     if (await anyDelegatedTaskRunIsLive(tx, { parentAgentId: agentId })) {

@@ -1,11 +1,11 @@
-import { and, eq, gte, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { AgentSessionStatus } from "@platypus/schemas";
 import type { db, Tx } from "../index.ts";
 import { agentSession as agentSessionTable } from "../db/schema.ts";
 import {
   agentSessionRunIsLive,
-  runHeartbeatCutoff,
+  liveAgentSessionRun,
 } from "../runs/agent-session-run-heartbeat.ts";
 
 export const delegatedAgentSessionIds = async (
@@ -21,12 +21,6 @@ export const delegatedAgentSessionIds = async (
   return rows.map(({ id }) => id);
 };
 
-const liveRunWhere = (now: number = Date.now()) =>
-  and(
-    eq(agentSessionTable.status, "running"),
-    gte(agentSessionTable.runHeartbeatAt, runHeartbeatCutoff(now)),
-  );
-
 export const liveDelegatedAgentSessionIds = async (
   database: typeof db | Tx,
   parentAgentSessionId: string,
@@ -40,7 +34,7 @@ export const liveDelegatedAgentSessionIds = async (
       and(
         eq(agentSessionTable.parentAgentSessionId, parentAgentSessionId),
         eq(agentSessionTable.workspaceId, workspaceId),
-        liveRunWhere(now),
+        liveAgentSessionRun(now),
       ),
     );
   return rows.map(({ id }) => id);
@@ -86,7 +80,7 @@ export const anyDelegatedTaskRunIsLive = async (
         ...(workspaceId !== undefined
           ? [eq(parentSession.workspaceId, workspaceId)]
           : []),
-        liveRunWhere(),
+        liveAgentSessionRun(),
       ),
     )
     .limit(1);

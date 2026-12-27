@@ -92,6 +92,10 @@ _Avoid_: setup, initialisation, warmup, preflight.
 Running a resolved turn's model loop inside a registered run, through to a terminal status. Takes one of three shapes according to who is waiting on it: an interactive **Turn**, a delegated **Sub-Agent**, or a headless **Trigger**. Whichever shape, the drive owns the model invocation and its stop conditions, the succeeded / failed / cancelled decision, and recording that a run was cut short — either at the **Output ceiling** or by the **Step ceiling** stopping a loop the model meant to continue; the entry point that asked for it keeps only the result shape it hands back to its own caller.
 _Avoid_: driver, run executor, generation loop.
 
+**Session run**:
+One run's hold on a **Session**, from taking it to its recorded end. At most one run holds a Session at a time, and no other run writes to it meanwhile. An interactive **Turn**, a **Trigger run** and a delegated **Sub-Agent** task each hold their own Session this way. A Session run ends once: by its own **Drive** finishing, by recovery when the run has gone silent, or, for a delegated task, by a **Workspace transfer**. A run that has lost its hold writes nothing more and reports no end.
+_Avoid_: Session lock, active run, chat run.
+
 **Instructions**:
 The free-text behaviour brief a User writes on an Agent. One input to the System prompt rather than the whole of it: it renders as the first fragment and cannot suppress the Platypus-owned fragments that follow.
 _Avoid_: system prompt (that names the composed artefact), prompt, persona.
