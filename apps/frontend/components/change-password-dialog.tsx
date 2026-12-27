@@ -94,6 +94,7 @@ export function ChangePasswordDialog({
       >
         <form
           noValidate
+          className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
             e.stopPropagation();
