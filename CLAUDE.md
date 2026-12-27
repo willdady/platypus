@@ -12,6 +12,7 @@ Platypus builds and manages AI agents with tool support across model providers. 
 - Postgres 18 is not supported (Drizzle ORM incompatibility).
 - Run `pnpm typecheck` before pushing: ESLint does not catch type errors.
 - For a `[orgId]`-style path, pass vitest a bracket-free substring filter.
+- Check UI changes in a browser before reporting them, including layout mid-animation. Don't leave the user a check you could run.
 
 ## Documentation
 
@@ -35,6 +36,8 @@ Write for self-hosters and Workspace Owners: the task, not the implementation. H
 Commits and PR titles are [Conventional Commits](https://www.conventionalcommits.org/) with only `feat`, `fix` or `chore`, optional scope in parens. The PR title becomes the squash commit on `main`.
 
 Branches are prefixed `feature/`, `fix/` or `chore/`. CI rejects any other (fork branches are exempt), and a PR's branch cannot be renamed, so name it right before opening the PR.
+
+For a fix of a few lines, offer a direct push to the target branch as well as a PR.
 
 ## Agent Skills
 
