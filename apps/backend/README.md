@@ -2,20 +2,21 @@
 
 ## Development
 
-Start Postgres in Docker
+Start Postgres in Docker:
 
 ```bash
-./scripts/start_postgres.sh
+pnpm start-local-db
 ```
 
-Start server
+Start the server (or run `pnpm dev` from the repo root to start the frontend,
+backend and database together):
 
 ```bash
-pnpm start
+pnpm dev
 ```
 
-Apply database migrations
+Apply database migrations:
 
 ```bash
-pnpm drizzle-kit push
+pnpm drizzle-kit-push
 ```
