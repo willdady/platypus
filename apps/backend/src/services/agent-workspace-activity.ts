@@ -1,4 +1,4 @@
-import { and, asc, eq, exists, gte, isNull } from "drizzle-orm";
+import { and, eq, exists, gte, isNull, or, sql } from "drizzle-orm";
 import { db } from "../index.ts";
 import {
   agent as agentTable,
@@ -19,41 +19,54 @@ export const agentWorkspaceActivity = async (
   workspaceId: string,
 ): Promise<Map<string, AgentWorkspaceActivity>> => {
   const cutoff = runHeartbeatCutoff();
-  const [agents, latestOwnSessions, runningSessions] = await Promise.all([
-    // why: every Agent with any Session here gets an entry, as the old grouped scan did
-    db
-      .select({ id: agentTable.id })
-      .from(agentTable)
-      .where(
-        exists(
-          db
-            .select({ id: agentSessionTable.id })
-            .from(agentSessionTable)
-            .where(
-              and(
-                eq(agentSessionTable.agentId, agentTable.id),
-                eq(agentSessionTable.workspaceId, workspaceId),
-              ),
-            ),
-        ),
+  // why: the filters match idx_agent_session_workspace_agent_last_active, and LIMIT 1 reads one own Session per Agent
+  const latestOwnSession = db
+    .select({
+      lastTurnAt: agentSessionTable.lastTurnAt,
+      createdAt: agentSessionTable.createdAt,
+    })
+    .from(agentSessionTable)
+    .where(
+      and(
+        eq(agentSessionTable.workspaceId, workspaceId),
+        eq(agentSessionTable.agentId, agentTable.id),
+        isNull(agentSessionTable.triggerRunId),
+        isNull(agentSessionTable.a2aEndpointId),
+        isNull(agentSessionTable.parentAgentSessionId),
       ),
-    // why: these filters match the partial index on own Sessions, one row per Agent
+    )
+    .orderBy(lastActiveAtDescSql)
+    .limit(1)
+    .as("latest_own_session");
+  const [activityRows, runningSessions] = await Promise.all([
+    // why: a Session can only be created for a Workspace Agent or a Shared Agent (agent-session-sink resolves the Agent in this Workspace), so other Workspaces' Agents are not probed
     db
-      .selectDistinctOn([agentSessionTable.agentId], {
-        agentId: agentSessionTable.agentId,
-        lastTurnAt: agentSessionTable.lastTurnAt,
-        createdAt: agentSessionTable.createdAt,
+      .select({
+        agentId: agentTable.id,
+        lastTurnAt: latestOwnSession.lastTurnAt,
+        createdAt: latestOwnSession.createdAt,
       })
-      .from(agentSessionTable)
+      .from(agentTable)
+      .leftJoinLateral(latestOwnSession, sql`true`)
       .where(
         and(
-          eq(agentSessionTable.workspaceId, workspaceId),
-          isNull(agentSessionTable.triggerRunId),
-          isNull(agentSessionTable.a2aEndpointId),
-          isNull(agentSessionTable.parentAgentSessionId),
+          or(
+            eq(agentTable.workspaceId, workspaceId),
+            isNull(agentTable.workspaceId),
+          ),
+          exists(
+            db
+              .select({ id: agentSessionTable.id })
+              .from(agentSessionTable)
+              .where(
+                and(
+                  eq(agentSessionTable.agentId, agentTable.id),
+                  eq(agentSessionTable.workspaceId, workspaceId),
+                ),
+              ),
+          ),
         ),
-      )
-      .orderBy(asc(agentSessionTable.agentId), lastActiveAtDescSql),
+      ),
     // why: only live runs decide the running state, so this reads running rows alone
     db
       .selectDistinct({ agentId: agentSessionTable.agentId })
@@ -76,9 +89,14 @@ export const agentWorkspaceActivity = async (
     }
     return entry;
   };
-  for (const agent of agents) entryOf(agent.id);
-  for (const session of latestOwnSessions) {
-    entryOf(session.agentId).lastActiveAt = lastActiveAtOf(session);
+  for (const row of activityRows) {
+    entryOf(row.agentId).lastActiveAt =
+      row.createdAt === null
+        ? null
+        : lastActiveAtOf({
+            lastTurnAt: row.lastTurnAt,
+            createdAt: row.createdAt,
+          });
   }
   for (const session of runningSessions) {
     entryOf(session.agentId).isRunning = true;

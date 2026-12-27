@@ -45,7 +45,8 @@ beforeAll(async () => {
       VALUES ('u1', 'Jane', 'jane@example.com', true, now(), now());
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
-      VALUES ('ws-1', 'org-1', 'u1', 'Support');
+      VALUES ('ws-1', 'org-1', 'u1', 'Support'),
+             ('ws-2', 'org-1', 'u1', 'Other');
     INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
       VALUES ('p1', 'ws-1', 'P', 'openai', 'k', 'm', '[]');
     INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
@@ -53,7 +54,10 @@ beforeAll(async () => {
              ('stale', 'ws-1', 'p1', 'Stale', 'Helps', 'm'),
              ('a2a-only', 'ws-1', 'p1', 'A2A', 'Helps', 'm'),
              ('trigger-only', 'ws-1', 'p1', 'Trigger', 'Helps', 'm'),
-             ('no-sessions', 'ws-1', 'p1', 'Idle', 'Helps', 'm');
+             ('no-sessions', 'ws-1', 'p1', 'Idle', 'Helps', 'm'),
+             ('other-workspace', 'ws-2', 'p1', 'Elsewhere', 'Helps', 'm');
+    INSERT INTO "agent" ("id", "organization_id", "provider_id", "name", "description", "model_id")
+      VALUES ('shared', 'org-1', 'p1', 'Shared', 'Helps', 'm');
   `);
 }, 60_000);
 
@@ -156,6 +160,22 @@ describe("agentWorkspaceActivity on PostgreSQL", () => {
     });
   });
 
+  it("includes a Shared Agent and ignores other Workspaces' Agents", async () => {
+    await pg.exec(`
+      INSERT INTO "agent_session"
+        ("id", "workspace_id", "agent_id", "status", "last_turn_at", "created_at", "run_heartbeat_at")
+      VALUES
+        ('shared-own', 'ws-1', 'shared', 'succeeded', '2026-06-01 00:00:00', '2026-05-01 00:00:00', now());
+    `);
+
+    const activity = await agentWorkspaceActivity("ws-1");
+    expect(activity.get("shared")).toEqual({
+      lastActiveAt: new Date("2026-06-01T00:00:00.000Z"),
+      isRunning: false,
+    });
+    expect(activity.has("other-workspace")).toBe(false);
+  });
+
   it("builds no raw Date parameters for its query", async () => {
     await agentWorkspaceActivity("ws-1");
     const params = holder.params.flat();
@@ -182,11 +202,12 @@ describe("agentWorkspaceActivity on PostgreSQL", () => {
         );
         plans.push(rows.map((row) => row["QUERY PLAN"]).join("\n"));
       }
-      expect(
-        plans.some((plan) =>
-          plan.includes("idx_agent_session_workspace_agent_last_active"),
-        ),
-      ).toBe(true);
+      const activityPlan = plans.find((plan) =>
+        plan.includes("idx_agent_session_workspace_agent_last_active"),
+      );
+      expect(activityPlan).toMatch(
+        /Limit[\s\S]*Index Scan using idx_agent_session_workspace_agent_last_active/,
+      );
     } finally {
       await pg.exec("RESET enable_seqscan");
     }
