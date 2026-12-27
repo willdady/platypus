@@ -68,7 +68,7 @@ export function OrgA2aEndpointsList({ orgId }: { orgId: string }) {
           <EmptyCard
             icon={<Network />}
             title="No A2A endpoints configured"
-            description="A2A endpoints let outside agents and apps talk to an Agent in a Workspace. A Workspace Owner creates one in that Workspace's A2A endpoints settings."
+            description="A2A endpoints let outside agents and apps talk to an Agent in a Workspace. A Workspace Owner creates one in Workspace settings."
           />
         }
         isEmpty={endpoints.length === 0}

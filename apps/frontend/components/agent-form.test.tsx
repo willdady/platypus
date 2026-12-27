@@ -655,10 +655,12 @@ describe("AgentForm loading gate", () => {
 
     renderCreateForm();
 
+    const loading = screen.getByLabelText("Loading form");
     /* eslint-disable testing-library/no-node-access */
-    expect(
-      screen.getByLabelText("Loading form").querySelector(".size-20"),
-    ).toHaveClass("rounded-full");
+    expect(loading.querySelector(".size-20")).toHaveClass("rounded-full");
+    const cards = loading.querySelectorAll(".bg-card.rounded-xl");
+    expect(cards).toHaveLength(2);
+    cards.forEach((card) => expect(card).not.toHaveClass("mb-6"));
     /* eslint-enable testing-library/no-node-access */
   });
 

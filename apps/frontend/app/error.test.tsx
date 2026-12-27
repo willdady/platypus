@@ -11,7 +11,9 @@ describe("RootError", () => {
 
     const main = screen.getByRole("main");
     expect(main).toHaveAttribute("id", "main-content");
-    expect(main).toHaveClass("min-h-dvh", "items-center", "justify-center");
+    expect(main).toHaveClass("h-dvh", "overflow-y-auto");
+    /* eslint-disable-next-line testing-library/no-node-access */
+    expect(main.firstElementChild).toHaveClass("min-h-full", "items-center");
     expect(screen.getByText("Couldn't load this page")).toBeInTheDocument();
   });
 });

@@ -56,7 +56,9 @@ describe("OAuthCallbackHandler", () => {
 
     render(<OAuthCallbackHandler code="c1" state="s1" />);
 
-    const status = screen.getByRole("status");
+    const status = screen.getByRole("status", {
+      name: "Completing authorization...",
+    });
     expect(status).toHaveAttribute("aria-busy", "true");
     expect(status).toHaveTextContent("Completing authorization...");
   });

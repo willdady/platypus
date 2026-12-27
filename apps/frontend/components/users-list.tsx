@@ -92,7 +92,7 @@ export function UsersList() {
           <EmptyCard
             icon={<Users />}
             title="No users yet"
-            description="User accounts for this Platypus instance appear here once people sign up."
+            description="User accounts for this Platypus instance appear here when people accept an invitation or sign up."
           />
         }
         isEmpty={users.length === 0}

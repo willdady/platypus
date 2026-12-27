@@ -23,8 +23,10 @@ export default function GlobalError({ error, retry }: ErrorBoundaryProps) {
           enableSystem
           disableTransitionOnChange
         >
-          <main className="flex min-h-dvh items-center justify-center">
-            <RouteError error={error} retry={retry} source="root" />
+          <main className="h-dvh overflow-y-auto">
+            <div className="flex min-h-full items-center justify-center">
+              <RouteError error={error} retry={retry} source="root" />
+            </div>
           </main>
         </ThemeProvider>
       </body>

@@ -196,9 +196,7 @@ describe("OrgA2aEndpointsList", () => {
     await renderList(<OrgA2aEndpointsList orgId="org1" />);
 
     expect(
-      screen.getByText(
-        /A Workspace Owner creates one in that Workspace's A2A endpoints settings/,
-      ),
+      screen.getByText(/A Workspace Owner creates one in Workspace settings/),
     ).toBeInTheDocument();
   });
 });

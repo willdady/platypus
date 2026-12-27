@@ -181,6 +181,7 @@ export function ArtifactsList({
         skeleton={
           <CardGridSkeleton
             descriptionLines={1}
+            titleBadges={["w-16"]}
             extra={
               <SkeletonLine lineClassName="mt-1 h-4" className="h-3 w-32" />
             }

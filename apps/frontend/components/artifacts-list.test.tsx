@@ -115,6 +115,7 @@ describe("ArtifactsList", () => {
     const loading = screen.getByRole("status", { name: "Loading artifacts" });
     /* eslint-disable testing-library/no-node-access */
     expect(loading.querySelectorAll(".mt-1.h-4")).toHaveLength(4);
+    expect(loading.querySelectorAll(".h-badge.rounded-full")).toHaveLength(4);
     /* eslint-enable testing-library/no-node-access */
   });
 

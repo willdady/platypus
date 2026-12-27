@@ -18,6 +18,7 @@ import {
   OAUTH_MCP_SUCCESS_EVENT,
   OAUTH_MCP_ERROR_EVENT,
 } from "@/lib/constants";
+import { LoadingRegion } from "@/components/list-skeletons";
 
 function notifyOpenerAndClose(data: Record<string, unknown>): boolean {
   const opener = window.opener as Window | null;
@@ -111,14 +112,13 @@ export function OAuthCallbackHandler({
 
   if (isProcessing) {
     return (
-      <div
-        role="status"
-        aria-busy="true"
+      <LoadingRegion
+        label="Completing authorization..."
         className="flex flex-col items-center justify-center gap-4 py-12"
       >
         <Loader2 className="size-8 animate-spin text-muted-foreground" />
         <p className="text-muted-foreground">Completing authorization...</p>
-      </div>
+      </LoadingRegion>
     );
   }
 
