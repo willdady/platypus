@@ -269,7 +269,10 @@ agentSession.get(
               lastTurnAt,
               createdAt: record.createdAt,
             }),
-            labelText: agentSessionLabelTextFromLookup(labels, record),
+            labelText: agentSessionLabelTextFromLookup(labels, {
+              ...record,
+              lastTurnAt,
+            }),
             ...(by ? { delegatedBy: by } : {}),
             ...(a2aClientName
               ? { a2aClientName }

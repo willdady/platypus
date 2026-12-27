@@ -87,6 +87,7 @@ export const createDelegatedTaskTools = ({
           id: agentSessionTable.id,
           activeLeafId: agentSessionTable.activeLeafId,
           createdAt: agentSessionTable.createdAt,
+          lastTurnAt: agentSessionTable.lastTurnAt,
           status: agentSessionTable.status,
           agentName: agentTable.name,
         })
@@ -112,6 +113,7 @@ export const createDelegatedTaskTools = ({
           id: row.id,
           activeLeafId: row.activeLeafId,
           createdAt: row.createdAt,
+          lastTurnAt: row.lastTurnAt,
         })),
       );
 

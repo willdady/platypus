@@ -550,14 +550,19 @@ describe("readPastSession", () => {
   };
 
   it("reads a visible earlier Session with the same paging output as readTranscript", async () => {
-    await seedSession({ id: "earlier", agentId: "agent-1" });
+    await seedSession({
+      id: "earlier",
+      agentId: "agent-1",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      lastTurnAt: "2026-02-02T00:00:00.000Z",
+    });
     await seedMessages("earlier", "m1", "hello");
 
     const result = await readPage({}, "earlier");
 
     expect(result.session).toMatchObject({
       id: "earlier",
-      label: "2026-01-01 · hello",
+      label: "2026-02-02 · hello",
       agentName: "Researcher",
       status: "succeeded",
     });

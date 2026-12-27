@@ -14,6 +14,7 @@ describe("session labels", () => {
   it("uses the date and the first line of the first user message", () => {
     const label = agentSessionLabelFromMessages({
       createdAt,
+      lastTurnAt: null,
       messages: [
         { role: "assistant", parts: [{ type: "text", text: "Welcome" }] },
         {
@@ -30,6 +31,7 @@ describe("session labels", () => {
     const long = "word ".repeat(100);
     const label = agentSessionLabelFromParts({
       createdAt,
+      lastTurnAt: null,
       parts: [{ type: "text", text: long }],
     });
     expect(label).toBe(
@@ -44,6 +46,7 @@ describe("session labels", () => {
     expect(
       agentSessionLabelFromParts({
         createdAt,
+        lastTurnAt: null,
         parts: [
           { type: "text", text: " \n " },
           { type: "file", filename: "report.pdf" },
@@ -54,12 +57,16 @@ describe("session labels", () => {
   });
 
   it("stays readable for a Session with neither text nor files", () => {
-    expect(agentSessionLabelFromParts({ createdAt, parts: [] })).toBe(
-      "2026-03-04 · New session",
-    );
-    expect(agentSessionLabelFromMessages({ createdAt, messages: [] })).toBe(
-      "2026-03-04 · New session",
-    );
+    expect(
+      agentSessionLabelFromParts({ createdAt, lastTurnAt: null, parts: [] }),
+    ).toBe("2026-03-04 · New session");
+    expect(
+      agentSessionLabelFromMessages({
+        createdAt,
+        lastTurnAt: null,
+        messages: [],
+      }),
+    ).toBe("2026-03-04 · New session");
   });
 
   it("names a Trigger run's Session after its Trigger and start time", () => {
@@ -69,6 +76,101 @@ describe("session labels", () => {
         startedAt: new Date("2026-08-30T12:30:00.000Z"),
       }),
     ).toBe("Nightly digest · 2026-08-30 12:30 UTC");
+  });
+
+  it("uses the date of the last Turn when it is another day", () => {
+    const lastTurnAt = new Date("2026-03-07T08:00:00.000Z");
+    expect(
+      agentSessionLabelFromParts({
+        createdAt,
+        lastTurnAt,
+        parts: [{ type: "text", text: "First line" }],
+      }),
+    ).toBe("2026-03-07 · First line");
+    expect(
+      agentSessionLabelFromMessages({
+        createdAt,
+        lastTurnAt,
+        messages: [
+          { role: "user", parts: [{ type: "text", text: "First line" }] },
+        ],
+      }),
+    ).toBe("2026-03-07 · First line");
+  });
+
+  it("uses the creation date when there has been no Turn", () => {
+    expect(
+      agentSessionLabelFromParts({
+        createdAt,
+        lastTurnAt: null,
+        parts: [{ type: "text", text: "First line" }],
+      }),
+    ).toBe("2026-03-04 · First line");
+    expect(
+      agentSessionLabelFromMessages({
+        createdAt,
+        lastTurnAt: null,
+        messages: [
+          { role: "user", parts: [{ type: "text", text: "First line" }] },
+        ],
+      }),
+    ).toBe("2026-03-04 · First line");
+  });
+
+  it("keeps a Trigger run's label on the run's start time", async () => {
+    resetMockDb();
+    const labels = await loadAgentSessionLabels([
+      {
+        id: "run-1",
+        activeLeafId: null,
+        createdAt: new Date("2026-03-04T12:00:00.000Z"),
+        lastTurnAt: new Date("2026-09-10T12:00:00.000Z"),
+        triggerLabel: {
+          triggerName: "Nightly digest",
+          startedAt: new Date("2026-08-30T12:30:00.000Z"),
+        },
+      },
+    ]);
+    expect(labels.get("run-1")).toEqual({
+      label: "Nightly digest · 2026-08-30 12:30 UTC",
+    });
+  });
+
+  it("loads a page's labels using the last Turn date", async () => {
+    resetMockDb();
+    seedDb({
+      agent_session: [
+        {
+          id: "chat-1",
+          activeLeafId: "u1",
+          createdAt,
+          lastTurnAt: new Date("2026-03-08T09:00:00.000Z"),
+        },
+      ],
+      agent_session_message: [
+        {
+          agentSessionId: "chat-1",
+          id: "u1",
+          parentId: null,
+          role: "user",
+          parts: [{ type: "text", text: "Edited first message" }],
+          deletedAt: null,
+        },
+      ],
+    });
+
+    const labels = await loadAgentSessionLabels([
+      {
+        id: "chat-1",
+        activeLeafId: "u1",
+        createdAt,
+        lastTurnAt: new Date("2026-03-08T09:00:00.000Z"),
+      },
+    ]);
+    expect(labels.get("chat-1")).toEqual({
+      labelText: "Edited first message",
+      label: "2026-03-08 · Edited first message",
+    });
   });
 
   it("loads a page's labels from the Active path, skipping deleted messages", async () => {
@@ -110,7 +212,7 @@ describe("session labels", () => {
     });
 
     const labels = await loadAgentSessionLabels([
-      { id: "chat-1", activeLeafId: "reply-new", createdAt },
+      { id: "chat-1", activeLeafId: "reply-new", createdAt, lastTurnAt: null },
     ]);
     expect(labels.get("chat-1")).toEqual({
       labelText: "Edited first message",
@@ -162,7 +264,7 @@ describe("session labels", () => {
       ...labelRows,
     });
     const edited = await loadAgentSessionLabels([
-      { id: "chat-1", activeLeafId: "new-reply", createdAt },
+      { id: "chat-1", activeLeafId: "new-reply", createdAt, lastTurnAt: null },
     ]);
     expect(edited.get("chat-1")).toEqual({
       labelText: "Edited first line",
@@ -175,7 +277,7 @@ describe("session labels", () => {
       ...labelRows,
     });
     const original = await loadAgentSessionLabels([
-      { id: "chat-1", activeLeafId: "old-reply", createdAt },
+      { id: "chat-1", activeLeafId: "old-reply", createdAt, lastTurnAt: null },
     ]);
     expect(original.get("chat-1")).toEqual({
       labelText: "Original first line",
@@ -224,7 +326,7 @@ describe("session labels", () => {
     });
 
     const labels = await loadAgentSessionLabels([
-      { id: "chat-1", activeLeafId: "reply-2", createdAt },
+      { id: "chat-1", activeLeafId: "reply-2", createdAt, lastTurnAt: null },
     ]);
     expect(labels.get("chat-1")).toEqual({
       labelText: "Second question",
@@ -234,6 +336,7 @@ describe("session labels", () => {
   it("never takes the label from a steering message", () => {
     const label = agentSessionLabelFromMessages({
       createdAt,
+      lastTurnAt: null,
       messages: [
         {
           role: "assistant",

@@ -43,6 +43,7 @@ export type PastSessionRow = {
 type PastSessionQueryRow = PastSessionRow & {
   active_leaf_id: string | null;
   created_at: string;
+  last_turn_at: string | null;
   trigger_started_at: string | null;
 };
 
@@ -156,6 +157,7 @@ const rowColumns = sql`
   s."a2a_client_name" AS a2a_client_name,
   s."active_leaf_id" AS active_leaf_id,
   to_char(s."created_at", 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
+  to_char(s."last_turn_at", 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS last_turn_at,
   to_char(tr."started_at", 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS trigger_started_at
 `;
 
@@ -334,6 +336,7 @@ export const searchPastSessionRecapsByKeyword = async (
       id: row.id,
       activeLeafId: row.active_leaf_id,
       createdAt: new Date(row.created_at),
+      lastTurnAt: row.last_turn_at ? new Date(row.last_turn_at) : null,
       triggerLabel:
         row.trigger_run_id && row.trigger_name
           ? {
