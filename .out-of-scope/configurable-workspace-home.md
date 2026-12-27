@@ -28,9 +28,8 @@ and docs and support answers would have to describe both modes. A
 browser-stored version adds a third: the same user gets different behaviour
 in different browsers, which reads as a bug.
 
-This is the same trade-off as
-[model-picker-order-controls.md](model-picker-order-controls.md): one fixed
-behaviour for everyone is easier to explain, test and support than a
+This is the same trade-off as the rejected model-picker ordering controls: one
+fixed behaviour for everyone is easier to explain, test and support than a
 remembered per-user state that saves a click.
 
 ## Prior requests
