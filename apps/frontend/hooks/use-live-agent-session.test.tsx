@@ -9,6 +9,13 @@ import { agentSessionMessage as message } from "@/test/agent-session-test-fixtur
 import { useLiveAgentSession } from "./use-live-agent-session";
 
 vi.mock("@/components/auth-provider", () => authMock);
+// why: a test sets the stream's status directly; agent-session-streaming.integration.test.tsx runs the real one
+vi.mock("@ai-sdk/react", () => ({
+  useChat: (options: { messages?: PlatypusUIMessage[] }) => {
+    seededMessages = options.messages;
+    return { ...stream, setMessages };
+  },
+}));
 
 const scope = { orgId: "org1", workspaceId: "ws1" };
 const agents = [{ id: "agent-2", name: "Research Bot" }];
@@ -32,6 +39,7 @@ let stream: {
   error: Error | undefined;
 };
 let reads: string[];
+let seededMessages: PlatypusUIMessage[] | undefined;
 
 function answer(url: string) {
   if (url === INBOX) return { results: server.inbox };
@@ -82,8 +90,6 @@ async function open() {
         scope,
         agentSessionId: "session-1",
         agents,
-        ...stream,
-        setMessages,
         onTurnFinish,
       }),
     { wrapper },
@@ -322,6 +328,14 @@ describe("re-reading when something happens", () => {
     expect(reads.sort()).toEqual([SESSION, INBOX, TASKS].sort());
     expect(session.onTurnFinish).toHaveBeenCalledTimes(1);
   });
+});
+
+it("starts the stream from the Transcript already read", async () => {
+  const stored = [message("u1", "Do it"), message("a1", "Done")];
+  server.session = { status: "succeeded", messages: stored };
+  await open();
+
+  expect(seededMessages).toEqual(stored);
 });
 
 it("shows an automatic reply that starts from a waiting result", async () => {
