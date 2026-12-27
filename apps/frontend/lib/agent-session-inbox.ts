@@ -7,6 +7,7 @@ import type {
   SandboxUpload,
 } from "@platypus/schemas";
 import {
+  ATTACHMENTS_ONLY_TEXT,
   messageAttachments,
   messageSandboxUploads,
   messageText,
@@ -66,14 +67,16 @@ export function inboxPartsFromMessage(
 }
 
 export function draftFromReturnedEntries(
-  entries: readonly InboxEntryView[],
+  entries: readonly Pick<InboxEntryView, "parts">[],
 ): Omit<InboxRestore, "id"> {
   const texts: string[] = [];
   const files: FileUIPart[] = [];
   const sandboxUploads: SandboxUpload[] = [];
   for (const entry of entries) {
     const text = messageText(entry.parts);
-    if (text.trim()) texts.push(text);
+    const placeholder =
+      text === ATTACHMENTS_ONLY_TEXT && inboxPartsHaveAttachments(entry.parts);
+    if (text.trim() && !placeholder) texts.push(text);
     files.push(...messageAttachments(entry.parts));
     sandboxUploads.push(...messageSandboxUploads(entry.parts));
   }

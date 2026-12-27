@@ -171,6 +171,7 @@ import {
   inboxPartsFromMessage,
   inboxPartsHaveAttachments,
   partsForInboxEdit,
+  type InboxEntryView,
   type InboxRestore,
 } from "@/lib/agent-session-inbox";
 import { agentSessionLabel } from "@/lib/agent-session-label";
@@ -437,12 +438,9 @@ export function AgentSessionView({
   const handleRestoreApplied = useCallback((id: number) => {
     setRestoreDraft((current) => (current?.id === id ? null : current));
   }, []);
-  const handleInboxReturned = useCallback(
+  const returnToComposer = useCallback(
     (entries: Parameters<typeof draftFromReturnedEntries>[0]) => {
-      refreshInbox();
-      const unread = entries.filter((entry) => !steeringEntryIds.has(entry.id));
-      if (unread.length === 0) return;
-      const draft = draftFromReturnedEntries(unread);
+      const draft = draftFromReturnedEntries(entries);
       if (
         !draft.text &&
         draft.files.length === 0 &&
@@ -453,7 +451,16 @@ export function AgentSessionView({
       restoreSequence.current += 1;
       setRestoreDraft({ ...draft, id: restoreSequence.current });
     },
-    [refreshInbox, steeringEntryIds],
+    [],
+  );
+  const handleInboxReturned = useCallback(
+    (entries: InboxEntryView[]) => {
+      refreshInbox();
+      returnToComposer(
+        entries.filter((entry) => !steeringEntryIds.has(entry.id)),
+      );
+    },
+    [refreshInbox, returnToComposer, steeringEntryIds],
   );
 
   const handleTurnFinish = useCallback(() => {
@@ -537,6 +544,7 @@ export function AgentSessionView({
     taskRunning,
     resultWaiting,
     onTurnFinish: handleTurnFinish,
+    onMessagesRefused: returnToComposer,
     onAgentSessionChanged: refreshAgentSessionList,
   });
   const resultWaitingNow = resultWaitingForAutomaticReply({
