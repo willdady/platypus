@@ -66,6 +66,7 @@ import {
   type StoredAgentSessionMessage,
 } from "../services/agent-session-messages.ts";
 import { automaticRepliesPausedFor } from "../services/automatic-replies.ts";
+import { kickNextInboxTurn } from "../services/next-turn-kick.ts";
 import { isOwnInboxSession } from "../services/own-inbox-session.ts";
 import {
   compactTranscript,
@@ -730,6 +731,7 @@ agentSession.put(
       agentSessionId,
       messageId,
     );
+    kickNextInboxTurn({ agentSessionId, workspaceId });
 
     return c.json({
       messages: servedMessages(messages, backendBaseUrl()),

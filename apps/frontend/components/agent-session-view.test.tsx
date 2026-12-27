@@ -5232,6 +5232,71 @@ describe("background tasks in the Session", () => {
     });
   });
 
+  it("keeps polling a failed Session after a newer waiting result, not an older one", async () => {
+    const old = [
+      message("u1", "Do it"),
+      delegatedMessage("a1", "call-1", "s1"),
+    ];
+    harness.turn.messages = old;
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}/inbox`, {
+      results: [
+        {
+          id: "task_result_s1",
+          agentSessionId: AGENT_SESSION_ID,
+          position: 1,
+          kind: "task_result",
+          delivery: null,
+          parts: [{ type: "text", text: "Task result body" }],
+          search: false,
+          state: "waiting",
+          taskAgentSessionId: "s1",
+          taskOutcome: "succeeded",
+          createdAt: "2026-01-01T00:00:00.000Z",
+          updatedAt: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    });
+    const failedSession = (lastActiveAt: string) => ({
+      data: {
+        status: "failed",
+        messages: old,
+        agentId: "a1",
+        automaticRepliesPaused: null,
+        lastActiveAt,
+      },
+      isLoading: false,
+      mutate: harness.agentSessionMutate,
+    });
+    harness.responses.set(
+      AGENT_SESSION_KEY,
+      failedSession("2025-12-31T23:59:59.000Z"),
+    );
+
+    const view = renderAgentSession();
+    const sessionInterval = () => {
+      const call = [...harness.swrCalls]
+        .reverse()
+        .find((entry) => entry.key === AGENT_SESSION_KEY);
+      return (call?.config?.refreshInterval as (data: unknown) => number)?.({
+        status: "failed",
+        automaticRepliesPaused: null,
+        messages: old,
+        lastActiveAt: "2025-12-31T23:59:59.000Z",
+      });
+    };
+    await waitFor(() =>
+      expect(sessionInterval()).toBe(AGENT_SESSION_LIST_POLL_INTERVAL_MS),
+    );
+
+    harness.responses.set(
+      AGENT_SESSION_KEY,
+      failedSession("2026-01-02T00:00:00.000Z"),
+    );
+    view.rerender(agentSessionView());
+
+    await waitFor(() => expect(sessionInterval()).toBe(0));
+  });
+
   it("keeps waitingResultIds and delegatedSessionStatuses stable while a reply streams", () => {
     const first = delegatedMessage("a1", "call-1", "s1");
     const streaming = message("a2", "an answer");

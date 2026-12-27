@@ -550,6 +550,7 @@ export function AgentSessionView({
   const resultWaitingNow = resultWaitingForAutomaticReply({
     sessionStatus: agentSessionData?.status,
     automaticRepliesPaused: agentSessionData?.automaticRepliesPaused,
+    lastActiveAt: agentSessionData?.lastActiveAt,
     messages,
     inboxEntries,
   });
