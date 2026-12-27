@@ -3,6 +3,7 @@ import { db } from "../index.ts";
 import { agentSessionMessage, trigger, triggerRun } from "../db/schema.ts";
 import { AGENT_SESSION_LABEL_TEXT_MAX_LENGTH } from "@platypus/schemas";
 import { activePathOf } from "./agent-session-messages.ts";
+import { lastActiveAtOf } from "./agent-session-activity.ts";
 
 export const AGENT_SESSION_LABEL_PREVIEW_MAX_LENGTH =
   AGENT_SESSION_LABEL_TEXT_MAX_LENGTH;
@@ -62,20 +63,25 @@ const cutPreview = (value: string): string => {
     .trimEnd()}…`;
 };
 
-export const agentSessionDateLabel = (createdAt: Date): string =>
-  createdAt.toISOString().slice(0, 10);
+export const agentSessionDateLabel = (lastActiveAt: Date): string =>
+  lastActiveAt.toISOString().slice(0, 10);
 
 export type AgentSessionLabelEntry = {
   labelText?: string;
   label: string;
 };
 
+type AgentSessionActivity = {
+  lastTurnAt: Date | null;
+  createdAt: Date;
+};
+
 const labelEntry = (
   labelText: string,
-  createdAt: Date,
+  activity: AgentSessionActivity,
 ): AgentSessionLabelEntry => ({
   labelText,
-  label: `${agentSessionDateLabel(createdAt)} · ${labelText}`,
+  label: `${agentSessionDateLabel(lastActiveAtOf(activity))} · ${labelText}`,
 });
 
 export const agentSessionLabelTextFromParts = (parts: unknown): string => {
@@ -85,12 +91,13 @@ export const agentSessionLabelTextFromParts = (parts: unknown): string => {
 
 export const agentSessionLabelFromParts = ({
   createdAt,
+  lastTurnAt,
   parts,
-}: {
-  createdAt: Date;
+}: AgentSessionActivity & {
   parts: unknown;
 }): string =>
-  labelEntry(agentSessionLabelTextFromParts(parts), createdAt).label;
+  labelEntry(agentSessionLabelTextFromParts(parts), { createdAt, lastTurnAt })
+    .label;
 
 export const agentSessionLabelTextFromMessages = (
   messages: AgentSessionLabelMessage[],
@@ -101,12 +108,15 @@ export const agentSessionLabelTextFromMessages = (
 
 export const agentSessionLabelFromMessages = ({
   createdAt,
+  lastTurnAt,
   messages,
-}: {
-  createdAt: Date;
+}: AgentSessionActivity & {
   messages: AgentSessionLabelMessage[];
 }): string =>
-  labelEntry(agentSessionLabelTextFromMessages(messages), createdAt).label;
+  labelEntry(agentSessionLabelTextFromMessages(messages), {
+    createdAt,
+    lastTurnAt,
+  }).label;
 
 export const triggerAgentSessionLabel = ({
   triggerName,
@@ -117,10 +127,9 @@ export const triggerAgentSessionLabel = ({
 }): string =>
   `${triggerName} · ${startedAt.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
-export type AgentSessionLabelSource = {
+export type AgentSessionLabelSource = AgentSessionActivity & {
   id: string;
   activeLeafId: string | null;
-  createdAt: Date;
   triggerLabel?: { triggerName: string; startedAt?: Date | null } | null;
 };
 
@@ -228,7 +237,10 @@ export const loadAgentSessionLabels = async (
       : undefined;
     labels.set(
       agentSession.id,
-      labelEntry(agentSessionLabelTextFromParts(parts), agentSession.createdAt),
+      labelEntry(agentSessionLabelTextFromParts(parts), {
+        createdAt: agentSession.createdAt,
+        lastTurnAt: agentSession.lastTurnAt,
+      }),
     );
   }
   return labels;
@@ -256,7 +268,7 @@ export const agentSessionLabelForLoaded = async ({
   agentSession,
   messages,
 }: {
-  agentSession: { createdAt: Date; triggerRunId: string | null };
+  agentSession: AgentSessionActivity & { triggerRunId: string | null };
   messages: AgentSessionLabelMessage[];
 }): Promise<AgentSessionLabelEntry> => {
   if (agentSession.triggerRunId) {
@@ -265,22 +277,27 @@ export const agentSessionLabelForLoaded = async ({
       return { label: triggerLabelOf(info, agentSession.createdAt) };
     }
   }
-  return labelEntry(
-    agentSessionLabelTextFromMessages(messages),
-    agentSession.createdAt,
-  );
+  return labelEntry(agentSessionLabelTextFromMessages(messages), {
+    createdAt: agentSession.createdAt,
+    lastTurnAt: agentSession.lastTurnAt,
+  });
 };
+
+type AgentSessionLabelLookupTarget = AgentSessionActivity & { id: string };
 
 export const agentSessionLabelFromLookup = (
   labels: ReadonlyMap<string, AgentSessionLabelEntry>,
-  agentSession: { id: string; createdAt: Date },
+  agentSession: AgentSessionLabelLookupTarget,
 ): AgentSessionLabelEntry =>
   labels.get(agentSession.id) ??
-  labelEntry(agentSessionLabelTextFromParts(undefined), agentSession.createdAt);
+  labelEntry(agentSessionLabelTextFromParts(undefined), {
+    createdAt: agentSession.createdAt,
+    lastTurnAt: agentSession.lastTurnAt,
+  });
 
 export const agentSessionLabelTextFromLookup = (
   labels: ReadonlyMap<string, AgentSessionLabelEntry>,
-  agentSession: { id: string; createdAt: Date },
+  agentSession: AgentSessionLabelLookupTarget,
 ): string =>
   agentSessionLabelFromLookup(labels, agentSession).labelText ??
   agentSessionLabelTextFromParts(undefined);
