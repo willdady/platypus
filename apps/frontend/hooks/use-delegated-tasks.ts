@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import type { AgentSessionStatus, PlatypusUIMessage } from "@platypus/schemas";
+import { useRefreshEvery } from "@/hooks/use-refresh-every";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { agentSessionListEntity, type Scope } from "@/lib/api-write";
 import { AGENT_SESSION_LIST_POLL_INTERVAL_MS } from "@/lib/agent-session-list-poll";
@@ -56,21 +57,16 @@ export function useDelegatedTasks({
   inboxEntries: readonly InboxEntryView[];
   turnInFlight: boolean;
 }) {
-  const [pollInterval, setPollInterval] = useState(0);
-
-  const all = useScopedSWR<DelegatedSessionList>(
-    agentSessionListEntity({
-      parentAgentSessionId: agentSessionId,
-      limit: 100,
-    }),
-    sessionExists ? scope : null,
-    {
-      refreshInterval: pollInterval,
-      dedupingInterval: 0,
-      revalidateOnFocus: false,
-      revalidateOnReconnect: false,
-    },
-  );
+  const allEntity = agentSessionListEntity({
+    parentAgentSessionId: agentSessionId,
+    limit: 100,
+  });
+  const allScope = sessionExists ? scope : null;
+  const all = useScopedSWR<DelegatedSessionList>(allEntity, allScope, {
+    dedupingInterval: 0,
+    revalidateOnFocus: false,
+    revalidateOnReconnect: false,
+  });
   const mutateAll = all.mutate;
 
   const allRows = all.data?.results ?? EMPTY_ROWS;
@@ -79,15 +75,16 @@ export function useDelegatedTasks({
     all.data !== undefined &&
     all.data.totalCount > all.data.results.length;
 
+  const runningEntity = agentSessionListEntity({
+    parentAgentSessionId: agentSessionId,
+    status: "running",
+    limit: 100,
+  });
+  const runningScope = needsRunningList ? scope : null;
   const running = useScopedSWR<DelegatedSessionList>(
-    agentSessionListEntity({
-      parentAgentSessionId: agentSessionId,
-      status: "running",
-      limit: 100,
-    }),
-    needsRunningList ? scope : null,
+    runningEntity,
+    runningScope,
     {
-      refreshInterval: pollInterval,
       dedupingInterval: 0,
       revalidateOnFocus: false,
       revalidateOnReconnect: false,
@@ -100,10 +97,9 @@ export function useDelegatedTasks({
 
   const anyRunning =
     allRows.some((row) => row.status === "running") || runningRows.length > 0;
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPollInterval(anyRunning ? AGENT_SESSION_LIST_POLL_INTERVAL_MS : 0);
-  }, [anyRunning]);
+  const pollInterval = anyRunning ? AGENT_SESSION_LIST_POLL_INTERVAL_MS : 0;
+  useRefreshEvery(allEntity, allScope, pollInterval);
+  useRefreshEvery(runningEntity, runningScope, pollInterval);
 
   const refresh = useCallback(() => {
     if (!sessionExists) return Promise.resolve();

@@ -1,0 +1,356 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
+import { act, renderHook } from "@testing-library/react";
+import type { ChatStatus } from "ai";
+import type { PlatypusUIMessage } from "@platypus/schemas";
+import { SWRConfig } from "swr";
+import { authMock, jsonResponse, resetSharedSpies } from "@/test/test-utils";
+import { agentSessionMessage as message } from "@/test/agent-session-test-fixtures";
+import { useLiveAgentSession } from "./use-live-agent-session";
+
+vi.mock("@/components/auth-provider", () => authMock);
+
+const scope = { orgId: "org1", workspaceId: "ws1" };
+const agents = [{ id: "agent-2", name: "Research Bot" }];
+const SESSION =
+  "http://test/organizations/org1/workspaces/ws1/sessions/session-1";
+const INBOX = `${SESSION}/inbox`;
+const TASKS =
+  "http://test/organizations/org1/workspaces/ws1/sessions?parentAgentSessionId=session-1&limit=100";
+
+type Task = { id: string; status: string };
+type Entry = Record<string, unknown>;
+
+let server: {
+  session: Record<string, unknown> | null;
+  inbox: Entry[];
+  tasks: Task[];
+};
+let stream: {
+  messages: PlatypusUIMessage[];
+  status: ChatStatus;
+  error: Error | undefined;
+};
+let reads: string[];
+
+function answer(url: string) {
+  if (url === INBOX) return { results: server.inbox };
+  if (url === TASKS) {
+    return { results: server.tasks, totalCount: server.tasks.length };
+  }
+  return server.session;
+}
+
+beforeEach(() => {
+  resetSharedSpies();
+  vi.useFakeTimers();
+  server = { session: { status: "succeeded" }, inbox: [], tasks: [] };
+  stream = { messages: [], status: "ready", error: undefined };
+  reads = [];
+  vi.stubGlobal("fetch", (url: string) => {
+    reads.push(url);
+    const body = answer(url);
+    return Promise.resolve(
+      body ? jsonResponse(200, body) : jsonResponse(404, {}),
+    );
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function wrapper({ children }: { children: ReactNode }) {
+  return (
+    <SWRConfig value={{ provider: () => new Map() }}>{children}</SWRConfig>
+  );
+}
+
+function setMessages(
+  update:
+    PlatypusUIMessage[] | ((held: PlatypusUIMessage[]) => PlatypusUIMessage[]),
+) {
+  stream.messages =
+    typeof update === "function" ? update(stream.messages) : update;
+}
+
+async function open() {
+  const onTurnFinish = vi.fn();
+  const view = renderHook(
+    () =>
+      useLiveAgentSession({
+        scope,
+        agentSessionId: "session-1",
+        agents,
+        ...stream,
+        setMessages,
+        onTurnFinish,
+      }),
+    { wrapper },
+  );
+  // why: past SWR's 2-second window, where a repeat read is dropped
+  await pass(3_000);
+
+  async function pass(milliseconds: number) {
+    for (let passed = 0; passed < milliseconds; passed += 500) {
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      view.rerender();
+    }
+  }
+
+  return {
+    view,
+    onTurnFinish,
+    pass,
+    async readsDuring(milliseconds: number) {
+      reads = [];
+      await pass(milliseconds);
+      return {
+        session: reads.filter((url) => url === SESSION).length,
+        inbox: reads.filter((url) => url === INBOX).length,
+        tasks: reads.filter((url) => url === TASKS).length,
+      };
+    },
+    async setStatus(status: ChatStatus) {
+      stream.status = status;
+      if (status === "error") stream.error = new Error("Failed to fetch");
+      view.rerender();
+      await act(() => vi.advanceTimersByTimeAsync(0));
+    },
+  };
+}
+
+function userEntry(id: string): Entry {
+  return { id, kind: "user", state: "waiting", delivery: "queue", parts: [] };
+}
+
+function resultEntry(outcome = "succeeded"): Entry {
+  return {
+    id: "task_result_task-1",
+    kind: "task_result",
+    state: "waiting",
+    delivery: null,
+    parts: [],
+    taskAgentSessionId: "task-1",
+    taskOutcome: outcome,
+    createdAt: "2026-01-01T00:00:00.000Z",
+  };
+}
+
+function delegating(id: string, taskId: string): PlatypusUIMessage {
+  return {
+    ...message(id, "Started"),
+    role: "assistant",
+    metadata: { delegatedSessions: { [`call-${taskId}`]: taskId } },
+  };
+}
+
+const IDLE = { session: 0, inbox: 0, tasks: 0 };
+
+describe("re-reading on a timer", () => {
+  it("reads each thing once when an idle Session opens, then nothing", async () => {
+    const session = await open();
+
+    expect(reads.sort()).toEqual([SESSION, INBOX, TASKS].sort());
+    expect(await session.readsDuring(12_000)).toEqual(IDLE);
+  });
+
+  it("follows a run it did not start until that run ends", async () => {
+    server.session = { status: "running" };
+    const session = await open();
+    expect(session.view.result.current.turnInFlight).toBe(true);
+    expect(await session.readsDuring(12_000)).toEqual({ ...IDLE, session: 6 });
+
+    server.session = { status: "succeeded" };
+    await session.pass(3_000);
+    expect(session.view.result.current.turnInFlight).toBe(false);
+    expect(await session.readsDuring(12_000)).toEqual(IDLE);
+  });
+
+  it("starts when an idle Session goes live", async () => {
+    const session = await open();
+    server.session = { status: "running" };
+    act(() => session.view.result.current.refreshAgentSession());
+
+    expect((await session.readsDuring(12_000)).session).toBe(6);
+  });
+
+  it.each(["submitted", "streaming"] as const)(
+    "reads nothing under this tab's own %s reply",
+    async (status) => {
+      server = {
+        session: { status: "running" },
+        inbox: [userEntry("one")],
+        tasks: [],
+      };
+      stream.status = status;
+      const session = await open();
+
+      expect(await session.readsDuring(12_000)).toEqual(IDLE);
+    },
+  );
+
+  it("takes over when this tab's stream drops while the run goes on", async () => {
+    server.session = { status: "running" };
+    const session = await open();
+    await session.setStatus("submitted");
+    await session.setStatus("streaming");
+    await session.setStatus("error");
+    await session.pass(3_000);
+
+    expect((await session.readsDuring(12_000)).session).toBe(6);
+  });
+
+  it("reads the Session and Inbox while a message waits", async () => {
+    server.inbox = [userEntry("one")];
+    const session = await open();
+
+    expect(await session.readsDuring(12_000)).toEqual({
+      session: 6,
+      inbox: 6,
+      tasks: 0,
+    });
+  });
+
+  it("reads everything every 3 seconds while a Task runs", async () => {
+    server.tasks = [{ id: "task-1", status: "running" }];
+    const session = await open();
+
+    expect(await session.readsDuring(12_000)).toEqual({
+      session: 4,
+      inbox: 4,
+      tasks: 4,
+    });
+  });
+
+  it("reads the Session and Inbox while a Task's result can start a reply", async () => {
+    server.session = { status: "succeeded", automaticRepliesPaused: null };
+    server.inbox = [resultEntry()];
+    stream.messages = [delegating("a1", "task-1")];
+    const session = await open();
+
+    expect(await session.readsDuring(12_000)).toEqual({
+      session: 4,
+      inbox: 4,
+      tasks: 0,
+    });
+  });
+
+  it.each([
+    ["automatic replies are paused", { automaticRepliesPaused: "limit" }, ""],
+    ["the Task was stopped", {}, "stopped"],
+    [
+      "the last run failed after the result",
+      { status: "failed", lastActiveAt: "2026-01-02T00:00:00.000Z" },
+      "",
+    ],
+  ])("reads nothing for a waiting result when %s", async (_, row, outcome) => {
+    server.session = { status: "succeeded", ...row };
+    server.inbox = [resultEntry(outcome || undefined)];
+    stream.messages = [delegating("a1", "task-1")];
+    const session = await open();
+
+    expect(await session.readsDuring(12_000)).toEqual(IDLE);
+  });
+
+  it("keeps reading for a result newer than the failed run", async () => {
+    server.session = {
+      status: "failed",
+      lastActiveAt: "2025-12-31T00:00:00.000Z",
+    };
+    server.inbox = [resultEntry()];
+    stream.messages = [delegating("a1", "task-1")];
+    const session = await open();
+
+    expect((await session.readsDuring(12_000)).session).toBe(4);
+  });
+});
+
+describe("re-reading when something happens", () => {
+  it("reads a brand-new Session once its first reply streams", async () => {
+    server.session = null;
+    const session = await open();
+    server.session = { status: "running" };
+    reads = [];
+    await session.setStatus("submitted");
+    expect(reads).toEqual([]);
+
+    await session.setStatus("streaming");
+    expect(reads).toContain(SESSION);
+  });
+
+  it("reads the Session as soon as its last waiting message is claimed", async () => {
+    server.inbox = [userEntry("one")];
+    const session = await open();
+    server.inbox = [];
+    reads = [];
+    act(() => session.view.result.current.inbox.refresh());
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    expect(reads).toEqual([INBOX, SESSION]);
+  });
+
+  it.each([
+    ["ends", []],
+    ["ends as another starts", [{ id: "task-2", status: "running" }]],
+  ])("reads the Inbox and Session when a Task %s", async (_, started) => {
+    server.tasks = [{ id: "task-1", status: "running" }];
+    const session = await open();
+    server.tasks = [{ id: "task-1", status: "succeeded" }, ...started];
+    reads = [];
+    await act(() => session.view.result.current.tasks.refresh());
+
+    expect(reads).toEqual([TASKS, INBOX, SESSION]);
+  });
+
+  it("reads the Tasks again when the Transcript names a new one", async () => {
+    stream.messages = [delegating("a1", "task-1")];
+    const session = await open();
+    stream.messages = [...stream.messages, delegating("a2", "task-2")];
+
+    expect((await session.readsDuring(500)).tasks).toBe(1);
+  });
+
+  it("reads everything once and reports it when this tab's reply finishes", async () => {
+    server.session = { status: "running" };
+    stream.status = "streaming";
+    const session = await open();
+    server.session = { status: "succeeded" };
+    reads = [];
+    await session.setStatus("ready");
+
+    expect(reads.sort()).toEqual([SESSION, INBOX, TASKS].sort());
+    expect(session.onTurnFinish).toHaveBeenCalledTimes(1);
+  });
+});
+
+it("shows an automatic reply that starts from a waiting result", async () => {
+  const before = [message("u1", "Do it"), delegating("a1", "task-1")];
+  server.session = { status: "succeeded", messages: before };
+  server.inbox = [resultEntry()];
+  const session = await open();
+  expect(stream.messages).toEqual(before);
+
+  const after = [...before, delegating("a2", "task-9")];
+  server.session = { status: "succeeded", messages: after };
+  server.inbox = [];
+  await session.pass(3_500);
+
+  expect(stream.messages).toEqual(after);
+});
+
+it("leaves out of the waiting list a message the reply has already read", async () => {
+  server.inbox = [userEntry("read"), userEntry("unread")];
+  stream.messages = [
+    {
+      ...message("a1", "Reply"),
+      role: "assistant",
+      parts: [{ type: "steering-message", id: "read", parts: [] }],
+    } as unknown as PlatypusUIMessage,
+  ];
+  const session = await open();
+
+  expect(
+    session.view.result.current.inbox.waitingEntries.map((entry) => entry.id),
+  ).toEqual(["unread"]);
+});

@@ -8,8 +8,6 @@ import {
   agentSessionMessage as message,
 } from "@/test/agent-session-test-fixtures";
 import { resetSharedSpies, toastError } from "@/test/test-utils";
-import { AGENT_SESSION_LIST_POLL_INTERVAL_MS } from "@/lib/agent-session-list-poll";
-import { TURN_POLL_INTERVAL_MS } from "@/lib/turn-recovery";
 import { optionalFetcher } from "@/lib/utils";
 import { useAgentSessionTranscript } from "./use-agent-session-transcript";
 
@@ -53,9 +51,6 @@ function setup(
     messages?: PlatypusUIMessage[];
     status?: ChatStatus;
     error?: Error | undefined;
-    inboxWaiting?: boolean;
-    taskRunning?: boolean;
-    resultWaiting?: boolean;
   } = {},
 ) {
   const state = {
@@ -63,9 +58,6 @@ function setup(
     status: initial.status ?? "ready",
     error: initial.error,
   };
-  const inboxWaiting = initial.inboxWaiting ?? false;
-  const taskRunning = initial.taskRunning ?? false;
-  const resultWaiting = initial.resultWaiting ?? false;
   const setMessages = vi.fn(
     (
       update:
@@ -96,9 +88,6 @@ function setup(
         setMessages,
         status: current.status,
         error: current.error,
-        inboxWaiting,
-        taskRunning,
-        resultWaiting,
         onTurnFinish,
         onMessagesRefused,
         onAgentSessionChanged,
@@ -152,14 +141,6 @@ function agentSessionRead() {
   return call;
 }
 
-function pollFor(
-  h: Harness,
-  row: { status: string } | null | Record<string, unknown>,
-) {
-  h.readLands(row);
-  return read.calls.at(-1)?.config?.refreshInterval;
-}
-
 beforeEach(() => {
   resetSharedSpies();
   read.calls = [];
@@ -193,170 +174,6 @@ describe("the Session detail read", () => {
     const { config } = agentSessionRead();
     expect(config?.revalidateOnFocus).toBeUndefined();
     expect(config?.revalidateOnReconnect).toBeUndefined();
-  });
-});
-
-describe("polling a live run", () => {
-  it.each([
-    ["submitted", { status: "succeeded" }],
-    ["streaming", { status: "succeeded" }],
-    ["streaming", { status: "running" }],
-    ["submitted", null],
-  ] as const)(
-    "does not poll while this tab's turn is %s (row %j)",
-    (turnStatus, row) => {
-      const h = setup({ status: turnStatus });
-
-      expect(pollFor(h, row)).toBe(0);
-    },
-  );
-
-  it("resumes polling from the read taken when a stream drops", () => {
-    read.data = { status: "succeeded", messages: [] };
-    const h = setup();
-    h.through(...DROPPED);
-
-    expect(read.mutate).toHaveBeenCalledWith();
-    expect(pollFor(h, { status: "succeeded" })).toBe(0);
-    expect(pollFor(h, { status: "running" })).toBe(TURN_POLL_INTERVAL_MS);
-  });
-
-  it("polls a run this tab did not start", () => {
-    const h = setup();
-
-    expect(pollFor(h, { status: "running" })).toBe(TURN_POLL_INTERVAL_MS);
-  });
-
-  it("keeps re-reading the idle Session every 3 seconds while a Task is running", () => {
-    const h = setup({ taskRunning: true });
-
-    expect(pollFor(h, { status: "succeeded" })).toBe(
-      AGENT_SESSION_LIST_POLL_INTERVAL_MS,
-    );
-  });
-
-  it("keeps re-reading the idle Session every 3 seconds while a Task result can start a reply", () => {
-    const h = setup({ resultWaiting: true });
-
-    expect(pollFor(h, { status: "succeeded" })).toBe(
-      AGENT_SESSION_LIST_POLL_INTERVAL_MS,
-    );
-  });
-
-  it("does not poll an idle Session once no Task is running", () => {
-    const h = setup({ taskRunning: false });
-
-    expect(pollFor(h, { status: "succeeded" })).toBe(0);
-  });
-
-  it("keeps polling after a stream drops while the run is still going", () => {
-    read.data = { status: "running", messages: [] };
-    const h = setup();
-    h.through(...DROPPED);
-
-    expect(pollFor(h, { status: "running" })).toBe(TURN_POLL_INTERVAL_MS);
-  });
-
-  it("does not poll a turn the server refused", () => {
-    const h = setup();
-    h.through(...REFUSED);
-
-    expect(pollFor(h, null)).toBe(0);
-  });
-
-  it("does not poll an idle Session", () => {
-    const h = setup();
-
-    expect(pollFor(h, { status: "succeeded" })).toBe(0);
-  });
-
-  it("polls an idle Session while entries are waiting for the next Turn", () => {
-    const h = setup({ inboxWaiting: true });
-
-    expect(pollFor(h, { status: "succeeded" })).toBe(TURN_POLL_INTERVAL_MS);
-  });
-
-  it("does not poll under this tab's own stream while entries wait", () => {
-    const h = setup({ status: "streaming", inboxWaiting: true });
-
-    expect(pollFor(h, { status: "running" })).toBe(0);
-  });
-
-  it("keeps reading through an old Session reread until the automatic reply lands", () => {
-    const old = [message("u1", "Do it"), message("a1", "Started")];
-    read.data = {
-      status: "succeeded",
-      messages: old,
-      automaticRepliesPaused: null,
-    };
-    const h = setup({ messages: old, resultWaiting: true });
-
-    expect(
-      pollFor(h, {
-        status: "succeeded",
-        messages: old,
-        automaticRepliesPaused: null,
-      }),
-    ).toBe(AGENT_SESSION_LIST_POLL_INTERVAL_MS);
-
-    // why: the reread right after the Task ends still shows the pre-reply state
-    h.readLands({
-      status: "succeeded",
-      messages: old,
-      automaticRepliesPaused: null,
-    });
-    expect(
-      pollFor(h, {
-        status: "succeeded",
-        messages: old,
-        automaticRepliesPaused: null,
-      }),
-    ).toBe(AGENT_SESSION_LIST_POLL_INTERVAL_MS);
-
-    const automatic = {
-      id: "auto-1",
-      role: "assistant" as const,
-      metadata: { automatic: true as const },
-      parts: [
-        { type: "text" as const, text: "Automatic reply." },
-        {
-          type: "data-task-result" as const,
-          id: "task_result_s1",
-          data: {
-            agentSessionId: "s1",
-            agentName: "Child",
-            outcome: "succeeded" as const,
-            text: "Task 1 result.",
-          },
-        },
-      ],
-    };
-    const next = [...old, automatic];
-    h.readLands({
-      status: "succeeded",
-      messages: next,
-      automaticRepliesPaused: null,
-    });
-    expect(applied(h, old)).toBe(next);
-    expect(pollFor(h, { status: "succeeded", messages: next })).toBe(
-      AGENT_SESSION_LIST_POLL_INTERVAL_MS,
-    );
-  });
-
-  it("applies new work from a running delegated Session and stops polling when it ends", () => {
-    const first = [message("u1", "Do it"), message("a1", "Working")];
-    read.data = { status: "running", messages: first };
-    const h = setup();
-
-    expect(pollFor(h, { status: "running" })).toBe(TURN_POLL_INTERVAL_MS);
-    expect(applied(h, [])).toBe(first);
-
-    const next = [message("u1", "Do it"), message("a1", "Working further")];
-    h.readLands({ status: "running", messages: next });
-    expect(applied(h, first)).toBe(next);
-
-    h.readLands({ status: "succeeded", messages: next });
-    expect(pollFor(h, { status: "succeeded" })).toBe(0);
   });
 });
 

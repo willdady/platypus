@@ -59,18 +59,15 @@ import {
   type Sandbox,
   type PlatypusUIMessage,
 } from "@platypus/schemas";
-import { cn, joinUrl, optionalFetcher } from "@/lib/utils";
+import { cn, optionalFetcher } from "@/lib/utils";
 import { orgRoutes, SESSIONS_TRAY_PARAM, workspaceRoutes } from "@/lib/routes";
 import { agentSessionColumnClass } from "@/lib/artifact-panel-split";
 import {
   awaitsToolApproval,
   isTurnInFlight,
-  resultWaitingForAutomaticReply,
-  runMayBeLive,
   snapshotMessages,
 } from "@/lib/turn-recovery";
-import { matchesCollectionList, scopedPath, scopedUrl } from "@/lib/api-write";
-import { useDelegatedTasks } from "@/hooks/use-delegated-tasks";
+import { matchesCollectionList, scopedUrl } from "@/lib/api-write";
 import { useSandboxUploads } from "@/hooks/use-sandbox-uploads";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -81,7 +78,7 @@ import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useResetOnChange } from "@/hooks/use-reset-on-change";
 import { useModelSelection } from "@/hooks/use-model-selection";
-import { useAgentSessionTranscript } from "@/hooks/use-agent-session-transcript";
+import { useLiveAgentSession } from "@/hooks/use-live-agent-session";
 import { prepareTurnRequest } from "@/lib/turn-transport";
 import { resolveModel } from "@/lib/resolve-model";
 import {
@@ -170,12 +167,9 @@ import { COMPOSER_NOTICE_SLOT, ComposerNotice } from "./composer-notice";
 import { RunningTasks } from "./running-tasks";
 import { AgentSessionStopButton } from "./agent-session-stop-button";
 import { SteeringMessageAnnouncer } from "./steering-message-announcer";
-import { useAgentSessionInbox } from "@/hooks/use-agent-session-inbox";
 import { useWorkspaceOpenAgent } from "@/hooks/use-workspace-open-agent";
 import { useFirstShownMessage } from "@/hooks/use-first-shown-message";
 import { useIsHydrating } from "@/hooks/use-is-hydrating";
-import { useEndedTaskIds } from "@/hooks/use-ended-task-ids";
-import { steeringEntryIdsFromMessages } from "@/lib/steering-messages";
 import { messageDisplayText } from "@/lib/message-parts";
 import {
   draftFromReturnedEntries,
@@ -344,11 +338,6 @@ export function AgentSessionView({
     replaceSearchParam(FILES_PARAM, null);
     replaceSearchParam(SESSIONS_TRAY_PARAM, null);
   }, [setOpenArtifact, setArtifactFullScreen]);
-  const agentSessionUrl = joinUrl(
-    backendUrl || "",
-    `${scopedPath("sessions", scope)}/${agentSessionId}`,
-  );
-
   const {
     data: providersData,
     results: providers,
@@ -427,38 +416,6 @@ export function AgentSessionView({
     messages.length,
   );
 
-  const steeringEntryIds = useMemo(
-    () => steeringEntryIdsFromMessages(messages),
-    [messages],
-  );
-  const [taskRunning, setTaskRunning] = useState(false);
-  const [resultWaiting, setResultWaiting] = useState(false);
-  const {
-    entries: inboxEntries,
-    refresh: refreshInbox,
-    saveEntry: saveInboxEntry,
-    updateEntry: updateInboxEntry,
-    changeDelivery: changeInboxDelivery,
-    removeEntry: removeInboxEntry,
-  } = useAgentSessionInbox({
-    scope,
-    agentSessionId,
-    agentSessionUrl,
-    ownTurnLive: isTurnInFlight(status),
-    taskRunning,
-    resultWaiting,
-  });
-  const waitingInboxEntries = useMemo(
-    () =>
-      inboxEntries.filter(
-        (entry) => entry.kind === "user" && !steeringEntryIds.has(entry.id),
-      ),
-    [inboxEntries, steeringEntryIds],
-  );
-  const inboxWaitingIds = useMemo(
-    () => new Set(inboxEntries.map((entry) => entry.id)),
-    [inboxEntries],
-  );
   const [restoreDraft, setRestoreDraft] = useState<InboxRestore | null>(null);
   const restoreSequence = useRef(0);
   const handleRestoreApplied = useCallback((id: number) => {
@@ -479,21 +436,6 @@ export function AgentSessionView({
     },
     [],
   );
-  const handleInboxReturned = useCallback(
-    (entries: InboxEntryView[]) => {
-      refreshInbox();
-      returnToComposer(
-        entries.filter((entry) => !steeringEntryIds.has(entry.id)),
-      );
-    },
-    [refreshInbox, returnToComposer, steeringEntryIds],
-  );
-
-  const handleTurnFinish = useCallback(() => {
-    refreshAgentSessionAfterTurn();
-    refreshInbox();
-  }, [refreshAgentSessionAfterTurn, refreshInbox]);
-
   const seenMemoryFactCalls = useRef(new Set<string>());
   useEffect(() => {
     let refreshed = false;
@@ -547,10 +489,11 @@ export function AgentSessionView({
     agentSessionData,
     isAgentSessionLoading,
     refreshAgentSession,
-    runBelief,
+    runLive,
     errorTreatment,
     runHeldElsewhere,
     effectiveStatus,
+    turnInFlight,
     parentOf,
     positions,
     isRegenerable,
@@ -558,30 +501,32 @@ export function AgentSessionView({
     deleteMessage,
     compact,
     isTranscriptPending,
-  } = useAgentSessionTranscript({
+    steeringEntryIds,
+    inbox,
+    tasks,
+  } = useLiveAgentSession({
     scope,
     agentSessionId,
-    agentSessionUrl,
+    agents,
     messages,
     setMessages,
     status,
     error,
-    inboxWaiting: waitingInboxEntries.length > 0,
-    taskRunning,
-    resultWaiting,
-    onTurnFinish: handleTurnFinish,
+    onTurnFinish: refreshAgentSessionAfterTurn,
     onMessagesRefused: returnToComposer,
     onAgentSessionChanged: refreshAgentSessionList,
   });
-  const resultWaitingNow = resultWaitingForAutomaticReply({
-    sessionStatus: agentSessionData?.status,
-    automaticRepliesPaused: agentSessionData?.automaticRepliesPaused,
-    lastActiveAt: agentSessionData?.lastActiveAt,
-    messages,
-    inboxEntries,
-  });
-  if (resultWaiting !== resultWaitingNow) setResultWaiting(resultWaitingNow);
-  useStreamingFavicon(runMayBeLive(runBelief));
+  const { refresh: refreshInbox } = inbox;
+  const handleInboxReturned = useCallback(
+    (entries: InboxEntryView[]) => {
+      refreshInbox();
+      returnToComposer(
+        entries.filter((entry) => !steeringEntryIds.has(entry.id)),
+      );
+    },
+    [refreshInbox, returnToComposer, steeringEntryIds],
+  );
+  useStreamingFavicon(runLive);
 
   const [hasSeenStoredAgentSession, setHasSeenStoredAgentSession] = useState(
     Boolean(agentSessionData),
@@ -716,23 +661,6 @@ export function AgentSessionView({
     void mutateAgents().catch(() => {});
   }, [isAgentInfoDialogOpen, mutateAgents]);
 
-  useEffect(() => {
-    if (status === "streaming" && agentSessionData === null) {
-      refreshAgentSession();
-    }
-  }, [agentSessionData, refreshAgentSession, status]);
-
-  const hadWaitingEntries = useRef(false);
-  useEffect(() => {
-    const waiting = waitingInboxEntries.length > 0;
-    if (hadWaitingEntries.current && !waiting) {
-      // why: a claimed entry starts its Turn as the Inbox empties; catch that Turn now
-      refreshAgentSession();
-    }
-    hadWaitingEntries.current = waiting;
-  }, [waitingInboxEntries.length, refreshAgentSession]);
-
-  const turnInFlight = isTurnInFlight(effectiveStatus);
   const { stop: stopAgentSession, stopPending: agentSessionStopPending } =
     useStopAgentSession({
       scope,
@@ -740,36 +668,6 @@ export function AgentSessionView({
       running: turnInFlight,
       onStopped: refreshAgentSession,
     });
-  const {
-    delegatedSessionIds,
-    lastMessageDelegatedSessionIds,
-    delegatedSessionStatuses,
-    runningTasks,
-    waitingResultIds,
-    refresh: refreshDelegatedTasks,
-  } = useDelegatedTasks({
-    scope,
-    agentSessionId,
-    sessionExists: agentSessionData !== undefined && agentSessionData !== null,
-    messages,
-    agents,
-    inboxEntries,
-    turnInFlight,
-  });
-  const anyTaskRunning = runningTasks.length > 0;
-  if (taskRunning !== anyTaskRunning) setTaskRunning(anyTaskRunning);
-  const runningTaskIds = useMemo(
-    () => runningTasks.map((task) => task.id),
-    [runningTasks],
-  );
-  const endedRunningTasks = useEndedTaskIds(runningTaskIds, agentSessionId);
-  const lastInboxRefreshSequence = useRef(0);
-  useEffect(() => {
-    if (endedRunningTasks.sequence === lastInboxRefreshSequence.current) return;
-    lastInboxRefreshSequence.current = endedRunningTasks.sequence;
-    refreshInbox();
-    refreshAgentSession();
-  }, [endedRunningTasks.sequence, refreshInbox, refreshAgentSession]);
   const previousTurnStatus = useRef(effectiveStatus);
   useEffect(() => {
     const previous = previousTurnStatus.current;
@@ -1308,7 +1206,7 @@ export function AgentSessionView({
       throw new Error(refusal);
     }
     const uploads = await sendableUploads(message);
-    const outcome = await saveInboxEntry({
+    const outcome = await inbox.saveEntry({
       id: nanoid(),
       parts: inboxPartsFromMessage(message, uploads),
       search,
@@ -1326,7 +1224,7 @@ export function AgentSessionView({
     handleSaveWaiting(message, "steer");
 
   const handleUpdateInboxEntry = async (
-    entry: Parameters<typeof updateInboxEntry>[0],
+    entry: Parameters<typeof inbox.updateEntry>[0],
     text: string,
   ) => {
     const refusal = inboxCommandRefusal({
@@ -1341,11 +1239,11 @@ export function AgentSessionView({
       toast.error(refusal);
       return false;
     }
-    return updateInboxEntry(entry, text);
+    return inbox.updateEntry(entry, text);
   };
 
   const handleChangeInboxDelivery = async (
-    entry: Parameters<typeof changeInboxDelivery>[0],
+    entry: Parameters<typeof inbox.changeDelivery>[0],
     delivery: AgentSessionInboxDelivery,
   ) => {
     if (delivery === "steer") {
@@ -1360,7 +1258,7 @@ export function AgentSessionView({
         return false;
       }
     }
-    return changeInboxDelivery(entry, delivery);
+    return inbox.changeDelivery(entry, delivery);
   };
 
   return (
@@ -1504,11 +1402,13 @@ export function AgentSessionView({
                           onOpenArtifact={openArtifactFromCard}
                           delegatedSessionIds={
                             messageIndex === messages.length - 1
-                              ? lastMessageDelegatedSessionIds
-                              : delegatedSessionIds
+                              ? tasks.lastMessageDelegatedSessionIds
+                              : tasks.delegatedSessionIds
                           }
-                          delegatedSessionStatuses={delegatedSessionStatuses}
-                          waitingResultIds={waitingResultIds}
+                          delegatedSessionStatuses={
+                            tasks.delegatedSessionStatuses
+                          }
+                          waitingResultIds={tasks.waitingResultIds}
                           canUploadToSandbox={canInteract && canUploadToSandbox}
                           onApprovalResponse={
                             canInteract &&
@@ -1543,7 +1443,7 @@ export function AgentSessionView({
         <SteeringMessageAnnouncer
           key={agentSessionId}
           entryIds={steeringEntryIds}
-          waitingIds={inboxWaitingIds}
+          waitingIds={inbox.entryIds}
         />
         <div className="grid shrink-0 gap-4 p-4">
           <div className="flex justify-center min-w-0">
@@ -1563,7 +1463,7 @@ export function AgentSessionView({
               )}
               <RunningTasks
                 key={agentSessionId}
-                tasks={runningTasks}
+                tasks={tasks.runningTasks}
                 scope={scope}
                 canStop={ownsWorkspace}
                 canStopAll={
@@ -1573,14 +1473,14 @@ export function AgentSessionView({
                   !delegatedTaskReadOnly
                 }
                 agentSessionId={agentSessionId}
-                onStopped={refreshDelegatedTasks}
+                onStopped={tasks.refresh}
               />
               <AgentSessionInbox
-                entries={waitingInboxEntries}
+                entries={inbox.waitingEntries}
                 canEdit={canInteract}
                 onSave={handleUpdateInboxEntry}
                 onChangeDelivery={handleChangeInboxDelivery}
-                onRemove={removeInboxEntry}
+                onRemove={inbox.removeEntry}
               />
               {canInteract ? (
                 <AgentSessionComposer
