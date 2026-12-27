@@ -16,21 +16,24 @@ import { fetcher, optionalFetcher } from "@/lib/utils";
 
 type SessionList = { results: Serialized<AgentSessionListItem>[] };
 
-// why: loads the Agent's latest Session into the cache first, so the one on screen stays until it can be replaced
+// why: loads the Agent's latest Session into the cache first, so its screen opens complete
 export function useOpenAgent(scope: { orgId: string; workspaceId: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const backendUrl = useBackendUrl();
   const { ownsWorkspace } = useAuth();
   const { mutate } = useSWRConfig();
-  const [openingAgentId, setOpeningAgentId] = useState<string | null>(null);
+  const [opening, setOpening] = useState<{
+    agentId: string;
+    from: string;
+  } | null>(null);
   const latestRequest = useRef(0);
 
   // why: going anywhere, or leaving the shell, drops an open still loading
   useEffect(
     () => () => {
       latestRequest.current += 1;
-      setOpeningAgentId(null);
+      setOpening(null);
     },
     [pathname],
   );
@@ -39,7 +42,7 @@ export function useOpenAgent(scope: { orgId: string; workspaceId: string }) {
     const { orgId, workspaceId } = scope;
     const routes = workspaceRoutes(orgId, workspaceId);
     const request = ++latestRequest.current;
-    setOpeningAgentId(agentId);
+    setOpening({ agentId, from: pathname });
 
     let href = routes.agents.sessions(agentId);
     try {
@@ -60,7 +63,7 @@ export function useOpenAgent(scope: { orgId: string; workspaceId: string }) {
           workspaceId,
         );
         if (latest.id === openId) {
-          setOpeningAgentId(null);
+          setOpening(null);
           return;
         }
         const url = scopedUrl(backendUrl, `sessions/${latest.id}`, scope);
@@ -73,8 +76,13 @@ export function useOpenAgent(scope: { orgId: string; workspaceId: string }) {
     } catch {
       // why: the page opened below reads again and shows the failure with a retry
     }
-    if (request === latestRequest.current) router.push(href);
+    if (request !== latestRequest.current) return;
+    // why: between two new Sessions only the query changes, so no new path ends the open
+    if (href.split("?")[0] === pathname) setOpening(null);
+    router.push(href);
   };
 
+  // why: compared here as well, so the skeleton leaves in the same frame the new page arrives
+  const openingAgentId = opening?.from === pathname ? opening.agentId : null;
   return { openAgent, openingAgentId };
 }

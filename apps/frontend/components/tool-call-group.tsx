@@ -131,6 +131,9 @@ export function ToolCallGroup({
   const [open, setOpen] = useState(false);
   const [settled, setSettled] = useState(!active);
   if (!active && !settled) setSettled(true);
+  // why: hidden thoughts can hold most of a Session's text, so a finished group draws on first open; a live one draws at once to time its thoughts
+  const [drawn, setDrawn] = useState(active);
+  if (open && !drawn) setDrawn(true);
 
   const [startTime, setStartTime] = useState<number | null>(null);
   const [duration, setDuration] = useState<number | undefined>(undefined);
@@ -159,7 +162,7 @@ export function ToolCallGroup({
       ? thinkingLabel
       : "Thinking...";
 
-  // why: kept mounted while closed, so each call keeps its open state
+  // why: once drawn, kept mounted while closed, so each call keeps its open state
   return (
     <Tool open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger
@@ -197,7 +200,7 @@ export function ToolCallGroup({
         />
       </CollapsibleTrigger>
       <ToolContent forceMount hidden={!open} className="gap-3">
-        {children}
+        {drawn && children}
       </ToolContent>
     </Tool>
   );

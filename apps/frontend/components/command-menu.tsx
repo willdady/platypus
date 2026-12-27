@@ -32,7 +32,7 @@ import {
 import { AgentAvatar } from "@/components/agent-avatar";
 import { splitPinned } from "@/lib/pinned-agents";
 import type { Agent, KanbanBoard, Trigger } from "@platypus/schemas";
-import { useOpenAgent } from "@/hooks/use-open-agent";
+import { useWorkspaceOpenAgent } from "@/hooks/use-workspace-open-agent";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { appRoutes, userRoutes, workspaceRoutes } from "@/lib/routes";
 import { triggerListEntity, type Serialized } from "@/lib/api-write";
@@ -63,7 +63,7 @@ export function CommandMenu({ orgId, workspaceId }: CommandMenuProps) {
   const router = useRouter();
   const routes = workspaceRoutes(orgId, workspaceId);
   const scope = { orgId, workspaceId };
-  const { openAgent } = useOpenAgent(scope);
+  const opener = useWorkspaceOpenAgent();
 
   const {
     data: agentsData,
@@ -109,7 +109,11 @@ export function CommandMenu({ orgId, workspaceId }: CommandMenuProps) {
     <CommandItem
       key={agent.id}
       onSelect={() => {
-        runCommand(() => openAgent(agent.id));
+        runCommand(() =>
+          opener
+            ? opener.openAgent(agent.id)
+            : router.push(routes.agents.sessions(agent.id)),
+        );
       }}
     >
       <AgentAvatar agent={agent} className="size-4" decorative />
