@@ -39,6 +39,7 @@ import { afterTurn } from "../../services/agent-session-summary.ts";
 import { extractFiles } from "../../storage/utils.ts";
 import { storable } from "../../utils/storable.ts";
 import type { PlatypusUIMessage } from "../../types.ts";
+import { hasOnlyDeliveredParts } from "../first-output.ts";
 import { FlushScheduler } from "../flush-scheduler.ts";
 import { runRegistry } from "../run-registry.ts";
 import {
@@ -740,12 +741,7 @@ export class AgentSessionSink implements RunSink {
       const emptyAutomatic =
         last?.role === "assistant" &&
         last.metadata?.automatic === true &&
-        !last.parts.some(
-          (part) =>
-            part.type !== "data-task-result" &&
-            part.type !== "steering-message" &&
-            part.type !== "step-start",
-        );
+        hasOnlyDeliveredParts(last);
       reply =
         last?.role === "assistant" && !emptyAutomatic
           ? await this.storeFiles(last)

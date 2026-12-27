@@ -90,3 +90,10 @@ wake steering.
 > that ends the Task, and its automatic Turn starts only after that transaction
 > commits and never while the backend is shutting down. The scheduler recovers
 > Task results and starts eligible automatic Turns like any other result saved.
+
+> **Update (2026-12-27): An Automatic Turn with no output ends `failed`.** A
+> rejected model call, a stream error or an empty completion used to end the run
+> `succeeded`. Its reply is not saved, so the results stayed waiting, no
+> automatic message was counted towards `MAX_AUTOMATIC_TURNS`, and the Turn
+> started again at once, without limit. The rule for a failed last run now covers
+> it.
