@@ -202,6 +202,7 @@ describe("resultWaitingForAutomaticReply", () => {
   const base = () => ({
     sessionStatus: "succeeded" as const,
     automaticRepliesPaused: null,
+    lastActiveAt: "2026-01-01T00:01:00.000Z",
     messages: [user("u1"), delegated("a1", { "call-1": "s1" })],
     inboxEntries: [resultEntry("s1")],
   });
@@ -275,6 +276,41 @@ describe("resultWaitingForAutomaticReply", () => {
         messages: [user("u1"), approval],
       }),
     ).toBe(false);
+  });
+
+  it("waits on a failed Session only for a result created after its last activity", () => {
+    expect(
+      resultWaitingForAutomaticReply({
+        ...base(),
+        sessionStatus: "failed",
+        lastActiveAt: "2025-12-31T23:59:59.000Z",
+      }),
+    ).toBe(true);
+    expect(
+      resultWaitingForAutomaticReply({
+        ...base(),
+        sessionStatus: "failed",
+        lastActiveAt: "2026-01-01T00:00:00.000Z",
+      }),
+    ).toBe(false);
+    expect(
+      resultWaitingForAutomaticReply({
+        ...base(),
+        sessionStatus: "failed",
+        messages: [
+          user("u1"),
+          delegated("a1", { "call-1": "s1", "call-2": "s2" }),
+        ],
+        inboxEntries: [
+          resultEntry("s1"),
+          {
+            ...resultEntry("s2"),
+            createdAt: "2026-01-02T00:00:00.000Z",
+          },
+        ],
+        lastActiveAt: "2026-01-01T00:00:00.000Z",
+      }),
+    ).toBe(true);
   });
 });
 

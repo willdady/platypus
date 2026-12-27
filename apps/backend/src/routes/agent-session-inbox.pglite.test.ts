@@ -483,6 +483,50 @@ describe("Session Inbox routes", () => {
     ).toHaveLength(1);
   });
 
+  it("refuses a removed entry's id with 409", async () => {
+    asOwner();
+    await seedSession("own-1");
+    await seedEntry("own-1", "removed-1", {
+      state: "removed",
+      parts: [{ type: "text", text: "old" }],
+    });
+
+    const conflict = await postEntry("own-1", textEntry("removed-1", "new"));
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toEqual({
+      error: "This Inbox entry was removed",
+    });
+    const removedRow = await pg.query<{ state: string; parts: unknown }>(
+      `SELECT "state", "parts" FROM "agent_session_inbox"
+       WHERE "agent_session_id" = 'own-1' AND "id" = 'removed-1'`,
+    );
+    expect(removedRow.rows).toEqual([
+      { state: "removed", parts: [{ type: "text", text: "old" }] },
+    ]);
+  });
+
+  it("returns a waiting entry with the same id unchanged", async () => {
+    asOwner();
+    await seedSession("own-1");
+    await seedEntry("own-1", "waiting-1", {
+      position: 2,
+      parts: [{ type: "text", text: "saved" }],
+    });
+
+    const duplicate = await postEntry("own-1", {
+      ...textEntry("waiting-1", "changed"),
+      delivery: "steer",
+    });
+
+    expect(duplicate.status).toBe(200);
+    expect(await duplicate.json()).toMatchObject({
+      id: "waiting-1",
+      state: "waiting",
+      delivery: "queue",
+      parts: [{ type: "text", text: "saved" }],
+    });
+  });
+
   it("lists waiting task results beside waiting user entries", async () => {
     asOwner();
     await seedSession("own-1", { status: "succeeded" });

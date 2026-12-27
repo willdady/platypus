@@ -46,14 +46,15 @@ export function resultWaitingForAutomaticReply({
   automaticRepliesPaused,
   messages,
   inboxEntries,
+  lastActiveAt,
 }: {
   sessionStatus: RunStatus | undefined;
   automaticRepliesPaused?: "limit" | "stopped" | null;
   messages: readonly PlatypusUIMessage[];
   inboxEntries: readonly InboxEntryView[];
+  lastActiveAt?: string | Date | null;
 }): boolean {
   if (automaticRepliesPaused != null) return false;
-  if (sessionStatus === "failed") return false;
   if (awaitsToolApproval(messages)) return false;
   // why: a stopped Task's result never starts an automatic reply
   const replyableEntries = inboxEntries.filter(
@@ -63,9 +64,23 @@ export function resultWaitingForAutomaticReply({
       entry.taskOutcome === "failed",
   );
   const waiting = waitingTaskResultSessionIds(replyableEntries, messages);
-  if (waiting.size === 0) return false;
   const delegated = delegatedSessionIdsFromMessages(messages);
-  return [...waiting].some((id) => delegated.has(id));
+  const waitingOnPath = replyableEntries.filter(
+    (entry) =>
+      entry.kind === "task_result" &&
+      entry.state === "waiting" &&
+      entry.taskAgentSessionId !== null &&
+      waiting.has(entry.taskAgentSessionId) &&
+      delegated.has(entry.taskAgentSessionId),
+  );
+  if (waitingOnPath.length === 0) return false;
+  if (sessionStatus !== "failed") return true;
+  // why: mirrors failedRunAllowsRetry — only a result newer than the failed Turn may retry
+  if (lastActiveAt == null) return false;
+  const lastActiveAtMs = new Date(lastActiveAt).getTime();
+  return waitingOnPath.some(
+    (entry) => new Date(entry.createdAt).getTime() > lastActiveAtMs,
+  );
 }
 
 export function isRunOver(status: RunStatus | undefined): boolean {

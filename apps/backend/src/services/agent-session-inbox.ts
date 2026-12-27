@@ -279,6 +279,12 @@ const setWaitingEntry = async (
   return updated;
 };
 
+const refuseRemovedInboxEntry = (row: InboxRow): void => {
+  if (row.state === "removed") {
+    throw new ConflictError("This Inbox entry was removed");
+  }
+};
+
 export const createInboxEntry = async (
   scope: InboxWriteScope,
   input: {
@@ -298,8 +304,10 @@ export const createInboxEntry = async (
       ),
     )
     .limit(1);
-  if (existingBefore)
+  if (existingBefore) {
+    refuseRemovedInboxEntry(existingBefore);
     return { entry: toInboxEntry(existingBefore), created: false };
+  }
 
   const storedParts = await storedFor(scope, input.id, input.parts);
   const storedKeys = storedFileKeysFromParts(storedParts);
@@ -329,7 +337,10 @@ export const createInboxEntry = async (
           ),
         )
         .limit(1);
-      if (existing) return { row: existing, created: false };
+      if (existing) {
+        refuseRemovedInboxEntry(existing);
+        return { row: existing, created: false };
+      }
 
       const [existingMessage] = await tx
         .select({ id: agentSessionMessageTable.id })
