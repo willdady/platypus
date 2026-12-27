@@ -13,7 +13,7 @@ import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
 import { ConflictError, NotFoundError } from "../errors.ts";
 import type { db } from "../index.ts";
 import { dispatchEvent } from "./event-dispatch.ts";
-import { bulkUpdateCards, moveCard } from "./kanban-card.ts";
+import { bulkUpdateCards, deleteCards, moveCard } from "./kanban-card.ts";
 
 vi.mock("./event-dispatch.ts", () => ({ dispatchEvent: vi.fn() }));
 
@@ -129,6 +129,41 @@ describe("moveCard against a real database", () => {
         DROP TRIGGER IF EXISTS "probe_position_write" ON "kanban_card";
         DROP FUNCTION IF EXISTS "probe_position_write"();
         DROP SEQUENCE IF EXISTS "rebalance_probe";
+      `);
+    }
+  });
+});
+
+describe("deleteCards against a real database", () => {
+  it("deletes nothing and announces nothing when one delete fails", async () => {
+    await pg.exec(`
+      INSERT INTO "kanban_card" ("id", "column_id", "title", "position")
+        VALUES ('card-2', 'col-old', 'Second', 2);
+      CREATE FUNCTION "refuse_delete"() RETURNS trigger AS $$
+      BEGIN
+        IF OLD."id" = 'card-2' THEN
+          RAISE EXCEPTION 'delete refused';
+        END IF;
+        RETURN OLD;
+      END;
+      $$ LANGUAGE plpgsql;
+      CREATE TRIGGER "refuse_delete"
+        BEFORE DELETE ON "kanban_card"
+        FOR EACH ROW EXECUTE FUNCTION "refuse_delete"();
+    `);
+
+    try {
+      await expect(
+        deleteCards(database as unknown as Database, ctx, ["card-1", "card-2"]),
+      ).rejects.toThrow();
+
+      expect(await cardRow("card-1")).toBeDefined();
+      expect(await cardRow("card-2")).toBeDefined();
+      expect(dispatchEvent).not.toHaveBeenCalled();
+    } finally {
+      await pg.exec(`
+        DROP TRIGGER IF EXISTS "refuse_delete" ON "kanban_card";
+        DROP FUNCTION IF EXISTS "refuse_delete"();
       `);
     }
   });

@@ -1050,7 +1050,9 @@ describe("Workspace Routes", () => {
 
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({ message: "Workspace deleted" });
-        expect(mockCancelRun).toHaveBeenCalledWith("chat-live");
+        expect(mockCancelRun).toHaveBeenCalledWith("chat-live", {
+          workspaceId: "ws-1",
+        });
         expect(stopped).toBe(true);
         expect(deletedBeforeStop).toBe(false);
         expect(await isStored(duringGrace)).toBe(false);
@@ -1088,7 +1090,9 @@ describe("Workspace Routes", () => {
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({ message: "Workspace deleted" });
         expect(stopped).toBe(true);
-        expect(mockCancelRun).toHaveBeenCalledWith("run-live");
+        expect(mockCancelRun).toHaveBeenCalledWith("run-live", {
+          workspaceId: "ws-1",
+        });
         expect(fake.tables.workspace.map((row) => row.id)).toEqual(["ws-10"]);
       });
 
@@ -1115,7 +1119,7 @@ describe("Workspace Routes", () => {
         let stopped = false;
         mockCancelRun.mockImplementation((runId: string, options?: unknown) => {
           expect(runId).toBe("chat-a2a");
-          expect(options).toEqual({ turnId: "msg-a" });
+          expect(options).toEqual({ turnId: "msg-a", workspaceId: "ws-1" });
           setTimeout(() => {
             stopped = true;
             fake.tables.agent_session[0].status = "cancelled";
@@ -1132,6 +1136,7 @@ describe("Workspace Routes", () => {
         expect(stopped).toBe(true);
         expect(mockCancelRun).toHaveBeenCalledWith("chat-a2a", {
           turnId: "msg-a",
+          workspaceId: "ws-1",
         });
         expect(fake.tables.workspace.map((row) => row.id)).toEqual(["ws-10"]);
       });

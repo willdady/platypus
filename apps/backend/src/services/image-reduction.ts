@@ -1,4 +1,5 @@
 import sharp, { type Metadata } from "sharp";
+import type { ImageReductionRefusal } from "../file-validation-error.ts";
 
 // why: fixed, not keyed to a Provider — Bedrock measures its 5 MB limit on the base64 length
 export const MAX_MODEL_IMAGE_LONG_EDGE = 2000;
@@ -7,8 +8,6 @@ export const MAX_MODEL_IMAGE_BASE64_BYTES = 4_718_592;
 // why: quality first, then dimensions, as the cheaper way to lose bytes
 const JPEG_QUALITIES = [85, 75, 65, 55, 45, 35];
 const DIMENSION_FACTORS = [1, 0.8, 0.64, 0.5, 0.4, 0.3];
-
-export type ImageReductionRefusal = "animated" | "cannot-shrink";
 
 export type ReducedImage = { bytes: Buffer; mediaType: string };
 
@@ -23,24 +22,6 @@ export interface ReducedImageCache {
   get(): Promise<ReducedImage | null>;
   put(image: ReducedImage): Promise<void>;
 }
-
-export const imageRefusalSentence = (
-  reason: ImageReductionRefusal,
-  files: string[],
-): string => {
-  const list = files.join(", ");
-  const one = files.length === 1;
-  switch (reason) {
-    case "animated":
-      return `${list} ${one ? "is" : "are"} an animated image too large to send to the model. Remove ${
-        one ? "it" : "them"
-      } or attach a still image.`;
-    case "cannot-shrink":
-      return `${list} ${one ? "is" : "are"} too large to send to the model, even after downscaling. Remove ${
-        one ? "it" : "them"
-      } or attach a smaller version.`;
-  }
-};
 
 export const base64Length = (byteLength: number): number =>
   Math.ceil(byteLength / 3) * 4;

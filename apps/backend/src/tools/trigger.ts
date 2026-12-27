@@ -6,6 +6,14 @@ import {
   eventTriggerEventSchema,
   timezoneSchema,
   triggerCreateSchema,
+  TRIGGER_DESCRIPTION_MAX_LENGTH,
+  TRIGGER_DESCRIPTION_MIN_LENGTH,
+  TRIGGER_INSTRUCTION_MAX_LENGTH,
+  TRIGGER_INSTRUCTION_MIN_LENGTH,
+  TRIGGER_MAX_RUNS_TO_KEEP_MAX,
+  TRIGGER_MAX_RUNS_TO_KEEP_MIN,
+  TRIGGER_NAME_MAX_LENGTH,
+  TRIGGER_NAME_MIN_LENGTH,
   type CronTriggerConfig,
   type EventTriggerConfig,
 } from "@platypus/schemas";
@@ -179,16 +187,16 @@ export function createTriggerTools(
   const triggerFields = {
     description: z
       .string()
-      .min(1)
-      .max(500)
+      .min(TRIGGER_DESCRIPTION_MIN_LENGTH)
+      .max(TRIGGER_DESCRIPTION_MAX_LENGTH)
       .optional()
       .describe("Description of what this trigger does"),
     enabled: z.boolean().optional().describe("Whether the trigger is enabled"),
     maxRunsToKeep: z
       .number()
       .int()
-      .min(1)
-      .max(1000)
+      .min(TRIGGER_MAX_RUNS_TO_KEEP_MIN)
+      .max(TRIGGER_MAX_RUNS_TO_KEEP_MAX)
       .optional()
       .describe(
         "Minimum number of recent run records to keep; runs inside the run-rate breaker's window are retained beyond it",
@@ -246,8 +254,8 @@ export function createTriggerTools(
       label: z.string().describe("The trigger name (for display purposes)"),
       name: z
         .string()
-        .min(1)
-        .max(100)
+        .min(TRIGGER_NAME_MIN_LENGTH)
+        .max(TRIGGER_NAME_MAX_LENGTH)
         .describe("A descriptive name for the trigger"),
       agentId: z
         .string()
@@ -256,8 +264,8 @@ export function createTriggerTools(
         ),
       instruction: z
         .string()
-        .min(1)
-        .max(10000)
+        .min(TRIGGER_INSTRUCTION_MIN_LENGTH)
+        .max(TRIGGER_INSTRUCTION_MAX_LENGTH)
         .describe(
           "The instruction/prompt to send to the agent when the trigger fires",
         ),
@@ -300,8 +308,8 @@ export function createTriggerTools(
       label: z.string().describe("The trigger name (for display purposes)"),
       name: z
         .string()
-        .min(1)
-        .max(100)
+        .min(TRIGGER_NAME_MIN_LENGTH)
+        .max(TRIGGER_NAME_MAX_LENGTH)
         .optional()
         .describe("A descriptive name for the trigger"),
       agentId: z
@@ -312,8 +320,8 @@ export function createTriggerTools(
         ),
       instruction: z
         .string()
-        .min(1)
-        .max(10000)
+        .min(TRIGGER_INSTRUCTION_MIN_LENGTH)
+        .max(TRIGGER_INSTRUCTION_MAX_LENGTH)
         .optional()
         .describe(
           "The instruction/prompt to send to the agent when the trigger fires",

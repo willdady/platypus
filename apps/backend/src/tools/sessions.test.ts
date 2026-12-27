@@ -189,6 +189,57 @@ describe("createAgentSessionTools", () => {
       ).not.toHaveProperty("triggerId");
     });
 
+    it("labels a Session by its last Turn date, falling back to its creation date, and leaves Trigger labels unchanged", async () => {
+      seedDb({
+        agent_session: [
+          agentSessionRow("chat-active", {
+            createdAt: new Date("2026-01-01T00:00:00.000Z"),
+            lastTurnAt: new Date("2026-01-05T12:00:00.000Z"),
+            activeLeafId: "m1",
+          }),
+          agentSessionRow("chat-idle", {
+            createdAt: new Date("2026-01-02T12:00:00.000Z"),
+            lastTurnAt: null,
+            activeLeafId: "m2",
+          }),
+          agentSessionRow("chat-trigger", {
+            createdAt: new Date("2026-01-01T00:00:00.000Z"),
+            lastTurnAt: new Date("2026-01-09T12:00:00.000Z"),
+            triggerRunId: "run-1",
+            activeLeafId: "m3",
+          }),
+        ],
+        agent_session_message: [
+          messageRow("chat-active", "m1", null, "user", 1, [
+            { type: "text", text: "Active task" },
+          ]),
+          messageRow("chat-idle", "m2", null, "user", 2, [
+            { type: "text", text: "Idle task" },
+          ]),
+        ],
+        trigger_run: [
+          {
+            id: "run-1",
+            triggerId: "trigger-1",
+            startedAt: new Date("2026-01-03T04:05:00.000Z"),
+          },
+        ],
+        trigger: [{ id: "trigger-1", name: "Nightly" }],
+      });
+
+      const { sessions } = await callOkTool(createTools().listSessions, {});
+
+      expect(
+        sessions.find((agentSession) => agentSession.id === "chat-active"),
+      ).toMatchObject({ label: "2026-01-05 · Active task" });
+      expect(
+        sessions.find((agentSession) => agentSession.id === "chat-idle"),
+      ).toMatchObject({ label: "2026-01-02 · Idle task" });
+      expect(
+        sessions.find((agentSession) => agentSession.id === "chat-trigger"),
+      ).toMatchObject({ label: "Nightly · 2026-01-03 04:05 UTC" });
+    });
+
     it("filters by Agent, Trigger and since", async () => {
       seedAgentSessions();
       const tools = createTools();
@@ -490,6 +541,22 @@ describe("createAgentSessionTools", () => {
       });
       expect(result.session).not.toHaveProperty("title");
       expect(result.nextCursor).toBeNull();
+    });
+
+    it("dates the Transcript header label by the Session's last Turn", async () => {
+      seedAgentSession(
+        {
+          createdAt: new Date("2026-01-01T00:00:00.000Z"),
+          lastTurnAt: new Date("2026-01-06T12:00:00.000Z"),
+        },
+        [messageRow("chat-1", "u1", null, "user", 1)],
+      );
+
+      const result = await callOkTool(createTools().readTranscript, {
+        agentSessionId: "chat-1",
+      });
+
+      expect(result.session.label).toBe("2026-01-06 · u1");
     });
 
     it("names the Agent that delegated a delegated Session, and leaves the field off other Sessions", async () => {

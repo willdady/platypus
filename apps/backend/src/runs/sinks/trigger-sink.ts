@@ -277,16 +277,27 @@ export class TriggerSink implements RunSink {
           },
         });
     }
-    for (const patch of batch.updates) {
-      await executor
-        .update(triggerRunEventTable)
-        .set({
-          status: patch.status,
-          durationMs: patch.durationMs,
-          error: patch.error,
-          childrenTruncated: patch.childrenTruncated,
-        })
-        .where(eq(triggerRunEventTable.id, patch.id));
+    if (batch.updates.length > 0) {
+      const rows = batch.updates.map(
+        (patch) => sql`(
+          ${patch.id}::text,
+          ${patch.status}::text,
+          ${patch.durationMs}::integer,
+          ${patch.error === null ? null : JSON.stringify(patch.error)}::jsonb,
+          ${patch.childrenTruncated}::boolean
+        )`,
+      );
+      await executor.execute(sql`
+        update ${triggerRunEventTable}
+        set
+          "status" = v."status",
+          "duration_ms" = v."duration_ms",
+          "error" = v."error",
+          "children_truncated" = v."children_truncated"
+        from (values ${sql.join(rows, sql`, `)})
+          as v("id", "status", "duration_ms", "error", "children_truncated")
+        where ${triggerRunEventTable}."id" = v."id"
+      `);
     }
   }
 }

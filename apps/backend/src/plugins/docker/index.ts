@@ -5,13 +5,12 @@ import type {
 import { PLUGIN_API_VERSION } from "@platypuschat/plugin-sdk";
 import {
   createDockerSandboxBackend,
-  dockerPluginConfigSchema,
   dockerSandboxConfigSchema,
   dockerSandboxCredentialsSchema,
-  type DockerPluginConfig,
   type DockerSandboxConfig,
   type DockerSandboxCredentials,
 } from "./backend.ts";
+import { dockerPluginConfigSchema, type DockerPluginConfig } from "./config.ts";
 
 const dockerBackend: SandboxBackendContribution<
   DockerSandboxConfig,

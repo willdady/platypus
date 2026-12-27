@@ -6,6 +6,7 @@ import {
   type FileMetadata,
 } from "@platypus/schemas";
 import { logger } from "../logger.ts";
+import type { FileExtractionFailureStatus } from "../file-validation-error.ts";
 
 export type ExtractedText = {
   status: "ok";
@@ -15,7 +16,7 @@ export type ExtractedText = {
 };
 
 export type ExtractionResult =
-  ExtractedText | { status: "unextractable" } | { status: "too-large" };
+  ExtractedText | { status: FileExtractionFailureStatus };
 
 export const MAX_EXTRACTION_INPUT_BYTES = 25 * 1024 * 1024;
 

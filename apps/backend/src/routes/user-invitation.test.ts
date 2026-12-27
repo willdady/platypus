@@ -375,6 +375,24 @@ describe("User Invitation Routes", () => {
         status,
       );
     });
+
+    it("returns 404 for an expired invitation and leaves it as it was", async () => {
+      mockSession(invitee);
+      const fake = seedInvitations();
+      const before = {
+        ...fake.tables.invitation.find((i) => i.id === "inv-expired"),
+      };
+
+      const res = await decline("inv-expired");
+
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({
+        error: "Invitation not found or already processed",
+      });
+      expect(
+        fake.tables.invitation.find((i) => i.id === "inv-expired"),
+      ).toEqual(before);
+    });
   });
 
   describe("mixed-case invitation round trip", () => {

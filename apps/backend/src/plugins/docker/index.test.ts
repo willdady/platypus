@@ -4,7 +4,7 @@ import {
   type SandboxBackendContribution,
 } from "@platypuschat/plugin-sdk";
 import { plugin } from "./index.ts";
-import { readAllowedDockerNetworks } from "./backend.ts";
+import { readAllowedDockerNetworks } from "./config.ts";
 import { loadPlugins } from "../loader.ts";
 import { getPluginConfig, setLoadedPlugins } from "../registry.ts";
 import { getSandboxBackend } from "../../sandbox/index.ts";

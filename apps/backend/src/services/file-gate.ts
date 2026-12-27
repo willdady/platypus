@@ -7,19 +7,19 @@ import type { PlatypusUIMessage } from "../types.ts";
 import { isSteeringMessagePart } from "./steering-message-parts.ts";
 import { classifyFilePart } from "./file-classification.ts";
 import { fenceContextData, fitBoundedPrefix } from "./context-text.ts";
-import {
-  extractDocumentText,
-  type ExtractedText,
-  type ExtractionResult,
-} from "./file-extraction.ts";
+import { extractDocumentText, type ExtractedText } from "./file-extraction.ts";
 import {
   decodeDataUrl,
   isUnresolvedReference,
 } from "../storage/file-reference.ts";
+import { unsendableImageReason } from "./image-reduction.ts";
 import {
-  imageRefusalSentence,
-  unsendableImageReason,
-} from "./image-reduction.ts";
+  FileValidationError,
+  type FileRejection,
+  type FileRejectionReason,
+} from "../file-validation-error.ts";
+
+export { FileValidationError, type FileRejection, type FileRejectionReason };
 
 type FilePart = {
   type: "file";
@@ -32,57 +32,6 @@ const isFilePart = (part: unknown): part is FilePart =>
   typeof part === "object" &&
   part !== null &&
   (part as { type?: unknown }).type === "file";
-
-type FileRejectionReason =
-  "unsupported" | "animated" | Exclude<ExtractionResult["status"], "ok">;
-
-export type FileRejection = { file: string; reason: FileRejectionReason };
-
-const rejectionSentence = (
-  reason: FileRejectionReason,
-  files: string[],
-): string => {
-  const list = files.join(", ");
-  const one = files.length === 1;
-  switch (reason) {
-    case "unsupported":
-      return one
-        ? `This model can't read the attached file "${list}". Remove it, or use an Agent whose model accepts it.`
-        : `This model can't read these attached files: ${list}. Remove them, or use an Agent whose model accepts them.`;
-    case "animated":
-      return imageRefusalSentence("animated", files);
-    case "unextractable":
-      return `No readable text could be extracted from ${list} — ${
-        one
-          ? "it may be a scanned or image-only document"
-          : "they may be scanned or image-only documents"
-      }. Remove ${one ? "it" : "them"} or attach a text-based version.`;
-    case "too-large":
-      return `${list} ${one ? "is" : "are"} too large to extract text from. Remove ${
-        one ? "it" : "them"
-      } or attach a smaller version.`;
-  }
-};
-
-export class FileValidationError extends Error {
-  readonly files: string[];
-  readonly rejections: FileRejection[];
-
-  constructor(rejections: FileRejection[]) {
-    const byReason = new Map<FileRejectionReason, string[]>();
-    for (const { file, reason } of rejections) {
-      byReason.set(reason, [...(byReason.get(reason) ?? []), file]);
-    }
-    super(
-      [...byReason]
-        .map(([reason, files]) => rejectionSentence(reason, files))
-        .join(" "),
-    );
-    this.name = "FileValidationError";
-    this.files = rejections.map((r) => r.file);
-    this.rejections = rejections;
-  }
-}
 
 export const messagesHaveFileParts = (messages: PlatypusUIMessage[]): boolean =>
   messages.some(

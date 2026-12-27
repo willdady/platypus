@@ -337,7 +337,9 @@ describe("Session Inbox routes", () => {
         });
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({ message: "Cancellation requested" });
-        expect(mockCancelRun).toHaveBeenCalledWith("target");
+        expect(mockCancelRun).toHaveBeenCalledWith("target", {
+          workspaceId: WORKSPACE,
+        });
         const row = await pg.query<{ state: string }>(
           `SELECT "state" FROM "agent_session_inbox"
          WHERE "agent_session_id" = 'target' AND "id" = 'entry-1'`,
@@ -479,6 +481,50 @@ describe("Session Inbox routes", () => {
         )
       ).rows,
     ).toHaveLength(1);
+  });
+
+  it("refuses a removed entry's id with 409", async () => {
+    asOwner();
+    await seedSession("own-1");
+    await seedEntry("own-1", "removed-1", {
+      state: "removed",
+      parts: [{ type: "text", text: "old" }],
+    });
+
+    const conflict = await postEntry("own-1", textEntry("removed-1", "new"));
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toEqual({
+      error: "This Inbox entry was removed",
+    });
+    const removedRow = await pg.query<{ state: string; parts: unknown }>(
+      `SELECT "state", "parts" FROM "agent_session_inbox"
+       WHERE "agent_session_id" = 'own-1' AND "id" = 'removed-1'`,
+    );
+    expect(removedRow.rows).toEqual([
+      { state: "removed", parts: [{ type: "text", text: "old" }] },
+    ]);
+  });
+
+  it("returns a waiting entry with the same id unchanged", async () => {
+    asOwner();
+    await seedSession("own-1");
+    await seedEntry("own-1", "waiting-1", {
+      position: 2,
+      parts: [{ type: "text", text: "saved" }],
+    });
+
+    const duplicate = await postEntry("own-1", {
+      ...textEntry("waiting-1", "changed"),
+      delivery: "steer",
+    });
+
+    expect(duplicate.status).toBe(200);
+    expect(await duplicate.json()).toMatchObject({
+      id: "waiting-1",
+      state: "waiting",
+      delivery: "queue",
+      parts: [{ type: "text", text: "saved" }],
+    });
   });
 
   it("lists waiting task results beside waiting user entries", async () => {
@@ -953,7 +999,9 @@ describe("Session Inbox routes", () => {
       type: "file",
       url: expect.stringContaining("/files/") as unknown,
     });
-    expect(mockCancelRun).toHaveBeenCalledWith("own-1");
+    expect(mockCancelRun).toHaveBeenCalledWith("own-1", {
+      workspaceId: WORKSPACE,
+    });
 
     const states = await pg.query<{ id: string; state: string }>(
       `SELECT "id", "state" FROM "agent_session_inbox" ORDER BY "id"`,

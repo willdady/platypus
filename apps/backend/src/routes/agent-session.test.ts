@@ -55,6 +55,12 @@ vi.mock("../services/agent-session-summary.ts", async (importOriginal) => {
   };
 });
 
+vi.mock("../services/workspace-lock.ts", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../services/workspace-lock.ts")>();
+  return { ...actual, lockWorkspace: vi.fn(actual.lockWorkspace) };
+});
+
 vi.mock("../services/turn-execution.ts", () => ({
   prepareTurn: mockPrepareTurn,
   validateTurnAttachments: mockValidateTurnAttachments,
@@ -63,6 +69,7 @@ vi.mock("../services/turn-execution.ts", () => ({
 
 import { generateText } from "ai";
 import app from "../server.ts";
+import { lockWorkspace } from "../services/workspace-lock.ts";
 import { runRegistry } from "../runs/run-registry.ts";
 import { recoverStuckAgentSessions } from "../jobs/scheduler.ts";
 import { NotFoundError, ValidationError } from "../errors.ts";
@@ -159,7 +166,11 @@ const withAgentSessionTimestamps = (rows: Store): Store =>
       }
     : rows;
 
-const seedTenant = (rows: Store = {}, owner = "user-1") =>
+const seedTenant = (
+  rows: Store = {},
+  owner = "user-1",
+  options: FakeDbOptions = {},
+) =>
   seedDb(
     {
       organization_member: [
@@ -190,6 +201,7 @@ const seedTenant = (rows: Store = {}, owner = "user-1") =>
       unique: {
         agent_session: [{ name: "agent_session_pkey", columns: ["id"] }],
       },
+      ...options,
     },
   );
 
@@ -871,7 +883,9 @@ describe("Session Routes", () => {
         expect(await res.json()).toEqual({
           message: "Cancellation requested",
         });
-        expect(mockCancelRun).toHaveBeenCalledWith("chat-a2a");
+        expect(mockCancelRun).toHaveBeenCalledWith("chat-a2a", {
+          workspaceId,
+        });
       });
 
       it("deletes the Session", async () => {
@@ -1157,7 +1171,7 @@ describe("Session Routes", () => {
         const res = await ask("/run-1/cancel", "POST");
 
         expect(res.status).toBe(200);
-        expect(mockCancelRun).toHaveBeenCalledWith("run-1");
+        expect(mockCancelRun).toHaveBeenCalledWith("run-1", { workspaceId });
       });
     });
   });
@@ -2206,6 +2220,53 @@ describe("Session Routes", () => {
       expect(fake.tables.agent_session).toEqual([]);
     });
 
+    it("takes the Workspace lock as the acting User", async () => {
+      mockSession();
+      seedTenant({
+        agent_session: [{ id: "chat-1", workspaceId }],
+      });
+
+      const res = await app.request(`${baseUrl}/chat-1`, {
+        method: "DELETE",
+      });
+      expect(res.status).toBe(200);
+      expect(vi.mocked(lockWorkspace)).toHaveBeenCalledWith(
+        expect.anything(),
+        workspaceId,
+        "user-1",
+      );
+    });
+
+    it("404s and keeps the Session when the Owner changes before the lock is taken", async () => {
+      mockSession();
+      const fake = seedTenant(
+        {
+          agent_session: [{ id: "chat-1", workspaceId }],
+        },
+        "user-1",
+        {
+          // why: the lock re-reads the Workspace under FOR UPDATE, after middleware checked the Owner
+          onQuery: (query) => {
+            if (
+              query.kind === "select" &&
+              query.table === "workspace" &&
+              query.lock === "update"
+            ) {
+              throw new NotFoundError("Workspace not found");
+            }
+          },
+        },
+      );
+
+      const res = await app.request(`${baseUrl}/chat-1`, {
+        method: "DELETE",
+      });
+
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: "Workspace not found" });
+      expect(fake.tables.agent_session).toHaveLength(1);
+    });
+
     it("lets an Org Admin list Sessions but not delete them", async () => {
       mockSession({ id: "admin-1" });
       const fake = seedTenant(
@@ -2434,7 +2495,7 @@ describe("Session Routes", () => {
       expect(res.status).toBe(200);
       const body = (await res.json()) as Record<string, unknown>;
       expect(body.message).toMatch(/cancel/i);
-      expect(mockCancelRun).toHaveBeenCalledWith("chat-1");
+      expect(mockCancelRun).toHaveBeenCalledWith("chat-1", { workspaceId });
     });
 
     it("returns 200 when called twice (idempotent)", async () => {

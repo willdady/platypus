@@ -118,7 +118,7 @@ type AgentRow = typeof agentTable.$inferSelect;
 type WorkspaceRow = typeof workspaceTable.$inferSelect;
 type OrganizationRow = typeof organizationTable.$inferSelect;
 
-type TurnContext = {
+export type TurnContext = {
   provider: ProviderRow;
   agent: AgentRow;
   modelReference: string;
@@ -165,6 +165,8 @@ export type PrepareTurnInput = TurnInput & {
   signal?: AbortSignal;
   fallbackAllowed?: boolean;
   ownSession?: boolean;
+  // why: attachment validation already read the Agent and Provider; reuse them instead of resolving twice
+  resolvedContext?: TurnContext;
 };
 
 export type TurnQueries = ToolSessionQueries & {
@@ -458,6 +460,7 @@ export const prepareTurn = async (
     signal,
     fallbackAllowed = false,
     ownSession = false,
+    resolvedContext,
   } = input;
 
   const workspace = await queries.getWorkspace(workspaceId);
@@ -478,6 +481,7 @@ export const prepareTurn = async (
     workspaceId,
     input.sessionId,
     fallbackAllowed,
+    resolvedContext,
   );
   const { provider, agent, resolvedModelId } = context;
   const primaryTextBudget = maxExtractedTextCharsForModel(
@@ -799,12 +803,13 @@ export const validateTurnAttachments = async (
     sessionId: string;
   },
   queries: TurnQueries,
-): Promise<void> => {
-  if (!messagesHaveFileParts(args.messages)) return;
+): Promise<TurnContext | undefined> => {
+  if (!messagesHaveFileParts(args.messages)) return undefined;
 
+  let context: TurnContext | undefined;
   let passthroughFileTypes: string[] = [];
   try {
-    const context = await resolveTurnContext(
+    context = await resolveTurnContext(
       queries,
       args.request,
       args.orgId,
@@ -828,6 +833,7 @@ export const validateTurnAttachments = async (
   }
 
   await assertFilePartsSupported(args.messages, passthroughFileTypes);
+  return context;
 };
 
 const resolveMemories = async (
@@ -884,27 +890,43 @@ const resolveTurnContext = async (
   workspaceId: string,
   sessionId: string,
   fallbackAllowed: boolean,
+  resolvedContext?: TurnContext,
 ): Promise<TurnContext> => {
   const { agentId } = data;
   if (!agentId) {
     throw new ValidationError(AGENT_REQUIRED_MESSAGE);
   }
 
-  const agent = await queries.getAgent(agentId, orgId, workspaceId);
-  if (!agent) throw new NotFoundError(`Agent '${agentId}' not found`);
+  let base: Omit<TurnContext, "fallback">;
+  if (resolvedContext !== undefined) {
+    base = resolvedContext;
+  } else {
+    const agent = await queries.getAgent(agentId, orgId, workspaceId);
+    if (!agent) throw new NotFoundError(`Agent '${agentId}' not found`);
 
-  const source: GenerationSource = { agent };
-  const { plan, provider, resolvedModelId, modelReference, guardrails } =
-    await resolveGenerationPlan(
-      source,
-      { orgId, workspaceId, sessionId },
-      queries,
-    );
+    const source: GenerationSource = { agent };
+    const { plan, provider, resolvedModelId, modelReference, guardrails } =
+      await resolveGenerationPlan(
+        source,
+        { orgId, workspaceId, sessionId },
+        queries,
+      );
+    base = {
+      provider,
+      agent,
+      modelReference,
+      resolvedModelId,
+      resolvedProviderId: provider.id,
+      resolvedAgentId: agentId,
+      plan,
+      guardrails,
+    };
+  }
 
   let fallback: GenerationPlan | undefined;
   if (fallbackAllowed) {
     fallback = await resolveFallbackOrLog(
-      agent,
+      base.agent,
       { orgId, workspaceId, sessionId },
       queries,
       "Fallback model did not resolve; the run will use the primary only",
@@ -912,14 +934,7 @@ const resolveTurnContext = async (
   }
 
   return {
-    provider,
-    agent,
-    modelReference,
-    resolvedModelId,
-    resolvedProviderId: provider.id,
-    resolvedAgentId: agentId,
-    plan,
-    guardrails,
+    ...base,
     ...(fallback ? { fallback } : {}),
   };
 };

@@ -298,6 +298,20 @@ export const agentSession = pgTable(
       t.workspaceId,
       t.updatedAt,
     ),
+    index("idx_agent_session_workspace_last_active").on(
+      t.workspaceId,
+      sql`coalesce(${t.lastTurnAt}, ${t.createdAt}) desc`,
+      t.id,
+    ),
+    index("idx_agent_session_workspace_agent_last_active")
+      .on(
+        t.workspaceId,
+        t.agentId,
+        sql`coalesce(${t.lastTurnAt}, ${t.createdAt}) desc`,
+      )
+      .where(
+        sql`${t.triggerRunId} is null and ${t.a2aEndpointId} is null and ${t.parentAgentSessionId} is null`,
+      ),
     index("idx_agent_session_running")
       .on(t.id)
       .where(sql`${t.status} = 'running'`),
@@ -353,6 +367,9 @@ export const agentSessionMessage = pgTable(
       t.agentSessionId,
       t.parentId,
     ),
+    index("idx_agent_session_message_deleted")
+      .on(t.agentSessionId, t.deletedAt)
+      .where(sql`${t.deletedAt} is not null`),
     foreignKey({
       name: "agent_session_message_parent_fk",
       columns: [t.agentSessionId, t.parentId],

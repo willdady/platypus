@@ -232,6 +232,35 @@ describe("MemoryPage", () => {
     ).toEqual({ text: "Edited" });
   });
 
+  it("toasts a refused duplicate edit like any other failed save and keeps the dialog open", async () => {
+    mockMemoryReads([
+      factRow({ id: "f1", text: "Prefers concise answers" }),
+      factRow({ id: "f2", text: "Likes tea" }),
+    ]);
+    stubRejectedSave("You already have this fact.", 409);
+    renderMemory();
+
+    await setupUser().click(
+      screen.getByRole("button", {
+        name: "Actions for Prefers concise answers",
+      }),
+    );
+    await setupUser().click(screen.getByRole("menuitem", { name: "Edit" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Fact"), {
+      target: { value: "Likes tea" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith("You already have this fact."),
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Fact")).toHaveValue("Likes tea");
+    expect(toastSuccess).not.toHaveBeenCalled();
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
   it("asks for confirmation before deleting a fact", async () => {
     mockMemoryReads([factRow()]);
     const fetchMock = stubAcceptedSave({ message: "User fact deleted" });

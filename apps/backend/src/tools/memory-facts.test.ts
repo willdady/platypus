@@ -630,7 +630,7 @@ describe("forgetFact", () => {
     expect(result.sessions).toEqual([
       {
         id: "match",
-        label: "2026-01-01 · First line",
+        label: "2026-04-05 · First line",
         date: "2026-04-05T06:07:08.123Z",
         url: "https://app.example/org-1/workspace/ws-1/sessions/match",
       },

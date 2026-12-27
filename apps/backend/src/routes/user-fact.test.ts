@@ -31,17 +31,17 @@ function fact(over: Row = {}): Row {
   };
 }
 
-function world(facts: Row[] = []): void {
-  seedDb({
+function world(facts: Row[] = [], ownerId = "owner-1") {
+  return seedDb({
     organization: [{ id: orgId, name: "Acme" }],
     workspace: [
-      { id: workspaceId, organizationId: orgId, ownerId: "owner-1" },
+      { id: workspaceId, organizationId: orgId, ownerId },
       { id: "ws-2", organizationId: orgId, ownerId: "other-owner" },
     ],
     organization_member: [
       {
         id: "m-owner",
-        userId: "owner-1",
+        userId: ownerId,
         organizationId: orgId,
         role: "member",
       },
@@ -219,6 +219,61 @@ describe("User fact routes", () => {
       author: "user",
       agentSessionId: "session-1",
     });
+  });
+
+  it("refuses an edit that matches another fact, leaving both facts as they were", async () => {
+    const fake = world([
+      fact({ id: "fact-1", text: "Prefers concise answers" }),
+      fact({ id: "fact-2", text: "Likes tea" }),
+    ]);
+    mockSession({ id: "owner-1" });
+
+    const res = await patch("fact-2", { text: "prefers concise answers." });
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "You already have this fact." });
+    expect(fake.tables.user_fact.map((row) => row.text)).toEqual([
+      "Prefers concise answers",
+      "Likes tea",
+    ]);
+  });
+
+  it("lets an edit change only the fact's own case or spacing", async () => {
+    world([fact({ id: "fact-1", text: "Prefers concise answers" })]);
+    mockSession({ id: "owner-1" });
+
+    const res = await patch("fact-1", {
+      text: "  PREFERS   concise answers  ",
+    });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      id: "fact-1",
+      text: "PREFERS   concise answers",
+    });
+  });
+
+  it("returns 404 for an unknown fact id even when its text matches another fact", async () => {
+    world([fact({ id: "fact-1", text: "Prefers concise answers" })]);
+    mockSession({ id: "owner-1" });
+
+    const res = await patch("missing-fact", {
+      text: "Prefers concise answers",
+    });
+
+    expect(res.status).toBe(404);
+  });
+
+  it.each([
+    ["PATCH", () => patch("fact-1", { text: "Updated" })],
+    ["DELETE", () => app.request(`${baseUrl}/fact-1`, { method: "DELETE" })],
+  ])("acts as the signed-in Workspace Owner for %s", async (_, request) => {
+    world([fact()], "owner-2");
+    mockSession({ id: "owner-2" });
+
+    const res = await request();
+
+    expect(res.status).toBe(200);
   });
 
   it.each([

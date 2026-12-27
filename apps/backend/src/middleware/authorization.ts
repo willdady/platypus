@@ -263,6 +263,31 @@ export const userMayUseWorkspace = async (
   return access.allowed;
 };
 
+export type DelegationFlag = "providerSelfManagement" | "mcpSelfManagement";
+
+type ConfigAccessDenial = "not-owner" | "not-delegatable" | "not-delegated";
+
+export type WorkspaceConfigAccess =
+  { allowed: true } | { allowed: false; reason: ConfigAccessDenial };
+
+const workspaceConfigDecision = ({
+  isOrgAdmin,
+  isWorkspaceOwner,
+  delegationFlag,
+  delegationEnabled,
+}: {
+  isOrgAdmin: boolean;
+  isWorkspaceOwner: boolean;
+  delegationFlag: DelegationFlag | null;
+  delegationEnabled: boolean;
+}): WorkspaceConfigAccess => {
+  if (isOrgAdmin) return { allowed: true };
+  if (!isWorkspaceOwner) return { allowed: false, reason: "not-owner" };
+  if (!delegationFlag) return { allowed: false, reason: "not-delegatable" };
+  if (!delegationEnabled) return { allowed: false, reason: "not-delegated" };
+  return { allowed: true };
+};
+
 // why: mirrors the authorize routes' guards, so a check made later (the OAuth callback) still holds
 export const mcpConfigOrgId = async (
   db: Database,
@@ -286,10 +311,13 @@ export const mcpConfigOrgId = async (
 
   const org = await resolveOrgMembership(db, user, ws.organizationId);
   if (!org.allowed) return null;
-  const allowed =
-    org.membership.role === "admin" ||
-    (ws.ownerId === user.id && ws.mcpSelfManagement);
-  return allowed ? ws.organizationId : null;
+  const access = workspaceConfigDecision({
+    isOrgAdmin: org.membership.role === "admin",
+    isWorkspaceOwner: ws.ownerId === user.id,
+    delegationFlag: "mcpSelfManagement",
+    delegationEnabled: ws.mcpSelfManagement,
+  });
+  return access.allowed ? ws.organizationId : null;
 };
 
 export const requireWorkspaceConfigAccess = (
@@ -306,13 +334,6 @@ export const requireWorkspaceConfigAccess = (
     return;
   });
 
-export type DelegationFlag = "providerSelfManagement" | "mcpSelfManagement";
-
-type ConfigAccessDenial = "not-owner" | "not-delegatable" | "not-delegated";
-
-export type WorkspaceConfigAccess =
-  { allowed: true } | { allowed: false; reason: ConfigAccessDenial };
-
 const CONFIG_ACCESS_DENIED: Record<ConfigAccessDenial, string> = {
   "not-owner": "Admin access required",
   "not-delegatable": "Only an organization admin can configure this resource",
@@ -326,31 +347,29 @@ const workspaceConfigAccess = async (
 ): Promise<WorkspaceConfigAccess> => {
   const user = c.get("user");
   const orgMembership = c.get("orgMembership");
+  const isOrgAdmin = isSuperAdmin(user) || orgMembership?.role === "admin";
+  let isWorkspaceOwner = false;
+  let delegationEnabled = false;
 
-  if (isSuperAdmin(user) || orgMembership?.role === "admin") {
-    return { allowed: true };
+  if (!isOrgAdmin) {
+    const scope = workspaceScopeOf(c);
+    isWorkspaceOwner = scope.isWorkspaceOwner;
+    if (isWorkspaceOwner && delegationFlag) {
+      const [ws] = await db
+        .select({ flag: workspaceTable[delegationFlag] })
+        .from(workspaceTable)
+        .where(eq(workspaceTable.id, scope.workspaceId))
+        .limit(1);
+      delegationEnabled = ws?.flag ?? false;
+    }
   }
 
-  if (!workspaceScopeOf(c).isWorkspaceOwner) {
-    return { allowed: false, reason: "not-owner" };
-  }
-
-  if (!delegationFlag) {
-    return { allowed: false, reason: "not-delegatable" };
-  }
-
-  const { workspaceId } = workspaceScopeOf(c);
-  const [ws] = await db
-    .select({ flag: workspaceTable[delegationFlag] })
-    .from(workspaceTable)
-    .where(eq(workspaceTable.id, workspaceId))
-    .limit(1);
-
-  if (!ws?.flag) {
-    return { allowed: false, reason: "not-delegated" };
-  }
-
-  return { allowed: true };
+  return workspaceConfigDecision({
+    isOrgAdmin,
+    isWorkspaceOwner,
+    delegationFlag,
+    delegationEnabled,
+  });
 };
 
 export type CredentialResourceType = "mcp" | "provider";

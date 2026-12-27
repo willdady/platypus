@@ -26,6 +26,7 @@ import {
   requireOrgAccess,
   requireWorkspaceAccess,
   requireWorkspaceOwner,
+  userOf,
   workspaceScopeOf,
 } from "../middleware/authorization.ts";
 import {
@@ -66,6 +67,7 @@ import {
   type StoredAgentSessionMessage,
 } from "../services/agent-session-messages.ts";
 import { automaticRepliesPausedFor } from "../services/automatic-replies.ts";
+import { kickNextInboxTurn } from "../services/next-turn-kick.ts";
 import { isOwnInboxSession } from "../services/own-inbox-session.ts";
 import {
   compactTranscript,
@@ -268,7 +270,10 @@ agentSession.get(
               lastTurnAt,
               createdAt: record.createdAt,
             }),
-            labelText: agentSessionLabelTextFromLookup(labels, record),
+            labelText: agentSessionLabelTextFromLookup(labels, {
+              ...record,
+              lastTurnAt,
+            }),
             ...(by ? { delegatedBy: by } : {}),
             ...(a2aClientName
               ? { a2aClientName }
@@ -526,7 +531,7 @@ agentSession.post(
       workspaceId,
     );
     if (owned) {
-      await cancelRun(agentSessionId);
+      await cancelRun(agentSessionId, { workspaceId });
     } else if (!cancelledPending) {
       await requireOwned(db, "agentSession", {
         id: agentSessionId,
@@ -575,7 +580,7 @@ agentSession.post(
     if (taskIds.length === 0) return c.json({ stopped: 0, failed: 0 });
 
     const results = await Promise.allSettled(
-      taskIds.map((taskId) => cancelRun(taskId)),
+      taskIds.map((taskId) => cancelRun(taskId, { workspaceId })),
     );
     let stopped = 0;
     results.forEach((result, index) => {
@@ -611,7 +616,7 @@ agentSession.delete(
 
     const deletedSessionIds = await db.transaction(async (tx) => {
       // why: Workspace first, matching a Task starting or ending; the parent Session lock serializes with a Task starting
-      await lockWorkspace(tx, workspaceId);
+      await lockWorkspace(tx, workspaceId, userOf(c).id);
       refuseWhileRunning(
         await requireDeletableAgentSession(tx, {
           id: agentSessionId,
@@ -733,6 +738,7 @@ agentSession.put(
       agentSessionId,
       messageId,
     );
+    kickNextInboxTurn({ agentSessionId, workspaceId });
 
     return c.json({
       messages: servedMessages(messages, backendBaseUrl()),

@@ -892,6 +892,25 @@ describe("AgentRunner.generate", () => {
     );
   });
 
+  it("passes what attachment validation read to prepareTurn", async () => {
+    const validated = { marker: "validated-context" };
+    mockValidateTurnAttachments.mockResolvedValueOnce(validated);
+    mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
+    mockStreamText.mockReturnValueOnce(streamResultOf(fakeGenerateResult));
+
+    await runner.generate({
+      scope,
+      input: baseInput,
+      sink: new RecordingSink(),
+      options: { frontendUrl: "http://localhost:3000" },
+    });
+
+    expect(mockPrepareTurn).toHaveBeenCalledWith(
+      expect.objectContaining({ resolvedContext: validated }),
+      expect.anything(),
+    );
+  });
+
   it("forwards the resolved plan from prepareTurn to onResolved", async () => {
     mockPrepareTurn.mockResolvedValueOnce(fakeTurn());
     mockStreamText.mockReturnValueOnce(streamResultOf(fakeGenerateResult));

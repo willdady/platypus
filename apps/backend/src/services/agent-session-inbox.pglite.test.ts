@@ -11,20 +11,30 @@ import type { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import type { ConcreteModelId } from "@platypus/schemas";
 import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
+import { ConflictError } from "../errors.ts";
 import { mockLogger } from "../test-setup.ts";
+import { useTempDiskStorage } from "../test-utils.ts";
+import { getStorage } from "../storage/index.ts";
 import type { RunInput, RunStatus } from "../runs/types.ts";
 import type { AgentSessionSink } from "../runs/sinks/agent-session-sink.ts";
 
 type TestStreamParams = { input: RunInput; sink: AgentSessionSink };
 
-const { holder, harness } = vi.hoisted(() => ({
-  holder: { db: undefined as ReturnType<typeof drizzle> | undefined },
-  harness: {
-    calls: [] as RunInput[],
-    impl: null as null | ((params: TestStreamParams) => Promise<Response>),
-    statusFor: null as null | ((input: RunInput) => RunStatus),
-  },
-}));
+const { holder, harness, afterStore, mockValidateTurnAttachments } = vi.hoisted(
+  () => ({
+    holder: { db: undefined as ReturnType<typeof drizzle> | undefined },
+    harness: {
+      calls: [] as RunInput[],
+      impl: null as null | ((params: TestStreamParams) => Promise<Response>),
+      statusFor: null as null | ((input: RunInput) => RunStatus),
+    },
+    afterStore: {
+      current: null as
+        null | ((stored: { parts: unknown[] }[]) => Promise<void>),
+    },
+    mockValidateTurnAttachments: vi.fn().mockResolvedValue(undefined),
+  }),
+);
 
 vi.mock("../index.ts", () => ({
   get db() {
@@ -37,6 +47,28 @@ vi.mock("../runs/agent-runner.ts", () => ({
     stream: (params: TestStreamParams) => harness.impl!(params),
   },
 }));
+
+vi.mock("../services/turn-execution.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../services/turn-execution.ts")>()),
+  validateTurnAttachments: mockValidateTurnAttachments,
+}));
+
+vi.mock("../storage/utils.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../storage/utils.ts")>();
+  return {
+    ...actual,
+    extractFiles: async (
+      messages: Parameters<typeof actual.extractFiles>[0],
+      context: Parameters<typeof actual.extractFiles>[1],
+    ) => {
+      const stored = await actual.extractFiles(messages, context);
+      if (afterStore.current) await afterStore.current(stored);
+      return stored;
+    },
+  };
+});
+
+useTempDiskStorage();
 
 const { startTurn } = await import("./turn-start.ts");
 const {
@@ -344,6 +376,68 @@ describe("the Session Inbox", () => {
     expect(await inboxRows()).toHaveLength(1);
     expect(messageIdsOfTurns()).toEqual(["same"]);
     expect(await messageIds()).toContain("same");
+  });
+
+  it("refuses a removed entry's id with a conflict", async () => {
+    await seedSession();
+    await pg.query(
+      `INSERT INTO "agent_session_inbox"
+         ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
+       VALUES ($1, 'removed-1', 1, 'user', 'queue', '[{"type":"text","text":"old"}]'::jsonb, 'removed')`,
+      [SESSION],
+    );
+
+    await expect(
+      createInboxEntry(writeScope(), {
+        id: "removed-1",
+        parts: [{ type: "text", text: "new" }],
+        delivery: "queue",
+      }),
+    ).rejects.toThrow(ConflictError);
+    expect(await inboxRows()).toEqual([
+      expect.objectContaining({ id: "removed-1", state: "removed" }),
+    ]);
+  });
+
+  it("refuses a removed entry that appears mid-save and cleans up its stored file", async () => {
+    await seedSession();
+    let storedKey = "";
+    afterStore.current = async (stored) => {
+      const part = stored[0]?.parts[0] as { url?: string } | undefined;
+      storedKey = part?.url?.replace(/^storage:\/\//, "") ?? "";
+      expect(storedKey).not.toBe("");
+      expect(await getStorage().get(storedKey)).not.toBeNull();
+      await pg.query(
+        `INSERT INTO "agent_session_inbox"
+           ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
+         VALUES ($1, 'removed-race', 1, 'user', 'queue', '[{"type":"text","text":"old"}]'::jsonb, 'removed')`,
+        [SESSION],
+      );
+    };
+    try {
+      await expect(
+        createInboxEntry(writeScope(), {
+          id: "removed-race",
+          parts: [
+            {
+              type: "file",
+              mediaType: "text/plain",
+              filename: "note.txt",
+              url: `data:text/plain;base64,${Buffer.from("hello").toString("base64")}`,
+            },
+          ],
+          delivery: "queue",
+        }),
+      ).rejects.toThrow(ConflictError);
+    } finally {
+      afterStore.current = null;
+    }
+
+    expect(storedKey).not.toBe("");
+    expect(await getStorage().get(storedKey)).toBeNull();
+    expect(await inboxRows()).toEqual([
+      expect.objectContaining({ id: "removed-race", state: "removed" }),
+    ]);
   });
 
   it("uses the entry id, active leaf and search for the Turn", async () => {
@@ -910,5 +1004,46 @@ describe("the Session Inbox", () => {
     );
     expect(replies.rows[0]?.count).toBe(1);
     expect((await inboxRows())[0]?.state).toBe("delivered");
+  });
+
+  it("gives up after every claim attempt is refused, warns, and leaves the entry waiting", async () => {
+    await seedSession();
+    // why: insert directly, so creating the entry does not kick a start of its own
+    await pg.query(
+      `INSERT INTO "agent_session_inbox"
+         ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
+       VALUES ($1, 'entry-1', 1, 'user', 'queue', '[{"type":"text","text":"hi"}]'::jsonb, 'waiting')`,
+      [SESSION],
+    );
+    let attempts = 0;
+    harness.impl = async (params) => {
+      attempts += 1;
+      await pg.query(
+        `UPDATE "agent_session_inbox"
+         SET "parts" = $2::jsonb
+         WHERE "agent_session_id" = $1 AND "id" = 'entry-1'`,
+        [
+          SESSION,
+          JSON.stringify([{ type: "text", text: `edited ${attempts}` }]),
+        ],
+      );
+      await completeTurn(params, "succeeded");
+      return new Response("stream");
+    };
+
+    const outcome = await startNextTurnFromInbox({
+      agentSessionId: SESSION,
+      workspaceId: WORKSPACE,
+    });
+
+    expect(outcome).toBe("busy");
+    // why: MAX_CLAIM_RETRIES is the Inbox's limit on refused claims
+    expect(attempts).toBe(10);
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      { agentSessionId: SESSION },
+      "Gave up starting the next Turn from the Inbox after repeated retries",
+    );
+    expect((await inboxRows())[0]?.state).toBe("waiting");
+    expect(await messageIds()).toEqual([]);
   });
 });

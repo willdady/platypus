@@ -11,6 +11,7 @@ import { auth } from "../auth.ts";
 import { requireAuth } from "../middleware/authentication.ts";
 import { userOf } from "../middleware/authorization.ts";
 import { acceptInvitationForUser } from "../services/invitation-accept.ts";
+import { isInvitationLive } from "../services/invitation-liveness.ts";
 import { NotFoundError } from "../errors.ts";
 import { acceptResultResponse } from "./invitation-accept-response.ts";
 import { invitationRedemptionRegisterSchema } from "@platypus/schemas";
@@ -55,19 +56,14 @@ async function resolveValidInvitationByToken(
     .limit(1);
 
   const row = rows[0];
-  const isValid =
-    row !== undefined &&
-    row.status === "pending" &&
-    new Date(row.expiresAt) > now;
+  if (!row || !isInvitationLive(row, now)) return null;
 
-  return isValid
-    ? {
-        id: row.id,
-        email: row.email,
-        organizationId: row.organizationId,
-        organizationName: row.organizationName,
-      }
-    : null;
+  return {
+    id: row.id,
+    email: row.email,
+    organizationId: row.organizationId,
+    organizationName: row.organizationName,
+  };
 }
 
 invitationLink.get("/:token", async (c) => {

@@ -25,6 +25,8 @@ let pool: BackendModule["pool"];
 let db: BackendModule["db"];
 let client: pg.Client;
 let createUserFact: UserFactService["createUserFact"];
+let updateUserFact: UserFactService["updateUserFact"];
+let deleteUserFact: UserFactService["deleteUserFact"];
 let listUserFacts: UserFactService["listUserFacts"];
 let rememberAgentFact: UserFactService["rememberAgentFact"];
 let forgetAgentFacts: UserFactService["forgetAgentFacts"];
@@ -33,8 +35,14 @@ let ready = false;
 beforeAll(async () => {
   scratch = await createScratchPostgres("user_fact");
   process.env.DATABASE_URL = scratch.url;
-  ({ createUserFact, listUserFacts, rememberAgentFact, forgetAgentFacts } =
-    await import("./user-fact.ts"));
+  ({
+    createUserFact,
+    updateUserFact,
+    deleteUserFact,
+    listUserFacts,
+    rememberAgentFact,
+    forgetAgentFacts,
+  } = await import("./user-fact.ts"));
   ({ db, pool } = await import("../index.ts"));
   client = new pg.Client({ connectionString: scratch.url });
   await client.connect();
@@ -201,6 +209,180 @@ describe("adding a fact that is already saved", () => {
     await Promise.all([save("Drinks tea"), save("Drinks tea.")]);
 
     expect(await listUserFacts(db, { workspaceId: "ws-1" })).toHaveLength(100);
+  });
+});
+
+describe("editing a User fact", () => {
+  const edit = (factId: string, text: string, ownerId = "u1") =>
+    updateUserFact(db, { workspaceId: "ws-1", ownerId }, factId, { text });
+
+  it.each(["user", "agent", "job"] as const)(
+    "refuses an edit that matches a fact %s wrote, leaving both facts unchanged",
+    async (author) => {
+      await client.query(
+        `UPDATE "user_fact" SET "text" = 'Lives in Melbourne.', "author" = $1
+         WHERE "id" = 'fact-1'`,
+        [author],
+      );
+      const before = await client.query(
+        `SELECT "id", "text", "author", "updated_at" FROM "user_fact"
+         WHERE "id" IN ('fact-1', 'fact-2') ORDER BY "id"`,
+      );
+
+      await expect(edit("fact-2", "lives in melbourne")).rejects.toThrow(
+        ConflictError,
+      );
+
+      const after = await client.query(
+        `SELECT "id", "text", "author", "updated_at" FROM "user_fact"
+         WHERE "id" IN ('fact-1', 'fact-2') ORDER BY "id"`,
+      );
+      expect(after.rows).toEqual(before.rows);
+    },
+  );
+
+  it("allows an edit that changes only the fact's own case or spacing", async () => {
+    await client.query(
+      `UPDATE "user_fact" SET "text" = 'Lives in Melbourne.' WHERE "id" = 'fact-1'`,
+    );
+
+    expect(await edit("fact-1", "  LIVES IN   melbourne  ")).toMatchObject({
+      id: "fact-1",
+      text: "LIVES IN   melbourne",
+      author: "user",
+    });
+  });
+
+  it("allows saving a fact with its own text unchanged", async () => {
+    expect(await edit("fact-1", "Fact 1")).toMatchObject({
+      id: "fact-1",
+      text: "Fact 1",
+      author: "user",
+    });
+  });
+
+  it("refuses an edit that matches another fact, leaving both as they were", async () => {
+    await client.query(
+      `UPDATE "user_fact" SET "text" = 'Lives in Melbourne.' WHERE "id" = 'fact-1'`,
+    );
+
+    await expect(edit("fact-2", "Lives in Melbourne")).rejects.toThrow(
+      ConflictError,
+    );
+
+    const { rows } = await client.query<{ id: string; text: string }>(
+      `SELECT "id", "text" FROM "user_fact"
+       WHERE "id" IN ('fact-1', 'fact-2') ORDER BY "id"`,
+    );
+    expect(rows).toEqual([
+      { id: "fact-1", text: "Lives in Melbourne." },
+      { id: "fact-2", text: "Fact 2" },
+    ]);
+  });
+
+  it("returns NotFound for an unknown fact id even when its text matches another fact", async () => {
+    await expect(edit("missing-fact", "Fact 1")).rejects.toThrow(NotFoundError);
+  });
+
+  it("lets only one of two simultaneous edits take the same text", async () => {
+    const outcomes = await Promise.allSettled([
+      edit("fact-1", "Lives in Melbourne"),
+      edit("fact-2", "lives in melbourne"),
+    ]);
+
+    expect(outcomes.filter((o) => o.status === "fulfilled")).toHaveLength(1);
+    const rejected = outcomes.filter((o) => o.status === "rejected");
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0].reason).toBeInstanceOf(ConflictError);
+    const { rows } = await client.query<{ id: string; text: string }>(
+      `SELECT "id", "text" FROM "user_fact"
+       WHERE "id" IN ('fact-1', 'fact-2') ORDER BY "id"`,
+    );
+    expect(rows).toHaveLength(2);
+    expect(
+      rows.filter(
+        (row) =>
+          row.text.toLowerCase().replace(/\.$/, "") === "lives in melbourne",
+      ),
+    ).toHaveLength(1);
+    expect(
+      rows.filter((row) => ["Fact 1", "Fact 2"].includes(row.text)),
+    ).toHaveLength(1);
+  });
+
+  it("refuses an edit whose Owner id does not match the Workspace", async () => {
+    await expect(edit("fact-1", "Not mine", "u2")).rejects.toThrow(
+      NotFoundError,
+    );
+
+    const { rows } = await client.query<{ text: string }>(
+      `SELECT "text" FROM "user_fact" WHERE "id" = 'fact-1'`,
+    );
+    expect(rows).toEqual([{ text: "Fact 1" }]);
+  });
+
+  it("refuses an edit whose Owner changes while it waits for the lock", async () => {
+    await client.query("BEGIN");
+    await client.query(
+      `SELECT "id" FROM "workspace" WHERE "id" = 'ws-1' FOR UPDATE`,
+    );
+    const call = edit("fact-1", "Late edit");
+    void call.catch(() => {});
+    try {
+      expect(await waitForBlockedBy(call)).toBe("blocked");
+      await client.query(
+        `UPDATE "workspace" SET "owner_id" = 'u2' WHERE "id" = 'ws-1'`,
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    }
+
+    await expect(call).rejects.toThrow(NotFoundError);
+    const { rows } = await client.query<{ text: string }>(
+      `SELECT "text" FROM "user_fact" WHERE "id" = 'fact-1'`,
+    );
+    expect(rows).toEqual([{ text: "Fact 1" }]);
+  });
+});
+
+describe("deleting a User fact", () => {
+  const remove = (factId: string, ownerId = "u1") =>
+    deleteUserFact(db, { workspaceId: "ws-1", ownerId }, factId);
+
+  it("refuses a delete whose Owner id does not match the Workspace", async () => {
+    await expect(remove("fact-1", "u2")).rejects.toThrow(NotFoundError);
+
+    const { rows } = await client.query<{ id: string }>(
+      `SELECT "id" FROM "user_fact" WHERE "id" = 'fact-1'`,
+    );
+    expect(rows).toEqual([{ id: "fact-1" }]);
+  });
+
+  it("refuses a delete whose Owner changes while it waits for the lock", async () => {
+    await client.query("BEGIN");
+    await client.query(
+      `SELECT "id" FROM "workspace" WHERE "id" = 'ws-1' FOR UPDATE`,
+    );
+    const call = remove("fact-1");
+    void call.catch(() => {});
+    try {
+      expect(await waitForBlockedBy(call)).toBe("blocked");
+      await client.query(
+        `UPDATE "workspace" SET "owner_id" = 'u2' WHERE "id" = 'ws-1'`,
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    }
+
+    await expect(call).rejects.toThrow(NotFoundError);
+    const { rows } = await client.query<{ id: string }>(
+      `SELECT "id" FROM "user_fact" WHERE "id" = 'fact-1'`,
+    );
+    expect(rows).toEqual([{ id: "fact-1" }]);
   });
 });
 

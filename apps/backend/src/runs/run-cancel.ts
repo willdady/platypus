@@ -6,20 +6,21 @@ import type { RunId } from "./types.ts";
 
 const CHANNEL = "run_cancel";
 
-export type CancelRunOptions = { turnId?: string };
+export type CancelRunOptions = { turnId?: string; workspaceId?: string };
 
 export const cancelRun = async (
   runId: RunId,
-  { turnId }: CancelRunOptions = {},
+  { turnId, workspaceId }: CancelRunOptions = {},
 ): Promise<void> => {
   if (runRegistry.cancel(runId, { turnId })) return;
-  await notify(CHANNEL, JSON.stringify({ runId, turnId }));
+  await notify(CHANNEL, JSON.stringify({ runId, turnId, workspaceId }));
 };
 
 const cancelSchema = z
   .object({
     runId: z.string().min(1),
     turnId: z.string().min(1).optional(),
+    workspaceId: z.string().min(1).optional(),
   })
   .strict();
 
@@ -48,5 +49,8 @@ const parseCancel = (payload: string): Cancel | undefined => {
 onNotification(CHANNEL, (payload) => {
   const cancel = parseCancel(payload);
   if (!cancel) return;
-  runRegistry.cancel(cancel.runId, { turnId: cancel.turnId });
+  if (runRegistry.cancel(cancel.runId, { turnId: cancel.turnId })) return;
+  if (cancel.turnId === undefined && cancel.workspaceId !== undefined) {
+    runRegistry.cancelPending(cancel.runId, cancel.workspaceId);
+  }
 });

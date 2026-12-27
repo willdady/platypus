@@ -1436,6 +1436,79 @@ describe("automatic replies with the real AgentRunner", () => {
     expect(reply?.metadata?.automatic).toBe(true);
   });
 
+  it("starts an automatic Turn when switching back to a branch with a waiting result", async () => {
+    await seedParentPath();
+    const parentModel = new MockLanguageModelV3({
+      doStream: (options) => {
+        providerState.parentPrompts.push(options.prompt);
+        return textReply("Back on the branch.", "p1");
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    providerState.models.set("parent-model", parentModel);
+    await pg.query(
+      `INSERT INTO "agent_session_message"
+         ("agent_session_id", "id", "parent_id", "role", "parts")
+       VALUES ($1, 'a-edit', 'u-1', 'assistant',
+               '[{"type":"text","text":"Other branch."}]'::jsonb)`,
+      [SESSION],
+    );
+    await pg.query(
+      `UPDATE "agent_session" SET "active_leaf_id" = 'a-edit' WHERE "id" = $1`,
+      [SESSION],
+    );
+
+    const response = await app.request(`${BASE}/${SESSION}/active-leaf`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messageId: "a-1" }),
+    });
+
+    expect(response.status).toBe(200);
+    await vi.waitFor(
+      async () => {
+        expect(providerState.parentPrompts).toHaveLength(1);
+        expect((await inboxRows())[0]?.state).toBe("delivered");
+      },
+      { timeout: 10_000 },
+    );
+    const reply = (await activeMessages()).at(-1);
+    expect(reply?.metadata?.automatic).toBe(true);
+  });
+
+  it("starts nothing when switching to a branch with no waiting result", async () => {
+    await seedParentPath();
+    let calls = 0;
+    const parentModel = new MockLanguageModelV3({
+      doStream: () => {
+        calls += 1;
+        return textReply("Should not run.", "p1");
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    });
+    providerState.models.set("parent-model", parentModel);
+    await pg.query(
+      `INSERT INTO "agent_session_message"
+         ("agent_session_id", "id", "parent_id", "role", "parts")
+       VALUES ($1, 'a-edit', 'u-1', 'assistant',
+               '[{"type":"text","text":"Other branch."}]'::jsonb)`,
+      [SESSION],
+    );
+
+    const response = await app.request(`${BASE}/${SESSION}/active-leaf`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messageId: "a-edit" }),
+    });
+
+    expect(response.status).toBe(200);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(calls).toBe(0);
+    expect(providerState.parentPrompts).toHaveLength(0);
+    expect((await inboxRows())[0]?.state).toBe("waiting");
+    expect(await activeLeafId()).toBe("a-edit");
+  });
+
   it("starts no automatic Turn when all tasks are stopped through the route", async () => {
     await pg.query(
       `UPDATE "agent" SET "sub_agent_ids" = '["child-agent"]'::jsonb

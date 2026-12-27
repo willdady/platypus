@@ -66,6 +66,7 @@ type SessionSeed = {
   agentId?: string;
   status?: string;
   createdAt?: string;
+  lastTurnAt?: string | null;
   triggerRunId?: string | null;
   a2aEndpointId?: string | null;
   a2aClientName?: string | null;
@@ -76,8 +77,8 @@ const seedSession = async (seed: SessionSeed) => {
   await pg.query(
     `INSERT INTO "agent_session"
        ("id", "workspace_id", "agent_id", "status", "created_at", "updated_at",
-        "trigger_run_id", "a2a_endpoint_id", "a2a_client_name", "parent_agent_session_id")
-     VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9)`,
+        "trigger_run_id", "a2a_endpoint_id", "a2a_client_name", "parent_agent_session_id", "last_turn_at")
+     VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9, $10)`,
     [
       seed.id,
       seed.workspaceId ?? "ws-1",
@@ -88,6 +89,7 @@ const seedSession = async (seed: SessionSeed) => {
       seed.a2aEndpointId ?? null,
       seed.a2aClientName ?? null,
       seed.parentAgentSessionId ?? null,
+      seed.lastTurnAt ?? null,
     ],
   );
 };
@@ -152,6 +154,7 @@ beforeEach(async () => {
     agentId: "child-agent",
     parentAgentSessionId: "parent-interactive",
     createdAt: "2026-03-01T00:00:00.000Z",
+    lastTurnAt: "2026-03-10T00:00:00.000Z",
   });
   await seedMessage(
     "del-earlier",
@@ -326,6 +329,12 @@ describe("listDelegatedTasks", () => {
 });
 
 describe("readDelegatedTask", () => {
+  it("dates a task label by the delegated Session's last Turn", async () => {
+    const result = await readPage("del-earlier");
+
+    expect(result.session.label).toBe("2026-03-10 · Summarise the report");
+  });
+
   it.each([
     ["an earlier Session", "del-earlier", "Summarise the report"],
     ["a Trigger run", "del-trigger", "Nightly check"],

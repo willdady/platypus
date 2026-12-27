@@ -330,7 +330,7 @@ export const finishTransfer = async ({
 }: TransferAftermath): Promise<void> => {
   await Promise.all(
     runIds.map((runId) =>
-      cancelRun(runId).catch((error: unknown) =>
+      cancelRun(runId, { workspaceId }).catch((error: unknown) =>
         logger.error(
           { runId, error: errorMessage(error) },
           "Failed to cancel a run in a transferred Workspace",

@@ -349,6 +349,7 @@ export const readSessionTranscript = async ({
       triggerRunId: agentSessionTable.triggerRunId,
       parentAgentSessionId: agentSessionTable.parentAgentSessionId,
       createdAt: agentSessionTable.createdAt,
+      lastTurnAt: agentSessionTable.lastTurnAt,
       agentName: agentTable.name,
     })
     .from(agentSessionTable)
@@ -585,6 +586,7 @@ export const createAgentSessionTools = (
           id: row.id,
           activeLeafId: row.activeLeafId,
           createdAt: row.createdAt,
+          lastTurnAt: row.lastTurnAt,
           triggerLabel:
             row.triggerRunId && row.triggerName
               ? {

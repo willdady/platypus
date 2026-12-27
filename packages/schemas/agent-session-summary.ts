@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { PlatypusUIMessage } from "./agent-session-ui-message.ts";
 
 /**
  * A **Transcript summary** (GLOSSARY.md, ADR-0041): a durable condensation of a
@@ -86,3 +87,67 @@ export const transcriptSummarySchema = z.object({
 });
 
 export type TranscriptSummaryRow = z.infer<typeof transcriptSummarySchema>;
+
+type TranscriptSummaryCoverage = Pick<
+  TranscriptSummary,
+  "anchorId" | "coveredIds"
+>;
+
+export type TranscriptSummaryRuleOptions = {
+  allowLeafAnchor?: boolean;
+};
+
+export const isTranscriptSummaryUsable = (
+  summary: TranscriptSummaryCoverage,
+  path: readonly PlatypusUIMessage[],
+  { allowLeafAnchor = false }: TranscriptSummaryRuleOptions = {},
+): boolean => {
+  const anchorIndex = path.findIndex(
+    (message) => message.id === summary.anchorId,
+  );
+  if (anchorIndex < 0) return false;
+  const live = path.slice(0, anchorIndex + 1);
+  if (
+    live.length !== summary.coveredIds.length ||
+    !live.every((message, index) => message.id === summary.coveredIds[index])
+  ) {
+    return false;
+  }
+  const next = path.at(anchorIndex + 1);
+  if (next === undefined) return allowLeafAnchor;
+  return (
+    next.role === "user" ||
+    (next.role === "assistant" && next.metadata?.automatic === true)
+  );
+};
+
+export type AppliedTranscriptSummary<
+  TSummary extends TranscriptSummaryCoverage = TranscriptSummary,
+> = {
+  summary: TSummary;
+  anchorIndex: number;
+};
+
+export const selectAppliedTranscriptSummary = <
+  TSummary extends TranscriptSummaryCoverage = TranscriptSummary,
+>(
+  messages: readonly PlatypusUIMessage[],
+  summaries: readonly TSummary[] | undefined,
+  { allowLeafAnchor = false }: TranscriptSummaryRuleOptions = {},
+): AppliedTranscriptSummary<TSummary> | undefined => {
+  if (!summaries?.length) return undefined;
+  const index = new Map(messages.map((message, i) => [message.id, i]));
+  const usable = summaries
+    .map((summary) => ({ summary, anchorIndex: index.get(summary.anchorId) }))
+    .filter(
+      (entry): entry is { summary: TSummary; anchorIndex: number } =>
+        entry.anchorIndex !== undefined &&
+        isTranscriptSummaryUsable(entry.summary, messages, { allowLeafAnchor }),
+    )
+    .sort(
+      (a, b) =>
+        b.anchorIndex - a.anchorIndex ||
+        summaries.indexOf(a.summary) - summaries.indexOf(b.summary),
+    );
+  return usable.at(0);
+};
