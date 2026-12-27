@@ -213,14 +213,12 @@ function AssigneePicker({
                     </AvatarFallback>
                   </Avatar>
                 )}
-                <span id="card-assignee-value" className="truncate">
-                  {assignedName}
-                </span>
+                <span className="truncate">{assignedName}</span>
               </>
             ) : (
               <>
                 <Users />
-                <span id="card-assignee-value">Assign...</span>
+                <span>Assign...</span>
               </>
             )}
           </Button>

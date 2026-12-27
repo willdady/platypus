@@ -46,7 +46,7 @@ export function CollapsibleSection({
       onOpenChange={handleOpenChange}
       className={className}
     >
-      <div className="flex w-full items-start justify-between gap-2 text-left">
+      <div className="relative flex w-full items-start justify-between gap-2 text-left">
         <div className="flex flex-col">
           <h2
             id={headingId}
@@ -64,7 +64,8 @@ export function CollapsibleSection({
           aria-labelledby={
             description ? `${headingId} ${descriptionId}` : headingId
           }
-          className="group mt-0.5 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          // why: the stretched ::after keeps the whole header clickable
+          className="group mt-0.5 rounded-sm after:absolute after:inset-0 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ChevronDown className="size-5 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-0 group-data-[state=closed]:-rotate-90" />
         </CollapsibleTrigger>

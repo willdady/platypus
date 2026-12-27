@@ -325,10 +325,7 @@ function ManageAttachmentsContent({
       )}
 
       <Command label="Search workspaces">
-        <CommandInput
-          placeholder="Search workspaces..."
-          aria-label="Search workspaces"
-        />
+        <CommandInput placeholder="Search workspaces..." />
         <CommandList>
           {wsLoading ? (
             <LoadingRegion label="Loading workspaces" className="p-1">
