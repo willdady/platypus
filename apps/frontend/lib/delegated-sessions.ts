@@ -12,15 +12,6 @@ export function delegatedSessionIdFor(
   return typeof id === "string" && id ? id : undefined;
 }
 
-export function hasDelegatedSessions(
-  messages: readonly PlatypusUIMessage[],
-): boolean {
-  return messages.some((message) => {
-    const delegated = message.metadata?.delegatedSessions;
-    return delegated !== undefined && Object.keys(delegated).length > 0;
-  });
-}
-
 export function delegatedSessionIdsFromMessages(
   messages: readonly PlatypusUIMessage[],
 ): Set<string> {
