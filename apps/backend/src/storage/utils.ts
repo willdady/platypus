@@ -189,6 +189,9 @@ export function rewriteStorageUrls(
 
 export const MAX_INLINE_FILE_BYTES = 20 * 1024 * 1024;
 
+const dataUrlFor = (bytes: Buffer, mediaType: string): string =>
+  `data:${mediaType};base64,${bytes.toString("base64")}`;
+
 const reducedImageCacheFor = (
   storage: StorageBackend,
   key: string,
@@ -285,6 +288,22 @@ export async function inlineFileUrls(
           const key = candidate.key;
 
           try {
+            const partMediaType =
+              "mediaType" in part && typeof part.mediaType === "string"
+                ? part.mediaType
+                : undefined;
+            const isImagePart = partMediaType?.startsWith("image/") === true;
+            const cache = reducedImageCacheFor(storage, key);
+            if (isImagePart) {
+              const cached = await cache.get();
+              if (cached && cached.bytes.length <= MAX_INLINE_FILE_BYTES) {
+                return {
+                  ...part,
+                  url: dataUrlFor(cached.bytes, cached.mediaType),
+                };
+              }
+            }
+
             const result = await storage.getStream(key);
             if (!result) {
               logger.warn({ key }, "File not found in storage during inlining");
@@ -304,7 +323,12 @@ export async function inlineFileUrls(
             const reduction = await reduceImageForModel(
               data,
               result.contentType,
-              reducedImageCacheFor(storage, key),
+              isImagePart
+                ? {
+                    get: () => Promise.resolve(null),
+                    put: (image) => cache.put(image),
+                  }
+                : cache,
             );
             // why: a fresh attach is refused at the gate, so a refused image here predates it and goes as it always did
             const bytes =
@@ -313,8 +337,7 @@ export async function inlineFileUrls(
               reduction.status === "reduced"
                 ? reduction.mediaType
                 : result.contentType;
-            const dataUrl = `data:${mediaType};base64,${bytes.toString("base64")}`;
-            return { ...part, url: dataUrl };
+            return { ...part, url: dataUrlFor(bytes, mediaType) };
           } catch (error) {
             logger.error(
               { error, key },

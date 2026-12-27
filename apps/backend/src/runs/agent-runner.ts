@@ -9,6 +9,7 @@ import {
   prepareTurn,
   validateTurnAttachments,
   type Turn,
+  type TurnContext,
 } from "../services/turn-execution.ts";
 import type { ToolActivityEvent } from "../services/tool-activity.ts";
 import { ConflictError } from "../errors.ts";
@@ -111,6 +112,7 @@ export class AgentRunner {
     setDelegateUsage: ParentRunContext["setDelegateUsage"],
     setDelegatedSession: ParentRunContext["setDelegatedSession"],
     fallbackAllowed: boolean,
+    resolvedContext: TurnContext | undefined,
   ): Promise<Turn> {
     const { runId, ...turnRequest } = input;
     return prepareTurn(
@@ -137,6 +139,7 @@ export class AgentRunner {
         },
         signal,
         ownSession: input.ownSession === true,
+        ...(resolvedContext ? { resolvedContext } : {}),
       },
       drizzleTurnQueries,
     );
@@ -163,7 +166,7 @@ export class AgentRunner {
     const { scope, input, sink } = params;
     const prepStartMs = Date.now();
 
-    await validateTurnAttachments(
+    const resolvedContext = await validateTurnAttachments(
       {
         request: input.request,
         messages: input.messages,
@@ -238,6 +241,7 @@ export class AgentRunner {
           run.setDelegateUsage,
           run.setDelegatedSession,
           params.fallbackAllowed ?? false,
+          resolvedContext,
         ),
     );
 
