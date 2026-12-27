@@ -96,6 +96,7 @@ export function ChangePasswordDialog({
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
+            e.stopPropagation();
             if (newPassword && !isSubmitting) void submit();
           }}
         >

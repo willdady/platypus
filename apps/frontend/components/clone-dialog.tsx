@@ -94,6 +94,7 @@ export function CloneDialog({
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
+            e.stopPropagation();
             if (!disabled) void confirm();
           }}
         >

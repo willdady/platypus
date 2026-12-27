@@ -67,6 +67,7 @@ export function MemberEditDialog({
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
+            e.stopPropagation();
             if (role !== member.role && !isSubmitting) void submit();
           }}
         >
