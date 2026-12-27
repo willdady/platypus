@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import type { PlatypusUIMessage } from "@platypus/schemas";
+import { useChat } from "@ai-sdk/react";
+import type { AgentSession, PlatypusUIMessage } from "@platypus/schemas";
+import {
+  DefaultChatTransport,
+  lastAssistantMessageIsCompleteWithApprovalResponses,
+} from "ai";
 import { useBackendUrl } from "@/components/auth-provider";
 import { useAgentSessionInbox } from "@/hooks/use-agent-session-inbox";
-import {
-  useAgentSessionTranscript,
-  type UseAgentSessionTranscriptInput,
-} from "@/hooks/use-agent-session-transcript";
+import { useAgentSessionTranscript } from "@/hooks/use-agent-session-transcript";
 import { useDelegatedTasks } from "@/hooks/use-delegated-tasks";
 import { useEndedTaskIds } from "@/hooks/use-ended-task-ids";
 import { useRefreshEvery } from "@/hooks/use-refresh-every";
+import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { scopedPath, type Scope } from "@/lib/api-write";
 import { steeringEntryIdsFromMessages } from "@/lib/steering-messages";
 import {
@@ -16,28 +19,21 @@ import {
   isTurnInFlight,
   resultWaitingForAutomaticReply,
   runMayBeLive,
+  snapshotMessages,
   turnPollIntervalMs,
 } from "@/lib/turn-recovery";
+import { prepareTurnRequest } from "@/lib/turn-transport";
 import { joinUrl, optionalFetcher } from "@/lib/utils";
-
-type StreamInput = Pick<
-  UseAgentSessionTranscriptInput,
-  "messages" | "setMessages" | "status" | "error"
->;
 
 // why: each read comes first and its refresh timer after, so a timer can depend on what every read said
 export function useLiveAgentSession({
   scope,
   agentSessionId,
   agents,
-  messages,
-  setMessages,
-  status,
-  error,
   onTurnFinish,
   onMessagesRefused,
   onAgentSessionChanged,
-}: StreamInput & {
+}: {
   scope: Scope;
   agentSessionId: string;
   agents: readonly { id: string; name: string }[];
@@ -50,6 +46,38 @@ export function useLiveAgentSession({
     useBackendUrl() || "",
     `${scopedPath("sessions", scope)}/${agentSessionId}`,
   );
+
+  const { data: storedAgentSession } = useScopedSWR<AgentSession | null>(
+    agentSessionEntity,
+    scope,
+    { fetcher: optionalFetcher },
+  );
+  const transport = useMemo(
+    () =>
+      new DefaultChatTransport<PlatypusUIMessage>({
+        api: `${agentSessionUrl}/turns`,
+        credentials: "include",
+        prepareSendMessagesRequest: prepareTurnRequest,
+      }),
+    [agentSessionUrl],
+  );
+  const {
+    messages,
+    setMessages,
+    sendMessage,
+    status,
+    regenerate,
+    addToolApprovalResponse,
+    error,
+    stop,
+  } = useChat<PlatypusUIMessage>({
+    id: agentSessionId,
+    // why: a transcript already read shows on the first render, not after an effect
+    messages: snapshotMessages(storedAgentSession),
+    transport,
+    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+    experimental_throttle: 50,
+  });
 
   const {
     entries: inboxEntries,
@@ -166,6 +194,15 @@ export function useLiveAgentSession({
 
   return {
     ...transcript,
+    messages,
+    error,
+    stream: {
+      sendMessage,
+      regenerate,
+      addToolApprovalResponse,
+      stop,
+      setMessages,
+    },
     runLive: runMayBeLive(runBelief),
     turnInFlight,
     steeringEntryIds,

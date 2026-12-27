@@ -16,14 +16,8 @@ import {
   PromptInputSubmit,
   type PromptInputMessage,
 } from "@/components/ai-elements/prompt-input";
-import { useChat } from "@ai-sdk/react";
 import { useSWRConfig } from "swr";
-import {
-  DefaultChatTransport,
-  getToolName,
-  isToolUIPart,
-  lastAssistantMessageIsCompleteWithApprovalResponses,
-} from "ai";
+import { getToolName, isToolUIPart } from "ai";
 import {
   BotMessageSquare,
   GlobeIcon,
@@ -44,7 +38,6 @@ import {
 import type {
   Provider,
   AgentResponse,
-  AgentSession,
   ArchivedAgent,
   ToolSet,
   Skill,
@@ -57,16 +50,11 @@ import {
   SANDBOX_TOOLSET_ID,
   type AgentSessionInboxDelivery,
   type Sandbox,
-  type PlatypusUIMessage,
 } from "@platypus/schemas";
 import { cn, optionalFetcher } from "@/lib/utils";
 import { orgRoutes, SESSIONS_TRAY_PARAM, workspaceRoutes } from "@/lib/routes";
 import { agentSessionColumnClass } from "@/lib/artifact-panel-split";
-import {
-  awaitsToolApproval,
-  isTurnInFlight,
-  snapshotMessages,
-} from "@/lib/turn-recovery";
+import { awaitsToolApproval, isTurnInFlight } from "@/lib/turn-recovery";
 import { matchesCollectionList, scopedUrl } from "@/lib/api-write";
 import { useSandboxUploads } from "@/hooks/use-sandbox-uploads";
 import { Button } from "@/components/ui/button";
@@ -79,7 +67,6 @@ import { useScopedList } from "@/hooks/use-scoped-list";
 import { useResetOnChange } from "@/hooks/use-reset-on-change";
 import { useModelSelection } from "@/hooks/use-model-selection";
 import { useLiveAgentSession } from "@/hooks/use-live-agent-session";
-import { prepareTurnRequest } from "@/lib/turn-transport";
 import { resolveModel } from "@/lib/resolve-model";
 import {
   clearedInputToolCallIds,
@@ -372,50 +359,6 @@ export function AgentSessionView({
 
   const { results: skills } = useScopedList<Skill>("skills", scope);
 
-  const transport = useMemo(
-    () =>
-      new DefaultChatTransport<PlatypusUIMessage>({
-        api: scopedUrl(
-          backendUrl || "",
-          `sessions/${agentSessionId}/turns`,
-          scope,
-        ),
-        credentials: "include",
-        prepareSendMessagesRequest: prepareTurnRequest,
-      }),
-    [backendUrl, agentSessionId, scope],
-  );
-
-  const { data: storedAgentSession } = useScopedSWR<AgentSession | null>(
-    `sessions/${agentSessionId}`,
-    scope,
-    { fetcher: optionalFetcher },
-  );
-  const {
-    messages,
-    setMessages,
-    sendMessage,
-    status,
-    regenerate,
-    addToolApprovalResponse,
-    error,
-    stop,
-  } = useChat<PlatypusUIMessage>({
-    id: agentSessionId,
-    // why: a transcript already read shows on the first render, not after an effect
-    messages: snapshotMessages(storedAgentSession),
-    transport,
-    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
-    experimental_throttle: 50,
-  });
-
-  // why: the label holds a date in the reader's locale, which the server doesn't know
-  const isHydrating = useIsHydrating();
-  const firstShownMessage = useFirstShownMessage(
-    agentSessionId,
-    messages.length,
-  );
-
   const [restoreDraft, setRestoreDraft] = useState<InboxRestore | null>(null);
   const restoreSequence = useRef(0);
   const handleRestoreApplied = useCallback((id: number) => {
@@ -436,6 +379,45 @@ export function AgentSessionView({
     },
     [],
   );
+
+  const {
+    messages,
+    error,
+    stream,
+    agentSessionData,
+    isAgentSessionLoading,
+    refreshAgentSession,
+    runLive,
+    errorTreatment,
+    runHeldElsewhere,
+    effectiveStatus,
+    turnInFlight,
+    parentOf,
+    positions,
+    isRegenerable,
+    switchAlternative,
+    deleteMessage,
+    compact,
+    isTranscriptPending,
+    steeringEntryIds,
+    inbox,
+    tasks,
+  } = useLiveAgentSession({
+    scope,
+    agentSessionId,
+    agents,
+    onTurnFinish: refreshAgentSessionAfterTurn,
+    onMessagesRefused: returnToComposer,
+    onAgentSessionChanged: refreshAgentSessionList,
+  });
+
+  // why: the label holds a date in the reader's locale, which the server doesn't know
+  const isHydrating = useIsHydrating();
+  const firstShownMessage = useFirstShownMessage(
+    agentSessionId,
+    messages.length,
+  );
+
   const seenMemoryFactCalls = useRef(new Set<string>());
   useEffect(() => {
     let refreshed = false;
@@ -485,37 +467,6 @@ export function AgentSessionView({
     filesData.uploads.length +
     filesData.offered.length;
 
-  const {
-    agentSessionData,
-    isAgentSessionLoading,
-    refreshAgentSession,
-    runLive,
-    errorTreatment,
-    runHeldElsewhere,
-    effectiveStatus,
-    turnInFlight,
-    parentOf,
-    positions,
-    isRegenerable,
-    switchAlternative,
-    deleteMessage,
-    compact,
-    isTranscriptPending,
-    steeringEntryIds,
-    inbox,
-    tasks,
-  } = useLiveAgentSession({
-    scope,
-    agentSessionId,
-    agents,
-    messages,
-    setMessages,
-    status,
-    error,
-    onTurnFinish: refreshAgentSessionAfterTurn,
-    onMessagesRefused: returnToComposer,
-    onAgentSessionChanged: refreshAgentSessionList,
-  });
   const { refresh: refreshInbox } = inbox;
   const handleInboxReturned = useCallback(
     (entries: InboxEntryView[]) => {
@@ -687,13 +638,7 @@ export function AgentSessionView({
     selection,
     search,
     runHeldElsewhere,
-    agentSession: {
-      sendMessage,
-      regenerate,
-      addToolApprovalResponse,
-      stop,
-      setMessages,
-    },
+    agentSession: stream,
     refreshAgentSession,
     backendUrl,
     scope,
