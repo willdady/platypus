@@ -54,6 +54,15 @@ describe("cancelRun", () => {
       JSON.stringify({ runId: "chat-1" }),
     ]);
   });
+
+  it("puts the Workspace in the notification when the caller knows it", async () => {
+    await cancelRun("chat-1", { workspaceId: "ws-1" });
+
+    expect(pool.query).toHaveBeenCalledWith("SELECT pg_notify($1, $2)", [
+      "run_cancel",
+      JSON.stringify({ runId: "chat-1", workspaceId: "ws-1" }),
+    ]);
+  });
 });
 
 describe("cancelRun for a turn", () => {
@@ -169,6 +178,98 @@ describe("the notification listener", () => {
     ]);
 
     expect(handle.signal.aborted).toBe(false);
+  });
+
+  it("cancels a pending Turn in the Workspace another instance cancels", async () => {
+    const client = fakeClient();
+    pool.connect.mockResolvedValueOnce(client);
+    startNotificationListener();
+    await vi.waitFor(() =>
+      expect(client.query).toHaveBeenCalledWith("LISTEN run_cancel"),
+    );
+    listeners.push(client);
+    const pending = vi.fn();
+    const release = runRegistry.onCancel("chat-1", "ws-1", pending);
+    try {
+      await pool.query("SELECT pg_notify($1, $2)", [
+        "run_cancel",
+        JSON.stringify({ runId: "chat-1", workspaceId: "ws-1" }),
+      ]);
+
+      expect(pending).toHaveBeenCalledTimes(1);
+    } finally {
+      release();
+    }
+  });
+
+  it("spares a pending Turn in another Workspace", async () => {
+    const client = fakeClient();
+    pool.connect.mockResolvedValueOnce(client);
+    startNotificationListener();
+    await vi.waitFor(() =>
+      expect(client.query).toHaveBeenCalledWith("LISTEN run_cancel"),
+    );
+    listeners.push(client);
+    const pending = vi.fn();
+    const release = runRegistry.onCancel("chat-1", "ws-2", pending);
+    try {
+      await pool.query("SELECT pg_notify($1, $2)", [
+        "run_cancel",
+        JSON.stringify({ runId: "chat-1", workspaceId: "ws-1" }),
+      ]);
+
+      expect(pending).not.toHaveBeenCalled();
+    } finally {
+      release();
+    }
+  });
+
+  it("never cancels a pending Turn when the cancel names a turn", async () => {
+    const client = fakeClient();
+    pool.connect.mockResolvedValueOnce(client);
+    startNotificationListener();
+    await vi.waitFor(() =>
+      expect(client.query).toHaveBeenCalledWith("LISTEN run_cancel"),
+    );
+    listeners.push(client);
+    const pending = vi.fn();
+    const release = runRegistry.onCancel("chat-1", "ws-1", pending);
+    try {
+      await pool.query("SELECT pg_notify($1, $2)", [
+        "run_cancel",
+        JSON.stringify({
+          runId: "chat-1",
+          turnId: "msg-a",
+          workspaceId: "ws-1",
+        }),
+      ]);
+
+      expect(pending).not.toHaveBeenCalled();
+    } finally {
+      release();
+    }
+  });
+
+  it("leaves a pending Turn alone when the payload names no Workspace", async () => {
+    const client = fakeClient();
+    pool.connect.mockResolvedValueOnce(client);
+    startNotificationListener();
+    await vi.waitFor(() =>
+      expect(client.query).toHaveBeenCalledWith("LISTEN run_cancel"),
+    );
+    listeners.push(client);
+    const pending = vi.fn();
+    const release = runRegistry.onCancel("chat-1", "ws-1", pending);
+    try {
+      await pool.query("SELECT pg_notify($1, $2)", [
+        "run_cancel",
+        JSON.stringify({ runId: "chat-1" }),
+      ]);
+
+      expect(pending).not.toHaveBeenCalled();
+    } finally {
+      release();
+    }
   });
 
   it("reconnects when its connection drops", async () => {

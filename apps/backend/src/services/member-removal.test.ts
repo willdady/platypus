@@ -195,8 +195,12 @@ describe("removeMember", () => {
       { workspaceId: "ws-b", action: "delete" },
     ]);
 
-    expect(cancelRun).toHaveBeenCalledWith("chat-live");
-    expect(cancelRun).toHaveBeenCalledWith("run-live");
+    expect(cancelRun).toHaveBeenCalledWith("chat-live", {
+      workspaceId: "ws-b",
+    });
+    expect(cancelRun).toHaveBeenCalledWith("run-live", {
+      workspaceId: "ws-b",
+    });
     expect(stopped).toEqual(new Set(["chat-live", "run-live"]));
     expect(cleanupSawStopped).toBe(true);
     expect(await rows(`SELECT "id" FROM "agent_session"`)).toEqual([]);

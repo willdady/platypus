@@ -139,8 +139,12 @@ describe("deleteOwnedWorkspaces", () => {
 
     await deleteOwnedWorkspaces("u1");
 
-    expect(mockCancelRun).toHaveBeenCalledWith("chat-live");
-    expect(mockCancelRun).toHaveBeenCalledWith("run-live");
+    expect(mockCancelRun).toHaveBeenCalledWith("chat-live", {
+      workspaceId: "ws-1",
+    });
+    expect(mockCancelRun).toHaveBeenCalledWith("run-live", {
+      workspaceId: "ws-1",
+    });
     expect(stopped).toEqual(new Set(["chat-live", "run-live"]));
     expect(cleanupSawStopped).toBe(true);
     expect(await ids("workspace")).toEqual(["ws-3"]);

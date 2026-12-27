@@ -14,9 +14,10 @@ import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
 import type { RunInput } from "../runs/types.ts";
 import type { WorkspaceScope } from "../scope.ts";
 
-const { holder, mockStream } = vi.hoisted(() => ({
+const { holder, mockStream, mockLoadSummaries } = vi.hoisted(() => ({
   holder: { db: undefined as ReturnType<typeof drizzle> | undefined },
   mockStream: vi.fn(),
+  mockLoadSummaries: vi.fn<() => Promise<unknown[]>>(),
 }));
 
 vi.mock("../index.ts", () => ({
@@ -27,6 +28,11 @@ vi.mock("../index.ts", () => ({
 
 vi.mock("../runs/agent-runner.ts", () => ({
   agentRunner: { stream: mockStream },
+}));
+
+vi.mock("./agent-session-summary.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./agent-session-summary.ts")>()),
+  loadAgentSessionSummaries: () => mockLoadSummaries(),
 }));
 
 const { startTurn } = await import("./turn-start.ts");
@@ -64,6 +70,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   vi.useRealTimers();
   mockStream.mockResolvedValue(new Response("ok"));
+  mockLoadSummaries.mockResolvedValue([]);
   await pg.exec(`
     DELETE FROM "agent_session";
     UPDATE "workspace"
@@ -285,6 +292,27 @@ describe("the first message of a new Session", () => {
 
     expect(await turn).toBeInstanceOf(ConflictError);
     expect(mockStream).not.toHaveBeenCalled();
+  });
+
+  it("stops a Turn cancelled while its Transcript summaries are loading", async () => {
+    const loading = Promise.withResolvers<void>();
+    const summaries = Promise.withResolvers<never[]>();
+    mockLoadSummaries.mockImplementationOnce(() => {
+      loading.resolve();
+      return summaries.promise;
+    });
+
+    const turn = startFirstTurn("new-1").catch((error: unknown) => error);
+    await loading.promise;
+    expect(runRegistry.hasPending("new-1", "ws-1")).toBe(true);
+    expect(runRegistry.cancelPending("new-1", "ws-1")).toBe(true);
+    summaries.resolve([]);
+
+    const error = await turn;
+    expect(error).toBeInstanceOf(ConflictError);
+    expect((error as Error).message).toBe("Run 'new-1' cancelled");
+    expect(mockStream).not.toHaveBeenCalled();
+    expect(runRegistry.has("new-1")).toBe(false);
   });
 
   it("never waits or adds an excerpt for an A2A Session", async () => {

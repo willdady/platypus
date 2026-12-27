@@ -170,7 +170,9 @@ describe("POST /sessions/:agentSessionId/tasks/cancel", () => {
     const res = await stopTasks("ui");
 
     expect(await res.json()).toEqual({ stopped: 1, failed: 0 });
-    expect(cancelMock.mock.calls).toEqual([["task-ui"]]);
+    expect(cancelMock.mock.calls).toEqual([
+      ["task-ui", { workspaceId: "ws-1" }],
+    ]);
   });
 
   it("succeeds with none when nothing is running or the heartbeat is stale", async () => {
@@ -205,7 +207,9 @@ describe("POST /sessions/:agentSessionId/tasks/cancel", () => {
     const res = await stopTasks("ui");
 
     expect(await res.json()).toEqual({ stopped: 1, failed: 0 });
-    expect(cancelMock.mock.calls).toEqual([["task-1"]]);
+    expect(cancelMock.mock.calls).toEqual([
+      ["task-1", { workspaceId: "ws-1" }],
+    ]);
     const late = (
       await pg.query<{ status: string }>(
         `SELECT "status" FROM "agent_session" WHERE "id" = 'task-late'`,
