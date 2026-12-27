@@ -61,6 +61,9 @@ async function RuntimeAuthProvider({
   );
 }
 
+// why: React times a 300 ms wait before each streamed part by this global; unset, a part shows in the next frame, and if React renames it only the wait returns
+const SHOW_STREAMED_HTML_AT_ONCE = `Object.defineProperty(window, "$RT", { set() {} });`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -69,6 +72,11 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: SHOW_STREAMED_HTML_AT_ONCE,
+          }}
+        />
         <script
           dangerouslySetInnerHTML={{
             __html: `console.log(${JSON.stringify(
