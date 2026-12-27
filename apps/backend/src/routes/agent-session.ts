@@ -60,14 +60,11 @@ import { startTurn } from "../services/turn-start.ts";
 import { lockWorkspace } from "../services/workspace-lock.ts";
 import { normalizeWebToolParts } from "../runs/web-tool-normalize.ts";
 import {
-  awaitsApproval,
   deleteMessage,
   loadActivePath,
   switchActivePath,
   type StoredAgentSessionMessage,
 } from "../services/agent-session-messages.ts";
-import { automaticRepliesPausedFor } from "../services/automatic-replies.ts";
-import { kickNextInboxTurn } from "../services/next-turn-kick.ts";
 import { isOwnInboxSession } from "../services/own-inbox-session.ts";
 import {
   compactTranscript,
@@ -87,7 +84,9 @@ import {
 } from "../services/agent-session-activity.ts";
 import { loadDelegatedBy } from "../services/agent-session-delegated.ts";
 import {
+  automaticRepliesPaused,
   createInboxEntry,
+  inboxChanged,
   listWaitingInboxEntries,
   markWaitingInboxRemovedForSession,
   removeInboxEntry,
@@ -323,32 +322,18 @@ agentSession.get(
       ]);
     const { messages, tree } = path;
     const [recap] = recapRows;
-    const lastMessage = messages.at(-1);
-    const shouldLoadWaitingInbox =
-      isOwnInboxSession(agentSessionRow) &&
-      agentState === null &&
-      !agentSessionRunIsLive(agentSessionRow) &&
-      !(lastMessage !== undefined && awaitsApproval(lastMessage));
-    const [label, waiting] = await Promise.all([
+    const [label, repliesPaused] = await Promise.all([
       agentSessionLabelForLoaded({
         agentSession: agentSessionRow,
         messages,
       }),
-      shouldLoadWaitingInbox
-        ? listWaitingInboxEntries(agentSessionId)
-        : Promise.resolve(null),
+      agentState === null
+        ? automaticRepliesPaused({ session: agentSessionRow, messages })
+        : null,
     ]);
-    const automaticRepliesPaused =
-      waiting !== null
-        ? automaticRepliesPausedFor({
-            session: agentSessionRow,
-            messages,
-            waiting,
-          })
-        : null;
     return c.json({
       ...agentSessionResponse(agentSessionRow, label, agentState, delegatedBy),
-      automaticRepliesPaused,
+      automaticRepliesPaused: repliesPaused,
       messages: servedMessages(messages, backendBaseUrl()),
       tree,
       summaries,
@@ -738,7 +723,7 @@ agentSession.put(
       agentSessionId,
       messageId,
     );
-    kickNextInboxTurn({ agentSessionId, workspaceId });
+    inboxChanged({ agentSessionId, workspaceId });
 
     return c.json({
       messages: servedMessages(messages, backendBaseUrl()),

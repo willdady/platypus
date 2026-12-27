@@ -123,19 +123,19 @@ vi.mock("../runs/agent-runner.ts", () => ({
 type InboxModule = typeof import("./agent-session-inbox.ts");
 type BackendModule = typeof import("../index.ts");
 type TransactionModule = typeof import("../db/transaction.ts");
-type KickModule = typeof import("./next-turn-kick.ts");
+type StartModule = typeof import("./agent-session-inbox-start.ts");
 
 let scratch: ScratchPostgres;
 let pool: BackendModule["pool"];
 let db: BackendModule["db"];
 let holder: pg.Client;
 let watcher: pg.Client;
-let startNextTurnFromInbox: InboxModule["startNextTurnFromInbox"];
+let startNextTurnFromInbox: StartModule["startNextTurnFromInbox"];
 let createInboxEntry: InboxModule["createInboxEntry"];
 let insertTaskResultInboxEntry: (typeof import("./task-result.ts"))["insertTaskResultInboxEntry"];
 let transactionWithFollowUp: TransactionModule["transactionWithFollowUp"];
 let afterCommit: TransactionModule["afterCommit"];
-let kickNextInboxTurn: KickModule["kickNextInboxTurn"];
+let inboxChanged: InboxModule["inboxChanged"];
 let ready = false;
 
 const ORG = "org-1";
@@ -148,12 +148,12 @@ beforeAll(async () => {
   scratch = await createScratchPostgres("automatic_turn_race");
   process.env.DATABASE_URL = scratch.url;
   useTempDiskStorage();
-  ({ startNextTurnFromInbox, createInboxEntry } =
+  ({ inboxChanged, createInboxEntry } =
     await import("./agent-session-inbox.ts"));
+  ({ startNextTurnFromInbox } = await import("./agent-session-inbox-start.ts"));
   ({ insertTaskResultInboxEntry } = await import("./task-result.ts"));
   ({ transactionWithFollowUp, afterCommit } =
     await import("../db/transaction.ts"));
-  ({ kickNextInboxTurn } = await import("./next-turn-kick.ts"));
   ({ pool, db } = await import("../index.ts"));
   holder = new pg.Client({ connectionString: scratch.url });
   watcher = new pg.Client({ connectionString: scratch.url });
@@ -320,7 +320,7 @@ describe("automatic Turn races on real Postgres", () => {
           });
           if (saved) {
             afterCommit(tx, () =>
-              kickNextInboxTurn({
+              inboxChanged({
                 agentSessionId: PARENT,
                 workspaceId: WORKSPACE,
               }),

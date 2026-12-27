@@ -26,8 +26,8 @@ vi.mock("../../services/agent-session-summary.ts", async (importOriginal) => {
   };
 });
 
-vi.mock("../../services/next-turn-kick.ts", () => ({
-  kickNextInboxTurn: vi.fn(),
+vi.mock("../../services/agent-session-inbox-start.ts", () => ({
+  startNextTurnFromInbox: vi.fn(),
 }));
 
 import {
