@@ -443,7 +443,6 @@ export const createSubAgentDelegate = (
             agentId: id,
             parentAgentSessionId: parentRun.runId,
           },
-          ...(backgroundDelegation ? { taskResultAgentName: name } : {}),
         })
       : undefined;
 
