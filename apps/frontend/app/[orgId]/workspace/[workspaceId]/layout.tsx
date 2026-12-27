@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { scopedTitle } from "@/lib/page-title";
 import { backendPath, readSeeds, serverRead } from "@/lib/server-read";
 import { SeededAuth } from "@/components/auth-provider";
+import { OpenAgentProvider } from "@/components/open-agent-provider";
 import { ProtectedRoute } from "@/components/protected-route";
 import type { Workspace } from "@platypus/schemas";
 
@@ -46,7 +47,11 @@ export default async function WorkspaceLayout({
 
   return (
     <SeededAuth seeds={seeds} orgId={orgId} workspaceId={workspaceId}>
-      <ProtectedRoute requireWorkspaceAccess>{children}</ProtectedRoute>
+      <ProtectedRoute requireWorkspaceAccess>
+        <OpenAgentProvider orgId={orgId} workspaceId={workspaceId}>
+          {children}
+        </OpenAgentProvider>
+      </ProtectedRoute>
     </SeededAuth>
   );
 }
