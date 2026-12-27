@@ -2,9 +2,14 @@
 
 import { useIsHydrating } from "@/hooks/use-is-hydrating";
 
-// why: heights settle in steps as the page arrives; React removes the script when it takes over, which ends this
+// why: until React takes over and removes the script, heights settle in steps and a Send would reload the page
 const OPEN_AT_END = `(() => {
   const script = document.currentScript;
+  const holdSubmit = (event) => {
+    if (script.isConnected) event.preventDefault();
+    else removeEventListener("submit", holdSubmit, true);
+  };
+  addEventListener("submit", holdSubmit, true);
   const view = document.querySelector("[data-conversation]")?.firstElementChild;
   if (!view) return;
   const stop = () => sizes.disconnect();
