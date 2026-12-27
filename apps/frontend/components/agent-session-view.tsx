@@ -162,6 +162,7 @@ import { RunningTasks } from "./running-tasks";
 import { AgentSessionStopButton } from "./agent-session-stop-button";
 import { SteeringMessageAnnouncer } from "./steering-message-announcer";
 import { useAgentSessionInbox } from "@/hooks/use-agent-session-inbox";
+import { useFirstShownMessage } from "@/hooks/use-first-shown-message";
 import { useEndedTaskIds } from "@/hooks/use-ended-task-ids";
 import { steeringEntryIdsFromMessages } from "@/lib/steering-messages";
 import { messageText } from "@/lib/message-parts";
@@ -400,6 +401,11 @@ export function AgentSessionView({
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     experimental_throttle: 50,
   });
+
+  const firstShownMessage = useFirstShownMessage(
+    agentSessionId,
+    messages.length,
+  );
 
   const steeringEntryIds = useMemo(
     () => steeringEntryIdsFromMessages(messages),
@@ -1382,64 +1388,71 @@ export function AgentSessionView({
                     key={message.id}
                     className="-m-1 flex flex-col gap-4 p-1 [contain-intrinsic-size:auto_160px] [content-visibility:auto]"
                   >
-                    <AgentSessionMessage
-                      message={message}
-                      isLastMessage={messageIndex === messages.length - 1}
-                      status={effectiveStatus}
-                      canSendMessages={canInteract}
-                      editor={
-                        canInteract && editing?.messageId === message.id ? (
-                          // why: remounted per message, or the editor keeps the last one's text and files
-                          <MessageEditor
-                            key={editing.messageId}
-                            initialText={editing.text}
-                            initialAttachments={editing.attachments}
-                            passthroughFileTypes={
-                              resolvedModel?.passthroughFileTypes ?? []
-                            }
-                            maxExtractedTextChars={
-                              resolvedModel?.maxExtractedTextChars
-                            }
-                            onSubmit={handleMessageEditSubmit}
-                            onCancel={handleMessageEditCancel}
+                    {messageIndex < firstShownMessage ? (
+                      // why: as tall as the wrapper's estimate, so nothing moves when the message fills in
+                      <div className="h-40" />
+                    ) : (
+                      <>
+                        <AgentSessionMessage
+                          message={message}
+                          isLastMessage={messageIndex === messages.length - 1}
+                          status={effectiveStatus}
+                          canSendMessages={canInteract}
+                          editor={
+                            canInteract && editing?.messageId === message.id ? (
+                              // why: remounted per message, or the editor keeps the last one's text and files
+                              <MessageEditor
+                                key={editing.messageId}
+                                initialText={editing.text}
+                                initialAttachments={editing.attachments}
+                                passthroughFileTypes={
+                                  resolvedModel?.passthroughFileTypes ?? []
+                                }
+                                maxExtractedTextChars={
+                                  resolvedModel?.maxExtractedTextChars
+                                }
+                                onSubmit={handleMessageEditSubmit}
+                                onCancel={handleMessageEditCancel}
+                              />
+                            ) : undefined
+                          }
+                          agents={agents}
+                          onEditStart={handleMessageEditStart}
+                          onMessageDelete={deleteMessage}
+                          onRegenerate={
+                            canInteract && isRegenerable(messageIndex)
+                              ? turn.regenerate
+                              : undefined
+                          }
+                          alternatives={positions.get(message.id)}
+                          onSwitchAlternative={switchAlternative}
+                          onCopyMessage={handleCopyMessage}
+                          copied={copiedMessageId === message.id}
+                          staleToolCallIds={staleToolCallIds}
+                          artifactScope={scope}
+                          onOpenArtifact={openArtifactFromCard}
+                          delegatedSessionIds={
+                            messageIndex === messages.length - 1
+                              ? lastMessageDelegatedSessionIds
+                              : delegatedSessionIds
+                          }
+                          delegatedSessionStatuses={delegatedSessionStatuses}
+                          waitingResultIds={waitingResultIds}
+                          canUploadToSandbox={canInteract && canUploadToSandbox}
+                          onApprovalResponse={
+                            canInteract &&
+                            !turnInFlight &&
+                            messageIndex === messages.length - 1
+                              ? turn.respond
+                              : undefined
+                          }
+                        />
+                        {appliedSummary?.anchorIndex === messageIndex && (
+                          <TranscriptSummaryDivider
+                            summary={appliedSummary.summary}
                           />
-                        ) : undefined
-                      }
-                      agents={agents}
-                      onEditStart={handleMessageEditStart}
-                      onMessageDelete={deleteMessage}
-                      onRegenerate={
-                        canInteract && isRegenerable(messageIndex)
-                          ? turn.regenerate
-                          : undefined
-                      }
-                      alternatives={positions.get(message.id)}
-                      onSwitchAlternative={switchAlternative}
-                      onCopyMessage={handleCopyMessage}
-                      copied={copiedMessageId === message.id}
-                      staleToolCallIds={staleToolCallIds}
-                      artifactScope={scope}
-                      onOpenArtifact={openArtifactFromCard}
-                      delegatedSessionIds={
-                        messageIndex === messages.length - 1
-                          ? lastMessageDelegatedSessionIds
-                          : delegatedSessionIds
-                      }
-                      delegatedSessionStatuses={delegatedSessionStatuses}
-                      waitingResultIds={waitingResultIds}
-                      canUploadToSandbox={canInteract && canUploadToSandbox}
-                      onApprovalResponse={
-                        canInteract &&
-                        !turnInFlight &&
-                        messageIndex === messages.length - 1
-                          ? turn.respond
-                          : undefined
-                      }
-                    />
-                    {appliedSummary?.anchorIndex === messageIndex && (
-                      <TranscriptSummaryDivider
-                        summary={appliedSummary.summary}
-                      />
+                        )}
+                      </>
                     )}
                   </div>
                 ))}
