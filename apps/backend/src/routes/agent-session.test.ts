@@ -24,6 +24,12 @@ const { mockPrepareTurn, mockValidateTurnAttachments, mockCancelRun } =
 
 vi.mock("../runs/run-cancel.ts", () => ({ cancelRun: mockCancelRun }));
 
+vi.mock("../services/workspace-lock.ts", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../services/workspace-lock.ts")>();
+  return { ...actual, lockWorkspace: vi.fn(actual.lockWorkspace) };
+});
+
 vi.mock("../services/turn-execution.ts", () => ({
   prepareTurn: mockPrepareTurn,
   validateTurnAttachments: mockValidateTurnAttachments,
@@ -32,6 +38,7 @@ vi.mock("../services/turn-execution.ts", () => ({
 
 import { generateText } from "ai";
 import app from "../server.ts";
+import { lockWorkspace } from "../services/workspace-lock.ts";
 import { runRegistry } from "../runs/run-registry.ts";
 import { recoverStuckAgentSessions } from "../jobs/scheduler.ts";
 import { NotFoundError, ValidationError } from "../errors.ts";
@@ -2132,6 +2139,23 @@ describe("Session Routes", () => {
         message: "Session deleted",
       });
       expect(fake.tables.agent_session).toEqual([]);
+    });
+
+    it("takes the Workspace lock as the acting User", async () => {
+      mockSession();
+      seedTenant({
+        agent_session: [{ id: "chat-1", workspaceId }],
+      });
+
+      const res = await app.request(`${baseUrl}/chat-1`, {
+        method: "DELETE",
+      });
+      expect(res.status).toBe(200);
+      expect(vi.mocked(lockWorkspace)).toHaveBeenCalledWith(
+        expect.anything(),
+        workspaceId,
+        "user-1",
+      );
     });
 
     it("lets an Org Admin list Sessions but not delete them", async () => {

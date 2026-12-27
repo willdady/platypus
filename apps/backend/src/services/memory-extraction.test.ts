@@ -1943,7 +1943,11 @@ describe("processMemoryExtractionBatch", () => {
       await seedFact("fact-1", "Loves jazz", "job", "s1");
       const { db: testDb } = await import("../index.ts");
 
-      await deleteUserFact(testDb, { workspaceId: "ws-1" }, "fact-1");
+      await deleteUserFact(
+        testDb,
+        { workspaceId: "ws-1", ownerId: "u1" },
+        "fact-1",
+      );
       expect(await memoryFactsReadAt("s1", "s1:0")).toBeInstanceOf(Date);
       expect(await memoryFactsReadAt("s1", "s1:1")).toBeInstanceOf(Date);
 

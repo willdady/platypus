@@ -20,7 +20,7 @@ import { lockWorkspace } from "./workspace-lock.ts";
 type UserFactDatabase = typeof db;
 
 export type UserFactScope = { workspaceId: string };
-export type UserFactCreateScope = UserFactScope & { ownerId: string };
+export type UserFactWriteScope = UserFactScope & { ownerId: string };
 
 type UserFactRow = typeof userFactTable.$inferSelect;
 
@@ -59,7 +59,7 @@ export type CreateUserFactInput = {
 
 export async function createUserFact(
   database: UserFactDatabase,
-  scope: UserFactCreateScope,
+  scope: UserFactWriteScope,
   input: CreateUserFactInput,
 ): Promise<UserFactRow> {
   const text = normalizeText(input.text);
@@ -108,30 +108,39 @@ export async function createUserFact(
 
 export async function updateUserFact(
   database: UserFactDatabase,
-  scope: UserFactScope,
+  scope: UserFactWriteScope,
   factId: string,
   input: { text: string },
 ): Promise<UserFactRow> {
   const text = normalizeText(input.text);
-  const [fact] = await database.transaction(async (tx) => {
-    await lockWorkspace(tx, scope.workspaceId);
-    return await tx
-      .update(userFactTable)
-      .set({ text, author: "user", updatedAt: new Date() })
-      .where(scopedFact(factId, scope))
-      .returning();
+  return await database.transaction(async (tx) => {
+    await lockWorkspace(tx, scope.workspaceId, scope.ownerId);
+    const facts = await listUserFacts(tx, scope);
+    if (!facts.some((fact) => fact.id === factId)) {
+      throw new NotFoundError("User fact not found");
+    }
+    const same = findSameFact(
+      facts.filter((fact) => fact.id !== factId),
+      text,
+    );
+    if (same) throw new ConflictError("You already have this fact.");
+    return oneRow(
+      await tx
+        .update(userFactTable)
+        .set({ text, author: "user", updatedAt: new Date() })
+        .where(scopedFact(factId, scope))
+        .returning(),
+    );
   });
-  if (!fact) throw new NotFoundError("User fact not found");
-  return fact;
 }
 
 export async function deleteUserFact(
   database: UserFactDatabase,
-  scope: UserFactScope,
+  scope: UserFactWriteScope,
   factId: string,
 ): Promise<void> {
   await database.transaction(async (tx) => {
-    await lockWorkspace(tx, scope.workspaceId);
+    await lockWorkspace(tx, scope.workspaceId, scope.ownerId);
     const [fact] = await tx
       .delete(userFactTable)
       .where(scopedFact(factId, scope))
@@ -161,7 +170,7 @@ export type RememberAgentFactOutcome =
 
 export async function rememberAgentFact(
   database: UserFactDatabase,
-  scope: UserFactCreateScope & { agentSessionId: string },
+  scope: UserFactWriteScope & { agentSessionId: string },
   input: {
     text: string;
     replaceFactId?: string;
@@ -264,7 +273,7 @@ export const FORGET_USER_FACT_NOT_DELETED_REASON =
 
 export async function forgetAgentFacts(
   database: UserFactDatabase,
-  scope: UserFactCreateScope & { agentSessionId: string },
+  scope: UserFactWriteScope & { agentSessionId: string },
   input: { factIds: string[]; terms: string[] },
 ): Promise<ForgetAgentFactsOutcome> {
   return await database.transaction(async (tx) => {

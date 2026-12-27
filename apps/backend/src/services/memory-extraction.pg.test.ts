@@ -359,7 +359,7 @@ describe("processMemoryExtractionBatch fact changes under concurrency", () => {
 
     const job = processMemoryExtractionBatch();
     await vi.waitFor(() => expect(mockGenerateText).toHaveBeenCalledTimes(1));
-    await deleteUserFact(db, { workspaceId: "ws-1" }, "fact-1");
+    await deleteUserFact(db, { workspaceId: "ws-1", ownerId: "u1" }, "fact-1");
     release({
       text: reply("Updated recap", [
         { op: "add", text: "Should not be added" },
@@ -401,7 +401,7 @@ describe("processMemoryExtractionBatch fact changes under concurrency", () => {
 
     const job = processMemoryExtractionBatch();
     await vi.waitFor(() => expect(mockGenerateText).toHaveBeenCalledTimes(1));
-    await updateUserFact(db, { workspaceId: "ws-1" }, "fact-1", {
+    await updateUserFact(db, { workspaceId: "ws-1", ownerId: "u1" }, "fact-1", {
       text: "User edit",
     });
     release({
