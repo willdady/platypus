@@ -318,10 +318,6 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    files: ["components/model-selector-dialog.tsx"],
-    rules: { "no-restricted-syntax": syntaxRules("loadingRegion") },
-  },
-  {
     files: ["components/manage-sharing.tsx"],
     rules: { "no-restricted-syntax": syntaxRules("loadingRegion") },
   },
