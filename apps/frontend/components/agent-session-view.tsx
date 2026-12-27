@@ -5,6 +5,7 @@ import Link from "next/link";
 import { replaceSearchParam } from "@/lib/search-params";
 import { TurnAnnouncer } from "./turn-announcer";
 import { ConversationOpenAtEnd } from "./conversation-open-at-end";
+import { StartWhenIdle } from "./start-when-idle";
 import {
   Conversation,
   ConversationContent,
@@ -1410,7 +1411,7 @@ export function AgentSessionView({
                       // why: as tall as the wrapper's estimate, so nothing moves when the message fills in
                       <div className="h-40" />
                     ) : (
-                      <>
+                      <StartWhenIdle>
                         <AgentSessionMessage
                           message={message}
                           isLastMessage={messageIndex === messages.length - 1}
@@ -1470,7 +1471,7 @@ export function AgentSessionView({
                             summary={appliedSummary.summary}
                           />
                         )}
-                      </>
+                      </StartWhenIdle>
                     )}
                   </div>
                 ))}

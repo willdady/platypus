@@ -11,6 +11,7 @@ import {
 } from "react";
 import { createAuthClient } from "better-auth/react";
 import { adminClient, inferAdditionalFields } from "better-auth/client/plugins";
+import { useUnchanged } from "@/hooks/use-unchanged";
 import { useParams } from "next/navigation";
 import useSWR, { SWRConfig, useSWRConfig, type State } from "swr";
 import type { Workspace } from "@platypus/schemas";
@@ -205,14 +206,16 @@ function AuthState({
   if (!live.isPending && !isSettled) setIsSettled(true);
   const data = live.data ?? (isSettled ? null : (sessionSeed ?? null));
   const isPending = live.isPending && !data;
+  const user = useUnchanged(data?.user ?? null);
   const rawSession = data?.session;
-  const session = useMemo<Session | null>(() => {
+  const readSession = useMemo<Session | null>(() => {
     if (!rawSession) return null;
     const { token: _token, ...rest } = rawSession as Session & {
       token?: string;
     };
     return rest;
   }, [rawSession]);
+  const session = useUnchanged(readSession);
   const params = useParams<AuthScope>();
 
   const { orgId, workspaceId } = scope ?? params;
@@ -278,7 +281,7 @@ function AuthState({
 
   const value = useMemo<AuthContextType>(
     () => ({
-      user: data?.user ?? null,
+      user,
       session,
       isPending,
       isAuthLoading,
@@ -292,7 +295,7 @@ function AuthState({
       retryAccessReads,
     }),
     [
-      data?.user,
+      user,
       session,
       isPending,
       isAuthLoading,
