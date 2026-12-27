@@ -15,15 +15,6 @@ import {
   stubWideViewport,
 } from "@/test/panel-split-harness";
 
-function PickedVersion() {
-  const [version, setVersion] = useState(1);
-  return (
-    <button type="button" onClick={() => setVersion((v) => v + 1)}>
-      Version {version}
-    </button>
-  );
-}
-
 beforeEach(() => {
   // why: a real 300ms slide on a loaded CI runner outlasts findBy's 1s timeout
   stubWideViewport(true, true);
@@ -33,7 +24,11 @@ beforeEach(() => {
 describe("the split's divider", () => {
   it("renders a focusable separator carrying its position", async () => {
     render(
-      <AgentSessionArtifactSplit panel={<div>Artifact</div>} fullScreen={false}>
+      <AgentSessionArtifactSplit
+        panel={<div>Artifact</div>}
+        fullScreen={false}
+        onClose={() => {}}
+      >
         <div>Session</div>
       </AgentSessionArtifactSplit>,
     );
@@ -53,7 +48,11 @@ describe("the split's divider", () => {
 
   it("moves with the arrow keys and resets on a double-click", async () => {
     render(
-      <AgentSessionArtifactSplit panel={<div>Artifact</div>} fullScreen={false}>
+      <AgentSessionArtifactSplit
+        panel={<div>Artifact</div>}
+        fullScreen={false}
+        onClose={() => {}}
+      >
         <div>Session</div>
       </AgentSessionArtifactSplit>,
     );
@@ -89,7 +88,11 @@ describe("the Session's place in the row", () => {
   it("keeps the Session's state when the panel opens and closes", () => {
     const agentSession = <Draft />;
     const { rerender } = render(
-      <AgentSessionArtifactSplit panel={null} fullScreen={false}>
+      <AgentSessionArtifactSplit
+        panel={null}
+        fullScreen={false}
+        onClose={() => {}}
+      >
         {agentSession}
       </AgentSessionArtifactSplit>,
     );
@@ -99,7 +102,11 @@ describe("the Session's place in the row", () => {
     expect(draft).toHaveTextContent("Draft 1");
 
     rerender(
-      <AgentSessionArtifactSplit panel={<div>Artifact</div>} fullScreen={false}>
+      <AgentSessionArtifactSplit
+        panel={<div>Artifact</div>}
+        fullScreen={false}
+        onClose={() => {}}
+      >
         {agentSession}
       </AgentSessionArtifactSplit>,
     );
@@ -107,7 +114,11 @@ describe("the Session's place in the row", () => {
     expect(screen.getByRole("button", { name: "Draft 1" })).toBe(draft);
 
     rerender(
-      <AgentSessionArtifactSplit panel={null} fullScreen={false}>
+      <AgentSessionArtifactSplit
+        panel={null}
+        fullScreen={false}
+        onClose={() => {}}
+      >
         {agentSession}
       </AgentSessionArtifactSplit>,
     );
@@ -129,7 +140,11 @@ describe("the row's sizes", () => {
 
   it("gives the whole row back to the Session when the panel closes", async () => {
     const { rerender } = render(
-      <AgentSessionArtifactSplit panel={<div>Artifact</div>} fullScreen={false}>
+      <AgentSessionArtifactSplit
+        panel={<div>Artifact</div>}
+        fullScreen={false}
+        onClose={() => {}}
+      >
         <div>Session</div>
       </AgentSessionArtifactSplit>,
     );
@@ -138,7 +153,11 @@ describe("the row's sizes", () => {
     expect(panelFlex("artifact")).toBeCloseTo(37.78, 1);
 
     rerender(
-      <AgentSessionArtifactSplit panel={null} fullScreen={false}>
+      <AgentSessionArtifactSplit
+        panel={null}
+        fullScreen={false}
+        onClose={() => {}}
+      >
         <div>Session</div>
       </AgentSessionArtifactSplit>,
     );
@@ -151,30 +170,47 @@ describe("the row's sizes", () => {
   });
 });
 
-describe("the split's view of the panel", () => {
-  it("keeps the panel's state when the row drops below the split minimum", () => {
-    const resizeRow = captureRowResize();
-    render(
-      <AgentSessionArtifactSplit panel={<PickedVersion />} fullScreen={false}>
+describe("the panel on a phone", () => {
+  function PhoneSplit() {
+    const [open, setOpen] = useState(true);
+    return (
+      <AgentSessionArtifactSplit
+        panel={open ? <div>Artifact</div> : null}
+        fullScreen={false}
+        onClose={() => setOpen(false)}
+      >
         <div>Session</div>
-      </AgentSessionArtifactSplit>,
+      </AgentSessionArtifactSplit>
     );
+  }
 
-    const picked = screen.getByRole("button", { name: "Version 1" });
-    fireEvent.click(picked);
-    expect(picked).toHaveTextContent("Version 2");
-    expect(screen.getByRole("complementary")).toHaveAttribute(
-      "data-presentation",
-      "split",
+  it("floats over a full-width Session and closes on Escape", async () => {
+    stubWideViewport(false);
+    layOutRow(390);
+    render(<PhoneSplit />);
+
+    expect(screen.getByRole("dialog")).toHaveTextContent("Artifact");
+    expect(
+      parseFloat(screen.getByTestId("agent-session").style.flexGrow),
+    ).toBeCloseTo(100, 1);
+
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
+    expect(screen.getByText("Session")).toBeInTheDocument();
+  });
+
+  it("moves an open panel into the tray when the row gets too narrow", () => {
+    const resizeRow = captureRowResize();
+    render(<PhoneSplit />);
+    expect(screen.getByRole("complementary")).toHaveTextContent("Artifact");
 
     layOutRow(700);
     act(() => resizeRow());
 
-    expect(screen.getByRole("complementary")).toHaveAttribute(
-      "data-presentation",
-      "overlay",
-    );
-    expect(screen.getByRole("button", { name: "Version 2" })).toBe(picked);
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toHaveTextContent("Artifact");
   });
 });

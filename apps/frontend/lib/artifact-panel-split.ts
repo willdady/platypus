@@ -85,7 +85,8 @@ export function agentSessionWidthFromPercent(
 }
 
 export function agentSessionColumnClass(panelOpen: boolean): string {
-  return panelOpen ? "w-full" : "w-full xl:w-4/5 max-w-4xl";
+  // why: below lg the panel floats over the Session, which must not reflow
+  return panelOpen ? "w-full max-lg:max-w-4xl" : "w-full xl:w-4/5 max-w-4xl";
 }
 
 export function readStoredAgentSessionWidth(): number | null {

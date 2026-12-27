@@ -14,6 +14,7 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
 } from "@/components/ui/resizable";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
   artifactPanelSplit,
   agentSessionWidthFromPercent,
@@ -33,10 +34,12 @@ const SLIDE_MS = 300;
 export function AgentSessionArtifactSplit({
   panel,
   fullScreen,
+  onClose,
   children,
 }: {
   panel: ReactNode | null;
   fullScreen: boolean;
+  onClose: () => void;
   children: ReactNode;
 }) {
   const wide = useMediaQuery(SIDE_PANEL_QUERY);
@@ -72,10 +75,10 @@ export function AgentSessionArtifactSplit({
   }, []);
 
   const splitting = wide && rowFitsSplit(rowWidth);
+  const splitShown = panelOpen && splitting;
   // why: an unmeasured row would mount the Viewer twice and reset its tabs
-  const showPanel = panelOpen && (!wide || rowWidth > 0);
-  const splitShown = showPanel && splitting;
-  const overlay = showPanel && !splitting;
+  const covers = !splitting && (!wide || rowWidth > 0);
+  const openerRef = useRef<Element | null>(null);
 
   // why: a wider row gives spare width to the panel, not past the Session's default
   const wasSplitting = useRef(false);
@@ -104,7 +107,7 @@ export function AgentSessionArtifactSplit({
 
     if (closing) {
       wasSplitting.current = false;
-      // why: overlay and full screen slide out in CSS instead
+      // why: the Sheet slides out in CSS instead
       if (!splitting) return;
       setSlideWidth(
         (width) => width ?? artifactPanelRef.current?.offsetWidth ?? null,
@@ -144,8 +147,8 @@ export function AgentSessionArtifactSplit({
     const apply = () => {
       if (!splitting) {
         groupRef.current?.setLayout({
-          [AGENT_SESSION_PANEL_ID]: 0,
-          [ARTIFACT_PANEL_ID]: 100,
+          [AGENT_SESSION_PANEL_ID]: 100,
+          [ARTIFACT_PANEL_ID]: 0,
         });
         return;
       }
@@ -192,14 +195,8 @@ export function AgentSessionArtifactSplit({
   const split = artifactPanelSplit(rowWidth);
   const agentSessionPercent = splitShown
     ? `${split.agentSessionPercent}%`
-    : overlay
-      ? "0%"
-      : "100%";
-  const panelPercent = splitShown
-    ? `${split.panelPercent}%`
-    : showPanel
-      ? "100%"
-      : "0%";
+    : "100%";
+  const panelPercent = splitShown ? `${split.panelPercent}%` : "0%";
   // why: the minimums would clamp a sliding split
   const sliding = slideWidth !== null || closing;
   const agentSessionMinPercent =
@@ -207,32 +204,18 @@ export function AgentSessionArtifactSplit({
   const panelMinPercent =
     splitShown && !sliding ? `${split.panelMinPercent}%` : "0%";
 
-  const aside = showPanel && (
+  const aside = splitShown && (
     <aside
-      data-presentation={
-        fullScreen ? "full-screen" : overlay ? "overlay" : "split"
-      }
-      onAnimationEnd={(event) => {
-        if (closing && event.target === event.currentTarget)
-          setClosingPanel(null);
-      }}
-      style={
-        splitShown && slideWidth !== null ? { width: slideWidth } : undefined
-      }
+      data-presentation={fullScreen ? "full-screen" : "split"}
+      style={slideWidth !== null ? { width: slideWidth } : undefined}
       className={cn(
         "flex flex-col overflow-hidden bg-background",
-        !splitShown &&
-          (closing
-            ? "animate-out slide-out-to-right fill-mode-forwards duration-300 ease-in"
-            : "animate-in slide-in-from-right duration-300 ease-out"),
         fullScreen
           ? "fixed inset-0 z-50"
-          : overlay
-            ? "absolute inset-0 z-20 rounded-tl-xl border-t border-l"
-            : cn(
-                "h-full rounded-tl-xl border-t border-l",
-                slideWidth === null && "w-full",
-              ),
+          : cn(
+              "h-full rounded-tl-xl border-t border-l",
+              slideWidth === null && "w-full",
+            ),
       )}
     >
       {panel ?? closingPanel}
@@ -278,6 +261,41 @@ export function AgentSessionArtifactSplit({
           </ResizablePanel>
         </ResizablePanelGroup>
       </div>
+      {covers && (
+        <Sheet
+          open={Boolean(panel)}
+          onOpenChange={(open) => {
+            if (!open) onClose();
+          }}
+        >
+          <SheetContent
+            side="right"
+            aria-describedby={undefined}
+            // why: each panel has its own Close button
+            className={cn(
+              "gap-0 p-0 [&>button]:hidden",
+              fullScreen ? "w-full border-l-0 sm:max-w-none" : "w-[85%]",
+            )}
+            // why: focusing the Close button would pop its tooltip open
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              openerRef.current = document.activeElement;
+              if (event.currentTarget instanceof HTMLElement)
+                event.currentTarget.focus();
+            }}
+            // why: with no SheetTrigger, Radix would drop focus on close
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              if (openerRef.current instanceof HTMLElement)
+                openerRef.current.focus();
+              setClosingPanel(null);
+            }}
+          >
+            <SheetTitle className="sr-only">Session side panel</SheetTitle>
+            {panel ?? closingPanel}
+          </SheetContent>
+        </Sheet>
+      )}
     </SidePanelCoversSessionContext>
   );
 }
