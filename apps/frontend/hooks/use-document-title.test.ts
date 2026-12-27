@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { renderHook } from "@testing-library/react";
+import { renderHook, waitFor } from "@testing-library/react";
 import { useDocumentTitle } from "./use-document-title";
 
 beforeEach(() => {
@@ -57,6 +57,20 @@ describe("useDocumentTitle", () => {
     unmount();
 
     expect(document.title).toBe("Session | Research | Platypus");
+  });
+
+  it("keeps the entity's title when the route's arrives late", async () => {
+    const { unmount } = renderHook(() =>
+      useDocumentTitle("Trip planning", "Research"),
+    );
+
+    document.title = "Late | Research | Platypus";
+    await waitFor(() =>
+      expect(document.title).toBe("Trip planning | Research | Platypus"),
+    );
+
+    unmount();
+    expect(document.title).toBe("Late | Research | Platypus");
   });
 
   it("leaves a title the next route set on unmount", () => {

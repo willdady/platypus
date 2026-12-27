@@ -7,7 +7,6 @@ import {
   useEffect,
   useImperativeHandle,
 } from "react";
-import { AnimatePresence, motion } from "motion/react";
 import { RefreshCw } from "lucide-react";
 import { useTimeout } from "@/hooks/use-timeout";
 import { cn } from "@/lib/utils";
@@ -167,38 +166,31 @@ export function PullToRefresh({
       data-testid={testId}
       className={cn("relative [overscroll-behavior-y:contain]", className)}
     >
-      <AnimatePresence>
-        {showIndicator && (
-          <motion.div
-            key="ptr-indicator"
-            initial={{ opacity: 0, y: -40 }}
-            animate={{
-              opacity: 1,
-              y: isRefreshing ? 16 : pullDistance / 2 - 20,
-            }}
-            exit={{ opacity: 0, y: -40 }}
-            transition={{ duration: 0.15 }}
-            className="absolute left-1/2 top-0 z-50 -translate-x-1/2"
-          >
-            <div className="flex size-12 items-center justify-center rounded-full bg-background shadow-md border">
-              <motion.div
-                key={isRefreshing ? "refreshing" : "pulling"}
-                initial={{ rotate: 0 }}
-                animate={
-                  isRefreshing ? { rotate: 360 } : { rotate: progress * 270 }
-                }
-                transition={
-                  isRefreshing
-                    ? { duration: 0.8, repeat: Infinity, ease: "linear" }
-                    : { duration: 0 }
-                }
-              >
-                <RefreshCw className="size-5 text-foreground" />
-              </motion.div>
-            </div>
-          </motion.div>
+      <div
+        // why: always here, so it can slide out as well as in
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute left-1/2 top-0 z-50 -translate-x-1/2 transition-[opacity,transform] duration-150",
+          !showIndicator && "opacity-0",
         )}
-      </AnimatePresence>
+        style={{
+          transform: `translateY(${!showIndicator ? -40 : isRefreshing ? 16 : pullDistance / 2 - 20}px)`,
+        }}
+      >
+        <div className="flex size-12 items-center justify-center rounded-full bg-background shadow-md border">
+          <RefreshCw
+            className={cn(
+              "size-5 text-foreground",
+              isRefreshing && "animate-spin [animation-duration:0.8s]",
+            )}
+            style={
+              isRefreshing
+                ? undefined
+                : { transform: `rotate(${progress * 270}deg)` }
+            }
+          />
+        </div>
+      </div>
       {children}
     </div>
   );

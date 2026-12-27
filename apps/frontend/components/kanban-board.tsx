@@ -11,7 +11,6 @@ import {
   SortableContext,
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { motion } from "motion/react";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -495,22 +494,16 @@ export function KanbanBoard({
         </div>
         <DragOverlay>
           {activeCard && (
-            <motion.div
-              style={{ rotate: "2deg", scale: 1.04 }}
-              className="shadow-lg"
-            >
+            <div style={{ rotate: "2deg", scale: 1.04 }} className="shadow-lg">
               <KanbanCardComponent
                 card={activeCard}
                 labels={labels}
                 onCardClick={noop}
               />
-            </motion.div>
+            </div>
           )}
           {activeColumn && (
-            <motion.div
-              style={{ rotate: "2deg", scale: 1.04 }}
-              className="shadow-lg"
-            >
+            <div style={{ rotate: "2deg", scale: 1.04 }} className="shadow-lg">
               <KanbanColumnComponent
                 column={activeColumn}
                 labels={labels}
@@ -521,7 +514,7 @@ export function KanbanBoard({
                 onEditColumn={noop}
                 onDeleteColumn={noop}
               />
-            </motion.div>
+            </div>
           )}
         </DragOverlay>
       </DndContext>

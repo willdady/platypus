@@ -4,6 +4,7 @@ import { ChevronDownIcon } from "lucide-react";
 import { useId, useState } from "react";
 import type { AgentSessionRecap } from "@platypus/schemas";
 import type { Serialized } from "@/lib/api-write";
+import { useIsHydrating } from "@/hooks/use-is-hydrating";
 import { formatDate, formatDateTime } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
 
@@ -16,6 +17,8 @@ export function SessionRecap({
 }) {
   const [open, setOpen] = useState(true);
   const contentId = useId();
+  // why: the server knows neither the reader's locale nor their time zone
+  const isHydrating = useIsHydrating();
 
   return (
     <section
@@ -43,9 +46,11 @@ export function SessionRecap({
               Written{" "}
               <time
                 dateTime={recap.updatedAt}
-                title={formatDateTime(recap.updatedAt)}
+                title={
+                  isHydrating ? undefined : formatDateTime(recap.updatedAt)
+                }
               >
-                {formatDate(recap.updatedAt)}
+                {isHydrating ? "" : formatDate(recap.updatedAt)}
               </time>
             </span>
           </span>
