@@ -157,4 +157,13 @@ describe("InvitationForm Blueprints read", () => {
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect(screen.queryByText(noneText)).not.toBeInTheDocument();
   });
+
+  it("points Create one at the Blueprint create page, not the list", () => {
+    renderForm();
+
+    expect(screen.getByRole("link", { name: "Create one" })).toHaveAttribute(
+      "href",
+      "/org1/settings/blueprints/create",
+    );
+  });
 });

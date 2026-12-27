@@ -26,6 +26,7 @@ const state = {
 
 const delegatedState = {
   pages: undefined as unknown,
+  error: undefined as Error | undefined,
   keys: [] as (string | null)[],
   setSize: vi.fn(),
   mutate: vi.fn(),
@@ -47,7 +48,7 @@ vi.mock("swr/infinite", () => ({
     delegatedState.config = config;
     return {
       data: delegatedState.pages,
-      error: undefined,
+      error: delegatedState.error,
       isLoading: false,
       isValidating: false,
       size: delegatedState.size,
@@ -258,6 +259,7 @@ describe("TriggerRunDetailPage", () => {
     state.key = null;
     state.fetcher = undefined;
     delegatedState.pages = undefined;
+    delegatedState.error = undefined;
     delegatedState.keys = [];
     delegatedState.setSize.mockReset();
     delegatedState.mutate.mockReset();
@@ -344,6 +346,19 @@ describe("TriggerRunDetailPage", () => {
     expect(delegated.compareDocumentPosition(timeline)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
+  });
+
+  it("shows the delegated tasks read failure with a retry", async () => {
+    state.data = { run: run(), events: [] };
+    delegatedState.error = new Error("500");
+
+    await renderPage();
+
+    expect(
+      screen.getByText(/Failed to load delegated tasks/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(delegatedState.mutate).toHaveBeenCalled();
   });
 
   it("leaves out the Delegated tasks section when the run has none", async () => {

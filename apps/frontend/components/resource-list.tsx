@@ -30,7 +30,7 @@ import {
   AttachmentCount,
   ManageAttachmentsDialog,
   SharedWithBadge,
-  UnattachedWarning,
+  UnattachedWarningLine,
 } from "./manage-sharing";
 import { RowActionsMenu } from "./row-actions-menu";
 import { Button } from "./ui/button";
@@ -175,11 +175,17 @@ export function ResourceList({
           <>
             <CardGridSkeleton
               singleColumn
-              titleBadges={workspaceId ? ["w-24"] : []}
+              titleBadges={["w-24"]}
               descriptionLines={1}
               extra={
                 canManageAttachments && (
-                  <SkeletonLine lineClassName="mt-1 h-4" className="h-3 w-24" />
+                  <>
+                    <SkeletonLine
+                      lineClassName="mt-1 h-4"
+                      className="h-3 w-24"
+                    />
+                    <div className="mt-1 h-4" />
+                  </>
                 )
               }
             />
@@ -265,7 +271,9 @@ export function ResourceList({
             {(count) =>
               card({
                 className: count === 0 ? "border-warning" : undefined,
-                meta: count === 0 && <UnattachedWarning />,
+                meta: canManageAttachments && (
+                  <UnattachedWarningLine count={count} />
+                ),
               })
             }
           </AttachmentCount>

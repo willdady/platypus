@@ -10,6 +10,8 @@ import {
   Video,
   type LucideIcon,
 } from "lucide-react";
+import { useUnsavedChangesGuard } from "@/components/unsaved-changes-guard";
+import { deepEqual } from "@/lib/deep-equal";
 import {
   CONTEXT_WINDOW_MAX,
   CONTEXT_WINDOW_MIN,
@@ -145,39 +147,60 @@ export function ModelEntryDialog({
   onSubmit: (model: ModelConfigView) => void;
   onClose: () => void;
 }) {
-  const [draft, setDraft] = useState<ModelConfigView>(
-    model ?? { id: "", passthroughFileTypes: [] },
-  );
-  const [storedFileTypes] = useState(() =>
-    splitNativeFileTypes(draft.passthroughFileTypes),
-  );
+  const [initial] = useState(() => {
+    const initialDraft = model ?? { id: "", passthroughFileTypes: [] };
+    const storedFileTypes = splitNativeFileTypes(
+      initialDraft.passthroughFileTypes,
+    );
+    return {
+      draft: initialDraft,
+      toggledFileTypes: storedFileTypes.toggled,
+      otherFileTypesText: storedFileTypes.other.join(", "),
+      hasOtherFileTypes: storedFileTypes.other.length > 0,
+      reasoningText: initialDraft.reasoning
+        ? JSON.stringify(initialDraft.reasoning, null, 2)
+        : "",
+      customContextWindow:
+        optionForContextWindow(initialDraft.contextWindow) ===
+        CONTEXT_WINDOW_CUSTOM,
+    };
+  });
+  const [draft, setDraft] = useState<ModelConfigView>(initial.draft);
   const [toggledFileTypes, setToggledFileTypes] = useState(
-    storedFileTypes.toggled,
+    initial.toggledFileTypes,
   );
   // why: keep the raw text — parsing per keystroke eats the comma before the next type
   const [otherFileTypesText, setOtherFileTypesText] = useState(
-    storedFileTypes.other.join(", "),
+    initial.otherFileTypesText,
   );
   // why: open Advanced when a stored value would otherwise be hidden
   const [advancedOpen, setAdvancedOpen] = useState(
-    storedFileTypes.other.length > 0 || !!draft.reasoning,
+    initial.hasOtherFileTypes || !!initial.draft.reasoning,
   );
   const [fieldErrors, setFieldErrors] = useState<FormErrors>(errors ?? {});
-  const [storedReasoningText] = useState(() =>
-    draft.reasoning ? JSON.stringify(draft.reasoning, null, 2) : "",
-  );
   // why: parse the Reasoning map on submit, so half-typed JSON isn't rejected
-  const [reasoningText, setReasoningText] = useState(storedReasoningText);
+  const [reasoningText, setReasoningText] = useState(initial.reasoningText);
 
   // why: Custom needs its own state — a cleared window would snap back to Not set
   const [customContextWindow, setCustomContextWindow] = useState(
-    optionForContextWindow(draft.contextWindow) === CONTEXT_WINDOW_CUSTOM,
+    initial.customContextWindow,
   );
   const storedContextWindowOption = optionForContextWindow(draft.contextWindow);
   const contextWindowOption =
     customContextWindow || storedContextWindowOption === CONTEXT_WINDOW_CUSTOM
       ? CONTEXT_WINDOW_CUSTOM
       : storedContextWindowOption;
+
+  const isDirty =
+    !deepEqual(draft, initial.draft) ||
+    !deepEqual(
+      joinNativeFileTypes(toggledFileTypes, otherFileTypesText),
+      joinNativeFileTypes(initial.toggledFileTypes, initial.otherFileTypesText),
+    ) ||
+    otherFileTypesText !== initial.otherFileTypesText ||
+    reasoningText !== initial.reasoningText ||
+    customContextWindow !== initial.customContextWindow;
+  const confirmDiscard = useUnsavedChangesGuard(isDirty);
 
   const update = <K extends keyof ModelConfigView>(
     field: K,
@@ -203,7 +226,7 @@ export function ModelEntryDialog({
           ? stored
           : fileTypes,
     };
-    if (reasoningText !== storedReasoningText) {
+    if (reasoningText !== initial.reasoningText) {
       try {
         entry.reasoning =
           reasoningText.trim() === ""
@@ -229,7 +252,12 @@ export function ModelEntryDialog({
   const modelIdRef = useRef<HTMLInputElement>(null);
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) confirmDiscard(onClose);
+      }}
+    >
       <DialogContent
         className="max-h-[90vh] overflow-y-auto"
         onOpenAutoFocus={(e) => {
@@ -533,7 +561,11 @@ export function ModelEntryDialog({
           </FieldSet>
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => confirmDiscard(onClose)}
+            >
               Cancel
             </Button>
             <Button type="submit">{model ? "Save" : "Add"}</Button>

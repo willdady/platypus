@@ -254,6 +254,20 @@ describe.each(RESOURCES)(
       expect(screen.queryByText(/configured/)).not.toBeInTheDocument();
     });
 
+    it("reserves the Organization badge and both meta lines in the Organization skeleton", async () => {
+      authState.actor = "org-admin";
+      mockScopedSWR({ [`/${entity}`]: { isLoading: true } });
+      await renderList(<List orgId="org1" />);
+
+      const loading = screen.getByRole("status", {
+        name: `Loading ${fetchErrorNoun}`,
+      });
+      /* eslint-disable testing-library/no-node-access */
+      expect(loading.querySelectorAll(".h-badge.rounded-full")).toHaveLength(4);
+      expect(loading.querySelectorAll(".mt-1.h-4")).toHaveLength(8);
+      /* eslint-enable testing-library/no-node-access */
+    });
+
     it("shows the row's second line under its name", async () => {
       await renderRows([workspaceItem]);
 
@@ -415,9 +429,31 @@ describe.each(RESOURCES)(
         expect(
           screen.getByText("Not attached to any workspaces."),
         ).toBeInTheDocument();
+        /* eslint-disable testing-library/no-node-access */
+        expect(
+          screen.getByText("Not attached to any workspaces.").parentElement,
+        ).toHaveClass("h-4");
+        /* eslint-enable testing-library/no-node-access */
         expect(
           screen.getByRole("link", { name: new RegExp(item.name) }),
         ).toHaveClass("border-warning");
+      });
+
+      it("keeps the warning line's height when a row is attached to a Workspace", async () => {
+        authState.actor = "org-admin";
+        mockScopedSWR({
+          "/attachments?": [{ workspaceId: "ws1", workspaceName: "Eng" }],
+        });
+        await renderOrgRows([item]);
+
+        expect(screen.getByText("1 workspace")).toBeInTheDocument();
+        /* eslint-disable testing-library/no-node-access */
+        expect(
+          screen
+            .getByRole("link", { name: new RegExp(item.name) })
+            .querySelectorAll(".mt-1.h-4"),
+        ).toHaveLength(1);
+        /* eslint-enable testing-library/no-node-access */
       });
 
       it("doesn't warn about a row attached to a Workspace", async () => {

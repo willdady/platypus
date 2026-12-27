@@ -114,6 +114,8 @@ export function A2aTokens({
       setIssued({ token: data.token, expiresAt: data.tokenExpiresAt }),
   });
 
+  const canIssueToken = !isIssuing && tokenForm.name.trim().length > 0;
+
   return (
     <div
       id={ACCESS_SECTION_ID}
@@ -192,6 +194,11 @@ export function A2aTokens({
               value={tokenForm.name}
               maxLength={A2A_TOKEN_NAME_MAX_LENGTH}
               onChange={(e) => setField("name", e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                if (canIssueToken) void issueToken();
+              }}
               disabled={isIssuing}
               aria-invalid={!!validationErrors.name}
             />
@@ -218,7 +225,7 @@ export function A2aTokens({
               type="button"
               variant="outline"
               className="shrink-0"
-              disabled={isIssuing || !tokenForm.name.trim()}
+              disabled={!canIssueToken}
               onClick={() => void issueToken()}
             >
               <Plus /> Add token

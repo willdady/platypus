@@ -51,6 +51,7 @@ import {
 } from "@/components/ui/field";
 import { SelectGroup, SelectItem, SelectLabel } from "@/components/ui/select";
 import { EmptyCard } from "@/components/empty-card";
+import { FetchErrorNotice } from "@/components/fetch-error-notice";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import {
@@ -74,6 +75,7 @@ import {
   SandboxSshFields,
   type SandboxKeyState,
 } from "@/components/sandbox-ssh-fields";
+import { orgRoutes, workspaceRoutes } from "@/lib/routes";
 
 type SandboxBackend = {
   backend: string;
@@ -504,11 +506,21 @@ function SandboxSettings({
     setIsConfiguring(false);
   }
 
+  function seedDefaultForm() {
+    seedFormData({ ...DEFAULT_FORM, backend: backends[0]?.backend ?? "" });
+    setValidationErrors({});
+  }
+
   async function clearDeleted() {
     await mutate(null, { revalidate: false });
     setIsConfiguring(false);
-    seedFormData(DEFAULT_FORM);
+    seedDefaultForm();
     void mutate();
+  }
+
+  function resetToDefault() {
+    setIsConfiguring(false);
+    seedDefaultForm();
   }
 
   const handleSave = () => {
@@ -544,11 +556,16 @@ function SandboxSettings({
 
   if (error && data === undefined) {
     return (
-      <EmptyCard
-        icon={<Box />}
-        title="Couldn't load sandbox"
-        description="The sandbox settings could not be read. Try again in a moment."
-        action={<Button onClick={() => void mutate()}>Retry</Button>}
+      <FetchErrorNotice
+        error={error}
+        subject="sandbox"
+        backHref={
+          workspaceId
+            ? workspaceRoutes(orgId, workspaceId).root
+            : orgRoutes(orgId).root
+        }
+        backLabel={workspaceId ? "Back to workspace" : "Back to organization"}
+        onRetry={() => void mutate()}
       />
     );
   }
@@ -564,17 +581,17 @@ function SandboxSettings({
   const noBackends = backends.length === 0;
   const backendsFailed = Boolean(backendsError && !backendsData);
 
-  if (!showForm) {
-    if (backendsFailed) {
-      return (
-        <ListError
-          error={backendsError}
-          subject="sandbox backends"
-          onRetry={() => void mutateBackends()}
-        />
-      );
-    }
+  if (backendsFailed) {
+    return (
+      <ListError
+        error={backendsError}
+        subject="sandbox backends"
+        onRetry={() => void mutateBackends()}
+      />
+    );
+  }
 
+  if (!showForm) {
     return (
       <EmptyCard
         icon={<Box />}
@@ -801,11 +818,7 @@ function SandboxSettings({
             <Button
               type="button"
               variant="ghost"
-              onClick={() => {
-                setIsConfiguring(false);
-                setFormData(DEFAULT_FORM);
-                setValidationErrors({});
-              }}
+              onClick={resetToDefault}
               disabled={isSubmitting}
             >
               Cancel

@@ -337,8 +337,8 @@ export function AppSidebar() {
               <div className="p-2">
                 <ListState variant="empty">
                   {canAddProvider
-                    ? "Add a provider to start a session"
-                    : "Ask an organization admin to add a provider"}
+                    ? "Add a provider to start a session."
+                    : "Ask an organization admin to add a provider."}
                 </ListState>
               </div>
             ) : showError ? (
@@ -365,18 +365,20 @@ export function AppSidebar() {
                     )
                   }
                 >
-                  No agents yet
+                  No agents yet.
                 </ListState>
               </div>
             ) : visibleAgents.length === 0 ? (
               <div className="p-2">
-                <ListState variant="empty">No agents match</ListState>
+                <ListState variant="empty">No agents match.</ListState>
               </div>
             ) : (
               <>
                 {allAgentsHidden ? (
                   <div className="p-2">
-                    <ListState variant="empty">All agents are hidden</ListState>
+                    <ListState variant="empty">
+                      All agents are hidden.
+                    </ListState>
                   </div>
                 ) : (
                   <>

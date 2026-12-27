@@ -153,6 +153,35 @@ describe("OrgAgentsList archived section", () => {
     );
   });
 
+  it("shows the archived read failure with a retry instead of hiding the section", async () => {
+    mockScopedSWR({
+      "/agents?archived=true": { error: new Error("500") },
+      "/agents": [sharedAgent],
+    });
+    render(<OrgAgentsList orgId="org1" />);
+
+    expect(
+      screen.getByText(/Failed to load archived agents/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mutate).toHaveBeenCalled();
+  });
+
+  it("renders nothing while the archived read loads", () => {
+    mockScopedSWR({
+      "/agents?archived=true": { isLoading: true },
+      "/agents": [sharedAgent],
+    });
+    render(<OrgAgentsList orgId="org1" />);
+
+    expect(
+      screen.queryByRole("button", { name: "Archived" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Failed to load archived agents/),
+    ).not.toBeInTheDocument();
+  });
+
   it("is absent when no Agent is archived", async () => {
     mockScopedSWR({ "/agents?archived=true": [], "/agents": [sharedAgent] });
     render(<OrgAgentsList orgId="org1" />);
@@ -217,5 +246,21 @@ describe("OrgAgentsList empty state", () => {
     await renderAgents([]);
 
     expect(screen.getByText(/No shared agents yet/i)).toBeInTheDocument();
+  });
+
+  it("keeps the empty card but adjusts its copy when archived agents exist", async () => {
+    mockScopedSWR({
+      "/agents?archived=true": [
+        { id: "old-agent", name: "Old Agent", reason: "archived" },
+      ],
+      "/agents": [],
+    });
+    render(<OrgAgentsList orgId="org1" />);
+
+    expect(screen.getByText("No active shared agents")).toBeInTheDocument();
+    expect(screen.queryByText("No shared agents yet")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Archived shared agents appear in the Archived section/),
+    ).toBeInTheDocument();
   });
 });

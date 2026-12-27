@@ -49,10 +49,12 @@ import {
   type SandboxUpload,
 } from "@platypus/schemas";
 import {
+  isAttachmentsOnlyMessage,
   isImageAttachment,
   messageAttachments,
+  messageDisplayText,
   messageSandboxUploads,
-  messageText,
+  toolFailure,
   toolErrorText,
 } from "@/lib/message-parts";
 import {
@@ -204,7 +206,9 @@ function SteeringMessageContent({
   part: PartOfType<"steering-message">;
   eagerImages: boolean;
 }) {
-  const nested = part.parts as unknown as Parameters<typeof messageText>[0];
+  const nested = part.parts as unknown as Parameters<
+    typeof messageDisplayText
+  >[0];
   const text = steeringMessageText(part.parts);
   const files = messageAttachments(nested);
   const uploads = steeringMessageUploads(part.parts);
@@ -349,21 +353,12 @@ function toolCallName(part: MessageToolPart | DynamicToolUIPart): string {
 }
 
 function toolCallErrored(part: MessagePart): boolean {
-  if (isLoadSkillPart(part) || isReadSkillFilePart(part)) {
-    // why: a truncated result arrives as a string, whatever its type says
-    const output: unknown = part.output;
-    return !!(
-      part.errorText ||
-      (output && typeof output === "object" && "error" in output)
-    );
-  }
-  if (isWebToolPart(part)) {
-    return !!(part.errorText ?? normalizedWebTool(part)?.error);
-  }
-  return (
-    isToolUIPart(part) &&
-    (part.state === "output-error" || part.state === "output-denied")
-  );
+  if (!isToolUIPart(part)) return false;
+  if (isWebToolPart(part) && normalizedWebTool(part)?.error) return true;
+  // why: only these cards show an error found in the output; a generic row goes by state
+  if (isWebToolPart(part) || isLoadSkillPart(part) || isReadSkillFilePart(part))
+    return toolFailure(part) !== null;
+  return part.state === "output-error" || part.state === "output-denied";
 }
 
 // why: a denial answered by a newer message keeps its answered state for good
@@ -540,7 +535,7 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
   const sourceCount =
     (nativeSourceParts?.length ?? 0) + pluginSearchSources.length;
 
-  const textContent = messageText(message.parts);
+  const textContent = messageDisplayText(message.parts, message.role);
   const sandboxUploads = messageSandboxUploads(message.parts);
 
   // why: matches are mutually exclusive, so order doesn't matter
@@ -700,7 +695,9 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
         <MessageImageContent
           file={filePart}
           eager={isLastMessage}
-          fallbackAlt="Generated image"
+          fallbackAlt={
+            message.role === "user" ? "Attached image" : "Generated image"
+          }
         />
       </Message>
     )),
@@ -743,10 +740,12 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
     ) : null;
   };
   // why: an artifact moves to the tray only once the reply is finished
+  const attachmentsOnly = isAttachmentsOnlyMessage(message.parts, message.role);
   const hiddenFromBody = (part: MessagePart) =>
     isOfferedFilePart(part) ||
     (!isAwaitedReply && isStoredArtifactPart(part)) ||
-    isBlankReasoningPart(part);
+    isBlankReasoningPart(part) ||
+    (attachmentsOnly && part.type === "text");
   const segments = partitionParts(
     (message.parts ?? []).map(shownAsDenied),
     isGroupablePart,
@@ -789,7 +788,7 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
         </MessageAttachments>
       )}
       {message.role === "assistant" && sourceCount > 0 && (
-        <Sources>
+        <Sources className="pl-8" data-testid="sources">
           <SourcesTrigger count={sourceCount} />
           {nativeSourceParts?.map((part, i) => (
             <SourcesContent key={`${message.id}-${i}`}>

@@ -251,7 +251,8 @@ describe("ArtifactToolCard", () => {
     expect(
       screen.getByText(/must match exactly once, but matched 0 times/),
     ).toBeInTheDocument();
-    expect(screen.getByText("Completed")).toBeInTheDocument();
+    expect(screen.getByText("Error")).toBeInTheDocument();
+    expect(screen.getByText("Update artifact")).toBeInTheDocument();
   });
 
   it("shows the tool's own error", () => {
@@ -270,5 +271,26 @@ describe("ArtifactToolCard", () => {
     expect(
       screen.getByText("Artifact content must be at most 512 KB"),
     ).toBeInTheDocument();
+  });
+
+  it("keeps a denied call Denied and its detail inset with the card title", () => {
+    render(
+      <ArtifactToolCard
+        toolPart={updating({
+          state: "output-denied",
+          output: undefined,
+          approval: {
+            id: "approval-1",
+            approved: false,
+            reason: "Blocked by a Tool gate",
+          },
+        })}
+        scope={{ orgId: "org-1", workspaceId: "ws-1" }}
+        onOpen={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Denied")).toBeInTheDocument();
+    expect(screen.getByText("Blocked by a Tool gate")).toHaveClass("pl-12");
   });
 });

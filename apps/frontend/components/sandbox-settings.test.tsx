@@ -25,6 +25,7 @@ vi.mock("@/components/auth-provider", () => authMock);
 vi.mock("swr", () => swrMock);
 
 import { SandboxSettings } from "./sandbox-settings";
+import { UnsavedChangesProvider } from "./unsaved-changes-guard";
 
 function savedSandboxBody(
   fetchMock: ReturnType<typeof vi.fn>,
@@ -136,6 +137,32 @@ describe("SandboxSettings loading", () => {
   });
 });
 
+describe("SandboxSettings cancel", () => {
+  it("leaves the form clean and keeps the default backend on reopen", async () => {
+    mockReads({ sandbox: { data: null } });
+    await renderList(
+      <UnsavedChangesProvider>
+        <SandboxSettings orgId="org1" workspaceId="ws1" />
+      </UnsavedChangesProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Configure sandbox/ }));
+    expect(screen.getByRole("combobox", { name: "Backend" })).toHaveTextContent(
+      "Docker",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: /Configure sandbox/ }));
+    expect(screen.getByRole("combobox", { name: "Backend" })).toHaveTextContent(
+      "Docker",
+    );
+  });
+});
+
 describe("SandboxSettings secondary reads", () => {
   it("shows the backends read failure instead of claiming none are registered", async () => {
     mockReads({
@@ -152,6 +179,20 @@ describe("SandboxSettings secondary reads", () => {
       screen.queryByText(/No sandbox backends are registered/),
     ).not.toBeInTheDocument();
     expect(screen.queryByText("No sandbox configured")).not.toBeInTheDocument();
+  });
+
+  it("shows the backends read failure on a configured sandbox instead of an empty Backend select", async () => {
+    mockReads({
+      sandbox: { data: DOCKER_SANDBOX },
+      backends: { error: new Error("500") },
+    });
+    await renderSettings();
+
+    expect(
+      screen.getByText(/Failed to load sandbox backends/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
   });
 
   it("still says none are registered once the backends list has loaded empty", async () => {
@@ -186,9 +227,22 @@ describe("SandboxSettings read failure", () => {
 
     expect(screen.getByText("Couldn't load sandbox")).toBeInTheDocument();
     expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Back to workspace" }),
+    ).toHaveAttribute("href", "/org1/workspace/ws1");
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(mutate).toHaveBeenCalled();
+  });
+
+  it("does not offer Retry when the sandbox read is forbidden", async () => {
+    mockReads({ sandbox: { error: { status: 403 } } });
+    await renderSettings();
+
+    expect(screen.getByText("You don't have access")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Retry" }),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps the form when a revalidation fails over loaded data", async () => {
@@ -787,6 +841,29 @@ describe("SandboxSettings delete", () => {
 
     expect(await within(dialog).findByText("Sandbox is busy")).toBeVisible();
     expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("keeps the default backend selected and the form clean after a delete", async () => {
+    stubAcceptedSave({});
+    mockReads({ sandbox: { data: DOCKER_SANDBOX } });
+    await renderList(
+      <UnsavedChangesProvider>
+        <SandboxSettings orgId="org1" workspaceId="ws1" />
+      </UnsavedChangesProvider>,
+    );
+
+    const dialog = await openDelete();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith("Sandbox deleted"),
+    );
+
+    expect(screen.getByRole("combobox", { name: "Backend" })).toHaveTextContent(
+      "Docker",
+    );
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(false);
   });
 
   it("offers a forced delete when destroying the sandbox fails", async () => {

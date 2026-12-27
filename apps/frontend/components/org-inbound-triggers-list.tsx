@@ -74,7 +74,7 @@ export function OrgInboundTriggersList({ orgId }: { orgId: string }) {
           <EmptyCard
             icon={<Webhook />}
             title="No inbound triggers yet"
-            description="No workspace in this organization has an Inbound Trigger."
+            description="Inbound Triggers let a system outside Platypus start an Agent over HTTP. A Workspace Owner creates one with Create trigger in that Workspace's Triggers section."
           />
         }
         isEmpty={triggers.length === 0}

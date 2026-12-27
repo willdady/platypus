@@ -8,6 +8,7 @@ import {
 } from "@platypus/schemas";
 import {
   authMock,
+  authState,
   swrMock,
   push,
   toastError,
@@ -643,6 +644,88 @@ describe("AgentForm tool set load failure", () => {
   });
 });
 
+describe("AgentForm reference read failures", () => {
+  beforeEach(() => {
+    resetFormHarness();
+    registerSwrData();
+  });
+
+  it("shows the providers read failure with a retry", () => {
+    setDataFor("/providers", undefined);
+    setError(new Error("500"), "/providers");
+
+    renderCreateForm();
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(/Failed to load providers/);
+    expect(alert).toHaveTextContent(
+      /providers for this Workspace are unavailable/,
+    );
+    expect(alert).toHaveTextContent(/create this Agent/);
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("shows the skills read failure instead of hiding the Skills card", () => {
+    setDataFor("/skills", undefined);
+    setError(new Error("500"), "/skills");
+
+    renderCreateForm();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Failed to load skills/,
+    );
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("shows the Sub-Agent read failure instead of hiding the card", () => {
+    setDataFor("/agents", undefined);
+    setError(new Error("500"), "/agents");
+
+    render(<AgentForm orgId="org1" workspaceId="ws1" toolSets={[]} />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Failed to load agents/,
+    );
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("keeps an existing Agent's Skill choices, saying they are left unchanged", async () => {
+    setDataFor("/agents/a1", {
+      id: "a1",
+      name: "Bot",
+      description: "A helpful bot",
+      instructions: "Be helpful",
+      providerId: "p1",
+      modelId: "gpt-4o",
+      maxSteps: 5,
+      skillIds: ["s1"],
+    });
+    setDataFor("/skills", undefined);
+    setError(new Error("500"), "/skills");
+    const fetchMock = stubSaveSequence({ status: 200, body: { id: "a1" } });
+
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={[]}
+        agents={[]}
+        agentId="a1"
+      />,
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      /existing Skill choices are left unchanged/,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(
+      expectSentBodyToMatchSchema(fetchMock, agentUpdateSchema).skillIds,
+    ).toEqual(["s1"]);
+  });
+});
+
 describe("AgentForm loading gate", () => {
   beforeEach(() => {
     resetFormHarness();
@@ -658,6 +741,40 @@ describe("AgentForm loading gate", () => {
     expect(
       screen.queryByRole("button", { name: "Save" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("matches the avatar skeleton's circle to the Agent avatar", () => {
+    setLoading("/skills");
+
+    renderCreateForm();
+
+    const loading = screen.getByLabelText("Loading form");
+    /* eslint-disable testing-library/no-node-access */
+    expect(loading.querySelector(".size-20")).toHaveClass("rounded-full");
+    const cards = loading.querySelectorAll(".bg-card.rounded-xl");
+    expect(cards).toHaveLength(2);
+    cards.forEach((card) => expect(card).not.toHaveClass("mb-6"));
+    /* eslint-enable testing-library/no-node-access */
+  });
+
+  it("lets the FieldSet own the spacing between its cards", () => {
+    setDataFor("/skills", {
+      results: [{ id: "s1", name: "Writing", description: "Write well" }],
+    });
+    setDataFor("/agents", {
+      results: [{ id: "a2", name: "Helper", description: "Helps" }],
+    });
+
+    render(<AgentForm orgId="org1" workspaceId="ws1" toolSets={[]} />);
+
+    /* eslint-disable testing-library/no-node-access */
+    const skills = screen.getByText("Skills").closest("[data-slot='card']");
+    const subAgents = screen
+      .getByText("Sub-Agents")
+      .closest("[data-slot='card']");
+    /* eslint-enable testing-library/no-node-access */
+    expect(skills).not.toHaveClass("mb-6");
+    expect(subAgents).not.toHaveClass("mb-6");
   });
 
   it("holds the form back until the Sub-Agent candidates land", () => {
@@ -812,6 +929,40 @@ describe("AgentForm Skills search", () => {
       screen.getByRole("searchbox", { name: "Search skills" }),
     ).toBeEnabled();
     expect(screen.getByRole("switch", { name: "Analysis" })).toBeDisabled();
+    expect(
+      screen.getByRole("link", { name: "Organization settings" }),
+    ).toHaveAttribute("href", "/org1/settings/agents/a1");
+  });
+
+  it("tells a Workspace Owner to clone a Shared Agent instead of linking to admin settings", async () => {
+    authState.actor = "workspace-owner";
+    setDataFor("/agents/a1", {
+      id: "a1",
+      name: "Bot",
+      providerId: "p1",
+      modelId: "gpt-4o",
+      maxSteps: 5,
+      scope: "organization",
+      toolSetIds: [],
+      skillIds: [],
+      subAgentIds: [],
+    });
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={[]}
+        agents={[]}
+        agentId="a1"
+      />,
+    );
+    expect(await screen.findByDisplayValue("Bot")).toBeInTheDocument();
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(/Clone it/);
+    expect(
+      screen.queryByRole("link", { name: "Organization settings" }),
+    ).not.toBeInTheDocument();
   });
 });
 

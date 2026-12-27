@@ -43,4 +43,20 @@ describe("TurnAnnouncer", () => {
 
     expect(status()).toHaveTextContent("");
   });
+
+  it("announces a stopped reply as stopped", () => {
+    const { rerender } = render(<TurnAnnouncer status="streaming" stopped />);
+    rerender(<TurnAnnouncer status="ready" stopped />);
+
+    expect(status()).toHaveTextContent("Reply stopped.");
+  });
+
+  it("does not announce completion when the turn pauses for tool approval", () => {
+    const { rerender } = render(
+      <TurnAnnouncer status="streaming" awaitingApproval />,
+    );
+    rerender(<TurnAnnouncer status="ready" awaitingApproval />);
+
+    expect(status()).toHaveTextContent("");
+  });
 });

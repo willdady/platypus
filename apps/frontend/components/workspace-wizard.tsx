@@ -43,6 +43,7 @@ import {
 } from "@/components/ui/item";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyCard } from "@/components/empty-card";
+import { ReadErrorAlert } from "@/components/read-error-alert";
 import { ListError } from "@/components/list-state";
 import {
   InlineSkeleton,
@@ -121,7 +122,13 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
     withSandbox;
   useUnsavedChangesGuard(isDirty);
 
-  const { results: members } = useScopedList<Member>("members", { orgId });
+  const {
+    data: membersData,
+    results: members,
+    error: membersError,
+    mutate: mutateMembers,
+  } = useScopedList<Member>("members", { orgId });
+  const membersFailed = Boolean(membersError && !membersData);
   const {
     data: sharedProvidersData,
     results: sharedProviders,
@@ -314,6 +321,14 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
                 </SelectItem>
               ))}
             </FormSelectField>
+
+            {membersFailed && (
+              <ReadErrorAlert
+                error={membersError}
+                subject="members"
+                onRetry={() => void mutateMembers()}
+              />
+            )}
 
             <ExpandableTextarea
               id="workspace-context"

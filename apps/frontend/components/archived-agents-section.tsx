@@ -7,6 +7,7 @@ import type { ArchivedAgent } from "@platypus/schemas";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { ArchivedBadge } from "@/components/archived-badge";
 import { RowActionsMenu } from "@/components/row-actions-menu";
+import { ListError } from "@/components/list-state";
 import { Button } from "@/components/ui/button";
 import { useRestoreArchivedAgent } from "@/hooks/use-restore-archived-agent";
 import { useScopedList } from "@/hooks/use-scoped-list";
@@ -25,11 +26,28 @@ export function ArchivedAgentsSection({
   onRestored: () => Promise<unknown>;
 }) {
   const [open, setOpen] = useState(false);
-  const { results: agents, mutate } = useScopedList<ArchivedAgent>(
-    ARCHIVED_AGENTS_ENTITY,
-    scope,
-  );
+  const {
+    data,
+    results: agents,
+    error,
+    isLoading,
+    mutate,
+  } = useScopedList<ArchivedAgent>(ARCHIVED_AGENTS_ENTITY, scope);
   const { restoringId, restore } = useRestoreArchivedAgent(scope);
+
+  if (isLoading) return null;
+
+  if (error && !data) {
+    return (
+      <section className="mt-8" aria-label="Archived agents">
+        <ListError
+          error={error}
+          subject="archived agents"
+          onRetry={() => void mutate()}
+        />
+      </section>
+    );
+  }
 
   if (agents.length === 0) return null;
 

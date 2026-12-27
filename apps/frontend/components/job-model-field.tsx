@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { Settings2, TriangleAlert } from "lucide-react";
+import { useUnsavedChangesGuard } from "@/components/unsaved-changes-guard";
+import { deepEqual } from "@/lib/deep-equal";
 import {
   jobSettingsSchema,
   type JobSettings,
@@ -173,6 +175,9 @@ function JobSettingsDialog({
 }) {
   const [draft, setDraft] = useState(() => toDraft(settings));
   const [errors, setErrors] = useState<FormErrors>({});
+  const [initialDraft] = useState(() => toDraft(settings));
+  const isDirty = !deepEqual(toDraft(draft), initialDraft);
+  const confirmDiscard = useUnsavedChangesGuard(isDirty);
 
   const patch = (next: JobSettingsDraft) => {
     setDraft((prev) => ({ ...prev, ...next }));
@@ -193,7 +198,12 @@ function JobSettingsDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) confirmDiscard(onClose);
+      }}
+    >
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -232,7 +242,11 @@ function JobSettingsDialog({
             />
           </FieldSet>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => confirmDiscard(onClose)}
+            >
               {readOnly ? "Close" : "Cancel"}
             </Button>
             {!readOnly && <Button type="submit">Save</Button>}

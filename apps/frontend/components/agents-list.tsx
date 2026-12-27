@@ -33,6 +33,7 @@ import {
   AGENT_NAME_MAX_LENGTH,
   type Agent,
   type AgentResponse,
+  type ArchivedAgent,
   type Provider,
   type ToolSet,
   type Skill,
@@ -63,6 +64,7 @@ import { pickKeys, sortByName } from "@/lib/utils";
 import { FirstAgentForm } from "@/components/first-agent-form";
 import { ListFooter, ListPagination } from "@/components/list-pagination";
 import { shouldOfferFirstAgent } from "@/lib/first-agent";
+import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
 import { filterAgentsByName } from "@/lib/agent-sidebar";
 import {
   usePromoteShared,
@@ -142,11 +144,13 @@ export function AgentsList({
   } = useScopedList<SerializedAgent>("agents", scope);
 
   const {
+    data: toolSetsData,
     results: toolSets,
     error: toolSetsError,
     isLoading: isLoadingToolSets,
     mutate: mutateToolSets,
   } = useScopedList<ToolSet>("tools", scope);
+  const toolSetsFailed = Boolean(toolSetsError && !toolSetsData);
 
   const { results: providers, data: providersData } = useScopedList<Provider>(
     "providers",
@@ -154,11 +158,13 @@ export function AgentsList({
   );
 
   const {
+    data: skillsData,
     results: skills,
     error: skillsError,
     isLoading: isLoadingSkills,
     mutate: mutateSkills,
   } = useScopedList<Skill>("skills", scope);
+  const skillsFailed = Boolean(skillsError && !skillsData);
 
   const orgAgentDetach = useSharedDetach<SerializedAgent>({
     resourceType: "agent",
@@ -183,6 +189,12 @@ export function AgentsList({
       mutate,
     );
   };
+
+  const { results: archivedAgents } = useScopedList<ArchivedAgent>(
+    ARCHIVED_AGENTS_ENTITY,
+    scope,
+  );
+  const hasArchived = archivedAgents.length > 0;
 
   const agents = sortByName(pins.apply(allAgents));
   const { pinned: pinnedAgents, unpinned: unpinnedAgents } = splitPinned(
@@ -277,6 +289,8 @@ export function AgentsList({
 
   const referencesReady =
     !isLoadingToolSets && !isLoadingSkills && !toolSetsError && !skillsError;
+  const toolSetsUnavailable = isLoadingToolSets || toolSetsFailed;
+  const skillsUnavailable = isLoadingSkills || skillsFailed;
 
   const renderMenu = (agent: SerializedAgent) => {
     const isOrgScoped = agent.scope === "organization";
@@ -346,17 +360,21 @@ export function AgentsList({
     const skillNames = getSkillNames(agent.skillIds);
     const subAgentNames = getSubAgentNames(agent.subAgentIds);
     return (
-      <div className="flex gap-3 mt-auto overflow-hidden text-xs text-muted-foreground">
-        <CountTooltip
-          icon={<Wrench className="size-3" />}
-          noun="tool set"
-          names={toolSetNames}
-        />
-        <CountTooltip
-          icon={<Sparkles className="size-3" />}
-          noun="skill"
-          names={skillNames}
-        />
+      <div className="flex h-4 items-center gap-3 mt-auto overflow-hidden text-xs text-muted-foreground">
+        {!toolSetsUnavailable && (
+          <CountTooltip
+            icon={<Wrench className="size-3" />}
+            noun="tool set"
+            names={toolSetNames}
+          />
+        )}
+        {!skillsUnavailable && (
+          <CountTooltip
+            icon={<Sparkles className="size-3" />}
+            noun="skill"
+            names={skillNames}
+          />
+        )}
         <CountTooltip
           icon={<Bot className="size-3" />}
           noun="sub-agent"
@@ -400,6 +418,24 @@ export function AgentsList({
             className="w-full sm:w-64"
           />
         </ListToolbar>
+      )}
+      {(toolSetsFailed || skillsFailed) && (
+        <div className="mb-4 flex flex-col gap-2">
+          {toolSetsFailed && (
+            <ListError
+              error={toolSetsError}
+              subject="tool sets"
+              onRetry={() => void mutateToolSets()}
+            />
+          )}
+          {skillsFailed && (
+            <ListError
+              error={skillsError}
+              subject="skills"
+              onRetry={() => void mutateSkills()}
+            />
+          )}
+        </div>
       )}
       <EntityCardList
         items={page.items}
@@ -446,8 +482,12 @@ export function AgentsList({
           ) : (
             <EmptyCard
               icon={<Bot />}
-              title="No agents yet"
-              description="Create an agent to start talking to it in this workspace."
+              title={hasArchived ? "No active agents" : "No agents yet"}
+              description={
+                hasArchived
+                  ? "Archived agents appear in the Archived section below. Create an agent to start talking to it in this workspace."
+                  : "Create an agent to start talking to it in this workspace."
+              }
               action={actions}
             />
           )

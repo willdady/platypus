@@ -46,6 +46,9 @@ describe("A2aEndpointsPage", () => {
     expect(
       screen.getByText(/every run acts as you with every tool the agent has/),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(/a Tool call needing approval is refused/),
+    ).toBeInTheDocument();
   });
 
   it("keeps the warning above the endpoints", async () => {

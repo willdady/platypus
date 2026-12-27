@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Create Organization" };
 function OrganizationCreatePage() {
   return (
     <ProtectedRoute requireSuperAdmin={true}>
-      <main id={MAIN_CONTENT_ID}>
+      <main id={MAIN_CONTENT_ID} className="h-dvh overflow-y-auto pb-4">
         <ResourcePage
           backFallbackHref={appRoutes.home}
           title="Create Organization"

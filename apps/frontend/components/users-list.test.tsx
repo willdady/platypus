@@ -100,6 +100,17 @@ describe("UsersList row actions", () => {
 });
 
 describe("UsersList delete", () => {
+  it("says deleting a User also deletes their owned Workspaces and stops running work", async () => {
+    await renderUsers([target]);
+    await chooseRowMenuAction("Sam", "Delete");
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent(/Any Workspace they own is deleted too/);
+    expect(dialog).toHaveTextContent(
+      /stopping any running Session reply, Trigger run or A2A task in it first/,
+    );
+  });
+
   it("deletes through the request module, and revalidates without a success toast", async () => {
     const fetchMock = stubAcceptedSave();
 
@@ -136,7 +147,7 @@ describe("UsersList table states", () => {
   it("shows the empty state when no users came back", async () => {
     await renderUsers([]);
 
-    expect(screen.getByText("No users found.")).toBeInTheDocument();
+    expect(screen.getByText("No users yet")).toBeInTheDocument();
   });
 
   it("surfaces a failed read rather than rendering an empty list", async () => {
@@ -175,7 +186,7 @@ describe("UsersList table states", () => {
     expect(
       screen.getByRole("columnheader", { name: "Created" }),
     ).toBeInTheDocument();
-    expect(screen.queryByText("No users found.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No users yet")).not.toBeInTheDocument();
   });
 });
 

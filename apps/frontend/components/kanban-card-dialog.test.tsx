@@ -27,6 +27,7 @@ vi.mock("sonner", () => ({
 
 let comments: Serialized<KanbanCardComment>[] = [];
 let assignableAgents: { id: string; name: string }[] = [];
+let assignableAgentsError: Error | undefined;
 const mutateCommentsSpy = vi.fn();
 
 vi.mock("swr", () => ({
@@ -37,7 +38,11 @@ vi.mock("swr", () => ({
       return { data: { results: comments }, mutate: mutateCommentsSpy };
     }
     if (typeof key === "string" && key.includes("/agents")) {
-      return { data: { results: assignableAgents }, mutate: vi.fn() };
+      return {
+        data: assignableAgentsError ? undefined : { results: assignableAgents },
+        error: assignableAgentsError,
+        mutate: vi.fn(),
+      };
     }
     return { data: { results: [] }, mutate: vi.fn() };
   },
@@ -158,6 +163,7 @@ function openTab(name: "Details" | "Comments" | "History") {
 afterEach(() => {
   comments = [];
   assignableAgents = [];
+  assignableAgentsError = undefined;
   mutateCommentsSpy.mockClear();
   toastErrorSpy.mockClear();
   setViewportWidth(1024);
@@ -306,8 +312,9 @@ describe("KanbanCardDialog accessibility", () => {
     expect(
       screen.getByRole("combobox", { name: "Priority" }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Assignee" })).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Assignee Assign..." }),
+      screen.getByRole("button", { name: "Assign..." }),
     ).toBeInTheDocument();
   });
 
@@ -324,13 +331,54 @@ describe("KanbanCardDialog accessibility", () => {
 });
 
 describe("KanbanCardDialog assignee picker", () => {
+  it("names a resolved assignee when the agents read fails, and shows the error", () => {
+    assignableAgentsError = new Error("500");
+    render(
+      dialogElement({
+        card: {
+          ...card,
+          assignees: [{ type: "agent", id: "archived-agent" }],
+          resolvedAssignees: [
+            {
+              type: "agent",
+              id: "archived-agent",
+              name: "Old Bot",
+              image: null,
+            },
+          ],
+        },
+      }),
+    );
+
+    expect(screen.getByRole("button", { name: /Old Bot/ })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Failed to load agents/,
+    );
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("shows Unknown rather than Assign... for an assignee it cannot resolve", () => {
+    render(
+      dialogElement({
+        card: {
+          ...card,
+          assignees: [{ type: "agent", id: "gone-agent" }],
+          resolvedAssignees: [],
+        },
+      }),
+    );
+
+    expect(screen.getByRole("button", { name: /Unknown/ })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Assign/ }),
+    ).not.toBeInTheDocument();
+  });
+
   it("keeps a hidden Agent in the picker", async () => {
     assignableAgents = [{ id: "a1", name: "Hidden Helper" }];
     renderDialog();
 
-    const button = screen.getByRole("button", {
-      name: "Assignee Assign...",
-    });
+    const button = screen.getByRole("button", { name: "Assign..." });
     fireEvent.pointerDown(button, { button: 0, pointerId: 1 });
     fireEvent.pointerUp(button, { button: 0, pointerId: 1 });
     fireEvent.click(button, { button: 0 });

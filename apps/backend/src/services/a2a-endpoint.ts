@@ -61,6 +61,12 @@ type A2aTokenRow = typeof a2aTokenTable.$inferSelect;
 
 export const A2A_TOKEN_PREFIX = "pa2a_";
 
+const endpointWithAgentColumns = {
+  ...getTableColumns(a2aEndpointTable),
+  agentName: agentTable.name,
+  agentArchivedAt: agentTable.archivedAt,
+};
+
 export const toPublicToken = (row: A2aTokenRow) => {
   const { tokenHash: _tokenHash, tokenNotice: _tokenNotice, ...rest } = row;
   return { ...rest, tokenStatus: bearerTokenStatus(row) };
@@ -81,9 +87,7 @@ export const listA2aEndpoints = async (
     .as("live_tokens");
   const rows = await db
     .select({
-      ...getTableColumns(a2aEndpointTable),
-      agentName: agentTable.name,
-      agentArchivedAt: agentTable.archivedAt,
+      ...endpointWithAgentColumns,
       liveTokenCount: live.count,
     })
     .from(a2aEndpointTable)
@@ -98,13 +102,29 @@ export const listA2aEndpoints = async (
 };
 
 export const getA2aEndpoint = async (workspaceId: string, id: string) => {
-  const endpoint = await requireOwned(db, "a2aEndpoint", { id, workspaceId });
+  const [row] = await db
+    .select(endpointWithAgentColumns)
+    .from(a2aEndpointTable)
+    .innerJoin(agentTable, eq(agentTable.id, a2aEndpointTable.agentId))
+    .where(
+      and(
+        eq(a2aEndpointTable.id, id),
+        eq(a2aEndpointTable.workspaceId, workspaceId),
+      ),
+    )
+    .limit(1);
+  if (!row) throw new NotFoundError("A2A endpoint not found");
+  const { agentArchivedAt, ...endpoint } = row;
   const tokens = await db
     .select()
     .from(a2aTokenTable)
     .where(eq(a2aTokenTable.endpointId, id))
     .orderBy(asc(a2aTokenTable.createdAt));
-  return { ...endpoint, tokens: tokens.map(toPublicToken) };
+  return {
+    ...endpoint,
+    agentArchived: agentArchivedAt != null,
+    tokens: tokens.map(toPublicToken),
+  };
 };
 
 export const createA2aEndpoint = async (

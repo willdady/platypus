@@ -122,7 +122,11 @@ export function RunTimeline({
                   type: row.event.type,
                   toolName: row.event.toolName,
                   modelSwitch: row.event.modelSwitch,
-                  status: row.event.status,
+                  // why: a run that ended never leaves a live event behind
+                  status:
+                    row.end.kind === "unknown" && row.event.status === "running"
+                      ? "unknown"
+                      : row.event.status,
                   error: row.event.error?.message
                     ? row.event.error.truncated
                       ? `${row.event.error.message}… (truncated)`

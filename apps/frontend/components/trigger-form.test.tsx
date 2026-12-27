@@ -10,6 +10,7 @@ import {
   authMock,
   swrMock,
   setDataFor,
+  setError,
   setLoading,
   resetFormHarness,
   authState,
@@ -48,6 +49,7 @@ function savedUpdateBody(fetchMock: ReturnType<typeof vi.fn>) {
 
 beforeEach(() => {
   resetFormHarness();
+  authState.ownsWorkspace = true;
   setDataFor("/agents", { results: agents });
   setDataFor("/boards", { results: boards });
 });
@@ -269,6 +271,95 @@ describe("TriggerForm — success feedback", () => {
       expect(toastSuccess).toHaveBeenCalledWith("Trigger deleted"),
     );
     expect(push).toHaveBeenCalledWith("/org1/workspace/ws1");
+  });
+});
+
+describe("TriggerForm — secondary reads", () => {
+  it("shows the agents read failure with a retry", async () => {
+    setDataFor("/agents", undefined);
+    setError(new Error("500"), "/agents");
+    render(<TriggerForm orgId="org1" workspaceId="ws1" />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Failed to load agents/,
+    );
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("shows the boards read failure in the event filter", async () => {
+    setDataFor("/boards", undefined);
+    setError(new Error("500"), "/boards");
+    await renderEventTriggerForm();
+    fireEvent.click(screen.getByLabelText("card.updated"));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Failed to load boards/,
+    );
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("shows the columns read failure after a board is picked", async () => {
+    setDataFor("/boards/board-1/state", undefined);
+    setError(new Error("500"), "/boards/board-1/state");
+    await renderEventTriggerForm();
+    fireEvent.click(screen.getByLabelText("card.updated"));
+    await selectOption("All boards", "Board One");
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Failed to load columns/,
+    );
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+});
+
+describe("TriggerForm — read-only", () => {
+  it("explains the read-only create form to a non-Owner and hides Save", async () => {
+    authState.ownsWorkspace = false;
+    render(<TriggerForm orgId="org1" workspaceId="ws1" />);
+
+    expect(await screen.findByText("Read-only")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Only the Workspace Owner can create or edit Triggers/),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toBeDisabled();
+    expect(screen.getByLabelText("Instruction")).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Save" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides the inbound token actions from a non-Owner", async () => {
+    authState.ownsWorkspace = false;
+    setDataFor("/triggers/trigger-1", {
+      id: "trigger-1",
+      workspaceId: "ws1",
+      agentId: "agent-1",
+      name: "Ready for AI",
+      instruction: "Work the issue",
+      type: "inbound",
+      config: { inputs: [], tokenExpiryDays: 90 },
+      enabled: true,
+      maxRunsToKeep: 10,
+      tokenStatus: "active",
+      tokenExpiresAt: "2099-01-01T00:00:00.000Z",
+    });
+    render(
+      <TriggerForm orgId="org1" workspaceId="ws1" triggerId="trigger-1" />,
+    );
+
+    expect(await screen.findByDisplayValue("Ready for AI")).toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", { name: "Trigger Type" }),
+    ).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Regenerate" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Update" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Delete/ }),
+    ).not.toBeInTheDocument();
   });
 });
 

@@ -21,6 +21,7 @@ import {
   MessageResponse,
 } from "@/components/ai-elements/message";
 import { FetchErrorNotice } from "@/components/fetch-error-notice";
+import { ListError } from "@/components/list-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TriggerRunRowSkeleton } from "@/components/trigger-run-row-skeleton";
 import { LoadingRegion } from "@/components/list-skeletons";
@@ -92,14 +93,18 @@ function TriggerRunDetailPage({
 
   const runIsLive =
     data?.run.status === "running" || data?.run.status === "pending";
-  const { results: delegatedResults, mutate: mutateDelegated } =
-    useAgentSessionPages({
-      scope,
-      params: { parentAgentSessionId: runId },
-      pageSize: 100,
-      fetchAll: true,
-      refreshInterval: runIsLive ? RUN_DETAIL_POLL_MS : 0,
-    });
+  const {
+    results: delegatedResults,
+    error: delegatedError,
+    loaded: delegatedLoaded,
+    mutate: mutateDelegated,
+  } = useAgentSessionPages({
+    scope,
+    params: { parentAgentSessionId: runId },
+    pageSize: 100,
+    fetchAll: true,
+    refreshInterval: runIsLive ? RUN_DETAIL_POLL_MS : 0,
+  });
   const wasRunLive = useRef(runIsLive);
   useEffect(() => {
     const ended = wasRunLive.current && !runIsLive;
@@ -190,6 +195,17 @@ function TriggerRunDetailPage({
                     </MessageContent>
                   </Message>
                 </div>
+              </section>
+            )}
+
+            {Boolean(delegatedError) && !delegatedLoaded && (
+              <section>
+                <SectionHeading>Delegated tasks</SectionHeading>
+                <ListError
+                  error={delegatedError}
+                  subject="delegated tasks"
+                  onRetry={() => void mutateDelegated()}
+                />
               </section>
             )}
 

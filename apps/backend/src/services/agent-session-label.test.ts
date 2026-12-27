@@ -56,6 +56,35 @@ describe("session labels", () => {
     ).toBe("2026-03-04 · report.pdf");
   });
 
+  it("ignores the synthetic attachments-only text and labels by the file", () => {
+    expect(
+      agentSessionLabelFromParts({
+        createdAt,
+        lastTurnAt: null,
+        parts: [
+          { type: "text", text: "Sent with attachments" },
+          { type: "file", filename: "report.pdf" },
+        ],
+      }),
+    ).toBe("2026-03-04 · report.pdf");
+  });
+
+  it("labels a Sandbox-only message by its upload path, not New session", () => {
+    expect(
+      agentSessionLabelFromParts({
+        createdAt,
+        lastTurnAt: null,
+        parts: [
+          { type: "text", text: "Sent with attachments" },
+          {
+            type: "data-sandbox-upload",
+            data: { path: "data.csv", size: 12 },
+          },
+        ],
+      }),
+    ).toBe("2026-03-04 · data.csv");
+  });
+
   it("stays readable for a Session with neither text nor files", () => {
     expect(
       agentSessionLabelFromParts({ createdAt, lastTurnAt: null, parts: [] }),

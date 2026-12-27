@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import type { SandboxUpload } from "@platypus/schemas";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { writeAt } from "@/lib/api-write";
+import { silentSubmitError } from "@/lib/silent-submit-error";
 
 export function useSandboxUploads(fileUrl: string) {
   const landed = useRef(new WeakMap<File, SandboxUpload>());
@@ -35,7 +36,7 @@ export function useSandboxUploads(fileUrl: string) {
   const upload = async (files: File[]): Promise<SandboxUpload[]> => {
     if (running.current) {
       toast.info("Still uploading to the Sandbox");
-      throw new Error("Sandbox uploads already running");
+      throw silentSubmitError();
     }
     if (!files.length) return [];
     running.current = true;
@@ -57,13 +58,13 @@ export function useSandboxUploads(fileUrl: string) {
         let result = await put(path, file, false);
         if (result.outcome === "conflict") {
           if (!(await confirmOverwrite(path))) {
-            throw new Error(`Not overwriting ${path}`);
+            throw silentSubmitError();
           }
           result = await put(path, file, true);
         }
         if (result.outcome !== "success") {
           toast.error(result.message);
-          throw new Error(result.message);
+          throw silentSubmitError();
         }
         record = { path, size: file.size };
         landed.current.set(file, record);

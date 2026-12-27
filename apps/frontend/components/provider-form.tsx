@@ -29,7 +29,6 @@ import { ListState } from "@/components/list-state";
 import { ModelEntryDialog } from "@/components/model-entry-dialog";
 import { JobModelField } from "@/components/job-model-field";
 import {
-  Building,
   Check,
   Loader2,
   OctagonX,
@@ -41,6 +40,7 @@ import {
   X,
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { ReadOnlyAlert } from "@/components/read-only-alert";
 import { SelectGroup, SelectItem, SelectLabel } from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
@@ -888,11 +888,13 @@ function ProviderForm({
     }
   };
 
-  const isReadOnly =
+  const isSharedReadOnly =
     formScope === "workspace" && provider?.scope === "organization";
+  const isDelegationReadOnly = !!workspaceId && !canConfigureInWorkspace;
+  const isReadOnly = isSharedReadOnly || isDelegationReadOnly;
   const showBaseUrl =
     providerAllowsBaseUrl(formData.providerType, formData.apiKey) ||
-    (isReadOnly && provider.apiKeySet.configured);
+    (isReadOnly && provider?.apiKeySet?.configured === true);
 
   const showEmbeddingTest = canTest && !isReadOnly;
   const embeddingVerdict = testResults.embedding;
@@ -916,15 +918,18 @@ function ProviderForm({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      {isReadOnly && (
-        <Alert className="mb-6">
-          <Building />
-          <AlertTitle>Read-only</AlertTitle>
-          <AlertDescription>
-            This provider is managed at the organization level and cannot be
-            edited from this workspace.
-          </AlertDescription>
-        </Alert>
+      {isSharedReadOnly ? (
+        <ReadOnlyAlert>
+          This Provider is managed at the Organization level and cannot be
+          edited from this Workspace.
+        </ReadOnlyAlert>
+      ) : (
+        isDelegationReadOnly && (
+          <ReadOnlyAlert>
+            Owner-managed Providers are turned off for this Workspace, so only
+            an Organization admin can edit its Providers.
+          </ReadOnlyAlert>
+        )
       )}
       {nativeSelectedButUnavailable && !isReadOnly && (
         <Alert variant="warning" className="mb-6">

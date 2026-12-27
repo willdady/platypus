@@ -8,6 +8,7 @@ import {
 import {
   authMock,
   mockScopedSWR,
+  mutate,
   renderList,
   resetListHarness,
   stubAcceptedSave,
@@ -121,6 +122,23 @@ describe("TransferWorkspaceAction", () => {
     });
   });
 
+  it("shows the members read failure with a retry instead of hiding the action", async () => {
+    mockScopedSWR(
+      {
+        "/workspaces/ws-1": { data: workspace },
+        "/members": { error: new Error("500") },
+      },
+      { strict: true },
+    );
+    await renderAction();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Failed to load members/,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mutate).toHaveBeenCalled();
+  });
+
   it("shows a field-mapped refusal on the recipient field, without a toast", async () => {
     mockScopedSWR(
       {
@@ -143,5 +161,34 @@ describe("TransferWorkspaceAction", () => {
     expect(await screen.findByText("Not eligible")).toBeInTheDocument();
     expect(toastError).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("clears a stale field error when the dialog reopens", async () => {
+    mockScopedSWR(
+      {
+        "/workspaces/ws-1": { data: workspace },
+        "/members": [memberOf("u-old", "Olive"), memberOf("u-new", "Nina")],
+      },
+      { strict: true },
+    );
+    stubRejectedSave([{ path: ["newOwnerId"], message: "Not eligible" }], 400);
+    await renderAction();
+
+    fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
+    await selectOption(
+      screen.getByRole("combobox", { name: "New owner" }),
+      "Nina (u-new@example.com)",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
+    expect(await screen.findByText("Not eligible")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
+    expect(screen.queryByText("Not eligible")).not.toBeInTheDocument();
   });
 });

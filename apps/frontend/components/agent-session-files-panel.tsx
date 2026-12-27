@@ -9,7 +9,8 @@ import { ListError, ListState } from "@/components/list-state";
 import { LoadingRegion, SkeletonLine } from "@/components/list-skeletons";
 import { type Scope, type Serialized } from "@/lib/api-write";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
-import { messageAttachments } from "@/lib/message-parts";
+import { attachmentKind, messageAttachments } from "@/lib/message-parts";
+import { FILE_KIND_ICONS, fileKindLabel } from "@/lib/file-kind";
 import {
   isSteeringMessagePart,
   sandboxUploadOfSteeringPart,
@@ -25,7 +26,6 @@ import {
   ArtifactRow,
   OfferedFileRow,
   offeredFiles,
-  iconFor,
   TrayRow,
 } from "./offered-files";
 import type { OfferedFile } from "./offered-files";
@@ -202,14 +202,9 @@ export function AgentSessionFilesPanel({
     >
       <div className="flex items-center justify-between border-b px-4 py-3">
         <h2 className="font-medium text-sm">Files in this session</h2>
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          aria-label="Close files panel"
-          onClick={onClose}
-        >
+        <IconAction label="Close files panel" onClick={onClose}>
           <XIcon />
-        </Button>
+        </IconAction>
       </div>
       <div className="flex-1 overflow-y-auto p-4">
         {empty ? (
@@ -222,44 +217,50 @@ export function AgentSessionFilesPanel({
                   Uploaded
                 </h3>
                 <ul aria-label="Uploaded" className="flex flex-col gap-2">
-                  {data.attachments.map((file, index) => (
-                    <TrayRow
-                      key={`${file.url}-${index}`}
-                      icon={iconFor(file.name)}
-                      name={file.name}
-                      fullName={file.name}
-                      detail={
-                        <span className="min-w-0 truncate">
-                          {file.mediaType}
-                        </span>
-                      }
-                    >
-                      {!isEmbeddedFile(file.url) && (
-                        <Button size="sm" asChild>
-                          <a href={file.url} target="_blank" rel="noreferrer">
-                            <ArrowUpRightIcon /> Open
-                          </a>
-                        </Button>
-                      )}
-                      {isEmbeddedText(file.url) && (
-                        <Button
-                          size="sm"
-                          onClick={() => openEmbeddedText(file.url)}
-                        >
-                          <ArrowUpRightIcon /> Open
-                        </Button>
-                      )}
-                      <IconAction
-                        label="Download"
-                        variant="outline"
-                        plainAnchor
-                        href={file.url}
-                        download={file.name}
+                  {data.attachments.map((file, index) => {
+                    const kind = attachmentKind({
+                      filename: file.name,
+                      mediaType: file.mediaType ?? "",
+                    });
+                    return (
+                      <TrayRow
+                        key={`${file.url}-${index}`}
+                        icon={FILE_KIND_ICONS[kind]}
+                        name={file.name}
+                        fullName={file.name}
+                        detail={
+                          <span className="min-w-0 truncate">
+                            {fileKindLabel(kind, file.name, file.mediaType)}
+                          </span>
+                        }
                       >
-                        <DownloadIcon />
-                      </IconAction>
-                    </TrayRow>
-                  ))}
+                        {!isEmbeddedFile(file.url) && (
+                          <Button size="sm" asChild>
+                            <a href={file.url} target="_blank" rel="noreferrer">
+                              <ArrowUpRightIcon /> Open
+                            </a>
+                          </Button>
+                        )}
+                        {isEmbeddedText(file.url) && (
+                          <Button
+                            size="sm"
+                            onClick={() => openEmbeddedText(file.url)}
+                          >
+                            <ArrowUpRightIcon /> Open
+                          </Button>
+                        )}
+                        <IconAction
+                          label="Download"
+                          variant="outline"
+                          plainAnchor
+                          href={file.url}
+                          download={file.name}
+                        >
+                          <DownloadIcon />
+                        </IconAction>
+                      </TrayRow>
+                    );
+                  })}
                   {data.uploads.map((upload, index) => (
                     // why: an upload offered back unchanged is listed only here, so its download lives here too
                     <OfferedFileRow

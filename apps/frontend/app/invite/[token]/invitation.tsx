@@ -39,10 +39,11 @@ export default function InviteTokenPage() {
     window.history.replaceState(null, "", withBasePath(appRoutes.invite));
   }, []);
 
-  const { data, error, isLoading } = useSWR<
-    Serialized<InvitationLinkResolution> | null,
-    unknown
-  >(
+  const {
+    data,
+    isLoading,
+    mutate: refetchInvitation,
+  } = useSWR<Serialized<InvitationLinkResolution> | null, unknown>(
     backendUrl && redeemToken
       ? joinUrl(backendUrl, `/invitation-links/${redeemToken}`)
       : null,
@@ -161,13 +162,26 @@ export default function InviteTokenPage() {
     );
   }
 
-  if (error !== undefined || !data) {
+  if (data === null) {
     return (
       <AuthShell title="Invitation not found" className="gap-4 text-center">
         <p className="text-muted-foreground">
           This invitation link is not valid. It may have already been used,
           declined, or expired. Ask whoever invited you to send a new one.
         </p>
+      </AuthShell>
+    );
+  }
+
+  if (!data) {
+    return (
+      <AuthShell title="Couldn't load invitation" className="gap-4 text-center">
+        <p className="text-muted-foreground">
+          This invitation couldn&apos;t be loaded. Try again in a moment.
+        </p>
+        <Button onClick={() => void refetchInvitation()} className="w-full">
+          Retry
+        </Button>
       </AuthShell>
     );
   }

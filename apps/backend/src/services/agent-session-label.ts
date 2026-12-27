@@ -1,7 +1,10 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../index.ts";
 import { agentSessionMessage, trigger, triggerRun } from "../db/schema.ts";
-import { AGENT_SESSION_LABEL_TEXT_MAX_LENGTH } from "@platypus/schemas";
+import {
+  AGENT_SESSION_LABEL_TEXT_MAX_LENGTH,
+  ATTACHMENTS_ONLY_TEXT,
+} from "@platypus/schemas";
 import { activePathOf } from "./agent-session-messages.ts";
 import { lastActiveAtOf } from "./agent-session-activity.ts";
 
@@ -15,6 +18,7 @@ type AgentSessionLabelPart = {
   type?: unknown;
   text?: unknown;
   filename?: unknown;
+  data?: { path?: unknown } | null;
 };
 
 type TreeRow = {
@@ -39,16 +43,27 @@ const firstLine = (text: string): string | undefined => {
 };
 
 const messagePreview = (parts: AgentSessionLabelPart[]): string | undefined => {
+  const hasAttachments = parts.some(
+    (part) => part.type === "file" || part.type === "data-sandbox-upload",
+  );
   for (const part of parts) {
     if (part.type === "text" && typeof part.text === "string") {
       const line = firstLine(part.text);
-      if (line) return line;
+      if (line && !(hasAttachments && line === ATTACHMENTS_ONLY_TEXT)) {
+        return line;
+      }
     }
   }
   for (const part of parts) {
     if (part.type === "file" && typeof part.filename === "string") {
       const name = part.filename.trim();
       if (name) return name;
+    }
+  }
+  for (const part of parts) {
+    if (part.type === "data-sandbox-upload") {
+      const path = part.data?.path;
+      if (typeof path === "string" && path.trim()) return path.trim();
     }
   }
   return undefined;

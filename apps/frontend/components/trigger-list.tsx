@@ -7,7 +7,7 @@ import { ALL } from "@/lib/search-params";
 import { TOKEN_STATUS_LABELS, TOKEN_STATUS_VARIANTS } from "@/lib/bearer-token";
 import { pickKeys, sortByName } from "@/lib/utils";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
-import { ListState } from "@/components/list-state";
+import { ListError, ListState } from "@/components/list-state";
 import { CardGridSkeleton, SkeletonLine } from "@/components/list-skeletons";
 import { EntityCardList } from "@/components/entity-card-list";
 import { RowActionsMenu } from "@/components/row-actions-menu";
@@ -61,7 +61,7 @@ import {
   type WriteOutcome,
 } from "@/lib/api-write";
 import { parseCloneBody } from "@/lib/parse-write-body";
-import { useBackendUrl } from "@/components/auth-provider";
+import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import { useSWRConfig } from "swr";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useListParams } from "@/hooks/use-list-params";
@@ -234,6 +234,7 @@ export function TriggerList({
     : ALL;
 
   const scope: Scope = { orgId, workspaceId };
+  const { ownsWorkspace } = useAuth();
 
   const backendUrl = useBackendUrl();
   const { mutate: mutateCache } = useSWRConfig();
@@ -252,7 +253,13 @@ export function TriggerList({
     results: triggerRows,
   } = useScopedList<Trigger>(triggerListEntity({ includeFired: true }), scope);
 
-  const { results: agents } = useScopedList<Agent>("agents", scope);
+  const {
+    data: agentsData,
+    results: agents,
+    error: agentsError,
+    mutate: mutateAgents,
+  } = useScopedList<Agent>("agents", scope);
+  const agentsFailed = Boolean(agentsError && !agentsData);
 
   const agentsById = Object.fromEntries(agents.map((a) => [a.id, a]));
 
@@ -313,11 +320,13 @@ export function TriggerList({
     <>
       {content}
       <ListFooter pagination={pagination}>
-        <Button variant="outline" asChild>
-          <Link href={routes.triggers.create}>
-            <Plus /> Create trigger
-          </Link>
-        </Button>
+        {ownsWorkspace && (
+          <Button variant="outline" asChild>
+            <Link href={routes.triggers.create}>
+              <Plus /> Create trigger
+            </Link>
+          </Button>
+        )}
         <Button variant="outline" asChild>
           <Link href={routes.triggerRuns.root}>
             <History /> Trigger runs
@@ -370,13 +379,34 @@ export function TriggerList({
 
   const page = pageItems(shown, TRIGGERS_PAGE_SIZE);
 
-  const empty = !allTriggers.length ? (
-    <ListState variant="empty">No triggers yet.</ListState>
-  ) : !triggers.length ? null : (
+  const showFiredDisabled = typeFilter === "event" || typeFilter === "inbound";
+  const hasHiddenFiredTrigger =
+    !showFired &&
+    !showFiredDisabled &&
+    allTriggers.some(
+      (trigger) =>
+        hasFired(trigger) &&
+        (typeFilter === ALL || trigger.type === typeFilter),
+    );
+  const noTypeTriggers = (
     <ListState variant="empty">
       No {typeFilter === ALL ? "matching" : TRIGGER_TYPE_LABELS[typeFilter]}{" "}
       triggers to show.
     </ListState>
+  );
+
+  const empty = !allTriggers.length ? (
+    <ListState variant="empty">No triggers yet.</ListState>
+  ) : !triggers.length ? (
+    hasHiddenFiredTrigger ? (
+      <ListState variant="empty">
+        Only fired triggers here. Turn on Show fired to see them.
+      </ListState>
+    ) : (
+      noTypeTriggers
+    )
+  ) : (
+    noTypeTriggers
   );
 
   const renderBadges = (trigger: Serialized<Trigger>) => (
@@ -459,10 +489,14 @@ export function TriggerList({
     <RowActionsMenu
       name={trigger.name}
       edit={{ href: routes.triggers.detail(trigger.id) }}
-      clone={{ onSelect: () => setTriggerToClone(trigger) }}
+      clone={
+        ownsWorkspace
+          ? { onSelect: () => setTriggerToClone(trigger) }
+          : undefined
+      }
       toggle={
         // why: a fired One-off is spent, so it has no Enable toggle
-        hasFired(trigger)
+        !ownsWorkspace || hasFired(trigger)
           ? undefined
           : {
               enabled: trigger.enabled,
@@ -470,13 +504,26 @@ export function TriggerList({
               disabled: toggle.isToggling(trigger.id),
             }
       }
-      remove={{ onSelect: () => deleteFlow.request(trigger) }}
+      remove={
+        ownsWorkspace
+          ? { onSelect: () => deleteFlow.request(trigger) }
+          : undefined
+      }
     />
   );
 
   return withFooter(
     <>
       {controls}
+      {agentsFailed && (
+        <div className="mb-4">
+          <ListError
+            error={agentsError}
+            subject="agents"
+            onRetry={() => void mutateAgents()}
+          />
+        </div>
+      )}
       <EntityCardList
         items={page.items}
         ghosts={page}

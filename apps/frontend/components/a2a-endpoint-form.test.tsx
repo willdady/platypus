@@ -185,6 +185,47 @@ describe("A2aEndpointForm", () => {
     ).toMatchObject({ name: "Helper" });
   });
 
+  it("issues a token on Enter in Token name without submitting the endpoint", async () => {
+    setDataFor("/a2a-endpoints/ep-1", endpoint);
+    const fetchMock = stubAcceptedSave({
+      ...endpoint.tokens[0],
+      id: "tok-2",
+      name: "Rovo",
+      token: "pa2a_secret",
+    });
+    render(
+      <A2aEndpointForm orgId="org1" workspaceId="ws1" endpointId="ep-1" />,
+    );
+
+    const tokenName = screen.getByLabelText("Token name");
+    fireEvent.change(tokenName, { target: { value: "Rovo" } });
+    await setupUser().type(tokenName, "{Enter}");
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const calls = fetchMock.mock.calls as [string, RequestInit][];
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0]).toBe(
+      "http://test/organizations/org1/workspaces/ws1/a2a-endpoints/ep-1/tokens",
+    );
+    expect(calls[0][1]).toMatchObject({ method: "POST" });
+    expect(
+      expectSentBodyToMatchSchema(fetchMock, a2aTokenCreateSchema),
+    ).toEqual({ name: "Rovo", expiryDays: 90 });
+  });
+
+  it("does not submit the endpoint on Enter in an empty Token name", async () => {
+    setDataFor("/a2a-endpoints/ep-1", endpoint);
+    const fetchMock = stubAcceptedSave(endpoint);
+    render(
+      <A2aEndpointForm orgId="org1" workspaceId="ws1" endpointId="ep-1" />,
+    );
+
+    await setupUser().type(screen.getByLabelText("Token name"), "{Enter}");
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("lands on the token name when opened just after create", async () => {
     window.location.hash = "#access";
     const scrollIntoView = vi
@@ -465,6 +506,12 @@ describe("A2aEndpointForm", () => {
       <A2aEndpointForm orgId="org1" workspaceId="ws1" endpointId="ep-1" />,
     );
 
+    expect(screen.getByText("Read-only")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Only the Workspace Owner can create or edit A2A endpoints/,
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText("Name")).toBeDisabled();
     expect(screen.getByText("Hermes")).toBeInTheDocument();
     expect(
@@ -479,6 +526,40 @@ describe("A2aEndpointForm", () => {
     expect(
       screen.queryByRole("button", { name: "Regenerate token Hermes" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("is read-only with an explanation on the create URL for a non-Owner", () => {
+    asOwner(false);
+    render(<A2aEndpointForm orgId="org1" workspaceId="ws1" />);
+
+    expect(screen.getByText("Read-only")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Only the Workspace Owner can create or edit A2A endpoints/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Save" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows an archived Agent by name in the disabled Agent picker", () => {
+    setDataFor("/agents", { results: [{ id: "agent-2", name: "Scout" }] });
+    setDataFor("/a2a-endpoints/ep-1", {
+      ...endpoint,
+      agentId: "agent-gone",
+      agentName: "Gone",
+      agentArchived: true,
+      tokens: [],
+    });
+    render(
+      <A2aEndpointForm orgId="org1" workspaceId="ws1" endpointId="ep-1" />,
+    );
+
+    expect(screen.getByRole("combobox", { name: "Agent" })).toHaveTextContent(
+      "Gone (archived)",
+    );
   });
 });
 

@@ -327,7 +327,7 @@ describe("AppSidebar Agents list", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Filter agents" }), {
       target: { value: "zzz" },
     });
-    expect(screen.getByText("No agents match")).toBeInTheDocument();
+    expect(screen.getByText("No agents match.")).toBeInTheDocument();
   });
 
   it("shows the replying spinner and polls every 3 seconds while an Agent runs, else every 30 seconds", () => {
@@ -366,9 +366,9 @@ describe("AppSidebar Agents list", () => {
     renderSidebar();
 
     expect(
-      screen.getByText("Add a provider to start a session"),
+      screen.getByText("Add a provider to start a session."),
     ).toBeInTheDocument();
-    expect(screen.queryByText("No agents yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("No agents yet.")).not.toBeInTheDocument();
   });
 
   it("asks an Owner without Provider management to ask an Org Admin", () => {
@@ -381,7 +381,7 @@ describe("AppSidebar Agents list", () => {
     renderSidebar();
 
     expect(
-      screen.getByText("Ask an organization admin to add a provider"),
+      screen.getByText("Ask an organization admin to add a provider."),
     ).toBeInTheDocument();
   });
 
@@ -390,7 +390,7 @@ describe("AppSidebar Agents list", () => {
     setRead("agents", { results: [] });
     renderSidebar();
 
-    expect(screen.getByText("No agents yet")).toBeInTheDocument();
+    expect(screen.getByText("No agents yet.")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Create your first agent" }),
     ).toHaveAttribute("href", "/org1/workspace/ws1");
@@ -419,7 +419,7 @@ describe("AppSidebar Agents list", () => {
 
     setRead("agents", { results: [] });
     rerender(sidebarView());
-    expect(screen.getByText("No agents yet")).toBeInTheDocument();
+    expect(screen.getByText("No agents yet.")).toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: "Create your first agent" }),
     ).not.toBeInTheDocument();
@@ -620,7 +620,7 @@ describe("AppSidebar hidden Agents", () => {
       target: { value: "zzz" },
     });
 
-    expect(screen.getByText("No agents match")).toBeInTheDocument();
+    expect(screen.getByText("No agents match.")).toBeInTheDocument();
     expect(
       screen.queryByRole("group", { name: "Hidden" }),
     ).not.toBeInTheDocument();
@@ -632,8 +632,8 @@ describe("AppSidebar hidden Agents", () => {
     });
     renderSidebar();
 
-    expect(screen.getByText("All agents are hidden")).toBeInTheDocument();
-    expect(screen.queryByText("No agents yet")).not.toBeInTheDocument();
+    expect(screen.getByText("All agents are hidden.")).toBeInTheDocument();
+    expect(screen.queryByText("No agents yet.")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: "Create your first agent" }),
     ).not.toBeInTheDocument();

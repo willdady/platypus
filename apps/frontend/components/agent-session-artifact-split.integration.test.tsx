@@ -45,7 +45,7 @@ describe("the split's divider", () => {
     expect(divider).toHaveAttribute("aria-valuenow");
     expect(divider).toHaveAttribute("aria-valuemin");
     expect(divider).toHaveAttribute("aria-valuemax");
-    expect(divider).toHaveAttribute("aria-label", "Resize the Artifact panel");
+    expect(divider).toHaveAttribute("aria-label", "Resize the panel");
 
     divider.focus();
     expect(divider).toHaveFocus();

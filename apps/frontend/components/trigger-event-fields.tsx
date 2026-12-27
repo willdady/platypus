@@ -10,6 +10,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { SelectItem } from "@/components/ui/select";
 import { FormSelectField } from "@/components/form-select-field";
+import { ReadErrorAlert } from "@/components/read-error-alert";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useEffect, useState } from "react";
@@ -59,11 +60,23 @@ function TriggerEventFields({
     saved?.filters?.changedFields || [],
   );
 
-  const { results: boards } = useScopedList<KanbanBoard>("boards", scope);
-  const { data: boardStateData } = useScopedSWR<KanbanBoardState>(
+  const {
+    data: boardsData,
+    results: boards,
+    error: boardsError,
+    mutate: mutateBoards,
+  } = useScopedList<KanbanBoard>("boards", scope);
+  const boardsFailed = Boolean(boardsError && !boardsData);
+
+  const {
+    data: boardStateData,
+    error: boardStateError,
+    mutate: mutateBoardState,
+  } = useScopedSWR<KanbanBoardState>(
     `boards/${filterBoardId}/state`,
     filterBoardId ? scope : null,
   );
+  const columnsFailed = Boolean(boardStateError && !boardStateData);
   const columns = boardStateData?.columns || [];
 
   useEffect(() => {
@@ -145,42 +158,60 @@ function TriggerEventFields({
 
       {selectedEvents.some((e) => e.startsWith("card.")) && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <FormSelectField
-            label="Only cards in this Board"
-            name="trigger-filter-board"
-            value={filterBoardId || "__all__"}
-            onValueChange={(value) => {
-              setFilterBoardId(value === "__all__" ? "" : value);
-              setFilterColumnId("");
-            }}
-            placeholder="All boards"
-            disabled={disabled}
-          >
-            <SelectItem value="__all__">All boards</SelectItem>
-            {boards.map((board) => (
-              <SelectItem key={board.id} value={board.id}>
-                {board.name}
-              </SelectItem>
-            ))}
-          </FormSelectField>
-          {filterBoardId && (
+          <div className="flex flex-col gap-2">
             <FormSelectField
-              label="Only cards in this Column"
-              name="trigger-filter-column"
-              value={filterColumnId || "__all__"}
-              onValueChange={(value) =>
-                setFilterColumnId(value === "__all__" ? "" : value)
-              }
-              placeholder="All columns"
+              label="Only cards in this Board"
+              name="trigger-filter-board"
+              value={filterBoardId || "__all__"}
+              onValueChange={(value) => {
+                setFilterBoardId(value === "__all__" ? "" : value);
+                setFilterColumnId("");
+              }}
+              placeholder="All boards"
               disabled={disabled}
             >
-              <SelectItem value="__all__">All columns</SelectItem>
-              {columns.map((col) => (
-                <SelectItem key={col.id} value={col.id}>
-                  {col.name}
+              <SelectItem value="__all__">All boards</SelectItem>
+              {boards.map((board) => (
+                <SelectItem key={board.id} value={board.id}>
+                  {board.name}
                 </SelectItem>
               ))}
             </FormSelectField>
+            {boardsFailed && (
+              <ReadErrorAlert
+                error={boardsError}
+                subject="boards"
+                onRetry={() => void mutateBoards()}
+              />
+            )}
+          </div>
+          {filterBoardId && (
+            <div className="flex flex-col gap-2">
+              <FormSelectField
+                label="Only cards in this Column"
+                name="trigger-filter-column"
+                value={filterColumnId || "__all__"}
+                onValueChange={(value) =>
+                  setFilterColumnId(value === "__all__" ? "" : value)
+                }
+                placeholder="All columns"
+                disabled={disabled}
+              >
+                <SelectItem value="__all__">All columns</SelectItem>
+                {columns.map((col) => (
+                  <SelectItem key={col.id} value={col.id}>
+                    {col.name}
+                  </SelectItem>
+                ))}
+              </FormSelectField>
+              {columnsFailed && (
+                <ReadErrorAlert
+                  error={boardStateError}
+                  subject="columns"
+                  onRetry={() => void mutateBoardState()}
+                />
+              )}
+            </div>
           )}
         </div>
       )}
