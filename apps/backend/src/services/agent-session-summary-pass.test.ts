@@ -301,6 +301,64 @@ describe("takeTranscriptSummary", () => {
     expect(row?.coveredIds).toEqual(["u1", "a1"]);
   });
 
+  const windowedModel = (prompts: PromptMessage[][], maxReplies: number) =>
+    new MockLanguageModelV3({
+      doGenerate: (options) => {
+        const prompt = options.prompt as unknown as PromptMessage[];
+        const replies = prompt.filter(({ role }) => role === "assistant");
+        if (replies.length > maxReplies) {
+          return Promise.reject(
+            new APICallError({
+              message: "prompt is too long",
+              statusCode: 400,
+              url: "https://example.test/v1",
+              requestBodyValues: {},
+            }),
+          );
+        }
+        prompts.push(prompt);
+        return Promise.resolve({
+          content: [
+            { type: "text" as const, text: `Summary ${prompts.length}.` },
+          ],
+          finishReason: { unified: "stop" as const, raw: "stop" },
+          usage: USAGE,
+          warnings: [],
+        });
+      },
+    });
+
+  it("folds a range several windows long, each piece building on the one before", async () => {
+    const fake = seedSummaryTable();
+    const prompts: PromptMessage[][] = [];
+    const path = Array.from({ length: 13 }, (_, i) => [
+      user(`u${i + 1}`),
+      assistant(`a${i + 1}`),
+    ]).flat();
+
+    const row = await takeTranscriptSummary({
+      agentSessionId: "chat-1",
+      model: { model: windowedModel(prompts, 3), modelId: "openai:gpt" },
+      path,
+      triggeredFromOccupancy: 9_800,
+      previousSummary: undefined,
+      readingSummaryId: "sum-old",
+    });
+
+    expect(row?.anchorId).toBe("a12");
+    expect(row?.coveredIds).toEqual(path.slice(0, 24).map(({ id }) => id));
+    expect(fake.tables.agent_session_summary).toHaveLength(prompts.length);
+    const read = prompts.flatMap((prompt) =>
+      promptText(prompt)
+        .split("\n")
+        .filter((line) => /^u\d+$/.test(line)),
+    );
+    expect(read).toEqual(Array.from({ length: 12 }, (_, i) => `u${i + 1}`));
+    prompts.slice(1).forEach((prompt, i) => {
+      expect(promptText(prompt)).toContain(`Summary ${i + 1}.`);
+    });
+  });
+
   it("a second overflow is an ordinary failed summary: no row, no throw", async () => {
     const fake = seedSummaryTable();
     const model = new MockLanguageModelV3({

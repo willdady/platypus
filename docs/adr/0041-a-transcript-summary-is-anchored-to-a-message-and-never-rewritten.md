@@ -256,3 +256,12 @@ or unusable reply proceeds without a summary. Summaries send no Job settings:
 when, and only when, the Agent has Thinking explicitly turned off, they send the
 same thinking-off options a turn of that Agent would send; otherwise they send
 no reasoning or sampling settings.
+
+> **Update (2026-12-27): A new summary builds only on an intact one.** The prior
+> summary was picked by its anchor alone, so one that a **Delete** had made
+> unusable was still handed to the next pass, and the deleted text came back in
+> the new summary. The prior must now cover exactly the live path up to its
+> anchor. Without it a pass may have to read more than one window, so a call that
+> still overflows after the one-turn retry halves its range and folds the rest
+> piece by piece, up to 12 calls. Each piece is stored as an ordinary summary, so
+> a pass that is cut short still leaves a usable one.
