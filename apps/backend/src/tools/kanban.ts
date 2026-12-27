@@ -235,13 +235,15 @@ export function createKanbanTools(
 
   const deleteCard = tool({
     description:
-      "Delete one or more kanban cards. All card IDs must exist; if any is " +
-      "unknown, the whole call fails and nothing is deleted.",
+      "Delete one or more kanban cards, at most 30 per call. All card IDs " +
+      "must exist; if any is unknown, the whole call fails and nothing is " +
+      "deleted.",
     inputSchema: z.object({
       cardIds: z
         .array(z.string())
         .min(1)
-        .describe("One or more card IDs to delete (all must exist)"),
+        .max(30)
+        .describe("One or more card IDs to delete (max 30, all must exist)"),
       label: z.string().describe("The card title(s) (for display purposes)"),
     }),
     execute: async ({ cardIds }) =>

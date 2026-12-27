@@ -20,6 +20,7 @@ import { listScopedByIds } from "./scoped-resource.ts";
 import { filterKnownLabelIds } from "../utils/kanban-labels.ts";
 import {
   createdBy,
+  findCardsInScope,
   lastEditedBy,
   nextPosition,
   requireCard,
@@ -549,13 +550,27 @@ export const copyCard = async (
   return { card: record, boardId: source.boardId };
 };
 
-const removeCard = async (
+const cardsByIdInScope = async (
   database: Database,
+  scope: KanbanScope,
+  cardIds: string[],
+): Promise<Map<string, CardRef>> => {
+  const found = await findCardsInScope(database, scope, [...new Set(cardIds)]);
+  return new Map(found.map((card) => [card.id, card]));
+};
+
+const deleteCardRows = async (
+  tx: FollowUpTx,
   ctx: KanbanContext,
-  card: CardRef,
+  cards: CardRef[],
 ): Promise<void> => {
-  await transactionWithFollowUp(database, async (tx) => {
-    await tx.delete(kanbanCardTable).where(eq(kanbanCardTable.id, card.id));
+  await tx.delete(kanbanCardTable).where(
+    inArray(
+      kanbanCardTable.id,
+      cards.map((card) => card.id),
+    ),
+  );
+  for (const card of cards) {
     await dispatch(tx, ctx, {
       event: "card.deleted",
       data: {
@@ -564,6 +579,16 @@ const removeCard = async (
         columnId: card.columnId,
       },
     });
+  }
+};
+
+const removeCard = async (
+  database: Database,
+  ctx: KanbanContext,
+  card: CardRef,
+): Promise<void> => {
+  await transactionWithFollowUp(database, async (tx) => {
+    await deleteCardRows(tx, ctx, [card]);
   });
 };
 
@@ -582,17 +607,18 @@ export const deleteCards = async (
   ctx: KanbanContext,
   cardIds: string[],
 ): Promise<CardRef[]> => {
-  const cards: CardRef[] = [];
-  for (const cardId of cardIds) {
-    try {
-      cards.push(await requireCard(database, ctx, cardId));
-    } catch (error) {
-      if (!(error instanceof NotFoundError)) throw error;
-      throw new NotFoundError(`Card not found: ${cardId}`);
-    }
-  }
+  const uniqueIds = [...new Set(cardIds)];
+  const byId = await cardsByIdInScope(database, ctx, uniqueIds);
+  const cards = uniqueIds.map((cardId) => {
+    const card = byId.get(cardId);
+    if (!card) throw new NotFoundError(`Card not found: ${cardId}`);
+    return card;
+  });
+  if (cards.length === 0) return cards;
 
-  for (const card of cards) await removeCard(database, ctx, card);
+  await transactionWithFollowUp(database, async (tx) => {
+    await deleteCardRows(tx, ctx, cards);
+  });
   return cards;
 };
 
@@ -628,13 +654,14 @@ export const bulkUpdateCards = async (
     if (!outcome) throw new Error(`Card '${id}' has no outcome`);
     return outcome;
   };
+  const byId = await cardsByIdInScope(database, ctx, input.cardIds);
   const cards: CardRef[] = [];
   for (const cardId of input.cardIds) {
-    try {
-      cards.push(await requireCard(database, ctx, cardId));
+    const card = byId.get(cardId);
+    if (card) {
+      cards.push(card);
       outcomes.set(cardId, { cardId, success: true });
-    } catch (error) {
-      if (!(error instanceof NotFoundError)) throw error;
+    } else {
       outcomes.set(cardId, {
         cardId,
         success: false,

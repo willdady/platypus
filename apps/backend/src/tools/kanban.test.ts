@@ -58,6 +58,13 @@ describe("createKanbanTools", () => {
 
     expect(tools.deleteCard.description).toMatch(/whole call fails/i);
     expect(tools.deleteCard.description).toMatch(/nothing is deleted/i);
+    expect(tools.deleteCard.description).toMatch(/30/);
+    const deleteFields = (
+      tools.deleteCard.inputSchema as unknown as {
+        shape: { cardIds: { description: string } };
+      }
+    ).shape;
+    expect(deleteFields.cardIds.description).toMatch(/30/);
   });
 
   it("returns the expected tool names", () => {
@@ -867,6 +874,49 @@ describe("createKanbanTools", () => {
         }),
       ).toEqual({ error: "Card not found: card-other" });
       expect(db.tables.kanban_card).toHaveLength(3);
+    });
+
+    it("refuses 31 ids and deletes 30", async () => {
+      const cards = Array.from({ length: 30 }, (_, index) => ({
+        id: `card-bulk-${index}`,
+        columnId: "col-1",
+        title: `Card ${index}`,
+        position: index + 1,
+        labelIds: [],
+        assignees: [],
+      }));
+      const db = seedDb({
+        kanban_board: [
+          {
+            id: "b1",
+            workspaceId,
+            name: "Board",
+            description: null,
+            labels: [],
+            createdAt: new Date("2026-01-01"),
+            updatedAt: new Date("2026-01-01"),
+          },
+        ],
+        kanban_column: [
+          { id: "col-1", boardId: "b1", name: "To Do", position: 1 },
+        ],
+        kanban_card: cards,
+      });
+      const ids = cards.map((card) => card.id);
+      const schema = tools.deleteCard.inputSchema as z.ZodType;
+
+      expect(schema.safeParse({ cardIds: ids, label: "test" }).success).toBe(
+        true,
+      );
+      expect(
+        schema.safeParse({ cardIds: [...ids, "card-31"], label: "test" })
+          .success,
+      ).toBe(false);
+
+      expect(
+        await callTool(tools.deleteCard, { cardIds: ids, label: "test" }),
+      ).toEqual({ success: true });
+      expect(db.tables.kanban_card).toHaveLength(0);
     });
   });
 
