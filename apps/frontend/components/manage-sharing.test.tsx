@@ -4,6 +4,7 @@ import { attachmentCreateSchema } from "@platypus/schemas";
 import {
   expectSentBodyToMatchSchema,
   stubPendingSave,
+  stubSaveSequence,
 } from "@/test/test-utils";
 import {
   authMock,
@@ -53,7 +54,10 @@ describe("ManageAttachmentsDialog attach", () => {
   });
 
   it("POSTs the attachment and revalidates on success", async () => {
-    const fetchMock = stubAcceptedSave();
+    const fetchMock = stubSaveSequence(
+      { status: 200, body: { results: [] } },
+      { status: 201, body: { id: "att-1" } },
+    );
 
     await renderDialog({ workspaces: [{ id: "ws1", name: "Engineering" }] });
     fireEvent.click(screen.getByText("Engineering"));
@@ -74,8 +78,73 @@ describe("ManageAttachmentsDialog attach", () => {
     ).toEqual({ resourceType: "agent", resourceId: "a1" });
   });
 
+  it("lists what an Agent needs and attaches it all with one confirm", async () => {
+    const fetchMock = stubSaveSequence(
+      {
+        status: 200,
+        body: {
+          results: [
+            { resourceType: "provider", resourceId: "p1", name: "Primary" },
+          ],
+        },
+      },
+      { status: 201, body: { id: "att-1" } },
+    );
+
+    await renderDialog({ workspaces: [{ id: "ws1", name: "Engineering" }] });
+    fireEvent.click(screen.getByText("Engineering"));
+
+    expect(await screen.findByText("Primary")).toBeInTheDocument();
+    expect(
+      screen.getByText(/also attaches these resources/),
+    ).toBeInTheDocument();
+    expect(mutate).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Attach all" }));
+
+    await waitFor(() => expect(mutate).toHaveBeenCalled());
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(
+      "http://test/organizations/org1/workspaces/ws1/attachments",
+    );
+    expect(
+      expectSentBodyToMatchSchema(fetchMock, attachmentCreateSchema),
+    ).toEqual({
+      resourceType: "agent",
+      resourceId: "a1",
+      includeNeeds: true,
+    });
+  });
+
+  it("moves focus into the review and back to the workspace search on cancel", async () => {
+    stubSaveSequence({
+      status: 200,
+      body: {
+        results: [
+          { resourceType: "provider", resourceId: "p1", name: "Primary" },
+        ],
+      },
+    });
+    await renderDialog({ workspaces: [{ id: "ws1", name: "Engineering" }] });
+    fireEvent.click(screen.getByText("Engineering"));
+
+    const attachAll = await screen.findByRole("button", {
+      name: "Attach all",
+    });
+    expect(attachAll).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("combobox", { name: "Search workspaces" }),
+      ).toHaveFocus(),
+    );
+  });
+
   it("surfaces the backend's reason inline and does not revalidate when attach is refused", async () => {
-    stubRejectedSave("Already attached", 409);
+    stubSaveSequence(
+      { status: 200, body: { results: [] } },
+      { status: 409, body: { error: "Already attached" } },
+    );
 
     await renderDialog({ workspaces: [{ id: "ws1", name: "Engineering" }] });
     fireEvent.click(screen.getByText("Engineering"));
@@ -86,6 +155,85 @@ describe("ManageAttachmentsDialog attach", () => {
       "destructive",
     );
     expect(mutate).not.toHaveBeenCalled();
+  });
+});
+
+describe("ManageAttachmentsDialog missing needs", () => {
+  it("keeps intact Workspaces as wrapping chips after the ones with gaps", async () => {
+    await renderDialog({
+      attached: [
+        {
+          workspaceId: "ws1",
+          workspaceName: "Engineering",
+        },
+        {
+          workspaceId: "ws2",
+          workspaceName: "Ops",
+          missing: [
+            {
+              resourceType: "provider",
+              resourceId: "p1",
+              name: "Primary",
+            },
+          ],
+        },
+      ],
+      workspaces: [{ id: "ws2", name: "Ops" }],
+    });
+
+    const missing = screen.getByText("Missing: Provider “Primary”");
+    const intact = screen.getByText("Engineering");
+    expect(
+      missing.compareDocumentPosition(intact) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(intact).not.toHaveAttribute("title");
+    expect(
+      screen.getAllByRole("button", { name: "Attach missing" }),
+    ).toHaveLength(1);
+  });
+
+  it("marks an attached Workspace with what is missing and repairs it with Attach missing", async () => {
+    const fetchMock = stubAcceptedSave({}, 201);
+    await renderDialog({
+      attached: [
+        {
+          workspaceId: "ws1",
+          workspaceName: "Engineering",
+          missing: [
+            {
+              resourceType: "provider",
+              resourceId: "p1",
+              name: "Primary",
+            },
+          ],
+        },
+      ],
+      workspaces: [{ id: "ws1", name: "Engineering" }],
+    });
+
+    expect(screen.getByText("Missing: Provider “Primary”")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Attach missing" }));
+
+    await waitFor(() => expect(mutate).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://test/organizations/org1/workspaces/ws1/attachments",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          resourceType: "agent",
+          resourceId: "a1",
+          includeNeeds: true,
+        }),
+      }),
+    );
+    expect(
+      expectSentBodyToMatchSchema(fetchMock, attachmentCreateSchema),
+    ).toEqual({
+      resourceType: "agent",
+      resourceId: "a1",
+      includeNeeds: true,
+    });
   });
 });
 

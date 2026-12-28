@@ -60,17 +60,24 @@ you've actually handed something out. A card on the Organization list that's in
 none gets a warning outline and the line **Warning: Not attached to any
 workspaces.**, since no Workspace can use it yet.
 
+When you tick a Workspace for a Shared Agent, the dialog lists what is missing
+there and asks you to confirm; one confirm attaches the Agent and everything it
+needs. A Workspace where an already-attached Agent is missing something is
+marked in the dialog and offers **Attach missing**, which covers both an older
+gap and something the Agent started needing after an edit.
+
 **From inside a Workspace**, for fitting out one Workspace: use the button beneath
 the list — **Attach shared agent**, **Attach shared skill**, **Attach shared
 MCP server** or **Attach shared provider**. Each opens an **Attach a shared**
-dialog listing the Organization's available resources of that type.
+dialog listing the Organization's available resources of that type. Attaching a
+Shared Agent there also lists what is missing and asks you to confirm.
 
-<Callout type="warning">
-  Attaching a Shared Agent attaches the Agent alone. Attach the Provider,
-  Skills, Sub-Agents and MCP servers it uses to the same Workspace too: without
-  its Provider its Sessions fail. A Skill or MCP server that isn't attached
-  there is left out, and a Sub-Agent that isn't attached can't be delegated to;
-  the Agent carries on without them.
+<Callout type="info">
+  **Attaching a Shared Agent attaches what it needs.** Its Provider, its
+  Fallback model's Provider, its Skills, MCP servers and Sub-Agents — plus
+  everything those Sub-Agents need — are attached with it once you confirm the
+  list shown. They are ordinary Attachments: detaching the Agent later leaves
+  them in place. A Turn whose Provider is not attached says so in plain words.
 </Callout>
 
 To undo one, use **Detach** inside the Workspace, or untick the Workspace in
@@ -137,7 +144,9 @@ Applying one attaches everything in it at once.
 ### Define it
 
 **Organization settings → Blueprints**. Give it a name and tick the Shared
-resources it should attach. Under **Workspace settings**, optionally set
+resources it should attach. If you tick an Agent, any Shared resources it needs
+that aren't ticked yet appear under **Also attaches**; applying the Blueprint
+attaches them too at that moment. Under **Workspace settings**, optionally set
 **About this Workspace** and the memory Providers. A Provider is offered there only
 once you've ticked it under **Shared resources** — a Blueprint can't point a
 Workspace at a Provider it doesn't also attach.
@@ -146,10 +155,11 @@ Workspace at a Provider it doesn't also attach.
 
 From the Blueprints list, open a Blueprint's menu and choose **Apply to
 workspace**. The Shared resources it attaches are additive — it attaches
-whatever's missing and leaves existing attachments alone. Its Workspace settings
-are not: each one the Blueprint sets overwrites the target Workspace's value, even
-if the Owner has since set their own. Settings it leaves unset are kept. Reapply
-only when you intend to reset those too.
+whatever's missing, including what its Agents need at the moment you apply it,
+and leaves existing attachments alone. Its Workspace settings are not: each one
+the Blueprint sets overwrites the target Workspace's value, even if the Owner
+has since set their own. Settings it leaves unset are kept. Reapply only when
+you intend to reset those too.
 
 A memory Provider setting the named Provider cannot serve is skipped on apply;
 check the Workspace's **Memory embedding Provider** and **Memory extraction
@@ -159,7 +169,8 @@ Workspaces](/concepts/sharing#blueprint).
 ### Or apply it automatically
 
 On an invitation you can name one or more Blueprints, in order. The Workspace
-provisioned when that person accepts is fitted out as they accept — see
+provisioned when that person accepts is fitted out as they accept, including
+what its Agents need at that moment — see
 [Users & access](/self-hosting/users-and-access).
 
 </Steps>
