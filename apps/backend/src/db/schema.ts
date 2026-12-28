@@ -1012,10 +1012,7 @@ export const context = pgTable(
     createdAt: t.timestamp("created_at").notNull().defaultNow(),
     updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
   }),
-  (t) => [
-    index("idx_context_user_id").on(t.userId),
-    unique("unique_context_user_id").on(t.userId),
-  ],
+  (t) => [unique("unique_context_user_id").on(t.userId)],
 );
 
 export const trigger = pgTable(

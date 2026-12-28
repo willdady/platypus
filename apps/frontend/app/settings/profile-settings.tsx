@@ -21,6 +21,9 @@ import { ListError } from "@/components/list-state";
 import { LoadingRegion } from "@/components/list-skeletons";
 import { Skeleton } from "@/components/ui/skeleton";
 
+const GLOBAL_CONTEXT_HELP =
+  "Your global context applies across all workspaces and sessions. Use it to provide personal information, preferences, or instructions that should always be available to the AI.";
+
 function UserSettingsPage() {
   const { user } = useAuth();
   const authClient = useAuthClient();
@@ -214,11 +217,6 @@ function UserSettingsPage() {
           >
             Global context
           </Label>
-          <p className="text-sm text-muted-foreground">
-            Your global context applies across all workspaces and sessions. Use
-            it to provide personal information, preferences, or instructions
-            that should always be available to the AI.
-          </p>
           {isContextLoaded ? (
             <ExpandableTextarea
               id="global-context"
@@ -229,6 +227,7 @@ function UserSettingsPage() {
               onChange={(e) => setContextField("content", e.target.value)}
               disabled={isSavingContext}
               error={contextValidationErrors.content}
+              description={GLOBAL_CONTEXT_HELP}
               className="!font-mono"
               maxLength={CONTEXT_MAX_LENGTH}
             />
@@ -245,6 +244,11 @@ function UserSettingsPage() {
               subject="global context"
               onRetry={() => void mutateContext()}
             />
+          )}
+          {!isContextLoaded && (
+            <p className="text-sm text-muted-foreground">
+              {GLOBAL_CONTEXT_HELP}
+            </p>
           )}
           <div className="flex flex-wrap gap-2">
             <Button

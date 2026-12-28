@@ -2554,23 +2554,7 @@
           "default": "now()"
         }
       },
-      "indexes": {
-        "idx_context_user_id": {
-          "name": "idx_context_user_id",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "context_user_id_user_id_fk": {
           "name": "context_user_id_user_id_fk",

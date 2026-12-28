@@ -50,7 +50,17 @@ const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 function warmContext(content = "saved global context"): SwrResponse {
   return {
-    data: { results: [{ id: "ctx1", content }] },
+    data: {
+      results: [
+        {
+          id: "ctx1",
+          userId: "u1",
+          content,
+          createdAt: "2026-01-01T00:00:00.000Z",
+          updatedAt: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    },
     isLoading: false,
   };
 }
@@ -156,6 +166,9 @@ describe("Profile Settings global context", () => {
     expect(
       screen.getByText(/Your global context applies across all workspaces/),
     ).toBeInTheDocument();
+    expect(globalContextField()).toHaveAccessibleDescription(
+      /Your global context applies across all workspaces/,
+    );
     expect(screen.getByText("20/1000")).toBeInTheDocument();
   });
 
@@ -295,7 +308,7 @@ describe("Profile Settings global context", () => {
   it.each([
     ["a create refused because one already exists", [], 409],
     ["a failed create", [], 500],
-    ["a failed update", null, 409],
+    ["a failed update", null, 500],
   ])("reports %s with the server's message", async (_name, results, status) => {
     if (results) {
       swr.response = { data: { results }, isLoading: false };

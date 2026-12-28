@@ -7,6 +7,7 @@ import { useAuth } from "@/components/auth-provider";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useShownAgentId } from "@/hooks/use-shown-agent-id";
 import { useWorkspaceOpenAgent } from "@/hooks/use-workspace-open-agent";
+import { cn } from "@/lib/utils";
 
 // why: a Session that opens sooner than this replaces the old one directly, without a flash of skeleton
 export const SKELETON_DELAY_MS = 100;
@@ -37,15 +38,20 @@ export function OpeningAgentSkeleton({
       setWaited(false);
     };
   }, [covered]);
+  const skeletonShown = covered && waited;
   const neverUsed =
     agents.find((agent) => agent.id === openingAgentId)?.lastActiveAt === null;
 
   return (
     <div className="relative h-full">
-      <div className="isolate h-full" inert={covered}>
+      <div
+        // why: only under the skeleton; always isolated, a full-screen Artifact would sit below the sidebar and rail
+        className={cn("h-full", skeletonShown && "isolate")}
+        inert={covered}
+      >
         {children}
       </div>
-      {covered && waited && (
+      {skeletonShown && (
         <div className="absolute inset-0 bg-background">
           <AgentSessionSkeleton
             transcript={!neverUsed}
