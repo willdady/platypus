@@ -2,6 +2,7 @@
 
 import { FieldGroup, FieldSet } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
 import { FormTextField } from "@/components/form-text-field";
 import { FormSwitchField } from "@/components/form-switch-field";
 import { ProviderPointerSelect } from "@/components/provider-pointer-select";
@@ -329,7 +330,7 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
           </FieldGroup>
         </FieldSet>
 
-        <div className="flex flex-wrap items-start gap-2">
+        <div className="flex flex-col items-start gap-4">
           <FormFooterButtons
             type="submit"
             submitText="Save"
@@ -340,11 +341,14 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
             onDelete={openDeleteDialog}
           />
           {canTransfer && (
-            <TransferWorkspaceAction
-              orgId={orgId}
-              workspaceId={workspaceId}
-              providers={providers}
-            />
+            <>
+              <Separator />
+              <TransferWorkspaceAction
+                orgId={orgId}
+                workspaceId={workspaceId}
+                providers={providers}
+              />
+            </>
           )}
         </div>
 
