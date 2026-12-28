@@ -34,14 +34,8 @@ export function TriggerRunRow({
   workspaceId: string;
   linkToDetail?: boolean;
 }) {
-  const routes = workspaceRoutes(orgId, workspaceId);
   const isLink = linkToDetail && run.status !== "suppressed";
   const duration = triggerRunDuration(run);
-
-  const sessionHref =
-    !linkToDetail && run.status !== "suppressed" && run.status !== "pending"
-      ? routes.sessions.detail(run.id)
-      : undefined;
 
   // why: min-w-0, or a long name pushes the actions off the right edge
   const rowBody = (
@@ -75,7 +69,6 @@ export function TriggerRunRow({
             run,
             orgId,
             workspaceId,
-            sessionHref,
             viewTriggerRuns: !linkToDetail,
           })}
         />

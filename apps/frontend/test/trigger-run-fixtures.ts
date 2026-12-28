@@ -25,6 +25,7 @@ export function triggerRunDetail(
     failedToolCalls: 0,
     createdAt: new Date(TRIGGER_RUN_FIXTURE_STARTED_AT),
     finalText: null,
+    hasSession: true,
     eventsTruncated: false,
     ...over,
   };

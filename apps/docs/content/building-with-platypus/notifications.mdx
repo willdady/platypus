@@ -57,7 +57,8 @@ report.
 
 Platypus posts a Notification whenever a Trigger run ends _Failed_. It names the
 Trigger, gives the run's error as the message, shows as from **Platypus**, and
-its **Open** link goes to the run's page. One is posted for each failed run, with
+its **Open** link goes to the run's Session, or to the run's page when it failed
+before starting. One is posted for each failed run, with
 no setting to turn them off; a Trigger that fails every hour posts every hour.
 A run that ends _Success_, is _Cancelled_, or is dropped by the [run
 limit](/building-with-platypus/triggers#run-limits) posts nothing.

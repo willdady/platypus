@@ -289,13 +289,11 @@ export function triggerRunMenuActions({
   run,
   orgId,
   workspaceId,
-  sessionHref,
   viewTriggerRuns = false,
 }: {
   run: Serialized<TriggerRunWithTrigger>;
   orgId: string;
   workspaceId: string;
-  sessionHref?: string;
   viewTriggerRuns?: boolean;
 }): RowAction[] {
   const routes = workspaceRoutes(orgId, workspaceId);
@@ -305,15 +303,6 @@ export function triggerRunMenuActions({
       icon: <Pencil />,
       href: routes.triggers.detail(run.triggerId),
     },
-    ...(sessionHref
-      ? [
-          {
-            label: "View session",
-            icon: <MessageSquare />,
-            href: sessionHref,
-          },
-        ]
-      : []),
     ...(viewTriggerRuns
       ? [
           {

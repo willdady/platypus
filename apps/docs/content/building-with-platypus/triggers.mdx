@@ -271,18 +271,22 @@ result the Agent produced, written as the run goes. A run that fails or is
 cancelled keeps what it wrote up to that point. A _Suppressed_ run never started,
 so it has none.
 
-The run page shows the **Response** when the run left one, then its
-**Delegated tasks** when it delegated any, then the **Timeline**. Its ⋮ menu
-also offers **View session**, which opens the run's Session for the full
-Transcript. That Session is read-only in the app and is deleted with its run.
-It is the record [Extract memories](#memories-in-a-run) reads.
+Opening a run takes you to its Session, where the whole Transcript lives: the
+response and tool calls in the conversation, and a linked row for each delegated
+task. That Session is read-only in the app and is deleted with its run. It is
+the record [Extract memories](#memories-in-a-run) reads.
+
+A run with no Session has only its run page: a **Pending** run's page refreshes
+until the run starts, then opens its Session; a run that failed before starting,
+and a **Suppressed** run, show their row with its status and error. Old links to
+a run still work: they open its Session when it has one, and its run page when
+it does not.
 
 - **It is listed under the Agent's Automated tab.** The sidebar lists Agents,
   not Sessions. Open an Agent's tray and choose **Automated**, or its **Trigger
   runs** filter: the row shows the Triggers icon, the date and the Trigger's
   name. Trigger runs stay out of the **Sessions** tab, so a Trigger firing every
-  few minutes doesn't bury your own. You can still open a run's Session from its
-  run.
+  few minutes doesn't bury your own.
 - **Its label is the Trigger's name and the run's start time** in UTC, worked
   out when shown.
 - **It is deleted with its run.** Pruning under **Max runs to keep** deletes the
@@ -300,6 +304,14 @@ stats**; the status, warnings and error stay visible. The strip's ⋮ menu offer
 details can't be read, the conversation still shows and **Retry** in the strip
 tries again. An Org Admin who does not own the Workspace sees the same strip,
 and the Session still can't be changed from the app.
+
+The **Timeline** button in the Session's header opens the run's timeline in the
+side panel beside the conversation; the same button closes it. Its open state
+lives in the address bar, so a refresh keeps it open, and on a phone it opens as
+a sheet as Files does. Opening the timeline replaces an open Files or Artifact
+panel, and Files or an Artifact replace the timeline in turn. Only one side
+panel is open at a time. The timeline refreshes with the strip while the run is
+live. Other Sessions have no **Timeline** button.
 
 ### Run limits
 
@@ -624,8 +636,8 @@ it can still be dropped after its 24-hour maximum age.
 **Trigger runs** is one page per Workspace. Open it from **Trigger runs** in the Triggers section of **Home**, or from the
 command menu. Recent runs from every Trigger in the
 Workspace are there, newest first, each row naming the Trigger it came from.
-Click a row to open that run. To edit its Trigger, choose **Edit trigger** from
-the row's three-dot menu. Older runs are pruned per Trigger — see
+Click a row to open that run's Session, or its run page when it has no Session.
+To edit its Trigger, choose **Edit trigger** from the row's three-dot menu. Older runs are pruned per Trigger — see
 [What a run does](#what-a-run-does).
 
 To see whether a Trigger is failing, you don't need this page: every Trigger in
@@ -695,23 +707,23 @@ happened behind the scenes.
 
 ### Inspect a run
 
-Clicking a row opens the run's own page: the same row at the top, then the
-**Response** when the run left one, its **Delegated tasks** when it delegated
-any, then the run's **Timeline**. The Response is the final text the Agent
-produced, and the first thing to read when you want to know what a headless run
-concluded; the Timeline below it explains why. A _Suppressed_ row has no page to
-open, because no Agent ran; its three-dot menu still works. On the run's page,
-the row's three-dot menu adds **View trigger's runs**, which goes back to
-Trigger runs filtered to that Trigger.
+Clicking a run opens its Session: the run's strip sits above the conversation,
+and the conversation holds the final response the Agent produced, every tool
+call and result, and a linked row for each delegated task it started. Pick a
+delegated row to open that task's Session. The response is the first thing to
+read when you want to know what a headless run concluded; the timeline explains
+why. The strip's ⋮ menu adds **View trigger's runs**, which goes back to Trigger
+runs filtered to that Trigger.
 
-**Delegated tasks** lists what the run asked Sub-Agents to do, oldest first,
-so it reads in the order of the run. Each row shows the date and first line of
-the task, then **to {Agent name}** for the Agent that did the work. A running
-task shows the **Replying** spinner, a failed one **Failed** and a stopped one
-**Stopped**. Pick a row to open that task's Session. The Workspace Owner can
-delete a task from its row's ⋮ menu, except while it runs. The section updates
-with the run while it runs and refreshes once when the run ends; when the run
-delegated nothing, the section is left out.
+A run with no Session opens a reduced page showing only its row, with its status
+and error. A **Pending** run's page keeps refreshing and opens the Session once
+the run starts. A run that failed before starting, and a **Suppressed** run,
+stay on that reduced page; a Suppressed row is not a link in **Trigger runs**,
+though its three-dot menu still works.
+
+A **Timeline** button on the run's Session opens the run's timeline in the side
+panel beside the conversation, replacing an open Files or Artifact panel. The
+same button, or the panel's close button, closes it.
 
 The timeline answers "where did this run's time go?". It is a waterfall: one
 line per thing the Agent did, laid out against the run's whole span, so a long
@@ -736,17 +748,17 @@ sub-millisecond call is still drawn at a minimum width, so it does not vanish.
 
 What a line **never** carries is content: no tool inputs, no tool outputs, no
 reasoning or message text. The timeline records the shape and duration of a
-run, and only that. Debugging _what_ a tool was asked, as opposed to _how long
-it took_ and _whether it failed_, still means reproducing the call in a Session.
+run, and only that. To see what a tool was asked or returned, read the
+conversation beside the timeline.
 
-While a run is _Pending_ or _Running_ the page refreshes itself, and any
-line still in progress is drawn out to the present moment. Once a run has
-ended, a line that was never seen to finish — typically because the server
-restarted mid-run — reads **Unknown duration** instead of a bar, since nobody
-observed its end.
+While a run is _Pending_ its run page refreshes itself, and while it is
+_Running_ the Session's strip and timeline refresh themselves; any line still in
+progress is drawn out to the present moment. Once a run has ended, a line that
+was never seen to finish — typically because the server restarted mid-run —
+reads **Unknown duration** instead of a bar, since nobody observed its end.
 
 A run that ran before timelines existed, or that failed before its first step,
-has no timeline; the page says so rather than showing an empty chart. A run
+has no timeline; the panel says so rather than showing an empty chart. A run
 keeps the first ten thousand events, and says its timeline is incomplete when
 it recorded more than that or when its final events could not be saved.
 

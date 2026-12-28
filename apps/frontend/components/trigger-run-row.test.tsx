@@ -110,7 +110,7 @@ describe("TriggerRunRow", () => {
       expect(menuItems()).toEqual(["Edit trigger", "Copy run id"]);
     });
 
-    it("adds View trigger's runs on the run's own page", async () => {
+    it("adds View trigger's runs on the run's own page, with no View session", async () => {
       render(
         <TriggerRunRow
           run={run()}
@@ -123,13 +123,12 @@ describe("TriggerRunRow", () => {
 
       expect(menuItems()).toEqual([
         "Edit trigger",
-        "View session",
         "View trigger's runs",
         "Copy run id",
       ]);
       expect(
-        screen.getByRole("menuitem", { name: "View session" }),
-      ).toHaveAttribute("href", "/org-1/workspace/ws-1/sessions/run-1");
+        screen.queryByRole("menuitem", { name: "View session" }),
+      ).not.toBeInTheDocument();
       expect(
         screen.getByRole("menuitem", { name: "View trigger's runs" }),
       ).toHaveAttribute(
@@ -138,19 +137,22 @@ describe("TriggerRunRow", () => {
       );
     });
 
-    it("offers no View session for a pending run", async () => {
-      render(
-        <TriggerRunRow
-          run={run({ status: "pending" })}
-          orgId="org-1"
-          workspaceId="ws-1"
-          linkToDetail={false}
-        />,
-      );
-      await openDropdownMenu();
+    it.each(["pending", "suppressed"] as const)(
+      "offers no View session for a %s run",
+      async (status) => {
+        render(
+          <TriggerRunRow
+            run={run({ status })}
+            orgId="org-1"
+            workspaceId="ws-1"
+            linkToDetail={false}
+          />,
+        );
+        await openDropdownMenu();
 
-      expect(menuItems()).not.toContain("View session");
-    });
+        expect(menuItems()).not.toContain("View session");
+      },
+    );
 
     it("does not open the run when the menu is opened or used", async () => {
       const onRowClick = vi.fn();

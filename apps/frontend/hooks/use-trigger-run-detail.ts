@@ -25,8 +25,8 @@ export function useRefreshOnEnd(live: boolean, refresh: () => unknown) {
   }, [live, refresh]);
 }
 
-export function useTriggerRunDetail(scope: Scope, runId: string) {
-  const held = useRef<{ runId: string; events: RunEvent[] }>({
+export function useTriggerRunDetail(scope: Scope, runId: string | null) {
+  const held = useRef<{ runId: string | null; events: RunEvent[] }>({
     runId,
     events: [],
   });
@@ -45,8 +45,8 @@ export function useTriggerRunDetail(scope: Scope, runId: string) {
   );
 
   const result = useScopedSWR<TriggerRunDetailResponse>(
-    `trigger-runs/${runId}`,
-    scope,
+    runId ? `trigger-runs/${runId}` : "",
+    runId ? scope : null,
     {
       fetcher: fetchIncrementally,
       refreshInterval: (latest) =>
@@ -55,6 +55,9 @@ export function useTriggerRunDetail(scope: Scope, runId: string) {
       revalidateOnFocus: false,
     },
   );
-  useRevalidateOnRestore(() => void result.mutate());
+  useRefreshOnEnd(triggerRunIsLive(result.data?.run.status), result.mutate);
+  useRevalidateOnRestore(() => {
+    if (runId) void result.mutate();
+  });
   return result;
 }

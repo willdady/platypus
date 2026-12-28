@@ -18,6 +18,7 @@ import {
 } from "@/components/ai-elements/prompt-input";
 import {
   BotMessageSquare,
+  ChartGantt,
   GlobeIcon,
   Info,
   PaperclipIcon,
@@ -134,6 +135,8 @@ import { AgentAvatar } from "./agent-avatar";
 import { MessageEditor } from "./message-editor";
 import { AgentSessionReconnectingNotice } from "./agent-session-reconnecting-notice";
 import { TriggerRunStrip } from "./trigger-run-strip";
+import { TriggerRunTimelinePanel } from "./trigger-run-timeline-panel";
+import { useTriggerRunDetail } from "@/hooks/use-trigger-run-detail";
 import {
   AgentSessionsButton,
   AgentSessionsPanel,
@@ -198,6 +201,7 @@ const CONTEXT_FOOTER_BAND =
 const ARTIFACT_PARAM = "artifact";
 const ARTIFACT_FULL_SCREEN_PARAM = "artifactFullScreen";
 const FILES_PARAM = "files";
+const TIMELINE_PARAM = "timeline";
 const PARAM_ON = "1";
 const CALL_PREFIX = "call:";
 
@@ -272,6 +276,11 @@ export function AgentSessionView({
     (open: boolean) => replaceSearchParam(FILES_PARAM, open ? PARAM_ON : null),
     [],
   );
+  const setTimelinePanelOpen = useCallback(
+    (open: boolean) =>
+      replaceSearchParam(TIMELINE_PARAM, open ? PARAM_ON : null),
+    [],
+  );
   const setArtifactFullScreen = useCallback(
     (on: boolean) =>
       replaceSearchParam(ARTIFACT_FULL_SCREEN_PARAM, on ? PARAM_ON : null),
@@ -285,6 +294,7 @@ export function AgentSessionView({
       setOpenArtifactCount((count) => count + 1);
       setArtifactFullScreen(false);
       replaceSearchParam(ARTIFACT_TAB_PARAM, null);
+      replaceSearchParam(TIMELINE_PARAM, null);
     },
     [setOpenArtifact, setArtifactFullScreen],
   );
@@ -297,6 +307,7 @@ export function AgentSessionView({
     replaceSearchParam(ARTIFACT_TAB_PARAM, null);
     replaceSearchParam(FILES_PARAM, null);
     replaceSearchParam(SESSIONS_TRAY_PARAM, null);
+    replaceSearchParam(TIMELINE_PARAM, null);
   }, [setOpenArtifact, setArtifactFullScreen]);
   const {
     data: providersData,
@@ -382,6 +393,12 @@ export function AgentSessionView({
     onMessagesRefused: returnToComposer,
   });
 
+  const triggerRunReadOnly = agentSessionData?.readOnlyReason === "trigger_run";
+  const triggerRunDetail = useTriggerRunDetail(
+    scope,
+    triggerRunReadOnly ? agentSessionId : null,
+  );
+
   // why: the label holds a date in the reader's locale, which the server doesn't know
   const isHydrating = useIsHydrating();
   const firstShownMessage = useFirstShownMessage(
@@ -406,8 +423,13 @@ export function AgentSessionView({
   const artifactPanelOpen = Boolean(
     openArtifact && (openStoredArtifact || openLiveArtifact),
   );
+  const timelinePanelOpen =
+    triggerRunReadOnly && searchParams.get(TIMELINE_PARAM) === PARAM_ON;
+  const timelineShown =
+    timelinePanelOpen && !artifactPanelOpen && !sessionsTrayOpen;
   // why: the files list sits in the same split as an Artifact, so the Session column fills its side the same way
-  const sidePanelOpen = artifactPanelOpen || sessionsTrayOpen || filesPanelOpen;
+  const sidePanelOpen =
+    artifactPanelOpen || sessionsTrayOpen || filesPanelOpen || timelineShown;
 
   const filesData = useMemo(() => agentSessionFilesData(messages), [messages]);
   const { data: agentSessionArtifactsData } = useScopedSWR<ArtifactList>(
@@ -493,7 +515,6 @@ export function AgentSessionView({
   const agentSessionHasNoAgent =
     Boolean(agentSessionData) && !agentSessionData?.agentId;
   const a2aClientReadOnly = agentSessionData?.readOnlyReason === "a2a_client";
-  const triggerRunReadOnly = agentSessionData?.readOnlyReason === "trigger_run";
   const delegatedTaskReadOnly =
     agentSessionData?.readOnlyReason === "delegated_task";
   const delegatedBy = agentSessionData?.delegatedBy;
@@ -523,7 +544,9 @@ export function AgentSessionView({
       key={agentSessionId}
       orgId={orgId}
       workspaceId={workspaceId}
-      runId={agentSessionId}
+      run={triggerRunDetail.data?.run}
+      error={triggerRunDetail.error}
+      onRetry={() => void triggerRunDetail.mutate()}
       className={agentSessionColumnClass(sidePanelOpen)}
     />
   ) : null;
@@ -729,7 +752,7 @@ export function AgentSessionView({
 
   // why: an Artifact opened from the list replaces it, so the button reads off
   const filesListShown =
-    filesPanelOpen && !artifactPanelOpen && !sessionsTrayOpen;
+    filesPanelOpen && !artifactPanelOpen && !sessionsTrayOpen && !timelineShown;
   const filesButton = (
     <Button
       variant="ghost"
@@ -758,6 +781,27 @@ export function AgentSessionView({
     </Button>
   );
 
+  const timelineButton = triggerRunReadOnly ? (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="size-7 p-0! aria-pressed:bg-accent aria-pressed:text-accent-foreground dark:aria-pressed:hover:bg-accent lg:w-auto lg:px-2.5!"
+      aria-pressed={timelineShown}
+      aria-label="Timeline"
+      onClick={() => {
+        if (timelineShown) {
+          closeArtifact();
+          return;
+        }
+        closeArtifact();
+        setTimelinePanelOpen(true);
+      }}
+    >
+      <ChartGantt />
+      <span className="hidden lg:inline">Timeline</span>
+    </Button>
+  ) : null;
+
   const sessionsListShown = sessionsTrayOpen && !artifactPanelOpen;
   // why: `agentId` is empty, not missing, while a Session loads
   const trayAgentId =
@@ -783,6 +827,15 @@ export function AgentSessionView({
       data={filesData}
       onOpenArtifact={openArtifactFromCard}
       onClose={() => setFilesPanelOpen(false)}
+    />
+  ) : null;
+  const timelinePanel = timelineShown ? (
+    <TriggerRunTimelinePanel
+      run={triggerRunDetail.data?.run}
+      events={triggerRunDetail.data?.events}
+      error={triggerRunDetail.error}
+      onRetry={() => void triggerRunDetail.mutate()}
+      onClose={closeArtifact}
     />
   ) : null;
   const sessionsPanel =
@@ -901,6 +954,7 @@ export function AgentSessionView({
           {newSessionButton}
           {sessionsButton}
           {filesButton}
+          {timelineButton}
           <Separator
             orientation="vertical"
             className="mx-1 hidden h-5! sm:block"
@@ -912,7 +966,9 @@ export function AgentSessionView({
 
   // why: the same split as the loaded view, so an open tray stays put while a Session loads
   const sidePanelFor = (artifact: ReactNode | null, filesOpen: boolean) =>
-    artifact ?? sessionsPanel ?? (filesOpen ? filesPanel : null);
+    artifact ??
+    sessionsPanel ??
+    (timelineShown ? timelinePanel : filesOpen ? filesPanel : null);
   const loadingPanel = sidePanelFor(null, filesListShown);
   const loadingView = (transcript: boolean) => (
     <AgentSessionArtifactSplit

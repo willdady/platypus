@@ -1,12 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useMemo, useState } from "react";
-import {
-  triggerRunIsLive,
-  useRefreshOnEnd,
-  useTriggerRunDetail,
-} from "@/hooks/use-trigger-run-detail";
+import { useId, useState } from "react";
+import type { TriggerRunDetail } from "@platypus/schemas";
 import {
   statusBadge,
   TriggerRunNotices,
@@ -22,25 +18,26 @@ import { formatDateTime } from "@/lib/format-date";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { workspaceRoutes } from "@/lib/routes";
 import { cn } from "@/lib/utils";
+import type { Serialized } from "@/lib/api-write";
 
 export function TriggerRunStrip({
   orgId,
   workspaceId,
-  runId,
+  run,
+  error,
+  onRetry,
   className,
 }: {
   orgId: string;
   workspaceId: string;
-  runId: string;
+  run: Serialized<TriggerRunDetail> | undefined;
+  error: unknown;
+  onRetry: () => void;
   className?: string;
 }) {
-  const scope = useMemo(() => ({ orgId, workspaceId }), [orgId, workspaceId]);
-  const { data, error, mutate } = useTriggerRunDetail(scope, runId);
   const [statsOpen, setStatsOpen] = useState(false);
   const statsId = useId();
-  const run = data?.run;
   const duration = run ? triggerRunDuration(run) : null;
-  useRefreshOnEnd(triggerRunIsLive(run?.status), mutate);
 
   return (
     <section
@@ -50,11 +47,7 @@ export function TriggerRunStrip({
       <div className="flex justify-center px-4 py-3">
         <div className={cn("min-w-0", className)}>
           {error && !run ? (
-            <ListError
-              error={error}
-              subject="run details"
-              onRetry={() => void mutate()}
-            />
+            <ListError error={error} subject="run details" onRetry={onRetry} />
           ) : !run ? (
             <LoadingRegion
               label="Loading trigger run"

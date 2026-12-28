@@ -4,6 +4,7 @@ import { z } from "zod";
 import { and, asc, desc, eq, gt } from "drizzle-orm";
 import { db } from "../index.ts";
 import {
+  agentSession as agentSessionTable,
   trigger as triggerTable,
   triggerRun as triggerRunTable,
   triggerRunEvent as triggerRunEventTable,
@@ -88,14 +89,16 @@ triggerRun.get(
     const runId = c.req.param("runId");
     const { sinceSeq } = c.req.valid("query");
 
-    const [run] = await db
+    const [row] = await db
       .select({
         ...runRowColumns,
         finalText: triggerRunTable.finalText,
         eventsTruncated: triggerRunTable.eventsTruncated,
+        sessionId: agentSessionTable.id,
       })
       .from(triggerRunTable)
       .innerJoin(triggerTable, eq(triggerRunTable.triggerId, triggerTable.id))
+      .leftJoin(agentSessionTable, eq(agentSessionTable.id, triggerRunTable.id))
       .where(
         and(
           eq(triggerRunTable.id, runId),
@@ -103,7 +106,8 @@ triggerRun.get(
         ),
       )
       .limit(1);
-    if (!run) throw new NotFoundError("Trigger run not found");
+    if (!row) throw new NotFoundError("Trigger run not found");
+    const { sessionId, ...run } = row;
 
     const events = await db
       .select()
@@ -118,7 +122,7 @@ triggerRun.get(
       )
       .orderBy(asc(triggerRunEventTable.seq));
 
-    return c.json({ run, events });
+    return c.json({ run: { ...run, hasSession: sessionId !== null }, events });
   },
 );
 
