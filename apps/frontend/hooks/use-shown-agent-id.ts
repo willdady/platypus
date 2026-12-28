@@ -1,5 +1,6 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import type { AgentSession } from "@platypus/schemas";
+import { useIsHydrating } from "@/hooks/use-is-hydrating";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { activeAgentIdFromPath } from "@/lib/active-agent";
 import { activeAgentSessionIdFromPathname } from "@/lib/agent-session-list-poll";
@@ -20,11 +21,13 @@ export function useShownAgentId(scope: { orgId: string; workspaceId: string }) {
     sessionId ? scope : null,
     { fetcher: optionalFetcher },
   );
+  // why: the server draws the sidebar before it knows the Session, so its HTML names no Agent
+  const isHydrating = useIsHydrating();
   return activeAgentIdFromPath({
     pathname,
     orgId,
     workspaceId,
     searchAgentId,
-    sessionAgentId: session?.agentId,
+    sessionAgentId: isHydrating ? undefined : session?.agentId,
   });
 }
