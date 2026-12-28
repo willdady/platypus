@@ -965,7 +965,7 @@ describe("AgentForm Skills", () => {
     await openPicker("Add skills");
     fireEvent.click(screen.getByRole("checkbox", { name: /Writing/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: /Research/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add 2" }));
 
     expect(
       screen.getByRole("button", { name: "Remove Writing" }),
@@ -993,6 +993,67 @@ describe("AgentForm Skills", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const body = expectSentBodyToMatchSchema(fetchMock, agentUpdateSchema);
     expect(body.skillIds).toEqual(["s2"]);
+  });
+
+  it("says when one chosen Skill isn't available here and keeps it on save", async () => {
+    setDataFor("/agents/a1", stored(["gone"]));
+    const fetchMock = stubSaveSequence({ status: 200, body: { id: "a1" } });
+    renderEdit();
+
+    expect(
+      await screen.findByText(
+        "1 chosen Skill isn't available here. Saving keeps it.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No skills chosen.")).not.toBeInTheDocument();
+    expect(screen.queryByText("gone")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(
+      expectSentBodyToMatchSchema(fetchMock, agentUpdateSchema).skillIds,
+    ).toEqual(["gone"]);
+  });
+
+  it("says when an unavailable Skill sits beside an available one", async () => {
+    setDataFor("/agents/a1", stored(["s2", "gone"]));
+    const fetchMock = stubSaveSequence({ status: 200, body: { id: "a1" } });
+    renderEdit();
+
+    expect(await screen.findByText("Writing")).toBeInTheDocument();
+    expect(
+      screen.getByText("1 chosen Skill isn't available here. Saving keeps it."),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(
+      expectSentBodyToMatchSchema(fetchMock, agentUpdateSchema).skillIds,
+    ).toEqual(["s2", "gone"]);
+  });
+
+  it("uses the plural when several chosen Skills are unavailable", async () => {
+    setDataFor("/agents/a1", stored(["gone-1", "gone-2"]));
+    renderEdit();
+
+    expect(
+      await screen.findByText(
+        "2 chosen Skills aren't available here. Saving keeps them.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No skills chosen.")).not.toBeInTheDocument();
+  });
+
+  it("shows an unavailable chosen Skill on a read-only Shared Agent", async () => {
+    setDataFor("/agents/a1", stored(["gone"], { scope: "organization" }));
+    renderEdit();
+
+    expect(
+      await screen.findByText(
+        "1 chosen Skill isn't available here. Saving keeps it.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No skills chosen.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add skills" })).toBeDisabled();
   });
 
   it("shows chosen Skills on a read-only Shared Agent with Add and Remove disabled", async () => {
@@ -1564,7 +1625,7 @@ describe("AgentForm sandbox toolset availability hint", () => {
 
     await openPicker("Add tools");
     fireEvent.click(screen.getByRole("checkbox", { name: /Sandbox/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add 1" }));
 
     expect(
       await screen.findByText(/No Sandbox is configured for this workspace/),
@@ -1705,7 +1766,7 @@ describe("AgentForm reference pickers", () => {
     fireEvent.change(search, { target: { value: "" } });
     fireEvent.click(screen.getByRole("checkbox", { name: /Kanban Cards/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: /Sessions/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add 2" }));
 
     expect(
       screen.getByRole("button", { name: "Remove Kanban Cards" }),
@@ -1742,7 +1803,7 @@ describe("AgentForm reference pickers", () => {
     await user.keyboard(" ");
     expect(checkbox).toBeChecked();
 
-    const dialogAdd = within(dialog).getByRole("button", { name: "Add" });
+    const dialogAdd = within(dialog).getByRole("button", { name: "Add 1" });
     dialogAdd.focus();
     await user.keyboard("{Enter}");
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
@@ -1809,6 +1870,41 @@ describe("AgentForm reference pickers", () => {
     ).not.toBeChecked();
   });
 
+  it("counts ticked choices on Add even when the search hides them", async () => {
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={toolSets}
+        agents={[]}
+      />,
+    );
+
+    await openPicker("Add tools");
+    const dialog = screen.getByRole("dialog", { name: "Add tools" });
+    expect(within(dialog).getByRole("button", { name: "Add" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /Kanban Cards/ }));
+    expect(within(dialog).getByRole("button", { name: "Add 1" })).toBeEnabled();
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search tools" }), {
+      target: { value: "sessions" },
+    });
+    expect(
+      screen.queryByRole("checkbox", { name: /Kanban Cards/ }),
+    ).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Add 1" })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /Sessions/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add 2" }));
+    expect(
+      screen.getByRole("button", { name: "Remove Kanban Cards" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Remove Sessions" }),
+    ).toBeInTheDocument();
+  });
+
   it("offers other Agents as Sub-Agents, excluding itself, and saves the choice", async () => {
     setDataFor("/agents", {
       results: [
@@ -1825,7 +1921,7 @@ describe("AgentForm reference pickers", () => {
       screen.queryByRole("checkbox", { name: /Self/ }),
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("checkbox", { name: /Helper/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add 1" }));
     fireEvent.click(screen.getByRole("button", { name: "Update" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());

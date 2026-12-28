@@ -706,6 +706,7 @@ function AgentForm({
           dialogEmptyText="No tools are available to add."
           allChosenText="Every tool is already chosen."
           noMatchesText="No tools match your search."
+          unavailableNoun="tool"
           options={toolSetOptions}
           selectedIds={formData.toolSetIds}
           disabled={isSubmitting || readOnly}
@@ -753,6 +754,7 @@ function AgentForm({
           dialogEmptyText="No Skills in this Workspace yet."
           allChosenText="Every Skill is already chosen."
           noMatchesText="No skills match your search."
+          unavailableNoun="Skill"
           options={skillOptions}
           selectedIds={formData.skillIds}
           disabled={isSubmitting || readOnly}
@@ -786,6 +788,7 @@ function AgentForm({
           dialogEmptyText="No other Agents to add."
           allChosenText="Every other Agent is already chosen."
           noMatchesText="No sub-agents match your search."
+          unavailableNoun="Sub-Agent"
           options={subAgentOptions}
           selectedIds={formData.subAgentIds}
           disabled={isSubmitting || readOnly}

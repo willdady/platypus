@@ -12,11 +12,9 @@ import {
 export function AgentFormSkeleton({
   className,
   editing = false,
-  tools = true,
 }: {
   className?: string;
   editing?: boolean;
-  tools?: boolean;
 }) {
   return (
     <div className={className}>
@@ -31,7 +29,7 @@ export function AgentFormSkeleton({
           />
           <FieldSkeleton />
         </FormSkeletonGroup>
-        {tools && <ReferenceCardSkeleton />}
+        <ReferenceCardSkeleton />
         <ReferenceCardSkeleton />
         <ReferenceCardSkeleton description />
         <CollapsibleSkeleton />

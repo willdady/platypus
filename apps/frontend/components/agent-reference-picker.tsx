@@ -167,7 +167,7 @@ function ReferencePickerBody({
           disabled={selectedIds.length === 0}
           onClick={() => onAdd(selectedIds)}
         >
-          Add
+          {selectedIds.length === 0 ? "Add" : `Add ${selectedIds.length}`}
         </Button>
       </DialogFooter>
     </>
@@ -216,6 +216,12 @@ function ReferencePickerDialog({
   );
 }
 
+function unavailableText(count: number, noun: string): string {
+  return count === 1
+    ? `1 chosen ${noun} isn't available here. Saving keeps it.`
+    : `${count} chosen ${noun}s aren't available here. Saving keeps them.`;
+}
+
 export type ReferenceSectionProps = {
   title: string;
   description?: string;
@@ -228,6 +234,7 @@ export type ReferenceSectionProps = {
   dialogEmptyText: string;
   allChosenText: string;
   noMatchesText: string;
+  unavailableNoun: string;
   options: ReferenceOption[];
   selectedIds: string[];
   disabled?: boolean;
@@ -249,6 +256,7 @@ export function ReferenceSection({
   dialogEmptyText,
   allChosenText,
   noMatchesText,
+  unavailableNoun,
   options,
   selectedIds,
   disabled = false,
@@ -265,6 +273,9 @@ export function ReferenceSection({
     .filter((option): option is ReferenceOption => Boolean(option));
   const chosenSet = new Set(selectedIds);
   const available = options.filter((option) => !chosenSet.has(option.id));
+  const unavailableCount = new Set(
+    selectedIds.filter((id) => !optionById.has(id)),
+  ).size;
 
   const remove = (id: string) => {
     onRemove(id);
@@ -282,7 +293,9 @@ export function ReferenceSection({
         {error ?? (
           <>
             {chosen.length === 0 ? (
-              <ListState variant="empty">{emptyText}</ListState>
+              unavailableCount === 0 ? (
+                <ListState variant="empty">{emptyText}</ListState>
+              ) : null
             ) : (
               <ul className="divide-y rounded-md border">
                 {chosen.map((option) => (
@@ -310,6 +323,11 @@ export function ReferenceSection({
                   </li>
                 ))}
               </ul>
+            )}
+            {unavailableCount > 0 && (
+              <p className="text-sm text-muted-foreground">
+                {unavailableText(unavailableCount, unavailableNoun)}
+              </p>
             )}
             <div>
               <Button

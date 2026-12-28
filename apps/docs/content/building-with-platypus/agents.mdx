@@ -227,9 +227,14 @@ Three cards on the form decide what the Agent can do beyond answering:
 Sub-Agents](#compose-sub-agents)). Each card lists only what is already chosen,
 with a remove button beside each item, and an **Add** button that opens a
 searchable dialog. In the dialog, search by name, description or category, tick
-as many items as you like, then click **Add**. Removing an item and saving the
-Agent takes it off the Agent. On a read-only Shared Agent, the card still lists
-everything chosen, with **Add** and the remove buttons disabled.
+as many items as you like, then click **Add** — the button counts what you
+ticked, as in **Add 3**. Removing an item and saving the
+Agent takes it off the Agent. A chosen item that isn't available in this
+Workspace — a Skill or MCP server that was detached, a Sub-Agent that was
+detached or archived, or a Tool set whose Plugin is off — has no name to show;
+the card counts those choices in one line and saving keeps them. On a read-only
+Shared Agent, the card still lists everything chosen, with **Add** and the
+remove buttons disabled.
 
 - **Tools** — **Web search** sits at the top of the card. It is off by default
   and lets the Agent search the web in Sessions, Trigger runs, A2A endpoints
@@ -243,7 +248,7 @@ everything chosen, with **Add** and the remove buttons disabled.
   Plugin-contributed tool sets and any [MCP
   servers](/building-with-platypus/mcp) you've registered appear there — an MCP
   shows up under the **MCP** category. What's in the dialog depends on which
-  Plugins your Operator enabled, so treat the card itself as the list. See
+  Plugins your Operator enabled, so treat the dialog itself as the list. See
   [Tools, tool sets & MCP](/concepts/tools) for the model behind this. If your
   Workspace has no Sandbox, a warning appears on the **Sandbox** item in the
   Tools card and in the Add tools dialog: the Agent gets no shell or file tools
@@ -446,12 +451,12 @@ Any of these means the parent **can't delegate to that Sub-Agent this turn**: it
 is told which ones are unavailable and why, and asking it will get you the
 reason. The assignment stays saved either way. A Sub-Agent with a Provider,
 model or name problem stays listed in the card; one that isn't attached to this
-Workspace isn't listed in the form until you attach it again. Re-attach the
-Agent, rename it, or fix its Provider or model, and it is delegable again on the
-next turn.
+Workspace has no name in the card, which counts it as a chosen Sub-Agent that
+isn't available here until you attach it again. Re-attach the Agent, rename it,
+or fix its Provider or model, and it is delegable again on the next turn.
 
 An **archived** Sub-Agent is different: it is left out without the parent being
-told, and it isn't listed in the form.
+told, and the card counts it as a chosen Sub-Agent that isn't available here.
 [Restore it](#archive-and-restore-an-agent) and it is delegable again on the
 next turn.
 
