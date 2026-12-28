@@ -49,7 +49,11 @@ const nextConfig: NextConfig = {
   // why: no page uses next/image, so its optimizer (sharp) is not shipped
   images: { unoptimized: true },
   outputFileTracingExcludes: {
-    "**/*": ["../../node_modules/.pnpm/{sharp@*,@img+*}/**"],
+    "**/*": [
+      "../../node_modules/.pnpm/{sharp@*,@img+*}/**",
+      // why: 4 MB that only `next build` reads
+      "../../node_modules/.pnpm/next@*/node_modules/next/dist/server/{font-utils.js,capsize-font-metrics.json}",
+    ],
   },
   outputFileTracingIncludes: {
     "**/*": [
