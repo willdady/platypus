@@ -317,16 +317,26 @@ describe("TriggerRunStrip", () => {
     expect(state.mutate).toHaveBeenCalledOnce();
   });
 
-  it("shows a failed refresh with a retry even after the run loaded", () => {
-    state.data = { run: run(), events: [] };
+  it("keeps the last details when a refresh fails after the run loaded", () => {
+    state.data = {
+      run: run({
+        unloadedToolSets: [
+          { toolSetId: "mcp-1", name: "Jira", reason: "unreachable" },
+        ],
+      }),
+      events: [],
+    };
     state.error = Object.assign(new Error("offline"), { status: 500 });
 
     render(strip());
 
-    expect(screen.getByText(/Failed to load run/)).toBeInTheDocument();
-    expect(screen.queryByText("Success")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(state.mutate).toHaveBeenCalledOnce();
+    expect(screen.getByText("Success")).toBeInTheDocument();
+    expect(
+      screen.getByText("'Jira' loaded no tools: unreachable"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Retry" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows a loading placeholder until the run detail arrives", () => {

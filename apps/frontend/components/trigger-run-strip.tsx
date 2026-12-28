@@ -43,10 +43,13 @@ export function TriggerRunStrip({
   useRefreshOnEnd(triggerRunIsLive(run?.status), mutate);
 
   return (
-    <section aria-label="Trigger run" className="shrink-0 border-b bg-muted/30">
+    <section
+      aria-label="Trigger run"
+      className="max-h-[45dvh] shrink-0 overflow-y-auto border-b bg-muted/30"
+    >
       <div className="flex justify-center px-4 py-3">
         <div className={cn("min-w-0", className)}>
-          {error ? (
+          {error && !run ? (
             <ListError
               error={error}
               subject="run details"

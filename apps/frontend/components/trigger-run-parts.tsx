@@ -25,7 +25,6 @@ import {
   type UnloadedToolSet,
   type UnloadedToolSetReason,
 } from "@platypus/schemas";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import type { RowAction } from "@/components/row-actions-menu";
 import {
@@ -158,6 +157,11 @@ export function TriggerRunStats({
 }) {
   if (!stats) return null;
   const toolCallCount = stats.toolCalls.reduce((sum, tc) => sum + tc.count, 0);
+  // why: cached input is a breakdown of the in figure, never subtracted
+  const hasCachedTokens =
+    stats.cacheReadTokens !== undefined || stats.cacheWriteTokens !== undefined;
+  // why: last step's occupancy, a different quantity from the cross-step sums
+  const contextOccupancy = stats.contextOccupancy;
   return (
     <div
       id={id}
@@ -194,8 +198,7 @@ export function TriggerRunStats({
           <Wrench className="size-3" />0 tool calls
         </span>
       )}
-      {stats.cacheReadTokens !== undefined ||
-      stats.cacheWriteTokens !== undefined ? (
+      {hasCachedTokens ? (
         <Tooltip>
           <TooltipTrigger asChild>
             <span className="flex items-center gap-1 cursor-default whitespace-nowrap">
@@ -220,12 +223,12 @@ export function TriggerRunStats({
           {formatTokens(stats.outputTokens)} out
         </span>
       )}
-      {stats.contextOccupancy !== undefined && (
+      {contextOccupancy !== undefined && (
         <Tooltip>
           <TooltipTrigger asChild>
             <span className="flex items-center gap-1 cursor-default whitespace-nowrap">
               <Gauge className="size-3" />
-              {formatTokens(stats.contextOccupancy)} context
+              {formatTokens(contextOccupancy)} context
             </span>
           </TooltipTrigger>
           <TooltipContent>
@@ -274,11 +277,9 @@ export function TriggerRunNotices({
         <TurnNotice className="mt-1">{RUN_SUPPRESSED_NOTICE}</TurnNotice>
       )}
       {run.errorMessage && (
-        <Alert variant="destructive" className="mt-2">
-          <AlertDescription className="break-words">
-            {run.errorMessage}
-          </AlertDescription>
-        </Alert>
+        <p className="text-sm text-destructive mt-1 break-words">
+          {run.errorMessage}
+        </p>
       )}
     </>
   );
