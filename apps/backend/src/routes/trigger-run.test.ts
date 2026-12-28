@@ -385,6 +385,39 @@ describe("GET /:runId", () => {
     expect(body.events).toEqual([]);
   });
 
+  it("lets an Org Admin who does not own the workspace read a run", async () => {
+    mockSession();
+    world({
+      organization_member: [
+        {
+          id: "member-1",
+          organizationId: orgId,
+          userId: "user-1",
+          role: "admin",
+        },
+      ],
+      workspace: [
+        {
+          id: workspaceId,
+          organizationId: orgId,
+          ownerId: "owner-2",
+          name: "Support",
+        },
+      ],
+      trigger: [triggerRow()],
+      trigger_run: [runRow()],
+    });
+
+    const res = await app.request(`${baseUrl}/run-1`);
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      run: { id: string; triggerName: string };
+    };
+    expect(body.run.id).toBe("run-1");
+    expect(body.run.triggerName).toBe("Nightly digest");
+  });
+
   it("requires authentication", async () => {
     mockNoSession();
 

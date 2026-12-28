@@ -22,13 +22,14 @@ import {
 import { copyWithToast } from "@/lib/clipboard";
 import {
   TRIGGER_RUN_STATUS_LABELS,
+  type TriggerRunStats as TriggerRunStatsData,
   type TriggerRunStatus,
   type TriggerRunWithTrigger,
   type UnloadedToolSet,
   type UnloadedToolSetReason,
 } from "@platypus/schemas";
 import { Badge } from "@/components/ui/badge";
-import { RowActionsMenu } from "@/components/row-actions-menu";
+import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
 import {
   Tooltip,
   TooltipContent,
@@ -147,6 +148,196 @@ export function triggerRunDetailHref(
   return workspaceRoutes(orgId, workspaceId).triggerRuns.detail(runId);
 }
 
+export function triggerRunDuration(
+  run: Pick<Serialized<TriggerRunWithTrigger>, "startedAt" | "completedAt">,
+): string | null {
+  if (!run.completedAt) return null;
+  return formatToolDuration(
+    new Date(run.completedAt).getTime() - new Date(run.startedAt).getTime(),
+  );
+}
+
+export function TriggerRunStats({
+  stats,
+  id,
+  className,
+}: {
+  stats: TriggerRunStatsData | null | undefined;
+  id?: string;
+  className?: string;
+}) {
+  if (!stats) return null;
+  const toolCallCount = stats.toolCalls.reduce((sum, tc) => sum + tc.count, 0);
+  return (
+    <div
+      id={id}
+      className={cn(
+        "flex flex-wrap gap-x-3 gap-y-1 mt-1 text-xs text-muted-foreground",
+        className,
+      )}
+    >
+      <span className="flex items-center gap-1 whitespace-nowrap">
+        <Footprints className="size-3" />
+        {stats.steps} step{stats.steps !== 1 ? "s" : ""}
+      </span>
+      {stats.toolCalls.length > 0 ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="flex items-center gap-1 cursor-default whitespace-nowrap">
+              <Wrench className="size-3" />
+              {toolCallCount} tool call
+              {toolCallCount !== 1 ? "s" : ""}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>
+            <ul className="text-left">
+              {stats.toolCalls.map((tc) => (
+                <li key={tc.name}>
+                  {tc.name} &times;{tc.count}
+                </li>
+              ))}
+            </ul>
+          </TooltipContent>
+        </Tooltip>
+      ) : (
+        <span className="flex items-center gap-1 whitespace-nowrap">
+          <Wrench className="size-3" />0 tool calls
+        </span>
+      )}
+      {stats.cacheReadTokens !== undefined ||
+      stats.cacheWriteTokens !== undefined ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="flex items-center gap-1 cursor-default whitespace-nowrap">
+              <MessageSquare className="size-3" />
+              {formatTokens(stats.inputTokens)} in /{" "}
+              {formatTokens(stats.outputTokens)} out
+              <Database className="size-3 text-muted-foreground" />
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>
+            <ul className="text-left">
+              {cachedTokenBreakdown(stats, formatTokens).map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </TooltipContent>
+        </Tooltip>
+      ) : (
+        <span className="flex items-center gap-1 whitespace-nowrap">
+          <MessageSquare className="size-3" />
+          {formatTokens(stats.inputTokens)} in /{" "}
+          {formatTokens(stats.outputTokens)} out
+        </span>
+      )}
+      {stats.contextOccupancy !== undefined && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="flex items-center gap-1 cursor-default whitespace-nowrap">
+              <Gauge className="size-3" />
+              {formatTokens(stats.contextOccupancy)} context
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>
+            Tokens the conversation filled on the final step
+          </TooltipContent>
+        </Tooltip>
+      )}
+    </div>
+  );
+}
+
+export function TriggerRunNotices({
+  run,
+}: {
+  run: Serialized<TriggerRunWithTrigger>;
+}) {
+  const stats = run.stats;
+  return (
+    <>
+      {stats?.truncatedByTokenLimit && (
+        <TurnNotice className="mt-1">{RUN_CUT_SHORT_NOTICE}</TurnNotice>
+      )}
+      {stats?.stoppedAtStepLimit && (
+        <TurnNotice className="mt-1">{RUN_STEP_LIMIT_NOTICE}</TurnNotice>
+      )}
+      {stats?.fallback && (
+        <TurnNotice className="mt-1">
+          {fallbackNotice(stats.fallback.from.model, stats.fallback.to.model)}
+        </TurnNotice>
+      )}
+      {(run.unloadedToolSets.length > 0 || run.failedToolCalls > 0) && (
+        <div role="group" aria-label={RUN_WARNINGS_LABEL}>
+          {run.unloadedToolSets.map((unloaded) => (
+            <TurnNotice key={unloaded.toolSetId} className="mt-1">
+              {unloadedToolSetNotice(unloaded)}
+            </TurnNotice>
+          ))}
+          {run.failedToolCalls > 0 && (
+            <TurnNotice className="mt-1">
+              {failedToolCallsNotice(run.failedToolCalls)}
+            </TurnNotice>
+          )}
+        </div>
+      )}
+      {run.status === "suppressed" && (
+        <TurnNotice className="mt-1">{RUN_SUPPRESSED_NOTICE}</TurnNotice>
+      )}
+      {run.errorMessage && (
+        <p className="text-sm text-destructive mt-1 break-words">
+          {run.errorMessage}
+        </p>
+      )}
+    </>
+  );
+}
+
+export function triggerRunMenuActions({
+  run,
+  orgId,
+  workspaceId,
+  sessionHref,
+  viewTriggerRuns = false,
+}: {
+  run: Serialized<TriggerRunWithTrigger>;
+  orgId: string;
+  workspaceId: string;
+  sessionHref?: string;
+  viewTriggerRuns?: boolean;
+}): RowAction[] {
+  const routes = workspaceRoutes(orgId, workspaceId);
+  return [
+    {
+      label: "Edit trigger",
+      icon: <Pencil />,
+      href: routes.triggers.detail(run.triggerId),
+    },
+    ...(sessionHref
+      ? [
+          {
+            label: "View session",
+            icon: <MessageSquare />,
+            href: sessionHref,
+          },
+        ]
+      : []),
+    ...(viewTriggerRuns
+      ? [
+          {
+            label: "View trigger's runs",
+            icon: <List />,
+            href: routes.triggerRuns.forTrigger(run.triggerId),
+          },
+        ]
+      : []),
+    {
+      label: "Copy run id",
+      icon: <Copy />,
+      onSelect: () => void copyWithToast(run.id),
+    },
+  ];
+}
+
 export function TriggerRunRow({
   run,
   orgId,
@@ -158,14 +349,10 @@ export function TriggerRunRow({
   workspaceId: string;
   linkToDetail?: boolean;
 }) {
-  const stats = run.stats;
-
   const routes = workspaceRoutes(orgId, workspaceId);
-  const handleCopyRunId = () => void copyWithToast(run.id);
   const isLink = linkToDetail && run.status !== "suppressed";
+  const duration = triggerRunDuration(run);
 
-  const toolCallCount =
-    stats?.toolCalls.reduce((sum, tc) => sum + tc.count, 0) ?? 0;
   const sessionHref =
     !linkToDetail && run.status !== "suppressed" && run.status !== "pending"
       ? routes.sessions.detail(run.id)
@@ -192,149 +379,22 @@ export function TriggerRunRow({
             Event: {run.eventType}
           </p>
         )}
-        {run.completedAt && (
-          <p className="text-sm text-muted-foreground">
-            Duration:{" "}
-            {formatToolDuration(
-              new Date(run.completedAt).getTime() -
-                new Date(run.startedAt).getTime(),
-            )}
-          </p>
+        {duration && (
+          <p className="text-sm text-muted-foreground">Duration: {duration}</p>
         )}
-        {stats && (
-          <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1 whitespace-nowrap">
-              <Footprints className="size-3" />
-              {stats.steps} step{stats.steps !== 1 ? "s" : ""}
-            </span>
-            {stats.toolCalls.length > 0 ? (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span className="flex items-center gap-1 cursor-default whitespace-nowrap">
-                    <Wrench className="size-3" />
-                    {toolCallCount} tool call
-                    {toolCallCount !== 1 ? "s" : ""}
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent>
-                  <ul className="text-left">
-                    {stats.toolCalls.map((tc) => (
-                      <li key={tc.name}>
-                        {tc.name} &times;{tc.count}
-                      </li>
-                    ))}
-                  </ul>
-                </TooltipContent>
-              </Tooltip>
-            ) : (
-              <span className="flex items-center gap-1 whitespace-nowrap">
-                <Wrench className="size-3" />0 tool calls
-              </span>
-            )}
-            {stats.cacheReadTokens !== undefined ||
-            stats.cacheWriteTokens !== undefined ? (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span className="flex items-center gap-1 cursor-default whitespace-nowrap">
-                    <MessageSquare className="size-3" />
-                    {formatTokens(stats.inputTokens)} in /{" "}
-                    {formatTokens(stats.outputTokens)} out
-                    <Database className="size-3 text-muted-foreground" />
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent>
-                  <ul className="text-left">
-                    {cachedTokenBreakdown(stats, formatTokens).map((line) => (
-                      <li key={line}>{line}</li>
-                    ))}
-                  </ul>
-                </TooltipContent>
-              </Tooltip>
-            ) : (
-              <span className="flex items-center gap-1 whitespace-nowrap">
-                <MessageSquare className="size-3" />
-                {formatTokens(stats.inputTokens)} in /{" "}
-                {formatTokens(stats.outputTokens)} out
-              </span>
-            )}
-            {stats.contextOccupancy !== undefined && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span className="flex items-center gap-1 cursor-default whitespace-nowrap">
-                    <Gauge className="size-3" />
-                    {formatTokens(stats.contextOccupancy)} context
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent>
-                  Tokens the conversation filled on the final step
-                </TooltipContent>
-              </Tooltip>
-            )}
-          </div>
-        )}
-        {stats?.truncatedByTokenLimit && (
-          <TurnNotice className="mt-1">{RUN_CUT_SHORT_NOTICE}</TurnNotice>
-        )}
-        {stats?.stoppedAtStepLimit && (
-          <TurnNotice className="mt-1">{RUN_STEP_LIMIT_NOTICE}</TurnNotice>
-        )}
-        {stats?.fallback && (
-          <TurnNotice className="mt-1">
-            {fallbackNotice(stats.fallback.from.model, stats.fallback.to.model)}
-          </TurnNotice>
-        )}
-        {(run.unloadedToolSets.length > 0 || run.failedToolCalls > 0) && (
-          <div role="group" aria-label={RUN_WARNINGS_LABEL}>
-            {run.unloadedToolSets.map((unloaded) => (
-              <TurnNotice key={unloaded.toolSetId} className="mt-1">
-                {unloadedToolSetNotice(unloaded)}
-              </TurnNotice>
-            ))}
-            {run.failedToolCalls > 0 && (
-              <TurnNotice className="mt-1">
-                {failedToolCallsNotice(run.failedToolCalls)}
-              </TurnNotice>
-            )}
-          </div>
-        )}
-        {run.status === "suppressed" && (
-          <TurnNotice className="mt-1">{RUN_SUPPRESSED_NOTICE}</TurnNotice>
-        )}
-        {run.errorMessage && (
-          <p className="text-sm text-destructive mt-1 break-words">
-            {run.errorMessage}
-          </p>
-        )}
+        <TriggerRunStats stats={run.stats} />
+        <TriggerRunNotices run={run} />
       </div>
       <div className="flex items-center shrink-0">
         <RowActionsMenu
           name={`${run.triggerName} run`}
-          actions={[
-            {
-              label: "Edit trigger",
-              icon: <Pencil />,
-              href: routes.triggers.detail(run.triggerId),
-            },
-            ...(sessionHref
-              ? [
-                  {
-                    label: "View session",
-                    icon: <MessageSquare />,
-                    href: sessionHref,
-                  },
-                ]
-              : []),
-            ...(linkToDetail
-              ? []
-              : [
-                  {
-                    label: "View trigger's runs",
-                    icon: <List />,
-                    href: routes.triggerRuns.forTrigger(run.triggerId),
-                  },
-                ]),
-            { label: "Copy run id", icon: <Copy />, onSelect: handleCopyRunId },
-          ]}
+          actions={triggerRunMenuActions({
+            run,
+            orgId,
+            workspaceId,
+            sessionHref,
+            viewTriggerRuns: !linkToDetail,
+          })}
         />
       </div>
     </div>

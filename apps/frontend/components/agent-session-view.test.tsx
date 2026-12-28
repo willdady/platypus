@@ -3617,6 +3617,51 @@ describe("an archived Agent's Session", () => {
 });
 
 describe("a Trigger run's Session", () => {
+  const TRIGGER_RUN_KEY = `http://test/organizations/org1/workspaces/ws1/trigger-runs/${AGENT_SESSION_ID}`;
+
+  function runDetail(over: Record<string, unknown> = {}) {
+    return {
+      run: {
+        id: AGENT_SESSION_ID,
+        triggerId: "trigger-1",
+        triggerName: "Nightly digest",
+        status: "success",
+        eventType: "card.created",
+        eventData: null,
+        startedAt: "2026-01-01T09:00:00.000Z",
+        completedAt: "2026-01-01T09:01:30.000Z",
+        errorMessage: null,
+        stats: {
+          steps: 2,
+          toolCalls: [],
+          inputTokens: 10,
+          outputTokens: 5,
+        },
+        unloadedToolSets: [],
+        failedToolCalls: 0,
+        createdAt: "2026-01-01T09:00:00.000Z",
+        finalText: null,
+        eventsTruncated: false,
+        ...over,
+      },
+      events: [],
+    };
+  }
+
+  function triggerSession(
+    messages: PlatypusUIMessage[],
+    over: Record<string, unknown> = {},
+  ) {
+    harness.turn.messages = messages;
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages,
+      agentId: "a1",
+      readOnlyReason: "trigger_run",
+      ...over,
+    });
+  }
+
   it("is read-only with no New session", () => {
     const messages = [message("u1", "q"), message("a1", "a")];
     harness.turn.messages = messages;
@@ -3645,6 +3690,188 @@ describe("a Trigger run's Session", () => {
       screen.queryByRole("button", { name: "Edit u1" }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy u1" })).toBeInTheDocument();
+  });
+
+  it("shows the run strip above the conversation and keeps the Session read-only", () => {
+    const messages = [message("u1", "q"), message("a1", "a")];
+    triggerSession(messages);
+    harness.data.set(`/trigger-runs/${AGENT_SESSION_ID}`, runDetail());
+
+    renderAgentSession();
+
+    const strip = screen.getByRole("region", { name: "Trigger run" });
+    expect(
+      within(strip).getByRole("link", { name: "Nightly digest" }),
+    ).toHaveAttribute("href", "/org1/workspace/ws1/triggers/trigger-1");
+    expect(within(strip).getByText("Success")).toBeInTheDocument();
+    expect(within(strip).getByText("Event: card.created")).toBeInTheDocument();
+    expect(within(strip).getByText("Duration: 1m 30s")).toBeInTheDocument();
+    expect(within(strip).getByText("2 steps")).toBeInTheDocument();
+    expect(
+      strip.compareDocumentPosition(
+        screen.getByRole("button", { name: "Copy u1" }),
+      ),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "This session belongs to a Trigger run, so it can't be changed here.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "New session" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows a successful run's unloaded Tool set warning without opening anything", () => {
+    const messages = [message("u1", "q"), message("a1", "a")];
+    triggerSession(messages);
+    harness.data.set(
+      `/trigger-runs/${AGENT_SESSION_ID}`,
+      runDetail({
+        status: "success",
+        unloadedToolSets: [
+          { toolSetId: "mcp-1", name: "Jira", reason: "unreachable" },
+        ],
+      }),
+    );
+
+    renderAgentSession();
+
+    const strip = screen.getByRole("region", { name: "Trigger run" });
+    expect(within(strip).getByText("Success")).toBeInTheDocument();
+    expect(
+      within(strip).getByText("'Jira' loaded no tools: unreachable"),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ["their own", {}],
+    [
+      "a delegated",
+      {
+        readOnlyReason: "delegated_task",
+        delegatedBy: {
+          agentSessionId: "parent-1",
+          agentId: "parent-agent",
+          agentName: "Parent Agent",
+          triggerRunId: null,
+        },
+      },
+    ],
+    ["an A2A", { readOnlyReason: "a2a_client", a2aClientName: "Client" }],
+  ])("shows no strip and requests no run for %s Session", (_label, over) => {
+    const messages = [message("u1", "q"), message("a1", "a")];
+    harness.turn.messages = messages;
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages,
+      agentId: "a1",
+      ...over,
+    });
+
+    renderAgentSession();
+
+    expect(
+      screen.queryByRole("region", { name: "Trigger run" }),
+    ).not.toBeInTheDocument();
+    expect(
+      harness.swrCalls.some((call) => call.key.includes("/trigger-runs/")),
+    ).toBe(false);
+  });
+
+  it("keeps the conversation readable and retries when the run details fail", () => {
+    const messages = [message("u1", "q"), message("a1", "a")];
+    triggerSession(messages);
+    const mutate = vi.fn();
+    harness.responses.set(TRIGGER_RUN_KEY, {
+      data: undefined,
+      error: Object.assign(new Error("boom"), { status: 500 }),
+      isLoading: false,
+      mutate,
+    });
+
+    renderAgentSession();
+
+    const strip = screen.getByRole("region", { name: "Trigger run" });
+    expect(
+      within(strip).getByText(/Failed to load run details/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy u1" })).toBeInTheDocument();
+    fireEvent.click(within(strip).getByRole("button", { name: "Retry" }));
+    expect(mutate).toHaveBeenCalledOnce();
+  });
+
+  it("updates a live run's strip and conversation to the final status without a reload", () => {
+    const messages = [message("u1", "q"), message("a1", "a")];
+    const sessionResponse = {
+      data: {
+        status: "running",
+        messages,
+        agentId: "a1",
+        readOnlyReason: "trigger_run",
+      },
+      isLoading: false,
+      mutate: harness.agentSessionMutate,
+    };
+    const runMutate = vi.fn();
+    const runResponse = {
+      data: runDetail({ status: "running", completedAt: null, stats: null }),
+      isLoading: false,
+      mutate: runMutate,
+    };
+    harness.turn.messages = messages;
+    harness.responses.set(AGENT_SESSION_KEY, sessionResponse);
+    harness.responses.set(TRIGGER_RUN_KEY, runResponse);
+
+    const view = renderAgentSession();
+    const strip = () => screen.getByRole("region", { name: "Trigger run" });
+    expect(within(strip()).getByText("Running")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy a1" })).toBeInTheDocument();
+
+    const finalMessages = [...messages, message("a2", "final answer")];
+    harness.turn.messages = finalMessages;
+    sessionResponse.data = {
+      status: "succeeded",
+      messages: finalMessages,
+      agentId: "a1",
+      readOnlyReason: "trigger_run",
+    };
+    runResponse.data = runDetail({ status: "success" });
+    view.rerender(agentSessionView());
+
+    expect(within(strip()).getByText("Success")).toBeInTheDocument();
+    expect(within(strip()).queryByText("Running")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy a2" })).toBeInTheDocument();
+    expect(runMutate).toHaveBeenCalled();
+  });
+
+  it("lets an Org Admin who does not own the Workspace see the strip and change nothing", () => {
+    Object.assign(harness.auth, {
+      ownsWorkspace: false,
+      actor: "org-admin",
+    });
+    const messages = [message("u1", "q"), message("a1", "a")];
+    triggerSession(messages);
+    harness.data.set(`/trigger-runs/${AGENT_SESSION_ID}`, runDetail());
+
+    renderAgentSession();
+
+    const strip = screen.getByRole("region", { name: "Trigger run" });
+    expect(within(strip).getByText("Nightly digest")).toBeInTheDocument();
+    expect(within(strip).getByText("Success")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "New session" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "This session belongs to a Trigger run, so it can't be changed here.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Edit u1" }),
+    ).not.toBeInTheDocument();
   });
 });
 

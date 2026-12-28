@@ -1,16 +1,14 @@
 "use client";
 
-import { use, useCallback, useEffect, useMemo, useRef } from "react";
+import { use, useEffect, useMemo, useRef } from "react";
 import type { ReactNode } from "react";
-import type {
-  AgentResponse,
-  ArchivedAgent,
-  RunEvent,
-  TriggerRunDetailResponse,
-} from "@platypus/schemas";
-import { useScopedSWR } from "@/hooks/use-scoped-swr";
-import { useRevalidateOnRestore } from "@/hooks/use-revalidate-on-restore";
+import type { AgentResponse, ArchivedAgent } from "@platypus/schemas";
 import { useScopedList } from "@/hooks/use-scoped-list";
+import {
+  RUN_DETAIL_POLL_MS,
+  triggerRunIsLive,
+  useTriggerRunDetail,
+} from "@/hooks/use-trigger-run-detail";
 import { useAgentSessionPages } from "@/hooks/use-agent-session-pages";
 import { useAgentSessionDeleteFlow } from "@/hooks/use-agent-session-delete-flow";
 import { TriggerRunRow } from "@/components/trigger-run-row";
@@ -31,13 +29,10 @@ import { PageHeader } from "@/components/page-header";
 import { useAuth } from "@/components/auth-provider";
 import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
 import { agentSessionLabel } from "@/lib/agent-session-label";
-import type { Serialized } from "@/lib/api-write";
 import { canChangeAgentSession } from "@/lib/authorization";
-import { fetcher } from "@/lib/utils";
 import { workspaceRoutes } from "@/lib/routes";
-import { mergeRunEvents, nextSinceSeq } from "@/lib/run-timeline";
 
-export const RUN_DETAIL_POLL_MS = 5_000;
+export { RUN_DETAIL_POLL_MS };
 
 export const RUN_DETAIL_ERROR_NOTICE =
   "This run could not be read. It may have been pruned by the trigger's Max runs to keep, or it belongs to another workspace.";
@@ -60,39 +55,9 @@ function TriggerRunDetailPage({
   const { ownsWorkspace } = useAuth();
   const canDelete = canChangeAgentSession(ownsWorkspace);
 
-  // why: the fetcher reads this across polls; SWR's returned data is what renders
-  const heldEvents = useRef<RunEvent[]>([]);
+  const { data, error, mutate } = useTriggerRunDetail(scope, runId);
 
-  const fetchIncrementally = useCallback(
-    async (url: string): Promise<Serialized<TriggerRunDetailResponse>> => {
-      const sinceSeq = nextSinceSeq(heldEvents.current);
-      const page = await fetcher<Serialized<TriggerRunDetailResponse>>(
-        sinceSeq === undefined ? url : `${url}?sinceSeq=${sinceSeq}`,
-      );
-      heldEvents.current = mergeRunEvents(heldEvents.current, page.events);
-      return { run: page.run, events: heldEvents.current };
-    },
-    [],
-  );
-
-  const { data, error, mutate } = useScopedSWR<TriggerRunDetailResponse>(
-    `trigger-runs/${runId}`,
-    scope,
-    {
-      fetcher: fetchIncrementally,
-      refreshInterval: (latest) =>
-        latest?.run.status === "running" || latest?.run.status === "pending"
-          ? RUN_DETAIL_POLL_MS
-          : 0,
-      refreshWhenHidden: false,
-      revalidateOnFocus: false,
-    },
-  );
-
-  useRevalidateOnRestore(() => void mutate());
-
-  const runIsLive =
-    data?.run.status === "running" || data?.run.status === "pending";
+  const runIsLive = triggerRunIsLive(data?.run.status);
   const {
     results: delegatedResults,
     error: delegatedError,
