@@ -82,4 +82,19 @@ describe("OpeningAgentSkeleton", () => {
     wait(SKELETON_DELAY_MS);
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
+
+  // why: isolation traps a full-screen Artifact's z-index below the sidebar and rail
+  it("isolates the page only while the skeleton covers it", () => {
+    const { rerender } = render(view(null));
+    // eslint-disable-next-line testing-library/no-node-access
+    const page = screen.getByLabelText("draft").parentElement;
+    expect(page).not.toHaveClass("isolate");
+
+    rerender(view("a2"));
+    wait(SKELETON_DELAY_MS);
+    expect(page).toHaveClass("isolate");
+
+    rerender(view(null));
+    expect(page).not.toHaveClass("isolate");
+  });
 });
