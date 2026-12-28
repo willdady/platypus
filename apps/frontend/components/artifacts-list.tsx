@@ -43,7 +43,7 @@ import { ArtifactRenameDialog } from "./artifact-rename-dialog";
 import { ArtifactUploadButton } from "./artifact-upload";
 import { ArtifactCreatedBy } from "./artifact-created-by";
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 12;
 const QUERY_PARAM = "artifactQuery";
 const TYPE_PARAM = "artifactType";
 const PAGE_PARAM = "artifactsPage";

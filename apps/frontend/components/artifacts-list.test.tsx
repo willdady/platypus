@@ -231,8 +231,8 @@ describe("ArtifactsList", () => {
   it("pages through the route and keeps the page in the URL", async () => {
     mockScopedSWR(
       {
-        "offset=20": list([artifact({ id: "a21", title: "Second page" })], 21),
-        "/artifacts": list([artifact()], 21),
+        "offset=12": list([artifact({ id: "a13", title: "Second page" })], 13),
+        "/artifacts": list([artifact()], 13),
       },
       { strict: true },
     );
@@ -248,8 +248,8 @@ describe("ArtifactsList", () => {
     window.history.replaceState(null, "", "?artifactsPage=9");
     mockScopedSWR(
       {
-        "offset=20": list([artifact({ id: "a21", title: "Second page" })], 21),
-        "/artifacts": list([artifact()], 21),
+        "offset=12": list([artifact({ id: "a13", title: "Second page" })], 13),
+        "/artifacts": list([artifact()], 13),
       },
       { strict: true },
     );
