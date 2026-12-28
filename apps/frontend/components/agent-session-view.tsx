@@ -1341,6 +1341,7 @@ export function AgentSessionView({
                             ) : undefined
                           }
                           agents={agents}
+                          sessionAgentId={agentId}
                           onEditStart={handleMessageEditStart}
                           onMessageDelete={deleteMessage}
                           onRegenerate={

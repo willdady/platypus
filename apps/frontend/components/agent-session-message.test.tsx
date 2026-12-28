@@ -150,6 +150,15 @@ describe("AgentSessionMessage agent attribution", () => {
     expect(avatar).toHaveAttribute("src", "https://example.com/agent-1.png");
   });
 
+  it("shows the Session's agent when the message names none, as in a Trigger run", () => {
+    renderMessage(assistantMessage(undefined), { sessionAgentId: "agent-1" });
+
+    expect(screen.getByAltText("Research Agent")).toHaveAttribute(
+      "src",
+      "https://example.com/agent-1.png",
+    );
+  });
+
   it("names the agent once per message, not on every part's avatar", () => {
     renderMessage({
       ...assistantMessage({ agentId: "agent-1" }),

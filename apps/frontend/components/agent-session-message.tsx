@@ -443,6 +443,7 @@ type AgentSessionMessageProps = {
   // why: the editor replaces the message; it shows parts, attachments and actions itself
   editor?: ReactNode;
   agents: Serialized<Agent>[];
+  sessionAgentId?: string;
   onEditStart: (messageId: string) => void;
   onMessageDelete: (messageId: string) => void;
   onRegenerate?: (messageId: string) => void;
@@ -472,6 +473,7 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
   canSendMessages,
   editor,
   agents,
+  sessionAgentId,
   onEditStart,
   onMessageDelete,
   onRegenerate,
@@ -497,7 +499,8 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
     );
   }
 
-  const messageAgentId = message.metadata?.agentId;
+  // why: a Trigger run's reply is saved without its Agent
+  const messageAgentId = message.metadata?.agentId ?? sessionAgentId;
   const messageAgent = messageAgentId
     ? agents.find((a) => a.id === messageAgentId)
     : undefined;

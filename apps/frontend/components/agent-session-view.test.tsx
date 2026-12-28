@@ -156,6 +156,7 @@ let lastAgentSessionMessageProps: null | {
   delegatedSessionIds?: ReadonlySet<string>;
   delegatedSessionStatuses?: ReadonlyMap<string, AgentSessionStatus>;
   waitingResultIds?: ReadonlySet<string>;
+  sessionAgentId?: string;
 } = null;
 function recordAgentSessionMessageProps(
   props: NonNullable<typeof lastAgentSessionMessageProps>,
@@ -462,6 +463,7 @@ vi.mock("./agent-session-message", () => ({
     delegatedSessionIds,
     delegatedSessionStatuses,
     waitingResultIds,
+    sessionAgentId,
   }: {
     message: PlatypusUIMessage;
     status: string;
@@ -479,6 +481,7 @@ vi.mock("./agent-session-message", () => ({
     delegatedSessionIds?: ReadonlySet<string>;
     delegatedSessionStatuses?: ReadonlyMap<string, AgentSessionStatus>;
     waitingResultIds?: ReadonlySet<string>;
+    sessionAgentId?: string;
   }) {
     agentSessionMessageRendered(message.id);
     recordAgentSessionMessageProps({
@@ -492,6 +495,7 @@ vi.mock("./agent-session-message", () => ({
       delegatedSessionIds,
       delegatedSessionStatuses,
       waitingResultIds,
+      sessionAgentId,
     });
     return (
       <div>
@@ -3671,7 +3675,15 @@ describe("a Trigger run's Session", () => {
     });
   }
 
-  it("is read-only with no New session", () => {
+  it("tells each message the Session's Agent, which a run's saved reply does not name", () => {
+    triggerSession([message("u1", "q"), message("m1", "a")]);
+
+    renderAgentSession();
+
+    expect(lastAgentSessionMessageProps?.sessionAgentId).toBe("a1");
+  });
+
+  it("is read-only", () => {
     const messages = [message("u1", "q"), message("a1", "a")];
     harness.turn.messages = messages;
     harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
