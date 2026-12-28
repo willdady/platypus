@@ -48,6 +48,12 @@ import { createTimeTools } from "./time.ts";
 
 type McpRow = typeof mcpTable.$inferSelect;
 
+// why: tools core adds outside a Tool set show no toolSetId to a gate, but a collision log still names core
+const CORE_TURN_TOOLS_OWNER: ToolOwner = {
+  toolSetId: "core",
+  plugin: CORE_BUILTIN_OWNER,
+};
+
 export const LAST_KNOWN_LISTING_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 const LISTING_REFRESH_INTERVAL_MS = 60 * 60 * 1000;
@@ -274,25 +280,17 @@ export const openToolSession = async (
       ),
     );
 
-  const claim = (incoming: Record<string, Tool>, owner: ToolOwner): void => {
-    const fresh = freshTools(incoming);
-    reportToolNameCollisions(fresh, owners, owner);
-    for (const [name, tool] of Object.entries(fresh)) {
-      tools[name] = tool;
-      owners.set(name, owner);
-    }
-  };
-
-  // why: tools core adds outside a Tool set show no toolSetId to a gate
-  const claimCoreTool = (
+  // why: a null owner records no Tool set for the tool, for a gate that asks where it came from
+  const claim = (
     incoming: Record<string, Tool>,
-    reportedAs: ToolOwner,
+    owner: ToolOwner | null,
   ): void => {
     const fresh = freshTools(incoming);
-    reportToolNameCollisions(fresh, owners, reportedAs);
+    reportToolNameCollisions(fresh, owners, owner ?? CORE_TURN_TOOLS_OWNER);
     for (const [name, tool] of Object.entries(fresh)) {
       tools[name] = tool;
-      owners.delete(name);
+      if (owner) owners.set(name, owner);
+      else owners.delete(name);
     }
   };
 
@@ -572,10 +570,7 @@ export const openToolSession = async (
       await dispose();
       throw error;
     }
-    claimCoreTool(createTimeTools(scope.timezone), {
-      toolSetId: "core",
-      plugin: CORE_BUILTIN_OWNER,
-    });
+    claim(createTimeTools(scope.timezone), null);
     if (!interactive) delete tools[DOWNLOAD_TOOL_NAME];
   }
 
