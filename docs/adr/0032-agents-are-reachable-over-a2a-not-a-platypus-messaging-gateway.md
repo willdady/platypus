@@ -280,12 +280,3 @@ search off stays unmarked when it is switched on later. Reply-level means it
 goes with the reply: regenerating one drops it, as it does for the cut-short
 flags beside it, and replies written before the flag existed carry no marker
 either way.
-
-## Amendment — the Agent's Web search also gates an endpoint (#2685)
-
-The endpoint's `search` field remains, but it is now a limit rather than the
-whole decision: an A2A run searches only when the Agent's own **Web search**
-switch and the endpoint's switch are both on, and the endpoint's limit applies to
-delegated Sub-Agent tasks inside the run too. The `searchUnavailable` marker is
-written only when both switches asked for search and the Provider could serve
-none. See ADR-0014's #2685 amendment.

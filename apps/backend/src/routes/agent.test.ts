@@ -388,7 +388,7 @@ describe("Agent Routes", () => {
       expect(fake.tables.agent[1]).toMatchObject({ search: true });
     });
 
-    it("rejects the removed Trigger-style search on an Agent create when not a boolean", async () => {
+    it("rejects a non-boolean search on Agent create", async () => {
       mockSession();
       world({ rows: { agent: [] } });
 

@@ -427,6 +427,23 @@ const resolveSearchTools = async (
   return registration.buildTurnTools(turnCtx, signal);
 };
 
+const buildSearchTools = async (
+  requested: boolean,
+  provider: ProviderRow,
+  opened: Pick<OpenedProvider, "searchTools">,
+  ctx: WithCoreRegistrar<WebBackendContext>,
+  signal: AbortSignal | undefined,
+): Promise<{
+  resolution: SearchResolution;
+  tools: Record<string, Tool>;
+}> => {
+  const resolution = resolveSearchMode(requested, provider);
+  return {
+    resolution,
+    tools: await resolveSearchTools(resolution, opened, provider, ctx, signal),
+  };
+};
+
 const resolveMemoryCaller = (
   principal: Principal | undefined,
 ): MemorySearchCaller | null => {
@@ -485,10 +502,11 @@ export const prepareTurn = async (
   );
   const { provider, agent, resolvedModelId } = context;
   const rootPrincipal = principal ? rootPrincipalOf(principal) : undefined;
-  const a2aEndpointAllowsSearch =
-    rootPrincipal?.kind === "a2a"
-      ? await queries.getA2aEndpointSearch(rootPrincipal.endpointId)
-      : true;
+  const a2aEndpointId =
+    rootPrincipal?.kind === "a2a" ? rootPrincipal.endpointId : undefined;
+  const a2aEndpointAllowsSearch = a2aEndpointId
+    ? await queries.getA2aEndpointSearch(a2aEndpointId)
+    : true;
   const searchRequested = agent.search === true && a2aEndpointAllowsSearch;
   const primaryTextBudget = maxExtractedTextCharsForModel(
     provider,
@@ -520,8 +538,6 @@ export const prepareTurn = async (
   try {
     const registerCloser = deferCloserRegistrar(sessionPromise);
 
-    const searchResolution = resolveSearchMode(searchRequested, provider);
-
     // why: Memory off in the Workspace suppresses the block even if a snapshot was stored earlier
     const includeMemories =
       input.includeMemories && workspace.memoryExtractionProviderId != null;
@@ -542,17 +558,17 @@ export const prepareTurn = async (
       userContexts,
       { memoriesBlock, userFacts },
       sandboxEnvKeys,
-      searchTools,
+      { resolution: searchResolution, tools: searchTools },
     ] = await Promise.all([
       sessionPromise,
       loadSkills(queries, agent, orgId, workspaceId),
       queries.getUserContexts(user.id),
       memoryPromise,
       queries.getSandboxEnvKeys(workspaceId),
-      resolveSearchTools(
-        searchResolution,
-        opened,
+      buildSearchTools(
+        searchRequested,
         provider,
+        opened,
         {
           orgId,
           workspaceId,
@@ -578,7 +594,7 @@ export const prepareTurn = async (
     };
 
     const { subAgents, unavailableSubAgents, subAgentTools } =
-      await loadSubAgents(
+      await loadSubAgents({
         queries,
         agent,
         scope,
@@ -586,20 +602,18 @@ export const prepareTurn = async (
         run,
         fallbackAllowed,
         userFacts,
-        delegatedPromptContext,
-        ownSession,
+        promptContext: delegatedPromptContext,
+        backgroundDelegation: ownSession,
         signal,
-        a2aEndpointAllowsSearch,
-      );
+        searchAllowedByRun: a2aEndpointAllowsSearch,
+      });
 
     // why: a cancelled turn serves none because it is torn down, not because search was unavailable
     const searchUnavailable =
       !signal?.aborted &&
       searchRequested &&
       // why: the UI hides search for a Provider with no source; an A2A endpoint asks for it regardless
-      (searchResolution.kind !== "none" ||
-        a2aClientName !== undefined ||
-        rootPrincipal?.kind === "a2a") &&
+      (searchResolution.kind !== "none" || a2aClientName !== undefined) &&
       Object.keys(searchTools).length === 0;
 
     // why: order is precedence: search beats session tools, sub-agent tools beat search
@@ -965,19 +979,31 @@ const loadSkills = async (
 const UNRESOLVED_SUB_AGENT_REASON =
   "not available in this workspace — it is a shared agent that is not attached here";
 
-const loadSubAgents = async (
-  queries: TurnQueries,
-  agent: AgentRow | undefined,
-  scope: ToolSessionScope,
-  session: ToolSession,
-  run: ParentRunContext | undefined,
-  fallbackAllowed: boolean,
-  userFacts: MemoryFact[],
-  promptContext: DelegatedPromptContext,
+const loadSubAgents = async ({
+  queries,
+  agent,
+  scope,
+  session,
+  run,
+  fallbackAllowed,
+  userFacts,
+  promptContext,
   backgroundDelegation = false,
-  signal?: AbortSignal,
+  signal,
   searchAllowedByRun = true,
-): Promise<{
+}: {
+  queries: TurnQueries;
+  agent: AgentRow | undefined;
+  scope: ToolSessionScope;
+  session: ToolSession;
+  run: ParentRunContext | undefined;
+  fallbackAllowed: boolean;
+  userFacts: MemoryFact[];
+  promptContext: DelegatedPromptContext;
+  backgroundDelegation?: boolean;
+  signal?: AbortSignal;
+  searchAllowedByRun?: boolean;
+}): Promise<{
   subAgents: SubAgentCatalogueEntry[];
   unavailableSubAgents: SubAgentFailure[];
   subAgentTools: Record<string, Tool>;
@@ -1010,7 +1036,10 @@ const loadSubAgents = async (
     .filter((id) => !archivedIds.has(id))
     .map((id) => ({ id, reason: UNRESOLVED_SUB_AGENT_REASON }));
 
-  const subAgentProviders = new Map<string, ProviderRow>();
+  const subAgentLookup = new Map<
+    string,
+    { search: boolean; provider: ProviderRow }
+  >();
   const {
     tools: subAgentTools,
     catalogue,
@@ -1023,7 +1052,10 @@ const loadSubAgents = async (
         { orgId, workspaceId, sessionId },
         queries,
       );
-      subAgentProviders.set(subAgent.id, resolved.provider);
+      subAgentLookup.set(subAgent.id, {
+        search: subAgent.search === true,
+        provider: resolved.provider,
+      });
       if (!fallbackAllowed) return resolved;
       const fallback = await resolveFallbackOrLog(
         subAgent,
@@ -1049,16 +1081,13 @@ const loadSubAgents = async (
         queries,
         toolLoad ?? { closeWithParentSession: true },
       );
-      const subAgent = subAgentRecords.find(
-        (record) => record.id === subAgentId,
-      );
-      const provider = subAgentProviders.get(subAgentId);
+      const subAgent = subAgentLookup.get(subAgentId);
       let searchTools: Record<string, Tool> = {};
-      if (subAgent?.search === true && searchAllowedByRun && provider) {
-        searchTools = await resolveSearchTools(
-          resolveSearchMode(true, provider),
-          openProvider(provider, { sessionId }),
-          provider,
+      if (subAgent?.search && searchAllowedByRun) {
+        ({ tools: searchTools } = await buildSearchTools(
+          true,
+          subAgent.provider,
+          openProvider(subAgent.provider, { sessionId }),
           {
             orgId,
             workspaceId,
@@ -1066,7 +1095,7 @@ const loadSubAgents = async (
             registerCloser: opened.registerCloser,
           },
           toolLoad?.signal ?? signal,
-        );
+        ));
       }
       return {
         tools: { ...opened.tools, ...searchTools },

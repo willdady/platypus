@@ -1246,6 +1246,65 @@ describe("AgentForm Web search switch", () => {
     ).toBe(true);
   });
 
+  it("shows the switch off when a stored Agent's Provider can't search", async () => {
+    const plainProvider = {
+      ...provider,
+      searchSource: "none",
+    };
+    setDataFor("/providers", { results: [plainProvider] });
+    setDataFor("/agents/a1", { ...stored, search: true });
+    renderEdit();
+
+    const search = await screen.findByRole("switch", { name: "Web search" });
+    await waitFor(() => expect(search).not.toBeChecked());
+    expect(search).toBeDisabled();
+  });
+
+  it("keeps Web search available when the tool sets could not be loaded", async () => {
+    setDataFor("/providers", { results: [searchableProvider] });
+    setDataFor("/agents/a1", stored);
+
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={[]}
+        agents={[]}
+        agentId="a1"
+        toolSetsError="unavailable"
+      />,
+    );
+
+    const search = await screen.findByRole("switch", { name: "Web search" });
+    expect(search).toBeEnabled();
+    expect(screen.getByText(/Tools couldn't be loaded/)).toBeInTheDocument();
+  });
+
+  it("clears Web search when switching to a Provider that can't search", async () => {
+    const plainProvider = {
+      ...provider,
+      id: "p2",
+      name: "Plain",
+      searchSource: "none",
+      modelIds: [{ id: "gpt-4o-mini", passthroughFileTypes: [] }],
+    } as Provider;
+    setDataFor("/providers", {
+      results: [searchableProvider, plainProvider],
+    });
+    setDataFor("/agents/a1", { ...stored, search: true });
+    renderEdit();
+
+    const search = await screen.findByRole("switch", { name: "Web search" });
+    expect(search).toBeChecked();
+    await selectOption(
+      screen.getByRole("combobox", { name: "Model" }),
+      "gpt-4o-mini",
+    );
+
+    await waitFor(() => expect(search).not.toBeChecked());
+    expect(search).toBeDisabled();
+  });
+
   it("shows an Agent's stored switch on and is disabled on a read-only Shared Agent", async () => {
     setDataFor("/providers", { results: [searchableProvider] });
     setDataFor("/agents/a1", {
