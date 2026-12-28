@@ -53,7 +53,10 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm turbo build --filter=@platypus/frontend
 
 # Production image, copy all the files and run next
-FROM base AS runner
+# Alpine's own Node package is less than half the size of the one in the node
+# image. Keep both on the same Node major when bumping either.
+FROM alpine:3.25 AS runner
+RUN apk add --no-cache nodejs
 WORKDIR /app
 
 ENV NODE_ENV=production

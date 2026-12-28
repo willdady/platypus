@@ -42,9 +42,12 @@ COPY --from=builder /app/out/full/ .
 RUN mkdir /tracer && cd /tracer && npm install --no-audit --no-fund \
       @vercel/nft@$(node -p "require('/app/apps/backend/package.json').devDependencies['@vercel/nft']") && \
     ln -s /tracer/node_modules /node_modules && cd /app && \
-    node apps/backend/scripts/trace-runtime.ts /app /runtime
+    node apps/backend/scripts/trace-runtime.ts /app /runtime && \
+    rm -rf /usr/local/lib/node_modules/npm/docs /usr/local/lib/node_modules/npm/man
 
-FROM base AS runner
+# Alpine's own Node package is less than half the size of the one in the node
+# image. Keep both on the same Node major when bumping either.
+FROM alpine:3.25 AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -60,7 +63,15 @@ ENV STORAGE_DISK_PATH=/data/files
 
 # `su-exec` lets the entrypoint drop from root to `platypus` once it has
 # repaired the ownership of a bind-mounted /data.
-RUN apk add --no-cache su-exec
+# `icu-data-full` gives Node every locale and text encoding, as the official
+# Node build has.
+RUN apk add --no-cache nodejs icu-data-full su-exec
+
+# npm is here for custom images that install plugins. It is the node image's
+# own, because Alpine's package is a different major version.
+COPY --from=trace /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
+    ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
 # Don't run production as root. uid/gid 1001 is the part of this identity that
 # leaves the image — a bind-mounted /data has to match it — so it is fixed;
