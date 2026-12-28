@@ -93,16 +93,6 @@ export function AgentInfoDialog({
             {agent.maxSteps ?? "Not set"}
           </div>
         </div>
-        {agent.inputPlaceholder && (
-          <div className="grid gap-2">
-            <p className="text-sm leading-none font-medium">
-              Input placeholder
-            </p>
-            <div className="text-sm bg-muted p-2 rounded cursor-default">
-              {agent.inputPlaceholder}
-            </div>
-          </div>
-        )}
         {toolSets.length > 0 && agent.toolSetIds.length > 0 && (
           <div className="grid gap-2">
             <p className="text-sm leading-none font-medium">Tools</p>

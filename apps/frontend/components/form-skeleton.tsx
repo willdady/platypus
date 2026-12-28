@@ -171,6 +171,36 @@ export function SwitchCardSkeleton({
   );
 }
 
+export function ReferenceCardSkeleton({
+  className,
+  description = false,
+}: {
+  className?: string;
+  description?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        "bg-card flex flex-col gap-6 rounded-xl border py-6 shadow-sm",
+        className,
+      )}
+    >
+      <div className="px-6">
+        <Skeleton className="h-4 w-24" />
+      </div>
+      <div className="flex flex-col gap-3 px-6">
+        {description && (
+          <div className="h-5">
+            <Skeleton className="h-3.5 w-3/4" />
+          </div>
+        )}
+        <Skeleton className="h-16 w-full rounded-lg" />
+        <Skeleton className="h-8 w-20" />
+      </div>
+    </div>
+  );
+}
+
 export function SwitchGridSkeleton({
   className,
   rows = 4,

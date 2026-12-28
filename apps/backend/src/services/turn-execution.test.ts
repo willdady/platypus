@@ -190,7 +190,6 @@ const baseAgent = {
   skillIds: [],
   subAgentIds: [],
   description: "Test agent",
-  inputPlaceholder: null,
   avatarKey: null,
   archivedAt: null,
   createdAt: new Date(),

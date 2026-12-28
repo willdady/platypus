@@ -81,6 +81,16 @@ describe("createAgentManagementTools", () => {
     expect(fields.description.description).toMatch(/Required/);
   });
 
+  it.each(["createAgent", "updateAgent"] as const)(
+    "no longer offers an Input placeholder on %s",
+    (toolName) => {
+      const shape = (
+        tools[toolName].inputSchema as z.ZodObject<Record<string, z.ZodType>>
+      ).shape;
+      expect(shape).not.toHaveProperty("inputPlaceholder");
+    },
+  );
+
   it("lets the model set Web search on create and update, off unless asked", () => {
     const createSchema = tools.createAgent.inputSchema as z.ZodObject<
       Record<string, z.ZodType>

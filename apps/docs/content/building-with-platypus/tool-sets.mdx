@@ -7,13 +7,13 @@ import { Callout } from "nextra/components";
 
 # Tool sets
 
-A **Tool set** is a bundle of tools you grant to an Agent with one switch, on the
-Agent form's **Tools** card. This page is the catalogue: what each one actually
-lets an Agent do, so you can pick without guessing from its name.
+A **Tool set** is a bundle of tools you grant to an Agent from the Agent form's
+**Tools** card. This page is the catalogue: what each one actually lets an Agent
+do, so you can pick without guessing from its name.
 
-The card groups Tool sets by **category**, and only lists what your deployment
-has loaded. If something below isn't there, your Operator hasn't enabled it — the
-**Availability** column says which ones that applies to.
+The **Add tools** dialog groups Tool sets by **category**, and only lists what
+your deployment has loaded. If something below isn't there, your Operator hasn't
+enabled it — the **Availability** column says which ones that applies to.
 
 ## The catalogue
 
@@ -36,8 +36,8 @@ has loaded. If something below isn't there, your Operator hasn't enabled it — 
 Every Agent gets two time tools without a Tool set: `getCurrentTime` and
 `convertTimezone`. They are present in every Session, Trigger run, A2A Session
 and delegated task, and report times in your profile **Timezone** (or the
-deployment's default when none is set). There is no switch to grant or remove
-them, and the system prompt stays free of the date.
+deployment's default when none is set). There is nothing to add or remove
+for them, and the system prompt stays free of the date.
 
 ## Four of these rewrite your configuration
 
@@ -67,21 +67,20 @@ both is safe and every Tool appears once.
 ## Two need something switched on elsewhere
 
 **Web Fetch** ships as a separate Plugin so network egress can be denied on its
-own. It loads only when the Operator lists it in `PLATYPUS_PLUGINS`. If the
-switch isn't on the Agent form, ask your Operator — see
+own. It loads only when the Operator lists it in `PLATYPUS_PLUGINS`. If Web Fetch
+isn't offered in the Agent form's Add tools dialog, ask your Operator — see
 [Configuration → Plugins](/self-hosting/configuration#plugins).
 
-**Sandbox** is different again: the switch is there, but in a Workspace with no
-Sandbox configured it resolves to **no tools** at all. The Agent has no shell
-that turn, and the Workspace's Agent form shows a warning under the switch.
-Sandbox setup is
-an Org Admin task; see
+**Sandbox** is different again: you can add it on the Agent form, but in a
+Workspace with no Sandbox configured it resolves to **no tools** at all. The
+Agent has no shell that turn, and the Workspace's Agent form shows a warning on
+the chosen **Sandbox** item. Sandbox setup is an Org Admin task; see
 [Sandbox infrastructure](/self-hosting/sandbox).
 
 ## MCP servers appear here too
 
-Any [MCP server](/building-with-platypus/mcp) you have registered shows up on the
-same card under an **MCP** category. Granting one works identically. MCP is the
+Any [MCP server](/building-with-platypus/mcp) you have registered appears in the
+Add tools dialog under an **MCP** category. Adding one works identically. MCP is the
 right answer whenever you want an Agent to reach a service that isn't in the list
 above — it needs no code change and no Operator involvement (by default an Org
 Admin registers it — see [MCP servers](/building-with-platypus/mcp)).

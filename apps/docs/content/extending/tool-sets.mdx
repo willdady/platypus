@@ -8,8 +8,8 @@ import { Callout } from "nextra/components";
 # Tool sets
 
 A **Tool set** is a named, categorised group of tools a Workspace Owner can
-grant to an Agent with one switch. Contributing one puts it on the Agent form
-for every Workspace on the deployment.
+grant to an Agent from the Agent form's **Tools** card. Contributing one puts it
+in the Add tools dialog on the Agent form for every Workspace on the deployment.
 
 You add entries to `contributes.toolSets` in your manifest. Core reads the
 manifest and drives registration itself — there is no `register*()` function for
@@ -19,8 +19,8 @@ you to call.
 
 Each entry is a `ToolSetContribution` from
 [`@platypuschat/plugin-sdk`](https://www.npmjs.com/package/@platypuschat/plugin-sdk).
-It carries an `id`, a display `name`, a `category` that groups it on the Agent
-form, a `description`, and `tools`. The exact signatures live in the package; the
+It carries an `id`, a display `name`, a `category` that groups it in the Agent
+form's Add tools dialog, a `description`, and `tools`. The exact signatures live in the package; the
 rules below are what those types don't encode.
 
 An individual tool is a Vercel AI SDK tool — `tool()` from the `ai` package,

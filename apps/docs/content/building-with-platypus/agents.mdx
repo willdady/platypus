@@ -43,8 +43,6 @@ full agent form** if the first-Agent form is showing.
   (1–1024 characters). This is what a parent Agent sees when it decides whether
   to delegate to this one as a Sub-Agent, and it goes into that parent's system
   prompt, so a longer description costs tokens.
-- **Input placeholder** _(optional)_ — custom placeholder text shown in the Session
-  input when this Agent is selected.
 - **Avatar** _(optional)_ — click to upload or paste an image.
 
 ### Write the Instructions
@@ -77,7 +75,8 @@ you, before anyone sends this Agent something it can't read.
 
 ### Add a Fallback model
 
-**Fallback model** is optional. Pick a second Provider and model from the same
+**Fallback model** is optional, and lives under **Advanced settings** at the
+bottom of the Agent form. Pick a second Provider and model from the same
 dropdown, or leave it at **None**. A Trigger run switches to it when the primary
 Provider cannot serve the request — it is unreachable, it times out, it
 rate-limits, it returns a server error, or it refuses the credentials — and
@@ -125,28 +124,30 @@ settings**, or [clone it](#clone-an-agent) into an Agent of your own.
 
 ## Tune generation
 
-Two levels of control over how the model generates:
+The optional generation settings sit under **Advanced settings** at the bottom
+of the Agent form: **Fallback model**, **Max steps**, **Reasoning** when the
+selected model has reasoning controls, and the sampling parameters below.
+Expand it to reach them. It opens automatically when one of them has an error.
 
-- **Max steps** — how many steps a tool-calling loop may run before it stops.
-  This lives in the main form (default `15`, and never below `1`). Raise it for
-  Agents that chain many tool calls; lower it to cap runaway loops. On the last
-  step it is allowed, the model is told the turn is ending and asked to answer
-  from what it has gathered — so a busy turn usually ends with a written answer
-  rather than in the middle of the work. The last step counts as one of the
-  steps, so the turn still makes at most **Max steps** calls. If the model calls
-  a tool again instead, the turn stops there with work outstanding: the Session
-  reply carries a line reading
+- **Max steps** — how many steps a tool-calling loop may run before it stops
+  (default `15`, and never below `1`). Raise it for Agents that chain many tool
+  calls; lower it to cap runaway loops. On the last step it is allowed, the
+  model is told the turn is ending and asked to answer from what it has
+  gathered — so a busy turn usually ends with a written answer rather than in
+  the middle of the work. The last step counts as one of the steps, so the turn
+  still makes at most **Max steps** calls. If the model calls a tool again
+  instead, the turn stops there with work outstanding: the Session reply
+  carries a line reading
   **Response cut short at the step limit. Raise Max steps to let it finish.**,
   and a Trigger run carries **Run cut short at the step limit. Raise Max steps to
   let it finish.** in the runs view. Unattended runs (Trigger runs and
-  Sub-Agents) also stop early if the model makes no progress — repeating the same
-  tool call for the same result — so a stuck run won't burn its whole step
+  Sub-Agents) also stop early if the model makes no progress — repeating the
+  same tool call for the same result — so a stuck run won't burn its whole step
   budget; that stop is reported as a failure with its own message, not as a step
   limit.
-- **Reasoning** — appears under the model when it has reasoning controls. See
-  [Reasoning controls](#reasoning-controls).
-- **Advanced settings** — expand this section for the optional sampling
-  parameters. Leave any blank to use the Provider's default.
+- **Reasoning** — appears under **Advanced settings** when the selected model
+  has reasoning controls. See [Reasoning controls](#reasoning-controls).
+- **Sampling parameters** — leave any blank to use the Provider's default.
 
 | Parameter             | Range    | What it does                                  |
 | --------------------- | -------- | --------------------------------------------- |
@@ -170,7 +171,8 @@ Two levels of control over how the model generates:
 ### Reasoning controls
 
 A reasoning model thinks before it answers. Which controls the **Reasoning**
-section offers depends on the selected model's Provider:
+section under **Advanced settings** offers depends on the selected model's
+Provider:
 
 - **Anthropic, Google, Bedrock, OpenRouter, and OpenAI in Responses mode** —
   **Thinking** and every **Effort** step, but no **Thinking budget**. The
@@ -220,34 +222,42 @@ map](/self-hosting/providers-and-auth#declaring-a-reasoning-map).
 
 ## Grant tools and Skills
 
-Two cards on the form decide what the Agent can do beyond answering:
+Three cards on the form decide what the Agent can do beyond answering:
+**Tools**, **Skills**, and **Sub-Agents** (see [Compose
+Sub-Agents](#compose-sub-agents)). Each card lists only what is already chosen,
+with a remove button beside each item, and an **Add** button that opens a
+searchable dialog. In the dialog, search by name, description or category, tick
+as many items as you like, then click **Add**. Removing an item and saving the
+Agent takes it off the Agent. On a read-only Shared Agent, the card still lists
+everything chosen, with **Add** and the remove buttons disabled.
 
-- **Tools** — a card holding the Agent's **Web search** switch and the **tool
-  sets** available in your Workspace, grouped by category. **Web search** is off
-  by default and lets the Agent search the web in Sessions, Trigger runs, A2A
-  endpoints (where the endpoint's switch must also be on) and delegated tasks.
-  When the chosen Provider can't search, the switch shows a short reason and is
-  disabled when off; if the Agent already has it on, turn it off there. Choose
-  another Provider or set up a search backend on it (see [Providers &
-  models](/concepts/providers#web-search)). Flip a tool set's switch to grant it.
-  Both Plugin-contributed tool sets and any [MCP servers](/building-with-platypus/mcp)
-  you've registered appear here — an MCP shows up under the **MCP** category.
-  What's in the card depends on which Plugins your Operator enabled, so treat the
-  card itself as the list. See [Tools, tool sets & MCP](/concepts/tools) for the
-  model behind this. If your Workspace has no Sandbox, a warning appears under
-  the **Sandbox** switch: the Agent gets no shell or file tools here until an Org
-  Admin sets one up under **Workspace settings → Sandbox**. You can still turn
-  the switch off.
-- **Skills** — a card listing the [Skills](/building-with-platypus/skills) in
-  your Workspace, sorted by name. Flip a switch to attach one; the Agent loads
-  its full instructions on demand at run time. Type in **Search skills...** to
-  narrow the card by name. The search only changes what you see: a Skill it
-  hides stays attached when you save.
+- **Tools** — **Web search** sits at the top of the card. It is off by default
+  and lets the Agent search the web in Sessions, Trigger runs, A2A endpoints
+  (where the endpoint's switch must also be on) and delegated tasks. When the
+  chosen Provider can't search, the switch shows a short reason and is disabled
+  when off; if the Agent already has it on, turn it off there. Choose another
+  Provider or set up a search backend on it (see [Providers &
+  models](/concepts/providers#web-search)). Under it is the list of chosen tool
+  sets. **Add** opens the dialog of tool sets available in your Workspace,
+  grouped by category, with each one's name and description. Both
+  Plugin-contributed tool sets and any [MCP
+  servers](/building-with-platypus/mcp) you've registered appear there — an MCP
+  shows up under the **MCP** category. What's in the dialog depends on which
+  Plugins your Operator enabled, so treat the card itself as the list. See
+  [Tools, tool sets & MCP](/concepts/tools) for the model behind this. If your
+  Workspace has no Sandbox, a warning appears on the **Sandbox** item in the
+  Tools card and in the Add tools dialog: the Agent gets no shell or file tools
+  here until an Org Admin sets one up under **Workspace settings → Sandbox**.
+  You can still add it or keep it, and remove it when you don't want it.
+- **Skills** — the card lists the [Skills](/building-with-platypus/skills)
+  attached to this Agent, with each one's description. **Add** opens the Skills
+  in your Workspace, sorted by name; tick as many as you like and click **Add**.
+  The Agent loads a Skill's full instructions on demand at run time.
 
 <Callout type="info">
-  The **Tools** card always appears, because **Web search** is always available
-  to grant. The **Skills** and **Sub-Agents** cards only appear when there is
-  something to grant: a Skill or at least one other Agent.
+  All three cards — **Tools**, **Skills** and **Sub-Agents** — always appear.
+  When nothing is chosen, the card says so. If the Workspace has no Skills or no
+  other Agents yet, the Add dialog says there is nothing to add.
 </Callout>
 
 <Callout type="warning">
@@ -263,11 +273,13 @@ Two cards on the form decide what the Agent can do beyond answering:
 ## Compose Sub-Agents
 
 A **Sub-Agent** is another Agent that this one can hand work to. In the
-**Sub-Agents** card, flip a switch for each Agent you want this Agent to be able
-to delegate to.
+**Sub-Agents** card, click **Add**, search the other Agents in your Workspace,
+tick each one you want this Agent to be able to delegate to, then click **Add**.
+You can choose several at once, and each chosen Sub-Agent is listed with a
+remove button.
 
 At run time the parent gets a single **`delegate` tool**, however many
-Sub-Agents you switched on, plus a list of them — name and Description — in its
+Sub-Agents you chose, plus a list of them — name and Description — in its
 instructions. It picks one by name and hands it a task; that runs the Sub-Agent
 (with its own model, Instructions, and tools). In your own Session the task runs
 in the background and its result arrives later as a message from Platypus, so
@@ -283,7 +295,7 @@ under the Agent's **Automated** tab, in **Delegated tasks**.
 <Callout type="info">
   The Sub-Agent's **name** is how the parent picks it, and its **Description**
   is how the parent decides when to. Both are worth writing for that reader. Two
-  Sub-Agents switched on for the same parent must not share a name — see below.
+  Sub-Agents chosen for the same parent must not share a name — see below.
 </Callout>
 
 ### What comes back
@@ -430,21 +442,21 @@ it:
 Any of these means the parent **can't delegate to that Sub-Agent this turn**: it
 is told which ones are unavailable and why, and asking it will get you the
 reason. The assignment stays saved either way. A Sub-Agent with a Provider,
-model or name problem keeps its switch on; one that isn't attached to this
-Workspace has no switch in the form until you attach it again. Re-attach the
+model or name problem stays listed in the card; one that isn't attached to this
+Workspace isn't listed in the form until you attach it again. Re-attach the
 Agent, rename it, or fix its Provider or model, and it is delegable again on the
 next turn.
 
 An **archived** Sub-Agent is different: it is left out without the parent being
-told, and it has no switch in the form.
+told, and it isn't listed in the form.
 [Restore it](#archive-and-restore-an-agent) and it is delegable again on the
 next turn.
 
 <Callout type="warning">
-  "The Agent says it can't reach its Sub-Agent, but I can see the switch is on"
-  is the trap. The **Sub-Agents** card shows what you assigned, not what loaded.
-  Open the Sub-Agent and check its Provider and model still resolve, and that no
-  other Sub-Agent on the same parent shares its name.
+  "The Agent says it can't reach its Sub-Agent, but I can see it chosen in the
+  Sub-Agents card" is the trap. The **Sub-Agents** card lists what you assigned,
+  not what loaded. Open the Sub-Agent and check its Provider and model still
+  resolve, and that no other Sub-Agent on the same parent shares its name.
 </Callout>
 
 If the Sub-Agent builds but its run then fails part-way, the result is a
