@@ -227,14 +227,13 @@ describe("workspaceRoutes", () => {
 describe("userRoutes", () => {
   it("builds the user-scoped settings paths", () => {
     expect(userRoutes.profile).toBe("/settings");
-    expect(userRoutes.contexts).toBe("/settings/contexts");
     expect(userRoutes.security).toBe("/settings/security");
     expect(userRoutes.invitations).toBe("/settings/invitations");
-  });
-
-  it("builds the workspace-context create and detail paths", () => {
-    expect(userRoutes.createContext).toBe("/settings/contexts/create");
-    expect(userRoutes.contextDetail("wc1")).toBe("/settings/contexts/wc1");
+    expect(Object.keys(userRoutes).sort()).toEqual([
+      "invitations",
+      "profile",
+      "security",
+    ]);
   });
 });
 

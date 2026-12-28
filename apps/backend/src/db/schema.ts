@@ -1008,19 +1008,13 @@ export const context = pgTable(
       .text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    workspaceId: t
-      .text("workspace_id")
-      .references(() => workspace.id, { onDelete: "cascade" }),
     content: t.text("content").notNull(),
     createdAt: t.timestamp("created_at").notNull().defaultNow(),
     updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
   }),
   (t) => [
     index("idx_context_user_id").on(t.userId),
-    index("idx_context_workspace_id").on(t.workspaceId),
-    unique("unique_context_user_workspace")
-      .on(t.userId, t.workspaceId)
-      .nullsNotDistinct(),
+    unique("unique_context_user_id").on(t.userId),
   ],
 );
 

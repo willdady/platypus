@@ -3642,9 +3642,6 @@ export type OrgMemberListItem = z.infer<typeof orgMemberListItemSchema>;
 export const contextSchema = z.object({
   id: z.string(),
   userId: z.string(),
-  // Required and nullable: a null Workspace means the Organization-wide
-  // context. The empty string is never a second way to say the same thing.
-  workspaceId: z.string().min(1).nullable(),
   content: z.string().max(CONTEXT_MAX_LENGTH),
   createdAt: z.date(),
   updatedAt: z.date(),
@@ -3654,7 +3651,6 @@ export type Context = z.infer<typeof contextSchema>;
 
 export const contextCreateSchema = strictRequest(
   contextSchema.pick({
-    workspaceId: true,
     content: true,
   }),
 );

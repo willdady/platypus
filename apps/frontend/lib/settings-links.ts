@@ -1,6 +1,5 @@
 import {
   Blocks,
-  BookText,
   Bot,
   Box,
   Info,
@@ -68,7 +67,6 @@ export function workspaceSettingsLinks(
 
 export const userSettingsLinks: SettingsNavLink[] = [
   { href: userRoutes.profile, icon: User, label: "Profile", exact: true },
-  { href: userRoutes.contexts, icon: BookText, label: "Contexts" },
   {
     href: userRoutes.security,
     icon: ShieldCheck,

@@ -201,10 +201,7 @@ export type TurnQueries = ToolSessionQueries & {
     workspaceId: string,
   ): Promise<Set<string>>;
   getUserTimezone(userId: string): Promise<string | null>;
-  getUserContexts(
-    userId: string,
-    workspaceId: string,
-  ): Promise<{ global?: string; workspace?: string }>;
+  getUserContexts(userId: string): Promise<{ global?: string }>;
   getMemorySnapshot(args: {
     agentId: string;
     workspaceId: string;
@@ -346,22 +343,14 @@ export const drizzleTurnQueries: TurnQueries = {
     return rows[0]?.timezone ?? null;
   },
 
-  async getUserContexts(userId, workspaceId) {
+  async getUserContexts(userId) {
     const rows = await db
-      .select({
-        content: contextTable.content,
-        workspaceId: contextTable.workspaceId,
-      })
+      .select({ content: contextTable.content })
       .from(contextTable)
-      .where(eq(contextTable.userId, userId));
+      .where(eq(contextTable.userId, userId))
+      .limit(1);
 
-    let global: string | undefined;
-    let workspace: string | undefined;
-    for (const ctx of rows) {
-      if (ctx.workspaceId === null) global = ctx.content;
-      else if (ctx.workspaceId === workspaceId) workspace = ctx.content;
-    }
-    return { global, workspace };
+    return { global: rows[0]?.content };
   },
 
   async getMemorySnapshot(args) {
@@ -540,7 +529,7 @@ export const prepareTurn = async (
     ] = await Promise.all([
       sessionPromise,
       loadSkills(queries, agent, orgId, workspaceId),
-      queries.getUserContexts(user.id, workspaceId),
+      queries.getUserContexts(user.id),
       memoryPromise,
       queries.getSandboxEnvKeys(workspaceId),
       resolveSearchTools(
@@ -564,7 +553,6 @@ export const prepareTurn = async (
         id: user.id,
         name: user.name,
         globalContext: userContexts.global,
-        workspaceContext: userContexts.workspace,
         timezone: profileTimezone ?? undefined,
       },
       organizationIdentityContext: organization?.identityContext,
@@ -655,7 +643,6 @@ export const prepareTurn = async (
         id: user.id,
         name: user.name,
         globalContext: userContexts.global,
-        workspaceContext: userContexts.workspace,
         timezone: profileTimezone ?? undefined,
       },
       memoriesBlock,

@@ -152,9 +152,6 @@ export function isWorkspaceSidebarRoute(pathname: string) {
 
 export const userRoutes = {
   profile: "/settings",
-  contexts: "/settings/contexts",
-  createContext: "/settings/contexts/create",
-  contextDetail: (contextId: string) => `/settings/contexts/${contextId}`,
   security: "/settings/security",
   invitations: "/settings/invitations",
 } as const;

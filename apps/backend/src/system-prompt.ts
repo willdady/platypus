@@ -24,7 +24,6 @@ export type SystemPromptStableContext = {
     id: string;
     name: string;
     globalContext?: string;
-    workspaceContext?: string;
     timezone?: string;
   };
   memoriesBlock: string;
@@ -92,16 +91,8 @@ const userFragment: Fragment = (ctx) => {
 
 const userContextFragment: Fragment = (ctx) => {
   const global = ctx.user.globalContext?.trim();
-  const workspace = ctx.user.workspaceContext?.trim();
-  if (!global && !workspace) return null;
-
-  const parts: string[] = [
-    "Use the following context about the user to personalize your responses.",
-  ];
-  if (global) parts.push(`<userContext>\n${global}\n</userContext>`);
-  if (workspace)
-    parts.push(`<userWorkspaceContext>\n${workspace}\n</userWorkspaceContext>`);
-  return parts.join("\n\n");
+  if (!global) return null;
+  return `Use the following context about the user to personalize your responses.\n\n<userContext>\n${global}\n</userContext>`;
 };
 
 export function renderMemoriesBlock(memoriesBlock: string): string | null {
