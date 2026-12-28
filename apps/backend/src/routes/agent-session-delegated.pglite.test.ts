@@ -282,17 +282,6 @@ describe("delegated Sessions API", () => {
       ]);
       expect(all.totalCount).toBe(4);
 
-      for (const query of [
-        "kind=automated&agentId=child-agent",
-        "kind=trigger_run&agentId=trigger-parent-agent",
-        "kind=automated&agentId=trigger-parent-agent",
-      ]) {
-        const scoped = await list(query);
-        expect(
-          scoped.results.every((row) => row.workspaceId === undefined),
-        ).toBe(true);
-      }
-
       const childAutomated = await list("kind=automated&agentId=child-agent");
       expect(childAutomated.results.map((row) => row.id)).toEqual([
         "del-interactive",

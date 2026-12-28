@@ -9,7 +9,6 @@ import { SessionsTrayLink } from "@/components/sessions-tray-link";
 import { a2aClientOf } from "@/lib/agent-session-a2a";
 import { agentSessionLabel } from "@/lib/agent-session-label";
 import type { Serialized } from "@/lib/api-write";
-import { formatDate } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
 
 export type SessionListRow = Serialized<AgentSessionListItem>;
@@ -34,9 +33,7 @@ export function AgentSessionRow({
   onDelete?: (session: SessionListRow) => void;
 }) {
   const triggerRun = session.triggerName !== undefined;
-  const name = triggerRun
-    ? `${formatDate(session.lastActiveAt)} · ${session.triggerName}`
-    : agentSessionLabel(session);
+  const name = agentSessionLabel(session);
   const client = a2aClientOf(session);
   const trailing = counterpart ?? client;
   const stateLabel = !showStateLabel

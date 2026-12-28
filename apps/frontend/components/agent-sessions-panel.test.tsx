@@ -1066,7 +1066,7 @@ describe("AgentSessionsButton", () => {
       delegatedRow("d2"),
       triggerRow("t1", { status: "running" }),
       row("a1", { status: "running", a2aClientName: "Hermes" }),
-      row("a2"),
+      row("a2", { a2aClientName: null }),
     ];
     renderFresh(button());
     expect(
