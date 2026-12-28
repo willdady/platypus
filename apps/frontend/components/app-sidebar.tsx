@@ -364,7 +364,10 @@ export function AppSidebar() {
                   <>
                     {pinnedAgents.length > 0 && (
                       <SidebarGroup role="group" aria-label="Pinned">
-                        <SidebarGroupLabel>Pinned</SidebarGroupLabel>
+                        <SidebarGroupLabel className="gap-1.5">
+                          <Pin className="size-4" />
+                          Pinned
+                        </SidebarGroupLabel>
                         <SidebarGroupContent>
                           <SidebarMenu>
                             {pinnedAgents.map(renderAgent)}
@@ -372,9 +375,11 @@ export function AppSidebar() {
                         </SidebarGroupContent>
                       </SidebarGroup>
                     )}
+                    {pinnedAgents.length > 0 && unpinnedAgents.length > 0 && (
+                      <SidebarSeparator decorative={false} />
+                    )}
                     {unpinnedAgents.length > 0 && (
                       <SidebarGroup role="group" aria-label="Agents">
-                        <SidebarGroupLabel>Agents</SidebarGroupLabel>
                         <SidebarGroupContent>
                           <SidebarMenu>
                             {unpinnedAgents.map(renderAgent)}

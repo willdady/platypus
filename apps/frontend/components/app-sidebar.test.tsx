@@ -198,6 +198,8 @@ describe("AppSidebar Agents list", () => {
       "href",
       "/org1/workspace/ws1/agents/a2/sessions",
     );
+    expect(within(nav).queryByText("Agents")).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("separator")).not.toBeInTheDocument();
   });
 
   it("orders Pinned Agents by name, active ones newest first, then the rest by name", () => {
@@ -233,16 +235,22 @@ describe("AppSidebar Agents list", () => {
       "Rest A",
       "Rest B",
     ]);
+    const pinnedGroup = within(nav).getByRole("group", { name: "Pinned" });
+    const pinnedLabel = within(pinnedGroup).getByText("Pinned");
+    // why: the icon is decorative, so no accessible query sees it
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(pinnedLabel.querySelector("svg")).toHaveClass("lucide-pin");
+    expect(within(nav).queryByText("Agents")).not.toBeInTheDocument();
+    const separator = within(nav).getByRole("separator");
     expect(
-      within(within(nav).getByRole("group", { name: "Pinned" })).getByText(
-        "Pinned",
-      ),
-    ).toBeInTheDocument();
+      pinnedGroup.compareDocumentPosition(separator) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const restGroup = within(nav).getByRole("group", { name: "Agents" });
     expect(
-      within(within(nav).getByRole("group", { name: "Agents" })).getByText(
-        "Agents",
-      ),
-    ).toBeInTheDocument();
+      separator.compareDocumentPosition(restGroup) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("leaves out a heading with nothing under it", () => {
@@ -255,6 +263,7 @@ describe("AppSidebar Agents list", () => {
     expect(
       screen.queryByRole("group", { name: "Agents" }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByRole("separator")).not.toBeInTheDocument();
   });
 
   it("marks the Agent on screen active for an open Session, an empty new one, or one being looked up", () => {
