@@ -210,7 +210,7 @@ jobs:
             mkdir -p "$fixture"
             cp compose.yaml "$fixture/compose.yaml"
             if [ "$2" = "with-line" ]; then
-              { cat .example.env; echo 'ALLOWED_ORIGINS="http://localhost:3000"'; } > "$fixture/.example.env"
+              { cat .example.env; printf '\nALLOWED_ORIGINS="http://localhost:3000"\n'; } > "$fixture/.example.env"
             else
               cp .example.env "$fixture/.example.env"
             fi

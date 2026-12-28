@@ -2981,6 +2981,42 @@ const UNPINNED_NUMBERS: (PagePhrase & { reason: string })[] = [
   },
   {
     file: "self-hosting/upgrading.mdx",
+    phrase: "5 minutes",
+    reason:
+      "MEMORY_EXTRACTION_INTERVAL_MS fixed value, pinned on the backend reference page",
+  },
+  {
+    file: "self-hosting/upgrading.mdx",
+    phrase: "1 minute",
+    reason:
+      "SCHEDULER_INTERVAL_MS fixed value, pinned on the backend reference page",
+  },
+  {
+    file: "self-hosting/upgrading.mdx",
+    phrase: "1 hour",
+    reason:
+      "TRIGGER_BREAKER_WINDOW_SECONDS fixed value, pinned on the backend reference page",
+  },
+  {
+    file: "self-hosting/upgrading.mdx",
+    phrase: "64 KiB",
+    reason:
+      "INBOUND_TRIGGER_MAX_BODY_BYTES fixed value, pinned on the backend reference page",
+  },
+  {
+    file: "self-hosting/upgrading.mdx",
+    phrase: "1 MiB",
+    reason:
+      "A2A_MAX_BODY_BYTES fixed value, pinned on the backend reference page",
+  },
+  {
+    file: "self-hosting/upgrading.mdx",
+    phrase: "100 streams",
+    reason:
+      "A2A_MAX_CONCURRENT_STREAMS fixed value, pinned on the backend reference page",
+  },
+  {
+    file: "self-hosting/upgrading.mdx",
     phrase: "8 characters",
     reason: "MIN_ADMIN_PASSWORD_LENGTH; accurate, not yet pinned",
   },

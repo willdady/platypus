@@ -379,13 +379,13 @@ The backend fixes seven limits at their former defaults. Setting any of these
 variables logs one boot warning naming it and changes nothing; delete it from
 `.env`:
 
-- `MEMORY_EXTRACTION_INTERVAL_MS` — fixed at `300000`.
-- `SCHEDULE_SCHEDULER_INTERVAL_MS` — fixed at `60000`.
-- `TRIGGER_BREAKER_WINDOW_SECONDS` — fixed at `3600`.
-- `TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP` — fixed at `20`.
-- `INBOUND_TRIGGER_MAX_BODY_BYTES` — fixed at `65536`.
-- `A2A_MAX_BODY_BYTES` — fixed at `1048576`.
-- `A2A_MAX_CONCURRENT_STREAMS` — fixed at `100`.
+- `MEMORY_EXTRACTION_INTERVAL_MS` — fixed at 5 minutes.
+- `SCHEDULE_SCHEDULER_INTERVAL_MS` — fixed at 1 minute.
+- `TRIGGER_BREAKER_WINDOW_SECONDS` — fixed at 1 hour.
+- `TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP` — fixed at 20 rows per Trigger.
+- `INBOUND_TRIGGER_MAX_BODY_BYTES` — fixed at 64 KiB.
+- `A2A_MAX_BODY_BYTES` — fixed at 1 MiB.
+- `A2A_MAX_CONCURRENT_STREAMS` — fixed at 100 streams.
 
 The timeouts, concurrency limits, `TRIGGER_BREAKER_MAX_RUNS`,
 `MAX_AUTOMATIC_TURNS` and `DATABASE_POOL_MAX` still work and are documented on
