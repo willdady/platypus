@@ -179,12 +179,7 @@ export function ReferenceCardSkeleton({
   description?: boolean;
 }) {
   return (
-    <div
-      className={cn(
-        "bg-card flex flex-col gap-6 rounded-xl border py-6 shadow-sm",
-        className,
-      )}
-    >
+    <Card className={className}>
       <div className="px-6">
         <Skeleton className="h-4 w-24" />
       </div>
@@ -197,7 +192,7 @@ export function ReferenceCardSkeleton({
         <Skeleton className="h-16 w-full rounded-lg" />
         <Skeleton className="h-8 w-20" />
       </div>
-    </div>
+    </Card>
   );
 }
 

@@ -2,7 +2,7 @@
 
 import { defaultFilter } from "cmdk";
 import { Plus, X } from "lucide-react";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { IconAction } from "@/components/icon-action";
 import { ListState } from "@/components/list-state";
 import { SearchInput } from "@/components/search-input";
@@ -177,10 +177,12 @@ function ReferencePickerBody({
 function ReferencePickerDialog({
   open,
   onOpenChange,
+  returnFocusRef,
   ...props
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  returnFocusRef?: RefObject<HTMLButtonElement | null>;
   title: string;
   description: ReactNode;
   searchLabel: string;
@@ -192,7 +194,15 @@ function ReferencePickerDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[600px] max-h-[85vh] flex flex-col">
+      <DialogContent
+        className="sm:max-w-[600px] max-h-[85vh] flex flex-col"
+        // why: no Dialog.Trigger, so Radix has no element to return focus to
+        onCloseAutoFocus={(event) => {
+          if (!returnFocusRef) return;
+          event.preventDefault();
+          returnFocusRef.current?.focus();
+        }}
+      >
         <ReferencePickerBody
           {...props}
           onAdd={(ids) => {
@@ -216,6 +226,7 @@ export type ReferenceSectionProps = {
   searchLabel: string;
   searchPlaceholder: string;
   dialogEmptyText: string;
+  allChosenText: string;
   noMatchesText: string;
   options: ReferenceOption[];
   selectedIds: string[];
@@ -236,6 +247,7 @@ export function ReferenceSection({
   searchLabel,
   searchPlaceholder,
   dialogEmptyText,
+  allChosenText,
   noMatchesText,
   options,
   selectedIds,
@@ -319,12 +331,13 @@ export function ReferenceSection({
       <ReferencePickerDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
+        returnFocusRef={addButtonRef}
         title={dialogTitle}
         description={dialogDescription}
         searchLabel={searchLabel}
         searchPlaceholder={searchPlaceholder}
         options={available}
-        emptyMessage={dialogEmptyText}
+        emptyMessage={options.length > 0 ? allChosenText : dialogEmptyText}
         noMatchesMessage={noMatchesText}
         onAdd={onAdd}
       />

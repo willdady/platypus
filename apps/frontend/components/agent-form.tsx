@@ -704,6 +704,7 @@ function AgentForm({
           searchLabel="Search tools"
           searchPlaceholder="Search tools..."
           dialogEmptyText="No tools are available to add."
+          allChosenText="Every tool is already chosen."
           noMatchesText="No tools match your search."
           options={toolSetOptions}
           selectedIds={formData.toolSetIds}
@@ -750,6 +751,7 @@ function AgentForm({
           searchLabel="Search skills"
           searchPlaceholder="Search skills..."
           dialogEmptyText="No Skills in this Workspace yet."
+          allChosenText="Every Skill is already chosen."
           noMatchesText="No skills match your search."
           options={skillOptions}
           selectedIds={formData.skillIds}
@@ -782,6 +784,7 @@ function AgentForm({
           searchLabel="Search sub-agents"
           searchPlaceholder="Search sub-agents..."
           dialogEmptyText="No other Agents to add."
+          allChosenText="Every other Agent is already chosen."
           noMatchesText="No sub-agents match your search."
           options={subAgentOptions}
           selectedIds={formData.subAgentIds}

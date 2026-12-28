@@ -863,9 +863,9 @@ describe("AgentForm Skills", () => {
     ).toBeInTheDocument();
 
     await openPicker("Add skills");
-    const names = (screen.getAllByRole("checkbox") as HTMLInputElement[]).map(
-      (box) => box.labels?.[0]?.textContent ?? "",
-    );
+    const names = screen
+      .getAllByRole<HTMLInputElement>("checkbox")
+      .map((box) => box.labels?.[0]?.textContent ?? "");
     expect(names).toHaveLength(2);
     expect(names[0]).toContain("Analysis");
     expect(names[1]).toContain("Research");
@@ -916,6 +916,18 @@ describe("AgentForm Skills", () => {
     expect(
       screen.getByText("No skills match your search."),
     ).toBeInTheDocument();
+  });
+
+  it("says so when every Skill is already chosen", async () => {
+    setDataFor("/agents/a1", stored(["s1", "s2", "s3"]));
+    renderEdit();
+    await screen.findByDisplayValue("Bot");
+
+    await openPicker("Add skills");
+    expect(
+      screen.getByText("Every Skill is already chosen."),
+    ).toBeInTheDocument();
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
   });
 
   it("keeps the Skills card visible with an empty state when the Workspace has no Skills", async () => {
@@ -1733,6 +1745,8 @@ describe("AgentForm reference pickers", () => {
     const dialogAdd = within(dialog).getByRole("button", { name: "Add" });
     dialogAdd.focus();
     await user.keyboard("{Enter}");
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Add tools" })).toHaveFocus();
 
     const remove = await screen.findByRole("button", {
       name: "Remove Kanban Cards",
@@ -1743,6 +1757,26 @@ describe("AgentForm reference pickers", () => {
       screen.queryByRole("button", { name: "Remove Kanban Cards" }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add tools" })).toHaveFocus();
+  });
+
+  it("returns focus to the Add button after closing the dialog", async () => {
+    const user = setupUser();
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={toolSets}
+        agents={[]}
+      />,
+    );
+
+    const addButton = screen.getByRole("button", { name: "Add tools" });
+    addButton.focus();
+    await user.keyboard("{Enter}");
+    const dialog = await screen.findByRole("dialog", { name: "Add tools" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(addButton).toHaveFocus();
   });
 
   it("starts with a fresh search and selection each time the dialog opens", async () => {
@@ -1961,7 +1995,7 @@ describe("AgentForm saving without edits", () => {
     fireEvent.click(screen.getByRole("button", { name: "Update" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    const raw = JSON.parse(String(fetchInit(fetchMock).body));
+    const raw = expectSentBodyToMatchSchema(fetchMock, agentUpdateSchema);
     expect(raw).toEqual({
       providerId: "p1",
       name: "Old name",

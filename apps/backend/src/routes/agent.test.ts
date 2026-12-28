@@ -406,6 +406,16 @@ describe("Agent Routes", () => {
       });
 
       expect(res.status).toBe(400);
+      const body = (await res.json()) as {
+        error: Array<{ code: string; keys?: string[] }>;
+      };
+      expect(Object.keys(body)).toEqual(["error"]);
+      expect(body.error).toContainEqual(
+        expect.objectContaining({
+          code: "unrecognized_keys",
+          keys: ["inputPlaceholder"],
+        }),
+      );
       expect(fake.tables.agent).toEqual([]);
     });
 
@@ -789,6 +799,16 @@ describe("Agent Routes", () => {
       });
 
       expect(res.status).toBe(400);
+      const body = (await res.json()) as {
+        error: Array<{ code: string; keys?: string[] }>;
+      };
+      expect(Object.keys(body)).toEqual(["error"]);
+      expect(body.error).toContainEqual(
+        expect.objectContaining({
+          code: "unrecognized_keys",
+          keys: ["inputPlaceholder"],
+        }),
+      );
       expect(agentOf(fake, "agent-1")).toMatchObject({ name: "Agent 1" });
     });
 
