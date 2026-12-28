@@ -115,6 +115,31 @@ describe("ManageAttachmentsDialog attach", () => {
     });
   });
 
+  it("moves focus into the review and back to the workspace search on cancel", async () => {
+    stubSaveSequence({
+      status: 200,
+      body: {
+        results: [
+          { resourceType: "provider", resourceId: "p1", name: "Primary" },
+        ],
+      },
+    });
+    await renderDialog({ workspaces: [{ id: "ws1", name: "Engineering" }] });
+    fireEvent.click(screen.getByText("Engineering"));
+
+    const attachAll = await screen.findByRole("button", {
+      name: "Attach all",
+    });
+    expect(attachAll).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("combobox", { name: "Search workspaces" }),
+      ).toHaveFocus(),
+    );
+  });
+
   it("surfaces the backend's reason inline and does not revalidate when attach is refused", async () => {
     stubSaveSequence(
       { status: 200, body: { results: [] } },
@@ -134,6 +159,40 @@ describe("ManageAttachmentsDialog attach", () => {
 });
 
 describe("ManageAttachmentsDialog missing needs", () => {
+  it("keeps intact Workspaces as wrapping chips after the ones with gaps", async () => {
+    await renderDialog({
+      attached: [
+        {
+          workspaceId: "ws1",
+          workspaceName: "Engineering",
+        },
+        {
+          workspaceId: "ws2",
+          workspaceName: "Ops",
+          missing: [
+            {
+              resourceType: "provider",
+              resourceId: "p1",
+              name: "Primary",
+            },
+          ],
+        },
+      ],
+      workspaces: [{ id: "ws2", name: "Ops" }],
+    });
+
+    const missing = screen.getByText("Missing: Provider “Primary”");
+    const intact = screen.getByText("Engineering");
+    expect(
+      missing.compareDocumentPosition(intact) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(intact).not.toHaveAttribute("title");
+    expect(
+      screen.getAllByRole("button", { name: "Attach missing" }),
+    ).toHaveLength(1);
+  });
+
   it("marks an attached Workspace with what is missing and repairs it with Attach missing", async () => {
     const fetchMock = stubAcceptedSave({}, 201);
     await renderDialog({

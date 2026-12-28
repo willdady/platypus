@@ -1,5 +1,7 @@
-import type { AttachmentNeed } from "@platypus/schemas";
-import { ATTACHMENT_RESOURCE_TITLES } from "@/lib/attachment-resource";
+import {
+  ATTACHMENT_RESOURCE_TITLES,
+  type AttachmentNeed,
+} from "@platypus/schemas";
 
 export function AttachmentNeedsList({
   needs,

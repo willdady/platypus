@@ -25,7 +25,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { CountTooltip } from "@/components/count-tooltip";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useSWRConfig } from "swr";
 import { cn, sortByName } from "@/lib/utils";
 import {
@@ -54,6 +54,44 @@ type AttachedWorkspace = {
   workspaceName: string;
   missing?: AttachmentNeed[];
 };
+
+function AttachedWorkspaceChip({
+  workspace,
+  busy,
+  warning = false,
+  onDetach,
+}: {
+  workspace: AttachedWorkspace;
+  busy: boolean;
+  warning?: boolean;
+  onDetach: () => void;
+}) {
+  return (
+    <Badge variant="secondary" className="gap-1">
+      {warning && (
+        <TriangleAlert
+          aria-hidden="true"
+          className="size-3 text-warning-foreground"
+        />
+      )}
+      {workspace.workspaceName}
+      <button
+        type="button"
+        aria-label={`Detach ${workspace.workspaceName}`}
+        aria-busy={busy || undefined}
+        disabled={busy}
+        onClick={onDetach}
+        className="rounded-sm hover:text-destructive disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {busy ? (
+          <Loader2 className="size-3 animate-spin" />
+        ) : (
+          <X className="size-3" />
+        )}
+      </button>
+    </Badge>
+  );
+}
 
 // why: one key per resource, so badge, card warning and dialog revalidate together
 function useAttachments(
@@ -220,6 +258,14 @@ function ManageAttachmentsContent({
     workspaceName: string;
     needs: AttachmentNeed[];
   } | null>(null);
+  const workspaceSearchRef = useRef<HTMLInputElement>(null);
+  const restoreFocusRef = useRef(false);
+
+  useEffect(() => {
+    if (review || !restoreFocusRef.current) return;
+    restoreFocusRef.current = false;
+    workspaceSearchRef.current?.focus();
+  }, [review]);
 
   const {
     data: attachedData,
@@ -347,6 +393,12 @@ function ManageAttachmentsContent({
   };
 
   const count = attached.length;
+  const missingWorkspaces = attached.filter(
+    (workspace) => (workspace.missing ?? []).length > 0,
+  );
+  const intactWorkspaces = attached.filter(
+    (workspace) => (workspace.missing ?? []).length === 0,
+  );
 
   return (
     <>
@@ -370,6 +422,7 @@ function ManageAttachmentsContent({
           needs={review.needs}
           busy={busyId !== null}
           onCancel={() => {
+            restoreFocusRef.current = true;
             setReview(null);
             setError(null);
           }}
@@ -392,65 +445,52 @@ function ManageAttachmentsContent({
               onRetry={() => void mutateAtt()}
             />
           ) : count > 0 ? (
-            <div className="flex max-h-56 flex-col gap-2 overflow-y-auto">
-              {attached.map((a) => {
-                const missing = a.missing ?? [];
-                return (
-                  <div key={a.workspaceId} className="flex flex-col gap-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge
-                        variant="secondary"
-                        className="gap-1"
-                        title={
-                          missing.length > 0
-                            ? `Missing: ${formatAttachmentNeeds(missing)}`
-                            : undefined
-                        }
-                      >
-                        {missing.length > 0 && (
-                          <TriangleAlert
-                            aria-hidden="true"
-                            className="size-3 text-warning-foreground"
+            <div className="flex flex-col gap-2">
+              {missingWorkspaces.length > 0 && (
+                <div className="flex max-h-56 flex-col gap-2 overflow-y-auto">
+                  {missingWorkspaces.map((a) => {
+                    const missing = a.missing ?? [];
+                    return (
+                      <div key={a.workspaceId} className="flex flex-col gap-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <AttachedWorkspaceChip
+                            workspace={a}
+                            busy={busyId === a.workspaceId}
+                            warning
+                            onDetach={() => void detach(a.workspaceId)}
                           />
-                        )}
-                        {a.workspaceName}
-                        <button
-                          type="button"
-                          aria-label={`Detach ${a.workspaceName}`}
-                          aria-busy={busyId === a.workspaceId || undefined}
-                          disabled={busyId === a.workspaceId}
-                          onClick={() => void detach(a.workspaceId)}
-                          className="rounded-sm hover:text-destructive disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          {busyId === a.workspaceId ? (
-                            <Loader2 className="size-3 animate-spin" />
-                          ) : (
-                            <X className="size-3" />
-                          )}
-                        </button>
-                      </Badge>
-                      {missing.length > 0 && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={busyId === a.workspaceId}
-                          onClick={() => void postAttach(a.workspaceId, true)}
-                        >
-                          {busyId === a.workspaceId
-                            ? "Attaching..."
-                            : "Attach missing"}
-                        </Button>
-                      )}
-                    </div>
-                    {missing.length > 0 && (
-                      <p className="text-xs text-muted-foreground">
-                        Missing: {formatAttachmentNeeds(missing)}
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={busyId === a.workspaceId}
+                            onClick={() => void postAttach(a.workspaceId, true)}
+                          >
+                            {busyId === a.workspaceId
+                              ? "Attaching..."
+                              : "Attach missing"}
+                          </Button>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          Missing: {formatAttachmentNeeds(missing)}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {intactWorkspaces.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {intactWorkspaces.map((a) => (
+                    <AttachedWorkspaceChip
+                      key={a.workspaceId}
+                      workspace={a}
+                      busy={busyId === a.workspaceId}
+                      onDetach={() => void detach(a.workspaceId)}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">
@@ -459,7 +499,10 @@ function ManageAttachmentsContent({
           )}
 
           <Command label="Search workspaces">
-            <CommandInput placeholder="Search workspaces..." />
+            <CommandInput
+              ref={workspaceSearchRef}
+              placeholder="Search workspaces..."
+            />
             <CommandList>
               {wsLoading ? (
                 <LoadingRegion label="Loading workspaces" className="p-1">

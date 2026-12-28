@@ -197,6 +197,34 @@ describe("AttachSharedResourceDialog", () => {
     });
   });
 
+  it("moves focus into the review and back to Attach on cancel", async () => {
+    stubSaveSequence({
+      status: 200,
+      body: {
+        results: [
+          { resourceType: "provider", resourceId: "p1", name: "Primary" },
+        ],
+      },
+    });
+    mockScopedSWR(
+      { "/agents": [{ id: "a1", name: "Shared Agent" }] },
+      { strict: true },
+    );
+    await renderDialog([], "agent");
+
+    fireEvent.click(screen.getByRole("button", { name: "Attach" }));
+
+    const attachAll = await screen.findByRole("button", {
+      name: "Attach all",
+    });
+    expect(attachAll).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Attach" })).toHaveFocus(),
+    );
+  });
+
   it("attaches an Agent directly when it needs nothing extra", async () => {
     const fetchMock = stubSaveSequence(
       { status: 200, body: { results: [] } },

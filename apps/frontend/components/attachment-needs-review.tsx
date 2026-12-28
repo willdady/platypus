@@ -2,6 +2,7 @@ import type { AttachmentNeed } from "@platypus/schemas";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import { AttachmentNeedsList } from "@/components/attachment-needs-list";
+import { useInitialFocus } from "@/hooks/use-initial-focus";
 
 export function AttachmentNeedsReview({
   heading,
@@ -16,6 +17,8 @@ export function AttachmentNeedsReview({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const confirmButtonRef = useInitialFocus<HTMLButtonElement>();
+
   return (
     <>
       <div className="flex flex-col gap-2">
@@ -26,7 +29,7 @@ export function AttachmentNeedsReview({
         <Button variant="outline" disabled={busy} onClick={onCancel}>
           Cancel
         </Button>
-        <Button disabled={busy} onClick={onConfirm}>
+        <Button ref={confirmButtonRef} disabled={busy} onClick={onConfirm}>
           {busy ? "Attaching..." : "Attach all"}
         </Button>
       </DialogFooter>

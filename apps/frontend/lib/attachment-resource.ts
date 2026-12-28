@@ -3,8 +3,6 @@ import {
   type AttachmentResourceType,
 } from "@platypus/schemas";
 
-export { ATTACHMENT_RESOURCE_TITLES };
-
 export const ATTACHMENT_RESOURCE_LABELS: Record<
   AttachmentResourceType,
   string

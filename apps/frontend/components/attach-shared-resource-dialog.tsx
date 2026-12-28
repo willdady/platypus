@@ -23,7 +23,7 @@ import { Item, ItemActions, ItemContent, ItemTitle } from "./ui/item";
 import { LoadingRegion } from "./list-skeletons";
 import { ListError, ListState } from "./list-state";
 import { Skeleton } from "./ui/skeleton";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const COLLECTION: Record<AttachmentResourceType, string> = {
   mcp: "mcps",
@@ -71,6 +71,15 @@ function AttachSharedDialogContent({
     resourceId: string;
     needs: AttachmentNeed[];
   } | null>(null);
+  const attachButtonRefs = useRef(new Map<string, HTMLButtonElement>());
+  const restoreFocusIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (review || !restoreFocusIdRef.current) return;
+    const resourceId = restoreFocusIdRef.current;
+    restoreFocusIdRef.current = null;
+    attachButtonRefs.current.get(resourceId)?.focus();
+  }, [review]);
 
   const available = results.filter((r) => !attachedIds.includes(r.id));
 
@@ -153,6 +162,7 @@ function AttachSharedDialogContent({
           needs={review.needs}
           busy={busyId !== null}
           onCancel={() => {
+            restoreFocusIdRef.current = review.resourceId;
             setReview(null);
             setError(null);
           }}
@@ -197,6 +207,10 @@ function AttachSharedDialogContent({
                     </ItemContent>
                     <ItemActions>
                       <Button
+                        ref={(node) => {
+                          if (node) attachButtonRefs.current.set(r.id, node);
+                          else attachButtonRefs.current.delete(r.id);
+                        }}
                         size="sm"
                         disabled={busyId === r.id}
                         onClick={() => void requestAttach(r.id)}

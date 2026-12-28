@@ -249,10 +249,16 @@ function BlueprintForm({
   const needsQuery = new URLSearchParams({
     items: [...selectedKeys].sort().join(","),
   }).toString();
-  const { results: alsoAttaches } = useScopedList<AttachmentNeed>(
+  const {
+    data: needsData,
+    results: alsoAttaches,
+    error: needsError,
+    mutate: mutateNeeds,
+  } = useScopedList<AttachmentNeed>(
     `blueprints/needs?${needsQuery}`,
     hasSelectedAgent ? { orgId } : null,
   );
+  const needsFailed = Boolean(needsError && !needsData);
 
   const router = useRouter();
 
@@ -402,18 +408,26 @@ function BlueprintForm({
         />
       ))}
 
-      {alsoAttaches.length > 0 && (
+      {hasSelectedAgent && (alsoAttaches.length > 0 || needsFailed) && (
         <section className="mb-6">
           <h2 className="text-lg font-semibold mb-1">Also attaches</h2>
           <p className="text-sm text-muted-foreground mb-3">
             Applying this blueprint also attaches these resources because the
             agents it includes need them.
           </p>
-          <Card className="mb-4">
-            <CardContent>
-              <AttachmentNeedsList needs={alsoAttaches} />
-            </CardContent>
-          </Card>
+          {needsFailed ? (
+            <ListError
+              error={needsError}
+              subject="resources the blueprint also attaches"
+              onRetry={() => void mutateNeeds()}
+            />
+          ) : (
+            <Card className="mb-4">
+              <CardContent>
+                <AttachmentNeedsList needs={alsoAttaches} />
+              </CardContent>
+            </Card>
+          )}
         </section>
       )}
 
