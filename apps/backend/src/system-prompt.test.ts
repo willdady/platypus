@@ -604,7 +604,7 @@ describe("renderSystemPrompt — sandbox fragment", () => {
   it("omits the sandbox block when the agent does not have the sandbox tool set", () => {
     const out = renderSystemPrompt({
       ...baseCtx(),
-      agent: agentRecord({ toolSetIds: ["math-conversions"] }),
+      agent: agentRecord({ toolSetIds: ["sessions"] }),
     });
     expect(out).not.toMatch(/## Sandbox/);
     expect(out).not.toMatch(/\/workspace/);

@@ -267,21 +267,32 @@ export const openToolSession = async (
     closers.push(guardedCloser(close, attribution));
   };
 
-  const claim = (
-    incoming: Record<string, Tool>,
-    owner: ToolOwner,
-    { attribute = true }: { attribute?: boolean } = {},
-  ): void => {
-    const fresh = Object.fromEntries(
+  const freshTools = (incoming: Record<string, Tool>): Record<string, Tool> =>
+    Object.fromEntries(
       Object.entries(incoming).filter(
         ([name, tool]) => !isSameSharedTool(tools[name], tool),
       ),
     );
+
+  const claim = (incoming: Record<string, Tool>, owner: ToolOwner): void => {
+    const fresh = freshTools(incoming);
     reportToolNameCollisions(fresh, owners, owner);
     for (const [name, tool] of Object.entries(fresh)) {
       tools[name] = tool;
-      if (attribute) owners.set(name, owner);
-      else owners.delete(name);
+      owners.set(name, owner);
+    }
+  };
+
+  // why: tools core adds outside a Tool set show no toolSetId to a gate
+  const claimCoreTool = (
+    incoming: Record<string, Tool>,
+    reportedAs: ToolOwner,
+  ): void => {
+    const fresh = freshTools(incoming);
+    reportToolNameCollisions(fresh, owners, reportedAs);
+    for (const [name, tool] of Object.entries(fresh)) {
+      tools[name] = tool;
+      owners.delete(name);
     }
   };
 
@@ -561,12 +572,10 @@ export const openToolSession = async (
       await dispose();
       throw error;
     }
-    // why: the time tools belong to every run, not to a Tool set, so a gate sees no Tool set id for them
-    claim(
-      createTimeTools(scope.timezone),
-      { toolSetId: "core", plugin: CORE_BUILTIN_OWNER },
-      { attribute: false },
-    );
+    claimCoreTool(createTimeTools(scope.timezone), {
+      toolSetId: "core",
+      plugin: CORE_BUILTIN_OWNER,
+    });
     if (!interactive) delete tools[DOWNLOAD_TOOL_NAME];
   }
 

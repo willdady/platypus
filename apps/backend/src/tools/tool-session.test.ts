@@ -45,6 +45,7 @@ import { logger } from "../logger.ts";
 import type { mcp as mcpTable } from "../db/schema.ts";
 import { callTool, makePluginContext } from "../test-utils.ts";
 import { TIME_TOOL_NAMES } from "./turn-tool-names.ts";
+import { withoutTimeTools } from "./turn-tool-names.test-fixtures.ts";
 
 const PLUGIN = makePluginContext();
 
@@ -77,11 +78,6 @@ const grantedAgent = (...toolSetIds: string[]) => ({
 
 const toolNamed = (name: string): Tool =>
   ({ description: name }) as unknown as Tool;
-
-const withoutTimeTools = (tools: Record<string, Tool>) =>
-  Object.fromEntries(
-    Object.entries(tools).filter(([name]) => !TIME_TOOL_NAMES.includes(name)),
-  );
 
 const connected = (
   tools: Record<string, unknown>,

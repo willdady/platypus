@@ -94,12 +94,7 @@ import {
   type ToolSessionScope,
 } from "./tool-session.ts";
 import { callTool as call } from "../test-utils.ts";
-import { TIME_TOOL_NAMES } from "./turn-tool-names.ts";
-
-const withoutTimeTools = (tools: Record<string, Tool>) =>
-  Object.fromEntries(
-    Object.entries(tools).filter(([name]) => !TIME_TOOL_NAMES.includes(name)),
-  );
+import { withoutTimeTools } from "./turn-tool-names.test-fixtures.ts";
 
 type McpRow = typeof mcpTable.$inferSelect;
 

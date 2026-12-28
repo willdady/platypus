@@ -276,7 +276,7 @@ other Tool set in place and in order.
 Every run now gets `getCurrentTime` and `convertTimezone` on its own — Sessions,
 Trigger runs, A2A Sessions and delegated Sub-Agent tasks — with no Tool set to
 grant. Both report in your profile **Timezone**, or the deployment's `TIMEZONE`
-fallback. The System prompt is unchanged and still carries no date or time, so
+fallback. The system prompt is unchanged and still carries no date or time, so
 its prefix stays cacheable between Turns. The **Triggers** Tool set also no
 longer supplies its own `getCurrentTime`; the always-present one replaces it.
 

@@ -297,10 +297,10 @@ A third-party Plugin's manifest name is the name its line in the boot log and
   merge.
 - **Only Plugins that declare schemas consume it.** A Plugin with no
   Plugin-level `configSchema` / `credentialsSchema` (e.g.
-  `@platypus/tools-platform`) ignores its block. `@platypus/docker` **does** take one — its Operator network
-  allowlist lives here as `config.allowedNetworks` (see the Docker bullet under
-  [Sandbox](#sandbox) below); its genuinely per-Workspace settings still live on
-  the Sandbox row.
+  `@platypus/tools-platform`) ignores its block. `@platypus/docker` **does** take
+  one — its Operator network allowlist lives here as `config.allowedNetworks`
+  (see the Docker bullet under [Sandbox](#sandbox) below); its genuinely
+  per-Workspace settings still live on the Sandbox row.
 
 Treat every `PLATYPUS_PLUGIN_CONFIG_<NAME>` like any secret-bearing env var:
 inject it from your secret manager, never commit it.
