@@ -1,48 +1,17 @@
 "use client";
 
-import { use, useMemo } from "react";
-import type { ReactNode } from "react";
-import type { AgentResponse, ArchivedAgent } from "@platypus/schemas";
-import { useScopedList } from "@/hooks/use-scoped-list";
-import {
-  RUN_DETAIL_POLL_MS,
-  triggerRunIsLive,
-  useRefreshOnEnd,
-  useTriggerRunDetail,
-} from "@/hooks/use-trigger-run-detail";
-import { useAgentSessionPages } from "@/hooks/use-agent-session-pages";
-import { useAgentSessionDeleteFlow } from "@/hooks/use-agent-session-delete-flow";
+import { use, useEffect, useMemo } from "react";
+import { useRouter } from "next/navigation";
+import { useTriggerRunDetail } from "@/hooks/use-trigger-run-detail";
 import { TriggerRunRow } from "@/components/trigger-run-row";
-import { RunTimeline } from "@/components/run-timeline";
-import {
-  Message,
-  MessageContent,
-  MessageResponse,
-} from "@/components/ai-elements/message";
 import { FetchErrorNotice } from "@/components/fetch-error-notice";
-import { ListError } from "@/components/list-state";
-import { Skeleton } from "@/components/ui/skeleton";
 import { TriggerRunRowSkeleton } from "@/components/trigger-run-row-skeleton";
 import { LoadingRegion } from "@/components/list-skeletons";
-import { AgentSessionDeleteDialog } from "@/components/agent-session-delete-dialog";
-import { AgentSessionRow } from "@/components/agent-session-row";
 import { PageHeader } from "@/components/page-header";
-import { useAuth } from "@/components/auth-provider";
-import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
-import { agentSessionLabel } from "@/lib/agent-session-label";
-import { canChangeAgentSession } from "@/lib/authorization";
 import { workspaceRoutes } from "@/lib/routes";
 
 export const RUN_DETAIL_ERROR_NOTICE =
   "This run could not be read. It may have been pruned by the trigger's Max runs to keep, or it belongs to another workspace.";
-
-function SectionHeading({ children }: { children: ReactNode }) {
-  return (
-    <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wide mb-2">
-      {children}
-    </h2>
-  );
-}
 
 function TriggerRunDetailPage({
   params,
@@ -51,75 +20,21 @@ function TriggerRunDetailPage({
 }) {
   const { orgId, workspaceId, runId } = use(params);
   const scope = useMemo(() => ({ orgId, workspaceId }), [orgId, workspaceId]);
-  const { ownsWorkspace } = useAuth();
-  const canDelete = canChangeAgentSession(ownsWorkspace);
-
+  const router = useRouter();
   const { data, error, mutate } = useTriggerRunDetail(scope, runId);
-
-  const runIsLive = triggerRunIsLive(data?.run.status);
-  const {
-    results: delegatedResults,
-    error: delegatedError,
-    loaded: delegatedLoaded,
-    mutate: mutateDelegated,
-  } = useAgentSessionPages({
-    scope,
-    params: { parentAgentSessionId: runId },
-    pageSize: 100,
-    fetchAll: true,
-    refreshInterval: runIsLive ? RUN_DETAIL_POLL_MS : 0,
-  });
-  useRefreshOnEnd(runIsLive, mutateDelegated);
-
-  const hasDelegatedTasks = delegatedResults.length > 0;
-  const {
-    results: agents,
-    data: agentsData,
-    error: agentsError,
-  } = useScopedList<AgentResponse>("agents", hasDelegatedTasks ? scope : null);
-  const {
-    results: archivedAgents,
-    data: archivedAgentsData,
-    error: archivedAgentsError,
-  } = useScopedList<ArchivedAgent>(
-    ARCHIVED_AGENTS_ENTITY,
-    hasDelegatedTasks ? scope : null,
-  );
-  const agentNamesLoaded =
-    !hasDelegatedTasks ||
-    ((agentsData !== undefined || agentsError !== undefined) &&
-      (archivedAgentsData !== undefined || archivedAgentsError !== undefined));
-  const agentNames = useMemo(
-    () =>
-      new Map(
-        [...agents, ...archivedAgents].map((agent) => [agent.id, agent.name]),
-      ),
-    [agents, archivedAgents],
-  );
-  const delegatedTasks = useMemo(
-    () =>
-      // why: the API lists newest first; reversing first keeps its order for tasks created in the same millisecond
-      [...delegatedResults]
-        .reverse()
-        .sort(
-          (a, b) =>
-            new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
-        ),
-    [delegatedResults],
+  const hasSession = data?.run.hasSession === true;
+  const sessionHref = workspaceRoutes(orgId, workspaceId).sessions.detail(
+    runId,
   );
 
-  const deleteFlow = useAgentSessionDeleteFlow({
-    scope,
-    refreshLists: () => [mutateDelegated()],
-  });
+  useEffect(() => {
+    if (hasSession) router.replace(sessionHref);
+  }, [hasSession, router, sessionHref]);
 
   return (
     <div className="flex justify-center py-8">
       <div className="w-full px-4 md:px-8 xl:w-4/5 max-w-4xl">
-        <PageHeader
-          title="Trigger run"
-          description="What this run concluded, and where its time went."
-        />
+        <PageHeader title="Trigger run" />
 
         {error && !data ? (
           <FetchErrorNotice
@@ -131,7 +46,16 @@ function TriggerRunDetailPage({
             onRetry={() => void mutate()}
           />
         ) : data ? (
-          <div className="flex flex-col gap-6">
+          hasSession ? (
+            <LoadingRegion
+              label="Opening trigger run Session"
+              className="flex flex-col gap-6"
+            >
+              <div className="border rounded-lg">
+                <TriggerRunRowSkeleton />
+              </div>
+            </LoadingRegion>
+          ) : (
             <div className="border rounded-lg">
               <TriggerRunRow
                 run={data.run}
@@ -140,77 +64,7 @@ function TriggerRunDetailPage({
                 linkToDetail={false}
               />
             </div>
-
-            {data.run.finalText && (
-              <section>
-                <SectionHeading>Response</SectionHeading>
-                <div className="border rounded-lg p-4">
-                  <Message
-                    from="assistant"
-                    className="max-w-full sm:max-w-full [&>div]:flex-1"
-                  >
-                    <MessageContent className="w-full max-w-full">
-                      <MessageResponse>{data.run.finalText}</MessageResponse>
-                    </MessageContent>
-                  </Message>
-                </div>
-              </section>
-            )}
-
-            {Boolean(delegatedError) && !delegatedLoaded && (
-              <section>
-                <SectionHeading>Delegated tasks</SectionHeading>
-                <ListError
-                  error={delegatedError}
-                  subject="delegated tasks"
-                  onRetry={() => void mutateDelegated()}
-                />
-              </section>
-            )}
-
-            {delegatedTasks.length > 0 && agentNamesLoaded && (
-              <section>
-                <SectionHeading>Delegated tasks</SectionHeading>
-                <div className="border rounded-lg p-1">
-                  <ul
-                    aria-label="Delegated tasks"
-                    className="flex flex-col gap-0.5"
-                  >
-                    {delegatedTasks.map((task) => {
-                      const agentName = task.agentId
-                        ? agentNames.get(task.agentId)
-                        : undefined;
-                      return (
-                        <AgentSessionRow
-                          key={task.id}
-                          session={task}
-                          href={workspaceRoutes(
-                            orgId,
-                            workspaceId,
-                          ).sessions.detail(task.id)}
-                          counterpart={
-                            agentName ? `to ${agentName}` : undefined
-                          }
-                          showStateLabel
-                          canDelete={canDelete}
-                          onDelete={deleteFlow.request}
-                        />
-                      );
-                    })}
-                  </ul>
-                </div>
-              </section>
-            )}
-
-            <section>
-              <SectionHeading>Timeline</SectionHeading>
-              <RunTimeline
-                events={data.events}
-                runStatus={data.run.status}
-                eventsTruncated={data.run.eventsTruncated}
-              />
-            </section>
-          </div>
+          )
         ) : (
           <LoadingRegion
             label="Loading trigger run"
@@ -219,23 +73,9 @@ function TriggerRunDetailPage({
             <div className="border rounded-lg">
               <TriggerRunRowSkeleton />
             </div>
-            <section>
-              <div className="flex h-5 items-center mb-2">
-                <Skeleton className="h-3.5 w-20" />
-              </div>
-              <Skeleton className="h-40 w-full rounded-lg" />
-            </section>
           </LoadingRegion>
         )}
       </div>
-      <AgentSessionDeleteDialog
-        scope={scope}
-        agentSessionId={deleteFlow.target?.id}
-        name={
-          deleteFlow.target ? agentSessionLabel(deleteFlow.target) : undefined
-        }
-        {...deleteFlow.dialogProps}
-      />
     </div>
   );
 }

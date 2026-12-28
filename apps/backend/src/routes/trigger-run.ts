@@ -4,12 +4,14 @@ import { z } from "zod";
 import { and, asc, desc, eq, gt } from "drizzle-orm";
 import { db } from "../index.ts";
 import {
+  agentSession as agentSessionTable,
   trigger as triggerTable,
   triggerRun as triggerRunTable,
   triggerRunEvent as triggerRunEventTable,
 } from "../db/schema.ts";
 import {
   paginationQuerySchema,
+  triggerRunDetailResponseSchema,
   triggerRunStatusSchema,
 } from "@platypus/schemas";
 import { requireAuth } from "../middleware/authentication.ts";
@@ -19,6 +21,7 @@ import {
   workspaceScopeOf,
 } from "../middleware/authorization.ts";
 import { NotFoundError } from "../errors.ts";
+import { respond } from "../respond.ts";
 import type { Variables } from "../server.ts";
 
 const triggerRun = new Hono<{ Variables: Variables }>();
@@ -88,14 +91,16 @@ triggerRun.get(
     const runId = c.req.param("runId");
     const { sinceSeq } = c.req.valid("query");
 
-    const [run] = await db
+    const [row] = await db
       .select({
         ...runRowColumns,
         finalText: triggerRunTable.finalText,
         eventsTruncated: triggerRunTable.eventsTruncated,
+        sessionId: agentSessionTable.id,
       })
       .from(triggerRunTable)
       .innerJoin(triggerTable, eq(triggerRunTable.triggerId, triggerTable.id))
+      .leftJoin(agentSessionTable, eq(agentSessionTable.id, triggerRunTable.id))
       .where(
         and(
           eq(triggerRunTable.id, runId),
@@ -103,7 +108,8 @@ triggerRun.get(
         ),
       )
       .limit(1);
-    if (!run) throw new NotFoundError("Trigger run not found");
+    if (!row) throw new NotFoundError("Trigger run not found");
+    const { sessionId, ...run } = row;
 
     const events = await db
       .select()
@@ -118,7 +124,10 @@ triggerRun.get(
       )
       .orderBy(asc(triggerRunEventTable.seq));
 
-    return c.json({ run, events });
+    return respond(c, triggerRunDetailResponseSchema, {
+      run: { ...run, hasSession: sessionId !== null },
+      events,
+    });
   },
 );
 

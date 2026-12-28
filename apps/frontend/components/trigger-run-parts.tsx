@@ -19,13 +19,16 @@ import {
 import { copyWithToast } from "@/lib/clipboard";
 import {
   TRIGGER_RUN_STATUS_LABELS,
+  type TriggerRunDetail,
   type TriggerRunStats as TriggerRunStatsData,
   type TriggerRunStatus,
   type TriggerRunWithTrigger,
   type UnloadedToolSet,
   type UnloadedToolSetReason,
 } from "@platypus/schemas";
+import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
+import { ListError } from "@/components/list-state";
 import type { RowAction } from "@/components/row-actions-menu";
 import {
   Tooltip,
@@ -48,6 +51,32 @@ export const RUN_SUPPRESSED_NOTICE =
   "Suppressed: this trigger ran too often for this record, so no Agent was started.";
 
 export const RUN_WARNINGS_LABEL = "Run warnings";
+
+export type TriggerRunDetailState = {
+  run: Serialized<TriggerRunDetail> | undefined;
+  error: unknown;
+  onRetry: () => void;
+};
+
+// why: the strip and timeline panel share one request, so both show its failure and loading the same way
+export function TriggerRunDetailFallback({
+  detail,
+  loading,
+}: {
+  detail: TriggerRunDetailState;
+  loading: ReactNode;
+}) {
+  if (detail.error) {
+    return (
+      <ListError
+        error={detail.error}
+        subject="run details"
+        onRetry={detail.onRetry}
+      />
+    );
+  }
+  return <>{loading}</>;
+}
 
 export function fallbackNotice(from: string, to: string): string {
   return `Fell back from ${from} to ${to} after the primary Provider failed.`;
@@ -289,13 +318,11 @@ export function triggerRunMenuActions({
   run,
   orgId,
   workspaceId,
-  sessionHref,
   viewTriggerRuns = false,
 }: {
   run: Serialized<TriggerRunWithTrigger>;
   orgId: string;
   workspaceId: string;
-  sessionHref?: string;
   viewTriggerRuns?: boolean;
 }): RowAction[] {
   const routes = workspaceRoutes(orgId, workspaceId);
@@ -305,15 +332,6 @@ export function triggerRunMenuActions({
       icon: <Pencil />,
       href: routes.triggers.detail(run.triggerId),
     },
-    ...(sessionHref
-      ? [
-          {
-            label: "View session",
-            icon: <MessageSquare />,
-            href: sessionHref,
-          },
-        ]
-      : []),
     ...(viewTriggerRuns
       ? [
           {

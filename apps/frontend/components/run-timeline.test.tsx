@@ -69,6 +69,29 @@ describe("RunTimeline", () => {
     expect(depths).toEqual(["0", "1", "0"]);
   });
 
+  it("shares one responsive column layout from its own width between the header and rows", () => {
+    render(
+      <RunTimeline
+        events={[event({ id: "a", toolName: "search" })]}
+        runStatus="success"
+      />,
+    );
+
+    const columns =
+      "grid-cols-[minmax(0,11fr)_minmax(0,9fr)] @min-[36rem]:grid-cols-[minmax(0,18rem)_1fr]";
+    /* eslint-disable testing-library/no-node-access */
+    const header = screen.getByText("Event").parentElement!;
+    const row = screen.getByText("search").closest("li")!;
+    expect(header).toHaveClass(columns);
+    expect(row).toHaveClass(columns);
+    expect(header.parentElement).toHaveClass("@container");
+    expect(screen.getByText("0s")).toHaveClass("whitespace-nowrap");
+    expect(screen.getByText("0s").nextElementSibling).toHaveClass(
+      "whitespace-nowrap",
+    );
+    /* eslint-enable testing-library/no-node-access */
+  });
+
   it("labels argument generation for its tool, in its own colour", () => {
     render(
       <RunTimeline

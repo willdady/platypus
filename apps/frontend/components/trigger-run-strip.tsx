@@ -1,20 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useMemo, useState } from "react";
-import {
-  triggerRunIsLive,
-  useRefreshOnEnd,
-  useTriggerRunDetail,
-} from "@/hooks/use-trigger-run-detail";
+import { useId, useState } from "react";
 import {
   statusBadge,
+  TriggerRunDetailFallback,
   TriggerRunNotices,
   TriggerRunStats,
   triggerRunDuration,
   triggerRunMenuActions,
+  type TriggerRunDetailState,
 } from "@/components/trigger-run-parts";
-import { ListError } from "@/components/list-state";
 import { LoadingRegion } from "@/components/list-skeletons";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -26,21 +22,18 @@ import { cn } from "@/lib/utils";
 export function TriggerRunStrip({
   orgId,
   workspaceId,
-  runId,
+  detail,
   className,
 }: {
   orgId: string;
   workspaceId: string;
-  runId: string;
+  detail: TriggerRunDetailState;
   className?: string;
 }) {
-  const scope = useMemo(() => ({ orgId, workspaceId }), [orgId, workspaceId]);
-  const { data, error, mutate } = useTriggerRunDetail(scope, runId);
   const [statsOpen, setStatsOpen] = useState(false);
   const statsId = useId();
-  const run = data?.run;
+  const run = detail.run;
   const duration = run ? triggerRunDuration(run) : null;
-  useRefreshOnEnd(triggerRunIsLive(run?.status), mutate);
 
   return (
     <section
@@ -49,25 +42,7 @@ export function TriggerRunStrip({
     >
       <div className="flex justify-center px-4 py-3">
         <div className={cn("min-w-0", className)}>
-          {error && !run ? (
-            <ListError
-              error={error}
-              subject="run details"
-              onRetry={() => void mutate()}
-            />
-          ) : !run ? (
-            <LoadingRegion
-              label="Loading trigger run"
-              className="flex flex-col gap-2"
-            >
-              <div className="flex items-center gap-2">
-                <Skeleton className="h-4 w-40" />
-                <Skeleton className="h-badge w-16 rounded-full" />
-              </div>
-              <Skeleton className="h-3.5 w-64 max-w-full" />
-              <Skeleton className="hidden h-3.5 w-56 max-w-full sm:block" />
-            </LoadingRegion>
-          ) : (
+          {run ? (
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -121,6 +96,23 @@ export function TriggerRunStrip({
                 />
               </div>
             </div>
+          ) : (
+            <TriggerRunDetailFallback
+              detail={detail}
+              loading={
+                <LoadingRegion
+                  label="Loading trigger run"
+                  className="flex flex-col gap-2"
+                >
+                  <div className="flex items-center gap-2">
+                    <Skeleton className="h-4 w-40" />
+                    <Skeleton className="h-badge w-16 rounded-full" />
+                  </div>
+                  <Skeleton className="h-3.5 w-64 max-w-full" />
+                  <Skeleton className="hidden h-3.5 w-56 max-w-full sm:block" />
+                </LoadingRegion>
+              }
+            />
           )}
         </div>
       </div>

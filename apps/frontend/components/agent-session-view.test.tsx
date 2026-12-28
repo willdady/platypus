@@ -17,6 +17,7 @@ import {
 import type {
   AgentSessionStatus,
   PlatypusUIMessage,
+  RunEvent,
   TriggerRunDetail,
 } from "@platypus/schemas";
 import { alternativesRow, reportPdf } from "@/test/agent-session-test-fixtures";
@@ -3624,14 +3625,35 @@ describe("an archived Agent's Session", () => {
 describe("a Trigger run's Session", () => {
   const TRIGGER_RUN_KEY = `http://test/organizations/org1/workspaces/ws1/trigger-runs/${AGENT_SESSION_ID}`;
 
-  function runDetail(over: Partial<TriggerRunDetail> = {}) {
+  function runDetail(
+    over: Partial<TriggerRunDetail> = {},
+    events: RunEvent[] = [],
+  ) {
     return {
       run: triggerRunDetail({
         id: AGENT_SESSION_ID,
         eventType: "card.created",
         ...over,
       }),
-      events: [],
+      events,
+    };
+  }
+
+  function runEvent(over: Partial<RunEvent> & { id: string }): RunEvent {
+    const startedAt = 1_767_258_000_000;
+    return {
+      runId: AGENT_SESSION_ID,
+      parentEventId: null,
+      seq: 0,
+      type: "tool-call",
+      toolName: "search",
+      startedAt,
+      durationMs: 250,
+      status: "completed",
+      error: null,
+      modelSwitch: null,
+      childrenTruncated: false,
+      ...over,
     };
   }
 
@@ -3677,6 +3699,20 @@ describe("a Trigger run's Session", () => {
       screen.queryByRole("button", { name: "Edit u1" }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy u1" })).toBeInTheDocument();
+  });
+
+  it("shows no Timeline button while a Session loads", () => {
+    harness.responses.set(AGENT_SESSION_KEY, {
+      data: undefined,
+      isLoading: true,
+      mutate: vi.fn(),
+    });
+
+    renderAgentSession();
+
+    expect(
+      screen.queryByRole("button", { name: "Timeline" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows the run strip above the conversation and keeps the Session read-only", () => {
@@ -3763,8 +3799,31 @@ describe("a Trigger run's Session", () => {
       screen.queryByRole("region", { name: "Trigger run" }),
     ).not.toBeInTheDocument();
     expect(
+      screen.queryByRole("button", { name: "Timeline" }),
+    ).not.toBeInTheDocument();
+    expect(
       harness.swrCalls.some((call) => call.key.includes("/trigger-runs/")),
     ).toBe(false);
+  });
+
+  it("ignores a timeline URL param on another Session", () => {
+    const messages = [message("u1", "q"), message("a1", "a")];
+    harness.turn.messages = messages;
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages,
+      agentId: "a1",
+    });
+    window.history.replaceState(null, "", "?timeline=1");
+
+    renderAgentSession();
+
+    expect(
+      screen.queryByRole("button", { name: "Timeline" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Run timeline" }),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps the conversation readable and retries when the run details fail", () => {
@@ -3831,6 +3890,257 @@ describe("a Trigger run's Session", () => {
     expect(within(strip()).queryByText("Running")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy a2" })).toBeInTheDocument();
     expect(runMutate).toHaveBeenCalled();
+  });
+
+  describe("Timeline", () => {
+    beforeEach(() => {
+      stubWideViewport(true, true);
+      layOutRow(1440);
+    });
+
+    it("opens and closes the run's timeline beside the conversation, keeping its state in the URL", async () => {
+      const messages = [message("u1", "q"), message("a1", "a")];
+      triggerSession(messages);
+      harness.data.set(
+        `/trigger-runs/${AGENT_SESSION_ID}`,
+        runDetail({}, [runEvent({ id: "a", toolName: "search" })]),
+      );
+
+      renderAgentSession();
+      const button = screen.getByRole("button", { name: "Timeline" });
+      expect(button).toHaveAttribute("aria-pressed", "false");
+
+      fireEvent.click(button);
+
+      expect(window.location.search).toBe("?timeline=1");
+      expect(button).toHaveAttribute("aria-pressed", "true");
+      const panel = screen.getByRole("region", { name: "Run timeline" });
+      expect(panel).toBeInTheDocument();
+      expect(within(panel).getByText("search")).toBeInTheDocument();
+      expect(screen.getByRole("complementary")).toContainElement(panel);
+      expect(
+        screen.getByRole("button", { name: "Copy u1" }),
+      ).toBeInTheDocument();
+
+      fireEvent.click(button);
+
+      expect(window.location.search).toBe("");
+      expect(button).toHaveAttribute("aria-pressed", "false");
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("region", { name: "Run timeline" }),
+        ).not.toBeInTheDocument(),
+      );
+    });
+
+    it("reopens the timeline after a refresh and closes it from its own Close button", async () => {
+      const messages = [message("u1", "q"), message("a1", "a")];
+      triggerSession(messages);
+      harness.data.set(
+        `/trigger-runs/${AGENT_SESSION_ID}`,
+        runDetail({}, [runEvent({ id: "a", toolName: "search" })]),
+      );
+      window.history.replaceState(null, "", "?timeline=1");
+
+      const first = renderAgentSession();
+      expect(
+        screen.getByRole("region", { name: "Run timeline" }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Timeline" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      first.unmount();
+
+      renderAgentSession();
+      expect(
+        screen.getByRole("region", { name: "Run timeline" }),
+      ).toBeInTheDocument();
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Close timeline panel" }),
+      );
+      expect(window.location.search).toBe("");
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("region", { name: "Run timeline" }),
+        ).not.toBeInTheDocument(),
+      );
+    });
+
+    it("replaces an open Files panel, and Files replaces the timeline", () => {
+      const messages = [message("u1", "q"), message("a1", "a")];
+      triggerSession(messages);
+      harness.data.set(
+        `/trigger-runs/${AGENT_SESSION_ID}`,
+        runDetail({}, [runEvent({ id: "a", toolName: "search" })]),
+      );
+      harness.data.set(
+        "artifacts?sourceAgentSessionId=agent-session-1&limit=1",
+        {
+          results: [],
+          totalCount: 0,
+        },
+      );
+      harness.data.set(
+        "artifacts?sourceAgentSessionId=agent-session-1&limit=100&offset=0",
+        { results: [], totalCount: 0 },
+      );
+
+      renderAgentSession();
+      fireEvent.click(
+        screen.getByRole("button", { name: /Files in this session/ }),
+      );
+      expect(
+        screen.getByRole("heading", { name: "Files in this session" }),
+      ).toBeInTheDocument();
+      expect(window.location.search).toBe("?files=1");
+
+      fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
+      expect(window.location.search).toBe("?timeline=1");
+      expect(
+        screen.getByRole("region", { name: "Run timeline" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("heading", { name: "Files in this session" }),
+      ).not.toBeInTheDocument();
+
+      fireEvent.click(
+        screen.getByRole("button", { name: /Files in this session/ }),
+      );
+      expect(window.location.search).toBe("?files=1");
+      expect(
+        screen.getByRole("heading", { name: "Files in this session" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("region", { name: "Run timeline" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("replaces an open Artifact panel", () => {
+      const messages = [message("u1", "q"), message("a1", "a")];
+      triggerSession(messages);
+      harness.data.set(
+        `/trigger-runs/${AGENT_SESSION_ID}`,
+        runDetail({}, [runEvent({ id: "a", toolName: "search" })]),
+      );
+      window.history.replaceState(null, "", "?artifact=artifact-1%3A1");
+
+      renderAgentSession();
+      expect(
+        screen.getByText("Artifact panel artifact-1 v1"),
+      ).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
+
+      expect(window.location.search).toBe("?timeline=1");
+      expect(
+        screen.getByRole("region", { name: "Run timeline" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText("Artifact panel artifact-1 v1"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("updates a live run's timeline from the strip's single run request", () => {
+      const messages = [message("u1", "q"), message("a1", "a")];
+      const sessionResponse = {
+        data: {
+          status: "running",
+          messages,
+          agentId: "a1",
+          readOnlyReason: "trigger_run",
+        },
+        isLoading: false,
+        mutate: harness.agentSessionMutate,
+      };
+      const runResponse = {
+        data: runDetail({ status: "running", completedAt: null, stats: null }, [
+          runEvent({
+            id: "a",
+            toolName: "search",
+            durationMs: null,
+            status: "running",
+          }),
+        ]),
+        isLoading: false,
+        mutate: vi.fn(),
+      };
+      harness.turn.messages = messages;
+      harness.responses.set(AGENT_SESSION_KEY, sessionResponse);
+      harness.responses.set(TRIGGER_RUN_KEY, runResponse);
+
+      const view = renderAgentSession();
+      fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
+      expect(screen.getByText("search")).toBeInTheDocument();
+
+      const finalEvents = [
+        runEvent({ id: "a", toolName: "search", durationMs: 400 }),
+        runEvent({
+          id: "b",
+          seq: 1,
+          type: "text",
+          toolName: null,
+          startedAt: 1_767_258_000_400,
+          durationMs: 50,
+        }),
+      ];
+      runResponse.data = runDetail({ status: "success" }, finalEvents);
+      view.rerender(agentSessionView());
+
+      expect(screen.getByText("Generating response...")).toBeInTheDocument();
+      expect(screen.getByText("400ms")).toBeInTheDocument();
+      const fetchers = new Set(
+        harness.swrCalls
+          .filter((call) => call.key === TRIGGER_RUN_KEY)
+          .map((call) => call.fetcher),
+      );
+      expect(fetchers.size).toBe(1);
+    });
+
+    it("shows the timeline read failure with a retry while the conversation stays readable", () => {
+      const messages = [message("u1", "q"), message("a1", "a")];
+      triggerSession(messages);
+      const mutate = vi.fn();
+      harness.responses.set(TRIGGER_RUN_KEY, {
+        data: undefined,
+        error: Object.assign(new Error("boom"), { status: 500 }),
+        isLoading: false,
+        mutate,
+      });
+      window.history.replaceState(null, "", "?timeline=1");
+
+      renderAgentSession();
+
+      const panel = screen.getByRole("region", { name: "Run timeline" });
+      expect(
+        within(panel).getByText(/Failed to load run details/),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Copy u1" }),
+      ).toBeInTheDocument();
+      fireEvent.click(within(panel).getByRole("button", { name: "Retry" }));
+      expect(mutate).toHaveBeenCalledOnce();
+    });
+
+    it.each(["?timeline=0", "?timeline=yes"])(
+      "ignores %s as a timeline-open value",
+      (search) => {
+        const messages = [message("u1", "q"), message("a1", "a")];
+        triggerSession(messages);
+        harness.data.set(`/trigger-runs/${AGENT_SESSION_ID}`, runDetail());
+        window.history.replaceState(null, "", search);
+
+        renderAgentSession();
+
+        expect(
+          screen.queryByRole("region", { name: "Run timeline" }),
+        ).not.toBeInTheDocument();
+        expect(
+          screen.getByRole("button", { name: "Timeline" }),
+        ).toHaveAttribute("aria-pressed", "false");
+      },
+    );
   });
 
   it("lets an Org Admin who does not own the Workspace see the strip and change nothing", () => {

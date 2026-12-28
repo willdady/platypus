@@ -4322,12 +4322,13 @@ export const runEventSchema = z.object({
 export type RunEvent = z.infer<typeof runEventSchema>;
 
 /**
- * A run as its detail page reads it: the list row's shape plus the two fields
- * the list never selects — the final assistant text, and whether the run's
- * timeline was cut at the event ceiling.
+ * A run as its detail page reads it: the list row's shape plus the fields the
+ * list never selects — the final assistant text, whether the run has a
+ * Session, and whether the run's timeline was cut at the event ceiling.
  */
 export const triggerRunDetailSchema = triggerRunWithTriggerSchema.extend({
   finalText: z.string().nullable().optional(),
+  hasSession: z.boolean(),
   eventsTruncated: z.boolean(),
 });
 
