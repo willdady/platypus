@@ -1115,7 +1115,7 @@ function ProviderForm({
               action={
                 showEmbeddingTest && (
                   <IconAction
-                    label={`Test embedding model ${formData.embeddingModelId}`}
+                    label="Test embedding model"
                     variant="outline"
                     size="icon"
                     aria-busy={testingKey === "embedding"}

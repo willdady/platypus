@@ -1953,7 +1953,7 @@ describe("ProviderForm embedding test action", () => {
   });
 
   const embeddingTestButton = () =>
-    screen.getByRole("button", { name: /^Test embedding model/ });
+    screen.getByRole("button", { name: "Test embedding model" });
 
   it("hides embedding fields and the test action on a legacy Anthropic Provider", () => {
     renderWithEmbedding({ providerType: "Anthropic" });
@@ -1965,7 +1965,7 @@ describe("ProviderForm embedding test action", () => {
       screen.queryByLabelText("Embedding dimensions"),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /^Test embedding model/ }),
+      screen.queryByRole("button", { name: "Test embedding model" }),
     ).not.toBeInTheDocument();
   });
 
@@ -2087,7 +2087,7 @@ describe("ProviderForm embedding test action", () => {
     renderWithEmbedding();
 
     expect(
-      screen.queryByRole("button", { name: /^Test embedding model/ }),
+      screen.queryByRole("button", { name: "Test embedding model" }),
     ).not.toBeInTheDocument();
   });
 
@@ -2107,7 +2107,7 @@ describe("ProviderForm embedding test action", () => {
     render(<ProviderForm orgId="org1" workspaceId="ws1" providerId="p1" />);
 
     expect(
-      screen.queryByRole("button", { name: /^Test embedding model/ }),
+      screen.queryByRole("button", { name: "Test embedding model" }),
     ).not.toBeInTheDocument();
   });
 });
