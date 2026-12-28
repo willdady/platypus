@@ -456,12 +456,14 @@ function ProviderForm({
   workspaceId,
   providerId,
   draft,
+  draftMemoryExtractionModelId,
 }: {
   classNames?: string;
   orgId: string;
   workspaceId?: string;
   providerId?: string;
   draft?: FormDraft;
+  draftMemoryExtractionModelId?: string;
 }) {
   type SerializedProvider = Serialized<ProviderResponse>;
 
@@ -589,6 +591,20 @@ function ProviderForm({
     submit,
     runCheck,
   } = useEntityForm(formOptions);
+  const [syncedDraftMemoryModelId, setSyncedDraftMemoryModelId] = useState(
+    draftMemoryExtractionModelId,
+  );
+  if (
+    draftMemoryExtractionModelId !== undefined &&
+    draftMemoryExtractionModelId !== syncedDraftMemoryModelId
+  ) {
+    setSyncedDraftMemoryModelId(draftMemoryExtractionModelId);
+    setFormData((prev) =>
+      prev.memoryExtractionModelId === draftMemoryExtractionModelId
+        ? prev
+        : { ...prev, memoryExtractionModelId: draftMemoryExtractionModelId },
+    );
+  }
 
   const acceptsEmbeddings = providerHasEmbeddings(formData.providerType);
   const acceptsExtraBody = providerUsesExtraBody(formData.providerType);
@@ -903,10 +919,9 @@ function ProviderForm({
     );
   const hasAdvancedError =
     (showOpenAISettings &&
-      !showApiModeUnderBaseUrl &&
-      hasFieldError("apiMode")) ||
-    (showOpenAISettings &&
-      (hasFieldError("organization") || hasFieldError("project"))) ||
+      ((!showApiModeUnderBaseUrl && hasFieldError("apiMode")) ||
+        hasFieldError("organization") ||
+        hasFieldError("project"))) ||
     hasFieldError("headers") ||
     (acceptsExtraBody && (hasExtraBodyError || hasFieldError("extraBody"))) ||
     hasFieldError("searchSource") ||

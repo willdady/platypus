@@ -7,36 +7,8 @@ import { providerModelReferences } from "../services/model-capability.ts";
 import { listScoped, resolveScoped } from "../services/scoped-resource.ts";
 import type { ScopeContext } from "../scope.ts";
 
-export function createListAgentsTool(ctx: ScopeContext): Tool {
+export function createListToolSetsTool(ctx: ScopeContext): Tool {
   return shareTool(
-    "listAgents",
-    tool({
-      description:
-        "List the agents available in the current workspace, including shared agents attached to it.",
-      inputSchema: z.object({}),
-      execute: async () => {
-        const scoped = await listScoped(db, "agent", ctx);
-        return scoped.map(({ row, scope }) => ({
-          id: row.id,
-          name: row.name,
-          description: row.description,
-          modelId: row.modelId,
-          providerId: row.providerId,
-          scope,
-        }));
-      },
-    }),
-  );
-}
-
-export function createAgentDiscoveryTools(
-  workspaceId: string,
-  orgId: string,
-  frontendUrl: string,
-): Record<string, Tool> {
-  const ctx: ScopeContext = { orgId, workspaceId };
-
-  const listToolSets = shareTool(
     "listToolSets",
     tool({
       description:
@@ -61,8 +33,10 @@ export function createAgentDiscoveryTools(
       },
     }),
   );
+}
 
-  const listModelProviders = shareTool(
+export function createListModelProvidersTool(ctx: ScopeContext): Tool {
+  return shareTool(
     "listModelProviders",
     tool({
       description:
@@ -78,10 +52,35 @@ export function createAgentDiscoveryTools(
       },
     }),
   );
+}
 
-  const listAgents = createListAgentsTool(ctx);
+export function createListAgentsTool(ctx: ScopeContext): Tool {
+  return shareTool(
+    "listAgents",
+    tool({
+      description:
+        "List the agents available in the current workspace, including shared agents attached to it.",
+      inputSchema: z.object({}),
+      execute: async () => {
+        const scoped = await listScoped(db, "agent", ctx);
+        return scoped.map(({ row, scope }) => ({
+          id: row.id,
+          name: row.name,
+          description: row.description,
+          modelId: row.modelId,
+          providerId: row.providerId,
+          scope,
+        }));
+      },
+    }),
+  );
+}
 
-  const getAgent = shareTool(
+export function createGetAgentTool(
+  ctx: ScopeContext,
+  frontendUrl: string,
+): Tool {
+  return shareTool(
     "getAgent",
     tool({
       description: "Get full agent details by ID (excludes avatar).",
@@ -98,8 +97,8 @@ export function createAgentDiscoveryTools(
         const { avatarKey: _avatarKey, ...rest } = found.row;
         const url = buildResourceUrl(
           frontendUrl,
-          orgId,
-          workspaceId,
+          ctx.orgId,
+          ctx.workspaceId,
           `agents/${agentId}`,
         );
 
@@ -107,11 +106,19 @@ export function createAgentDiscoveryTools(
       },
     }),
   );
+}
+
+export function createAgentDiscoveryTools(
+  workspaceId: string,
+  orgId: string,
+  frontendUrl: string,
+): Record<string, Tool> {
+  const ctx: ScopeContext = { orgId, workspaceId };
 
   return {
-    listToolSets,
-    listModelProviders,
-    listAgents,
-    getAgent,
+    listToolSets: createListToolSetsTool(ctx),
+    listModelProviders: createListModelProvidersTool(ctx),
+    listAgents: createListAgentsTool(ctx),
+    getAgent: createGetAgentTool(ctx, frontendUrl),
   };
 }

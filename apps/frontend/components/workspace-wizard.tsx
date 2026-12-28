@@ -104,8 +104,10 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
   const [memoryOn, setMemoryOn] = useState(false);
   const [pickedMemorySharedProviderId, setPickedMemorySharedProviderId] =
     useState<string | null>(null);
-  const [newProviderMissingMemoryModel, setNewProviderMissingMemoryModel] =
-    useState(false);
+  const [
+    showNewProviderMemoryModelPicker,
+    setShowNewProviderMemoryModelPicker,
+  ] = useState(false);
 
   const [withSandbox, setWithSandbox] = useState(false);
 
@@ -200,19 +202,9 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
   ): Promise<WriteOutcome<undefined>> => {
     const parsed = providerStepSchema.safeParse(payload);
     if (!parsed.success) return Promise.resolve(invalid(parsed.error.issues));
-    const previousModelId = provider?.memoryExtractionModelId;
-    const nextProvider =
-      !parsed.data.memoryExtractionModelId &&
-      previousModelId &&
-      parsed.data.modelIds.some((model) => model.id === previousModelId)
-        ? {
-            ...parsed.data,
-            memoryExtractionModelId: previousModelId,
-          }
-        : parsed.data;
-    setProvider(nextProvider);
-    setNewProviderMissingMemoryModel(!parsed.data.memoryExtractionModelId);
-    turnOffMemoryIfUnavailable(Boolean(nextProvider.memoryExtractionModelId));
+    setProvider(parsed.data);
+    setShowNewProviderMemoryModelPicker(!parsed.data.memoryExtractionModelId);
+    turnOffMemoryIfUnavailable(Boolean(parsed.data.memoryExtractionModelId));
     setStep(2);
     return Promise.resolve(accepted);
   };
@@ -405,6 +397,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
             <ProviderForm
               orgId={orgId}
               draft={{ write: stashProvider, onBack: back, submitText: "Next" }}
+              draftMemoryExtractionModelId={provider?.memoryExtractionModelId}
             />
           </TabsContent>
           <TabsContent
@@ -511,7 +504,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
           />
           {providerSource === "new" &&
             provider &&
-            newProviderMissingMemoryModel &&
+            showNewProviderMemoryModelPicker &&
             provider.modelIds.length > 0 && (
               <FormSelectField
                 className="pt-2"

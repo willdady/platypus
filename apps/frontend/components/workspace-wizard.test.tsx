@@ -403,6 +403,9 @@ describe("WorkspaceWizard", () => {
     fireEvent.click(toggle);
 
     click("Back");
+    expect(
+      screen.getByRole("combobox", { name: "Memory extraction model" }),
+    ).toHaveTextContent("gpt-4o");
     click("Next");
 
     expect(toggle).toBeEnabled();
@@ -418,6 +421,31 @@ describe("WorkspaceWizard", () => {
     expect(body.provider).toMatchObject({
       memoryExtractionModelId: "gpt-4o",
     });
+  });
+
+  it("turns Memory off when the Provider's Memory extraction model is cleared after going back", async () => {
+    render(<WorkspaceWizard orgId="org1" />);
+    fillWorkspaceStep();
+    await fillNewProvider({ memoryModel: false });
+    click("Next");
+
+    const toggle = screen.getByRole("switch", { name: "Turn on Memory" });
+    await selectOption(
+      screen.getByRole("combobox", { name: "Memory extraction model" }),
+      "gpt-4o",
+    );
+    fireEvent.click(toggle);
+    expect(toggle).toBeChecked();
+
+    click("Back");
+    await selectOption(
+      screen.getByRole("combobox", { name: "Memory extraction model" }),
+      "None",
+    );
+    click("Next");
+
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toBeDisabled();
   });
 
   it("turns the Memory switch off when the Provider changes so Memory is no longer possible", () => {

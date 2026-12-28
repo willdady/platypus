@@ -15,7 +15,12 @@ import {
 import type { ScopeContext } from "../scope.ts";
 import { buildResourceUrl } from "../utils/resource-url.ts";
 import { asToolResult } from "./tool-result.ts";
-import { createAgentDiscoveryTools } from "./agent-discovery.ts";
+import {
+  createGetAgentTool,
+  createListAgentsTool,
+  createListModelProvidersTool,
+  createListToolSetsTool,
+} from "./agent-discovery.ts";
 
 const agentFields = agentBaseSchema.shape;
 
@@ -165,7 +170,10 @@ export function createAgentManagementTools(
   });
 
   return {
-    ...createAgentDiscoveryTools(workspaceId, orgId, frontendUrl),
+    listToolSets: createListToolSetsTool(ctx),
+    listModelProviders: createListModelProvidersTool(ctx),
+    listAgents: createListAgentsTool(ctx),
+    getAgent: createGetAgentTool(ctx, frontendUrl),
     createAgent,
     updateAgent,
     archiveAgent,
