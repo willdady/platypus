@@ -485,7 +485,7 @@ function AgentForm({
         category,
         warning:
           toolSet.id === SANDBOX_TOOLSET_ID && workspaceHasNoSandbox ? (
-            <FieldWarning className="mt-1">
+            <FieldWarning className="mt-1 text-sm">
               No Sandbox is configured for this workspace, so the Sandbox tools
               will not be available in turns here.
             </FieldWarning>
