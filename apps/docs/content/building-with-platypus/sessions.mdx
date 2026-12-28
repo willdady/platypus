@@ -1000,36 +1000,41 @@ its Trigger and when the run started.
 ### Switching Sessions
 
 The speech bubble button in a Session's header, next to the paperclip, shows how
-many Sessions the Agent has. Click it to open **Sessions with this agent** beside
-the conversation; click it again to close it. It takes the place of the files
-list or an open Artifact, and they take its place.
-
-The list holds every Session with that Agent, both your own and those A2A
-clients had with it, most recently active first, and loads more as you scroll.
-Sessions with a reply still running are grouped at the top under **Replying
-now**. The open Session is highlighted, and an empty new one reads **New
-session**. An A2A Session also shows a network icon and the client's name, or
-**A2A client** when none was recorded. A Trigger run's Session is not listed.
+many of your own Sessions the Agent has. Click it to open **Sessions with this
+agent** beside the conversation; click it again to close it. It takes the place
+of the files list or an open Artifact, and they take its place.
 
 Two tabs sit under the tray's heading, each with its count: **Sessions** and
-**Delegated tasks**. **Delegated tasks** lists the tasks other Agents delegated
-to this Agent, most recently active first, loading more as you scroll. A row
-shows the date and first line of the task, then **from {Agent name}** for the
-Agent that asked for it. A running task shows the **Replying** spinner, a failed
-one **Failed** and a stopped one **Stopped**. The tray opens on **Delegated
-tasks** when the Session you are viewing is itself a delegated task, and on
-**Sessions** otherwise; your choice holds until you close the tray. While
-**Delegated tasks** is showing, it refreshes every 3 seconds if a listed task is
-running, and otherwise it refreshes when the tray opens or you choose the tab.
+**Automated**. **Sessions** holds only your own Sessions, most recently active
+first, and loads more as you scroll. Sessions with a reply still running are
+grouped at the top under **Replying now**. The open Session is highlighted, and
+an empty new one reads **New session**.
+
+**Automated** holds Trigger runs, delegated tasks and A2A Sessions in one list,
+most recently active first, loading more as you scroll. A filter above the list
+offers **All** (the default), **Trigger runs**, **Delegated tasks** and **A2A**;
+the tab's count ignores the filter, and each filter has its own empty state. A
+Trigger run row shows the Triggers icon, the date and the Trigger's name. A
+delegated task row shows the date and first line of the task, then **from
+{Agent name}** for the Agent that asked for it. An A2A row shows a network icon
+and the client's name, or **A2A client** when none was recorded. Every row shows
+the **Replying** spinner, **Failed** or **Stopped**. A Trigger run row has no
+**Delete**, because a run's Session is deleted with its run.
+
+The tray opens on **Automated** when the Session you are viewing is a Trigger
+run, a delegated task or an A2A Session, and on **Sessions** otherwise; your
+chosen tab and filter hold until you close the tray. While **Automated** is
+showing, it refreshes every 3 seconds if a listed Session is running, and
+otherwise it refreshes when the tray opens or you choose the tab or filter.
 
 Pick a Session to open it. The list stays open so you can move through several;
 where there is no room beside the conversation, as on a phone, it slides in from
 the right over the conversation and closes when you pick or tap outside it.
 
-The button shows a spinner while another Session is replying. Its number and
-spinner count only your own and A2A Sessions, never delegated tasks. The list
-keeps itself up to date while a reply runs, and refreshes when a turn starts or
-ends in this tab.
+The button shows a spinner while another of your own Sessions is replying. Its
+number and spinner cover only your own Sessions, never Trigger runs, delegated
+tasks or A2A Sessions. The list keeps itself up to date while a reply runs, and
+refreshes when a turn starts or ends in this tab.
 
 ### Deleting a Session
 
@@ -1037,9 +1042,11 @@ Deleting is permanent. The confirmation says that the Session's files are
 deleted and its Artifacts are kept, and when the Session delegated tasks it
 says how many delegated tasks are deleted with it. The Workspace Owner can
 delete any Session, including the open one, from the ⋮ menu on its row in
-**Sessions with this agent**, and can delete a delegated task from its row in
-**Delegated tasks** the same way. **Delete** is disabled while a task is
-running. Anyone else who can reach the Session sees no delete action.
+**Sessions with this agent**, and can delete a delegated task or an A2A Session
+from its row in **Automated** the same way. A Trigger run row has no **Delete**,
+because the Session is deleted with its run. **Delete** is disabled while that
+Session is running. Anyone else who can reach the Session sees no delete
+action.
 
 You can't delete a Session while a reply is being written or a task it
 delegated is running, even if that is happening in another tab or the Session's

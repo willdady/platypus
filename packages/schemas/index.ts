@@ -633,8 +633,9 @@ export const agentSessionListItemSchema = agentSessionSchema
     updatedAt: true,
   })
   .extend({
-    labelText: agentSessionLabelTextSchema,
     lastActiveAt: z.date(),
+    // A Trigger run Session's Trigger name, present only on one.
+    triggerName: z.string().optional(),
   });
 
 export type AgentSessionListItem = z.infer<typeof agentSessionListItemSchema>;
@@ -5283,10 +5284,16 @@ export const paginationQuerySchema = (defaultLimit: number) =>
     offset: z.coerce.number().int().min(0).default(0),
   });
 
-/** Which Sessions a list shows: one Agent's, one kind, one parent Session's, or only the running ones. */
+/**
+ * Which Sessions a list shows: one Agent's, one kind, one parent Session's, or
+ * only the running ones. `automated` holds Trigger runs, delegated tasks and
+ * A2A Sessions together; omitting `kind` holds the Owner's own and A2A ones.
+ */
 export const agentSessionListQuerySchema = paginationQuerySchema(100).extend({
   agentId: z.string().min(1).optional(),
-  kind: z.enum(["interactive", "a2a", "delegated"]).optional(),
+  kind: z
+    .enum(["interactive", "a2a", "delegated", "trigger_run", "automated"])
+    .optional(),
   /** Only the delegated Sessions of this parent Session, whatever `kind` says. */
   parentAgentSessionId: z.string().min(1).optional(),
   status: z.literal("running").optional(),

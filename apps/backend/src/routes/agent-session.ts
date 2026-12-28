@@ -4,6 +4,8 @@ import { db } from "../index.ts";
 import {
   agentSession as agentSessionTable,
   agentSessionRecap as agentSessionRecapTable,
+  trigger as triggerTable,
+  triggerRun as triggerRunTable,
 } from "../db/schema.ts";
 import { ConflictError, UpstreamError } from "../errors.ts";
 import { logger } from "../logger.ts";
@@ -20,7 +22,7 @@ import {
   turnSubmitSchema,
   type AgentSessionDelegatedBy,
 } from "@platypus/schemas";
-import { and, asc, count, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, count, eq, isNotNull, isNull, or } from "drizzle-orm";
 import { requireAuth } from "../middleware/authentication.ts";
 import {
   requireOrgAccess,
@@ -74,7 +76,7 @@ import {
 import { oneRow } from "../db/one-row.ts";
 import {
   agentSessionLabelForLoaded,
-  agentSessionLabelTextFromLookup,
+  agentSessionLabelFromLookup,
   loadAgentSessionLabels,
   type AgentSessionLabelEntry,
 } from "../services/agent-session-label.ts";
@@ -193,23 +195,38 @@ agentSession.get(
     const { limit, offset, agentId, kind, status, parentAgentSessionId } =
       c.req.valid("query");
 
+    const automatedKind = kind === "automated";
+    const triggerRunKind = kind === "trigger_run";
     const delegatedOfParent = parentAgentSessionId
       ? eq(agentSessionTable.parentAgentSessionId, parentAgentSessionId)
       : kind === "delegated"
         ? isNotNull(agentSessionTable.parentAgentSessionId)
-        : isNull(agentSessionTable.parentAgentSessionId);
-    const kindClause =
-      parentAgentSessionId || kind === "delegated"
+        : automatedKind || triggerRunKind
+          ? undefined
+          : isNull(agentSessionTable.parentAgentSessionId);
+    const kindClause = parentAgentSessionId
+      ? undefined
+      : triggerRunKind
+        ? isNotNull(agentSessionTable.triggerRunId)
+        : automatedKind
+          ? or(
+              isNotNull(agentSessionTable.triggerRunId),
+              isNotNull(agentSessionTable.parentAgentSessionId),
+              isNotNull(agentSessionTable.a2aEndpointId),
+            )
+          : kind === "a2a"
+            ? isNotNull(agentSessionTable.a2aEndpointId)
+            : kind === "interactive"
+              ? isNull(agentSessionTable.a2aEndpointId)
+              : undefined;
+    const triggerClause =
+      parentAgentSessionId || automatedKind || triggerRunKind
         ? undefined
-        : kind === "a2a"
-          ? isNotNull(agentSessionTable.a2aEndpointId)
-          : kind === "interactive"
-            ? isNull(agentSessionTable.a2aEndpointId)
-            : undefined;
+        : isNull(agentSessionTable.triggerRunId);
 
     const whereClause = and(
       eq(agentSessionTable.workspaceId, workspaceId),
-      isNull(agentSessionTable.triggerRunId),
+      triggerClause,
       delegatedOfParent,
       kindClause,
       ...(agentId ? [eq(agentSessionTable.agentId, agentId)] : []),
@@ -224,18 +241,37 @@ agentSession.get(
         agentId: agentSessionTable.agentId,
         a2aClientName: agentSessionTable.a2aClientName,
         a2aEndpointId: agentSessionTable.a2aEndpointId,
+        triggerRunId: agentSessionTable.triggerRunId,
         parentAgentSessionId: agentSessionTable.parentAgentSessionId,
+        triggerName: triggerTable.name,
+        triggerStartedAt: triggerRunTable.startedAt,
         lastTurnAt: agentSessionTable.lastTurnAt,
         createdAt: agentSessionTable.createdAt,
         updatedAt: agentSessionTable.updatedAt,
       })
       .from(agentSessionTable)
+      .leftJoin(
+        triggerRunTable,
+        eq(triggerRunTable.id, agentSessionTable.triggerRunId),
+      )
+      .leftJoin(triggerTable, eq(triggerTable.id, triggerRunTable.triggerId))
       .where(whereClause)
       .orderBy(lastActiveAtDescSql, asc(agentSessionTable.id))
       .limit(limit)
       .offset(offset);
 
-    const labels = await loadAgentSessionLabels(records);
+    const labels = await loadAgentSessionLabels(
+      records.map((record) => ({
+        ...record,
+        triggerLabel:
+          record.triggerRunId && record.triggerName
+            ? {
+                triggerName: record.triggerName,
+                startedAt: record.triggerStartedAt,
+              }
+            : null,
+      })),
+    );
     const delegatedBy = await loadDelegatedBy(
       records.flatMap((record) =>
         record.parentAgentSessionId ? [record.parentAgentSessionId] : [],
@@ -256,6 +292,9 @@ agentSession.get(
           a2aClientName,
           a2aEndpointId,
           activeLeafId: _activeLeafId,
+          triggerRunId,
+          triggerName,
+          triggerStartedAt: _triggerStartedAt,
           parentAgentSessionId,
           lastTurnAt,
           ...record
@@ -263,16 +302,20 @@ agentSession.get(
           const by = parentAgentSessionId
             ? delegatedBy.get(parentAgentSessionId)
             : undefined;
+          const label = agentSessionLabelFromLookup(labels, {
+            ...record,
+            lastTurnAt,
+          });
           return {
             ...record,
             lastActiveAt: lastActiveAtOf({
               lastTurnAt,
               createdAt: record.createdAt,
             }),
-            labelText: agentSessionLabelTextFromLookup(labels, {
-              ...record,
-              lastTurnAt,
-            }),
+            ...(!triggerRunId && label.labelText !== undefined
+              ? { labelText: label.labelText }
+              : {}),
+            ...(triggerRunId && triggerName ? { triggerName } : {}),
             ...(by ? { delegatedBy: by } : {}),
             ...(a2aClientName
               ? { a2aClientName }

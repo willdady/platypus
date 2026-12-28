@@ -37,35 +37,73 @@ const PAGE_SIZE = AGENT_SESSION_PAGE_SIZE;
 const MAX_SHOWN_COUNT = 99;
 
 type SessionList = { results: AgentSessionListItem[]; totalCount: number };
-type TrayTab = "sessions" | "delegated";
+type TrayTab = "sessions" | "automated";
+type AutomatedFilterKind = "automated" | "trigger_run" | "delegated" | "a2a";
+const AUTOMATED_FILTERS = [
+  {
+    value: "all",
+    label: "All",
+    kind: "automated",
+    empty: "No automated sessions yet.",
+  },
+  {
+    value: "trigger_run",
+    label: "Trigger runs",
+    kind: "trigger_run",
+    empty: "No trigger runs yet.",
+  },
+  {
+    value: "delegated",
+    label: "Delegated tasks",
+    kind: "delegated",
+    empty: "No other agent has delegated a task to this one yet.",
+  },
+  {
+    value: "a2a",
+    label: "A2A",
+    kind: "a2a",
+    empty: "No A2A sessions yet.",
+  },
+] as const satisfies readonly {
+  value: string;
+  label: string;
+  kind: AutomatedFilterKind;
+  empty: string;
+}[];
+type AutomatedFilter = (typeof AUTOMATED_FILTERS)[number]["value"];
 
 // why: opening a Session remounts the view, so these outlive it to keep the button and the tray still
 const lastCountByAgent = new Map<string, number>();
 const scrollTopByAgentTab = new Map<string, number>();
 const chosenTabByAgent = new Map<string, TrayTab>();
+const chosenFilterByAgent = new Map<string, AutomatedFilter>();
 function scrollKeyOf(agentId: string, tab: TrayTab) {
   return `${agentId}:${tab}`;
 }
 
+function filterConfigOf(filter: AutomatedFilter) {
+  return (
+    AUTOMATED_FILTERS.find((candidate) => candidate.value === filter) ??
+    AUTOMATED_FILTERS[0]
+  );
+}
+
 function trayTabFor({
   chosenTab,
-  openSessionIsDelegated,
+  openSessionIsAutomated,
   agentSessionId,
-  delegatedSessions,
+  automatedSessions,
 }: {
   chosenTab: TrayTab | null;
-  openSessionIsDelegated: boolean;
+  openSessionIsAutomated: boolean;
   agentSessionId: string;
-  delegatedSessions: readonly SessionListRow[];
+  automatedSessions: readonly SessionListRow[];
 }): TrayTab {
   if (chosenTab) return chosenTab;
-  const openIsDelegated =
-    openSessionIsDelegated ||
-    delegatedSessions.some(
-      (session) =>
-        session.id === agentSessionId && session.delegatedBy !== undefined,
-    );
-  return openIsDelegated ? "delegated" : "sessions";
+  const openIsAutomated =
+    openSessionIsAutomated ||
+    automatedSessions.some((session) => session.id === agentSessionId);
+  return openIsAutomated ? "automated" : "sessions";
 }
 
 function shownCount(count: number) {
@@ -83,7 +121,12 @@ function TabCount({ count }: { count: number | undefined }) {
 
 function useRunningSessions(agentId: string | undefined, scope: Scope) {
   return useScopedSWR<SessionList>(
-    agentSessionListEntity({ agentId, status: "running", limit: 100 }),
+    agentSessionListEntity({
+      agentId,
+      kind: "interactive",
+      status: "running",
+      limit: 100,
+    }),
     agentId ? scope : null,
     {
       refreshInterval: (latest) =>
@@ -120,7 +163,7 @@ export function AgentSessionsButton({
     ? `${scope.orgId}/${scope.workspaceId}/${agentId}`
     : null;
   const { data: counted, mutate: mutateCount } = useScopedSWR<SessionList>(
-    agentSessionListEntity({ agentId, limit: 1 }),
+    agentSessionListEntity({ agentId, kind: "interactive", limit: 1 }),
     agentId ? scope : null,
   );
   const { data: running, mutate: mutateRunning } = useRunningSessions(
@@ -138,7 +181,10 @@ export function AgentSessionsButton({
       lastCountByAgent.set(agentKey, loadedCount);
   }, [agentKey, loadedCount]);
   useEffect(() => {
-    if (!pressed && agentId) chosenTabByAgent.delete(agentId);
+    if (!pressed && agentId) {
+      chosenTabByAgent.delete(agentId);
+      chosenFilterByAgent.delete(agentId);
+    }
   }, [pressed, agentId]);
   const count =
     loadedCount ?? (agentKey ? lastCountByAgent.get(agentKey) : undefined);
@@ -182,7 +228,7 @@ export function AgentSessionsPanel({
   agentSessionId,
   isNewSession,
   turnInFlight,
-  openSessionIsDelegated = false,
+  openSessionIsAutomated = false,
   onClose,
 }: {
   scope: Scope & { workspaceId: string };
@@ -190,7 +236,7 @@ export function AgentSessionsPanel({
   agentSessionId: string;
   isNewSession: boolean;
   turnInFlight: boolean;
-  openSessionIsDelegated?: boolean;
+  openSessionIsAutomated?: boolean;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -200,27 +246,36 @@ export function AgentSessionsPanel({
   const [chosenTab, setChosenTab] = useState<TrayTab | null>(
     () => chosenTabByAgent.get(agentId) ?? null,
   );
+  const [automatedFilter, setAutomatedFilter] = useState<AutomatedFilter>(
+    () => chosenFilterByAgent.get(agentId) ?? "all",
+  );
+  const filterConfig = filterConfigOf(automatedFilter);
 
   const { data: running } = useRunningSessions(agentId, scope);
+  const { data: automatedCount, mutate: mutateAutomatedCount } =
+    useScopedSWR<SessionList>(
+      agentSessionListEntity({ agentId, kind: "automated", limit: 1 }),
+      scope,
+    );
   const sessionsPaging = useAgentSessionPages({
     scope,
-    params: { agentId },
+    params: { agentId, kind: "interactive" },
     pageSize: PAGE_SIZE,
   });
-  const delegatedPaging = useAgentSessionPages({
+  const automatedPaging = useAgentSessionPages({
     scope,
-    params: { agentId, kind: "delegated" },
+    params: { agentId, kind: filterConfig.kind },
     pageSize: PAGE_SIZE,
     refreshInterval: (latest) => {
-      const delegatedSessions = latest?.flatMap((page) => page.results) ?? [];
+      const automatedSessions = latest?.flatMap((page) => page.results) ?? [];
       const activeTab = trayTabFor({
         chosenTab,
-        openSessionIsDelegated,
+        openSessionIsAutomated,
         agentSessionId,
-        delegatedSessions,
+        automatedSessions,
       });
-      return activeTab === "delegated" &&
-        delegatedSessions.some((session) => session.status === "running")
+      return activeTab === "automated" &&
+        automatedSessions.some((session) => session.status === "running")
         ? AGENT_SESSION_LIST_POLL_INTERVAL_MS
         : 0;
     },
@@ -228,9 +283,9 @@ export function AgentSessionsPanel({
 
   const activeTab = trayTabFor({
     chosenTab,
-    openSessionIsDelegated,
+    openSessionIsAutomated,
     agentSessionId,
-    delegatedSessions: delegatedPaging.results,
+    automatedSessions: automatedPaging.results,
   });
 
   // why: a global refresh skips infinite lists, so this one follows the turn and the running Sessions itself
@@ -246,12 +301,24 @@ export function AgentSessionsPanel({
     lastSelectedTab.current = tab;
     setChosenTab(tab);
     chosenTabByAgent.set(agentId, tab);
-    if (tab === "delegated") void delegatedPaging.mutate();
+    if (tab === "automated") {
+      void automatedPaging.mutate();
+      void mutateAutomatedCount();
+    }
+  };
+  const selectFilter = (filter: AutomatedFilter) => {
+    if (filter === automatedFilter) return;
+    setAutomatedFilter(filter);
+    chosenFilterByAgent.set(agentId, filter);
   };
 
   const deleteFlow = useAgentSessionDeleteFlow({
     scope,
-    refreshLists: () => [sessionsPaging.mutate(), delegatedPaging.mutate()],
+    refreshLists: () => [
+      sessionsPaging.mutate(),
+      automatedPaging.mutate(),
+      mutateAutomatedCount(),
+    ],
     onDeleted: (session) => {
       if (session.id !== agentSessionId) return;
       router.push(withSessionsTray(routes.agents.sessions(agentId), agentId));
@@ -266,7 +333,7 @@ export function AgentSessionsPanel({
   );
 
   const activePaging =
-    activeTab === "delegated" ? delegatedPaging : sessionsPaging;
+    activeTab === "automated" ? automatedPaging : sessionsPaging;
   const listRef = useRef<HTMLDivElement>(null);
   const scrollKey = scrollKeyOf(agentId, activeTab);
   const activeLoaded = activePaging.loaded;
@@ -369,36 +436,63 @@ export function AgentSessionsPanel({
     </div>,
   );
 
-  const delegatedContent = pagedContent(
-    delegatedPaging,
-    { subject: "delegated tasks", loadingLabel: "Loading delegated tasks" },
-    <div className="flex flex-col gap-6">
-      {delegatedPaging.results.length === 0 && (
-        <ListState variant="empty">
-          No other agent has delegated a task to this one yet.
-        </ListState>
+  const automatedContent = (
+    <div className="flex flex-col gap-3">
+      <div
+        role="group"
+        aria-label="Filter automated sessions"
+        className="flex flex-wrap gap-1 px-2"
+      >
+        {AUTOMATED_FILTERS.map(({ value, label }) => {
+          const selected = automatedFilter === value;
+          return (
+            <Button
+              key={value}
+              type="button"
+              size="sm"
+              variant={selected ? "secondary" : "ghost"}
+              aria-pressed={selected}
+              className="h-7 px-2 text-xs"
+              onClick={() => selectFilter(value)}
+            >
+              {label}
+            </Button>
+          );
+        })}
+      </div>
+      {pagedContent(
+        automatedPaging,
+        {
+          subject: "automated sessions",
+          loadingLabel: "Loading automated sessions",
+        },
+        <div className="flex flex-col gap-4">
+          {automatedPaging.results.length === 0 && (
+            <ListState variant="empty">{filterConfig.empty}</ListState>
+          )}
+          <ul aria-label="Automated" className="flex flex-col gap-0.5">
+            {automatedPaging.results.map((session) => (
+              <AgentSessionRow
+                key={session.id}
+                session={session}
+                href={routes.sessions.detail(session.id)}
+                current={session.id === agentSessionId}
+                trayAgentId={agentId}
+                counterpart={
+                  session.delegatedBy
+                    ? `from ${session.delegatedBy.agentName}`
+                    : undefined
+                }
+                showStateLabel
+                canDelete={canDelete && session.triggerName === undefined}
+                onDelete={deleteFlow.request}
+              />
+            ))}
+          </ul>
+          {loadMoreButton(automatedPaging)}
+        </div>,
       )}
-      <ul aria-label="Delegated tasks" className="flex flex-col gap-0.5">
-        {delegatedPaging.results.map((session) => (
-          <AgentSessionRow
-            key={session.id}
-            session={session}
-            href={routes.sessions.detail(session.id)}
-            current={session.id === agentSessionId}
-            trayAgentId={agentId}
-            counterpart={
-              session.delegatedBy
-                ? `from ${session.delegatedBy.agentName}`
-                : undefined
-            }
-            showStateLabel
-            canDelete={canDelete}
-            onDelete={deleteFlow.request}
-          />
-        ))}
-      </ul>
-      {loadMoreButton(delegatedPaging)}
-    </div>,
+    </div>
   );
 
   const header = (tabs: ReactNode) => (
@@ -441,8 +535,8 @@ export function AgentSessionsPanel({
             <TabsTrigger value="sessions">
               Sessions <TabCount count={sessionsPaging.totalCount} />
             </TabsTrigger>
-            <TabsTrigger value="delegated">
-              Delegated tasks <TabCount count={delegatedPaging.totalCount} />
+            <TabsTrigger value="automated">
+              Automated <TabCount count={automatedCount?.totalCount} />
             </TabsTrigger>
           </TabsList>,
         )}
@@ -451,8 +545,8 @@ export function AgentSessionsPanel({
             <TabsContent value="sessions" className="mt-0">
               {sessionsContent}
             </TabsContent>
-            <TabsContent value="delegated" className="mt-0">
-              {delegatedContent}
+            <TabsContent value="automated" className="mt-0">
+              {automatedContent}
             </TabsContent>
           </>,
         )}

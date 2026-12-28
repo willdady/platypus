@@ -275,7 +275,8 @@ export async function detachResource(
 
 export function agentSessionListEntity(params?: {
   readonly agentId?: string;
-  readonly kind?: "interactive" | "a2a" | "delegated";
+  readonly kind?:
+    "interactive" | "a2a" | "delegated" | "trigger_run" | "automated";
   readonly parentAgentSessionId?: string;
   readonly status?: "running";
   readonly limit?: number;

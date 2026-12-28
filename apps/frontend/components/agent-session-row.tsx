@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Loader2 } from "lucide-react";
+import { Loader2, Zap } from "lucide-react";
 import type { AgentSessionListItem } from "@platypus/schemas";
 import { A2aClientIcon } from "@/components/a2a-client-icon";
 import { RowActionsMenu } from "@/components/row-actions-menu";
@@ -9,6 +9,7 @@ import { SessionsTrayLink } from "@/components/sessions-tray-link";
 import { a2aClientOf } from "@/lib/agent-session-a2a";
 import { agentSessionLabel } from "@/lib/agent-session-label";
 import type { Serialized } from "@/lib/api-write";
+import { formatDate } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
 
 export type SessionListRow = Serialized<AgentSessionListItem>;
@@ -32,7 +33,10 @@ export function AgentSessionRow({
   canDelete?: boolean;
   onDelete?: (session: SessionListRow) => void;
 }) {
-  const name = agentSessionLabel(session);
+  const triggerRun = session.triggerName !== undefined;
+  const name = triggerRun
+    ? `${formatDate(session.lastActiveAt)} · ${session.triggerName}`
+    : agentSessionLabel(session);
   const client = a2aClientOf(session);
   const trailing = counterpart ?? client;
   const stateLabel = !showStateLabel
@@ -46,6 +50,13 @@ export function AgentSessionRow({
     "flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-sm";
   const content = (
     <>
+      {triggerRun && (
+        <Zap
+          role="img"
+          aria-label="Trigger run"
+          className="size-3 shrink-0 text-muted-foreground"
+        />
+      )}
       {client && <A2aClientIcon client={client} />}
       <span className="min-w-0 flex-1 truncate">{name}</span>
       {stateLabel && (
@@ -94,7 +105,7 @@ export function AgentSessionRow({
           {content}
         </Link>
       )}
-      {canDelete && onDelete && (
+      {canDelete && onDelete && !triggerRun && (
         <div
           className={cn(
             "group-hover/session:opacity-100 group-focus-within/session:opacity-100 has-data-[state=open]:opacity-100 pointer-coarse:opacity-100",

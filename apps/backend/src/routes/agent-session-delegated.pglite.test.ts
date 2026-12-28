@@ -241,6 +241,105 @@ describe("delegated Sessions API", () => {
       expect(running.totalCount).toBe(2);
     });
 
+    it("lists the three automated kinds together and each alone under kind, scoped to the Workspace", async () => {
+      const automated = await list("kind=automated");
+      expect(automated.results.map((row) => row.id)).toEqual([
+        "a2a",
+        "run-1",
+        "a2a-running",
+        "del-interactive",
+        "del-trigger",
+        "del-a2a",
+        "del-running",
+      ]);
+      expect(automated.totalCount).toBe(7);
+
+      const triggerRuns = await list("kind=trigger_run");
+      expect(triggerRuns.results.map((row) => row.id)).toEqual(["run-1"]);
+      expect(triggerRuns.totalCount).toBe(1);
+      expect(triggerRuns.results[0]).toMatchObject({
+        id: "run-1",
+        status: "succeeded",
+        triggerName: "Digest",
+      });
+      expect(triggerRuns.results[0]).not.toHaveProperty("labelText");
+      expect(triggerRuns.results[0]).not.toHaveProperty("a2aClientName");
+      expect(triggerRuns.results[0]).not.toHaveProperty("delegatedBy");
+
+      const interactive = await list("kind=interactive");
+      expect(interactive.results.map((row) => row.id)).toEqual([
+        "ui",
+        "ui-running",
+      ]);
+      expect(interactive.totalCount).toBe(2);
+
+      const all = await list();
+      expect(all.results.map((row) => row.id)).toEqual([
+        "ui",
+        "a2a",
+        "ui-running",
+        "a2a-running",
+      ]);
+      expect(all.totalCount).toBe(4);
+
+      for (const query of [
+        "kind=automated&agentId=child-agent",
+        "kind=trigger_run&agentId=trigger-parent-agent",
+        "kind=automated&agentId=trigger-parent-agent",
+      ]) {
+        const scoped = await list(query);
+        expect(
+          scoped.results.every((row) => row.workspaceId === undefined),
+        ).toBe(true);
+      }
+
+      const childAutomated = await list("kind=automated&agentId=child-agent");
+      expect(childAutomated.results.map((row) => row.id)).toEqual([
+        "del-interactive",
+        "del-trigger",
+      ]);
+      expect(childAutomated.totalCount).toBe(2);
+
+      const triggerAutomated = await list(
+        "kind=automated&agentId=trigger-parent-agent",
+      );
+      expect(triggerAutomated.results.map((row) => row.id)).toEqual(["run-1"]);
+      expect(triggerAutomated.totalCount).toBe(1);
+    });
+
+    it("returns the Trigger's name only on Trigger run items and keeps the other automated kinds distinct", async () => {
+      const automated = await list("kind=automated");
+      const byId = (id: string) =>
+        automated.results.find((row) => row.id === id);
+      expect(byId("run-1")).toMatchObject({ triggerName: "Digest" });
+      expect(byId("run-1")).not.toHaveProperty("a2aClientName");
+      expect(byId("run-1")).not.toHaveProperty("delegatedBy");
+
+      expect(byId("a2a")).toHaveProperty("a2aClientName", "Hermes");
+      expect(byId("a2a")).not.toHaveProperty("triggerName");
+      expect(byId("a2a")).not.toHaveProperty("delegatedBy");
+
+      expect(byId("del-interactive")).toMatchObject({
+        delegatedBy: {
+          agentId: "parent-agent",
+          agentName: "Parent Agent",
+        },
+      });
+      expect(byId("del-interactive")).not.toHaveProperty("triggerName");
+      expect(byId("del-interactive")).not.toHaveProperty("a2aClientName");
+    });
+
+    it("lets an Org Admin who does not own the Workspace read both tabs' lists", async () => {
+      mockSession({ id: "user-3", role: "user" });
+      const sessions = await list("kind=interactive");
+      expect(sessions.results.map((row) => row.id)).toEqual([
+        "ui",
+        "ui-running",
+      ]);
+      const automated = await list("kind=automated");
+      expect(automated.totalCount).toBe(7);
+    });
+
     it("returns only delegated Sessions for kind=delegated, and those done by an Agent with agentId", async () => {
       const delegated = await list("kind=delegated");
       expect(delegated.results.map((row) => row.id)).toEqual([
@@ -279,6 +378,8 @@ describe("delegated Sessions API", () => {
         "parentAgentSessionId=ui",
         "parentAgentSessionId=ui&kind=a2a",
         "parentAgentSessionId=ui&kind=interactive",
+        "parentAgentSessionId=ui&kind=trigger_run",
+        "parentAgentSessionId=ui&kind=automated",
       ]) {
         const body = await list(query);
         expect(body.results.map((row) => row.id)).toEqual([
