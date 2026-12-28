@@ -1,9 +1,26 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { ThemeProvider, useTheme } from "next-themes";
 import { installClipboardFallback } from "@/lib/clipboard";
 import { MessageAction, MessageAttachment, MessageResponse } from "./message";
 
+// why: jsdom has no SVG layout, so Mermaid itself cannot draw here
+vi.mock("@streamdown/mermaid", () => ({
+  mermaid: {
+    getMermaid: (config: {
+      theme: string;
+      themeVariables?: { primaryBorderColor: string };
+    }) => ({
+      render: () =>
+        Promise.resolve({
+          svg: `<svg><text>${config.themeVariables?.primaryBorderColor ?? config.theme}</text></svg>`,
+        }),
+    }),
+  },
+}));
+
 afterEach(() => {
+  localStorage.clear();
   Reflect.deleteProperty(window, "isSecureContext");
   Reflect.deleteProperty(navigator, "clipboard");
   Reflect.deleteProperty(document, "execCommand");
@@ -182,5 +199,71 @@ describe("MessageResponse code-block copy over plain HTTP", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Copy Code" }));
 
     await waitFor(() => expect(copied.trim()).toBe("const a = 1;"));
+  });
+});
+
+describe("MessageResponse diagrams", () => {
+  function stubIntersectionObserver() {
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(private readonly callback: IntersectionObserverCallback) {}
+        observe(target: Element) {
+          this.callback(
+            [{ isIntersecting: true, target } as IntersectionObserverEntry],
+            this as unknown as IntersectionObserver,
+          );
+        }
+        takeRecords() {
+          return [];
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+  }
+
+  function ThemeButtons() {
+    const { setTheme } = useTheme();
+    return (
+      <>
+        <button type="button" onClick={() => setTheme("dark")}>
+          Dark
+        </button>
+        <button type="button" onClick={() => setTheme("light")}>
+          Light
+        </button>
+      </>
+    );
+  }
+
+  it("draws in the app's theme and redraws when it changes", async () => {
+    stubIntersectionObserver();
+    localStorage.setItem("theme", "dark");
+    render(
+      <ThemeProvider attribute="class">
+        <ThemeButtons />
+        <MessageResponse>{"```mermaid\ngraph TD; A-->B;\n```"}</MessageResponse>
+      </ThemeProvider>,
+    );
+    expect(await screen.findByText("#00c7a9")).toBeInTheDocument();
+    expect(screen.getByRole("img")).toContainHTML("background-color:#141617");
+
+    fireEvent.click(screen.getByRole("button", { name: "Light" }));
+    expect(await screen.findByText("#008465")).toBeInTheDocument();
+    expect(screen.getByRole("img")).not.toContainHTML("background-color");
+
+    fireEvent.click(screen.getByRole("button", { name: "Dark" }));
+    expect(await screen.findByText("#00c7a9")).toBeInTheDocument();
+  });
+
+  it("leaves a diagram that names a stock theme in that theme's colours", async () => {
+    stubIntersectionObserver();
+    render(
+      <MessageResponse>
+        {"```mermaid\n%%{init: {'theme':'forest'}}%%\ngraph TD; A-->B;\n```"}
+      </MessageResponse>,
+    );
+    expect(await screen.findByText("default")).toBeInTheDocument();
   });
 });
