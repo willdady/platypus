@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Loader2, Zap } from "lucide-react";
+import { Bot, Loader2, Zap } from "lucide-react";
 import type { AgentSessionListItem } from "@platypus/schemas";
 import { A2aClientIcon } from "@/components/a2a-client-icon";
 import { RowActionsMenu } from "@/components/row-actions-menu";
@@ -51,6 +51,13 @@ export function AgentSessionRow({
         <Zap
           role="img"
           aria-label="Trigger run"
+          className="size-3 shrink-0 text-muted-foreground"
+        />
+      )}
+      {session.delegatedBy && (
+        <Bot
+          role="img"
+          aria-label="Delegated task"
           className="size-3 shrink-0 text-muted-foreground"
         />
       )}

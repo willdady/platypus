@@ -8,7 +8,15 @@ import {
   type ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, MessageSquare, XIcon } from "lucide-react";
+import {
+  Bot,
+  Loader2,
+  MessageSquare,
+  Network,
+  XIcon,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 import type { AgentSessionListItem } from "@platypus/schemas";
 import { useAuth } from "@/components/auth-provider";
 import { AgentSessionDeleteDialog } from "@/components/agent-session-delete-dialog";
@@ -43,30 +51,35 @@ const AUTOMATED_FILTERS = [
   {
     value: "all",
     label: "All",
+    icon: null,
     kind: "automated",
     empty: "No automated sessions yet.",
   },
   {
     value: "trigger_run",
     label: "Trigger runs",
+    icon: Zap,
     kind: "trigger_run",
     empty: "No trigger runs yet.",
   },
   {
     value: "delegated",
     label: "Delegated tasks",
+    icon: Bot,
     kind: "delegated",
     empty: "No other agent has delegated a task to this one yet.",
   },
   {
     value: "a2a",
     label: "A2A",
+    icon: Network,
     kind: "a2a",
     empty: "No A2A sessions yet.",
   },
 ] as const satisfies readonly {
   value: string;
   label: string;
+  icon: LucideIcon | null;
   kind: AutomatedFilterKind;
   empty: string;
 }[];
@@ -441,7 +454,7 @@ export function AgentSessionsPanel({
         aria-label="Filter automated sessions"
         className="flex flex-wrap gap-1 px-2"
       >
-        {AUTOMATED_FILTERS.map(({ value, label }) => {
+        {AUTOMATED_FILTERS.map(({ value, label, icon: Icon }) => {
           const selected = automatedFilter === value;
           return (
             <Button
@@ -450,9 +463,10 @@ export function AgentSessionsPanel({
               size="sm"
               variant={selected ? "secondary" : "ghost"}
               aria-pressed={selected}
-              className="h-7 px-2 text-xs"
+              className="h-7 gap-1 px-2 text-xs has-[>svg]:px-2"
               onClick={() => selectFilter(value)}
             >
+              {Icon && <Icon className="size-3" />}
               {label}
             </Button>
           );

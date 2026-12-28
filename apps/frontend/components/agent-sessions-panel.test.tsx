@@ -497,6 +497,9 @@ describe("AgentSessionsPanel automated", () => {
       within(items[0]).getByRole("link", { name: /Label d2/ }),
     ).toHaveTextContent("from Parent Agent");
     expect(
+      within(items[0]).getByRole("img", { name: "Delegated task" }),
+    ).toBeInTheDocument();
+    expect(
       within(items[0]).getByRole("img", { name: "Replying" }),
     ).toBeInTheDocument();
     expect(
